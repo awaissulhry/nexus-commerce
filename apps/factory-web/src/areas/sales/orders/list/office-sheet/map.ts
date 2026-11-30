@@ -1,6 +1,6 @@
 import type { Translate } from '../../../../../lib/i18n/messages'
-import type { GridTone, OrdersSheetOrder, SheetChip, SheetColumnId, SheetTabTone } from '../../../../../lib/orders-sheet/model'
-import type { SheetFilter, SheetLineRead, SheetRowRead, SheetTiles } from './api'
+import type { GridTone, OrdersSheetOrder, SheetChip, SheetColumnId, SheetDepartmentStep, SheetTabTone } from '../../../../../lib/orders-sheet/model'
+import { SHEET_FILTERS, type SheetCounts, type SheetFilter, type SheetLineRead, type SheetRowRead, type SheetTiles } from './api'
 
 /**
  * owb-of3 steps 2–4 — the office door of the ONE orders sheet, pure: its read's rows as the part's orders (the office words, every
@@ -19,6 +19,9 @@ export function pageOf(prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>
   if (record.kind === 'REQUEST') return `${prefix}/sales/orders/new?draft=${encodeURIComponent(record.id)}`
   return `${prefix}/sales/orders/${encodeURIComponent(record.id)}${tab ? `?tab=${tab}` : ''}`
 }
+
+/** owb-of-wf2 (W5): where the row's "+" (Add a piece) leads — a draft's own page; a confirmed order's Lines tab (the office's amendment). */
+export const addLinePageOf = (prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>): string => (record.kind === 'ORDER' ? pageOf(prefix, record, 'lines') : pageOf(prefix, record))
 
 /** The office's own window targets (the part hands them back through `onOpen`). */
 export type OfficeWindow = 'asks' | 'print' | 'printAgain' | 'ship'
@@ -58,6 +61,9 @@ export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate): Sh
   return out
 }
 
+/** The read's department state as the part's (owb-of-wf2 W5; the portal's adapter maps it the same way). */
+const DEPARTMENT_STATE: Readonly<Record<NonNullable<SheetRowRead['departments']>[number]['state'], SheetDepartmentStep['state']>> = Object.freeze({ DONE: 'done', NOW: 'now', TO_COME: 'later' })
+
 /** A read row as the part's order (the office's: an office number on an ORDER, the request's own on a REQUEST — the read decides). */
 export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate): OrdersSheetOrder {
   const key = orderKeyOf(row)
@@ -77,6 +83,8 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate): O
     pieces: row.pieces,
     may: { open: true, confirm: row.may.confirm, deleteDraft: row.may.deleteDraft, editLines: row.may.editLines },
     lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks })),
+    // owb-of-wf2 (W5): the dots after the number — an order's route as the read says it (none: no strip); a request has none yet.
+    departments: (row.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })),
   }
 }
 
@@ -97,14 +105,19 @@ export const TILES: ReadonlyArray<{ readonly id: TileId; readonly tone: GridTone
   { id: 'readyToShip', tone: 'success', filter: 'ready' },
 ])
 
-/** The filters whose count the read gives (a tile counts the same orders). */
-const FILTER_COUNT: Partial<Record<SheetFilter, TileId>> = { incoming: 'incoming', confirmed: 'waitingForPrint', production: 'inProduction', ready: 'readyToShip' }
-
-/** All · Drafts · Incoming · Confirmed · In production · Ready to ship · Shipped · Delivered, and the chip "Withdrawn" (hidden by default). */
-export function filtersOf(tiles: SheetTiles | null, t: Translate): Array<{ id: SheetFilter; words: string; count?: number; tone?: SheetTabTone }> {
-  return (['all', 'drafts', 'incoming', 'confirmed', 'production', 'ready', 'shipped', 'delivered', 'withdrawn'] as const).map((id) => {
-    const tile = FILTER_COUNT[id]
-    return tile && tiles ? { id, words: t(`office.filter.${id}`), count: tiles[tile], tone: FILTER_TONE[id] } : { id, words: t(`office.filter.${id}`) }
+/**
+ * owb-of-wf2 (walk fix W1, W2; prototype office.js O_FILTERS + portal.js filterTabs): the design's 8 tabs — All · Drafts · Incoming ·
+ * Confirmed · In production · Ready to ship · Shipped · Delivered — each with its count, also 0. All counts the withdrawn orders too
+ * (they stay under All: the design's All keeps every order that is not a draft; the Sheet hides them behind the toolbar's chip).
+ * No count before the first read (never a made-up 0).
+ */
+export function filtersOf(counts: SheetCounts | null, t: Translate): Array<{ id: SheetFilter; words: string; count?: number; tone?: SheetTabTone }> {
+  return SHEET_FILTERS.map((id) => {
+    const words = t(`office.filter.${id}`)
+    if (!counts) return { id, words }
+    const count = id === 'all' ? counts.all + counts.withdrawn : counts[id]
+    const tone = FILTER_TONE[id]
+    return tone ? { id, words, count, tone } : { id, words, count }
   })
 }
 
@@ -138,13 +151,6 @@ export function confirmPlanOf(rows: readonly SheetRowRead[], keys: readonly stri
     else go.push(row)
   }
   return { go, text, held, other }
-}
-
-/** Delete the drafts: only drafts the person may delete (a sent order is never deleted). */
-export function deletePlanOf(rows: readonly SheetRowRead[], keys: readonly string[]): { readonly go: SheetRowRead[]; readonly other: number } {
-  const picked = rows.filter((row) => keys.includes(orderKeyOf(row)))
-  const go = picked.filter((row) => row.kind === 'REQUEST' && row.life === 'DRAFT' && row.may.deleteDraft)
-  return { go, other: picked.length - go.length }
 }
 
 /** Restrict: confirmed orders (a SalesOrder) not restricted yet. */

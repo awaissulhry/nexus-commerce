@@ -28,6 +28,10 @@ import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permi
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // S3's legs (imported)
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of' // B-OP-044: the orders a shipment carries
+// owr-s2-1: P4 "Designer helps" (the ONE rule), the remake rule in ONE place, the lines' front + back pair (P11 c).
+import { designerHelpsOf } from '../orders/designer-helps'
+import { linePairsFor } from './line-pictures'
+import { remakesOf } from './remakes'
 import {
   dayOf,
   dayOrNull,
@@ -359,6 +363,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     const file = line.kind === 'FEE' ? undefined : pictureFiles.get(linePictureKey(line))
     return file ? { small: pictureAddresses.get(file.id) ?? null } : null
   }
+  // owr-s2-1 P11 c (D3 a): each goods line's front + back pair in its colour (the same walls, ./line-pictures.ts).
+  const pairs = await linePairsFor(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), reader.session.partyId, goods)
   const more = await recordMoreOf(reader, order, read.lines.map((line) => line.id), read.shipments)
   const status = statusOfOrder(order, read.shipments)
   const left = read.shipments.filter((row) => hasLeft(row.status))
@@ -416,6 +422,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       pieces: { ordered: totals.ordered, shipped: totals.shipped, open: totals.toShip },
       picture: linePicture(line), // owb-po-lms1
       mockup: more.mockupOf.get(line.id) ?? null, // owb-po-lms1
+      pictures: line.kind === 'FEE' ? null : (pairs.get(line.id) ?? null), // owr-s2-1 P11 c
     }
   })
   return {
@@ -472,13 +479,15 @@ type ShipWay = 'ALONE' | 'TOGETHER' | 'WAREHOUSE'
  * What the order page draws beside the record, read in the tenant's scope for THIS party's order only (the partner read found it);
  * never an office person, series or note, no price:
  *   design     WAITING_YOU while an ARTWORK or PROOF approval (approvals-out, owb-b8's design kinds) on the order or one of its
- *              lines is OPEN and the person reads approvals (portal.approvals.view); else null. The approvals hold no "help" state,
- *              so HELP never comes.
+ *              lines is OPEN and the person reads approvals (portal.approvals.view); else (owr-s2-1 P4) HELP while the customer's
+ *              Factory designer (or backup) follows the order or the request it came from and its newest design approval is not
+ *              approved (../orders/designer-helps.ts, the office sheet's "With the designer"; a yes/no, never a name); else null.
  *   mockupOf   per line: its newest artwork file the customer may open (ARTWORK, shared with the party, available, the content
  *              wall, a priced one only with prices): its name and pages — no page count is stored, so 1.
  *   remakeOf   the past order a reorder copied (its Draft/Sent order of source REORDER: its lines' sourceOrderLineId → their order,
  *              the party's own, the most named), else the order a return's remake replaces (the office sheet's own rule:
- *              ReturnAuthorisation.replacementOrderId), by the customer's own number; null: none.
+ *              ReturnAuthorisation.replacementOrderId), by the customer's own number; null: none. owr-s2-1: the ONE rule is
+ *              ./remakes.ts (the sheet's rows read it too).
  *   delivery   the ship way of its shipments shown to the customer (design § 7 "three ways"): WAREHOUSE when one goes through our
  *              warehouse (S3's legs, atWarehouseOf), TOGETHER when one carries another order of the customer (B-OP-044), else
  *              ALONE; no shipment yet: null.
@@ -493,24 +502,18 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     const walled = artwork.length > 0 ? await contentWalledFor(client, partyId, artwork.map((file) => file.id)) : new Set<string>()
     const mockupOf = new Map<string, { name: string; pages: number }>()
     for (const file of artwork) if (!walled.has(file.id) && !mockupOf.has(file.recordId)) mockupOf.set(file.recordId, { name: file.originalName, pages: 1 })
-    const reorders = await client.portalOrderRequest.findMany({ where: { salesOrderId: order.id, partyId, source: 'REORDER' }, select: { id: true } })
-    const copied = reorders.length > 0 ? await client.portalOrderRequestLine.findMany({ where: { requestId: { in: reorders.map((row) => row.id) }, sourceOrderLineId: { not: null } }, select: { sourceOrderLineId: true } }) : []
-    const sourceIds = [...new Set(copied.flatMap((row) => (row.sourceOrderLineId ? [row.sourceOrderLineId] : [])))]
-    const pastLines = sourceIds.length > 0 ? await client.salesOrderLine.findMany({ where: { id: { in: sourceIds }, partyId }, select: { orderId: true } }) : []
-    const named = new Map<string, number>()
-    for (const line of pastLines) if (line.orderId !== order.id) named.set(line.orderId, (named.get(line.orderId) ?? 0) + 1)
-    // Else the order a return's remake replaces (the office sheet's own "remake of": ReturnAuthorisation.replacementOrderId).
-    const replaced = named.size === 0 ? await client.returnAuthorisation.findFirst({ where: { replacementOrderId: order.id, partyId, salesOrderId: { not: null } }, select: { salesOrderId: true }, orderBy: [{ requestedAt: 'desc' }, { id: 'asc' }] }) : null
-    const pastId = [...named.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? replaced?.salesOrderId ?? null
-    const past = pastId ? await client.salesOrder.findFirst({ where: { id: pastId, partyId }, select: { id: true, customerSeq: true } }) : null
-    const pastNumber = past ? customerNumberOf('ORDER', past.customerSeq) : null
+    // owr-s2-1: the remake rule in ONE place (./remakes.ts; the sheet's rows read it too).
+    const remake = (await remakesOf(client, partyId, { orderIds: [order.id], requestIds: [] })).get(order.id) ?? null
+    // owr-s2-1 P4: the customer's Factory designer helps (the office sheet's rule) — only when no design waits for the person.
+    const fromRequests = waiting > 0 ? [] : await client.portalOrderRequest.findMany({ where: { salesOrderId: order.id, partyId }, select: { id: true } })
+    const helps = waiting > 0 ? false : (await designerHelpsOf(client, [{ id: order.id, partyId, orderId: order.id, requestIds: fromRequests.map((row) => row.id) }])).has(order.id)
     const legs = shipments.length > 0 ? await atWarehouseOf(client, { partyId, shipmentIds: shipments.map((row) => row.id) }) : new Map()
     const carried = shipments.length > 0 ? await orderIdsOfShipments(client, shipments.map((row) => ({ id: row.id, salesOrderId: row.salesOrderId }))) : new Map<string, string[]>()
     const delivery: ShipWay | null = shipments.length === 0 ? null : legs.size > 0 ? 'WAREHOUSE' : [...carried.values()].some((ids) => ids.some((id) => id !== order.id)) ? 'TOGETHER' : 'ALONE'
     return {
-      design: waiting > 0 ? ('WAITING_YOU' as const) : null,
+      design: waiting > 0 ? ('WAITING_YOU' as const) : helps ? ('HELP' as const) : null,
       mockupOf,
-      remakeOf: past && pastNumber ? { id: past.id, yourNumber: pastNumber } : null,
+      remakeOf: remake,
       delivery,
     }
   })

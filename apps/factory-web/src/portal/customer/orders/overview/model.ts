@@ -27,7 +27,7 @@ export type OverviewInput = Pick<OrderRecordViewModel, 'progress' | 'revision' |
 
 type StripTone = 'warning' | 'danger' | 'info'
 
-/** A strip's ONE door: Review and confirm, See what waits for you ›, Pay the deposit, Ask a question, Try again. */
+/** A strip’s ONE door: Accept the new order, See what waits for you ›, Pay the deposit, Ask a question, Try again. */
 export type StripDoor =
   | { readonly kind: 'reconfirm'; readonly held: string | null }
   | { readonly kind: 'waiting'; readonly href: string }
@@ -138,7 +138,7 @@ export function whereOf(input: OverviewInput): WhereModel {
       strips.push({ id: 'hold', tone: stripToneOf(view.tone), title: pw.say(view.title), lines: [view.body ? pw.say(view.body) : null, more > 0 ? pw.t('parts.hold.more', { count: more }) : null].filter((line): line is string => !!line), door: { kind: 'ask' } })
     }
   }
-  // 5 · a problem it reported (our answer comes in Messages; "Report a problem" is in the band's ⋯).
+  // 5 · a problem it reported (our answer comes in Messages; owr-s2-6: "Report a problem" is the last choice of "Ask for a change…").
   const chip = input.problem?.chip ?? null
   if (chip) strips.push({ id: 'problem', tone: stripToneOf(chip.tone), title: chip.text, lines: [], door: null })
   const promise = promiseOf(order)

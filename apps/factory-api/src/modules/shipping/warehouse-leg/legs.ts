@@ -5,6 +5,8 @@ import { LEG_ARRIVED_ACTION, LEG_FORWARDED_ACTION, LEG_LABEL_ACTION } from '@nex
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { SHIPPING_MANAGE, SHIPPING_PLAN, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { legMayOf, legProblems, legStateOf, NO_LABEL_WARNING } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
+// owr-s3-4 step 1 (R6 B9): "Left with no carrier chosen" — a warning in the act's audit row, never a stop.
+import { leftWarningsAfter, leftWarningsOfSendOn } from '@nexus/factory-domain/shipping/shipments/left-warnings'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/passed-warnings'
@@ -103,6 +105,8 @@ export async function sendOn(caller: CommandCaller, shipmentId: string, body: Fo
         // Sent on without the customer's label: allowed, with this warning in the history (design `sendOn`).
         ...(withoutLabel ? { warning: NO_LABEL_WARNING.en } : {}),
         ...passedWarningsAfter(passed),
+        // owr-s3-4 (B9): sent on with no carrier given — allowed, the warning is kept here (never a 409).
+        ...leftWarningsAfter(leftWarningsOfSendOn({ carrier })),
       },
     })
     tools.emit({ type: 'shipment.forwarded', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, warehouseSiteId: leg.warehouseSiteId, withoutLabel, salesOrderIds: await ordersOfShipment(tools.tx, current), partyId: current.partyId } })
@@ -168,13 +172,17 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
           { status: { not: 'CANCELLED' } },
         ],
       },
-      select: { id: true, status: true, version: true, companyId: true, siteId: true, partyId: true },
+      select: { id: true, status: true, version: true, companyId: true, siteId: true, partyId: true, salesOrderId: true },
       orderBy: { id: 'asc' },
     })
     const legs = await legsOf(client, shipments.map((shipment) => shipment.id))
     const sites = await client.site.findMany({ where: { id: { in: [...new Set([...legs.values()].map((leg) => leg.warehouseSiteId))] } }, select: { id: true, name: true, address: true } })
     const siteOf = new Map(sites.map((site) => [site.id, site]))
     const byCustomer = await labelsByCustomer(client, [...legs.values()].flatMap((leg) => (leg.customerLabelFileId ? [leg.customerLabelFileId] : [])))
+    // owr-s3-4 step 1 (R6 B3): a payment step due before shipping still open on an order of the shipment — the row shows the yellow
+    // line BEFORE "Send on" is pressed (the same rule Send on itself warns with: ./payment.ts leavingWarningsOf).
+    const paymentDue = new Map<string, boolean>()
+    for (const shipment of shipments) if (legs.has(shipment.id)) paymentDue.set(shipment.id, (await leavingWarningsOf(client, { id: shipment.id, salesOrderId: shipment.salesOrderId }, { toOurWarehouse: false })).length > 0)
     return {
       legs: shipments.flatMap((shipment) => {
         const leg = legs.get(shipment.id)
@@ -191,6 +199,7 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
             forwardedAt: leg.forwardedAt ? iso(leg.forwardedAt) : null,
             forwardedWithoutLabel: leg.forwardedWithoutLabel,
             label: leg.customerLabelFileId && leg.customerLabelAt ? { sentAt: iso(leg.customerLabelAt), byCustomer: byCustomer.get(leg.customerLabelFileId) ?? false, fileId: leg.customerLabelFileId } : null,
+            paymentDue: paymentDue.get(shipment.id) ?? false, // owr-s3-4 (B3)
             may: legMayOf({ shipmentStatus: shipment.status, arrived: leg.arrivedAt !== null, forwarded: leg.forwardedAt !== null }, { manage: mayOn(context, SHIPPING_MANAGE, scope), plan: mayOn(context, SHIPPING_PLAN, scope) }),
           },
         ]

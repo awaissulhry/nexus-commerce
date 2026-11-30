@@ -12,6 +12,11 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { ensureThread, writeMessage } from '../threads'
 import { officeChatCount, officeConversations } from './conversations'
 import { officeChatPeople } from './people'
+// owr-s1-2: every s2 write, driven by customer B and by an office person limited to B.
+import { readThread } from '../threads'
+import { deleteOfficeMessage } from './deletions'
+import { changeOfficeGroup, createOfficeGroup, deleteOfficeGroup, officePickList } from './groups'
+import { officeAddPerson, officeTakeOutPerson } from './people-write'
 
 /**
  * owr-s1-1 step 5 — THE WALLS of every owr-s1-1 read (S1 THE CHAT; _owr-s1-common "The walls"; the wall-party.pg way: every answer
@@ -216,3 +221,110 @@ describe('the walls of every owr-s1-1 read', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     for (const who of Object.keys(answers)) expect(answers[who]!.join('\n'), who).not.toMatch(/"amount"/)
   })
 })
+
+// ── owr-s1-2 step 4 (S1 THE CHAT): THE WALLS of every s2 write — customer B's buyer and an office person limited to customer B drive every
+// write on A's group, order and message: each refused as "not found" (404, never 403 or a name), nothing written, every answer scanned for
+// A's names and ids. And the lead's contract change: the portal never receives a `u:` key of an office person outside the owner's pool.
+describe('owr-s1-2: the walls of every s2 write', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const written = async () => ({
+    groups: (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "ChatGroup" WHERE "tenantId" = $1`, [world.tenantId]))[0]!.n,
+    members: (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "ChatGroupMember" WHERE "tenantId" = $1`, [world.tenantId]))[0]!.n,
+    orderPeople: (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "OrderPortalPerson" WHERE "tenantId" = $1`, [world.tenantId]))[0]!.n,
+    follows: (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "RecordFollower" WHERE "tenantId" = $1`, [world.tenantId]))[0]!.n,
+    erasures: (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "MessageErasure" WHERE "tenantId" = $1`, [world.tenantId]))[0]!.n,
+    hides: (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "MessageHide" WHERE "tenantId" = $1`, [world.tenantId]))[0]!.n,
+    sizes: (await admin<{ name: string; version: number; deletedAt: Date | null }>(`SELECT name, version, "deletedAt" FROM "ChatGroup" WHERE id = $1`, [A.sizes]))[0],
+  })
+
+  it('customer B\'s buyer: every portal write on A\'s group, order and message → 404, nothing written, no marker of A', async () => {
+    const message = (await admin<{ id: string }>(`SELECT m.id FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m.audience = 'PARTNER' AND m."eventKey" IS NULL ORDER BY m.at DESC LIMIT 1`, [A.so1]))[0]!.id
+    const before = await written()
+    const tries = [
+      await buyerB.send('PATCH', `/portal/chat/groups/${A.sizes}`, { version: 1, name: 'Made-up taken over' }),
+      await buyerB.send('DELETE', `/portal/chat/groups/${A.sizes}?version=1`, undefined),
+      await buyerB.send('POST', `/portal/chat/threads/ChatGroup/${A.sizes}/people`, { userId: world.people.buyer.id }),
+      await buyerB.send('DELETE', `/portal/chat/threads/ChatGroup/${A.sizes}/people/${world.people.buyer.id}`, undefined),
+      await buyerB.send('POST', `/portal/chat/threads/SalesOrder/${A.so1}/people`, { userId: world.people.viewer.id }),
+      await buyerB.send('DELETE', `/portal/chat/threads/SalesOrder/${A.so1}/people/${world.people.viewer.id}`, undefined),
+      await buyerB.send('POST', `/portal/chat/messages/${message}/delete`, { for: 'EVERYONE' }),
+      await buyerB.send('POST', `/portal/chat/messages/${message}/delete`, { for: 'ME' }),
+    ]
+    for (const answer of tries) {
+      expect(answer.status, JSON.stringify(answer.body)).toBe(404)
+      for (const marker of markersOfA) expect(JSON.stringify(answer.body), marker).not.toContain(marker)
+    }
+    // A post into A's group: refused (404; 403 when B's role writes in no conversation at all), never a word of A.
+    const post = await buyerB.send('POST', `/portal/threads/ChatGroup/${A.sizes}/messages`, { body: 'Made-up: B writes in A\'s group.' })
+    expect([403, 404]).toContain(post.status)
+    for (const marker of markersOfA) expect(JSON.stringify(post.body), marker).not.toContain(marker)
+    // B's own pick list never lists A's people.
+    const picks = await buyerB.get('/portal/chat/pick-list')
+    expect(picks.status).toBe(200)
+    for (const marker of markersOfA) expect(JSON.stringify(picks.body), marker).not.toContain(marker)
+    // B makes a group of its own — never with A's people.
+    const refused = await buyerB.send('POST', '/portal/chat/groups', { name: 'Made-up B group', people: [world.people.buyer.id] })
+    expect(refused.status).toBe(400)
+    expect(await written()).toEqual(before)
+  })
+
+  it('an office person limited to customer B: every office write on A\'s group, order, customer and message → not found, nothing written', async () => {
+    const message = (await admin<{ id: string }>(`SELECT m.id FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m."eventKey" IS NULL ORDER BY m.at DESC LIMIT 1`, [A.so1]))[0]!.id
+    const before = await written()
+    // Sales limited to B, and the same person with every chat right (the Owner's rights, still limited to B).
+    const limited = [OFFICE.salesOfB!(), callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: PEOPLE.salesOfB, grants: [grant([...READER, 'orders.view', 'threads.groups.manage', 'threads.groups.manageOwn', 'threads.erased.read'], [seedUuid(NS, 'party:P3')])], requestId: newId() })]
+    /** The refusal a write ends with (null: it went through — a wall failed). One after another: one database connection each. */
+    const refusalOf = async (work: () => Promise<unknown>): Promise<{ code?: string; message?: string } | null> => {
+      try {
+        await work()
+        return null
+      } catch (error) {
+        return error as { code?: string; message?: string }
+      }
+    }
+    for (const caller of limited) {
+      const works: (() => Promise<unknown>)[] = [
+        () => officePickList(caller, A.p1),
+        () => createOfficeGroup(caller, { partyId: A.p1, name: 'Made-up B on A', people: [] }),
+        () => changeOfficeGroup(caller, A.sizes, { version: 1, name: 'Made-up taken over' }),
+        () => deleteOfficeGroup(caller, A.sizes, 1),
+        () => officeAddPerson(caller, { type: 'ChatGroup', id: A.sizes }, world.people.viewer.id),
+        () => officeTakeOutPerson(caller, { type: 'ChatGroup', id: A.sizes }, world.officeId),
+        () => officeAddPerson(caller, { type: 'SalesOrder', id: A.so1 }, world.people.viewer.id),
+        () => deleteOfficeMessage(caller, message, 'EVERYONE'),
+        () => deleteOfficeMessage(caller, message, 'ME'),
+      ]
+      for (const work of works) {
+        const error = await refusalOf(work)
+        expect(error).not.toBeNull()
+        expect(error!.code).toBe('not_found')
+        for (const marker of markersOfA) expect(String(error!.message), marker).not.toContain(marker)
+      }
+    }
+    expect(await written()).toEqual(before)
+  })
+
+  it('authorFaceKey: the portal never receives a `u:` key of an office person outside the owner\'s pool; the office reads `u:`', async () => {
+    // The seeds' owner wrote to A on SEED-SO-0001 and in "Sizes and fit" (beforeAll) and is NOT given to A: "The factory" on the portal.
+    const reads = [
+      await buyerA.get(`/portal/threads/SalesOrder/${A.so1}?limit=200`),
+      await buyerA.get(`/threads/SalesOrder/${A.so1}?limit=200`),
+      await buyerA.get(`/portal/threads/ChatGroup/${A.sizes}?limit=200`),
+    ]
+    for (const read of reads) {
+      expect(read.status, JSON.stringify(read.body)).toBe(200)
+      expect(JSON.stringify(read.body)).not.toContain(`u:${world.officeId}`)
+      const ours = (read.body.messages as Json[]).filter((message) => message.side === 'COMPANY' || message.direction === 'OUTBOUND')
+      for (const message of ours) expect(message.authorFaceKey === null || /^factory:\d+$/.test(message.authorFaceKey), JSON.stringify(message.authorFaceKey)).toBe(true)
+    }
+    // A buyer's own post names the buyer (`u:`), on the portal and in the office.
+    const post = await buyerA.send('POST', `/portal/threads/SalesOrder/${A.so1}/messages`, { body: 'Made-up walls: the buyer writes.' })
+    expect(post.status, JSON.stringify(post.body)).toBe(201)
+    expect(post.body.message.authorFaceKey).toBe(`u:${world.people.buyer.id}`)
+    const page = await buyerA.get(`/portal/threads/SalesOrder/${A.so1}?limit=200`)
+    expect((page.body.messages as Json[]).find((message) => message.id === post.body.message.id)!.authorFaceKey).toBe(`u:${world.people.buyer.id}`)
+    const office = await readThread(OFFICE.owner!(), { type: 'SalesOrder', id: A.so1 }, { limit: 200 })
+    expect(office.messages.find((message) => message.id === post.body.message.id)!.authorFaceKey).toBe(`u:${world.people.buyer.id}`)
+    expect(office.messages.some((message) => message.authorFaceKey === `u:${world.officeId}`)).toBe(true)
+  })
+})
+// ── end owr-s1-2

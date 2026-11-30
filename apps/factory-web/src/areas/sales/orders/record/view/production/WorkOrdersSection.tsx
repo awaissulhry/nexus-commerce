@@ -29,6 +29,8 @@ import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { floorToldAt } from '../../told'
 import { LineMenuButton } from '../LineMenu'
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
+import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4
+import { basketsAnswerOf } from '../../production/flow-now' // owr-s2-4 step 4
 import { BasketRows, PrintAgainButton } from './FlowProduction' // owb-of6 step 1: the Baskets rows (S5's read), Print again…
 import { PrintAgainWindow } from '../../print/PrintAgainWindow' // owb-of6 step 1: S3's window, through the base's stub (L10)
 import { PriorityRushDialog, WorkOrderDetail, type DetailEntry } from './WorkOrderDetail'
@@ -47,6 +49,7 @@ const WORK_ORDERS_NS = 'production-work-orders'
  */
 export function WorkOrdersSection({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
+  const f = useFlowWords() // owr-s2-4 step 4
   const [again, setAgain] = useState(false) // owb-of6: Print again… open
   const locale = useLocale()
   const state = model.production ?? null
@@ -77,12 +80,19 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   if (!state || state.status === 'loading') body = <PartReading rows={3} height={40} />
   else if (state.status === 'failed') body = <PartFailed part={t('productionTab.wo.title')} problem={state.problem} onRetry={() => actions?.onRetryProduction?.()} />
   // owb-of6 step 1 (L8): S5's basket read, once it answers, is the section's rows ("Step k of n", late); until then today's work orders.
-  else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} />
+  else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} workOrderHref={(id) => workOrderHref({ id, number: order.chain.workOrders.find((row) => row.id === id)?.number ?? '' })} />
+  // owr-s2-4 step 4 (M-3; prototype rec.js productionTab › Baskets): on the real page an order with no basket says so in the answer
+  // ("No basket yet. 1 line waits for a basket: …"), never "0 work orders · 0 pieces".
+  else if (model.flow?.baskets) body = null
   else if (work && (work.workOrders.length > 0 || work.mtm.length > 0)) body = <Rows order={order} model={model} actions={actions} href={workOrderHref} />
   else if (work) body = <EmptyWork model={model} uncovered={uncovered} />
   else body = <ChainOnly order={order} href={workOrderHref} />
+  // owr-s2-4 step 4 (O11, M-3): with S5's basket read the section is the design's "Baskets" — its count, its answer, its table.
+  const flowBaskets = model.flow?.baskets ?? null
+  const basketsAnswer = flowBaskets ? basketsAnswerOf({ status: order.status, baskets: flowBaskets, lines: order.lines.filter((line) => !line.feeKind).map((line) => [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · ')) }) : null
+  const flowAnswer = basketsAnswer ? (basketsAnswer.kind === 'before' ? f('owr.baskets.before') : basketsAnswer.kind === 'none' ? f('owr.baskets.none', { count: basketsAnswer.lines.length, lines: basketsAnswer.lines.join(' · ') }) : basketsAnswer.kind === 'late' ? f('owr.baskets.late', { count: basketsAnswer.count }) : null) : null
   return (
-    <Section id="work-orders" {...sectionMarkOf(model.flow, 'work-orders')} title={t('productionTab.wo.title')} answer={answer} asOf={work ? read!.asOf : null} buttons={[...(makeButton ? [makeButton] : []), ...(printAgain ? [printAgain] : [])]} info={<p>{t('productionTab.wo.infoBody')}</p>}>
+    <Section id="work-orders" {...sectionMarkOf(model.flow, 'work-orders')} {...(flowBaskets ? { count: flowBaskets.length || null } : {})} title={flowBaskets ? f('owr.baskets.title') : t('productionTab.wo.title')} answer={flowBaskets ? flowAnswer : answer} asOf={work ? read!.asOf : null} buttons={[...(makeButton ? [makeButton] : []), ...(printAgain ? [printAgain] : [])]} info={<p>{t('productionTab.wo.infoBody')}</p>}>
       {body}
       {/* owb-of6 step 1: S3's Print again window (the SAME codes, a reason), mounted once for the tab. */}
       <PrintAgainWindow open={again} onClose={() => setAgain(false)} companyId={order.companyId} orderId={order.id} />

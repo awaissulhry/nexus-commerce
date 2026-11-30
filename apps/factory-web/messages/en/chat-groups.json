@@ -1,0 +1,33 @@
+{
+  "groups": {
+    "new": "New group",
+    "name": "The name of the group",
+    "namePh": "The name of the group. For example: samples for 2027",
+    "office": {
+      "start": "Start"
+    },
+    "portal": {
+      "start": "Start"
+    },
+    "who": "Who is in it?",
+    "nobody": "No people for this customer yet.",
+    "pickOffice": "You pick from the customer’s people and the factory people the owner gave to this customer. You can change it later.",
+    "pickPortal": "You pick from your own people and the factory people for your brand. You can change it later.",
+    "customer": "Customer",
+    "opened": "The new group is open.",
+    "readingCustomers": "Reading the customers…",
+    "customersFailed": "The customers could not be read.",
+    "noCustomers": "No customer to pick.",
+    "readingPeople": "Reading the people…",
+    "peopleFailed": "The people could not be read.",
+    "busy": "The group is starting…",
+    "pickCustomer": "Pick the customer first.",
+    "nameNeeded": "The group needs a name.",
+    "refused": {
+      "name": "The name has 1 to 60 characters.",
+      "notInPickList": "A person you picked is not on the list any more.",
+      "customer": "Customer not found.",
+      "other": "The group could not be started."
+    }
+  }
+}

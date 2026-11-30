@@ -5,7 +5,7 @@ import { KeyValue, SummaryTable, type KeyValueItem } from '@nexus/ui/components'
 import { Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { decimalText, minutesText, moneyText, rangeWords } from '../../model'
+import { decimalText, minutesText, rangeWords } from '../../model'
 import type { TechPackBomLine, TechPackPicture, TechPackView } from '../api'
 import { coverageWords, NS, scopeWords, sizesText } from '../model'
 
@@ -212,16 +212,15 @@ export function BomLinesTable({ lines, label }: { lines: readonly TechPackBomLin
   const w = useWords()
   const locale = useLocale()
   if (lines.length === 0) return <Empty text={w.t('techpack.bom.noLines')} />
-  // A cost column only when the API sent one (the internal preview, the cost grain).
-  const costs = lines.some((line) => line.unitCost !== undefined || line.lineCost !== undefined)
-  const columns = [w.t('techpack.bom.col.seq'), w.t('techpack.bom.col.material'), w.t('techpack.bom.col.placement'), w.t('techpack.bom.col.quantity'), w.t('techpack.bom.col.colour'), w.t('techpack.bom.col.details'), ...(costs ? [w.t('techpack.bom.col.cost')] : [])]
+  // owr-s4-7s (round 38): no reader gets a cost — the API sends none, so the tab has no cost column.
+  const columns = [w.t('techpack.bom.col.seq'), w.t('techpack.bom.col.material'), w.t('techpack.bom.col.placement'), w.t('techpack.bom.col.quantity'), w.t('techpack.bom.col.colour'), w.t('techpack.bom.col.details')]
   return (
     <SummaryTable
       label={label}
       stackOnPhone
       columns={columns}
-      widths={['6%', '22%', '13%', '17%', '14%', undefined, ...(costs ? ['12%'] : [])]}
-      align={['left', 'left', 'left', 'left', 'left', 'left', ...(costs ? (['right'] as const) : [])]}
+      widths={['6%', '22%', '13%', '17%', '14%', undefined]}
+      align={['left', 'left', 'left', 'left', 'left', 'left']}
       rows={lines.map((line) => ({
         id: line.id,
         cells: [
@@ -231,7 +230,6 @@ export function BomLinesTable({ lines, label }: { lines: readonly TechPackBomLin
           quantityOf(line, locale, w),
           colourOf(line, w),
           detailsOf(line, w),
-          ...(costs ? [<Cell key="c" main={moneyText(line.lineCost, 'EUR', locale)} sub={line.unitCost ? w.t('techpack.bom.unitCost', { cost: moneyText(line.unitCost, 'EUR', locale) }) : null} />] : []),
         ],
       }))}
     />
@@ -343,20 +341,21 @@ export function ConstructionSection({ construction, locale }: { construction: No
           widths={['6%', '24%', '26%', '16%', undefined, ...(minutes ? ['9%'] : [])]}
           align={['left', 'left', 'left', 'left', 'left', ...(minutes ? (['right'] as const) : [])]}
           rows={construction.steps.map((step) => ({
-            id: `${step.seq}:${step.code}`,
+            // owr-s4-7s: the customer's copy keeps only a step's number, name and department (the other keys may be absent).
+            id: `${step.seq}:${step.code ?? step.name}`,
             cells: [
               String(step.seq),
               <Cell
                 key="o"
                 main={both(step.code, step.name)}
                 sub={both(
-                  w.product('department', step.workCentre),
+                  step.department ?? (step.workCentre ? w.product('department', step.workCentre) : null),
                   step.forCells ?? w.t('techpack.construction.everyCell'),
                   step.subcontracted ? (workshops && step.workshopParty ? w.t('techpack.construction.subcontractedTo', { party: step.workshopParty.code }) : w.t('techpack.construction.subcontracted')) : null,
                   step.instructions,
                 )}
               />,
-              step.settings.length === 0 ? DASH : <Cell key="s" main={step.settings[0]!.line} sub={step.settings.slice(1).map((setting) => setting.line).join(' · ') || null} />,
+              !step.settings || step.settings.length === 0 ? DASH : <Cell key="s" main={step.settings[0]!.line} sub={step.settings.slice(1).map((setting) => setting.line).join(' · ') || null} />,
               step.checkpoint ?? DASH,
               step.instruction ? (
                 <Cell

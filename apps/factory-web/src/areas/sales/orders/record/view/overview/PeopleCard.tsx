@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import type { ReactNode } from 'react' // owr-s2-4 step 2
 import { Users } from 'lucide-react' // owb-of-lm2
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owb-of-lm2: letters, never a photo (K)
 import { useFlowWords } from '../../flow-words' // owb-of-lm2
@@ -14,6 +15,7 @@ import { dayInstant, isFinal } from '../../../model' // F-OO-134
 import { planningHref } from '../../../../../../lib/production/work-order-acts/model' // F-OO-134: Open in Planning › (as the band's ⋯)
 import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame' // F-OP-104: the owner door
 import { peopleViewOf, placeLinesOf, placeLineWords, planningWorkOrderOf } from '../../overview/people'
+import { personChipsOf, type PersonChip } from '../../overview/people' // owr-s2-4 step 2 (O8): ONE People section of face chips
 import { answererWordsOf, answerHeldOf, OWNER_WORDS_NS } from '../../overview/people' // F-OO-133
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { PartState } from '../OrderRecordView' // F-OO-131: a failed read says so (never an empty card)
@@ -60,11 +62,14 @@ function PeopleBody({ order, model, actions }: { order: Order; model: OrderRecor
   const locale = useLocale() // F-OO-134
   const frame = useRecordFrame() // F-OP-104: "Answers the customer · Change…" is the conversation's owner door
   const customer = order.party?.legalName ?? ''
-  const f = useFlowWords() // owb-of-lm2
   const view = peopleViewOf(model.production)
-  if (view.status === 'failed') return <PartState problem={view.problem} label={t('overview.people.title')} onRetry={() => actions?.onRetryProduction?.()} />
   // F-OO-131: Read-only (no acting right on the page) sees the facts and the links, never a door.
   const readOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })
+  // owr-s2-4 step 2 (O8; prototype rec.js "People", peopleRow): with the flow's reads the card is ONE section of face chips — the people
+  // on the order, the supervisor, the backup and who answers the customer said under the name — with Add people (the People window)
+  // and "Give the graphics to the designer" in the head. The supervisor's Change… lives on Production › Production now (its ⋯).
+  if (model.flow) return <FlowPeople chips={personChipsOf(order.people, view.status === 'ready' ? view.people : null)} doors={frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors onFollowers={() => frame.openDoor?.('followers')} designer={order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL'} /> : null} />
+  if (view.status === 'failed') return <PartState problem={view.problem} label={t('overview.people.title')} onRetry={() => actions?.onRetryProduction?.()} />
   const askWait = model.people ? noteHeld(model.people.mayNote, 1) : null
   // F-OO-133: Change… (the owner door) held where it cannot save: no conversation on this page (the frame offers its doors only with
   // one), or no right to write in it.
@@ -75,23 +80,8 @@ function PeopleBody({ order, model, actions }: { order: Order; model: OrderRecor
   return (
     // F-SA-265 / F-SA-266: who is told about this order — the thread's followers (the frame's door); F-OO-131: in the head.
     // F-OO-135: "Followers · 4 ›" — the count the dock reported to the frame; no conversation on the page: no door (the head row stays).
-    <OverviewCard className="fw-so-people"
-      title={t('overview.people.title')}
-      // owb-of-lm2 (LOOK MATCH; prototype rec.js "People"): the tile, the count, the people of the order as faces (letters only, K), and
-      // Add people in the head (the followers door, as before) — or "Nobody is on this order yet."
-      {...(model.flow ? { icon: <Users aria-hidden />, tone: 'blue' as const, count: order.people.length, answer: order.people.length > 0 ? null : f('lm.people.nobody') } : {})}
-      aside={model.flow ? (frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors onFollowers={() => frame.openDoor?.('followers')} designer={order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL'} /> : null) : <FollowersDoor />}
-    >
-      {model.flow && order.people.length > 0 ? (
-        <ul className="fw-flow-ppl" aria-label={t('overview.people.title')}>
-          {order.people.map((person) => (
-            <li key={person.id} className="fw-flow-ppl-chip">
-              <Avatar name={person.name} size="sm" />
-              <b>{person.name}</b>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+    // owr-s2-4 step 2: the flow's face is FlowPeople (above); this is the face without the flow's reads (a design case), as before.
+    <OverviewCard className="fw-so-people" title={t('overview.people.title')} aside={<FollowersDoor />}>
       {view.status === 'loading' ? (
         <Skeleton height={44} />
       ) : view.status === 'withheld' ? (
@@ -161,9 +151,29 @@ function PeopleBody({ order, model, actions }: { order: Order; model: OrderRecor
           </Row>
         </RowList>
       )}
-      {/* owb-of5 step 2 (prototype: People's Add people · Give the graphics to the designer): the conversation's followers door, for who
-          may change the order (sales and the owner); the designer's door only before the print. Read-only: none. */}
-      {!model.flow && frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors onFollowers={() => frame.openDoor?.('followers')} designer={order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL'} /> : null}
+    </OverviewCard>
+  )
+}
+
+/** owr-s2-4 step 2 (O8): the design's People — faces with their roles under the name, the count, "Nobody is on this order yet." */
+function FlowPeople({ chips, doors }: { chips: readonly PersonChip[]; doors: ReactNode }) {
+  const t = useT('orders')
+  const f = useFlowWords()
+  return (
+    <OverviewCard className="fw-so-people" title={t('overview.people.title')} icon={<Users aria-hidden />} tone="blue" count={chips.length} answer={chips.length > 0 ? null : f('lm.people.nobody')} aside={doors}>
+      {chips.length > 0 ? (
+        <ul className="fw-flow-ppl" aria-label={t('overview.people.title')}>
+          {chips.map((person) => (
+            <li key={person.id} className="fw-flow-ppl-chip">
+              <Avatar name={person.name} size="sm" />
+              <span className="fw-flow-ppl-said">
+                <b>{person.name}</b>
+                {person.roles.length > 0 ? <small>{person.roles.map((role) => f(`owr.people.${role}`)).join(' · ')}</small> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </OverviewCard>
   )
 }

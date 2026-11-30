@@ -149,22 +149,56 @@ export function LinePicture({ line, size = 34 }: { line: Pick<OrderLine, 'pictur
 const lineName = (line: OrderLine, t: (key: string, params?: Readonly<Record<string, string | number>>) => string) =>
   t('look.lines.lineName', { seq: line.seq, product: line.style ? line.style.name.trim() || line.style.code : line.description?.trim() || t('look.lines.inWords') })
 
-/** LEFT: the design of one line big, its name and "1 of 3", the strip of every line's picture (no picture: "No picture yet"). */
+/**
+ * owr-s2-6 (P11 c, D3 a; P/ui.js mockPage: "FRONT" and "BACK" side by side on the page, in the line's colour): the line's front + back
+ * pair (owr-s2-1's `pictures`), else null — the viewer keeps the line's one picture.
+ */
+export function pairOf(line: Pick<OrderLine, 'pictures'> | null): { readonly front: string | null; readonly back: string | null } | null {
+  const front = line?.pictures?.front?.small?.url ?? null
+  const back = line?.pictures?.back?.small?.url ?? null
+  return front || back ? { front, back } : null
+}
+
+/**
+ * LEFT: the design of one line big, its name and "1 of 3", the strip of every line's picture (no picture: "No picture yet").
+ * owr-s2-6 (P11; P/ui.js mockViewer): a line with its design file says the file's NAME and "A4 page · front and back on one page"; the
+ * page shows the line's FRONT and BACK in its colour when they are marked (D3 a), else its one picture.
+ */
 function MockViewer({ lines, onPicture }: { lines: readonly OrderLine[]; onPicture?: () => void }): ReactNode {
   const { t } = useOrderWords()
   const [at, setAt] = useState(0)
   const index = Math.max(0, Math.min(lines.length - 1, at))
   const line = lines[index] ?? null
   const url = line?.picture?.small?.url ?? null
+  const pair = pairOf(line)
+  const name = line ? lineName(line, t) : ''
+  const shown = pair !== null || url !== null
   return (
     <div className="fw-plk-mock">
-      <div className={`fw-plk-stage${url ? '' : ' is-plain'}`}>{url ? <img src={url} alt={line ? lineName(line, t) : ''} /> : <ImageIcon size={40} aria-hidden />}</div>
+      <div className={`fw-plk-stage${shown ? '' : ' is-plain'}${pair ? ' is-pair' : ''}`}>
+        {pair ? (
+          <>
+            <figure className="fw-plk-side">
+              {pair.front ? <img src={pair.front} alt={t('look.mock.frontOf', { line: name })} /> : <ImageIcon size={32} aria-hidden />}
+              <figcaption>{t('look.mock.front')}</figcaption>
+            </figure>
+            <figure className="fw-plk-side">
+              {pair.back ? <img src={pair.back} alt={t('look.mock.backOf', { line: name })} /> : <ImageIcon size={32} aria-hidden />}
+              <figcaption>{t('look.mock.back')}</figcaption>
+            </figure>
+          </>
+        ) : url ? (
+          <img src={url} alt={name} />
+        ) : (
+          <ImageIcon size={40} aria-hidden />
+        )}
+      </div>
       <div className="fw-plk-cap">
-        {url && line ? (
+        {shown && line ? (
           <>
             <span className="fw-plk-fn">
-              <strong>{line.mockup ? line.mockup.name : lineName(line, t)}</strong>
-              <span className="fw-plk-sub">{line.mockup ? lineName(line, t) : (line.colourway?.name ?? t('look.lines.noMaterial'))}</span>
+              <strong>{line.mockup ? line.mockup.name : name}</strong>
+              <span className="fw-plk-sub">{line.mockup ? t('look.mock.a4') : (line.colourway?.name ?? t('look.lines.noMaterial'))}</span>
             </span>
             {lines.length > 1 ? <Pill tone="neutral">{t('look.mock.of', { at: index + 1, count: lines.length })}</Pill> : null}
           </>
@@ -182,11 +216,12 @@ function MockViewer({ lines, onPicture }: { lines: readonly OrderLine[]; onPictu
           </>
         )}
       </div>
-      {lines.length > 1 && lines.some((entry) => entry.picture?.small) ? (
+      {lines.length > 1 && lines.some((entry) => entry.picture?.small || pairOf(entry)) ? (
         <div className="fw-plk-strip" role="group" aria-label={t('look.mock.strip')}>
           {lines.map((entry, k) => (
             <button key={entry.id} type="button" className="fw-plk-th" aria-pressed={k === index} aria-label={lineName(entry, t)} onClick={() => setAt(k)}>
-              <LinePicture line={entry} size={56} />
+              {/* owr-s2-6 (P11): the thumb in the line's colour — its front when marked, else its one picture. */}
+              <LinePicture line={pairOf(entry)?.front ? { style: entry.style, picture: entry.pictures?.front ?? null } : entry} size={56} />
             </button>
           ))}
         </div>

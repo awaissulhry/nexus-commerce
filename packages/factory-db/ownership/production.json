@@ -169,6 +169,14 @@
       "access": {
         "factory_runtime": { "privileges": ["select", "insert", "update"] }
       }
+    },
+    "MeasurementPagePlacement": {
+      "about": "owr-s3-6: the office places the scan code on an order line's MEASUREMENT page (its newest measurement sheet, page 1, printed after the design page), moves it, and reads the places — a reader of measurements only (the API: body data); nobody deletes one (the line or the file going takes it with it). Ids and millimetres only, never a measurement. The floor reads none (it reads the printed page); the customer reads none.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
     }
   }
 }

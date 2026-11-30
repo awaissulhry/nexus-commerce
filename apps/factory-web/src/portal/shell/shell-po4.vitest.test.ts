@@ -36,9 +36,12 @@ describe('owb-po4.2 — the portal frame on the office’s rail and sub-sidebar'
     ])
     expect(railRow(html, '/p/BRAND-ALPHA')).toContain('aria-current="page"')
     expect(railRows(html).filter((tag) => tag.includes('aria-current="page"'))).toHaveLength(1)
-    // The one task list's words: "Orders, 2 to confirm" (Orders also counts Production's and Returns', none here), Products' approvals.
-    expect(railRow(html, '/p/BRAND-ALPHA/orders')).toContain('aria-label="Orders, 2 to confirm"')
-    expect(railRow(html, '/p/BRAND-ALPHA/catalogue')).toContain('aria-label="Products, 1 to approve"')
+    // owr-s1-7 step 7.4 (P1; moved pin, the design's `railHTML`): the portal's rail carries NO count — no "Orders, 2 to confirm" any more;
+    // the menu counts what its page lists (Orders: the orders the reader may see) and the phone's bottom bar keeps the task list's counts.
+    expect(railRow(html, '/p/BRAND-ALPHA/orders')).toContain('aria-label="Orders"')
+    expect(railRow(html, '/p/BRAND-ALPHA/orders')).not.toContain('to confirm')
+    expect(railRow(html, '/p/BRAND-ALPHA/catalogue')).toContain('aria-label="Products"')
+    expect(railRows(html).join('')).not.toContain('h10-nav-badge')
     expect(railRow(html, '/p/BRAND-ALPHA/people')).toContain('aria-label="People"')
     // The top bar keeps the search ("your PO number works") and the bell.
     expect(html).toContain('your PO number works')

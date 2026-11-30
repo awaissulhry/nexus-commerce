@@ -1,0 +1,198 @@
+'use client'
+
+import { useEffect, useRef } from 'react'
+import { AtSign, Camera, Mic, Paperclip, Search, X, type LucideIcon } from 'lucide-react'
+import { Button, Select } from '@nexus/ui/primitives'
+import { useT } from '../../../i18n/provider'
+import { CHAT_PANEL_NS, type ChatDoor } from '../../door'
+import { subOf, titleOf, type ConversationRow } from '../../model'
+import { ChatPicture } from '../../view/ChatPicture'
+import { CHAT_SEARCH_NS, doorKey, hitsHeadKey, kindKey, kindsFor, type FromPick, type SearchCriteria, type SearchHit, type SearchKind } from '../model'
+import type { SearchRun } from '../use-chat-search'
+import { HitRow, Marked } from './HitRow'
+import '../search.css'
+
+/**
+ * owr-s1-7 step 7.1 — the SEARCH (prototype chat.js:92-103 `chatSearchBar` + `chatResults`; css v2.css:690-694, :976; walk 22): the field
+ * (radius 18, height 36; "Search chats, messages and files" in the list, "Search in this chat" in one chat; × "Clear the search" while
+ * searching) · "Find in" chips (28 high: All · Photos · Files · Voice · "@ You", never "@ You" on the floor) · the "From" select ("From
+ * anybody", then the people who wrote in scope; aria "From which person"). The results: the list — "Chats · n" (rows that open the chat)
+ * then "Messages · n"; one chat — "Found · n"; a hit opens its chat at the message. "Nothing found. Try another word, person or kind.";
+ * the cap line when the server searched only the 500 newest chats.
+ */
+
+export interface ChatSearchModel {
+  readonly door: ChatDoor
+  readonly inChat: boolean
+  readonly criteria: SearchCriteria
+  readonly fromOptions: readonly FromPick[]
+  readonly run: SearchRun
+  /** fileId → a photo's small preview (null: locked or none). */
+  readonly thumbs: Readonly<Record<string, string | null>>
+  readonly today: string
+  /** One chat's search opens with the focus in its field. */
+  readonly focus: boolean
+}
+
+export interface ChatSearchActions {
+  readonly onWords?: (q: string) => void
+  readonly onClear?: () => void
+  readonly onKind?: (kind: SearchKind) => void
+  readonly onFrom?: (key: string | null) => void
+  readonly onOpenChat?: (row: ConversationRow) => void
+  readonly onOpenHit?: (hit: SearchHit) => void
+  readonly onMore?: () => void
+  readonly onRetry?: () => void
+}
+
+const KIND_ICON: Readonly<Record<SearchKind, LucideIcon>> = { ALL: Search, PHOTO: Camera, FILE: Paperclip, VOICE: Mic, MENTIONS: AtSign }
+
+export function ChatSearchView({ model, actions = {} }: { readonly model: ChatSearchModel; readonly actions?: ChatSearchActions }) {
+  const t = useT(CHAT_SEARCH_NS)
+  const panelT = useT(CHAT_PANEL_NS)
+  const life = useT('order-life')
+  const field = useRef<HTMLInputElement | null>(null)
+  const { door, inChat, criteria, run } = model
+  const floor = door === 'floor'
+  const placeholder = t(doorKey(door, inChat ? 'chat' : 'list'))
+  const searching = criteria.q.trim() !== '' || criteria.kind !== 'ALL' || criteria.from !== null
+  useEffect(() => {
+    // Once, when the search opens (one chat's search: the field first).
+    if (model.focus) field.current?.focus()
+  }, [model.focus])
+
+  const results = (() => {
+    if (!searching) return null
+    const shown = run.chats.length > 0 || run.hits.length > 0
+    if (!shown && (run.state === 'loading' || run.state === 'idle')) {
+      return (
+        <p className="fw-cps-quiet" role="status">
+          {run.state === 'loading' ? t('search.reading') : t(doorKey(door, 'short'))}
+        </p>
+      )
+    }
+    if (!shown && run.state === 'error') {
+      return (
+        <p className="fw-cps-quiet" role="alert">
+          {t('search.failed')}{' '}
+          <Button size="xs" variant="link" inline onClick={() => actions.onRetry?.()}>
+            {t(doorKey(door, 'retry'))}
+          </Button>
+        </p>
+      )
+    }
+    if (!shown) {
+      return (
+        <div className="fw-cps-empty">
+          <Search size={22} aria-hidden />
+          <div>{t(doorKey(door, 'none'))}</div>
+          {run.capped ? <p className="fw-cps-quiet">{t(doorKey(door, 'capped'))}</p> : null}
+        </div>
+      )
+    }
+    return (
+      <div className="fw-cps-list" aria-busy={run.state === 'loading' || undefined}>
+        {!inChat && run.chats.length > 0 ? (
+          <>
+            <h3 className="fw-cps-sech">{t('search.chats', { count: run.chats.length })}</h3>
+            {run.chats.map((row) => {
+              const title = titleOf(row, door, panelT)
+              return (
+                <button key={`${row.key.recordType}:${row.key.recordId}`} type="button" className="fw-cps-hit" onClick={() => actions.onOpenChat?.(row)}>
+                  <ChatPicture picture={row.picture} door={door} title={title} />
+                  <span className="fw-cps-text">
+                    <span className="fw-cps-r1">
+                      <b>
+                        <Marked text={title} q={criteria.q} />
+                      </b>
+                    </span>
+                    <span className="fw-cps-r2">
+                      <span>{subOf(row, door, { t: panelT, life })}</span>
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </>
+        ) : null}
+        {run.hits.length > 0 ? (
+          <>
+            <h3 className="fw-cps-sech">{t(hitsHeadKey(inChat), { count: run.hits.length })}</h3>
+            {run.hits.map((hit) => (
+              <HitRow
+                key={`${hit.message.id}:${hit.message.file?.id ?? ''}`}
+                model={{ door, inChat, hit, q: criteria.q, today: model.today, ...(hit.message.file ? { thumb: model.thumbs[hit.message.file.id] } : {}) }}
+                {...(actions.onOpenHit ? { onOpen: actions.onOpenHit } : {})}
+              />
+            ))}
+          </>
+        ) : null}
+        {run.cursor ? (
+          <div className="fw-cps-more">
+            <Button size="sm" heldReason={run.loadingMore ? t('search.reading') : null} onClick={() => actions.onMore?.()}>
+              {t(doorKey(door, 'more'))}
+            </Button>
+          </div>
+        ) : null}
+        {run.capped ? <p className="fw-cps-quiet">{t(doorKey(door, 'capped'))}</p> : null}
+      </div>
+    )
+  })()
+
+  return (
+    <div className={`fw-cps${floor ? ' is-floor' : ''}`} role="search">
+      <div className="fw-cps-find">
+        <label className="fw-cps-q">
+          <Search size={15} aria-hidden />
+          <input
+            ref={field}
+            type="text"
+            enterKeyHint="search"
+            value={criteria.q}
+            placeholder={placeholder}
+            aria-label={placeholder}
+            maxLength={100}
+            onChange={(event) => actions.onWords?.(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && searching) {
+                event.preventDefault()
+                event.stopPropagation()
+                actions.onClear?.()
+              }
+            }}
+          />
+          {searching ? (
+            <button type="button" className="fw-cps-clear" onClick={() => actions.onClear?.()} aria-label={t(doorKey(door, 'clear'))} title={t(doorKey(door, 'clear'))}>
+              <X size={13} aria-hidden />
+            </button>
+          ) : null}
+        </label>
+        <div className="fw-cps-fk" role="group" aria-label={t('search.findIn')}>
+          <span className="fw-cps-cap" aria-hidden="true">
+            {t('search.findIn')}
+          </span>
+          {kindsFor(door).map((kind) => {
+            const Icon = KIND_ICON[kind]
+            return (
+              <button key={kind} type="button" className="fw-cps-chip" aria-pressed={criteria.kind === kind} onClick={() => actions.onKind?.(kind)}>
+                <Icon size={13} aria-hidden />
+                <span>{t(kindKey(kind))}</span>
+              </button>
+            )
+          })}
+          <span className="fw-cps-from">
+            <Select size="xs" aria-label={t('search.fromLabel')} value={criteria.from?.key ?? ''} onChange={(event) => actions.onFrom?.(event.currentTarget.value || null)}>
+              <option value="">{t('search.from')}</option>
+              {model.fromOptions.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.name}
+                </option>
+              ))}
+            </Select>
+          </span>
+        </div>
+      </div>
+      {results}
+    </div>
+  )
+}

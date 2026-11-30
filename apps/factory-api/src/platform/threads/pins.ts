@@ -14,6 +14,7 @@ import { contextOf, ensureThread, officeRecord, writeMessage, type RecordRef } f
 import { walledForOutside } from '../files/content-wall' // fix-wall-1
 import { workerGatesFor } from '../../modules/people/privacy/worker-gate' // tw-s S.2: a pinned floor note behind the site's gate
 import { shownFactoryAuthorsFor } from './chat/faces' // owr-s1-1 step 4: THE face rule on a portal reader's pins
+import { deletionsOf } from './chat/deleted' // owr-s1-2 (R18): a pinned message deleted for everyone is blanked
 
 /**
  * B-TH-091 (threads plan TH-9, N4, L2-G11; T2-F07 "2 pinned", T3-F12 "Pin for everyone", PROJ.thread-F06, O-SAL-INQ-LIST.pane-facts-F06;
@@ -70,6 +71,8 @@ export interface PinView {
     readonly authorName: string | null
     /** owr-s1-1, portal only: a factory writer not given to the customer ("The factory"). */
     readonly authorHidden?: boolean
+    /** owr-s1-2 (R18): deleted for everyone (no words, no files). */
+    readonly deleted?: boolean
     /** tw-s S.2, office only: who wrote it (a WORKER with no name: "A person on the floor"). */
     readonly authorKind?: AuthorKind
     /** One line of its words (empty when it carries files only). */
@@ -102,14 +105,15 @@ async function pinsOf(client: Reader, threadId: string, office: boolean): Promis
 /** `workerShown` (tw-s S.2, B3): the site's PERFORMANCE gate lets the office read who wrote a floor note; else the pin names nobody. */
 // owr-s1-1 step 4: `shown` (a portal reader's; null for the office): the factory messages whose writer it may read by name — any other
 // factory writer of a pinned message is hidden (THE face rule: "The factory").
-function viewsOf(read: Awaited<ReturnType<typeof pinsOf>>, removed: ReadonlySet<string>, office: boolean, /* fix-wall-1 */ walled: ReadonlySet<string>, /* tw-s S.2 */ workerShown: boolean, /* owr-s1-1 */ shown: ReadonlySet<string> | null = null): PinView[] {
+function viewsOf(read: Awaited<ReturnType<typeof pinsOf>>, removed: ReadonlySet<string>, office: boolean, /* fix-wall-1 */ walled: ReadonlySet<string>, /* tw-s S.2 */ workerShown: boolean, /* owr-s1-1 */ shown: ReadonlySet<string> | null = null, /* owr-s1-2 */ gone: ReadonlySet<string> = new Set()): PinView[] {
   return read.pins.map((pin) => {
     const message = read.messages.get(pin.messageId)!
     const hidden = message.authorKind === 'WORKER' && !workerShown // tw-s S.2
     const faceHidden = shown !== null && message.authorKind !== 'PARTY' && !shown.has(message.id) // owr-s1-1
+    const deleted = gone.has(message.id) // owr-s1-2 (R18): deleted for everyone — no words, no files, for every reader
     return {
       ...pin,
-      message: { authorName: hidden || faceHidden ? null : message.authorName, ...(faceHidden ? { authorHidden: true } : {}), excerpt: excerptOf(message.bodyText), at: toUtcIso(message.at), ...(office ? { audience: message.audience, /* tw-s S.2 */ authorKind: message.authorKind } : {}), attachmentCount: message.attachmentFileIds.filter((fileId) => !walled.has(fileId)).length /* fix-wall-1 */, removed: removed.has(message.id) },
+      message: { authorName: hidden || faceHidden ? null : message.authorName, ...(faceHidden ? { authorHidden: true } : {}), ...(deleted ? { deleted: true } : {}), excerpt: deleted ? '' : excerptOf(message.bodyText), at: toUtcIso(message.at), ...(office ? { audience: message.audience, /* tw-s S.2 */ authorKind: message.authorKind } : {}), attachmentCount: deleted ? 0 : message.attachmentFileIds.filter((fileId) => !walled.has(fileId)).length /* fix-wall-1 */, removed: removed.has(message.id) },
     }
   })
 }
@@ -130,7 +134,7 @@ export async function listPins(caller: CommandCaller, record: RecordRef): Promis
       // tw-s S.2 (B3, worker privacy): a pinned floor note names its writer only through the thread's site's gate, as its card does —
       // the gate read once, and only when a pinned message is a floor worker's.
       const gates = await workerGatesFor(client, [...pins.messages.values()].some((message) => message.authorKind === 'WORKER') ? [found.thread.siteId] : [])
-      return { pins, removed: await erasedAmong(client, [...pins.messages.values()]), workerShown: gates.at(found.thread.siteId).open }
+      return { pins, removed: await erasedAmong(client, [...pins.messages.values()]), workerShown: gates.at(found.thread.siteId).open, /* owr-s1-2 */ gone: new Set((await deletionsOf(client, { userId: null }, [...pins.messages.keys()])).erased.keys()) }
     }
     // Row-level security shows a partner only its own party's thread and pins; "none" and "not yours" look the same.
     const partyId = context.audience === 'partner' ? context.partyId : null
@@ -138,7 +142,8 @@ export async function listPins(caller: CommandCaller, record: RecordRef): Promis
     // owr-s1-1 (D2 a): the thread's scope with its group's facts (a chat group's people: the group wall).
     if (!thread || partyId === null || thread.partyId !== partyId || !mayOnThread(actor, THREADS_READ, record.type, await wallScopeOf(client, { ...thread, recordType: record.type, recordId: record.id }))) return null
     // A portal reader never reads a floor note (an office note): no gate to read.
-    return { pins: await pinsOf(client, thread.id, false), removed: null, workerShown: false }
+    const pins = await pinsOf(client, thread.id, false)
+    return { pins, removed: null, workerShown: false, /* owr-s1-2 */ gone: new Set((await deletionsOf(client, { userId: null }, [...pins.messages.keys()])).erased.keys()) }
   })
   if (!read) return { pins: [] }
   const removed = read.removed ?? (await erasedForOutside(caller, context.tenantId, [...read.pins.messages.values()]))
@@ -146,7 +151,7 @@ export async function listPins(caller: CommandCaller, record: RecordRef): Promis
   const walled = office ? new Set<string>() : await walledForOutside(caller, [...read.pins.messages.values()].flatMap((message) => message.attachmentFileIds))
   // owr-s1-1 step 4: THE face rule on a portal reader's pins (a factory writer not given to the customer is "The factory").
   const shown = office || context.audience !== 'partner' ? null : await shownFactoryAuthorsFor(caller, context.tenantId, context.partyId, [...read.pins.messages.values()].filter((message) => message.authorKind !== 'PARTY').map((message) => message.id))
-  return { pins: viewsOf(read.pins, removed, office, walled, read.workerShown, shown) }
+  return { pins: viewsOf(read.pins, removed, office, walled, read.workerShown, shown, read.gone) }
 }
 
 /** The office writer's thread of the record (threads.post over it), or the refusal. */

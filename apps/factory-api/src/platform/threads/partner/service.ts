@@ -60,6 +60,13 @@ import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
 // owr-s1-1 step 4: THE face rule on every portal read (a factory writer not given to the customer is "The factory", old messages too).
 import { shownFactoryAuthorsFor } from '../chat/faces'
 // ---- end owr-s1-1
+// ---- owr-s1-2: a quiet line's person as a face; never their id as an argument.
+import { authorFacesFor } from '../chat/faces'
+import { portalQuietArgs, quietWhomOf } from '@nexus/factory-domain/threads/quiet-lines'
+import type { Face, FaceReader } from '@nexus/factory-domain/threads/chat/faces'
+import { PERSON_QUIET_KEYS } from '../threads'
+import { deletionsOf, maskedMessage, notHiddenFor } from '../chat/deleted' // R18: deleted for everyone / for me
+// ---- end owr-s1-2
 // ---- owr-s1-3 (S1 the chat, server B): @ mentions in a portal post (s3.2) and voice messages from the composer (s3.3).
 import { PORTAL_VOICE_PER_RECORD } from '@nexus/factory-domain/threads/partner/uploads'
 import { serverClock } from '../../../core/time'
@@ -150,6 +157,14 @@ export { openRecord as openPartnerRecord }
 export { visibleAttachments as partnerVisibleAttachments }
 // ---- end owr-s1-3
 
+// ---- owr-s1-2: the portal person's face reader (THE face rule), and the Face keys of what a portal message quotes.
+const portalFaceReaderOf = (caller: PartnerCaller): FaceReader => ({ door: 'PORTAL', userId: caller.context.actorId, partyId: caller.context.partyId, companyName: caller.session.company.name })
+function quotesKeyed(view: PartnerMessageView, keys: ReadonlyMap<string, string | null>): PartnerMessageView {
+  const quote = (linked: PartnerMessageView['replyTo']): PartnerMessageView['replyTo'] => (linked ? { ...linked, authorFaceKey: keys.get(linked.id) ?? null } : linked)
+  return { ...view, ...(view.replyTo !== undefined ? { replyTo: quote(view.replyTo) } : {}), ...(view.corrects !== undefined ? { corrects: quote(view.corrects) } : {}) }
+}
+// ---- end owr-s1-2
+
 // ---- owr-s1-1 (S1 THE CHAT, D2 a): a deleted chat group still opens for reading (its people read it by its id: the group's partner view
 // says DELETED) but takes no post and no file (409 refusal/GROUP_DELETED, in the person's language).
 function refuseDeletedGroup(caller: PartnerCaller, ref: RecordRef, record: PartnerRecord): void {
@@ -202,16 +217,22 @@ export async function minePosts(request: FastifyRequest, caller: PartnerCaller, 
  * person not given to the customer answer `name: null, hidden: true` (the web draws "The factory") — old messages too. The party's own
  * messages keep their writer's name. `shown` null: not read — every factory name stays hidden (fails closed).
  */
-function messageViewOf(_caller: PartnerCaller, row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, mine: ReadonlySet<string>, links: MessageLinks = NO_LINKS, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = new Map(), /* owr-s1-1 */ shown: ReadonlySet<string> | null = null): PartnerMessageView {
+function messageViewOf(_caller: PartnerCaller, row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, mine: ReadonlySet<string>, links: MessageLinks = NO_LINKS, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = new Map(), /* owr-s1-1 */ shown: ReadonlySet<string> | null = null, /* owr-s1-2 */ whoms: ReadonlyMap<string, Face> | null = null, /* owr-s1-2 */ faceKeys: ReadonlyMap<string, string | null> | null = null): PartnerMessageView {
   const side = sideOf(row.direction)
   const linked = (id: string | null) => (id ? (links.linked.get(id) ?? null) : null) // B-TH-050
   const named = side !== 'COMPANY' || (shown?.has(row.id) ?? false) // owr-s1-1
+  // owr-s1-2: a person added to / taken out of the chat is a face (THE face rule: "The factory" for one not given to the customer); the
+  // person's id never reaches the portal as an argument.
+  const event = feedEventOf(row, quiet)
+  const whomId = quietWhomOf(row)
   return {
     id: row.id,
     side,
-    event: feedEventOf(row, quiet), // owb- po2.3
+    event: event ? { ...event, args: portalQuietArgs(event.args), ...(PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (whoms?.get(whomId) ?? null) : null } : {}) } : null, // owb- po2.3
     channel: row.channel,
     author: { name: named ? row.authorName : null, mine: mine.has(row.id), hidden: !named },
+    // owr-s1-2: the writer's Face key for this reader (THE face rule: `factory:<n>` for a factory person not given to the customer).
+    authorFaceKey: faceKeys?.get(row.id) ?? null,
     body: row.bodyText,
     bodyHtml: row.bodyHtml,
     attachments: row.attachmentFileIds.flatMap((fileId) => {
@@ -264,7 +285,8 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     const thread = await threadOf(client, ref)
     const rows = thread
       ? await client.message.findMany({
-          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, afterCursor(cursor, 'at') as Prisma.MessageWhereInput] },
+          // owr-s1-2 (R18): what the person deleted for themselves is not on their page.
+          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(caller.context.actorId)] },
           orderBy: [{ at: 'desc' }, { id: 'desc' }],
           take: page.limit + 1,
           select: MESSAGE_PARTNER,
@@ -286,6 +308,8 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
       links: thread ? await messageLinksOf(client, thread.id, shown, { sharedOnly: true, workerShown: false, visibleFiles: (fileIds) => visibleAttachments(client, caller, fileIds) }) : NO_LINKS,
       // B-TH-027: the person's own reading.
       reading: thread ? await readingOf(client, thread.id, { userId: caller.context.actorId, office: false }) : null,
+      // owr-s1-2 (R18, D1 a): the page's messages deleted for everyone (its party's marks): blanked, never their words or files.
+      gone: (await deletionsOf(client, { userId: null }, shown.map((row) => row.id))).erased,
       // owr-s1-3 s3.2: whom each shared message names (ChatMention rows of its own party's messages).
       named: await chatMentionIdsOf(client, shown.map((row) => row.id)),
     }
@@ -300,13 +324,25 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   const erased = await erasedForOutside(request as CommandCaller, caller.context.tenantId, [...read.shown, ...quoted]) // B-TH-079
   // owr-s1-1 step 4: the face rule over the page's factory messages and the factory messages it quotes (one tenant read).
   const shownNames = await shownFactoryAuthorsFor(request as CommandCaller, caller.context.tenantId, caller.context.partyId, [...read.shown.filter((row) => sideOf(row.direction) === 'COMPANY').map((row) => row.id), ...quoted.filter((source) => source.authorKind !== 'PARTY').map((source) => source.id)])
+  // owr-s1-2: ONE face book of the answer, in the tenant's scope after the read — the writers' keys (the quotes' too) and the people the
+  // page's quiet lines added or took out (THE face rule).
+  const whomIds = [...new Set(read.shown.flatMap((row) => quietWhomOf(row) ?? []))]
+  const faced = await authorFacesFor(request as CommandCaller, caller.context.tenantId, portalFaceReaderOf(caller), [
+    ...read.shown.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: row.channel, quiet: row.eventKey !== null })),
+    ...quoted.map((source) => ({ id: source.id, authorKind: source.authorKind, authorName: source.authorName, channel: source.channel })),
+  ], whomIds)
+  const whoms = new Map(whomIds.flatMap((userId) => {
+    const face = faced.book?.of(userId)
+    return face ? [[userId, face] as const] : []
+  }))
   const links = finishedLinks(read.links, { erased, mine, walled, shown: shownNames })
   // ---- end tw-s S.1
   const mentionFaces = read.named.size === 0 ? new Map() : await portalMentionFacesOf(chatReaderOf(request), read.named) // owr-s1-3 s3.2
   return {
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
-    messages: read.shown.map((row) => ({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}) })),
+    // owr-s1-3's @ faces first, then owr-s1-2's blank of a deleted message (its @ too) and the quoted writers' Face keys.
+    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}) }, read.gone.get(row.id), null), faced.keys)),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,
@@ -329,7 +365,8 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
     // The party's newest shared messages (ids and times only), the newest of each thread, then those messages whole.
     // owb- po2.3: a quiet line is no conversation's last message (it never bumps a thread in the list).
     const newest = await client.message.findMany({
-      where: { audience: 'PARTNER', eventKey: null, ...(query.from === 'company' ? { direction: 'OUTBOUND' as const } : {}) },
+      // owr-s1-2 (R18): what the person deleted for themselves is never a conversation's last message.
+      where: { audience: 'PARTNER', eventKey: null, ...(query.from === 'company' ? { direction: 'OUTBOUND' as const } : {}), ...notHiddenFor(caller.context.actorId) },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       take: PARTNER_THREADS_SCAN,
       select: { id: true, threadId: true },
@@ -347,6 +384,8 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
         if (can(caller.actor, THREADS_READ, { companyId: record.companyId, partyId: caller.context.partyId })) records.set(`${type}:${record.id}`, record)
       }
     }
+    // owr-s1-2 (R18, D1 a): the last messages deleted for everyone (blanked in the list).
+    const gone = (await deletionsOf(client, { userId: null }, [...lastOf.values()].map((row) => row.id))).erased
     const conversations = threads
       .flatMap((thread) => {
         const record = records.get(`${thread.recordType}:${thread.recordId}`)
@@ -355,8 +394,8 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
       })
       .sort((a, b) => b.last.at.getTime() - a.last.at.getTime() || b.last.id.localeCompare(a.last.id))
       .slice(0, query.limit)
-    return { conversations, kinds }
-  }).then(async ({ conversations }) => {
+    return { conversations, kinds, gone }
+  }).then(async ({ conversations, gone }) => {
     // ---- B-TH-027: each conversation's messages new to the person (one grouped read).
     const counts = conversations.length === 0 ? new Map<string, number>() : new Map((await unreadCounts(request as CommandCaller, conversations.map(({ thread }) => ({ type: thread.recordType, id: thread.recordId })))).counts.map((count) => [`${count.recordType}:${count.recordId}`, count.newCount]))
     // ---- end B-TH-027
@@ -377,8 +416,10 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
             channel: last.channel,
             authorName: named ? last.authorName : null,
             authorHidden: !named, // owr-s1-1
-            excerpt: excerptOf(last.bodyText),
-            attachmentCount: last.attachmentFileIds.filter((fileId) => !walled.has(fileId)).length, // fix-wall-1
+            // owr-s1-2 (R18): deleted for everyone — no words, no files.
+            ...(gone.has(last.id) ? { deleted: true } : {}),
+            excerpt: gone.has(last.id) ? '' : excerptOf(last.bodyText),
+            attachmentCount: gone.has(last.id) ? 0 : last.attachmentFileIds.filter((fileId) => !walled.has(fileId)).length, // fix-wall-1
             at: toUtcIso(last.at),
           },
           newCount: counts.get(`${thread.recordType}:${thread.recordId}`) ?? 0,
@@ -445,7 +486,11 @@ async function quoteOfPost(request: FastifyRequest, caller: PartnerCaller, threa
   const erased = await erasedForOutside(request as CommandCaller, caller.context.tenantId, quoted)
   // owr-s1-1 step 4: the face rule on the quote too.
   const shown = await shownFactoryAuthorsFor(request as CommandCaller, caller.context.tenantId, caller.context.partyId, quoted.filter((source) => source.authorKind !== 'PARTY').map((source) => source.id))
-  return finishedLinks(read, { erased, mine, walled, shown }).linked.get(message.replyToMessageId) ?? null
+  const quote = finishedLinks(read, { erased, mine, walled, shown }).linked.get(message.replyToMessageId) ?? null
+  if (!quote) return null
+  // owr-s1-2: the quoted writer's Face key, as the read gives it.
+  const faced = await authorFacesFor(request as CommandCaller, caller.context.tenantId, portalFaceReaderOf(caller), quoted.map((source) => ({ id: source.id, authorKind: source.authorKind, authorName: source.authorName, channel: source.channel })), [])
+  return { ...quote, authorFaceKey: faced.keys.get(quote.id) ?? null }
 }
 // ---- end pt-s S.4
 
@@ -574,7 +619,8 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
       // ---- end B-TH-027
       if (!caller.session.preview) await clearDraftInCommand(tools, caller.context.actorId, ref) // B-TH-092
       const attachments = await visibleAttachments(tools.tx, caller, row.attachmentFileIds)
-      return { thread: { id: current.id, status: current.status as ThreadStatus }, message: messageViewOf(caller, row, attachments, new Set([id])) }
+      // owr-s1-2: the writer's own post: its own Face key.
+      return { thread: { id: current.id, status: current.status as ThreadStatus }, message: messageViewOf(caller, row, attachments, new Set([id]), NO_LINKS, new Map(), null, null, new Map([[id, `u:${caller.context.actorId}`]])) }
     },
   )
   await touchThread(request, caller, result.thread.id, new Date(result.message.at))

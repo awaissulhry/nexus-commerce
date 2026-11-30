@@ -1,0 +1,153 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import { ArrowLeftRight, Check, Clock, Lock } from 'lucide-react'
+import { Button, Pill } from '@nexus/ui/primitives'
+import { OrderChangeLog } from '../../../../lib/change-log/OrderChangeLog'
+import type { ReadOrderLog } from '../../../../lib/change-log/api'
+import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
+import type { ChangeRequest, OrderRecord } from '../api'
+import type { RequestsModel } from '../overview/model'
+import { usePageWords } from '../page-words'
+import { useOrderWords } from '../words'
+import { AsksLook, KeyValues, type WaitRow } from './overview/LookCards'
+import type { OrderRecordActions } from './OrderRecordView'
+import { rich, Section, type SectionTone } from './sections'
+import './order-tabs.css'
+
+/**
+ * owr-s2-6 (walks 7 + 119, S1's re-shoot; P/rec.js `changesWindow`) — "Asks & changes": the order's window behind the Overview's "All
+ * changes" (it was "All changes" with the log alone). Its icon tile, "Your order N · <subject>", then four sections — **Waiting** (the
+ * Overview's rows: on you, on the factory, each with its door) · **Can it still change?** (part by part, now and at the next step: Can
+ * change · Needs the factory's yes · Can't change any more) · **Your agreement** (its tag, its sentence, the factory's confirmation) ·
+ * **What changed** (the ONE change log, its faces the base's allow-list) — and the foot: Ask for a change… (while the order may still be
+ * asked) · Close. Never an office note, a worker or a series. Draws its model; the log reads through its own port.
+ */
+
+/** Where the order stands for a change (the design's `pre / mid / printed`; a customer's order is past "pre": confirmed by the factory). */
+export type ChangeStage = 'mid' | 'printed' | 'left'
+/** The design's three words: Can change · Needs the factory's yes · Can't change any more. */
+export type ChangeMark = 'can' | 'yes' | 'no'
+
+/** In the factory and not on the pieces yet · on the pieces (in production) · left the factory (or cancelled): a change is a return. */
+export function changeStageOf(status: OrderRecord['order']['status']): ChangeStage {
+  if (status === 'REQUESTED' || status === 'CONFIRMED') return 'mid'
+  if (status === 'IN_PRODUCTION' || status === 'READY') return 'printed'
+  return 'left'
+}
+
+const PARTS = ['lines', 'design', 'promise', 'price', 'delivery'] as const
+type Part = (typeof PARTS)[number]
+const AT: Readonly<Record<ChangeStage, Readonly<Record<Part, ChangeMark>>>> = {
+  mid: { lines: 'yes', design: 'yes', promise: 'yes', price: 'yes', delivery: 'can' },
+  printed: { lines: 'yes', design: 'no', promise: 'yes', price: 'yes', delivery: 'can' },
+  left: { lines: 'no', design: 'no', promise: 'no', price: 'no', delivery: 'no' },
+}
+
+/** "Can it still change?": the sentence, the next step's words and each part now / next (the price only with the price grain). */
+export function canChangeOf(stage: ChangeStage, seesPrices: boolean): { readonly sentence: string; readonly next: string; readonly parts: readonly { readonly part: Part; readonly now: ChangeMark; readonly next: ChangeMark }[] } {
+  const later: ChangeStage = stage === 'mid' ? 'printed' : 'left'
+  return {
+    sentence: stage === 'left' ? 'changes.can.sentence.left' : 'changes.can.sentence.ask',
+    next: stage === 'mid' ? 'changes.can.next.printed' : 'changes.can.next.shipped',
+    parts: PARTS.filter((part) => part !== 'price' || seesPrices).map((part) => ({ part, now: AT[stage][part], next: AT[later][part] })),
+  }
+}
+
+/** "Your agreement": a change waits for your yes · not confirmed yet · the design waits for your approval · agreed. */
+export type AgreementTag = 'waiting' | 'notConfirmed' | 'design' | 'agreed'
+export function agreementOf(order: Pick<OrderRecord['order'], 'reconfirmNeeded' | 'status' | 'design'>): AgreementTag {
+  if (order.reconfirmNeeded) return 'waiting'
+  if (order.status === 'REQUESTED') return 'notConfirmed'
+  if (order.design === 'WAITING_YOU') return 'design'
+  return 'agreed'
+}
+const TAG_TONE: Readonly<Record<AgreementTag, SectionTone>> = { waiting: 'yellow', notConfirmed: 'slate', design: 'pink', agreed: 'emerald' }
+const TAG_PILL: Readonly<Record<AgreementTag, 'warning' | 'neutral' | 'info' | 'success'>> = { waiting: 'warning', notConfirmed: 'neutral', design: 'info', agreed: 'success' }
+const MARK_PILL: Readonly<Record<ChangeMark, 'success' | 'warning' | 'neutral'>> = { can: 'success', yes: 'warning', no: 'neutral' }
+
+export interface AsksChangesModel {
+  readonly open: boolean
+  /** "Your order 12 · <subject>" — the customer's own number, never an office series. */
+  readonly title: string
+  readonly record: OrderRecord
+  readonly you: readonly WaitRow[]
+  readonly factory: readonly WaitRow[]
+  readonly requests: RequestsModel | null
+  readonly items: readonly ChangeRequest[]
+  /** The ONE log's read port (the portal's route). */
+  readonly log: ReadOrderLog | null
+  /** The foot's "Ask for a change…" (the order may still be asked; who may not ask reads the band's held words). */
+  readonly ask: boolean
+}
+
+export function AsksChangesWindow({ model, actions, onClose, onAsk }: { model: AsksChangesModel; actions?: OrderRecordActions; onClose: () => void; onAsk?: () => void }) {
+  const page = usePageWords()
+  const ask =
+    model.ask && onAsk ? (
+      <Button size="sm" variant="secondary" onClick={onAsk}>
+        <ArrowLeftRight size={14} aria-hidden /> {page('changes.ask')}
+      </Button>
+    ) : undefined
+  return (
+    <WindowShell open={model.open} onClose={onClose} title={page('changes.title')} subtitle={model.title} icon={ArrowLeftRight} tone="blue" size="xl" more={ask}>
+      {model.open ? <AsksChangesBody model={model} actions={actions} /> : null}
+    </WindowShell>
+  )
+}
+
+/** The window's body (exported for the tests: a server render draws no dialog). */
+export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; actions?: OrderRecordActions }): ReactNode {
+  const page = usePageWords()
+  const { day } = useOrderWords()
+  const order = model.record.order
+  const can = canChangeOf(changeStageOf(order.status), model.record.seesPrices)
+  const tag = agreementOf(order)
+  const confirmed = order.status !== 'REQUESTED'
+  return (
+    <div className="fw-pord-stack">
+      <AsksLook requests={model.requests} items={model.items} you={model.you} factory={model.factory} actions={actions} inWindow />
+      <Section id="changes-can" title={page('changes.can.title')} icon={<Lock size={16} aria-hidden />} tone="blue" info={page('changes.can.info')} answer={rich(page(can.sentence))}>
+        <table className="fw-pord-cantable">
+          <thead>
+            <tr>
+              <th scope="col">{page('changes.can.part')}</th>
+              <th scope="col">{page('changes.can.now')}</th>
+              <th scope="col">{page('changes.can.nextHead', { when: page(can.next) })}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {can.parts.map((row) => (
+              <tr key={row.part}>
+                <th scope="row">{page(`changes.can.parts.${row.part}`)}</th>
+                <td>
+                  <Pill tone={MARK_PILL[row.now]}>{page(`changes.can.mark.${row.now}`)}</Pill>
+                </td>
+                <td>
+                  <Pill tone={MARK_PILL[row.next]}>{page(`changes.can.mark.${row.next}`)}</Pill>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+      <Section
+        id="changes-agreement"
+        title={page('changes.agree.title')}
+        icon={<Check size={16} aria-hidden />}
+        tone={TAG_TONE[tag]}
+        info={page('changes.agree.info')}
+        answer={
+          <>
+            <Pill tone={TAG_PILL[tag]}>{page(`changes.agree.tag.${tag}`)}</Pill> {page(`changes.agree.sentence.${tag}`)}
+          </>
+        }
+      >
+        {confirmed ? <KeyValues rows={[[page('changes.agree.confirmed'), day(order.orderDate.slice(0, 10))]]} /> : null}
+      </Section>
+      <Section id="changes-log" title={page('changes.log.title')} icon={<Clock size={16} aria-hidden />} tone="blue" info={page('changes.log.info')}>
+        <OrderChangeLog read={model.log} />
+      </Section>
+    </div>
+  )
+}

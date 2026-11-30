@@ -503,10 +503,13 @@ describe('owb-po4 — the portal menu: the five doors move, nothing is lost', ()
     expect(review.areas.find((area) => area.id === 'products')!.sections!.flatMap((section) => section.items.map((item) => item.id))).toEqual(['products.catalogue', 'products.samples', 'products.quotes'])
   })
 
-  it('built:false rows are absent: Prices, Agreed prices (owr-s3-2 flipped Customers: Your customers + Payments, Payments only with prices)', () => {
+  it('built:false rows are absent: Prices (owr-s4-2 flipped Agreed prices; owr-s3-2 flipped Customers: Your customers + Payments, Payments only with prices)', () => {
     const buyer = portalNavFor({ can: everything, kinds: ['CUSTOMER'], prices: true })
-    for (const id of ['orders.prices', 'orders.agreedPrices', 'products.quotes']) expect(rowsOf(buyer), id).not.toContain(id)
-    for (const id of ['orders.prices', 'orders.agreedPrices']) expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === id)?.built, id).toBe(false)
+    for (const id of ['orders.prices', 'products.quotes']) expect(rowsOf(buyer), id).not.toContain(id)
+    for (const id of ['orders.prices']) expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === id)?.built, id).toBe(false)
+    // owr-s4-2's land flipped Orders › Agreed prices (owr-s4-3 built it): built, and shown to a buyer who sees prices.
+    expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === 'orders.agreedPrices')?.built).toBe(true)
+    expect(rowsOf(buyer)).toContain('orders.agreedPrices')
     // owr-s3-2: the Customers area and both its rows are built; with prices both rows show (two pages: the area keeps its own name)…
     for (const id of ['customers.list', 'customers.payments']) expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === id)?.built, id).toBe(true)
     expect(rowsOf(buyer)).toEqual(expect.arrayContaining(['customers', 'customers.list', 'customers.payments']))
@@ -565,8 +568,9 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
   // row id → [address, the session that replaces the stub]
   const DECLARED: Record<string, [string, string]> = {
     'orders.prices': ['/prices', 'owr-s4-4'],
-    'orders.agreedPrices': ['/agreed-prices', 'owr-s4-3'],
   }
+  // owr-s4-2's land flipped these rows (lead 68's nav flip): built, their address kept.
+  const FLIPPED: Record<string, string> = { 'orders.agreedPrices': '/agreed-prices' }
   // owr-s3-2 replaced its two stubs with the pages (portal/customer/book); lead 68 flipped the rows and the area at owr-s3-3's land.
   const BUILT_SHOWN: Record<string, [string, string]> = {
     'customers.list': ['/customers', 'BookRoute page="customers"'],
@@ -574,8 +578,19 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
   }
 
   // owr-s4-3: Orders › Agreed prices is BUILT — its route draws the page, never the stub (row id → the page it draws). Its row's
-  // `built` flips at lead 68's land (one line); until then it is the one declared row whose route is the real page.
+  // `built` flipped at owr-s4-2's land (one line, FLIPPED above).
   const BUILT_HERE: Record<string, [string, string]> = { 'orders.agreedPrices': ['/agreed-prices', '<PortalAgreedPricesPage />'] }
+
+  it('owr-s4-2: the flipped rows are built, keep their address, and show to a buyer who sees prices — never to one who does not', () => {
+    const rowsOf = (nav: AreaNav) => nav.areas.flatMap((area) => [area.id, ...(area.sections ?? []).flatMap((section) => section.items.map((item) => item.id))])
+    const pages = PORTAL_AREAS.flatMap((area) => area.pages ?? [])
+    for (const [id, href] of Object.entries(FLIPPED)) {
+      expect([pages.find((entry) => entry.id === id)?.href, pages.find((entry) => entry.id === id)?.built], id).toEqual([href, true])
+      expect(rowsOf(portalNavFor({ can: everything, kinds: ['CUSTOMER'], prices: true })), id).toContain(id)
+      expect(rowsOf(portalNavFor({ can: everything, kinds: ['CUSTOMER'], prices: false })), id).not.toContain(id)
+      expect(rowsOf(portalNavFor({ can: everything, kinds: ['CUSTOMER'] })), id).not.toContain(id)
+    }
+  })
 
   it('each declared row keeps built: false, and its route is a stub that shows NotBuiltYet and names its owner', () => {
     const pages = PORTAL_AREAS.flatMap((area) => area.pages ?? [])

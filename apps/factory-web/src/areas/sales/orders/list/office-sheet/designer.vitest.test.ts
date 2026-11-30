@@ -26,7 +26,7 @@ describe('owb-of4 extra step — Give to the designer (bulk on the office sheet)
     expect(calls).toEqual([{ path: '/sales/orders/designer', body: { orderIds: ['order-1', 'order-2'], userId: 'user-7' } }])
   })
 
-  it('the act stands in the bulk bar only for orders.manage (with Confirm, Delete the drafts, Restrict)', () => {
+  it('the act stands in the bulk bar only for orders.manage (with Confirm and Restrict; owb-of-wf2 O6: no Delete the drafts)', () => {
     const hook = readFileSync(new URL('./use-office-sheet.ts', import.meta.url), 'utf8')
     expect(hook).toMatch(/\.\.\.\(manage\s*\?\s*\[[\s\S]*id: 'designer'/)
   })
