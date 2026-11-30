@@ -154,11 +154,11 @@ export function FloorChatPage() {
     floorChat.set({ refused: chat.refused.filter((one) => one.key !== key) })
   }, [key, chat.refused, t])
 
-  // A found message, a quote or the pinned line: the feed shows it once its chat is read (older than the page read: the line that
-  // says older messages stay in the office).
+  // A found message, a quote or the pinned line: the feed shows it once its chat is read (prototype chatFind / chatJump). One older
+  // than the newest page read (the floor reads only the newest 50): the chat stays open at its end, nothing fails.
   useEffect(() => {
     if (!jump || find || jump.key !== key || !read || read.key !== key || read.state === 'loading') return
-    const element = document.getElementById(`message-${jump.id}`) ?? document.querySelector<HTMLElement>('[data-floor-chat="older"]')
+    const element = document.getElementById(`message-${jump.id}`)
     element?.scrollIntoView({ block: 'center' })
     element?.focus({ preventScroll: true })
     setJump(null)

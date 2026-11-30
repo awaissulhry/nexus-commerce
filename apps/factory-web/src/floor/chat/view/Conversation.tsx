@@ -61,7 +61,7 @@ export type ConversationAction =
  * chat; no close, no info: the floor's Chat is a page), then the feed (day lines, "n unread messages", the bubbles on the shared row:
  * mine on the end side, a run's first bubble with the face and the name; the @ flag, a photo, a voice message, a quote) and the composer;
  * or, with Search open, the search bar and what it finds. The pinned line (prototype :204 `cd-pin`) is S1's ONE pinned bar under the
- * head, with the floor's words: a tap goes to the message (older than the page read: to "Older messages stay in the office.").
+ * head, with the floor's words: a tap goes to the message (one older than the newest page read: the chat stays at its end).
  * `row`: the chat's row of the list (title, sub, the basket); null while the list is not read or does not hold it.
  */
 export function Conversation({ model, row, words, onAction }: { model: ConversationModel; row: FloorListRow | null; words: ChatWords; onAction: (action: ConversationAction) => void }) {
@@ -134,7 +134,7 @@ function Feed({ model, words, onAction }: { model: ConversationModel; words: Cha
   return (
     <div ref={feed} className="fw-fchat-feed" role="log" aria-label={t('feed.label')}>
       {model.older ? (
-        <div className="fw-rt-pillrow" data-floor-chat="older" tabIndex={-1}>
+        <div className="fw-rt-pillrow">
           <p className="fw-rt-pill fw-fchat-quiet">{t('feed.older')}</p>
         </div>
       ) : null}
