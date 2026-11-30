@@ -51,6 +51,7 @@
       "VOICE": "Vocali"
     },
     "voice": "Vocale",
+    "voiceLength": "Vocale · {length}",
     "from": "Da chiunque",
     "fromLabel": "Da quale persona",
     "none": "Non trovato",

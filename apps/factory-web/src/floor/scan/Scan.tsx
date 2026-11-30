@@ -11,8 +11,9 @@ import { useFloorKeys } from '../keys'
 import { modeOf } from '../model'
 import { lookupMachine } from '../tasks/machine/api'
 import { lookupCarton } from '../tasks/scan/result/carton/api'
-import { basketPageFor, TASK_ROUTES } from '../tasks/routes'
+import { TASK_ROUTES } from '../tasks/routes'
 import { cabinetOfScan, CABINET_PATH } from '../tasks/sds/model'
+import { basketOpenFor } from './basket-open'
 import { planScan, readScan, resultCode, resultType, type Lookup, type ScanResult } from './scan-model'
 import { BasketScanView } from './view/BasketScanView'
 import { ScanView, type RecentScan } from './view/ScanView'
@@ -24,7 +25,8 @@ import { ScanView, type RecentScan } from './view/ScanView'
  * owb-fl-lm1 (look match; P/floor.js floorScan): on a PHONE page of the basket world the page is the basket scan (BasketScanView: the
  * camera box, "No camera? Type the basket number", Open): a basket's code opens its page; anything else is answered by Scan anything's
  * card here, as before. owr-s5-4 (R6 D8): a tablet at a production station has the same Scan page; any other tablet keeps today's Scan
- * anything page.
+ * anything page. owr-s5-12 (W-5): a typed basket number is read as the card is (scan/basket-open.ts): a free code is asked as a basket
+ * first, and only a code that is no basket goes on to Scan anything.
  */
 
 const MAX_RECENT = 5
@@ -39,6 +41,8 @@ export function FloorScan() {
   const [loading, setLoading] = useState<string | null>(null)
   const [recent, setRecent] = useState<RecentScan[]>([])
   const taken = useRef(false)
+  // owr-s5-12: one code asked at a time (a second Open while a typed number is asked does nothing).
+  const asking = useRef(false)
   const { me, api, sessionEnded } = store
 
   const look = useCallback(
@@ -119,10 +123,16 @@ export function FloorScan() {
   if (frame.phone && !result && !loading) {
     // The phone's basket scan: a basket opens its page (lead settle 9), anything else is looked up as before.
     const phoneScan = (code: string) => {
+      if (asking.current) return
       const read = readScan(code, me.scanTag)
-      // owr-s5-4 (R6 D8): a tablet at a production station opens the basket page too.
-      const page = basketPageFor(me.device.mode, read, modeOf(me.device.station, me.device.mode))
-      return page ? store.openWith(page, read.code) : void look(code)
+      // owr-s5-4 (R6 D8): a tablet at a production station opens the basket page too. owr-s5-12 (W-5): the typed basket number is read
+      // as the card is (scan/basket-open.ts, one reader): a basket's label at once, a free code asked as a basket first.
+      asking.current = true
+      void basketOpenFor(api, me.device.mode, read, modeOf(me.device.station, me.device.mode))
+        .then((open) => (open ? store.openWith(open.page, open.code) : look(code)))
+        .finally(() => {
+          asking.current = false
+        })
     }
     return <BasketScanView model={{ frame, held: me.notice.blocksScans ? t('tile.held.notice') : null }} camera={zxingCamera} onCode={phoneScan} onFrame={onFrame} />
   }
