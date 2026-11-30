@@ -448,3 +448,84 @@ describe('owr-s5-10 (lead 14’s decision C): Pause is one tap — no reason, an
     await ok('op', 'POST', '/production/terminal/hand-back', { clientScanId: cid('nr-clean'), bundleId: quiet }, 201)
   })
 })
+
+describe('owr-s5-16 (look W-14; design core.js remember/undoLast, walk 14 "press Undo: it is back"): the Undo of a Done gives the work back as it was', () => {
+  // The basket page's Done is the scans' one tap (POST /production/scans); its Undo the scans' own undo of that report. The basket
+  // page reads the same timing (baskets/read.ts work: timingViewOf) as GET /production/terminal/state.
+  const state = async (bundleId: string) => (await ok('op', 'GET', `/production/terminal/state?bundleId=${bundleId}&workOrderOperationId=${ops.sew}`)).timing
+  const done = async (bundleId: string) => (await ok('op', 'POST', '/production/scans', { clientScanId: cid('w14-done'), bundleId, good: 20 }, 201)).scan.id as string
+  const undoDone = (scanId: string) => ok('op', 'POST', `/production/scans/${scanId}/undo`, { clientScanId: cid('w14-undo') }, 201)
+  const timed = async (scanId: string) => (await outbox('production.operation_timed', wo1)).filter((row) => row.payload.scanId === scanId)
+  const W14 = { running: '', paused: '', oneTap: '', first: '', second: '' }
+
+  beforeAll(async () => {
+    for (const key of Object.keys(W14) as (keyof typeof W14)[]) W14[key] = await bundle(`W2B40-BN-W14-${key.toUpperCase()}-${run}`)
+  })
+
+  it('Working → Done → Undo: Working again, the same worker, at once (no Start); the stretch the Done closed keeps its minutes', async () => {
+    const started = await ok('op', 'POST', '/production/terminal/start', { clientScanId: cid('w14-start'), bundleId: W14.running }, 201)
+    expect(started.timing).toMatchObject({ state: 'RUNNING', mine: true })
+    const reportId = await done(W14.running)
+    expect(await state(W14.running)).toMatchObject({ state: 'REPORTED', actions: [] })
+    const undone = await undoDone(reportId)
+    expect(undone.scan).toMatchObject({ kind: 'UNDO', correctsId: reportId })
+    expect(await state(W14.running)).toMatchObject({ state: 'RUNNING', mine: true, actions: ['PAUSE', 'PARTIAL', 'HAND_BACK'] })
+    const rows = await rowsOf(W14.running)
+    expect(rows.map((row) => [row.kind, row.workerId, row.stationId, row.deviceId])).toEqual([
+      ['START', operator, sew1, tablets.sew],
+      ['REPORT', operator, sew1, tablets.sew],
+      ['UNDO', operator, sew1, tablets.sew],
+      ['START', operator, sew1, tablets.sew],
+    ])
+    // The restored START is a START like any other: its event names the work, never the person or the station (Statuto art. 4).
+    const back = rows.at(-1)!
+    const [event] = await timed(back.id)
+    expect(event!.payload).toEqual({ workOrderId: wo1, number: 'SEED-WO-0001', siteId: siteA1, bundleId: W14.running, scanId: back.id, operationId: ops.sew, operationSeq: 20, kind: 'START', pauseReasonCode: null, pieces: 0, team: 0, postedBy: 'FLOOR' })
+    // A resend of the same Undo answers the first: nothing is given back twice.
+    const again = await ok('op', 'POST', `/production/scans/${reportId}/undo`, { clientScanId: undone.scan.clientScanId }, 200)
+    expect(again.scan.id).toBe(undone.scan.id)
+    expect(await rowsOf(W14.running)).toHaveLength(4)
+    // Done again works (the work runs), and its Undo gives it back once more.
+    const secondReport = await done(W14.running)
+    await undoDone(secondReport)
+    expect(await state(W14.running)).toMatchObject({ state: 'RUNNING', mine: true })
+    expect((await rowsOf(W14.running)).map((row) => row.kind)).toEqual(['START', 'REPORT', 'UNDO', 'START', 'REPORT', 'UNDO', 'START'])
+    await done(W14.running)
+  })
+
+  it('Paused → Done → Undo: Paused again, with the same reason; Resume then works', async () => {
+    await ok('op', 'POST', '/production/terminal/start', { clientScanId: cid('w14-p-start'), bundleId: W14.paused }, 201)
+    await ok('op', 'POST', '/production/terminal/pause', { clientScanId: cid('w14-p-pause'), bundleId: W14.paused, reasonCode: 'MATERIAL_WAIT' }, 201)
+    await undoDone(await done(W14.paused))
+    expect(await state(W14.paused)).toMatchObject({ state: 'PAUSED', mine: true, pauseReasonCode: 'MATERIAL_WAIT', actions: ['RESUME', 'PARTIAL', 'HAND_BACK'] })
+    const rows = await rowsOf(W14.paused)
+    expect(rows.map((row) => [row.kind, row.pauseReasonCode, row.workerId])).toEqual([
+      ['START', null, operator],
+      ['PAUSE', 'MATERIAL_WAIT', operator],
+      ['REPORT', null, operator],
+      ['UNDO', null, operator],
+      ['START', null, operator],
+      ['PAUSE', 'MATERIAL_WAIT', operator],
+    ])
+    expect((await ok('op', 'POST', '/production/terminal/resume', { clientScanId: cid('w14-p-resume'), bundleId: W14.paused }, 201)).timing).toMatchObject({ state: 'RUNNING', mine: true })
+    await ok('op', 'POST', '/production/terminal/hand-back', { clientScanId: cid('w14-p-clean'), bundleId: W14.paused }, 201)
+  })
+
+  it('a one-tap Done (nothing started, F3) → Undo: the basket waits as it did — no START is invented', async () => {
+    await undoDone(await done(W14.oneTap))
+    expect(await state(W14.oneTap)).toMatchObject({ state: 'NOT_STARTED', actions: ['START'] })
+    expect((await rowsOf(W14.oneTap)).map((row) => row.kind)).toEqual(['REPORT', 'UNDO'])
+  })
+
+  it('one bundle at a time: Done, then another basket started, then the Undo — the first comes back waiting, the second keeps running', async () => {
+    await ok('op', 'POST', '/production/terminal/start', { clientScanId: cid('w14-1-start'), bundleId: W14.first }, 201)
+    const reportId = await done(W14.first)
+    await ok('op', 'POST', '/production/terminal/start', { clientScanId: cid('w14-2-start'), bundleId: W14.second }, 201)
+    // The Undo itself still goes (only the device's count scans are "the last one"): it never fails for the work it cannot give back.
+    await undoDone(reportId)
+    expect(await state(W14.first)).toMatchObject({ state: 'NOT_STARTED', actions: ['START'] })
+    expect((await rowsOf(W14.first)).map((row) => row.kind)).toEqual(['START', 'REPORT', 'UNDO'])
+    expect(await state(W14.second)).toMatchObject({ state: 'RUNNING', mine: true })
+    await ok('op', 'POST', '/production/terminal/hand-back', { clientScanId: cid('w14-2-clean'), bundleId: W14.second }, 201)
+  })
+})
