@@ -85,11 +85,29 @@ const used = new Set<string>()
 let first: { readonly cell: string; readonly bundles: string[] }
 let quiet: { readonly cell: string; readonly bundles: string[] }
 
-/** A cell of WO-0001 no bundle uses yet, with `count` made-up bundles of 5 garments, the oldest first. */
+/**
+ * A NEW cell of WO-0001 of its own, with `count` made-up bundles of 5 garments, the oldest first. owr-s5-20 (check red 5): the seed has
+ * too few cells with no bundle for every test, so each test makes its own — a copy of WO-0001's first cell (its order line too) under a
+ * new id and a made-up size (the cell's unique key), room for its bundles — by hand, the triggers off for the one statement (as this file
+ * plants rows).
+ */
 async function freshCell(count: number): Promise<{ readonly cell: string; readonly bundles: string[] }> {
-  const cell = (await admin<{ id: string }>('SELECT s.id FROM "WorkOrderSize" s WHERE s."workOrderId" = $1 AND NOT EXISTS (SELECT 1 FROM "Bundle" b WHERE b."workOrderSizeId" = s.id) AND NOT (s.id = ANY($2::uuid[])) ORDER BY s.id LIMIT 1', [wo, [...used]]))[0]
-  expect(cell, 'WO-0001 has a cell with no bundle yet (seed/production.ts)').toBeDefined()
-  used.add(cell!.id)
+  const source = (await admin<{ id: string }>('SELECT id FROM "WorkOrderSize" WHERE "workOrderId" = $1 ORDER BY id LIMIT 1', [wo]))[0]
+  expect(source, 'WO-0001 has a cell to copy (seed/production.ts)').toBeDefined()
+  const cell = { id: newId() }
+  await admin('BEGIN')
+  try {
+    await admin("SET LOCAL session_replication_role = 'replica'")
+    await admin(
+      `INSERT INTO "WorkOrderSize" SELECT (jsonb_populate_record(s, jsonb_build_object('id', $2::text, 'size', $3::text, 'quantity', GREATEST(s.quantity, $4::int)))).* FROM "WorkOrderSize" s WHERE s.id = $1`,
+      [source!.id, cell.id, `LM16-${++serial}`, 5 * count],
+    )
+    await admin('COMMIT')
+  } catch (error) {
+    await admin('ROLLBACK')
+    throw error
+  }
+  used.add(cell.id)
   const bundles: string[] = []
   for (let n = 0; n < count; n++) {
     const id = newId()
