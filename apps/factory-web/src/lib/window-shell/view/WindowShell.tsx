@@ -65,6 +65,13 @@ export interface WindowShellProps {
    */
   readonly icon?: LucideIcon | null
   readonly tone?: WindowTone
+  /**
+   * owr-b-18 (18.2; prototype js/ship.js:181 `<div class="mtitle">…</div>${shChip(sh, false)}${ibtn('closeModal' …)}`, css/v2.css:849
+   * `.mhead{gap:12px}` `.mtitle{flex:1;min-width:0}`): a state chip in the head ("Draft") — after the name and its line, which take the
+   * room, so it stands at the head's right, 12 px before the ×, centred with them; on a phone in the same place. The host draws it (a DS
+   * Tag / Pill). Absent (or false): none.
+   */
+  readonly headChip?: ReactNode
   /** owb-of-lm6: a minimise button in the head (the host keeps what is typed and draws the window small). Absent: none. */
   readonly onMinimise?: () => void
   /** owb-of-lm6: the way out's own words instead of Cancel / Close ("Save and close"); it still calls `onClose`. */
@@ -75,7 +82,7 @@ export interface WindowShellProps {
   readonly children: ReactNode
 }
 
-export function WindowShell({ open, onClose, title, subtitle, act = null, more, size = 'md', width, closeHeld = null, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
+export function WindowShell({ open, onClose, title, subtitle, act = null, more, size = 'md', width, closeHeld = null, headChip, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
   const t = useWindowWords()
   const body = useRef<HTMLDivElement>(null)
   const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null })
@@ -124,12 +131,17 @@ export function WindowShell({ open, onClose, title, subtitle, act = null, more, 
     }
   })
 
+  // owr-b-18 (18.2): the state chip, first among the head's actions — right after the name block (the DS head: name · actions · X).
+  const chip = headChip == null || headChip === false ? null : <span className="fw-wsh-chip">{headChip}</span>
   // owb-of-lm6: the minimise button among the head's actions (before the DS X). owr-b-10: the head's icon tile is the factory Modal's.
   const headActions = onMinimise ? (
-    <Button size="sm" variant="quiet" className="fw-wsh-min" aria-label={t('minimise')} title={t('minimise')} onClick={onMinimise}>
-      <Minus size={16} aria-hidden />
-    </Button>
-  ) : undefined
+    <>
+      {chip}
+      <Button size="sm" variant="quiet" className="fw-wsh-min" aria-label={t('minimise')} title={t('minimise')} onClick={onMinimise}>
+        <Minus size={16} aria-hidden />
+      </Button>
+    </>
+  ) : (chip ?? undefined)
   return (
     <Modal open={open} onClose={onClose} icon={icon} tone={tone} title={title} subtitle={subtitle} size={size} width={width} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={<>{parts}</>}>
       <div ref={body} className="fw-wsh-body">

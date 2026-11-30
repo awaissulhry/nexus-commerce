@@ -3,7 +3,7 @@ import { createElement as h, Fragment } from 'react'
 import { Info, Minus } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
 import { Modal as DsModal } from '@nexus/ui/components'
-import { Button } from '@nexus/ui/primitives'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../i18n/ds-parts'
 import { render } from '../record-thread/parts/testing'
 import { classWithWidth, WINDOW_SHEET_BELOW, WINDOW_WIDTHS, windowWidthClass } from './model'
@@ -11,7 +11,8 @@ import { WindowShell } from './view/WindowShell'
 
 /**
  * owr-b-18 — the window frame's design options, every one OPT-IN (a window that passes none draws as today): 18.1 the design's window
- * widths (`width`: 520 · 760 · 780 · 860 · 880 · 980 · 1180; prototype css/base.css:219 + each window's `--mw`).
+ * widths (`width`: 520 · 760 · 780 · 860 · 880 · 980 · 1180; prototype css/base.css:219 + each window's `--mw`); 18.2 a state chip in
+ * the head (`headChip`; prototype js/ship.js:181).
  */
 
 // The DS Modal opens only in a browser (null until hydrated, then a portal: packages/ui Modal.tsx), so a static render is ''. Here it
@@ -113,6 +114,51 @@ describe('owr-b-18 18.1 — the design\'s window widths', () => {
     expect(lastHanded().className).toBe('fw-bk-win')
     expect(render(h(Modal, { open: true, onClose: close, title: 'Print again' }, BODY))).toBe(render(h(DsModal, { open: true, onClose: close, title: 'Print again' }, BODY)))
     expect(lastHanded().className).toBeUndefined()
+  })
+})
+
+describe('owr-b-18 18.2 — a state chip in the head', () => {
+  const shipment = { open: true, onClose: close, title: 'Shipment SH-0101', subtitle: 'Rossi Moto Club · 3 pieces · 1 order · 1 parcel', width: 760 as const, act: { words: 'Ship it now', onAct: ship } }
+  const headOf = (html: string): string => html.slice(html.indexOf('<div class="nds-modal-h">'), html.indexOf('<div class="nds-modal-b">'))
+
+  it('the chip stands in the head after the name block and before the × (the DS head: name · actions · ×), never in the body or the foot', () => {
+    const html = render(h(WindowShell, { ...shipment, headChip: h(Tag, { tone: 'neutral' }, 'Draft') }, BODY))
+    const head = headOf(html)
+    expect(head).toContain('<div class="nds-modal-h-actions"><span class="fw-wsh-chip"><span class="nds-tag neutral">Draft</span></span></div>')
+    expect(head.indexOf('class="nds-modal-hl"')).toBeLessThan(head.indexOf('fw-wsh-chip'))
+    expect(head.indexOf('fw-wsh-chip')).toBeLessThan(head.indexOf('nds-modal-x'))
+    expect(html.slice(html.indexOf('<div class="nds-modal-b">'))).not.toContain('fw-wsh-chip')
+  })
+
+  it('beside the minimise button: the chip first, then minimise, then the ×', () => {
+    const head = headOf(render(h(WindowShell, { ...shipment, headChip: h(Tag, { tone: 'info' }, 'Packed'), onMinimise: () => undefined }, BODY)))
+    expect(head.indexOf('fw-wsh-chip')).toBeGreaterThan(-1)
+    expect(head.indexOf('fw-wsh-chip')).toBeLessThan(head.indexOf('fw-wsh-min'))
+    expect(head.indexOf('fw-wsh-min')).toBeLessThan(head.indexOf('nds-modal-x'))
+  })
+
+  it('absent, null or false: no chip and no head actions — the head as today', () => {
+    for (const headChip of [undefined, null, false]) {
+      const html = render(h(WindowShell, { ...shipment, headChip }, BODY))
+      expect(html, String(headChip)).not.toContain('fw-wsh-chip')
+      expect(html, String(headChip)).not.toContain('nds-modal-h-actions')
+      expect(lastHanded().headerActions, String(headChip)).toBeUndefined()
+    }
+  })
+
+  it('placed and spaced as the design (ship.js:181, v2.css:849): one line that never shrinks, the head 12 px apart and centred, the same on a phone; no colour', () => {
+    const css = uncommented(source('./window-shell.css'))
+    expect(css).toContain('.fw-wsh-chip { display: inline-flex; flex: none; align-items: center; }')
+    expect(css.slice(css.indexOf('@media (max-width: 719px)'))).not.toContain('fw-wsh-chip')
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
+    // the frame's head (every office / portal window, phone too): centred, 12 px between the name block, the chip and the ×
+    expect(uncommented(source('./window-frame.css'))).toMatch(/> \.nds-modal-h \{\s*align-items: center;\s*gap: 12px;\s*padding: 16px 20px;\s*\}/)
+    // the DS draws the head actions between the name block (which takes the room) and the ×
+    const ds = source('../../../../../packages/ui/src/components/Modal.tsx')
+    expect(ds.indexOf('<div className="nds-modal-hl">')).toBeGreaterThan(-1)
+    expect(ds.indexOf('<div className="nds-modal-hl">')).toBeLessThan(ds.indexOf('nds-modal-h-actions'))
+    expect(ds.indexOf('nds-modal-h-actions')).toBeLessThan(ds.indexOf('className="nds-modal-x"'))
+    expect(source('../../../../../packages/ui/src/styles/components.css')).toMatch(/\.nds-modal-hl \{\s*flex: 1;\s*min-width: 0;/)
   })
 })
 
