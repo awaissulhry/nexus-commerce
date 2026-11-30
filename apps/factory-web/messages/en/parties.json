@@ -155,6 +155,7 @@
     "requirementsLabel": "Requirements in force",
     "band": {
       "newOrder": "New order",
+      "onHold": "On hold",
       "addTask": "Add task for {customer}…",
       "importOrders": "Import orders for {customer}…",
       "workOrders": "Work orders of {customer} ›"

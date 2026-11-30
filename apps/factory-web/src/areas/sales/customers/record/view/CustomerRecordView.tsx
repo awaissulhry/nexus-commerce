@@ -2,24 +2,28 @@
 
 import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CircleAlert } from 'lucide-react' // F-SA-276: the Work tab's mark (something waits on us)
+import { CircleAlert, Plus } from 'lucide-react' // F-SA-276: the Work tab's mark (something waits on us) · owr-b-5a: New order's plus (the design's)
 import { Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { useT } from '../../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Party } from '../../../../parties/_shared/api'
-import { partyName, recordTabs, sideHref, SIDES, type PartyRecordModel, type RecordTab } from '../../../../parties/_shared/model'
+import { countryName, partyName, recordTabs, sideHref, SIDES, type PartyRecordModel, type RecordTab } from '../../../../parties/_shared/model'
 import { shownTab } from '../../../../parties/_shared/model' // F-CQ-301 (P0-B2)
 import { PartyRecordGate, usePartyBand, type PartyRecordActions } from '../../../../parties/_shared/view/PartyRecordView'
 import { PartyDialogs, PartyNotices, ShowThreadOnArrival } from '../../../../parties/_shared/view/cards' // F-CA-119: the contacts and addresses cards stay the supplier's
 import { PartiesMessages } from '../../../../parties/_shared/view/parts'
-import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { RecordFrame, type RecordBand } from '../../../../_shared/record-frame/RecordFrame'
 import { rightRef } from '../../../../../lib/i18n/rights' // F-SA-271
 import { CUSTOMER_MONEY_NAMESPACE } from '../../money/model'
 import type { CustomerMoneyModel } from '../../money/overview'
 import { moneyBadgeOf, pagePartsOf } from '../money/balance' // F-CM-104: the tab's count (late invoices + late deposit requests)
 import { romeToday } from '../../../../finance/costing/model' // F-CM-104
 import { OverviewNotices } from './overview/Notices' // F-CO-103: the Overview's notices (no Blocked / Archived banner on that tab)
+// ---- owr-b-5a (plan § 3 D12, sample band 1; R2 § 3 F2; prototype rec.js custBand): the design band's picture and ONE status
+import { CustomerLetter, CustomerStatus } from './CustomerBandParts'
+import { customerBandStatusOf } from '../band-status'
+// ---- end owr-b-5a
 
 /**
  * SCR-033 Customer record (design sales.customers "records: Customer"; F-SA-270, sales page plan N5, picks P10, R5): the customer's
@@ -59,6 +63,7 @@ export function CustomerRecordView({
   moneyTabNote, // F-CM-104
   termsTab, // F-CT-406
   termsNotice, // F-CT-406
+  onHold, // owr-b-5a
 }: {
   model: PartyRecordModel
   actions?: PartyRecordActions
@@ -109,11 +114,13 @@ export function CustomerRecordView({
   termsTab?: ReactNode
   termsNotice?: ReactNode
   // F-CT-406: end
+  /** owr-b-5a (D12 sample band 1): a hold is in force (the band's ONE status says On hold); null or absent: not read — the customer's own state. */
+  onHold?: boolean | null
 }) {
   return (
     <WithMessages namespaces={[CUSTOMER_MONEY_NAMESPACE]}>
       <PartiesMessages>
-        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} printThread={printThread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} money={moneyModel ?? null} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} />
+        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} printThread={printThread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} money={moneyModel ?? null} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} />
       </PartiesMessages>
     </WithMessages>
   )
@@ -145,6 +152,7 @@ interface CustomerProps {
   moneyTabNote?: boolean // F-CM-104 (Z27)
   termsTab?: ReactNode // F-CT-406
   termsNotice?: ReactNode // F-CT-406
+  onHold?: boolean | null // owr-b-5a
 }
 
 function Customer(props: CustomerProps) {
@@ -162,6 +170,9 @@ function customerMore(model: PartyRecordModel, party: Party, t: ReturnType<typeo
   const name = partyName(party)
   const id = encodeURIComponent(party.id)
   return [
+    // owr-b-5a (D12 sample band 1): the band's details line left the design band — its door "Projects (n)" (the open ones counted, all of
+    // them behind the link, B-TH-260) is the ⋯ line after Start a project….
+    ...(can.projects && model.projects ? [{ id: 'projects', label: t('record.projects', { count: model.projects.open }), href: `${model.prefix}/products/projects?party=${id}&view=all` }] : []),
     { id: 'task', label: t('customers.band.addTask', { customer: name }), onSelect: () => onAddTask?.(), disabled: !can.tasks || !onAddTask, description: can.tasks ? undefined : t('held.right', { right: rightRef('tasks.manage') }) },
     ...(can.orders
       ? [
@@ -213,8 +224,9 @@ function ScrollOnArrival({ id }: { id: string }) {
   return null
 }
 
-function CustomerBody({ model, party, actions, thread, printThread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, money: moneyModel, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */ }: CustomerProps & { party: Party }) {
+function CustomerBody({ model, party, actions, thread, printThread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, money: moneyModel, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */ }: CustomerProps & { party: Party }) {
   const t = useT('parties')
+  const locale = useLocale() // owr-b-5a: the band's country in words
   const side = model.side
   const config = SIDES[side]
   const can = model.can
@@ -254,20 +266,43 @@ function CustomerBody({ model, party, actions, thread, printThread, overviewTab 
       can.ordersManage ? (
         onNewOrder ? (
           <Button size="sm" variant="primary" onClick={onNewOrder}>
-            {t('customers.band.newOrder')}
+            <Plus size={14} aria-hidden /> {t('customers.band.newOrder')}
           </Button>
         ) : (
           <Button size="sm" variant="primary" asChild>
-            <Link href={`${model.prefix}/sales/orders?party=${encodeURIComponent(party.id)}&new=1`}>{t('customers.band.newOrder')}</Link>
+            <Link href={`${model.prefix}/sales/orders?party=${encodeURIComponent(party.id)}&new=1`}>
+              <Plus size={14} aria-hidden /> {t('customers.band.newOrder')}
+            </Link>
           </Button>
         )
       ) : (
         <Button size="sm" variant="primary" heldReason={t('held.right', { right: rightRef('orders.manage') })}>
-          {t('customers.band.newOrder')}
+          <Plus size={14} aria-hidden /> {t('customers.band.newOrder')}
         </Button>
       )
     ) : party.status === 'PROSPECT' ? undefined : null
-  const { band } = usePartyBand(model, party, actions, { primary, viesInMore: true, more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */) })
+  const { band: shared } = usePartyBand(model, party, actions, { primary, viesInMore: true, more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */) })
+  // ---- owr-b-5a (plan § 3 D12, sample band 1; R2 § 3 F2; prototype rec.js custBand + ui.js bandHTML): the design band — ‹ Customers ·
+  // the customer's letter · its name · "CODE · Country" · ONE status (On hold / Active; the record's other states in their own word) ·
+  // Chat (the design draws it on the customer: `chatInBand`) · ONE main (New order; a prospect's Activate) · ⋯ with every other act of
+  // the shared band (Check VIES, Block / Unblock, Archive / Reactivate, Start a project…, Projects (n), the customer's own lines, Copy
+  // code), the shell's Print INSIDE it and the Keyboard line. The details line left the band: the code and country are its words, the
+  // tax mode, roles and VIES live on Terms & requirements and the Overview's facts, Projects (n) is a ⋯ line, no Live (W12: only the
+  // shell's "updates paused" notice). The states before the read keep the shared gate's band (PartyRecordGate, both records).
+  const band: RecordBand = {
+    back: shared.back,
+    title: shared.title,
+    picture: <CustomerLetter name={partyName(party)} />,
+    ref: `${party.code} · ${countryName(party.country, locale)}`,
+    status: <CustomerStatus status={customerBandStatusOf(party.status, onHold ?? null)} />,
+    ...(shared.primary !== undefined ? { primary: shared.primary } : {}),
+    ...(shared.more ? { more: shared.more } : {}),
+    ...(shared.moreLabel !== undefined ? { moreLabel: shared.moreLabel } : {}),
+    ...(shared.keys ? { keys: shared.keys } : {}),
+    design: true,
+    chatInBand: true,
+  }
+  // ---- end owr-b-5a
 
   return (
     <>

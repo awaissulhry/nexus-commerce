@@ -155,6 +155,7 @@
     "requirementsLabel": "Requisiti in vigore",
     "band": {
       "newOrder": "Nuovo ordine",
+      "onHold": "In blocco",
       "addTask": "Aggiungi attività per {customer}…",
       "importOrders": "Importa ordini per {customer}…",
       "workOrders": "Ordini di lavoro di {customer} ›"
