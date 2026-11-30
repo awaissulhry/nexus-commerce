@@ -119,6 +119,8 @@ export interface OrderLinesActions {
   readonly onRefused?: (rowId: string, words: string) => void
   /** Confirmed: a typed change becomes an ask (web B wires it, po6); absent: a confirmed order reads. */
   readonly onAsk?: (rowId: string, field: AskField, value: string) => void
+  /** owr-s2-19 step 2: a line's picture pressed (a row with `opensBig`): the host opens its design file big; the picture gets the focus back. */
+  readonly onOpenBig?: (rowId: string, returnTo: HTMLElement | null) => void
 }
 
 /**
@@ -322,16 +324,12 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
         // owr-s2-12 (walk 112; prototype composeWin phone card — moved on purpose: a "Line 1" heading over a full-width Model): the line's
         // picture, then its model and its buttons on ONE row; its fields two by two under them (order-lines.css).
         <span className="fw-ol-cardhead" aria-label={t('line', { seq })}>
-          <span className="fw-ol-pic" aria-hidden>
-            {row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} /> : <ImageIcon size={16} />}
-          </span>
+          <LinePic row={row} seq={seq} words={words} actions={actions} />
         </span>
       ) : (
         <span role="rowheader" className="fw-ol-n" aria-label={t('line', { seq })}>
           {/* owb-po-lm2: the line's picture place (the prototype's 40 px picture): its model's kind until the style's picture is read. */}
-          <span className="fw-ol-pic" aria-hidden>
-            {row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} /> : <ImageIcon size={16} />}
-          </span>
+          <LinePic row={row} seq={seq} words={words} actions={actions} />
         </span>
       )}
       {FIXED_COLUMNS[model.layout ?? 'draft'].map((id) =>
@@ -413,6 +411,28 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
         ) : null}
       </div>
     </>
+  )
+}
+
+/**
+ * The line's picture place: its picture (else its model's kind). owr-s2-19 step 2 (prototype rec.js:370 `btnpic` "Open the mockup of line
+ * N"): a row the host can open big (`opensBig`) makes the picture a button to `onOpenBig` (zoom-in); else it is a picture, hidden from
+ * a reader (the row's header names the line).
+ */
+function LinePic({ row, seq, words, actions }: { row: LineRow | null; seq: number; words: LinesWords; actions?: OrderLinesActions | undefined }) {
+  const face = row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} aria-hidden /> : <ImageIcon size={16} aria-hidden />
+  if (row?.opensBig && actions?.onOpenBig) {
+    const name = words.t('openBig', { seq })
+    return (
+      <button type="button" className="fw-ol-pic is-big" aria-label={name} title={name} onClick={(event) => actions.onOpenBig?.(row.id, event.currentTarget)}>
+        {face}
+      </button>
+    )
+  }
+  return (
+    <span className="fw-ol-pic" aria-hidden>
+      {face}
+    </span>
   )
 }
 

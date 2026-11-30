@@ -33,6 +33,7 @@
   "copy": "Copy line {seq}",
   "takeOut": "Take line {seq} out",
   "dropPending": "Take the new line out",
+  "openBig": "Open the mockup of line {seq}",
   "sizes": {
     "mtm": "Made to measure",
     "mtmPeople_one": "Made to measure · {count} person",

@@ -92,3 +92,8 @@
 /* owr-s2-17 (P/portal.js composeWin `.s2e.cmp-none`): the empty table's line with its info mark before the words. */
 .fw-ol-none { display: flex; align-items: flex-start; gap: var(--nds-space-6); }
 .fw-ol-none > svg { flex: none; margin-top: 2px; }
+/* owr-s2-19 step 2 (prototype rec.js:370 `btnpic` "Open the mockup of line N"): a line whose design file opens big — its picture is a
+   button (zoom-in), its rule primary on hover, the focus ring as every control. */
+.fw-ol-pic.is-big { box-sizing: border-box; padding: 0; font: inherit; cursor: zoom-in; }
+.fw-ol-pic.is-big:hover { border-color: var(--nds-primary); }
+.fw-ol-pic.is-big:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }

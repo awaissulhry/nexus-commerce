@@ -44,6 +44,8 @@ export function orderLineRowsOf(record: Pick<OrderRecord, 'lines'> & { readonly 
       ownVersions: Object.fromEntries(Object.entries(own).map(([columnId, value]) => [columnId, value.version])),
       // owb-po-lm2b: the line's small picture (the record's walled read, #2142); none: the table's kind mark.
       picture: line.picture?.small ? { url: line.picture.small.url } : null,
+      // owr-s2-19 step 2 ("Open big", owr-s2-9c): the line's design file the customer may open — its picture opens it big.
+      opensBig: Boolean(line.mockup?.fileId),
     }
   })
 }

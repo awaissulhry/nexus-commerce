@@ -93,6 +93,11 @@ export interface LineRow {
   /** owb-po-lm2 (web B's ask): the line's small picture (the host's read, e.g. the order record's `lines[i].picture.small.url`); absent or
    * null: the picture place shows the model's kind. */
   readonly picture?: { readonly url: string } | null
+  /**
+   * owr-s2-19 step 2 ("Open big"; prototype rec.js:370 the line's picture "Open the mockup of line N"): the host can open this line's design
+   * file big (the portal order page: the line's `mockup.fileId`) — the picture is a button to the host's `onOpenBig`. Absent: a picture.
+   */
+  readonly opensBig?: boolean
 }
 
 /** The fixed columns' order: the New order window's (Model · Material · Sizes · Pieces, `composeWin`) or the order page's (Line · Sizes ·

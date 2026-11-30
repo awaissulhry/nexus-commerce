@@ -279,7 +279,9 @@ export const orderLineSchema = z.object({
   picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
   // owb-po-lm3 (server lms1, item 9): the line's newest mockup (artwork) the customer may open — its name for the viewer's caption;
   // `pages` is always 1 (no page count is stored): never drawn. Absent or null: the line's own words.
-  mockup: z.object({ name: z.string(), pages: z.number().int().min(1) }).nullable().optional().catch(undefined),
+  // owr-s2-19 step 2 (owr-s2-9c #2353, "Open big"): + `fileId` — that same file (the customer's own, shared, past the content wall): the
+  // page opens it big in the ONE file viewer through GET /files/:fileId (+ …/download), the files' own walls. Absent: no "Open big".
+  mockup: z.object({ name: z.string(), pages: z.number().int().min(1), fileId: z.string().optional() }).nullable().optional().catch(undefined),
   // owr-s2-6 (P11 c, D3 a; owr-s2-1's contract `linePair`): the line's FRONT and BACK pictures in its colour (BASE's StyleImage.view:
   // the colourway's own first, else the product's), small previews only, each null when none is marked so; null or absent: neither
   // (the viewer keeps the one `picture`).

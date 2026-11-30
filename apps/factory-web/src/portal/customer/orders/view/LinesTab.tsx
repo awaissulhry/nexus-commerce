@@ -62,6 +62,15 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
       actions={{
         onAsk: (rowId, field, value) => (field === 'pieces' ? actions?.onLineAsk?.(rowId, value) : undefined),
         onOwnValue: (rowId, columnId, value, version) => actions?.onOwnValue?.(rowId, columnId, value, version),
+        // owr-s2-19 step 2 (P/rec.js:370 "Open the mockup of line N"): the line's own design file (its `mockup.fileId`) in the ONE viewer.
+        ...(actions?.onMockupBig
+          ? {
+              onOpenBig: (rowId: string, returnTo: HTMLElement | null) => {
+                const mockup = record.lines.find((line) => line.id === rowId)?.mockup
+                if (mockup?.fileId) actions?.onMockupBig?.({ fileId: mockup.fileId, name: mockup.name }, returnTo)
+              },
+            }
+          : {}),
       }}
     />
   )

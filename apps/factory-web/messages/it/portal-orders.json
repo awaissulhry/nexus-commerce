@@ -1013,7 +1013,10 @@
       "front": "Fronte",
       "back": "Retro",
       "frontOf": "{line}: il fronte",
-      "backOf": "{line}: il retro"
+      "backOf": "{line}: il retro",
+      "big": "Aprite in grande",
+      "bigAria": "Aprite il mockup in grande",
+      "bigTitle": "Apritelo in grande"
     },
     "progress": {
       "title": "Avanzamento per riga",

@@ -33,6 +33,7 @@
   "copy": "Copiate la riga {seq}",
   "takeOut": "Togliete la riga {seq}",
   "dropPending": "Togliete la nuova riga",
+  "openBig": "Aprite il mockup della riga {seq}",
   "sizes": {
     "mtm": "Su misura",
     "mtmPeople_one": "Su misura · {count} persona",
