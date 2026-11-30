@@ -1,10 +1,12 @@
 'use client'
 
-import { ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CloudOff, Package, Route, RotateCcw, ScanLine } from 'lucide-react'
+import { useState } from 'react'
+import { ChevronLeft, ChevronRight, CircleAlert, CloudOff, Package, Route, RotateCcw, ScanLine } from 'lucide-react'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
 import { departmentIconOf } from '../../../../lib/department/icons'
 import type { HomeChain } from '../../../chains/model'
+import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
 import type { BasketRow, ForYouItem } from '../../api'
 import { basketNameOf, deptOf, type DoneFlash, type HomeLists } from '../../model'
@@ -12,6 +14,7 @@ import { BASKET_NS, BasketPic, StepName } from '../../parts'
 import { BasketSub, subLineOf, usePiecesWord } from '../../row-words'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
+import { FloatLine, useFloatShown } from '../../../frame/view/FloatLine'
 import { BasketCard } from './BasketCard'
 import { DepartmentButton, DepartmentPickWindow, type DepartmentPickAction, type DepartmentPickModel } from './DepartmentPick'
 import { ForYouList } from './ForYouList'
@@ -43,7 +46,7 @@ export interface BasketHomeViewModel {
   readonly locale: string
   /** When the lists were read (the pictures' address life). */
   readonly readAt: number
-  /** The line after a Done, once. */
+  /** The line after a Done, once (owr-s5-17: the short floating line at the top, 2.6 s; only a Done that left nothing on the Undo bar). */
   readonly flash: DoneFlash | null
   /** The device's chain (its line), as the home's Chains part draws it; null: none. owb-fl-lm8 (look row 31): its customers' code,
    * its first model's picture and "+n" more models (HomeChain). */
@@ -234,23 +237,23 @@ function ChainPart({ chain, rtl, onOpen }: { readonly chain: HomeChain; readonly
   )
 }
 
+/**
+ * owr-s5-17 (look row W-14 (2); P/app.js:194 done → toast "B-0405 → Stitching", 2.6 s): the line after a Done is the floor's short
+ * floating line at the top (frame/view/FloatLine), never a block in the page — the basket's name → the department's short name. The
+ * Undo bar's own line says a Done that left an entry on it; this one says only a Done that left none (BasketPage done()).
+ */
+export function doneFloatWords(flash: DoneFlash, tb: Translate): string {
+  const code = basketNameOf(flash.code)
+  if (flash.saved) return tb('homePage.flash.saved', { code })
+  if (flash.to === null) return tb('homePage.flash.ready', { code })
+  return tb(flash.moved ? 'homePage.flash.moved' : 'homePage.flash.done', { code, dept: flash.to.shortName })
+}
+
 function FlashLine({ flash }: { readonly flash: DoneFlash }) {
   const tb = useT(BASKET_NS)
-  const dept = flash.to ? `${flash.to.no} ${flash.to.shortName}` : tb('state.READY')
-  const words = flash.saved
-    ? tb('homePage.flash.saved', { code: flash.code })
-    : flash.to === null
-      ? tb('homePage.flash.ready', { code: flash.code })
-      : flash.moved
-        ? tb('homePage.flash.moved', { code: flash.code, dept })
-        : tb('homePage.flash.done', { code: flash.code, dept })
-  return (
-    <p role="status" className="fw-floor-notice" data-tone={flash.saved ? 'warning' : 'success'}>
-      <span className="fw-floor-inline-icon" aria-hidden="true">
-        <CircleCheck />
-      </span>
-      <bdi>{words}</bdi>
-    </p>
-  )
+  // It stands 2.6 s from when the home opened with it.
+  const [at] = useState(() => Date.now())
+  const shown = useFloatShown(at)
+  return shown ? <FloatLine words={doneFloatWords(flash, tb)} /> : null
 }
 

@@ -14,7 +14,7 @@ import type { TaskProblem } from '../../tasks/shared/task-api'
 import { fetchBasket, moveBaskets, reportDone, tickQuality, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
 import { HELP_READY } from '../help'
 import { phoneJobsOf } from '../home/home-kit'
-import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, stepBarOf, stepDone, viewOf, type BasketView } from '../model'
+import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
 import { BASKET_NS } from '../parts'
 // owr-s5-14 (W-82): the changed design's words without the note's prefix.
 import { designWordsOf } from '../for-you'
@@ -189,10 +189,11 @@ export function BasketPage({ code }: { readonly code: string }) {
       const sent = await reportDone(api, queue, online, { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity })
       let scanId: string | null = null
       let groupId: string | null = null
+      let flash: DoneFlash
       if (sent.kept) {
-        putFlash({ code: view.basket.code, to: nextDept, moved: false, saved: true })
+        flash = { code: view.basket.code, to: nextDept, moved: false, saved: true }
       } else if (sent.answer.ok) {
-        putFlash({ code: view.basket.code, to: nextDept, moved: sent.answer.value.moved === true, saved: false })
+        flash = { code: view.basket.code, to: nextDept, moved: sent.answer.value.moved === true, saved: false }
         scanId = sent.answer.value.scan?.id ?? null
         groupId = sent.answer.value.movedGroupId ?? null
       } else {
@@ -204,7 +205,10 @@ export function BasketPage({ code }: { readonly code: string }) {
       // client id (the sync names the report later). owr-s5-11: a second Done answered online: the move group the answer names.
       const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
       const entry = doneEntryOf({ scanId, groupId, kept: sent.kept?.clientEventId ?? null }, { code: view.basket.code, from: stepBarOf(view, locale).now?.dept ?? null, to: nextDept, toReady: nextDept === null, pic })
+      // owr-s5-17 (look row W-14 (2); P/app.js:194 done → toast): the Undo bar's short floating line says the Done; the home's own line
+      // only for a Done that left nothing on the bar (one line, never two).
       if (entry) undoStore.put(me.worker.id, entry)
+      else putFlash(flash)
       goHome()
       return null
     })
@@ -226,8 +230,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       const to = kind === 'BACK' && back ? deptOf(back.department, locale) : hereDept
       const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
       undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: view.basket.code, count: 1, from: bar.now?.dept ?? null, to, toReady: false, pic })
+      // owr-s5-17 (look row W-92 (2)): the Undo bar's short floating line says the move (kept on the phone: so); no second line.
       if (sent.kept || (kind === 'BACK' && back)) {
-        putFlash({ code: view.basket.code, to, moved: false, saved: sent.kept !== null })
         goHome()
         return null
       }
