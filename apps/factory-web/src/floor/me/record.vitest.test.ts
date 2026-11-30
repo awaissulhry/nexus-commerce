@@ -173,7 +173,8 @@ describe('Me draws the list (P/floor.js logRow)', () => {
   it('the queue page is no longer opened from Me (the offline banner\'s "Open queue" stays); its styles left with it', () => {
     const container = readFileSync(new URL('./Me.tsx', import.meta.url), 'utf8')
     expect(container).not.toContain("router.push('/floor/sync')")
-    expect(container).toContain('record: myRecordOf(queueSnapshot.items, me.worker.id)')
+    // Pin moved (owr-s5-20 step 14, look F6, to the new truth): and the actions that went at once, kept on this device (me/sent-log).
+    expect(container).toContain('record: myRecordOf(queueSnapshot.items, me.worker.id, sent),')
     expect(readFileSync(new URL('./me.css', import.meta.url), 'utf8')).not.toContain('.fw-me-record')
   })
 })

@@ -150,7 +150,8 @@ describe('owb-fl-lm16 — the office page', () => {
     expect(sel).toContain('Sara Example')
     expect(sel).toContain('+12 (a bundle)')
     expect(sel).toContain('All done')
-    const order = ['−12', '−1<', '+1<', '+12 (a bundle)', 'All done'].map((word) => sel.indexOf(word))
+    // The buttons' own words (each ends at its button's close): a held +1's reason also says "+12 (a bundle)." in its description.
+    const order = ['−12<', '−1<', '+1<', '+12 (a bundle)<', 'All done<'].map((word) => sel.indexOf(word))
     expect(order.every((at) => at >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(sel.match(/aria-disabled="true"/g)).toHaveLength(3)
@@ -189,8 +190,11 @@ describe('owb-fl-lm16 — the office page', () => {
     expect(sel).toContain('12 of 12 done')
     expect(sel).not.toContain('wait from the step before')
     expect(sel).toContain('src="https://files.example.com/hoodie.jpg"')
-    expect(sel.match(/aria-disabled="true"/g)).toHaveLength(2)
-    expect(sel).toContain(en.sel.full)
+    // Pin moved (owr-s5-20 step 10, to the new truth): the full cell holds its counts (+1, +12, All done: the full reason) and the bar's
+    // ↺ −12 and −1 stand held too (no count of the office's own here) — five held buttons, each with its reason.
+    expect(sel.match(/aria-disabled="true"/g)).toHaveLength(5)
+    expect(sel.split(`aria-description="${en.sel.full}"`).length - 1).toBe(3)
+    expect(sel.split(`aria-description="${en.sel.takeBackNone}"`).length - 1).toBe(2)
   })
 
   it('nobody picked yet holds the counts ("Pick for whom first."); a STATION site picks the chain\'s station (the only one: picked)', () => {
@@ -200,7 +204,13 @@ describe('owb-fl-lm16 — the office page', () => {
     const station = view({ behalf: stations, sel: { workOrderSizeId: 'cell-m', operationId: 'op-print' } })
     expect(station).toContain('Pick the station')
     expect(station).toContain('<option value="station-p1" selected="">Print 1</option>')
-    expect(station.slice(station.indexOf('<div class="fw-ch-sel ')).match(/aria-disabled="true"/g)).toBeNull()
+    // Pin moved (owr-s5-20 step 10, to the new truth): the station picked, the counts (+12 (a bundle), All done) are not held; only the
+    // bar's ↺ −12 and −1 (nothing of the office's own to take back) and +1 (a bundle of 12) stand held, with their reasons.
+    const stationBar = station.slice(station.indexOf('<div class="fw-ch-sel '))
+    expect(stationBar.match(/aria-disabled="true"/g)).toHaveLength(3)
+    expect(stationBar).not.toContain(en.sel.whoFirst)
+    expect(stationBar.split(`aria-description="${en.sel.takeBackNone}"`).length - 1).toBe(2)
+    expect(stationBar).toContain('aria-description="A count is a whole bundle of 12 pieces: use +12 (a bundle)."')
   })
 
   it('what the last count said stays under the bar, in words (Italian too)', () => {

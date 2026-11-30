@@ -300,7 +300,10 @@ describe('step 9 — a worker\'s bubble: the floor\'s letters for that person an
     expect(row.face).toBe(floorFaceWordsOf('Seed Worker A1-1'))
     expect(initialsOf(row.face)).toBe(lettersOf('Seed Worker A1-1'))
     expect(initialsOf(row.face)).toBe('S1')
-    expect(initialsOf(floorFaceWordsOf('Petra Printer'))).toBe('PR')
+    // The picture part's letters (first and last word): "Petra Printer" → "PP", as the floor's Undo bar and Give rows show her
+    // (owr-s5-19 step 3); the face follows the floor, not the prototype's own data initials.
+    expect(initialsOf(floorFaceWordsOf('Petra Printer'))).toBe(lettersOf('Petra Printer'))
+    expect(initialsOf(floorFaceWordsOf('Petra Printer'))).toBe('PP')
   })
 
   it('the department after the name (the shared row\'s org), in the floor\'s language; none for You, Office, the nameless floor', () => {
