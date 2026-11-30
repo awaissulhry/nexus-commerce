@@ -361,6 +361,8 @@ export function Composer(props: ComposerProps) {
       <button key={one} type="button" className={cls} aria-pressed={pressed} title={title} disabled={lockedFloor && one !== 'floor'} onClick={() => pick(one)}>
         <Icon size={12} aria-hidden />
         <span>{t(`aud.${one}`)}</span>
+        {/* The floor's rule for a screen reader too (a title alone is hover-only). */}
+        {title ? <span className="nds-vh">{` ${title}`}</span> : null}
       </button>
     )
   }

@@ -143,9 +143,13 @@ describe('pt-w2 W2.2 — the partner face', () => {
     for (const shared of ['<section class="fw-rt-column is-docked fw-rtp"', 'class="fw-rth"', 'class="fw-rt-pinbar"', 'class="fw-rt-feedwrap"', 'class="fw-rt-feed" role="feed"', 'class="fw-rt-sentinel"', 'fw-rt-msg is-ours is-others is-start', 'fw-rt-msg is-theirs is-mine is-start', 'class="fw-rt-quote fw-rt-tone-', 'class="fw-rt-composer"', 'class="fw-rt-cx-row"', 'class="fw-rt-cx-box"', 'fw-rt-cx-send', 'data-feed-new=""']) {
       expect(html, shared).toContain(shared)
     }
-    for (const office of ['is-note', 'fw-rt-cx-aud', 'fw-rt-cx-chipbtn', 'fw-rt-event', 'fw-rth-line', 'fw-rth-files', 'fw-rt-lock', 'lucide-globe', 'lucide-check-check', 'data-mode', 'nds-pthread', 'fw-pthread']) {
+    for (const office of ['is-note', 'fw-rt-cx-aud', 'fw-rt-cx-chipbtn', 'fw-rt-event', 'fw-rth-line', 'fw-rth-files', 'fw-rt-lock', 'lucide-globe', 'data-mode', 'nds-pthread', 'fw-pthread']) {
       expect(html, office).not.toContain(office)
     }
+    // owr-s1-5 (C3; moved from "no ticks"): the reader's own messages carry the grey ticks — "sent" only, never blue, no read state.
+    expect(html).toContain('fw-rt-tk')
+    expect(html).toContain('lucide-check-check')
+    expect(html).not.toMatch(/read by|seen by|letto da|visto da/i)
     // The box is a textbox named "Your message"; Send is named "Send"; the designer ask is a checkbox; one row at rest, no counter.
     expect(html).toMatch(/<textarea[^>]*class="nds-textarea fw-rt-cx-text"[^>]*aria-label="Your message"/)
     expect(html).not.toMatch(/<textarea[^>]*role="combobox"/)
@@ -256,5 +260,36 @@ describe('owr-s1-4: outside the chat panel the partner head is unchanged', () =>
     expect(html).toContain('class="fw-rth"')
     expect(html).toContain('<span class="fw-rth-title-words">Messages</span>')
     expect(html).not.toContain('fw-cp-head')
+  })
+})
+
+// ---- owr-s1-5 (5.2 – 5.4, r19, r20) ------------------------------------------------------------------------------------------------------
+describe('owr-s1-5: the partner face — voice, photos, files, the buyer’s bin, profile faces', () => {
+  it('the writing row: camera · paperclip · the box · the mic while empty (only with the host’s doors)', async () => {
+    const { PartnerComposer } = await import('./view/PartnerComposer')
+    const model = { value: '', busy: false, held: null }
+    const html = render(createElement(PartnerComposer, { model, actions: { onFiles: () => undefined, onVoice: () => undefined } }))
+    expect(html).toContain('aria-label="Send a photo"')
+    expect(html).toContain('aria-label="Send a file (PDF, Excel)"')
+    expect(html).toContain('aria-label="Record a voice message"')
+    expect(render(createElement(PartnerComposer, { model: { ...model, value: 'Hello' }, actions: { onVoice: () => undefined } }))).not.toContain('Record a voice message')
+    expect(render(createElement(PartnerComposer, { model }))).not.toContain('Send a photo')
+    expect(render(createElement(PartnerComposer, { model, actions: { onFiles: () => undefined } }), 'it')).toContain('aria-label="Inviate una foto"')
+  })
+  it('the bin: the buyer’s own messages for everyone, any for me; a deleted message has no menu', async () => {
+    const { partnerMenuOf } = await import('./model')
+    const { portalDeleteRight, mayDelete, mayDeleteForAll } = await import('../card/model')
+    const buyer = portalDeleteRight(['portal.chatGroups.manage'])
+    expect(mayDeleteForAll(buyer, true)).toBe(true)
+    expect(mayDeleteForAll(buyer, false)).toBe(false)
+    expect(mayDelete(buyer, false)).toBe(true) // for me
+    expect(mayDelete(portalDeleteRight(['portal.comment']), true)).toBe(false)
+    expect(partnerMenuOf({ body: 'x' }, { reply: true, delete: true })).toContain('delete')
+    expect(partnerMenuOf({ body: 'x', deleted: true }, { reply: true, delete: true })).toEqual([])
+  })
+  it('a face opens the writer’s profile in the panel (authorFaceKey); none: no button; the floor door: no buttons', () => {
+    const column = readFileSync(new URL('./view/PartnerColumn.tsx', import.meta.url), 'utf8')
+    expect(column).toContain("const onPerson = panelPlace && panelPlace.door !== 'floor' ? panelPlace.onPerson : null")
+    expect(column).toContain('...(onPerson && message.source.authorFaceKey ? { onFace: () => onPerson(message.source.authorFaceKey as string) } : {})')
   })
 })

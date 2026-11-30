@@ -165,7 +165,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
   const onFace = onPerson
     ? (messageId: string) => {
         const message = model.feed.state === 'ready' ? model.feed.messages.find((one) => one.id === messageId) : undefined
-        const key = faceKeyOf(message?.senderKey)
+        const key = message?.authorFaceKey ?? faceKeyOf(message?.senderKey) // owr-s1-5: the server's profile key first (owr-s1-2)
         if (key) onPerson(key)
       }
     : undefined
