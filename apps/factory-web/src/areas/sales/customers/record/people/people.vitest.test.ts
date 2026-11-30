@@ -346,7 +346,7 @@ describe('the page mounts the tab (W1.4)', () => {
   it('the depth provider hands its ONE privacy read; the hold connector stays (the Money lane\'s KEEP)', () => {
     const depth = source('../../depth/CustomerDepth.tsx')
     expect(depth).toContain("export function useCustomerPrivacy(reload?: () => void): { readonly state: CustomerDepthState['privacy']; readonly can: CustomerDepthState['can']") // F-CA-223
-    expect(depth).toContain('export function useCustomerHold(party: Party)')
+    expect(depth).toContain('export function useCustomerHold(party: Party | null | undefined)') // owr-s2-20 (pin moved): no party yet, no window
   })
 
   it('the web reads the usage answer with its OWN schema of the server\'s fixed shape (D3)', () => {
@@ -605,7 +605,7 @@ describe('the old People parts are out (W2.5)', () => {
   it('the depth slot keeps only Terms & requirements\' parts; the hold connector stays (the Money lane\'s KEEP); the glance parts and the table went', () => {
     const slot = source('../../depth/CustomerDepth.tsx')
     expect(slot).not.toMatch(/NowPart|ContactsPart|GlanceNow|PrivacyCard\b/)
-    expect(slot).toContain('export function useCustomerHold(party: Party)')
+    expect(slot).toContain('export function useCustomerHold(party: Party | null | undefined)') // owr-s2-20 (pin moved): mounted once by the record
     expect(readdirSync(new URL('../../depth/view/', import.meta.url))).not.toContain('GlanceParts.tsx')
     expect(source('../../depth/view/PrivacyCard.tsx')).not.toContain('export function PrivacyCard(')
     expect(source('../../portal/view/PeopleCard.tsx')).not.toMatch(/contactEmails|isContact/)

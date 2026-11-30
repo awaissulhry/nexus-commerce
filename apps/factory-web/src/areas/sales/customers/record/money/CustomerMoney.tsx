@@ -154,7 +154,7 @@ function CustomerMoneyReads({ party, prefix, money, priceDiffer, glance, onPick,
       {windows.stop ? <StopWindow partyId={party.id} ask={windows.stop} onClose={windows.closeStop} onChanged={onBurst} /> : null}
       <RefundWindowsView windows={windows.refunds} targets={targets} today={today} />
       <AccountWindowsView limit={account.limit} statement={account.statement} companyCode={session.company?.code ?? ''} prefix={prefix} />
-      {hold.window /* F-CM-301: the Terms tab's own hold window (Release… / Put on hold…) */}
+      {/* F-CM-301: Release… / Put on hold… open the Terms tab's own hold window — owr-s2-20: mounted ONCE by the record, not here. */}
     </>
   )
 }
