@@ -906,6 +906,32 @@ describe('Sales opens on Orders; Incoming declares its badge (F-SA-210)', () => 
     expect(OFFICE_NAV.areas.find((area) => area.id === 'sales')!.badge).toBe('sales.incoming.waiting')
     expect(OFFICE_NAV.areas.filter((area) => area.badge).map((area) => area.id)).toEqual(['sales'])
   })
+
+  // owr-b-7 (D8; P/ui.js pageCount 'incoming' → 'blue'): the Incoming count wears the design's blue; no other Sales row has a tone.
+  it('the Incoming count is blue, as the design draws it (badgeTone)', () => {
+    const sales = OFFICE_NAV.areas.find((area) => area.id === 'sales')!
+    const rows = sales.sections!.flatMap((section) => section.items)
+    expect(rows.filter((item) => item.badgeTone).map((item) => [item.id, item.badgeTone])).toEqual([['sales-incoming', 'blue']])
+    expect(sales.badgeTone).toBeUndefined()
+  })
+
+  // owr-b-7 (P/ui.js pageCount): every office count wears the design's tone — teams + order structures yellow, ready to ship
+  // emerald, our warehouses slate, prices red, incoming blue; Orders and the Baskets board stay plain; no area (rail) has a tone.
+  it('every office count wears the design\'s tone; Orders and the Baskets board stay plain', () => {
+    const rows = OFFICE_NAV.areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items))
+    expect(Object.fromEntries(rows.filter((item) => item.badge).map((item) => [item.id, item.badgeTone ?? null]))).toEqual({
+      'sales-orders': null,
+      'sales-incoming': 'blue',
+      'production-baskets': null,
+      'production-teams': 'yellow',
+      'production-order-structures': 'yellow',
+      'shipping-ready-to-ship': 'emerald',
+      'shipping-our-warehouses': 'slate',
+      'finance-prices-by-customer': 'red',
+    })
+    expect(rows.filter((item) => item.badgeTone && !item.badge)).toEqual([])
+    expect(OFFICE_NAV.areas.filter((area) => area.badgeTone)).toEqual([])
+  })
 })
 // ── end F-SA-210 ──
 

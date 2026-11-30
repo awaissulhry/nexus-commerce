@@ -32,3 +32,5 @@ export {
   type AreaNavView,
   type AreaSubNavOptions,
 } from './area-nav'
+// owr-b-7 (D8): the colours a page row's count may take (`AreaNavItem.badgeTone`).
+export type { NavBadgeTone } from '../navBadgeTone'
