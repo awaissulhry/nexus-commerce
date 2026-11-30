@@ -1,20 +1,20 @@
 'use client'
 
-import { departmentIconOf } from '../icons'
 import { departmentToneClass, type Department } from '../model'
 import { useDepartmentWords } from '../words'
 import '../department.css'
+import '../../dept-solid/dept-solid.css'
 
 /**
  * owb-b4 w4.2 (design § 5zl: "a department chip: ONE name in every door, the short one; the long name is the hint"; § 9: the number dot
- * is new and lives in src/lib) — a department as one chip: its number in a dot, its icon, its ONE short name; the long name is the
- * hint (and is read after the short one when they differ). Its colour is its DS group tone; never colour alone: the number, the icon
- * and the name say it. An icon id the map does not know draws a plain dot. Not a control: it sizes with its text (`em`), so a floor
- * page's larger text makes a larger chip. It draws its department and nothing else.
+ * is new and lives in src/lib) — a department as one chip. owr-s4-6b (6.5; prototype `ui.js:24-27` stageChip, `css/v2.css` `.chip`,
+ * `.chip .dotn`): a chip tinted in the department's DS tone, its number in a SOLID dot (the tone's solid step, white number), its ONE
+ * short name, NO icon; the long name is the hint (and is read after the short one when they differ). Never colour alone: the number and
+ * the name say it. Not a control: it sizes with its text (`em`), so a floor page's larger text makes a larger chip. It draws its
+ * department and nothing else.
  */
 export function DeptChip({ dept }: { dept: Department }) {
   const t = useDepartmentWords()
-  const Icon = departmentIconOf(dept.icon)
   const long = dept.name.trim() !== '' && dept.name !== dept.shortName
   return (
     <span className={`fw-dept-chip ${departmentToneClass(dept.tone)}`} title={long ? dept.name : undefined} data-dept={dept.no}>
@@ -22,7 +22,6 @@ export function DeptChip({ dept }: { dept: Department }) {
         {dept.no}
       </span>
       <span className="nds-vh">{t('chip.number', { no: dept.no })}</span>
-      {Icon ? <Icon className="fw-dept-icon" aria-hidden /> : <span className="fw-dept-plain" aria-hidden />}
       <span className="fw-dept-name">{dept.shortName}</span>
       {long ? <span className="nds-vh">{t('chip.long', { name: dept.name })}</span> : null}
     </span>

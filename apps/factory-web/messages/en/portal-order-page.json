@@ -462,7 +462,9 @@
       "where": "Where it belongs",
       "line": "The line",
       "needLine": "Choose the line.",
-      "pickLine": "Choose a line…"
+      "pickLine": "Choose a line…",
+      "name": "Its name",
+      "namePh": "For example: logo.svg"
     },
     "zipFailed": "The files could not be downloaded. Try again in a moment.",
     "zipping": "Making the zip file…",

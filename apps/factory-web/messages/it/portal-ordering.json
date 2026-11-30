@@ -538,6 +538,16 @@
     "askInWindow": "Chiedete questa modifica sull’ordine: Chiedete una modifica…",
     "typeSizes": "Taglie: scrivete ogni taglia con i suoi pezzi, come 50 × 2 · 52 × 3.",
     "askSizesInstead": "Questa riga ha più taglie: scrivetele in Taglie.",
-    "sendDrafts": "Inviate le bozze"
+    "sendDrafts": "Inviate le bozze",
+    "openPrices": "Aprite Prezzi",
+    "sentPrices": "È anche nella vostra pagina Prezzi: scrivete lì il vostro prezzo, la fabbrica risponde con il suo.",
+    "sentPricesMany": "Sono anche nella vostra pagina Prezzi.",
+    "bulkCustomer": "Per il vostro cliente…",
+    "bulkCustomerAria": "Collegate gli ordini scelti a uno dei vostri clienti",
+    "bulkCustomerNone": "Scegliete un ordine inviato o confermato: una bozza si collega quando è inviata.",
+    "bulkLinked_one": "{count} ordine collegato al vostro cliente.",
+    "bulkLinked_other": "{count} ordini collegati al vostro cliente.",
+    "bulkNoneLinked": "Nessun ordine scelto si è potuto collegare.",
+    "prices": "Prezzi"
   }
 }

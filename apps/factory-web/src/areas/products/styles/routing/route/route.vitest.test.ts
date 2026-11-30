@@ -280,3 +280,17 @@ describe('words and looks', () => {
     expect(css).not.toContain('@media')
   })
 })
+
+// owr-s4-6b (S5's ask, shared-asks 2026-11-29 23:11; S4's yes 23:29): ONE hint line under Instructions — how a line of the instructions
+// becomes a floor step (the floor's checklist reads `[ ] CODE words`, `[o]`, `[p]`; factory-domain production/checklists).
+describe('the Instructions window: how a line becomes a floor step', () => {
+  it('ONE hint line under the field (only where the instructions are typed), its words in both languages', () => {
+    const tab = readFileSync(join(HERE, '../view/RoutingTab.tsx'), 'utf8')
+    expect(tab.match(/t\('routing\.instructionsMarks'\)/g)?.length).toBe(1)
+    const dialog = tab.slice(tab.indexOf('function InstructionsDialog'), tab.indexOf('function SubcontractCell'))
+    expect(dialog.indexOf("t('routing.instructionsMarks')")).toBeGreaterThan(dialog.indexOf("hint={t('routing.instructionsHint')}"))
+    expect(dialog.indexOf("t('routing.instructionsMarks')")).toBeLessThan(dialog.indexOf(') : ('))
+    expect(CATALOGUE.en['products']?.['routing.instructionsMarks']).toBe('[ ] CODE words = a step to tick · [o] = may stay open · [p] = needs a photo')
+    expect(CATALOGUE.it['products']?.['routing.instructionsMarks']).toBe('[ ] CODICE parole = un passo da spuntare · [o] = può restare aperto · [p] = serve una foto')
+  })
+})

@@ -3,7 +3,7 @@
  * the hint"; PL-schema § 2) — the department parts' pure side: a department as the parts draw it, the fixed table of the nine (shown
  * until `GET /production/departments` answers), the route's step states and the strip's columns.
  *
- * A department is DATA (the `Department` table: a number kept for ever, a tone of the ten DS group tones, a lucide icon id, names per
+ * A department is DATA (the `Department` table: a number kept for ever, one of the thirteen DS tones, a lucide icon id, names per
  * language). The parts never take a work-centre kind: the server bridges kinds to departments (`departmentOfKind`). Owner after the
  * base: S4 (PL-split § 3). Pure: no React, no API.
  */
@@ -11,8 +11,12 @@
 import { CATALOGUE } from '../i18n/messages'
 import { LOCALES, type Locale } from '../i18n/locales'
 
-/** The ten DS group tones (`--nds-grid-tone-<tone>-{bg,fg,rule}`, packages/ui tokens.css): the only colours a department takes. */
-export const DEPARTMENT_TONES = ['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'yellow', 'red', 'violet', 'cyan'] as const
+/**
+ * The DS tones a department takes (`--nds-grid-tone-<tone>-{bg,fg,rule,solid}`, packages/ui tokens.css): the ten group tones, and since
+ * owr-b-7 (D8) and owr-b-8 (D9, the database's rule) the design's department tones indigo · brown · lime (its departments 7 · 8 · 9).
+ * The only colours a department takes.
+ */
+export const DEPARTMENT_TONES = ['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'yellow', 'red', 'violet', 'cyan', 'indigo', 'brown', 'lime'] as const
 export type DepartmentTone = (typeof DEPARTMENT_TONES)[number]
 
 /** A department as every part draws it (office, portal, floor). Never a kind. */
@@ -37,7 +41,7 @@ export interface Department {
 /** A tone the server names, or slate for one the parts do not know (never a raw colour). */
 export const departmentToneOf = (tone: string | null | undefined): DepartmentTone => ((DEPARTMENT_TONES as readonly string[]).includes(tone ?? '') ? (tone as DepartmentTone) : 'slate')
 
-/** The class that sets `--fw-dept-bg` / `--fw-dept-fg` / `--fw-dept-rule` for a tone (department.css). */
+/** The class that sets `--fw-dept-bg` / `--fw-dept-fg` / `--fw-dept-rule` (department.css) and `--fw-dept-solid` (lib/dept-solid) for a tone. */
 export const departmentToneClass = (tone: DepartmentTone): string => `fw-dept-tone-${tone}`
 
 // ---- the fixed table of the nine (the seed's; owb-b1 a.6) ----------------------------------------------------------------------
@@ -49,7 +53,10 @@ export interface FixedDepartment {
   readonly icon: string
 }
 
-/** The nine of the seed, in their order: drawn until the read answers (the server's names then replace the catalogue's). */
+/**
+ * The nine of the seed, in their order: drawn until the read answers (the server's names then replace the catalogue's). owr-s4-6b (D3,
+ * design css/v2.css round 36 "the three new departments have their own colours"): 7 Design indigo · 8 Molding brown · 9 Assembly lime.
+ */
 export const FIXED_DEPARTMENTS: readonly FixedDepartment[] = Object.freeze([
   { no: 1, tone: 'blue', icon: 'ruler' },
   { no: 2, tone: 'orange', icon: 'scissors' },
@@ -57,9 +64,9 @@ export const FIXED_DEPARTMENTS: readonly FixedDepartment[] = Object.freeze([
   { no: 4, tone: 'cyan', icon: 'shirt' },
   { no: 5, tone: 'purple', icon: 'shield-check' },
   { no: 6, tone: 'yellow', icon: 'package' },
-  { no: 7, tone: 'violet', icon: 'pen-tool' },
-  { no: 8, tone: 'slate', icon: 'cylinder' },
-  { no: 9, tone: 'emerald', icon: 'puzzle' },
+  { no: 7, tone: 'indigo', icon: 'pen-tool' },
+  { no: 8, tone: 'brown', icon: 'cylinder' },
+  { no: 9, tone: 'lime', icon: 'puzzle' },
 ])
 
 /** The fixed table as departments, its names from the catalogue (`say` = the department catalogue's translator). */

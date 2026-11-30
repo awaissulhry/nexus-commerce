@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { ImageIcon } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
-import { Banner, Modal } from '@nexus/ui/components'
+import { Banner } from '@nexus/ui/components'
+import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { listAssignees } from '../../../../../../record-panels/tasks/api'
@@ -16,6 +18,9 @@ import { refusalWordsOf } from '../use-office-sheet'
  * owb-of4 extra step — "Give to the designer" over the selected orders: pick ONE office person (today's people a task may be given
  * to, `GET /tasks/assignees`), then `POST /sales/orders/designer` puts that person on each order (the server's people writer). What
  * was skipped (not confirmed yet, with the designer already) is said with its count; at most 100 orders at once.
+ * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — the design has no window here (its bulk button
+ * `prototype/js/sheet.js:152` "Give the graphics to the designer" draws `image`); the ONE head rule `ui.js:282` M_ICON /design/ =
+ * image, pink (lucide ImageIcon).
  */
 export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: readonly SheetRowRead[]; skipped: number; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
@@ -59,6 +64,8 @@ export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: r
       open
       onClose={onClose}
       size="md"
+      icon={ImageIcon}
+      tone="pink"
       title={t('office.designer.title', { count: rows.length })}
       subtitle={skipped > 0 ? t('office.designer.skippedBefore', { count: skipped }) : t('office.designer.subtitle')}
       footer={

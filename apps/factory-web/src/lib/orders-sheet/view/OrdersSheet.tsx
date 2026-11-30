@@ -330,6 +330,7 @@ function Sheet(props: OrdersSheetProps) {
               </Button>
             )
           })}
+          {props.bulkSlot ? props.bulkSlot(selected) : null}
           <span className="fw-osh-grow" />
           <Button size="sm" variant="quiet" onClick={clear}>
             <X size={14} aria-hidden /> {t('part.clear')}

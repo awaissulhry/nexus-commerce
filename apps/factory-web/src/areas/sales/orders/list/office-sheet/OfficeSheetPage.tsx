@@ -1,11 +1,13 @@
 'use client'
 
+import Link from 'next/link' // owr-s2-7: Prices ›
 import { useEffect, useRef, useState } from 'react'
 import type { PreferencesValue } from '@nexus/ui/patterns'
 import { PreferencesModal } from '../../../../../lib/i18n/ds-parts'
 import type { SheetColumnId } from '../../../../../lib/orders-sheet/model'
 import { COLUMNS_KEY, columnsFromStore, columnsOfPreferences, preferencesOfColumns } from './columns'
-import { Eye, Kanban, List, Plus, RefreshCw, Search, SlidersHorizontal } from 'lucide-react'
+import { ChevronRight, Eye, Kanban, Landmark, List, Plus, RefreshCw, Search, SlidersHorizontal } from 'lucide-react'
+import { useOfficeSession } from '../../../../../lib/session/context' // owr-s2-7: who sees the Prices door
 import { Button, FilterChip, Input, SegmentedControl } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -52,6 +54,9 @@ export function OfficeSheetPage() {
 function Page() {
   const { model, actions } = useOfficeSheet()
   const t = useT(NS)
+  // owr-s2-7 step 2 (prototype sheet.js:165): "Prices ›" → Finance › Prices by customer, for pricelists.view WITH the price grain only.
+  const session = useOfficeSession()
+  const pricesHref = session.permissions.includes('money.price') && session.permissions.includes('pricelists.view') ? `${model.prefix}/finance/prices-by-customer` : null
   const locale = useLocale()
   const [q, setQ] = useState(model.q)
   const sent = useRef(model.q)
@@ -142,12 +147,22 @@ function Page() {
             filters={filters}
             filtersEnd={viewSwitch}
             toolbarAside={
-              /* owb-of-wf2 (W1; prototype sheet.js sheetbar): the withdrawn orders stay under All, hidden; this chip shows them again */
-              model.counts && model.counts.withdrawn > 0 ? (
-                <FilterChip pressed={model.withdrawnShown} count={formatNumber(model.counts.withdrawn, locale)} title={t('office.withdrawnHint')} onClick={() => actions.onWithdrawn(!model.withdrawnShown)}>
-                  <Eye size={12} aria-hidden /> {t('office.withdrawn')}
-                </FilterChip>
-              ) : null
+              <>
+                {/* owr-s2-7 step 2 (prototype sheet.js:165): Prices › first, then the Withdrawn chip */}
+                {pricesHref ? (
+                  <Button asChild size="sm" variant="ghost">
+                    <Link href={pricesHref}>
+                      <Landmark size={14} aria-hidden /> {t('office.prices')} <ChevronRight size={14} aria-hidden />
+                    </Link>
+                  </Button>
+                ) : null}
+                {/* owb-of-wf2 (W1; prototype sheet.js sheetbar): the withdrawn orders stay under All, hidden; this chip shows them again */}
+                {model.counts && model.counts.withdrawn > 0 ? (
+                  <FilterChip pressed={model.withdrawnShown} count={formatNumber(model.counts.withdrawn, locale)} title={t('office.withdrawnHint')} onClick={() => actions.onWithdrawn(!model.withdrawnShown)}>
+                    <Eye size={12} aria-hidden /> {t('office.withdrawn')}
+                  </FilterChip>
+                ) : null}
+              </>
             }
             toolbar={
               <>

@@ -132,7 +132,55 @@ export interface UploadAsk {
   // ---- end F-OF-103
   /** F-OF-203: "Upload for this ask" — the asker's words on top (null: a priced ask, no words for this reader), and the ask answered after. */
   readonly forAsk?: { readonly id: string; readonly words: string | null; readonly by: string; readonly dueOn: string; readonly target: string }
+  // ---- owr-s2-13 (M-59 / M-62; prototype files.js `fadd`): the order's "Add a file" window ----
+  /** "Its name": the name the ONE file gets (filled with the file's own name when it is chosen; absent: the file's own name). */
+  readonly name?: string
+  /** The kind follows each file (the order's window asks no "What it is"): kindForFile in use-file-upload. Absent: `kind` as chosen. */
+  readonly byFile?: boolean
+  // ---- end owr-s2-13
 }
+
+// ── owr-s2-13 (M-59 / M-62; prototype files.js `fadd`): "Add a file" — Its name, Where it belongs (the design's chips), Who can see it ──
+/** "Where it belongs": the design's chips over the order's places (Order & thread · Lines & mockups · Production). */
+export type AddGroup = 'order' | 'lines' | 'production'
+export const ADD_GROUPS: readonly AddGroup[] = ['order', 'lines', 'production']
+export const addGroupOf = (place: Pick<UploadPlace, 'kind'>): AddGroup => (place.kind === 'order' ? 'order' : place.kind === 'line' ? 'lines' : 'production')
+/**
+ * The chips the window draws, in the design's order: a group only when the order offers a place in it. The design's "Quality" and
+ * "Shipments" have no upload place on the order's read yet (shared-asks to the S2 server): they are not drawn, never a chip that does nothing.
+ */
+export const addGroupsOf = (places: readonly UploadPlace[]): AddGroup[] => ADD_GROUPS.filter((group) => places.some((place) => addGroupOf(place) === group))
+/** The places of one group (a group of more than one — the lines, the work orders — asks which one under the chips). */
+export const placesOfGroup = (places: readonly UploadPlace[], group: AddGroup): UploadPlace[] => places.filter((place) => addGroupOf(place) === group)
+/** The place a chip picks: the chosen one when it is in that group already, else the group's first. */
+export function placeForGroup(places: readonly UploadPlace[], group: AddGroup, current: string | undefined): string | null {
+  const own = placesOfGroup(places, group)
+  return own.find((place) => place.key === current)?.key ?? own[0]?.key ?? null
+}
+/** "Who can see it": the audiences the window offers as chips (the design: Office only · the customer · Floor — never a link here). */
+export const addAudiencesOf = (audiences: readonly FileAudience[], party: { readonly name: string } | null): FileAudience[] => audiences.filter((one) => one !== 'LINK' && (one !== 'PARTNER' || party !== null))
+/** The name's limit (the design's field: 120). */
+export const ADD_NAME_MAX = 120
+/**
+ * The name ONE file gets: "Its name" trimmed (at most 120), its file's extension kept when the typed name has none (a download still
+ * opens); empty, or more than one file: each file's own name.
+ */
+export function addNameOf(ask: Pick<UploadAsk, 'name' | 'files'>, file: { readonly name: string }): string {
+  const typed = ask.files.length === 1 ? (ask.name ?? '').trim().slice(0, ADD_NAME_MAX) : ''
+  if (!typed) return file.name
+  const ext = /\.[A-Za-z0-9]{1,8}$/.exec(file.name)?.[0] ?? ''
+  return ext && !/\.[A-Za-z0-9]{1,8}$/.test(typed) ? `${typed}${ext}` : typed
+}
+/** Why "Add the file" waits (a key and its namespace), or null: working, no file yet, a measurement sheet or a priced file for the floor. */
+export function addHeldOf(ask: UploadAsk, busy: boolean): { readonly ns: 'view' | 'priced'; readonly key: string } | null {
+  if (busy) return { ns: 'view', key: 'upload.busy' }
+  if (ask.files.length === 0) return { ns: 'view', key: 'add.needFile' }
+  const sheet = uploadAskHeld(ask)
+  if (sheet) return { ns: 'view', key: sheet }
+  const priced = uploadPricedHeld(ask)
+  return priced ? { ns: 'priced', key: priced } : null
+}
+// ── end owr-s2-13
 
 /** F-OF-103: a place a file can go to from the order's Files ("Where it goes"): the order itself, or one of its lines. */
 export interface UploadPlace {
@@ -305,6 +353,12 @@ export interface OrderFilesModel {
   /** B-TH-231: "Use on another record…" open on one of the order's own files (the dock's window, drawn by the body). */
   readonly useOn?: UseOnModel | null
   // ---- end F-OF-302
+  // ---- owr-s2-13 (M-59): the windows' words and the price grain ----
+  /** The order's subject (the windows' second line: "<number> · <subject>"); absent: the number only. */
+  readonly subject?: string | null
+  /** The reader sees prices (the price grain): "Prices · This file has prices" in Add a file and Versions and details; absent: as before. */
+  readonly seesPrices?: boolean
+  // ---- end owr-s2-13
 }
 
 /**
@@ -680,7 +734,7 @@ export interface CustomerAsk {
 
 // ── F-OF-302 / F-OF-303 (order FILES tab W3; 10-design §5 "Card ⋯", §7): every act on a file — which, for whom, held by what ──
 /** An act of a card's ⋯ on the order's own files (any other file's ⋯: Open in the conversation, Open on its home ›). */
-export type OrderFileAct = 'newVersion' | 'versions' | 'whoCanSee' | 'markPriced' | 'unmarkPriced' | 'rename' | 'useOn' | 'delete'
+export type OrderFileAct = 'newVersion' | 'versions' | 'whoCanSee' | 'markPriced' | 'unmarkPriced' | 'rename' | 'useOn' | 'delete' | /* owr-s2-13 */ 'details'
 
 /**
  * fx7w (end check 2): Read-only on the order's FILES (L3) is a reader who holds no right that acts on files or asks — not the page's
@@ -748,8 +802,8 @@ export type FileActWindow =
   | { readonly kind: 'whoCanSee'; readonly items: readonly ActItem[]; readonly to: 'OFFICE' | 'CUSTOMER' }
   | { readonly kind: 'rename'; readonly items: readonly [ActItem]; readonly name: string }
   | { readonly kind: 'delete'; readonly items: readonly ActItem[]; readonly reason: string }
-  | { readonly kind: 'newVersion'; readonly items: readonly [ActItem]; readonly file: { readonly name: string; readonly sizeBytes: number } | null; readonly keepName: boolean }
-  | { readonly kind: 'priced'; readonly items: readonly [ActItem]; readonly priced: boolean }
+  /** owr-s2-13 (M-59; prototype files.js `fdoc`): "Versions and details…" on one file — a new version's name, the delete's why as typed. */
+  | { readonly kind: 'details'; readonly fileId: string; readonly name: string; readonly reason: string }
 
 export interface FileActsState {
   readonly window: FileActWindow | null
@@ -767,10 +821,49 @@ export const ACT_REASON = Object.freeze({ min: 3, max: 500 })
 export function actHeld(window: FileActWindow): string | null {
   if (window.kind === 'delete') return window.reason.trim().length < ACT_REASON.min || window.reason.trim().length > ACT_REASON.max ? 'acts.held.why' : null
   if (window.kind === 'rename') return !window.name.trim() || window.name.trim() === window.items[0].name ? 'acts.held.sameName' : null
-  if (window.kind === 'newVersion') return window.file ? null : 'acts.held.oneFile'
   if (window.kind === 'whoCanSee') return window.items.every((item) => (window.to === 'CUSTOMER') === item.visibility.includes('PARTNER')) ? 'acts.held.noChange' : null
   return null
 }
+
+// ── owr-s2-13 (M-59, walk 59; prototype files.js `fileModal('fdoc')`): "Versions and details…" — ONE window per file holds its versions,
+// a new version, who can see it, its prices and its delete (the design's window); the card's menu keeps beside it only what the window
+// has not (Rename…, Use on another record…, Open in the conversation, Open on …). The same commands as before (use-file-acts).
+/** The acts the window holds. */
+export const DETAIL_ACTS: readonly OrderFileAct[] = ['newVersion', 'versions', 'whoCanSee', 'markPriced', 'unmarkPriced', 'delete']
+/** One act of the window, sent from it at once (a new version with its file, who can see, the price mark, the delete with its why). */
+export type DetailStep = 'version' | 'share' | 'office' | 'priced' | 'unpriced' | 'delete'
+type ActOf = { readonly act: OrderFileAct; readonly held: string | null; readonly params?: Readonly<Record<string, string>> }
+/** The card's menu: "Versions and details…" first (when the window holds anything for this reader), then Rename… and Use on another record…. */
+export function cardMenuOf(acts: readonly ActOf[]): ActOf[] {
+  const out: ActOf[] = acts.some((one) => DETAIL_ACTS.includes(one.act)) ? [{ act: 'details', held: null }] : []
+  for (const one of acts) if (one.act === 'rename' || one.act === 'useOn') out.push(one)
+  return out
+}
+/** What the window offers this reader on this file (null: not drawn), each held with its words by the file's state. */
+export interface FileDetails {
+  readonly version: { readonly held: string | null } | null
+  readonly who: boolean
+  readonly priced: { readonly act: 'markPriced' | 'unmarkPriced'; readonly held: string | null } | null
+  readonly remove: { readonly held: string | null; readonly params?: Readonly<Record<string, string>> } | null
+  /** The page's ONE depth lists and restores the earlier versions ("Versions…"). */
+  readonly versions: boolean
+}
+export function detailsOf(acts: readonly ActOf[]): FileDetails {
+  const find = (act: OrderFileAct) => acts.find((one) => one.act === act) ?? null
+  const version = find('newVersion')
+  const priced = find('markPriced') ?? find('unmarkPriced')
+  const remove = find('delete')
+  return {
+    version: version ? { held: version.held } : null,
+    who: find('whoCanSee') !== null,
+    priced: priced ? { act: priced.act === 'unmarkPriced' ? 'unmarkPriced' : 'markPriced', held: priced.held } : null,
+    remove: remove ? { held: remove.held, ...(remove.params ? { params: remove.params } : {}) } : null,
+    versions: find('versions') !== null,
+  }
+}
+/** Delete this file: why? — 3 to 500 characters (the audit keeps it), as the Delete window. */
+export const detailWhyHeld = (reason: string): string | null => (reason.trim().length < ACT_REASON.min || reason.trim().length > ACT_REASON.max ? 'acts.held.why' : null)
+// ── end owr-s2-13
 
 /** Who can see: the visibility a file takes — shared with the customer (the floor or link it has stays), or taken back (the rest stays). */
 export function visibilityTo(current: readonly FileAudience[], to: 'OFFICE' | 'CUSTOMER'): readonly FileAudience[] {

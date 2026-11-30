@@ -82,7 +82,6 @@
     "heldApi": "Questa divisione non si può fare: rileggi l'ordine di lavoro",
     "changed": "Qualcuno ha cambiato questo ordine di lavoro: rileggilo.",
     "failed": "Non è stato possibile dividere.",
-    "from": "Diviso da {number}",
     "fromLabel": "Diviso da",
     "toLabel": "Diviso in",
     "child_one": "{number} ({count} pezzo)",

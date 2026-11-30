@@ -23,6 +23,8 @@ import '../builder.css'
  * the last step is Packing — they hold Save with words; no quality check is a note). Measured: every step row one height, every
  * department row one height, the step buttons end on one line. Phone: one column, the route first. Key hints in ONE ⓘ.
  * Draws its model; fetches nothing (../RouteBuilderWindow.tsx). Words: `products-route`.
+ * owr-s4-6b (C3; owr-b-7's OrderedList `renderTrailing`): a step row reads "⋯ · flag n · name · [min] min · ↑ ↓ ×" — the × that takes
+ * the step out stands AFTER ↑ ↓, in the DS list's trailing slot (prototype prod.js rbDel). Manage's ↑ ↓ key line joins the ONE ⓘ.
  */
 
 /** A department dragged from the list carries its id under this type (a drop on the route adds it there). */
@@ -212,6 +214,7 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
             <ul className="fw-rb-keys">
               <li>{t('builder.keys.add')}</li>
               <li>{t('builder.keys.move')}</li>
+              {manageSwitch ? <li>{t('builder.keys.order')}</li> : null}
               <li>{t('builder.keys.save')}</li>
             </ul>
           </DetailPopover>
@@ -248,9 +251,12 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
                       suffix={t('builder.min')}
                       affix="outside"
                     />
-                    <ToolbarButton icon={<X size={16} />} label={t('builder.removeOf', { no: step.no, name: stepName(step) })} onClick={() => actions.onRemove(index)} />
                   </span>
                 )
+              }}
+              renderTrailing={(key, index) => {
+                const step = model.steps[index]
+                return step && step.key === key ? <ToolbarButton icon={<X size={16} />} label={t('builder.removeOf', { no: step.no, name: stepName(step) })} onClick={() => actions.onRemove(index)} /> : null
               }}
             />
           )}

@@ -82,7 +82,6 @@
     "heldApi": "This split cannot be made: read the work order again",
     "changed": "Someone changed this work order: read it again.",
     "failed": "The split could not be made.",
-    "from": "Split from {number}",
     "fromLabel": "Split from",
     "toLabel": "Split into",
     "child_one": "{number} ({count} piece)",

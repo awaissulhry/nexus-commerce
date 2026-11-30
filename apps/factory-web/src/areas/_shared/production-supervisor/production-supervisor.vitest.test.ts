@@ -162,9 +162,13 @@ describe('F-PR-21 — the band fact (by name inside one record only)', () => {
     expect(supervisorFactOf({ orders, partyId: ALPHA.id, supervisor: { ...bea, me: true }, youMuted: true })).toMatchObject({ kind: 'person', muted: true })
   })
 
-  it('draws "Supervisor Bea Esempio · this order" with Change…, "You muted this order" for himself, "no longer active"', () => {
+  it('draws "Supervisor Bea Esempio · this order" (owr-b-12: a plain chip, Change… a ⋯ line), "You muted this order" for himself, "no longer active"', () => {
     expect(recordCase('supervisor-order')).toContain('Supervisor Bea Esempio · this order')
-    expect(recordCase('supervisor-order')).toContain('Change…')
+    // owr-b-12 (12.4, pin moved; the Owner, 2026-11-30): no Change… beside the fact in the band; the ⋯ holds "Change the supervisor…".
+    const html = renderView(recordScreen.view as ComponentType<{ model: unknown }>, recordScreen.cases.find((item) => item.id === 'supervisor-order')!.model)
+    const band = html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
+    expect(textOf(band)).toContain('Supervisor Bea Esempio · this order')
+    expect(textOf(band)).not.toContain('Change…')
     expect(recordCase('supervisor-default')).toContain('· customer default')
     expect(recordCase('supervisor-muted')).toContain('You muted this order')
     expect(recordCase('supervisor-order')).not.toContain('You muted this order')
@@ -262,12 +266,12 @@ describe('F-OO-132 — SupervisorFact: the line face (the work order pages, as b
     expect(textOf(line)).toBe('Supervisor Bea Esempio · this order Change…')
     expect(line).not.toContain('aria-disabled')
     expect(render(createElement(SupervisorFact, { fact: bea, face: 'line', held: 'noRight' }), 'en')).toContain('aria-description="Setting a production supervisor needs the right to manage customers')
-    // The work order pages hold it for the right only, as before (their fact spans orders: no order status there).
-    for (const path of ['../../production/work-orders/record/view/BandFacts.tsx', '../../production/work-orders/record/customer/view/CustomerCard.tsx']) {
-      const caller = source(path)
-      expect(caller, path).toContain('<SupervisorFact face="line"')
-      expect(caller, path).toContain("held={model.supervisor.can ? null : 'noRight'}")
-    }
+    // The work order's Customer card holds it for the right only, as before (its fact spans orders: no order status there).
+    // owr-b-12 (12.4, pin moved; the Owner, 2026-11-30): the work order BAND draws the 'chip' face (no door); its Change… is a ⋯ line.
+    const card = source('../../production/work-orders/record/customer/view/CustomerCard.tsx')
+    expect(card).toContain('<SupervisorFact face="line"')
+    expect(card).toContain("held={model.supervisor.can ? null : 'noRight'}")
+    expect(source('../../production/work-orders/record/view/BandFacts.tsx')).toContain('<SupervisorFact face="chip" fact={supervisorFactOf(workOrder)} held={null} />')
     const view = source('./view/SupervisorFact.tsx')
     expect(view).toContain('<UserCog size={13} aria-hidden />')
     expect(view).toContain("{t('fact.label', { name: fact.name })} <span className=\"fw-psv-hint\">· {t(`fact.from.${fact.from}`)}</span>")
@@ -294,6 +298,22 @@ describe('F-OO-132 — SupervisorFact: the line face (the work order pages, as b
     expect(textOf(draw({ fact: { ...bea, active: false } }))).toContain('no longer active')
     expect(textOf(draw({ ask: { label: 'Ask', held: null, onAsk: () => {} } }))).toBe('Bea Esempio · this order Ask')
     expect(textOf(render(createElement(SupervisorFact, { fact: { kind: 'none' }, face: 'row', held: null }), 'en'))).toBe('')
+  })
+
+  // ---- owr-b-12 (12.4; the Owner, 2026-11-30: "the supervisor = a plain chip; Change… and Ask move into the ⋯") ----
+  it('the chip face: the line face\'s words in ONE tag with its icon, never a door; its marks after it; nothing without a fact', () => {
+    const chip = render(createElement(SupervisorFact, { fact: bea, face: 'chip', held: 'noRight', onChange: () => {}, ask: { label: 'Ask', held: null, onAsk: () => {} } }), 'en')
+    expect(chip.startsWith('<span class="nds-tag neutral"><svg')).toBe(true)
+    expect(textOf(chip).trim()).toBe('Supervisor Bea Esempio · this order')
+    expect(chip).not.toContain('<button')
+    expect(chip).not.toContain('aria-description')
+    expect(textOf(render(createElement(SupervisorFact, { fact: bea, face: 'chip', held: null }), 'it')).trim()).toBe('Supervisore Bea Esempio · questo ordine')
+    expect(textOf(render(createElement(SupervisorFact, { fact: { kind: 'notSet' }, face: 'chip', held: null }), 'en')).trim()).toBe('Supervisor: not set')
+    expect(textOf(render(createElement(SupervisorFact, { fact: { ...bea, active: false }, face: 'chip', held: null }), 'en'))).toContain('no longer active')
+    expect(textOf(render(createElement(SupervisorFact, { fact: { ...bea, me: true, muted: true }, face: 'chip', held: null }), 'en'))).toContain('You muted this order')
+    expect(textOf(render(createElement(SupervisorFact, { fact: { kind: 'none' }, face: 'chip', held: null }), 'en'))).toBe('')
+    // The page's ⋯ line words, both languages.
+    for (const locale of ['en', 'it'] as const) expect(say(locale, 'fact.changeLine'), locale).toBeTruthy()
   })
 })
 // ---- end F-OO-132

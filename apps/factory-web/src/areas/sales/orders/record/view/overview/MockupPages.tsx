@@ -1,30 +1,30 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { Expand, FileText, QrCode, ScanLine } from 'lucide-react'
 import { Modal } from '../../../../../../lib/i18n/ds-parts' // the DS window with its words
 import { Button, Pill } from '@nexus/ui/primitives'
-import { useOfficeApi } from '../../../../../../lib/session/context'
 import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
 import type { PictureSource } from '../../../../../../lib/record-picture/model'
 import { useFlowWords } from '../../flow-words'
-import { readPlacements, type Placements } from '../../print/api'
+import type { Placements } from '../../print/api'
 import { A4_UPRIGHT, codeWordsOf } from '../../print/model'
 import { savedOf } from '../../print/place/model'
 import { PageThumb } from '../../print/view/PageThumb'
-import { useDrawnPages, drawKeyOf } from '../../print/use-drawn-pages'
+import { drawKeyOf } from '../../print/use-drawn-pages'
 import { PlaceScanCodeWindow } from '../../print/PlaceScanCodeWindow'
 import { MockupViewer } from './FlowParts'
-import { mockPagesOf, pageSizeWordsOf, type MockPage } from '../../overview/mockup'
+import { pageSizeWordsOf, type MockPage } from '../../overview/mockup'
+import type { MockupPagesRead } from '../../overview/use-mockup-pages' // owr-s2-7: the page reads, the view draws
 import '../../print/print.css' // the page tile's own look (PageThumb)
 
 /**
  * owr-s2-4 step 1 (O7; prototype ui.js mockViewer) — the Overview's mockup viewer: each line's design page fitted ("Open big"), its file
  * name + "A4 page · front and back on one page", "i of n" (one page a line), the scan code on the print ("Scan code on the print: top
  * right" · "Placed by Dina" or "The usual place. It is on every printed page.") with Place the scan code…, and the page thumbs to walk the
- * lines. It reads S3's print read (`GET …/placements`: the design pages and their saved code places; production.print.start, or the
- * Factory designer on the order). A reader without that read — or an order with no design page yet — keeps the order's ONE picture
- * (MockupViewer), as before.
+ * lines. S3's print read (`GET …/placements`: the design pages and their saved code places; production.print.start, or the Factory
+ * designer on the order) and the drawn pages come from the page (owr-s2-7: `overview/use-mockup-pages`, check-view-boundaries — a view
+ * fetches nothing). A reader without that read — or an order with no design page yet — keeps the order's ONE picture (MockupViewer).
  */
 export interface MockupPagesProps {
   readonly orderId: string
@@ -37,38 +37,22 @@ export interface MockupPagesProps {
   readonly source?: PictureSource
   /** Place the scan code…: who prints, or the designer on the order, while the order is confirmed or in production (as Production). */
   readonly mayPlace: boolean
+  /** owr-s2-7: the page's read of the design pages (placements + drawn pages); null or absent: the order's picture. */
+  readonly pagesRead?: MockupPagesRead | null
 }
 
 export function MockupPages(props: MockupPagesProps): ReactElement {
-  const api = useOfficeApi()
-  const [answer, setAnswer] = useState<Placements | 'none' | null>(null)
-  const [again, setAgain] = useState(0)
-  useEffect(() => {
-    let live = true
-    readPlacements(api, props.orderId)
-      .then((value) => {
-        if (live) setAnswer(value)
-      })
-      // Not one who prints, nor the designer on the order (403 / 404), or the read failed: the order's picture, as before.
-      .catch(() => {
-        if (live) setAnswer('none')
-      })
-    return () => {
-      live = false
-    }
-  }, [api, props.orderId, again])
-  const pages = useMemo(() => (answer && answer !== 'none' ? mockPagesOf(answer, props.lines) : []), [answer, props.lines])
-  if (pages.length === 0 || answer === null || answer === 'none') return <MockupViewer orderId={props.orderId} number={props.number} read={props.read} source={props.source} />
-  return <Pages {...props} pages={pages} placements={answer.placements} onPlaced={() => setAgain((n) => n + 1)} />
+  const read = props.pagesRead ?? null
+  const answer = read?.answer ?? null
+  if (!read || read.pages.length === 0 || answer === null || answer === 'none') return <MockupViewer orderId={props.orderId} number={props.number} read={props.read} source={props.source} />
+  return <Pages {...props} pages={read.pages} drawn={read.drawn} placements={answer.placements} onPlaced={read.again} />
 }
 
-function Pages({ orderId, companyId, number, pages, placements, mayPlace, onPlaced }: MockupPagesProps & { readonly pages: readonly MockPage[]; readonly placements: Placements['placements']; readonly onPlaced: () => void }): ReactElement {
-  const api = useOfficeApi()
+function Pages({ orderId, companyId, number, pages, drawn, placements, mayPlace, onPlaced }: MockupPagesProps & { readonly pages: readonly MockPage[]; readonly drawn: MockupPagesRead['drawn']; readonly placements: Placements['placements']; readonly onPlaced: () => void }): ReactElement {
   const f = useFlowWords()
   const [at, setAt] = useState(0)
   const [big, setBig] = useState(false)
   const [placing, setPlacing] = useState(false)
-  const drawn = useDrawnPages(api, useMemo(() => pages.map((page) => ({ fileId: page.fileId, contentType: page.contentType, page: 1 })), [pages]))
   const index = Math.min(at, pages.length - 1)
   const page = pages[index]!
   const drawnOf = (entry: MockPage) => {

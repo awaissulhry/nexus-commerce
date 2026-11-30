@@ -74,8 +74,12 @@ const pinnedView = output({ messageId: id(), text: z.string(), face, name: z.str
 
 export const floorChatMessagesContract = defineContract({
   params: keyParams,
-  /** `after`: a message of this chat — what came since (oldest first); left out: the newest page. */
-  querystring: input({ after: id().optional() }),
+  /**
+   * `after`: a message of this chat — what came since (oldest first); left out: the newest page. owr-s5-8 `before`: a message of this
+   * chat — the page just before it (oldest first, `more` = older ones still exist): the feed's older messages and a jump to an old one
+   * (prototype chat.js chatFind / chatJump). A message of another chat reads as an unknown chat (404); both at once: 400.
+   */
+  querystring: input({ after: id().optional(), before: id().optional() }),
   response: { 200: output({ key: z.string(), messages: z.array(messageView), more: z.boolean(), pinned: pinnedView.nullable() }) },
 })
 
@@ -106,6 +110,13 @@ export const floorChatSearchContract = defineContract({
           name: z.string().nullable(),
           kind,
           at: instant(),
+          /**
+           * owr-s5-8 (prototype chat.js:89 hitRow: a photo hit draws the photo): a PHOTO result's photo — the SAME fileRef as the
+           * message view (a 60-second short link, served inline as "photo", only for an AVAILABLE file; else `src` null); null for
+           * TEXT and VOICE. A voice message's length is not stored (the device's length is only checked at the upload, never kept),
+           * so a VOICE result carries none.
+           */
+          file: fileRef.nullable(),
         }),
       ),
     }),

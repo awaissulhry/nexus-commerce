@@ -7,10 +7,12 @@ import { createTranslator, messagesFor } from '../../i18n/messages'
 import { useLocale } from '../../i18n/provider'
 import { completeUpload, requestUpload } from '../../../record-panels/api'
 import { uploadProblem, type FileAudience, type FileKind } from '../../../record-panels/model'
+import { KIND_RULES } from '../../../record-panels/model' // owr-s2-13: the kind follows the file
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { contentTypeOf } from '../attachments/model'
 import { takesSheet } from '../attachments/model' // B-TH-283
 import { START_AUDIENCE, type UploadAsk, type UploadPlace } from './model'
+import { addNameOf } from './model' // owr-s2-13: "Its name"
 
 /**
  * F-OF-103 (order FILES tab; 13-backend §7 row 1 — the extraction): the ONE upload of the Files window, MOVED here from the docked
@@ -30,6 +32,17 @@ export interface UploadOutcome {
 }
 
 const NO_OUTCOME: UploadOutcome = { refused: [], held: [] }
+
+/**
+ * owr-s2-13 (M-59; prototype files.js `fadd`: the design asks no "What it is") — the kind a file goes as on the order: the first of the
+ * record's kinds (a general attachment first, then a document, then a photo) whose rule holds the file's type and size; none: `fallback`
+ * (the check before the announce then says why in words).
+ */
+export function kindForFile(kinds: readonly FileKind[], file: { readonly type: string; readonly size: number }, fallback: FileKind): FileKind {
+  const type = file.type.split(';')[0]!.trim().toLowerCase()
+  const fits = (['ATTACHMENT', 'DOCUMENT', 'PHOTO'] as const).find((kind) => kinds.includes(kind) && KIND_RULES[kind].contentTypes.includes(type) && file.size <= KIND_RULES[kind].maxBytes)
+  return fits ?? fallback
+}
 
 /** F5-B7: why the API refused a file, as a key of `records` (`files.problem.*`) or of the Files view (`upload.refused.*`, with its words). */
 export function uploadRefusalOf(error: unknown): { readonly ns: 'records' | 'view'; readonly key: string; readonly params?: Readonly<Record<string, string>> } {
@@ -76,7 +89,11 @@ export function useFileUpload(
     setUploadFiles((known) => [...known, ...dropped])
     setUpload((now) => {
       const named = dropped.map((file) => ({ name: file.name, sizeBytes: file.size }))
-      if (now) return { ...now, files: [...now.files, ...named] }
+      if (now) {
+        const files = [...now.files, ...named]
+        // owr-s2-13: "Its name" is the ONE file's (filled with its own name); more files keep each its own name.
+        return { ...now, files, ...(now.byFile ? { name: files.length === 1 ? (now.name || files[0]!.name) : '' } : {}) }
+      }
       const place = places?.find((one) => one.key === placeKey) ?? places?.[0]
       return {
         files: named,
@@ -84,9 +101,21 @@ export function useFileUpload(
         audience: START_AUDIENCE as UploadAsk['audience'],
         kinds: choices.kinds,
         audiences: place?.audiences ?? choices.audiences,
-        ...(places && place ? { places, place: place.key } : {}),
+        // owr-s2-13 (M-59): on the order the window is the design's "Add a file": Its name, the kind by the file.
+        ...(places && place ? { places, place: place.key, byFile: true, name: named.length === 1 ? named[0]!.name : '' } : {}),
       }
     })
+  }
+
+  /**
+   * owr-s2-13 (M-59 / M-62; prototype files.js `fpick`): the window's own "The file" — the chosen file REPLACES the one before (one file,
+   * as the design), and its name fills "Its name".
+   */
+  const pick = (chosen: readonly File[]) => {
+    const file = chosen[0]
+    if (!file) return
+    setUploadFiles([file])
+    setUpload((now) => (now ? { ...now, files: [{ name: file.name, sizeBytes: file.size }], name: file.name } : now))
   }
 
   /**
@@ -111,7 +140,7 @@ export function useFileUpload(
   }
 
   /** The window's choices; another place offers its own audiences (a line's sharing waits for the read's `may`, B-OF-014). */
-  const change = (next: Partial<Pick<UploadAsk, 'kind' | 'audience' | 'sheet' | 'priced' | 'place'>>) =>
+  const change = (next: Partial<Pick<UploadAsk, 'kind' | 'audience' | 'sheet' | 'priced' | 'place' | /* owr-s2-13 */ 'name'>>) =>
     setUpload((now) => {
       if (!now) return now
       const merged: UploadAsk = { ...now, ...next }
@@ -136,7 +165,9 @@ export function useFileUpload(
     const added: string[] = [] // F-OF-203: the ids an ask's upload answers it with
     for (const file of dropped) {
       const contentType = contentTypeOf(file)
-      const problem = uploadProblem({ name: file.name, type: contentType, size: file.size }, ask.kind)
+      // owr-s2-13 (M-59): on the order the kind follows the file (the window asks none); an ask keeps the kind it asked.
+      const kind = ask.byFile && !ask.forAsk ? kindForFile(ask.kinds, { type: contentType, size: file.size }, ask.kind) : ask.kind
+      const problem = uploadProblem({ name: file.name, type: contentType, size: file.size }, kind)
       if (problem) {
         failed.push({ name: file.name, reason: tr(problem.key, problem.params) })
         continue
@@ -151,8 +182,8 @@ export function useFileUpload(
         const announced = await requestUpload(api, {
           companyId,
           record: target,
-          kind: ask.kind,
-          name: file.name,
+          kind,
+          name: addNameOf(ask, file), // owr-s2-13: "Its name" (the file's own when empty, or more than one file)
           contentType,
           sizeBytes: file.size,
           sha256: await sha256Hex(bytes),
@@ -187,6 +218,7 @@ export function useFileUpload(
     outcome,
     busy,
     open,
+    pick, // owr-s2-13: the window's own "The file"
     openForAsk, // F-OF-203
     change,
     confirm: () => {

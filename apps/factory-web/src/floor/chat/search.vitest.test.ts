@@ -3,7 +3,7 @@ import type { ApiClient } from '../../lib/api/client'
 import { catalogueFor, createTranslator } from '../../lib/i18n/messages'
 import { dayOf } from '../../lib/record-thread/parts/time'
 import { EVERYBODY, searchChats, searchParamsOf } from './api'
-import { BASKET_ID, FOUND, NOW, OTHER_BASKET_ID, result, ROWS } from './fixtures'
+import { BASKET_ID, FOUND, HIT_PHOTO, NOW, OTHER_BASKET_ID, result, ROWS } from './fixtures'
 import { listRowsOf, NO_FIND, type ChatWords } from './model'
 import { asksServer, chatsNamed, listHitsOf, pinOf, searchKeyOf, searchWritersOf } from './search'
 
@@ -105,3 +105,24 @@ describe('the pinned line as S1\'s pinned bar takes it', () => {
     expect(pinOf({ messageId: 'm3', text: ' ', face: 'FLOOR', name: null, kind: 'PHOTO' }, new Set(['m3']), words.t)).toMatchObject({ author: 'You', excerpt: 'Photo' })
   })
 })
+
+// ---- owr-s5-8 step 3 (prototype chat.js:89 hitRow: a photo hit draws the photo) -------------------------------------------------------
+describe('owr-s5-8 — a photo hit carries its photo to the row', () => {
+  it('the photo hit keeps the search\'s file; words carry none; a file on a voice or text result (never sent) is not drawn', () => {
+    const hits = listHitsOf(FOUND, NO_FIND, rows, none, words)
+    expect(hits[0]).toMatchObject({ kind: 'PHOTO', file: HIT_PHOTO })
+    expect(hits[1]!.file).toBeNull()
+    expect(listHitsOf([result(40, { kind: 'VOICE', file: HIT_PHOTO })], NO_FIND, rows, none, words)[0]!.file).toBeNull()
+    expect(listHitsOf([result(41, { kind: 'TEXT', file: HIT_PHOTO })], NO_FIND, rows, none, words)[0]!.file).toBeNull()
+    // A photo the server gave no file for (a server before owr-s5-8): none, the row shows the camera mark.
+    expect(listHitsOf([result(42, { kind: 'PHOTO' })], NO_FIND, rows, none, words)[0]!.file).toBeNull()
+  })
+
+  it('the search answer reads the file as the server gives it (one GET; the fixtures\' photo hit round-trips)', async () => {
+    const api = { get: async (_path: string, options: { schema: { parse: (value: unknown) => unknown } }) => options.schema.parse({ results: FOUND }) } as unknown as ApiClient
+    const answer = await searchChats(api, { q: 'B-04', kind: 'ALL', key: null })
+    expect(answer.ok && answer.value.results[0]!.file).toEqual(HIT_PHOTO)
+    expect(answer.ok && answer.value.results[1]!.file).toBeNull()
+  })
+})
+// ---- end owr-s5-8

@@ -76,6 +76,10 @@
 .fw-sec-tone-pink { --fw-sec-bg: var(--nds-grid-tone-pink-bg); --fw-sec-fg: var(--nds-grid-tone-pink-fg); --fw-sec-rule: var(--nds-grid-tone-pink-rule); }
 .fw-sec-tone-cyan { --fw-sec-bg: var(--nds-grid-tone-cyan-bg); --fw-sec-fg: var(--nds-grid-tone-cyan-fg); --fw-sec-rule: var(--nds-grid-tone-cyan-rule); }
 .fw-sec-tone-purple { --fw-sec-bg: var(--nds-grid-tone-purple-bg); --fw-sec-fg: var(--nds-grid-tone-purple-fg); --fw-sec-rule: var(--nds-grid-tone-purple-rule); }
+/* owr-s4-6b (D3): the three department tones of owr-b-7 (#2314), so a department 7, 8 or 9 colours a section as its chip. */
+.fw-sec-tone-indigo { --fw-sec-bg: var(--nds-grid-tone-indigo-bg); --fw-sec-fg: var(--nds-grid-tone-indigo-fg); --fw-sec-rule: var(--nds-grid-tone-indigo-rule); }
+.fw-sec-tone-brown { --fw-sec-bg: var(--nds-grid-tone-brown-bg); --fw-sec-fg: var(--nds-grid-tone-brown-fg); --fw-sec-rule: var(--nds-grid-tone-brown-rule); }
+.fw-sec-tone-lime { --fw-sec-bg: var(--nds-grid-tone-lime-bg); --fw-sec-fg: var(--nds-grid-tone-lime-fg); --fw-sec-rule: var(--nds-grid-tone-lime-rule); }
 
 /* owb-of-lm20 (prototype v2.css:952 "the title is never cut"): a short room sends the head's buttons to a second line; the title wraps, never "Wa…" */
 .fw-pt-head.is-marked { align-items: center; flex-wrap: wrap; }
@@ -107,7 +111,11 @@
 .fw-sec-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: var(--nds-radius-lg); background: var(--fw-sec-bg); color: var(--fw-sec-fg); }
 .fw-sec-tile > svg { width: 15px; height: 15px; }
 .fw-sec-n { flex: none; min-width: 20px; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
-.fw-pt-answer.is-lead { color: var(--nds-text); font-size: var(--nds-font-size-sm); line-height: 1.45; overflow-wrap: anywhere; }
+/* owr-b-11 (11.2; prototype v2.css:882 `.s2a{margin:0;color:var(--nds-text);line-height:1.45}`, no size of its own: the page's body size,
+   base.css:69 `.app{font-size:var(--d-body)}` — the office `d-standard` 13 px, the portal `d-comfortable` 16 px, ui.js:175/181 = the DS
+   density token of the page; normal weight. A section with no body is `.sec2.quiet` (rec.js:12): its answer in the second colour) */
+.fw-pt-answer.is-lead { color: var(--nds-text); font-size: var(--nds-density-font-body); font-weight: var(--nds-font-weight-normal); line-height: 1.45; overflow-wrap: anywhere; }
+.fw-pt-answer.is-lead.is-quiet { color: var(--nds-text-2); }
 .fw-pt-answer.is-lead b, .fw-pt-answer.is-lead strong { font-weight: var(--nds-font-weight-bold); }
 
 /* the tab's ONE answer line */

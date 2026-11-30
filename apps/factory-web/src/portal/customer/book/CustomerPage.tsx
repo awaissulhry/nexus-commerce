@@ -37,14 +37,14 @@ import {
   type Payment,
   type PaymentInput,
 } from './api'
-import { AMOUNT_MAX, BOOK_NS, customerHref, deliveryAddress, mainContact, parseAmount } from './model'
+import { AMOUNT_MAX, BOOK_NS, customerHref, deliveryAddress, mainContact, parseAmount, payStateOf } from './model'
 import { useBookRead, useBookWrite, useRefusalWords } from './use-book'
 import { useBookDay, useBookMoney, useTalkText, type TalkKind } from './words'
 import { AcceptView } from './view/AcceptView'
 import { focusCell } from './view/BookInput'
 import { CustomerBody, type CustomerTab, type PartKind, type PartPatch } from './view/CustomerBody'
 import { DeleteWindow } from './view/DeleteWindow'
-import { CustomerPicture, LockLine, PayFlag, TalkButtons } from './view/parts'
+import { CustomerPicture, LockLine, PayFlagView, TalkLinks, talkLabelsOf } from './view/parts'
 import { PayOffWindow } from './view/PayOffWindow'
 import { PaymentWindow } from './view/PaymentWindow'
 import { BookFailed, BookReading } from './view/states'
@@ -131,6 +131,9 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
   const open = (m?.open ?? 0) > 0
   const back = { href: `${prefix}/customers`, label: t('page.back') }
   const city = record ? (deliveryAddress(record)?.city ?? '').trim() : ''
+  // owr-s3-8c (look C-11 …): the shell draws the band outside the book's words, so every word of the face is worded here
+  const state = payStateOf(m)
+  const contact = record ? mainContact(record) : null
   usePortalBand(
     record
       ? {
@@ -141,11 +144,11 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
             meta: (
               <>
                 <span className="fw-bk-bandref">{[t(`kind.${record.kind}`), city].filter(Boolean).join(' · ')}</span>
-                {m ? <PayFlag money={m} tail={open ? t('page.openTail', { amount: moneyWords(m.open) }) : null} /> : null}
+                {m ? <PayFlagView state={state} words={t(`state.${state}`)} tail={open ? t('page.openTail', { amount: moneyWords(m.open) }) : null} /> : null}
                 {record.archivedAt ? <span className="fw-bk-flag fw-bk-tone-slate">{t('page.archive')}</span> : null}
               </>
             ),
-            lead: <TalkButtons customer={record} person={mainContact(record)} text="" subject="" />,
+            lead: <TalkLinks person={contact} text="" subject="" labels={talkLabelsOf(t, record, contact)} />,
           },
           actions: [
             ...(m && open && mayManage ? [{ id: 'paid', label: t('page.received'), icon: <Plus size={16} aria-hidden />, onClick: () => setPaying({ payment: null }) }] : []),

@@ -299,3 +299,24 @@ export interface FindQuery {
 export const NO_FIND: FindQuery = { q: '', kind: 'ALL', from: null }
 
 export const finding = (query: FindQuery): boolean => query.q.trim() !== '' || query.kind !== 'ALL' || query.from !== null
+
+// ── owr-s5-8: a jump to a message the chat has not read yet (prototype chatFind / chatJump hold the whole chat) ─────────────────────────
+/** A jump reads at most this many older pages (50 each) before it gives up at the chat's end. */
+export const JUMP_PAGES = 10
+
+/**
+ * What a jump to a message (a search hit, a quote, the pinned line) does with what is read: `show` it (scroll to it, focus it) once it is
+ * read; read the page `older` than the oldest while older ones exist and fewer than JUMP_PAGES were read for it; `wait` for the older
+ * page under way; else `stop` (the chat stays at its end, nothing is said: nothing false).
+ */
+export type JumpStep = 'show' | 'older' | 'wait' | 'stop'
+
+export function jumpStepOf(
+  jump: { readonly id: string; readonly pages: number },
+  read: { readonly state: 'loading' | 'ready' | 'failed' | 'gone'; readonly messages: readonly Pick<FloorMessage, 'id'>[]; readonly older: boolean },
+  readingOlder: boolean,
+): JumpStep {
+  if (read.messages.some((message) => message.id === jump.id)) return 'show'
+  if (read.state !== 'ready' || !read.older || jump.pages >= JUMP_PAGES) return 'stop'
+  return readingOlder ? 'wait' : 'older'
+}
