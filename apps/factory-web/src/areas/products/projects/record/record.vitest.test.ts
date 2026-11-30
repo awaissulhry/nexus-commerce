@@ -6,6 +6,7 @@ import { everyCase, leftKeys, renderView, textOf } from '../../../../lib/record-
 import { BRAND_BETA } from '../../../../lib/testing/two-brands'
 import { scanText } from '../../../../lib/testing/brand-scan'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
+import { frameKeysFor } from '../../../_shared/record-frame/model' // owr-b-24: the project page's keys are the shared frame's
 import type { LinkedNewsEntry, ProjectView } from '../api'
 import { designScreen } from './fixtures'
 import {
@@ -122,7 +123,13 @@ describe('the thread’s audience (PROJ.thread-F02, F08; W01, W20, W38)', () => 
     }
   })
 
-  it('the keys list leaves "R" (reply) out where there is nobody to reply to; ⌘J is never listed (the thread is the page)', () => {
+  // owr-b-24 (pin moved): the project page is on the shared record frame with `ownBody` — its Keyboard window lists no ⌘J (the thread is
+  // the page), no ⌘↵ and no R (the frame holds no thread), whether or not the project has someone to reply to. PROJECT_KEYS stays the
+  // generic record page's (ProjectFrame: no ⌘J, R kept).
+  it('the project page\'s keys list never names ⌘J (the thread is the page), ⌘↵ or R; the generic record page keeps PROJECT_KEYS', () => {
+    const words = frameKeysFor({ type: 'Project' }, { ownBody: true }).map((entry) => entry.words)
+    for (const gone of ['keys.thread', 'keys.step', 'keys.reply']) expect(words).not.toContain(gone)
+    expect(words).toEqual(['keys.walk', 'keys.note', 'keys.esc'])
     expect(PROJECT_KEYS.some((entry) => entry.words === 'keys.thread')).toBe(false)
     expect(PROJECT_KEYS.some((entry) => entry.words === 'keys.reply')).toBe(true)
   })

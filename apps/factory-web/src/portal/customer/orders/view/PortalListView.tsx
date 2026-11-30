@@ -148,7 +148,7 @@ function List(props: PortalListViewProps) {
         <div className="fw-osh-phonecard">
           {/* prototype q-portal.css:42 `.app.portal .tabrow .viewsw{display:none}` under 720 px: the tabs only */}
           <SheetFilterTabs filters={props.filters} />
-          <SheetCards orders={props.orders} kind="portal" t={t} locale={locale} onOpen={onOpen} department={department} />
+          <SheetCards orders={props.orders} kind="portal" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} />
         </div>
       ) : (
         <GridSheet

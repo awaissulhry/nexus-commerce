@@ -16,7 +16,7 @@ import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { queuedView } from '../tasks/shared/queued'
 import { TASK_ROUTES, taskOfTile } from '../tasks/routes'
-import { keptProfileOf, postSuggestion, readMyDay, sendNamedSuggestion, uploadSuggestionVoice, wantProfile, type FloorProfile, type MyDayCounts } from './api'
+import { keptDayOf, keptProfileOf, postSuggestion, sendNamedSuggestion, uploadSuggestionVoice, wantMyDay, wantProfile, type FloorProfile, type MyDayCounts } from './api'
 import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, roleOf, suggestionHeld, suggestionPayload, type SuggestionDraft } from './model'
 import { myRecordOf } from './record'
 import { setFloorSetting, useFloorDeviceSettings } from './settings'
@@ -54,7 +54,8 @@ export function FloorMe() {
   const [keptId, setKeptId] = useState<string | null>(null)
   const [voiceOpenedAt, setVoiceOpenedAt] = useState(0)
   // owb-fl-lm8 (look row 14): My day's three numbers (counts only, no money, no PIN), read when Me opens and when the network is back.
-  const [day, setDay] = useState<MyDayCounts | null>(null)
+  // owr-s5-19 step 5 (W-84 (2)): Me starts from the numbers last read for this person on this phone, so they stand with no network.
+  const [day, setDay] = useState<MyDayCounts | null>(() => keptDayOf(person))
 
   const read = useCallback(async () => {
     if (!person) return
@@ -72,15 +73,15 @@ export function FloorMe() {
   }, [me, online, read])
 
   useEffect(() => {
-    if (!me || !online) return
+    if (!me || !person || !online) return
     let live = true
-    void readMyDay(api).then((answer) => {
+    void wantMyDay(api, person).then((answer) => {
       if (live && answer.ok) setDay(answer.value.counts)
     })
     return () => {
       live = false
     }
-  }, [api, me, online])
+  }, [api, me, person, online])
 
   // A named suggestion kept on the phone: its ticks.
   useEffect(() => {

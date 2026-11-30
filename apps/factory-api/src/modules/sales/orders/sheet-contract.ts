@@ -73,9 +73,12 @@ const sheetRow = output({
   may: output({ confirm: z.boolean(), deleteDraft: z.boolean(), editLines: z.enum(['DRAFT', 'AMEND']).nullable() }),
   lines: z.array(sheetLine),
   /**
-   * owb-of-wf2 (walk fix W5, additive): ORDER only — the departments of the order's route in order, each DONE, here NOW or TO_COME
-   * (the portal's ONE rule, portal-orders/departments.ts: numbers only, never a worker, a team or a basket); null: a REQUEST row, no
-   * route, or a reader the order's production wall keeps out (orders.view.own alone: "Allow production").
+   * owb-of-wf2 (walk fix W5, additive): the departments of the order's route in order, each DONE, here NOW or TO_COME (the portal's
+   * ONE rule, portal-orders/departments.ts: numbers only, never a worker, a team or a basket). owr-s2-26 (look round 3, S2-4 / F;
+   * prototype ui.js deptBar `before`: every order draws its bar, grey before production): a REQUEST row (a Draft or Sent order) says
+   * its lines' route too, every department TO_COME (portal-orders/request-departments.ts, the portal's rule for its own Draft and Sent
+   * rows), and so does an order waiting for our yes. null: no route (never an invented one), a cancelled order, or a reader the
+   * order's production wall keeps out (orders.view.own alone: "Allow production").
    */
   departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable(),
   /**

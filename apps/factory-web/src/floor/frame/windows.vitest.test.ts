@@ -73,13 +73,20 @@ describe('every floor window is the design\'s ONE width on a tablet or a PC (W-6
     expect(floorCss).not.toMatch(/@media \(max-width: 7\d\dpx\) \{\s*\.nds-modal\.fw-floor-dialog[^{]*\{[^}]*width/)
   })
 
+  // owr-s5-19 step 1: moved to the new truth — a rule is a window's width only when the WINDOW (`.nds-modal`) is what it sizes (the
+  // last part of its selector); the Close's 48 × 48 rule (`… .nds-modal-x`) sizes a button inside the window, not the window.
   it('no floor CSS gives one window a width of its own (the handover\'s 640 px rule went into the one rule)', () => {
     const sized: string[] = []
+    const sizesTheWindow = (selector: string) =>
+      selector.split(',').some((one) => {
+        const parts = one.trim().split(/[\s>+~]+/).filter(Boolean)
+        return /\.nds-modal(?![\w-])/.test(parts[parts.length - 1] ?? '')
+      })
     for (const file of filesUnder(FLOOR, (name) => name.endsWith('.css'))) {
       const css = uncommented(readFileSync(file, 'utf8'))
       for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const selector = match[1]!.trim()
-        if (selector.includes('.nds-modal') && /(?:^|[;\s])(?:min-|max-)?width\s*:/.test(match[2]!)) sized.push(selector)
+        if (sizesTheWindow(selector) && /(?:^|[;\s])(?:min-|max-)?width\s*:/.test(match[2]!)) sized.push(selector)
       }
     }
     expect(sized).toEqual(['.nds-modal.fw-floor-dialog:not(.xl)'])
@@ -93,6 +100,28 @@ describe('every floor window is the design\'s ONE width on a tablet or a PC (W-6
       if (tag.includes('size="full"')) continue
       expect(tag, file).toMatch(/className="fw-floor-dialog(?:\s[^"]*)?"/)
     }
+  })
+
+  /**
+   * owr-s5-19 step 1 (look rows W-4 (6), W-14 (c), W-76, W-89, W-90, W-91, W-94, W-97, W-98; P v2.css:413 `#modal-root.d-floor .ibtn
+   * {width:48px;height:48px}`) — written, run at the end (Owner rule). Every floor window's Close is the floor's 48 × 48 target (the DS
+   * Modal's × was 28 × 28 on a PC, 44 × 44 in the phone's sheet), by the floor tier's token, from floor.css only (packages/ui untouched).
+   */
+  it('owr-s5-19: every floor window\'s Close is 48 × 48 — the floor tier\'s target token, beating the DS sheet\'s 44 px on a phone', () => {
+    expect(floorCss).toContain('.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-h .nds-modal-x {\n  width: var(--nds-density-target-min);\n  height: var(--nds-density-target-min);\n}')
+    // The floor tier's target is 48 px, and the floor app puts the tier on <html> (a window is portalled to <body>).
+    const tokens = readFileSync(join(FLOOR, '..', '..', '..', '..', 'packages', 'ui', 'src', 'styles', 'tokens.css'), 'utf8')
+    const floorTier = tokens.slice(tokens.indexOf("[data-density='floor'] {"), tokens.indexOf('}', tokens.indexOf("[data-density='floor'] {")))
+    expect(floorTier).toContain('--nds-density-target-min: var(--nds-space-48);')
+    expect(readFileSync(join(FLOOR, 'FloorApp.tsx'), 'utf8')).toContain("html.setAttribute('data-density', 'floor')")
+    // One class more than the DS sheet's own rule (`.nds-backdrop.sheet > .nds-modal .nds-modal-x`: 4 classes; ours: 5), so the
+    // phone's sheet takes 48 too; the rule names no raw size.
+    const classes = (selector: string) => (selector.match(/\.[\w-]+/g) ?? []).length
+    expect(classes('.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-h .nds-modal-x')).toBeGreaterThan(classes('.nds-backdrop.sheet > .nds-modal .nds-modal-x'))
+    const rule = floorCss.slice(floorCss.indexOf('.nds-modal-h .nds-modal-x {'), floorCss.indexOf('}', floorCss.indexOf('.nds-modal-h .nds-modal-x {')))
+    expect(rule).not.toMatch(/\d+px/)
+    // Every floor window carries `fw-floor-dialog` (the test above), so every Close takes it: Steps, Give to, Problem, the department,
+    // Another team for an order, Will be late, Tell the office, the handover.
   })
 
   it('the windows the look rows named open as floor windows: Give to, Problem, Steps, the handover', () => {
