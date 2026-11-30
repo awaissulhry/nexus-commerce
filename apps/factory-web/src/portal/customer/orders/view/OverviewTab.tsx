@@ -14,7 +14,7 @@ import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView
 import { ProductionQualityCard } from './QualityCard'
 import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, WrittenLook, type WaitRow } from './overview/LookCards'
 import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-28 step 5 (look C-P3)
-import { BookFactValue } from './BookFact' // owr-s2-7 step 1: For your customer
+import { BookFact } from './BookFact' // owr-s2-7 step 1: For your customer (owr-s2-28 step 6: its own row, the design's fact)
 import { todayIn } from '../../../../lib/order-draft/model'
 import { WhereLook, type WhereLookModel } from './overview/LookWhere'
 import { AnswerLine, Flow, type SectionTone } from './sections'
@@ -168,9 +168,10 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
             [t('look.facts.pieces'), String(record.pieces.ordered)],
             [t('look.facts.material'), materials.join(' · ') || t('look.facts.notDecided')],
             [t('look.facts.delivery'), order.delivery ? t(`look.facts.way.${order.delivery}`) : (shipTo ?? t('look.facts.notChosen'))],
-            // owr-s2-7 step 1 (prototype crm.js orderCustFact): the brand's own customer this order is for — only while its book is open.
-            book && book.state === 'ready' ? [t('look.facts.forCustomer'), <BookFactValue key="book" model={book} customerHref={customerHref} onPick={actions?.onBookPick} />] : null,
           ]}
+          // owr-s2-7 step 1 (prototype crm.js orderCustFact): the brand's own customer this order is for — only while its book is open.
+          // owr-s2-28 step 6 (look S2-7; P/rec.js:118 `kv(…) + orderCustFact(o)`): its own row under the grid, as the design draws it.
+          after={book && book.state === 'ready' ? <BookFact model={book} customerHref={customerHref} onPick={actions?.onBookPick} currency={order.currency} /> : null}
         />
         {/* owr-s2-7 (prototype rec.js:110-113): Remake of · For your customer · Deliver directly to · Agreed prices <year> (price holders). */}
         <LinkedLook

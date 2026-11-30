@@ -129,6 +129,7 @@ import type { ClaimKind, ClaimWindowModel } from './view/ClaimWindow'
 import { PortalLineOptions } from './options/PortalLineOptions'
 import { usePortalPriceCheck } from './use-price-check' // F-CP-143: the customer's own price check (a price holder's)
 import { useOrderBook } from './book-doors' // owr-s2-7 step 1: For your customer
+import { BOOK_NS } from '../book/model' // owr-s2-28 step 6
 import { fetchRequestRecord } from './request-record' // owr-s2-28 step 5 (look C-P3): the order as it was written
 import { textCardOf, type TextCard } from '../../../lib/order-draft/written' // owr-s2-28 step 5: the ONE model of both doors
 // ---- F-PR-24: Report a problem (the dialog My production opens too), the chip of the problems reported, the order's files card
@@ -149,7 +150,7 @@ import { useProductionPageWords } from '../production/words'
  */
 export function CustomerOrderPage({ id }: { id: string }) {
   return (
-    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, 'ds-words', 'lists', PRODUCTION_NS /* F-PR-24: Report a problem */, COMPOSE_NS /* F-SA-246: a design change's files */]}>
+    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, 'ds-words', 'lists', PRODUCTION_NS /* F-PR-24: Report a problem */, COMPOSE_NS /* F-SA-246: a design change's files */, BOOK_NS /* owr-s2-28 step 6: For your customer's talk links (S3's words) */]}>
       <Suspense fallback={null}>
         <OrderRoute id={id} />
       </Suspense>

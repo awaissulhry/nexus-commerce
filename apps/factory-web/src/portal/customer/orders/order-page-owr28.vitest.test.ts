@@ -9,6 +9,8 @@ import { orderSectionsOf, portalFilesRead } from '../../../lib/record-thread/fil
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_BETA } from '../../../lib/testing/two-brands'
 import { orderRecordSchema, type PortalFileAsk } from './api'
+import type { OrderBookModel } from './book-doors'
+import { MARCO } from '../book/fixtures'
 import { orderRecord, orderWords, PREFIX, productionReadOf, withoutPrices } from './design-data'
 import { withGroupWords } from './files-tab'
 import { overviewOf } from './overview/model'
@@ -297,5 +299,54 @@ describe('C-P3 — the order page draws what the customer wrote, and a Sent orde
     const base = orderRecord()
     expect(orderRecordSchema.parse({ ...base, order: { ...base.order, requestId: 'r-1' } }).order.requestId).toBe('r-1')
     expect(orderRecordSchema.parse(base).order.requestId).toBeUndefined()
+  })
+})
+
+// ── step 6 · S2-7 Order facts › "For your customer" as the design's own fact (P/crm.js:176-178 orderCustFact, P/v2.css:168 + :824) ──────
+describe('S2-7 — "For your customer": its own row under the facts; linked = the name + WhatsApp · e-mail · phone; not linked = the pick', () => {
+  const LINKED: OrderBookModel = { state: 'ready', customer: { id: MARCO.id, name: MARCO.name }, full: MARCO, deliver: null, manage: true, choices: null, busy: false, said: null }
+  const PICK: OrderBookModel = { state: 'ready', customer: null, deliver: null, manage: true, choices: [{ id: MARCO.id, name: MARCO.name }], busy: false, said: null }
+  const draw = (book: OrderBookModel, locale: 'en' | 'it' = 'en') => {
+    const record = orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED })
+    return render(createElement(OverviewTab, { model: modelOf(record, { production: { state: 'hidden', read: null }, book }), record, actions: { onBookPick: () => undefined } }), locale)
+  }
+  const factOf = (html: string) => html.slice(html.indexOf('class="fw-plk-fact"'), html.indexOf('</section>', html.indexOf('class="fw-plk-fact"')))
+
+  it('linked: the label in plain words OUT of the grid, the name as a link, then the three talk links of its main contact (the text ready)', () => {
+    const html = draw(LINKED)
+    expect(html).not.toMatch(/<dt>For your customer<\/dt>/)
+    const fact = factOf(html)
+    expect(fact).toContain('<div class="fw-plk-fact-k">For your customer</div>')
+    expect(textOf(fact)).toContain('Marco Milano')
+    expect(fact).toContain(`href="/p/BRAND-ALPHA/customers/${MARCO.id}"`)
+    expect(fact).toMatch(/class="fw-bk-tk is-wa" href="https:\/\/wa\.me\/390005550101\?text=/)
+    expect(fact).toMatch(/class="fw-bk-tk is-mail" href="mailto:marco%40example\.com/)
+    expect(fact).toContain('class="fw-bk-tk is-tel" href="tel:+390005550101"')
+    // The order of the design: name, then WhatsApp, e-mail, phone.
+    expect(fact.indexOf('Marco Milano')).toBeLessThan(fact.indexOf('is-wa'))
+    expect(fact.indexOf('is-wa')).toBeLessThan(fact.indexOf('is-mail'))
+    expect(fact.indexOf('is-mail')).toBeLessThan(fact.indexOf('is-tel'))
+    expect(factOf(draw(LINKED, 'it'))).toContain('<div class="fw-plk-fact-k">Per il vostro cliente</div>')
+    // An older model without the book's customer: the name alone (no dead link).
+    expect(factOf(draw({ ...LINKED, full: null }))).not.toContain('fw-bk-tk')
+  })
+
+  it('not linked: the select "Not linked yet…" takes the row (who keeps the book); a reader only: the words', () => {
+    const fact = factOf(draw(PICK))
+    expect(fact).toContain('<div class="fw-plk-fact-k">For your customer</div>')
+    expect(fact).toContain('fw-pord-bookfact is-pick')
+    expect(textOf(fact)).toContain('Not linked yet…')
+    expect(textOf(factOf(draw({ ...PICK, manage: false })))).toContain('Not linked yet')
+    // A shut book: no fact at all.
+    expect(draw({ ...PICK, state: 'closed' })).not.toContain('fw-plk-fact')
+  })
+
+  it('the book model carries the read customer; the page loads the book’s words; the fact’s look in tokens only', () => {
+    expect(read('./book-doors.ts')).toContain('full: value.customer, // owr-s2-28 step 6: the talk links')
+    expect(read('./OrderPage.tsx')).toContain("BOOK_NS /* owr-s2-28 step 6: For your customer's talk links (S3's words) */")
+    const css = read('./view/sections.css')
+    const ours = css.slice(css.indexOf('owr-s2-28 step 6'))
+    expect(ours).toContain('.fw-plk-fact-k { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }')
+    expect(ours).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i)
   })
 })

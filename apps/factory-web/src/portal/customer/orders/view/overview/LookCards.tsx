@@ -390,11 +390,12 @@ export function PayLook({ sentence, moneyHref, match = null }: { sentence: { rea
   )
 }
 
-export function FactsLook({ rows }: { rows: readonly (readonly [string, ReactNode] | null | false)[] }): ReactNode {
+export function FactsLook({ rows, after = null }: { rows: readonly (readonly [string, ReactNode] | null | false)[]; /** owr-s2-28 step 6 (P/rec.js:118 `kv(…) + orderCustFact(o)`): a fact of its own under the grid ("For your customer"). */ after?: ReactNode }): ReactNode {
   const { t } = useOrderWords()
   return (
     <Section id="facts" wide={false} title={t('look.facts.title')} icon={<FileText size={16} aria-hidden />} tone="slate" info={t('look.facts.info')}>
       <KeyValues rows={rows} />
+      {after}
     </Section>
   )
 }
