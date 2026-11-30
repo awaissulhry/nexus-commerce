@@ -104,7 +104,7 @@ describe('owr-s5-15: the locked basket\'s one-tap ask (ASK_ACCESS, P/core.js:388
   })
 
   it('its refusals say what to do, in the floor\'s words, and name no person', () => {
-    expect(Object.values(ACCESS_REFUSALS).map((refusal) => refusal.code)).toEqual(['ACCESS_NO_NAME', 'ACCESS_LEADER_ONLY', 'ACCESS_OWN_ASK', 'ACCESS_NO_BASKET'])
+    expect(Object.values(ACCESS_REFUSALS).map((refusal) => refusal.code)).toEqual(['ACCESS_NO_NAME', 'ACCESS_LEADER_ONLY', 'ACCESS_OWN_ASK', 'ACCESS_NO_BASKET', 'ACCESS_ASKED'])
     for (const refusal of Object.values(ACCESS_REFUSALS)) {
       expect(refusal.message.length).toBeGreaterThan(0)
       expect(refusal.fix.length).toBeGreaterThan(0)
