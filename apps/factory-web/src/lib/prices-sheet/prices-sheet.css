@@ -334,20 +334,46 @@
 .fw-prs-id.fw-prs-id-order > .fw-rpic.fw-rpic-log {
   width: 42px;
 }
+/* owr-s4-23 (lead af, step 1; prototype css/v2.css:458 `.idc{gap:8px}` `.idc.child{padding-left:30px}`, :460 `.rb{width:20px;height:20px}`,
+   js/sheet.js:128 the C row's `<button class="pic page btnpic" style="--s:30px">` → :458 `.idc .pic{--s:30px}` + :765 `.pic.page{width:calc(
+   var(--s) * 1.414)}` = 42 x 30): the C row's words start where the P row's name does — 10 + 30 + 20 + 8 + 42 + 8 = 118 px into the cell
+   (was 10 + 22 + 18 + 6 + 32 + 6 = 94), so P and C line up again. Its padding is `.fw-prs-id-line` below (30). The DS Thumbnail sets its box
+   INLINE by the grid's density (packages/ui Thumbnail.tsx `const box = { width: px, height: px }` on its img / skeleton / empty box), so only
+   `!important` outruns it here; the photo shows whole (`contain`), as the P row's picture part (`log`). The totals row keeps its look (the
+   design's totals cell is `td.ci`, no `.idc`: js/sheet.js:170). */
+.fw-prs-id.fw-prs-id-line {
+  gap: var(--nds-space-8);
+}
+.fw-prs-id.fw-prs-id-line > .fw-prs-badge {
+  width: 20px;
+  height: 20px;
+}
+.fw-prs-id.fw-prs-id-line > .nds-thumb > :is(.nds-thumb-img, .nds-thumb-skel, .nds-thumb-empty) {
+  width: 42px !important;
+  height: 30px !important;
+}
+.fw-prs-id.fw-prs-id-line > .nds-thumb > .nds-thumb-img {
+  object-fit: contain;
+}
 /* owr-s4-23 (prototype js/sheet.js:127 `ibtn('modal', 'bindraft|' + o.id, 'trash', 'Delete this draft (it was never sent)', 'ghost')`,
    css/v2.css:458 `.idc .ibtn{width:26px;height:26px}`, :1353 `flex:none`): the draft's bin, the design's ghost icon button = the DS
-   `quiet` `sm` icon button (28 px) at 26 px, as the "+"; it never gives way */
-.fw-prs-id > .nds-btn.sm.icon.fw-prs-bin {
+   `quiet` `sm` icon button (28 px) at 26 px, as the "+"; it never gives way. A HELD bin (the office: lead af step 2) is wrapped in the DS
+   tooltip's anchor (`.nds-tooltip`, primitives Button `heldReason`): the size reaches it inside, the anchor never gives way either. */
+.fw-prs-id .nds-btn.sm.icon.fw-prs-bin {
   flex: none;
   width: 26px;
   height: 26px;
+}
+.fw-prs-id > .nds-tooltip {
+  flex: none;
 }
 /* owr-s4-23: the "Delete this draft?" window's one sentence (prototype js/ui.js:280 askModal `<p class="muted" style="margin:0">`) */
 .fw-prs-del-text {
   margin: 0;
 }
 .fw-prs-id-line {
-  padding-left: var(--nds-space-22, 22px);
+  /* owr-s4-23 (lead af, step 1): the design's 30 (css/v2.css:458 `.idc.child{padding-left:30px}` = the P row's chevron 22 + its gap 8) */
+  padding-left: var(--nds-space-30);
 }
 .fw-prs-id-total {
   font-weight: var(--nds-font-weight-semibold);

@@ -16,7 +16,7 @@ import type { Department } from '../../department/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { absAmount, euroWords } from '../decimal-sum'
 import { DeptDots } from '../../orders-sheet/view/DeptDots' // owr-s4-20d (K17): the ONE department bar part, read-only reuse
-import { addPieceHrefOf, equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayDeleteDraft, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
+import { addPieceHrefOf, equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayDeleteDraft, draftBinHeldOf, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 
 /**
@@ -141,6 +141,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
     const steps = orderStepsOf(order) // owr-s4-20d (K17)
     const addPiece = mayAddPiece(order, ctx.door, ctx.acts) // owr-s4-21: the office's "+"
     const onBin = ctx.onDeleteDraft && mayDeleteDraft(order, ctx.door, ctx.acts) ? ctx.onDeleteDraft : null // owr-s4-23: the draft's bin
+    const binHeld = onBin ? draftBinHeldOf(ctx.door) : null // owr-s4-23 (lead af step 2): the office's bin is held, with its words
     // owr-s4-23 (look S4 K22): the P row's own sizes (prices-sheet.css `.fw-prs-id.fw-prs-id-order`) — the C and totals rows keep theirs
     return (
       <span className="fw-prs-id fw-prs-id-order">
@@ -171,9 +172,11 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         {/* owr-s4-23 (prototype js/sheet.js:127 `o.life === 'draft' && (door === 'portal' || maySell()) ? ibtn('modal', 'bindraft|' + o.id,
             'trash', 'Delete this draft (it was never sent)', 'ghost')`, css/v2.css:458 `.idc .ibtn{width:26px;height:26px}`): the draft's
             bin after the "+" place — a DS quiet icon button (lucide Trash2 16), its words its name and its tip; it ASKS first (the
-            design's `bindraft` window), never deletes on its own. A draft only, for who may delete it at this door (`mayDeleteDraft`). */}
+            design's `bindraft` window), never deletes on its own. A draft only, for who may delete it at this door (`mayDeleteDraft`).
+            owr-s4-23 (lead af step 2, honest UI): HELD where the door cannot tell that the delete would go (the office: the read does not say
+            who started the draft) — the DS held button keeps its focus, says why on hover and focus, and a press does nothing. */}
         {onBin && (
-          <Button size="sm" variant="quiet" className="icon fw-prs-bin" title={t(`del.bin.${ctx.door}`)} aria-label={t(`del.bin.${ctx.door}`)} onClick={() => onBin(order)}>
+          <Button size="sm" variant="quiet" className="icon fw-prs-bin" title={t(`del.bin.${ctx.door}`)} aria-label={t(`del.bin.${ctx.door}`)} heldReason={binHeld ? t(binHeld) : null} onClick={() => onBin(order)}>
             <Trash2 size={16} aria-hidden />
           </Button>
         )}

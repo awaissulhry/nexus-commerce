@@ -25,6 +25,7 @@ import {
   changedKeysOf,
   columnsOf,
   csvOf,
+  draftBinHeldOf,
   draftRefusalOf,
   equalOf,
   factoryTagOf,
@@ -1231,7 +1232,8 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(10 + 22 + 8 + 20 + 8 + 42 + 8).toBe(118)
   })
 
-  it('K22: only the P row — its cell carries `fw-prs-id-order` at both doors; the C and totals rows keep the shared 6 px and the 18 px badge', () => {
+  // lead af step 1 (moved pin): the C row is at the design's sizes too (its own rules, next test); only the totals row keeps the shared ones
+  it('K22: the P row carries `fw-prs-id-order` at both doors, the C row `fw-prs-id-line`; the totals row keeps the shared 6 px and the 18 px badge', () => {
     for (const door of ['portal', 'office'] as const) {
       const html = pRow(ctx(door), ORDER_14(door === 'portal' ? 'Your order 14' : 'SEED-SO-0107', door === 'portal' ? null : SEED))
       expect(html, door).toMatch(/^<span class="fw-prs-id fw-prs-id-order">/)
@@ -1273,6 +1275,8 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
       expect(html, door).toContain('title="Delete this draft (it was never sent)"')
       expect(html, door).toContain('aria-label="Delete this draft (it was never sent)"')
       expect(html, door).toContain('lucide-trash2')
+      // lead af step 2: the portal's presses; the office's is HELD (next tests)
+      expect(html.includes('aria-disabled="true"'), door).toBe(door === 'office')
       // the design's order: the name · the grow · (no bar, no "+" on a draft) · the bin
       const name = html.indexOf('fw-prs-door')
       const grow = html.indexOf('<span class="fw-prs-grow" aria-hidden="true"></span>')
@@ -1298,8 +1302,12 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(en('del.bin.portal')).toBe('Delete this draft (it was never sent)')
   })
 
-  it('keyboard: the bin is a button (Tab reaches it, Enter and Space press it); the grid leaves a door’s keys to it', () => {
+  it('keyboard: the bin is a button (Tab reaches it, Enter and Space press it; held in the office it keeps its focus and says why); the grid leaves a door’s keys to it', () => {
     expect(pRow(ctx('portal'), portalDraft)).toMatch(/<button [^>]*class="nds-btn quiet sm icon fw-prs-bin"/)
+    // held: still a <button> (focusable), never `disabled`, its reason to a screen reader
+    const held = pRow(ctx('office'), officeDraft)
+    expect(held).toMatch(/<button [^>]*class="nds-btn quiet sm icon fw-prs-bin"[^>]*aria-disabled="true"/)
+    expect(held).not.toMatch(/<button [^>]*fw-prs-bin[^>]* disabled=""/)
     expect(sheet).toContain('suppressKeyboardEvent: (params: { readonly editing: boolean; readonly event: KeyboardEvent }) => !params.editing && rendererOwnsKeyboard(params),')
   })
 
@@ -1322,11 +1330,14 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(cards).not.toContain('Trash2')
   })
 
-  it('the design’s size: 26 px square, never giving way (v2.css:458 `.idc .ibtn{width:26px;height:26px}`, :1353 `flex:none`), as the "+"', () => {
-    const rule = ruleOf(css, '.fw-prs-id > .nds-btn.sm.icon.fw-prs-bin')
+  it('the design’s size: 26 px square, never giving way (v2.css:458 `.idc .ibtn{width:26px;height:26px}`, :1353 `flex:none`), as the "+" — held too (inside the DS tooltip’s anchor)', () => {
+    const rule = ruleOf(css, '.fw-prs-id .nds-btn.sm.icon.fw-prs-bin')
     expect(rule).toContain('flex: none;')
     expect(rule).toContain('width: 26px;')
     expect(rule).toContain('height: 26px;')
+    expect(ruleOf(css, '.fw-prs-id > .nds-tooltip')).toContain('flex: none;')
+    // the held bin sits in the anchor: the anchor is the cell's child, the button inside it
+    expect(pRow(ctx('office'), officeDraft)).toMatch(/<span class="nds-tooltip"[^>]*><button [^>]*class="nds-btn quiet sm icon fw-prs-bin"/)
   })
 
   // ---- it asks first --------------------------------------------------------------------------------------------------------
@@ -1400,5 +1411,48 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     const TU = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|sei|vuoi|devi)\b/i
     for (const key of ['del.bin.portal', 'del.title', 'del.body', 'del.go.portal', 'toast.draftDeleted', 'refused.draftHeld.portal']) expect(it_(key), key).not.toMatch(TU)
     expect(it_('toast.draftDeleted')).toBe('La bozza è eliminata. Non è mai stata inviata.')
+  })
+
+  // ---- lead af step 1: the C row lines up with the P row ----------------------------------------------------------------------
+  it('the C row at the design’s sizes (v2.css:458 `.idc.child{padding-left:30px}` + `.idc{gap:8px}`, :460 `.rb` 20 px, js/sheet.js:128 `pic page` `--s:30px` → :765 × 1.414 = 42 × 30): its words start at 118 px, as the P row’s name', () => {
+    expect(ruleOf(css, '.fw-prs-id-line')).toContain('padding-left: var(--nds-space-30);')
+    expect(css).not.toContain('padding-left: var(--nds-space-22, 22px);')
+    expect(ruleOf(css, '.fw-prs-id.fw-prs-id-line')).toContain('gap: var(--nds-space-8);')
+    const badge = ruleOf(css, '.fw-prs-id.fw-prs-id-line > .fw-prs-badge')
+    expect(badge).toContain('width: 20px;')
+    expect(badge).toContain('height: 20px;')
+    // the DS Thumbnail sizes its box inline (by density): the sheet's own rule outruns it, 42 × 30, the photo whole
+    const thumb = ruleOf(css, '.fw-prs-id.fw-prs-id-line > .nds-thumb > :is(.nds-thumb-img, .nds-thumb-skel, .nds-thumb-empty)')
+    expect(thumb).toContain('width: 42px !important;')
+    expect(thumb).toContain('height: 30px !important;')
+    expect(ruleOf(css, '.fw-prs-id.fw-prs-id-line > .nds-thumb > .nds-thumb-img')).toContain('object-fit: contain;')
+    // the C row: cell 10 + padding 30 + "C" 20 + 8 + picture 42 + 8 = 118 = the P row: 10 + chevron 22 + 8 + "P" 20 + 8 + picture 42 + 8
+    expect(10 + 30 + 20 + 8 + 42 + 8).toBe(10 + 22 + 8 + 20 + 8 + 42 + 8)
+    // the C row's parts in the design's order: "C", its picture (the DS thumb), "Piece n of m"
+    const line = cellOf(ctx('portal'), sheetRowsOf([order14], new Set()).find((row) => row.kind === 'C')! as GridRow)
+    expect(line).toMatch(/^<span class="fw-prs-id fw-prs-id-line"><span class="fw-prs-badge is-line">C<\/span><div class="nds-thumb"/)
+    expect(textOf(line)).toContain('Piece 1 of 3')
+    // the totals row keeps its look: the design's totals cell is no `.idc` (js/sheet.js:170 `td.ci`)
+    expect(css).not.toMatch(/\.fw-prs-id-total[^{]*\{[^}]*gap/)
+  })
+
+  // ---- lead af step 2: honest UI — the office's bin never presses into a refusal ----------------------------------------------------
+  it('the office’s bin is HELD on every draft with the existing words (the read cannot tell who started it; the office deletes only its own); the portal’s presses', () => {
+    expect(draftBinHeldOf('office')).toBe('refused.draftHeld.office')
+    expect(draftBinHeldOf('portal')).toBeNull()
+    // the Prices read names no creator and no `may` on a row: nothing to tell an office draft from a customer's
+    const fields = Object.keys(priceOrderSchema.shape)
+    for (const field of ['createdBy', 'createdById', 'startedBy', 'source', 'may']) expect(fields, field).not.toContain(field)
+    const office = pRow(ctx('office'), officeDraft)
+    expect(office).toContain(`aria-description="${OFFICE_DRAFT_WORDS.DISCARD_HELD.en}"`)
+    expect(office).toContain('aria-label="Delete this draft (it was never sent)"')
+    expect(pRow(ctx('office', { t: it_, locale: 'it' }), officeDraft)).toContain(`aria-description="${OFFICE_DRAFT_WORDS.DISCARD_HELD.it}"`)
+    // the portal: no hold, no description (its own drafts; the server still names who may — `draftRefusalOf`)
+    const portal = pRow(ctx('portal'), portalDraft)
+    expect(portal).not.toContain('aria-disabled')
+    expect(portal).not.toContain('aria-description')
+    expect(portal).not.toContain('nds-tooltip')
+    expect(cells).toContain('heldReason={binHeld ? t(binHeld) : null}')
+    expect(cells).toContain('const binHeld = onBin ? draftBinHeldOf(ctx.door) : null')
   })
 })
