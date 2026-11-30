@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render } from '../record-thread/parts/testing'
 import { designScreen } from './fixtures'
-import { iconOf, isPictureTone, KEPT_TONES, lettersOf, offeredTonesOf, PICTURE_ICONS, PICTURE_TONES, pictureOf, toneOf, toneOfName } from './model'
+import { iconOf, isPictureTone, KEPT_TONES, lettersOf, offeredTonesOf, PICTURE_ICONS, PICTURE_TONES, pictureOf, toneOfName } from './model'
 import { PeoplePicture } from './view/PeoplePicture'
 import { TeamChip } from './view/TeamChip'
 
@@ -41,8 +41,6 @@ describe('owb-b5 w5.4: the people picture — the model', () => {
     expect(isPictureTone('indigo')).toBe(true)
     expect(isPictureTone('violet')).toBe(true)
     expect(isPictureTone('gold')).toBe(false)
-    expect(toneOf('indigo')).toBe('indigo')
-    expect(toneOf('violet')).toBe('violet')
     expect(pictureOf({ name: 'Team Lia', who: 'team', kind: 'LETTERS', colour: 'violet' }).tone).toBe('violet')
     expect(pictureOf({ name: 'Team Lia', who: 'team', kind: 'LETTERS', colour: 'indigo' }).tone).toBe('indigo')
     // the picker: the ten in their order; a kept current pick is one more, last; an unknown one is not offered
@@ -58,13 +56,13 @@ describe('owb-b5 w5.4: the people picture — the model', () => {
     expect(domain).toContain(`export const KEPT_PICTURE_TONES = [${KEPT_TONES.map((tone) => `'${tone}'`).join(', ')}] as const`)
   })
 
-  it('an unknown icon → none (the letters show); an unknown or missing colour → slate', () => {
+  it('an unknown icon → none (the letters show); an unknown or missing colour → the name\'s own colour', () => {
     expect(iconOf('scissors')).toBe('scissors')
     expect(iconOf('needle')).toBeNull()
     expect(iconOf(null)).toBeNull()
-    expect(toneOf('cyan')).toBe('cyan')
-    expect(toneOf('gold')).toBe('slate')
-    expect(toneOf(undefined)).toBe('slate')
+    expect(pictureOf({ name: 'Team Lia', who: 'team', kind: 'LETTERS', colour: 'cyan' }).tone).toBe('cyan')
+    expect(pictureOf({ name: 'Team Lia', who: 'team', kind: 'LETTERS', colour: 'gold' }).tone).toBe(toneOfName('Team Lia'))
+    expect(pictureOf({ name: 'Team Lia', who: 'team', kind: 'LETTERS' }).tone).toBe(toneOfName('Team Lia'))
   })
 
   it('the face: ICON with a known icon draws it; LETTERS, an unknown icon or no kind draws the letters; a person by default', () => {

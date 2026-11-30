@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { chipClassOf } from '../../_shared/record-frame/band-chip'
 import { CATALOGUE } from '../../../lib/i18n/messages'
+import { Note } from '../../../lib/note/Note'
 import { ownLettersOf, pictureOf } from '../../../lib/people-picture/model'
 import { pictureSchema, sourceOfPicture } from '../../../lib/people-picture/schema'
 import type { TeamsBoard } from './api'
@@ -129,9 +130,10 @@ describe('7.1 the Teams page — what a reader sees', () => {
     // owb-ss-lm3c (look match): the facts in the prototype's words, the number in bold — "9 of 12 baskets in work".
     expect(text).toMatch(/9\s+of 12 baskets in work/)
     expect(text).toContain('2 missing today')
-    expect(text).toContain('Over its limit')
+    // owr-s3-17: these two pins MOVED — the board's marks are the design's flags now, in the design's small letters (teams.js:65)
+    expect(text).toContain('over its limit')
     expect(text).toContain('1 late')
-    expect(text).toContain('Takes no new order')
+    expect(text).toContain('takes no new order')
     expect(text).toContain('Brand Alpha')
     // A line the server sent without a name (a reader without orders.view) keeps the CODE.
     expect(text).toContain('C-GAMMA · 4 baskets')
@@ -669,7 +671,9 @@ describe('owr-s3-16: The teams of this order — the marks are the design\'s fla
     expect(html.match(/<span class="nds-tag \w+ fw-band-chip is-\w+"><svg[^>]*width="12"/g)).toHaveLength(5)
   })
 
-  it('the flags\' words in small letters, en + it; the board keeps its own words', () => {
+  // owr-s3-17: the last line of this pin MOVED — the board said "Over its limit" in its own words; its marks are the design's flags
+  // now and say the design's small letters too (teams.js:65), so the two catalogues say one mark in the same words.
+  it('the flags\' words in small letters, en + it; the board\'s flags say the same words', () => {
     const en = CATALOGUE.en['order-teams'] ?? {}
     expect([en['mark.NO_NEW_ORDERS'], en['mark.OVER_LIMIT'], en['mark.MISSING_TODAY_n'], en['mark.LATE_n']]).toEqual(['takes no new order', 'over its limit', '{count} missing today', '{count} late'])
     for (const locale of ['en', 'it'] as const)
@@ -678,7 +682,7 @@ describe('owr-s3-16: The teams of this order — the marks are the design\'s fla
         expect(said, `${locale} ${key}`).toBeTruthy()
         expect(said, `${locale} ${key}`).toBe(said.toLocaleLowerCase(locale))
       }
-    expect(CATALOGUE.en['teams-board']?.['mark.OVER_LIMIT']).toBe('Over its limit')
+    expect(CATALOGUE.en['teams-board']?.['mark.OVER_LIMIT']).toBe('over its limit')
   })
 })
 
@@ -696,8 +700,10 @@ describe('owr-s3-16: The teams of this order — Save with no row refuses (teams
     expect(source('./use-give.ts')).toContain('if (!current.draft || !current.orderId || current.busy || giveHeldOf(current.draft)) return')
   })
 
+  // owr-s3-17 round 3: the first pin MOVED — the line was quiet words; it is the design's info note with its icon now (teams.js:93),
+  // the same ONE line in the same words (the block "owr-s3-17 round 3" below pins the note).
   it('the empty window says the design\'s ONE line; the words that promised "no team" by Save are gone (en + it)', () => {
-    expect(give).toContain("<p className=\"fw-tm-quiet\">{t('give.empty')}</p>")
+    expect(give).toContain("<Note tone=\"info\" icon={<Info aria-hidden />}>\n          {t('give.empty')}\n        </Note>")
     expect(give).not.toContain('give.note.noTeam')
     expect(source('./model.ts')).not.toContain('give.note.noTeam')
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['order-teams']?.['give.note.noTeam'], locale).toBeUndefined()
@@ -729,5 +735,173 @@ describe('owr-s3-16: The teams of this order — the row box and the "Add a team
     expect(css).toMatch(/\.fw-tm-h3 \{\s*margin: 0;\s*font-size: var\(--nds-font-size-base\);\s*font-weight: var\(--nds-font-weight-semibold\);/)
     // tokens only in what this PR wrote
     expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
+  })
+})
+
+// ---- owr-s3-17 (look re-shoot 4, R4-2: the last sizes; owr-s3-16's "Left, named" b + c; prototype teams.js:62, :65, :71, :84-108,
+// ui.js:49, v2.css:67, :77-79, :802, :1115-1116, q-office.css:61, base.css:58) ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-17 (R4-2): the last sizes of the two team windows', () => {
+  const css = source('./teams.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const lend = source('./view/LendWindow.tsx')
+
+  it('Lend — teams.js:105 `pFace(pid, 44)`: the face is 44 px (the picture part\'s large size is 48), its letters at the design\'s share of it', () => {
+    expect(lend).toContain("<PeoplePicture source={{ name: draft.name, who: 'person' }} size=\"lg\" nameBeside />")
+    expect(css).toMatch(/\.fw-tm-lend-who > \.fw-ppic\.is-lg \{\s*width: 44px;\s*height: 44px;\s*font-size: calc\(44px \* 0\.38\);\s*\}/)
+    // three classes: over the picture part's own `.fw-ppic.is-lg` whatever the order of the two sheets
+    expect(source('../../../lib/people-picture/people-picture.css')).toMatch(/\.fw-ppic\.is-lg \{\s*width: var\(--nds-space-48\);/)
+  })
+
+  it('Lend — teams.js:105 `<p class="muted">`: the sentence at the body\'s 13 px; the teams window\'s own note keeps the 12 px of a `.small` line', () => {
+    expect(lend).toContain("<p className=\"fw-tm-note\">{t('lend.body')}</p>")
+    expect(css).toMatch(/\.fw-tm-lend > \.fw-tm-note \{\s*font-size: var\(--nds-font-size-base\);\s*\}/)
+    expect(css).toMatch(/\.fw-tm-note \{\s*margin: 0;\s*font-size: var\(--nds-font-size-sm\);\s*color: var\(--nds-text-2\);/)
+  })
+
+  it('the teams window — base.css:58, v2.css:1116: a row\'s two lines of words at the design\'s line height (a row with a flag was 77 high, the design\'s 81)', () => {
+    expect(css).toMatch(/\.fw-tm-row-t \{\s*display: flex;\s*flex-direction: column;\s*gap: var\(--nds-space-2\);\s*min-width: 0;\s*line-height: 1\.45;\s*\}/)
+    // the row and the "Add a team" card share the block of words, so both follow (v2.css:1119 `.tm-add .choice` holds the same `.tm-t`)
+    expect(source('./view/GiveTeamsWindow.tsx').match(/<span className="fw-tm-row-t">/g)).toHaveLength(2)
+  })
+
+  it('tokens only in the sheet', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
+  })
+})
+
+describe('owr-s3-17 (teams.js:90, :92; v2.css:802; q-office.css:61): the teams window\'s pressed buttons wear the unit window\'s pill — the SAME rule', () => {
+  const give = source('./view/GiveTeamsWindow.tsx')
+  const css = source('./teams.css')
+  const structureCss = source('../../people/structure/structure.css')
+
+  it('They work together / They split the baskets and In charge / Put in charge carry `fw-fs-pill` and say pressed; the solid pressed face is gone', () => {
+    expect(give).toContain("<Button size=\"sm\" className=\"fw-fs-pill\" aria-pressed={!split} onClick={() => actions.onMode('TOGETHER')}")
+    expect(give).toContain("<Button size=\"sm\" className=\"fw-fs-pill\" aria-pressed={split} onClick={() => actions.onMode('SPLIT')}")
+    expect(give).toContain("<Button size=\"sm\" className=\"fw-fs-pill\" aria-pressed={boss} title={t('give.inChargeHint')} onClick={() => actions.onInCharge(row.teamId)}>")
+    expect(give.match(/className="fw-fs-pill" aria-pressed=/g)).toHaveLength(3)
+    expect(give).not.toContain(' active={')
+  })
+
+  it('ONE pressed rule: it lives in the Factory structure\'s sheet, the window loads that sheet, and teams.css writes no pressed face', () => {
+    expect(give).toContain("import '../../../people/structure/structure.css'\nimport '../teams.css'")
+    expect(structureCss.match(/\.fw-fs-pill\.nds-btn\[aria-pressed='true'\]/g)).toHaveLength(1)
+    expect(structureCss).toMatch(/\.fw-fs-pill\.nds-btn\[aria-pressed='true'\],\s*\.fw-fs-kinds \.fw-fs-kind\.nds-btn\[aria-pressed='true'\] \{\s*background: var\(--nds-primary-soft\);\s*border-color: var\(--nds-primary\);\s*color: var\(--nds-primary\);/)
+    expect(css).not.toContain('fw-fs-pill')
+    expect(css).not.toContain('aria-pressed')
+  })
+
+  it('30 high, 40 on a phone (the pill\'s own rule); "Share them evenly" is 40 on a phone too (`fw-fs-sbtn`, the same phone rule)', () => {
+    expect(structureCss).toMatch(/\.fw-fs-pill\.nds-btn \{\s*height: 30px;/)
+    expect(structureCss).toMatch(/@media \(max-width: 719px\) \{\s*\.fw-fs-pill\.nds-btn \{\s*height: 40px;/)
+    expect(give).toContain('<Button size="sm" className="fw-fs-sbtn" onClick={actions.onEven}>')
+    expect(structureCss).toMatch(/@media \(max-width: 719px\) \{\s*\.nds-btn\.sm\.fw-fs-sbtn \{\s*height: 40px;/)
+  })
+
+  it('the design\'s icons: users · swap on the two ways, the person with a check on In charge / Put in charge', () => {
+    expect(give).toContain("<Users size={14} aria-hidden />\n              {t('give.mode.TOGETHER')}")
+    expect(give).toContain("<ArrowRightLeft size={14} aria-hidden />\n              {t('give.mode.SPLIT')}")
+    expect(give).toContain("<UserCheck size={14} aria-hidden />\n                      {boss ? t('give.inCharge') : t('give.putInCharge')}")
+    expect(give).not.toContain('<Split ')
+  })
+})
+
+describe('owr-s3-17 (teams.js:62, :65, :71; ui.js:49 lateFlag; v2.css:77-79): the Teams board\'s marks are the design\'s flags', () => {
+  const view = source('./view/TeamsBoardView.tsx')
+  const manager = designScreen.cases.find((item) => item.id === 'manager')!.model
+  const flagsOf = (html: string) => [...html.matchAll(/<span class="nds-tag (\w+) fw-band-chip is-(\w+)">(.*?)<\/span>/g)].map((hit) => [hit[1], hit[2], textOf(hit[3]!)])
+  const columnOf = (html: string, team: string) => html.slice(html.indexOf(`<section class="fw-tm-col" aria-label="${team}">`)).split('</section>')[0]!
+
+  it('each mark is the base\'s band chip on a DS Tag, in the design\'s tone, with its 12 px icon — no plain DS tag stays on the board', () => {
+    expect(view).toContain("import { chipClassOf, flagClassOf } from '../../../_shared/record-frame/band-chip'")
+    expect(view.match(/<Tag /g)).toHaveLength(5)
+    expect(view.match(/<Tag [^>]*className=\{(chipClassOf|flagClassOf)\(/g)).toHaveLength(5)
+    const page = render(createElement(TeamsBoardView, { model: manager }))
+    const flags = flagsOf(page)
+    const flag = (words: string) => flags.find((each) => each[2] === words)
+    expect(flag('over its limit')).toEqual(['danger', 'red', 'over its limit'])
+    expect(flag('takes no new order')).toEqual(['neutral', 'slate', 'takes no new order'])
+    expect(flag('2 missing today')).toEqual(['warning', 'yellow', '2 missing today'])
+    expect(flag('1 late')).toEqual(['danger', 'red', '1 late'])
+    // a card: Late (ui.js:49), and "2 teams · in charge" in the design's violet (teams.js:62)
+    expect(flag('Late')).toEqual(['danger', 'red', 'Late'])
+    expect(flag('2 teams · in charge')).toEqual(['info', 'violet', '2 teams · in charge'])
+    expect(flag('2 teams')).toEqual(['info', 'violet', '2 teams'])
+    // every tag of the page is a flag, each with its icon
+    expect(page.match(/class="nds-tag /g)!.length).toBe(flags.length)
+    expect(page.match(/<span class="nds-tag \w+ fw-band-chip is-\w+"><svg[^>]*width="12"/g)!.length).toBe(flags.length)
+  })
+
+  it('a split order\'s card: "split · 3 baskets" in the design\'s blue with the design\'s swap', () => {
+    const split: TeamsBoard = { ...BOARD, columns: BOARD.columns.map((column) => (column.team?.id === NOOR.id ? { ...column, orders: column.orders.map((order) => (order.orderId === 'order-104' ? { ...order, share: 3 } : order)) } : column)) }
+    const page = render(createElement(TeamsBoardView, { model: { ...manager, board: boardModelOf(split, PEOPLE) } }))
+    expect(flagsOf(page).find((each) => each[2] === 'split · 3 baskets')).toEqual(['info', 'blue', 'split · 3 baskets'])
+    expect(view).toContain("<ArrowRightLeft size={12} aria-hidden />\n            {t('card.splitShare', { count: card.share })}")
+    expect(view).not.toContain('ArrowLeftRight')
+  })
+
+  it('teams.js:65 — the flags stand where the design puts them: over its limit · takes no new order after the baskets, n missing today · n late after the people', () => {
+    const page = render(createElement(TeamsBoardView, { model: manager }))
+    expect(textOf(columnOf(page, 'Team Kian'))).toMatch(/14\s+of 12 baskets in work\s+over its limit\s+4\s+people\s+1 late/)
+    expect(textOf(columnOf(page, 'Team Noor'))).toMatch(/9\s+of 12 baskets in work\s+6\s+people\s+2 missing today/)
+    expect(view).toContain("const LOAD_MARKS: readonly MarkCode[] = ['OVER_LIMIT', 'NO_NEW_ORDERS']")
+    expect(view).toContain('{column.marks.filter((mark) => LOAD_MARKS.includes(mark.code)).map(flag)}\n          {team.people !== null ?')
+    expect(view).toContain('{column.marks.filter((mark) => !LOAD_MARKS.includes(mark.code)).map(flag)}\n        </div>')
+  })
+
+  it('teams.js:71 — a reader\'s "You read this page" is the slate flag with the eye (en + it)', () => {
+    const sales = designScreen.cases.find((item) => item.id === 'sales')!.model
+    expect(flagsOf(render(createElement(TeamsBoardView, { model: sales }))).find((each) => each[2] === 'You read this page')).toEqual(['neutral', 'slate', 'You read this page'])
+    expect(flagsOf(render(createElement(TeamsBoardView, { model: sales }), 'it')).some((each) => each[1] === 'slate' && each[2] === CATALOGUE.it['teams-board']?.['head.readOnly'])).toBe(true)
+  })
+
+  it('the board\'s mark words are the design\'s small letters, the same as the window\'s (en + it)', () => {
+    for (const locale of ['en', 'it'] as const)
+      for (const key of ['mark.OVER_LIMIT', 'mark.NO_NEW_ORDERS', 'mark.MISSING_TODAY', 'mark.MISSING_TODAY_n', 'mark.LATE', 'mark.LATE_n']) {
+        const said = CATALOGUE[locale]['teams-board']?.[key] ?? ''
+        expect(said, `${locale} ${key}`).toBeTruthy()
+        expect(said, `${locale} ${key}`).toBe(said.toLocaleLowerCase(locale))
+        expect(said, `${locale} ${key}`).toBe(CATALOGUE[locale]['order-teams']?.[key])
+      }
+    // a card's own flag keeps the design's capital (ui.js:49 "Late")
+    expect(CATALOGUE.en['teams-board']?.['card.late']).toBe('Late')
+  })
+})
+
+// ---- owr-s3-17 round 3 (look re-shoot 5, R5-2 + the empty window; prototype js/teams.js:93, :96) ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-17 round 3: The teams of this order — no "Suggested" mark on a card; the empty window\'s line is the design\'s info note', () => {
+  const give = source('./view/GiveTeamsWindow.tsx')
+
+  it('R5-2 — teams.js:96: an "Add a team" card carries the team\'s name and facts only; the word is gone (en + it)', () => {
+    expect(give).toContain('<span className="fw-tm-row-name">{candidate.facts.face.name}</span>\n                    <TeamFactsLine facts={candidate.facts} />')
+    expect(give).not.toContain('candidate.suggested')
+    expect(give).not.toContain('give.suggested')
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['order-teams']?.['give.suggested'], locale).toBeUndefined()
+    // the only tags left in the window are a locked share and "together" on a printed split — none on a card to add
+    expect(give.match(/<Tag /g)).toHaveLength(2)
+    const card = give.slice(give.indexOf('<button type="button" className="fw-tm-cand"'), give.indexOf('<Plus size={16} aria-hidden />'))
+    expect(card).not.toContain('<Tag')
+  })
+
+  it('the order of the cards is as it was: the team the window would choose first, then the API\'s order', () => {
+    // order-107 is C-ALPHA's; Team Noor worked for C-ALPHA most recently and takes new orders
+    const list = candidatesOf(giveDraftOf(NO_TEAM), BOARD, '')
+    expect(list[0]!.facts.face.id).toBe(NOOR.id)
+    expect(list.map((candidate) => candidate.suggested)).toEqual([true, ...list.slice(1).map(() => false)])
+    // the model still knows it (the opening draft takes that team): only the mark on the card went
+    expect(suggestionOf(giveDraftOf(NO_TEAM), BOARD)).toBe(NOOR.id)
+  })
+
+  it('teams.js:93 — the empty window: the shared note part (lib/note), tone info, with the info icon and the design\'s exact words', () => {
+    expect(give).toContain("import { Note } from '../../../../lib/note/Note'")
+    expect(give).toContain("<Note tone=\"info\" icon={<Info aria-hidden />}>\n          {t('give.empty')}\n        </Note>")
+    expect(give).not.toContain("<p className=\"fw-tm-quiet\">{t('give.empty')}</p>")
+    expect(CATALOGUE.en['order-teams']?.['give.empty']).toBe('Add a team below. With no team, every worker sees the baskets of this order.')
+    expect(CATALOGUE.it['order-teams']?.['give.empty']).toBeTruthy()
+    // as drawn: the note with its icon and the one line, in both languages — the shared part, never a copy in teams.css
+    const drawn = (locale: 'en' | 'it') => render(createElement(Note, { tone: 'info', icon: createElement('svg', { 'aria-hidden': true }) }, CATALOGUE[locale]['order-teams']?.['give.empty']), locale)
+    expect(drawn('en')).toContain('<div class="fw-note is-info" role="note"><span class="fw-note-ic" aria-hidden="true"><svg aria-hidden="true"></svg></span><div class="fw-note-body">Add a team below. With no team, every worker sees the baskets of this order.</div></div>')
+    expect(textOf(drawn('it'))).toBe(CATALOGUE.it['order-teams']?.['give.empty'])
+    expect(source('./teams.css')).not.toContain('fw-note')
   })
 })

@@ -386,3 +386,128 @@ describe('owr-s5-7 — a molded part (its product type profile marked small part
   })
 })
 // ---- end owr-s5-7 step 1
+
+// ---- owr-s3-18 (lane owr-, S3): the order picture's floor stamp never fails a print ---------------------------------------------------
+/**
+ * Step 6 of the print (sales/orders/floor-picture stampOrderPictureForFloor) flags the order's chosen picture for the floor of the
+ * site ONLY when the database takes the flag: the current version of a file of the site's own company. A picture "of the whole
+ * factory" (StoredFile.companyId null: orders.picture.set and factory_order_picture_check allow it) or a superseded version was
+ * refused by factory_stored_file_guard, and the whole print rolled back (409, at every try). Now such a file is left as it is and the
+ * print goes on: that floor shows no order picture for the order.
+ * Each case prints its own made-up copy of SEED-SO-0002 at site A1 (baskets at print ON: the print sheet has cards). The pictures are
+ * made-up file rows of the order (their bytes are never read), written with the triggers off as facts other modules make (the files
+ * platform, orders.picture.set); the stamp itself runs through the real route as the runtime login, every guard on. Each refusal
+ * case first shows the database refusing that very flag (the premise), in the guard's own words.
+ * WRITTEN, NOT RUN (Owner rule). Run with `node scripts/factory/run-pg-tests.mjs print-start`.
+ */
+describe('owr-s3-18 — the order picture’s floor stamp never fails a print', () => {
+  const REASON = 'Print and start the work: the floor sees the order picture'
+  const MATERIAL = 'Test: leather on its way'
+  interface FileFacts {
+    visibility: string[]
+    floorSiteId: string | null
+    companyId: string | null
+    version: number
+    superseded: boolean
+  }
+  const fileOf = async (id: string): Promise<FileFacts> =>
+    (await admin<FileFacts>(`SELECT visibility::text[] AS visibility, "floorSiteId"::text AS "floorSiteId", "companyId"::text AS "companyId", version, ("supersededAt" IS NOT NULL) AS superseded FROM "StoredFile" WHERE id = $1`, [id]))[0]!
+  /** The floor flags written on the file (the stamp's audit rows), oldest first. */
+  const stampsOf = (id: string) => admin<{ before: Json; after: Json; reason: string | null }>(`SELECT before, after, reason FROM "AuditLog" WHERE "recordType" = 'StoredFile' AND "recordId" = $1 AND action = 'files.setVisibility' ORDER BY at, id`, [id])
+  /** The flag the stamp writes, tried by the owner with every trigger on: what the database itself says to it. */
+  const flagForFloor = (id: string) => admin(`UPDATE "StoredFile" SET visibility = '{OFFICE,FLOOR}'::"FileAudience"[], "floorSiteId" = $2 WHERE id = $1`, [id, A.siteA1])
+  const cardsOf = async (order: string): Promise<Json[]> => (await ok('sales', 'GET', `/production/orders/${order}/print-sheet`)).cards as Json[]
+
+  /** A made-up file row of the order: an AVAILABLE PNG for the office only. `companyId` null: of the whole factory. `later`: a later version of that file. */
+  async function pictureFile(order: string, companyId: string | null, name: string, later?: { readonly seriesId: string; readonly versionNo: number }): Promise<string> {
+    const id = newId()
+    const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
+    await force(
+      `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt", "seriesId", "versionNo", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, 'SalesOrder', $4, 'PHOTO', $5, 'image/png', 4000, repeat('a', 64), $6, $7, 'AVAILABLE', '{OFFICE}'::"FileAudience"[], now(), $8, $9, now(), now())`,
+      [id, A.tenant, companyId, order, name, store, `t/${A.tenant}/${companyId ? `c/${companyId}` : 'tenant'}/2026/${id}`, later?.seriesId ?? null, later?.versionNo ?? 1],
+    )
+    return id
+  }
+
+  /** A fresh copy of SEED-SO-0002 (CONFIRMED, no work order yet) whose chosen picture is a made-up file of the order. */
+  async function orderWithPicture(number: string, of: 'COMPANY' | 'WHOLE_FACTORY'): Promise<{ order: string; file: string; companyId: string }> {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, number))
+    const order = await orderId(number)
+    const companyId = (await admin<{ companyId: string }>(`SELECT "companyId"::text AS "companyId" FROM "SalesOrder" WHERE id = $1`, [order]))[0]!.companyId
+    const file = await pictureFile(order, of === 'COMPANY' ? companyId : null, `${number} picture (made up).png`)
+    // The order's three picture columns, all or none (orders.picture.set writes them; a made-up person set it).
+    await force(`UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = now(), "pictureSetById" = $3 WHERE id = $1`, [order, file, newId()])
+    return { order, file, companyId }
+  }
+
+  /** The print went through whole: the FIRST print, every work order released, the baskets made. */
+  async function expectPrinted(order: string): Promise<void> {
+    const printed = await ok('sales', 'POST', start(order), { version: await versionOf(order), materialReason: MATERIAL })
+    expect(printed.workOrders.length).toBeGreaterThan(0)
+    expect((await workOrdersOf(order)).every((row) => row.status === 'RELEASED')).toBe(true)
+    expect(await admin(`SELECT kind::text AS kind FROM "OrderPrint" WHERE "salesOrderId" = $1`, [order])).toEqual([{ kind: 'FIRST' }])
+    expect(printed.baskets).toBe(await piecesOf(order))
+  }
+
+  // Set by the first case, read by the second (as `ids` above).
+  let normal = { order: '', file: '' }
+
+  it('the normal case: a picture of the site’s own company is flagged ONCE for that floor (version + 1, one audit row); the cards show it', async () => {
+    const made = await orderWithPicture('SO-PRINT-PIC', 'COMPANY')
+    normal = { order: made.order, file: made.file }
+    const before = await fileOf(made.file)
+    expect(before).toMatchObject({ visibility: ['OFFICE'], floorSiteId: null, companyId: made.companyId, superseded: false })
+    await expectPrinted(made.order)
+    expect(await fileOf(made.file)).toEqual({ ...before, visibility: ['OFFICE', 'FLOOR'], floorSiteId: A.siteA1, version: before.version + 1 })
+    const stamps = await stampsOf(made.file)
+    expect(stamps).toHaveLength(1)
+    expect(stamps[0]).toMatchObject({ before: { visibility: ['OFFICE'], floorSiteId: null }, after: { visibility: ['OFFICE', 'FLOOR'], floorSiteId: A.siteA1 }, reason: REASON })
+    const cards = await cardsOf(made.order)
+    expect(cards.length).toBeGreaterThan(0)
+    expect(cards.every((card) => card.pictureFileId === made.file)).toBe(true)
+  })
+
+  it('a second print stamps nothing twice: a second FIRST print is refused, Print again only reads — the file and its ONE audit row stay', async () => {
+    expect(normal.order, 'the normal case ran first').not.toBe('')
+    const stamped = await fileOf(normal.file)
+    expect((await refused('sales', 'POST', start(normal.order), { version: await versionOf(normal.order), materialReason: MATERIAL }, 409)).issues[0].path).toBe('refusal/PRINTED')
+    const [basket] = await basketsOf(normal.order)
+    expect(basket, 'site A1 makes its baskets at print').toBeDefined()
+    await ok('sales', 'POST', `/production/orders/${normal.order}/prints`, { reason: 'LOST', pages: [], cards: [{ bundleId: basket!.id }] }, 201)
+    expect(await fileOf(normal.file)).toEqual(stamped)
+    expect(await stampsOf(normal.file)).toHaveLength(1)
+  })
+
+  it('a picture of the whole factory (no company): the database refuses the flag — the print succeeds and stamps nothing', async () => {
+    const made = await orderWithPicture('SO-PRINT-PIC-ALL', 'WHOLE_FACTORY')
+    const before = await fileOf(made.file)
+    expect(before).toMatchObject({ visibility: ['OFFICE'], floorSiteId: null, companyId: null, superseded: false })
+    // The premise: this very flag is refused by the database (before owr-s3-18 the print failed on it).
+    await expect(flagForFloor(made.file)).rejects.toThrow(/is shared with a floor, so it belongs to that site's company/)
+    await expectPrinted(made.order)
+    expect(await fileOf(made.file)).toEqual(before)
+    expect(await stampsOf(made.file)).toEqual([])
+    // What the floor shows: no order picture for this order (never this office file).
+    const cards = await cardsOf(made.order)
+    expect(cards.length).toBeGreaterThan(0)
+    expect(cards.every((card) => card.pictureFileId !== made.file)).toBe(true)
+  })
+
+  it('a superseded picture (a newer version of its file was added, the order still names the old one): the same — printed, nothing stamped', async () => {
+    const made = await orderWithPicture('SO-PRINT-PIC-OLD', 'COMPANY')
+    await pictureFile(made.order, made.companyId, 'SO-PRINT-PIC-OLD picture, version 2 (made up).png', { seriesId: made.file, versionNo: 2 })
+    await force(`UPDATE "StoredFile" SET "supersededAt" = now() WHERE id = $1`, [made.file])
+    const before = await fileOf(made.file)
+    expect(before).toMatchObject({ visibility: ['OFFICE'], floorSiteId: null, companyId: made.companyId, superseded: true })
+    // The premise: a superseded version is never shared more widely (before owr-s3-18 the print failed on it).
+    await expect(flagForFloor(made.file)).rejects.toThrow(/is a superseded version: it is never shared more widely/)
+    await expectPrinted(made.order)
+    expect(await fileOf(made.file)).toEqual(before)
+    expect(await stampsOf(made.file)).toEqual([])
+    const cards = await cardsOf(made.order)
+    expect(cards.length).toBeGreaterThan(0)
+    expect(cards.every((card) => card.pictureFileId !== made.file)).toBe(true)
+  })
+})
+// ---- end owr-s3-18
