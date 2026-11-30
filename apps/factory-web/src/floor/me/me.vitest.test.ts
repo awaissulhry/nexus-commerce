@@ -104,13 +104,14 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
     online: true,
     waiting: 0,
     recorded: 0,
-    jobs: ['lineview'],
+    // owr-s5-6 (F7): the Line view tile left the phone's Me; a job the Me keeps (Call for help) stands in its place.
+    jobs: ['help'],
   }
   const draw = (element: ReturnType<typeof createElement>) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-help2']) }, element))
 
   it('in order: the card, My day (three tiles, only you), Settings (Language, Large words, Sound), Tell · Change person, the jobs, My record; no test switch', () => {
     const html = draw(createElement(MeView, { model, onAction: () => undefined }))
-    const order = ['Omar Operator', 'Team Tilde', 'My day', 'Started', 'Problems', 'Only you see this.', 'Settings', 'English', 'Large words', 'Sound and vibration', 'Tell the office', 'Change person', 'Line view', 'My record', 'Nothing yet. Your scans show here.'].map((word) => html.indexOf(word))
+    const order = ['Omar Operator', 'Team Tilde', 'My day', 'Started', 'Problems', 'Only you see this.', 'Settings', 'English', 'Large words', 'Sound and vibration', 'Tell the office', 'Change person', 'Call for help', 'My record', 'Nothing yet. Your scans show here.'].map((word) => html.indexOf(word))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(html).not.toContain('network')
@@ -118,7 +119,9 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
   })
 
   it('owb-fl-lm6 row 14 + owb-fl-safety: the phone\'s Me leaves out Clock in & out and My day\'s job, and keeps Call for help and Report an incident (safety, the Owner 2026-11-29)', () => {
-    expect(meJobsOf(['clock', 'myday', 'help', 'incident', 'lineview'])).toEqual(['help', 'incident', 'lineview'])
+    // owr-s5-6 (F7): Line view leaves the phone's Me too (the handover note is the window on the leader's home).
+    expect(meJobsOf(['clock', 'myday', 'help', 'incident', 'lineview'])).toEqual(['help', 'incident'])
+    expect(meJobsOf(['lineview'])).toEqual([])
     expect(meJobsOf(['clock', 'myday', 'help', 'incident'])).toEqual(['help', 'incident'])
     expect(meJobsOf(['clock', 'myday'])).toEqual([])
     const html = draw(createElement(MeView, { model: { ...model, jobs: meJobsOf(['clock', 'myday', 'help', 'incident']) }, onAction: () => undefined }))
