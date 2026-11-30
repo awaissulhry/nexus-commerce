@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -11,6 +11,8 @@ import { catalogueBandOf } from './band'
 import { designScreen } from './fixtures'
 import { askStyleHeld, askStyleHref, cardFaceOf, cardStyleIds, edgeOf, garmentTypeOf, NEW_DESIGN_KINDS, newDesignLineOf, NS, picturesOf } from './model'
 import { NewDesignBody, newDesignHeld, type NewDesignModel } from './view/NewDesignWindow'
+import { productHref } from './product/product-model'
+import { StyleCardView } from './view/StyleCards'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 
 /**
@@ -62,13 +64,14 @@ describe('B-TH-276 — "Ask about this style" opens New order with the style car
     expect(askStyleHeld({ ...FACTS, offline: true })).toBe('held.offline')
   })
 
-  it('the detail draws it as a real link (⌘-click: a new tab) beside Add to order, held with the reason otherwise', () => {
-    const dialog = readFileSync(new URL('./view/StyleDetailDialog.tsx', import.meta.url), 'utf8')
-    expect(dialog).toMatch(/<a href=\{model\.askHref\}>/)
-    expect(dialog).toContain("heldReason={style ? t(model.askHeld ?? 'detail.reading') : t('detail.reading')}")
-    const page = readFileSync(new URL('./CataloguePage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain('askHref: askStyleHref(frame.prefix, detail.id)')
-    expect(page).toContain('askHeld: askStyleHeld({ mayOrder, preview: frame.me.preview, offline })')
+  // owr-s4-19 (A13; prod.js:146-150): MOVED from "the detail draws it as a real link" — the style window went; the product page's inline
+  // "Ask for the change" is the one door left, with the same address and the same reason when it is held.
+  it('the product page carries it (its inline "Ask for the change"); the style window that drew it is gone', () => {
+    expect(existsSync(new URL('./view/StyleDetailDialog.tsx', import.meta.url))).toBe(false)
+    const page = readFileSync(new URL('./product/ProductPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('askHref: askStyleHref(frame.prefix, styleId),')
+    expect(page).toContain('askHeld: askStyleHeld(facts),')
+    expect(readFileSync(new URL('./CataloguePage.tsx', import.meta.url), 'utf8')).not.toContain('askStyleHref')
   })
 })
 
@@ -94,13 +97,15 @@ describe('B-TH-276 — "Ask us" / "Ask a question" opens the account conversatio
   it('the new words exist in both languages', () => {
     for (const locale of ['it', 'en'] as const) {
       const words = CATALOGUE[locale][NS] ?? {}
-      for (const key of ['detail.ask', 'held.mayNotAsk', 'catalogue.ask']) expect(words[key], `${locale} ${key}`).toBeTruthy()
+      // owr-s4-19: 'detail.ask' went with the style window (the product page says "Ask for the change" in its own words).
+      for (const key of ['held.mayNotAsk', 'catalogue.ask']) expect(words[key], `${locale} ${key}`).toBeTruthy()
     }
   })
 
+  // owr-s4-19: MOVED from the style window's case 'detail-ask-held' (gone) to the held case left: "Order it…" held with the reason.
   it('the held case draws in both languages with no key left on screen', () => {
     for (const locale of ['it', 'en'] as const) {
-      const html = render('detail-ask-held', locale)
+      const html = render('may-not-order', locale)
       expect(html).toContain('main-content')
       expect(html).not.toMatch(/\b(?:detail|held|catalogue)\.[a-zA-Z_]+\b/)
     }
@@ -158,7 +163,8 @@ describe('owr-s4-6b P6 — the customer\'s Products: TWO cards only', () => {
 
   it('the page\'s keys no longer name "/" (the frame\'s search answers it)', () => {
     const band = catalogueBandOf({ words: orderingWords('en'), start: `${PREFIX}/orders/new`, startHeld: null })
-    expect(band.keys?.map((entry) => entry.keys.join(' '))).toEqual(['↵', 'J K', 'Esc'])
+    // owr-s4-19: no "J K" — it walked the style window, which went.
+    expect(band.keys?.map((entry) => entry.keys.join(' '))).toEqual(['↵', 'Esc'])
   })
 
   it('owr-s4-11 (look SP-5 / W67): the head is "Products" and its big primary — no "Updated hh:mm" pill', () => {
@@ -293,9 +299,8 @@ describe('owr-s4-6b P9 — the product page\'s words as the design', () => {
 // page, no window, no sheet door): the style window's sheet link (→ the printable page with Print) is gone; the page passes no sheet
 // address; a card still opens the product page, where "Download the sheet" downloads the PDF (product.vitest.test.ts).
 describe('owr-s4-18 — no sheet link on the customer\'s Products', () => {
-  it('the style window draws no sheet link, the page and the cases pass no sheet address', () => {
-    const dialog = readFileSync(new URL('./view/StyleDetailDialog.tsx', import.meta.url), 'utf8')
-    for (const gone of ['sheetHref', "t('card.sheet')", 'target="_blank"']) expect(dialog, gone).not.toContain(gone)
+  // owr-s4-19: the style window itself is gone (its own pins: the describe below); the page and the cases still pass no sheet address.
+  it('the page and the cases pass no sheet address', () => {
     const page = readFileSync(new URL('./CataloguePage.tsx', import.meta.url), 'utf8')
     expect(page).not.toContain('sheetHref')
     expect(page).not.toContain('/sheet`')
@@ -308,5 +313,62 @@ describe('owr-s4-18 — no sheet link on the customer\'s Products', () => {
     const cards = readFileSync(new URL('./view/ProductGroups.tsx', import.meta.url), 'utf8')
     expect(cards).not.toContain('/sheet')
     expect(cards).not.toContain('target="_blank"')
+  })
+})
+
+// owr-s4-19 (the rest of A12 + A13: owr-s4-18 "Not done" 1 + 2; Owner 2026-11-30 "remove every Print the design does not draw"; prototype
+// prod.js:146-150 — a card opens the product page, no window, no sheet door): the printable sheet page, its route, the style window and the
+// cards' sheet link are gone, with every word, rule, key and case only they used; New order's picker card opens the product page (S2's yes).
+describe('owr-s4-19 — no printable sheet page, no style window: a card opens the product page', () => {
+  const file = (path: string) => new URL(path, import.meta.url)
+
+  it('the sheet page, its view, its route and the style window are gone; the product page keeps its address', () => {
+    for (const gone of ['./StyleSheetPage.tsx', './view/StyleSheetView.tsx', './view/StyleDetailDialog.tsx', '../../../app/(portal)/p/[party]/catalogue/[styleId]/sheet/page.tsx']) expect(existsSync(file(gone)), gone).toBe(false)
+    expect(existsSync(file('../../../app/(portal)/p/[party]/catalogue/[styleId]/page.tsx'))).toBe(true)
+  })
+
+  it('the Products page reads no `style=` and opens no window; the address builder has no `style` term; no case of the window is left', () => {
+    const page = read('./CataloguePage.tsx')
+    for (const gone of ["get('style')", 'StyleDetail', 'fetchStyle', 'detail', 'resultIds', 'catalogueHref', 'sheetHref', '/sheet`']) expect(page, gone).not.toContain(gone)
+    const view = read('./view/CatalogueView.tsx')
+    for (const gone of ['StyleDetailDialog', 'detail']) expect(view, gone).not.toContain(gone)
+    const model = read('./model.ts')
+    for (const gone of ["search.set('style'", 'resultIds', 'style?: string']) expect(model, gone).not.toContain(gone)
+    const ids = (designScreen as unknown as DesignScreen<unknown>).cases.map((entry) => entry.id)
+    expect(ids.filter((id) => id.startsWith('detail'))).toEqual([])
+    expect(ids).toEqual(expect.arrayContaining(['cards', 'no-prices', 'may-not-order']))
+  })
+
+  it('the cards draw no sheet link; New order\'s picker card opens the product page in a new tab (S2\'s yes); no sheet case in New order', () => {
+    const cards = read('./view/StyleCards.tsx')
+    for (const gone of ['sheetHref', "t('card.sheet')", '/sheet']) expect(cards, gone).not.toContain(gone)
+    const picker = read('../neworder/view/Dialogs.tsx')
+    expect(picker).toContain('productHref={productHref(model.prefix, style.id)}')
+    expect(picker).not.toContain('/sheet`')
+    expect(read('../neworder/view/OrderingCase.tsx')).not.toContain('StyleSheetView')
+    expect(read('../neworder/fixtures.ts')).not.toContain("id: 'style-sheet'")
+    const href = productHref(PREFIX, STYLE_ID)
+    for (const locale of ['it', 'en'] as const) {
+      const html = renderToStaticMarkup(
+        createElement(I18nProvider, { locale, messages: messagesFor(locale, [NS, 'ds-words']) }, createElement(StyleCardView, { style: STYLES[0]!, currency: 'EUR', seesPrices: false, select: { selected: false, onToggle: () => undefined }, productHref: href })),
+      )
+      expect(html, locale).toContain(`class="fw-pcat-name" href="${href}" target="_blank" rel="noopener"`)
+      expect(html, locale).not.toContain('/sheet')
+      expect(html, locale).not.toMatch(/\bcard\.[a-zA-Z]+\b/)
+    }
+  })
+
+  it('the words, rules and key only they used are gone (it + en); the words the product page and the cards still read stay', () => {
+    for (const locale of ['it', 'en'] as const) {
+      const ordering = CATALOGUE[locale][NS] ?? {}
+      for (const gone of ['card.sheet', 'sheet.for', 'sheet.print', 'sheet.sizesOffered', 'sheet.title', 'sheet.titleNone', 'keys.nextStyle', 'dialog.close', 'filters.range', 'detail.ask', 'detail.facts', 'detail.colours_one', 'detail.colours_other', 'detail.sizeChart', 'detail.publicDoc', 'detail.missing', 'detail.failed', 'detail.later']) expect(ordering[gone], `${locale} ${gone}`).toBeUndefined()
+      for (const kept of ['detail.reading', 'card.add', 'card.noPhoto', 'keys.openStyle', 'keys.close', 'prices.none', 'ppe.class', 'held.mayNotAsk']) expect(ordering[kept], `${locale} ${kept}`).toBeTruthy()
+      expect((CATALOGUE[locale]['portal-product'] ?? {}).open, `${locale} portal-product open`).toBeUndefined()
+    }
+    const css = read('./catalogue.css')
+    for (const gone of ['.fw-pcat-sheet', '.fw-pcat-noprint', '@media print', '.fw-pcat-detail', '.fw-pcat-section', '.fw-pcat-h3', '.fw-pcat-links', '.fw-pcat-quiet']) expect(css, gone).not.toContain(gone)
+    expect(css).toMatch(/a\.fw-pcat-name \{\s*color: var\(--nds-text-link\);/)
+    const band = catalogueBandOf({ words: orderingWords('en'), start: `${PREFIX}/orders/new`, startHeld: null })
+    expect(band.keys?.flatMap((entry) => entry.keys)).not.toContain('J')
   })
 })
