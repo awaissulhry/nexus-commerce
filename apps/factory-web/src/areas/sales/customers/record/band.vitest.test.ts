@@ -197,7 +197,9 @@ describe('owr-b-5a sample band 1 — nothing lost: every act of today\'s band in
 
   it('New order stays the ONE main (held in words without orders.manage); Projects (n) is the ⋯ line the details line held', () => {
     expect(VIEW).toContain('<Button size="sm" variant="primary" onClick={onNewOrder}>')
-    expect(VIEW).toContain("{ id: 'projects', label: t('record.projects', { count: model.projects.open }), href: `${model.prefix}/products/projects?party=${id}&view=all` }")
+    // owr-b-5b (row 7; pin moved): the line comes from ONE builder in parties/_shared, used by the customer and the supplier.
+    expect(VIEW).toContain('...projectsLineOf(model, party, t),')
+    expect(readFileSync(new URL('../../../parties/_shared/view/PartyRecordView.tsx', import.meta.url), 'utf8')).toContain("model.can.projects && model.projects ? [{ id: 'projects', label: t('record.projects', { count: model.projects.open }), href: `${model.prefix}/products/projects?party=${encodeURIComponent(party.id)}&view=all` }] : []")
     expect(linesOf(bandOf(page('projects-none').html))).not.toContain('projects')
   })
 })

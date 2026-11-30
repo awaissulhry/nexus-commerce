@@ -15,11 +15,6 @@
   overflow-wrap: anywhere;
 }
 
-.fw-q-title-party {
-  font-weight: var(--nds-font-weight-medium);
-  color: var(--nds-text-2);
-}
-
 .fw-q-actions,
 .fw-q-tags,
 .fw-q-inline {

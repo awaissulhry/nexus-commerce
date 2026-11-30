@@ -70,7 +70,8 @@ describe('the record: tabs, the band, cells', () => {
     expect(isWideTab('back')).toBe(false)
   })
 
-  it('the band offers the act of the state, and Send kit beside Receive back while something is left', () => {
+  // owr-b-5b (D12, R6): the model holds; the view draws Send kit as the first ⋯ line while Receive back is the ONE main (purchasing/record-bands.vitest.test.ts).
+  it('the band offers the act of the state, and Send kit (the ⋯\'s first line) beside Receive back while something is left', () => {
     expect(primaryAct(order('DRAFT'))).toBe('issue')
     expect(primaryAct(order('ISSUED'))).toBe('send')
     expect(primaryAct(order('AT_WORKSHOP'))).toBe('receive')
