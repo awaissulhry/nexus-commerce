@@ -8,11 +8,11 @@ import { Button, Kbd, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { isPageKey } from '../../../../quality/_shared/hooks'
-import { NoAccess, NoticeBanner, RecordProblem } from '../../../../quality/_shared/parts'
+import { NoAccess, NoticeBanner, QUALITY_WAITING, RecordProblem } from '../../../../quality/_shared/parts'
 // owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
-import { FrameDoors, RecordTabs, RecordWaiting } from '../../../../quality/_shared/record-band'
+import { FrameDoors, RecordTabs, RecordWaiting } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import type { LabelDetail } from '../../api'
 import { activateHeld, classWords, isDirty, localActivation, localRender, newestRevision, patchOf, qrOfLabel, retireHeld, reviseHeld, saveHeld, testPrintHeld } from '../../model'
 import { LabelsMessages, StatusPill } from '../../view/parts'
@@ -60,17 +60,17 @@ function Record({ model, actions }: { model: LabelRecordModel; actions?: LabelRe
   // state's title) and today's state card in the body, with the same words.
   if (!model.can.view)
     return (
-      <RecordWaiting recordType="LabelTemplate" back={list} title={t('noAccess.title')}>
+      <RecordWaiting look={QUALITY_WAITING} recordType="LabelTemplate" back={list} state="forbidden" title={t('noAccess.title')}>
         <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
       </RecordWaiting>
     )
   if (model.detail.problem)
     return (
-      <RecordWaiting recordType="LabelTemplate" back={list} problem={model.detail.problem}>
+      <RecordWaiting look={QUALITY_WAITING} recordType="LabelTemplate" back={list} problem={model.detail.problem}>
         <RecordProblem problem={model.detail.problem} back={back} onRetry={actions?.onRetry} />
       </RecordWaiting>
     )
-  if (!model.detail.value) return <RecordWaiting recordType="LabelTemplate" back={list} />
+  if (!model.detail.value) return <RecordWaiting look={QUALITY_WAITING} recordType="LabelTemplate" back={list} />
   return <Ready detail={model.detail.value} model={model} actions={actions} />
 }
 
@@ -256,7 +256,7 @@ function Ready({ detail, model, actions }: { detail: LabelDetail; model: LabelRe
         }}
       >
         <FrameDoors into={doors} />
-        <RecordTabs tabs={tabs} active={tab} tabHref={(id) => `${recordHref}?tab=${id}`} />
+        <RecordTabs ns="quality" tabs={tabs} active={tab} tabHref={(id) => `${recordHref}?tab=${id}`} />
         {model.changed && (
           <Banner
             tone="info"

@@ -982,3 +982,28 @@ describe('owr-s1-7b — mentions on a reply the customer reads', () => {
     expect(portalRefusal(new ApiError('invalid', 400, 'invalid', 'x', null, [{ path: 'refusal/MENTION_NOT_IN_CHAT', message: 'x' }]))).toBe('notice.portal.MENTION_NOT_IN_CHAT')
   })
 })
+
+// ---- owr-s1-13 (look r8; prototype core.js defaultUI `thread:'customer'`, chat.js :131): in the chat panel the box starts on the design's
+// "Customer sees it" — the portal when offered — only while nobody has touched it; Discard starts it there again.
+import { untouchedStart } from './state'
+
+describe('owr-s1-13: in the chat panel the box starts on "Customer sees it"', () => {
+  const start: Pick<Work, 'draft' | 'files'> = { draft: { mode: 'note', body: '', forFloor: false }, files: [] }
+  it('only a box nobody touched moves: an Office note with no words, files, reply, About, amount or floor', () => {
+    expect(untouchedStart(start)).toBe(true)
+    expect(untouchedStart({ ...start, draft: { ...start.draft, body: 'x' } })).toBe(false)
+    expect(untouchedStart({ ...start, draft: { ...start.draft, mode: 'reply' } })).toBe(false)
+    expect(untouchedStart({ ...start, draft: { ...start.draft, forFloor: true } })).toBe(false)
+    expect(untouchedStart({ ...start, draft: { ...start.draft, amount: '' } })).toBe(false)
+    expect(untouchedStart({ ...start, draft: { ...start.draft, link: { kind: 'reply', messageId: 'm1', who: 'A', at: '2026-11-17T10:00:00Z' } } })).toBe(false)
+    expect(untouchedStart({ ...start, draft: { ...start.draft, about: { ref: null, office: 'Line 2', customer: null } } })).toBe(false)
+    expect(untouchedStart({ ...start, files: work.files })).toBe(false)
+  })
+  it('the column tells the container once per record; the container moves an untouched box; Discard starts there again', () => {
+    const container = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
+    expect(container).toContain('setWork((now) => (untouchedStart(now) ? { ...now, draft: startDraft(context, { chat: true }) } : now))')
+    expect(container).toContain('setWork((now) => ({ ...EMPTY_WORK(startDraft(context, { chat: inChat.current } /* owr-s1-13 */)), outbox: now.outbox }))')
+    const column = readFileSync(new URL('../../../lib/record-thread/RecordThread.tsx', import.meta.url), 'utf8')
+    expect(column).toMatch(/useEffect\(\(\) => \{\s*if \(inPanel\) chatStart\.current\?\.\(\)\s*\}, \[inPanel, recordKey\]\)/)
+  })
+})

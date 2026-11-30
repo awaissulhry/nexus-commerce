@@ -34,7 +34,7 @@ export interface PanelPlace {
   readonly openHref: string | null
   /** A plain click on Open the order goes through the app's router (absent: the link loads the page). */
   readonly onNavigate?: (href: string) => void
-  /** The panel is under 400 px wide: the office head moves Files and ⓘ into its ⋮ (brief step 4.2). */
+  /** The panel is under 400 px wide. owr-s1-13: the office head no longer reads it (its Files and ⓘ are ⋮ rows at every width). */
   readonly narrow: boolean
   /**
    * owr-s5-3 (lead 68, decision A; additive): the host's own words for the head's back, Search and open buttons — the floor's Chat page in

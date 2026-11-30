@@ -23,7 +23,7 @@ import { VersionsTab } from './VersionsTab'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the assessment on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
-import { FrameDoors } from '../../../_shared/parts'
+import { FrameDoors } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 
 export type { RiskRecordActions, RiskRecordModel } from '../../view-model'
 
