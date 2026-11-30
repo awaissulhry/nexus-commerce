@@ -13,7 +13,7 @@ import { SafetyPhotos } from '../../../../../../lib/safety-reports/view/SafetyPh
 import { RecordProblem, RecordSkeleton, Section } from '../../../../../quality/_shared/parts'
 import type { Report, Revision } from '../../api'
 import { actionHeld, garmentOf, nameOf, primaryOf, RECORD_TABS, reportHref, REPORTS_PATH, LOG_PATH, type RecordTab } from '../../model'
-import { AuthorityCell, OutcomeTag, SafetyMessages, SourceTag, StatusPill, useWords } from '../../parts'
+import { AuthorityCell, OutcomeTag, SafetyMessages, StatusPill, useWords } from '../../parts'
 import { toldDialogFor, dialogFor } from '../dialogs'
 import type { ReportRecordActions, ReportRecordModel } from '../view-model'
 import { RecordDialogs } from './RecordDialogs'
@@ -26,7 +26,8 @@ import { chipClassOf } from '../../../../../_shared/record-frame/band-chip' // o
  * SCR-421-record — a product-safety report in the office (B-W2b-357 on B-W2b-351's API; SAL-414, SAL-415, SAL-423), on RecordFrame
  * (B-TH-267; the rule of picture 38, the tabs of 08-tabs O-CMP-SAFE): the DESIGN band in the shell's band row (owr-b-6b, D12; prototype
  * ui.js:164-168 bandHTML: ‹ Product-safety reports · the number · the customer in plain words · ONE status pill · the chips: "not seen
- * yet", the authority to tell (danger), where it came from, when it came in · ONE main — Mark seen · Start assessing · Close… — · ⋯
+ * yet", the authority to tell (danger) — each while true (owr-b-22b; where it came from and when it came in are in Reporter) · ONE
+ * main — Mark seen · Start assessing · Close… — · ⋯
  * every other verb, each held with why, the shell's Print, the Keyboard line), the thread (the report's customer its only party, none:
  * notes only) in the office's chat panel (the page names its record: no Chat in this band; docked where there is no panel),
  * then two tabs:
@@ -49,7 +50,7 @@ export function ReportRecordView({ model, actions, thread, printThread }: { mode
 }
 
 function RecordBody({ model, actions, thread, printThread }: { model: ReportRecordModel; actions?: ReportRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
-  const { t, when } = useWords()
+  const { t } = useWords()
   const back = { href: `${model.prefix}${REPORTS_PATH}`, label: t('record.back') }
   const report = model.can.view && !model.problem ? model.report : null
   if (!report) {
@@ -131,8 +132,9 @@ function RecordBody({ model, actions, thread, printThread }: { model: ReportReco
           back: <Link href={back.href}>{back.label}</Link>,
           title: <span className="fw-acc-mono">{report.number}</span>,
           ref: report.party?.legalName, // owr-b-6b (R2): the reporter's party in plain words (was a hint among the details)
-          // ONE status pill. owr-b-6b (R3, R4): the "to tell" pill is a danger chip; "not seen yet", where it came from and when it came in
-          // are the design's chips, each outlined in its own tone (band-chip.ts).
+          // ONE status pill. owr-b-6b (R3, R4): the "to tell" pill is a danger chip, outlined in its tone (band-chip.ts). owr-b-22b (B2/B3):
+          // only the two state flags stay — not seen yet, to tell — each while true; where it came from and when it came in left the band
+          // (Report & photos › Reporter says them: Source, Received).
           status: <StatusPill status={report.status} flag />,
           meta: (
             <>
@@ -146,10 +148,6 @@ function RecordBody({ model, actions, thread, printThread }: { model: ReportReco
                   {t('authority.toTell')}
                 </Tag>
               )}
-              <SourceTag source={report.source} flag />
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {t('record.received', { when: when(report.receivedAt) })}
-              </Tag>
             </>
           ),
           primary: primaryButton ?? undefined,

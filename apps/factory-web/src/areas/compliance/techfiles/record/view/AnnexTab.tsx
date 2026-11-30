@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { CheckCheck, FileText, Link2, MoreHorizontal, Plus, TriangleAlert } from 'lucide-react'
-import { Banner, Card, Field, Menu, ProgressBar, type MenuItemDef } from '@nexus/ui/components'
+import { Banner, Card, Field, KeyValue, Menu, ProgressBar, type MenuItemDef } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { Button, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { ANNEX_III_LAW, ITEMS_PER_POINT_MAX, type AnnexIIIPoint } from '@nexus/factory-domain/compliance/techfiles/rules'
@@ -42,6 +42,29 @@ export function AnnexTab({ model, actions }: { model: RecordModel; actions?: Rec
         </span>
       </SectionHead>
       <p className="fw-tf-muted">{t('annex.lead')}</p>
+      {/* owr-b-22b (B3; brief owr-b-22): the file's facts that left the band — the style with its PPE category, the certificate it
+          supports (a link) and who keeps it — head its first tab; the Annex III count is the head above. */}
+      <Card padded>
+        <KeyValue
+          dense
+          columns={3}
+          labelCase="sentence"
+          items={[
+            { label: t('col.style'), value: `${file.style.code} ${file.style.name}`, hint: t(`ppe.${file.style.ppeCategory}`) },
+            {
+              label: t('edit.certificate'),
+              value: file.certificate ? (
+                <Link className="fw-tf-link" href={`${model.prefix}${recordPage({ type: 'Certificate', id: file.certificate.id }, OFFICE_PAGES)}`}>
+                  {t('record.certificate', { number: file.certificate.number, standard: file.certificate.standard })}
+                </Link>
+              ) : (
+                t('record.noCertificate')
+              ),
+            },
+            { label: t('col.keeper'), value: file.keeper ? file.keeper.name : t('record.noKeeper') },
+          ]}
+        />
+      </Card>
       {writeHeld && writeHeld !== 'held.manage' && file.status !== 'OPEN' && <Banner tone="neutral" title={t(writeHeld)} />}
       <Card padded>
         <ol className="fw-tf-points" aria-label={t('annex.title')}>
