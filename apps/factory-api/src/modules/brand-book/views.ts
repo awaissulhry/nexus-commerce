@@ -250,6 +250,7 @@ export function customerViewOf(row: CustomerRow, facts: BookFacts, seesPrices: b
     erased: row.erasedAt !== null,
     version: row.version,
     archivesOnDelete: row._count.orders > 0 || row._count.payments > 0,
+    inUse: row._count.orders > 0 || row._count.payments > 0, // owr-s3-1b
     contacts: row.contacts,
     addresses: row.addresses.map((address) => ({ ...address, line: addressLineOf(address) })),
     links: row.links,

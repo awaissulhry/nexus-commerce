@@ -143,7 +143,8 @@ afterAll(async () => {
 describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('GATE: closed until the brand accepts the agreement (409 refusal/BOOK_NOT_ACCEPTED); the acceptance is logged once', async () => {
     const before = await ok(browsers.buyer, 'GET', '/portal/brand-book/agreement')
-    expect(before).toMatchObject({ textVersion: BOOK_AGREEMENT.textVersion, textKey: BOOK_AGREEMENT.textKey, final: false, accepted: false, acceptedAt: null, acceptedByName: null, mayAccept: true })
+    // FACTORY_ENV test (vitest.config.ts): a test server of this machine — the placeholder may be accepted (owr-s3-1b).
+    expect(before).toMatchObject({ textVersion: BOOK_AGREEMENT.textVersion, textKey: BOOK_AGREEMENT.textKey, final: false, accepted: false, acceptedAt: null, acceptedByName: null, ready: true, mayAccept: true })
     for (const [method, url] of [
       ['GET', '/portal/brand-book'],
       ['POST', '/portal/brand-book/customers'],
@@ -174,7 +175,7 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
   it('BOOK: a typed name is a customer (contact 0 carries it); typed cells save with their history; stale 409; NAME_NEEDED', async () => {
     const since = h.clock.now()
     const made = (await ok(browsers.buyer, 'POST', '/portal/brand-book/customers', { name: '  Rider Anna Example  ' }, 201)).customer
-    expect(made).toMatchObject({ name: 'Rider Anna Example', kind: 'RIDER', archivedAt: null, archivesOnDelete: false, version: 1, orders: [] })
+    expect(made).toMatchObject({ name: 'Rider Anna Example', kind: 'RIDER', archivedAt: null, archivesOnDelete: false, inUse: false, version: 1, orders: [] })
     expect(made.contacts.map((c: Json) => c.name)).toEqual(['Rider Anna Example'])
     const typed = (await ok(browsers.buyer, 'PATCH', `/portal/brand-book/customers/${made.id}`, { version: 1, kind: 'TEAM', note: 'Races in Mugello (made up)' })).customer
     expect(typed).toMatchObject({ version: 2, kind: 'TEAM', note: 'Races in Mugello (made up)' })
@@ -238,6 +239,7 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
     const link = linked.customer.orders[0]
     expect(link.order).toMatchObject({ recordType: 'SalesOrder', recordId: ownOrder, life: expect.any(String), shipped: expect.any(Boolean) })
     expect(linked.customer.archivesOnDelete).toBe(true)
+    expect(linked.customer.inUse).toBe(true) // owr-s3-1b: the Delete window says "archived" truthfully
     expect(JSON.stringify(linked)).not.toMatch(/SEED-SO-\d|createdById|costAmount/)
     expect((await ok(browsers.buyer, 'GET', '/portal/brand-book')).free.some((o: Json) => o.recordId === ownOrder)).toBe(false)
     // The designer reads the link, never its amount, the payments or the money; it may not type one.
@@ -309,6 +311,16 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
     const off = (await ok(browsers.buyer, 'POST', `/portal/brand-book/customer-orders/${link.id}/deliver-to`, { on: false })).customer
     expect(off.orders.find((o: Json) => o.id === link.id).deliverTo).toBeNull()
     expect((await ok(office, 'GET', `/sales/orders/${openOrder}/deliver-to`)).deliverTo).toBeNull()
+    // owr-s3-1b (lead 68, GDPR art. 17): "Erase the personal data — the orders stay". On again, then erased: the name, contacts and
+    // addresses go; the order stays linked; the copy on the order (its delivery note's name + address, fiscal retention) stays.
+    await ok(browsers.buyer, 'POST', `/portal/brand-book/customer-orders/${link.id}/deliver-to`, { on: true })
+    const erased = await ok(browsers.buyer, 'POST', `/portal/brand-book/customers/${c.id}/erase`, {})
+    expect(erased).toMatchObject({ erased: true, keptOnDeliveryNotes: 1 })
+    expect(erased.words.en).toMatch(/delivery note/)
+    expect(await one(`SELECT name, note FROM "BrandCustomer" WHERE id = $1`, [c.id])).toEqual({ name: '—', note: null })
+    expect(await admin(`SELECT id FROM "BrandCustomerContact" WHERE "customerId" = $1 UNION ALL SELECT id FROM "BrandCustomerAddress" WHERE "customerId" = $1`, [c.id])).toEqual([])
+    expect(await admin(`SELECT id FROM "BrandCustomerOrder" WHERE "customerId" = $1`, [c.id])).toHaveLength(1)
+    expect((await ok(office, 'GET', `/sales/orders/${openOrder}/deliver-to`)).deliverTo).toMatchObject({ name: 'Direct Rider Example', lines: 'Via Diretta 5', city: 'Torino' })
   })
 
   it('BOOK: delete = deleted or archived (R30 a); back; erase keeps orders, blanks the person', async () => {
@@ -355,6 +367,20 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
     expect(designer.status).toBe(200)
     expect(designer.response.body).not.toMatch(/Sold|Received|Remaining/)
     expect((await admin(`SELECT id FROM "BrandCustomerChange" WHERE "tenantId" = $1 AND "partyId" = $2 AND what = $3`, [T, P1, CHANGE_KEYS.exported])).length).toBe(3)
+  })
+
+  it('owr-s3-1b: outside a local server the placeholder is never accepted (409 refusal/TEXT_NOT_READY); the book stays closed', async () => {
+    const was = process.env.FACTORY_ENV
+    process.env.FACTORY_ENV = 'staging'
+    try {
+      expect(await ok(browsers.other, 'GET', '/portal/brand-book/agreement')).toMatchObject({ accepted: false, ready: false, mayAccept: false })
+      const refused = await call(browsers.other, 'POST', '/portal/brand-book/agreement', { textVersion: BOOK_AGREEMENT.textVersion })
+      expect(refused.status).toBe(409)
+      expect(refused.body.error.issues).toEqual([{ path: 'refusal/TEXT_NOT_READY', message: BOOK_WORDS.agreementNotReady.en }])
+      expect((await call(browsers.other, 'GET', '/portal/brand-book')).body.error.issues[0].path).toBe('refusal/BOOK_NOT_ACCEPTED')
+    } finally {
+      process.env.FACTORY_ENV = was
+    }
   })
 
   it('WALLS: the office reads nothing; brand B never reads brand A', async () => {
