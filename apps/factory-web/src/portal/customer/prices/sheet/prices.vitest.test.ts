@@ -1,0 +1,126 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import type { ApiClient } from '../../../../lib/api/client'
+import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
+import { NS } from '../../../../lib/prices-sheet/model'
+import { DRAFT_21, ORDER_14, PORTAL_PRICES } from '../../../../lib/prices-sheet/fixtures'
+import { portalDoorOf } from '../agreed/model'
+import { OwnPriceClearOnOrder, readPortalPrices, runPortalPricesAct } from './api'
+import { AGREED_PATH, mayTakeOf, portalOrderHref } from './model'
+
+/**
+ * owr-s4-4 step 4.2 — the customer's Orders › Prices: Bianca (Buyer) types her own prices and takes the factory price; Fiona (Finance)
+ * reads; Dario (Designer) is shut and nothing is read. The own price goes through today's writer of its kind (DRAFT line, SENT D6, ORDER
+ * brand prices); the factory price is never written from the portal. Look rows P1–P7, P13, P15.
+ */
+
+const en = createTranslator('en', catalogueFor('en', NS, 'outside'))
+const it_ = createTranslator('it', catalogueFor('it', NS, 'outside'))
+
+function recording(answer: unknown): { api: ApiClient; calls: Array<{ method: string; path: string; body: unknown; query: unknown }> } {
+  const calls: Array<{ method: string; path: string; body: unknown; query: unknown }> = []
+  const request = async (method: string, path: string, options?: { body?: unknown; query?: unknown }) => {
+    calls.push({ method, path, body: options?.body, query: options?.query })
+    return answer
+  }
+  const api = { request, get: (path: string, options?: { body?: unknown; query?: unknown }) => request('GET', path, options), post: (path: string, options?: { body?: unknown; query?: unknown }) => request('POST', path, options) } as unknown as ApiClient
+  return { api, calls }
+}
+
+const order14 = ORDER_14('Your order 14', null)
+const draft = DRAFT_21('Your order 21', null)
+
+describe('owr-s4-4 4.2 — who opens Orders › Prices and who takes the factory price', () => {
+  it('a role that sees prices opens it; Dario is shut; unknown access waits (P13)', () => {
+    expect(portalDoorOf(['portal.salesOrders.view', 'portal.salesOrders.ask'], true)).toBe('open')
+    expect(portalDoorOf(['portal.salesOrders.view'], false)).toBe('shut')
+    expect(portalDoorOf(['portal.salesOrders.view'], null)).toBe('wait')
+    expect(mayTakeOf(['portal.salesOrders.view', 'portal.salesOrders.ask'])).toBe(true)
+    expect(mayTakeOf(['portal.salesOrders.view', 'portal.payments.view'])).toBe(false)
+  })
+
+  it('the shut and waiting pages read nothing; the read is in the open page only', () => {
+    const source = readFileSync(new URL('./PricesPage.tsx', import.meta.url), 'utf8')
+    expect(source.slice(source.indexOf('function Door()'), source.indexOf('function Open()'))).not.toContain('readPortalPrices(')
+    expect(source.slice(source.indexOf('function Open()'))).toContain('readPortalPrices(api')
+  })
+})
+
+describe('owr-s4-4 4.2 — the portal routes', () => {
+  it('the read: GET /portal/pricing/prices with the tab and the search', async () => {
+    const { api, calls } = recording(PORTAL_PRICES)
+    await readPortalPrices(api, { tab: 'eq', q: 'suits' })
+    expect(calls[0]).toEqual({ method: 'GET', path: '/portal/pricing/prices', body: undefined, query: { tab: 'eq', q: 'suits' } })
+  })
+
+  it('the own price by the line’s kind: DRAFT → the draft line; SENT → …/prices/own (D6); ORDER → the order’s brand prices', async () => {
+    const { api, calls } = recording({ line: draft.lines[0] })
+    await runPortalPricesAct(api, { kind: 'own', order: draft, line: draft.lines[0]!, price: '45.00' })
+    await runPortalPricesAct(api, { kind: 'own', order: { ...draft, kind: 'SENT' }, line: draft.lines[0]!, price: '44.00' })
+    await runPortalPricesAct(api, { kind: 'own', order: order14, line: order14.lines[1]!, price: '520.00' })
+    expect(calls.map((call) => [call.method, call.path, call.body])).toEqual([
+      ['PUT', '/portal/order-requests/req-21/lines/d1', { version: 1, brandUnitPrice: '45.00' }],
+      ['PUT', '/portal/pricing/prices/own', { requestId: 'req-21', lineId: 'd1', price: '44.00', version: 1 }],
+      ['PUT', '/portal/sales-orders/so-0107/brand-prices', { currency: 'EUR', rows: [{ lineId: 'l2', unitPrice: '520.00', version: 1 }], remove: [] }],
+    ])
+  })
+
+  it('an order line’s own price is changed, never emptied from the sheet (the typed text stays: no call)', async () => {
+    const { api, calls } = recording({})
+    await expect(runPortalPricesAct(api, { kind: 'own', order: order14, line: order14.lines[1]!, price: null })).rejects.toBeInstanceOf(OwnPriceClearOnOrder)
+    expect(calls).toEqual([])
+  })
+
+  it('Take the factory price: POST …/take-factory with each line’s kind, order, line and version; its count = taken (P3, P5)', async () => {
+    const { api, calls } = recording({ taken: 2 })
+    const taken = await runPortalPricesAct(api, { kind: 'take', lines: [{ order: order14, line: order14.lines[1]! }, { order: draft, line: draft.lines[0]! }], scope: 'bulk' })
+    expect(taken).toBe(2)
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      path: '/portal/pricing/prices/take-factory',
+      body: { lines: [{ kind: 'ORDER', orderId: 'so-0107', lineId: 'l2', version: 1 }, { kind: 'DRAFT', orderId: 'req-21', lineId: 'd1', version: 1 }] },
+    })
+  })
+
+  it('money wall: the customer never types the factory price nor puts the agreed price back (no call made)', async () => {
+    const { api, calls } = recording({})
+    await expect(runPortalPricesAct(api, { kind: 'ours', order: order14, line: order14.lines[1]!, price: '1.00' })).rejects.toThrow()
+    await expect(runPortalPricesAct(api, { kind: 'back', order: order14, line: order14.lines[1]! })).rejects.toThrow()
+    expect(calls).toEqual([])
+    expect(readFileSync(new URL('./api.ts', import.meta.url), 'utf8')).not.toContain('/pricing/prices/lines')
+  })
+})
+
+describe('owr-s4-4 4.2 — doors and words (voi in Italian)', () => {
+  it('a draft opens in New order, a sent order on its request page, an order on its page; the note’s door is Agreed prices', () => {
+    expect(portalOrderHref('/p/SEED', draft)).toBe('/p/SEED/orders/new?draft=req-21')
+    expect(portalOrderHref('/p/SEED', { kind: 'SENT', id: 'req-22' })).toBe('/p/SEED/orders/requests/req-22')
+    expect(portalOrderHref('/p/SEED', order14)).toBe('/p/SEED/orders/so-0107?tab=overview')
+    expect(AGREED_PATH).toBe('/agreed-prices')
+  })
+
+  it('the portal words: the note, the KPIs, the window (P1, P3)', () => {
+    expect(en('note.title')).toBe('Only people who may see prices open this page.')
+    expect(en('note.body.portal')).toBe('A factory price comes from the prices you agreed for the year. You type your own prices; the factory prices are read only.')
+    expect(en('kpi.official')).toBe('Official total — only the factory changes it')
+    expect(en('win.take', { price: '€ 520' })).toBe('Take the factory price (€ 520)')
+    expect(en('win.line.portal')).toBe('You cannot change the factory price. You can take it, or ask the factory.')
+    expect(en('foot.lock.portal')).toBe('A draft can be deleted. A sent order cannot: after Confirm a change is an ask to the factory.')
+  })
+
+  it('the portal’s Italian words never say "tu"', () => {
+    const TU = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|sei|vuoi|devi)\b/i
+    for (const key of ['note.body.portal', 'kpi.own.portal', 'strip.identity.portal', 'strip.yours.portal', 'win.line.portal', 'win.ask.portal', 'win.take', 'bulk.take', 'foot.lock.portal', 'page.retry.portal', 'refused.forbidden.portal', 'win.lower.portal', 'col.ownPrice.portal']) {
+      expect(it_(key), key).not.toMatch(TU)
+    }
+  })
+
+  it('a customer’s page only, inside Suspense (the tab is in the address); one sheet', () => {
+    const route = readFileSync(new URL('../../../../app/(portal)/p/[party]/prices/page.tsx', import.meta.url), 'utf8')
+    expect(route).toContain("if (!kinds.includes('CUSTOMER')) return <NotInAccessHere />")
+    expect(route).toContain('<Suspense>')
+    const source = readFileSync(new URL('./PricesPage.tsx', import.meta.url), 'utf8')
+    expect(source.match(/<PricesSheet\b/g)).toHaveLength(1)
+    expect(source).toContain('mayPrice={false}')
+  })
+})

@@ -1,0 +1,124 @@
+'use client'
+
+import { useCallback, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { Spinner } from '@nexus/ui/primitives'
+import { WithMessages } from '../../../../record-panels/i18n'
+import { useT } from '../../../../lib/i18n/provider'
+import { NS as AGREED_NS } from '../../../../lib/agreed-grid/model'
+import { PricesShut } from '../../../../lib/agreed-grid/view/PricesShut'
+import { NS, isPriceTab, refusalWhyOf, type PriceTab, type PricesAct, type PricesAnswer } from '../../../../lib/prices-sheet/model'
+import { usePricesRead } from '../../../../lib/prices-sheet/use-prices-read'
+import { PricesNote } from '../../../../lib/prices-sheet/view/PricesNote'
+import { PricesSheet } from '../../../../lib/prices-sheet/view/PricesSheet'
+import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../../shell/frame'
+import { portalDoorOf } from '../agreed/model'
+import { OwnPriceClearOnOrder, readPortalPrices, runPortalPricesAct } from './api'
+import { AGREED_PATH, mayTakeOf, portalOrderHref } from './model'
+
+/**
+ * owr-s4-4 step 4.2 — the customer's Orders › Prices (`/p/<party>/prices?tab=`; design § 5c; prototype sheet.js `pricesPage('portal')`,
+ * portal.js:163): the band "Prices", five KPI tiles, the note with "Agreed prices 2027", the card with the tabs and the sheet ("Your prices —
+ * you calculate" = "Factory prices"). Only a role that sees prices opens it (else the shut page, nothing read); "Take the factory price"
+ * needs the answer right. Reads again on the live channel (an agreed price, a price on an order, a line) and the rows it changed flash.
+ */
+export function PortalPricesPage() {
+  return (
+    <WithMessages namespaces={[NS, AGREED_NS, 'lists']}>
+      <Door />
+    </WithMessages>
+  )
+}
+
+function Door() {
+  const frame = usePortalFrame()
+  const seesPrices = frame.access ? frame.access.role?.seesPrices === true : null
+  const door = portalDoorOf(frame.me.permissions, seesPrices)
+  if (door === 'shut') return <Shut />
+  if (door === 'wait') return <Waiting />
+  return <Open />
+}
+
+function Shut() {
+  const t = useT(NS)
+  usePortalBand({ title: t('page.title.portal') })
+  return (
+    <div className="fw-prs-page">
+      <PricesShut door="portal" />
+    </div>
+  )
+}
+
+function Waiting() {
+  const t = useT(NS)
+  usePortalBand({ title: t('page.title.portal') })
+  return (
+    <div className="fw-prs-page">
+      <p className="fw-prs-loading" role="status">
+        <Spinner size={14} />
+        {t('page.reading')}
+      </p>
+    </div>
+  )
+}
+
+function Open() {
+  const api = usePortalApi()
+  const frame = usePortalFrame()
+  const t = useT(NS)
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const asked = params.get('tab')
+  const tab: PriceTab = isPriceTab(asked) ? asked : 'all'
+  const [query, setQuery] = useState('')
+
+  const readOf = useCallback((terms: { readonly tab: PriceTab; readonly q: string }, signal: AbortSignal) => readPortalPrices(api, terms, signal), [api])
+  const prices = usePricesRead(readOf, tab, query, '')
+  usePortalLive({ onChange: (change) => prices.onLive(change.type), onReconnect: prices.onReconnect })
+  usePortalBand({ title: t('page.title.portal') })
+
+  // The tab lives in the address (`?tab=neq`): a link, Back and a reload keep it.
+  const onTab = useCallback((next: PriceTab) => router.replace(next === 'all' ? pathname : `${pathname}?tab=${next}`, { scroll: false }), [pathname, router])
+
+  const load = prices.load
+  const onAct = useCallback(
+    async (act: PricesAct): Promise<PricesAnswer> => {
+      try {
+        const count = await runPortalPricesAct(api, act)
+        load(false)
+        return { ok: true, count }
+      } catch (error) {
+        if (error instanceof OwnPriceClearOnOrder) return { ok: false, why: 'price' }
+        const why = refusalWhyOf(error)
+        if (why === 'stale' || why === 'gone') load(false)
+        return { ok: false, why }
+      }
+    },
+    [api, load],
+  )
+  const hrefOf = useCallback((order: Parameters<typeof portalOrderHref>[1]) => portalOrderHref(frame.prefix, order), [frame.prefix])
+
+  return (
+    <div className="fw-prs-page">
+      <PricesSheet
+        door="portal"
+        read={prices.read}
+        loading={prices.state === 'loading'}
+        reloading={prices.reloading}
+        error={prices.state === 'failed' ? t('page.failed') : null}
+        onRetry={prices.retry}
+        tab={tab}
+        onTab={onTab}
+        query={query}
+        onQuery={setQuery}
+        mayPrice={false}
+        mayTake={mayTakeOf(frame.me.permissions)}
+        flashKeys={prices.flashKeys}
+        note={<PricesNote door="portal" agreedHref={`${frame.prefix}${AGREED_PATH}`} year={new Date().getFullYear()} />}
+        hrefOf={hrefOf}
+        onAct={onAct}
+      />
+    </div>
+  )
+}

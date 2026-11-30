@@ -561,7 +561,11 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
 
   // owr-s4-3: Orders › Agreed prices is BUILT — its route draws the page, never the stub (row id → the page it draws). Its row's
   // `built` flips at lead 68's land (one line); until then it is the one declared row whose route is the real page.
-  const BUILT_HERE: Record<string, [string, string]> = { 'orders.agreedPrices': ['/agreed-prices', '<PortalAgreedPricesPage />'] }
+  // owr-s4-4: Orders › Prices is BUILT too (row id → [address, the page it draws, its builder]); its row flips in the S4 lead's later PR.
+  const BUILT_HERE: Record<string, [string, string, string]> = {
+    'orders.agreedPrices': ['/agreed-prices', '<PortalAgreedPricesPage />', 'owr-s4-3'],
+    'orders.prices': ['/prices', '<PortalPricesPage />', 'owr-s4-4'],
+  }
 
   it('each declared row keeps built: false, and its route is a stub that shows NotBuiltYet and names its owner', () => {
     const pages = PORTAL_AREAS.flatMap((area) => area.pages ?? [])
@@ -587,11 +591,11 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
     }
   })
 
-  it('owr-s4-3: the pages built here draw their page and name their builder, never the NotBuiltYet stub (declared or flipped)', () => {
-    for (const [id, [href, page]] of Object.entries(BUILT_HERE)) {
+  it('owr-s4-3 / owr-s4-4: the pages built here draw their page and name their builder, never the NotBuiltYet stub (declared or flipped)', () => {
+    for (const [id, [href, page, builder]] of Object.entries(BUILT_HERE)) {
       const file = readFileSync(stubOf(href), 'utf8')
       expect(file, id).toContain(page)
-      expect(file, id).toContain('owr-s4-3')
+      expect(file, id).toContain(builder)
       expect(file, id).not.toContain('NotBuiltYet')
     }
   })
