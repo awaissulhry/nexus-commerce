@@ -1,13 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useLocale } from '../../../lib/i18n/provider'
 import { recordAddress } from '../../../lib/records/record-links'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
-import { printHref } from '../../../shell/print/print-model'
 import { OfficeRecordThread } from '../record-thread/OfficeRecordThread'
 // ---- B-TH-272: the generic record page (PL5) — a summary and the full-page thread replace the six inner panels ----
 // B-TH-280: moved here from the old record-panels folder (it is an office page). owr-b-21: no print view, so no thread for paper any more.
@@ -50,7 +49,6 @@ function GenericRecord({ type, id }: { type: string; id: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const search = useSearchParams()
-  const pathname = usePathname()
   const locale = useLocale()
   const prefix = companyPrefix(session.company?.code ?? '')
   const record = useMemo(() => ({ type, id }), [type, id])
@@ -119,7 +117,6 @@ function GenericRecord({ type, id }: { type: string; id: string }) {
       party={party ? { id: party.id, name: party.name } : null}
       {...(party ? { partyRole: party.role } : {})}
       recordHref={selfHref}
-      printHref={printHref(pathname, search?.toString() ?? '')}
     />
   ) : null
 

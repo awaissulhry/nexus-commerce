@@ -156,10 +156,17 @@ describe('tw- W1.1 — sides and runs: one sender, one audience, one day, nothin
     expect(senderTone(undefined)).toBe('slate')
   })
 
-  it('on paper every message stands alone, on the left, with its name (R18)', () => {
+  // owr-b-27 (pin moved; was tw- W1.4 R18 "on paper every message stands alone, on the left, with its name"): the paper mode went with
+  // the thread print (only the deleted paper feed set it) — mine stays mine, one person's notes stay one run, no part takes `paper`.
+  it('owr-b-27: no paper mode — the runs are the screen’s own; the feed, its rows and the message take no `paper`', () => {
     const mine = note('m1', 'me', 1, { mine: true })
-    expect(runPlace(null, mine, null, { paper: true })).toEqual({ side: 'others', first: true, last: true, showName: true })
-    expect(places(feedRows({ messages: [note('c1', 'carlo', 40), note('c2', 'carlo', 41)], events: [], paper: true }))).toEqual(['c1:FLNO', 'c2:FLNO'])
+    expect(runPlace(null, mine, null)).toEqual({ side: 'mine', first: true, last: true, showName: false })
+    expect(places(feedRows({ messages: [note('c1', 'carlo', 40), note('c2', 'carlo', 41)], events: [] }))).toEqual(['c1:F-NO', 'c2:-L-O'])
+    for (const file of ['./runs.ts', './model.ts', './view/Feed.tsx', '../card/view/MessageCard.tsx', '../card/view/MessageRow.tsx']) {
+      // Code, not the comments that say the mode went.
+      const code = readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+      expect(code, file).not.toMatch(/\bpaper\b/)
+    }
   })
 })
 // ---- end tw- W1.1

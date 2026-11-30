@@ -98,14 +98,18 @@ describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
     expect(facts.indexOf("<CardInfo title={t('overview.facts.title')}>")).toBeGreaterThan(facts.indexOf('<BandDoorsRow />'))
     expect(read('../../sales/orders/record/view/overview/WhereCard.tsx')).toContain('<BandLive />')
   })
-  it('the Draft/Sent page: the design band; Order facts holds only its ⓘ (Print and the Keyboard line gone), Live in Where it is now', () => {
+  // owr-s2-27b (pin moved, was "Order facts holds only its ⓘ"): the Draft/Sent page's band acts go where the confirmed page's go (Order
+  // facts' More ▾, owb-of-lm20) — the page gives ONE: a SENT order's "Make style draft…" (its only door; the Owner's D12 rule), for who may
+  // make one; a Draft gives none, so its Order facts still hold only the ⓘ. Still no Print and no Keyboard line (owr-s2-25).
+  it('the Draft/Sent page: the design band; Order facts holds its ⓘ and More ▾ only for the act the page gives (no Print, no Keyboard line), Live in Where it is now', () => {
     // owr-b-3 (pin moved): `doorsOnPage` — the design band draws none of those doors itself.
     const draft = read('../../sales/orders/draft/view/OfficeDraftView.tsx')
     expect(draft).toContain('...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name }')
-    expect(draft).toContain('<BandDoorsContext.Provider value={{ live: shellSlot.status }}>')
+    expect(draft).toContain("<BandDoorsContext.Provider value={{ live: shellSlot.status, more: bandMore, moreLabel: to('record.more') }}>")
+    expect(draft).toContain("const bandMore: MenuItemDef[] = record.request.status === 'SENT' && model.mayStyles ? [{ id: 'style-draft', label: f('owr.styleDraft.make'), onSelect: () => actions?.style?.onOpen?.() }] : []")
     const overview = read('../../sales/orders/draft/view/DraftOverview.tsx')
-    expect(code('../../sales/orders/draft/view/DraftOverview.tsx')).not.toContain('BandDoorsRow')
-    expect(overview).toContain("aside={<CardInfo title={f('lm.draft.facts')}>{f('owr.info.facts')}</CardInfo>}")
+    expect(overview).toContain("<BandDoorsRow />\n              <CardInfo title={f('lm.draft.facts')}>{f('owr.info.facts')}</CardInfo>")
+    expect(code('../../sales/orders/draft/view/DraftOverview.tsx')).not.toMatch(/Print|Keyboard/)
     expect(overview).toContain('aside={<BandLive />')
   })
 })

@@ -119,7 +119,6 @@ export function MessageCard({
   readOnly = false,
   run,
   flash = null,
-  paper = false,
 }: {
   message: CardMessage
   context: CardContext
@@ -129,8 +128,6 @@ export function MessageCard({
   run?: RunPlace
   /** tw- W1.3: the row lights up after a jump (FLASH_MS), then says it ended. */
   flash?: { readonly seq: number; readonly onEnd: () => void } | null
-  /** tw- W1.4 (R18): paper — its name on every message and who reads it in words. */
-  paper?: boolean
 }) {
   const t = useT('record-thread-card')
   const frameWords = useT('record-frame') // F-SA-265: the record frame's door words (loaded by the frame around a record page)
@@ -263,18 +260,6 @@ export function MessageCard({
       ),
     })
   }
-  // tw- W1.4 (R18): on paper, who reads it in words.
-  if (paper) {
-    end.push({
-      key: 'audience',
-      draw: (foot) => (
-        <p className="fw-rt-bline is-quiet fw-rt-audwords">
-          <span>{t(audienceKey(message), { party })}</span>
-          {foot}
-        </p>
-      ),
-    })
-  }
 
   // ── the office's own parts of the foot: the follow-up bell, who reads it, Sending · Undo, our email's delivery mark ─────────────
   const delivery = message.kind === 'ours' && mail && !message.outbox ? deliveryMark(mail.status) : null
@@ -328,7 +313,6 @@ export function MessageCard({
       actions={actions}
       run={place}
       flash={flash}
-      paper={paper}
       readOnly={readOnly}
       menu={{ rows: menu, onPick: pick, answerHref: message.ask ? (actions?.answerHref?.(message.ask.requestId) ?? null) : null }}
       // F-SA-265: a message about a part of its record (a line, a shipment…) jumps back to its row on the page.

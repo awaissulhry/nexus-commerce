@@ -40,7 +40,6 @@ import {
 import { ClaimRecordView } from './view/ClaimRecordView'
 // ---- B-TH-263: the docked thread on the claim (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 const TIME_ZONE = 'Europe/Rome'
 
@@ -325,7 +324,7 @@ function Container({ claimId }: { claimId: string }) {
   return (
     <ClaimRecordView
       model={model}
-      thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.supplier.id, name: value.supplier.name }} partyRole="supplier" printHref={printHref(pathname, params?.toString() ?? '')} /> : null}
+      thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.supplier.id, name: value.supplier.name }} partyRole="supplier" /> : null}
       actions={{
         onRetry: () => void load(),
         onReload: () => {

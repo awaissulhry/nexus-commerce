@@ -34,7 +34,8 @@ describe('the office Sent row: an active "+" that leads to its Lines tab', () =>
     expect(addLineOf(sheetOrderOf(CONFIRMED_ROW, PREFIX, t), 'office')).toBe('go')
   })
 
-  it('a Sent order’s and a draft’s "+" open their Lines tab (the draft form, not the Overview that reads); a confirmed order its Lines tab', () => {
+  // owr-s2-27b (words moved): a Sent order's Lines tab is the order page's face now (SentLines), a draft's the draft form — both write lines.
+  it('a Sent order’s and a draft’s "+" open their Lines tab (where its lines are written, not the Overview that reads); a confirmed order its Lines tab', () => {
     expect(addLinePageOf(PREFIX, SENT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-sent&tab=lines')
     expect(addLinePageOf(PREFIX, DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft&tab=lines')
     expect(addLinePageOf(PREFIX, CONFIRMED_ROW)).toBe('/w/demo/sales/orders/order-1?tab=lines')
@@ -93,12 +94,18 @@ describe('the Sent order’s Lines tab: "Add a line" for the office (the ONE lin
     expect(textOf(table({ mode: 'shipped', sentAdds: true }))).not.toContain('Add a line')
   })
 
-  it('the hosts: the shared draft page passes sentAdds only on a SENT request; the office page sets it with the server’s right', () => {
+  // owr-s2-27b (pin moved, was "the shared draft page passes sentAdds only on a SENT request"): a SENT order's Lines tab is the order page's
+  // face (SentLines: the ONE table grouped by kind + material, prototype rec.js linesTab); the shared draft page is a Draft's only.
+  it('the hosts: the Sent order’s Lines tab (SentLines) passes sentAdds; the office page sets it with the server’s right; the draft page none', () => {
     const draftPage = read('../../../../../lib/order-draft/view/DraftPage.tsx')
-    expect(draftPage).toContain("sentAdds: request?.status === 'SENT' && model.sentAdds === true")
+    expect(draftPage).not.toContain('sentAdds')
+    const sentLines = read('../../draft/view/SentLines.tsx')
+    expect(sentLines).toContain('sentAdds: model.sentAdds, // owb-of-wf3 / wf5: Add a line, the cells, take-out (never the last line)')
+    expect(sentLines).toContain("heldReason={model.writeHeld ?? (model.pending ? f('owr.sentLines.pending') : null)} onClick={() => actions?.onAdd?.()}")
     const officePage = read('../../draft/OfficeDraftPage.tsx')
     expect(officePage).toContain("sentAdds: record?.request.status === 'SENT' && (office?.may.confirm ?? manages)")
     const officeView = read('../../draft/view/OfficeDraftView.tsx')
     expect(officeView).toContain('sentAdds: model.sentAdds === true')
+    expect(officeView).toContain("record && record.request.status === 'SENT' ? (\n      <SentLines")
   })
 })

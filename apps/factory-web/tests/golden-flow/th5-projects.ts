@@ -263,7 +263,8 @@ export default defineStage({
     await flow.step('sales closes it (Done, told to Brand Alpha); an admin sees Reopen on the band and none in the thread’s head; A reads the outcome', async () => {
       const { page } = sales
       await sales.go(`/products/projects/${run.id}`)
-      // The band's "⋯" stands while the project is read (its menu then without the record's actions): opened again until Close is there.
+      // owr-b-24: the design band draws its "⋯" only once the project is read (while it loads: the state's words, no ⋯); its menu then
+      // holds the record's lines — tried again until the ⋯ and its Close are there.
       await chooseFromMenu(page.getByRole('button', { name: RECORD('band.moreLabel') }).first(), page.getByRole('menuitem', { name: RECORD('band.more.close') }))
       const close = page.getByRole('dialog', { name: RECORD('close.title', { number: run.number }) })
       await seen(close, 60_000)

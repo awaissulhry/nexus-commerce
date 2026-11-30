@@ -77,7 +77,6 @@ import { IDLE_ANSWER, tabOf, type AnswerModel, type FactsDraft, type LinkOptions
 import { ComplaintRecordState, ComplaintRecordView } from './view/ComplaintRecordView'
 // ---- B-TH-266: the docked thread on the complaint (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 /**
  * A complaint's container (`/w/<company>/quality/complaints/<id>?tab=…`, SCR-113 W2a part): reads the complaint (its
@@ -652,7 +651,7 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
   // complaint's own customer is its only party. Only with threads.read.
   const ref = { type: 'Complaint', id: complaint.id, companyId: complaint.companyId, siteId: null }
   const party = { id: complaint.party.id, name: complaint.party.legalName }
-  const thread = can.threadsRead ? <OfficeRecordThread docked record={ref} title={`${complaint.number} · ${complaint.party.legalName}`} recordLabel={complaint.number} party={party} partyRole="customer" printHref={printHref(pathname, params?.toString() ?? '')} /> : null
+  const thread = can.threadsRead ? <OfficeRecordThread docked record={ref} title={`${complaint.number} · ${complaint.party.legalName}`} recordLabel={complaint.number} party={party} partyRole="customer" /> : null
 
   const triageModel: TriageModel | null = triage ? { ...triage, people: people?.value ?? null, peopleProblem: people?.problem ?? null, styles, photos, offline } : null
 

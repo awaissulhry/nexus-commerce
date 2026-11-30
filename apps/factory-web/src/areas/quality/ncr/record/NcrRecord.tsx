@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -90,7 +90,6 @@ import {
 import { NcrRecordView } from './view/NcrRecordView'
 // ---- B-TH-266: the docked thread on the NCR (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 /**
  * `/w/<company>/quality/ncr/<id>` (SCR-145; `?tab=problem|containment|disposition|cost|linked` — the old activity lands on Problem &
@@ -107,7 +106,6 @@ export function NcrRecord({ ncrId }: { ncrId: string }) {
   const locale = useLocale()
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => ncrCan(session.permissions), [session.permissions])
-  const pathname = usePathname()
   const params = useSearchParams()
   const tab = tabOf(params?.get('tab'))
 
@@ -783,6 +781,6 @@ export function NcrRecord({ ncrId }: { ncrId: string }) {
   // no party (the API never shares an NCR's thread, NOT_SHAREABLE; the supplier hears through the claim). Only with threads.read.
   const ref = record ? { type: 'Nonconformance', id: record.ncr.id, companyId: record.ncr.companyId, siteId: record.ncr.siteId } : null
   const title = record ? `${record.ncr.number} · ${record.ncr.title}` : ''
-  const thread = record && ref && can.threadsRead ? <OfficeRecordThread docked record={ref} title={title} recordLabel={record.ncr.number} party={null} printHref={printHref(pathname, params?.toString() ?? '')} /> : null
+  const thread = record && ref && can.threadsRead ? <OfficeRecordThread docked record={ref} title={title} recordLabel={record.ncr.number} party={null} /> : null
   return <NcrRecordView model={model} actions={actions} thread={thread} />
 }

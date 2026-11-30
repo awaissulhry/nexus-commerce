@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -16,7 +16,6 @@ import { dayEnd, dayStart, isLastAdmin, personThreadMounted, userTabOf, type Giv
 import { UserRecordView } from './view/UserRecordView'
 // ---- B-TH-269: the docked thread on the person (RecordFrame, docked CLOSED — R-10; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 const ACTION_PATH = { suspend: 'suspend', reactivate: 'reactivate', deactivate: 'deactivate', password: 'require-password-reset' } as const
 
@@ -34,7 +33,6 @@ export function UserRecord({ userId }: { userId: string }) {
   const session = useOfficeSession()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
-  const pathname = usePathname()
   const params = useSearchParams()
   const tab = userTabOf(params?.get('tab')) // B-TH-269
   const [users, setUsers] = useState<User[] | null>(null)
@@ -97,7 +95,7 @@ export function UserRecord({ userId }: { userId: string }) {
 
   // B-TH-269: the person's thread (notes only, docked closed by the view) with threads.read and users.view.
   const record = user && personThreadMounted('User', held) ? { type: 'User', id: user.id, companyId: null } : null
-  const thread = user && record ? <OfficeRecordThread docked record={record} title={user.displayName} recordLabel={user.displayName} party={null} printHref={printHref(pathname, params?.toString() ?? '')} /> : null
+  const thread = user && record ? <OfficeRecordThread docked record={record} title={user.displayName} recordLabel={user.displayName} party={null} /> : null
 
   return (
     <UserRecordView

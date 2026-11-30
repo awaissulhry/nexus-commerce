@@ -16,7 +16,6 @@ import { LotRecordView } from './view/LotRecordView'
 import { holdsCostGrain, labCostBody } from '../lab-cost/lab-cost'
 // ---- B-TH-267: the lot on RecordFrame (its ONE thread docked beside both tabs — the same as Warehouse › Lots'; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 /**
  * The lot record container (`/w/<company>/compliance/tests/<lotId>?tab=results|release`, SCR-054; B-TH-267: an old `?tab=documents`
@@ -261,7 +260,6 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
         recordLabel={lot.code}
         party={party}
         partyRole="supplier"
-        printHref={printHref(pathname, params?.toString() ?? '')}
       />
     ) : null
   // ---- end B-TH-267
