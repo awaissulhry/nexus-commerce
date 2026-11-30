@@ -56,6 +56,8 @@ export interface ListHit {
   readonly row: FloorListRow | null
   /** owr-s5-8: a photo hit's photo (prototype hitRow draws it); null: words, voice, or no photo from the server. */
   readonly file: FloorChatFile | null
+  /** owr-s5-9: a voice hit's length in seconds (prototype hitRow "Voice · 0:06"); null: words, a photo, or no length kept. */
+  readonly seconds: number | null
 }
 
 const firstOf = (who: string, worker: boolean): string => (worker ? (who.trim().split(/\s+/)[0] ?? who) : who)
@@ -81,6 +83,7 @@ export function listHitsOf(results: readonly SearchResult[], query: FindQuery, r
         time: rowTimeOf(result.at, words),
         row: byKey.get(result.key) ?? null,
         file: result.kind === 'PHOTO' ? result.file : null,
+        seconds: result.kind === 'VOICE' ? result.seconds : null,
       }
     })
     .filter((hit) => (query.kind === 'ALL' || hit.kind === query.kind) && (query.from === null || hit.who === query.from))

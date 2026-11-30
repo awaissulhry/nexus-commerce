@@ -8,6 +8,7 @@ import type { PartnerCan } from '../../../admin/users/partners/model'
 import type { PortalAccessModel, RequestRow } from './model'
 import type { DesignerSlot } from './designer/api' // F-CP-155
 import type { DesignerModel } from './designer/model' // F-CP-155
+import type { CustomerWaitOrder } from './waits' // owr-s2-19 step 1 (O9)
 
 /**
  * Made-up partner portals for the design review (B-W2b-180): never a real customer, supplier, person or address. The roles
@@ -156,6 +157,22 @@ export const REQUESTS: RequestRow[] = [
   },
 ]
 
+/**
+ * owr-s2-19 step 1 (O9): what waits on Moda Demo per open order, as owr-s2-9c's GET /sales/customers/:partyId/customer-waits answers
+ * (the server's own words for each kind; made-up order numbers of the office's series).
+ */
+export const WAITS: CustomerWaitOrder[] = [
+  {
+    orderId: uid(62),
+    number: 'SO-2026-0042',
+    things: [
+      { kind: 'DESIGN', words: { en: "The design waits for the customer's approval", it: "Il disegno attende l'approvazione del cliente" } },
+      { kind: 'DEPOSIT', words: { en: 'The deposit is open', it: "L'acconto è aperto" } },
+    ],
+  },
+  { orderId: uid(63), number: 'SO-2026-0047', things: [{ kind: 'ACCEPT', words: { en: 'The changed order waits for the customer to accept it', it: "L'ordine modificato attende l'accettazione del cliente" } }] },
+]
+
 export function portalModel(side: 'customers' | 'suppliers', over: Partial<PortalAccessModel> = {}): PortalAccessModel {
   const access = side === 'customers' ? customerAccess() : supplierAccess()
   return {
@@ -181,6 +198,8 @@ export function portalModel(side: 'customers' | 'suppliers', over: Partial<Porta
     previewing: false,
     // F-PR-07: a customer's Portal access draws the production limits card.
     limits: side === 'customers' ? limitsModel() : null,
+    // owr-s2-19 step 1 (O9): the customer's Portal settings reads what waits on it (no picture read in the design index: placeholders).
+    ...(side === 'customers' ? { waits: { orders: WAITS, problem: null, pictures: null } } : {}),
     ...over,
   }
 }

@@ -1,7 +1,7 @@
 'use client'
 
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import { Check, Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Info, Plus, Undo2, X } from 'lucide-react'
+import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Check, Columns3, Copy, Eye, FileText, Hourglass, Image as ImageIcon, Info, MessageSquare, Plus, Undo2, X } from 'lucide-react'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import type { Room } from '../../window-shell/model'
@@ -120,6 +120,8 @@ export interface OrderLinesActions {
   readonly onRefused?: (rowId: string, words: string) => void
   /** Confirmed: a typed change becomes an ask (web B wires it, po6); absent: a confirmed order reads. */
   readonly onAsk?: (rowId: string, field: AskField, value: string) => void
+  /** owr-s2-19 step 2: a line's picture pressed (a row with `opensBig`): the host opens its design file big; the picture gets the focus back. */
+  readonly onOpenBig?: (rowId: string, returnTo: HTMLElement | null) => void
 }
 
 /**
@@ -200,9 +202,15 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   // owr-s2-17: the room — given (the design index, the tests), else measured: by the columns' least widths (`stack`), else a phone's.
   const room = model.room ?? (model.stack === 'least' ? stackRoomOf(measured.value, leastRemOf(heads)) : linesRoomOf(measured.value))
   const pieces = piecesOfRows(model.rows)
+  // owr-s2-19 step 3 (P/rec.js:375 `leNote`): which lines show their notes row — a line that holds a note opens at first; the icon toggles.
+  const [notesShown, setNotesShown] = useState<Readonly<Record<string, boolean>>>({})
+  const notes: RowNotes = {
+    open: (row) => notesShown[row.id] ?? Boolean(row.note),
+    toggle: (rowId, open) => setNotesShown((current) => ({ ...current, [rowId]: !open })),
+  }
   // owb-of-wf5: every row of a sent order the office writes, the new line's and the saved ones, writes as a draft's (rec.js mayOut:
   // take-out on draft · sent while more than one line; Copy is the draft's only).
-  const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft: adds, asks, copies: draft, takesOut: draft || (sentAdds && model.rows.length > 1) }
+  const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft: adds, asks, copies: draft, takesOut: draft || (sentAdds && model.rows.length > 1), notes }
   return (
     <section ref={measured.ref} className={`fw-ol fw-ol-${room}`} aria-label={t('title')}>
       {modeHeld ? <p className="fw-ol-mode">{t(modeHeld)}</p> : null}
@@ -297,6 +305,12 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   )
 }
 
+/** owr-s2-19 step 3: a line's notes row — shown or not, and the icon's toggle. */
+interface RowNotes {
+  readonly open: (row: LineRow) => boolean
+  readonly toggle: (rowId: string, open: boolean) => void
+}
+
 interface RowContext {
   readonly words: LinesWords
   readonly model: OrderLinesModel
@@ -312,6 +326,8 @@ interface RowContext {
   readonly copies: boolean
   /** owb-of-wf5: Take out (a draft; a sent order the office writes, while it has more than one line: never the last one). */
   readonly takesOut: boolean
+  /** owr-s2-19 step 3: the line's notes row. */
+  readonly notes: RowNotes
 }
 
 /** One line's cells: a grid row's cells, or a card's labelled fields (`card`). */
@@ -329,16 +345,12 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
         // owr-s2-12 (walk 112; prototype composeWin phone card — moved on purpose: a "Line 1" heading over a full-width Model): the line's
         // picture, then its model and its buttons on ONE row; its fields two by two under them (order-lines.css).
         <span className="fw-ol-cardhead" aria-label={t('line', { seq })}>
-          <span className="fw-ol-pic" aria-hidden>
-            {row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} /> : <ImageIcon size={16} />}
-          </span>
+          <LinePic row={row} seq={seq} words={words} actions={actions} />
         </span>
       ) : (
         <span role="rowheader" className="fw-ol-n" aria-label={t('line', { seq })}>
           {/* owb-po-lm2: the line's picture place (the prototype's 40 px picture): its model's kind until the style's picture is read. */}
-          <span className="fw-ol-pic" aria-hidden>
-            {row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} /> : <ImageIcon size={16} />}
-          </span>
+          <LinePic row={row} seq={seq} words={words} actions={actions} />
         </span>
       )}
       {FIXED_COLUMNS[model.layout ?? 'draft'].map((id) =>
@@ -403,6 +415,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
         </div>
       ) : null}
       <div role={card ? undefined : 'gridcell'} className="fw-ol-acts" data-cell={cell(col++)}>
+        {row && row.note !== undefined ? <NotesButton row={row} words={words} notes={ctx.notes} /> : null}
         {draft && row ? (
           <>
             {ctx.copies && actions?.onCopy ? (
@@ -422,7 +435,59 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
           </Button>
         ) : null}
       </div>
+      {row && row.note !== undefined && ctx.notes.open(row) ? <NotesRow row={row} words={words} card={card} /> : null}
     </>
+  )
+}
+
+/**
+ * owr-s2-19 step 3 (look M-49; prototype rec.js:375 `ibtn('leNote', …, 'msg', open ? 'Hide the notes of this line' : 'Notes of this line',
+ * 'ghost')`): the line's notes icon, first of the row's buttons; it says whether its row is open.
+ */
+function NotesButton({ row, words, notes }: { row: LineRow; words: LinesWords; notes: RowNotes }) {
+  const open = notes.open(row)
+  const name = words.t(open ? 'notes.hide' : 'notes.show')
+  return (
+    <Button size="sm" variant="quiet" aria-label={name} title={name} aria-expanded={open} aria-controls={`line-notes-${row.id}`} onClick={() => notes.toggle(row.id, open)}>
+      <MessageSquare size={14} aria-hidden />
+    </Button>
+  )
+}
+
+/**
+ * owr-s2-19 step 3 (prototype rec.js:376 `tr.lnote`): under the line, across its cells — the eye, "On the order — the factory sees it" and the
+ * line's note (the customer and the factory both read it), or "—". Read only here: the line's note is written by the factory.
+ */
+function NotesRow({ row, words, card }: { row: LineRow; words: LinesWords; card: boolean }) {
+  return (
+    <div role={card ? undefined : 'gridcell'} id={`line-notes-${row.id}`} className="fw-ol-notes">
+      <span className="fw-ol-notes-h">
+        <Eye size={14} aria-hidden /> {words.t('notes.onOrder')}
+      </span>
+      {row.note ? <p className="fw-ol-note">{row.note}</p> : <p className="fw-ol-note fw-ol-quiet">—</p>}
+    </div>
+  )
+}
+
+/**
+ * The line's picture place: its picture (else its model's kind). owr-s2-19 step 2 (prototype rec.js:370 `btnpic` "Open the mockup of line
+ * N"): a row the host can open big (`opensBig`) makes the picture a button to `onOpenBig` (zoom-in); else it is a picture, hidden from
+ * a reader (the row's header names the line).
+ */
+function LinePic({ row, seq, words, actions }: { row: LineRow | null; seq: number; words: LinesWords; actions?: OrderLinesActions | undefined }) {
+  const face = row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} aria-hidden /> : <ImageIcon size={16} aria-hidden />
+  if (row?.opensBig && actions?.onOpenBig) {
+    const name = words.t('openBig', { seq })
+    return (
+      <button type="button" className="fw-ol-pic is-big" aria-label={name} title={name} onClick={(event) => actions.onOpenBig?.(row.id, event.currentTarget)}>
+        {face}
+      </button>
+    )
+  }
+  return (
+    <span className="fw-ol-pic" aria-hidden>
+      {face}
+    </span>
   )
 }
 

@@ -22,6 +22,8 @@ import { processFiles } from '../../files/service'
 import { attachmentProblems, ensureThread, floorPriceHeld, writeMessage, type MessageInput } from '../threads'
 import { CHAT_NOT_FOUND, chatMessagesWhere, chatPlaceOf, ensureFloorRoom, floorChatCaller, type ChatPlace, type RoomRow } from './access'
 import { CHAT_ASK_CODE, chatFileKindOf, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_CHAT_REFUSALS, floorChatKeyOf, keyTextOf, type FloorChatKey, type FloorMention } from './rules'
+// owr-s5-9: a voice message keeps its length (StoredFile.durationSeconds).
+import { keepVoiceLength } from './voice-length'
 
 /**
  * The floor chat's writes (owr-s5-1; design plan.md § 5d row 5, walks 16, 29; prototype core.js chatPost, chat.js chatComposer):
@@ -32,7 +34,8 @@ import { CHAT_ASK_CODE, chatFileKindOf, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_CHAT
  *   POST /floor/chat/:key/files (+ /:fileId/complete) a photo (image/…) or a voice message (audio/…, ≤ 2 minutes) of this chat, the
  *                                                     floor's file path (the help calls' and floor notes' pattern): announced, PUT,
  *                                                     confirmed; shared OFFICE + FLOOR at the site; a photo's answer carries "Keep
- *                                                     faces out of the picture."
+ *                                                     faces out of the picture." owr-s5-9: a voice message keeps its length (the
+ *                                                     device's `durationSeconds`, whole seconds: ./voice-length.ts)
  *
  * Where it goes: "Floor · everybody" → the site's room's thread (FloorRoom; the room is made here when the office has not made it);
  * a basket → its WORK ORDER's thread, an office note for the floor (forFloor) about the basket (Message.aboutKind 'Bundle'), so the
@@ -201,7 +204,7 @@ export interface ChatFileBody {
   readonly contentType: string
   readonly sizeBytes: number
   readonly sha256: string
-  /** A voice message's length, by the device (only checked here, never kept). */
+  /** A voice message's length, by the device: checked here (≤ 2 minutes) and, owr-s5-9, kept in whole seconds on its file. */
   readonly durationSeconds?: number | undefined
 }
 
@@ -227,12 +230,15 @@ export async function announceChatFile(request: FastifyRequest, rawKey: string, 
     throw new ValidationError(refusal.message, [{ path: `refusal/${refusal.code}`, message: refusal.message }, { path: 'fix', message: refusal.fix }])
   }
   const record = await fileRecordOf(request, context, place)
+  const uploader = siteUploader(request, context.tenantId, record)
   const answer = await requestUpload(
     processFiles(),
-    siteUploader(request, context.tenantId, record),
+    uploader,
     { companyId: record.companyId, recordType: record.recordType, recordId: record.recordId, kind: kind!, originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE', 'FLOOR'], floorSiteId: record.siteId },
     idempotencyKey,
   )
+  // owr-s5-9 (design chat.js:90 "Voice · 0:06"): a voice message keeps its length; a photo never takes one.
+  if (kind === 'AUDIO') await keepVoiceLength(uploader, answer.file, body.durationSeconds, idempotencyKey)
   return { ...answer, reminder: kind === 'PHOTO' ? NO_FACES_REMINDER : null }
 }
 

@@ -51,6 +51,7 @@
       "VOICE": "آواز"
     },
     "voice": "آواز",
+    "voiceLength": "آواز · {length}",
     "from": "سب لوگ",
     "fromLabel": "کس شخص سے",
     "none": "کچھ نہیں ملا",

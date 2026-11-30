@@ -362,3 +362,12 @@ export const isNarrowRoom = (width: number): boolean => width > 0 && width < NAR
 
 /** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110). */
 export const WIDTHS = Object.freeze({ product: 230, productNarrow: 150, stepOffice: 238, stepPortal: 232, lines: 110 })
+
+/** owr-s4-13 (look S4 K4): a product row is the design's 46 px (prototype css/v2.css:658 `.sheet.pl td{height:46px}`), not the DS media
+ * row's 52 — the 32 px picture and a cell's two rows of chips (row gap 3) still fit; the last ("add") row is 50 px (v2.css:667
+ * `.sheet.pl tr.N td{height:50px}`). */
+export const AGREED_ROW_PX = 46
+export const AGREED_ADD_ROW_PX = 50
+
+/** A row's height by its kind (the grid's `getRowHeight`; the agreed grid has no pinned row). */
+export const agreedRowHeightOf = (row: Pick<GridRow, 'kind'> | undefined): number => (row?.kind === 'N' ? AGREED_ADD_ROW_PX : AGREED_ROW_PX)

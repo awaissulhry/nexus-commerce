@@ -405,6 +405,29 @@ describe('the tab on the page (round 38 prodTechTab)', () => {
     expect(workshop).toContain('In Italian: the headings.')
     expect(nextLabelOf(DEMO_PDFS.pdfs, { id: REV.r3, revision: 3 })).toBe('3.3')
   })
+  // owr-s4-13 (look S4 K1): the Make window's two notes are the design's (lib/note; prototype js/techpack.js:216 warn, :217 info).
+  it('the Make window\'s notes: "Complete: 7 of 11." in bold + the missing words (warn, the alert), the scan line (info, the scan icon) — ONE paragraph each, never the DS Banner', () => {
+    const base = (tabScreen.cases.find((item) => item.id === 'make')!.model as { tab: { make: MakeDialogModel } }).tab.make
+    const draw = (model: MakeDialogModel) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(WithMessages, { namespaces: [...NAMESPACES] }, createElement(MakePdfBody, { model }))))
+    const html = draw({ ...base, complete: { done: 7, total: 11, gaps: 4 }, problem: null })
+    const notes = html.match(/<div class="fw-note [^"]*" role="note">[\s\S]*?<\/div><\/div>/g) ?? []
+    expect(notes).toHaveLength(2)
+    expect(notes[0]).toContain('class="fw-note is-warn" role="note"')
+    expect(notes[0]).toContain('lucide-triangle-alert')
+    expect(notes[0]).toContain('<span class="fw-note-lead">Complete: 7 of 11.</span> 4 things are missing. You can make the PDF now: it says what is missing.')
+    expect(notes[1]).toContain('class="fw-note is-info" role="note"')
+    expect(notes[1]).toContain('lucide-scan-line')
+    expect(textOf(notes[1]!).trim()).toBe('Each page has a head (product, revision, version, reader) and a scan code: “Scan for the newest version”. No page has a price or a cost.')
+    expect(html).not.toContain('nds-banner')
+    // nothing missing: no warn note; a refused make keeps the DS's danger banner
+    const whole = draw({ ...base, complete: { done: 11, total: 11, gaps: 0 }, problem: null })
+    expect(whole).not.toContain('is-warn')
+    expect(whole.match(/role="note"/g)).toHaveLength(1)
+    expect(draw({ ...base, problem: 'techpack.face.pdf.noPart' })).toContain('nds-banner')
+    const view = readFileSync(new URL('./view/MakePdfDialog.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("import { Note } from '../../../../../lib/note/Note'")
+    expect(view.match(/<Banner/g)).toHaveLength(1)
+  })
   it('the Logos window: one card per logo, "Not complete" on the one with gaps, six fields, Add a logo, Taken out and kept', () => {
     const model = (tabScreen.cases.find((item) => item.id === 'logos')!.model as { tab: { logos: LogosModel } }).tab.logos
     const text = textOf(renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(WithMessages, { namespaces: [...NAMESPACES] }, createElement(LogosBody, { model, pictures: { front: null, back: null } })))))

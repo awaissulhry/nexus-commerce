@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
-import { CUSTOMER_PEOPLE, portalModel, REQUESTS } from './demo'
-import { asksByRecordOf, portalPeopleOf, seeLevelOf } from './design'
+import { CUSTOMER_PEOPLE, portalModel } from './demo'
+import { portalPeopleOf, seeLevelOf } from './design'
 import { LEVELS } from './limits/model'
 import type { PortalAccessModel } from './model'
 import { PortalAccessView } from './view/PortalAccessView'
@@ -20,7 +20,7 @@ import { PortalAccessView } from './view/PortalAccessView'
 const draw = (model: PortalAccessModel, face?: 'design' | 'classic', locale: 'en' | 'it' = 'en') =>
   renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal-access']) }, createElement(PortalAccessView, { model, parts: ['settings', 'preview', 'limits', 'requests'], ...(face ? { face } : {}) })))
 
-describe('O9: who the Portal card lists, the level, the asks per record', () => {
+describe('O9: who the Portal card lists, the level', () => {
   it('the portal’s people but who left, Active first, then Invited, Suspended (the People card’s order)', () => {
     const people = portalPeopleOf(CUSTOMER_PEOPLE)
     expect(people.some((person) => person.status === 'DEACTIVATED')).toBe(false)
@@ -35,14 +35,13 @@ describe('O9: who the Portal card lists, the level, the asks per record', () => 
     expect(LEVELS).toEqual(['STATUS', 'PROGRESS', 'GATES', 'QUALITY'])
   })
 
-  it('our asks of the customer, one row per record, in the order read, each with its door', () => {
-    const second = { ...REQUESTS[0]!, id: 'x-2', words: { it: 'Due', en: 'Two' } }
-    const other = { ...REQUESTS[0]!, id: 'x-3', record: { type: 'SalesOrder', id: 'o-1', label: 'SEED-SO-0101' }, href: '/w/x/sales/orders/o-1' }
-    const groups = asksByRecordOf([REQUESTS[0]!, other, second])
-    expect(groups.map((group) => group.label)).toEqual([REQUESTS[0]!.record.label, 'SEED-SO-0101'])
-    expect(groups[0]!.items.map((item) => item.id)).toEqual([REQUESTS[0]!.id, 'x-2'])
-    expect(groups[1]!.href).toBe('/w/x/sales/orders/o-1')
-    expect(asksByRecordOf([])).toEqual([])
+  // owr-s2-19 step 1 (moved on purpose): the card no longer groups our portal asks by record (`asksByRecordOf` is gone) — it draws
+  // owr-s2-9c's per-order customer waits (./waits.vitest.test.ts pins the rows, the count, the door and the wall).
+  it('the asks card reads the waits, never our portal asks grouped by record', () => {
+    const view = readFileSync(new URL('./view/PortalDesignCards.tsx', import.meta.url), 'utf8')
+    expect(view).not.toContain('asksByRecordOf')
+    expect(view).toContain('const waits = model.waits ?? null')
+    expect(readFileSync(new URL('./design.ts', import.meta.url), 'utf8')).not.toContain('asksByRecordOf')
   })
 })
 
@@ -70,11 +69,14 @@ describe('O9: the design’s four cards first, today’s in ONE closed More', ()
     expect(nobody).toContain('Nobody of this customer has a login yet.')
   })
 
-  it('nothing asked: the calm line; a failed requests read: its own Try again (the rest of the tab still draws)', () => {
+  // owr-s2-19 step 1 (moved to the new truth): the calm line is the design's "Nothing waits for the customer." over the waits read; a failed
+  // waits read has its own Try again (the rest of the tab still draws).
+  it('nothing waits: the calm line; a failed waits read: its own Try again (the rest of the tab still draws)', () => {
     const base = portalModel('customers')
-    expect(draw({ ...base, requests: { items: [], problem: null, selected: [] } }, 'design')).toContain('Nothing we asked waits for the customer.')
-    const failed = draw({ ...base, requests: { items: null, problem: 'problem.network', selected: [] } }, 'design')
+    expect(draw({ ...base, waits: { orders: [], problem: null, pictures: null } }, 'design')).toContain('Nothing waits for the customer.')
+    const failed = draw({ ...base, waits: { orders: null, problem: 'problem.unavailable', pictures: null } }, 'design')
     expect(failed).toContain('What they see')
+    expect(failed).not.toContain('Nothing waits for the customer.')
   })
 
   it('the classic face (a supplier’s Portal access, the default) draws no design card', () => {
