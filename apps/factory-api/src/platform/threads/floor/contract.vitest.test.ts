@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { floorChatFileCompleteContract, floorChatFileContract, floorChatListContract, floorChatMessagesContract, floorChatPostContract, floorChatSearchContract, floorChatStateContract } from './contract'
+// owr-s5-9: the voice length's limit.
+import { FLOOR_CHAT_LIMITS } from './rules'
 
 /**
  * owr-s5-1 — the floor chat's wall, on its contracts (written, not run: Owner rule). Every answer the floor reads is checked by its
@@ -58,9 +60,10 @@ describe('the floor chat answers — the wall', () => {
 // ---- owr-s5-7 step 3 (prototype chat.js:93-104 search, :204 the pinned line) ----------------------------------------------------
 describe('owr-s5-7 — the search and the pinned line, on their contracts', () => {
   // Pin moved (owr-s5-8 step 2, to the new truth): a result carries `file` too (a photo hit's photo; null for words and voice).
-  it('a result says its chat, the message, its words, its face and at most a name, its kind and time, its photo; nothing more', () => {
-    const answer = floorChatSearchContract.response[200].parse({ results: [{ key: 'everybody', messageId: '00000000-0000-4000-8000-0000000000aa', text: 'Made-up: the patch', face: 'WORKER', name: 'Made-up Tilde', kind: 'TEXT', at: '2026-11-30T08:00:00.000Z', file: null, authorId: 'x' }] })
-    expect(Object.keys(answer.results[0]!).sort()).toEqual(['at', 'face', 'file', 'key', 'kind', 'messageId', 'name', 'text'])
+  // Pin moved (owr-s5-9 step 2, to the new truth): and `seconds` (a voice hit's length; null for words and photos).
+  it('a result says its chat, the message, its words, its face and at most a name, its kind and time, its photo, its length; nothing more', () => {
+    const answer = floorChatSearchContract.response[200].parse({ results: [{ key: 'everybody', messageId: '00000000-0000-4000-8000-0000000000aa', text: 'Made-up: the patch', face: 'WORKER', name: 'Made-up Tilde', kind: 'TEXT', at: '2026-11-30T08:00:00.000Z', file: null, seconds: null, authorId: 'x' }] })
+    expect(Object.keys(answer.results[0]!).sort()).toEqual(['at', 'face', 'file', 'key', 'kind', 'messageId', 'name', 'seconds', 'text'])
   })
 
   it('the query: words, PHOTO or VOICE, one chat; all optional (no words and no kind is an empty answer, not a 400)', () => {
@@ -107,14 +110,16 @@ describe('owr-s5-8 — the older page (`before`), on its contract', () => {
 
 // ---- owr-s5-8 step 2 (prototype chat.js:89-90 hitRow: a photo hit draws the photo) ----------------------------------------------
 describe('owr-s5-8 — a photo hit carries its photo, on the contract', () => {
-  const result = { key: 'everybody', messageId: '00000000-0000-4000-8000-0000000000aa', text: 'Made-up: the patch', face: 'OFFICE', name: null, kind: 'PHOTO', at: '2026-11-30T08:00:00.000Z' }
+  // owr-s5-9: every result carries `seconds` (null but for a voice hit).
+  const result = { key: 'everybody', messageId: '00000000-0000-4000-8000-0000000000aa', text: 'Made-up: the patch', face: 'OFFICE', name: null, kind: 'PHOTO', at: '2026-11-30T08:00:00.000Z', seconds: null }
   const parse = (extra: Record<string, unknown>) => floorChatSearchContract.response[200].parse({ results: [{ ...result, ...extra }] }).results[0]!
 
-  it('`file` is the message view\'s file: id, kind, the short link and its end — nothing more (never the uploaded name, never a store key)', () => {
-    const file = parse({ file: { id: '00000000-0000-4000-8000-0000000000f1', kind: 'PHOTO', src: 'https://example.com/photo?sig=x', expiresAt: '2026-11-30T08:01:00.000Z', originalName: 'Made-up Mario.jpg', storageKey: 't/x' } }).file
-    expect(Object.keys(file!).sort()).toEqual(['expiresAt', 'id', 'kind', 'src'])
+  // Pin moved (owr-s5-9 step 2, to the new truth): the file carries its length too (`seconds`, null for a photo).
+  it('`file` is the message view\'s file: id, kind, the short link and its end, its length — nothing more (never the uploaded name, never a store key)', () => {
+    const file = parse({ file: { id: '00000000-0000-4000-8000-0000000000f1', kind: 'PHOTO', src: 'https://example.com/photo?sig=x', expiresAt: '2026-11-30T08:01:00.000Z', seconds: null, originalName: 'Made-up Mario.jpg', storageKey: 't/x', durationSeconds: 6 } }).file
+    expect(Object.keys(file!).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src'])
     // A photo still checked: no link.
-    expect(parse({ file: { id: '00000000-0000-4000-8000-0000000000f2', kind: 'PHOTO', src: null, expiresAt: null } }).file).toMatchObject({ src: null, expiresAt: null })
+    expect(parse({ file: { id: '00000000-0000-4000-8000-0000000000f2', kind: 'PHOTO', src: null, expiresAt: null, seconds: null } }).file).toMatchObject({ src: null, expiresAt: null })
   })
 
   it('`file` is always there (null for words and voice): the answer never leaves it out', () => {
@@ -122,9 +127,44 @@ describe('owr-s5-8 — a photo hit carries its photo, on the contract', () => {
     expect(floorChatSearchContract.response[200].safeParse({ results: [result] }).success).toBe(false)
   })
 
-  it('no voice length is invented: the result has no seconds field (the store keeps no voice length)', () => {
+  // Pin moved (owr-s5-9 step 2, to the new truth): the store keeps a voice note's length now; `seconds` is its ONE field (no duration,
+  // no length key), on the result and on its file.
+  it('the voice length is `seconds` only (on the result and on its file): no other length field', () => {
     const keys = propertiesOf(z.toJSONSchema(floorChatSearchContract.response[200], { io: 'output', unrepresentable: 'any' }))
-    expect(keys.filter((key) => /second|duration|length/i.test(key))).toEqual([])
+    expect([...new Set(keys.filter((key) => /second|duration|length/i.test(key)))]).toEqual(['seconds'])
   })
 })
 // ---- end owr-s5-8 step 2
+
+// ---- owr-s5-9 step 2 (prototype chat.js:90 hitRow "Voice · 0:06", :56 the bubble's length) ------------------------------------
+describe('owr-s5-9 — a voice message keeps its length, on the contracts', () => {
+  const voice = { key: 'everybody', messageId: '00000000-0000-4000-8000-0000000000aa', text: '', face: 'WORKER', name: 'Made-up Tilde', kind: 'VOICE', at: '2026-11-30T08:00:00.000Z', file: null }
+  const search = floorChatSearchContract.response[200]
+  const audio = { id: '00000000-0000-4000-8000-0000000000f3', kind: 'AUDIO', src: 'https://example.com/voice?sig=x', expiresAt: '2026-11-30T08:01:00.000Z' }
+  const message = { id: '00000000-0000-4000-8000-0000000000ab', at: '2026-11-30T08:00:00.000Z', face: 'OFFICE', name: null, kind: 'VOICE', text: '', cut: false, quote: null, mention: null, erased: false }
+
+  it('a voice hit says its length in whole seconds, 1 to 120; a voice kept before it says none (null); the field is always there', () => {
+    expect(search.parse({ results: [{ ...voice, seconds: 6 }] }).results[0]!.seconds).toBe(6)
+    expect(search.parse({ results: [{ ...voice, seconds: 120 }] }).results[0]!.seconds).toBe(120)
+    expect(search.parse({ results: [{ ...voice, seconds: null }] }).results[0]!.seconds).toBeNull()
+    for (const wrong of [0, 121, 6.5, '6']) expect(search.safeParse({ results: [{ ...voice, seconds: wrong }] }).success, String(wrong)).toBe(false)
+    expect(search.safeParse({ results: [voice] }).success).toBe(false)
+    expect(FLOOR_CHAT_LIMITS.voiceSeconds).toBe(120)
+  })
+
+  it('a message\'s voice file carries its length (`seconds`), a photo none; the field is always there', () => {
+    const messages = floorChatMessagesContract.response[200]
+    const read = messages.parse({ key: 'everybody', more: false, pinned: null, messages: [{ ...message, files: [{ ...audio, seconds: 6 }, { ...audio, id: '00000000-0000-4000-8000-0000000000f4', kind: 'PHOTO', seconds: null }] }] })
+    expect(read.messages[0]!.files.map((file) => file.seconds)).toEqual([6, null])
+    expect(messages.safeParse({ key: 'everybody', more: false, pinned: null, messages: [{ ...message, files: [audio] }] }).success).toBe(false)
+  })
+
+  it('the upload still takes the device\'s length as before (0 to 600 here; the 2-minute rule is the route\'s): nothing new to send', () => {
+    const body = floorChatFileContract.body!
+    const file = { originalName: 'voice.webm', contentType: 'audio/webm', sizeBytes: 2048, sha256: 'b'.repeat(64) }
+    expect(body.parse({ ...file, durationSeconds: 6.4 })).toMatchObject({ durationSeconds: 6.4 })
+    expect(body.parse({ ...file, durationSeconds: 0 })).toMatchObject({ durationSeconds: 0 })
+    expect(body.safeParse({ ...file, durationSeconds: -1 }).success).toBe(false)
+  })
+})
+// ---- end owr-s5-9 step 2

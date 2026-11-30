@@ -96,6 +96,17 @@ export function messageKindOf(fileKinds: readonly string[]): FloorMessageKind {
   return 'TEXT'
 }
 
+/**
+ * owr-s5-9 — the length a voice note keeps (StoredFile.durationSeconds; design chat.js:90 "Voice · 0:06"): the device's length in
+ * whole seconds, 1 to FLOOR_CHAT_LIMITS.voiceSeconds (the CHECK StoredFile_durationSeconds_voice holds the same 1 to 120). A part of a
+ * second counts as one; a length the device did not say (none, 0, not a number) keeps none — never a length made up. The uploads refuse
+ * a longer one first; one past the limit is kept at the limit.
+ */
+export function voiceSecondsKept(durationSeconds: number | undefined): number | null {
+  if (durationSeconds === undefined || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return null
+  return Math.min(FLOOR_CHAT_LIMITS.voiceSeconds, Math.max(1, Math.round(durationSeconds)))
+}
+
 /** The kind of a file sent in the chat by its type: a picture is a PHOTO, a sound an AUDIO voice message; anything else none. */
 export function chatFileKindOf(contentType: string): 'PHOTO' | 'AUDIO' | null {
   const type = contentType.trim().toLowerCase()

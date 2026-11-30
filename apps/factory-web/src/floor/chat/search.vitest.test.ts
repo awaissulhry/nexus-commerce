@@ -3,7 +3,7 @@ import type { ApiClient } from '../../lib/api/client'
 import { catalogueFor, createTranslator } from '../../lib/i18n/messages'
 import { dayOf } from '../../lib/record-thread/parts/time'
 import { EVERYBODY, searchChats, searchParamsOf } from './api'
-import { BASKET_ID, FOUND, HIT_PHOTO, NOW, OTHER_BASKET_ID, result, ROWS } from './fixtures'
+import { BASKET_ID, FOUND, FOUND_VOICE, HIT_PHOTO, NOW, OTHER_BASKET_ID, result, ROWS } from './fixtures'
 import { listRowsOf, NO_FIND, type ChatWords } from './model'
 import { asksServer, chatsNamed, listHitsOf, pinOf, searchKeyOf, searchWritersOf } from './search'
 
@@ -126,3 +126,27 @@ describe('owr-s5-8 — a photo hit carries its photo to the row', () => {
   })
 })
 // ---- end owr-s5-8
+
+// ---- owr-s5-9 step 3 (prototype chat.js:90 hitRow "Voice · 0:06") ------------------------------------------------------------------
+describe('owr-s5-9 — a voice hit carries its length to the row', () => {
+  it('a voice hit keeps the search\'s `seconds`; a voice kept before owr-s5-9 none; words and photos never one (a stray length is not drawn)', () => {
+    const hits = listHitsOf(FOUND_VOICE, NO_FIND, rows, none, words)
+    expect(hits.map((hit) => [hit.kind, hit.seconds])).toEqual([
+      ['VOICE', 6],
+      ['VOICE', null],
+    ])
+    expect(listHitsOf([result(50, { kind: 'PHOTO', file: HIT_PHOTO, seconds: 6 })], NO_FIND, rows, none, words)[0]!.seconds).toBeNull()
+    expect(listHitsOf([result(51, { kind: 'TEXT', text: 'Made-up words', seconds: 6 })], NO_FIND, rows, none, words)[0]!.seconds).toBeNull()
+    expect(listHitsOf(FOUND, NO_FIND, rows, none, words).every((hit) => hit.seconds === null)).toBe(true)
+  })
+
+  it('the search answer reads `seconds` as the server gives it; a server before owr-s5-9 (no field) reads as none', async () => {
+    const api = { get: async (_path: string, options: { schema: { parse: (value: unknown) => unknown } }) => options.schema.parse({ results: FOUND_VOICE }) } as unknown as ApiClient
+    const answer = await searchChats(api, { q: '', kind: 'VOICE', key: BASKET_ID })
+    expect(answer.ok && answer.value.results.map((one) => one.seconds)).toEqual([6, null])
+    const old = { get: async (_path: string, options: { schema: { parse: (value: unknown) => unknown } }) => options.schema.parse({ results: FOUND_VOICE.map(({ seconds: _gone, ...rest }) => rest) }) } as unknown as ApiClient
+    const before = await searchChats(old, { q: '', kind: 'VOICE', key: BASKET_ID })
+    expect(before.ok && before.value.results.map((one) => one.seconds)).toEqual([null, null])
+  })
+})
+// ---- end owr-s5-9 step 3
