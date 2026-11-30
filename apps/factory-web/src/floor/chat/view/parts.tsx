@@ -20,7 +20,8 @@ import '../chat.css'
  * basket's 4th tile, floor.js:120 the tab's `.nb`):
  *
  *   ChatFace      a chat's picture: "Floor · everybody" = S1's factory tile (ChatPicture `floor`), a basket = its picture, round
- *   ChatCount     the Chat tab's number (the device's unread), its words for a screen reader
+ *   ChatCount     the Chat tab's number (the device's unread) in the floor tabs' ONE red number (owr-s5-4 `.fw-fnb`, phone.css), its words
+ *                 for a screen reader
  *   ChatTile      the basket page's 4th tile "Chat" (only while the site's gate is ON): opens the basket's chat
  *   MentionFlag   "@ Designer" / "@ Team leader" on a bubble, in the ask's colour (designer violet, team leader purple)
  *   PhotoBlock    a photo in a bubble (its short link), or the held tile while the file is checked
@@ -41,7 +42,7 @@ export function ChatCount({ count }: { count: number | null | undefined }) {
   if (!count || count <= 0) return null
   return (
     <>
-      <span className="fw-fchat-nb" aria-hidden="true">
+      <span className={`fw-fnb ${departmentToneClass('red')}`} aria-hidden="true">
         {count > 99 ? '99+' : count}
       </span>
       <span className="nds-vh">{t('tab.new', { count })}</span>
