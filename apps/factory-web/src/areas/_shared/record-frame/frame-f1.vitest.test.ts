@@ -13,16 +13,16 @@ import { RecordFrame, useRecordFrame, type RecordBand, type RecordFrameProps } f
 /**
  * owr-b-3 (F1; plan § 1 group 2 "The ONE record band", § 3 D6 + D12; R2 F1, F4) — the record frame:
  *  - the frame's Chat says "Chat" / "Chat · n new" (n = the conversation's new messages; none: "Chat");
- *  - the design band draws a ⋯ ONLY when it holds an action — the page's own items or the shell's Print (Print INSIDE the ⋯, never a
- *    button beside it); a page that places those doors on its body (`doorsOnPage`: the order and Draft/Sent pages) or draws no ⋯ at all
- *    (`noMore`: the product page, S4) gets none of them;
+ *  - the design band draws a ⋯ ONLY when the page gives it lines, and the ⋯ holds exactly those (owr-b-21, the Owner 2026-11-30: no
+ *    Print and no Keyboard line from the frame or the shell); a page that places those doors on its body (`doorsOnPage`: the order and
+ *    Draft/Sent pages) or draws no ⋯ at all (`noMore`) gets none;
  *  - W12 (the Owner's walk): no Live word or dot anywhere in a band — only the shell's "updates paused" notice while updates are lost;
  *    Chat in the design band only where the design draws it (`chatInBand`: the order, Draft/Sent, customer pages);
  *  - the chat target `dock │ panel` (default `dock`, owr-s1-4 flips it once) and its `panel` branch, S1's six items (owr-s1-4.md § Needs
  *    from BASE): no dock, the record offered / released, the asks open the panel at the record first, the thread portaled into the panel
  *    or held hidden, ⌘J toggles the panel, no context = today's dock;
  *  - the People faces slot (S1 owr-s1-6) draws nothing yet.
- * Today's band (no `design`) keeps its ⋯ always and its Print button (the ~50 pages move with owr-b-5 / owr-b-6).
+ * Today's band (no `design`): its ⋯ only with the page's lines, no Print button (owr-b-21).
  */
 
 const ORDER = { type: 'SalesOrder', id: '0190f0e2-3333-7000-8000-000000000002' }
@@ -36,11 +36,10 @@ const baseBand: RecordBand = {
 }
 /** The shell's status while live updates are lost (W12: the only live state any band shows; while live the slot has none). */
 const PAUSED = createElement('span', { className: 'fw-live fw-live-offline', role: 'status', title: 'Not live: reading again every 30 s' }, createElement('span', { className: 'fw-live-dot', 'aria-hidden': 'true' }), createElement('span', { className: 'fw-live-word' }, 'Updates paused — reconnecting…'))
+/** The office shell's slot (owr-b-21: only the "updates paused" notice — no Print button, no Print line). */
 const SLOT: BandSlot = {
   element: null,
   status: PAUSED,
-  actions: createElement('a', { className: 'fw-band-print', href: '/w/demo/sales/quotes/q1?print=1' }, 'Print'),
-  print: { href: '/w/demo/sales/quotes/q1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' },
   claim: () => () => undefined,
 }
 const ORDER_PANEL = { type: ORDER.type, id: ORDER.id, label: 'The quote’s thread' }
@@ -82,13 +81,12 @@ describe('owr-b-3 F1: the band\'s Chat says "Chat · n new"', () => {
   })
 })
 
-describe('owr-b-3 F1: the design band\'s doors — a ⋯ only with an action, Print inside it', () => {
-  it('the rule (model.ts designDoorsOf)', () => {
-    expect(designDoorsOf({ doorsOnPage: false, noMore: false, more: 0, print: false })).toEqual({ menu: false, print: 'none' })
-    expect(designDoorsOf({ doorsOnPage: false, noMore: false, more: 2, print: false })).toEqual({ menu: true, print: 'none' })
-    expect(designDoorsOf({ doorsOnPage: false, noMore: false, more: 0, print: true })).toEqual({ menu: true, print: 'menu' })
-    expect(designDoorsOf({ doorsOnPage: true, noMore: false, more: 3, print: true })).toEqual({ menu: false, print: 'none' })
-    expect(designDoorsOf({ doorsOnPage: false, noMore: true, more: 3, print: true })).toEqual({ menu: false, print: 'none' })
+describe('owr-b-3 F1 → owr-b-21: the design band\'s doors — a ⋯ only with the page\'s lines; no Print, no Keyboard line', () => {
+  it('the rule (model.ts designDoorsOf; owr-b-21 pin moved: no `print` any more)', () => {
+    expect(designDoorsOf({ doorsOnPage: false, noMore: false, more: 0 })).toEqual({ menu: false })
+    expect(designDoorsOf({ doorsOnPage: false, noMore: false, more: 2 })).toEqual({ menu: true })
+    expect(designDoorsOf({ doorsOnPage: true, noMore: false, more: 3 })).toEqual({ menu: false })
+    expect(designDoorsOf({ doorsOnPage: false, noMore: true, more: 3 })).toEqual({ menu: false })
   })
 
   it('no action, no shell parts: no ⋯ (the Keyboard window stays the page\'s openKeys door)', () => {
@@ -98,19 +96,22 @@ describe('owr-b-3 F1: the design band\'s doors — a ⋯ only with an action, Pr
     expect(source).toContain('openKeys /* owb-of-lm20 */')
   })
 
-  it('the page passes actions: ONE ⋯, after the main button (as the portal\'s band); its lines end with the ONE Keyboard line', () => {
+  it('the page passes actions: ONE ⋯, after the main button (as the portal\'s band); it holds exactly the page\'s lines (owr-b-21)', () => {
     const html = frame({ ...baseBand, more: [{ id: 'revise', label: 'Make a revision…' }], moreLabel: 'More actions' })
     expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(1)
     expect(html.indexOf('aria-haspopup="menu"')).toBeGreaterThan(html.indexOf('Send to the customer…'))
-    expect(source).toContain("items={[...(band.more ?? []), ...(printLine ? [printLine] : []), { id: 'sep-keys', separator: true }, keysLine]}")
-    expect(source.match(/id: 'keys', label: t\('keys\.line'\)/g)).toHaveLength(1)
+    expect(source).toContain('items={[...(band.more ?? [])]}')
+    expect(source).not.toContain("id: 'keys'")
+    expect(source).not.toContain('keysLine')
   })
 
-  it('the shell\'s Print moves INSIDE the ⋯ (a line to the print view in a new tab), never a button in the design band', () => {
+  it('owr-b-21 (pin moved; the Owner, 2026-11-30): no Print at all — the shell\'s slot gives none, so a band without lines has no ⋯', () => {
     const html = frame(baseBand, { slot: SLOT })
-    expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(1)
+    expect(html).not.toContain('aria-haspopup="menu"')
     expect(html).not.toContain('fw-band-print')
-    expect(source).toContain("{ id: 'print', label: slot.print.label, description: slot.print.hint, icon: <Printer size={15} aria-hidden />, href: slot.print.href, target: '_blank' }")
+    expect(html).not.toContain('Print')
+    expect(source).not.toContain('printLine')
+    expect(source).not.toContain('slot.print')
   })
 
   it('W12 (pin moved from the quiet Live dot): no Live in the band; the shell\'s "updates paused" notice after the chips, words and all', () => {
@@ -134,12 +135,15 @@ describe('owr-b-3 F1: the design band\'s doors — a ⋯ only with an action, Pr
     expect(html).not.toContain('fw-live')
   })
 
-  it('today\'s band (no `design`) is unchanged: the ⋯ always, the shell\'s Print button and its status (now only the paused notice)', () => {
+  it('today\'s band (no `design`): its status (only the paused notice); owr-b-21 (pin moved): no Print button, a ⋯ only with lines', () => {
     const html = frame({ back: baseBand.back, title: baseBand.title, status: baseBand.status }, { slot: SLOT })
     expect(html).toContain('nds-detailhdr')
-    expect(html).toContain('aria-haspopup="menu"')
-    expect(html).toContain('fw-band-print')
+    expect(html).not.toContain('aria-haspopup="menu"')
+    expect(html).not.toContain('fw-band-print')
     expect(html).toContain('class="fw-rcf-live"')
+    const withLines = frame({ back: baseBand.back, title: baseBand.title, status: baseBand.status, more: [{ id: 'copy', label: 'Copy number' }] }, { slot: SLOT })
+    expect(withLines.match(/aria-haspopup="menu"/g)).toHaveLength(1)
+    expect(source).not.toContain('{slot.actions}')
   })
 })
 
@@ -155,7 +159,7 @@ describe('owr-b-3 F1: the chat target (`dock │ panel`)', () => {
     // With a panel in the shell and the default target: no dock — the conversation lives in the panel.
     expect(frame(baseBand, { props: { record: ORDER }, chat: chatPanel() })).not.toContain('<aside')
     expect(frame(baseBand, { props: { record: ORDER }, chat: chatPanel() })).toContain('class="fw-rcf is-panel"')
-    // Without a panel (no office shell: a window page, the print view, a unit render): the default still draws today's dock.
+    // Without a panel (no office shell: a window page, a unit render): the default still draws today's dock.
     expect(frame(baseBand, { props: { record: ORDER } }).match(/<aside/g)).toHaveLength(1)
   })
 
@@ -167,7 +171,7 @@ describe('owr-b-3 F1: the chat target (`dock │ panel`)', () => {
     expect(frame(baseBand, { props: { chatTarget: 'panel' }, chat: chatPanel() }).match(/<aside/g)).toHaveLength(1) // no record
   })
 
-  it('item 6 — NO panel context (the slot\'s stub, a window page, the print view, a design case, a unit render): today\'s dock, node for node', () => {
+  it('item 6 — NO panel context (the slot\'s stub, a window page, a design case, a unit render): today\'s dock, node for node', () => {
     expect(frame(baseBand, { props: PANEL })).toBe(frame(baseBand, { props: { record: ORDER } }))
     expect(frame(baseBand, { props: PANEL })).toContain('class="fw-rcf has-thread is-hidden"')
     // owr-s1-4 (moved pin): S1's host provides no context without a signed-in session (a design case, a unit render).
@@ -270,7 +274,7 @@ describe('owr-b-3 W12: Chat and ⋯ in a design band only where the design draws
     expect(source).toContain('readonly noMore?: boolean')
   })
 
-  it('the product band (design, `noMore`, no `chatInBand`) with the chat panel: no Chat, no ⋯ — though the page has actions and Print', () => {
+  it('the product band (design, `noMore`, no `chatInBand`) with the chat panel: no Chat, no ⋯ — though the page has actions', () => {
     const html = frame(product, { props: PANEL, chat: chatPanel(), slot: { ...SLOT, status: undefined } })
     expect(html).not.toContain('aria-haspopup="menu"')
     expect(html).not.toContain('Meta+J Control+J')

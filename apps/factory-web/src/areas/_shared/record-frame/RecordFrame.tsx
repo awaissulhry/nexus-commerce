@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { ArrowLeft, ChevronLeft, Keyboard, MessageSquare, MoreHorizontal, Printer } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, MessageSquare, MoreHorizontal } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { Button, Kbd } from '@nexus/ui/primitives'
@@ -13,7 +13,6 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { useBandSlot } from '../../../shell/office/band-slot'
 import type { DockWidth } from '../../../lib/record-thread/head/model'
 import { useThreadWidth } from '../../../lib/record-thread/head/use-thread-width'
-import { usePrintMode } from '../../../shell/print/print-mode'
 import { arrivalOf, dockWidth } from './model'
 import { DOCK_COLUMNS, DOCK_FROM, FRAME_NS, frameMode, isThreadKey, PHONE_BELOW, type FrameMode } from '../../../lib/record-frame/model' // pp-k1 k1.2: the frame's core
 import { showsOnArrival } from './model' // F-SA-263
@@ -56,12 +55,12 @@ export interface RecordBand {
   // ---- end F-OP-302 follow-up
   /** The primary step by state (one button). */
   readonly primary?: ReactNode
-  /** The band's ⋯ lines (the frame adds its "Keyboard" line at the end, PR-14). */
+  /** The band's ⋯ lines (owr-b-21: exactly these — the frame adds no Print and no "Keyboard" line; no lines, no ⋯). */
   readonly more?: readonly MenuItemDef[]
   /** The ⋯ button's accessible name ("More actions"). */
   readonly moreLabel?: string
-  // ---- TH-6 part B (PR-14: key hints only in the band menu's ONE "Keyboard" line): the record's own keys (a certificate's k / r, a
-  // lot's c / r), listed first in the frame's Keyboard window, in the page's words — no second keys line, no "?" overlay.
+  // ---- TH-6 part B: the record's own keys (a certificate's k / r, a lot's c / r), listed first in the frame's Keyboard window, in the
+  // page's words. owr-b-21: the window opens from the page's `?` key (`useRecordFrame().openKeys`); no band line opens it.
   readonly keys?: readonly { readonly keys: readonly string[]; readonly label: string }[]
   // ---- end TH-6 part B
   // ---- owb-b5 (w5.2; design plan § 5i "ONE frame for every record page": back · picture · title · ONE pill · tags · Chat · People · ONE
@@ -80,16 +79,16 @@ export interface RecordBand {
   // ---- end owb-b5
   // ---- owb-of-lm20 (LOOK MATCH; prototype ui.js bandHTML, rec.js orderBand, base.css .band/.bandrow): `design` draws the prototype's band
   // — ONE row that wraps: Back · picture · title · the record's `ref` in plain words · the chips (status, meta, save) · then its acts:
-  // Chat (· n new), People, the ONE main button LAST. No ⋯, no "+N", no Live, no Print in it: a page that asks for it places those
-  // itself (`useRecordFrame().openKeys` opens the Keyboard window; the shell's Live and Print stay on `useBandSlot()`). Absent: today's.
+  // Chat (· n new), People, the ONE main button LAST. No "+N", no Live, no Print in it (owr-b-21: no Print anywhere); the page's `?` key
+  // opens the Keyboard window (`useRecordFrame().openKeys`); the shell's "updates paused" notice stays on `useBandSlot()`. Absent: today's.
   readonly design?: boolean
   /** The record's plain words after its title (the order's customer). Drawn by the design band only. */
   readonly ref?: ReactNode
   // ---- end owb-of-lm20
-  // ---- owr-b-3 (F1; plan § 3 D12; the Owner's walk W12): the design band draws a ⋯ only when it holds an action (the page's `more`, or
-  // the shell's Print — Print INSIDE the ⋯; model.ts designDoorsOf), never a Live word or dot (only the shell's "updates paused" notice,
-  // while updates are lost), and Chat only where the design draws it. `doorsOnPage`: the page places its ⋯ items, Print and the paused
-  // notice on its own body (the order and Draft/Sent pages' Overview, BandDoors) — the band draws none of them.
+  // ---- owr-b-3 (F1; plan § 3 D12; the Owner's walk W12): the design band draws a ⋯ only when the page gives it lines (its `more`;
+  // model.ts designDoorsOf — owr-b-21: no Print and no Keyboard line from the frame), never a Live word or dot (only the shell's "updates
+  // paused" notice, while updates are lost), and Chat only where the design draws it. `doorsOnPage`: the page places its ⋯ items and the
+  // paused notice on its own body (the order and Draft/Sent pages' Overview, BandDoors) — the band draws none of them.
   readonly doorsOnPage?: boolean
   /**
    * W12: the design band draws the frame's Chat — only where the design draws Chat in the band (the order, Draft/Sent and customer
@@ -97,7 +96,7 @@ export interface RecordBand {
    * While the conversation still lives in the dock (chat target `dock`), the band keeps the dock's one door (model.ts bandChatOf).
    */
   readonly chatInBand?: boolean
-  /** W12: the design band draws NO ⋯ at all, whatever actions or Print there are (the product page: its Product sheet (PDF) is its paper). */
+  /** W12: the design band draws NO ⋯ at all, whatever lines the page gives. */
   readonly noMore?: boolean
   // ---- end owr-b-3
 }
@@ -124,7 +123,10 @@ export interface RecordFrameProps {
    */
   readonly dockTab?: string
   // ---- end F-SA-263
-  /** What the print view (`?print=1`) shows of the thread under the body (ThreadPrint: the thread for paper, B-TH-280); absent: nothing. */
+  /**
+   * owr-b-21: no print; the owner lane removes the prop. The print view went (the Owner, 2026-11-30: the design has no Print), so the frame
+   * draws nothing of it — kept only so the pages that still pass their ThreadPrint compile until their owners take it out.
+   */
   readonly printThread?: ReactNode
   /** The record's body: its tabs, its one notice, the tab's content. */
   readonly children: ReactNode
@@ -133,7 +135,7 @@ export interface RecordFrameProps {
   readonly closed?: boolean
   // ---- end B-TH-269
   // ---- B-TH-280: the record's custom fields (Admin › Fields & lists; record-panels/custom-fields RecordCustomFields), drawn at the end
-  // of the body column — the page passes it on its first tab only; absent: nothing. The print view prints it after the body.
+  // of the body column — the page passes it on its first tab only; absent: nothing.
   readonly fields?: ReactNode
   // ---- end B-TH-280
   // ---- F-SA-279 (11-customer-page §3.7): below 1280 px the band's button names the conversation the dock holds now ("Thread · SO-…",
@@ -368,10 +370,9 @@ export function RecordFrame(props: RecordFrameProps) {
   )
 }
 
-function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /* F-SA-263 */, dockTab /* F-SA-263 */, printThread, children, closed = true /* B-TH-269 · owb-of-lm16 (LOOK MATCH; prototype: the chat is closed until Chat opens it): every record page docks closed on arrival */, fields /* B-TH-280 */, threadButton: namedButton /* F-SA-279 */, answer /* F-SA-244 */, record /* F-OP-212 */, chatTarget = FRAME_CHAT_TARGET /* owr-b-3 */ }: RecordFrameProps) {
+function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /* F-SA-263 */, dockTab /* F-SA-263 */, children, closed = true /* B-TH-269 · owb-of-lm16 (LOOK MATCH; prototype: the chat is closed until Chat opens it): every record page docks closed on arrival */, fields /* B-TH-280 */, threadButton: namedButton /* F-SA-279 */, answer /* F-SA-244 */, record /* F-OP-212 */, chatTarget = FRAME_CHAT_TARGET /* owr-b-3 */ }: RecordFrameProps) {
   const t = useT(FRAME_NS)
   const slot = useBandSlot()
-  const printing = usePrintMode()
   const pathname = usePathname()
   const params = useSearchParams()
   const root = useRef<HTMLDivElement>(null)
@@ -495,7 +496,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   useEffect(() => {
     const element = root.current
     const scroller = scrollerOf(element)
-    if (!element || !scroller || printing) return
+    if (!element || !scroller) return
     const target = Date.now() - lastTraversal < 1500 ? readPlaces()[address] : undefined
     let observer: ResizeObserver | null = null
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -524,7 +525,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       observer?.disconnect()
       if (timer) clearTimeout(timer)
     }
-  }, [address, printing])
+  }, [address])
 
   // Back from the full-width thread: the body as it was (the same tab and scroll); into it: from its top.
   useLayoutEffect(() => {
@@ -672,16 +673,14 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
 
   const buttonWords = threadButtonWords(fresh) // B-TH-229
   const slots = bandSlotsOf(band) // owb-b5 (w5.2): the slots the page filled; none: today's band
-  // ---- owr-b-3 (F1): the frame's ONE Keyboard line (today's ⋯ always ends with it; the design band's ⋯ too, when it has one).
-  const keysLine: MenuItemDef = { id: 'keys', label: t('keys.line'), icon: <Keyboard size={15} aria-hidden />, description: t('keys.lineHint'), onSelect: () => setKeys(true) }
-  // The design band's doors (model.ts designDoorsOf): a ⋯ only with an action (the page's items, then the shell's Print INSIDE it, then
-  // Keyboard); none where the page places them on its body (`doorsOnPage`) or draws no ⋯ (`noMore`).
-  const doors = designDoorsOf({ doorsOnPage: band.doorsOnPage === true, noMore: band.noMore === true, more: band.more?.length ?? 0, print: Boolean(slot.print) })
-  const printLine: MenuItemDef | null = doors.print === 'menu' && slot.print ? { id: 'print', label: slot.print.label, description: slot.print.hint, icon: <Printer size={15} aria-hidden />, href: slot.print.href, target: '_blank' } : null
+  // The design band's doors (model.ts designDoorsOf): a ⋯ only when the page gives it lines, holding exactly those; none where the page
+  // places them on its body (`doorsOnPage`) or draws no ⋯ (`noMore`). owr-b-21 (the Owner, 2026-11-30; prototype ui.js:164-168): the frame
+  // adds no Print and no "Keyboard" line — the Keyboard window stays behind the page's `?` key (`openKeys`).
+  const doors = designDoorsOf({ doorsOnPage: band.doorsOnPage === true, noMore: band.noMore === true, more: band.more?.length ?? 0 })
   const designMore = doors.menu ? (
     <Menu
       label={<MoreHorizontal size={16} aria-label={band.moreLabel ?? t('more')} />}
-      items={[...(band.more ?? []), ...(printLine ? [printLine] : []), { id: 'sep-keys', separator: true }, keysLine]}
+      items={[...(band.more ?? [])]}
       align="right"
       triggerProps={{ 'aria-label': band.moreLabel ?? t('more') }}
     />
@@ -726,8 +725,8 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   // W12: Chat in the design band only where the design draws it (or while the conversation's only door is the band: the dock).
   const designChat = hasThread && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : bandChatOf({ chatInBand: band.chatInBand === true, toPanel }) ? threadButton : null
   // owb-of-lm20 (LOOK MATCH; prototype ui.js bandHTML): the design band — one row that wraps; the acts at its end, the main button LAST.
-  // owr-b-3 (F1, D12, W12): then the ⋯ only when it holds an action (Print inside it), as the portal's band; Chat only where the design
-  // draws it; no Live (only the "updates paused" notice after the chips).
+  // owr-b-3 (F1, D12, W12): then the ⋯ only when the page gives it lines, as the portal's band; Chat only where the design draws it; no
+  // Live (only the "updates paused" notice after the chips).
   const designBand = band.design ? (
     <div className={viewOpen ? 'fw-rcf-dband is-thread' : 'fw-rcf-dband'}>
       <span className="fw-rcf-dback">
@@ -787,29 +786,19 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
           {band.primary && <span className="fw-rcf-primary">{band.primary}</span>}
           {hasThread && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : threadButton /* owb-b5 (w5.2): the Chat door takes the Thread button's place */}
           {peoplePart /* owb-b5 (w5.2) · owr-b-3: the People faces slot where the page passes no People of its own */}
-          <Menu
-            label={<MoreHorizontal size={16} aria-label={band.moreLabel ?? t('more')} />}
-            items={[...(band.more ?? []), ...(band.more?.length ? [{ id: 'sep-keys', separator: true }] : []), keysLine]}
-            align="right"
-            triggerProps={{ 'aria-label': band.moreLabel ?? t('more') }}
-          />
-          {slot.actions}
+          {/* owr-b-21: the ⋯ only with the page's own lines (no Keyboard line, no shell Print beside it). */}
+          {band.more?.length ? (
+            <Menu
+              label={<MoreHorizontal size={16} aria-label={band.moreLabel ?? t('more')} />}
+              items={[...band.more]}
+              align="right"
+              triggerProps={{ 'aria-label': band.moreLabel ?? t('more') }}
+            />
+          ) : null}
         </span>
       }
     />
   )
-
-  // The print view: the band, the body, then what the thread prints; no dock, no pop-ups.
-  if (printing) {
-    return (
-      <div className="fw-rcf-print">
-        {header}
-        {children}
-        {fields /* B-TH-280 */}
-        {printThread}
-      </div>
-    )
-  }
 
   return (
     <FrameContext.Provider value={state}>

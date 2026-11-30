@@ -156,8 +156,8 @@ export interface RecordWaitingProps {
 
 /**
  * pattern M: a record before it is read — loading, failed, missing or refused — on the shared record frame: the design band (‹ back, a
- * skeleton while read or the state's title; `design: true`, so the band never jumps once the record is read; the frame's ⋯ with Print
- * and Keyboard), no thread, then the state card in the body with the same words as the record's page.
+ * skeleton while read or the state's title; `design: true`, so the band never jumps once the record is read; owr-b-21: no ⋯ — the frame
+ * adds no Print and no Keyboard line), no thread, then the state card in the body with the same words as the record's page.
  */
 export function RecordWaiting({ look, recordType, back, state: given, problem = null, onRetry, title, forbidden, note, children }: RecordWaitingProps): ReactElement {
   const t = useT(look.ns)
