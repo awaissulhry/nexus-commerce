@@ -4,8 +4,11 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator, messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
+import { EVERYBODY } from './chat/api'
+import { BASKET_ID, CASES } from './chat/fixtures'
 import { NO_FIND } from './chat/model'
 import { FindBar } from './chat/view/FindBar'
+import { FloorChatView, SHARED_NAMESPACES, type FloorChatViewModel } from './chat/view/FloorChatView'
 
 /**
  * owr-s5-23 — the floor's look round 4 leftovers (look/S5.md rows named per block). Written, run at the end (Owner rule "checks only at
@@ -53,5 +56,37 @@ describe('step 2 — the floor chat\'s Find box shows ONE × while a word is typ
     expect(typed.match(/fw-fchat-x/g)).toHaveLength(1)
     expect(typed.match(/lucide-x(?![\w-])/g)).toHaveLength(1)
     expect(draw(createElement(FindBar, { query: NO_FIND, writers: [], t: chatT, onFind: () => undefined }))).not.toContain('fw-fchat-x')
+  })
+})
+
+describe('step 3 — a basket\'s name in the chat list row, the chat head and a found message\'s row is in the MONO face (S5-2 (5), S5-3)', () => {
+  const css = src('./chat/chat.css')
+  const page = (view: FloorChatViewModel) => draw(createElement(FloorChatView, { model: view, onAction: () => undefined }), ['floor', 'floor-chat', 'floor-help2', 'floor-machine', 'floor-basket', ...SHARED_NAMESPACES])
+
+  it('ONE rule sets the mono face on the three places (P chat.js:187 `<span class="mono">`); "Floor · everybody" is never one of them', () => {
+    expect(css).toContain(".fw-fchat .fw-cp-row[data-chat]:not([data-chat='everybody']) .fw-cp-r1 > b,\n.fw-fchat-conv[data-basket='true'] .fw-cp-htitle,\n.fw-fchat .fw-fchat-bname {\n  font-family: var(--nds-font-mono);\n}")
+    // the CSS names the everybody chat's key as the page does
+    expect(EVERYBODY).toBe('everybody')
+  })
+
+  it('the list: a basket\'s row carries its chat key and its name in the row\'s <b> (the rule\'s subject); everybody\'s row its own key', () => {
+    const html = page(CASES.list)
+    expect(html).toMatch(new RegExp(`data-chat="${BASKET_ID}"[^>]*>.*?<span class="fw-cp-r1"><b class="fw-cp-ell">B-0405</b>`))
+    expect(html).toContain('data-chat="everybody"')
+  })
+
+  it('a basket\'s chat: its section says data-basket and the head\'s title is the name; Floor · everybody\'s section does not', () => {
+    const basket = page(CASES.chat)
+    expect(basket).toContain('<section class="fw-fchat-conv" data-basket="true"')
+    expect(basket).toMatch(/class="fw-cp-htitle">B-0405/)
+    expect(page(CASES.everybody)).not.toContain('data-basket=')
+    expect(page(CASES.list)).not.toContain('data-basket=')
+  })
+
+  it('found messages: the basket\'s hit names it in the mono face; the everybody hit and the chats found by name keep the plain face', () => {
+    const html = page(CASES.listSearch)
+    expect(html).toContain('<b class="fw-cp-ell fw-fchat-bname">B-0405</b>')
+    expect(html.match(/fw-fchat-bname/g)).toHaveLength(1)
+    expect(html).toContain('<b class="fw-cp-ell">Floor · everybody</b>')
   })
 })

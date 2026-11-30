@@ -130,6 +130,16 @@
   unicode-bidi: plaintext;
 }
 
+/* owr-s5-23 step 3 (look S5-2 (5), S5-3; P chat.js:187 floorInfo `<span class="mono">B-0405</span>`, base.css `.mono`): a basket's NAME in
+   the chat list's row (S1's ChatRow: its chat key is the basket's, never "everybody"), the chat's head (S1's PanelHead under the section
+   FloorChatView marks `data-basket`) and a found message's row (`fw-fchat-bname`) is in the MONO face, as the floor names a basket
+   elsewhere (`fw-bk-code`); size and weight stay the row's and the head's. The chats found by name keep P's plain words. */
+.fw-fchat .fw-cp-row[data-chat]:not([data-chat='everybody']) .fw-cp-r1 > b,
+.fw-fchat-conv[data-basket='true'] .fw-cp-htitle,
+.fw-fchat .fw-fchat-bname {
+  font-family: var(--nds-font-mono);
+}
+
 .fw-fchat .fw-cp-r2 .fw-cp-ell {
   font-size: 15px;
   unicode-bidi: plaintext;
