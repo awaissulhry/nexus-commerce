@@ -16,6 +16,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { materialsOf } from '../sheet/sheet'
 import { millimetres, portalSizesFor, protectorZones } from './sizes'
+import { ordersWith } from '../../sales/portal-ordering/catalogue-pictures'
 
 /**
  * owb-pd4s s.3 (S4 products; design § 5q "Customer"): the customer's product Sizes — GET /portal/catalogue/:styleId/sizes — on a
@@ -173,5 +174,29 @@ describe('GET /portal/catalogue/:styleId/sizes (portalSizesFor)', () => {
     expect(office.statusCode, office.body).toBe(403)
     const partner = await app.inject({ method: 'GET', url: `/portal/catalogue/${jkt01}/sizes`, headers: { 'x-test-session': 'partner' } })
     expect(partner.statusCode, partner.body).toBe(401)
+  })
+})
+
+// owr-s4-15b (look round 3 SP-5 / W67: the card said "in 4 orders", the product page "5 orders of yours" — it counted the cancelled order;
+// design prod.js:36 `prodOrders` leaves a gone order out): the portal product page says THE count of the card — the catalogue's own count
+// (sales/portal-ordering ordersWith, read here, never changed), which leaves a cancelled order out; another customer counts none (party wall).
+describe("owr-s4-15b — the customer's order count with a product (SP-5 / W67)", () => {
+  const countFor = (partyId: string) =>
+    database.withScope({ audience: 'office', tenantId: tenant, actorId: user }, async (client) => (await ordersWith(client, { companyId: companyA, partyId, styleIds: [jkt01] })).get(jkt01) ?? 0)
+  it('a cancelled order is left out of the count the card and the page read; customer B counts none of customer A\'s orders', async () => {
+    const orders = await admin<{ id: string; status: string }>(
+      `SELECT DISTINCT o.id, o.status::text AS status FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l."styleId" = $1 AND l."partyId" = $2 AND l."companyId" = $3 AND l.kind::text <> 'FEE' AND o.status::text <> 'CANCELLED'`,
+      [jkt01, P1, companyA],
+    )
+    expect(await countFor(P1)).toBe(orders.length)
+    if (orders.length > 0) {
+      await replica(`UPDATE "SalesOrder" SET status = 'CANCELLED' WHERE id = $1`, [orders[0]!.id])
+      try {
+        expect(await countFor(P1)).toBe(orders.length - 1)
+      } finally {
+        await replica(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, [orders[0]!.id, orders[0]!.status])
+      }
+    }
+    expect(await countFor(P3)).toBe(0)
   })
 })
