@@ -151,6 +151,7 @@
     "rec": {
       "what": {
         "basket": "Basket",
+        "paused": "Paused",
         "problem": "Problem",
         "photo": "Photo",
         "quality": "Quality check",
@@ -164,6 +165,7 @@
         "other": "Action"
       },
       "to": {
+        "waiting": "Waiting",
         "working": "Working",
         "paused": "Paused",
         "done": "Done",

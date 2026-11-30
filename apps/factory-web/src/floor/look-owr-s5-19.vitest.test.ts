@@ -4,12 +4,19 @@ import { fileURLToPath } from 'node:url'
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { messagesFor } from '../lib/i18n/messages'
+import type { ApiClient } from '../lib/api/client'
+import { FloorWordsProvider } from '../lib/floor-words/provider'
+import { LOCALES } from '../lib/i18n/locales'
+import { CATALOGUE, messagesFor, URDU } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import type { BasketTeam } from './basket/api'
 import { basketNameOf } from './basket/model'
 import { UndoBar } from './basket/undo/view/UndoBar'
 import { givePeopleOf } from './leader/give'
+import { keptDayOf, wantMyDay } from './me/api'
+import { leaderShownOf } from './me/model'
+import { myRecordOf } from './me/record'
+import { MeView, type MeModel } from './me/view/MeView'
 
 /**
  * owr-s5-19 — the floor's last look differences (look/S5.md rows named per block). Written, run at the end (Owner rule "checks only at
@@ -129,5 +136,96 @@ describe('step 4 — "Another team for an order" wears the prototype\'s swap ico
     expect(view).toContain('swap: <ArrowRightLeft />')
     expect(view).not.toContain('ArrowLeftRight')
     expect(src('./leader/team-card.ts')).toContain("{ kind: 'TEAM', key: 'needTeam', icon: 'swap' }")
+  })
+})
+
+describe('step 5 — Me: My day keeps its numbers offline, My record\'s line as the prototype, no leader chip of herself (W-84 (2) (3), F6, F7)', () => {
+  const me: MeModel = {
+    name: 'Tilde Lead',
+    role: 'WORKER',
+    profile: { team: { id: 't-1', name: 'Team Tilde' }, leader: { name: 'Tilde Lead' }, departments: [], floorLocales: ['en'] },
+    state: 'ready',
+    departments: [],
+    department: null,
+    languageName: 'English',
+    settings: { large: false, sound: true },
+    record: [],
+    locale: 'en',
+    jobs: [],
+  }
+  const drawMe = (model: MeModel) =>
+    renderToString(createElement(FloorWordsProvider, { locale: 'en' }, createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-help2']) }, createElement(MeView, { model, onAction: () => undefined }))))
+
+  it('(a) the numbers read last for this person stay on the phone (page memory), never another person\'s; a failed read keeps nothing new', async () => {
+    const answering = (counts: { started: number; done: number; problems: number } | null) => ({ get: async (_path: string, options: { schema: { parse: (value: unknown) => unknown } }) => options.schema.parse({ counts }) }) as unknown as ApiClient
+    const failing = { get: async () => Promise.reject(new TypeError('Failed to fetch')) } as unknown as ApiClient
+    expect(keptDayOf(null)).toBeNull()
+    expect((await wantMyDay(answering({ started: 0, done: 0, problems: 0 }), 'w-omar')).ok).toBe(true)
+    expect(keptDayOf('w-omar')).toEqual({ started: 0, done: 0, problems: 0 })
+    expect(keptDayOf('w-tilde')).toBeNull()
+    expect((await wantMyDay(failing, 'w-omar')).ok).toBe(false)
+    expect(keptDayOf('w-omar')).toEqual({ started: 0, done: 0, problems: 0 })
+    // Me starts from it and reads it again through the kept read (online only).
+    const container = src('./me/Me.tsx')
+    expect(container).toContain('useState<MyDayCounts | null>(() => keptDayOf(person))')
+    expect(container).toContain('void wantMyDay(api, person).then(')
+    // the zeros it read are drawn ("0 Started · 0 Done · 0 Problems"), as P keeps them with no network
+    const html = drawMe({ ...me, day: keptDayOf('w-omar') })
+    expect(html.match(/class="fw-me-daynum">0</g)).toHaveLength(3)
+  })
+
+  it('(b) a pause: the basket\'s picture part (its shirt mark: the phone keeps no picture) · "Paused B-0001J2" · "Working → Paused" · the tick', () => {
+    const rows = myRecordOf(
+      [{ clientEventId: 'e-1', kind: 'production.scan.pause', payload: { code: CODE, workOrderOperationId: 'op-1' }, occurredAt: '2026-11-30T09:15:00.000Z', workerId: 'w-1', state: 'waiting', refusal: null }],
+      'w-1',
+    )
+    expect(rows[0]).toMatchObject({ what: 'paused', from: 'working', to: 'paused', code: CODE })
+    const html = drawMe({ ...me, record: rows })
+    const line = html.slice(html.indexOf('class="fw-me-logi"'))
+    expect(line).toContain('class="fw-me-logpic"')
+    expect(line).toContain('lucide-shirt')
+    expect(line).not.toContain('lucide-history')
+    expect(line).toContain('<bdi class="fw-me-logcode">B-0001J2</bdi>')
+    expect(line).not.toContain(CODE)
+    const order = ['Paused', 'B-0001J2', 'fw-me-logfrom', 'Working', 'lucide-arrow-right', 'Paused', 'On this phone'].reduce<number[]>((at, word) => [...at, line.indexOf(word, (at[at.length - 1] ?? -1) + 1)], [])
+    expect(order.every((at) => at >= 0)).toBe(true)
+  })
+
+  it('(b) a line of no basket keeps the history mark (a team\'s ask: the hand); a Done says only where it went', () => {
+    const rows = myRecordOf(
+      [
+        { clientEventId: 'e-2', kind: 'floor.suggestion', payload: { kind: 'IDEA', withName: true }, occurredAt: '2026-11-30T09:10:00.000Z', workerId: 'w-1', state: 'recorded', refusal: null },
+        { clientEventId: 'e-3', kind: 'production.scan.report', payload: { code: CODE, workOrderOperationId: 'op-1', good: 1 }, occurredAt: '2026-11-30T09:20:00.000Z', workerId: 'w-1', state: 'recorded', refusal: null },
+      ],
+      'w-1',
+    )
+    const html = drawMe({ ...me, record: rows })
+    const record = html.slice(html.indexOf('id="fw-me-record"'))
+    expect(record.match(/class="fw-me-logic"/g)).toHaveLength(1)
+    expect(record).toContain('lucide-history')
+    expect(record.match(/class="fw-me-logfrom"/g)).toBeNull()
+  })
+
+  it('(b) the words: "Paused" and "Waiting" in en, it and Urdu (P/floor.js LOGW, P/core.js W)', () => {
+    for (const locale of LOCALES) {
+      expect(CATALOGUE[locale]['floor-help2']!['me.rec.what.paused'], locale).toBeTruthy()
+      expect(CATALOGUE[locale]['floor-help2']!['me.rec.to.waiting'], locale).toBeTruthy()
+    }
+    expect(CATALOGUE.it['floor-help2']!['me.rec.what.paused']).toBe('In pausa')
+    expect(CATALOGUE.it['floor-help2']!['me.rec.to.waiting']).toBe('In attesa')
+    expect(URDU['floor-help2']!['me.rec.what.paused']).toBe('رکا ہوا')
+    expect(URDU['floor-help2']!['me.rec.to.waiting']).toBe('انتظار')
+  })
+
+  it('(c) a team leader\'s own Me has no "Team leader: <herself>"; a worker\'s Me names her leader; another leader\'s name stays', () => {
+    expect(leaderShownOf({ ...me, role: 'LEADER' })).toBeNull()
+    expect(leaderShownOf(me)).toBe('Tilde Lead')
+    expect(leaderShownOf({ ...me, name: 'Omar Operator' })).toBe('Tilde Lead')
+    expect(leaderShownOf({ ...me, role: 'LEADER', name: 'Petra Printer' })).toBe('Tilde Lead')
+    expect(leaderShownOf({ ...me, profile: { ...me.profile!, leader: { name: null } } })).toBeNull()
+    const own = drawMe({ ...me, role: 'LEADER' })
+    expect(own).not.toContain('Team leader: Tilde Lead')
+    expect(own).toContain('Team Tilde')
+    expect(drawMe({ ...me, name: 'Omar Operator' })).toContain('Team leader: Tilde Lead')
   })
 })

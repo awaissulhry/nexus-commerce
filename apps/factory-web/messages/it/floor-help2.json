@@ -151,6 +151,7 @@
     "rec": {
       "what": {
         "basket": "Cesto",
+        "paused": "In pausa",
         "problem": "Problema",
         "photo": "Foto",
         "quality": "Controllo qualità",
@@ -164,6 +165,7 @@
         "other": "Azione"
       },
       "to": {
+        "waiting": "In attesa",
         "working": "In lavorazione",
         "paused": "In pausa",
         "done": "Fatto",
