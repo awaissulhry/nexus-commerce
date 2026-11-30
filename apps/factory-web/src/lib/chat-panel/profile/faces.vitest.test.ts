@@ -3,6 +3,8 @@ import { createElement, type ComponentType } from 'react'
 import { describe, expect, it } from 'vitest'
 import { BandPeopleFaces } from '../../../areas/_shared/record-frame/BandPeopleFaces'
 import { ChatPanelContext, type ChatPanel } from '../../record-frame/chat-panel'
+import { faceKeyOf } from '../../record-thread/RecordThread'
+import { chatReducer, CLOSED } from '../state'
 import { render, renderView, textOf } from '../../record-thread/parts/testing'
 import type { ChatPanelApi } from '../index'
 import { PeopleFaces } from './containers'
@@ -94,16 +96,63 @@ describe('the slots', () => {
   it('BASE’s band slot: nothing without the office chat panel (today’s band, node for node), nothing for a record with no people read', () => {
     expect(render(createElement(BandPeopleFaces, { record: { type: 'SalesOrder', id: 'o1' } }))).toBe('')
     expect(render(createElement(ChatPanelContext.Provider, { value: panel }, createElement(BandPeopleFaces, { record: { type: 'Invoice', id: 'i1' } })))).toBe('')
-    // with the panel and an order: the read runs first, nothing is drawn yet (no throw without the office session)
+    // a panel context but no office chat port (a unit render without owr-s1-4's host): nothing, never a throw
     expect(render(createElement(ChatPanelContext.Provider, { value: panel }, createElement(BandPeopleFaces, { record: { type: 'SalesOrder', id: 'o1' } })))).toBe('')
+    // the design draws People on the order's band only (prototype rec.js:81): never a customer's General, never a group
+    const band = readFileSync(new URL('../../../areas/_shared/record-frame/BandPeopleFaces.tsx', import.meta.url), 'utf8')
+    expect(band).toContain('const chat = bandChatOf(record)')
+    expect(band).toContain('const api = useOfficeChatApi()')
   })
   it('the press opens the panel at the record, then asks it for that chat’s info (source pins)', () => {
     const band = readFileSync(new URL('../../../areas/_shared/record-frame/BandPeopleFaces.tsx', import.meta.url), 'utf8')
-    expect(band).toMatch(/if \(frame\?\.showThread\) frame\.showThread\(\)[\s\S]{0,200}askChatInfo\(ask\.chat, \{ add: ask\.add \}\)/)
+    expect(band).toMatch(/if \(frame\?\.showThread\) frame\.showThread\(\)[\s\S]{0,200}askChatInfo\(ask\.chat, \{ add: ask\.add, opened: true \}\)/)
     expect(band).toContain('controls={panel.panelId}')
     const containers = readFileSync(new URL('./containers.tsx', import.meta.url), 'utf8')
     expect(containers).toMatch(/if \(onOpen\) onOpen\(ask\)\s*else askChatInfo\(chat, \{ add: ask\.add \}\)/)
     // the band re-reads after the info's Add / Take out of the same chat
     expect(containers).toMatch(/onPeopleChanged\(\(changed\) => \{\s*if \(sameChat\(changed, chatRef\.current\)\) setTick/)
+  })
+})
+
+describe('the panel side of the ask (owr-s1-6 wiring in web A’s core and containers)', () => {
+  it('the core listens: a portal ask opens the chat first, an office ask (opened) only switches to the info', () => {
+    const core = readFileSync(new URL('../use-chat-panel.ts', import.meta.url), 'utf8')
+    expect(core).toMatch(/onChatInfoAsk\(\(\{ chat, opened \}\) => \{\s*if \(!opened\) \{[\s\S]{0,260}openAt\(shown && sameTarget\(shown, target\) \? shown : target\)[\s\S]{0,40}\}\s*dispatch\(\{ type: 'info' \}\)/)
+    // the reducer: opened at the chat, then the info (the band's press ends on the chat's info)
+    const at = { type: 'SalesOrder', id: 'o1', label: 'SO-1' }
+    expect(chatReducer(chatReducer(CLOSED, { type: 'openAt', chat: at }), { type: 'info' })).toEqual({ kind: 'info', chat: at })
+  })
+  it('the chat info reads again with the panel (refreshSeq), never at mount', () => {
+    expect(readFileSync(new URL('../use-chat-panel.ts', import.meta.url), 'utf8')).toContain('setRefreshSeq((n) => n + 1)')
+    expect(readFileSync(new URL('../view/ChatPanel.tsx', import.meta.url), 'utf8')).toContain('<ChatInfo {...slot} refresh={refreshSeq} />')
+    const containers = readFileSync(new URL('./containers.tsx', import.meta.url), 'utf8')
+    expect(containers).toMatch(/if \(refresh === seen\.current\) return/)
+  })
+  it('both doors provide the people host around the panel and pass the re-read count', () => {
+    const office = readFileSync(new URL('../../../areas/_shared/chat-panel/OfficeChatPanel.tsx', import.meta.url), 'utf8')
+    expect(office).toContain("chatPeopleHostOf({ door: 'office', permissions: session.permissions, companyCode: company, client })")
+    expect(office).toContain('<ChatPeopleHostProvider value={peopleHost}>{children}</ChatPeopleHostProvider>')
+    expect(office).toContain('refreshSeq={core.refreshSeq}')
+    const portal = readFileSync(new URL('../../../portal/shell/chat/PortalChatPanel.tsx', import.meta.url), 'utf8')
+    expect(portal).toContain('<ChatPeopleHostProvider value={peopleHost ?? NO_PEOPLE_HOST}>')
+    expect(portal).toContain('refreshSeq={core.refreshSeq}')
+    const shell = readFileSync(new URL('../../../portal/shell/PortalShell.tsx', import.meta.url), 'utf8')
+    expect(shell).toContain("chatPeopleHostOf({ door: 'portal', permissions: me.permissions, client: api })")
+    expect(shell).toContain('peopleHost={peopleHost}>')
+  })
+})
+
+describe('a bubble’s face → the person route’s key (faceKeyOf, aligned with the server’s face keys)', () => {
+  it('only an office person’s USER:<id> is a person key (u:<id>)', () => {
+    expect(faceKeyOf('USER:0190f0e2-0000-7000-8000-000000000001')).toBe('u:0190f0e2-0000-7000-8000-000000000001')
+  })
+  it('a PARTY:<id> is a party contact (a mail sender: no account, the server keys it c:<hash>): no profile door', () => {
+    expect(faceKeyOf('PARTY:0190f0e2-0000-7000-8000-000000000002')).toBeNull()
+  })
+  it('a name-only sender, the system, a hidden writer: no key', () => {
+    expect(faceKeyOf('PARTY~Anna')).toBeNull()
+    expect(faceKeyOf(undefined)).toBeNull()
+    expect(faceKeyOf(null)).toBeNull()
+    expect(faceKeyOf('WORKER:w1')).toBeNull()
   })
 })

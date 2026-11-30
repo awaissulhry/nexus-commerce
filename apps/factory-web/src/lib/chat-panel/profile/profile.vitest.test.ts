@@ -152,13 +152,16 @@ describe('the bus: the band asks the panel for a chat’s info; the people read 
     const asks: unknown[] = []
     const stop = onChatInfoAsk((ask) => asks.push(ask))
     askChatInfo(chat, { add: true })
-    expect(asks).toEqual([{ chat, add: true }])
+    expect(asks).toEqual([{ chat, add: true, opened: false }])
     expect(takePendingAdd({ recordType: 'SalesOrder', recordId: 'other' })).toBe(false)
     expect(takePendingAdd(chat)).toBe(true)
     expect(takePendingAdd(chat)).toBe(false)
+    // the office band opened the panel itself: the ask says so
+    askChatInfo(chat, { opened: true })
+    expect(asks[1]).toEqual({ chat, add: false, opened: true })
     stop()
     askChatInfo(chat)
-    expect(asks).toHaveLength(1)
+    expect(asks).toHaveLength(2)
   })
   it('peopleChanged reaches every listener; a listener that throws stops no other', () => {
     const seen: string[] = []
@@ -171,7 +174,7 @@ describe('the bus: the band asks the panel for a chat’s info; the people read 
     a()
     b()
   })
-  it('a group’s version this tab saw is kept for the next change (the info read carries none: contract gap)', () => {
+  it('a group’s version this tab saw is kept for the next change (when the info read answers none)', () => {
     expect(groupVersionOf('g-none')).toBeNull()
     rememberGroupVersion('g1', 3)
     expect(groupVersionOf('g1')).toBe(3)
@@ -345,6 +348,10 @@ describe('the containers (server render: the first state; the doors through the 
     expect(source).toContain('.removePerson(chat, userId)')
     expect(source).toContain('.updateGroup(groupId, { ...change, version: version ?? 0 })')
     expect(source).toContain('peopleChanged(chat)')
+    // the info read's group version and (office) party: PATCH / DELETE and the office pick list
+    expect(source).toContain('answer?.version ?? null')
+    expect(source).toContain('answer?.party?.id ?? null')
+    expect(source).toContain('.pickList(partyId, control.signal)')
     expect(source).toContain('nav?.openPerson(faceKey)')
     expect(source).toContain('nav?.openFind()')
     expect(source).toMatch(/search: SEARCH_BUILT && !!nav/)

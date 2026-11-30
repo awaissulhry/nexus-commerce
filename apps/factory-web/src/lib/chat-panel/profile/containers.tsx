@@ -38,23 +38,23 @@ function useLatest<T>(value: T) {
   return ref
 }
 
+/** Calls `bump` when the host's `refresh` number changes after the first render (the panel's re-read count; never at mount). */
+function useOnRefresh(refresh: number, bump: () => void) {
+  const seen = useRef(refresh)
+  const latest = useLatest(bump)
+  useEffect(() => {
+    if (refresh === seen.current) return
+    seen.current = refresh
+    latest.current()
+  }, [refresh, latest])
+}
+
 /**
- * Two facts the contract's info read does not carry yet (build/notes/owr-s1-6.md, "contract gaps"): a group's `version` (PATCH and DELETE
- * need it) and, on the office, the chat's customer `party.id` (the office pick list needs `partyId`). Read loosely: once the server and
- * web A's `infoSchema` carry them, these parts use them; until then the version is the last this tab saw and the office add box says its
- * pick list could not be read.
+ * Two facts of the info read (S1-contract § info, added 2026-11-30; web A's `infoSchema` keeps both): a group's `version` (PATCH and
+ * DELETE need it; else the last version this tab saw) and, on the office, the chat's `party` (the pick list's `partyId`).
  */
-const loose = (value: object): Readonly<Record<string, unknown>> => value as Readonly<Record<string, unknown>>
-function versionIn(answer: ChatInfoAnswer | null): number | null {
-  const version = answer ? loose(answer).version : undefined
-  return typeof version === 'number' ? version : null
-}
-function partyIdIn(answer: ChatInfoAnswer | null): string | null {
-  const party = answer ? loose(answer).party : undefined
-  if (typeof party !== 'object' || party === null) return null
-  const id = loose(party).id
-  return typeof id === 'string' ? id : null
-}
+const versionIn = (answer: ChatInfoAnswer | null): number | null => answer?.version ?? null
+const partyIdIn = (answer: ChatInfoAnswer | null): string | null => answer?.party?.id ?? null
 
 // ── the chat info (the panel's view `info`) ─────────────────────────────────────────────────────────────────────────────
 
@@ -94,7 +94,7 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
   const [deleting, setDeleting] = useState(false)
   const [notice, setNotice] = useState<{ key: string; bad: boolean } | null>(null)
   const [tab, setTab] = useState<MediaKind>('PHOTO')
-  const [media, setMedia] = useState<{ state: 'loading' | 'error' | 'ready'; items: MediaItem[]; cursor: string | null; loadingMore: boolean }>({ state: 'loading', items: [], cursor: null, loadingMore: false })
+  const [media, setMedia] = useState<{ tab: MediaKind; state: 'loading' | 'error' | 'ready'; items: MediaItem[]; cursor: string | null; loadingMore: boolean }>({ tab: 'PHOTO', state: 'loading', items: [], cursor: null, loadingMore: false })
   const [thumbs, setThumbs] = useState<Record<string, string | null>>({})
   const [tick, setTick] = useState(0)
   const addedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -102,9 +102,8 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
   const apiRef = useLatest<ChatPanelApi>(api)
   const groupId = chat.recordType === 'ChatGroup' ? chat.recordId : null
 
-  useEffect(() => {
-    if (refresh > 0) setTick((n) => n + 1)
-  }, [refresh])
+  // The panel's re-read (a live thread change, a reconnect, a change made here): read everything again.
+  useOnRefresh(refresh, () => setTick((n) => n + 1))
   useEffect(
     () => () => {
       if (addedTimer.current) clearTimeout(addedTimer.current)
@@ -161,7 +160,7 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
     return () => control.abort()
   }, [apiRef, photoFileId])
 
-  // The add box's pick list, read when the box opens: the portal its own; the office the chat's customer's (`partyIdIn`: contract gap).
+  // The add box's pick list, read when the box opens: the portal its own; the office the chat's customer's (the info's `party`).
   const partyId = door === 'portal' ? null : partyIdIn(info.answer)
   useEffect(() => {
     if (!addOpen || pick !== null) return
@@ -190,15 +189,16 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
   )
   useEffect(() => {
     const control = new AbortController()
-    setMedia({ state: 'loading', items: [], cursor: null, loadingMore: false })
+    // Another tab: "Reading…"; the same tab read again (a refresh): its rows stay until the answer.
+    setMedia((was) => (was.tab === tab && was.state === 'ready' ? was : { tab, state: 'loading', items: [], cursor: null, loadingMore: false }))
     apiRef.current
       .media(chat, { kind: tab }, control.signal)
       .then((page) => {
-        setMedia({ state: 'ready', items: [...page.items], cursor: page.nextCursor, loadingMore: false })
+        setMedia({ tab, state: 'ready', items: [...page.items], cursor: page.nextCursor, loadingMore: false })
         if (tab === 'PHOTO') readThumbs(page.items, control.signal)
       })
       .catch((error: unknown) => {
-        if (!isAbort(error)) setMedia({ state: 'error', items: [], cursor: null, loadingMore: false })
+        if (!isAbort(error)) setMedia((was) => (was.tab === tab && was.state === 'ready' ? was : { tab, state: 'error', items: [], cursor: null, loadingMore: false }))
       })
     return () => control.abort()
   }, [apiRef, chat, tab, tick, readThumbs])
@@ -262,9 +262,10 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
       door,
       tab,
       counts: answer?.counts ?? { photos: 0, files: 0, voice: 0 },
-      state: media.state,
-      items: media.items,
-      more: media.cursor !== null,
+      // The rows of the tab shown only (a tab just pressed reads first: never the other tab's rows in its place).
+      state: media.tab === tab ? media.state : 'loading',
+      items: media.tab === tab ? media.items : [],
+      more: media.tab === tab && media.cursor !== null,
       loadingMore: media.loadingMore,
       thumbs,
       today: dayOf(new Date()),
@@ -384,7 +385,7 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
             apiRef.current
               .media(chat, { kind: tab, cursor: media.cursor })
               .then((page) => {
-                setMedia((was) => ({ state: 'ready', items: [...was.items, ...page.items], cursor: page.nextCursor, loadingMore: false }))
+                setMedia((was) => ({ tab: was.tab, state: 'ready', items: [...was.items, ...page.items], cursor: page.nextCursor, loadingMore: false }))
                 if (tab === 'PHOTO') readThumbs(page.items)
               })
               .catch(() => setMedia((was) => ({ ...was, loadingMore: false })))
@@ -484,9 +485,7 @@ function PeopleFacesContainer({ door, chat, api, onOpen, controls, refresh = 0, 
   // Keyed by the chat (`PeopleFaces`): the chat never changes inside; a new port object alone reads nothing again.
   const apiRef = useLatest<ChatPanelApi>(api)
   const chatRef = useLatest(chat)
-  useEffect(() => {
-    if (refresh > 0) setTick((n) => n + 1)
-  }, [refresh])
+  useOnRefresh(refresh, () => setTick((n) => n + 1))
   // The info's Add / Take out of THIS chat: read again (the band and the chat never disagree).
   useEffect(
     () =>
@@ -512,7 +511,7 @@ function PeopleFacesContainer({ door, chat, api, onOpen, controls, refresh = 0, 
       {...(controls ? { controls } : {})}
       {...(className ? { className } : {})}
       onOpen={() => {
-        const ask: ChatInfoAsk = { chat, add: people.length === 0 }
+        const ask: ChatInfoAsk = { chat, add: people.length === 0, opened: false }
         if (onOpen) onOpen(ask)
         else askChatInfo(chat, { add: ask.add })
       }}
