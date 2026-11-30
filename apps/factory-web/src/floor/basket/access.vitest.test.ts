@@ -134,7 +134,8 @@ describe('the one tap\'s outcome', () => {
 
   it('the read keeps `access`; an older answer reads as none', () => {
     expect(basketReadSchema.parse(locked({ typeId: TYPE, asked: true })).access).toEqual({ typeId: TYPE, asked: true })
-    const { access: _access, ...older } = basketRead()
+    const older: Record<string, unknown> = { ...basketRead() }
+    delete older.access
     expect(basketReadSchema.parse(older).access).toBeNull()
   })
 })
