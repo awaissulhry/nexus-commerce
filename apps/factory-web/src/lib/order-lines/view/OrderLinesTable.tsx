@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, Columns3, Copy, Eye, FileText, Hourglass, Image as ImageIcon, Info, MessageSquare, Plus, Undo2, X } from 'lucide-react'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useRoomWidth } from '../../order-cells/use-room-width'
@@ -75,10 +75,24 @@ export interface OrderLinesModel {
    * room (the New order window keeps its table).
    */
   readonly stack?: 'least'
+  /**
+   * owr-s2-27b (the office's SENT order page as the design; prototype rec.js linesTab — ONE card per kind + material): the lines split by
+   * group, each group drawn inside the host's own card (the table's `card`). The rules stay the table's, over ALL its lines (take-out while
+   * the ORDER has more than one line, the held words); the new line "Add a line" drew goes in the last group; no foot (the host draws its
+   * "Add a line" in its own answer line). Absent (the portal, the New order window): ONE table, as before.
+   */
+  readonly groups?: readonly LinesGroup[]
 }
 
-/** The keys the office says in its own words. owb-of-wf5: 'mode.sentAdds' gone (a sent order the office writes has no mode line). */
-const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria', 'pieces.counted'])
+/** owr-s2-27b: one group of lines (a card of the order page: a kind + material) — its key and its lines' ids. */
+export interface LinesGroup {
+  readonly key: string
+  readonly rowIds: readonly string[]
+}
+
+/** The keys the office says in its own words. owb-of-wf5: 'mode.sentAdds' gone (a sent order the office writes has no mode line).
+ * owr-s2-27b: + 'col.factory' (the office's "Unit price", prototype rec.js linesTab; no office host drew it before). */
+const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'col.factory', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria', 'pieces.counted'])
 
 /** owb-po-lm2d: a column's least width in rem (the model wide; the Material select whole: "Not decided yet"; the rest as before). */
 export const COLUMN_MIN_REM: Readonly<Record<string, number>> = { model: 11, material: 10.5, other: 7.5 }
@@ -177,7 +191,16 @@ export function OrderLinesColumnsDoor({ model, actions }: { model: OrderLinesMod
   )
 }
 
-export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'foot' }: { model: OrderLinesModel; actions?: OrderLinesActions; foot?: ReactNode; columnsDoor?: 'foot' | 'host' }) {
+/** owr-s2-27b: the lines of each group, in the table's order; a line no group names goes in the last group (never lost). */
+export function groupRowsOf(rows: readonly LineRow[], groups: readonly LinesGroup[]): LineRow[][] {
+  const named = new Set(groups.flatMap((group) => group.rowIds))
+  return groups.map((group, index) => {
+    const ids = new Set(group.rowIds)
+    return rows.filter((row) => ids.has(row.id) || (index === groups.length - 1 && !named.has(row.id)))
+  })
+}
+
+export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'foot', card }: { model: OrderLinesModel; actions?: OrderLinesActions; foot?: ReactNode; columnsDoor?: 'foot' | 'host'; /** owr-s2-27b: the host's card around a group's lines (`model.groups`). */ card?: (group: LinesGroup, lines: ReactNode) => ReactNode }) {
   const model = useHeldModel(given)
   const words = useDoorWords(model.door)
   const { t } = words
@@ -197,7 +220,7 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   const heads = [
     ...fixed.map((id) => ({ words: t(id === 'model' && model.layout === 'record' ? 'col.line' : `col.${id}`), num: id === 'pieces', min: COLUMN_MIN_REM[id] ?? COLUMN_MIN_REM.other })),
     ...model.columns.map((column) => ({ words: column.name, num: false, min: COLUMN_MIN_REM.other })),
-    ...(model.prices ? [...(factory ? [{ words: t('col.factory'), num: true, min: COLUMN_MIN_REM.other }, { words: t('col.lineTotal'), num: true, min: COLUMN_MIN_REM.other }] : []), { words: t('col.price'), num: true, min: COLUMN_MIN_REM.other }] : []),
+    ...(model.prices ? [...(factory ? [{ words: t('col.factory'), num: true, min: COLUMN_MIN_REM.other }, { words: t('col.lineTotal'), num: true, min: COLUMN_MIN_REM.other }] : []), ...(model.prices.ownPrice === false ? [] : [{ words: t('col.price'), num: true, min: COLUMN_MIN_REM.other }])] : []),
   ]
   // owr-s2-17: the room — given (the design index, the tests), else measured: by the columns' least widths (`stack`), else a phone's.
   const room = model.room ?? (model.stack === 'least' ? stackRoomOf(measured.value, leastRemOf(heads)) : linesRoomOf(measured.value))
@@ -211,54 +234,75 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   // owb-of-wf5: every row of a sent order the office writes, the new line's and the saved ones, writes as a draft's (rec.js mayOut:
   // take-out on draft · sent while more than one line; Copy is the draft's only).
   const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft: adds, asks, copies: draft, takesOut: draft || (sentAdds && model.rows.length > 1), notes }
+  /** The lines given (all of them, or one group's), with the new line's row when `pending`: one card a line in a narrow room, else the grid. */
+  const linesOf = (rows: readonly LineRow[], pending: boolean): ReactNode =>
+    rows.length === 0 && !pending ? (
+      // owr-s2-17 (look S2-5; P/portal.js composeWin `cmp-none`): "ⓘ No line yet. …" — the info mark before the words.
+      <p className="fw-ol-quiet fw-ol-none">
+        <Info size={14} aria-hidden /> {t('empty')}
+      </p>
+    ) : room === 'narrow' ? (
+      <ul className="fw-ol-cards" aria-label={t('title')}>
+        {rows.map((row, index) => (
+          <li key={row.id} className={`fw-ol-card${model.saving.includes(row.id) ? ' is-saving' : ''}`} id={`line-${row.id}`}>
+            <Cells ctx={ctx} row={row} index={index} card />
+          </li>
+        ))}
+        {pending ? (
+          <li className="fw-ol-card" id="line-new">
+            <Cells ctx={ctx} row={null} index={rows.length} card />
+          </li>
+        ) : null}
+      </ul>
+    ) : (
+      <div className="fw-ol-scroll">
+        <div className="fw-ol-grid" role="grid" aria-label={t('title')} aria-rowcount={rows.length + (pending ? 1 : 0) + 1} style={gridStyleOf(heads)} onKeyDown={moveInGrid}>
+          <div className="fw-ol-row fw-ol-head" role="row">
+            <span role="columnheader" className="fw-ol-n">
+              <span className="fw-ol-sr">{t('col.line')}</span>
+            </span>
+            {heads.map((head, index) => (
+              <span key={index} role="columnheader" className={head.num ? 'fw-ol-num' : undefined}>
+                {head.words}
+              </span>
+            ))}
+            <span role="columnheader" className="fw-ol-acts" />
+          </div>
+          {rows.map((row, index) => (
+            <div key={row.id} role="row" id={`line-${row.id}`} className={`fw-ol-row${model.saving.includes(row.id) ? ' is-saving' : ''}`} aria-rowindex={index + 2}>
+              <Cells ctx={ctx} row={row} index={index} />
+            </div>
+          ))}
+          {pending ? (
+            <div role="row" id="line-new" className="fw-ol-row" aria-rowindex={rows.length + 2}>
+              <Cells ctx={ctx} row={null} index={rows.length} />
+            </div>
+          ) : null}
+        </div>
+      </div>
+    )
+  // owr-s2-27b: the grouped face — each group's lines in the host's card (the new line in the last one); no foot (the host's answer line
+  // holds "Add a line"). No group yet (no line): the lines as one, with the new line's row.
+  const groups = model.groups
+  if (groups) {
+    const byGroup = groupRowsOf(model.rows, groups)
+    return (
+      <section ref={measured.ref} className={`fw-ol fw-ol-${room} is-grouped`} aria-label={t('title')}>
+        {modeHeld ? <p className="fw-ol-mode">{t(modeHeld)}</p> : null}
+        {groups.length === 0
+          ? linesOf(model.rows, model.pending)
+          : groups.map((group, index) => {
+              const lines = linesOf(byGroup[index]!, model.pending && index === groups.length - 1)
+              return <Fragment key={group.key}>{card ? card(group, lines) : lines}</Fragment>
+            })}
+        <Removed ctx={ctx} />
+      </section>
+    )
+  }
   return (
     <section ref={measured.ref} className={`fw-ol fw-ol-${room}`} aria-label={t('title')}>
       {modeHeld ? <p className="fw-ol-mode">{t(modeHeld)}</p> : null}
-      {model.rows.length === 0 && !model.pending ? (
-        // owr-s2-17 (look S2-5; P/portal.js composeWin `cmp-none`): "ⓘ No line yet. …" — the info mark before the words.
-        <p className="fw-ol-quiet fw-ol-none">
-          <Info size={14} aria-hidden /> {t('empty')}
-        </p>
-      ) : room === 'narrow' ? (
-        <ul className="fw-ol-cards" aria-label={t('title')}>
-          {model.rows.map((row, index) => (
-            <li key={row.id} className={`fw-ol-card${model.saving.includes(row.id) ? ' is-saving' : ''}`} id={`line-${row.id}`}>
-              <Cells ctx={ctx} row={row} index={index} card />
-            </li>
-          ))}
-          {model.pending ? (
-            <li className="fw-ol-card" id="line-new">
-              <Cells ctx={ctx} row={null} index={model.rows.length} card />
-            </li>
-          ) : null}
-        </ul>
-      ) : (
-        <div className="fw-ol-scroll">
-          <div className="fw-ol-grid" role="grid" aria-label={t('title')} aria-rowcount={model.rows.length + (model.pending ? 1 : 0) + 1} style={gridStyleOf(heads)} onKeyDown={moveInGrid}>
-            <div className="fw-ol-row fw-ol-head" role="row">
-              <span role="columnheader" className="fw-ol-n">
-                <span className="fw-ol-sr">{t('col.line')}</span>
-              </span>
-              {heads.map((head, index) => (
-                <span key={index} role="columnheader" className={head.num ? 'fw-ol-num' : undefined}>
-                  {head.words}
-                </span>
-              ))}
-              <span role="columnheader" className="fw-ol-acts" />
-            </div>
-            {model.rows.map((row, index) => (
-              <div key={row.id} role="row" id={`line-${row.id}`} className={`fw-ol-row${model.saving.includes(row.id) ? ' is-saving' : ''}`} aria-rowindex={index + 2}>
-                <Cells ctx={ctx} row={row} index={index} />
-              </div>
-            ))}
-            {model.pending ? (
-              <div role="row" id="line-new" className="fw-ol-row" aria-rowindex={model.rows.length + 2}>
-                <Cells ctx={ctx} row={null} index={model.rows.length} />
-              </div>
-            ) : null}
-          </div>
-        </div>
-      )}
+      {linesOf(model.rows, model.pending)}
       <div className="fw-ol-foot">
         {adds ? (
           <Button size="sm" heldReason={model.writeHeld ?? (model.pending ? t('pending') : null)} onClick={() => actions?.onAdd?.()}>
@@ -289,19 +333,27 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
           null
         ) : null}
       </div>
-      {draft && model.removed.length > 0 && actions?.onPutBack ? (
-        <ul className="fw-ol-removed" aria-label={t('removed.title')}>
-          {model.removed.slice(-3).map((line) => (
-            <li key={line.id}>
-              <span>{t('removed.line', { seq: line.seq, words: line.words || t('removed.noWords') })}</span>
-              <Button size="sm" variant="quiet" heldReason={model.writeHeld} onClick={() => actions?.onPutBack?.(line.id)}>
-                <Undo2 size={14} aria-hidden /> {t('putBack')}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <Removed ctx={ctx} />
     </section>
+  )
+}
+
+/** The lines taken out (a draft only: "Put it back"); the last three. */
+function Removed({ ctx }: { ctx: RowContext }) {
+  const { model, actions, words } = ctx
+  const { t } = words
+  if (model.mode !== 'draft' || model.removed.length === 0 || !actions?.onPutBack) return null
+  return (
+    <ul className="fw-ol-removed" aria-label={t('removed.title')}>
+      {model.removed.slice(-3).map((line) => (
+        <li key={line.id}>
+          <span>{t('removed.line', { seq: line.seq, words: line.words || t('removed.noWords') })}</span>
+          <Button size="sm" variant="quiet" heldReason={model.writeHeld} onClick={() => actions?.onPutBack?.(line.id)}>
+            <Undo2 size={14} aria-hidden /> {t('putBack')}
+          </Button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -407,7 +459,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
           </div>
         </>
       ) : null}
-      {model.prices ? (
+      {model.prices && model.prices.ownPrice !== false ? (
         <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
           {label(t('col.price'))}
           {/* owb-of-wf5: the customer's own price is typed in a draft only (a sent order the office writes keeps it frozen: the money wall) */}
@@ -766,7 +818,8 @@ export function currencyMarkOf(words: Pick<LinesWords, 'money'>, currency: strin
   return mark === '' ? currency : mark
 }
 
-/** owb-po-lm2 (web B's ask): Factory price — today's list price with its "agreed" tag, else "the factory answers". */
+/** owb-po-lm2 (web B's ask): Factory price — today's list price with its "agreed" tag, else "the factory answers". owr-s2-27b: no tag
+ * where the host says its read cannot tell an agreed price from one typed by hand (`agreedTag: false`). */
 function FactoryPriceCell({ prices, row, words }: { prices: LinePrices; row: LineRow; words: LinesWords }) {
   const { t } = words
   const list = prices.byLine[row.id]?.list ?? null
@@ -774,7 +827,7 @@ function FactoryPriceCell({ prices, row, words }: { prices: LinePrices; row: Lin
   return money ? (
     <span className="fw-ol-price">
       <span>{money}</span>
-      <span className="fw-ol-hint is-ok">{t('price.agreedTag')}</span>
+      {prices.agreedTag === false ? null : <span className="fw-ol-hint is-ok">{t('price.agreedTag')}</span>}
     </span>
   ) : (
     <span className="fw-ol-hint">{t('price.factory')}</span>

@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { Eye, PencilLine, RefreshCw, WifiOff } from 'lucide-react'
 import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
-import { Banner, Field, KeyValue } from '@nexus/ui/components'
+import { Banner, Field } from '@nexus/ui/components'
 import { SaveStatus, type SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { DateField, useDsWords } from '../../i18n/ds-parts'
@@ -73,9 +73,6 @@ export interface DraftPageModel {
   keys: readonly { keys: string[]; words: string }[]
   /** od-fx8 W-09: the office's customer name ("Saved 11:20 by Bianca Brand (Seed Racing)"); the portal passes none. */
   customer?: string | null
-  /** owb-of-wf3 (the design's canEditOrder): the office may still add a line to this SENT order (the lines table's `sentAdds`); owb-of-wf5:
-   * and change and take out its lines there. The portal passes none. */
-  sentAdds?: boolean
 }
 
 export interface DraftPageActions {
@@ -136,10 +133,8 @@ function DraftBody({ model, actions, slots, onSendKey }: { model: DraftPageModel
   // nothing is required (R1).
   const headerProblems = request ? request.problems.filter((problem) => problem.lineId === null && holdsSend(problem.code)) : []
   const saved = model.save.kind === 'saving' || model.save.kind === 'failed'
-  // owb-of-wf5 (the owner's "100% honest" rule): the office's face of a SENT order — its server saves only the subject and the wanted
-  // day (the design's two head cells), so the message, their PO and the delivery address READ (the DS read face, no field). The
-  // portal keeps its own face.
-  const sentHead = door === 'office' && request?.status === 'SENT'
+  // owr-s2-27b (the lead's decision (a)): the office's SENT order is no longer drawn here — its Lines tab is the order page's face
+  // (SentLines) and its header reads on its Overview; this page is a Draft's (both doors) and the portal's own.
   return (
     <div
       className="fw-od fw-od-draft"
@@ -232,7 +227,6 @@ function DraftBody({ model, actions, slots, onSendKey }: { model: DraftPageModel
             dropKey: 'mail.drop',
             accept: ACCEPT.REFERENCE,
           },
-          noteReadOnly: sentHead, // owb-of-wf5
         }}
         actions={{ onHeader: actions?.onHeader, onHeaderLeave: actions?.onHeaderLeave, files: actions?.files }}
       />
@@ -240,7 +234,7 @@ function DraftBody({ model, actions, slots, onSendKey }: { model: DraftPageModel
       <LinesCard model={model} request={request} actions={actions} below={slots?.addFrom} door={door} />
       {request ? (
         <>
-          <DateCard model={model} actions={actions} sentHead={sentHead} problems={headerProblems.map((problem) => problemWords(problem, [], { t, price: () => null, locale: words.locale }))} />
+          <DateCard model={model} actions={actions} problems={headerProblems.map((problem) => problemWords(problem, [], { t, price: () => null, locale: words.locale }))} />
           <StillOpen entries={entries} openCount={request.stillOpen?.openCount ?? entries.length} noProducts={rows.length === 0} onGo={actions?.onStillOpen} />
           {slots?.cards ? <div className="fw-od-hostrow">{slots.cards}</div> : null}
           {/* review G3: the page's keys in ONE information icon at its foot, never as hints above the cards. */}
@@ -256,11 +250,8 @@ function DraftBody({ model, actions, slots, onSendKey }: { model: DraftPageModel
   )
 }
 
-/**
- * Date and delivery: the date wanted, their PO, ship-to with "Add a new address" — each saved on leaving the field. owb-of-wf5
- * (`sentHead`, the office's face of a SENT order): the date stays a field (it saves); their PO and ship-to READ (the DS read face).
- */
-function DateCard({ model, actions, problems, sentHead = false }: { model: DraftPageModel; actions?: DraftPageActions; problems: readonly string[]; sentHead?: boolean }) {
+/** Date and delivery: the date wanted, their PO, ship-to with "Add a new address" — each saved on leaving the field. */
+function DateCard({ model, actions, problems }: { model: DraftPageModel; actions?: DraftPageActions; problems: readonly string[] }) {
   const { t } = useDraftWords()
   const options = shipToOptions(model.draft?.addresses ?? [], model.header.shipToAddressId || null)
   const chosen = options.find((option) => option.id === model.header.shipToAddressId)
@@ -285,55 +276,37 @@ function DateCard({ model, actions, problems, sentHead = false }: { model: Draft
               }}
             />
           </Field>
-          {sentHead ? null : (
-            <>
-            <Field label={t('date.ref')} error={error('customerRef')}>
-              <Input value={model.header.customerRef} maxLength={100} disabled={held} onChange={(event) => actions?.onHeader?.('customerRef', event.target.value)} onBlur={() => actions?.onHeaderLeave?.('customerRef')} />
-            </Field>
-            <Field
-              label={t('row.shipTo')}
-              hint={chosen?.state === 'WAITING' ? t('head.shipToWaiting') : chosen?.state === 'ARCHIVED' ? t('head.shipToGone') : options.length === 0 ? t('head.shipToNone') : undefined}
-              error={error('shipToAddressId')}
-            >
-              <div className="fw-od-shipto">
-                <Select
-                  value={model.header.shipToAddressId}
-                  disabled={held}
-                  onChange={(event) => {
-                    actions?.onHeader?.('shipToAddressId', event.target.value)
-                    actions?.onHeaderLeave?.('shipToAddressId')
-                  }}
-                >
-                  <option value="">{t('head.shipToChoose')}</option>
-                  {options.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {[option.name, option.line].filter(Boolean).join(' — ')}
-                      {option.isDefault ? ` (${t('head.default')})` : option.state === 'WAITING' ? ` (${t('head.waiting')})` : option.state === 'ARCHIVED' ? ` (${t('head.archived')})` : ''}
-                    </option>
-                  ))}
-                </Select>
-                <Button variant="secondary" heldReason={model.addAddressHeld} onClick={() => actions?.onAddAddress?.()}>
-                  {t('head.addAddress')}
-                </Button>
-              </div>
-            </Field>
-            </>
-          )}
+          <Field label={t('date.ref')} error={error('customerRef')}>
+            <Input value={model.header.customerRef} maxLength={100} disabled={held} onChange={(event) => actions?.onHeader?.('customerRef', event.target.value)} onBlur={() => actions?.onHeaderLeave?.('customerRef')} />
+          </Field>
+          <Field
+            label={t('row.shipTo')}
+            hint={chosen?.state === 'WAITING' ? t('head.shipToWaiting') : chosen?.state === 'ARCHIVED' ? t('head.shipToGone') : options.length === 0 ? t('head.shipToNone') : undefined}
+            error={error('shipToAddressId')}
+          >
+            <div className="fw-od-shipto">
+              <Select
+                value={model.header.shipToAddressId}
+                disabled={held}
+                onChange={(event) => {
+                  actions?.onHeader?.('shipToAddressId', event.target.value)
+                  actions?.onHeaderLeave?.('shipToAddressId')
+                }}
+              >
+                <option value="">{t('head.shipToChoose')}</option>
+                {options.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {[option.name, option.line].filter(Boolean).join(' — ')}
+                    {option.isDefault ? ` (${t('head.default')})` : option.state === 'WAITING' ? ` (${t('head.waiting')})` : option.state === 'ARCHIVED' ? ` (${t('head.archived')})` : ''}
+                  </option>
+                ))}
+              </Select>
+              <Button variant="secondary" heldReason={model.addAddressHeld} onClick={() => actions?.onAddAddress?.()}>
+                {t('head.addAddress')}
+              </Button>
+            </div>
+          </Field>
         </div>
-        {sentHead ? (
-          // owb-of-wf5: their PO and the delivery address of a SENT order, read (the office's face; the Confirm window takes them on).
-          <KeyValue
-            labelCase="sentence"
-            items={[
-              { label: t('date.ref'), value: model.header.customerRef.trim() === '' ? '—' : model.header.customerRef },
-              {
-                label: t('row.shipTo'),
-                value: chosen ? [chosen.name, chosen.line].filter(Boolean).join(' — ') : '—',
-                hint: chosen?.state === 'WAITING' ? t('head.shipToWaiting') : chosen?.state === 'ARCHIVED' ? t('head.shipToGone') : undefined,
-              },
-            ]}
-          />
-        ) : null}
         {problems.length > 0 ? (
           <ul className="fw-od-notes">
             {problems.map((words, index) => (
@@ -370,7 +343,6 @@ function LinesCard({ model, request, actions, below, door }: { model: DraftPageM
           model={{
             rows,
             mode: !request || request.status === 'DRAFT' ? 'draft' : 'sent',
-            sentAdds: request?.status === 'SENT' && model.sentAdds === true, // owb-of-wf3
             columns: ownColumnsOfRecord(request?.ownColumns),
             styles,
             kinds,

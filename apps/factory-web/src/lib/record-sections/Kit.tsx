@@ -27,7 +27,7 @@ import './record-sections.css'
  */
 
 /** A section of the tab: a DS Card (padded), its address and its head; the body below. */
-export function Section({ id, title, answer, asOf, buttons, info, more, icon, tone, count, children }: { id: string /* owb-b5 (w5.1): the tab's own address; was SectionId | ChangesSectionId (F-OC-101) | MoneySectionId (F-OM-101), office types a shared part may not import */; title: string; answer?: ReactNode; asOf?: string | null; buttons?: readonly ReactNode[]; info?: ReactNode; more?: ReactNode; /* owb-of-lm2 */ icon?: ReactNode; tone?: SectionTone; count?: number | null; children: ReactNode }) {
+export function Section({ id, title, answer, asOf, buttons, info, more, icon, tone, count, tags, children }: { id: string /* owb-b5 (w5.1): the tab's own address; was SectionId | ChangesSectionId (F-OC-101) | MoneySectionId (F-OM-101), office types a shared part may not import */; title: string; answer?: ReactNode; asOf?: string | null; buttons?: readonly ReactNode[]; info?: ReactNode; more?: ReactNode; /* owb-of-lm2 */ icon?: ReactNode; tone?: SectionTone; count?: number | null; /** owr-s2-27b (prototype rec.js linesTab `.lcard` head: "Race suit [Kangaroo] 4 pieces"): the marked head's tags after its title (a material tag, a count in words); absent: none. */ tags?: ReactNode; children: ReactNode }) {
   const { shown } = headButtonsOf(buttons ?? [])
   const headId = `fw-pt-h-${id}`
   // owb-of-lm2 (LOOK MATCH; prototype rec.js sec()): a section given its mark draws the design's head — the tinted icon tile, the title,
@@ -50,6 +50,7 @@ export function Section({ id, title, answer, asOf, buttons, info, more, icon, to
                 <h2 className="fw-pt-h2" id={headId}>
                   {title}
                 </h2>
+                {tags}
                 <SectionCount count={count} />
               </div>
               {right ? (

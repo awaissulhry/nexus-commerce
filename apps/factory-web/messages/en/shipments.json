@@ -363,6 +363,8 @@
     "checksOpen_one": "{count} check open",
     "checksOpen_other": "{count} checks open",
     "order": "Order {number}",
+    "orders_one": "{count} order",
+    "orders_other": "{count} orders",
     "customerRef": "Customer PO {ref}",
     "changed": "Someone changed this shipment at {time}",
     "reload": "Reload",

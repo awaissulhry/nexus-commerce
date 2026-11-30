@@ -250,7 +250,10 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
       threadLabel={t('record.title', { label: inspection.label })}
       band={{
         back: <Link href={`${model.prefix}/quality/inspections`}>{t('record.back')}</Link>,
-        title: t('record.title', { label: inspection.label }),
+        // owr-b-28 (28.2b; look B-20, B5): "Final inspection <number>" could not share the phone's first row with "‹ Inspections" (4 rows)
+        // — the number is the title, the kind its ONE plain line (the inline check's way: what it is, then where).
+        title: inspection.label,
+        ref: t('record.kind'),
         status: statusPill,
         meta,
         primary: primary ?? undefined,

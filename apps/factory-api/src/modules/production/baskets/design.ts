@@ -9,7 +9,7 @@ import { floorOf, systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
 import { bundleCard } from '../scans/views'
 import type { BasketDesign } from './contract'
-import { centimetresOf, designImageOf, sheetFileOk, type DesignImageRow } from './design-sheet'
+import { centimetresOf, designFileOk, designImageOf, type DesignImageRow } from './design-sheet'
 import { codeOf, readingRight } from './read'
 import { asUnknownBasket, basketWordsFor, NOT_A_BASKET_WORDS } from './store'
 
@@ -27,11 +27,18 @@ import { asUnknownBasket, basketWordsFor, NOT_A_BASKET_WORDS } from './store'
  *            its values and points of measure: packages/factory-db ownership sizes-depth.json, styles-depth.json):
  *              product       the work order's style's name; `label` what the basket is (the product and the part it carries)
  *              front, back   the style's picture marked FRONT / BACK (StyleImage.view, owr-b-1) of the work order's revision or the
- *                            style's, of the cell's colourway or none — the colourway's own first, then the revision's, the main one,
- *                            its place — and ONLY a file shared with the floor of the basket's site (StoredFile visibility FLOOR,
- *                            floorSiteId = the site: the floor's picture rule, as sales/orders/floor-picture), AVAILABLE, never priced,
- *                            never body data or a voice. Its file row and its small address are read through the tenant's system view
- *                            (the presign needs the store's columns; read.ts pictureOf does the same), after the checks above
+ *                            style's, of the cell's colourway or none — never another colourway's or revision's; the colourway's own
+ *                            first, then the revision's, the main one, its place (./design-sheet designImageOf). Its file WITHOUT the
+ *                            floor's FLOOR mark — owr-s5-21, the Owner's "1" (LF2/OWNER-YES.md, addendum 2026-11-30 22:30: "the floor
+ *                            may read these 2 pictures without the mark … Only its own colour version. Only for a worker who may open
+ *                            that basket. Never a file with a price. Never another company's picture"): of the floor's tenant, of no
+ *                            company or of the work order's company, AVAILABLE and the CURRENT version (never superseded), never
+ *                            priced, never body data or a voice (designFileWhere here, designFileOk the last word) — as
+ *                            instructions/media serves an OFFICE file of the site's company to the floor. Nothing is stamped, no
+ *                            route or list of files is added: these two pictures reach the floor only through this read, after the
+ *                            card and need-to-know checks above. Every OTHER floor file keeps the FLOOR mark (the order's picture:
+ *                            read.ts pictureOf, sales/orders/floor-picture). The file row and its small address are read through the
+ *                            tenant's system view (the presign needs the store's columns; read.ts pictureOf does the same)
  *              measurements  the APPROVED measurement spec of the work order's style revision for the cell's size, point by point in
  *                            the spec's order, in centimetres (a point in MM ÷ 10); none approved: an empty list (the sheet says so)
  *              details       the product, the cell's material (its colourway's name: basketMaterialOf, as the basket page says it), the
@@ -44,8 +51,19 @@ const FLOOR_LEAD = 'floor.lead'
 /** The words of a refused restricted basket (need to know). */
 export const DESIGN_NEED_TO_KNOW_WORDS = 'This order is need to know: ask your team leader for its design.'
 
-/** The files of the style's pictures the floor of `siteId` may see (the floor's picture rule: StoredFile's policy key). */
-const floorFileWhere = (fileIds: readonly string[], siteId: string): Prisma.StoredFileWhereInput => ({ id: { in: [...fileIds] }, status: 'AVAILABLE', priced: false, floorSiteId: siteId, visibility: { has: 'FLOOR' } })
+/**
+ * owr-s5-21 — the files of the style's FRONT / BACK pictures the sheet may show, by the Owner's "1" (see the file's head): of the floor's
+ * tenant, of no company or of the work order's company, AVAILABLE, the current version, never priced — no FLOOR mark asked, for these
+ * two pictures of this read only (./design-sheet designFileOk is the same rule and the last word).
+ */
+const designFileWhere = (fileIds: readonly string[], workOrder: { readonly tenantId: string; readonly companyId: string }): Prisma.StoredFileWhereInput => ({
+  id: { in: [...fileIds] },
+  tenantId: workOrder.tenantId,
+  OR: [{ companyId: null }, { companyId: workOrder.companyId }],
+  status: 'AVAILABLE',
+  supersededAt: null,
+  priced: false,
+})
 
 const asWords = (value: Prisma.JsonValue | null): Record<string, string> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).flatMap(([key, word]) => (typeof word === 'string' ? [[key, word]] : []))) : {}
@@ -93,21 +111,36 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
   }
 
   const facts = await caller.withClient(async (db: Reader) => {
-    const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, styleRevisionId: true } })
+    const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, styleRevisionId: true, companyId: true } })
     const cell = await db.workOrderSize.findUnique({ where: { id: card.bundle.workOrderSizeId }, select: { colourwayId: true, size: true } })
     if (!header || !cell) throw new NotFoundError(NOT_A_BASKET_WORDS)
     const style = await db.style.findUnique({ where: { id: header.styleId }, select: { name: true } })
     const label = (await basketWordsFor(db, [{ id: bundleId, workOrderId, quantity: card.bundle.quantity, part: card.bundle.part }])).get(bundleId)?.label ?? null
-    const images: DesignImageRow[] = await db.styleImage.findMany({ where: { styleId: header.styleId, view: { in: ['FRONT', 'BACK'] } }, select: { fileId: true, view: true, revisionId: true, colourwayId: true, isMain: true, seq: true, createdAt: true } })
+    // owr-s5-21: only the style's FRONT / BACK of the work order's revision (or none) and of the cell's colourway (or none) are read at all;
+    // designImageOf keeps the same filter and chooses.
+    const images: DesignImageRow[] = await db.styleImage.findMany({
+      where: { styleId: header.styleId, view: { in: ['FRONT', 'BACK'] }, AND: [{ OR: [{ revisionId: null }, { revisionId: header.styleRevisionId }] }, { OR: [{ colourwayId: null }, { colourwayId: cell.colourwayId }] }] },
+      select: { fileId: true, view: true, revisionId: true, colourwayId: true, isMain: true, seq: true, createdAt: true },
+    })
     const measurements = header.styleRevisionId ? await sizeMeasurements(db, header.styleRevisionId, cell.size) : []
     return { header, cell, style, label, images, measurements }
   })
 
-  // The pictures: only files shared with the floor of the basket's site, their small address through the system view (read.ts pictureOf).
+  // The pictures (owr-s5-21, the Owner's "1"): the style's own FRONT / BACK files by designFileWhere + designFileOk — no FLOOR mark asked —
+  // their small address through the system view (read.ts pictureOf).
   const system = systemView(caller)
+  const workOrder = { tenantId: floor.tenantId, companyId: facts.header.companyId }
   const fileIds = [...new Set(facts.images.map((image) => image.fileId))]
-  const files = fileIds.length === 0 ? [] : await system.withClient((db: Reader) => db.storedFile.findMany({ where: floorFileWhere(fileIds, card.workOrder.siteId), select: { id: true, kind: true, category: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }))
-  const shown = new Map(files.filter((file) => sheetFileOk(file)).map((file) => [file.id, file]))
+  const files =
+    fileIds.length === 0
+      ? []
+      : await system.withClient((db: Reader) =>
+          db.storedFile.findMany({
+            where: designFileWhere(fileIds, workOrder),
+            select: { id: true, tenantId: true, companyId: true, status: true, supersededAt: true, priced: true, kind: true, category: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true },
+          }),
+        )
+  const shown = new Map(files.filter((file) => designFileOk(file, workOrder)).map((file) => [file.id, file]))
   const at = { revisionId: facts.header.styleRevisionId, colourwayId: facts.cell.colourwayId }
   const frontId = designImageOf(facts.images, 'FRONT', at, new Set(shown.keys()))
   const backId = designImageOf(facts.images, 'BACK', at, new Set(shown.keys()))

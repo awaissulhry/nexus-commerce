@@ -145,7 +145,9 @@ function Record({ model, actions }: { model: RiskRecordModel; actions?: RiskReco
         // review once it is overdue (late; its due words in the late tone). The site and a next review not yet due left the band: the
         // facts under the tabs show both (below).
         title: a.name,
-        status: <InForcePill version={inForce} flag />,
+        // owr-b-28 (28.2d; look B-24 (1), B5): "v1 · certain date 28/10/2025" + "v2 waiting for 2 signatures" took two phone rows (4 in
+        // all) — the pill says the short "v1 in force" (the page's own words); its certain date is the Versions tab's.
+        status: <InForcePill version={inForce} flag short />,
         meta:
           waiting || reviewLate ? (
             <>

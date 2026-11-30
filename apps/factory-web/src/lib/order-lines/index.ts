@@ -21,6 +21,10 @@
  *   layout?     'draft' | 'record'  the fixed columns' order: Model · Material · Sizes · Pieces (default) or Line · Sizes · Pieces · Material.
  *   LineRow.picture?   { url } | null   the line's small picture (the host's read); absent: the model's kind mark.
  *   prices.factory?    boolean          also Factory price ("€ 560 agreed" / "the factory answers") and Line total, before Your price.
+ *   prices.ownPrice?   false            owr-s2-27b: no Your price column (the office's order page: Unit price · Line total only).
+ *   prices.agreedTag?  false            owr-s2-27b: no "agreed" tag (a read that cannot tell agreed from typed by hand).
+ *   groups?     LinesGroup[]        owr-s2-27b: one card per group (the order page's kind + material); the component's `card(group,
+ *                                   lines)` draws each card; the new line goes in the last; no foot (the host draws "Add a line").
  * actions (`OrderLinesActions`, every one optional): onModel(rowId | null, ModelChoice) · onMaterial(rowId, value) · onAddMaterial ·
  *   onSizes(rowId) · onPieces(rowId, count | null) · onOwnValue(rowId, columnId, value, version | null) · onPrice(rowId, text) ·
  *   onCopy · onTakeOut · onPutBack(lineId) · onAdd · onDropPending · onColumns · onRefused(rowId, words) · onAsk(rowId, field, value).
@@ -31,7 +35,7 @@
  * ── Columns of your own: `<OwnColumnsWindow model={…} actions={…} />` (+ `OwnColumnsBody`), `<OwnChips columns lines max? />`
  *   (2 chips + "+ n"; `ownChipsOf` pure), the rules in `own-columns/rules.ts`, the commands `ownColumnsPort(api, door, partyId?)`.
  */
-export { lineTotalOf, linesRoomOf, OrderLinesColumnsDoor, OrderLinesTable, sizesWords, type AskField, type OrderLinesActions, type OrderLinesModel } from './view/OrderLinesTable'
+export { groupRowsOf, lineTotalOf, linesRoomOf, OrderLinesColumnsDoor, OrderLinesTable, sizesWords, type AskField, type LinesGroup, type OrderLinesActions, type OrderLinesModel } from './view/OrderLinesTable'
 export {
   FIXED_COLUMNS,
   LINE_MODES,

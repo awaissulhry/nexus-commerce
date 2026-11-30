@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Link2, Route, SlidersHorizontal, Users } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Link2, Route, Shirt, SlidersHorizontal, Users } from 'lucide-react'
 import { materialWords } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s2-16b: the ONE sheet's material words (colour + picked choices)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -12,14 +12,15 @@ import { Overview, OverviewCard, OverviewFlow } from '../../../../../lib/record-
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import type { SectionTone } from '../../../../../lib/record-sections/Kit'
 import { useCellWords } from '../../../../../lib/order-cells/words'
-import { productRowsOf, rowLabelOf, stillOpenEntries, type ProductRow } from '../../../../../lib/order-draft/model'
+import { productRowsOf, rowLabelOf, shipToOptions, stillOpenEntries, type ProductRow } from '../../../../../lib/order-draft/model'
+import { textCardOf } from '../../../../../lib/order-draft/written' // owr-s2-27b: "The order as it was written" (P/ui.js orderTextCard)
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
-import { CardInfo, LinesWhere, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ
+import { CardInfo, LinesWhere, OrderTextCard, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-27b: + OrderTextCard
 import type { RequestBand } from '../../record/band/api' // owr-s2-16b: the request's followers (O14)
 import { RequestPeople } from './RequestPeople' // owr-s2-16b: the People card lists them
-import { BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20
+import { BandDoorsRow, BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20; owr-s2-27b: + the band's More actions in Order facts
 import './draft-overview.css'
 
 /**
@@ -32,6 +33,9 @@ import './draft-overview.css'
  */
 
 const TONE: Partial<Record<OrderLife, SectionTone>> = { DRAFT: 'slate', SENT: 'blue' }
+
+/** owr-s2-27b: the style statuses that have words (`dw.status.*`); another says none. */
+const STYLE_STATUS: ReadonlySet<string> = new Set(['DRAFT', 'ACTIVE', 'ARCHIVED'])
 
 /** A row's pieces in words for the lines: the total when known (sizes or a total), else none. */
 export function rowPiecesOf(row: Pick<ProductRow, 'pieces'>): number {
@@ -54,6 +58,8 @@ export interface DraftOverviewProps {
   readonly changesHref?: string
   /** owr-s2-16b (O14): the request's followers (the band's read); null: not read — no People card. */
   readonly people?: NonNullable<RequestBand['people']> | null
+  /** owr-s2-27b: the style drafts made from this order (the office read's `styles`, Make style draft…) — rows of Linked records; absent: none. */
+  readonly styles?: readonly { readonly id: string; readonly code: string; readonly name: string; readonly status: string }[]
 }
 
 /** owr-s2-16b (prototype rec.js:118 Material, the ONE sheet's words): each row's material once (its colour, then each picked choice); null: not decided yet. */
@@ -66,7 +72,7 @@ export function draftMaterialsOf(rows: readonly Pick<ProductRow, 'colour' | 'cho
   return out
 }
 
-export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null, styles = [] }: DraftOverviewProps): ReactNode {
   const { t } = useDraftWords()
   const f = useFlowWords()
   const cells = useCellWords()
@@ -82,6 +88,11 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
     { label: f('lm.facts.open'), value: String(count) },
   ]
   const materials = draftMaterialsOf(rows) // owr-s2-16b
+  // owr-s2-27b (the lead's decision (a): the Sent order's Lines tab draws no draft form any more): the header's facts read here, where the
+  // design shows them — the customer's message and files in "The order as it was written" (P/rec.js:120 + ui.js orderTextCard), their PO
+  // and the delivery address kept in Order facts (real facts of the order; the design's Delivery is the way).
+  const written = textCardOf(record.request)
+  const shipTo = shipToOptions(record.addresses, record.request.shipToAddressId).find((option) => option.id === record.request.shipToAddressId) ?? null
   const lines = rows.map((row) => ({ id: row.id, name: [rowLabelOf(row, t), row.colour].filter(Boolean).join(' · '), pieces: rowPiecesOf(row), picture: null }))
   return (
     <Overview>
@@ -177,15 +188,25 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             </div>
           </dl>
         </OverviewCard>
-        {customer ? (
-          <OverviewCard icon={<Link2 aria-hidden />} tone="violet" count={1} title={f('lm.draft.linked')} aside={<CardInfo title={f('lm.draft.linked')}>{f('owr.info.linked')}</CardInfo>}>
-            <Link className="fw-dov-link" href={`${prefix}/sales/customers/${encodeURIComponent(customer.id)}`}>
-              <Users size={14} aria-hidden />
-              <span className="fw-dov-grow">
-                {f('lm.draft.customer')} <b>{customer.name}</b>
-              </span>
-              <ChevronRight size={14} aria-hidden />
-            </Link>
+        {customer || styles.length > 0 ? (
+          <OverviewCard icon={<Link2 aria-hidden />} tone="violet" count={(customer ? 1 : 0) + styles.length} title={f('lm.draft.linked')} aside={<CardInfo title={f('lm.draft.linked')}>{f('owr.info.linked')}</CardInfo>}>
+            {customer ? (
+              <Link className="fw-dov-link" href={`${prefix}/sales/customers/${encodeURIComponent(customer.id)}`}>
+                <Users size={14} aria-hidden />
+                <span className="fw-dov-grow">
+                  {f('lm.draft.customer')} <b>{customer.name}</b>
+                </span>
+                <ChevronRight size={14} aria-hidden />
+              </Link>
+            ) : null}
+            {/* owr-s2-27b: each style draft made from this order (Make style draft… in Order facts' More ▾) — a record of the order, its page. */}
+            {styles.map((style) => (
+              <Link key={style.id} className="fw-dov-link" href={`${prefix}/products/styles/${encodeURIComponent(style.id)}`}>
+                <Shirt size={14} aria-hidden />
+                <span className="fw-dov-grow">{t('line.styleDraft', { code: style.code, name: style.name, status: STYLE_STATUS.has(style.status) ? t(`dw.status.${style.status}`) : '' })}</span>
+                <ChevronRight size={14} aria-hidden />
+              </Link>
+            ))}
           </OverviewCard>
         ) : null}
         {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:117-118): the six facts in the design's two columns — Order · Customer · Pieces ·
@@ -196,7 +217,14 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
           tone="slate"
           title={f('lm.draft.facts')}
           // owr-s2-25 (research A4): no Print and no Keyboard line in the head — the design's Order facts head has only its ⓘ (P/rec.js:117).
-          aside={<CardInfo title={f('lm.draft.facts')}>{f('owr.info.facts')}</CardInfo>}
+          // owr-s2-27b (D12): the band's More actions placed here as on the confirmed page (owb-of-lm20) — drawn only when the page gives one
+          // (a SENT order's Make style draft…, for who may).
+          aside={
+            <>
+              <BandDoorsRow />
+              <CardInfo title={f('lm.draft.facts')}>{f('owr.info.facts')}</CardInfo>
+            </>
+          }
         >
           <dl className="fw-flow-kv">
             <div>
@@ -229,11 +257,18 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
                 <dd>{record.request.customerRef}</dd>
               </div>
             ) : null}
+            {shipTo ? (
+              <div>
+                <dt>{t('row.shipTo')}</dt>
+                <dd>{[shipTo.name, shipTo.line].filter(Boolean).join(' — ')}</dd>
+              </div>
+            ) : null}
           </dl>
         </OverviewCard>
         {/* owr-s2-16b (prototype rec.js:119): Custom fields — the design's own card; no custom field exists for an order yet. */}
         <OverviewCard icon={<SlidersHorizontal aria-hidden />} tone="slate" title={f('owr.custom.title')} answer={f('owr.custom.none')} aside={<CardInfo title={f('owr.custom.title')}>{f('owr.info.custom')}</CardInfo>} />
       </OverviewFlow>
+      {written ? <OrderTextCard card={written} /> : null}
     </Overview>
   )
 }

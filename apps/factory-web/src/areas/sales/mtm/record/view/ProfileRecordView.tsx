@@ -153,8 +153,10 @@ function Body({ model, actions }: { model: ProfileRecordModel; actions?: Profile
           back: <Link href={listHref(model.prefix)}>{t('band.back')}</Link>,
           // owr-b-5b (plan § 3 D12; brief owr-b-5 row 6): ‹ Made to measure · "rider · garment" · the customer "name · code" · ONE pill (the
           // review; none without a revision) · the chips · ONE main (Review / New revision) · ⋯ (today's lines, Print inside, Keyboard).
-          title: t('band.title', { rider: record.riderName, garment: record.garmentType }),
-          ref: `${record.customer.name} · ${record.customer.code}`,
+          // owr-b-28 (28.2a; look B-12.6, B5): "rider · garment" did not fit beside the back word on a 390 phone (4 rows) — the title is
+          // the rider alone (the list row's first column), the garment type leads the ONE plain line: "garment · customer · code".
+          title: record.riderName,
+          ref: [record.garmentType, record.customer.name, record.customer.code].join(' · '),
           status: latest ? <ReviewPill status={latest.review.status} flag /> : undefined,
           meta,
           primary,
