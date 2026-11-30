@@ -358,7 +358,8 @@ describe('the containers (server render: the first state; the doors through the 
     // owr-s1-7b (mount line 4b): owr-s1-5's GroupDeleteWindow, only with the info's `may.delete`; deleted → the list reads again and shows.
     expect(source).toContain("import { GroupDeleteWindow } from '../delete'")
     expect(source).toContain('open={deleting && answer?.may.delete === true}')
-    expect(source).toMatch(/\{ id: groupId, version: version \?\? 0, name: answer\.title\.groupName \?\? '', picture: <HeroPicture picture=\{answer\.picture\} photoUrl=\{photoUrl\} px=\{40\} \/>, messages: null, people: people0 \}/)
+    // owr-s1-9: the window says "{n} messages · {people}" from the info's messageCount (null: the people alone).
+    expect(source).toMatch(/\{ id: groupId, version: version \?\? 0, name: answer\.title\.groupName \?\? '', picture: <HeroPicture picture=\{answer\.picture\} photoUrl=\{photoUrl\} px=\{40\} \/>, messages: answer\.messageCount \?\? null, people: people0 \}/)
     expect(source).toMatch(/onDeleted=\{\(\) => \{\s*setDeleting\(false\)\s*toast\(panelT\('group\.deleted'\), 'success'\)\s*nav\?\.refresh\(\)[\s\S]{0,120}nav\?\.openList\(\)/)
     expect(source).not.toContain('renderDeleteGroup')
     // never a role name in the web: every door follows the answer's `may` or the host's rights

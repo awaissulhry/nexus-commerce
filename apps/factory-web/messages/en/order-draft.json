@@ -193,13 +193,6 @@
     "DECIDED": "Decided",
     "MISSING": "Missing"
   },
-  "add": {
-    "from": "Add from:",
-    "product": "Add a product",
-    "catalogue": "catalogue",
-    "pastOrder": "a past order",
-    "sheet": "a sheet"
-  },
   "cell": {
     "catalogue": "Catalogue",
     "files_other": "{count} files",
@@ -373,7 +366,16 @@
     "subject": "A subject — one word is enough",
     "date": "The date you want it",
     "intro": "Nothing here stops you. You can send now and fill the rest later.",
-    "introSubject": "Nothing here stops you, but a subject. You can send now and fill the rest later."
+    "introSubject": "Nothing here stops you, but a subject. You can send now and fill the rest later.",
+    "field": {
+      "model": "The model of line {seq}",
+      "material": "The material of line {seq}",
+      "sizes": "The sizes of line {seq}",
+      "pieces": "The pieces of line {seq}",
+      "choice": "{topic} of line {seq}",
+      "mockup": "A mockup for the new design"
+    },
+    "more": "and {n} more"
   },
   "tbl": {
     "count_other": "{n} products",
@@ -488,11 +490,11 @@
     "next2": "It confirms the order and the date.",
     "next3": "Until then you can change everything.",
     "sentTitle": "Sent",
-    "sentLine": "Your order · {subject} is with the factory.",
+    "sentLine": "Your order is with the factory.",
     "sentWanted": "wanted for {day}",
-    "sent1": "Now: the factory reads your order.",
-    "sent2": "Next: it confirms the order and the date. You see it on Orders and in the chat.",
-    "sent3": "Until then you can change everything: the lines, the files, the picture — or take it back. After that a change is an ask.",
+    "sent1": "the factory reads your order.",
+    "sent2": "it confirms the order and the date. You see it on Orders and in the chat.",
+    "sent3": "you can change everything: the lines, the files, the picture. After that a change is an ask.",
     "only": "Only a subject is needed.",
     "to": "To: {company} · Sales",
     "filesHint": "Drop a file on this window, or attach one.",
@@ -500,7 +502,18 @@
     "smallLabel": "New order (small)",
     "openSmall": "Open the new order",
     "closeSmall": "Close. It stays in your drafts.",
-    "draftsTip": "Your other drafts"
+    "draftsTip": "Your other drafts",
+    "sentText": "Sent as a message",
+    "sent1Lead": "Now:",
+    "sent2Lead": "Next:",
+    "sent3Lead": "Until then",
+    "close": "Close",
+    "lineCount_one": "{count} line",
+    "lineCount_other": "{count} lines",
+    "pieceCount_one": "{n} piece",
+    "pieceCount_other": "{n} pieces",
+    "fileCount_one": "{count} file",
+    "fileCount_other": "{count} files"
   },
   "review": {
     "title": "Review and send to the factory",
@@ -524,5 +537,13 @@
     "sentMany_other": "{count} orders are with the factory.",
     "refusedMany_one": "{count} order was not sent:",
     "refusedMany_other": "{count} orders were not sent:"
+  },
+  "remake": {
+    "card": "Remake of {order}",
+    "linked": "It is linked. Your lines below are used.",
+    "from": "The products, the sizes and the mockup come from that order.",
+    "done": "Remake of your order {n}: its lines are on this order now.",
+    "none": "We find no order {n} of yours. Check the number in the subject.",
+    "failed": "Order {n} could not be copied now. Try again in a moment."
   }
 }

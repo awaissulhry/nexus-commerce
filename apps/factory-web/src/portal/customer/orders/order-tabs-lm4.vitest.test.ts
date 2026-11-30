@@ -148,7 +148,8 @@ describe('owb-po-lm4 — Files: the answer, Waiting for files, Files with its do
     const en = draw('files')
     expect(en).toContain('1 late · 3 files. 2 files still wait.')
     for (const words of ['Waiting for files', 'Upload a document for your order 11: sizes of line 2', 'Uploads it: you', '2 days late', 'asked by the factory', 'Not here yet', 'Files', 'The picture of the order…', 'Download all', 'Add a file…', 'Your order', 'Lines & mockups']) expect(en, words).toContain(words)
-    // The customer → factory ask is not built on the server (S1 owb-po-lms1 item 4): its door is not drawn.
+    // owr-s2-12 P10 (moved on purpose — was "not built on the server: not drawn"): the door waits for the read's `may.ask` (this case
+    // has none); owr-s2-12's own test draws it with `may.ask` (neworder-owr12.vitest).
     expect(en).not.toContain('Ask the factory for a file')
     expect(en.indexOf('Waiting for files')).toBeLessThan(en.indexOf('Download all'))
     expect(en).not.toContain('Order & thread')

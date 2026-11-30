@@ -191,6 +191,11 @@ export const cancelContract = defineContract({
   body: input({ ...answerBody, reason: note(CALL_LIMITS.reason) }),
   response: { 200: callAnswer },
 })
+/**
+ * owr-s5-7 step 2 (prototype office.js:91, the Design desk's red card "Design not clear" → "It is clear now"): the floor's UNCLEAR
+ * problem solved with CLEAR_NOW and no words (./asks.ts clearDesignProblem); any other call → 409 refusal/NOT_UNCLEAR.
+ */
+export const clearNowContract = defineContract({ params: callParams, body: input({ version: version().optional() }), response: { 200: callAnswer } })
 export const outcomeContract = defineContract({
   params: callParams,
   body: input({ version: version().optional(), recordType: z.enum(OUTCOME_TYPES), recordId: id() }),

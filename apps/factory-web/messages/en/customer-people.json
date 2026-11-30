@@ -428,5 +428,24 @@
       "shipments_one": "{count} prepared shipment goes here: it keeps this address.",
       "shipments_other": "{count} prepared shipments go here: they keep this address."
     }
+  },
+  "faces": {
+    "title": "People",
+    "line": "{customer} people of the customer, {factory} of the factory work for this customer.",
+    "info": "The customer’s people and the factory’s people given to this customer. A face opens its card; every detail is in More below.",
+    "none": "Nobody yet.",
+    "factory": "Factory office",
+    "contact": "Contact",
+    "open": "{name}: open the card",
+    "noMail": "No e-mail.",
+    "noLogin": "No portal login.",
+    "portal": {
+      "ACTIVE": "Has a login.",
+      "INVITED": "Invited to the portal.",
+      "SUSPENDED": "Portal login paused.",
+      "DEACTIVATED": "Left the portal."
+    },
+    "details": "All the details",
+    "more": "More: every person with e-mail, portal and personal data"
   }
 }

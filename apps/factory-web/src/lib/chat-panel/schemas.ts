@@ -115,6 +115,8 @@ export const infoSchema = z.object({
   version: z.number().nullable().optional().catch(null),
   /** Office only: the chat's party (the pick list's `?partyId=`); null on the portal. */
   party: z.object({ id: z.string(), name: z.string() }).nullable().optional().catch(null),
+  /** owr-s1-9 (S1-contract § info, added 2026-11-30): the messages of the chat the reader may read — the group delete window's "{n} messages". */
+  messageCount: z.number().nullable().optional().catch(null),
   may: z.object({ rename: z.boolean(), picture: z.boolean(), delete: z.boolean(), addPeople: z.boolean(), openOrder: z.boolean() }),
 })
 export const mediaSchema = z.object({ items: z.array(z.object({ messageId: z.string(), at: z.string(), author: faceSchema, file: attachmentSchema })), nextCursor: z.string().nullable() })

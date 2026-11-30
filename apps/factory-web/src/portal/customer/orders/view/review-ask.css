@@ -1,0 +1,31 @@
+/*
+ * owr-s2-12 step 6 (S1's walk 49; prototype rec.js "Review and ask the factory" and its savebar) — the ONE window (760 px from a tablet up;
+ * a sheet below: the shell; its foot Cancel · Discard · Ask the factory, all at the right), its Before → After table, the confirmed-order
+ * note; the dark bar floating at the foot of the Lines. DS tokens only: light and dark come from the tokens.
+ */
+@media (min-width: 720px) {
+  .nds-modal.lg.fw-wsh:has(.fw-prv) { width: min(760px, calc(100vw - 2 * var(--nds-space-24))); }
+}
+.nds-modal.fw-wsh:has(.fw-prv) > .nds-modal-f > .grow { order: -1; }
+.nds-modal.fw-wsh:has(.fw-prv) > .nds-modal-f > .fw-wsh-more { order: 1; }
+.nds-modal.fw-wsh:has(.fw-prv) > .nds-modal-f > :last-child { order: 2; }
+.fw-prv { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.fw-prv-table { width: 100%; border-collapse: collapse; font-size: var(--nds-font-size-sm); }
+.fw-prv-table th, .fw-prv-table td { padding: var(--nds-space-8) var(--nds-space-10); text-align: left; vertical-align: middle; }
+.fw-prv-table thead th { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); border-bottom: 1px solid var(--nds-border); }
+.fw-prv-table tbody th { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
+.fw-prv-table tbody tr + tr > * { border-top: 1px solid var(--nds-border-subtle); }
+.fw-prv-num { font-variant-numeric: tabular-nums; }
+.fw-prv-arrow { color: var(--nds-text-strong); width: 2rem; }
+.fw-prv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.fw-prv-note { margin: 0; display: flex; gap: var(--nds-space-10); align-items: flex-start; padding: var(--nds-space-12); border-radius: var(--nds-radius-lg); background: var(--nds-primary-soft); color: var(--nds-text); font-size: var(--nds-font-size-sm); line-height: 1.5; }
+.fw-prv-note svg { flex: none; margin-top: var(--nds-space-2); }
+.fw-prv-note b { color: var(--nds-text-strong); }
+.nds-btn.fw-prv-discard { color: var(--nds-text-link); }
+
+/* the dark bar: floating at the foot of the Lines while asks wait */
+.fw-prv-bar { position: sticky; bottom: var(--nds-space-12); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-14); border-radius: var(--nds-radius-xl); background: var(--nds-tip-bg); color: var(--nds-tip-fg); box-shadow: var(--nds-shadow-pop); }
+.fw-prv-bar-n { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
+.fw-prv-bar-grow { flex: 1; }
+.nds-btn.fw-prv-bar-btn { background: transparent; color: var(--nds-tip-fg); border-color: var(--nds-tip-fg); }
+.nds-btn.fw-prv-bar-btn:hover { opacity: 0.85; }

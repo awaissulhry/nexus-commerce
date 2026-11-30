@@ -282,6 +282,12 @@ export const chatInfoContract = defineContract({
       /** The office only: the chat's customer; null on the portal. */
       party: output({ id: id(), name: z.string() }).nullable(),
       counts: output({ photos: z.number().int(), files: z.number().int(), voice: z.number().int() }),
+      /**
+       * owr-s1-9 (S1-contract § info, added 2026-11-30): the messages of this chat the READER may read — never a quiet line or a SYSTEM line,
+       * never one the reader deleted for themselves, the portal's shared ones only (a message deleted for everyone still counts: the chat
+       * shows it as "This message was deleted") — for the group delete window's "{n} messages · {people}" (chat.js:227-229).
+       */
+      messageCount: z.number().int().nullable(),
       madeBy: faceView.nullable(),
       /** Office, an order only: some basket of it has its problem flag on; null for every other case. */
       problem: z.boolean().nullable(),
