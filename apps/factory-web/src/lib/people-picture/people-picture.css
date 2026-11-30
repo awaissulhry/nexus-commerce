@@ -40,7 +40,7 @@
   white-space: nowrap;
 }
 
-/* The 10 tones. */
+/* The tones: the design's ten (owr-s3-16, D10: indigo is the tenth) and violet, which a row may still hold from before. */
 .fw-ppic.t-slate { background: var(--nds-grid-tone-slate-bg); color: var(--nds-grid-tone-slate-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-slate-rule); }
 .fw-ppic.t-purple { background: var(--nds-grid-tone-purple-bg); color: var(--nds-grid-tone-purple-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-purple-rule); }
 .fw-ppic.t-emerald { background: var(--nds-grid-tone-emerald-bg); color: var(--nds-grid-tone-emerald-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-emerald-rule); }
@@ -51,6 +51,7 @@
 .fw-ppic.t-red { background: var(--nds-grid-tone-red-bg); color: var(--nds-grid-tone-red-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-red-rule); }
 .fw-ppic.t-violet { background: var(--nds-grid-tone-violet-bg); color: var(--nds-grid-tone-violet-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-violet-rule); }
 .fw-ppic.t-cyan { background: var(--nds-grid-tone-cyan-bg); color: var(--nds-grid-tone-cyan-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-cyan-rule); }
+.fw-ppic.t-indigo { background: var(--nds-grid-tone-indigo-bg); color: var(--nds-grid-tone-indigo-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-indigo-rule); }
 /* owr-s3-10b (R-78b; prototype tBadge, org.js oe picture + oe-bg colours): a team's or a unit's picture is SOLID — the tone's strong step
    (the DS `--nds-grid-tone-<tone>-solid`, owr-b-7 D8: the same value in light and dark), its letters or icon white; a person stays on the
    soft step with its line. */
@@ -64,6 +65,7 @@
 .fw-ppic.is-team.t-red { background: var(--nds-grid-tone-red-solid); color: var(--nds-white); box-shadow: none; }
 .fw-ppic.is-team.t-violet { background: var(--nds-grid-tone-violet-solid); color: var(--nds-white); box-shadow: none; }
 .fw-ppic.is-team.t-cyan { background: var(--nds-grid-tone-cyan-solid); color: var(--nds-white); box-shadow: none; }
+.fw-ppic.is-team.t-indigo { background: var(--nds-grid-tone-indigo-solid); color: var(--nds-white); box-shadow: none; }
 
 /* The team chip: the picture and the name on one line; a long name ends in "…" with the whole name on hover. */
 .fw-ppic-chip {

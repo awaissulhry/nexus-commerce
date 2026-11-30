@@ -345,13 +345,15 @@ export function MoneyField({ value, placeholder, label, busy, onCommit }: { valu
  * The last row's button and its line: office "Add this product" · "Then type its prices."; portal "Ask the factory for a price".
  * owr-s4-14a (look S4 K9): never faded — the pickers stand on a product from the start (pickOf), and the button adds only on a press
  * (prototype js/sheet.js:261 `btn sm ${office ? '' : 'primary'}`: the office's plain, the portal's primary). Only its own wait holds it.
+ * owr-s4-20a (look S4 K9): the design's `btn sm` — 30 px tall, 12.5 px words, 11 px sides (css/base.css:136) — is the DS `sm` button
+ * (12.5 px, 0 11 px) at the DS's 30 px control height (agreed-grid.css `.fw-agr-addrow .nds-btn.sm`); never the 23 px `xs` (11.5 px).
  */
 function AddButton({ ctx }: { ctx: AgreedContext }) {
   const { t, door } = ctx
   return (
     <span className="fw-agr-addrow">
-      <Button size="xs" variant={door === 'office' ? 'secondary' : 'primary'} heldReason={ctx.busy.has('add') ? t('busy') : null} onClick={ctx.onAdd}>
-        {door === 'office' ? <Plus size={12} aria-hidden /> : <MessageSquare size={12} aria-hidden />}
+      <Button size="sm" variant={door === 'office' ? 'secondary' : 'primary'} heldReason={ctx.busy.has('add') ? t('busy') : null} onClick={ctx.onAdd}>
+        {door === 'office' ? <Plus size={14} aria-hidden /> : <MessageSquare size={14} aria-hidden />}
         {t(`add.button.${door}`)}
       </Button>
       <span className="fw-agr-muted fw-agr-small">{t(`add.line.${door}`)}</span>

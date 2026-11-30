@@ -170,7 +170,8 @@
     "yellow": "Yellow",
     "red": "Red",
     "violet": "Violet",
-    "cyan": "Cyan"
+    "cyan": "Cyan",
+    "indigo": "Indigo"
   },
   "kind": {
     "COMPANY": "Company",

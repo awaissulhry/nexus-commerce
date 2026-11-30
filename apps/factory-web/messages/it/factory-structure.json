@@ -170,7 +170,8 @@
     "yellow": "Giallo",
     "red": "Rosso",
     "violet": "Viola",
-    "cyan": "Ciano"
+    "cyan": "Ciano",
+    "indigo": "Indaco"
   },
   "kind": {
     "COMPANY": "Azienda",

@@ -9,15 +9,28 @@
  * - ICON with one of the 12 → that icon; an unknown icon (or none) → the letters, never a hole.
  * - The tone: one of the 10 grid tones; an unknown or missing colour → the name's own tone (owb-ss-lm3b; no name → slate). Never colour alone: the letters or the icon, and the
  *   name in words beside it or as the picture's name for a screen reader.
+ * - owr-s3-16 (look re-shoot 3, D10): the 10 are the design's ten in the design's order; a tone stored before that and no longer
+ *   offered (KEPT_TONES) still draws.
  */
 
 /** The 12 ready-made pictures, as lucide ids (the design's needle is `shirt`: lucide has no needle, as the department chip). */
 export const PICTURE_ICONS = ['factory', 'shirt', 'scissors', 'layers', 'shield', 'ruler', 'flag', 'package', 'briefcase', 'image', 'users', 'truck'] as const
 export type PictureIcon = (typeof PICTURE_ICONS)[number]
 
-/** The 10 DS grid tones (`--nds-grid-tone-<tone>-{bg,fg,rule}`): the picture's colours, light and dark from the tokens. */
-export const PICTURE_TONES = ['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'yellow', 'red', 'violet', 'cyan'] as const
-export type PictureTone = (typeof PICTURE_TONES)[number]
+/**
+ * The 10 colours of a picture, as DS grid tones (`--nds-grid-tone-<tone>-{bg,fg,rule,solid}`), light and dark from the tokens.
+ * owr-s3-16 (D10; prototype js/org.js:27 PIC_BG, :218 the colour dots): the design's ten in the design's order — teal · orange · pink ·
+ * purple · blue · red · cyan · amber · slate · indigo. A row stores the DS tone's NAME: the design's teal is the DS `emerald` and its
+ * amber the DS `yellow` (the DS has no step named teal or amber; the DS yellow's solid step is the design's amber). ONE order for the
+ * picker's dots, a name's own colour (`toneOfName`) and a new unit's first colour, as the design's one list.
+ */
+export const PICTURE_TONES = ['emerald', 'orange', 'pink', 'purple', 'blue', 'red', 'cyan', 'yellow', 'slate', 'indigo'] as const
+/**
+ * owr-s3-16 (D10): a tone a row may still hold from before the design's ten (they have no violet). It keeps drawing, and it stays the
+ * picker's current pick until the person picks another; it is never offered and never a name's own colour.
+ */
+export const KEPT_TONES = ['violet'] as const
+export type PictureTone = (typeof PICTURE_TONES)[number] | (typeof KEPT_TONES)[number]
 
 /** `Team.pictureKind` (the schema's enum TeamPictureKind). */
 export type PictureKind = 'LETTERS' | 'ICON'
@@ -49,7 +62,14 @@ export interface PictureFace {
 }
 
 const isIcon = (value: string | null | undefined): value is PictureIcon => !!value && (PICTURE_ICONS as readonly string[]).includes(value)
-const isTone = (value: string | null | undefined): value is PictureTone => !!value && (PICTURE_TONES as readonly string[]).includes(value)
+/** A tone a picture may wear: one of the ten, or a kept one. */
+export const isPictureTone = (value: string | null | undefined): value is PictureTone => !!value && ((PICTURE_TONES as readonly string[]).includes(value) || (KEPT_TONES as readonly string[]).includes(value))
+const isTone = isPictureTone
+
+/** owr-s3-16 (D10): the colours a picker offers — the ten in their order; a current pick outside them (a kept tone) comes last, until it is changed. */
+export function offeredTonesOf(current: string | null | undefined): readonly PictureTone[] {
+  return isPictureTone(current) && !(PICTURE_TONES as readonly string[]).includes(current) ? [...PICTURE_TONES, current] : PICTURE_TONES
+}
 
 /** The first letter or digit of a word ("(Noor)" → "N"); empty when it has none. */
 const firstOf = (word: string): string => [...word].find((char) => /\p{L}|\p{N}/u.test(char)) ?? ''

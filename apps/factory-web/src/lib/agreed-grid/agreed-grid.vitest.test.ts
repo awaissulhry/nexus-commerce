@@ -405,9 +405,13 @@ describe('owr-s4-10 — the agreed grid as the design draws it (A1, A8, A13, A14
     expect(seeded).not.toContain('title="No product to add."')
   })
 
-  it('K8: only the strip’s band is violet; the step heads under it take the plain tone of the product’s and the orders’ heads', () => {
+  it('K8: only the strip’s band is violet; the step heads under it read plain, as the product’s and the orders’ heads', () => {
     const source = readFileSync(new URL('./view/AgreedGrid.tsx', import.meta.url), 'utf8')
-    expect(source).toContain("if (colId.startsWith('step:')) return { group: 'steps', tone: 'slate' }")
+    // owr-s4-20a (moved pin, look S4 K13 b; prototype css/v2.css:437): plain = NO tone on any head — the DS head on --nds-surface-raised,
+    // never the slate strip tint the heads wore before (`groupOf` → `tone: 'slate'` through withGroupHeaderClass is gone)
+    expect(source).not.toContain('groupToneHeaderClasses')
+    expect(source).not.toContain('withGroupHeaderClass')
+    expect(source).not.toContain("tone: 'slate' }")
     expect(source).not.toContain("return { group: 'steps', tone: 'violet' }")
     // owr-s4-15a (moved pin, K13): the violet band through bandClass — its tint, no 2 px edge, the 2 px solid violet line under it
     expect(source).toContain("headerClass: bandClass('violet'), headerGroupComponent: StripHead")
@@ -500,11 +504,14 @@ describe('owr-s4-14a — K9: the add row as the design (A1, A8, A14; prototype j
     const office = priceCell(context('office', OFFICE, none, { pick: null }), rowOf(none, 0), 'c5-s1', true)
     expect(textOf(office)).toContain('Add this product')
     expect(office).not.toContain('aria-disabled')
-    expect(office).toContain('class="nds-btn xs"')
+    // owr-s4-20a (moved pin, look S4 K9; js/sheet.js:261 `btn sm`): the DS sm button (at 30 px: agreed-grid.css), never the 23 px xs
+    expect(office).toContain('class="nds-btn sm"')
+    expect(office).not.toContain('nds-btn xs')
     const portal = priceCell(context('portal', BUYER, EMPTY_SHEET), rowOf(EMPTY_SHEET, 0), 'c5-s1', true)
     expect(textOf(portal)).toContain('Ask the factory for a price')
     expect(portal).not.toContain('aria-disabled')
-    expect(portal).toContain('class="nds-btn primary xs"')
+    expect(portal).toContain('class="nds-btn primary sm"')
+    expect(portal).not.toContain('nds-btn primary xs')
     const busy = priceCell(context('office', OFFICE, EMPTY_SHEET, { busy: new Set(['add']) }), rowOf(EMPTY_SHEET, 0), 'c5-s1', true)
     expect(busy).toContain('aria-disabled="true"')
     expect(cells).not.toContain("!ctx.pick ? t('add.noChoice')")
@@ -549,7 +556,9 @@ describe('owr-s4-15a — look round 3 (K12 shut card, K13 lines and heads, K14 f
 
   it('K12 (phone): the words keep the start alignment of the design’s `.empty` — one line stands centred, a wrapped reason reads left-aligned', () => {
     const empty = ruleOf('.fw-agr-shut .nds-empty')
-    expect(empty).toContain('padding: var(--nds-space-48) var(--nds-space-12);')
+    // owr-s4-20a (moved pin, look S4 K12): the design's `.empty` air, 36 px 12 px (css/v2.css:608), inside the card's own 16 px 18 px
+    expect(empty).toContain('padding: calc(var(--nds-space-24) + var(--nds-space-12)) var(--nds-space-12);')
+    expect(empty).not.toContain('var(--nds-space-48)')
     expect(empty).toContain('text-align: start;')
     expect(ruleOf('.fw-agr-shut .nds-empty .d')).toContain('max-width: none;')
   })
@@ -577,8 +586,11 @@ describe('owr-s4-15a — look round 3 (K12 shut card, K13 lines and heads, K14 f
     expect(ruleOf('.fw-agr .nds-ag-wrap .ag-root-wrapper')).toContain('--ag-pinned-column-border: 1px solid var(--nds-border);')
     expect(ruleOf('.fw-agr .nds-ag-wrap .ag-header-cell,\n.fw-agr .nds-ag-wrap .ag-header-group-cell')).toContain('--ag-header-column-border: 1px solid var(--nds-border-subtle);')
     expect(ruleOf('.fw-agr .nds-ag-wrap .ag-header-cell,\n.fw-agr .nds-ag-wrap .ag-header-group-cell')).toContain('--ag-header-column-border-height: 100%;')
-    expect(ruleOf('.fw-agr .nds-ag-wrap .ag-header-cell.ag-header-cell-last-left-pinned,\n.fw-agr .nds-ag-wrap .ag-grid-pinned-left-cells .ag-header-group-cell')).toContain('--ag-header-column-border: none;')
-    expect(ruleOf('.fw-agr .nds-ag-nexus .ag-header-cell.nds-ag-head-tone--start')).toContain('box-shadow: none;')
+    // owr-s4-20a (moved pins, look S4 K13 a / b): the product's last head and its band DRAW the edge (1 px --nds-border) — never `none`;
+    // no head carries a tone any more, so the rule that took the DS's 2 px start mark off a head is gone with it
+    expect(ruleOf('.fw-agr .nds-ag-wrap .ag-header-cell.ag-header-cell-last-left-pinned,\n.fw-agr .nds-ag-wrap .ag-grid-pinned-left-cells .ag-header-group-cell.fw-agr-stripband')).toContain('--ag-header-column-border: 1px solid var(--nds-border);')
+    expect(css).not.toContain('--ag-header-column-border: none;')
+    expect(ruleOf('.fw-agr .nds-ag-nexus .ag-header-cell.nds-ag-head-tone--start')).toBe('')
     // the add row spans its first step cell over every step: its right line falls before Orders (the design's three lines)
     expect(grid).toContain("colSpan: index === 0 ? (cell: { data?: GridRow }) => (cell.data?.kind === 'N' ? steps.length : 1) : undefined")
     // the rows keep the design's heights (K4: 46 px, the add row 50)
@@ -604,5 +616,105 @@ describe('owr-s4-15a — look round 3 (K12 shut card, K13 lines and heads, K14 f
       expect(link, door).toContain('lucide-banknote')
       expect(link, door).not.toContain('lucide-landmark')
     }
+  })
+})
+
+describe('owr-s4-20a — look round 4 (K9 add-row button, K12 shut card, K13 edge + heads + shadow, K20 card bar, K21 card + foot)', () => {
+  const css = readFileSync(new URL('./agreed-grid.css', import.meta.url), 'utf8')
+  const grid = readFileSync(new URL('./view/AgreedGrid.tsx', import.meta.url), 'utf8')
+  const cells = readFileSync(new URL('./view/AgreedCells.tsx', import.meta.url), 'utf8')
+  const shut = readFileSync(new URL('./view/PricesShut.tsx', import.meta.url), 'utf8')
+  /** The declarations of the FIRST rule whose selector is exactly `selector`. */
+  const ruleOf = (selector: string): string => {
+    const at = css.indexOf(`${selector} {`)
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+  }
+
+  it('K9: the add row’s button is the design’s `btn sm` — 30 px, 12.5 px, 0 11 px (js/sheet.js:261, css/base.css:136): the DS sm button at the DS’s 30 px control height, its icon 14 px as the card’s other sm buttons', () => {
+    const office = priceCell(context('office', OFFICE, EMPTY_SHEET), rowOf(EMPTY_SHEET, 0), 'c5-s1', true)
+    expect(office).toContain('<button type="button" class="nds-btn sm"')
+    expect(textOf(office)).toContain('Add this product')
+    const portal = priceCell(context('portal', BUYER, EMPTY_SHEET), rowOf(EMPTY_SHEET, 0), 'c5-s1', true)
+    expect(portal).toContain('<button type="button" class="nds-btn primary sm"')
+    expect(textOf(portal)).toContain('Ask the factory for a price')
+    expect(cells).toContain("<Button size=\"sm\" variant={door === 'office' ? 'secondary' : 'primary'} heldReason={ctx.busy.has('add') ? t('busy') : null} onClick={ctx.onAdd}>")
+    expect(cells).toContain('{door === \'office\' ? <Plus size={14} aria-hidden /> : <MessageSquare size={14} aria-hidden />}')
+    expect(ruleOf('.fw-agr-addrow .nds-btn.sm')).toContain('height: var(--nds-control-h-md); /* 30px */')
+  })
+
+  it('K12: the shut card as the design’s lockPage (ui.js:185) — the card’s 16 px 18 px (base.css:169; phone 14 px, v2.css:394), the `.empty` 36 px 12 px with its parts 8 px apart (v2.css:608, base.css:191), title 600 and reason in the muted text at the page’s size and line (13 px office, 16 px portal; 1.45)', () => {
+    expect(ruleOf('.fw-agr-shut')).toContain('padding: var(--nds-space-16) var(--nds-space-18);')
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\n\s+\.fw-agr-shut \{\n\s+padding: var\(--nds-space-14\);\n\s+\}\n\}/)
+    const empty = ruleOf('.fw-agr-shut .nds-empty')
+    expect(empty).toContain('gap: var(--nds-space-8);')
+    expect(empty).toContain('padding: calc(var(--nds-space-24) + var(--nds-space-12)) var(--nds-space-12);')
+    expect(empty).toContain('color: var(--nds-text-2);')
+    expect(empty).toContain('font-size: var(--nds-density-font-body);')
+    expect(empty).toContain('line-height: 1.45;')
+    expect(empty).toContain('text-align: start;')
+    const icon = ruleOf('.fw-agr-shut .nds-empty .ico')
+    expect(icon).toContain('width: 52px;')
+    expect(icon).toContain('height: 52px;')
+    expect(icon).toContain('margin-bottom: 0;')
+    expect(icon).toContain('background: var(--nds-primary-soft);')
+    const title = ruleOf('.fw-agr-shut .nds-empty .t')
+    expect(title).toContain('margin-bottom: 0;')
+    expect(title).toContain('color: inherit;')
+    expect(title).toContain('font-size: inherit;')
+    expect(title).toContain('font-weight: var(--nds-font-weight-semibold);')
+    const reason = ruleOf('.fw-agr-shut .nds-empty .d')
+    expect(reason).toContain('max-width: none;')
+    expect(reason).toContain('color: inherit;')
+    expect(reason).toContain('font-size: inherit;')
+    expect(reason).toContain('line-height: inherit;')
+    // the lock 26 px (v2.css:608 `.empty > .ic{width:26px;height:26px}`), never 28
+    expect(shut).toContain('<Lock size={26} aria-hidden />')
+    const html = render(createElement(PricesShut, { door: 'office' }))
+    expect(html).toMatch(/^<div class="fw-agr-shut"><div class="nds-empty"><div class="ico"><svg[^>]*width="26" height="26"[^>]*lucide-lock/)
+    expect(textOf(html)).toBe('You may not open the prices. Only a person who may see prices opens this page. Ask your admin if you need it.')
+  })
+
+  it('K13 a: the product’s edge runs through the strip and the heads too — its last head and its band draw the 1 px --nds-border line (v2.css:441 `.sheet .ci`)', () => {
+    const edge = ruleOf('.fw-agr .nds-ag-wrap .ag-header-cell.ag-header-cell-last-left-pinned,\n.fw-agr .nds-ag-wrap .ag-grid-pinned-left-cells .ag-header-group-cell.fw-agr-stripband')
+    expect(edge).toContain('--ag-header-column-border: 1px solid var(--nds-border);')
+    // the band in the pinned part is the product's: the strip's bands carry `fw-agr-stripband`
+    expect(grid).toContain("{ groupId: 'product-band', headerName: t('strip.product'), headerClass: bandClass('slate'), children: [product] }")
+    expect(grid).toContain("const bandClass = (tone: 'slate' | 'violet'): string[] => [...groupToneClasses(tone, false), 'fw-agr-stripband', `fw-agr-stripband-${tone}`]")
+    // the rows keep theirs (AG's pinned column border), the other lines stay the 1 px subtle ones
+    expect(ruleOf('.fw-agr .nds-ag-wrap .ag-root-wrapper')).toContain('--ag-pinned-column-border: 1px solid var(--nds-border);')
+    expect(css).not.toContain('--ag-header-column-border: none;')
+  })
+
+  it('K13: the pinned part’s 4 px shadow on every row (v2.css:441 `box-shadow:4px 0 6px -3px rgb(20 28 38 / .10)`; 15a open point 3) — the DS’s shadow colour', () => {
+    expect(ruleOf('.fw-agr .nds-ag-wrap .ag-grid-pinned-left-cells')).toContain('box-shadow: 4px 0 6px -3px rgb(var(--nds-shadow-rgb) / 0.1);')
+  })
+
+  it('K13 b: the heads row wears no tone — the DS head on --nds-surface-raised (v2.css:437), never the slate strip tint; only the strip’s bands are tinted', () => {
+    expect(grid).toMatch(/\{ groupId: 'orders-band', headerName: t\('strip\.orders'\), headerClass: bandClass\('slate'\), children: \[lines\] \},\n\s+\]\n\s+return bands\n/)
+    expect(grid).not.toContain('groupToneHeaderClasses')
+    expect(grid).not.toContain('withGroupHeaderClass')
+    expect(grid).not.toContain('const groupOf')
+    expect(ruleOf('.fw-agr .nds-ag-nexus .ag-header-cell.nds-ag-head-tone--start')).toBe('')
+  })
+
+  it('K20: the card’s top bar as the design’s `.sheetbar` — 8 px 12 px (v2.css:430), its sm buttons 30 px (v2.css:431): 46 px; the bulk bar keeps its own', () => {
+    expect(ruleOf('.fw-agr-card > .nds-toolbar:first-child')).toContain('padding: var(--nds-space-8) var(--nds-space-12);')
+    expect(ruleOf('.fw-agr-card > .nds-toolbar:first-child .nds-btn.sm')).toContain('height: var(--nds-control-h-md); /* 30px */')
+    // the top bar comes first in the card's toolbar slot, the bulk bar after it
+    expect(grid).toMatch(/toolbar=\{\n\s+<>\n\s+\{topBar\}\n\s+\{bulkBar\}\n\s+<\/>\n\s+\}/)
+    expect(grid).toContain('className="fw-agr-card"')
+    expect(grid).toContain('<Button size="sm" heldReason={busy.has(\'step:new\') ? t(\'busy\') : null} onClick={onStepAdd}>')
+  })
+
+  it('K21: the card’s edge 1 px --nds-border-subtle with the faint lift (base.css:169, v2.css:591-594); the foot at least 44 px, 6 px 12 px (v2.css:468)', () => {
+    const card = ruleOf('.nds-gridcard.fw-agr-card')
+    expect(card).toContain('border-color: var(--nds-border-subtle);')
+    expect(card).toContain('box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);')
+    expect(ruleOf('.dark .nds-gridcard.fw-agr-card')).toContain('box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.25);')
+    const foot = ruleOf('.fw-agr .nds-grid-footstrip')
+    expect(foot).toContain('box-sizing: border-box;')
+    expect(foot).toContain('min-height: 44px;')
+    expect(foot).toContain('padding: var(--nds-space-6) var(--nds-space-12);')
+    expect(grid).toContain('<GridFooterStrip>')
   })
 })
