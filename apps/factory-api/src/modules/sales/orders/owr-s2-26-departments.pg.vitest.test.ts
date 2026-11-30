@@ -7,7 +7,8 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './t
  * owr-s2-26 (look round 3, Batch A: S2-4 / F / M-114 — prototype ui.js deptBar `before`: every order draws its department bar, grey
  * before production) — GET /sales/orders/sheet through the app's real routes on a throwaway PostgreSQL 17 database from the migrations
  * (the runtime login: row-level security is real), the office orders world (./testing/office-world.ts: SEED-SO-0001/-0002/-0003 and
- * SEED-RQ-0001 are customer P1's). SEED-RQ-0001's lines are planted on a released product with a route (the product seed). Rows are
+ * SEED-RQ-0001 are customer P1's). SEED-RQ-0001's lines are planted on a released product with a route (the product seed), and
+ * SEED-SO-0001's lines on its released revision (D2). Rows are
  * planted with the database's rules off. Every name is made up. Run: `node scripts/factory/run-pg-tests.mjs owr-s2-26-departments`.
  *
  *   D1    a Sent request (REQUEST row) says its lines' route, every department TO_COME — the SAME answer as the portal's rule for its
@@ -21,13 +22,14 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './t
 vi.setConfig({ testTimeout: 180_000 })
 
 let w: OfficeWorld
+let routedRevision = ''
 
 beforeAll(async () => {
-  w = await officeWorld('owr-s2-26-dept')
+  w = await officeWorld('s226dept') // the test database's label: owb_of1_s226dept (at most 20 characters)
   // A released product of our collection (or P1's own label) whose route names a department (the product seed's routing).
   const routed = (
-    await w.admin<{ id: string }>(
-      `SELECT s.id FROM "Style" s JOIN "StyleRevision" r ON r."styleId" = s.id AND r.status = 'RELEASED'
+    await w.admin<{ id: string; revisionId: string }>(
+      `SELECT s.id, r.id AS "revisionId" FROM "Style" s JOIN "StyleRevision" r ON r."styleId" = s.id AND r.status = 'RELEASED'
         WHERE s."tenantId" = $1 AND (s."brandPartyId" IS NULL OR s."brandPartyId" = $2)
           AND EXISTS (SELECT 1 FROM "RoutingOperation" o WHERE o."revisionId" = r.id AND o."departmentId" IS NOT NULL)
         ORDER BY s.code LIMIT 1`,
@@ -35,6 +37,7 @@ beforeAll(async () => {
     )
   )[0]
   expect(routed, 'the product seed holds a released product with a route').toBeDefined()
+  routedRevision = routed!.revisionId
   await w.planted([{ sql: `UPDATE "PortalOrderRequestLine" SET "styleId" = $1 WHERE "requestId" = $2 AND "removedAt" IS NULL`, values: [routed!.id, w.ids.rq1] }])
 }, 900_000)
 
@@ -68,6 +71,9 @@ describe('owr-s2-26 every order draws its department bar', () => {
   })
 
   it('D2: an order waiting for our yes draws the bar it draws once confirmed and not started — every department TO_COME', async () => {
+    // SEED-SO-0001's lines read a revision with no step in the seeds (no route): they fix the routed released revision here (the line's
+    // fixed revision is what product/line-routes reads first). No basket and no work order: a confirmed order not started.
+    await w.planted([{ sql: `UPDATE "SalesOrderLine" SET "styleRevisionId" = $1 WHERE "orderId" = $2 AND kind <> 'FEE'`, values: [routedRevision, w.ids.so1] }])
     const confirmed = (await sheet('sales')).rows.find((entry) => entry.id === w.ids.so1)!
     expect(confirmed).toMatchObject({ kind: 'ORDER', life: 'CONFIRMED' })
     expect(Array.isArray(confirmed.departments) && confirmed.departments.length > 0, 'SEED-SO-0001 has a route').toBe(true)

@@ -28,11 +28,12 @@ const draft = newId()
 
 beforeAll(async () => {
   w = await officeWorld('sheet')
-  // A Draft of P1 (planted from SEED-RQ-0001: never sent, so no number).
+  // A Draft of P1 (planted from SEED-RQ-0001: never sent, so no number — and no customer number: owr-s2-26, the copied one broke the
+  // unique (tenant, company, party, customerSeq) on main).
   await w.planted([
     {
       sql: `INSERT INTO "PortalOrderRequest" SELECT * FROM jsonb_populate_record(NULL::"PortalOrderRequest", (SELECT to_jsonb(r) || $2::jsonb FROM "PortalOrderRequest" r WHERE r.id = $1))`,
-      values: [w.ids.rq1, JSON.stringify({ id: draft, number: null, status: 'DRAFT', sentAt: null, sentById: null, subject: 'Made-up team jackets', version: 1, updatedAt: new Date().toISOString() })],
+      values: [w.ids.rq1, JSON.stringify({ id: draft, number: null, customerSeq: null, status: 'DRAFT', sentAt: null, sentById: null, subject: 'Made-up team jackets', version: 1, updatedAt: new Date().toISOString() })],
     },
   ])
 }, 900_000)
