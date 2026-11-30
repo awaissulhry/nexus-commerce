@@ -157,7 +157,7 @@ describe('B-OP-032: the preview says what the recording would say, nothing writt
     expect(preview.lines[0]).toMatchObject({ workOrderSizeId: blk52(), quantity: 1, shippable: 1, serialTracked: false })
     expect(preview.lines[0].releasedAt).not.toBeNull()
     expect(preview.earliest).toBe(preview.lines[0].releasedAt)
-    expect(preview.holds).toEqual({ held: false, accountHold: null, creditHeld: false, mayRelease: false })
+    expect(preview.holds).toEqual({ held: false, creditHeld: false, mayRelease: false })
     expect([preview.ddtUsed, preview.ddtCitable]).toEqual([false, true])
     expect(await shipments()).toBe(before)
   })
@@ -257,7 +257,10 @@ describe('B-OP-032: one command — made elsewhere, its lines, SHIPPED at the ti
 })
 
 describe('B-OP-032 (R-9): a customer on hold', () => {
-  it('is refused in words; a person who may release holds records it with a reason, written on the order’s thread', async () => {
+  // owr-s2-21 (pin moved: an account hold of reason CREDIT held the recording) — the Owner, 2026-11-30 13:02: a customer hold stops only new
+  // orders; running orders go on and ship. An account hold alone no longer holds it; the CREDIT check does, exactly as before (here: a
+  // credit limit with company A and an active credit rule "on credit hold" — the check's ON_HOLD finding of the credit account hold).
+  it('an account hold alone holds nothing; a credit-held customer is refused in words; a person who may release holds records it with a reason, written on the order’s thread', async () => {
     // A fresh released garment of the cell for this test (the earlier one left): one more release, now.
     await force(
       `INSERT INTO "QualityRelease" (id, "tenantId", number, "companyId", "siteId", "workOrderId", "workOrderSizeId", "inspectionId", quantity, "certificateIds", "releasedById", "releasedAt", "signatureSha256", "createdAt", "createdById")
@@ -265,12 +268,29 @@ describe('B-OP-032 (R-9): a customer on hold', () => {
          FROM "QualityRelease" WHERE "workOrderSizeId" = $2 LIMIT 1`,
       [newId(), blk52()],
     )
+    // owr-s2-21: an account hold alone (a legal matter) holds nothing — the preview says so, and no reason is asked.
+    const legalId = newId()
+    await admin(`INSERT INTO "PartyHold" (id, "tenantId", "partyId", "companyId", reason, words, "placedAt") VALUES ($1, $2, $3, $4, 'LEGAL', 'A made-up legal matter.', now())`, [legalId, A.tenant, A.alpha, A.companyA])
+    try {
+      expect((await ok('releaser', '/shipping/shipments/elsewhere/preview', body())).holds).toEqual({ held: false, creditHeld: false, mayRelease: true })
+      expect((await ok('warehouse', '/shipping/shipments/elsewhere/preview', body())).holds).toEqual({ held: false, creditHeld: false, mayRelease: false })
+    } finally {
+      await admin(`UPDATE "PartyHold" SET "releasedAt" = now(), "releasedById" = $2, "releaseWords" = 'Test over' WHERE id = $1`, [legalId, newId()])
+    }
     const holdId = newId()
     await admin(`INSERT INTO "PartyHold" (id, "tenantId", "partyId", "companyId", reason, words, "placedAt") VALUES ($1, $2, $3, $4, 'CREDIT', 'Overdue invoices: nothing ships until they are paid.', now())`, [holdId, A.tenant, A.alpha, A.companyA])
+    // owr-s2-21: the credit check holds it — a limit with company A (the live terms row, made here when the seed has none) and an active
+    // CREDIT_OVERRIDE rule whose condition is the check's "on credit hold" (made-up facts, past the API).
+    const terms = await admin<{ id: string; creditLimitAmount: number | null; creditLimitCurrency: string | null }>(`SELECT id, "creditLimitAmount", "creditLimitCurrency" FROM "PartyCompanyTerms" WHERE "tenantId" = $1 AND "partyId" = $2 AND "companyId" = $3 AND "endedAt" IS NULL`, [A.tenant, A.alpha, A.companyA])
+    const termsId = terms[0]?.id ?? newId()
+    if (terms[0]) await force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = 900000000, "creditLimitCurrency" = 'EUR' WHERE id = $1`, [termsId])
+    else await force(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "partyId", "companyId", "creditLimitAmount", "creditLimitCurrency") VALUES ($1, $2, $3, $4, 900000000, 'EUR')`, [termsId, A.tenant, A.alpha, A.companyA])
+    const ruleId = newId()
+    await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, sequence, active) VALUES ($1, $2, $3, 'CREDIT_OVERRIDE', 'Customers on credit hold (made up)', $4::jsonb, 10, true)`, [ruleId, A.tenant, A.companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'onHold', operator: 'isTrue', value: null }] })])
     try {
       const before = await shipments()
       const preview = await ok('releaser', '/shipping/shipments/elsewhere/preview', body())
-      expect(preview.holds).toMatchObject({ held: true, mayRelease: true })
+      expect(preview.holds).toEqual({ held: true, creditHeld: true, mayRelease: true })
       const held = await refused('warehouse', '/shipping/shipments/elsewhere', body(), 409)
       expect(held.issues[0].path).toBe('refusal/HELD')
       const noReason = await refused('releaser', '/shipping/shipments/elsewhere', body(), 409)
@@ -291,6 +311,9 @@ describe('B-OP-032 (R-9): a customer on hold', () => {
     } finally {
       // op-fx2 (end check): a hold is released with when, by whom and why, all three.
       await admin(`UPDATE "PartyHold" SET "releasedAt" = now(), "releasedById" = $2, "releaseWords" = 'Test over' WHERE id = $1`, [holdId, newId()])
+      await force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [ruleId])
+      if (terms[0]) await force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = $2, "creditLimitCurrency" = $3 WHERE id = $1`, [termsId, terms[0].creditLimitAmount, terms[0].creditLimitCurrency])
+      else await force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = NULL, "creditLimitCurrency" = NULL WHERE id = $1`, [termsId])
     }
   })
 })

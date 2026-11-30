@@ -38,7 +38,6 @@ export interface ServiceRecordModel {
   readonly tab: RecordTab
   readonly loaded: Loaded
   readonly live: LiveState
-  readonly asOf: string | null
   /** Who may own the case (GET …/people); null while reading or when the read failed. */
   readonly owners: readonly Person[] | null
   /** The Case form's customer and contact pickers. */

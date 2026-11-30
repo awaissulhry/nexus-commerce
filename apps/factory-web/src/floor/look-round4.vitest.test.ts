@@ -167,14 +167,19 @@ describe('row 31: the floor chain — the life chip always, its disc solid; a he
     expect(disc).toContain('border-radius: var(--nds-radius-full);')
   })
 
-  it('not in production: the order\'s life word, the office\'s same StateChip ("Confirmed"; Italian "Confermato" from its catalogue)', () => {
-    const confirmed = { ...answer, order: { ...answer.order, life: 'CONFIRMED' as const } }
-    const chip = head(view(confirmed))
-    expect(chip).toContain('data-life="CONFIRMED"')
-    expect(chip).toContain('Confirmed')
+  // owr-s5-17 (look row W-8 (1)): Confirmed with its work on the chain is made on it (the step's chip, as in production); an order
+  // past the chain (Ready to ship) says its life word — the office's same StateChip, in Italian from its catalogue.
+  it('past the chain: the order\'s life word, the office\'s same StateChip (Italian from its catalogue); Confirmed on the chain: the step', () => {
+    const confirmed = head(view({ ...answer, order: { ...answer.order, life: 'CONFIRMED' as const } }))
+    expect(confirmed).toContain('fw-fc-life')
+    expect(confirmed).toContain('Print the logo')
+    expect(confirmed).not.toContain('data-life')
+    const ready = { ...answer, order: { ...answer.order, life: 'READY_TO_SHIP' as const } }
+    const chip = head(view(ready))
+    expect(chip).toContain('data-life="READY_TO_SHIP"')
     expect(chip).not.toContain('fw-fc-life')
     const it_ = JSON.parse(readFileSync(new URL('../../messages/it/order-life.json', import.meta.url), 'utf8')) as { life: Record<string, string> }
-    expect(head(view(confirmed, 'it'))).toContain(it_.life.CONFIRMED!)
+    expect(head(view(ready, 'it'))).toContain(it_.life.READY_TO_SHIP!)
   })
 
   it('no order named (several orders, an older answer): no chip, as the office page', () => {
@@ -251,13 +256,13 @@ describe('lm12b point 4: "✓ Seen", the "Add a step" tiles and the chosen "why"
 // owb-fl-lm14 (look row 31, P v2.css `.fl .chip`): the floor's chip is 13 px (the office's 12): the size moved, the one size stays.
 describe('lm12b point 2: the chain head\'s life chip — one size in every state (P `.fl .chip`: 13 px, 24 px high)', () => {
   const dept = (number: number, name: string, tone: string) => ({ id: `dept-${number}`, number, name, shortName: name, nameI18n: null, tone, icon: 'layers' })
-  const answer = (life: 'IN_PRODUCTION' | 'CONFIRMED') => ({
+  const answer = (life: 'IN_PRODUCTION' | 'READY_TO_SHIP') => ({
     line: { id: 'line-1', name: 'Line 1 (A1)' },
     order: { salesOrderId: 'order-105', number: 'SEED-SO-0105', customerCode: 'SEED-C4', subject: 'Team wear', life },
     steps: [{ operationId: 'op-print', name: 'Print the logo', department: dept(3, 'Patch & print', 'pink'), waiting: 12, done: 0, slowest: false }],
     lots: [{ workOrderSizeId: 'cell-s', model: 'HOODIE', size: 'S', quantity: 12, bundleSize: 12, perStep: [{ operationId: 'op-print', done: 0, waiting: 12 }] }],
   })
-  const head = (life: 'IN_PRODUCTION' | 'CONFIRMED') => {
+  const head = (life: 'IN_PRODUCTION' | 'READY_TO_SHIP') => {
     const html = renderToString(
       createElement(
         I18nProvider,
@@ -279,8 +284,9 @@ describe('lm12b point 2: the chain head\'s life chip — one size in every state
     expect(rule(sheet, '.fw-fc-hero-row .fw-fc-life svg')).toContain('width: 11px;')
   })
 
+  // owr-s5-17 (look row W-8 (1)): a Confirmed order on the chain is made on it now; past the chain (Ready to ship) the StateChip.
   it('not made on the chain: the office\'s StateChip, set to the same 13 px and 24 px in the floor head', () => {
-    expect(head('CONFIRMED')).toMatch(/class="nds-pill [^"]*fw-sheet-st[^"]*"[^>]*data-life="CONFIRMED"/)
+    expect(head('READY_TO_SHIP')).toMatch(/class="nds-pill [^"]*fw-sheet-st[^"]*"[^>]*data-life="READY_TO_SHIP"/)
     const pill = rule(css('./chains/chain-pictures.css'), '.fw-fc-hero-row > .nds-pill.fw-sheet-st')
     expect(pill).toContain('min-height: 24px;')
     expect(pill).toContain('font-size: var(--nds-font-size-base);')

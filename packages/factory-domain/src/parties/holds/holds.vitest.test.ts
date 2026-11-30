@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { holdStopWords, holdsInForceFor, holdWordsProblem } from './holds'
+import { HOLD_EFFECT, HOLD_STAGES, holdStopWords, holdsInForceFor, holdWordsProblem } from './holds'
 
 /** An account on hold (B-W2b-290; SAL-023): what is in force for a company, and the words where it stops. */
 
@@ -25,10 +25,16 @@ describe('account holds', () => {
     expect(holdsInForceFor(holds, B).map((hold) => hold.id)).toEqual([2, 3])
   })
 
-  it('says what waits, in words', () => {
+  // owr-s2-21 (pin moved: the SHIPMENT stage is gone — the Owner, 2026-11-30 13:02: a hold stops only new orders; running orders ship).
+  it('says what waits, in words: new orders only; running orders go on', () => {
     const holds = [{ reason: 'CREDIT' as const, words: 'Two invoices overdue.' }]
-    expect(holdStopWords('SEED-C1', holds, 'SHIPMENT')).toBe('SEED-C1 is on hold (credit: Two invoices overdue.). Shipments wait until it is released.')
-    expect(holdStopWords('SEED-C1', holds, 'ORDER')).toContain('New orders wait until it is released')
-    expect(holdStopWords('SEED-C1', holds, 'QUOTE')).toContain('The quote may go on')
+    expect(holdStopWords('SEED-C1', holds, 'ORDER')).toBe('SEED-C1 is on hold (credit: Two invoices overdue.). New orders wait until it is released (an accepted quote keeps its acceptance; the order is made after the release). Running orders go on.')
+    expect(holdStopWords('SEED-C1', holds, 'QUOTE')).toBe('SEED-C1 is on hold (credit: Two invoices overdue.). The quote may go on; new orders wait until the hold is released.')
+    for (const stage of HOLD_STAGES) expect(holdStopWords('SEED-C1', holds, stage)).not.toMatch(/shipment/i)
+  })
+
+  it('has two stages only — a quote warns, a new order waits; no shipment stage (owr-s2-21)', () => {
+    expect([...HOLD_STAGES]).toEqual(['QUOTE', 'ORDER'])
+    expect(HOLD_EFFECT).toEqual({ QUOTE: 'WARN', ORDER: 'WAIT' })
   })
 })

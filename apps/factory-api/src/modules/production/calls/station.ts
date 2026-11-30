@@ -12,7 +12,8 @@ import type { SendBody } from './contract'
 import { endWaitingInCommand, startWaitingInCommand } from './waiting'
 import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, type CallRow, type SiteRow, type StationRow, type TypeRow } from './store'
 // owb-fl3 (S5 server B; settle 2): a phone's call goes to its department pick's station; its words when there is none.
-import { noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
+// owr-s5-15: the locked basket's one-tap ask (ASK_ACCESS): it names its basket and its asker; only the team leader answers it.
+import { ACCESS_REFUSALS, isAccessAskCode, isFloorAskCode, noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
 // owb-fl-lm4 (S5 LM round): a team leader's ask is sent from the Team card only — never a tile of the station's help screen.
 import { isTeamAskCode, TEAM_DAY_REFUSALS } from '@nexus/factory-domain/production/baskets/team-day'
 
@@ -32,7 +33,12 @@ import { isTeamAskCode, TEAM_DAY_REFUSALS } from '@nexus/factory-domain/producti
  *                                                  owr-s5-2 step 5a (D5; BASE owr-b-8): "the same" is per station + type +
  *                                                  BASKET — another basket's problem is its own call ("Already told for
  *                                                  <its code>" only for the same basket again); a call about no basket keeps
- *                                                  one per station + type
+ *                                                  one per station + type. owr-s5-15: the locked basket's ask (ASK_ACCESS) names
+ *                                                  its basket, and its asker (the site names workers, else ACCESS_NO_NAME:
+ *                                                  nobody to give it to); the same basket asked for by another person of the
+ *                                                  station waits for that ask (ACCESS_ASKED), never shown as one's own.
+ *                                                  owr-s5-15 (W-19 (2)): an ask of the Ask window names whom the worker picked
+ *                                                  (`askTo`: Designer · Team leader), kept on the call once; none: by its code
  *   POST /production/calls/station/:id/details     words added to the open call (call first, explain after); a material
  *                                                  call's reason tile and quantity (B-W2b-81; MES-137), each told once
  *   POST /production/calls/station/:id/solve       "It's solved" by the station itself (the tablet that sent it, or one at
@@ -121,10 +127,17 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   if (!type || type.siteId !== context.siteId) throw new NotFoundError('Help-call type not found at this site.')
   // owb-fl-lm4: a team ask goes from the Team card (POST /production/baskets/team/ask), which names the team.
   if (isTeamAskCode(type.code)) refuse(TEAM_DAY_REFUSALS.NOT_A_STATION_CALL)
+  // owr-s5-15: the locked basket's ask is about one basket.
+  const access = isAccessAskCode(type.code)
+  if (access && !body.bundleId) refuse(ACCESS_REFUSALS.NO_BASKET)
+  // owr-s5-15 (W-19 (2)): only an ask of the Ask window names whom it goes to (the locked basket's ask: the team leader, always).
+  if (body.askTo && !isFloorAskCode(type.code) && !(access && body.askTo === 'TEAM_LEADER')) throw bodyIssue('askTo', 'Only an ask of the Ask window names whom it goes to.')
   // A second tap shows the open call, even of a type switched off since it was sent. owr-s5-2 step 5a: of the same basket (or of no
   // basket, for a call about none).
   const basketId = body.bundleId ?? null
   const open = await caller.withClient((db) => openCallOf(db, station.id, type.id, basketId))
+  // owr-s5-15: another person's ask for this basket is theirs (the answer gives the basket to them): never shown as this phone's own.
+  if (open && access && open.workerId !== context.actorId && open.deviceId !== context.deviceId) refuse(ACCESS_REFUSALS.ASKED)
   if (open) return answer(open, true, false)
   if (!type.active) refuse(CALL_REFUSALS.TYPE_INACTIVE)
   const refused = requestRefusal({ kind: type.kind as CallKind, current: { reasonCode: null, requestedQuantity: null }, reasonCode: body.reasonCode, requestedQuantity: body.requestedQuantity, hasWords: Boolean(body.note) })
@@ -172,7 +185,7 @@ export interface RaiseInput {
   readonly type: TypeRow
   /** The device's own station (a fixed tablet): only there does a call book the station's waiting (MES-148). */
   readonly deviceStationId: string | null
-  readonly body: Pick<SendBody, 'clientEventId' | 'workOrderId' | 'bundleId' | 'note' | 'reasonCode' | 'requestedQuantity'>
+  readonly body: Pick<SendBody, 'clientEventId' | 'workOrderId' | 'bundleId' | 'note' | 'reasonCode' | 'requestedQuantity' | 'askTo'>
   readonly occurredAt: Date | null
 }
 
@@ -189,8 +202,12 @@ export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput)
   const clash = await openCallOf(tx, station.id, type.id, body.bundleId ?? null)
   if (clash) throw new AlreadyOpen(clash)
   const named = await namedWorker(tx, station.siteId, context.actorId)
+  // owr-s5-15: the locked basket's ask needs its asker named — the answer gives the basket to them.
+  if (isAccessAskCode(type.code) && !named) refuse(ACCESS_REFUSALS.NO_NAME)
   const id = newId()
   const sentAt = sentAtOf(occurredAt, tools.now)
+  // owr-s5-15 (W-19 (2)): whom the worker picked, kept once (HelpCall.askTo; its own guard keeps it); only an ask of the window.
+  const askTo = isFloorAskCode(type.code) ? (body.askTo ?? null) : null
   await tx.helpCall.create({
     data: {
       id,
@@ -205,6 +222,7 @@ export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput)
       note: body.note ?? null,
       reasonCode: body.reasonCode ?? null,
       requestedQuantity: body.requestedQuantity ?? null,
+      askTo,
       status: 'SENT',
       sentAt,
       deviceId: context.deviceId,
@@ -221,7 +239,7 @@ export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput)
     recordType: 'HelpCall',
     recordId: id,
     ...scope,
-    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, workerId: named?.workerId ?? null, workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: body.note ?? null, reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, sentAt: toUtcIso(sentAt), deviceId: context.deviceId },
+    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, workerId: named?.workerId ?? null, workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: body.note ?? null, reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, askTo, sentAt: toUtcIso(sentAt), deviceId: context.deviceId },
   })
   tools.emit({
     type: 'help_call.raised',
@@ -328,6 +346,8 @@ export async function closeAtStation(caller: CommandCaller, callId: string, step
   const known = await stationsCall(caller, context, callId)
   const early = stepRefusal({ status: known.status as CallStatus, sentAt: known.sentAt, seenAt: known.seenAt, onTheWayAt: known.onTheWayAt }, step)
   if (early) refuse(early)
+  // owr-s5-15: the locked basket's ask is answered by the team leader only (the answer gives the basket); the asker may still cancel it.
+  if (step === 'SOLVED' && isAccessAskCode(known.type.code)) refuse(ACCESS_REFUSALS.LEADER_ONLY)
   const occurredAt = body.occurredAt ? parseInstant(body.occurredAt) : null
   const { result, replayed } = await command(caller, { name: step === 'SOLVED' ? 'production.solveCallAtStation' : 'production.cancelCallAtStation', idempotencyKey: key, input: { callId, ...body }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
     const named = await namedWorker(tools.tx, known.siteId, context.actorId)

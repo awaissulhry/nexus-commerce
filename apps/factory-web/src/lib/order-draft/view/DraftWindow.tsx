@@ -77,8 +77,9 @@ export interface DraftWindowModel {
   /** ONE banner, by weight (offline, changed elsewhere, a refusal, a done line). */
   readonly banner: { readonly tone: 'warning' | 'danger' | 'success' | 'info'; readonly title: string; readonly action?: { readonly words: string; readonly run: 'reload' | 'undo' | 'dismiss' } } | null
   /** After Send: what went (its subject, lines, pieces, files, wanted), and where "Open the order" leads. owr-s2-12 (walk 105): no line =
-   * "Sent as a message". */
-  readonly sent: { readonly subject: string; readonly lines: number; readonly pieces: string; readonly pieceCount?: number; readonly files?: number; readonly wanted: string | null; readonly openHref: string | null } | null
+   * "Sent as a message". owr-s2-22 (prototype composeSent `portalNo(o)`): `yourNumber` — the sent order's own number in the reader's
+   * words ("Your order 7"), drawn in the head and in "Your order 7 is with the factory."; absent or null: "Your order" as before. */
+  readonly sent: { readonly subject: string; readonly lines: number; readonly pieces: string; readonly pieceCount?: number; readonly files?: number; readonly wanted: string | null; readonly openHref: string | null; readonly yourNumber?: string | null } | null
   /** A draft no longer a draft, or gone: its words and where it leads. */
   readonly end: { readonly title: string; readonly body: string; readonly openHref: string | null } | null
 }
@@ -203,12 +204,13 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   return (
     <>
       {/* owr-s2-12 (walk 105; prototype composeSent — moved on purpose: the 1320 × 780 window stayed): once sent, the window shrinks to
-          "Sent · Your order" (620 px: order-draft.css), its foot Close · Write another order · Open the order. */}
+          "Sent · Your order" (620 px: order-draft.css), its foot Close · Write another order · Open the order. owr-s2-22: "Sent · Your
+          order 7" — the sent order's own number (prototype portal.js:114 `portalNo(o)`). */}
       <WindowShell
         open={model.open && !small}
         onClose={asking ? () => actions.onAskCancel?.() : actions.onClose}
         title={sent ? t('window.sentTitle') : model.title}
-        subtitle={editing ? headLine : sent ? t('window.yourOrder') : undefined}
+        subtitle={editing ? headLine : sent ? (model.sent?.yourNumber ?? t('window.yourOrder')) : undefined}
         icon={sent ? Check : Mail}
         tone="emerald"
         {...(asking ? { leave: t('dialog.cancel') } : editing ? { leave: t('window.saveClose'), onMinimise: () => setSmall(true) } : sent ? { leave: t('window.close') } : {})}
@@ -604,9 +606,10 @@ function SentBody({ sent, picture }: { sent: NonNullable<DraftWindowModel['sent'
       <span className="fw-odw-ok" aria-hidden>
         <CircleCheck size={22} />
       </span>
-      <h3 className="fw-odw-senth">{t('window.sentLine')}</h3>
+      {/* owr-s2-22 (prototype portal.js:115): "Your order 7 is with the factory." — the sent order's own number; none: as before. */}
+      <h3 className="fw-odw-senth">{sent.yourNumber ? t('window.sentLineNumbered', { number: sent.yourNumber }) : t('window.sentLine')}</h3>
       <div className="fw-odw-sentcard">
-        <OrderPic picture={picture} words={t('window.yourOrder')} />
+        <OrderPic picture={picture} words={sent.yourNumber ?? t('window.yourOrder')} />
         <span className="fw-odw-sentcard-words">
           <strong>{sent.subject}</strong>
           <small>{facts.join(' · ')}</small>

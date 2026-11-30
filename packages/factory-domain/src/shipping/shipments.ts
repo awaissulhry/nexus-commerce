@@ -118,7 +118,7 @@ export function lineProblems(shipment: LineShipment, cell: LineCell, quantity: n
 /** The states of an order whose garments may join a shipment (the DRAFT line guard's list). */
 export const JOIN_ORDER_STATUSES = ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const
 
-export const JOIN_PROBLEM_CODES = ['CUSTOMER', 'COMPANY', 'SITE', 'SHIP_TO', 'CURRENCY', 'TAX_MODE', 'INCOTERM', 'BILL_TO_VAT', 'ORDER_STATE', 'SHIPMENT_STATE', 'CUSTOMER_HOLD'] as const // B-OP-047: MULTI_ORDER_OFF deleted (N6 on)
+export const JOIN_PROBLEM_CODES = ['CUSTOMER', 'COMPANY', 'SITE', 'SHIP_TO', 'CURRENCY', 'TAX_MODE', 'INCOTERM', 'BILL_TO_VAT', 'ORDER_STATE', 'SHIPMENT_STATE'] as const // B-OP-047: MULTI_ORDER_OFF deleted (N6 on); owr-s3-12: CUSTOMER_HOLD deleted (owr-s2-21: a customer hold stops only new orders)
 export type JoinProblemCode = (typeof JOIN_PROBLEM_CODES)[number]
 
 export interface JoinProblem {
@@ -143,8 +143,6 @@ export interface JoinShipment {
   readonly taxMode: string
   readonly incoterm: string | null
   readonly billTo: unknown
-  /** The words of the customer's account hold in force for the company (null: none). */
-  readonly customerHold: string | null
 }
 
 /** The order that would join. */
@@ -190,8 +188,8 @@ function placeWords(order: unknown, shipment: unknown): { readonly order: string
 /**
  * Why an order cannot join a shipment (empty: it can), in words (B-OP-047: N6 is on — these are the only reasons): of the
  * same customer (another customer's order is answered as an unknown one), company and site's company, the same ship-to,
- * currency, tax mode, Incoterm and bill-to VAT number as the shipment's first order, an open order, the shipment a DRAFT,
- * no hold of the customer.
+ * currency, tax mode, Incoterm and bill-to VAT number as the shipment's first order, an open order, the shipment a DRAFT
+ * (owr-s2-21: a customer hold stops only new orders, never a join).
  */
 export function joinProblems(shipment: JoinShipment, order: JoinOrder): JoinProblem[] {
   const problems: JoinProblem[] = []
@@ -215,7 +213,6 @@ export function joinProblems(shipment: JoinShipment, order: JoinOrder): JoinProb
   if (vatOf(order.billTo) !== vatOf(shipment.billTo)) push('BILL_TO_VAT', `${order.number} bills another VAT number than ${shipmentName}: one DDT names one recipient.`)
   if (!(JOIN_ORDER_STATUSES as readonly string[]).includes(order.status)) push('ORDER_STATE', `${order.number} is ${order.status}: only an open order (confirmed, in production, ready or partly shipped) joins a shipment.`)
   if (shipment.status !== 'DRAFT') push('SHIPMENT_STATE', `${shipmentName[0]!.toUpperCase()}${shipmentName.slice(1)} is ${shipment.status}: orders join a shipment only while it is a DRAFT.`)
-  if (shipment.customerHold) push('CUSTOMER_HOLD', shipment.customerHold)
   // B-OP-047 (R-6): the N6 switch — the MULTI_ORDER_OFF refusal is deleted; every reader reads a shipment's orders through its lines.
   return problems
 }
@@ -235,7 +232,7 @@ export const joinVerdict = (problems: readonly JoinProblem[]): JoinVerdict => ({
 /** The facts of a shipment an order would join, from its first order (a new shipment, or B-OP-070's "ship together"). */
 export function joinShipmentOf(
   first: Pick<JoinOrder, 'partyId' | 'companyId' | 'shipTo' | 'currency' | 'taxMode' | 'incoterm' | 'billTo'>,
-  shipment: { readonly number: string | null; readonly status: ShipmentStatus; readonly siteId: string; readonly siteCompanyId: string; readonly shipTo?: unknown; readonly customerHold: string | null },
+  shipment: { readonly number: string | null; readonly status: ShipmentStatus; readonly siteId: string; readonly siteCompanyId: string; readonly shipTo?: unknown },
 ): JoinShipment {
   return {
     number: shipment.number,
@@ -249,7 +246,6 @@ export function joinShipmentOf(
     taxMode: first.taxMode,
     incoterm: first.incoterm,
     billTo: first.billTo,
-    customerHold: shipment.customerHold,
   }
 }
 

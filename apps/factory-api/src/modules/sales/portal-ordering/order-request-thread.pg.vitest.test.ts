@@ -131,9 +131,11 @@ describe('B-TH-040: a catalogue order has a thread and opens', { timeout: SLOW_T
   it('the customer opens its catalogue order’s thread as it knows it and writes in it', async () => {
     const read = await thread(buyerA, sent)
     expect(read.status, JSON.stringify(read.body)).toBe(200)
-    // owr-s2-9c (the portal series wall; pin moved from ourRef 'SEED-RQ-0001'): a sent request has no number of the customer's own (D7:
-    // "Your order" until Confirm) — ourRef null; the customer's PO stays theirs.
-    expect(read.body.record).toMatchObject({ type: 'PortalOrderRequest', id: sent, theirRef: 'PO-SEED-7001', ourRef: null, subtitle: 'Request sent', status: 'SENT' })
+    // owr-s2-9c (the portal series wall; pin moved from ourRef 'SEED-RQ-0001'): never the office's RQ- number; the customer's PO stays theirs.
+    // owr-s2-22 (pin moved from ourRef null): a sent request names its own number — "#N", the customerSeq the database gave at its Send.
+    const own = (await admin<{ seq: number }>('SELECT "customerSeq" AS seq FROM "PortalOrderRequest" WHERE id = $1', [sent]))[0]!.seq
+    expect(own).toBeGreaterThan(0)
+    expect(read.body.record).toMatchObject({ type: 'PortalOrderRequest', id: sent, theirRef: 'PO-SEED-7001', ourRef: `#${own}`, subtitle: 'Request sent', status: 'SENT' })
     expect(JSON.stringify(read.body)).not.toMatch(/\b(SO|RQ|SH)-\d/)
     expect(read.body.composer).toMatchObject({ canPost: true })
     const written = await post(buyerA, sent, 'Made-up: can the black ones come a week earlier?')
@@ -163,11 +165,12 @@ describe('B-TH-040: a catalogue order has a thread and opens', { timeout: SLOW_T
     await partnerFanOut(callerFor(h.database, systemContext(world.tenantId, `th040-${newId()}`)), { eventId: event!.id, type: event!.type, tenantId: world.tenantId, companyId: event!.companyId, siteId: null, payload: event!.payload } as never, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
     const news = await admin<{ partyId: string; recordLabel: string; messageKey: string }>(`SELECT "partyId", "recordLabel", "messageKey" FROM "Notification" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1`, [sent])
     expect(news.length).toBeGreaterThan(0)
-    // owr-s2-9c (the portal series wall; pins moved from 'SEED-RQ-0001'): the bell names a sent request by the customer's own PO (it has
-    // no number of its own until it becomes an order: then the order's "#N"), never the office's RQ- series.
-    for (const row of news) expect(row).toEqual({ partyId: world.p1, recordLabel: 'PO-SEED-7001', messageKey: 'portal.message.posted' })
+    // owr-s2-9c (the portal series wall; pins moved from 'SEED-RQ-0001'): never the office's RQ- series. owr-s2-22 (pins moved from its PO
+    // 'PO-SEED-7001'): the bell names a sent request by its own number, "#N" (its customerSeq, given at its Send).
+    const own = `#${(await admin<{ seq: number }>('SELECT "customerSeq" AS seq FROM "PortalOrderRequest" WHERE id = $1', [sent]))[0]!.seq}`
+    for (const row of news) expect(row).toEqual({ partyId: world.p1, recordLabel: own, messageKey: 'portal.message.posted' })
     const bell = await buyerA.get('/portal/notifications')
-    expect(bell.body.items.map((item: Json) => item.record)).toContainEqual({ type: 'PortalOrderRequest', id: sent, label: 'PO-SEED-7001' })
+    expect(bell.body.items.map((item: Json) => item.record)).toContainEqual({ type: 'PortalOrderRequest', id: sent, label: own })
     expect(JSON.stringify(bell.body)).not.toContain('SEED-RQ-0001')
     expect(JSON.stringify((await buyerB.get('/portal/notifications')).body)).not.toContain(sent)
   })

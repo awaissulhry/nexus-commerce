@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowRightLeft, ExternalLink, IdCard, LogOut, MoreHorizontal, Pencil, Upload } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, KeyValue, Menu, SummaryTable, type TabItem } from '@nexus/ui/components'
+import { ArrowRightLeft, ExternalLink, IdCard, LogOut, Pencil, Upload } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { Button, Input, Pill, Select, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { AsOf, Countdown, DateField, EditModeBar, Timeline, useDsWords } from '../../../../../lib/i18n/ds-parts'
@@ -11,10 +11,13 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { EMPLOYEE_KINDS, type EmployeeRecord, type NextStep } from '../../../_shared/api'
 import { activityAction, activityChanges, hoursText, zonedInstant } from '../../../_shared/model'
-import { KindTag, languageText, LifecyclePill, LiveLine, NoticeBanner, PeopleMessages, PeoplePrivacyNote, RecordFrame, say, useWords, type Translate } from '../../../_shared/parts'
+import { KindTag, languageText, LifecyclePill, NoticeBanner, PeopleMessages, PeoplePrivacyNote, PeopleWaiting, say, useWords, type Translate } from '../../../_shared/parts'
 import { EmployeeDialogs, AgencyField, LOCALE_CHOICES } from '../../view/EmployeeDialogs'
 import { LeaverCard } from '../../view/LeaversPanel'
 import { EMPLOYEE_TABS, type EditDraft, type EmployeeRecordActions, type EmployeeRecordModel } from '../../view-model'
+// ---- owr-b-6c (plan § 3 D12, pattern M): the employee on the shared record frame (the design band in the shell's band row) ----
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 export type { EmployeeRecordActions, EmployeeRecordModel } from '../../view-model'
 
@@ -69,78 +72,88 @@ function RecordBody({ model, actions, skills, pay, safety }: { model: EmployeeRe
     return () => window.removeEventListener('keydown', onKey)
   }, [model.dialog, model.edit])
 
-  let title: ReactNode = null
-  let meta: ReactNode = null
-  let bandActions: ReactNode = null
-  if (employee && value) {
-    title = employee.name
-    meta = (
-      <>
-        <LifecyclePill lifecycle={employee.lifecycle} />
-        <KindTag kind={employee.kind} />
-        <Tag tone="neutral">{employee.site.code}</Tag>
-        {employee.employeeCode ? <Tag tone="neutral">{employee.employeeCode}</Tag> : <Tag tone="warning">{t('record.noCode')}</Tag>}
-      </>
-    )
-    const loanHeld = !model.can.manageLoans ? t('held.noManageLoans') : left ? t('held.left') : null
-    const leaverHeld = !model.can.manageLeavers || !value.canLeave ? t('held.noManageLeavers') : left ? t('held.left') : value.leaving?.status === 'OPEN' ? t('held.alreadyLeaving') : null
-    bandActions = (
-      <span className="fw-pp-actions">
-        <Button size="sm" onClick={() => actions?.onBadge?.()} heldReason={left ? t('held.left') : null}>
-          <IdCard size={14} aria-hidden /> {t('list.printBadge')}
-        </Button>
-        <Button size="sm" heldReason={loanHeld} onClick={() => actions?.onLoan?.()}>
-          <ArrowRightLeft size={14} aria-hidden /> {t('list.loan')}
-        </Button>
-        <Button size="sm" variant="danger-outline" heldReason={leaverHeld} onClick={() => actions?.onLeaver?.()}>
-          <LogOut size={14} aria-hidden /> {t('list.leaver')}
-        </Button>
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('record.more') }}
-          items={[
-            { id: 'team', label: t('record.changeTeam'), disabled: !model.can.manageTeams || left, description: !model.can.manageTeams ? t('held.noManageTeams') : left ? t('held.left') : undefined, onSelect: () => actions?.onTeamChange?.() },
-            ...(value.leaving?.status === 'OPEN' ? [{ id: 'cancel', label: t('leavers.cancel'), onSelect: () => actions?.onCancelLeaving?.() }] : []),
-            ...(model.neighbours.prev ? [{ id: 'prev', label: t('record.prev'), href: `${listHref}/${encodeURIComponent(model.neighbours.prev)}` }] : []),
-            ...(model.neighbours.next ? [{ id: 'next', label: t('record.next'), href: `${listHref}/${encodeURIComponent(model.neighbours.next)}` }] : []),
-          ]}
-        />
-      </span>
+  // owr-b-6c (plan § 3 D12, pattern M; brief owr-b-6 § 5 row 31): the employee moves onto the shared record frame — its band in the
+  // shell's band row (the design band, prototype ui.js:164-168 bandHTML), the privacy note and the tabs at the top of the body. The
+  // states before the read draw the same design band with today's state card (no jump once it is read).
+  const note = <PeoplePrivacyNote sight={model.sight} text={t(model.tab === 'attendance' ? 'privacy.recordAttendance' : model.tab === 'pay' ? 'privacy.recordPay' : model.tab === 'safety' ? 'privacy.recordSafety' : 'privacy.record')} />
+  if (!employee || !value) {
+    return (
+      <PeopleWaiting backHref={listHref} backLabel={t('record.back')} loaded={model.loaded} noun={t('record.noun')} recordType="Employee" note={note} onRetry={actions?.onRetry} />
     )
   }
 
+  const loanHeld = !model.can.manageLoans ? t('held.noManageLoans') : left ? t('held.left') : null
+  const leaverHeld = !model.can.manageLeavers || !value.canLeave ? t('held.noManageLeavers') : left ? t('held.left') : value.leaving?.status === 'OPEN' ? t('held.alreadyLeaving') : null
+  const badgeHeld = left ? t('held.left') : null
+  const teamHeld = !model.can.manageTeams ? t('held.noManageTeams') : left ? t('held.left') : null
+  // ONE main (R7): Loan to another line — the first act that is not a print and not danger. Print badge (a paper) and Start leaver steps
+  // (danger) are the TOP lines of the ⋯, each held with its reason as its description; then today's lines in today's order.
+  const more: MenuItemDef[] = [
+    { id: 'badge', label: t('list.printBadge'), icon: <IdCard size={15} aria-hidden />, disabled: badgeHeld !== null, ...(badgeHeld ? { description: badgeHeld } : {}), onSelect: () => actions?.onBadge?.() },
+    { id: 'leaver', label: t('list.leaver'), icon: <LogOut size={15} aria-hidden />, tone: 'danger', disabled: leaverHeld !== null, ...(leaverHeld ? { description: leaverHeld } : {}), onSelect: () => actions?.onLeaver?.() },
+    { id: 'team', label: t('record.changeTeam'), disabled: teamHeld !== null, ...(teamHeld ? { description: teamHeld } : {}), onSelect: () => actions?.onTeamChange?.() },
+    ...(value.leaving?.status === 'OPEN' ? [{ id: 'cancel', label: t('leavers.cancel'), onSelect: () => actions?.onCancelLeaving?.() }] : []),
+    ...(model.neighbours.prev ? [{ id: 'prev', label: t('record.prev'), href: `${listHref}/${encodeURIComponent(model.neighbours.prev)}` }] : []),
+    ...(model.neighbours.next ? [{ id: 'next', label: t('record.next'), href: `${listHref}/${encodeURIComponent(model.neighbours.next)}` }] : []),
+  ]
+
   return (
     <RecordFrame
-      backHref={listHref}
-      backLabel={t('record.back')}
-      loaded={model.loaded}
-      noun={t('record.noun')}
-      title={title}
-      meta={meta}
-      actions={bandActions}
-      status={<LiveLine asOf={model.asOf} live={model.live} />}
-      note={<PeoplePrivacyNote sight={model.sight} text={t(model.tab === 'attendance' ? 'privacy.recordAttendance' : model.tab === 'pay' ? 'privacy.recordPay' : model.tab === 'safety' ? 'privacy.recordSafety' : 'privacy.record')} />}
-      tabs={tabs}
-      tab={model.tab}
-      onRetry={actions?.onRetry}
+      recordType="Employee"
+      personId={null}
+      thread={null /* an employee has no conversation of its own */}
+      threadLabel={t('record.noun')}
+      band={{
+        back: <Link href={listHref}>{t('record.back')}</Link>,
+        // ‹ Employees · the name · ONE pill (the lifecycle, today the first chip, R3) · the chips (type · site · employee code │ no code),
+        // each the design's flag in its own tone · Loan · ⋯ (the shell's Print INSIDE it, the Keyboard line). No Live line (W12).
+        title: employee.name,
+        status: <LifecyclePill lifecycle={employee.lifecycle} flag />,
+        meta: (
+          <>
+            <KindTag kind={employee.kind} flag />
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {employee.site.code}
+            </Tag>
+            {employee.employeeCode ? (
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {employee.employeeCode}
+              </Tag>
+            ) : (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {t('record.noCode')}
+              </Tag>
+            )}
+          </>
+        ),
+        primary: (
+          <Button size="sm" heldReason={loanHeld} onClick={() => actions?.onLoan?.()}>
+            <ArrowRightLeft size={14} aria-hidden /> {t('list.loan')}
+          </Button>
+        ),
+        more,
+        moreLabel: t('record.more'),
+        design: true,
+      }}
     >
-      {jump && <JumpTo href={`${listHref}/${encodeURIComponent(jump)}`} onDone={() => setJump(null)} />}
-      <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
-      {value && model.tab === 'profile' && <Profile model={model} value={value} actions={actions} manage={manage} place={place} />}
-      {value && model.tab === 'job' && <Job model={model} value={value} actions={actions} manage={manage} place={place} />}
-      {value && model.tab === 'skills' && skills}
-      {value && model.tab === 'attendance' && model.attendance}
-      {value && model.tab === 'pay' && pay}
-      {value && model.tab === 'safety' && safety}
-      {value && model.tab === 'documents' && <Documents model={model} value={value} place={place} />}
-      {value && model.tab === 'activity' && <Activity model={model} value={value} place={place} />}
-      {value && (
+      <div className="fw-pp">
+        {note}
+        <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
+        {jump && <JumpTo href={`${listHref}/${encodeURIComponent(jump)}`} onDone={() => setJump(null)} />}
+        <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
+        {model.tab === 'profile' && <Profile model={model} value={value} actions={actions} manage={manage} place={place} />}
+        {model.tab === 'job' && <Job model={model} value={value} actions={actions} manage={manage} place={place} />}
+        {model.tab === 'skills' && skills}
+        {model.tab === 'attendance' && model.attendance}
+        {model.tab === 'pay' && pay}
+        {model.tab === 'safety' && safety}
+        {model.tab === 'documents' && <Documents model={model} value={value} place={place} />}
+        {model.tab === 'activity' && <Activity model={model} value={value} place={place} />}
         <EmployeeDialogs
           model={{ dialog: model.dialog, can: model.can, prefix: model.prefix, origin: model.origin, companyName: value.employee.companyCode, sites: [value.employee.site], lines: model.lines, teams: model.teams, today: value.today, timeZone: model.timeZone }}
           actions={actions?.dialog}
         />
-      )}
+      </div>
     </RecordFrame>
   )
 }

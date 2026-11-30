@@ -97,12 +97,6 @@
   min-width: 200px;
 }
 
-/* The record's title in RecordFrame's band (B-TH-262): the style after the number, quieter. */
-.fw-smp-title-name {
-  color: var(--nds-text-2);
-  font-weight: var(--nds-font-weight-normal);
-}
-
 .fw-smp-stack,
 .fw-smp-form,
 .fw-smp-section {

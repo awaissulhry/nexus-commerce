@@ -98,8 +98,9 @@ async function ok(session: string, method: 'GET' | 'POST', url: string, payload?
 }
 const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [bundleId]))[0]!.code
 
-/** Every field of the § 3 sketch (and the fields the web builders added), top level and inside `basket`. */
-const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'changedDesign', 'flags', 'restricted', 'quality', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
+/** Every field of the § 3 sketch (and the fields the web builders added), top level and inside `basket`. owr-s5-15: `access` (the locked
+ *  basket's one-tap "Ask the team leader"; null on an open basket). */
+const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'changedDesign', 'flags', 'restricted', 'access', 'quality', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
 // owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6); owb-fl-lm13: `ownColumns` (look row 4); owr-s5-6: `restricted`
 // (F5, the head's chip) and `photos` (F4, the "Photos n" chip).
 const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'photos'].sort()

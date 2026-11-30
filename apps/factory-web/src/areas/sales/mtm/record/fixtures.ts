@@ -74,7 +74,6 @@ const record = (over: Partial<ProfileRecordModel> = {}, role: RoleCase = 'owner'
     can: canFor(role),
     tab: 'measurements',
     loaded: { status: 'ready', record: RECORD },
-    asOf: NOW,
     live: 'live',
     stale: null,
     notice: null,
@@ -88,6 +87,7 @@ const record = (over: Partial<ProfileRecordModel> = {}, role: RoleCase = 'owner'
     link: null,
     quote: null,
     thread: riderThread(), // B-TH-258
+    threadRecordId: RECORD.id, // owr-b-5b: the frame names the thread's record
     ...over,
   },
 })
@@ -225,7 +225,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'notice', label: 'A review done: the orders waiting went on', model: record({ notice: { key: 'review.done.confirmedOrders', params: { count: 1, orders: 'SO-DEMO-0003' }, tone: 'success' } }) },
     { id: 'stale', label: 'Changed while working (Read it again)', model: record({ stale: '10:14' }) },
     { id: 'offline', label: 'Offline: the actions held', model: record({ live: 'offline' }) },
-    { id: 'loading', label: 'Loading', model: record({ loaded: { status: 'loading' }, asOf: null }) },
+    { id: 'loading', label: 'Loading', model: record({ loaded: { status: 'loading' } }) },
     { id: 'error', label: 'The read failed (Try again)', model: record({ loaded: { status: 'error', problem: 'problem.unavailable' } }) },
     { id: 'not-found', label: 'Not found', model: record({ loaded: { status: 'notFound' } }) },
     { id: 'no-permission', label: 'Read only: no access (body data)', model: record({ loaded: { status: 'forbidden' } }, 'reader') },

@@ -185,7 +185,7 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
                   <span className="fw-fs-label" aria-hidden>
                     {t('unit.standInUntil')}
                   </span>
-                  <DateField value={draft.standInUntil} onChange={actions.onStandInUntil} ariaLabel={t('unit.standInUntil')} clearable />
+                  <DateField className="fw-fs-date" value={draft.standInUntil} onChange={actions.onStandInUntil} ariaLabel={t('unit.standInUntil')} clearable />
                 </div>
               ) : null}
             </>
@@ -730,7 +730,7 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
             <span className="fw-fs-label" aria-hidden>
               {t('person.sinceOptional')}
             </span>
-            <DateField value={draft.since} onChange={actions.onSince} ariaLabel={t('facts.since')} />
+            <DateField className="fw-fs-date" value={draft.since} onChange={actions.onSince} ariaLabel={t('facts.since')} />
           </div>
         </section>
       </div>
@@ -847,7 +847,7 @@ export function AddPersonWindow({ model, actions }: { model: AddPersonWindowMode
         <span className="fw-fs-label" aria-hidden>
           {t('facts.since')}
         </span>
-        <DateField value={draft.startDate} onChange={actions.onStart} ariaLabel={t('facts.since')} />
+        <DateField className="fw-fs-date" value={draft.startDate} onChange={actions.onStart} ariaLabel={t('facts.since')} />
       </div>
     </WindowShell>
   )
@@ -886,7 +886,7 @@ export function TakeOutWindow({ model, actions }: { model: TakeOutWindowModel; a
         <span className="fw-fs-label" aria-hidden>
           {t('takeOut.lastDay')}
         </span>
-        <DateField value={model.lastDay} onChange={actions.onLastDay} ariaLabel={t('takeOut.lastDay')} />
+        <DateField className="fw-fs-date" value={model.lastDay} onChange={actions.onLastDay} ariaLabel={t('takeOut.lastDay')} />
       </div>
       <p className="fw-fs-quiet">{t('takeOut.steps')}</p>
     </WindowShell>

@@ -689,7 +689,7 @@
     "in": "In",
     "lead": "Lead: {who}, {at}",
     "leadView": "You confirm the days. The hours stay with HR: the attendance basis does not open one person's hours to leads.",
-    "meta": "{month} · code {code} · printed {at} by {person}",
+    "meta": "{month} · code {code}",
     "out": "Out",
     "overtimeApproved": "Overtime approved",
     "overtimePending": "Overtime waiting",

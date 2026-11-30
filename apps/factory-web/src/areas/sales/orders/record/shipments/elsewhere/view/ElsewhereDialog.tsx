@@ -145,7 +145,7 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
           {/* R-9: the customer on hold — held words; a person who may release holds says why. */}
           {preview?.holds.held && (
             <Banner tone="warning" title={t('elsewhere.heldCustomer', { customer: model.order.customer })}>
-              {[preview.holds.accountHold, preview.holds.creditHeld ? t('elsewhere.creditHeld', { customer: model.order.customer }) : null, preview.holds.mayRelease ? null : t('elsewhere.held.customer', { customer: model.order.customer })].filter(Boolean).join(' ')}
+              {[preview.holds.creditHeld ? t('elsewhere.creditHeld', { customer: model.order.customer }) : null, preview.holds.mayRelease ? null : t('elsewhere.held.customer', { customer: model.order.customer })].filter(Boolean).join(' ')}
             </Banner>
           )}
           {preview?.holds.held && preview.holds.mayRelease && (

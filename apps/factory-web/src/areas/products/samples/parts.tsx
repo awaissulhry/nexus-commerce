@@ -8,6 +8,7 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { LiveState } from '../../../shell/live/use-live'
 import { DECISION_TONE, NAMESPACES, NS, STAGE_TONE, type Notice, type Phrase, type SampleDecision, type SampleKind, type SampleStage } from './model'
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5c: `flag` — the record band's chip as the design's flag
 import './samples.css'
 
 /** The page's catalogues (`products-samples`, the list frame's `lists`) around a view. */
@@ -41,19 +42,33 @@ export function useWords() {
   return { t, say, locale, day }
 }
 
-export function StagePill({ stage }: { stage: SampleStage }) {
+// owr-b-5c (plan § 3 D12): `flag` — drawn in the record band as the design's flag in its tone (owr-b-12's chipClassOf); absent: as before.
+export function StagePill({ stage, flag = false }: { stage: SampleStage; flag?: boolean }) {
   const { t } = useWords()
-  return <Pill tone={STAGE_TONE[stage]}>{t(`stage.${stage}`)}</Pill>
+  return (
+    <Pill tone={STAGE_TONE[stage]} className={flag ? chipClassOf(STAGE_TONE[stage]) : undefined}>
+      {t(`stage.${stage}`)}
+    </Pill>
+  )
 }
 
-export function DecisionTag({ decision }: { decision: SampleDecision }) {
+export function DecisionTag({ decision, flag = false }: { decision: SampleDecision; flag?: boolean }) {
   const { t } = useWords()
-  return <Tag tone={DECISION_TONE[decision]}>{t(`decision.${decision}`)}</Tag>
+  return (
+    <Tag tone={DECISION_TONE[decision]} className={flag ? chipClassOf(DECISION_TONE[decision]) : undefined}>
+      {t(`decision.${decision}`)}
+    </Tag>
+  )
 }
 
-export function KindTag({ kind }: { kind: SampleKind }) {
+export function KindTag({ kind, flag = false }: { kind: SampleKind; flag?: boolean }) {
   const { t } = useWords()
-  return <Tag tone={kind === 'CERTIFICATION' ? 'info' : 'neutral'}>{t(`kind.${kind}`)}</Tag>
+  const tone = kind === 'CERTIFICATION' ? 'info' : 'neutral'
+  return (
+    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
+      {t(`kind.${kind}`)}
+    </Tag>
+  )
 }
 
 /** One notice (a receipt or a refusal) with the places the API named under it. */

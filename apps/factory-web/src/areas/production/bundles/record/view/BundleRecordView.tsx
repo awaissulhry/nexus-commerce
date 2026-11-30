@@ -1,11 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { Ban, CheckCircle2, Circle, ExternalLink, FileX, MapPin, MoreHorizontal, Printer, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, EntityLinks, KeyValue, Menu, SummaryTable, Tabs, type TabItem } from '@nexus/ui/components'
+import { Ban, CheckCircle2, Circle, ExternalLink, FileX, MapPin, Printer, ShieldOff } from 'lucide-react'
+import { Banner, Card, EmptyState, EntityLinks, KeyValue, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { LabelPreview } from '@nexus/ui/components/LabelPreview/index'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
-import { DetailHeader } from '@nexus/ui/patterns'
 import { TraceTree, type TraceNode } from '@nexus/ui/patterns/trace-tree/index'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
@@ -24,6 +23,9 @@ import '../../../_shared/production.css'
 import '../../bundles.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
+// ---- owr-b-6c (plan § 3 D12, pattern M): the bundle on the shared record frame (the design band in the shell's band row) ----
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 export type { BundleRecordActions, BundleRecordModel } from '../record-model'
 
@@ -47,39 +49,40 @@ function Record({ model, actions }: { model: BundleRecordModel; actions?: Bundle
   const scoped = useScopedT(BUNDLES_NAMESPACE)
   const listHref = `${model.prefix}/production/bundles`
   const loaded = model.bundle
+  // owr-b-6c (plan § 3 D12, pattern M; brief owr-b-6 § 5 row 38): before the bundle is read (reading, failed, not found, no right) the
+  // page draws the same design band as once it is read (‹ Bundles and its word, a Skeleton while it reads) with today's card.
   if (loaded.status !== 'ready') {
     return (
-      <div className="fw-pr">
-        <div className="fw-pr-band">
-          <DetailHeader backAsChild backLabel={<Link href={listHref}>{t('record.back')}</Link>} title={loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title')} />
+      <RecordFrame recordType="Bundle" personId={null} thread={null} threadLabel={t('record.title')} band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more'), design: true }}>
+        <div className="fw-pr">
+          {loaded.status === 'loading' ? (
+            <Card padded aria-busy="true">
+              <p className="fw-pr-hint" role="status">
+                <Spinner size={14} /> {t('record.loading')}
+              </p>
+            </Card>
+          ) : (
+            <Card padded>
+              <EmptyState
+                icon={loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
+                title={t(`record.state.${loaded.status}.title`)}
+                description={loaded.status === 'error' ? scoped(`production:${loaded.problem}`) : t(`record.state.${loaded.status}.body`, { right: rightRef('production.bundles.view') })}
+                action={
+                  loaded.status === 'error' ? (
+                    <Button size="sm" onClick={() => actions?.onRetry?.()}>
+                      {t('common.retry')}
+                    </Button>
+                  ) : (
+                    <Button size="sm" asChild>
+                      <Link href={listHref}>{t('record.backToList')}</Link>
+                    </Button>
+                  )
+                }
+              />
+            </Card>
+          )}
         </div>
-        {loaded.status === 'loading' ? (
-          <Card padded aria-busy="true">
-            <p className="fw-pr-hint" role="status">
-              <Spinner size={14} /> {t('record.loading')}
-            </p>
-          </Card>
-        ) : (
-          <Card padded>
-            <EmptyState
-              icon={loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-              title={t(`record.state.${loaded.status}.title`)}
-              description={loaded.status === 'error' ? scoped(`production:${loaded.problem}`) : t(`record.state.${loaded.status}.body`, { right: rightRef('production.bundles.view') })}
-              action={
-                loaded.status === 'error' ? (
-                  <Button size="sm" onClick={() => actions?.onRetry?.()}>
-                    {t('common.retry')}
-                  </Button>
-                ) : (
-                  <Button size="sm" asChild>
-                    <Link href={listHref}>{t('record.backToList')}</Link>
-                  </Button>
-                )
-              }
-            />
-          </Card>
-        )}
-      </div>
+      </RecordFrame>
     )
   }
   return <Ready record={loaded.value} model={model} actions={actions} />
@@ -95,51 +98,63 @@ function Ready({ record, model, actions }: { record: BundleRecord; model: Bundle
   const stuck = stuckWords(record)
   const voidWait = voidHeld(record, model.can)
   const tabs: TabItem[] = BUNDLE_TABS.map((tab) => ({ id: tab, href: `${href}?tab=${tab}`, label: t(`record.tab.${tab}`), count: tab === 'scans' ? record.bundle.scans : null }))
-  const more = [
+  const more: MenuItemDef[] = [
     ...(model.can.workOrders ? [{ id: 'order', label: t('list.openWorkOrder'), href: `${model.prefix}/production/work-orders/${record.workOrder.id}?tab=cutting` }] : []),
     { id: 'ticket', label: t('ticket.pdf'), ...(model.can.printLabels ? { href: `${href}/ticket`, target: '_blank' as const } : { disabled: true, description: t('held.noPrint', { right: rightRef('print.labels') }) }) },
     { id: 'void', label: t('void.open'), tone: 'danger' as const, disabled: voidWait !== null, ...(voidWait ? { description: t(voidWait.key, voidWait.params) } : {}), onSelect: () => actions?.onVoidDialog?.(true) },
   ]
+  const placeTone = PLACE_TONE[record.place]
+  const orderTone = STATUS_TONE[record.workOrder.status]
   return (
-    <div className="fw-pr">
-      <div className="fw-pr-band">
-        <DetailHeader
-          backAsChild
-          backLabel={<Link href={`${model.prefix}/production/bundles`}>{t('record.back')}</Link>}
-          title={
-            <span className="fw-pr-title">
-              {record.bundle.code}{' '}
-              <span className="fw-pr-title-sub">
-                · {record.style.code} {record.style.name} · {record.bundle.colourwayCode} {record.bundle.size}
-              </span>
-            </span>
-          }
-          actions={
-            <span className="fw-pr-actions">
-              <Menu label={<MoreHorizontal size={16} aria-label={t('record.more')} />} items={more} align="right" triggerProps={{ 'aria-label': t('record.more') }} />
-            </span>
-          }
-        />
-        <div className="fw-pr-meta-row">
-          <span className="fw-pr-meta">
-            <Pill tone={record.bundle.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`status.${record.bundle.status}`)}</Pill>
-            <Pill tone={PLACE_TONE[record.place]}>{t(place.key, place.params)}</Pill>
-            {stuck && <Tag tone="danger">{t(stuck.key, stuck.params)}</Tag>}
-            {model.can.workOrders ? (
-              <Link className="fw-pr-link" href={`${model.prefix}/production/work-orders/${record.workOrder.id}`}>
-                {record.workOrder.number}
-              </Link>
-            ) : (
-              <span>{record.workOrder.number}</span>
+    <RecordFrame
+      recordType="Bundle"
+      personId={null}
+      thread={null /* a bundle has no conversation of its own */}
+      threadLabel={t('record.title')}
+      band={{
+        back: <Link href={`${model.prefix}/production/bundles`}>{t('record.back')}</Link>,
+        // owr-b-6c (plan § 3 D12, pattern M): ‹ Bundles · the code · "style · colourway size" in plain words (was "· …" in the title) ·
+        // ONE pill (its status) · the chips in today's order (its place and its work order's status, today pills, R3 · stuck · the work
+        // order, a link with the right), each the design's flag in its own tone · no main (none today) · ⋯ today's lines (Open the work
+        // order, the ticket PDF, Void bundle, the shell's Print INSIDE it, the Keyboard line). No Live word (W12).
+        title: record.bundle.code,
+        ref: `${record.style.code} ${record.style.name} · ${record.bundle.colourwayCode} ${record.bundle.size}`,
+        status: (
+          <Pill tone={record.bundle.status === 'ACTIVE' ? 'success' : 'neutral'} className={chipClassOf(record.bundle.status === 'ACTIVE' ? 'success' : 'neutral')}>
+            {t(`status.${record.bundle.status}`)}
+          </Pill>
+        ),
+        meta: (
+          <>
+            <Tag tone={placeTone} className={chipClassOf(placeTone)}>
+              {t(place.key, place.params)}
+            </Tag>
+            {stuck && (
+              <Tag tone="danger" className={chipClassOf('danger')}>
+                {t(stuck.key, stuck.params)}
+              </Tag>
             )}
-            <Pill tone={STATUS_TONE[record.workOrder.status]}>{tp(`status.${record.workOrder.status}`)}</Pill>
-          </span>
-          <span className="fw-pr-status" role="status">
-            {t(`live.${model.live}`)}
-          </span>
-        </div>
-        <Tabs ariaLabel={t('record.tabs')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
-      </div>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {model.can.workOrders ? (
+                <Link className="fw-pr-link" href={`${model.prefix}/production/work-orders/${record.workOrder.id}`}>
+                  {record.workOrder.number}
+                </Link>
+              ) : (
+                record.workOrder.number
+              )}
+            </Tag>
+            <Tag tone={orderTone} className={chipClassOf(orderTone)}>
+              {tp(`status.${record.workOrder.status}`)}
+            </Tag>
+          </>
+        ),
+        more,
+        moreLabel: t('record.more'),
+        design: true,
+      }}
+    >
+    <div className="fw-pr">
+      <Tabs ariaLabel={t('record.tabs')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
       {model.notice && (
         <Banner
           tone={model.notice.tone}
@@ -161,6 +176,7 @@ function Ready({ record, model, actions }: { record: BundleRecord; model: Bundle
       {model.voiding && <VoidDialog code={record.bundle.code} problem={model.voiding.problem} busy={model.voiding.busy} {...(model.voiding.reason ? { reason: model.voiding.reason } : {})} onVoid={actions?.onVoid} onClose={() => actions?.onVoidDialog?.(false)} />}
       {model.reprint && <ReprintDialog run={model.reprint} prefix={model.prefix} onRun={actions?.onRunReprint} onClose={() => actions?.onReprintDialog?.(false)} />}
     </div>
+    </RecordFrame>
   )
 }
 

@@ -1,14 +1,17 @@
 'use client'
 
-import { useEffect, type ReactNode } from 'react'
-import { Lock, MoreHorizontal, Plus } from 'lucide-react'
-import { Banner, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { useEffect, useRef, type ReactNode } from 'react'
+import Link from 'next/link'
+import { Lock, Plus } from 'lucide-react'
+import { Banner, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
+import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey } from '../../../library/model'
-import { KeysDialog, RecordFrame, RecordState, SaveWords } from '../../../library/parts'
+import { FrameDoors, RecordTabs, RecordWaiting, SaveWords } from '../../../library/parts'
 import { effectsInOrder, OPTION_TABS, STATUS_TONE, type GroupRecord, type OptionTab } from '../../model'
 import type { GroupRecordActions, GroupRecordModel } from '../../view-model'
 import { GroupFormDialog } from '../../view/GroupFormDialog'
@@ -29,9 +32,11 @@ export function RecordMessages({ children }: { children?: ReactNode }) {
 }
 
 /**
- * SCR-114-record — an option group (design products.options rec "Option group"): the band (‹ Options & rules, "<code> ·
- * <name>", its kind, picks and company, its state, the tab's primary action, ⋯ Edit group, Archive / Restore, Copy code,
- * Keys) and the tabs Options (autosave per cell: code, name, the price surcharge with the price grain, a free-text value
+ * SCR-114-record — an option group (design products.options rec "Option group"), on the shared record frame (owr-b-5c, plan
+ * § 3 D12; prototype ui.js:164-168 bandHTML): the design band (‹ Options & rules · the code · its name as the ref · ONE pill
+ * (its state) · options outside the certificate, its description and "kind · picks · company" as flags · the save words · the
+ * tab's ONE main · ⋯ Edit group, Archive / Restore, Copy code, the shell's Print, the Keyboard line with n · ⌘S first) and the
+ * tabs Options (autosave per cell: code, name, the price surcharge with the price grain, a free-text value
  * and its length and pattern, outside the certificate), Rules (RuleBuilder; the set saved with the EditModeBar), Price &
  * BOM effects (autosave per cell; quantities per size with SizeColumns) and Styles (the styles that offer it, their own
  * minimum and maximum; Add styles). Read-only (archived, no right, offline) = text with the reason. It fetches nothing.
@@ -48,7 +53,7 @@ function Record({ model, actions }: { model: GroupRecordModel; actions?: GroupRe
   const t = useT('products-options')
   const back = { href: `${model.prefix}/products/options`, label: t('record.back') }
   if (model.group.status === 'ready') return <Ready group={model.group.value} model={model} actions={actions} />
-  return <RecordState back={back} state={model.group.status} problem={model.group.status === 'error' ? model.group.problem : null} onRetry={() => actions?.onRetry?.()} />
+  return <RecordWaiting recordType="OptionGroup" back={back} state={model.group.status} problem={model.group.status === 'error' ? model.group.problem : null} onRetry={() => actions?.onRetry?.()} />
 }
 
 /** Why the library's cells, rules and effects may not change now (null: they may). */
@@ -83,6 +88,7 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
         : model.tab === 'styles'
           ? { label: t('styles.add'), held: offerHeld, open: () => actions?.onDialog?.({ kind: 'styles', q: '', results: null, picked: [], busy: false, outcome: null }) }
           : null
+  const doors = useRef<RecordFrameState | null>(null) // owr-b-5c: the frame's Keyboard window, for the page's `?`
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -92,7 +98,7 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
         primary.open()
       } else if (event.key === '?') {
         event.preventDefault()
-        actions?.onDialog?.({ kind: 'help' })
+        doors.current?.openKeys?.()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -112,7 +118,6 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
         void navigator.clipboard?.writeText(group.code).catch(() => undefined)
       },
     },
-    { id: 'keys', label: tl('keys.menu'), onSelect: () => actions?.onDialog?.({ kind: 'help' }) },
   ]
   const effects = effectsInOrder(group)
   const counts: Record<OptionTab, number> = { options: group.values.filter((value) => value.status === 'ACTIVE').length, rules: group.counts.rules, effects: effects.length + group.effects.filter((effect) => effect.kind === 'PRICE').length, styles: group.counts.styles }
@@ -120,37 +125,56 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
 
   return (
     <RecordFrame
-      back={{ href: `${model.prefix}/products/options`, label: t('record.back') }}
-      title={
-        <span className="fw-lib-title">
-          {group.code} <span className="fw-lib-title-name">· {group.name}</span>
-        </span>
-      }
-      meta={[t(`kind.${group.kind}`), t('record.picks', { picks: say(group.picks) }), group.companyId ? (model.companyName ?? t('record.ownCompany')) : t('list.everyCompany')].join(' · ')}
-      actions={
-        <>
-          {primary && (
-            <Button size="sm" variant="primary" heldReason={primary.held} onClick={primary.open} aria-keyshortcuts="n">
-              <Plus size={14} aria-hidden /> {primary.label}
-            </Button>
-          )}
-          <Menu label={<MoreHorizontal size={16} aria-label={tl('record.more')} />} items={more} align="right" triggerProps={{ 'aria-label': tl('record.more') }} />
-        </>
-      }
-      facts={
-        <>
-          <span className="fw-lib-tags">
-            <Pill tone={STATUS_TONE[group.status]}>{tl(`status.${group.status}`)}</Pill>
-            {group.outsideCertificate > 0 && <Tag tone="warning">{t('record.outside', { count: group.outsideCertificate })}</Tag>}
-            {group.description && <span className="fw-lib-hint">{group.description}</span>}
-          </span>
-          <SaveWords state={model.save.state} at={model.save.at} />
-        </>
-      }
-      tabs={OPTION_TABS.map((tab) => ({ id: tab, label: t(`tab.${tab}`), count: counts[tab] }))}
-      active={model.tab}
-      tabHref={(tab) => `${href}?tab=${tab}`}
+      recordType="OptionGroup"
+      personId={null}
+      thread={null}
+      threadLabel={`${group.code} · ${group.name}`}
+      band={{
+        back: <Link href={`${model.prefix}/products/options`}>{t('record.back')}</Link>,
+        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state); outside the certificate, the
+        // description (one line, the whole words on hover) and today's one-line meta (kind · picks · company) as flags.
+        title: group.code,
+        ref: group.name,
+        status: (
+          <Pill tone={STATUS_TONE[group.status]} className={chipClassOf(STATUS_TONE[group.status])}>
+            {tl(`status.${group.status}`)}
+          </Pill>
+        ),
+        meta: (
+          <>
+            {group.outsideCertificate > 0 && (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {t('record.outside', { count: group.outsideCertificate })}
+              </Tag>
+            )}
+            {group.description && (
+              <Tag tone="neutral" className={chipClassOf('neutral')} truncate title={group.description}>
+                {group.description}
+              </Tag>
+            )}
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {[t(`kind.${group.kind}`), t('record.picks', { picks: say(group.picks) }), group.companyId ? (model.companyName ?? t('record.ownCompany')) : t('list.everyCompany')].join(' · ')}
+            </Tag>
+          </>
+        ),
+        save: <SaveWords state={model.save.state} at={model.save.at} />,
+        primary: primary ? (
+          <Button size="sm" variant="primary" heldReason={primary.held} onClick={primary.open} aria-keyshortcuts="n">
+            <Plus size={14} aria-hidden /> {primary.label}
+          </Button>
+        ) : undefined,
+        more,
+        moreLabel: tl('record.more'),
+        // The page's own keys, first in the frame's Keyboard window (its "Keyboard shortcuts" line left the ⋯: the frame ends it with Keyboard).
+        keys: [
+          { keys: ['n'], label: t('keys.add') },
+          { keys: ['⌘', 'S'], label: tl('keys.save') },
+        ],
+        design: true,
+      }}
     >
+      <FrameDoors into={doors} />
+      <RecordTabs tabs={OPTION_TABS.map((tab) => ({ id: tab, label: t(`tab.${tab}`), count: counts[tab] }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
       {model.changed && (
         <Banner
           tone="info"
@@ -187,16 +211,6 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
         </>
       )}
       {dialog?.kind === 'edit' && <GroupFormDialog form={dialog.form} onDraft={actions?.onGroupDraft} onSave={actions?.onSaveGroup} onClose={() => actions?.onDialog?.(null)} />}
-      {dialog?.kind === 'help' && (
-        <KeysDialog
-          keys={[
-            { keys: ['n'], does: t('keys.add') },
-            { keys: ['⌘', 'S'], does: tl('keys.save') },
-            { keys: ['?'], does: tl('keys.help') },
-          ]}
-          onClose={() => actions?.onDialog?.(null)}
-        />
-      )}
       <RecordDialogs group={group} model={model} actions={actions} />
     </RecordFrame>
   )

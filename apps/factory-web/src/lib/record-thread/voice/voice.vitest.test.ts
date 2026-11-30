@@ -54,4 +54,16 @@ describe('voice notes in the chat', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.fw-rt-recdot,\s*\.fw-rt-bars\.is-rec > i \{\s*animation: none;/)
     expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
   })
+  // owr-s1-11 (look r6 r7 r33; prototype chat.js:56 `0:${secs}`, :140 `.cd-rec`, v2.css:534-538, :545): the time after the bars; the bars
+  // fill what the time leaves; the recording bar is the whole row wide (the moving bars fill it, × and send at its end).
+  it('the time shows for a WebM note too (no length in its head: the browser reads to the end once, then back to 0:00)', () => {
+    const bubble = readFileSync(new URL('./view/VoiceBubble.tsx', import.meta.url), 'utf8')
+    expect(bubble).toContain('if (total === Number.POSITIVE_INFINITY && !probing.current) {')
+    expect(bubble).toContain('element.currentTime = Number.MAX_SAFE_INTEGER')
+    expect(bubble).toContain('onDurationChange={(event) => lengthOf(event.currentTarget)}')
+    expect(bubble).toContain('if (probing.current) return lengthOf(event.currentTarget)')
+    const css = readFileSync(new URL('./voice.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-rt-voice-sec \{\s*flex: none;\s*font-size: 11\.5px;\s*color: var\(--nds-text-2\);\s*font-variant-numeric: tabular-nums;\s*\}/)
+    expect(css).toMatch(/\.fw-rt-voicebar \{\s*flex: 1 1 auto;\s*inline-size: 100%;/)
+  })
 })

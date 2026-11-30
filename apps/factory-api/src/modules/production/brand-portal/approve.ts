@@ -20,6 +20,7 @@ import { answerManyInPortal, portalApproval, type ManyItem } from '../../../plat
 import { walledForOutside } from '../../../platform/files/content-wall'
 import { portalReader, type PortalReader } from '../../sales/portal-orders/access'
 import { partnerOrders, type OwnOrder } from './access'
+import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
 
 /**
  * B-PR-46b — a customer's Approve N on My production (production plan §1 "Bulk", §3 "Bulk 'Approve' cannot be undone; the dialog
@@ -54,8 +55,11 @@ import { partnerOrders, type OwnOrder } from './access'
  * request id of another customer in the answer is neither answered nor named: counted (`notFound`).
  */
 
-/** The order a request is about, as the customer names it. */
-const orderRef = (order: OwnOrder) => ({ orderId: order.orderId, number: order.number, customerRef: order.customerRef })
+/**
+ * The order a request is about, as the customer names it: its PO and its own number ("Your order 12"). owr-s3-11 (plan § 5 walls):
+ * `number` is null — never the office series.
+ */
+const orderRef = (order: OwnOrder) => ({ orderId: order.orderId, number: null, customerRef: order.customerRef, yourNumber: customerNumberOf('ORDER', order.customerSeq) })
 
 /**
  * The OPEN approval requests of the customer about these own orders: request id → the orders it is about (in the body's order).

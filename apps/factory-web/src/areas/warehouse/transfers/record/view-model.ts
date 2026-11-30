@@ -38,7 +38,6 @@ export interface TransferRecordModel {
   tab: RecordTab
   today: string
   loaded: Loaded
-  asOf: string | null
   live: LiveState
   notice: Notice | null
   lines: readonly Phrase[]

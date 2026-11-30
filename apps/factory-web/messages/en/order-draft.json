@@ -491,6 +491,7 @@
     "next3": "Until then you can change everything.",
     "sentTitle": "Sent",
     "sentLine": "Your order is with the factory.",
+    "sentLineNumbered": "{number} is with the factory.",
     "sentWanted": "wanted for {day}",
     "sent1": "the factory reads your order.",
     "sent2": "it confirms the order and the date. You see it on Orders and in the chat.",

@@ -27,13 +27,6 @@
   white-space: nowrap;
 }
 
-.fw-lc-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  min-width: 0;
-}
-
 .fw-lc-card {
   display: flex;
   flex-direction: column;

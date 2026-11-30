@@ -14,7 +14,7 @@ import type { TaskProblem } from '../../tasks/shared/task-api'
 import { fetchBasket, moveBaskets, reportDone, tickQuality, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
 import { HELP_READY } from '../help'
 import { phoneJobsOf } from '../home/home-kit'
-import { BASKET_HOME, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, stepBarOf, stepDone, viewOf, type BasketView } from '../model'
+import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
 import { BASKET_NS } from '../parts'
 // owr-s5-14 (W-82): the changed design's words without the note's prefix.
 import { designWordsOf } from '../for-you'
@@ -27,6 +27,11 @@ import { doneEntryOf } from '../undo/done'
 // owr-s5-6 (F2): "Help: take it" on another team's basket.
 import { helpTakeBasket } from '../help-take'
 import { useUndoChanges } from '../undo/use-undo'
+// owr-s5-15: the locked basket's ONE-tap "Ask the team leader" (today's raise), and the read again when the team leader answers.
+import { useLiveChanges } from '../../../record-panels/live'
+import { accessOutcomeOf, accessReadsAgainOn, lockFootOf } from '../access'
+import { raiseCall, raisePayload } from '../help/api'
+import { raiseOutcome } from '../help/model'
 
 /**
  * owb-fl5 steps 2–4 — the basket page's container (`/floor/basket/<code>`). It reads `GET /production/baskets/:code` (with `via=scan`
@@ -43,6 +48,10 @@ import { useUndoChanges } from '../undo/use-undo'
  *   Not good: send back      fl2's BACK move, reason Work again (online)
  *   a quality tick           today's checklist tick (kept on the phone first); a quality photo: the QC photo route (online)
  *   Operation                owr-s5-4 (R6 D8): a production station's tablet opens its Operation screen with this basket's code
+ *   Ask the team leader      owr-s5-15 (P/floor.js:53): on a locked basket ONE tap sends the ask "Let me work on this basket" (today's
+ *                            POST /production/calls/station with the site's ASK_ACCESS type and the basket, online first, kept on the
+ *                            phone with no network); the yellow "Asked" chip stands in its place, and the page reads again when the
+ *                            floor's live stream says a call was answered or a give changed (the team leader's Answered gives it)
  * The worker's name never appears; the customer is its CODE.
  */
 
@@ -69,6 +78,10 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [steps, setSteps] = useState<readonly QualityStep[]>([])
   const [stepsOpen, setStepsOpen] = useState(false)
   const [askOpen, setAskOpen] = useState(false)
+  // owr-s5-15: this page sent the locked basket's ask (until the next read says it).
+  const [accessAsked, setAccessAsked] = useState(false)
+  // owr-s5-17 (look row W-82 (3)): the design window over this page (the instructions screen as the floor's window).
+  const [designOpen, setDesignOpen] = useState(false)
   const [photo, setPhoto] = useState<{ readonly code: string; readonly words: string } | null>(null)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
   // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
@@ -88,6 +101,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (answer.ok) {
         if (answer.value.refusal) return setLoad({ state: 'refused', words: answer.value.refusal.message })
         setSteps(answer.value.quality?.steps ?? [])
+        // owr-s5-15: the read says whether the ask waits (`access.asked`) from here on.
+        setAccessAsked(false)
         return setLoad({ state: 'ready', read: answer.value, at: Date.now() })
       }
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
@@ -122,6 +137,10 @@ export function BasketPage({ code }: { readonly code: string }) {
 
   const view = load.state === 'ready' ? viewOf(load.read) : null
   const gate = useOrderChangeGate({ api, online, workOrderIds: view ? [view.basket.workOrderId] : [], enabled: view !== null })
+  // owr-s5-15: while this person's ask waits on a locked basket, a call answered or a give changed reads the basket again (it opens
+  // once the team leader's Answered gave it). A hint only: nothing is replayed; after a break in the stream it reads again.
+  const accessWaits = load.state === 'ready' && lockFootOf(load.read, accessAsked) === 'asked'
+  useLiveChanges({ onChange: (change) => (accessReadsAgainOn(change.type) ? void read(scanned) : undefined), onReconnect: () => void read(scanned) }, accessWaits && online)
   if (!me) return null
 
   const leader = me.permissions.includes('floor.lead')
@@ -187,10 +206,11 @@ export function BasketPage({ code }: { readonly code: string }) {
       const sent = await reportDone(api, queue, online, { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity })
       let scanId: string | null = null
       let groupId: string | null = null
+      let flash: DoneFlash
       if (sent.kept) {
-        putFlash({ code: view.basket.code, to: nextDept, moved: false, saved: true })
+        flash = { code: view.basket.code, to: nextDept, moved: false, saved: true }
       } else if (sent.answer.ok) {
-        putFlash({ code: view.basket.code, to: nextDept, moved: sent.answer.value.moved === true, saved: false })
+        flash = { code: view.basket.code, to: nextDept, moved: sent.answer.value.moved === true, saved: false }
         scanId = sent.answer.value.scan?.id ?? null
         groupId = sent.answer.value.movedGroupId ?? null
       } else {
@@ -202,7 +222,10 @@ export function BasketPage({ code }: { readonly code: string }) {
       // client id (the sync names the report later). owr-s5-11: a second Done answered online: the move group the answer names.
       const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
       const entry = doneEntryOf({ scanId, groupId, kept: sent.kept?.clientEventId ?? null }, { code: view.basket.code, from: stepBarOf(view, locale).now?.dept ?? null, to: nextDept, toReady: nextDept === null, pic })
+      // owr-s5-17 (look row W-14 (2); P/app.js:194 done → toast): the Undo bar's short floating line says the Done; the home's own line
+      // only for a Done that left nothing on the bar (one line, never two).
       if (entry) undoStore.put(me.worker.id, entry)
+      else putFlash(flash)
       goHome()
       return null
     })
@@ -224,8 +247,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       const to = kind === 'BACK' && back ? deptOf(back.department, locale) : hereDept
       const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
       undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: view.basket.code, count: 1, from: bar.now?.dept ?? null, to, toReady: false, pic })
+      // owr-s5-17 (look row W-92 (2)): the Undo bar's short floating line says the move (kept on the phone: so); no second line.
       if (sent.kept || (kind === 'BACK' && back)) {
-        putFlash({ code: view.basket.code, to, moved: false, saved: sent.kept !== null })
         goHome()
         return null
       }
@@ -243,6 +266,20 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (!answer.ok) return answer.problem
       feedback('success')
       await read(scanned)
+      return null
+    })
+
+  // owr-s5-15 (P/floor.js:53): ONE tap sends the locked basket's ask (no window, no pick, no words); the chip stands in its place.
+  const askAccess = () =>
+    act(async () => {
+      const current = load.state === 'ready' ? load.read : null
+      const typeId = current?.access?.typeId ?? null
+      if (!current?.basket || !typeId) return { kind: 'unavailable' }
+      const sent = await raiseCall(api, queue, online, raisePayload(typeId, { basket: current.basket }))
+      const outcome = accessOutcomeOf(raiseOutcome(sent), tb('lock.pickDepartment'))
+      if (outcome.problem) return outcome.problem
+      feedback('success')
+      setAccessAsked(true)
       return null
     })
 
@@ -314,8 +351,12 @@ export function BasketPage({ code }: { readonly code: string }) {
       case 'retry':
         setLoad({ state: 'loading' })
         return void read(scanned)
+      // owr-s5-17 (look row W-82 (3); P/fplus.js:117, P/floor.js:62 `modal sheet|…`): "See the design" and "Design page" open the
+      // design as a window over this page — the instructions screen for this basket at the step it is at — never another page.
       case 'designPage':
-        return load.state === 'ready' && load.read.designPageHref ? router.push(load.read.designPageHref) : undefined
+        return load.state === 'ready' && load.read.designPageHref ? setDesignOpen(true) : undefined
+      case 'closeDesign':
+        return setDesignOpen(false)
       case 'closeSteps':
         return setStepsOpen(false)
       case 'closeAsk':
@@ -341,6 +382,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         return void read(scanned)
       case 'helpTake':
         return void helpTake()
+      case 'askAccess':
+        return void askAccess()
     }
   }
 
@@ -348,7 +391,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   return (
     <BasketPageView
       model={{
-        frame: { ...frame, title: tb('page.title', { code: view?.basket.code ?? code }) },
+        // owr-s5-17 (look row W-82 (4)): the frame's title names the basket by its name ("B-0001J1"), as its head.
+        frame: { ...frame, title: tb('page.title', { code: basketNameOf(view?.basket.code ?? code) }) },
         state: ready && !view && !load.read.restricted ? 'unavailable' : load.state,
         refusal: load.state === 'refused' ? load.words : null,
         read: ready ? load.read : null,
@@ -368,8 +412,10 @@ export function BasketPage({ code }: { readonly code: string }) {
         qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy } : null,
         stepsOpen,
         askOpen,
+        design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code, operationId: hereOperationOf(view) } : null,
         photo,
         online,
+        accessAsked,
       }}
       onFrame={onFrame}
       onAction={onAction}

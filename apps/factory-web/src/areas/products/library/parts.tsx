@@ -1,22 +1,22 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, type ReactElement, type ReactNode, type RefObject } from 'react'
 import Link from 'next/link'
 import { FileX, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
-import { DetailHeader } from '@nexus/ui/patterns'
 import { Button, Kbd, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { EditModeBar, Modal } from '../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
+import { RecordFrame, useRecordFrame, type RecordFrameState } from '../../_shared/record-frame/RecordFrame'
 import type { Notice } from './model'
 import './library.css'
 
 /**
  * The parts the product libraries draw (Materials & trims, Operations, Sizes & measurements), from design-system parts
- * only; nothing here fetches. The shell has no slot for a page's status and actions yet (`usePageBand`, design 00 §6.3:
- * a DS gap), so a list draws a head row and a record its band with the DS DetailHeader.
+ * only; nothing here fetches. A list draws a head row; a record sits on the shared record frame (owr-b-5c, D12: the design
+ * band in the shell's band row, its link tabs first in the body).
  */
 
 /** The libraries' catalogue plus the list frame's words (`lists`). */
@@ -134,55 +134,26 @@ export interface RecordTab {
 }
 
 /**
- * A record's band (design 00 §2.2; Owner L1: the tabs always in view): ‹ back (a real link), the record's name, its
- * meta, its state, the actions (primary first, ⋯ last), a status row and the link tabs (`?tab=`).
+ * A record's link tabs (`?tab=`; Owner L1: the tabs always in view), first in the body of the shared record frame (owr-b-5c, D12: they
+ * left the record's own band, which the shared frame's design band replaced). One tab draws none.
  */
-export function RecordFrame({
-  back,
-  title,
-  meta,
-  status,
-  actions,
-  facts,
-  tabs,
-  active,
-  tabHref,
-  children,
-}: {
-  back: { href: string; label: string }
-  title: ReactNode
-  meta?: ReactNode
-  status?: ReactNode
-  actions?: ReactNode
-  /** The row under the title: pills and tags, the save words. */
-  facts?: ReactNode
-  tabs: readonly RecordTab[]
-  active: string
-  tabHref: (tab: string) => string
-  children?: ReactNode
-}) {
+export function RecordTabs({ tabs, active, tabHref }: { tabs: readonly RecordTab[]; active: string; tabHref: (tab: string) => string }): ReactElement | null {
   const t = useT('library')
   const items: TabItem[] = tabs.map((tab) => ({ id: tab.id, label: tab.label, count: tab.count ?? null, href: tabHref(tab.id) }))
-  return (
-    <div className="fw-lib">
-      <div className="fw-lib-band">
-        <DetailHeader backAsChild backLabel={<Link href={back.href}>{back.label}</Link>} title={title} meta={meta} status={status} actions={actions ? <span className="fw-lib-actions">{actions}</span> : undefined} />
-        {facts && <div className="fw-lib-facts">{facts}</div>}
-        {items.length > 1 && <Tabs ariaLabel={t('record.tabsLabel')} tabs={items} active={active} size="sm" overflow="scroll" />}
-      </div>
-      {children}
-    </div>
-  )
+  if (items.length <= 1) return null
+  return <Tabs ariaLabel={t('record.tabsLabel')} tabs={items} active={active} size="sm" overflow="scroll" />
 }
 
-/** A record that is loading, missing, refused or failed: the band with ‹ back, then the state in words. */
-export function RecordState({ back, state, problem, onRetry }: { back: { href: string; label: string }; state: 'loading' | 'error' | 'notFound' | 'forbidden'; problem?: string | null; onRetry?: () => void }) {
+/**
+ * owr-b-5c (D12, pattern M): a library record before it is read — loading, missing, refused or failed — on the shared record frame: the
+ * design band (‹ back, a skeleton or the state's title; `design: true`, so the band never jumps once the record is read), no thread,
+ * then the state in words in the body (the same words as before).
+ */
+export function RecordWaiting({ recordType, back, state, problem, onRetry }: { recordType: string; back: { href: string; label: string }; state: 'loading' | 'error' | 'notFound' | 'forbidden'; problem?: string | null; onRetry?: () => void }): ReactElement {
   const t = useT('library')
+  const title = t(`record.state.${state}.title`)
   return (
-    <div className="fw-lib">
-      <div className="fw-lib-band">
-        <DetailHeader backAsChild backLabel={<Link href={back.href}>{back.label}</Link>} title={state === 'loading' ? <Skeleton width={240} height={22} /> : t(`record.state.${state}.title`)} />
-      </div>
+    <RecordFrame recordType={recordType} personId={null} thread={null} threadLabel={title} band={{ back: <Link href={back.href}>{back.label}</Link>, title: state === 'loading' ? <Skeleton width={240} height={22} /> : title, moreLabel: t('record.more'), design: true }}>
       {state === 'loading' ? (
         <Card padded aria-busy="true">
           <p className="fw-lib-hint fw-lib-inline" role="status">
@@ -198,7 +169,7 @@ export function RecordState({ back, state, problem, onRetry }: { back: { href: s
         <Card padded>
           <EmptyState
             icon={state === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-            title={t(`record.state.${state}.title`)}
+            title={title}
             description={state === 'error' && problem ? t(problem) : t(`record.state.${state}.body`)}
             action={
               state === 'error' ? (
@@ -214,11 +185,24 @@ export function RecordState({ back, state, problem, onRetry }: { back: { href: s
           />
         </Card>
       )}
-    </div>
+    </RecordFrame>
   )
 }
 
-/** The page's keys in one dialog (`?` and ⋯ › Keyboard shortcuts): a `lists` key (`keys.open`) or the page's own words. */
+/**
+ * owr-b-5c (pattern M; as the work order's, owr-b-5a): a record's own keys are read outside the shared frame, so a child of the frame
+ * hands them the frame's doors — the page's `?` opens the frame's Keyboard window (`openKeys`; the band's ⋯ ends with its Keyboard line,
+ * the record's `band.keys` listed first). Draws nothing.
+ */
+export function FrameDoors({ into }: { into: RefObject<RecordFrameState | null> }): null {
+  const frame = useRecordFrame()
+  useEffect(() => {
+    into.current = frame
+  })
+  return null
+}
+
+/** A list page's keys in one dialog (`?`): a `lists` key (`keys.open`) or the page's own words (a record's keys: the frame's Keyboard window). */
 export function KeysDialog({ keys, onClose }: { keys: ReadonlyArray<{ keys: readonly string[]; does: string }>; onClose: () => void }) {
   const t = useT('library')
   const lists = useT('lists')

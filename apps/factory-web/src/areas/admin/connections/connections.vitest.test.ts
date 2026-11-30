@@ -355,9 +355,10 @@ describe('every Connections design case draws in both languages with no key left
     expect(draw(CONNECTIONS, 'record-settings-none')).toContain('Not saved')
   })
 
-  it('a reader sees pause held with the right it needs; Test is held with its reason', () => {
+  // owr-b-6a (D12, R6): Pause is a line of the band's ⋯ now (a static render draws no open menu) — its held words are pinned on the band's
+  // `more` line in admin/record-bands.vitest.test.ts ("a reader: Pause is a held ⋯ line …"); Test, the band's main, stays held here.
+  it('a reader sees Test held with its reason (the held Pause line: admin/record-bands.vitest.test.ts)', () => {
     const html = draw(CONNECTIONS, 'record-viewer')
-    expect(html).toContain('Needs the right: Pause and resume outside services')
     expect(html).toContain('the service’s adapter has no harmless test call (ping) yet')
   })
 

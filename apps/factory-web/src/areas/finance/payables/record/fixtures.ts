@@ -40,7 +40,6 @@ const base = (role: Role, value: SupplierInvoice, tab: RecordTab, over: Partial<
       candidates: can.manage && open ? { value: CANDIDATES, problem: null } : null,
       savingLine: null,
       lineProblem: null,
-      live: 'live',
       changed: null,
       notice: null,
       busy: false,

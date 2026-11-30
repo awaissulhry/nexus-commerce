@@ -5,7 +5,6 @@ import { Card, EmptyState } from '@nexus/ui/components'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { FaceTile } from '../../../../lib/chat-panel/profile/view/FaceTile'
 import { useT } from '../../../../lib/i18n/provider'
-import { STATUS_TONE } from '../../../shared/account/model'
 import type { ColleaguesModel } from '../../../shared/account/view/ColleaguesSection'
 import { lettersOf, roleToneOf, roleWordsOf, whatOf } from '../model'
 import '../people.css'
@@ -14,8 +13,10 @@ import '../people.css'
  * owr-s1-7 step 7.3 (R5 P17; design `portalTeam`, prototype portal.js:145-148; look row r34) — "People of your company" as the design draws
  * it: the card's head with its count; a table — the letters avatar 40 (the person's ONE colour, as in the chat) · Person · Role (a chip in
  * its group tone, "Buyer · Admin" for an admin on another role) · What this person does · "Change" (the admin's: every act and the wide
- * facts are in the Change window, nothing lost) — and, on a phone, one card per person (avatar 44 · name · "role · what"). A person not
- * active says so beside the name (Invited, Paused, Deactivated). Loading, the list failed (with Try again) and "Only you so far" as today.
+ * facts are in the Change window, nothing lost) — and, on a phone, one card per person (avatar 44 · name · "role · what"). owr-s1-11 (look
+ * r34; portal.js:148 `portalTeam`): the name alone — no "You" or status pill beside it (the Change window says Invited, Paused, …), and no
+ * "n of m places taken" line under the table: the design shows neither. Loading, the list failed (with Try again) and "Only you so far" as
+ * today.
  */
 
 export type ColleagueLine = ColleaguesModel['rows'][number]
@@ -45,13 +46,10 @@ export function PeopleTable({ model, actions = {} }: { readonly model: PeopleTab
   }
   const ready = colleagues.state === 'ready'
   const onlyYou = ready && colleagues.rows.length === 1 && colleagues.rows[0]?.you === true
-  const seats = colleagues.seats ? (colleagues.seats.max === null ? t('users.seatsOpen', { count: colleagues.seats.taken }) : t('users.seats', { taken: colleagues.seats.taken, max: colleagues.seats.max })) : null
   const description = !manage && colleagues.admins.length > 0 ? t('users.yourAdmin', { names: colleagues.admins.join(', ') }) : undefined
   const nameCell = (row: ColleagueLine) => (
     <span className="fw-ppeople-who">
       <span className="fw-ppeople-name">{row.name}</span>
-      {row.you ? <Pill tone="info">{t('users.you')}</Pill> : null}
-      {row.status !== 'ACTIVE' ? <Pill tone={STATUS_TONE[row.status]}>{t(`users.status.${row.status}`)}</Pill> : null}
     </span>
   )
   const face = (row: ColleagueLine, px: 40 | 44) => <FaceTile face={{ userId: row.id, hidden: false, letters: lettersOf(row.name) }} px={px} />
@@ -152,7 +150,6 @@ export function PeopleTable({ model, actions = {} }: { readonly model: PeopleTab
                 </li>
               ))}
             </ul>
-            {seats ? <p className="fw-pacc-muted fw-ppeople-seats">{seats}</p> : null}
           </>
         )}
       </Card>

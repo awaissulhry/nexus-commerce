@@ -13,7 +13,7 @@ const GIULIA = '0190f5c2-0000-7000-8000-00000000c003'
 const PIA = '0190f5c2-0000-7000-8000-00000000d004'
 
 const office: FaceReader = { door: 'OFFICE', userId: MARCO, partyId: null, companyName: null, customerNames: new Map([[BRAND_A, 'Brand Alpha']]) }
-const portalA: FaceReader = { door: 'PORTAL', userId: ANNA, partyId: BRAND_A, companyName: 'Made-up Factory' }
+const portalA: FaceReader = { door: 'PORTAL', userId: ANNA, partyId: BRAND_A, companyName: 'Made-up Factory', customerNames: new Map([[BRAND_A, 'Brand Alpha']]) }
 const factoryPerson = (userId: string, name: string, pooled: boolean): FacePerson => ({ userId, name, audience: 'OFFICE', partyId: null, role: null, pooled })
 const portalPerson = (userId: string, name: string, partyId: string): FacePerson => ({ userId, name, audience: 'PARTNER', partyId, role: { en: 'Buyer', it: 'Buyer' }, pooled: false })
 let counter = 0
@@ -47,7 +47,10 @@ describe('the face rule', () => {
 
   it('BRAND WALL: the portal never gets a face of another customer\'s person', () => {
     expect(faceOf(portalPerson(PIA, 'Pia Other', BRAND_B), portalA, next)).toBeNull()
-    expect(faceOf(portalPerson(ANNA, 'Anna Bianchi', BRAND_A), portalA, next)).toMatchObject({ name: 'Anna Bianchi', you: true, company: null })
+    // owr-s1-11 (look r16 r19 r22 r27 cv-C4 b; prototype core.js:79 "Buyer · Seed Racing"): the portal's own person names its own customer.
+    expect(faceOf(portalPerson(ANNA, 'Anna Bianchi', BRAND_A), portalA, next)).toMatchObject({ name: 'Anna Bianchi', you: true, company: 'Brand Alpha' })
+    const noName: FaceReader = { door: 'PORTAL', userId: ANNA, partyId: BRAND_A, companyName: 'Made-up Factory' }
+    expect(faceOf(portalPerson(ANNA, 'Anna Bianchi', BRAND_A), noName, next)).toMatchObject({ company: null })
   })
 
   it('the tone is stable per id', () => {

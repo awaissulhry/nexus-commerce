@@ -9,7 +9,6 @@ import type { Log } from '../../../core/queue'
 import { serverClock } from '../../../core/time'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
-import { holdsInForce as accountHoldsInForce } from '../../parties/holds/holds'
 import { newestCheck, planCredit } from '../../sales/credit/check'
 import { factsOf, lockShipmentRow, placeHoldInCommand, readHolds, releaseHoldInCommand, type LockedShipment } from './store'
 // B-OP-041 (order page N6, lines-derived): a shipment's orders are its lines' orders.
@@ -17,7 +16,8 @@ import { orderIdsOfShipments, shipmentsOfOrderWhere } from '../shipments/orders-
 
 /**
  * The holds the system places and lifts by itself (B-W2b-386; FIN-079, follow-up LQ1:01; rules factory-domain
- * shipping/holds/system): the balance before shipping, the customer's account on hold, over the credit limit. Run in the
+ * shipping/holds/system): over the credit limit (owr-s2-21: the customer's account hold no longer — a customer hold stops only new
+ * orders, running orders ship; party.hold_placed / released still sync, as the credit check reads a credit hold). Run in the
  * tenant's system context (placedById / releasedById null) by
  *
  *   the handler `shipping.systemHolds`   on shipment.created and B-OP-040's shipment.orders_changed (the shipment), sales_order.schedule_changed (the order's
@@ -75,7 +75,6 @@ async function factsFor(db: Reader, shipment: ShipmentFacts, now: Date, credit: 
   const balance = balances[0] ?? null
   const unpaid = orderIds.filter((id) => balances.some((row) => row.orderId === id))
   const order = { number: (unpaid.length > 0 ? unpaid : [shipment.salesOrderId]).map((id) => numberOf.get(id) ?? '').filter((number) => number !== '').join(', ') }
-  const accountHolds = await accountHoldsInForce(db, shipment.partyId, shipment.companyId)
   const key = `${shipment.partyId}|${shipment.companyId}`
   if (!credit.has(key)) credit.set(key, planCredit(db, { step: 'SHIPMENT', partyId: shipment.partyId, companyId: shipment.companyId, now, askers: [] }).then((plan) => plan?.result === 'HOLD'))
   let creditHeld: SystemHoldFacts['creditHeld'] = null
@@ -92,7 +91,6 @@ async function factsFor(db: Reader, shipment: ShipmentFacts, now: Date, credit: 
     customerCode: party?.code ?? 'The customer',
     orderNumber: order?.number ?? '',
     balanceOpenSince: balance?.createdAt ?? null,
-    accountHolds: accountHolds.map((hold) => ({ reason: hold.reason, placedAt: hold.placedAt })),
     creditHeld,
     holds,
   }

@@ -27,11 +27,6 @@
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
-.fw-ch-icon {
-  width: 1em;
-  height: 1em;
-  flex: none;
-}
 
 /* ── the chain's head card ─────────────────────────────────────────────────────────────────────────────────────────── */
 .fw-ch-hero {

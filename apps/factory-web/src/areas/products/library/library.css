@@ -1,6 +1,6 @@
 /*
  * Product libraries (Materials & trims SCR-047/048, Operations and Sizes & measurements SCR-049) LAYOUT: the page head,
- * the record band, cards in columns, cells of the list frame, the converter line, the size measures table. The controls
+ * cards in columns, cells of the list frame, the converter line, the size measures table. The controls
  * are the design system's; this file places them with semantic tokens only (no raw colours, no restyled controls). No
  * page sets a max-width (Owner rule 2026-10-29): the pages fill the shell's main area; wide screens get more columns.
  */
@@ -81,30 +81,9 @@
   margin-top: var(--nds-space-12);
 }
 
-/* ---- the record band ---- */
-.fw-lib-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-.fw-lib-facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nds-space-8) var(--nds-space-16);
-  min-width: 0;
-}
-
+/* ---- a section title (a record's band is the shared record frame's: owr-b-5c, D12) ---- */
 .fw-lib-title {
   overflow-wrap: anywhere;
-}
-
-.fw-lib-title-name {
-  color: var(--nds-text-2);
-  font-weight: var(--nds-font-weight-normal);
 }
 
 /* ---- columns of cards (wide screens use the width) ---- */

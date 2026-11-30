@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { STEP_UP_CLOSED } from '../../_shared/parts'
-import { CATALOGUE, CUTTER, CUTTER_PREVIEW, DONE_MEASURE, inRiskShell, MEASURES, measuresAnswer, NORTH, northRecord, NOW, OWNERS, PREFIX, RISK_ROLES_DEMO, SCOPE_ONE, SHEET_ROWS, sheetsAnswer, TODAY, V1, V2, V3, type RiskRoleDemo } from '../_demo/fixtures'
+import { CATALOGUE, CUTTER, CUTTER_PREVIEW, DONE_MEASURE, inRiskShell, MEASURES, measuresAnswer, NORTH, northRecord, OWNERS, PREFIX, RISK_ROLES_DEMO, SCOPE_ONE, SHEET_ROWS, sheetsAnswer, TODAY, V1, V2, V3, type RiskRoleDemo } from '../_demo/fixtures'
 import { EMPTY_MEASURE, EMPTY_RECORD_ADDRESS, emptyVersionDraft, measureDraftOf, paperDraftOf, riskCan, sheetDraftOf, type RecordAddress } from '../model'
 import type { RiskRecordModel, SheetState } from '../view-model'
 import { RecordView } from './view/RecordView'
@@ -35,7 +35,6 @@ function base(role: RiskRoleDemo, over: Partial<RiskRecordModel> = {}, address: 
       record: ready(record),
       measures: ready(measuresAnswer([...MEASURES, DONE_MEASURE].map((row) => ({ ...row, canManage: can.manage, canMove: can.manage ? row.canMove : [] })), can.cost)),
       sheets: ready(sheetsAnswer(SHEET_ROWS.map((row) => ({ ...row, canManage: can.sheets })), can.sheets)),
-      readAt: NOW,
       notice: null,
       selected: [],
       cells: {},
