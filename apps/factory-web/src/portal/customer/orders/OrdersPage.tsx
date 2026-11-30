@@ -350,7 +350,8 @@ function ListContainer() {
         const record = await fetchDraft(api, page.id)
         const files = record.request.files ? [...record.request.files.logos, ...record.request.files.references] : []
         const choices = files.filter((file) => file.contentType.startsWith('image/') || file.contentType === 'application/pdf').map((file) => ({ fileId: file.id, name: file.originalName ?? '—', kind: pictureKindOf({ type: file.contentType, name: file.originalName ?? '' }), small: null }))
-        setPicture({ page, number: ts('ordersSheet.yourOrder'), subject, version: record.request.version, fileId: record.request.picture?.fileId ?? null, choices })
+        // owr-s2-22: a sent order's own number ("Your order 7", the row's); a draft none (D7) — "Your order".
+        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject, version: record.request.version, fileId: record.request.picture?.fileId ?? null, choices })
       } else {
         const record = await fetchOrder(api, page.id)
         setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject, version: record.order.version, fileId: null, choices: [] })

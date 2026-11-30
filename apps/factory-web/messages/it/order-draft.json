@@ -491,6 +491,7 @@
     "next3": "Fino ad allora potete cambiare tutto.",
     "sentTitle": "Inviato",
     "sentLine": "Il vostro ordine è dalla fabbrica.",
+    "sentLineNumbered": "{number} è dalla fabbrica.",
     "sentWanted": "vi serve per {day}",
     "sent1": "la fabbrica legge il vostro ordine.",
     "sent2": "conferma l'ordine e la data. Lo vedete in Ordini e nella chat.",
