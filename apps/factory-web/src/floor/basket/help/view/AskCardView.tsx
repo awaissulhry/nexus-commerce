@@ -21,8 +21,8 @@ import '../help2.css'
  * was asked, and the state chip (Asked, Works on it) at the end.
  * owr-s5-14 (look/S5.md W-19; walk 19 "you see Designer · Logo missing · Answered"; P/floor.js floorBasket `fasksOf` + `fa-ans`, ASK_STATE
  * done): an answered ask stays with a green "✓ Answered" chip (the read sends the newest answered ask while none is open); its answer's
- * words stand in its card as "Answer: …" with Listen (the office's words are never translated). An answer of an older ask keeps its own
- * "An answer for you" card.
+ * words stand in its card as "Answer: …" (no Listen there: the prototype has none — the S5 lead, 2026-11-30). An answer of an older ask
+ * keeps its own "An answer for you" card.
  */
 
 export interface AskCardModel {
@@ -77,7 +77,6 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
               {t(stateKey)}
             </span>
           </div>
-          {inCard ? <ReadAloudButton text={inCard.words} lang={model.speech} labels={ds.readAloud} /> : null}
           {buttons.length > 0 ? (
             <div className="fw-h2-actions" role="group" aria-label={t('card.answer')}>
               {buttons.includes('ON_THE_WAY') ? (

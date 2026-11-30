@@ -38,20 +38,21 @@ const LEFT_KEY = /(?:^|[\s>"])(?:homePage|item|card|ask|answer|problem|leader)\.
 
 describe('step 2 — the words of a line: the reason in the page\'s language, never the code (W-83, W-118)', () => {
   for (const language of LANGUAGES) {
-    it(`${language}: "Your problem is solved" says the reason's words, from the line's call code`, () => {
+    it(`${language}: "Your problem is solved" names the basket only, as the prototype (P/fplus.js:243: no text); a waiting problem says its reason's words`, () => {
       const th = help2(language)
-      expect(forYouWordsOf(line('SOLVED', { call: call({ typeCode: 'DAMAGED', state: 'SOLVED' }) }), th)).toBe(words(language, 'floor-help2', 'problem.code.DAMAGED'))
-      expect(forYouWordsOf(line('SOLVED', { call: call({ typeCode: 'PAPER', state: 'SOLVED' }) }), th)).toBe(words(language, 'floor-help2', 'problem.code.PAPER'))
+      expect(forYouWordsOf(line('SOLVED', { call: call({ typeCode: 'DAMAGED', state: 'SOLVED' }) }), th)).toBe('')
+      expect(forYouWordsOf(line('SOLVED', { call: call({ typeCode: 'PAPER', state: 'SOLVED' }) }), th)).toBe('')
       expect(forYouWordsOf(line('PROBLEM', { words: 'Damaged piece', call: call() }), th)).toBe(words(language, 'floor-help2', 'problem.code.DAMAGED'))
       expect(forYouWordsOf(line('ASK', { words: 'Ask: send it to the patch team', call: call({ typeCode: 'ASK_TO_PATCH' }) }), th)).toBe(words(language, 'floor-help2', 'ask.code.ASK_TO_PATCH'))
     })
   }
 
-  it('an older server\'s line (no call; the code as its words) still reads in words; an unknown code is never shown', () => {
+  it('an older server\'s line (no call; the code as its words) never shows the code: a solved one names the basket only, a waiting one says the reason', () => {
     const th = help2('en')
     expect(forYouCodeOf(line('SOLVED', { words: 'PAPER' }))).toBe('PAPER')
-    expect(forYouWordsOf(line('SOLVED', { words: 'PAPER' }), th)).toBe('Page lost or damaged')
-    expect(forYouWordsOf(line('SOLVED', { words: 'SAFETY_STOP' }), th)).toBe('')
+    expect(forYouWordsOf(line('SOLVED', { words: 'PAPER' }), th)).toBe('')
+    expect(forYouWordsOf(line('PROBLEM', { words: 'PAPER' }), th)).toBe('Page lost or damaged')
+    expect(forYouWordsOf(line('PROBLEM', { words: 'SAFETY_STOP' }), th)).toBe('')
     expect(forYouCodeOf(line('ANSWER', { words: 'Use the logo of the 2026 file.' }))).toBeNull()
   })
 
@@ -156,12 +157,13 @@ describe('step 1 — the leader\'s For you: the waiting problem and ask as the p
     expect(html.indexOf('fw-fy-ticks')).toBeLessThan(html.indexOf('B-0406'))
   })
 
-  it('a worker (no onAnswer) sees plain lines: no buttons, the reason in words', () => {
+  it('a worker (no onAnswer) sees plain lines: no buttons; "Your problem is solved · B-0405", no reason words, no code', () => {
     const html = draw(createElement(ForYouList, { items: [line('SOLVED', { call: call({ typeCode: 'PAPER', state: 'SOLVED' }) }), line('SOLVED', { at: '2026-11-30T09:10:00.000Z', call: call({ callId: 'call-2', typeCode: 'DAMAGED', state: 'SOLVED' }) })], onOpen: () => undefined }), 'en')
     expect(html).not.toContain('fw-h2-inl')
-    expect(html).toContain('Your problem is solved')
-    expect(html).toContain('Page lost or damaged')
-    expect(html).toContain('Damaged piece')
+    expect(html.match(/Your problem is solved/g)?.length).toBe(2)
+    expect(html).toContain('B-0405')
+    expect(html).not.toContain('Page lost or damaged')
+    expect(html).not.toContain('Damaged piece')
     expect(RAW.test(html), 'a raw code').toBe(false)
   })
 
@@ -188,12 +190,13 @@ describe('step 3 — the worker sees the answer (W-19: "you see Designer · Logo
     })
   }
 
-  it('its words stand in its card ("Answer: …", Listen); no second card', () => {
+  it('its words stand in its card ("Answer: …"), with no Read aloud there (the prototype has none); no second card', () => {
     const html = draw(createElement(AskCardView, { model: askModel({ answer: { callId: 'call-a', words: 'Use the logo of the 2026 file.', at: '2026-11-30T09:00:00.000Z' } }), onAnswer: () => undefined }), 'en')
     expect(html).toContain('fw-h2-ask-answer')
     expect(html).toContain('Answer:')
     expect(html).toContain('Use the logo of the 2026 file.')
     expect(html).not.toContain('An answer for you')
+    expect(html).not.toContain('nds-floor-readaloud')
   })
 
   it('an older ask\'s answer (another call, or an older server with no call id) keeps its own "An answer for you" card', () => {

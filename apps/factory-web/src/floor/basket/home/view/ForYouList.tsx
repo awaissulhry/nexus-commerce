@@ -26,8 +26,8 @@ import './home.css'
  * opens the basket.
  * owb-fl-lm7 (P/fplus.js handCard 'new'): a handover note new for this leader is purple, its title carries when it was written
  * ("Handover note · 26/11 07:00"), and a green "✓ Seen" ends it: the tap hides it on THIS device only (settle 12; no read record).
- * owr-s5-14 (look/S5.md W-83, W-19, W-118, W-82): the words are the page's (the reason's words, never its code; a changed design's words
- * without the note's prefix: ../../for-you.ts). For a person who answers calls (`onAnswer`), a problem that waits is the prototype's red
+ * owr-s5-14 (look/S5.md W-83, W-19, W-118, W-82): the words are the page's (the reason's words, never its code; a solved problem names
+ * the basket only, as the prototype; a changed design's words without the note's prefix: ../../for-you.ts). For a person who answers calls (`onAnswer`), a problem that waits is the prototype's red
  * card (P/fplus.js fCallCards: the picture opens the basket · "B-0405 · Damaged piece" · Told · 0 min · On my way · Solved) and an ask
  * that waits its purple card (P/fsteps.js fAskCards: picture · "B-0405" over "Patch missing" · who asked, where the site names workers ·
  * Asked · I take it · Answered); the buttons send today's call steps (the container's queue), held while one waits on this phone.

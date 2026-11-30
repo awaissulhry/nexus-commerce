@@ -8,8 +8,9 @@ import { askStateKey, cardStateOf, isAskCode, isProblemCode, leaderButtons } fro
  * (look/S5.md W-83, W-19, W-118, W-82; P/fplus.js fnewsList, fCallCards; P/fsteps.js fAskCards, forYou):
  *
  *   words      under the title: a problem's or an ask's reason in the page's language (floor-help2 `problem.code.*` / `ask.code.*`,
- *              from the line's call code), never the code itself ("Your problem is solved · B-0405 · Damaged piece", not "· DAMAGED");
- *              an answer's words as the office wrote them; a changed design's words without the note's "The design changed:" prefix
+ *              from the line's call code), never the code itself; a solved problem says the basket only, as the prototype ("Your problem
+ *              is solved · B-0405": P/fplus.js:243 news() has no text — the S5 lead, 2026-11-30); an answer's words as the office wrote
+ *              them; a changed design's words without the note's "The design changed:" prefix
  *   the card   a problem that waits: its state (Told · The team leader comes · It is at the office now) with its minutes, and On my
  *              way (while nobody comes) · Solved; an ask that waits: Asked · Works on it, and I take it (while asked) · Answered — today's
  *              call steps (ON_THE_WAY, SOLVED) through the phone's queue, the same path as the basket's own cards
@@ -39,8 +40,10 @@ export function forYouCodeOf(item: Pick<ForYouItem, 'words' | 'call'>): string |
 export function forYouWordsOf(item: Pick<ForYouItem, 'kind' | 'words' | 'call'>, th: Translate): string {
   const code = forYouCodeOf(item)
   switch (item.kind) {
-    case 'PROBLEM':
     case 'SOLVED':
+      // The prototype's solved line names the basket only (P/fplus.js:243: the news carries no text).
+      return ''
+    case 'PROBLEM':
       if (code && isProblemCode(code)) return th(`problem.code.${code}`)
       return RAW_CODE.test(item.words) ? '' : item.words
     case 'ASK':
