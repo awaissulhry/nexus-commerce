@@ -95,7 +95,7 @@ export function floorGroupOf(code: string): FloorCallGroup | null {
 /** owr-s5-15: the locked basket's ask's refusals (409 `refusal/<CODE>` with the fix), in the floor's words; never a person's name. */
 export const ACCESS_REFUSALS = Object.freeze({
   NO_NAME: refusal('ACCESS_NO_NAME', 'This site names nobody on the floor: a basket is not given to a person here.', 'Ask your team leader out loud.'),
-  LEADER_ONLY: refusal('ACCESS_LEADER_ONLY', 'Only the team leader answers this ask: the answer gives the basket to the one who asked.', 'Wait for your team leader, or take the ask back.'),
+  LEADER_ONLY: refusal('ACCESS_LEADER_ONLY', 'Only the team leader answers this ask: the answer gives the basket to the one who asked.', 'Wait for your team leader.'),
   OWN_ASK: refusal('ACCESS_OWN_ASK', 'You asked for this basket yourself: another team leader answers it.', 'Ask another team leader, or the office.'),
   NO_BASKET: refusal('ACCESS_NO_BASKET', 'This ask names no basket.', 'Scan the basket again, then ask again.'),
   ASKED: refusal('ACCESS_ASKED', 'Someone of your department asked for this basket already: the team leader answers that ask first.', 'Ask your team leader out loud.'),

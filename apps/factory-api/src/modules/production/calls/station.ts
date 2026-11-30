@@ -339,7 +339,7 @@ export async function closeAtStation(caller: CommandCaller, callId: string, step
   const known = await stationsCall(caller, context, callId)
   const early = stepRefusal({ status: known.status as CallStatus, sentAt: known.sentAt, seenAt: known.seenAt, onTheWayAt: known.onTheWayAt }, step)
   if (early) refuse(early)
-  // owr-s5-15: the locked basket's ask is answered by the team leader only (the answer gives the basket); the asker may take it back.
+  // owr-s5-15: the locked basket's ask is answered by the team leader only (the answer gives the basket); the asker may still cancel it.
   if (step === 'SOLVED' && isAccessAskCode(known.type.code)) refuse(ACCESS_REFUSALS.LEADER_ONLY)
   const occurredAt = body.occurredAt ? parseInstant(body.occurredAt) : null
   const { result, replayed } = await command(caller, { name: step === 'SOLVED' ? 'production.solveCallAtStation' : 'production.cancelCallAtStation', idempotencyKey: key, input: { callId, ...body }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
