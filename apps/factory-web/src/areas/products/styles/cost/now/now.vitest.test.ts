@@ -31,7 +31,13 @@ import {
   type ComponentLine,
 } from './model'
 import { CostNowCard, type CostNowModel } from './view/CostNowCard'
-import { PriceCard, stepsOf } from './view/PriceCard'
+import { PriceCard, priceToneOf, stepsOf } from './view/PriceCard'
+import { rich } from './view/rich'
+import { lineDepartmentOf, referenceLeatherOf, routeRatesWordsOf, stepDepartmentsOf } from './route-lines'
+import { deptRatesOf } from '../rates/model'
+import { costingSettings, type RateRow } from '../rates/api'
+import { DEPT_ROWS } from '../../routing/route/fixtures'
+import { deptLooksOf } from '../../routing/route/model'
 
 /**
  * owb-pd5b step 5.3 (S4; design plan § 5zh) — the Cost tab: the 9 categories in 4 parts (MATERIAL + LEATHER → Materials, LABOUR → Work,
@@ -207,7 +213,9 @@ describe('price against cost', () => {
     expect(marginBarOf(null, '35').fill).toBe(0)
   })
 
-  it('the pd3 answer is read with this web\'s zod; the card says the margin is a share of the PRICE', () => {
+  // owr-s4-14a (D3, moved pin): "the margin is a share of the PRICE" moved from a line under the table into the card's ONE ⓘ, as the design
+  // (prototype js/cost.js:69 `info`, :71 the body = the table only) — pinned in the ⓘ's words below.
+  it('the pd3 answer is read with this web\'s zod; the card says the margin is a share of the PRICE (in its ⓘ)', () => {
     const answer = priceAgainstCost.parse({
       currency: 'EUR',
       targetPct: '35',
@@ -223,7 +231,10 @@ describe('price against cost', () => {
     const html = render(createElement(PriceCard, { model: { state: 'ready', problem: null, targetPct: answer.targetPct, rows: answer.rows, lowest: answer.lowestPriceForTarget, money: euro }, onRetry: () => undefined }))
     const text = textOf(html)
     // owr-s4-10 (D3, moved pins): the pieces as the design's quantity step ("50 and more", was "from 50 pieces"); the customer by its name only.
-    for (const part of ['Price against cost', 'Brand Alpha', '50 and more', '1 and more', 'keeps the target', 'under the target', 'The lowest price that keeps 35 %: €292.31.', 'The margin is a share of the PRICE']) expect(text, part).toContain(part)
+    for (const part of ['Price against cost', 'Brand Alpha', '50 and more', '1 and more', 'keeps the target', 'under the target', 'The lowest price that keeps 35 %: €292.31.']) expect(text, part).toContain(part)
+    expect(words('en')['price.info']).toBe('Each agreed price of this product against its standard cost. The target is a margin of {target} %. The margin is a share of the PRICE, not of the cost.')
+    expect(words('it')['price.info']).toContain('Il margine è una quota del PREZZO, non del costo.')
+    expect(html).not.toContain('fw-ct-hint')
     expect(text).not.toContain('ALPHA')
     expect(text).not.toContain('Against the target')
     expect(html).toContain('aria-label="Against the target"')
@@ -384,5 +395,157 @@ describe('the rough standard and the cost in each leather', () => {
     expect(shown.rows[0]).toMatchObject({ material: 'Kangaroo', cost: '210.00', earned: '90.00', marginPct: '30.0', flag: 'UNDER_TARGET' })
     expect(shown.costNow).toBe('205.60')
     expect(shown.lowestPriceForTarget).toBe('323.08')
+  })
+})
+
+// ---- owr-s4-14c (look round 2 SP-15, SP-16, SP-17; prototype js/cost.js:48, :55-64, :74, :80, :86, :89-90, css/v2.css:1232-1233) --------
+describe('owr-s4-14c — the Cost tab as the design (look round 2)', () => {
+  const looks = deptLooksOf(DEPT_ROWS, 'en')
+  const read = (file: string) => readFileSync(join(HERE, file), 'utf8')
+
+  it('the answer line is the shared AnswerLine with the bold lead "Standard cost € x" (en + it); the tone is yellow while there is no standard or no cost now', () => {
+    const view = read('../page/view/CostPageView.tsx')
+    expect(view).toContain('<AnswerLine')
+    expect(view).toContain("{rich(model.top.map(say).join(' '))}")
+    expect(view).not.toContain('className="fw-ct-line"')
+    for (const locale of LOCALES) for (const key of ['top.kept', 'top.keptIn', 'top.roughAmount', 'top.roughAmountIn']) expect(words(locale)[key], `${locale} ${key}`).toMatch(/^\*\*[^*]+\{amount\}\*\*/)
+    expect(words('en')['top.kept']).toBe('**Standard cost {amount}** for one piece · version {version}.')
+    const html = render(createElement('p', null, rich('**Standard cost €190** for one piece · version 1.')))
+    expect(html).toContain('<b>Standard cost €190</b> for one piece · version 1.')
+    expect(render(createElement('p', null, rich('No mark here.')))).toContain('<p>No mark here.</p>')
+    const page = read('../page/CostPage.tsx')
+    expect(page).toContain("flags.includes('UNDER_TARGET') || shownAmount === null || costNow === null || Number(costNow) > Number(shownAmount) + 0.005")
+  })
+
+  it('every card has the section kit\'s head: its icon tile and ⓘ, no subtitle (Cost of one piece now · Cost by size · What if · Standard cost kept · The factory\'s rates)', () => {
+    const cards: Array<[string, string, string]> = [
+      ['view/CostNowCard.tsx', '<ChartColumn />', 'tone="slate"'],
+      ['../bysize/view/BySizeCard.tsx', '<Ruler />', 'tone="blue"'],
+      ['../whatif/view/WhatIfCard.tsx', '<SlidersHorizontal />', 'tone="violet"'],
+      ['../kept/view/KeptCard.tsx', '<History />', 'tone="emerald"'],
+      ['../page/view/CostPageView.tsx', '<SlidersHorizontal />', 'tone="orange"'],
+    ]
+    for (const [file, icon, tone] of cards) {
+      const source = read(file)
+      expect(source, file).toContain('<Section')
+      expect(source, file).toContain(`icon={${icon}}`)
+      expect(source, file).toContain(tone)
+      expect(source, file).toMatch(/info=\{/)
+      expect(source, file).not.toContain('description={')
+      expect(source, file).not.toContain('<Card header=')
+    }
+    // the rendered card: the slate tile, the title, its three doors on ONE row in the head (no Card description)
+    const cost = costOfOne({ split: SPLIT }, '52')!
+    const model: CostNowModel = { state: 'ready', problem: null, cost, rows: [], missing: 0, money: euro, keepHeld: null, tabs: { materials: '/m', route: '/r' } }
+    const html = render(createElement(CostNowCard, { model, onKeep: () => undefined, onRetry: () => undefined, ratesDoor: createElement('button', { type: 'button' }, 'The factory\'s rates…') }))
+    expect(html).toContain('fw-sec-tile fw-sec-tone-slate')
+    expect(html).toContain('lucide-chart-column')
+    const head = html.slice(html.indexOf('fw-pt-head-r'), html.indexOf('fw-pt-head-i'))
+    for (const door of ['Materials', 'Route', 'The factory\'s rates…']) expect(textOf(head), door).toContain(door)
+    expect(textOf(html)).not.toContain('What ONE piece costs today in size 52')
+  })
+
+  it('the share bar: each part in its tone\'s SOLID step with white numbers (v2.css:1232); the legend\'s squares solid too', () => {
+    const css = read('cost.css')
+    const seg = css.slice(css.indexOf('.fw-ct-seg {'))
+    expect(seg).toContain('background: var(--fw-ct-solid, var(--fw-ct-fg));')
+    expect(seg).toContain('color: var(--nds-white);')
+    expect(seg).toContain('font-weight: var(--nds-font-weight-bold);')
+    expect(css).toContain('.fw-ct-bar {\n  display: flex;\n  gap: 3px;\n  height: 26px;')
+    for (const [part, tone] of [['materials', 'blue'], ['work', 'orange'], ['overhead', 'purple'], ['other', 'cyan']]) expect(css, part).toContain(`--fw-ct-solid: var(--nds-grid-tone-${tone}-solid);`)
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
+  })
+
+  it('a Work line is its routing step\'s department as the toned flag (never a work centre); Overhead is ONE line; a material line says the name without its code', () => {
+    const steps = stepDepartmentsOf([{ id: 'op-1', department: { id: 'dept-1', number: 1 } }, { id: 'op-2', department: { id: 'gone', number: 5 } }, { id: 'op-3', department: null }], looks)
+    expect(steps.get('op-1')?.shortName).toBe('Pattern')
+    expect(steps.get('op-2')?.shortName).toBe('Quality') // by its number when the id is not known
+    expect(steps.has('op-3')).toBe(false)
+    expect(lineDepartmentOf({ category: 'LABOUR', sourceRecordType: 'RoutingOperation', sourceRecordId: 'op-1' }, steps)?.tone).toBe('blue')
+    expect(lineDepartmentOf({ category: 'LABOUR', sourceRecordType: 'PieceRateEntry', sourceRecordId: 'op-1' }, steps)).toBeNull()
+    expect(lineDepartmentOf({ category: 'MATERIAL', sourceRecordType: 'RoutingOperation', sourceRecordId: 'op-1' }, steps)).toBeNull()
+    const cost = costOfOne({ split: SPLIT }, '52')!
+    const dept = steps.get('op-1')!
+    const model: CostNowModel = { state: 'ready', problem: null, cost, rows: [{ part: 'work', amount: '20', share: 50, how: { key: 'now.how.work', params: { minutes: 40 } }, lines: [{ key: 'w1', dept, name: 'Sewing', how: '40 min × €0.50', amount: '20' }], more: 0 }], missing: 0, money: euro, keepHeld: null }
+    const html = render(createElement(CostNowCard, { model, onKeep: () => undefined, onRetry: () => undefined }))
+    expect(html).toContain('class="fw-dept-flag fw-dept-tone-blue"')
+    expect(textOf(html)).not.toContain('Sewing')
+    const page = read('../page/CostPage.tsx')
+    expect(page).toContain("const limit = part.part === 'work' ? lines.length : part.part === 'overhead' ? 0 : 3")
+    expect(page).toContain("more: part.part === 'overhead' ? 0 : Math.max(0, lines.length - limit)")
+    expect(page).toContain('bomItems?.find((entry) => entry.item.id === line.itemId)?.item.name')
+    expect(page).toContain('dept: lineDepartmentOf(line, stepDepts)')
+  })
+
+  it('SP-17: the product\'s own other costs stay editable rows with × (owb-pd-lm6 + the PATCH / DELETE of owb-pd-lm7s); a line that is not the product\'s own says how it is counted', () => {
+    expect(read('view/OtherCosts.tsx')).toContain('<EditRow key={`${row.id}:${row.version}`} row={row} busy={model.busy} actions={actions} />')
+    expect(read('../page/CostPage.tsx')).toContain("? t('now.line.pctCovers', { pct: number(line.pct) })")
+    for (const locale of LOCALES) expect(has(locale, 'now.line.pctCovers'), locale).toBe(true)
+  })
+
+  it('the rates card\'s ONE sentence: the cost of one minute on THIS route, the efficiency, the overhead — from the rates in force, never made up', () => {
+    const rate = (over: Partial<RateRow>): RateRow => ({ id: 'r', companyId: 'c1', workCentreKind: 'CUTTING', departmentId: null, costPerMinute: '0.08', currency: 'EUR', plannedEfficiencyPct: '70', validFrom: '2026-01-01', status: 'ACTIVE', inForce: true, version: 1, ...over })
+    const rows = deptRatesOf(looks, [rate({ id: 'a', departmentId: 'dept-1', costPerMinute: '0.04' }), rate({ id: 'b', departmentId: 'dept-2', costPerMinute: '0.08' }), rate({ id: 'c', departmentId: 'dept-7', costPerMinute: '0.50' })])
+    const settings = costingSettings.parse({ settings: { tenant: null, company: { id: 's', companyId: 'c1', overheadPct: '60', version: 1 }, inForce: 's' } })
+    const money = (amount: string) => `€${Number(amount).toFixed(2)}`
+    expect(routeRatesWordsOf({ routeDepartments: ['dept-1', 'dept-2'], rows, settings }, money)).toEqual([
+      { key: 'ratesCard.cpmRange', params: { low: '€0.04', high: '€0.08' } },
+      { key: 'ratesCard.eff', params: { pct: 70 } },
+      { key: 'ratesCard.overhead', params: { pct: 60 } },
+    ])
+    expect(routeRatesWordsOf({ routeDepartments: [], rows, settings }, money)).toBeNull()
+    expect(routeRatesWordsOf({ routeDepartments: ['dept-6'], rows, settings: null }, money)).toEqual([{ key: 'ratesCard.cpmNone' }, { key: 'ratesCard.noOverhead' }])
+    for (const locale of LOCALES) for (const key of ['ratesCard.line', 'ratesCard.cpmOne', 'ratesCard.cpmRange', 'ratesCard.cpmNone', 'ratesCard.eff', 'ratesCard.effRange', 'ratesCard.overhead', 'ratesCard.noOverhead', 'now.introNoSize']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
+  })
+
+  it('SP-13: the rates window\'s reference leather is the product\'s main leather as the cost in each leather names it, else the main line', () => {
+    const costs = leatherCosts.parse({ currency: 'EUR', baseSize: '52', kept: null, leathers: [{ valueId: 'v1', itemId: 'kan', name: 'Kangaroo', main: false, costNow: null, standard: null, from: null, workedOut: true }, { valueId: 'v2', itemId: 'cow', name: 'Cowhide', main: true, costNow: null, standard: null, from: null, workedOut: false }] })
+    expect(referenceLeatherOf(costs, 'line-leather')).toBe('cow')
+    expect(referenceLeatherOf(null, 'line-leather')).toBe('line-leather')
+    expect(referenceLeatherOf({ ...costs, leathers: [] }, null)).toBeNull()
+  })
+})
+
+// owr-s4-14a (look S4 D3; prototype js/cost.js:69-70 `sec({ title:'Price against cost', icon:'tag', tone, n:rows.length || null, acts:sbtn('go',
+// 'office|pricelist', 'Agreed prices', 'tag'), info, answer })`): the card's head on the section kit (lib/record-sections Section).
+describe('owr-s4-14a — the Price against cost card head (D3)', () => {
+  const money = (amount: string | null | undefined) => (amount == null ? '—' : `€${amount}`)
+  const row = (name: string, flag: 'OK' | 'UNDER_TARGET' | 'UNDER_COST', minQty = 1) => ({ customer: { id: name, code: name.toUpperCase(), name }, material: 'Cowhide', minQty, price: asMoney('price', '210.00'), cost: asMoney('cost', '190.00'), earned: asMoney('price', '20.00'), marginPct: '9.5', flag })
+  const card = (over: Record<string, unknown>) => render(createElement(PriceCard, { model: { state: 'ready', problem: null, targetPct: '35', rows: [], lowest: null, money, ...over } as never, onRetry: () => undefined }))
+
+  it('the tile’s tone: red when a price is under the cost, yellow when one is under the target, else green (js/cost.js:46, :69)', () => {
+    expect(priceToneOf([])).toBe('emerald')
+    expect(priceToneOf([{ flag: 'OK' }])).toBe('emerald')
+    expect(priceToneOf([{ flag: 'OK' }, { flag: 'UNDER_TARGET' }])).toBe('yellow')
+    expect(priceToneOf([{ flag: 'UNDER_TARGET' }, { flag: 'UNDER_COST' }])).toBe('red')
+    expect(priceToneOf([{ flag: null }])).toBe('emerald')
+  })
+
+  it('also when no price is agreed yet: the tag tile, the title, "Agreed prices" (the door to Finance › Agreed prices) and ONE ⓘ; the answer in the second colour', () => {
+    const html = card({ agreedHref: '/w/demo/finance/agreed-prices' })
+    expect(html).toContain('<span class="fw-sec-tile fw-sec-tone-emerald" aria-hidden="true"><svg')
+    expect(html).toContain('lucide-tag')
+    expect(html).toContain('<h2 class="fw-pt-h2"')
+    const door = html.match(/<a [^>]*href="\/w\/demo\/finance\/agreed-prices"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+    expect(textOf(door)).toBe('Agreed prices')
+    expect(door).toContain('lucide-tag')
+    expect(html).toContain('aria-label="About Price against cost"')
+    expect(html.match(/fw-pt-head-i/g)?.length).toBe(1)
+    expect(html).toContain('fw-pt-answer is-lead is-quiet')
+    expect(textOf(html)).toContain('No customer has an agreed price for this product yet.')
+    expect(html).not.toContain('class="fw-sec-n"')
+  })
+
+  it('the door only for a person who may open the page (no address: no button); the count = the agreed prices; the tile in the rows’ tone', () => {
+    expect(textOf(card({ agreedHref: null }))).not.toContain('Agreed prices')
+    expect(textOf(card({}))).not.toContain('Agreed prices')
+    const full = card({ rows: [row('Seed Racing', 'UNDER_TARGET'), row('Volta Riders', 'OK')], lowest: asMoney('price', '293.00'), agreedHref: '/x' })
+    expect(full).toContain('<span class="fw-sec-n">2</span>')
+    expect(full).toContain('fw-sec-tone-yellow')
+    expect(textOf(full)).toContain('The lowest price that keeps 35 %: €293.00.')
+    const page = readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')
+    expect(page).toContain("agreedHref: can('pricelists.view') && model.grains.price ? `${model.prefix}${AGREED_PATH}` : null")
+    expect(page).toContain("'products-cost', /* owr-s4-14a: the section kit's ⓘ (Price against cost) */ 'orders'")
+    expect([words('en')['price.agreed'], words('it')['price.agreed']]).toEqual(['Agreed prices', 'Prezzi concordati'])
   })
 })

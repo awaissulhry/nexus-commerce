@@ -71,18 +71,24 @@ export function lineFactsOf(bom: Pick<BomView, 'lines'>, structure: Pick<BomStru
     })
 }
 
-/** The top line: how many lines, the leather, how many the customer sends, the longest wait, and (cost grain) one piece's material cost. */
+/**
+ * The top line: how many lines, the product's leathers, how many the customer sends, the longest wait, and (cost grain) one piece's
+ * material cost. owr-s4-14b (look SP-7, ONE truth; prototype mat.js:47 the head reads `p.leathers`, the same list Main material presses):
+ * `leathers` = the names of the leathers the Main material card presses (chosenLeatherNamesOf) — [] none chosen (the head then says
+ * "the leather is not chosen yet", as the card says "No leather is chosen yet"); null: the leathers are not read (only the main line's
+ * leather, which the card always presses, is named). Never the first leather line of the list when the card says none is chosen.
+ */
 export interface MaterialsTop {
   lines: number
-  leather: { code: string; name: string } | null
+  leathers: string[] | null
   customerLines: number
   longestWait: number | null
   cost: string | null
 }
-export function topLineOf(facts: readonly LineFacts[], cost: string | null): MaterialsTop {
-  const leather = facts.find((line) => line.main && line.kind === 'LEATHER') ?? facts.find((line) => line.kind === 'LEATHER') ?? null
+export function topLineOf(facts: readonly LineFacts[], cost: string | null, leathers: readonly string[] | null = null): MaterialsTop {
+  const main = facts.find((line) => line.main && line.kind === 'LEATHER') ?? null
   const waits = facts.map((line) => line.wait).filter((wait): wait is number => wait !== null)
-  return { lines: facts.length, leather: leather ? { code: leather.code, name: leather.name } : null, customerLines: facts.filter((line) => line.sentBy !== null).length, longestWait: waits.length ? Math.max(...waits) : null, cost }
+  return { lines: facts.length, leathers: leathers ? [...leathers] : main ? [main.name] : null, customerLines: facts.filter((line) => line.sentBy !== null).length, longestWait: waits.length ? Math.max(...waits) : null, cost }
 }
 
 /** Before the work starts: the longest waits (the first decides when to order); a line without a known wait is left out. */
@@ -320,6 +326,33 @@ export function leatherPress(view: Pick<LeathersView, 'leathers'>, lines: readon
   if (itemId === main.item.id) return { kind: 'mainStays' }
   const ids = productLeathersOf(view, lines)
   return ids.includes(itemId) ? { kind: 'set', itemIds: ids.filter((id) => id !== itemId) } : { kind: 'set', itemIds: [...ids, itemId] }
+}
+
+/**
+ * owr-s4-14b (look SP-7, ONE truth): the names of the product's leathers — exactly the chips Main material presses (productLeathersOf),
+ * each by its chip's name, else its line's material name. null: the leathers are not read (yet).
+ */
+export function chosenLeatherNamesOf(view: Pick<LeathersView, 'leathers' | 'choices'> | null, lines: readonly Pick<BomLine, 'isMain' | 'item'>[]): string[] | null {
+  if (!view) return null
+  const names = new Map<string, string>(leatherChipsOf(view).map((chip) => [chip.itemId, chip.name] as const))
+  for (const line of lines) if (!names.has(line.item.id)) names.set(line.item.id, line.item.name)
+  return productLeathersOf(view, lines).map((itemId) => names.get(itemId) ?? itemId)
+}
+
+/** "Kangaroo or Cowhide" — leathers said as the design's head says them (prototype mat.js:47 `p.leathers.join(' or ')`), in the page's language. */
+export const leathersWord = (names: readonly string[], locale: 'it' | 'en'): string => new Intl.ListFormat(locale === 'it' ? 'it-IT' : 'en-GB', { type: 'disjunction' }).format(names)
+
+/**
+ * owr-s4-14b (look SP-7; prototype mat.js:49 `tog` — a chip is disabled only when the person may not edit the draft): why the leather
+ * chips are held, or null. No main line that is a leather yet: a press takes today's BOM pick (leatherPress `bom`: mark, swap or add a
+ * line), so only the BOM's own right and the draft decide — the leathers read's "why not" (a shared library group, no main line) is for
+ * the leathers' own write and never fades the chips then. With a main leather line the press writes the product's leathers: the read's
+ * "why not" holds them.
+ */
+export function leatherChipsHeld(input: { editable: boolean; busy: boolean; mainIsLeather: boolean; readHeld: string | null }): 'frozen' | 'read' | 'busy' | null {
+  if (!input.editable) return 'frozen'
+  if (input.mainIsLeather && input.readHeld) return 'read'
+  return input.busy ? 'busy' : null
 }
 
 /** "Kangaroo or Cowhide": the leathers the customer picks from, for the main line's sub line (null: fewer than two). */

@@ -1,21 +1,21 @@
 {
   "top": {
-    "kept": "Costo standard {amount} per un pezzo · versione {version}.",
+    "kept": "**Costo standard {amount}** per un pezzo · versione {version}.",
     "rough": "Nessun costo standard è ancora fissato e il suo tipo non ha uno standard indicativo.",
-    "now": "Costo attuale {amount}.",
-    "nowSame": "Costo attuale {amount}: lo stesso.",
-    "nowHigher": "Costo attuale {amount}: {diff} in più.",
-    "nowLower": "Costo attuale {amount}: {diff} in meno.",
+    "now": "Costo attuale **{amount}**.",
+    "nowSame": "Costo attuale **{amount}**: lo stesso.",
+    "nowHigher": "Costo attuale **{amount}**: **{diff} in più**.",
+    "nowLower": "Costo attuale **{amount}**: **{diff} in meno**.",
     "nowUnknown": "Il costo attuale non è ancora noto: mancano dei dati.",
     "noPrices": "Nessun prezzo concordato da confrontare.",
-    "under_one": "{count} di {total} prezzi concordati è sotto l'obiettivo del {target} %.",
-    "under_other": "{count} di {total} prezzi concordati sono sotto l'obiettivo del {target} %.",
+    "under_one": "**{count} di {total} prezzi concordati** è sotto l'obiettivo del {target} %.",
+    "under_other": "**{count} di {total} prezzi concordati** sono sotto l'obiettivo del {target} %.",
     "allKeep_one": "Il prezzo concordato rispetta l'obiettivo del {target} %.",
     "allKeep_other": "Tutti i {count} prezzi concordati rispettano l'obiettivo del {target} %.",
     "frozen": "La revisione {revision} è rilasciata: la distinta e il percorso sono congelati. Un prezzo, una tariffa e gli altri costi possono cambiare in ogni momento.",
-    "keptIn": "Costo standard {amount} per un pezzo in {leather} · versione {version}.",
-    "roughAmount": "Costo standard {amount} per un pezzo · lo standard indicativo del suo tipo.",
-    "roughAmountIn": "Costo standard {amount} per un pezzo in {leather} · lo standard indicativo del suo tipo.",
+    "keptIn": "**Costo standard {amount}** per un pezzo in {leather} · versione {version}.",
+    "roughAmount": "**Costo standard {amount}** per un pezzo · lo standard indicativo del suo tipo.",
+    "roughAmountIn": "**Costo standard {amount}** per un pezzo in {leather} · lo standard indicativo del suo tipo.",
     "leathers": "Il materiale del foglio costi"
   },
   "part": {
@@ -27,6 +27,7 @@
   "now": {
     "title": "Costo di un pezzo, oggi",
     "intro": "Quanto costa UN pezzo oggi nella taglia {size}: la distinta, il lavoro del percorso, i costi generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
+    "introNoSize": "Quanto costa UN pezzo oggi: la distinta, il lavoro del percorso, i costi generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
     "failed": "Non è stato possibile calcolare il costo attuale",
     "empty": "Niente da calcolare: la distinta o il percorso sono vuoti.",
     "barLabel": "Le parti del costo: {parts}",
@@ -48,7 +49,8 @@
     },
     "line": {
       "minutes": "{minutes} min",
-      "minutesAt": "{minutes} min × {rate}"
+      "minutesAt": "{minutes} min × {rate}",
+      "pctCovers": "{pct} % dei materiali che copre"
     },
     "moreLines_one": "e {count} altra riga (in Altro, riga per riga)",
     "moreLines_other": "e altre {count} righe (in Altro, riga per riga)",
@@ -63,6 +65,7 @@
   },
   "price": {
     "title": "Prezzo contro costo",
+    "agreed": "Prezzi concordati",
     "none": "Nessun cliente ha ancora un prezzo concordato per questo prodotto.",
     "lowest": "Il prezzo più basso che rispetta il {target} %: {amount}.",
     "lowestUnknown": "Il prezzo più basso che rispetta il {target} % non è ancora noto: al costo manca un dato.",
@@ -84,7 +87,7 @@
     },
     "costUnknown": "non noto",
     "barLabel": "Margine {margin}, obiettivo {target} %",
-    "share": "Il margine è una quota del PREZZO, non del costo. L'obiettivo è il {target} %.",
+    "info": "Ogni prezzo concordato di questo prodotto contro il suo costo standard. L'obiettivo è un margine del {target} %. Il margine è una quota del PREZZO, non del costo.",
     "flag": {
       "OK": "rispetta l'obiettivo",
       "UNDER_TARGET": "sotto l'obiettivo",
@@ -163,6 +166,7 @@
     "overheadIs": "Costi generali {pct} %",
     "noOverhead": "Ancora nessun costo generale.",
     "save": "Salva le tariffe",
+    "noChange": "Nessuna tariffa è cambiata. Le tariffe restano come sono.",
     "failed": "Non è stato possibile leggere le tariffe",
     "bad": {
       "cpm": "Un costo sopra 0, fino a {max} (€ per un minuto), per esempio 0,08.",
@@ -170,12 +174,11 @@
       "overhead": "Un numero da 0 a {max} (%)."
     },
     "held": {
-      "busy": "In corso…",
-      "same": "Ancora non è cambiato nulla."
+      "busy": "In corso…"
     },
-    "movesN_one": "Una modifica sposta il costo attuale di {count} prodotto. Un costo standard tenuto resta com'è, finché non ne tieni uno nuovo.",
-    "movesN_other": "Una modifica sposta il costo attuale di {count} prodotti. Un costo standard tenuto resta com'è, finché non ne tieni uno nuovo.",
-    "movesAll": "Una modifica sposta il costo attuale di ogni prodotto. Un costo standard tenuto resta com'è, finché non ne tieni uno nuovo.",
+    "movesN_one": "Una modifica sposta il **costo attuale** di {count} prodotto. Un **costo standard tenuto** resta com'è, finché non ne tieni uno nuovo.",
+    "movesN_other": "Una modifica sposta il **costo attuale** di {count} prodotti. Un **costo standard tenuto** resta com'è, finché non ne tieni uno nuovo.",
+    "movesAll": "Una modifica sposta il **costo attuale** di ogni prodotto. Un **costo standard tenuto** resta com'è, finché non ne tieni uno nuovo.",
     "effHint": "Su 100 minuti di lavoro, quanti vengono contati. Da 20 a 100.",
     "effDiffers": "Oggi cambia da reparto a reparto: dal {low} % al {high} %. Un numero qui vale per ogni reparto. Da 20 a 100.",
     "effDiffersIs": "Efficienza dal {low} % al {high} %, per reparto",
@@ -210,7 +213,15 @@
   },
   "ratesCard": {
     "title": "Le tariffe della fabbrica",
-    "answer": "Il costo di un minuto di ogni reparto, l’efficienza prevista e i costi generali. Sono della fabbrica: un cambio muove il costo attuale di ogni prodotto. Un costo standard fissato resta."
+    "answer": "Il costo di un minuto di ogni reparto, l’efficienza prevista e i costi generali. Sono della fabbrica: un cambio muove il costo attuale di ogni prodotto. Un costo standard fissato resta.",
+    "line": "{parts}.",
+    "cpmOne": "Un minuto costa **{amount}** su questo percorso",
+    "cpmRange": "Un minuto costa **da {low} a {high}** su questo percorso",
+    "cpmNone": "Su questo percorso non si conosce ancora il costo di un minuto",
+    "eff": "efficienza **{pct} %**",
+    "effRange": "efficienza **da {low} % a {high} %**",
+    "overhead": "spese generali **{pct} %** sui materiali e sul lavoro",
+    "noOverhead": "nessuna spesa generale"
   },
   "other": {
     "failed": "Non è stato possibile leggere gli altri costi.",
@@ -246,7 +257,8 @@
   },
   "kept": {
     "title": "Costo standard, tenuto",
-    "answer": "Gli ordini contano con la versione {version}: {amount}, tenuta il {day}.",
+    "info": "Ogni volta che tieni un costo, è una versione: chi, quando, ogni parte. Una versione tenuta non si muove quando si muove un prezzo o una tariffa. Gli ordini contano con l'ultima.",
+    "answer": "Gli ordini contano con la **versione {version}**: {amount}, tenuta il {day}.",
     "none": "Nessuna versione è ancora tenuta e il suo tipo non ha uno standard indicativo (Prodotti › Impostazioni › Tipi).",
     "failed": "Non è stato possibile leggere le versioni tenute. Sono sotto Altro, con la loro approvazione.",
     "col": {
@@ -262,10 +274,10 @@
     "version": "Versione {version}",
     "inUse": "in uso",
     "waiting": "La versione {version} attende l'approvazione (Finanza).",
-    "noneRough": "Nessuna versione è ancora tenuta. Gli ordini contano con lo standard indicativo del tipo {kind}: {amount}.",
+    "noneRough": "Nessuna versione è ancora tenuta. Gli ordini contano con lo **standard indicativo del tipo {kind}: {amount}**.",
     "rough": "Standard indicativo",
     "roughWhy": "lo standard indicativo del tipo {kind}",
     "notInForce": "Oggi non vale nessuna versione tenuta e il suo tipo non ha uno standard indicativo (Prodotti › Impostazioni › Tipi).",
-    "notInForceRough": "Oggi non vale nessuna versione tenuta. Gli ordini contano con lo standard indicativo del tipo {kind}: {amount}."
+    "notInForceRough": "Oggi non vale nessuna versione tenuta. Gli ordini contano con lo **standard indicativo del tipo {kind}: {amount}**."
   }
 }

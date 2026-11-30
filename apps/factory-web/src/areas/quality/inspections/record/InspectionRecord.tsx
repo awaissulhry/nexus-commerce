@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -11,7 +10,7 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, liveMatches, useLive, useRecordTab, useStepUp } from '../../_shared/hooks'
 import { failedRead, hasIssue, newNcrAddress, problemKey, qualityCan, ready, reading, refusalLines, type Notice, type Read } from '../../_shared/model'
-import { RecordProblem, RecordSkeleton } from '../../_shared/parts'
+import { RecordWaiting } from '../../_shared/record-band'
 import { PlaceHold, type PlaceHoldPrefill } from '../../holds/place/PlaceHold'
 import {
   assignInspections,
@@ -198,7 +197,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
       if (liveMatches(change, SHEET_EVENTS)) void depthFinal.loadSheet()
       if (liveMatches(change, AMEND_EVENTS)) void amendments.load()
       if (!liveMatches(change, DECISION_EVENTS)) return
-      if (dialog && dialog.kind !== 'shortcuts') setStale(formatTime(new Date(), { locale }))
+      if (dialog) setStale(formatTime(new Date(), { locale })) // owr-b-6b: the record's keys are the frame's (no keys dialog of its own)
       else void load()
     },
     () => {
@@ -463,14 +462,12 @@ function Container({ inspectionId }: { inspectionId: string }) {
     }
   }, [api, cancelReason, inspectionId, load])
 
-  const back = (
-    <Link className="fw-q-link" href={`${prefix}/quality/inspections`}>
-      {t('record.back')}
-    </Link>
-  )
-  if (!can.inspectionsView) return <RecordProblem problem="problem.forbidden" back={back} />
-  if (read.problem) return <RecordProblem problem={read.problem} back={back} onRetry={() => void load()} />
-  if (!read.value) return <RecordSkeleton />
+  // owr-b-6b (D12, R1): before the record is read — no right, failed or missing, loading — the same design band (the way back, the
+  // state's title) and today's state card in the body.
+  const back = { href: `${prefix}/quality/inspections`, label: t('record.back') }
+  if (!can.inspectionsView) return <RecordWaiting recordType="Inspection" back={back} problem="problem.forbidden" />
+  if (read.problem) return <RecordWaiting recordType="Inspection" back={back} problem={read.problem} onRetry={() => void load()} />
+  if (!read.value) return <RecordWaiting recordType="Inspection" back={back} />
 
   return (
     <>

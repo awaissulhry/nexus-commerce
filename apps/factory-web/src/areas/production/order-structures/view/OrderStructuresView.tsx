@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement, ReactNode } from 'react'
-import { ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, History, Info, Layers, List, Lock, MessageSquare, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Tag as TagIcon, TriangleAlert, Undo2, Users, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, History, Info, Layers, List, Lock, MessageSquare, MoreHorizontal, Pencil, Plus, Route, Search, SlidersHorizontal, Tag as TagIcon, TriangleAlert, Undo2, Users, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DEFAULT_TIME_ZONE, formatTime } from '../../../../lib/i18n/format'
@@ -12,8 +12,9 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
 import { AnswerLine, Quiet, Section } from '../../../../lib/record-sections/Kit'
 import { PageBand } from '../../../people/structure/parts/PageBand'
-import type { Department } from '../../../../lib/department/model'
-import { DeptChip } from '../../../../lib/department/view/DeptChip'
+import { departmentIconOf } from '../../../../lib/department/icons'
+import { departmentToneClass, type Department } from '../../../../lib/department/model'
+import '../../../products/styles/routing/route/route.css'
 import type { ChangesRead, RuleRow, RulesRead, StructureChange, StructureRow } from '../api'
 import { CATEGORIES, categoryKeyOf, headOf, ORDER_STRUCTURES_NS, routeWordsOf, ruleMarkOf, rulePartsOf, rulesOf, summaryOf, tryOf, type RulePart, type TryReason, type Words } from '../model'
 import '../order-structures.css'
@@ -100,18 +101,28 @@ export function summaryWordsOf(t: T, row: (Pick<StructureRow, 'teams' | 'people'
 /** owr-s3-5: a department's short name by its id, from the page's departments (none read: null). */
 export const deptNamesOf = (departments: readonly Department[] | undefined) => (departmentId: string): string | null => departments?.find((dept) => dept.id === departmentId)?.shortName ?? null
 
-/** owr-s3-5 (prototype planStepsHTML): a structure's steps as department chips in their order; as the product says: its words. */
-export function RouteSteps({ steps, departments, empty }: { steps: readonly { readonly departmentId: string }[]; departments: readonly Department[] | undefined; empty: ReactNode }): ReactElement {
+/**
+ * owr-s3-10 (R-120, W2-6a; prototype rules.js:93 planStepsHTML, :160 `plsteps big`, v2.css:1326): a route as the design draws it — each
+ * step a small flag in its department's tone with its icon and the step's number (its name as the flag's title and for a reader); `big`
+ * (the structure window) adds the department's name in the flag and a chevron between the steps.
+ */
+export function RouteFlags({ steps, departments, empty, big = false }: { steps: readonly { readonly departmentId: string }[]; departments: readonly Department[] | undefined; empty: ReactNode; big?: boolean }): ReactElement {
   const t = useT(ORDER_STRUCTURES_NS)
   if (steps.length === 0) return <>{empty}</>
   return (
-    <span className="fw-os-steps">
+    <span className={big ? 'fw-os-plsteps is-big' : 'fw-os-plsteps'}>
       {steps.map((step, index) => {
         const dept = departments?.find((each) => each.id === step.departmentId) ?? null
+        const name = dept ? dept.shortName || dept.name : t('route.unknownDept', { n: index + 1 })
+        const Icon = dept ? departmentIconOf(dept.icon) : null
         return (
-          <span key={`${step.departmentId}-${index}`} className="fw-os-step">
-            {index > 0 ? <ChevronRight size={13} aria-hidden className="fw-os-step-arr" /> : null}
-            {dept ? <DeptChip dept={dept} /> : <Tag tone="neutral">{t('route.unknownDept', { n: index + 1 })}</Tag>}
+          <span key={`${step.departmentId}-${index}`} className="fw-os-plstep">
+            {big && index > 0 ? <ChevronRight size={12} aria-hidden className="fw-os-step-arr" /> : null}
+            <span className={`fw-rt-flag ${dept ? departmentToneClass(dept.tone) : 'fw-dept-tone-slate'}`} title={big ? undefined : name}>
+              {Icon ? <Icon size={12} aria-hidden /> : <Route size={12} aria-hidden />}
+              {index + 1}
+              {big ? ` ${name}` : <span className="nds-vh"> {name}</span>}
+            </span>
           </span>
         )
       })}
@@ -490,7 +501,7 @@ function StructuresSection({ model, actions }: { model: OrderStructuresViewModel
                   <b>{row.name}</b>
                   <ChevronRight size={16} aria-hidden />
                 </span>
-                <RouteSteps steps={row.route?.kind === 'PRODUCT' ? [] : (row.route?.steps ?? [])} departments={model.departments} empty={<span className="fw-os-sub">{t('structures.steps')}</span>} />
+                <RouteFlags steps={row.route?.kind === 'PRODUCT' ? [] : (row.route?.steps ?? [])} departments={model.departments} empty={<span className="fw-os-sub">{t('structures.steps')}</span>} />
                 <span className="fw-os-chips">
                   {row.teams.length ? row.teams.map((team) => <TeamChip key={team.id} team={sourceOfPicture(team.name, team.picture, 'team')} />) : <span className="fw-os-sub">{t('structures.noTeam')}</span>}
                 </span>

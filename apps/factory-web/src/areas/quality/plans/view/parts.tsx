@@ -4,10 +4,11 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Plus } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
-import { Button, Input, Pill, Select, Spinner, TokenChip } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select, Spinner, Tag, TokenChip } from '@nexus/ui/primitives'
 import { Modal, StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { QualityMessages } from '../../_shared/parts'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import type { StepUpState } from '../../_shared/hooks'
 import type { Read } from '../../_shared/model'
 import type { PickOption } from '../api'
@@ -46,10 +47,25 @@ export function problemAt(problems: readonly Problem[], path: string, shown = tr
 }
 
 /** A plan's state: Approved / Draft / Retired, and "Waiting approval" when its draft was submitted. */
-export function PlanStatePill({ row }: { row: PlanRow }) {
+export function PlanStatePill({ row, flag = false }: { row: PlanRow; flag?: boolean }) {
   const t = useT('quality-plans')
   const say = useSay()
   const state = planState(row)
+  // owr-b-6b (D12): `flag` draws it in a record band — ONE pill (the state) and its "waiting" as a chip (a Tag, same tone and words), each
+  // outlined in its own tone (band-chip.ts); no wrapper (the band's chips row spaces them). Off by default.
+  if (flag)
+    return (
+      <>
+        <Pill tone={state.tone} className={chipClassOf(state.tone)}>
+          {say(state.status)}
+        </Pill>
+        {state.waiting && (
+          <Tag tone="warning" className={chipClassOf('warning')}>
+            {t('status.waiting')}
+          </Tag>
+        )}
+      </>
+    )
   return (
     <span className="fw-qp-state">
       <Pill tone={state.tone}>{say(state.status)}</Pill>

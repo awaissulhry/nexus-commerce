@@ -1,17 +1,21 @@
 'use client'
 
 import Link from 'next/link'
-import { ExternalLink, Lock, MoreHorizontal, RefreshCw } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, KeyValue, Menu, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { ExternalLink, Lock, RefreshCw } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
-import { Button, Input, Pill, SegmentedControl, Spinner } from '@nexus/ui/primitives'
+import { Button, Input, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatPublicDocCode, publicDocCodeOf } from '@nexus/factory-domain/compliance/public-doc/code'
 import { ConfirmPhraseField, DateField, EditModeBar, Modal, Textarea, Timeline, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { pdfViewerLabels } from '../../../../lib/pdf/labels'
 import { useT } from '../../../../lib/i18n/provider'
-import { CheckList, Freshness, RecordFrame, RecordProblem, RecordSkeleton, Section } from '../../../quality/_shared/parts'
+import { CheckList, Section } from '../../../quality/_shared/parts'
+// owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
+import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
+import { RecordTabs, RecordWaiting } from '../../../quality/_shared/record-band'
 import {
   checkHeld,
   editHeld,
@@ -39,9 +43,11 @@ import { MultiSelect } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS
 
 /**
  * SCR-052-record — a declaration or a leaflet (design compliance.declarations › rec:Declaration; PRD-292, PRD-293, PRD-295,
- * PRD-300, PRD-350–354): the band (‹ Declarations & instructions, the number with kind, language and revision, its status and
- * origin, Issue — held with the reason: a generated document stays a draft until GATE-PPE-TEXTS — and ⋯ Translate, Withdraw,
- * Refresh, the PDF in a new tab, the public page, the style), then Content (every Annex IX point or Annex II 1.4 section with the
+ * PRD-300, PRD-350–354): the DESIGN band of the shared record frame (owr-b-6b, D12; prototype ui.js:164-168 bandHTML: ‹ Declarations &
+ * instructions · the number · "<kind> · <language> · rev N" in plain words · ONE status pill · the chips: draft until checked, the
+ * translation, the style, its origin · ONE main — Check (a generated original not checked yet), else Issue review — · ⋯ the other of
+ * the two, the PDF in a new tab, the public page, the style, Translate, Refresh, Withdraw, the shell's Print, the Keyboard line; no
+ * Live word), then Content (every Annex IX point or Annex II 1.4 section with the
  * law it answers and where each value came from, typed in edit mode while a draft; the PDF beside the fields, one language at a
  * time), Languages, Versions by batch and Publication as link tabs. Fetches nothing: DeclarationRecord.tsx reads and writes.
  */
@@ -58,9 +64,11 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
   const q = useT('quality')
   const language = useLanguage()
   const back = { href: `${model.prefix}/compliance/declarations`, label: t('record.back') }
-  if (!model.can.view) return <RecordProblem problem="problem.forbidden" back={<Link href={back.href}>{back.label}</Link>} />
-  if (model.read.status === 'loading') return <RecordSkeleton />
-  if (model.read.status === 'error') return <RecordProblem problem={model.read.problem === 'problem.notFound' || model.read.problem === 'problem.forbidden' ? model.read.problem : 'problem.unavailable'} back={<Link href={back.href}>{back.label}</Link>} onRetry={actions?.onRetry} />
+  // owr-b-6b (D12, R1): before the document is read — no right, loading, failed or missing — the same design band (the way back, the
+  // state's title) and today's state card in the body.
+  if (!model.can.view) return <RecordWaiting recordType="ComplianceDocument" back={back} problem="problem.forbidden" />
+  if (model.read.status === 'loading') return <RecordWaiting recordType="ComplianceDocument" back={back} />
+  if (model.read.status === 'error') return <RecordWaiting recordType="ComplianceDocument" back={back} problem={model.read.problem === 'problem.notFound' || model.read.problem === 'problem.forbidden' ? model.read.problem : 'problem.unavailable'} onRetry={actions?.onRetry} />
   const record = model.read.value
   const { row } = record
   const tab = model.address.tab
@@ -71,8 +79,22 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
   const checkWhy = record.original ? checkHeld(record, model.userId, typistsOf(record)) : null
   const refreshWhy = !record.generated ? 'held.signedFile' : !record.may.refresh ? (row.status !== 'DRAFT' ? 'held.notDraft' : row.translationStatus === 'CHECKED' ? 'held.checkedEdit' : 'held.generate') : !model.online ? 'held.offline' : null
   const goDialog = (dialog: 'issue' | 'translate' | 'withdraw' | 'check' | 'refresh') => actions?.onAddress?.({ dialog })
+  // owr-b-6b (R7): no primary among today's two buttons — the main is the first act: Check (when it is shown), else Issue review; the
+  // other is the ⋯'s TOP line (same act, words, held reason / description).
+  const checkShown = record.original && record.generated && row.status === 'DRAFT' && row.translationStatus !== 'CHECKED'
+  const checkHeldWords = checkWhy ? t(checkWhy) : !model.online ? t('held.offline') : null
+  const main = checkShown ? (
+    <Button size="sm" heldReason={checkHeldWords} onClick={() => goDialog('check')}>
+      {t('record.check')}
+    </Button>
+  ) : (
+    <Button size="sm" variant="secondary" onClick={() => goDialog('issue')} aria-description={issueReason}>
+      <Lock size={13} aria-hidden /> {t('record.issueReview')}
+    </Button>
+  )
 
   const more: MenuItemDef[] = [
+    ...(checkShown ? [{ id: 'issue', label: t('record.issueReview'), description: issueReason || undefined, icon: <Lock size={13} aria-hidden />, onSelect: () => goDialog('issue') } as MenuItemDef] : []),
     { id: 'pdf', label: t('record.pdf'), href: pdfHref(model.prefix, row.id), target: '_blank', icon: <ExternalLink size={14} aria-hidden /> },
     ...(record.publicAddress ? [{ id: 'public', label: t('record.public'), href: record.publicAddress, target: '_blank', icon: <ExternalLink size={14} aria-hidden /> } as MenuItemDef] : []),
     { id: 'style', label: t('record.style', { code: row.style.code }), href: `${model.prefix}/products/styles/${encodeURIComponent(row.styleId)}?tab=compliance` },
@@ -88,45 +110,49 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
     { id: 'publication', label: t('tab.publication') },
   ]
 
+  const code = row.number ?? row.style.code
+  const translationTone = row.translationStatus === 'CHECKED' ? 'success' : 'info'
   return (
     <RecordFrame
-      back={back}
-      title={
-        <>
-          <span className="fw-q-code">{row.number ?? row.style.code}</span> · {t(`kindShort.${row.kind}`)} · {language(row.language)} · {t('common.rev', { revision: row.revision })}
-        </>
-      }
-      meta={
-        <span className="fw-q-cell-row">
-          <span>{`${row.style.code} · ${row.style.name}`}</span>
-          <span className="fw-q-hint">{t(`origin.${row.origin}`)}</span>
-          <Freshness asOf={model.readAt} live={model.live} />
-        </span>
-      }
-      status={
-        <span className="fw-q-cell-row">
-          <StatusPill status={row.status} />
-          {record.generated && row.status === 'DRAFT' && <Pill tone="warning">{t('record.draftUntilChecked')}</Pill>}
-          {row.translationStatus && <Pill tone={row.translationStatus === 'CHECKED' ? 'success' : 'info'}>{t(`translation.${row.translationStatus}`)}</Pill>}
-        </span>
-      }
-      actions={
-        <>
-          {record.original && record.generated && row.status === 'DRAFT' && row.translationStatus !== 'CHECKED' && (
-            <Button size="sm" heldReason={checkWhy ? t(checkWhy) : !model.online ? t('held.offline') : null} onClick={() => goDialog('check')}>
-              {t('record.check')}
-            </Button>
-          )}
-          <Button size="sm" variant="secondary" onClick={() => goDialog('issue')} aria-description={issueReason}>
-            <Lock size={13} aria-hidden /> {t('record.issueReview')}
-          </Button>
-          <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('record.more') }} items={more} />
-        </>
-      }
-      tabs={tabs}
-      active={tab}
-      tabHref={(id) => `${base}${recordAddressText({ tab: id as RecordTab, dialog: null, edit: false })}`}
+      recordType="ComplianceDocument"
+      personId={model.userId}
+      thread={null}
+      threadLabel={code}
+      band={{
+        back: <Link href={back.href}>{back.label}</Link>,
+        title: <span className="fw-q-code">{code}</span>,
+        // owr-b-6b (R2): the title's sub-part in plain words.
+        ref: `${t(`kindShort.${row.kind}`)} · ${language(row.language)} · ${t('common.rev', { revision: row.revision })}`,
+        // owr-b-6b (R3, R4): ONE pill — the status —; "draft until checked" and the translation (pills today) and today's details are the
+        // design's chips, each outlined in its own tone (band-chip.ts); the freshness left the band (W12).
+        status: <StatusPill status={row.status} flag />,
+        meta: (
+          <>
+            {record.generated && row.status === 'DRAFT' && (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {t('record.draftUntilChecked')}
+              </Tag>
+            )}
+            {row.translationStatus && (
+              <Tag tone={translationTone} className={chipClassOf(translationTone)}>
+                {t(`translation.${row.translationStatus}`)}
+              </Tag>
+            )}
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {`${row.style.code} · ${row.style.name}`}
+            </Tag>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {t(`origin.${row.origin}`)}
+            </Tag>
+          </>
+        ),
+        primary: main,
+        more,
+        moreLabel: t('record.more'),
+        design: true, // owr-b-6b (D12)
+      }}
     >
+      <RecordTabs tabs={tabs} active={tab} tabHref={(id) => `${base}${recordAddressText({ tab: id as RecordTab, dialog: null, edit: false })}`} />
       {!model.online && <Banner tone="warning" title={t('offline.title')}>{t('offline.body')}</Banner>}
       {model.notice && (
         <Banner

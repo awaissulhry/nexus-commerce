@@ -479,23 +479,20 @@
   flex-wrap: wrap;
   gap: var(--nds-space-6);
 }
-.fw-fs-pic,
-.fw-fs-tone {
+.fw-fs-pic {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: var(--nds-space-2);
   border: 2px solid transparent;
-  border-radius: var(--nds-radius-lg);
+  border-radius: 13px; /* owr-s3-10b: v2.css:1102 `.oe-pic{border-radius:13px}`, the chosen in the primary */
   background: none;
   cursor: pointer;
 }
-.fw-fs-pic[aria-pressed='true'],
-.fw-fs-tone[aria-pressed='true'] {
-  border-color: var(--nds-text-link);
+.fw-fs-pic[aria-pressed='true'] {
+  border-color: var(--nds-primary);
 }
-.fw-fs-pic:focus-visible,
-.fw-fs-tone:focus-visible {
+.fw-fs-pic:focus-visible {
   outline: 2px solid var(--nds-text-link);
   outline-offset: 2px;
 }
@@ -914,4 +911,90 @@
   gap: var(--nds-space-8);
   margin-top: var(--nds-space-12);
   min-width: 0;
+}
+
+/* owr-s3-10 (W2-8; prototype org.js:262 premove `<p style="margin:0">` in the window's body): the window's sentence at the body's size
+   (13 px) in the text colour, not the quiet 12 px grey */
+.fw-fs-say {
+  margin: 0;
+  color: var(--nds-text);
+}
+/* org.js:266 `.openlist` under the bold line of the ready-made window's warn note: 8 px above */
+.fw-note .fw-fs-blockers {
+  margin-top: var(--nds-space-8);
+}
+/* owr-s3-10 (W2-9b; prototype v2.css:696-697 `.pchip`, :854 `.mfield .pchip{height:34px;padding:0 13px;border-radius:17px}`): the
+   languages are the design's pills — chosen = the primary's soft ground and line, not the DS button's solid blue */
+.fw-fs-acts .fw-fs-pchip.nds-btn {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--nds-border);
+  border-radius: 17px;
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: 600;
+}
+.fw-fs-acts .fw-fs-pchip.nds-btn[aria-pressed='true'] {
+  background: var(--nds-primary-soft);
+  border-color: var(--nds-primary);
+}
+/* v2.css:854 `.mfield .inp{min-height:40px}` */
+.nds-field.fw-fs-inp {
+  height: 40px;
+}
+/* owr-s3-10 (R-77; prototype officeShell head: the title, then ONE line of words with its link): a page head's line with a link flows as
+   text, so it stays one line while it fits (a wrapping flex box sized itself to its widest part and broke the link onto a 2nd line) */
+.fw-fs-pband-meta:has(> .fw-fs-pband-link) {
+  display: inline;
+}
+.fw-fs-pband-meta:has(> .fw-fs-pband-link) > .fw-fs-pband-link {
+  margin-inline-start: var(--nds-space-12);
+  vertical-align: middle;
+}
+/* owr-s3-10 (R-78, W2-9b; v2.css:854 `.mfield .inp{min-height:40px}`): the windows' choices are 40 high, as their fields */
+.nds-select.sm > select.fw-fs-sel {
+  height: 40px;
+}
+
+/* owr-s3-10b (R-78b; prototype v2.css:1103 `.oe-bg`): a colour is a 24 px round swatch of the solid tone, a 2 px surface ring and a 1 px
+   line, the chosen ringed in the primary */
+.fw-fs-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--nds-surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--nds-border);
+  cursor: pointer;
+}
+.fw-fs-swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--nds-primary);
+}
+.fw-fs-swatch:focus-visible {
+  outline: 2px solid var(--nds-text-link);
+  outline-offset: 2px;
+}
+.fw-fs-swatch.t-slate { background: var(--nds-grid-tone-slate-solid); }
+.fw-fs-swatch.t-purple { background: var(--nds-grid-tone-purple-solid); }
+.fw-fs-swatch.t-emerald { background: var(--nds-grid-tone-emerald-solid); }
+.fw-fs-swatch.t-pink { background: var(--nds-grid-tone-pink-solid); }
+.fw-fs-swatch.t-orange { background: var(--nds-grid-tone-orange-solid); }
+.fw-fs-swatch.t-blue { background: var(--nds-grid-tone-blue-solid); }
+.fw-fs-swatch.t-yellow { background: var(--nds-grid-tone-yellow-solid); }
+.fw-fs-swatch.t-red { background: var(--nds-grid-tone-red-solid); }
+.fw-fs-swatch.t-violet { background: var(--nds-grid-tone-violet-solid); }
+.fw-fs-swatch.t-cyan { background: var(--nds-grid-tone-cyan-solid); }
+
+/* owr-s3-10b (R-78b; prototype org.js oe kind): the kind choice — two plain buttons in a row, no box; chosen = the primary's soft ground,
+   line and words */
+.fw-fs-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+.fw-fs-kinds .fw-fs-kind.nds-btn[aria-pressed='true'] {
+  background: var(--nds-primary-soft);
+  border-color: var(--nds-primary);
+  color: var(--nds-primary);
 }

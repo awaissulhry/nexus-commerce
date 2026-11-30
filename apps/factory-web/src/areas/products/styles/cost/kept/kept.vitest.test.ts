@@ -102,6 +102,25 @@ describe('the card draws the prototype\'s table', () => {
   })
 })
 
+// owr-s4-14c (look round 2 SP-16; prototype js/cost.js:86-87 `sec({ icon:'history', tone:'emerald', n, info, answer })`)
+describe('owr-s4-14c — the card\'s head as the design', () => {
+  const rows = demoRows({ v3: 'approved' })
+  const newest = keptVersionsOf(rows)[0]!
+  const base: KeptCardModel = { state: 'ready', answer: { key: 'kept.answer', params: { version: newest.sheetVersion, amount: '€190.00', day: '20 Nov 2026' } }, rows: keptRowsOf(rows, { [newest.id]: demoRecord(newest) }, null), waiting: [], money, day: () => '20 Nov 2026' }
+  it('the emerald history tile, the count of kept versions, the ⓘ; the answer the first line with its bold words — no subtitle', () => {
+    const html = render(createElement(KeptCard, { model: base }))
+    expect(html).toContain('fw-sec-tile fw-sec-tone-emerald')
+    expect(html).toContain('lucide-history')
+    expect(html).toMatch(/<span class="fw-sec-n">\d+<\/span>/)
+    expect(html).toContain(`<b>version ${newest.sheetVersion}</b>`)
+    expect(html).toContain('fw-pt-answer is-lead')
+    expect(html).not.toContain('nds-card-head')
+    const rough = render(createElement(KeptCard, { model: { ...base, rows: [], answer: { key: 'kept.noneRough', params: { kind: 'race suit', amount: '€160.00' } }, rough: { amount: '160', kind: 'race suit', inUse: true } } }))
+    expect(rough).toContain('<b>rough standard of a race suit: €160.00</b>')
+    for (const locale of LOCALES) expect(words(locale)['kept.info'], locale).toBeTruthy()
+  })
+})
+
 describe('words', () => {
   it('every key the kept table names exists in both languages', () => {
     const sources = ['model.ts', 'view/KeptCard.tsx'].map((file) => readFileSync(join(HERE, file), 'utf8')).join('\n')

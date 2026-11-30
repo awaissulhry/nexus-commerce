@@ -37,6 +37,7 @@ import { ScrollHint } from '../../scroll-hint/ScrollHint'
 import {
   AGREED_KEYS,
   AGREED_ROW_PX,
+  NO_CHOICE_TOAST,
   NS,
   WIDTHS,
   agreedRowHeightOf,
@@ -168,7 +169,8 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
     setAsking((current) => (current !== null && !keys.has(current.slice(0, current.indexOf('|'))) ? null : current))
   }, [sheet.rows])
 
-  const pick = useMemo(() => pickOf(sheet.choices, picked), [sheet.choices, picked])
+  // owr-s4-14a (K9; prototype js/sheet.js:260): the first product + material not on the card yet stands picked from the start.
+  const pick = useMemo(() => pickOf(sheet.choices, picked, sheet.rows), [sheet.choices, sheet.rows, picked])
 
   // ---- the cells' handlers (stable: they read the sheet through its ref) ---------------------------------------------------------
   const onPrice = useCallback(
@@ -222,10 +224,12 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   pickRef.current = pick
   const onAdd = useCallback(() => {
     const ref = pickRef.current
-    if (!ref) return
+    // owr-s4-14a (K9): the button is never faded — with no product to pick at all it says so.
+    if (!ref) return say(NO_CHOICE_TOAST)
     const act: AgreedAct = { kind: 'rowAdd', ref }
     if (hasRow(sheetRef.current, ref)) say(refusalToastOf('duplicate', door))
-    else void run(act, 'add')
+    // Added: the pickers move on to the next product not on the card.
+    else void run(act, 'add').then((ok) => ok && setPicked({ styleId: null, materialValueId: null }))
   }, [door, run, say])
   const onStepUpTo = useCallback(
     async (step: AgreedStep, index: number, text: string): Promise<boolean> => {

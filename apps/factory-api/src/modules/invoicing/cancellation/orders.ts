@@ -2,6 +2,7 @@ import { ConflictError, InvalidStateError } from '@nexus/factory-domain/core/err
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { DEPOSIT_CANCELLATION_RULE, depositOutcomeOf, madeToMeasureOf, pickRule, type CancelledBy } from '@nexus/factory-domain/invoicing/cancellation/cancellation'
 import { creditable } from '@nexus/factory-domain/invoicing/credit-note/credit-note'
+import { customerOrderCitation } from '@nexus/factory-domain/invoicing/deposit' // owr-s3-11
 import { INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { command, type CommandCaller } from '../../../core/command'
@@ -31,7 +32,7 @@ import { activeRules } from './rules'
 
 async function readOrder(db: Reader, orderId: string) {
   if (!isUuid(orderId)) return null
-  return db.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, number: true, status: true, companyId: true, partyId: true, noWithdrawal: true, lines: { select: { kind: true, measurementProfileId: true } } } })
+  return db.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, number: true, customerRef: true, customerSeq: true, status: true, companyId: true, partyId: true, noWithdrawal: true, lines: { select: { kind: true, measurementProfileId: true } } } })
 }
 
 async function outcomesOf(db: Reader, order: NonNullable<Awaited<ReturnType<typeof readOrder>>>, cancelledBy: CancelledBy) {
@@ -106,7 +107,8 @@ export async function decideOrder(caller: CommandCaller, orderId: string, body: 
           const credited = (await creditedInvoiceOf(tx, invoice.id, null))!
           const amount = Math.min(left, creditable(credited).gross)
           if (amount <= 0) continue
-          const made = await creditNoteInCommand(tools, invoice.id, { mode: 'AMOUNT', amount, basis: 'GROSS' }, 'DEPOSIT_REFUND', `annullamento dell'ordine ${order!.number}`, null, 'invoices.depositCancellationNote')
+          // owr-s3-11 (lead decision): the causale cites the customer's order reference (its PO, else its own number), never our number.
+          const made = await creditNoteInCommand(tools, invoice.id, { mode: 'AMOUNT', amount, basis: 'GROSS' }, 'DEPOSIT_REFUND', `annullamento del ${customerOrderCitation(order!) ?? 'vostro ordine'}`, null, 'invoices.depositCancellationNote')
           creditNoteIds.push(made.id)
           left -= amount
         }

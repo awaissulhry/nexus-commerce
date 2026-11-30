@@ -8,7 +8,8 @@ import { holdAnchor, kitProblemOf, said, text, waitAnchor, type Said, type Terms
  * "Released before (n) ›"); the whole section while one is: what stops (and what goes on), each hold with its reason, company, words,
  * since when and by whom, its Release… and — for missing data while no tax identity exists — its cause as a door; the accepted quotes
  * that wait for the release, each with its reason (S4), or their count and the door to Quotes › Order waits while the server does not
- * say why yet (Z6). Put on hold… is in the head only while nothing is in force (Z22); then "Put on hold for another reason…" is in its ⋯.
+ * say why yet (Z6). Put on hold… is in the head only while nothing is in force (Z22); then "Put on hold for another company…" is in its ⋯
+ * where the window can hold another company (owr-s2-20: the window asks no reason).
  * Every act is HIDDEN without its right (the server's `mayPlace` / `mayRelease` first, the session's right as fallback) and held with
  * words only by state (an archived customer). The windows are the depth provider's own (HoldDialogView, the one Money opens).
  */
@@ -135,9 +136,14 @@ export interface HoldSectionModel {
   readonly waiting: WaitingModel
   /** "Waiting for the release: {n} accepted quotes have no order yet" (the count of the hold's waiting quotes; 0: no block). */
   readonly waitingForHold: number
-  /** Put on hold… — in the head while nothing is in force; "Put on hold for another reason…" in the ⋯ while one is (Z22). */
+  /** Put on hold… — in the head while nothing is in force; "Put on hold for another company…" in the ⋯ while one is (Z22, `another`). */
   readonly place: Act
   readonly placeInHead: boolean
+  /**
+   * owr-s2-20 (the Owner's "One hold"): the ⋯ line while a hold is in force — only where the window can hold another company (a customer
+   * of every company while the group has more than one); the window asks no reason any more, so "another reason" went.
+   */
+  readonly another: boolean
 }
 
 export interface HoldsInput {
@@ -152,6 +158,8 @@ export interface HoldsInput {
   readonly prefix: string
   readonly partyId: string
   readonly releasedOpen: boolean
+  /** owr-s2-20: the window draws its company line (a customer of every company, more than one company); absent: no. */
+  readonly manyCompanies?: boolean | undefined
 }
 
 const enc = encodeURIComponent
@@ -249,6 +257,7 @@ export function holdSection(input: HoldsInput): HoldSectionModel {
     waitingForHold: waiting.counts?.hold ?? 0,
     place: actOf(can.hold && (read?.mayPlace ?? true), archived),
     placeInHead: inForce.length === 0,
+    another: inForce.length > 0 && input.manyCompanies === true,
   }
 }
 

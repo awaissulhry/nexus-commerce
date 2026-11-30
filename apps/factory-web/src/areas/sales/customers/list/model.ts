@@ -84,7 +84,7 @@ export function workReadOf(permissions: Iterable<string>): boolean {
 
 // ---- F-CL-104: the customers' own acts on a selection (the bar, 13-backend §8.2) -----------------------------------------------
 
-/** Their places in the bar: Add task first, Set production supervisor second (then the shared VIES 40 · Block 50 · Archive 60). */
+/** Their places in the bar: Add task first, Set production supervisor second (then the shared VIES 40 · Archive 60; owr-s2-20: no Block). */
 export const CUSTOMER_ACT_ORDER = Object.freeze({ task: 10, supervisor: 20 })
 /** Set production supervisor runs one customer at a time: at most this many at once (the shared cap). */
 export const SUPERVISOR_MAX = BULK_MAX

@@ -1,10 +1,11 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { ChartColumn, Lock } from 'lucide-react'
-import { Banner, Card, Disclosure } from '@nexus/ui/components'
+import { Fragment, type ReactNode } from 'react'
+import { ChartColumn, Lock, SlidersHorizontal } from 'lucide-react'
+import { Banner, Disclosure } from '@nexus/ui/components'
 import { FilterChip } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
+import { AnswerLine, Section, type SectionTone } from '../../../../../../lib/record-sections/Kit'
 import { BySizeCard } from '../../bysize/view/BySizeCard'
 import { CostStepsCard } from '../../components/view/CostStepsCard'
 import { TargetPriceCard } from '../../goalseek/view/TargetPriceCard'
@@ -13,6 +14,7 @@ import type { KeepRowModel } from '../../now/view/KeepRow'
 import type { OtherCostsActions, OtherCostsModel } from '../../now/view/OtherCosts'
 import { PriceCard, type PriceCardModel } from '../../now/view/PriceCard'
 import type { Words } from '../../now/model'
+import { rich } from '../../now/view/rich'
 import { SizeMixCard } from '../../sizemix/view/SizeMixCard'
 import { KeptCard, type KeptCardModel } from '../../kept/view/KeptCard'
 import { VersionsCard } from '../../versions/view/VersionsCard'
@@ -30,6 +32,10 @@ import '../../now/cost.css'
  * side where the room is wide · Standard cost, kept (the versions and their approval). ONE closed "More" keeps today's depth, nothing
  * lost: the other costs step by step, the target price of a version, the size mix, and the sheet line by line with its material prices
  * and rates. Draws its model; fetches nothing (../CostPage.tsx).
+ * owr-s4-14c (look round 2 SP-15, SP-16; prototype js/cost.js:48 `answerLine('chart', tone, '<b>Standard cost € x</b> …')`, :89-90 the
+ * rates' `sec`): the answer line is the shared AnswerLine card (its chart tile, the design's tone, the bold lead "Standard cost € x");
+ * every card has the section kit's head (its icon tile, its ⓘ, no subtitle); the rates card says the rates of THIS route in one line.
+ * The tab's room is also the kit's room (`pt`, cost.css), so the heads follow its width as on the other product tabs.
  */
 
 export interface CostPageModel {
@@ -47,6 +53,8 @@ export interface CostPageModel {
   /** owb-pd-lm5: the answer line's tone (prototype answerLine: red under the cost, yellow under the target or higher, green). */
   readonly tone: 'danger' | 'warning' | 'success'
   readonly sheets: CostSheetsModel
+  /** owr-s4-14c (SP-15; cost.js:90): the rates card's one sentence (the route's cost of one minute, efficiency, overhead); null: not known. */
+  readonly rates?: readonly Words[] | null
   /** owb-pd-lm6: "Standard cost, kept" as the prototype's versions table. */
   readonly kept: KeptCardModel
   /** owb-pd-lm6: the product's other costs of one piece (null: no cost grain). */
@@ -71,28 +79,44 @@ export function CostPageView({ model, actions, ratesDoor, detail }: { model: Cos
   const say = (words: Words) => t(words.key, words.params)
   const { sheets } = model
   const whatIf = model.whatIf ? <WhatIfCard model={model.whatIf} onInput={actions.onWhatIf} onClear={actions.onWhatIfClear} /> : null
-  // owb-pd-lm5: the factory's rates (prototype "The factory’s rates" card: what they are + the window's door).
-  const rates = <Card header={t('ratesCard.title')} headingLevel={2} description={t('ratesCard.answer')} headerAction={ratesDoor} />
+  // owb-pd-lm5: the factory's rates (prototype "The factory’s rates" card: what they are + the window's door). owr-s4-14c (SP-15;
+  // cost.js:89-90): the kit's head (orange sliders tile, the door, the ⓘ with what they are) and the route's rates as its one sentence.
+  const rates = (
+    <Section
+      id="ct-rates"
+      icon={<SlidersHorizontal />}
+      tone="orange"
+      title={t('ratesCard.title')}
+      info={<p>{t('ratesCard.answer')}</p>}
+      buttons={ratesDoor ? [<Fragment key="rates">{ratesDoor}</Fragment>] : []}
+      answer={model.rates && model.rates.length > 0 ? rich(t('ratesCard.line', { parts: model.rates.map(say).join(' · ') })) : undefined}
+    >
+      {null}
+    </Section>
+  )
   return (
     <div className="fw-ct-room">
       <div className="fw-ct fw-cs">
-        {/* owb-pd-lm5 (LOOK MATCH, prototype prodCostTab): the answer line on top, tinted by the margin, then ONE lock line. */}
-        <p className="fw-ct-line" data-tone={model.tone}>
-          <span className="fw-ct-line-tile" aria-hidden>
-            <ChartColumn size={16} />
-          </span>
-          <span>{model.top.map(say).join(' ')}</span>
-          {/* owr-s4-6 (C9; prototype cost.js:49): the leather chips at the line's end; the cost now, the standard and Price against cost follow. */}
-          {model.leathers ? (
-            <span className="fw-pd-chips fw-ct-line-chips" role="group" aria-label={t('top.leathers')}>
-              {model.leathers.chips.map((chip) => (
-                <FilterChip key={chip.valueId} pressed={chip.valueId === model.leathers!.picked} onClick={() => actions.onLeather?.(chip.valueId)}>
-                  {chip.name}
-                </FilterChip>
-              ))}
-            </span>
-          ) : null}
-        </p>
+        {/* owb-pd-lm5 (LOOK MATCH, prototype prodCostTab): the answer line on top, tinted by the margin, then ONE lock line. owr-s4-14c
+            (SP-15; cost.js:48): the shared AnswerLine card — its chart tile, the tone, the bold lead "Standard cost € x". */}
+        <AnswerLine
+          icon={<ChartColumn />}
+          tone={LINE_TONE[model.tone]}
+          doors={
+            /* owr-s4-6 (C9; prototype cost.js:49): the leather chips at the line's end; the cost now, the standard and Price against cost follow. */
+            model.leathers ? (
+              <span className="fw-pd-chips fw-ct-line-chips" role="group" aria-label={t('top.leathers')}>
+                {model.leathers.chips.map((chip) => (
+                  <FilterChip key={chip.valueId} pressed={chip.valueId === model.leathers!.picked} onClick={() => actions.onLeather?.(chip.valueId)}>
+                    {chip.name}
+                  </FilterChip>
+                ))}
+              </span>
+            ) : undefined
+          }
+        >
+          {rich(model.top.map(say).join(' '))}
+        </AnswerLine>
         {model.frozen && (
           <p className="fw-ct-note">
             <Lock size={14} aria-hidden /> {t('top.frozen', { revision: model.frozen.revision })}
@@ -135,7 +159,9 @@ export function CostPageView({ model, actions, ratesDoor, detail }: { model: Cos
           </div>
         </Disclosure>
       </div>
-
     </div>
   )
 }
+
+/** owr-s4-14c: the page's tone as the kit's section tone (prototype answerLine: red · yellow · emerald). */
+const LINE_TONE: Readonly<Record<CostPageModel['tone'], SectionTone>> = { danger: 'red', warning: 'yellow', success: 'emerald' }

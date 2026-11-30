@@ -184,10 +184,14 @@ body:has(.fw-office) > .fw-skip {
   background: var(--nds-chrome-control-hover);
 }
 
-.fw-topbar .fw-topbar-chat[aria-pressed='true'] {
+/* owr-s1-10 (item 4, look r4: "top-bar Chat not filled while open"): the pressed fill holds under the mouse too (the hover rule above
+   outweighed it — prototype v2.css:490 is `!important`), its words in the primary's ink: white on the blue, dark on the light blue in
+   dark (v2.css:490 `--on-primary`, base.css:9/:32 = the DS `--nds-text-inverse`). */
+.fw-topbar .fw-topbar-chat[aria-pressed='true'],
+.fw-topbar .fw-topbar-chat[aria-pressed='true']:hover:not(:disabled) {
   background: var(--nds-primary);
   border-color: var(--nds-primary);
-  color: var(--nds-white);
+  color: var(--nds-text-inverse);
 }
 
 .fw-topbar-badge {

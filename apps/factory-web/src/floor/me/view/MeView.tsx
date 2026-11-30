@@ -14,9 +14,8 @@ import { floorDayTime } from '../../format'
 import { FloorState } from '../../frame/view/FloorState'
 import { TILE_ICON } from '../../home/view/HomeView'
 import type { TileKey } from '../../model'
-import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { FloorProfile, MyDayCounts } from '../api'
-import { DAY_TILES, dayToneOf, netStripShown, type DayTile } from '../model'
+import { DAY_TILES, dayToneOf, type DayTile } from '../model'
 import type { RecordRow } from '../record'
 import type { FloorDeviceSettings } from '../settings'
 import '../../basket/help/help2.css'
@@ -27,8 +26,10 @@ import '../my-day.css'
  * owb-fl8 step 4 — Floor › Me (design § 5zf B; P/floor.js floorMe), ONE short page. Nothing here is a person's score. The view fetches
  * nothing: Me.tsx reads and sends.
  * owb-fl-lm1 (look match; P/floor.js floorMe, css v2 `.ftoday`, `.fbtn2`, `.fset`) — in the prototype's order:
- *   me          my letters, my name, Worker / Team leader and this phone's department; my team and its leader; I can work in
- *   the net strip "Saved on this phone · 3 wait" (only while offline or while something waits)
+ *   me          my letters, my name, Worker / Team leader and this phone's department; my team and its leader; I can work in (owr-s5-16,
+ *               look W-84: kept — P/floor.js:99 draws it for a person with departments, `skillsOf`; the prototype's Omar has none)
+ *   owr-s5-16 (look W-84, W-91): no no-network line of its own — the prototype's Me has none (P/fplus.js:103 fNet is ONE line in the
+ *               foot of every floor page: the frame's offline banner says it); the page is full width on a PC, the settings two a row
  *   My day      three tiles (Started · Done · Problems) and "Only you see this." — owb-fl-lm8: each with today's number (counts only,
  *               the lead's settle 2026-11-28); ONE tap opens My day, behind the PIN (its money is never on this page)
  *   Settings    half tiles, two a row: Language (the frame's language: one tap) · Large words · Sound and vibration — the
@@ -64,9 +65,6 @@ export interface MeModel {
   /** The language spoken now, in its own words (the Language tile's value). */
   readonly languageName: string
   readonly settings: FloorDeviceSettings
-  readonly online: boolean
-  /** This person's actions saved on this phone and not yet recorded by the office. */
-  readonly waiting: number
   /** owr-s5-4 F6: this person's last 12 actions on this phone, newest first (me/record.ts). */
   readonly record: readonly RecordRow[]
   /** The floor's own language (Urdu where offered): the rows' times. */
@@ -188,12 +186,6 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
       </section>
 
       {model.jobsFirst ? jobs : null}
-
-      {netStripShown(model.online, model.waiting) ? (
-        <TaskLine tone="warning" icon={model.online ? <CheckCheck /> : <WifiOff />}>
-          {model.online ? t('me.waiting', { count: model.waiting }) : t('me.offline', { count: model.waiting })}
-        </TaskLine>
-      ) : null}
 
       <HomeSection id="fw-me-day" words={t('me.myDay')} count={null} tone="cyan">
         <button type="button" className="fw-me-day" aria-describedby="fw-me-day-note" onClick={() => send({ type: 'myday' })}>

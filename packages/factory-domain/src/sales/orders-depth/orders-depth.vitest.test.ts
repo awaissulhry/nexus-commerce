@@ -82,7 +82,7 @@ const ORDER: CustomerOrder = {
   season: { code: 'FW27', name: 'Autumn-winter 2027' },
   party: { name: 'Moto Esempio S.r.l.', address: { line1: 'Via dei Tigli 4', postalCode: '40100', city: 'Bologna', province: 'BO', country: 'IT' }, vatNumber: 'IT00000000000', fiscalCode: null, email: 'acquisti@moto-esempio.example' },
   shipTo: { name: 'Warehouse', line1: 'Via del Porto 1', postalCode: '20100', city: 'Milano', country: 'IT' },
-  lines: [{ seq: 10, code: 'JK-210 BLK', description: 'Racing jacket', note: null, ppe: 'PPE cat. II · EN 17092-4 · class AA', quantity: 6, unitPrice: '90', listUnitPrice: '100', netAmount: 54_000, vatAmount: 11_880, sizes: [{ size: '50', quantity: 2, unitPrice: null }, { size: '52', quantity: 4, unitPrice: null }], deliveries: [{ date: '2027-01-15', quantity: 2 }, { date: '2027-02-01', quantity: 4 }] }],
+  lines: [{ seq: 10, code: 'JK-210 BLK', description: 'Racing jacket', ppe: 'PPE cat. II · EN 17092-4 · class AA', quantity: 6, unitPrice: '90', listUnitPrice: '100', netAmount: 54_000, vatAmount: 11_880, sizes: [{ size: '50', quantity: 2, unitPrice: null }, { size: '52', quantity: 4, unitPrice: null }], deliveries: [{ date: '2027-01-15', quantity: 2 }, { date: '2027-02-01', quantity: 4 }] }],
   totals: { net: 54_000, vat: [{ rate: '22.00', nature: null, taxable: 54_000, vat: 11_880 }], gross: 65_880 },
   deposit: { amount: 19_764, kind: 'ACCONTO' },
 }
@@ -103,6 +103,14 @@ describe('the order confirmation (SAL-208)', () => {
     const composed = composeDocument({ ...document, company, sample: false })
     expect(composed.title).toBe('Order confirmation')
     expect(composed.layout).toBe('ORDER_CONFIRMATION/2')
+  })
+
+  // owr-s2-fx4: SalesOrderLine.note is the office's floor note ("For the floor — no prices"); the confirmation carries no field for
+  // it, and a line prints exactly the customer's words (its description), its sizes, PPE class and deliveries — nothing more.
+  it('owr-s2-fx4: a line prints the customer’s words, sizes, PPE class and deliveries only — never a floor note', () => {
+    const document = confirmationDocument(ORDER, (minor) => `€ ${(minor / 100).toFixed(2)}`)
+    expect(document.lines[0]!.description).toBe('Racing jacket — Sizes: 50×2 · 52×4 — PPE cat. II · EN 17092-4 · class AA — Deliveries: 2027-01-15 × 2 · 2027-02-01 × 4')
+    expect(Object.keys(ORDER.lines[0]!)).not.toContain('note')
   })
 
   it('the fingerprint ignores the day and the version; anything printed changes it', () => {

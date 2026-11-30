@@ -93,6 +93,16 @@ export function planOne(steps: readonly BasketStep[], rows: readonly StepRow[], 
 
 // ---- many baskets: "Change all" on an order --------------------------------------------------------------------------------------
 
+/**
+ * owr-s5-16 (look W-95; design core.js openStages: "Add a step" lists only what the factory can do) — the departments the route editor
+ * offers: the open ones the basket read says the site can do (`route.addable`, A/baskets/route-edits.ts addableDepartments), for EVERY
+ * basket the change takes; a read that names none (not known) leaves the open ones as before. Save is never refused for the site.
+ */
+export function addableOf(departments: readonly Department[], reads: readonly (readonly string[] | undefined)[]): Department[] {
+  const known = reads.filter((list): list is readonly string[] => list !== undefined)
+  return departments.filter((dept) => Boolean(dept.id) && !dept.closed && known.every((list) => list.includes(dept.id!)))
+}
+
 export interface ManyBasket {
   readonly bundleId: string
   readonly code: string

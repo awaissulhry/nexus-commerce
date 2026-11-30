@@ -115,8 +115,7 @@
     "save": "Salva la bozza",
     "test": "Stampa un’etichetta di prova",
     "moveUp": "Sposta su il campo selezionato",
-    "moveDown": "Sposta giù il campo selezionato",
-    "help": "Mostra questi tasti"
+    "moveDown": "Sposta giù il campo selezionato"
   },
   "new": {
     "title": "Nuova etichetta",
