@@ -529,8 +529,6 @@
     "copied": "{number} copiato",
     "cancel": "Annulla giro…",
     "decide": "Decidi…",
-    "for": "Per {customer}",
-    "pinned": "Dalla revisione {revision}",
     "more": "Altro",
     "tabs": "Le sezioni del giro",
     "offline": "Offline — il giro com’era all’ultima lettura; ogni modifica aspetta.",
