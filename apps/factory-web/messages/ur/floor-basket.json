@@ -38,7 +38,9 @@
     "newDesign": "نیا ڈیزائن",
     "late": "تاخیر",
     "rush": "جلدی",
-    "mine": "میرا"
+    "mine": "میرا",
+    "restricted": "محدود",
+    "onHold": "ہولڈ پر"
   },
   "dept": {
     "button": "شعبہ: {name}۔ بدلنے کے لیے دبائیں۔",
@@ -70,7 +72,8 @@
     "due": "تاریخ {date}",
     "notDecided": "ابھی طے نہیں",
     "says": "گاہک کہتا ہے",
-    "own": "{name}: {value}"
+    "own": "{name}: {value}",
+    "photos": "تصاویر"
   },
   "needs": {
     "hold": {
@@ -84,8 +87,10 @@
   },
   "lock": {
     "RESTRICTED": "یہ ٹوکری صرف نامزد کارکن کھول سکتا ہے۔",
-    "OTHER_TEAM": "یہ ٹوکری دوسری ٹیم کی ہے۔",
-    "askLeader": "ٹیم لیڈر سے پوچھیں"
+    "OTHER_TEAM": "یہ ٹوکری دوسری ٹیم کے پاس ہے۔",
+    "askLeader": "ٹیم لیڈر سے پوچھیں",
+    "helpTake": "مدد: یہ لے لیں",
+    "pickDepartment": "پہلے اپنا شعبہ چنیں۔"
   },
   "stepBar": {
     "step": "مرحلہ {at} / {total}",

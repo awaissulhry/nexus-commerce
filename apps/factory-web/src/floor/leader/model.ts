@@ -79,6 +79,9 @@ export function rowLookOf(row: BasketRow, locale: string, worker: string | null 
     pieces: row.pieces ?? null,
     newDesign: row.flags.newDesign ?? false,
     mine: row.worker?.mine ?? false,
+    // owr-s5-6 (F5): the Restricted and On hold chips.
+    restricted: row.restricted ?? false,
+    onHold: row.onHold ?? false,
   }
 }
 
