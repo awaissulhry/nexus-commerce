@@ -49,7 +49,8 @@ export type PriceAsksView = z.output<typeof priceAsksView>
 /** One cell: the price at one step (or none), its state, the customer's open ask on it, the version a write names. */
 export const agreedCellView = output({
   stepId: id(),
-  priceId: id().nullable(),
+  /** The price row's id (an id, not money). */
+  priceId: notMoney(id().nullable()),
   price: money.price(z.string().nullable()),
   /** AGREED (both said yes) · OFFER (the factory's price, it waits for the customer's yes) · null (no price). */
   state: z.enum(['AGREED', 'OFFER']).nullable(),
@@ -248,7 +249,7 @@ export type PriceOrderView = z.output<typeof priceOrderView>
 export const pricesView = output({
   currency: z.literal('EUR'),
   orders: z.array(priceOrderView),
-  kpis: output({ notEqual: z.number().int(), notPriced: z.number().int(), equal: z.number().int(), ownTotal: money.price(z.string()), officialTotal: money.price(z.string()) }),
+  kpis: output({ notEqual: z.number().int(), notPriced: notMoney(z.number().int()), equal: z.number().int(), ownTotal: money.price(z.string()), officialTotal: money.price(z.string()) }),
   tabs: output({ all: z.number().int(), neq: z.number().int(), open: z.number().int(), eq: z.number().int() }),
   lastChange: instant().nullable(),
 })

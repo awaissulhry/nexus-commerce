@@ -288,8 +288,8 @@ async function setLineSource(caller: CommandCaller, found: Awaited<ReturnType<ty
       recordType: 'SalesOrder',
       recordId: order.id,
       companyId: order.companyId,
-      before: { lineId: line.id, priceSource: line.priceSource, agreedUnitPrice: markMoney('price', line.agreedUnitPrice === null ? null : priceText(line.agreedUnitPrice.toString())), unitPrice: markMoney('price', priceText(line.unitPrice.toString())) },
-      after: { lineId: line.id, priceSource: input.priceSource, agreedUnitPrice: markMoney('price', input.agreedUnitPrice), unitPrice: markMoney('price', priceText(line.unitPrice.toString())) },
+      before: { lineId: line.id, priceSource: markMoney('price', line.priceSource), agreedUnitPrice: markMoney('price', line.agreedUnitPrice === null ? null : priceText(line.agreedUnitPrice.toString())), unitPrice: markMoney('price', priceText(line.unitPrice.toString())) },
+      after: { lineId: line.id, priceSource: markMoney('price', input.priceSource), agreedUnitPrice: markMoney('price', input.agreedUnitPrice), unitPrice: markMoney('price', priceText(line.unitPrice.toString())) },
     })
     return null
   })
