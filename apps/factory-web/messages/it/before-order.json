@@ -243,5 +243,22 @@
     "becameQuote": "Ora è: preventivo {number} ›",
     "becameOrder": "Ora è: ordine {number} ›",
     "line": "Da dove viene e dove è andato"
+  },
+  "priceAsks": {
+    "title": "Richieste di prezzo",
+    "info": "I prezzi che il cliente chiede: un prodotto nuovo, una quantità più grande, un prezzo migliore.",
+    "agreedPrices": "Prezzi concordati",
+    "none": "Nessun prezzo richiesto.",
+    "noPrices": "I prezzi non fanno parte del tuo accesso.",
+    "readFailed": "Non è stato possibile leggere le richieste di prezzo.",
+    "stepRange": "{from} – {upTo} pezzi",
+    "stepOpen": "{from} pezzi e oltre",
+    "whatPrice": "qual è il tuo prezzo?",
+    "asks": "chiede {amount}",
+    "accept": "Accetta",
+    "busy": "Salvataggio…",
+    "agreed": "Concordato.",
+    "nothing": "Niente da concordare qui.",
+    "failed": "Il prezzo non è stato concordato. Riprova tra poco."
   }
 }

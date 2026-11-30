@@ -31,6 +31,7 @@ import { CancelDialog, PayDialog, PreviewDialog, ReconfirmDialog, type CancelDia
 import { DocumentsTab } from './DocumentsTab'
 import type { OrderFilesModel } from '../../../../lib/record-thread/files-view/model' // F-SA-238
 import { LinesTab } from './LinesTab'
+import type { OrderBookModel } from '../book-doors' // owr-s2-7 step 1
 import { ReviewAskWindow, type ReviewAskActions, type ReviewAskModel } from './ReviewAskWindow' // owr-s2-12 step 6 (walk 49)
 import { Loading } from './parts'
 import { ShipmentsTab } from './ShipmentsTab'
@@ -140,6 +141,12 @@ export interface OrderRecordViewModel {
   // ---- F-CP-143 (customer page plan C3, D2): the customer's own price check on the Lines tab — a price holder's (its Buyer, Finance,
   // Admin); absent or null: none (anyone else reads "Prices are not part of your access.", and no call is made).
   priceCheck?: PriceCheckModel | null
+  /** owr-s2-7 step 1: "For your customer" — the brand's own book for this order (never read in the office's preview); absent: none. */
+  book?: OrderBookModel | null
+  /** owr-s2-7 step 2: Orders › Agreed prices (price holders; absent: no row). */
+  agreedHref?: string | null
+  /** owr-s2-7 step 2: Orders › Prices (price holders; absent: no "Open Prices"). */
+  pricesHref?: string | null
   // ---- end F-CP-143
   /** owb-po6.1: the lines' asks typed after Confirm and not sent yet (the save bar); absent: none. */
   lineAsks?: LineAsks  /** owb-po6.2: the money read (price grain; `hidden`: not built yet or refused — the round-1 cards) and the "I paid" window. */
@@ -215,6 +222,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   report?: ReportProblemActions
   /** F-CP-143: "Your prices…", its window, read again. */
   priceCheck?: PriceCheckActions
+  /** owr-s2-7 step 1: link this order to a customer of the brand's book (it moves from another one). */
+  onBookPick?: (customerId: string) => void
   dialog?: {
     change?: ChangeDialogActions
     /** owr-s2-12 step 6 (walk 49): "Review and ask the factory". */

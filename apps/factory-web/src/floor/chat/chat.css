@@ -1,0 +1,501 @@
+/*
+ * owr-s5-3 — THE FLOOR'S CHAT PAGE on S1's ONE chat panel's parts (prototype css v2.css :553 `.fl .wbx`, :636-652 `.chatpage`,
+ * `.cp-list`, `.cp-conv`, `.fl .cd-*`, :714-715, :795-799 `.cd-at`, :1163-1164). The panel's own floor door (`.fw-cp.is-floor`: rows 84,
+ * pictures 52, head buttons 48, round buttons 56) is S1's; this file draws the PAGE (two columns from 900 px, list → chat → back below)
+ * and the floor's own parts. DS tokens only (no raw colour), logical properties only (Urdu reads right to left: FloorApp sets the
+ * page's direction); nothing to tap under 48 px.
+ */
+
+/* ── the page: a card with the list and the chat side by side (prototype .chatpage) ─────────────────────────────────────────────── */
+.fw-cp.is-floor.fw-fchat {
+  flex: 1 1 auto;
+  inline-size: auto;
+  max-inline-size: none;
+  block-size: min(760px, calc(100dvh - 230px));
+  min-block-size: 480px;
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  border: 1px solid var(--nds-border);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: var(--nds-shadow-card);
+  font-size: 15px;
+}
+
+.fw-fchat-list,
+.fw-fchat-conv {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.fw-fchat-list {
+  border-inline-end: 1px solid var(--nds-border);
+}
+
+.fw-fchat-list > .fw-cp-list,
+.fw-fchat-hits {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+/* Side by side the head's back arrow has nowhere to go (prototype `.chatpage .cp-back { display: none }`). */
+.fw-fchat .fw-cp-head.is-chat > .fw-cp-hbtn:first-child {
+  display: none;
+}
+
+/* A phone (and any frame under 900 px): the list, then one chat with its back arrow (prototype .chatpage.has-thread). */
+@media (max-width: 899px) {
+  .fw-cp.is-floor.fw-fchat {
+    grid-template-columns: minmax(0, 1fr);
+    block-size: calc(100dvh - 236px);
+    min-block-size: 440px;
+    border-radius: 14px;
+  }
+
+  .fw-fchat > .fw-fchat-conv {
+    display: none;
+  }
+
+  .fw-fchat.has-thread > .fw-fchat-list {
+    display: none;
+  }
+
+  .fw-fchat.has-thread > .fw-fchat-conv {
+    display: flex;
+  }
+
+  .fw-fchat-list {
+    border-inline-end: 0;
+  }
+
+  .fw-fchat .fw-cp-head.is-chat > .fw-cp-hbtn:first-child {
+    display: inline-flex;
+  }
+}
+
+/* Urdu: the back chevron points the way back (prototype chat.js:203 chev-right in `ur`). */
+[dir='rtl'] .fw-fchat .fw-cp-head.is-chat > .fw-cp-hbtn:first-child svg {
+  transform: scaleX(-1);
+}
+
+/* ── the heads (prototype .fl .cd-head 68, .fl .cd-title 19, .fl .cd-sub 14) ──────────────────────────────────────────────────────── */
+.fw-fchat .fw-cp-head {
+  min-block-size: 68px;
+  padding: 10px 14px;
+  gap: 12px;
+}
+
+.fw-fchat .fw-cp-title,
+.fw-fchat .fw-cp-htitle {
+  font-size: 19px;
+  unicode-bidi: plaintext;
+}
+
+.fw-fchat .fw-cp-hsub {
+  font-size: 14px;
+  unicode-bidi: plaintext;
+}
+
+/* ── the rows (prototype .fl .cd-row 84 / pictures 52, .fl .cd-r1 b 17, .fl .cd-r2 15, .fl .cd-un 26) ───────────────────────────────── */
+.fw-fchat .fw-cp-row {
+  padding: 14px;
+  gap: 14px;
+}
+
+.fw-fchat .fw-cp-row.is-on {
+  background: var(--nds-primary-soft);
+}
+
+.fw-fchat .fw-cp-r1 b {
+  font-size: 17px;
+  unicode-bidi: plaintext;
+}
+
+.fw-fchat .fw-cp-r2 .fw-cp-ell {
+  font-size: 15px;
+  unicode-bidi: plaintext;
+}
+
+.fw-fchat .fw-cp-time {
+  font-size: 13px;
+}
+
+.fw-fchat .fw-cp-un {
+  min-inline-size: 26px;
+  block-size: 26px;
+  border-radius: 13px;
+  font-size: 14px;
+  line-height: 26px;
+}
+
+.fw-fchat-pic {
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+
+.fw-fchat-pic img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+/* owr-s5-8: a found voice message's mark (prototype hitRow `.cav.vo`: the mic on the ok pill's colours, v2.css :684) */
+.fw-fchat-pic.is-voice {
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
+}
+
+.fw-fchat .fw-cp-pic svg {
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+.fw-fchat-sech {
+  margin: 0;
+  padding: 10px 14px 4px;
+  color: var(--nds-text-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.fw-fchat-pick {
+  margin: auto;
+  font-size: 17px;
+}
+
+.fw-fchat-off {
+  padding: 16px;
+}
+
+/* ── search (prototype .fl .cd-find, .fl .cd-q 46, .fl .fk 38 → 48 to tap) ───────────────────────────────────────────────────────── */
+.fw-fchat-find {
+  display: grid;
+  gap: 10px;
+  padding: 10px 14px;
+  border-block-end: 1px solid var(--nds-border-subtle);
+}
+
+.fw-fchat-q {
+  min-block-size: 48px;
+  border-radius: 24px;
+  font-size: 17px;
+}
+
+.fw-fchat-fk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fw-fchat-chip,
+.fw-fchat-from {
+  min-block-size: 48px;
+  font-size: 15px;
+}
+
+.fw-fchat-from {
+  max-inline-size: 190px;
+}
+
+.fw-fchat-hit mark {
+  background: var(--nds-warning-soft);
+  color: inherit;
+}
+
+.fw-fchat-x {
+  min-inline-size: 48px;
+  min-block-size: 48px;
+}
+
+/* a found message's kind in its line (prototype hitRow: the mic or the camera before the words) */
+.fw-fchat-hit .fw-cp-prev svg {
+  vertical-align: -2px;
+  margin-inline-end: 4px;
+}
+
+/* ── the pinned line (prototype chat.js:204 `.cd-pin`, `.fl .cd-pin` 15 px, 10 × 14, ≥ 48 to tap; S1's pinned bar) ──────────────────── */
+.fw-fchat .fw-rt-pinbar {
+  min-block-size: 48px;
+  padding-block: 10px;
+  padding-inline: 14px;
+  font-size: 15px;
+}
+
+.fw-fchat .fw-rt-pintext {
+  unicode-bidi: plaintext;
+}
+
+/* ── the feed and its bubbles (prototype .fl .cd-feed, .fl .wbx 18 px, .fl .wb 94 %, .fl .wn 14, .fl .wt 12.5, faces 40) ────────────── */
+.fw-fchat-feed {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: 12px 14px 16px;
+  background: var(--nds-surface-sunken);
+}
+
+.fw-fchat .fw-rt-bub {
+  max-inline-size: 94%;
+  padding: 10px 13px 12px;
+  font-size: 18px;
+}
+
+.fw-fchat .fw-rt-name {
+  font-size: 14px;
+}
+
+.fw-fchat .fw-rt-meta {
+  font-size: 13px;
+}
+
+.fw-fchat .fw-rt-msg > .fw-rt-av.is-run {
+  inline-size: 40px;
+  block-size: 40px;
+}
+
+.fw-fchat .fw-rt-pill {
+  font-size: 13px;
+  padding: 4px 14px;
+}
+
+.fw-fchat-quiet {
+  color: var(--nds-text-2);
+}
+
+.fw-fchat-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* the @ on a bubble (prototype .flag t-indigo / t-purple: the ask's colour, words beside it) */
+.fw-fchat-flagrow {
+  margin: 0 0 4px;
+}
+
+.fw-fchat-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--fw-dept-rule, var(--nds-border));
+  background: var(--fw-dept-bg, var(--nds-surface-sunken));
+  color: var(--fw-dept-fg, var(--nds-text));
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* a photo (prototype .wphoto: the picture 150 high, round corners) */
+.fw-fchat-photo {
+  margin-block-end: 6px;
+}
+
+.fw-fchat-photo img {
+  display: block;
+  inline-size: min(260px, 100%);
+  block-size: auto;
+  max-block-size: 260px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.fw-fchat-held {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 48px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  font-size: 15px;
+}
+
+.fw-fchat-held svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+/* a voice message (prototype .wvoice: the round play 50 → 56 to tap, the bars 32, the length) */
+.fw-fchat-voice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-inline-size: 220px;
+  margin-block-end: 4px;
+}
+
+.fw-fchat-play {
+  flex: none;
+  inline-size: 56px;
+  block-size: 56px;
+  border: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+  cursor: pointer;
+}
+
+.fw-fchat-play svg {
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+.fw-fchat-play:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+
+.fw-fchat-voice.is-held .fw-fchat-play {
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  cursor: default;
+}
+
+.fw-fchat-bars {
+  flex: 1 1 auto;
+  block-size: 32px;
+  display: flex;
+  align-items: center;
+}
+
+.fw-fchat-bars i {
+  display: block;
+  inline-size: 100%;
+  block-size: 4px;
+  border-radius: 2px;
+  background: var(--nds-border-strong);
+}
+
+.fw-fchat-voice.is-playing .fw-fchat-bars i {
+  background: var(--nds-primary);
+}
+
+.fw-fchat-sec {
+  flex: none;
+  color: var(--nds-text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── the composer (prototype .fl .cd-comp, .fl .rbtn 56, .fl .cd-in 56 / 18 px, .cd-at, .fl .cd-atr) ──────────────────────────────── */
+.fw-fchat .fw-rt-composer {
+  padding: 10px 12px 12px;
+}
+
+.fw-fchat .fw-rt-cx-row > .fw-rt-clip .fw-fchat-round.nds-btn {
+  inline-size: 56px;
+  min-inline-size: 56px;
+  block-size: 56px;
+  border-radius: 50%;
+}
+
+/* the recording strip in the row's place (prototype chat.js:140 `.cd-rec`, `.fl .cd-rec` 17 px; S1's strip: is-floor round buttons 56) */
+.fw-fchat .fw-rt-cx-row.is-recording {
+  min-block-size: 56px;
+}
+
+.fw-fchat .fw-rt-voicebar {
+  flex: 1 1 auto;
+  font-size: 17px;
+}
+
+.fw-fchat .fw-fchat-atb[aria-pressed='true'] {
+  background: var(--nds-primary-soft);
+  color: var(--nds-text-strong);
+}
+
+.fw-fchat .fw-rt-cx-box {
+  min-block-size: 56px;
+  border-radius: 28px;
+  border-width: 2px;
+}
+
+.fw-fchat .fw-fchat-in {
+  min-block-size: 52px;
+  font-size: 18px;
+  padding-inline: 18px 8px;
+}
+
+.fw-fchat-at {
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+  margin-block-end: 6px;
+  border: 1px solid var(--nds-border);
+  border-radius: 12px;
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-menu);
+}
+
+.fw-fchat-atr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  min-block-size: 56px;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--nds-text);
+  font: inherit;
+  font-size: 18px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fw-fchat-atr svg {
+  inline-size: 24px;
+  block-size: 24px;
+  color: var(--fw-dept-fg, var(--nds-text-2));
+}
+
+.fw-fchat-atr:hover,
+.fw-fchat-atr[aria-pressed='true'] {
+  background: var(--nds-surface-hover);
+}
+
+.fw-fchat-atr:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 1px;
+}
+
+/* the @ picked: ONE bar in its colour (prototype .cd-reply t-<tone>) */
+.fw-fchat-role {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-inline-start: 3px solid var(--fw-dept-rule, var(--nds-border-strong));
+  background: var(--fw-dept-bg, var(--nds-surface-raised));
+  border-radius: 6px;
+  padding-block: 4px;
+  padding-inline: 10px 4px;
+}
+
+.fw-fchat-role-w {
+  flex: 1 1 auto;
+  color: var(--fw-dept-fg, var(--nds-text));
+  font-size: 17px;
+}
+
+.fw-fchat-said[data-tone='danger'] .fw-rt-cx-line {
+  color: var(--nds-danger-text);
+}
+
+.fw-fchat-said[data-tone='warning'] .fw-rt-cx-line {
+  color: var(--nds-warning-text);
+}
+
+.fw-fchat-said[data-tone='success'] .fw-rt-cx-line {
+  color: var(--nds-success-text);
+}

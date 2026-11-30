@@ -54,6 +54,7 @@ export default defineRoutes('production.floornotes', manifest, async (app) => {
 
   app.get('/floor/chat', { schema: floorChatListContract }, async (request) => floorChatList(request))
 
+  // owr-s5-8: `?before=` reads the page just before a message of this chat (the older messages), `?after=` what came since.
   app.get('/floor/chat/:key/messages', { schema: floorChatMessagesContract }, async (request) => floorChatMessages(request, request.params.key, request.query))
 
   app.post('/floor/chat/:key/messages', { schema: floorChatPostContract }, async (request, reply) => {

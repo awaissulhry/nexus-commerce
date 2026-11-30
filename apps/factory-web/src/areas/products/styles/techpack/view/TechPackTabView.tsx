@@ -1,341 +1,258 @@
 'use client'
 
 import Link from 'next/link'
-import { ExternalLink, FileText, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react'
-import { Banner, Card, EmptyState } from '@nexus/ui/components'
-import { Button, Checkbox, SegmentedControl, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { AlertTriangle, ArrowRight, Download, Eye, FileText, Lock } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
+import { Button, FilterChip, Tag } from '@nexus/ui/primitives'
+import type { Callout } from '@nexus/factory-domain/product/images/rules'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { AnswerLine, PartReading, Section } from '../../../../../lib/record-sections/Kit'
+import { YellowLine } from '../../../../../lib/record-sections/YellowLine'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import type { StyleView } from '../../api'
 import type { StyleTab } from '../../model'
-import type { TechPackVersion, TechPackView } from '../api'
-import { AUDIENCES, bannerWords, LANGUAGES, makeHeld, NAMESPACES, newestFirst, NS, SECTION_HOME, SECTIONS, valueOf, versionWords, windowAddress, type Read, type TechPackAudience, type TechPackCan, type TechPackLanguage, type TechPackSection, type Words } from '../model'
+import type { PictureView } from '../../record/gallery/api'
+import { PinsWindow } from '../../record/gallery/view/PinsWindow'
+import type { StylePdf, StylePdfsView, TechPackView } from '../api'
+import { pdfsNewestFirst, READERS, type Gap, type TechFacts } from '../facts'
+import { NAMESPACES, NS, valueOf, type Read, type TechPackAudience, type TechPackCan, type Words } from '../model'
+import { LogosWindow, type LogosActions, type LogosModel } from './LogosWindow'
 import { MakePdfDialog, type MakeDialogActions, type MakeDialogModel } from './MakePdfDialog'
-import { BomSection, ColourwaysSection, ComplianceSection, ConstructionSection, CoverSection, LabelsSection, PicturesTable, ProtectionSection, RevisionLogSection, SizeSpecSection } from './Sections'
-import '../techpack.css'
+import { goHref, mayEdit, mayGo, mayMake, useWhereWords } from './doors'
+import { Parts, useGapWords } from './Parts'
+import '../techpack-face.css'
 
-/** SCR-305 — Style › Tech pack (design products.styles rec:Style tab style.techpack). */
+/** A line of what the tab (or the PDF window page) did. */
+export interface TechPackNotice extends Words {
+  readonly tone: 'success' | 'info' | 'warning' | 'danger'
+  readonly versionId?: string
+}
+
 export interface TechPackTabModel {
-  /** `/w/<company>`. */
   prefix: string
   styleId: string
   styleCode: string
-  /** The revision in view (the studio's); null: the style has none yet. */
+  styleName: string
+  archived: boolean
   revision: { id: string; revision: number; status: 'DRAFT' | 'RELEASED' | 'OBSOLETE' } | null
   can: TechPackCan
-  /** The style's tabs this person opens (a section links only to a tab they can open). */
+  /** The product tabs this person may open (a gap to a tab they cannot open is plain words). */
   tabs: readonly StyleTab[]
-  audience: TechPackAudience
-  language: TechPackLanguage
-  /** The Contents: the sections chosen (what shows here, and what Make PDF starts with). */
-  sections: readonly TechPackSection[]
-  /** The live view for the audience (null: no revision to read). */
+  reader: TechPackAudience
   view: Read<TechPackView> | null
-  versions: Read<TechPackVersion[]> | null
+  facts: TechFacts | null
+  style: StyleView
+  pdfs: Read<StylePdfsView> | null
+  /** The newest PDF of the reader in view (the cover's "Last PDF"). */
+  lastPdf: StylePdf | null
+  /** What changed since the reader's newest PDF ("1 change since PDF 1.0"); null: none, or no PDF yet. */
+  changes: { since: string; count: number } | null
+  /** The product's pictures (the gallery's read): the FRONT and the BACK carry the pins. */
+  pictures: readonly PictureView[]
   online: boolean
   make: MakeDialogModel | null
-  notice: TechPackNotice | null
-}
-
-export interface TechPackNotice extends Words {
-  tone: 'success' | 'info' | 'warning' | 'danger'
-  /** The version made (or found), opened in the PDF window. */
-  versionId?: string | null
+  logos: LogosModel | null
+  pins: { pictureId: string | null; busy: boolean } | null
 }
 
 export interface TechPackTabActions {
-  onAudience?: (audience: TechPackAudience) => void
-  onLanguage?: (language: TechPackLanguage) => void
-  onSection?: (section: TechPackSection, on: boolean) => void
-  onAllSections?: (on: boolean) => void
+  onReader?: (reader: TechPackAudience) => void
   onRetry?: () => void
   onMake?: () => void
   make?: MakeDialogActions
-  onDismissNotice?: () => void
+  onDownload?: (pdf: StylePdf) => void
+  onLogos?: () => void
+  logos?: LogosActions
+  onPins?: (pictureId: string | null) => void
+  pins?: { onPicture?: (pictureId: string) => void; onSend?: (pictureId: string, callouts: Callout[]) => void; onClose?: () => void }
 }
 
 /**
- * The style's Tech pack tab (design style.techpack; PRD-130 the live tech pack, PRD-133 per audience): a VIEW of the live
- * revision, section by section, for one audience — the audience switch IS the preview: what a workshop or a brand never gets
- * (costs, minutes, supplier names, internal notes …) is left out by the server, not hidden here. The Contents put a section in
- * or leave it out (and link to where its data lives); the PDF versions open in the PDF window (a new tab); Make tech pack PDF
- * makes a new version (or says nothing changed). Fetches nothing: TechPackTab.tsx loads it.
+ * SCR-305 — Style › Tech pack, EXACTLY round 38 (owr-s4-7; prototype techpack.js prodTechTab, q-tech.css): the answer line ("The tech pack
+ * of revision 1 · Complete: 11 of 11.") · Reader Factory · Workshop · Customer and ONE filled "Make the tech pack PDF…" (who makes PDFs;
+ * else the lock line) · what this reader gets (the cut line) · "n changes since PDF v" (the yellow line) · the gaps, each a door to its
+ * tab or window · "PDFs made" · the 11 parts. No price and no cost for any reader; no Contents, no audience select, no banner (not
+ * drawn). The three windows: Pins… (the gallery's ONE editor), Logos…, Make the tech pack PDF. It draws one model and fetches nothing.
  */
 export function TechPackTabView({ model, actions }: { model: TechPackTabModel; actions?: TechPackTabActions }) {
   return (
     <WithMessages namespaces={[...NAMESPACES]}>
-      <Tab model={model} actions={actions} />
+      <Body model={model} actions={actions} />
     </WithMessages>
   )
 }
 
-function Tab({ model, actions }: { model: TechPackTabModel; actions?: TechPackTabActions }) {
+function Body({ model, actions }: { model: TechPackTabModel; actions?: TechPackTabActions }) {
   const t = useT(NS)
-  const tp = useT('products')
-  const locale = useLocale()
-  if (!model.revision) {
+  const facts = model.facts
+  const view = model.view
+  if (!model.revision)
     return (
-      <Card padded>
-        <EmptyState icon={<FileText size={24} aria-hidden />} title={t('techpack.tab.noRevision.title')} description={t('techpack.tab.noRevision.body')} />
-      </Card>
-    )
-  }
-  const view = valueOf(model.view)
-  const allowed = view ? view.sections.filter((entry) => entry.allowed).map((entry) => entry.section) : []
-  const held = makeHeld(
-    { audience: model.audience, language: model.language, sections: [...model.sections], partyId: null },
-    { can: model.can, online: model.online, busy: false, revision: true, privateLabel: null, allowed: view ? allowed : SECTIONS },
-  )
-  const banner = view ? bannerWords(view) : null
-  const recordHref = `${model.prefix}/products/styles/${model.styleId}`
-  const tabHref = (tab: StyleTab, revisionId: string | null) => `${recordHref}?tab=${tab}${revisionId ? `&rev=${revisionId}` : ''}`
-
-  return (
-    <div className="fw-tp">
-      <Card padded className="fw-tp-bar-card">
-        <div className="fw-tp-bar">
-          <div className="fw-tp-bar-main">
-            <span className="fw-tp-label" id="fw-tp-audience">
-              {t('techpack.tab.audience')}
-            </span>
-            <SegmentedControl
-              ariaLabel={t('techpack.tab.audience')}
-              size="sm"
-              wrap
-              value={model.audience}
-              onChange={(value) => actions?.onAudience?.(AUDIENCES.find((entry) => entry === value) ?? 'INTERNAL')}
-              options={AUDIENCES.map((audience) => ({ value: audience, label: t(`techpack.audienceLong.${audience}`) }))}
-            />
-            <label className="fw-tp-inline">
-              <span className="fw-tp-label">{t('techpack.tab.language')}</span>
-              <Select size="sm" value={model.language} onChange={(event) => actions?.onLanguage?.(LANGUAGES.find((entry) => entry === event.target.value) ?? 'it')}>
-                {LANGUAGES.map((language) => (
-                  <option key={language} value={language}>
-                    {t(`techpack.language.${language}`)}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          </div>
-          <Button size="sm" variant="primary" heldReason={held && held !== 'techpack.held.noSections' ? t(held) : null} onClick={() => actions?.onMake?.()}>
-            <FileText size={13} aria-hidden /> {t('techpack.tab.make')}
-          </Button>
-        </div>
-        <p className="fw-tp-hint fw-tp-note">
-          <ShieldCheck size={14} aria-hidden className="fw-tp-note-icon" />
-          <span>
-            {model.audience === 'INTERNAL'
-              ? t(model.can.cost ? 'techpack.tab.internalCost' : 'techpack.tab.internal')
-              : t('techpack.tab.leftOut', { list: (view?.leftOut ?? []).map((entry) => t(`techpack.leftOut.${entry.kind}`)).join(', ') || '—' })}
-          </span>
-        </p>
-        {model.language !== locale && <p className="fw-tp-hint">{t('techpack.tab.otherLanguage', { language: t(`techpack.language.${model.language}`) })}</p>}
-      </Card>
-
-      {!model.online && <Banner tone="warning" title={<span className="fw-tp-inline"><WifiOff size={14} aria-hidden /> {t('techpack.tab.offline')}</span>} />}
-      {model.notice && (
-        <Banner
-          tone={model.notice.tone}
-          title={t(model.notice.key, model.notice.params)}
-          action={
-            <span className="fw-tp-inline">
-              {model.notice.versionId && (
-                <Button size="sm" asChild>
-                  <a href={windowAddress(model.prefix, { styleId: model.styleId, revisionId: model.revision.id, versionId: model.notice.versionId })} target="_blank" rel="noopener">
-                    <ExternalLink size={13} aria-hidden /> {t('techpack.tab.openPdf')}
-                  </a>
-                </Button>
-              )}
-              {actions?.onDismissNotice && (
-                <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
-                  {t('techpack.common.dismiss')}
-                </Button>
-              )}
-            </span>
-          }
-        />
-      )}
-      {banner && (
-        <Banner
-          tone={view?.revision.status === 'DRAFT' ? 'info' : 'warning'}
-          title={t(banner.key, banner.params)}
-          action={
-            view?.inForce && view.inForce.id !== model.revision.id ? (
-              <Button size="sm" asChild>
-                <Link href={tabHref('techpack', view.inForce.id)}>{t('techpack.tab.goInForce', { revision: view.inForce.revision })}</Link>
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
-
-      <div className="fw-tp-body">
-        <aside className="fw-tp-side" aria-label={t('techpack.tab.side')}>
-          <Card
-            header={t('techpack.contents.title')}
-            headingLevel={3}
-            description={t('techpack.contents.intro')}
-            headerAction={
-              <Button size="sm" variant="quiet" onClick={() => actions?.onAllSections?.(model.sections.length < allowed.length)} disabled={!view}>
-                {model.sections.length < allowed.length ? t('techpack.contents.all') : t('techpack.contents.none')}
-              </Button>
-            }
-          >
-            <ol className="fw-tp-outline">
-              {SECTIONS.map((section, index) => {
-                const entry = view?.sections.find((candidate) => candidate.section === section)
-                const mine = entry ? entry.allowed : true
-                const home = SECTION_HOME[section]
-                return (
-                  <li key={section} className="fw-tp-outline-item">
-                    <span className="fw-tp-outline-n" aria-hidden>
-                      {index + 1}
-                    </span>
-                    <span className="fw-tp-cell">
-                      <Checkbox label={t(`techpack.section.${section}`)} checked={mine && model.sections.includes(section)} disabled={!mine || !view} onChange={(event) => actions?.onSection?.(section, event.target.checked)} />
-                      {!mine ? (
-                        <span className="nds-summary-sub">{t(`techpack.why.${section}`)}</span>
-                      ) : model.tabs.includes(home) ? (
-                        <Link className="fw-tp-link" href={tabHref(home, model.revision!.id)}>
-                          {t('techpack.contents.livesIn', { tab: tp(`tab.${home}`) })}
-                        </Link>
-                      ) : null}
-                    </span>
-                  </li>
-                )
-              })}
-            </ol>
-          </Card>
-          <VersionsCard model={model} locale={locale} />
-        </aside>
-
-        <div className="fw-tp-main">
-          {model.view === null || model.view.status === 'loading' ? (
-            <Card padded aria-busy="true">
-              <p className="fw-tp-hint" role="status">
-                <Spinner size={14} /> {t('techpack.tab.loading')}
-              </p>
-              <div className="fw-tp-stack">
-                {Array.from({ length: 5 }, (_, index) => (
-                  <Skeleton key={index} height={22} />
-                ))}
-              </div>
-            </Card>
-          ) : model.view.status === 'error' ? (
-            <Banner
-              tone="danger"
-              title={t('techpack.tab.failed')}
-              action={
-                <Button size="sm" onClick={() => actions?.onRetry?.()}>
-                  <RefreshCw size={13} aria-hidden /> {t('techpack.common.retry')}
-                </Button>
-              }
-            >
-              {t(model.view.problem)}
-            </Banner>
-          ) : (
-            <SectionCards view={model.view.value} chosen={model.sections} tabs={model.tabs} tabHref={(tab) => tabHref(tab, model.revision!.id)} />
-          )}
-        </div>
+      <div className="fw-pt fw-tf">
+        <AnswerLine icon={<FileText size={16} />} tone="slate">
+          {t('techpack.tab.noRevision.title')}
+        </AnswerLine>
       </div>
-
-      {model.make && <MakePdfDialog model={model.make} can={model.can} online={model.online} actions={actions?.make} />}
-    </div>
-  )
-}
-
-function SectionCards({ view, chosen, tabs, tabHref }: { view: TechPackView; chosen: readonly TechPackSection[]; tabs: readonly StyleTab[]; tabHref: (tab: StyleTab) => string }) {
-  const t = useT(NS)
-  const tp = useT('products')
-  const locale = useLocale()
-  const range = view.style.sizes.map((size) => size.code)
-  const shown = SECTIONS.filter((section) => chosen.includes(section) && view.sections.find((entry) => entry.section === section)?.allowed)
-  if (shown.length === 0) {
-    return (
-      <Card padded>
-        <EmptyState icon={<FileText size={24} aria-hidden />} title={t('techpack.tab.nothing.title')} description={t('techpack.tab.nothing.body')} />
-      </Card>
     )
-  }
-  const body = (section: TechPackSection) => {
-    switch (section) {
-      case 'COVER':
-        return <CoverSection view={view} />
-      case 'SKETCHES':
-        return <PicturesTable pictures={view.sketches ?? []} label={t('techpack.section.SKETCHES')} />
-      case 'BOM':
-        return view.bom ? <BomSection bom={view.bom} /> : null
-      case 'COLOURWAYS':
-        return view.colourways ? <ColourwaysSection colourways={view.colourways} /> : null
-      case 'SIZE_SPEC':
-        return view.sizeSpec ? <SizeSpecSection spec={view.sizeSpec} locale={locale} /> : <p className="fw-tp-hint">{t('techpack.spec.none')}</p>
-      case 'CONSTRUCTION':
-        return view.construction ? <ConstructionSection construction={view.construction} locale={locale} /> : null
-      case 'LABELS':
-        return view.labels ? <LabelsSection labels={view.labels} /> : null
-      case 'PROTECTION':
-        return view.protection ? <ProtectionSection protection={view.protection} range={range} locale={locale} /> : null
-      case 'COMPLIANCE':
-        return view.compliance ? <ComplianceSection compliance={view.compliance} view={view} /> : null
-      case 'REVISION_LOG':
-        return view.revisionLog ? <RevisionLogSection log={view.revisionLog} locale={locale} /> : null
-    }
-  }
+  const front = model.pictures.find((picture) => picture.view === 'FRONT') ?? null
+  const back = model.pictures.find((picture) => picture.view === 'BACK') ?? null
   return (
-    <div className="fw-tp-stack-lg">
-      {shown.map((section, index) => {
-        const home = SECTION_HOME[section]
-        return (
-          <Card
-            key={section}
-            header={`${index + 1}. ${t(`techpack.section.${section}`)}`}
-            headingLevel={3}
-            headerAction={
-              tabs.includes(home) ? (
-                <Link className="fw-tp-link" href={tabHref(home)}>
-                  {t('techpack.contents.livesIn', { tab: tp(`tab.${home}`) })}
-                </Link>
-              ) : undefined
-            }
-          >
-            {body(section)}
-          </Card>
-        )
-      })}
+    <div className="fw-pt fw-tf">
+      <AnswerLine icon={<FileText size={16} />} tone={facts && facts.gaps.length > 0 ? 'yellow' : 'emerald'}>
+        <b>
+          {t('techpack.tab.answerHead', { revision: model.revision.revision })}
+          {model.revision.status === 'DRAFT' ? t('techpack.tab.answerDraft') : ''}
+        </b>
+        {facts ? (
+          <>
+            {' · '}
+            {t('techpack.tab.answerComplete')} <b>{t('techpack.tab.answerOf', { done: facts.done, total: facts.total })}</b>.
+          </>
+        ) : null}
+      </AnswerLine>
+      <Top model={model} actions={actions} />
+      <PdfsMade model={model} actions={actions} />
+      {!view || view.status === 'loading' ? (
+        <PartReading rows={6} />
+      ) : view.status === 'error' ? (
+        <Banner
+          tone="danger"
+          title={t(view.problem)}
+          action={
+            <Button size="sm" onClick={() => actions?.onRetry?.()}>
+              {t('techpack.common.retry')}
+            </Button>
+          }
+        />
+      ) : facts ? (
+        <Parts copy={view.value} facts={facts} model={model} actions={actions} />
+      ) : null}
+      {model.make && <MakePdfDialog model={model.make} can={model.can} online={model.online} actions={actions?.make} />}
+      {model.logos && <LogosWindow model={model.logos} code={model.styleCode} name={model.styleName} pictures={{ front, back }} actions={actions?.logos} />}
+      {model.pins && (
+        <PinsWindow
+          model={{ pictures: [front, back].filter((picture): picture is PictureView => picture !== null), pictureId: model.pins.pictureId ?? front?.id ?? back?.id ?? null, code: model.styleCode, name: model.styleName, held: mayEdit(model) ? null : t('techpack.face.pinsHeld'), busy: model.pins.busy }}
+          actions={actions?.pins}
+        />
+      )}
     </div>
   )
 }
 
-function VersionsCard({ model, locale }: { model: TechPackTabModel; locale: 'it' | 'en' }) {
+/** The top of the tab (prototype qt-top): the reader and the ONE filled button, the cut line, the lock line, the yellow line, the gaps. */
+function Top({ model, actions }: { model: TechPackTabModel; actions?: TechPackTabActions }) {
   const t = useT(NS)
-  const versions = valueOf(model.versions)
+  const gapWords = useGapWords()
+  const maker = mayMake(model)
+  const gaps = model.facts?.gaps ?? []
   return (
-    <Card header={t('techpack.versions.title')} headingLevel={3} description={t('techpack.versions.intro')}>
-      {model.versions === null || model.versions.status === 'loading' ? (
-        <p className="fw-tp-hint" role="status">
-          <Spinner size={12} /> {t('techpack.versions.loading')}
+    <div className="fw-tf-top">
+      <div className="fw-tf-bar">
+        <div className="fw-tf-reader">
+          <span className="fw-tf-lab" id="fw-tf-reader">
+            {t('techpack.reader.label')}
+          </span>
+          <span className="fw-tf-pills" role="group" aria-labelledby="fw-tf-reader">
+            {READERS.map((reader) => (
+              <FilterChip key={reader} pressed={model.reader === reader} onClick={() => actions?.onReader?.(reader)}>
+                {t(`techpack.reader.${reader}`)}
+              </FilterChip>
+            ))}
+          </span>
+        </div>
+        {maker ? (
+          <Button variant="primary" className="fw-tf-make" onClick={() => actions?.onMake?.()}>
+            <Download size={15} aria-hidden /> {t('techpack.face.make')}
+          </Button>
+        ) : null}
+      </div>
+      <p className="fw-tf-cut">
+        <Eye size={14} aria-hidden /> {t(`techpack.cut.${model.reader}`)}
+      </p>
+      {!maker ? (
+        <p className="fw-tf-cut">
+          <Lock size={14} aria-hidden /> {t(model.archived ? 'techpack.face.lockArchived' : 'techpack.face.lockMake')}
         </p>
-      ) : model.versions.status === 'error' ? (
-        <p className="fw-tp-hint">{t('techpack.versions.failed')}</p>
-      ) : versions && versions.length > 0 ? (
-        <ul className="fw-tp-versions">
-          {newestFirst(versions).map((version) => {
-            const words = versionWords(version)
-            return (
-              <li key={version.id} className="fw-tp-version">
-                <span className="fw-tp-cell">
-                  <a className="fw-tp-link" href={windowAddress(model.prefix, { styleId: model.styleId, revisionId: model.revision!.id, versionId: version.id })} target="_blank" rel="noopener">
-                    {t(words.key, { ...words.params, audience: version.audience ? t(`techpack.audience.${version.audience}`) : '', language: t(`techpack.language.${version.language === 'en' ? 'en' : 'it'}`) })} <ExternalLink size={12} aria-label={t('techpack.versions.newTab')} />
-                  </a>
-                  <span className="nds-summary-sub">{[words.params?.code, formatDateTime(version.createdAt, { locale }), version.createdBy].filter(Boolean).join(' · ')}</span>
+      ) : null}
+      {model.changes && model.changes.count > 0 ? (
+        <YellowLine>
+          <b>{t('techpack.face.changes', { count: model.changes.count, label: model.changes.since })}</b> {t(maker ? 'techpack.face.changesMake' : 'techpack.face.changesAsk')}
+        </YellowLine>
+      ) : null}
+      {gaps.length > 0 ? (
+        <div className="fw-tf-gaps">
+          {gaps.map((gap) => (
+            <GapRow key={`${gap.words.key}|${JSON.stringify(gap.words.params ?? {})}`} gap={gap} words={gapWords(gap.words)} model={model} actions={actions} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function GapRow({ gap, words, model, actions }: { gap: Gap; words: string; model: TechPackTabModel; actions?: TechPackTabActions }) {
+  const where = useWhereWords()
+  const inner = (
+    <>
+      <AlertTriangle size={15} aria-hidden className="fw-tf-gap-i" />
+      <b className="fw-tf-gap-w">{words}</b>
+      <span className="fw-tf-to">
+        <ArrowRight size={13} aria-hidden /> {where(gap.go)}
+      </span>
+    </>
+  )
+  if (!mayGo(gap.go, model)) return <div className="fw-tf-gap">{inner}</div>
+  const href = goHref(gap.go, model)
+  if (href)
+    return (
+      <Link className="fw-tf-gap is-door" href={href}>
+        {inner}
+      </Link>
+    )
+  return (
+    <button type="button" className="fw-tf-gap is-door" onClick={() => ('window' in gap.go && gap.go.window === 'pins' ? actions?.onPins?.(null) : actions?.onLogos?.())}>
+      {inner}
+    </button>
+  )
+}
+
+/** "PDFs made" (prototype made + techPdfRow): every PDF of the product, newest first, its reader, language, parts, who and when. */
+function PdfsMade({ model, actions }: { model: TechPackTabModel; actions?: TechPackTabActions }) {
+  const t = useT(NS)
+  const locale = useLocale()
+  const read = model.pdfs
+  const rows = pdfsNewestFirst(valueOf(read)?.pdfs ?? [])
+  return (
+    <Section id="tp-made" icon={<Download />} tone="blue" count={rows.length || null} title={t('techpack.face.made.title')} answer={read?.status === 'ready' && rows.length === 0 ? t('techpack.face.made.none') : undefined} info={<p>{t('techpack.face.made.info')}</p>}>
+      {!read || read.status === 'loading' ? (
+        <PartReading rows={2} />
+      ) : read.status === 'error' ? (
+        <Banner tone="danger" title={t(read.problem)} />
+      ) : rows.length > 0 ? (
+        <ul className="fw-tf-rows">
+          {rows.map((pdf) => (
+            <li key={pdf.id} className="fw-tf-row">
+              <FileText size={15} aria-hidden />
+              <span className="fw-tf-row-t">
+                <span>
+                  <b>{t('techpack.face.made.pdf', { label: pdf.label })}</b>
+                  {[pdf.audience ? t(`techpack.reader.${pdf.audience}`) : null, t(`techpack.language.${pdf.language}`), pdf.parts === null ? null : t('techpack.face.made.parts', { count: pdf.parts })]
+                    .filter(Boolean)
+                    .map((part) => ` · ${part}`)
+                    .join('')}
                 </span>
-              </li>
-            )
-          })}
+                <small>{[pdf.createdBy ?? null, formatDateTime(pdf.createdAt, { locale })].filter(Boolean).join(' · ')}</small>
+              </span>
+              {pdf.draft ? <Tag tone="neutral">{t('techpack.face.made.draft')}</Tag> : null}
+              {pdf.superseded ? <Tag tone="neutral">{t('techpack.face.made.superseded')}</Tag> : <Tag tone="success">{t('techpack.face.made.newest')}</Tag>}
+              <Button size="sm" onClick={() => actions?.onDownload?.(pdf)} aria-label={t('techpack.face.made.downloadOne', { label: pdf.label })}>
+                <Download size={14} aria-hidden /> {t('techpack.face.made.download')}
+              </Button>
+            </li>
+          ))}
         </ul>
-      ) : (
-        <p className="fw-tp-hint">{t('techpack.versions.none')}</p>
-      )}
-    </Card>
+      ) : null}
+    </Section>
   )
 }

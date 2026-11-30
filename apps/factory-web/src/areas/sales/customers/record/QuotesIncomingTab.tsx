@@ -32,6 +32,9 @@ import { useCustomerDrafts } from './drafts/use-customer-drafts'
 import { CustomerDraftsList } from './drafts/view/CustomerDraftsList'
 import { draftPick, draftTitle, untitledOf } from './drafts/model'
 import type { DraftRow } from './drafts/api'
+// ---- owr-s2-7 step 2 (prototype rec.js:209): "Incoming & price asks" › Price asks — S4's one read, price holders only
+import { priceAsksRights, usePriceAsks } from './quotes-tab/price-asks'
+import { PriceAsksSection } from './quotes-tab/view/PriceAsksSection'
 
 /**
  * F-SA-277 (sales page plan R5, P18; 11-customer-page §3.6): the customer's Quotes & incoming tab — each list that list's own component
@@ -111,6 +114,11 @@ function Body({ party, counts, onPick, onFocus, shown, quotes, incoming }: Secti
   const session = useOfficeSession()
   const replyPortal = useReplyPortal(party.id, session.permissions.includes('partners.view') && session.permissions.includes('threads.post')) // cq fx5 W3-2
   const sections = { party, onPick, onFocus, shown, tab, ask, hidden: emptyTab(band, tab.door), band, replyPortal }
+  // owr-s2-7 step 2: the price asks — read only by a factory price holder (pricelists.view with the grain); anyone else: one line, no call.
+  const api = useOfficeApi()
+  const askRights = priceAsksRights(session.permissions)
+  const priceAsks = usePriceAsks(api, party.id, askRights)
+  const agreedHref = askRights.read ? `${companyPrefix(session.company?.code ?? '')}/finance/agreed-prices` : null
   return (
     <QuotesTabFrame
       rootRef={rootRef}
@@ -119,6 +127,7 @@ function Body({ party, counts, onPick, onFocus, shown, quotes, incoming }: Secti
       incoming={<IncomingSection {...sections} />}
       quotes={<QuotesSection {...sections} />}
       drafts={tab.rights.drafts && <DraftsSection {...sections} />}
+      priceAsks={<PriceAsksSection hook={priceAsks} mayAccept={askRights.accept} agreedHref={agreedHref} />}
     />
   )
 }

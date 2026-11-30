@@ -122,7 +122,8 @@ describe('the chip rows of the card (prototype prodList)', () => {
     expect(whoQuery({ ...none, brand: 'p1' })).toEqual({ brandPartyId: 'p1' })
   })
   it('the status chip and the revision in words', () => {
-    expect(STATUS_LOOK.ACTIVE).toEqual({ tone: 'success', icon: 'checks' })
+    // owb-pd-wf2 (W10, pin moved): Active is the design's green — the grid's emerald tone on the success pill.
+    expect(STATUS_LOOK.ACTIVE).toEqual({ tone: 'success', icon: 'checks', emerald: true })
     expect(STATUS_LOOK.DRAFT).toEqual({ tone: 'neutral', icon: 'file' })
     expect(revisionWords({ releasedRevision: 1, draftRevision: 2 })).toEqual([
       { key: 'list.rev.released', params: { revision: 1 } },

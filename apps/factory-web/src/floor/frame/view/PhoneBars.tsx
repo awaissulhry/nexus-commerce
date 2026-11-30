@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Languages, MapPin, Package, Route, ScanLine, UserRound } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Languages, MapPin, MessageSquare, Package, Route, ScanLine, UserRound } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
@@ -9,6 +9,7 @@ import { FLOOR_LOCALE_NAMES, type FloorLocale } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import type { PhoneNav, PhonePage } from '../phone-nav'
+import { ChatCount } from '../../chat/view/parts' // owr-s5-3: the Chat tab's number
 import '../../../lib/department/department.css'
 import '../../../lib/dept-solid/dept-solid.css'
 import '../phone.css'
@@ -21,13 +22,14 @@ import '../phone.css'
  *   PhoneTabs     a frame 760 px wide or more: the tab row under the head (Baskets · Baskets board · Scan · Chains · Me)
  *   PhoneBar      a phone-wide frame: the bottom bar (Baskets · Board · Scan · Me), Scan in the department's colour, the page open
  *                 tinted
- * No Chat (pick C), no Help and no title in the head (the prototype has neither; the page's name stays the content's name).
+ * No Help and no title in the head (the prototype has neither; the page's name stays the content's name). owr-s5-3: Chat (with the
+ * device's unread, P/floor.js:120 `.nb`, the same red number as the Board's) only while the site's floor chat is ON (phone-nav.ts).
  * owr-s5-4 F1 (P/floor.js floorApp `.nb` on the Board tab, in the tab row AND the bottom bar): the open problems of the floor's baskets
  * as a red number on Board (none: no number); its words for a screen reader ("3 open problems").
  */
 
-const PAGE_ICON: Readonly<Record<PhonePage, ReactNode>> = { home: <Package />, board: <Columns3 />, scan: <ScanLine />, chains: <Route />, me: <UserRound /> }
-const PAGE_WORD: Readonly<Record<PhonePage, string>> = { home: 'nav.baskets', board: 'nav.board', scan: 'nav.scan', chains: 'nav.chains', me: 'nav.me' }
+const PAGE_ICON: Readonly<Record<PhonePage, ReactNode>> = { home: <Package />, board: <Columns3 />, scan: <ScanLine />, chains: <Route />, chat: <MessageSquare />, me: <UserRound /> }
+const PAGE_WORD: Readonly<Record<PhonePage, string>> = { home: 'nav.baskets', board: 'nav.board', scan: 'nav.scan', chains: 'nav.chains', chat: 'nav.chat', me: 'nav.me' }
 
 export interface PhoneHeadProps {
   readonly nav: PhoneNav
@@ -124,6 +126,7 @@ export function PhoneTabs({ nav, onPage, problems }: { readonly nav: PhoneNav; r
         <FloorButton key={page} size="md" variant="secondary" className="fw-ftab" icon={PAGE_ICON[page]} aria-current={nav.current === page ? 'page' : undefined} onClick={() => onPage(page)}>
           {t(page === 'board' ? 'nav.boardLong' : PAGE_WORD[page])}
           <ProblemsCount page={page} problems={problems} />
+          {page === 'chat' ? <ChatCount count={nav.chatUnread} /> : null}
         </FloorButton>
       ))}
     </nav>
@@ -139,6 +142,7 @@ export function PhoneBar({ nav, onPage, problems }: { readonly nav: PhoneNav; re
         <FloorButton key={page} size="sm" variant="quiet" className="fw-fbar-item" data-scan={page === 'scan' ? 'true' : undefined} icon={PAGE_ICON[page]} aria-current={nav.current === page ? 'page' : undefined} onClick={() => onPage(page)}>
           {t(PAGE_WORD[page])}
           <ProblemsCount page={page} problems={problems} />
+          {page === 'chat' ? <ChatCount count={nav.chatUnread} /> : null}
         </FloorButton>
       ))}
     </nav>

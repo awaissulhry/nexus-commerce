@@ -16,6 +16,9 @@ import { BOOK_NS, deleteOutcome } from '../model'
  *
  * owr-s3-3 (lead 68; GDPR art. 17 — no design draws it, kept by law): for ONE customer with orders or payments a second choice, "Erase
  * the personal data": the orders and the money stay, the name, contacts, addresses and links go (`onErase`).
+ *
+ * owr-s3-8 (look C-4, C-21): the window's icon tile is the shared one (factory Modal `icon` + `tone`, BASE owr-b-10: the design's
+ * rounded tile), and each choice wears its icon tile at the left and its round mark at the right (design `.choice`).
  */
 export function DeleteWindow({ customers, busy, onCancel, onDelete, onErase }: { customers: readonly BookCustomer[]; busy: boolean; onCancel: () => void; onDelete: () => void; onErase?: () => void }) {
   const t = useT(BOOK_NS)
@@ -32,14 +35,9 @@ export function DeleteWindow({ customers, busy, onCancel, onDelete, onErase }: {
       onClose={onCancel}
       size="md"
       className="fw-bk-win"
-      title={
-        <span className="fw-bk-mtitle">
-          <span className="fw-bk-micon fw-bk-tone-red" aria-hidden>
-            <Trash2 size={18} />
-          </span>
-          <span>{title}</span>
-        </span>
-      }
+      icon={Trash2}
+      tone="red"
+      title={title}
       footer={
         <>
           <Button onClick={onCancel}>{t('win.cancel')}</Button>
@@ -59,7 +57,9 @@ export function DeleteWindow({ customers, busy, onCancel, onDelete, onErase }: {
             onChange={() => setChoice('archive')}
             title={
               <span className="fw-bk-choice">
-                <Archive size={18} aria-hidden />
+                <span className="fw-bk-chi" aria-hidden>
+                  <Archive size={17} />
+                </span>
                 {t('bin.choiceArchive')}
               </span>
             }
@@ -72,7 +72,9 @@ export function DeleteWindow({ customers, busy, onCancel, onDelete, onErase }: {
             onChange={() => setChoice('erase')}
             title={
               <span className="fw-bk-choice">
-                <Eraser size={18} aria-hidden />
+                <span className="fw-bk-chi" aria-hidden>
+                  <Eraser size={17} />
+                </span>
                 {t('bin.choiceErase')}
               </span>
             }

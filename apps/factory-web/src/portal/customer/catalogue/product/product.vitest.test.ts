@@ -1,9 +1,14 @@
+import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../../lib/api/client'
+import { LOCALES } from '../../../../lib/i18n/locales'
+import { CATALOGUE } from '../../../../lib/i18n/messages'
+import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../../lib/testing/two-brands'
 import { styleDetail } from '../../neworder/design-data'
-import { fetchOrdersWith, type PortalOrderRow, type PortalProductSizes } from './api'
-import { measuresOf, pictureOf, portalProductOf, productHref, productTabOf, readStateOf, sheetPicturesOf } from './product-model'
+import { fetchOrdersWith, fetchTechPacks, type PortalOrderRow, type PortalProductSizes, type PortalTechPackRow } from './api'
+import { measuresOf, newestPacksFirst, pictureOf, portalProductOf, productHref, productTabOf, readStateOf, sheetPicturesOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
+import { ProductPageView, type ProductPageModel } from './view/ProductPageView'
 
 /**
  * owb-pd4 step 4.5 (gap G9; design § 5q "Customer": "its own designs + the range priced for it. A price only for a person who sees
@@ -145,5 +150,94 @@ describe('the sheet page of the customer\'s product', () => {
     const base = styleDetail()
     expect(sheetPicturesOf(base, 'data:image/png;base64,TQ==')).toEqual([{ src: 'data:image/png;base64,TQ==', side: 'FRONT' }])
     expect(sheetPicturesOf(base, null)).toEqual([])
+  })
+})
+
+// ---- owr-s4-7 (round 38 techPortalCard, prototype techpack.js :157 + :170-175; row TP-15): the card "Tech pack" on the customer's OWN design.
+// Written, not run (Owner rule: checks at the end).
+describe('owr-s4-7 — the card "Tech pack" of the customer\'s own design', () => {
+  const pack = (id: string, label: string, createdAt: string, superseded: boolean, language = 'en', parts: number | null = 9): PortalTechPackRow => ({ id, label, language, parts, createdAt, superseded })
+  const PACKS = [pack('tp-a', '1.0', '2026-11-20T09:00:00.000Z', true), pack('tp-b', '1.3', '2026-11-29T15:00:00.000Z', false), pack('tp-c', '1.2', '2026-11-25T11:00:00.000Z', true, 'it', null)]
+  const own = () => {
+    const base = styleDetail()
+    return { ...base, style: { ...base.style, ownLabel: true } }
+  }
+  const range = () => {
+    const base = styleDetail()
+    return { ...base, style: { ...base.style, ownLabel: false } }
+  }
+  const pageModel = (detail: ReturnType<typeof styleDetail>, card: ProductPageModel['techPacks']): ProductPageModel => ({
+    state: 'ready',
+    tab: 'overview',
+    page: portalProductOf(detail, [betaOrder], PREFIX, 'en'),
+    askHref: `${PREFIX}/orders/new`,
+    askHeld: null,
+    sheetHref: `${PREFIX}/catalogue/s1/sheet`,
+    techPacks: card,
+  })
+
+  it('only the customer\'s OWN design gets a card; the factory\'s range, a 404 / 403 and no page get none', () => {
+    const ownPage = portalProductOf(own(), null, PREFIX, 'en')
+    const rangePage = portalProductOf(range(), null, PREFIX, 'en')
+    expect(techPackCardOf(ownPage, { status: 'ready', packs: PACKS }, null, false, true)).not.toBeNull()
+    expect(techPackCardOf(rangePage, { status: 'ready', packs: PACKS }, null, false, true)).toBeNull()
+    expect(techPackCardOf(ownPage, { status: 'none' }, null, false, true)).toBeNull()
+    expect(techPackCardOf(null, { status: 'ready', packs: PACKS }, null, false, true)).toBeNull()
+    expect(techPackReadOf({ kind: 'not_found' })).toBe('none')
+    expect(techPackReadOf({ kind: 'forbidden' })).toBe('none')
+    expect(techPackReadOf({ kind: 'unavailable' })).toBe('error')
+    expect(techPackReadOf(null)).toBe('error')
+  })
+  it('newest first; the answer names the newest one\'s version; none → "No tech pack yet."', () => {
+    expect(newestPacksFirst(PACKS).map((entry) => entry.label)).toEqual(['1.3', '1.2', '1.0'])
+    expect(techPackAnswerOf(PACKS)).toEqual({ kind: 'newest', version: '1.3' })
+    expect(techPackAnswerOf([])).toEqual({ kind: 'none' })
+  })
+  it('a download is saved under the product\'s name, the label, the reader and the language — never a factory code', () => {
+    expect(techPackFileName('Race suit No. 8', { label: '1.3', language: 'en' })).toBe('Race-suit-No-8-tech-pack-1.3-customer-en.pdf')
+    expect(techPackFileName('', { label: '2.0', language: 'it' })).toBe('product-tech-pack-2.0-customer-it.pdf')
+  })
+  it('wall: the read keeps no person and no code, even if the API sent them', async () => {
+    const raw = { packs: [{ ...PACKS[0]!, createdBy: 'Otto Owner', styleCode: 'DEMO-JKT-01', audience: 'BRAND' }] }
+    const api = { get: (_path: string, options: { schema: { parse: (value: unknown) => unknown } }) => Promise.resolve(options.schema.parse(raw)) } as unknown as ApiClient
+    const packs = await fetchTechPacks(api, 's1')
+    expect(keysOf(packs).filter((key) => /createdBy|styleCode|audience|price|cost/i.test(key))).toEqual([])
+  })
+  it('on the page: after "Your orders with it", before "Ask for a change"; the newest version in the answer; rows newest first with Newest / Superseded and Download; no person, no code', () => {
+    const detail = own()
+    const card = techPackCardOf(portalProductOf(detail, null, PREFIX, 'en'), { status: 'ready', packs: PACKS }, null, false, true)
+    const html = render(createElement(ProductPageView, { model: pageModel(detail, card) }), 'en')
+    const text = textOf(html)
+    expect(html.indexOf('id="pp-orders"')).toBeLessThan(html.indexOf('id="pp-techpack"'))
+    expect(html.indexOf('id="pp-techpack"')).toBeLessThan(html.indexOf('id="pp-change"'))
+    expect(text).toContain('The newest one is version 1.3')
+    expect(text).toContain('Work from the newest one.')
+    expect(text.indexOf('Tech pack 1.3')).toBeLessThan(text.indexOf('Tech pack 1.2'))
+    expect(text.indexOf('Tech pack 1.2')).toBeLessThan(text.indexOf('Tech pack 1.0'))
+    for (const words of ['Newest', 'Superseded', 'Download', 'English', 'Italian', '9 parts']) expect(text).toContain(words)
+    expect(text).not.toContain(detail.style.code)
+    expect(text).not.toContain('Otto')
+    expect(text).not.toMatch(/€/)
+  })
+  it('none yet: "No tech pack yet. The factory makes it when the design is ready."; the range: no card at all', () => {
+    const detail = own()
+    const empty = techPackCardOf(portalProductOf(detail, null, PREFIX, 'en'), { status: 'ready', packs: [] }, null, false, true)
+    expect(textOf(render(createElement(ProductPageView, { model: pageModel(detail, empty) }), 'en'))).toContain('No tech pack yet. The factory makes it when the design is ready.')
+    const html = render(createElement(ProductPageView, { model: pageModel(range(), null) }), 'en')
+    expect(html).not.toContain('id="pp-techpack"')
+  })
+  it('without the download right the button is held with why; a failed download says so in one quiet line', () => {
+    const detail = own()
+    const held = techPackCardOf(portalProductOf(detail, null, PREFIX, 'en'), { status: 'ready', packs: PACKS }, null, true, false)
+    const html = render(createElement(ProductPageView, { model: pageModel(detail, held) }), 'en')
+    expect(html).toContain('Downloads are not part of your access.')
+    expect(textOf(html)).toContain('The PDF could not be downloaded. Try again.')
+  })
+  it('every word of the card in it and en', () => {
+    const KEYS = ['title', 'info', 'newestBefore', 'version', 'newestAfter', 'none', 'row', 'language.en', 'language.it', 'parts_one', 'parts_other', 'newestTag', 'superseded', 'download', 'downloadOf', 'downloadHeld', 'busy', 'downloadFailed', 'failed', 'retry'].map((key) => `overview.techPack.${key}`)
+    for (const locale of LOCALES) {
+      const dictionary = CATALOGUE[locale]['portal-product'] ?? {}
+      expect(KEYS.filter((key) => !(key in dictionary)), locale).toEqual([])
+    }
   })
 })

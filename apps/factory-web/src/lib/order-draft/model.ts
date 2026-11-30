@@ -758,23 +758,8 @@ export const changedByOf = (request: Pick<DraftRequest, 'lastEditedBy'> & Partia
 
 /**
  * owr-s2-12 P4 (R5 P4; prototype core.js:499-500 remakeOfDraft): the customer's own order number a subject names as a remake, in the
- * portal's two languages — "Remake of order 13", "remake of your order #13", "Rifacimento dell'ordine 13". The SAME patterns as the
- * server's `remakeNumberOf` (packages/factory-domain sales/portal-ordering/remake.ts, owr-s2-2): the web reads it as the Subject is left
- * and asks the server to copy that order; the server finds the customer's OWN order (never another customer's, never an office series).
+ * portal's two languages — "Remake of order 13", "remake of your order #13", "Rifacimento dell'ordine 13". owr-s2-7: the ONE rule is the
+ * domain's (packages/factory-domain sales/portal-ordering/remake.ts, owr-s2-2 #2308), re-exported here, never a copy: the web reads it as
+ * the Subject is left and asks the server to copy that order; the server finds the customer's OWN order (never another customer's).
  */
-const REMAKE_PATTERNS: readonly RegExp[] = [
-  /\bremake\s+of\s+(?:your\s+)?order\s*(?:no\.?\s*|n\.?\s*)?#?\s*(\d{1,9})\b/i,
-  /\brifacimento\s+(?:dell['’]\s*|del\s+|di\s+)?(?:vostro\s+|tuo\s+)?ordine\s*(?:n\.?\s*)?#?\s*(\d{1,9})\b/i,
-]
-export function remakeNumberOf(subject: string | null | undefined): number | null {
-  const text = (subject ?? '').trim()
-  if (text === '') return null
-  for (const pattern of REMAKE_PATTERNS) {
-    const match = pattern.exec(text)
-    if (match) {
-      const number = Number(match[1])
-      if (Number.isInteger(number) && number >= 1) return number
-    }
-  }
-  return null
-}
+export { remakeNumberOf } from '@nexus/factory-domain/sales/portal-ordering/remake'

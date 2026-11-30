@@ -53,9 +53,11 @@ export function withTypeChoice(filters: StyleFilters, choice: string): StyleFilt
   const family = choice.startsWith('family:') ? choice.slice(7) : ''
   return { ...filters, type: '', brand: '', family: isFamily(family) ? family : '' }
 }
-/** The status chip of a product: its tone and icon (prototype PROD_ST: active ✓✓ green, draft a file, archived a lock). */
-export const STATUS_LOOK: Record<StyleRow['status'], { tone: 'success' | 'neutral'; icon: 'checks' | 'file' | 'lock' }> = {
-  ACTIVE: { tone: 'success', icon: 'checks' },
+/** The status chip of a product: its tone and icon (prototype PROD_ST: active ✓✓ green, draft a file, archived a lock).
+ *  owb-pd-wf2 (W10): the DS success pill is blue in this theme, so Active also takes the grid's emerald tone (`emerald`), as the
+ *  order sheet's life chips do (owr-s2-5); the tone stays `success` for its meaning. */
+export const STATUS_LOOK: Record<StyleRow['status'], { tone: 'success' | 'neutral'; icon: 'checks' | 'file' | 'lock'; emerald?: true }> = {
+  ACTIVE: { tone: 'success', icon: 'checks', emerald: true },
   DRAFT: { tone: 'neutral', icon: 'file' },
   ARCHIVED: { tone: 'neutral', icon: 'lock' },
 }

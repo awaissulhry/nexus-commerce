@@ -8,7 +8,7 @@ import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { assertMay, assertSees, officeContextOf, type OrderScope } from '../orders/access'
-import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions' // owb- po2.4
+import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions' // owb- po2.4; owb-of-wf3: + ORDERS_MANAGE
 import { portalReader } from '../portal-orders/access'
 import { readRequest, type RequestRow } from './store'
 
@@ -134,6 +134,23 @@ export async function officeDraftReader(app: FastifyInstance, request: FastifyRe
   if (!row) throw new NotFoundError('Order request not found.')
   const scope = { companyId: row.companyId, partyId: row.partyId }
   await request.withClient((client) => assertSees(client, context, ORDERS_VIEW, scope, { requestId: row.id }, 'Order request'))
+  return { writer: officeWriterOf(app, request, context, scope), row }
+}
+
+/**
+ * owb-of-wf3 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, the office adds a piece to a draft, a SENT
+ * or a confirmed order): the office's writer of a line ADDED to a request. A draft: officeDraftWriter's right, as ever (orders.manage
+ * over its company and customer). A SENT request: the confirmed order's right exactly (orders/moves.ts officeOrder(…, ORDERS_MANAGE)
+ * → access.ts assertSees: seen with orders.view, or orders.view.own while the caller is on it — else "Order request not found." (404,
+ * the brand wall: a customer out of reach is a wrong id); then orders.manage over it — else 403).
+ */
+export async function officeAddLineWriter(app: FastifyInstance, request: FastifyRequest, requestId: string): Promise<{ readonly writer: DraftWriter; readonly row: RequestRow }> {
+  const context = officeContextOf(request)
+  const row = isUuid(requestId) ? await request.withClient((client) => readRequest(client, requestId)) : null
+  if (!row) throw new NotFoundError('Order request not found.')
+  const scope = { companyId: row.companyId, partyId: row.partyId }
+  if (row.status !== 'SENT') return { writer: officeWriter(app, request, scope, ORDERS_MANAGE), row }
+  await request.withClient((client) => assertSees(client, context, ORDERS_MANAGE, scope, { requestId: row.id }, 'Order request'))
   return { writer: officeWriterOf(app, request, context, scope), row }
 }
 
