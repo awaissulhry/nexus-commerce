@@ -1,9 +1,7 @@
 /* owr-s5-6 step 2 (F3; design P/fplus.js 'fhand', css base `.modal`, v2 `#modal-root.d-floor .modal{--mw:640px}`, `.fhandin`) — the handover
-   window: 640 px wide on a tablet or a PC (a sheet on a phone: the DS Modal's), the six topic tiles two a row, Voice beside one line of
-   words, the big purple Save. DS tokens only; the purple is the department tone class (lib/department). Nothing to tap under 48 px. */
-.nds-modal.lg.fw-hand-win {
-  width: 640px;
-}
+   window: 640 px wide on a tablet or a PC (owr-s5-12: floor.css's ONE floor window width, as every floor window; a sheet on a phone: the
+   DS Modal's), the six topic tiles two a row, Voice beside one line of words, the big purple Save. DS tokens only; the purple is the
+   department tone class (lib/department). Nothing to tap under 48 px. */
 .fw-hand {
   gap: var(--nds-space-14);
 }
