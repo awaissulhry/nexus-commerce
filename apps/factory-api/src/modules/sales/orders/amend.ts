@@ -85,6 +85,12 @@ export interface AmendBody {
   readonly extraOutcome?: ExtraOutcome | null | undefined
   /** B-OP-015: a new delivery address (an ACTIVE one of the order's customer); none: the order's own stays. */
   readonly shipToAddressId?: string | null | undefined
+  /**
+   * owr-s4-2 (S4, lead 68's yes: price parts of orders/**): where a kept line's new price came from — the office's price typed on the
+   * Prices sheet (HAND, with the agreed price it knew) or "Back to the agreed price" (AGREED). Only the pricing module passes it (never
+   * an HTTP body: the amendment routes' contracts refuse unknown keys); a line it names is written with these two columns.
+   */
+  readonly linePrices?: Readonly<Record<string, { readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null }>> | undefined
 }
 
 /** The plan's words when nothing changes. */
@@ -607,9 +613,11 @@ export async function amendInCommand(
     if (line.id !== null) {
       finalIds[index] = line.id
       if (!line.changed && plan.before.lines.find((entry) => entry.id === line.id)!.netAmount === line.netAmount) continue
+      // owr-s4-2: a price typed on the Prices sheet (HAND) or taken back to the agreed price (AGREED) says so on the line.
+      const priceFrom = body.linePrices?.[line.id]
       await tx.salesOrderLine.update({
         where: { id: line.id },
-        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, updatedAt: now, version: { increment: 1 } },
+        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, ...(priceFrom ? { priceSource: priceFrom.priceSource, agreedUnitPrice: priceFrom.agreedUnitPrice } : {}), updatedAt: now, version: { increment: 1 } },
         select: { id: true },
       })
       await tx.salesOrderLineSize.deleteMany({ where: { lineId: line.id } })
