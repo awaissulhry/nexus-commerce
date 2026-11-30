@@ -7,7 +7,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { demoRecord, demoRows } from '../versions/demo/fixtures'
-import { KEPT_SHOWN, keptAnswerOf, keptRowsOf, keptVersionsOf, waitingOf } from './model'
+import { KEPT_SHOWN, keptAnswerOf, keptRowsOf, keptVersionsOf, roughRowOf, waitingOf } from './model'
 import { KeptCard, type KeptCardModel } from './view/KeptCard'
 
 /**
@@ -50,6 +50,14 @@ describe('the kept versions', () => {
   it('the answer: version n, the amount, the day — or none kept, the rough standard of its kind', () => {
     expect(keptAnswerOf({ amount: '190', version: 2, keptAt: '2026-11-20T10:00:00Z' }, (amount) => `€${amount}`, () => '20 Nov 2026')).toEqual({ key: 'kept.answer', params: { version: 2, amount: '€190', day: '20 Nov 2026' } })
     expect(keptAnswerOf(null, String, String)).toEqual({ key: 'kept.none' })
+    // owr-s4-6 (C11; prototype cost.js:87): none kept, the rough standard of its kind with its amount (the kind in small letters).
+    expect(keptAnswerOf(null, (amount) => `€${amount}`, String, { amount: '160', kind: 'Race suit' })).toEqual({ key: 'kept.noneRough', params: { kind: 'race suit', amount: '€160' } })
+    expect(keptAnswerOf({ amount: '190', version: 2, keptAt: '2026-11-20T10:00:00Z' }, String, String, { amount: '160', kind: 'Race suit' }).key).toBe('kept.answer')
+  })
+  it('owr-s4-6 (C11): the "Rough standard" row — in use while no version is kept; none typed, no row', () => {
+    expect(roughRowOf({ amount: '160', kind: 'Race suit' }, null)).toEqual({ amount: '160', kind: 'race suit', inUse: true })
+    expect(roughRowOf({ amount: '160', kind: 'Race suit' }, { amount: '190', version: 2, keptAt: '2026-11-20T10:00:00Z' })).toEqual({ amount: '160', kind: 'race suit', inUse: false })
+    expect(roughRowOf(null, null)).toBeNull()
   })
   it('a version sent for approval waits (Keep with four eyes)', () => {
     const waiting = waitingOf(demoRows())
@@ -72,10 +80,18 @@ describe('the card draws the prototype\'s table', () => {
     const text = textOf(render(createElement(KeptCard, { model })))
     for (const part of ['Standard cost, kept', `The orders count with version ${newest.sheetVersion}: €190.00, kept 20 Nov 2026.`, 'Version', 'Kept', 'By', 'Materials', 'Work + overhead', 'Other', 'Total', 'Why', 'in use', 'Version 4 waits for approval (Finance).']) expect(text, part).toContain(part)
   })
-  it('none kept: the answer says the rough standard, no table', () => {
+  // owr-s4-6 (C11): moved — none kept and no rough standard says so honestly (no table); with a rough standard its row is "in use".
+  it('none kept and no rough standard: the answer says so, no table', () => {
     const html = render(createElement(KeptCard, { model: { ...model, rows: [], waiting: [], answer: { key: 'kept.none' } } }))
-    expect(textOf(html)).toContain('No version is kept yet. The orders count with the rough standard of its kind.')
+    expect(textOf(html)).toContain('No version is kept yet, and its kind has no rough standard (Products › Settings › Types).')
     expect(html).not.toContain('<table')
+  })
+  it('none kept with a rough standard: "…the rough standard of a race suit: €160.00." and the row "Rough standard · in use"', () => {
+    const html = render(createElement(KeptCard, { model: { ...model, rows: [], waiting: [], answer: { key: 'kept.noneRough', params: { kind: 'race suit', amount: '€160.00' } }, rough: { amount: '160', kind: 'race suit', inUse: true } } }))
+    const text = textOf(html)
+    expect(text).toContain('No version is kept yet. The orders count with the rough standard of a race suit: €160.00.')
+    for (const part of ['Rough standard', 'in use', 'the rough standard of a race suit']) expect(text, part).toContain(part)
+    expect(html).toContain('<table')
   })
 })
 

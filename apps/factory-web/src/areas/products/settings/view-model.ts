@@ -21,6 +21,8 @@ export interface SettingsCan {
   readonly finance: boolean
   /** compliance.certificates.view: the label templates a type may name. */
   readonly labels: boolean
+  /** owr-s4-6 (C8): costing.rates.manage — the switch "One person may keep a cost" (PUT /costing/settings, as the rates window wrote it). */
+  readonly ratesManage?: boolean
 }
 
 export interface TypeDialogState {
@@ -58,7 +60,7 @@ export interface ProductSettingsModel {
   /** null: not read (no costing.view). */
   readonly costing: Read<CostingDefaults> | null
   readonly changed: { readonly rules: ChangedBy | null; readonly tolerance: ChangedBy | null; readonly types: ChangedBy | null }
-  readonly busy: 'rules' | 'tolerance' | 'type' | 'types' | null
+  readonly busy: 'rules' | 'tolerance' | 'type' | 'types' | 'keeper' | null
   readonly notice: Notice | null
   /** "Confirm a looser rule": what it lets through from now on, and the reason (sent to the audit trail). */
   readonly loosen: { readonly reason: string; readonly loosenings: readonly Loosening[] } | null
@@ -92,6 +94,8 @@ export interface ProductSettingsActions {
   onRetry?: () => void
   onRetryTypes?: () => void
   onRetryCosting?: () => void
+  /** owr-s4-6 (C8): the company's switch "One person may keep a cost" with its reason (resolves true when it was saved). */
+  onKeeper?: (on: boolean, reason: string) => Promise<boolean>
   onReload?: () => void
   onDismissNotice?: () => void
   onKeys?: () => void

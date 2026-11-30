@@ -227,6 +227,8 @@ ul.fw-pd-mat-rows { list-style: none; padding-left: 0; }
 .fw-pd-mt-q > .fw-pd-mt-val { flex: 1 1 auto; text-align: right; } /* a frozen line: the value right, the unit beside it (owb-pd-lm18) */
 .fw-pd-mt-unit { flex: none; color: var(--nds-text-muted); white-space: nowrap; }
 .fw-pd-mt-in, .fw-pd-mt-fill { width: 100%; min-width: 0; }
+/* owr-s4-6 (C6; prototype mat.js:44 `pin2`): the material's price per unit typed in the row, "€ x one piece" under it */
+.fw-pd-mt-costin { display: grid; gap: var(--nds-space-2); justify-items: end; min-width: 0; }
 .fw-pd-mt-in, .fw-pd-mt-in input { text-align: right; font-variant-numeric: tabular-nums; }
 .fw-pd-mt-who > *, .fw-pd-mt-who select { width: 100%; min-width: 0; }
 .fw-pd-mt-sent { color: var(--nds-text-2); }
