@@ -226,8 +226,6 @@
     "reactivate": "Riattiva",
     "everyCompany": "Tutte le aziende",
     "ownCompany": "Questa azienda",
-    "shown": "Versione {revision}: {days}",
-    "fallsBack": "Riserva:",
     "changed": "Qualcun altro ha modificato questo listino alle {time}",
     "reload": "Ricarica",
     "archivedBanner": "Archiviato: non prezza nessuno. Riattivalo per modificarlo.",

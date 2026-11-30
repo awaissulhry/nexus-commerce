@@ -185,6 +185,8 @@ export function OverviewTab({ material, model, actions }: { material: MaterialVi
             columns={1}
             labelCase="sentence"
             items={[
+              // owr-b-22a (brief owr-b-22 B3): the kind left the record band — said here, first among the facts at a glance.
+              { label: t('material.side.kind'), value: t(`kind.${material.kind}`) },
               ...(model.can.seesCost
                 ? [
                     {

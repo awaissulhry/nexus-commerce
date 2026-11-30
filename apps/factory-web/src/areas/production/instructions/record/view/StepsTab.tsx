@@ -169,6 +169,10 @@ export function StepsTab({ model, record, editable, actions }: { model: RecordMo
           <h3 className="fw-wi-h3">
             {t('steps.version', { number: version.number })} <VersionPill status={version.status} />
           </h3>
+          {/* owr-b-22a (brief owr-b-22 B3): the instruction's facts that left the record band — its number and for whom. */}
+          <p className="fw-wi-hint">
+            {[record.instruction.number, record.instruction.style ? t('record.forRevision', { code: record.instruction.style.code, name: record.instruction.style.name, revision: record.instruction.style.revision }) : t('record.everyStyle')].join(' · ')}
+          </p>
           <dl className="fw-wi-facts-list">
             <div>
               <dt>{t('version.author')}</dt>
