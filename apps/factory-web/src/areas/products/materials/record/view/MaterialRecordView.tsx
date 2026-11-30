@@ -14,7 +14,7 @@ import { isPageKey } from '../../../library/model'
 import { LIBRARY_WAITING, LibraryMessages, NoticeBanner, SaveWords } from '../../../library/parts'
 import { FrameDoors, RecordTabs, RecordWaiting } from '../../../../_shared/record-frame/pattern-m'
 import type { MaterialView } from '../../api'
-import { crViText, STATUS_TONE, tabsFor, type MaterialTab } from '../../model'
+import { STATUS_TONE, tabsFor, type MaterialTab } from '../../model'
 import type { MaterialRecordActions, MaterialRecordViewModel } from '../record-model'
 import { ColoursTab, ColourDialog } from './ColoursTab'
 import { ComplianceTab } from './ComplianceTab'
@@ -31,8 +31,8 @@ export type { MaterialRecordViewModel, MaterialRecordActions } from '../record-m
 /**
  * SCR-048 — the material record (design products.materials "Record: Material"; 00 §2.2; Owner L1: the tabs always in
  * view), on the shared record frame (owr-b-5c, plan § 3 D12; prototype ui.js:164-168 bandHTML): the design band — ‹ Materials
- * & trims · the code · its name as the ref · ONE pill (its state) · the kind, tracking, the Cr VI rule, PPE, the approval and
- * "default supplier · base in <unit>" as flags · the save words · New colour as the ONE main · ⋯ (Archive / Reactivate, Copy
+ * & trims · the code · its name as the ref · ONE pill (its state) · the approval as a flag while it is not Approved (owr-b-22a: the
+ * kind, tracking, Cr VI, PPE and the default supplier are the Overview's) · the save words · New colour as the ONE main · ⋯ (Archive / Reactivate, Copy
  * code, the shell's Print, the Keyboard line: n · ⌘S first). Then the link tabs: Overview (identity and units with the live
  * converter; the facts people ask first), Colours, Properties & grades, Suppliers & prices (the standard cost: cost grain
  * only), Compliance (evidence rules, the certificates covering it, its lots' test results) and Stock (Warehouse's numbers,
@@ -92,8 +92,6 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
       },
     },
   ]
-  const crvi = crViText(material, locale)
-  const meta = [material.defaultSupplier?.name ?? (material.sourcing === 'MAKE' ? t('materials.list.made') : t('materials.list.noSupplier')), t('material.baseIn', { unit: t(`uom.${material.baseUom}`) })].join(' · ')
 
   return (
     <RecordFrame
@@ -103,8 +101,11 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
       threadLabel={`${material.code} · ${material.name}`}
       band={{
         back: <Link href={`${model.prefix}/products/materials`}>{t('material.back')}</Link>,
-        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state); the kind, tracking, Cr VI, PPE, the
-        // approval (was a second pill: the same tone and words as a flag) and the default supplier with the base unit as flags.
+        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state).
+        // owr-b-22a (brief owr-b-22 B2, B3): + ONE STATE flag — the approval for use, only while it is not Approved (Pending waits on
+        // someone, Conditional / Blocked hold it; the list's Approval column). The kind, tracking, Cr VI, PPE, the default supplier and
+        // the base unit left the band: the Overview shows them (Identity: tracking, base unit; At a glance: kind, default supplier, Cr VI,
+        // PPE) and the Compliance tab the approval with what it means.
         title: material.code,
         ref: material.name,
         status: (
@@ -112,36 +113,12 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
             {t(`status.${material.status}`)}
           </Pill>
         ),
-        meta: (
-          <>
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {t(`kind.${material.kind}`)}
+        meta:
+          material.approval && material.approval !== 'APPROVED' ? (
+            <Tag tone={APPROVAL_TONE[material.approval]} className={chipClassOf(APPROVAL_TONE[material.approval])}>
+              {td(`approval.state.${material.approval}`)}
             </Tag>
-            {material.tracking !== 'NONE' && (
-              <Tag tone="info" className={chipClassOf('info')}>
-                {t(`tracking.${material.tracking}`)}
-              </Tag>
-            )}
-            {crvi && (
-              <Tag tone="info" className={chipClassOf('info')}>
-                {t('materials.list.crvi', { limit: crvi })}
-              </Tag>
-            )}
-            {material.isPpeComponent && (
-              <Tag tone="warning" className={chipClassOf('warning')}>
-                {t('materials.list.ppe')}
-              </Tag>
-            )}
-            {material.approval && (
-              <Tag tone={APPROVAL_TONE[material.approval]} className={chipClassOf(APPROVAL_TONE[material.approval])}>
-                {td(`approval.state.${material.approval}`)}
-              </Tag>
-            )}
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {meta}
-            </Tag>
-          </>
-        ),
+          ) : undefined,
         save: <SaveWords state={model.save.state} at={model.save.at} />,
         primary: (
           <Button size="sm" variant="primary" heldReason={archived ? t('material.held.archived') : !model.can.materialsManage ? t('held.noManage') : model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.({ kind: 'colour', colourId: null })} aria-keyshortcuts="n">

@@ -269,6 +269,8 @@ export const isComplete = (read: ChangesRead): boolean => (read.requests?.comple
 export const REQUEST_TONE: Readonly<Record<ChangeRequestStatus, Tone>> = { OPEN: 'warning', IN_REVIEW: 'info', ACCEPTED: 'success', REJECTED: 'danger', DONE: 'neutral' }
 export const ORDER_TONE: Readonly<Record<ChangeOrderStatus, Tone>> = { DRAFT: 'neutral', SUBMITTED: 'warning', APPROVED: 'info', REJECTED: 'danger', RELEASED: 'success', CANCELLED: 'neutral' }
 export const PRIORITY_TONE: Readonly<Record<ChangePriority, Tone>> = { LOW: 'neutral', NORMAL: 'neutral', HIGH: 'warning', URGENT: 'danger' }
+/** owr-b-22a (brief owr-b-22 B2): a priority is a STATE flag of the record band only while it is urgent (High / Urgent). */
+export const urgent = (priority: ChangePriority): boolean => priority === 'HIGH' || priority === 'URGENT'
 
 /** The status of any row: its key and tone. */
 export function statusOf(row: ChangeRow): { key: string; tone: Tone } {

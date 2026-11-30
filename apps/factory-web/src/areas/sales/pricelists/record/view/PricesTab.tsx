@@ -13,7 +13,7 @@ import { percent, unitPrice } from '../../../quotes/model'
 import type { PriceEntry, PriceListDetail } from '../../api'
 import { entriesMatching, nextVersionHeld, priceColumnIds, pricesHeld, sortedEntries, versionToShow } from '../../model'
 import '../../depth/depth.css'
-import { PartState, useDay, useDepthWords, useValidity, useWords, VersionPill } from '../../parts'
+import { KindTag, PartState, useDay, useDepthWords, useValidity, useWords, VersionPill } from '../../parts'
 import type { CellState, PriceListRecordActions, PriceListRecordModel } from '../record-model'
 
 /**
@@ -134,6 +134,18 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
   return (
     <div className="fw-pl-stack">
       <Card padded>
+        {/* owr-b-22a (brief owr-b-22 B3): the list's own facts, out of the band — its kind, currency, company and the list it falls back to
+            (the New price list window's labels). */}
+        <KeyValue
+          dense
+          labelCase="sentence"
+          items={[
+            { label: t('new.kind'), value: <KindTag kind={list.kind} /> },
+            { label: t('new.currency'), value: list.currency },
+            { label: t('new.company'), value: list.companyId === null ? t('record.everyCompany') : t('record.ownCompany') },
+            ...(list.baseList ? [{ label: t('new.base'), value: <Link href={`${model.prefix}/sales/price-lists/${encodeURIComponent(list.baseList.id)}`}>{list.baseList.code}</Link> }] : []),
+          ]}
+        />
         <div className="fw-pl-tabhead">
           <div className="fw-pl-tabhead-fields">
             <Field label={t('prices.version')}>

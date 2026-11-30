@@ -616,9 +616,6 @@
   "band": {
     "back": "Garanzia e assistenza",
     "more": "Altre azioni",
-    "owner": "Responsabile: {name}",
-    "opened": "Aperto il {date}",
-    "tellsCustomer": "Avvisa il cliente",
     "decide": "Decidi la copertura…",
     "move": {
       "open": "Apri il caso",

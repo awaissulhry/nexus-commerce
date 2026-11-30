@@ -616,9 +616,6 @@
   "band": {
     "back": "Warranty & service",
     "more": "More actions",
-    "owner": "Owner: {name}",
-    "opened": "Opened {date}",
-    "tellsCustomer": "Tells the customer",
     "decide": "Decide the cover…",
     "move": {
       "open": "Open the case",

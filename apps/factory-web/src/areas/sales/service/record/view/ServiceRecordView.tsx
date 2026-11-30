@@ -4,15 +4,14 @@ import { type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Scale } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { RecordProblem, RecordSkeleton } from '../../../../quality/_shared/parts'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-259: the case on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import type { CaseRecord } from '../../api'
 import { actionHeld, coverDraftOf, emptyReturnDraft, MOVE_ACTIONS, mailStatusKey, personPhrase, primaryOf, RECORD_TABS, recordHref, repairDraftOf, type MoveAction } from '../../model'
-import { KindTag, NoticeLine, PriorityTag, ServiceMessages, StatusPill, useWords } from '../../parts'
+import { NoticeLine, PriorityTag, ServiceMessages, StatusPill, useWords } from '../../parts'
 import type { ServiceRecordActions, ServiceRecordModel } from '../view-model'
 import { ActionsTab } from './ActionsTab'
 import { CaseTab } from './CaseTab'
@@ -122,35 +121,11 @@ function Body({ model, actions, thread }: { model: ServiceRecordModel; actions?:
     { id: 'copy', label: model.copied ? t('common.copied', { number: record.number }) : t('common.copyNumber'), onSelect: () => actions?.onCopy?.() },
   ]
 
-  const garment = record.garmentSerial ?? record.serial ?? record.garmentBatch ?? record.batchNumber
-  // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 5; prototype ui.js bandHTML): the band's chips — today's details in today's order, each
-  // the design's flag in its tone. The freshness word left the band (W12: only the shell's "updates paused" notice).
-  const meta = (
-    <>
-      <KindTag kind={record.kind} flag />
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {t(`channel.${record.channel}`)}
-      </Tag>
-      <PriorityTag priority={record.priority} flag />
-      {garment && (
-        <Tag tone="neutral" className={chipClassOf('neutral')}>
-          <span className="fw-svc-code">{garment}</span>
-        </Tag>
-      )}
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {t('band.owner', { name: say(personPhrase(record.people, record.ownerId, model.me)) ?? '' })}
-      </Tag>
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {t('band.opened', { date: day(record.openedAt) })}
-      </Tag>
-      {/* B-TH-259: ONE pill in the band (the status); "Tells the customer" is a detail. */}
-      {record.notifyCustomer && (
-        <Tag tone="info" className={chipClassOf('info')}>
-          {t('band.tellsCustomer')}
-        </Tag>
-      )}
-    </>
-  )
+  // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 5; prototype ui.js bandHTML): the band's chips, each the design's flag in its tone. The
+  // freshness word left the band (W12: only the shell's "updates paused" notice).
+  // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + the priority only while it is High or Urgent (as the list row's Status cell). The kind,
+  // the channel, the garment, the owner and "Tells the customer" are the Case tab's facts already; "Opened" joined them there.
+  const meta = record.priority === 'HIGH' || record.priority === 'URGENT' ? <PriorityTag priority={record.priority} flag /> : undefined
   // B-TH-259: tabs 5 → 3 — Case counts its status mails, Linked records & actions its records.
   const tabs: TabItem[] = RECORD_TABS.map((tab) => ({ id: tab, href: recordHref(model.prefix, record.id, tab), label: t(`tab.${tab}`), count: tab === 'linked' ? record.links.length : tab === 'case' ? record.mails.length || null : null }))
 

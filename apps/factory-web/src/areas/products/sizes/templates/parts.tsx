@@ -6,7 +6,6 @@ import { Button, Tag } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { NS, type Notice, type Phrase } from './model'
-import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-5c: `flag` — the record band's chip as the design's flag
 import '../../library/library.css'
 import './templates.css'
 
@@ -35,14 +34,10 @@ export function useWords() {
 }
 
 /** Made-to-measure On / Off for a template, with the word (never colour alone): Off = nothing is checked. */
-// owr-b-5c (plan § 3 D12): `flag` — drawn in the record band as the design's flag in its tone (owr-b-12's chipClassOf); absent: as before.
-export function OnOffTag({ on, flag = false }: { on: boolean; flag?: boolean }) {
+// owr-b-22a (brief owr-b-22 B6): no flag face any more — the record band says "Made-to-measure on" in its own words, only while on.
+export function OnOffTag({ on }: { on: boolean }) {
   const { t } = useWords()
-  return (
-    <Tag tone={on ? 'success' : 'neutral'} className={flag ? chipClassOf(on ? 'success' : 'neutral') : undefined}>
-      {t(on ? 'mtm.on' : 'mtm.off')}
-    </Tag>
-  )
+  return <Tag tone={on ? 'success' : 'neutral'}>{t(on ? 'mtm.on' : 'mtm.off')}</Tag>
 }
 
 /** One notice of this catalogue, with Dismiss when offered. */

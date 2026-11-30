@@ -226,8 +226,6 @@
     "reactivate": "Reactivate",
     "everyCompany": "Every company",
     "ownCompany": "This company",
-    "shown": "Version {revision}: {days}",
-    "fallsBack": "Falls back to",
     "changed": "Someone else changed this list at {time}",
     "reload": "Reload",
     "archivedBanner": "Archived: it prices nobody. Reactivate it to change it.",

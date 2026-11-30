@@ -160,14 +160,13 @@ export function StatusPill({ status, flag = false }: { status: PartyRow['status'
   )
 }
 
-export function RoleTags({ roles, flag = false }: { roles: PartyRow['roles']; flag?: boolean }) {
+// owr-b-22a (brief owr-b-22 B3): the roles left the supplier band (the Overview card's Roles) — no band flag any more.
+export function RoleTags({ roles }: { roles: PartyRow['roles'] }) {
   const t = useT('parties')
   return (
     <span className="fw-pty-tags">
       {roles.map((role) => (
-        <Tag key={role} className={flag ? chipClassOf('neutral') : undefined}>
-          {t(`role.${role}`)}
-        </Tag>
+        <Tag key={role}>{t(`role.${role}`)}</Tag>
       ))}
     </span>
   )

@@ -35,8 +35,8 @@ export type { ProfileRecordActions, ProfileRecordModel } from '../view-model'
 /**
  * SCR-036-record — the rider profile (design sales.mtm "Record: Rider profile"; `?tab=measurements|photos|fittings|proofs|orders`,
  * `&do=` a row verb's dialog), on RecordFrame (B-TH-258; the rule of picture 38): the band in the shell's band row (‹ Made-to-measure,
- * "<rider> · <garment type>", ONE pill — the review state —, the customer, the revision, when measured, the next fitting and the
- * freshness; ONE primary — Review measurements while the newest revision waits and the person reviews, else New revision — the
+ * "<rider> · <garment type>", ONE pill — the review state —, the customer, the revision (owr-b-22a: when measured and the next fitting
+ * live in Measurements and Fittings); ONE primary — Review measurements while the newest revision waits and the person reviews, else New revision — the
  * Thread button (⌘J) and ⋯ with the rest: Send a measurement link, Book a fitting, Use in a new quote, Repeat order, Print worksheet
  * (new tab), each held with why, then the frame's Keyboard line). The rider's thread docked beside every tab (40 %), only for a
  * reader of measurements who reads threads (body data: the API's thread gate); Activity's tools are in its "⋯" (R-ACT), the rider
@@ -53,7 +53,7 @@ export function ProfileRecordView({ model, actions }: { model: ProfileRecordMode
 }
 
 function Body({ model, actions }: { model: ProfileRecordModel; actions?: ProfileRecordActions }) {
-  const { t, say, day, when } = useWords()
+  const { t, say } = useWords()
   const back = (
     <Link className="fw-mtm-link" href={listHref(model.prefix)}>
       {t('band.back')}
@@ -124,28 +124,14 @@ function Body({ model, actions }: { model: ProfileRecordModel; actions?: Profile
     { id: 'customer', label: t('band.customer', { customer: record.customer.name }), href: customerHref(model.prefix, record.partyId) },
   ]
 
-  // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 6; prototype ui.js bandHTML): the customer "name · code" is the band's words (`ref`);
-  // the chips — the revision, when it was taken, the next fitting — each the design's flag. The freshness word left the band (W12).
-  const meta =
-    latest || record.nextFittingAt ? (
-      <>
-        {latest && (
-          <Tag tone="neutral" className={chipClassOf('neutral')}>
-            {t('band.revision', { revision: latest.revision, count: record.revisions.length })}
-          </Tag>
-        )}
-        {latest && (
-          <Tag tone="neutral" className={chipClassOf('neutral')}>
-            {t('band.taken', { date: day(latest.takenAt) })}
-          </Tag>
-        )}
-        {record.nextFittingAt && (
-          <Tag tone="neutral" className={chipClassOf('neutral')}>
-            {t('band.nextFitting', { when: when(record.nextFittingAt) })}
-          </Tag>
-        )}
-      </>
-    ) : undefined
+  // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 6; prototype ui.js bandHTML): the customer "name · code" is the band's words (`ref`).
+  // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + the revision (a version word); when it was taken (Measurements, "When") and the next
+  // fitting (Fittings › Appointments) are no state and live in their tabs. The freshness word left the band (W12).
+  const meta = latest ? (
+    <Tag tone="neutral" className={chipClassOf('neutral')}>
+      {t('band.revision', { revision: latest.revision, count: record.revisions.length })}
+    </Tag>
+  ) : undefined
   // B-TH-258: the five tabs (Activity gone: its tools in the thread's "⋯", its timeline in Measurements › History).
   const tabs: TabItem[] = RECORD_TABS.map((tab) => ({
     id: tab,

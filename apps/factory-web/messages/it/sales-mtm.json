@@ -328,8 +328,6 @@
     "back": "Su misura",
     "title": "{rider} · {garment}",
     "revision": "Revisione {revision} di {count}",
-    "taken": "Misurato il {date}",
-    "nextFitting": "Prossima prova {when}",
     "more": "Altre azioni",
     "review": "Controlla le misure",
     "newRevision": "Nuova revisione",

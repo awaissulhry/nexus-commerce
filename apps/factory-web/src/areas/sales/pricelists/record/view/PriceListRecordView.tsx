@@ -8,7 +8,7 @@ import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { archiveHeld, isWideTab, nextVersionHeld, RECORD_TABS } from '../../model'
-import { KindTag, PriceListsMessages, RecordState, say, StatePill, useDepthWords, useSayAny, useValidity, useWords } from '../../parts'
+import { PriceListsMessages, RecordState, say, StatePill, useDepthWords, useSayAny, useWords } from '../../parts'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-258: the price list on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
@@ -49,7 +49,6 @@ function PriceListRecord({ model, actions, thread }: PriceListRecordProps) {
   const d = useDepthWords()
   const sayAny = useSayAny()
   const locale = useLocale()
-  const validity = useValidity()
   const listHref = `${model.prefix}/sales/price-lists`
   const list = model.list.status === 'ready' ? model.list.value : null
   const base = list ? `${listHref}/${encodeURIComponent(list.id)}` : listHref
@@ -132,27 +131,22 @@ function PriceListRecord({ model, actions, thread }: PriceListRecordProps) {
       : [{ id: 'archive', label: t('record.archive'), tone: 'danger' as const, disabled: archive !== null, description: say(t, archive) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'archive' }) }]),
   ]
   // ---- owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 2; prototype ui.js bandHTML): the design band — ‹ Price lists · the list's name ·
-  // its code in plain words · ONE pill (its state) · the chips (kind, currency, every / own company, the version shown, the list it falls
-  // back to — each the design's flag in its tone) · ONE main (Activate version N / Make next version) · ⋯ (today's lines, the shell's
-  // Print inside, the Keyboard line). The freshness word left the band (W12: only the shell's "updates paused" notice).
+  // its code in plain words · ONE pill (its state) · its flags (owr-b-22a, below) · ONE main (Activate version N / Make next version) · ⋯
+  // (today's lines, the shell's Print inside, the Keyboard line). The freshness word left the band (W12: only the shell's "updates paused" notice).
   const title = <span className="fw-pl-title">{list.name}</span>
+  // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + at most 2 state flags, as the list row shows them (PriceListsView VersionCell): the
+  // version shown (a version word) and "Draft waiting" (only while a draft waits beside it). The kind, the currency, the company and the
+  // list it falls back to left the band for the Prices tab's facts (PricesTab.tsx); the shown version's days are in its version facts.
   const meta = (
     <>
-      <KindTag kind={list.kind} flag />
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {list.currency}
-      </Tag>
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {list.companyId === null ? t('record.everyCompany') : t('record.ownCompany')}
-      </Tag>
       {list.shownVersion && (
         <Tag tone="neutral" className={chipClassOf('neutral')}>
-          {t('record.shown', { revision: list.shownVersion.revision, days: validity(list.shownVersion.validFrom, list.shownVersion.validTo) })}
+          {t('list.versionShown', { revision: list.shownVersion.revision })}
         </Tag>
       )}
-      {list.baseList && (
-        <Tag tone="neutral" className={chipClassOf('neutral')}>
-          {t('record.fallsBack')} <Link href={`${listHref}/${encodeURIComponent(list.baseList.id)}`}>{list.baseList.code}</Link>
+      {list.draftVersionId && list.shownVersion?.status !== 'DRAFT' && (
+        <Tag tone="warning" className={chipClassOf('warning')}>
+          {t('list.draftWaiting')}
         </Tag>
       )}
     </>

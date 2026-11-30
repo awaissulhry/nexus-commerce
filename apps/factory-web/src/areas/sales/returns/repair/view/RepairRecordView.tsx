@@ -4,10 +4,9 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Pencil, Send, ShieldCheck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Stepper, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Checkbox, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-259: the repair on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -24,7 +23,7 @@ import { RepairDialogs } from './RepairDialogs'
  * RecordFrame, the band in the shell's row with ONE pill (the stage), the repair's thread docked beside every tab — shared with its
  * customer (B-TH-081: the portal repair page reads it) —, Activity's tools in its "⋯" (R-ACT), ONE notice; an old ?tab=activity opens
  * the thread):
- * the band (‹ Returns & repairs, the repair number, the customer and the garment, the stage; the next step by stage and ⋯
+ * the band (‹ Returns & repairs, the repair number, the customer, the stage, the safety check (owr-b-22a); the next step by stage and ⋯
  * Cancel, Copy number), then the tabs: Intake & photos (what came in and in what state: the serial's garment, the
  * customer's DDT, the customer's words, photos, the serial's other repairs; edited with the EditModeBar), Work (the stages
  * as a stepper and their history, the repair work order, the moves held with their reason), Safety check (a protective
@@ -73,7 +72,6 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
     else if (action === 'scrap') actions?.onDialog?.({ kind: 'scrap', reason: '' })
   }
   const next = NEXT_BY_STAGE[repair.stage] ?? null
-  const garment = [repair.garment.style?.code, repair.garment.colourway?.name, repair.garment.size].filter(Boolean).join(' · ')
   const menuItem = (action: RepairAction, label: string): MenuItemDef => {
     const reason = held(action)
     return { id: action, label, onSelect: () => run(action), disabled: !!reason, description: reason ?? undefined }
@@ -105,24 +103,14 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
         band={{
           back: <Link href={`${prefix}/sales/returns`}>{t('record.back')}</Link>,
           // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 4; prototype ui.js bandHTML): the design band — ‹ Returns & repairs · the repair
-          // number · its customer in plain words · ONE pill (the stage) · the chips (the kind — today "· kind" in the title —, the garment,
-          // the safety check — each the design's flag) · the next step by stage · ⋯. The freshness word left the band (W12).
+          // number · its customer in plain words · ONE pill (the stage) · its flag (owr-b-22a, below) · the next step by stage · ⋯. The
+          // freshness word left the band (W12).
           title: <span className="fw-q-code">{repair.number}</span>,
           ref: repair.party.legalName,
           status: <RepairStagePill stage={repair.stage} flag />,
-          meta: (
-            <>
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {t(`kind.${repair.kind}`)}
-              </Tag>
-              {garment && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
-                  <span className="fw-q-code">{garment}</span>
-                </Tag>
-              )}
-              {repair.safety.required && <SafetyTag state={repair.safety.state} flag />}
-            </>
-          ),
+          // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + the safety check while one is required (a state: it waits / it failed); the kind
+          // and the garment are no state — they are the Intake tab's facts (Kind added there; Garment was there).
+          meta: repair.safety.required ? <SafetyTag state={repair.safety.state} flag /> : undefined,
           primary: next ? (
             <Button size="sm" variant="primary" heldReason={held(next)} onClick={() => run(next)}>
               {t(`repair.action.${next}`)}
@@ -252,6 +240,7 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
             <KeyValue
               columns={2}
               items={[
+                { label: t('newRepair.kind'), value: t(`kind.${repair.kind}`) }, // owr-b-22a (B3): the kind, out of the band
                 { label: t('intake.serial'), value: repair.garment.serial ?? '—' },
                 { label: t('intake.garment'), value: [repair.garment.style ? `${repair.garment.style.code} · ${repair.garment.style.name}` : null, repair.garment.colourway?.name, repair.garment.size].filter(Boolean).join(' · ') || t('intake.unknownStyle') },
                 { label: t('intake.made'), value: found ? t('newRepair.garmentFacts', { day: dayWords(found.madeOn), workOrder: found.workOrderNumber, batch: found.batchNumber ?? '—' }) : t('intake.notOurs') },

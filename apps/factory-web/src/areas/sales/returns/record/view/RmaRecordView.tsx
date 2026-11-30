@@ -5,12 +5,11 @@ import Link from 'next/link'
 import { MoreHorizontal, PackageCheck, Wrench } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { Section } from '../../../../quality/_shared/parts'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-259: the return on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -135,28 +134,12 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
         band={{
           back: <Link href={`${prefix}/sales/returns`}>{t('record.back')}</Link>,
           // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 3; prototype ui.js bandHTML): the design band — ‹ Returns & repairs · the RMA number ·
-          // its customer in plain words · ONE pill · the chips (its order, their reference — each the design's flag) · Receive goods · ⋯ (today's
-          // lines, the shell's Print inside, the Keyboard line with R). The freshness word left the band (W12).
+          // its customer in plain words · ONE pill · Receive goods · ⋯ (today's lines, the shell's Print inside, the Keyboard line with R). The freshness word left the band (W12).
           title: <span className="fw-q-code">{rma.number}</span>,
           ref: rma.party?.legalName ?? '—',
           status: <ReturnStatusPill status={rma.status} flag />,
-          meta:
-            rma.salesOrder || rma.customerRef ? (
-              <>
-                {rma.salesOrder && (
-                  <Tag tone="neutral" className={chipClassOf('neutral')}>
-                    <Link className="fw-q-link fw-q-code" href={`${prefix}/sales/orders/${encodeURIComponent(rma.salesOrder.id)}`}>
-                      {rma.salesOrder.number}
-                    </Link>
-                  </Tag>
-                )}
-                {rma.customerRef && (
-                  <Tag tone="neutral" className={chipClassOf('neutral')}>
-                    {t('row.theirRef', { ref: rma.customerRef })}
-                  </Tag>
-                )}
-              </>
-            ) : undefined,
+          // owr-b-22a (brief owr-b-22 B2, B3): ONE pill, no other chip — its order (a link) and their reference are no state: they moved to
+          // the facts below (Order / invoice).
           primary: (
             <Button size="sm" variant="primary" heldReason={held('receive')} aria-keyshortcuts="r" onClick={() => actions?.onDialog?.({ kind: 'receive', draft: receiptDraftOf(rma) })}>
               <PackageCheck size={14} aria-hidden /> {t('action.receive')}
@@ -217,6 +200,25 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
             columns={3}
             items={[
               { label: t('fact.site'), value: rma.site ? `${rma.site.code} · ${rma.site.name}` : '—' },
+              // owr-b-22a (B3): its order and their reference, out of the band (the list's "Order / invoice" column).
+              ...(rma.salesOrder || rma.customerRef
+                ? [
+                    {
+                      label: t('col.order'),
+                      value: (
+                        <>
+                          {rma.salesOrder && (
+                            <Link className="fw-q-link fw-q-code" href={`${prefix}/sales/orders/${encodeURIComponent(rma.salesOrder.id)}`}>
+                              {rma.salesOrder.number}
+                            </Link>
+                          )}
+                          {rma.salesOrder && rma.customerRef ? ' · ' : null}
+                          {rma.customerRef ? t('row.theirRef', { ref: rma.customerRef }) : null}
+                        </>
+                      ),
+                    },
+                  ]
+                : []),
               { label: t('fact.due'), value: rma.goodsDueBy ? dayWords(rma.goodsDueBy) : '—' },
               { label: t('fact.freight'), value: rma.policy.freightPaidByNow ? t(`freight.now.${rma.policy.freightPaidByNow}`) : rma.policy.freightPaidBy === 'BY_CAUSE' ? t('freight.byCauseOpen') : '—' },
               { label: t('fact.owner'), value: owner ? ('key' in owner ? t(owner.key) : owner.name) : '—' },

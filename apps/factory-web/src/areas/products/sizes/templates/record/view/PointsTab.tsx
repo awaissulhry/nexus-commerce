@@ -30,6 +30,8 @@ export function PointsTab({ model, template, actions, onPreview }: { model: Temp
       <div className="fw-lib-head-text">
         <h2 className="fw-lib-title">{t('points.title')}</h2>
         <p className="fw-lib-hint">{t('points.intro', { count: active.length, required: active.filter((point) => point.required).length })}</p>
+        {/* owr-b-22a (brief owr-b-22 B3): the template's facts that left the record band — its product type and who keeps it. */}
+        <p className="fw-lib-hint">{[t(`type.${template.productType}`), template.companyId ? t('record.ownCompany') : t('record.everyCompany')].join(' · ')}</p>
       </div>
       <div className="fw-lib-actions">
         <Button size="sm" variant="secondary" heldReason={active.length === 0 ? t('points.previewHeld') : null} onClick={onPreview}>
