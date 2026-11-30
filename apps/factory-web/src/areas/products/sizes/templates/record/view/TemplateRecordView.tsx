@@ -1,11 +1,14 @@
 'use client'
 
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Archive, MoreHorizontal, RotateCcw } from 'lucide-react'
-import { Banner, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { Button, Input, Kbd, Pill } from '@nexus/ui/primitives'
+import Link from 'next/link'
+import { Archive, RotateCcw } from 'lucide-react'
+import { Banner, Field, type MenuItemDef } from '@nexus/ui/components'
+import { Button, Input, Kbd, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
-import { RecordFrame, RecordState } from '../../../../library/parts'
+import { BandFlags } from '../../../../../../lib/band-flags/BandFlags'
+import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
+import { RecordTabs, RecordWaiting } from '../../../../library/parts'
 import type { TemplateRules, TemplateView } from '../../api'
 import { archiveHeld, listHref, nameIn, recordHref, RECORD_TABS, renameHeld, restoreHeld, ridersHref, switchHeld, type Notice, type Phrase, type PointDraft, type RecordTab, type TemplateCan } from '../../model'
 import { NoticeLine, OnOffTag, TemplatesMessages, useWords } from '../../parts'
@@ -65,10 +68,11 @@ export interface TemplateRecordActions {
 }
 
 /**
- * SCR-049-template — a measurement template (design products.sizes, record "Measurement template"; B-W1-17 on B-W2b-358/-248): the
- * band (‹ Measurement templates, "<code> · <name>", its product type and who keeps it, its status and Made-to-measure On / Off,
- * ⋯ Rename, Archive / Restore (held with why: its rules on, styles measured with it), the riders measured for it, Copy code) and
- * its tabs: Points (`?tab=points`), Made-to-measure (`?tab=mtm`: built OFF per template, the Owner's switch) and Where used
+ * SCR-049-template — a measurement template (design products.sizes, record "Measurement template"; B-W1-17 on B-W2b-358/-248), on
+ * the shared record frame (owr-b-5c, plan § 3 D12; prototype ui.js:164-168 bandHTML): the design band (‹ Measurement templates ·
+ * the code · its name as the ref · ONE pill (Active / Archived) · Made-to-measure On / Off, its product type and who keeps it as
+ * flags · no main · ⋯ Rename, Archive / Restore (held with why: its rules on, styles measured with it), the riders measured for it,
+ * Copy code, the shell's Print, the Keyboard line) and its tabs: Points (`?tab=points`), Made-to-measure (`?tab=mtm`: built OFF per template, the Owner's switch) and Where used
  * (`?tab=whereused`). Fetches nothing.
  */
 export function TemplateRecordView({ model, actions }: { model: TemplateRecordModel; actions?: TemplateRecordActions }) {
@@ -83,10 +87,10 @@ function Body({ model, actions }: { model: TemplateRecordModel; actions?: Templa
   const { t, say, locale } = useWords()
   const [preview, setPreview] = useState<boolean>(!!model.preview)
   const back = { href: listHref(model.prefix), label: t('record.back') }
-  if (!model.can.view || model.template.status === 'forbidden') return <RecordState back={back} state="forbidden" />
-  if (model.template.status === 'loading') return <RecordState back={back} state="loading" />
-  if (model.template.status === 'notFound') return <RecordState back={back} state="notFound" />
-  if (model.template.status === 'error') return <RecordState back={back} state="error" problem={null} onRetry={() => actions?.onRetry?.()} />
+  if (!model.can.view || model.template.status === 'forbidden') return <RecordWaiting recordType="MeasurementTemplate" back={back} state="forbidden" />
+  if (model.template.status === 'loading') return <RecordWaiting recordType="MeasurementTemplate" back={back} state="loading" />
+  if (model.template.status === 'notFound') return <RecordWaiting recordType="MeasurementTemplate" back={back} state="notFound" />
+  if (model.template.status === 'error') return <RecordWaiting recordType="MeasurementTemplate" back={back} state="error" problem={null} onRetry={() => actions?.onRetry?.()} />
   const template = model.template.value
   const archived = template.status === 'ARCHIVED'
   const heldItem = (id: string, label: string, held: Phrase | null, onSelect: () => void, tone?: 'danger'): MenuItemDef => ({ id, label, disabled: !!held, description: say(held) ?? undefined, onSelect, ...(tone ? { tone } : {}) })
@@ -100,25 +104,34 @@ function Body({ model, actions }: { model: TemplateRecordModel; actions?: Templa
   return (
     <>
       <RecordFrame
-        back={back}
-        title={`${template.code} · ${nameIn(template, locale)}`}
-        meta={
-          <span className="fw-lib-inline">
-            <span>{t(`type.${template.productType}`)}</span>
-            <span>{template.companyId ? t('record.ownCompany') : t('record.everyCompany')}</span>
-          </span>
-        }
-        status={
-          <span className="fw-lib-inline">
-            <Pill tone={archived ? 'neutral' : 'success'}>{t(`status.${template.status}`)}</Pill>
-            <OnOffTag on={template.rulesOn} />
-          </span>
-        }
-        actions={<Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('record.more') }} items={menu} />}
-        tabs={tabs}
-        active={model.tab}
-        tabHref={(tab) => recordHref(model.prefix, template.id, tab as RecordTab)}
+        recordType="MeasurementTemplate"
+        personId={null}
+        thread={null}
+        threadLabel={`${template.code} · ${nameIn(template, locale)}`}
+        band={{
+          back: <Link href={back.href}>{back.label}</Link>,
+          // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (Active / Archived); Made-to-measure On / Off (it
+          // sat beside the pill in the status) first among the flags, then the product type and who keeps it. No main (today's had none).
+          title: template.code,
+          ref: nameIn(template, locale),
+          status: (
+            <BandFlags>
+              <Pill tone={archived ? 'neutral' : 'success'}>{t(`status.${template.status}`)}</Pill>
+            </BandFlags>
+          ),
+          meta: (
+            <BandFlags>
+              <OnOffTag on={template.rulesOn} />
+              <Tag tone="neutral">{t(`type.${template.productType}`)}</Tag>
+              <Tag tone="neutral">{template.companyId ? t('record.ownCompany') : t('record.everyCompany')}</Tag>
+            </BandFlags>
+          ),
+          more: menu,
+          moreLabel: t('record.more'),
+          design: true,
+        }}
       >
+        <RecordTabs tabs={tabs} active={model.tab} tabHref={(tab) => recordHref(model.prefix, template.id, tab as RecordTab)} />
         {model.changed && (
           <Banner
             tone="warning"
