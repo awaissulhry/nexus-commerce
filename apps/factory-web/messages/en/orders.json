@@ -2845,6 +2845,14 @@
         "right": "Recording the customer's goods at this site needs the right to receive goods."
       },
       "done": "Receipt {number} recorded"
+    },
+    "floorAsks": {
+      "asked": "The customer is asked in the chat of the order.",
+      "answered": "The worker sees the answer on the basket.",
+      "answer": {
+        "empty": "Type what the customer answered.",
+        "long": "The answer has at most 500 characters."
+      }
     }
   },
   "changesTab": {

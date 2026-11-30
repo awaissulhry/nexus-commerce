@@ -328,17 +328,19 @@ export function notesOf(row: CardRow, draft: LinesDraft): { readonly notes: numb
 
 export interface ChargeRow {
   readonly id: string
-  /** DEVELOPMENT / SAMPLE / TOOLING when the read says it; null: "Charge". */
+  /** DEVELOPMENT / SAMPLE / TOOLING / CHARGE (owr-s2-9w G3: added on the order) when the read says it; null: "Charge". */
   readonly kind: string | null
   readonly forStyle: string | null
   readonly amount: number | null
+  /** owr-s2-9w G3: a CHARGE's own words ("Rush fee": the line's description, as the server writes it); null for the quote's kinds. */
+  readonly label: string | null
 }
 
 export const chargesOf = (order: Pick<Order, 'lines'>): ChargeRow[] =>
   [...order.lines]
     .filter((line) => line.kind === 'FEE')
     .sort((a, b) => a.seq - b.seq)
-    .map((line) => ({ id: line.id, kind: line.feeKind ?? null, forStyle: line.style?.code ?? null, amount: line.netAmount ?? null }))
+    .map((line) => ({ id: line.id, kind: line.feeKind ?? null, forStyle: line.style?.code ?? null, amount: line.netAmount ?? null, label: line.feeKind === 'CHARGE' ? (line.description?.trim() || null) : null }))
 
 /** The order's tax basis, read from its own figures (the no-VAT company switch is a later job). */
 export type TaxBasis = { readonly kind: 'gross'; readonly rate: string | null } | { readonly kind: 'vat'; readonly rate: string } | { readonly kind: 'vatNone'; readonly nature: string }

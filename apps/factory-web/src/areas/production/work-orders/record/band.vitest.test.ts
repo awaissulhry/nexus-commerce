@@ -22,6 +22,11 @@ import { WorkOrderRecordView } from './view/WorkOrderRecordView'
  * owr-b-12 (12.4; BASE look B-9): the chips are customer · % done · the supervisor as a PLAIN chip · rush · due (ONE row on a PC); the
  * product line, health, waiting on, split from, batch, revision and site went to the Overview; the style picture before the title; a held
  * main says why beside it; Change the supervisor… is a line of the ⋯.
+ * owr-b-14 (14.1; BASE look B-9: still 2 rows at 1440, 4 on a 390 phone): the design's band rule (prototype rec.js:80-81 — `ref` = the
+ * customer, `chips` = ONE status + its flags; ui.js:49 lateFlag; base.css:117-122 one row, v2.css:952 the acts wrap only when the room
+ * is short): the customer leads the band's words; the chips are the pill, Late (only when late), rush, Mixed customers and the Owner's
+ * plain supervisor chip; % done and the due date left the band (the size run; Facts: Due date); a held main keeps its reason in its own
+ * tooltip and aria-description — no held words beside it (the design's JS draws no `heldtxt`).
  */
 
 const seen = vi.hoisted(() => ({ bands: [] as unknown[] }))
@@ -155,12 +160,14 @@ describe('owr-b-12 (12.4; BASE look B-9) — the work order band on ONE row: the
   const chipsOf = (band: string): string => band.slice(band.indexOf('class="fw-rcf-dchips"'), band.indexOf('class="fw-rcf-dacts"'))
   const VIEW = readFileSync(new URL('./view/WorkOrderRecordView.tsx', import.meta.url), 'utf8')
 
-  it('the chips: (the customer ·) % done · due; no product line, health, waiting on, batch, revision, site or split from any more', () => {
+  // owr-b-14 (14.1, pin moved): was "the chips: (the customer ·) % done · due" — the design's chips are ONE status + its flags only.
+  it('the chips: the pill and its flags only — no % done, no due date, no customer chip; no product line, health, waiting on, batch, revision, site or split from', () => {
     const band = bandOf(page(RUNNING).html)
     const chips = textOf(chipsOf(band))
-    expect(chips).toContain('% done')
-    expect(chips).toMatch(/\bDue\b/)
-    expect(chips.indexOf('% done')).toBeLessThan(chips.search(/\bDue\b/))
+    expect(chips).not.toContain('% done')
+    expect(chips).not.toMatch(/\bDue\b/)
+    expect(chips).not.toContain('ALPHA') // the customer is the band's words (ref), not a chip
+    expect(chips).not.toMatch(/\bLate\b/) // not late: no flag
     const row = textOf(rowOf(band))
     for (const gone of [WO.style.code, WO.style.name, WO.batchNumber!, WO.site.code, 'Rev ', 'frozen']) expect(row, gone).not.toContain(gone)
     expect(row).not.toMatch(/\bBatch\b|\bWaiting on\b|Split from/)
@@ -195,21 +202,56 @@ describe('owr-b-12 (12.4; BASE look B-9) — the work order band on ONE row: the
     expect(band.indexOf('class="fw-rcf-pic"')).toBeLessThan(band.indexOf('class="fw-rcf-dtitle"'))
   })
 
-  it('a held main says why beside it (the design\'s held text, base.css:122), the button keeps its reason; none while it may run', () => {
+  // owr-b-14 (14.1, pin moved): was "a held main says why beside it (base.css:122)" — the prototype's JS draws no `heldtxt` in any band
+  // (the class is only styled and hidden, base.css:122 / :166), so the held words left; the button keeps its reason.
+  it('a held main keeps its reason in its own tooltip and aria-description; no held words beside it (the design draws none)', () => {
     // Complete, held without workorders.manage (production _shared/model nextStep: held.noManage).
     const ready = caseOf('ready-to-complete')
     const main = mainOf(bandOf(page({ ...ready, can: { ...ready.can, manage: false } }).html))
     expect(main).toContain('aria-disabled="true"')
-    expect(main).toContain('class="fw-wob-heldtxt" aria-hidden="true"')
     const why = main.match(/aria-description="([^"]+)"/)?.[1] ?? ''
     expect(why.length).toBeGreaterThan(0)
-    const words = main.match(/class="fw-wob-heldtxt" aria-hidden="true">([\s\S]*?)<\/span>/)?.[1] ?? ''
-    expect(textOf(words).trim()).toBe(textOf(why).trim())
-    expect(mainOf(bandOf(page(caseOf('ready-to-complete')).html))).not.toContain('fw-wob-heldtxt')
-    expect(VIEW).toContain('const mainHeld = reportButton ? finishWait : stepButton ? stepHeld : null')
-    const css = readFileSync(new URL('./view/work-order-band.css', import.meta.url), 'utf8')
-    expect(css).toMatch(/\.fw-wob-heldtxt \{[^}]*max-width: 260px;[^}]*font-size: var\(--nds-font-size-sm\);[^}]*color: var\(--nds-text-2\);/)
-    expect(css).toMatch(/@media \(max-width: 1279px\) \{\s*\.fw-wob-heldtxt \{\s*display: none;/)
+    expect(main).not.toContain('fw-wob-heldtxt')
+    expect(textOf(main.replace(/aria-description="[^"]*"/g, ''))).not.toContain(textOf(why).trim()) // the reason is not written beside it
+    expect(VIEW).not.toContain('fw-wob-')
+    expect(VIEW).not.toContain("import './work-order-band.css'")
+    expect(VIEW).toContain('const primary = mainButton ?? undefined')
+  })
+
+  it('the customer leads the band\'s words (prototype rec.js:80 `ref` = the customer): a link with parties.view, else its code; then its orders', () => {
+    const owner = bandOf(page(caseOf('band-facts')).html)
+    const ref = owner.slice(owner.indexOf('class="fw-rcf-dref"'), owner.indexOf('class="fw-rcf-dchips"'))
+    expect(ref).toMatch(/href="[^"]*\/sales\/customers\/[^"]+"/)
+    const text = textOf(ref)
+    expect(text).toContain('Moto Demo S.r.l. · SO-DEMO-0042')
+    expect(text).toContain('PO PO-ESEMPIO-7')
+    const manager = bandOf(page(caseOf('band-code')).html)
+    const plain = manager.slice(manager.indexOf('class="fw-rcf-dref"'), manager.indexOf('class="fw-rcf-dchips"'))
+    expect(textOf(plain)).toContain('ALPHA · SO-DEMO-0042')
+    expect(plain).not.toContain('/sales/customers/')
+    // A work order made before the one-customer rule: no customer in the words; Mixed customers is its flag.
+    const mixed = bandOf(page(caseOf('mixed')).html)
+    expect(textOf(chipsOf(mixed))).toContain('Mixed customers (made before the rule)')
+    expect(textOf(mixed.slice(mixed.indexOf('class="fw-rcf-dref"'), mixed.indexOf('class="fw-rcf-dchips"')))).not.toContain(' · ')
+  })
+
+  it('a late work order: the design\'s Late flag (a clock, "Late") right after the pill, then rush; the due date is a fact of the Overview', () => {
+    const value = RUNNING.workOrder.status === 'ready' ? RUNNING.workOrder.value : WO
+    const late = bandOf(page({ ...RUNNING, workOrder: { status: 'ready', value: { ...value, daysLate: 3, rush: true } } }).html)
+    const chips = chipsOf(late)
+    const text = textOf(chips)
+    expect(text).toMatch(/\bLate\b/)
+    expect(text).not.toMatch(/\bDue\b|days? late/)
+    expect(chips.indexOf('class="nds-pill ')).toBeLessThan(chips.indexOf('Late'))
+    expect(text.indexOf('Rush')).toBeGreaterThan(text.indexOf('Late'))
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].production!['band.late'], locale).toBeTruthy()
+    expect(CATALOGUE.en.production!['band.late']).toBe('Late')
+    // gone with the chips (nothing unused stays): the due words, % done
+    for (const gone of ['record.due', 'record.dueLate_one', 'record.dueLate_other', 'band.done', 'band.doneUnknown']) {
+      for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].production![gone], `${locale} ${gone}`).toBeUndefined()
+    }
+    const overview = readFileSync(new URL('./view/OverviewTab.tsx', import.meta.url), 'utf8')
+    expect(overview).toContain("{ label: t('overview.due'), value: workOrder.dueDate ? formatDate(`${workOrder.dueDate}T12:00:00Z`, { locale }) : '—' },")
   })
 
   it('the facts that left the band stand on the Overview (style, site, split from, revision; batch before the release too)', () => {

@@ -31,7 +31,7 @@ import {
   type ComponentLine,
 } from './model'
 import { CostNowCard, type CostNowModel } from './view/CostNowCard'
-import { PriceCard } from './view/PriceCard'
+import { PriceCard, stepsOf } from './view/PriceCard'
 
 /**
  * owb-pd5b step 5.3 (S4; design plan § 5zh) — the Cost tab: the 9 categories in 4 parts (MATERIAL + LEATHER → Materials, LABOUR → Work,
@@ -222,8 +222,27 @@ describe('price against cost', () => {
     })
     const html = render(createElement(PriceCard, { model: { state: 'ready', problem: null, targetPct: answer.targetPct, rows: answer.rows, lowest: answer.lowestPriceForTarget, money: euro }, onRetry: () => undefined }))
     const text = textOf(html)
-    for (const part of ['Price against cost', 'Brand Alpha', 'from 50 pieces', 'keeps the target', 'under the target', 'The lowest price that keeps 35 %: €292.31.', 'The margin is a share of the PRICE']) expect(text, part).toContain(part)
+    // owr-s4-10 (D3, moved pins): the pieces as the design's quantity step ("50 and more", was "from 50 pieces"); the customer by its name only.
+    for (const part of ['Price against cost', 'Brand Alpha', '50 and more', '1 and more', 'keeps the target', 'under the target', 'The lowest price that keeps 35 %: €292.31.', 'The margin is a share of the PRICE']) expect(text, part).toContain(part)
+    expect(text).not.toContain('ALPHA')
+    expect(text).not.toContain('Against the target')
+    expect(html).toContain('aria-label="Against the target"')
     expect(html.match(/class="fw-ct-mbar"/g)?.length).toBe(2)
+  })
+
+  it('owr-s4-10 (D3): each row reads its quantity step as the design — "1 – 50", "51 – 100", "101 and more" — per customer and material', () => {
+    const row = (id: string, material: string | null, minQty: number) => ({ customer: { id, code: id.toUpperCase(), name: id }, material, minQty })
+    const rows = [row('seed', 'Cowhide', 1), row('seed', 'Cowhide', 51), row('seed', 'Cowhide', 101), row('volta', 'Cowhide', 1), row('volta', 'Cowhide', 21), row('seed', 'Kangaroo', 1)]
+    expect(stepsOf(rows)).toEqual([
+      { from: 1, upTo: 50 },
+      { from: 51, upTo: 100 },
+      { from: 101, upTo: null },
+      { from: 1, upTo: 20 },
+      { from: 21, upTo: null },
+      { from: 1, upTo: null },
+    ])
+    expect([words('en')['price.step.range'], words('en')['price.step.open']]).toEqual(['{from} – {upTo}', '{from} and more'])
+    expect([words('it')['price.step.range'], words('it')['price.step.open']]).toEqual(['{from} – {upTo}', '{from} e oltre'])
   })
 
   it('without the price or the cost grain the server refuses: the card says so plainly, no Try again', () => {

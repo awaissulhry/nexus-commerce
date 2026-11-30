@@ -1,6 +1,6 @@
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { FEE_CREDIT_AGAINST_BULK } from '@nexus/factory-domain/sales/price-waterfall/rules'
-import type { SalesFeeKind, SalesLineKind } from '@nexus/factory-domain/sales/quotes/quotes'
+import type { OrderFeeKind, SalesLineKind } from '@nexus/factory-domain/sales/quotes/quotes' // owr-s2-9b: an order's fee may be a CHARGE
 import type { CommandCaller } from '../../../core/command'
 import { officeOrder } from '../orders/moves'
 import { decimal } from '../quotes/store'
@@ -33,7 +33,7 @@ export async function orderPricing(caller: CommandCaller, orderId: string) {
           lineId: line.id,
           seq: line.seq,
           kind: line.kind as SalesLineKind,
-          feeKind: (line.feeKind ?? null) as SalesFeeKind | null,
+          feeKind: (line.feeKind ?? null) as OrderFeeKind | null,
           description: line.description,
           quantity: line.quantity,
           unitPrice: asMoney('price', unitPrice),

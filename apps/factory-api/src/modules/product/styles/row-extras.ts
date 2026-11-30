@@ -58,9 +58,9 @@ import { roughChainOf } from '../../costing/price-against-cost/store'
  *                0 without either right.
  *   agreedRange  the lowest and highest agreed price of the style, and how many (owr-s4-1 step 1.2: A/modules/pricing agreedRangeOf,
  *                the one price function's rows) — the agreed and offered prices of the customers pricelists.view reaches (company
- *                and customer), of the Europe/Rome day's year else the latest earlier one; for a customer with no agreed row for
- *                the style, its CUSTOMER price list in force today as before (ACTIVE list, ACTIVE version and entry in force on
- *                the day; the lists pricelists.view reaches); EUR only; marked price (the grain filter drops it), null: none.
+ *                and customer), of the Europe/Rome day's year else the latest earlier one; EUR only; marked price (the grain
+ *                filter drops it), null: none. owr-s4-12: never a price list entry (a list is not an agreed price): a product
+ *                with no agreed price has no range ("No agreed price") and so no margin.
  *   marginPct    the margin of the LOWEST agreed price (a share of the price, factory-domain pricelists marginPctOf) on the kept
  *   marginFrom   standard cost: the dearest FROZEN StandardCost in force today of the style's finished items (one per SKU) for
  *                the style's company (KEPT); none kept: the median of the same figure over the other products of its kind — its
@@ -421,8 +421,8 @@ export async function rowExtras(client: Reader, context: RequestContext, rows: r
   const day = dayValue(today)
   const kinds = await kindsOf(client, rows)
   const orders = await openOrderCounts(client, context, rows)
-  // owr-s4-1 (step 1.2): the agreed prices of the one price function (A/modules/pricing agreedRangeOf), a customer's list as before
-  // while it has no agreed row for the product.
+  // owr-s4-1 (step 1.2): the agreed prices of the one price function (A/modules/pricing agreedRangeOf); owr-s4-12: only those, never
+  // a customer's price list.
   const prices = holds(actor, 'money.price') || holds(actor, 'money.margin') ? await agreedRangeOf(client, actor, { styleIds: rows.map((row) => row.id), day: today }) : new Map<string, Decimal[]>()
   const marginOf = await margins(client, actor, rows, prices, kinds, listCompanyId, day)
   return new Map(

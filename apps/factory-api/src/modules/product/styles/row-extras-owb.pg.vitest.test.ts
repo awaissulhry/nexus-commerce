@@ -5,9 +5,11 @@ import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedPricing } from '../../../../../../packages/factory-db/seed/pricing'
+import { seed as seedAgreedPrices, type AgreedPricesSeed } from '../../../../../../packages/factory-db/seed/agreed-prices'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
@@ -21,6 +23,9 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
  * jacket, CONFIRMED) and the production seed's SEED-JKT-02 (the same kind: a jacket without a type profile). Every figure is
  * made up. Run with `node scripts/factory/run-pg-tests.mjs product/styles/row-extras-owb`.
  * owr-s4-5 step 2 adds the ROUGH source (KEPT → ROUGH → KIND); written, not run (checks at the end).
+ * owr-s4-12 ("agreed" means one thing): SEED-PL-P1 is a price LIST, not an agreed price — while the jacket has no agreed price the
+ * row has no range and no margin; the range case then agrees P1's prices of this year for the jacket in Cowhide (the agreed prices
+ * seed's leather; 1–50 430.00 AGREED, 51+ 420.00 an OFFER), so the margins below still read the lowest agreed price, 420.00.
  */
 
 let db: MigratedDatabase
@@ -33,7 +38,10 @@ const tenant = seedId('tenant')
 const owner = seedId('actor')
 const companyA = seedId('company:A')
 const jacket = seedId('product:style:JKT-01')
+const P1 = seedId('party:P1')
 const AT = new Date('2026-11-01T08:00:00.000Z')
+const thisYear = Number.parseInt(businessDate(new Date()).slice(0, 4), 10)
+let leather: AgreedPricesSeed['leather']
 
 const VIEW: Permission[] = ['product.styles.view', 'orders.view', 'pricelists.view', 'costing.view']
 const grant = (permissions: readonly Permission[]): Grant => ({ permissions: [...permissions], companies: 'all', sites: 'all', parties: 'all' })
@@ -46,12 +54,26 @@ const SESSIONS: Record<string, () => SessionContext> = {
 }
 
 type Json = Record<string, any>
+const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await db.admin.query(sql, values)).rows as R[]
 async function ok(session: string, url: string): Promise<Json> {
   const response = await app.inject({ method: 'GET', url, headers: { 'x-test-session': session } })
   expect(response.statusCode, response.body).toBe(200)
   return response.json()
 }
 const rowOf = async (session: string, styleId = jacket): Promise<Json> => (await ok(session, `/product/styles?status=ALL&companyId=${companyA}&limit=200`)).styles.find((row: Json) => row.id === styleId)
+
+/** owr-s4-12: P1's agreed prices of this year for the jacket in Cowhide — 1–50 430.00 (AGREED), 51+ 420.00 (an OFFER: it prices drafts, so it counts). */
+async function agreeThisYear(): Promise<void> {
+  const step1 = newId()
+  const step51 = newId()
+  await admin(`INSERT INTO "AgreedPriceStep" (id, "tenantId", "partyId", year, "fromQty", seq, version, "createdById") VALUES ($1, $2, $3, $4, 1, 0, 1, $5), ($6, $2, $3, $4, 51, 1, 1, $5)`, [step1, tenant, P1, thisYear, owner, step51])
+  await admin(
+    `INSERT INTO "AgreedPrice" (id, "tenantId", "companyId", "partyId", year, "styleId", "materialValueId", "stepId", "unitPrice", currency, state, "offeredAt", "offeredById", "agreedAt", "agreedById", version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 430.00, 'EUR', 'AGREED', now() - interval '1 hour', $9, now(), $9, 1),
+            ($10, $2, $3, $4, $5, $6, $7, $11, 420.00, 'EUR', 'OFFER', now(), $9, NULL, NULL, 1)`,
+    [newId(), tenant, companyA, P1, thisYear, jacket, leather.cow, step1, owner, newId(), step51],
+  )
+}
 
 /** A FINISHED item for the SKU (made once) and a FROZEN standard cost of company A for it from 2026-10-01, as finance keeps one. */
 async function keep(variantId: string, code: string, unitCost: string): Promise<void> {
@@ -77,6 +99,8 @@ beforeAll(async () => {
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 8 } })
   await seedCore({ db: database, namespace: NS })
   await seedPricing({ db: database, namespace: NS })
+  // owr-s4-12: the leather an agreed price is for (the seed's own grid is for NEXT year: unused today).
+  leather = (await seedAgreedPrices({ db: database, namespace: NS })).leather
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     {
@@ -102,7 +126,15 @@ describe('what the Products list adds (owb-pd1 1.2)', () => {
     expect((await rowOf('plain')).openOrders).toBe(0)
   })
 
-  it('gives the agreed price range only with the price grain', async () => {
+  it('gives the agreed price range only with the price grain — agreed prices only, never the customer\'s list (owr-s4-12)', async () => {
+    // P1's list prices the jacket (SEED-PL-P1: 420.00, RED 430.00), but a list is not an agreed price: "No agreed price", no margin.
+    const before = await rowOf('everything')
+    expect('agreedRange' in before).toBe(true)
+    expect(before.agreedRange).toBeNull()
+    expect(before.marginPct).toBeNull()
+    expect((await rowOf('priceOnly')).agreedRange).toBeNull()
+    // P1 agrees this year's prices: they ARE the range (430.00 and the offer 420.00).
+    await agreeThisYear()
     const row = await rowOf('everything')
     expect(row.agreedRange).toMatchObject({ count: 2, currency: 'EUR' })
     expect([Number(row.agreedRange.low), Number(row.agreedRange.high)]).toEqual([420, 430])
