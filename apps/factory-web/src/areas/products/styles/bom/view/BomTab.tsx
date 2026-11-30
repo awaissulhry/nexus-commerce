@@ -881,7 +881,8 @@ function BeforeSection({ facts }: { facts: readonly LineFacts[] }) {
   const waits = longestWaits(facts)
   const sent = customerSent(facts)
   return (
-    <Section id="pd-mat-before" icon={<Clock />} tone="yellow" title={td('mat.before.title')} answer={waits[0] ? td('mat.before.answer', { code: waits[0].code, count: waits[0].wait ?? 0 }) : td('mat.before.noWaits')} info={<p>{td('mat.before.info')}</p>}>
+    // owr-s4-11 (look W80; prototype mat.js:50): "Order first: <material>. It takes n days." — the material's name, as the design.
+    <Section id="pd-mat-before" icon={<Clock />} tone="yellow" title={td('mat.before.title')} answer={waits[0] ? td('mat.before.answer', { name: waits[0].name, count: waits[0].wait ?? 0 }) : td('mat.before.noWaits')} info={<p>{td('mat.before.info')}</p>}>
       {waits.length > 0 ? (
         <ol className="fw-pd-mat-rows">
           {waits.map((line) => (
@@ -948,7 +949,8 @@ function OrderNeedSection({ bom, facts, costs }: { bom: BomView; facts: readonly
   const pieces = piecesOf(piecesText)
   const rows = pieces === null ? [] : orderNeedOf(bom, facts, size || null, pieces)
   return (
-    <Section id="pd-mat-need" icon={<ChartColumn />} tone="emerald" title={td('mat.need.title')} answer={td('mat.need.answer')} info={<p>{td('mat.need.info')}</p>}>
+    // owr-s4-11 (look W80; prototype mat.js:56): no answer sentence — the pieces, the size and the needs say it.
+    <Section id="pd-mat-need" icon={<ChartColumn />} tone="emerald" title={td('mat.need.title')} info={<p>{td('mat.need.info')}</p>}>
       <div className="fw-pd-mat-need">
         <Field label={td('mat.need.pieces')} error={pieces === null ? td('mat.need.piecesHeld') : undefined}>
           <Input inputMode="numeric" value={piecesText} onChange={(event) => setPiecesText(event.target.value)} />
