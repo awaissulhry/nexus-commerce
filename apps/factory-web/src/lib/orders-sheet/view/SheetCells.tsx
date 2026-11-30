@@ -113,8 +113,8 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
           <Plus size={14} aria-hidden />
         </Button>
       )}
-      {/* owr-s2-3 (P5): the office's bin stays here; the customer's moved to the act cell as its "x" (sideActOf) */}
-      {ctx.kind === 'office' && order.life === 'DRAFT' && order.may.deleteDraft && (
+      {/* prototype sheet.js:127: the bin on a draft, both doors ("Delete this draft (it was never sent)"); the door asks first */}
+      {order.life === 'DRAFT' && order.may.deleteDraft && (
         <Button size="sm" variant="quiet" aria-label={t('part.deleteDraft', { number })} title={t('part.deleteDraft', { number })} onClick={() => ctx.onOpen(targetOf('deleteDraft', order.key))}>
           <Trash2 size={14} aria-hidden />
         </Button>
@@ -251,7 +251,7 @@ export function DetailChips({ own, t }: { own: readonly SheetOwnValue[]; t: Tran
   )
 }
 
-const ACT_ICON: Partial<Record<SheetAct, typeof X>> = { withdraw: X, askCancel: X, deleteDraft: X }
+const ACT_ICON: Partial<Record<SheetAct, typeof X>> = { withdraw: X, askCancel: X }
 
 export function ActButtons({ order, kind, t, onOpen }: { order: OrdersSheetOrder; kind: SheetKind; t: Translate; onOpen: (target: string) => void }) {
   const main = mainActOf(order, kind)

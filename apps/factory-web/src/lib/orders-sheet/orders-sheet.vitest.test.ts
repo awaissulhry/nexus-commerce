@@ -185,9 +185,9 @@ describe('owb-of3 step 1 — sums, days, asks, totals, groups, doors', () => {
     expect(mainActOf({ ...SENT_TEXT, may: { ...SENT_TEXT.may, confirm: false } }, 'office')).toEqual({ act: 'open', primary: false })
     expect(mainActOf(IN_PRODUCTION, 'office')).toEqual({ act: 'open', primary: false })
     expect(sideActOf(DRAFT, 'office')).toBeNull()
-    // owr-s2-3 (P5, pin moved): the customer's draft — its "x" deletes it (the bin left the order cell); a sent order's "x" withdraws it
-    expect(sideActOf({ ...DRAFT, may: { ...DRAFT.may, withdraw: true } }, 'portal')).toBe('deleteDraft')
-    expect(sideActOf({ ...DRAFT, may: { ...DRAFT.may, deleteDraft: false, withdraw: true } }, 'portal')).toBe('withdraw')
+    expect(sideActOf({ ...DRAFT, may: { ...DRAFT.may, withdraw: true } }, 'portal')).toBe('withdraw')
+    // owr-s2-3 (P5; prototype sheet.js:91-92): the "x" where the door may withdraw — a sent order; a draft the portal cannot withdraw: none
+    expect(sideActOf(DRAFT, 'portal')).toBeNull()
     expect(sideActOf({ ...SENT_TEXT, may: { ...SENT_TEXT.may, withdraw: true } }, 'portal')).toBe('withdraw')
     expect(sideActOf(SENT_TEXT, 'portal')).toBeNull()
     expect(sideActOf({ ...CONFIRMED_ASKED, may: { ...CONFIRMED_ASKED.may, askCancel: true } }, 'portal')).toBe('askCancel')
@@ -415,15 +415,19 @@ describe('owr-s2-3 — the ONE sheet as the design, in both doors', () => {
     return column === null ? draw(createElement(IdentityCell, { data, context: ctx(kind, { orders: 4, lines: 6, pieces: 27, selected }) } as never)) : draw(createElement(ValueCell, { data, context: ctx(kind, { orders: 4, lines: 6, pieces: 27, selected }), sheetColumn: column } as never))
   }
 
-  it('P5: the customer\'s draft has "+" in the order cell but no bin — its "x" is in the act cell (Delete this draft); the office keeps its bin there', () => {
+  // owr-s2-3 (P5, the S2 lead's fix; prototype sheet.js:127 + :91-92): a draft has "+" and its bin in the order cell, both doors; the act
+  // cell has the main button, then — the portal only — the "x": Withdraw a sent order, Ask to cancel after Confirm; a draft none (the
+  // server has no Withdraw for a draft: its bin deletes it).
+  it('P5: the bin on a draft in both doors\' order cell; the portal\'s act cell — Send… on a draft (no "x"), Withdraw on a sent order', () => {
     const portal = pRow(DRAFT, 'portal')
     expect(portal).toContain('aria-label="Add a piece to Draft"')
-    expect(portal).not.toContain('Delete this draft')
+    expect(portal).toContain('aria-label="Delete this draft (Draft): it was never sent"')
     expect(pRow(DRAFT, 'office')).toContain('aria-label="Delete this draft (Draft): it was never sent"')
-    const act = cell({ ...DRAFT, may: { ...DRAFT.may, send: true } }, 'act', 'portal')
-    expect(act).toContain('Send…')
-    expect(act).toContain('aria-label="Delete this draft"')
-    expect(cell(DRAFT, 'act', 'office')).not.toContain('Delete this draft')
+    const draftAct = cell({ ...DRAFT, may: { ...DRAFT.may, send: true } }, 'act', 'portal')
+    expect(draftAct).toContain('Send…')
+    expect(draftAct).not.toContain('Withdraw this order')
+    expect(cell({ ...SENT_TEXT, may: { ...SENT_TEXT.may, withdraw: true } }, 'act', 'portal')).toContain('aria-label="Withdraw this order. It is kept under “Withdrawn”."')
+    expect(cell({ ...SENT_TEXT, may: { ...SENT_TEXT.may, withdraw: true } }, 'act', 'office')).not.toContain('Withdraw this order')
   })
 
   it('P5: "As text" is the office\'s word only — the customer\'s line in its own words has no chip', () => {
@@ -537,7 +541,6 @@ describe('owr-s2-3 — the ONE sheet as the design, in both doors', () => {
       const words = JSON.parse(readFileSync(new URL(`../../../messages/${locale}/orders-sheet.json`, import.meta.url), 'utf8')) as { part: Record<string, unknown> & { picture: Record<string, string>; totals: Record<string, string>; act: Record<string, string> } }
       expect(typeof words.part.picture['tip']).toBe('string')
       expect(typeof words.part.totals['head']).toBe('string')
-      expect(typeof words.part.act['deleteDraft']).toBe('string')
       expect(typeof words.part['bulkCount']).toBe('string')
       expect(typeof words.part['bulkNone']).toBe('string')
     }

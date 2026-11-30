@@ -42,7 +42,7 @@ import { ReviewSendWindow } from '../../../lib/order-draft/view/ReviewSendWindow
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
 import { orderPicturePath, orderPictureSaver } from '../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
-import { bulkDelete, bulkSend, discardDraft, fetchDraft, sendDraft, takeBack } from '../neworder/api'
+import { bulkDelete, bulkSend, discardDraft, fetchDraft, sendDraft, takeBack, withdrawSent } from '../neworder/api'
 import { askRequest, fetchOrder } from './api'
 import { draftsOf, listedRows, pageOf, pictureDoorOf, rowTitleOf, sentLineOf, withdrawnCount, type RowPage } from './sheet/model'
 import { DraftsBar, SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/SheetParts'
@@ -461,13 +461,12 @@ function ListContainer() {
       return { kind: 'REFUSED', words: refusalWords(error) }
     }
   }
-  /** owr-s2-3 (P5): withdraw a sent order the factory has not confirmed — taken back (a draft again), then withdrawn (kept). */
-  const withdrawSent = async (id: string) => {
+  /** owr-s2-3 (P5): withdraw a sent order the factory has not decided — today's Withdraw (kept under "Withdrawn"). */
+  const withdrawOne = async (id: string) => {
     setDraftsBusy(true)
     try {
       const record = await fetchDraft(api, id)
-      const back = await takeBack(api, id, record.request.version, newIdempotencyKey())
-      await discardDraft(api, id, back.request.version, newIdempotencyKey())
+      await withdrawSent(api, id, record.request.version, newIdempotencyKey())
       setNotice(ts('ordersSheet.withdrawnOne'))
       frame.refreshTasks()
     } catch (error) {
@@ -591,7 +590,7 @@ function ListContainer() {
                 onClick={() => {
                   const id = askWithdraw
                   setAskWithdraw(null)
-                  void withdrawSent(id)
+                  void withdrawOne(id)
                 }}
               >
                 {ts('ordersSheet.withdraw')}
@@ -682,7 +681,7 @@ function ListContainer() {
   // portal columns and "Download (Excel)" stay (the List shows the columns; the band and Export keep the file).
   // owb-po-f4b: the requests written like an e-mail come first, as the List shows them (the group, the search, the one that needs you on
   // top); the tabs count them with the rest (ONE rule).
-  const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [], mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview, mayDraft }
+  const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [], mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview, mayOrder }
   const allSheetOrders = sheetMode ? [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)] : []
   const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))
   const sheet = (

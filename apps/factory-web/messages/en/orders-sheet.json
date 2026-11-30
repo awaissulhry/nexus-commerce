@@ -653,8 +653,7 @@
       "confirm": "Confirm",
       "send": "Send…",
       "withdraw": "Withdraw this order. It is kept under “Withdrawn”.",
-      "askCancel": "Ask the factory to cancel this order",
-      "deleteDraft": "Delete this draft"
+      "askCancel": "Ask the factory to cancel this order"
     },
     "held": {
       "confirmFirst": "Confirm it first",

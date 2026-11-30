@@ -132,8 +132,8 @@ export interface SheetOrdersContext {
   readonly ownColumns: readonly OwnColumn[]
   /** owr-s2-3 (P14): the person may ask a change after Confirm (portal.salesOrders.ask, not an office preview). Absent: no. */
   readonly mayAsk?: boolean
-  /** owr-s2-3 (P5): the person keeps drafts (portal.orderDrafts.edit, not a preview): a sent order's "x" withdraws it. Absent: no. */
-  readonly mayDraft?: boolean
+  /** owr-s2-3 (P5): the person may order (portal.orderRequests.manage, not a preview): a sent order's "x" withdraws it. Absent: no. */
+  readonly mayOrder?: boolean
 }
 
 /** owr-s2-3 (P14): the lives an order is asked a change in (after Confirm, before it leaves): the ask cells and "Ask the factory to cancel". */
@@ -195,8 +195,9 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
       open: page !== null,
       send: draft && (order.may?.send ?? false),
       deleteDraft: draft && (order.may?.delete ?? false),
-      // owr-s2-3 (P5): a sent order the factory has not confirmed is withdrawn from its "x" (taken back, then withdrawn: kept).
-      withdraw: order.kind === 'REQUEST' && (order.may?.takeBack ?? false) && (ctx.mayDraft ?? false),
+      // owr-s2-3 (P5): a sent order the factory has not decided is withdrawn from its "x" (POST …/withdraw: kept under "Withdrawn"); a
+      // draft has no Withdraw on the server — its bin deletes it.
+      withdraw: order.kind === 'REQUEST' && (ctx.mayOrder ?? false),
       askCancel: askable,
       editLines: draft && (order.may?.edit ?? false) ? 'DRAFT' : askable ? 'ASK' : null,
     },

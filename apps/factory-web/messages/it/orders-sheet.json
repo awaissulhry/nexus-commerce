@@ -653,8 +653,7 @@
       "confirm": "Conferma",
       "send": "Invia…",
       "withdraw": "Ritirate questo ordine. Resta sotto “Ritirati”.",
-      "askCancel": "Chiedete alla fabbrica di annullare questo ordine",
-      "deleteDraft": "Eliminate questa bozza"
+      "askCancel": "Chiedete alla fabbrica di annullare questo ordine"
     },
     "held": {
       "confirmFirst": "Prima confermalo",

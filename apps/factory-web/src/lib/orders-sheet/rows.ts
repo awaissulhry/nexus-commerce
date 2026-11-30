@@ -342,14 +342,14 @@ export function addLineOf(order: Pick<OrdersSheetOrder, 'life' | 'may'>, kind: S
 }
 
 /**
- * The customer's second button, the act cell's "x" (prototype sheet.js:91-92): owr-s2-3 (P5) — a draft: delete it (asks first; the
- * bin left the order cell for the customer, the office keeps its bin there); a sent order: Withdraw (kept under "Withdrawn"); after
- * Confirm: ask the factory to cancel (once). The office has none.
+ * The customer's second button, the act cell's "x" (prototype sheet.js:91-92): a draft or a sent order — Withdraw (kept under
+ * "Withdrawn") where the door may; after Confirm — ask the factory to cancel (once). The office has none. owr-s2-3 (P5, the S2 lead's
+ * fix): the portal withdraws only a SENT request (the server has no Withdraw for a draft), so a draft's "x" stays away — its bin in the
+ * order cell deletes it.
  */
 export function sideActOf(order: OrdersSheetOrder, kind: SheetKind): SheetAct | null {
   if (kind !== 'portal') return null
-  if (order.life === 'DRAFT') return order.may.deleteDraft ? 'deleteDraft' : order.may.withdraw ? 'withdraw' : null
-  if (order.life === 'SENT' && order.may.withdraw) return 'withdraw'
+  if ((order.life === 'DRAFT' || order.life === 'SENT') && order.may.withdraw) return 'withdraw'
   const cancelAsked = openAsksOf(order).some((ask) => ask.column === 'cancel')
   if ((order.life === 'CONFIRMED' || order.life === 'IN_PRODUCTION' || order.life === 'READY_TO_SHIP') && order.may.askCancel && !cancelAsked) return 'askCancel'
   return null

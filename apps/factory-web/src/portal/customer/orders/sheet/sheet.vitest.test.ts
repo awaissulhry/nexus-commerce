@@ -398,7 +398,7 @@ describe('owb-po-f4b — the Sheet lists the requests written like an e-mail (th
 // ── owr-s2-3 (the ONE sheet, the portal door; prototype sheet.js newsChips, sheetCell `askable`, :91-92, :165; portal.js draftsBar) ─────
 describe('owr-s2-3 — the portal door of the ONE sheet', () => {
   const t = createTranslator('en', CATALOGUE.en['portal-ordering'] ?? {})
-  const ctx = { locale: 'en' as const, t, ownColumns: [], mayAsk: true, mayDraft: true }
+  const ctx = { locale: 'en' as const, t, ownColumns: [], mayAsk: true, mayOrder: true }
   const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
 
   it('P15: "1 new", then "Remake of …" (violet, a door to that order), then "Designer helps" (pink, the chat), then what waits', () => {
@@ -427,13 +427,15 @@ describe('owr-s2-3 — the portal door of the ONE sheet', () => {
     expect(page).toContain("mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview")
   })
 
-  it('P5: a sent order\'s "x" withdraws it after a question (taken back, then withdrawn: kept); a draft\'s "x" deletes it after a question', () => {
+  it('P5: a sent order\'s "x" withdraws it after a question (today\'s Withdraw, kept); a draft has no "x" — its bin deletes it after a question', () => {
     const sent = sheetOrderOf(row('REQUEST'), ctx)
     expect(sent.may).toMatchObject({ withdraw: true, editLines: null })
-    expect(sheetOrderOf(row('REQUEST'), { ...ctx, mayDraft: false }).may.withdraw).toBe(false)
+    expect(sheetOrderOf(row('REQUEST'), { ...ctx, mayOrder: false }).may.withdraw).toBe(false)
+    expect(sheetOrderOf(row('DRAFT'), ctx).may).toMatchObject({ withdraw: false, deleteDraft: true })
     expect(page).toContain("else if (act === 'withdraw') setAskWithdraw(row.id)")
-    expect(page).toContain('const back = await takeBack(api, id, record.request.version, newIdempotencyKey())')
-    expect(page).toContain('await discardDraft(api, id, back.request.version, newIdempotencyKey())')
+    expect(page).toContain('await withdrawSent(api, id, record.request.version, newIdempotencyKey())')
+    const api = readFileSync(new URL('../../neworder/api.ts', import.meta.url), 'utf8')
+    expect(api).toContain("api.post(`${path(id)}/withdraw`, { body: { version }, schema: recordSchema, idempotencyKey })")
     expect(page).toContain("title={ts('ordersSheet.withdrawOne', {")
     expect(t('ordersSheet.withdrawOne', { title: 'X' })).toBe('Withdraw “X”? The factory does not have it any more. It is kept under “Withdrawn”.')
   })
