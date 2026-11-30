@@ -259,7 +259,6 @@
     },
     "everyStyle": "For every style",
     "forRevision": "For {code} · {name}, revision {revision}",
-    "showing": "Showing v{number} ({status})",
     "inForce": "v{number} in force",
     "saving": "Saving…",
     "unsaved_one": "{count} change not saved",

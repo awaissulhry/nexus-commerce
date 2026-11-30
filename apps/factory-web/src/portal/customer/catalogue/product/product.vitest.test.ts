@@ -220,7 +220,11 @@ describe('owr-s4-7 — the card "Tech pack" of the customer\'s own design', () =
     for (const words of ['Newest', 'Superseded', 'Download', 'English', 'Italian', '9 parts']) expect(text).toContain(words)
     expect(text).not.toContain(detail.style.code)
     expect(text).not.toContain('Otto')
-    expect(text).not.toMatch(/€/)
+    // owr-s4-17 (moved pin): the page has the design's "Your price" card since owr-s4-14b (prototype prod.js:82 `sec({ title:'Your price' })`,
+    // "From € 410 for one piece") — the wall is the Tech pack card's: no price in it (its PDF never has one).
+    const techPack = html.slice(html.indexOf('id="pp-techpack"'), html.indexOf('id="pp-change"'))
+    expect(textOf(techPack)).toContain('Tech pack 1.3')
+    expect(textOf(techPack)).not.toMatch(/€/)
   })
   it('none yet: "No tech pack yet. The factory makes it when the design is ready."; the range: no card at all', () => {
     const detail = own()
@@ -333,7 +337,7 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     expect(text).toContain('No change is asked.')
     expect(text).toContain('What must change?')
     expect(page).toContain('placeholder="For example: a wider collar"')
-    expect(page).toContain('maxlength="200"')
+    expect(page).toContain('maxLength="200"') // owr-s4-17 (moved pin): React 19 writes the prop's own name (prototype prod.js:137 maxlength 200)
     expect(text).toContain('Ask for the change')
     expect(text).not.toContain('Ask for a change')
     expect(page).not.toContain(`href="${PREFIX}/orders/new?styles=s1"`)

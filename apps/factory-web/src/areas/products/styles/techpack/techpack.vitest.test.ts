@@ -416,7 +416,9 @@ describe('the tab on the page (round 38 prodTechTab)', () => {
     expect(notes).toHaveLength(2)
     expect(notes[0]).toContain('class="fw-note is-warn" role="note"')
     expect(notes[0]).toContain('lucide-triangle-alert')
-    expect(notes[0]).toContain('<span class="fw-note-lead">Complete: 7 of 11.</span> 4 things are missing. You can make the PDF now: it says what is missing.')
+    // owr-s4-17 (moved pin): renderToString writes `<!-- -->` between the space and the rest (two text nodes) — the bold lead, then the words
+    expect(notes[0]).toContain('<span class="fw-note-lead">Complete: 7 of 11.</span>')
+    expect(textOf(notes[0]!).trim()).toBe('Complete: 7 of 11. 4 things are missing. You can make the PDF now: it says what is missing.')
     expect(notes[1]).toContain('class="fw-note is-info" role="note"')
     expect(notes[1]).toContain('lucide-scan-line')
     expect(textOf(notes[1]!).trim()).toBe('Each page has a head (product, revision, version, reader) and a scan code: “Scan for the newest version”. No page has a price or a cost.')

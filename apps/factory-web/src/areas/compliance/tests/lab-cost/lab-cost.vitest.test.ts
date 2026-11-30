@@ -59,8 +59,9 @@ describe('the lab’s price', () => {
     const rowsOf = (id: string) => ((at(listScreen as DesignScreen<unknown>, id).model as { model: { rows: { value: { labCost?: unknown }[] } } }).model.rows.value)
     expect(listHasLabCost(rowsOf('w2b-288-lab-cost') as never)).toBe(true)
     expect(listHasLabCost(rowsOf('w2b-288-lab-cost-no-grain') as never)).toBe(false)
-    // The result read back: its price in the page's language.
-    expect(render(lotScreen as DesignScreen<unknown>, at(lotScreen as DesignScreen<unknown>, 'w2b-288-lab-cost-results').model, 'it')).toMatch(/Prezzo del laboratorio.*85,00/s)
+    // The result read back: its price in the page's language. owr-s4-17 (moved pin): the kit's money (owr-b-10, lib/i18n/format
+    // formatMoney = the design's eur(), prototype js/sheet.js:8): a whole amount has no ",00" — "85 €", as costWords above.
+    expect(render(lotScreen as DesignScreen<unknown>, at(lotScreen as DesignScreen<unknown>, 'w2b-288-lab-cost-results').model, 'it')).toMatch(/Prezzo del laboratorio.*\b85\s€/s)
     // The dialog's field (a dialog draws in the browser): its words and a refused amount in words, no key left.
     for (const locale of LOCALES) {
       const html = renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, [LAB_COST_NAMESPACE]) }, createElement(LabCostField, { value: { text: 'ottanta', currency: 'EUR' }, problem: labCostProblem({ text: 'ottanta', currency: 'EUR' }), onChange: () => undefined })))

@@ -301,6 +301,10 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
               columns={2}
               labelCase="sentence"
               items={[
+                // owr-b-22a (brief owr-b-22 B3): out of the band — where the goods go, the currency and, for a sample order, what it buys for.
+                { label: t('po.new.site'), value: `${order.site.code} · ${order.site.name}` },
+                { label: t('po.details.currency'), value: order.currency },
+                ...(order.sample ? [{ label: t('po.record.sampleOrder'), value: order.sample.style ? t(order.sample.round ? 'po.record.sampleForRound' : 'po.record.sampleFor', { style: `${order.sample.style.code} ${order.sample.style.name}`, round: order.sample.round?.number ?? '' }) : '—' }] : []),
                 { label: t('po.details.contact'), value: order.contact ? `${order.contact.name}${order.contact.email ? ` · ${order.contact.email}` : ''}` : t('po.details.noContact') },
                 { label: t('po.details.requested'), value: order.requestedDate ? formatDate(dayAt(order.requestedDate), place) : '—' },
                 { label: t('po.details.incoterms'), value: order.incoterms ?? '—' },
