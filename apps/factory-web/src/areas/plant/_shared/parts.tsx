@@ -166,7 +166,7 @@ export function NoticeBanner({ notice, onDismiss }: { notice: Notice | null; onD
 /** A loaded thing: still reading, ready, not found, not allowed, or a failed read (a message key). */
 export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'forbidden' } | { status: 'error'; problem: string }
 
-// ---- owr-b-6c (plan § 3 D12, pattern M): the incident moved onto the shared record frame; the area's own band (a DS DetailHeader in the
+// ---- owr-b-6c (plan § 3 D12, pattern M): the incident moved onto the shared record frame; the area's own band (the DS dense header in the
 // page body) is gone. What a Plant record page shares with the frame: its states before the read, and the frame's doors.
 
 /**

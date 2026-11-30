@@ -160,7 +160,7 @@ export function LiveLine({ asOf, live }: { asOf: string | null; live: 'connectin
 }
 
 // ---- owr-b-6c (plan § 3 D12, pattern M): the People record pages (the employee, a past payroll export) moved onto the shared record
-// frame; the area's own band (a DS DetailHeader in the page body) is gone. This is what they share before the record is read.
+// frame; the area's own band (the DS dense header in the page body) is gone. This is what they share before the record is read.
 
 /**
  * A People record's states before it is read (loading, failed, not found, no right): the design band of the shared record frame (‹
