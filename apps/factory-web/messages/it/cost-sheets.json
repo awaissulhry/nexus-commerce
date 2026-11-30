@@ -458,6 +458,7 @@
   "bysize": {
     "title": "Costo per taglia e maggiorazioni",
     "intro": "Come cresce il costo della versione {version} lungo la scala, e la maggiorazione di prezzo che mantiene il suo margine obiettivo per una taglia almeno del {pct} % sopra la taglia base.",
+    "info": "Una taglia più grande richiede più dei materiali che crescono con la taglia (la colonna “Per taglia in più” nella scheda Materiali). Il lavoro si conta uguale.",
     "noVersionBody": "Scrivi prima una versione della scheda costo: il costo per taglia si legge da una versione.",
     "loading": "Lettura del costo per taglia…",
     "failed": "Impossibile leggere il costo per taglia",
