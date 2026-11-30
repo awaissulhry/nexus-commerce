@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { askStepBody } from './contracts'
 import {
   AGREED_WORDS,
   agreedPriceOf,
@@ -101,6 +102,18 @@ describe('the quantity steps (plBreak, plAddTier, plDelTier)', () => {
     expect(nextStepFrom([1, 51, 101])).toBe(201)
     expect(nextStepFrom([1, 51, 101, 201])).toBe(301)
     expect(nextStepFrom([1, 31])).toBe(81)
+  })
+
+  it('owr-s4-9 walk 17: the customer adds a step too (the same next quantity); the old refusal is gone; a second press says so in both languages', () => {
+    expect(nextStepFrom(DEFAULT_STEP_FROMS)).toBe(201)
+    expect(Object.keys(AGREED_WORDS)).not.toContain('portalStep')
+    expect(AGREED_WORDS.stepTaken.en).toBe('This quantity step is there already. The prices are read again.')
+    expect(AGREED_WORDS.stepTaken.it).toBe('Questo scaglione di quantità c’è già. I prezzi vengono letti di nuovo.')
+    // POST /portal/pricing/agreed/steps: the year, and the step the screen drew (1 or more, whole pieces) or none.
+    expect(askStepBody.parse({ year: 2027, fromQty: 201 })).toEqual({ year: 2027, fromQty: 201 })
+    expect(askStepBody.parse({ year: 2027 })).toEqual({ year: 2027 })
+    for (const fromQty of [0, -50, 1.5, '201']) expect(askStepBody.safeParse({ year: 2027, fromQty }).success, String(fromQty)).toBe(false)
+    expect(askStepBody.safeParse({ year: 2027, fromQty: 201, price: '1' }).success).toBe(false)
   })
 
   it('a step out: only while more than two remain, never the open last one; its quantities go to the step after it', () => {
