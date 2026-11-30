@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Banknote, Briefcase, Handshake, Receipt } from 'lucide-react' // owr-b-12
+import { Banknote, Briefcase, ClipboardList, Handshake, Receipt, ShoppingBag } from 'lucide-react' // owr-b-12; owr-b-14: the Orders page's bag
 import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { bottomBarLayout } from '@nexus/ui/components/BottomBar/index'
 import { createScopedTranslator, messagesFor } from '../../lib/i18n/messages'
@@ -11,6 +11,7 @@ import { ALSO_NEEDS, builtRowsOnly } from './office-nav' // owr-b-2
 import { firstOfficePage, isOfficeDesigner } from './office-nav' // owb-of-lm15
 import { DESIGNER_AREAS, officePlacesFor, PERSON_MENU_ROWS, personMenuPages } from './office-nav' // owr-b-9
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { PHONE_TABS } from '../office/phone-bar' // owr-b-14 (14.4)
 
 const ids = (nav: typeof OFFICE_NAV) => nav.areas.map((area) => [area.id, (area.sections ?? []).flatMap((s) => s.items.map((i) => i.id))])
 const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
@@ -463,5 +464,17 @@ describe('owr-b-12 B-3 — the rail icons: Sales a briefcase, Finance a banknote
     expect(areas.find((area) => area.id === 'finance')?.icon).toBe(Banknote)
     expect(areas.map((area) => area.icon)).not.toContain(Handshake)
     expect(areas.map((area) => area.icon)).not.toContain(Receipt)
+  })
+})
+
+// ---- owr-b-14 (14.4; BASE look B-3): the Orders page in the Sales sub-sidebar draws the design's bag (prototype ui.js:117 Orders icon 'bag',
+// the sprite's i-bag `_sprite.html:3` = lucide ShoppingBag), the same icon as the phone bar's Orders tab ----
+describe('owr-b-14 B-3 — the Orders page icon: a shopping bag, as the design and the phone bar', () => {
+  it('Sales › Orders carries ShoppingBag (was a clipboard), the phone bar\'s Orders tab the same', () => {
+    const sales = officeNavFor(permissionCheck([...templateOf('owner')!.permissions])).areas.find((area) => area.id === 'sales')!
+    const orders = sales.sections!.flatMap((section) => section.items).find((item) => item.id === 'sales-orders')!
+    expect(orders.icon).toBe(ShoppingBag)
+    expect(orders.icon).not.toBe(ClipboardList)
+    expect(PHONE_TABS.find((tab) => tab.id === 'orders')?.icon).toBe(ShoppingBag)
   })
 })

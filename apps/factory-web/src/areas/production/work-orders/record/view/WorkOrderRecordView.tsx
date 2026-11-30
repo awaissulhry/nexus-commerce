@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import Link from 'next/link'
-import { FileX, PackageCheck, PauseCircle, ShieldOff, Unlock, Zap } from 'lucide-react'
+import { Clock, FileX, PackageCheck, PauseCircle, ShieldOff, Unlock, Zap } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
-import { formatDate, formatTime } from '../../../../../lib/i18n/format'
+import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { WorkOrder } from '../../../_shared/api'
@@ -42,7 +42,7 @@ import { OrderFilesDialog, orderFilesLine, orderThreadLines } from '../order-fil
 // ---- F-PR-05a: the band facts (customer, sales orders and POs, % done, health, waiting on), Report finished as the main step, Preview ----
 import { finishHeld } from '../../daily/model'
 import { previewHeld, reportFirst, customerFactOf } from '../overview/model'
-import { BandFacts } from './BandFacts'
+import { BandCustomer, BandFacts } from './BandFacts' // owr-b-14 (14.1): the customer is the band's words (ref)
 // F-PR-21: THE assign dialog (the band's Change…).
 import { AssignSupervisorDialog } from '../../../../_shared/production-supervisor/view/AssignSupervisorDialog'
 // ---- end F-PR-05a
@@ -52,7 +52,6 @@ import { NoteDialog } from '../../../_shared/notes/view/NoteDialog'
 // owr-b-12 (12.4): the band's picture (the work order's style, the shared part and its walled batch read) and the supervisor's ⋯ line.
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { SUPERVISOR_NS, supervisorFactOf } from '../../../../_shared/production-supervisor/model'
-import './work-order-band.css'
 // F-SA-245: the work-order changes waiting on it — ONE band notice, and the ONE decide window (Home › Approvals' too).
 import { bandNoticeOf } from '../../../../home/approvals/work-order-changes/model'
 import { WorkOrderChangeReview } from '../../../../home/approvals/work-order-changes/view/WorkOrderChangeReview'
@@ -329,25 +328,15 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
   ) : null
   // owr-b-5a (plan § 3 D12, sample band 3): the band's ONE main — Report finished while released garments wait, else the next step; the
   // hold went into the ⋯ (holdLine).
-  // owr-b-12 (12.4; BASE look B-9 (3); prototype base.css:122 `.band .heldtxt`, :166): a held main says why beside it, in words — the
-  // button keeps its own tooltip and aria-description; the words show from 1280 px (the design hides them on a narrower room).
-  const mainHeld = reportButton ? finishWait : stepButton ? stepHeld : null
+  // owr-b-14 (14.1; BASE look B-9): a held main says why in ITS OWN tooltip and aria-description (the DS Button's heldReason), never in
+  // words beside it — the design draws no held words in any band (prototype js/*.js draw no `heldtxt`; base.css:122 and :166 only style
+  // and hide one). owr-b-12's held words (~260 px) were what sent the main and its ⋯ to a second row at 1440.
   const mainButton = reportButton ?? stepButton
-  const primary = mainButton ? (
-    mainHeld ? (
-      <span className="fw-wob-main">
-        <span className="fw-wob-heldtxt" aria-hidden="true">
-          {mainHeld}
-        </span>
-        {mainButton}
-      </span>
-    ) : (
-      mainButton
-    )
-  ) : undefined
+  const primary = mainButton ?? undefined
   // owr-b-5a: the record's plain words after its number — its orders (each a link with orders.view, its customer PO beside it).
   // owr-b-12 (12.4): the product line (style code and name, its colourways) left them for the Overview (Facts: style; the size run).
   const orders = workOrder.orders.filter((order, index) => workOrder.orders.findIndex((other) => other.id === order.id) === index)
+  const customer = fact.kind === 'customer' // owr-b-14 (14.1): the ref names the customer before its orders
 
   return (
     <RecordFrame
@@ -362,13 +351,21 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
       band={{
         back: <Link href={`${model.prefix}/production/work-orders`}>{t('record.back')}</Link>,
         // owr-b-5a (plan § 3 D12, sample band 3; R2 § 3 F3): the design band — ‹ Work orders · (owr-b-12: its picture ·) the number · its
-        // orders in plain words (owr-b-12: the product left for the Overview) · ONE pill · the chips (owr-b-12: customer, % done, the supervisor as a plain chip, rush, due — ONE row on a PC) · ONE
+        // orders in plain words (owr-b-12: the product left for the Overview) · ONE pill · the chips (owr-b-14: the flags only — Late, rush, Mixed customers — and the supervisor as a plain chip; the customer leads the words — ONE row on a PC) · ONE
         // main · ⋯ (the step while Report finished leads, the hold, Order files (n), Order thread, Change the supervisor…, Ask the supervisor, Split,
         // the traveller and the style revision, Change request, Copy number, Preview, Cancel, the shell's Print INSIDE it, the Keyboard
         // line). No Chat drawn for it (the design draws none), no Live (W12).
         title: <span className="fw-pr-title">{workOrder.number}</span>,
+        // owr-b-14 (14.1; prototype rec.js:80 the office order band's `ref` = its customer's name, then the order's words): the customer
+        // first (a link with parties.view, else its code), then its orders and POs; the design hides the ref on a phone (v2.css:396).
         ref: (
           <span>
+            {customer ? (
+              <>
+                <BandCustomer workOrder={workOrder} model={model} />
+                {orders.length > 0 ? ' · ' : null}
+              </>
+            ) : null}
             {orders.map((order, index) => (
               <span key={order.id}>
                 {index > 0 ? ', ' : null}
@@ -391,20 +388,23 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
         status: <Pill tone={STATUS_TONE[workOrder.status]}>{t(`status.${workOrder.status}`)}</Pill>,
         meta: (
           <>
-            {/* F-PR-05a: customer and % done lead the band's facts (owr-b-5a: its orders are the band's words); owr-b-12: then the supervisor as a plain chip. */}
-            <BandFacts workOrder={workOrder} model={model} />
+            {/* owr-b-14 (14.1; the design's band rule: ONE status + its flags — prototype rec.js:81, ui.js:49): after the pill only flags. Late
+                first, as the design's lateFlag (a clock, "Late"; only when late — the due date itself is a fact of the Overview), then rush,
+                then Mixed customers and the Owner's plain supervisor chip (BandFacts). */}
+            {workOrder.daysLate && workOrder.daysLate > 0 ? (
+              <Tag tone="danger">
+                <Clock size={11} aria-hidden /> {t('band.late')}
+              </Tag>
+            ) : null}
             {workOrder.rush && (
               <Tag tone="danger">
                 <Zap size={11} aria-hidden /> {ts('rush.word')}
               </Tag>
             )}
-            {workOrder.dueDate && (
-              <Tag tone={workOrder.daysLate && workOrder.daysLate > 0 ? 'danger' : 'neutral'}>
-                {workOrder.daysLate && workOrder.daysLate > 0 ? t('record.dueLate', { date: formatDate(`${workOrder.dueDate}T12:00:00Z`, { locale }), count: workOrder.daysLate }) : t('record.due', { date: formatDate(`${workOrder.dueDate}T12:00:00Z`, { locale }) })}
-              </Tag>
-            )}
+            <BandFacts workOrder={workOrder} model={model} />
             {/* owr-b-12 (12.4; BASE look B-9 (1)): split from, batch, revision and site left the chips (ONE row on a PC) — the Overview holds
-                them (Facts: style + revision, site, split from, batch before the release; Frozen spec: revision, batch). */}
+                them (Facts: style + revision, site, split from, batch before the release; Frozen spec: revision, batch). owr-b-14: % done and
+                the due date too (the size run; Facts: Due date). */}
           </>
         ),
         primary,

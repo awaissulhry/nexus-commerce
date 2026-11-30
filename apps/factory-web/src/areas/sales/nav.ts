@@ -1,4 +1,4 @@
-import { Briefcase, ClipboardList, Contact, FileText, Inbox, LifeBuoy, Settings, Tags, Undo2 } from 'lucide-react'
+import { Briefcase, Contact, FileText, Inbox, LifeBuoy, Settings, ShoppingBag, Tags, Undo2 } from 'lucide-react'
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 // B-W2b-348: the Reports section's icon.
 import { BarChart3 } from 'lucide-react'
@@ -36,7 +36,9 @@ export const officeArea: OfficeAreaNav = {
         items: [
           // SCR-038 / SCR-039 (B-W1-25): orders from accepted quotes, the board by state, the order studio with the deposit.
           // owr-b-4 (prototype pageCount 'orders'): its number = the sheet's "all" the reader sees (shell/office/use-nav-counts.ts).
-          { id: 'sales-orders', label: 'shell:nav.sales.orders', href: '/sales/orders', icon: ClipboardList, permission: 'orders.view', badge: 'sales.orders.all' },
+          // owr-b-14 (14.4; BASE look B-3; prototype ui.js:117 the Orders page's icon 'bag' = the sprite's i-bag, _sprite.html:3 = lucide
+          // ShoppingBag, as the phone bar's Orders tab, shell/office/phone-bar.ts): was a clipboard.
+          { id: 'sales-orders', label: 'shell:nav.sales.orders', href: '/sales/orders', icon: ShoppingBag, permission: 'orders.view', badge: 'sales.orders.all' },
           // SCR-105 (B-W2b-322): requests and RFQs from mail, phone, a fair or the office, until they become a quote.
           // B-TH-216 (threads plan TH-1b): Inquiries renamed Incoming — every request of every customer on one page, same place;
           // the production manager reads it too (B-TH-014: sales.inquiries.view). The old address redirects (shell/nav/renamed.ts).
