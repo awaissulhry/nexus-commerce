@@ -55,11 +55,6 @@ export interface ProjectFrameProps {
   readonly sideLabel: string
   /** The keys the band's "Keyboard" line lists (default: the record frame's, less the dock's ⌘J and the band's step). */
   readonly keys?: readonly { readonly keys: readonly string[]; readonly words: string }[]
-  /**
-   * owr-s4-18 (A2): IGNORED — the frame has no print view any more (the design draws no Print). Kept only while the generic record page
-   * (`areas/_shared/record-summary/view/GenericRecordView.tsx`, not S4's) still passes it; it goes with that file's shared ask.
-   */
-  readonly printThread?: ReactNode
   /** The page without a thread (reading, not found, a problem). */
   readonly children?: ReactNode
   /** Design cases: the details view open as if below 1280 px. */

@@ -193,13 +193,14 @@ describe('the style on RecordFrame', () => {
     expect(overview).not.toContain("'activity'")
   })
 
-  it('the page mounts the office thread docked with the style’s own brand only; the print view keeps the panels’ print form', () => {
+  it('the page mounts the office thread docked with the style’s own brand only; no print view (owr-s4-18: the Owner, no Print the design does not draw)', () => {
     const container = readFileSync(new URL('./record/StyleRecord.tsx', import.meta.url), 'utf8')
     expect(container).toMatch(/<OfficeRecordThread\s+docked/)
     expect(container).toContain("partyRole=\"customer\"")
     expect(container).toContain('value?.brand ? { id: value.brand.id, name: value.brand.name } : null')
     expect(container).toContain('can.thread')
-    expect(container).toContain('printThread')
+    expect(container).not.toContain('printThread')
+    expect(container).not.toContain('ThreadPrint')
     expect(container).not.toContain('DOCK_KEY')
     expect(container).not.toContain("hrefFor('activity')")
     // "Made from" is read only with sales.inquiries.view (the route asks it).
@@ -231,5 +232,20 @@ describe('the style on RecordFrame', () => {
     }
     // The private-label demo style is the design data's own (made-up) brand, never a two-brands fixture.
     expect(demoStyle().brand).toBeNull()
+  })
+})
+
+// owr-s4-18 (lead 14 after BASE owr-b-21: RecordFrame keeps `printThread` and BandSlot keeps `actions` accepted-but-ignored — the lanes drop
+// theirs): no S4 product page hands a print view to its frame, and the Products list head draws no band actions (no shell Print).
+describe('owr-s4-18 — no print view, no band actions from S4', () => {
+  it('Style / Sample / Change records pass no printThread; the Products list head has no slot.actions; ProjectFrame takes no printThread', () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+    for (const path of ['./record/StyleRecord.tsx', './record/view/StyleRecordView.tsx', '../samples/record/SampleRecord.tsx', '../samples/record/view/SampleRecordView.tsx', '../changes/record/ChangeRecord.tsx', '../changes/record/view/ChangeRecordView.tsx']) {
+      const source = read(path)
+      expect(source, path).not.toContain('printThread=')
+      expect(source, path).not.toContain('ThreadPrint')
+    }
+    expect(read('./list/view/StylesListView.tsx')).not.toContain('slot.actions')
+    expect(read('../projects/record/ProjectFrame.tsx')).not.toContain('printThread')
   })
 })
