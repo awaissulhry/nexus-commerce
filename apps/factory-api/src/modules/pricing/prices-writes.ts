@@ -1,0 +1,300 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { can, holds } from '@nexus/factory-domain/core/permissions'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { markMoney } from '@nexus/factory-domain/money/marked'
+import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
+import type { BackBody, OfficeLinePriceBody, OwnPriceBody, PriceLineView, TakeFactoryBody } from '@nexus/factory-domain/pricing/contracts'
+import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
+import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { command, type CommandCaller } from '../../core/command'
+import { actorOf } from '../../core/context'
+import { serverClock } from '../../core/time'
+import { appClock, commandOn } from '../../platform/portal/tasks/clock'
+import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
+import { savePortalBrandPrices } from '../sales/brand-prices/portal'
+import { officeContextOf } from '../sales/orders/access'
+import { applyAmendment } from '../sales/orders/amend'
+import { officeOrder } from '../sales/orders/moves'
+import { orderPriceChain } from '../sales/orders/pricing'
+import { changeLine } from '../sales/portal-ordering/requests'
+import { portalWriter } from '../sales/portal-ordering/writer'
+import { portalReader } from '../sales/portal-orders/access'
+import { agreedOrListPrices, orderLineLeathers } from './agreed-or-list'
+import { agreedOnBasis } from './on-basis'
+import { builtLineOf, buildPriceOrders, ownPriceProblem, portalPricesScope, type BuiltLine, type BuiltOrder, type PricesScope } from './prices'
+
+/**
+ * owr-s4-2 steps 2.3–2.4 — THE PRICES SHEET'S WRITES. Each act goes through TODAY'S writer of what it changes, imported, never copied:
+ *
+ *   POST /portal/pricing/prices/take-factory   "Take the factory price" (one line or many): the factory price of each line becomes the
+ *                                              customer's own — DRAFT: the draft line's own writer (portal-ordering requests.ts
+ *                                              changeLine, `brandUnitPrice`); SENT: step 2.4 below; ORDER: the customer's price writer
+ *                                              (brand-prices portal.ts savePortalBrandPrices). A line with no factory price, or whose
+ *                                              own price is it already, is skipped; answers how many were taken.
+ *   PUT  /portal/pricing/prices/own            D6 (BASE wave 2, owr-b-8, on main): the customer's own price on a SENT request line —
+ *                                              ONLY `brandUnitPrice` (the database lets the partner change that one column while the
+ *                                              request is SENT). A draft keeps its own path (the draft's line write); an order keeps
+ *                                              savePortalBrandPrices. A refusal of the database is a 409 in today's words ("This
+ *                                              request is no longer a draft.").
+ *   PUT  /pricing/prices/lines/:lineId         the office types OUR price on an ORDER line: an amendment (orders amend.ts
+ *                                              applyAmendment, its after-Confirm rules: a total that goes up asks the customer again),
+ *                                              the line's `priceSource` HAND with the agreed price it knew. A DRAFT or SENT line:
+ *                                              refused ("Confirm the order first; then type our price." — request lines have no price
+ *                                              source, S4 lead answer 4).
+ *   POST /pricing/prices/lines/:lineId/back    "Back to the agreed price": the LIVE agreed price now (the one price function, on the
+ *                                              order's basis; S4 lead answer 3), `priceSource` AGREED — an amendment when the price
+ *                                              moves, else the source alone (audited).
+ *
+ * A confirmed line's price moves only by these two office acts (and the amendments of the order page). The office needs orders.manage
+ * over the order (the manifest; the amendment checks it again) AND the price grain; the portal the price grain and, per act, the right
+ * the writer asks (portal.orderDrafts.edit on a draft, portal.salesOrders.ask on a sent request or an order).
+ */
+
+export const PRICES_WRITE_WORDS = Object.freeze({
+  noFactoryPrice: { en: 'This line has no factory price yet.', it: 'Questa riga non ha ancora un prezzo della fabbrica.' },
+  frozen: { en: 'This request is no longer a draft.', it: 'Questa richiesta non è più una bozza.' },
+  draftHere: { en: 'A draft takes its own price in its lines: type it there.', it: 'Una bozza prende il proprio prezzo nelle sue righe: scrivetelo lì.' },
+  notSent: { en: 'This request is no longer sent: its prices stay as they were.', it: 'Questa richiesta non è più inviata: i suoi prezzi restano com’erano.' },
+  confirmFirst: { en: 'Confirm the order first; then type our price.', it: 'Prima conferma l’ordine; poi scrivi il nostro prezzo.' },
+  noAgreed: { en: 'This line has no agreed price now.', it: 'Questa riga ora non ha un prezzo concordato.' },
+  frozenLine: { en: 'This order keeps its prices now: it is past ready.', it: 'Questo ordine ora tiene i suoi prezzi: è oltre pronto.' },
+  typed: 'Our price typed on the Prices sheet.',
+  back: 'Back to the agreed price.',
+} as const)
+
+/** The orders whose lines may still change (an amendment's states): later, a line keeps its price. */
+const LINES_CHANGE: ReadonlySet<string> = new Set(['CONFIRMED', 'IN_PRODUCTION', 'READY'])
+
+/** A refusal of the database's rules (a guard's check_violation), as the API's error mapping reads it. */
+function isRuleRefusal(error: unknown): boolean {
+  const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
+  return cause?.originalCode === '23514'
+}
+
+class NothingChanged extends Error {}
+
+const portalDay = (app: FastifyInstance): BusinessDate => businessDate(appClock(app).now())
+const officeDay = (): BusinessDate => businessDate(serverClock.now())
+
+// ---- the portal --------------------------------------------------------------------------------------------------------------
+
+/** The customer's own price of SENT request lines (D6): ONE partner command, only `brandUnitPrice`, at each line's version. */
+async function writeSentOwnPrices(app: FastifyInstance, request: FastifyRequest, requestId: string, prices: readonly { readonly lineId: string; readonly version: number; readonly price: string | null }[], locale: 'it' | 'en', idempotencyKey?: string): Promise<number> {
+  const reader = portalReader(app, request)
+  let changed = 0
+  try {
+    const outcome = await commandOn(app, request, { name: 'portalPricing.ownPrice', idempotencyKey, input: { requestId, prices } }, async (tools) => {
+      const { tx } = tools
+      // The partner scope: the customer's own request only (another customer's is as unknown as a wrong id).
+      const row = await tx.portalOrderRequest.findFirst({ where: { id: requestId, companyId: reader.session.company.id }, select: { id: true, status: true, companyId: true } })
+      if (!row) throw new NotFoundError(locale === 'it' ? 'Richiesta non trovata.' : 'Request not found.')
+      if (row.status === 'DRAFT') throw new ConflictError(PRICES_WRITE_WORDS.draftHere[locale])
+      if (row.status !== 'SENT') throw new ConflictError(PRICES_WRITE_WORDS.notSent[locale])
+      let count = 0
+      for (const entry of prices) {
+        const line = await tx.portalOrderRequestLine.findFirst({ where: { id: entry.lineId, requestId, removedAt: null }, select: { id: true, version: true, brandUnitPrice: true } })
+        if (!line) throw new NotFoundError(AGREED_WORDS.gone[locale])
+        if (line.version !== entry.version) throw new ConflictError(AGREED_WORDS.stale[locale])
+        const before = line.brandUnitPrice === null ? null : priceText(line.brandUnitPrice.toString())
+        const after = entry.price === null ? null : priceText(entry.price)
+        if (before === after) continue
+        const { count: written } = await tx.portalOrderRequestLine.updateMany({ where: { id: line.id, version: line.version }, data: { brandUnitPrice: after, version: { increment: 1 } } })
+        if (written !== 1) throw new ConflictError(AGREED_WORDS.stale[locale])
+        tools.audit({ action: 'portalPricing.ownPrice', recordType: 'PortalOrderRequest', recordId: requestId, companyId: row.companyId, before: { lineId: line.id, brandUnitPrice: markMoney('price', before) }, after: { lineId: line.id, brandUnitPrice: markMoney('price', after) } })
+        count++
+      }
+      if (count === 0) throw new NothingChanged()
+      return count
+    })
+    changed = outcome.result
+  } catch (error) {
+    if (error instanceof NothingChanged) return 0
+    // Before BASE's wave 2 (owr-b-8, D6) the database froze the whole line after Send: today's words, a 409, never a 500.
+    if (isRuleRefusal(error)) throw new ConflictError(PRICES_WRITE_WORDS.frozen[locale])
+    throw error
+  }
+  return changed
+}
+
+/** PUT /portal/pricing/prices/own (see the module's head). */
+export async function setOwnPrice(app: FastifyInstance, request: FastifyRequest, body: OwnPriceBody, idempotencyKey?: string): Promise<{ line: PriceLineView }> {
+  const reader = portalReader(app, request)
+  const scope = portalPricesScope(reader)
+  const price = body.price === undefined ? null : body.price
+  const problem = ownPriceProblem(price, scope.locale)
+  if (problem) throw problem
+  if (!can(reader.actor, PORTAL_SALES_ORDERS_ASK, { companyId: scope.companyId, partyId: scope.partyId })) throw new ForbiddenError(AGREED_WORDS.readsOnlyPortal[scope.locale])
+  await writeSentOwnPrices(app, request, body.requestId, [{ lineId: body.lineId, version: body.version, price: price === null ? null : price.trim() }], scope.locale, idempotencyKey)
+  const { line } = await reader.inTenant((client) => builtLineOf(client, scope, portalDay(app), body.requestId, body.lineId))
+  return { line: line.view }
+}
+
+/** POST /portal/pricing/prices/take-factory (see the module's head). */
+export async function takeFactoryPrices(app: FastifyInstance, request: FastifyRequest, body: TakeFactoryBody): Promise<{ taken: number }> {
+  const reader = portalReader(app, request)
+  const scope = portalPricesScope(reader)
+  const { locale } = scope
+  const built = await reader.inTenant((client) => buildPriceOrders(client, scope, portalDay(app)))
+  const picked: { order: BuiltOrder; line: BuiltLine; version: number | null; factory: string }[] = []
+  const seen = new Set<string>()
+  for (const entry of body.lines) {
+    if (seen.has(entry.lineId)) continue
+    seen.add(entry.lineId)
+    const order = built.find((candidate) => candidate.id === entry.orderId && candidate.kind === entry.kind)
+    const line = order?.lines.find((candidate) => candidate.view.lineId === entry.lineId)
+    if (!order || !line) throw new NotFoundError(AGREED_WORDS.gone[locale])
+    const factory = line.compare.factory
+    // Nothing to take: no factory price yet, or the customer's price is it already (prototype bulkFactoryPrice skips those).
+    if (factory === null || samePrice(line.compare.own, factory)) continue
+    if (!line.view.own.editable) throw new ForbiddenError(line.view.own.why ?? AGREED_WORDS.readsOnlyPortal[locale])
+    if ((line.view.own.version ?? null) !== (entry.version ?? null)) throw new ConflictError(AGREED_WORDS.stale[locale])
+    picked.push({ order, line, version: entry.version, factory })
+  }
+  let taken = 0
+  // DRAFT: the draft line's own writer, one line at a time, at the draft's version now (each write moves it on).
+  const writer = picked.some((entry) => entry.order.kind === 'DRAFT') ? portalWriter(app, request) : null
+  for (const entry of picked.filter((candidate) => candidate.order.kind === 'DRAFT')) {
+    const current = await request.withClient((client) => client.portalOrderRequest.findFirst({ where: { id: entry.order.id }, select: { version: true } }))
+    if (!current) throw new NotFoundError(AGREED_WORDS.gone[locale])
+    await changeLine(writer!, entry.order.id, entry.line.view.lineId, { version: current.version, brandUnitPrice: entry.factory })
+    taken++
+  }
+  // SENT: D6, one command per request.
+  for (const orderId of [...new Set(picked.filter((candidate) => candidate.order.kind === 'SENT').map((candidate) => candidate.order.id))]) {
+    const lines = picked.filter((candidate) => candidate.order.id === orderId)
+    taken += await writeSentOwnPrices(app, request, orderId, lines.map((candidate) => ({ lineId: candidate.line.view.lineId, version: candidate.version ?? 0, price: candidate.factory })), locale)
+  }
+  // ORDER: the customer's price writer, one call per order (its own command, its audit rows and events). The customer's own note
+  // on its row stays (the writer takes the row as sent: its note is sent again).
+  for (const orderId of [...new Set(picked.filter((candidate) => candidate.order.kind === 'ORDER').map((candidate) => candidate.order.id))]) {
+    const lines = picked.filter((candidate) => candidate.order.id === orderId)
+    const notes = new Map(
+      (await request.withClient((client) => client.orderBrandPrice.findMany({ where: { salesOrderId: orderId, salesOrderLineId: { in: lines.map((candidate) => candidate.line.view.lineId) } }, select: { salesOrderLineId: true, source: true, note: true } }))).map((row) => [row.salesOrderLineId, row.source === 'PORTAL' ? row.note : null]),
+    )
+    await savePortalBrandPrices(app, request, orderId, { rows: lines.map((candidate) => ({ lineId: candidate.line.view.lineId, unitPrice: candidate.factory, note: notes.get(candidate.line.view.lineId) ?? null, ...(candidate.version === null ? {} : { version: candidate.version }) })) })
+    taken += lines.length
+  }
+  return { taken }
+}
+
+// ---- the office --------------------------------------------------------------------------------------------------------------
+
+/** The office person of the Prices sheet: pricelists.view (its door) and the price grain (else 403 "Shown to people who see prices."). */
+function officePriceHolder(caller: CommandCaller) {
+  const context = officeContextOf(caller)
+  const actor = actorOf(context)
+  if (!holds(actor, PRICE_LISTS_VIEW) || !holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
+  return { context, actor }
+}
+
+/** The goods lines of an order as an amendment keeps them; a request line asked here: "Confirm the order first". */
+async function orderLineFor(caller: CommandCaller, orderId: string, lineId: string) {
+  // A draft's or sent order's line has no price source (request lines): the office prices it at Confirm.
+  const isRequest = await caller.withClient((client) => client.portalOrderRequest.findFirst({ where: { id: orderId }, select: { id: true } }))
+  if (isRequest) throw new ConflictError(PRICES_WRITE_WORDS.confirmFirst.en)
+  const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
+  const lines = await caller.withClient((client) => client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: { seq: 'asc' } }))
+  const goods = lines.filter(isGoodsLine)
+  const line = goods.find((entry) => entry.id === lineId)
+  if (!line) throw new NotFoundError('Sales order line not found.')
+  return { order, goods, line }
+}
+
+/** The line is at the version the Prices sheet read (`factory.version`), else 409: somebody changed it just now. */
+function assertLineVersion(found: Awaited<ReturnType<typeof orderLineFor>>, version: number): void {
+  if (found.line.version !== version) throw new ConflictError(AGREED_WORDS.stale.en)
+}
+
+/** The customer's agreed (or offered) price of an order line now, on the order's basis; null: none. */
+async function liveAgreedOf(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>): Promise<string | null> {
+  const { order, goods, line } = found
+  return caller.withClient(async (client) => {
+    const now = serverClock.now()
+    const { party, chain } = await orderPriceChain(client, order, now, [...new Set(goods.map((entry) => entry.styleId))])
+    const leathers = await orderLineLeathers(client, goods.map((entry) => entry.id))
+    const answers = await agreedOrListPrices(client, { companyId: order.companyId, partyId: order.partyId, day: businessDate(now), chain: chain.levels, lines: goods.map((entry) => ({ id: entry.id, styleId: entry.styleId, colourwayId: entry.colourwayId, materialValueId: leathers.get(entry.id) ?? null, pieces: entry.quantity })) })
+    const answer = answers.get(line.id) ?? null
+    return answer && answer.source !== 'LIST' ? agreedOnBasis(answer.unitPrice, order.taxMode, party) : null
+  })
+}
+
+/** The line as the office's Prices read shows it now. */
+async function officeLineView(caller: CommandCaller, orderId: string, lineId: string): Promise<PriceLineView> {
+  const { actor } = officePriceHolder(caller)
+  const scope: PricesScope = { door: 'office', actor }
+  const { line } = await caller.withClient((client) => builtLineOf(client, scope, officeDay(), orderId, lineId))
+  return line.view
+}
+
+/** Our price on an order line through an amendment (its rules), with where the price came from. */
+async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly price: string; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null; readonly reason: string }, idempotencyKey?: string): Promise<void> {
+  const { order, goods, line } = found
+  await applyAmendment(
+    caller,
+    order.id,
+    {
+      // The line's version was checked (`factory.version`); the amendment locks the order and its lines as it is now.
+      reason: input.reason,
+      // Every goods line is named (a line left out would be removed); only this one gets a new price.
+      lines: goods.map((entry) => (entry.id === line.id ? { id: entry.id, unitPrice: input.price } : { id: entry.id })),
+      linePrices: { [line.id]: { priceSource: input.priceSource, agreedUnitPrice: input.agreedUnitPrice } },
+    },
+    idempotencyKey,
+  )
+}
+
+/** PUT /pricing/prices/lines/:lineId (see the module's head). */
+export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, body: OfficeLinePriceBody, idempotencyKey?: string): Promise<{ line: PriceLineView }> {
+  officePriceHolder(caller)
+  const typed = body.price === undefined ? '' : body.price.trim()
+  if (!/^\d+(\.\d{1,6})?$/.test(typed) || new Dec(typed).greaterThan('999999')) throw new ValidationError(AGREED_WORDS.price.en, [{ path: 'body/price', message: AGREED_WORDS.price.en }])
+  const found = await orderLineFor(caller, body.orderId, lineId)
+  assertLineVersion(found, body.version)
+  const price = priceText(typed)
+  if (samePrice(found.line.unitPrice.toString(), price) && found.line.priceSource === 'HAND') return { line: await officeLineView(caller, body.orderId, lineId) }
+  // HAND keeps the agreed price it knew: the line's own, else the customer's agreed price now (if any).
+  const agreed = found.line.agreedUnitPrice === null ? await liveAgreedOf(caller, found) : priceText(found.line.agreedUnitPrice.toString())
+  if (samePrice(found.line.unitPrice.toString(), price)) await setLineSource(caller, found, { version: body.version, priceSource: 'HAND', agreedUnitPrice: agreed }, idempotencyKey)
+  else await amendLinePrice(caller, found, { price, priceSource: 'HAND', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.typed }, idempotencyKey)
+  return { line: await officeLineView(caller, body.orderId, lineId) }
+}
+
+/** POST /pricing/prices/lines/:lineId/back (see the module's head). */
+export async function backToAgreedPrice(caller: CommandCaller, lineId: string, body: BackBody, idempotencyKey?: string): Promise<{ line: PriceLineView }> {
+  officePriceHolder(caller)
+  const found = await orderLineFor(caller, body.orderId, lineId)
+  assertLineVersion(found, body.version)
+  const agreed = await liveAgreedOf(caller, found)
+  if (agreed === null) throw new ConflictError(PRICES_WRITE_WORDS.noAgreed.en)
+  if (samePrice(found.line.unitPrice.toString(), agreed)) {
+    if (found.line.priceSource !== 'AGREED' || !samePrice(found.line.agreedUnitPrice?.toString() ?? null, agreed)) await setLineSource(caller, found, { version: body.version, priceSource: 'AGREED', agreedUnitPrice: agreed }, idempotencyKey)
+  } else await amendLinePrice(caller, found, { price: agreed, priceSource: 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back }, idempotencyKey)
+  return { line: await officeLineView(caller, body.orderId, lineId) }
+}
+
+/** Where a line's price came from, alone (its price stays): ONE command on the order, the line at the version read, audited. */
+async function setLineSource(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly version: number; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null }, idempotencyKey?: string): Promise<void> {
+  const { order, line } = found
+  if (!LINES_CHANGE.has(order.status)) throw new ConflictError(PRICES_WRITE_WORDS.frozenLine.en)
+  await command(caller, { name: 'pricing.lineSource', idempotencyKey, input: { orderId: order.id, lineId: line.id, ...input }, record: { type: 'SalesOrder', id: order.id } }, async (tools) => {
+    const { count } = await tools.tx.salesOrderLine.updateMany({ where: { id: line.id, orderId: order.id, version: input.version }, data: { priceSource: input.priceSource, agreedUnitPrice: input.agreedUnitPrice, updatedAt: tools.now, version: { increment: 1 } } })
+    if (count !== 1) throw new ConflictError(AGREED_WORDS.stale.en)
+    tools.audit({
+      action: 'pricing.lineSource',
+      recordType: 'SalesOrder',
+      recordId: order.id,
+      companyId: order.companyId,
+      before: { lineId: line.id, priceSource: markMoney('price', line.priceSource), agreedUnitPrice: markMoney('price', line.agreedUnitPrice === null ? null : priceText(line.agreedUnitPrice.toString())), unitPrice: markMoney('price', priceText(line.unitPrice.toString())) },
+      after: { lineId: line.id, priceSource: markMoney('price', input.priceSource), agreedUnitPrice: markMoney('price', input.agreedUnitPrice), unitPrice: markMoney('price', priceText(line.unitPrice.toString())) },
+    })
+    return null
+  })
+}
+
+/** For tests and the walls: the words of these writes by key. */
+export const pricesWriteWords = (key: Exclude<keyof typeof PRICES_WRITE_WORDS, 'typed' | 'back'>, locale: 'it' | 'en' = 'en'): string => PRICES_WRITE_WORDS[key][locale]
+
