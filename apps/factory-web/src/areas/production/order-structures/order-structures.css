@@ -506,10 +506,12 @@ button.fw-os-use:focus-visible {
   border-radius: var(--nds-radius-md);
   background: var(--nds-surface-sunken);
 }
+/* owr-s3-17 (look re-shoot 4, R4-1; v2.css:856 `.choices{display:grid;gap:8px}`): the order window's choice cards stand 8 px apart. The
+   group has no heading inside it any more: its heading is a part of the body of its own (`fw-os-olabel is-hand`). */
 .fw-os-fieldset {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-6);
+  gap: var(--nds-space-8);
   margin: 0;
   padding: 0;
   border: 0;
@@ -697,10 +699,13 @@ button.fw-os-use:focus-visible {
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-semibold);
 }
+/* owr-s3-17 (R4-1; v2.css:1331 `.rgroup{…padding:10px 12px;margin-bottom:8px}`, :1322 `.rtrace{…margin-top:8px}`, :1321 `.rtres{…
+   margin-top:10px}`): a category's box keeps 8 px under it (on top of the body's 14), and its rules stand 8 px under its head (a started
+   order's kept answer 10) — the two parts' own spaces, no gap of the box's own */
 .fw-os-group {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-6);
+  margin-bottom: var(--nds-space-8);
   padding: var(--nds-space-10) var(--nds-space-12);
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-lg);
@@ -712,10 +717,6 @@ button.fw-os-use:focus-visible {
   align-items: center;
   gap: var(--nds-space-8);
   font-size: var(--nds-font-size-base);
-}
-.fw-os-group .fw-os-trace,
-.fw-os-group .fw-os-res {
-  margin-top: 0;
 }
 
 /* owb-ss-lm4c — "Changes" (prototype rulesPage .rp-h: a history icon, the time in bold · who · what). */
@@ -852,6 +853,30 @@ button.fw-os-use:focus-visible {
   font-size: var(--nds-font-size-base);
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text);
+  margin: var(--nds-space-12) 0 var(--nds-space-6);
+}
+/* owr-s3-17 (look re-shoot 4, R4-1): the order window's spaces as the design's. The body sets its parts 14 px apart (v2.css:851
+   `.mbody{…gap:14px}` = the window frame's body); the design adds its own space on some parts, and so does this sheet:
+   - the first heading `margin:12px 0 6px` (rules.js:191): 26 px under the order's head, 20 px over the first box (the rule above);
+   - "Or choose by hand, for this order only" `margin:14px 0 6px` (rules.js:193): 36 px under the last box (its 8 + 14 + 14), 20 px
+     over the first card;
+   - "Why is this order different?" `margin-top:10px` (rules.js:194); the line under it `margin:6px 0 0` (rules.js:195); a reader's
+     last line `margin:10px 0 0` (rules.js:195).
+   A heading that opens the body (no order head over it) keeps no space of its own over it. */
+.fw-os-olabel:first-child {
+  margin-top: 0;
+}
+.fw-os-olabel.is-hand {
+  margin-top: var(--nds-space-14);
+}
+.nds-field-w.fw-os-why {
+  margin-top: var(--nds-space-10);
+}
+.fw-os-always {
+  margin-top: var(--nds-space-6);
+}
+.fw-os-who {
+  margin-top: var(--nds-space-10);
 }
 /* owr-s3-15 (D5; rules.js:195 sbtn → base.css:136 `.btn.sm{min-height:30px;padding:0 11px;font-size:12.5px}`): "Make a rule for …" is
    the design's small button, 30 high (the DS small button is 28) */
