@@ -1,29 +1,30 @@
 'use client'
 
 import Link from 'next/link'
-import { Banner, Card, EmptyState, KeyValue, MetricStrip, SummaryTable } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, KeyValue, MetricStrip, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
 import { CheckList } from '@nexus/ui/patterns/checklist/index'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { TIME_ZONE } from '../../../_shared/model'
-import { LiveLine, RecordFrame, type Loaded, type Notice } from '../../../_shared/parts'
+import { PeopleWaiting, type Loaded, type Notice } from '../../../_shared/parts'
 import type { ExportFile, ExportLink, ExportRecord } from '../../api'
 import { checkState, checkWords, isLatest, monthWords, orderedChecks, payrollHref, recordHref, rowCorrectHeld, type PayrollCan } from '../../model'
-import type { ExportDialogActions, ExportDialogs, LiveState, PreviewState } from '../../view-model'
+import type { ExportDialogActions, ExportDialogs, PreviewState } from '../../view-model'
 import { ExportModals } from '../../view/dialogs'
 import { LayoutTag, NotPayroll, PayrollMessages, PayrollNote, PayrollNotice, SectionLoading, STATUS_TONE, usePayrollWords, useSaid } from '../../view/parts'
 import { Numbers } from '../../view/PreviewStep'
 import { FileCard } from '../../view/SendStep'
+// ---- owr-b-6c (plan § 3 D12, pattern M): the past export on the shared record frame (the design band in the shell's band row) ----
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 /** SCR-159-record — one past export's view model. */
 export interface PastExportModel {
   prefix: string
   can: PayrollCan
   loaded: Loaded<ExportRecord>
-  live: LiveState
-  asOf: string | null
   /** What the file sent, per employee code: opened on the click, recorded, held here alone. */
   values: PreviewState
   onlyChanged: boolean
@@ -62,58 +63,80 @@ function Past({ model, actions }: { model: PastExportModel; actions?: PastExport
   const said = useSaid()
   const locale = useLocale()
   const back = payrollHref(model.prefix)
+  // owr-b-6c (plan § 3 D12, pattern M; brief owr-b-6 § 5 row 32): the past export moves onto the shared record frame — its band in the
+  // shell's band row (the design band, prototype ui.js:164-168), the payroll note at the top of the body. No right, reading, not found or
+  // a failed read: the same design band (no jump once it is read) with today's card.
   if (!model.can.view) {
     return (
-      <div className="fw-pp fw-pay">
-        <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
-      </div>
+      <RecordFrame recordType="PayrollExport" personId={null} thread={null} threadLabel={t('record.noun')} band={{ back: <Link href={back}>{t('record.back')}</Link>, title: t('record.noun'), moreLabel: t('band.more'), design: true }}>
+        <div className="fw-pp fw-pay">
+          <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
+        </div>
+      </RecordFrame>
     )
   }
   const record = model.loaded.status === 'ready' ? model.loaded.value : null
-  const correct = record ? rowCorrectHeld(record, model.can) : null
+  if (!record) {
+    return (
+      <div className="fw-pay">
+        <PeopleWaiting backHref={back} backLabel={t('record.back')} loaded={model.loaded} noun={t('record.noun')} recordType="PayrollExport" note={<PayrollNote />} onRetry={() => actions?.onRetry?.()} />
+      </div>
+    )
+  }
+  const correct = rowCorrectHeld(record, model.can)
+  const cancelHeld = model.can.manage ? null : t('held.noManage')
+  // ONE main (R6): Make correction (only on the latest version). Cancel (danger, a draft only) is the ⋯'s TOP line, held with its reason.
+  const more: MenuItemDef[] = record.status === 'DRAFT' ? [{ id: 'cancel', label: t('list.cancel'), tone: 'danger', disabled: cancelHeld !== null, ...(cancelHeld ? { description: cancelHeld } : {}), onSelect: () => actions?.onOpenCancel?.(record) }] : []
   return (
     <div className="fw-pay">
-    <RecordFrame
-      backHref={back}
-      backLabel={t('record.back')}
-      loaded={model.loaded}
-      noun={t('record.noun')}
-      title={record ? t('record.title', { month: monthWords(record.month, locale), version: record.revision }) : undefined}
-      meta={
-        record ? (
-          <>
-            <Pill tone={STATUS_TONE[record.status]} dot>
+      <RecordFrame
+        recordType="PayrollExport"
+        personId={null}
+        thread={null /* a payroll export has no conversation of its own */}
+        threadLabel={t('record.noun')}
+        band={{
+          back: <Link href={back}>{t('record.back')}</Link>,
+          // ‹ Payroll export · the month · "v<version>" in plain words · ONE pill (its state, today among the chips, R3) · the chips (its
+          // number · replaced), each the design's flag in its own tone · Make correction · ⋯ (Cancel, the shell's Print, the Keyboard line).
+          title: monthWords(record.month, locale),
+          ref: `v${record.revision}`,
+          status: (
+            <Pill tone={STATUS_TONE[record.status]} dot className={chipClassOf(STATUS_TONE[record.status])}>
               {t(`status.${record.status}`)}
             </Pill>
-            {record.number && <Tag tone="neutral">{record.number}</Tag>}
-            {record.correctedById && <Tag tone="neutral">{t('list.replaced')}</Tag>}
-          </>
-        ) : undefined
-      }
-      status={<LiveLine asOf={model.asOf} live={model.live} />}
-      note={<PayrollNote />}
-      onRetry={() => actions?.onRetry?.()}
-      actions={
-        record ? (
-          <span className="fw-pp-actions">
-            {isLatest(record) && (
-              <Button size="sm" heldReason={correct ? said(correct) : null} onClick={() => actions?.onOpenCorrect?.(record)}>
-                {t('list.correct')}
-              </Button>
-            )}
-            {record.status === 'DRAFT' && (
-              <Button size="sm" variant="danger" heldReason={model.can.manage ? null : t('held.noManage')} onClick={() => actions?.onOpenCancel?.(record)}>
-                {t('list.cancel')}
-              </Button>
-            )}
-          </span>
-        ) : undefined
-      }
-    >
-      <PayrollNotice notice={model.notice} {...(actions?.onDismissNotice ? { onDismiss: actions.onDismissNotice } : {})} />
-      {record && <Body model={model} record={record} {...(actions ? { actions } : {})} />}
-      <ExportModals prefix={model.prefix} can={model.can} dialogs={model.dialogs} actions={actions} />
-    </RecordFrame>
+          ),
+          meta:
+            record.number || record.correctedById ? (
+              <>
+                {record.number && (
+                  <Tag tone="neutral" className={chipClassOf('neutral')}>
+                    {record.number}
+                  </Tag>
+                )}
+                {record.correctedById && (
+                  <Tag tone="neutral" className={chipClassOf('neutral')}>
+                    {t('list.replaced')}
+                  </Tag>
+                )}
+              </>
+            ) : undefined,
+          primary: isLatest(record) ? (
+            <Button size="sm" heldReason={correct ? said(correct) : null} onClick={() => actions?.onOpenCorrect?.(record)}>
+              {t('list.correct')}
+            </Button>
+          ) : undefined,
+          more,
+          moreLabel: t('band.more'),
+          design: true,
+        }}
+      >
+        <div className="fw-pp">
+          <PayrollNote />
+          <PayrollNotice notice={model.notice} {...(actions?.onDismissNotice ? { onDismiss: actions.onDismissNotice } : {})} />
+          <Body model={model} record={record} {...(actions ? { actions } : {})} />
+          <ExportModals prefix={model.prefix} can={model.can} dialogs={model.dialogs} actions={actions} />
+        </div>
+      </RecordFrame>
     </div>
   )
 }

@@ -8,7 +8,6 @@ import type { ShipmentHeader } from '../store'
 import { closedShortLinesOf, lockOrderLinesForShipping } from './backorder'
 import { applyFreightInCommand } from './freight'
 import { shippedCells, takeFromFinishedGoodsInCommand } from './stock'
-import { assertNotOnHold } from '../../parties/holds/stops'
 // B-W2b-304 (SAL-241): the customer's credit checked again before the goods leave.
 import { creditGateInCommand } from '../../sales/credit/check'
 // B-W2b-395 (LOG-053): a shipment the customer's own carrier collects leaves only with who collected, the plate and the signed DDT.
@@ -34,8 +33,9 @@ export interface LeaveOptions {
   readonly periodLockOverride?: PeriodLockOverride | null | undefined
   /**
    * B-OP-032: recorded as made ELSEWHERE — the fact already happened outside Nexus: the customer collecting is not asked who
-   * collected (the paper DDT carries it), and the customer's account hold and credit hold were overridden by a person who
-   * may release holds, with a reason (`holdsOverridden`; R-9: else the recording is refused before this, in words).
+   * collected (the paper DDT carries it), and the customer's credit hold was overridden by a person who may release holds,
+   * with a reason (`holdsOverridden`; R-9: else the recording is refused before this, in words). owr-s2-21: an account hold
+   * no longer holds a shipment (running orders ship), so only the credit hold is overridden here.
    */
   readonly elsewhere?: { readonly holdsOverridden: boolean } | undefined
   /** When the goods left (the audit names it beside the recording time; stock and cost of sales post now, D5). */
@@ -46,8 +46,8 @@ export interface LeaveOptions {
 export async function whenShipped(tools: CommandTools, shipment: ShipmentHeader, options: LeaveOptions = {}): Promise<void> {
   const periodLockOverride = options.periodLockOverride
   const overridden = options.elsewhere?.holdsOverridden === true // B-OP-032 (R-9)
-  // B-W2b-290 (SAL-023): a shipment does not leave while its customer is on hold for its company (409 in words).
-  if (!overridden) await assertNotOnHold(tools.tx, { partyId: shipment.partyId, companyId: shipment.companyId }, 'SHIPMENT')
+  // owr-s2-21 (the Owner, 2026-11-30: a customer hold stops only new orders): a held customer's running order leaves; B-W2b-290's
+  // account-hold refusal here is gone. The credit gate below stays as it is.
   // B-W2b-395 (LOG-053): the customer collecting: who collected, the plate and the signed DDT first (409 in words).
   // B-OP-032: not for goods recorded as made elsewhere (they left with their paper DDT, signed outside Nexus).
   if (!options.elsewhere) await assertCollectedInCommand(tools, shipment)

@@ -18,8 +18,10 @@ import { holdsInForce } from './holds'
  *                                  makes it later, with the PO number when it was missing)
  *   assertOrderMayBeTaken(db, …)   a typed order (the office's, a portal request's, a replacement): 409 on hold, 400 on a
  *                                  missing PO number, in words — sales/orders manual.ts planManualOrder
- *   assertNotOnHold(db, …)         a new shipment, and a shipment leaving: 409 in words while a hold is in force —
- *                                  shipping/shipments shipments.ts and leave.ts
+ *
+ * owr-s2-21 (the Owner, 2026-11-30 13:02, "Follow the design": P/rec.js:476-479 "for new orders … Running orders go on"): a hold
+ * stops only new orders and the office's Confirm. Running orders go on and ship — `assertNotOnHold` (a new shipment, a shipment
+ * leaving) is gone with the SHIPMENT stage; the credit check at the shipment (sales/credit) is not a hold of this file.
  */
 
 type Reader = FactoryClient | CommandTx
@@ -66,10 +68,4 @@ export async function assertOrderMayBeTaken(db: Reader, at: PartyAt, customerRef
   if (words) throw new DomainError('conflict', words, [{ path: 'party/hold', message: 'The customer is on hold for this company.' }])
   const missing = await poNumberProblemFor(db, { id: at.partyId, code: await codeOf(db, at.partyId) }, at.companyId, customerRef)
   return missing ? { path: 'body/customerRef', message: missing } : null
-}
-
-/** A shipment is made, and leaves, only while the customer is not on hold for its company: 409 in words. */
-export async function assertNotOnHold(db: Reader, at: PartyAt, stage: Extract<HoldStage, 'SHIPMENT'>): Promise<void> {
-  const words = await holdWordsAt(db, at, stage)
-  if (words) throw new DomainError('conflict', words, [{ path: 'party/hold', message: 'The customer is on hold for this company.' }])
 }

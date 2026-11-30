@@ -1,11 +1,11 @@
 import { createElement, useEffect, useState, type ReactNode } from 'react'
-import Link from 'next/link'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { useT } from '../../../../lib/i18n/provider'
 import { STEP_UP_CLOSED, type StepUpState } from '../../_shared/hooks'
 import { failedRead, ready, reading } from '../../_shared/model'
 import { at, canFor, inShell, ME, NOW, PREFIX, uid, type RoleCase } from '../../_shared/fixtures'
-import { QualityMessages, RecordProblem, RecordSkeleton } from '../../_shared/parts'
+import { QualityMessages } from '../../_shared/parts'
+import { RecordWaiting } from '../../_shared/record-band'
 import { ANSWERED, CANCELLED, FAILED, FAILING_BY_COUNTS, FAILING_HARD, FINAL, FINAL_SECOND, FINAL_SERIAL, INSPECTION, INSPECTORS, LIBRARY, PASSED, readOf, RELEASES } from '../demo/fixtures'
 import { answer, changedLine, checklistRows, defectKey, defectLinesOf, planDraftOf, releaseDraftOf, signDraftOf, withPicked, type DefectsTabModel, type InspectionRecordModel, type RecordDialog, type RecordTab } from '../model'
 import type { DefectBody, Inspection } from '../api'
@@ -135,14 +135,8 @@ function RecordDesign({ model: design }: { model: DesignModel }) {
   }, [initial])
   let page: ReactNode
   if (design.kind === 'state') {
-    const back = createElement(BackLink)
-    page = createElement(
-      QualityMessages,
-      null,
-      design.state === 'loading'
-        ? createElement(RecordSkeleton)
-        : createElement(RecordProblem, { problem: design.state === 'notFound' ? 'problem.notFound' : design.state === 'forbidden' ? 'problem.forbidden' : 'problem.unavailable', back, onRetry: () => undefined }),
-    )
+    // owr-b-6b (D12, R1): as the container — the design band (the way back, the state's title) and the state's card in the body.
+    page = createElement(QualityMessages, null, createElement(WaitingDesign, { problem: design.state === 'loading' ? null : design.state === 'notFound' ? 'problem.notFound' : design.state === 'forbidden' ? 'problem.forbidden' : 'problem.unavailable' }))
   } else {
     const inspection = design.model.read.inspection
     const model: InspectionRecordModel = {
@@ -195,10 +189,10 @@ function RecordDesign({ model: design }: { model: DesignModel }) {
 
 const tab = (value: RecordTab) => value
 
-/** ‹ Inspections in the page's language (the record's problem states). */
-function BackLink() {
+/** The record before it is read (loading, missing, refused, failed): ‹ Inspections in the page's language, as InspectionRecord.tsx. */
+function WaitingDesign({ problem }: { problem: string | null }) {
   const t = useT('quality')
-  return createElement(Link, { className: 'fw-q-link', href: `${PREFIX}/quality/inspections` }, t('record.back'))
+  return createElement(RecordWaiting, { recordType: 'Inspection', back: { href: `${PREFIX}/quality/inspections`, label: t('record.back') }, problem, onRetry: () => undefined })
 }
 
 export const designScreen = defineDesignScreen<DesignModel>({

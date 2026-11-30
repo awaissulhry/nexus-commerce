@@ -70,9 +70,17 @@ export default defineStage({
 
     await flow.step('sales asks for the approval with a note; the asker may not approve', async () => {
       await sales.go(`/sales/quotes/${quote.id}`)
-      await expect(page.getByRole('button', { name: /^Send to customer/ }).first()).toBeDisabled()
+      // owr-b-5b (plan § 3 D12, R6): Ask for approval is the band's ONE main; the held "Send to customer…" is the first line of the band's
+      // ⋯ ("More actions"), held with its reason in words as the line's description.
+      const held = page.getByRole('menuitem', { name: /^Send to customer/ })
+      await expect(async () => {
+        if (!(await held.isVisible())) await page.getByRole('button', { name: S('record.more'), exact: true }).first().click()
+        await expect(held).toBeVisible({ timeout: 3_000 })
+      }).toPass({ timeout: 45_000 })
+      await expect(held).toHaveAttribute('aria-disabled', 'true')
       // B-CP-012: Sales does not read the margin floor rule (the margin grain's): the words alone, never "Needs approval: ".
-      await expect(page.getByRole('button', { name: /^Send to customer/ }).first()).toHaveAttribute('aria-description', S('moneyWall.needsApprovalFirst'))
+      await expect(held).toContainText(S('moneyWall.needsApprovalFirst'))
+      await page.keyboard.press('Escape')
       await expect(page.getByText(S('moneyWall.needsApproval'), { exact: true }).first()).toBeVisible()
       await press(page.getByRole('button', { name: 'Ask for approval' }).first())
       const form = dialog(page)

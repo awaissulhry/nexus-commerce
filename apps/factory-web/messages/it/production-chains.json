@@ -14,8 +14,6 @@
     "pieces_other": "{count} pezzi",
     "slowWord_one": "Il più lento · {count} aspetta",
     "slowWord_other": "Il più lento · {count} aspettano",
-    "slowest_one": "Passo più lento: {no} {step} · {count} pezzo aspetta",
-    "slowest_other": "Passo più lento: {no} {step} · {count} pezzi aspettano",
     "title": "Catene",
     "line": "Prodotti standard: ogni persona fa un passo.",
     "namePieces_one": "{name} · {count} pezzo",

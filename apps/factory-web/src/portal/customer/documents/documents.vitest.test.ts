@@ -128,7 +128,7 @@ describe('to pay', () => {
       { invoiceId: UUID(1), number: 'FT-2', docType: 'TD01', issueDate: '2026-10-01', dueDate: '2026-12-01', dueDateKnown: true, daysLate: 0, total: 1000, open: 1000, currency: 'EUR', sdiStatus: 'SENT', pdfFileId: UUID(11), xmlFileId: UUID(12), payment: null, canPay: true },
       { invoiceId: UUID(2), number: 'FT-1', docType: 'TD01', issueDate: '2026-09-01', dueDate: '2026-10-29', dueDateKnown: true, daysLate: 10, total: 2000, open: 500, currency: 'EUR', sdiStatus: 'DELIVERED', pdfFileId: UUID(21), xmlFileId: UUID(22), payment: null, canPay: true },
     ],
-    deposits: [{ depositRequestId: UUID(3), orderNumber: 'SO-9', quoteDocument: 'Q-1 v1', dueDate: '2026-11-20', daysLate: 0, total: 300, open: 300, currency: 'EUR', payment: null, canPay: true }],
+    deposits: [{ depositRequestId: UUID(3), orderNumber: '#9' /* owr-s3-11: the API names the customer's own number */, quoteDocument: 'Q-1 v1', dueDate: '2026-11-20', daysLate: 0, total: 300, open: 300, currency: 'EUR', payment: null, canPay: true }],
     byCurrency: [{ currency: 'EUR', open: 1800, overdue: 500 }, { currency: 'USD', open: 0, overdue: 0 }],
     counts: { invoices: 2, overdue: 1, deposits: 1 },
     card: { available: true, methods: ['CARD', 'SEPA_DEBIT'], provider: 'PAYMENT_FAKE', mode: 'FAKE', reason: null },
@@ -139,7 +139,7 @@ describe('to pay', () => {
   it('the most overdue first, then by due date; a deposit names its order', () => {
     const rows = payRowsOf(read)
     expect(rows.map((row) => row.key)).toEqual([`invoice:${UUID(2)}`, `deposit:${UUID(3)}`, `invoice:${UUID(1)}`])
-    expect(rows[1]).toMatchObject({ target: { kind: 'deposit', id: UUID(3) }, number: 'SO-9', sdiStatus: null, pdfFileId: null })
+    expect(rows[1]).toMatchObject({ target: { kind: 'deposit', id: UUID(3) }, number: '#9', sdiStatus: null, pdfFileId: null })
     expect(payRowsOf(null)).toEqual([])
     expect(totalsOf(read)).toEqual([{ currency: 'EUR', open: 1800, overdue: 500 }])
   })

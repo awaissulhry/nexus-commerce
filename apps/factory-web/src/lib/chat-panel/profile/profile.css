@@ -244,6 +244,8 @@
   background: var(--nds-warning-soft);
 }
 .fw-cpp-quiet { margin: 0; padding: 6px 2px; font-size: 12px; color: var(--nds-text-2); }
+/* owr-s1-11 (look r16): the info's and the profile's reading / failed lines — the panel's own state line (chat-panel.css `.fw-cp-state`). */
+.fw-cpp-state { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; padding: 16px 14px; color: var(--nds-text-2); }
 
 /* ── a person row (v2.css:703, :806, :1046) ──────────────────────────────────────────────────────────────────────────── */
 .fw-cpp-rows { list-style: none; margin: 0; padding: 0; }

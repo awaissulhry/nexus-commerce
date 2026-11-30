@@ -55,7 +55,6 @@ function HideRecordContainer({ hideId }: { hideId: string }) {
   const [record, setRecord] = useState<Loaded<HideRecordValue>>(LOADING)
   const [moves, setMoves] = useState<Part<MovesPart>>(PART_LOADING)
   const [cursor, setCursor] = useState<string | null>(null)
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [holds, setHolds] = useState<HoldsBySubject>({})
   const [holdReasons, setHoldReasons] = useState<PickerReason[]>([])
   const value = record.status === 'ready' ? record.value : null
@@ -71,7 +70,6 @@ function HideRecordContainer({ hideId }: { hideId: string }) {
     try {
       const read = await hideRecord(api, hideId)
       setRecord(ready(read))
-      setAsOf(new Date().toISOString())
       if (daily.holdsView) {
         // The holds of the hide and of its lot (Q3: any record's holds), ACTIVE.
         Promise.all([listHolds(api, { status: 'ACTIVE', subjectType: 'Hide', subjectId: read.hide.id }), listHolds(api, { status: 'ACTIVE', subjectType: 'Lot', subjectId: read.hide.lot.id })])
@@ -128,7 +126,8 @@ function HideRecordContainer({ hideId }: { hideId: string }) {
     grading.reload()
     if (tab === 'defects') photos.reload()
   }, 800)
-  const live = useLive(
+  // owr-b-6a (D12, W12): the page reads again on its changes; its Live / "Updated hh:mm" words left the band (no model fields for them).
+  useLive(
     (change) => {
       const named = change.fields.hideId
       if ((change.type.startsWith('inventory.') || change.type.startsWith('production.cut') || change.type.startsWith('lot.') || change.type.startsWith('quality.hold')) && (named === undefined || named === hideId)) reread()
@@ -166,8 +165,6 @@ function HideRecordContainer({ hideId }: { hideId: string }) {
         tab,
         record,
         moves,
-        live,
-        asOf,
         timeZone: TIME_ZONE,
         print: print.dialog,
         daily,

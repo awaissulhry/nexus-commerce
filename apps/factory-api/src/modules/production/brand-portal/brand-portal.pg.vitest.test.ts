@@ -369,10 +369,14 @@ describe('B-PR-18 My production (GET /portal/production)', { timeout: SLOW_TEST_
     expect(list).not.toHaveProperty('progressShared') // B-PR-40: the level alone says it
     expect(list.items.map((row: Json) => row.id)).toEqual([beta2.orderId, w.b.salesOrderId])
     expect(list.count).toBe(2)
+    // owr-s3-11 (plan § 5 walls): every row names its PO and its own number; the office's number is null, nowhere in the answer.
     expect(list.items.map((row: Json) => [row.number, row.customerRef])).toEqual([
-      [beta2.number, beta2.customerRef],
-      ['SEED-SO-B001', 'SEED-B-PO-1'],
+      [null, beta2.customerRef],
+      [null, 'SEED-B-PO-1'],
     ])
+    const seq = (await one<{ seq: number | null }>('SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [w.b.salesOrderId])).seq
+    expect(list.items[1].yourNumber).toEqual(seq === null ? null : { seq, words: { en: `Your order ${seq}`, it: `Il vostro ordine ${seq}` } })
+    for (const office of [beta2.number, 'SEED-SO-B001']) expect(JSON.stringify(list)).not.toContain(office)
     expect(list.live.events).toEqual(expect.arrayContaining(['brand_production.stage_reached', 'brand_production.urgency_changed']))
     expect(list.live.events.some((event: string) => event.includes('supervisor') || event.startsWith('production_issue'))).toBe(false)
   })
@@ -480,6 +484,10 @@ describe('B-PR-18 My production (GET /portal/production)', { timeout: SLOW_TEST_
     expect((await get('beta', `/portal/production?q=${encodeURIComponent('PR18-PO-B2')}`)).items.map((row: Json) => row.id)).toEqual([beta2.orderId])
     expect((await get('beta', '/portal/production?q=t-own-jkt')).count).toBe(2)
     expect((await get('beta', '/portal/production?q=SEED-SO-0001')).count).toBe(0)
+    // owr-s3-11: the office's number (printed on the order confirmation) still finds its own row, and is not answered.
+    const byOffice = await get('beta', `/portal/production?q=${encodeURIComponent(beta2.number)}`)
+    expect(byOffice.items.map((row: Json) => [row.id, row.number])).toEqual([[beta2.orderId, null]])
+    expect(JSON.stringify(byOffice.items)).not.toContain(beta2.number)
   })
 
   it('a portal role without production is refused (403); the reads ask portal.production.view', async () => {
@@ -496,7 +504,10 @@ describe('B-PR-18 one order (GET /portal/production/:orderId)', { timeout: SLOW_
     expect([foreign.status, unknown.status]).toEqual([404, 404])
     expect(refusalOf(foreign.body)).toEqual(refusalOf(unknown.body))
     expect((await browsers.alpha.get(`/portal/production/${w.b.salesOrderId}`)).status).toBe(404)
-    expect(await get('beta', `/portal/production/${w.b.salesOrderId}`)).toMatchObject({ order: { id: w.b.salesOrderId, number: 'SEED-SO-B001' }, inProduction: true })
+    // owr-s3-11 (plan § 5 walls): the order is named by its PO and own number; the office's number is null, nowhere in the answer.
+    const own = await get('beta', `/portal/production/${w.b.salesOrderId}`)
+    expect(own).toMatchObject({ order: { id: w.b.salesOrderId, number: null, customerRef: 'SEED-B-PO-1' }, inProduction: true })
+    expect(JSON.stringify(own)).not.toContain('SEED-SO-B001')
   })
 
   it('PW-P02: holds in plain words (B’s own words on its own work order, the reason’s words on the mixed one), progress of B’s own cells only', async () => {
@@ -536,7 +547,7 @@ describe('B-PR-18 one order (GET /portal/production/:orderId)', { timeout: SLOW_
   it('the stage keeps its words beside the promise and its moves; B’s second order (no row) reads live', async () => {
     const order = await get('beta', `/portal/production/${beta2.orderId}`)
     expect(order).toMatchObject({ inProduction: true, stage: { code: 'PREPARING', since: null, ahead: 0, aheadWords: null }, health: null, waiting: { code: 'US' }, urgency: { code: 'REGULAR' } })
-    expect(order.order).toMatchObject({ number: beta2.number, promiseDate: '2026-12-20', promiseMoved: false })
+    expect(order.order).toMatchObject({ number: null, customerRef: beta2.customerRef, promiseDate: '2026-12-20', promiseMoved: false }) // owr-s3-11
     expect(Array.isArray(order.promiseHistory)).toBe(true)
     expect(order.gates.gates).toEqual([])
   })
@@ -602,8 +613,8 @@ describe('B-PR-18 the problems B reported (R-42, R-43)', { timeout: SLOW_TEST_TI
     expect(first.problem).toEqual({ state: 'ANSWERED', since: null, on: '2026-11-16', inOrder: null, words: { it: 'Risposto il 16 nov', en: 'Answered 16 Nov' } })
     // fix-pr-5 (lead decision): named by B's own number of that order (as the bell), never the office's series.
     const own = (await one<{ seq: number }>('SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [w.b.salesOrderId])).seq
-    expect(second.problem).toMatchObject({ state: 'ANSWERED_IN', on: '2026-11-16', inOrder: { id: w.b.salesOrderId, number: 'SEED-SO-B001', customerRef: 'SEED-B-PO-1', yourNumber: { seq: own } }, words: { it: `Risposto nel vostro ordine ${own}`, en: `Answered in your order ${own}` } })
-    expect(JSON.stringify(second.problem.words)).not.toContain('SEED-SO-B001')
+    expect(second.problem).toMatchObject({ state: 'ANSWERED_IN', on: '2026-11-16', inOrder: { id: w.b.salesOrderId, number: null /* owr-s3-11 */, customerRef: 'SEED-B-PO-1', yourNumber: { seq: own } }, words: { it: `Risposto nel vostro ordine ${own}`, en: `Answered in your order ${own}` } })
+    expect(JSON.stringify(second.problem)).not.toContain('SEED-SO-B001') // owr-s3-11: nor its inOrder
     // The answer names no person: whoever answered signs in the thread, never here.
     expect(JSON.stringify(list)).not.toContain(OFFICE_WORDS.supervisorName)
   })
@@ -623,6 +634,10 @@ describe('B-PR-18 the list’s file and the urgency switch', { timeout: SLOW_TES
     expect(content).toContain(`Set to Regular by us: ${w.production.lockReason}`)
     expect(content).toContain('Waiting on us')
     expect(findMarkers(content, aMarkers)).toEqual([])
+    // owr-s3-11 (plan § 5 walls): no "Our order no." column — its own number's column only, never the office series.
+    expect(content).toContain('Your order no.')
+    expect(content).not.toContain('Our order no.')
+    for (const office of [beta2.number, 'SEED-SO-B001']) expect(content).not.toContain(office)
     const italian = await browsers.beta.get('/portal/production?format=csv&locale=it')
     seenByB.push({ url: 'csv it', body: italian.response.body })
     expect(italian.response.body).toContain('Urgenza')

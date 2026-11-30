@@ -6,8 +6,9 @@ import { chatPanelApiOf } from '../../../lib/chat-panel/api'
 import { deleteRefusalKey, deleteScopeOf, doneKeyOf, excerptOf, MessageDeleteWindow, WhatItSaidWindow, type DeleteFor } from '../../../lib/chat-panel/delete'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { useLocale } from '../../../lib/i18n/provider'
-import { officeDeleteRight } from '../../../lib/record-thread/card/model'
+import { officeDeleteRight, senderKeyOf } from '../../../lib/record-thread/card/model'
 import { timeOf } from '../../../lib/record-thread/parts/time'
+import { senderTone, tonesFor } from '../../../lib/record-thread/parts/tones'
 import { downloadLink } from '../../../record-panels/api'
 import type { ThreadMediaPort } from '../../../lib/record-thread/card/use-thumbnails'
 import { chatThumbnails } from './api'
@@ -16,7 +17,7 @@ import type { RecordThreadBase } from './use-record-thread'
 /**
  * owr-s1-5 step 5.4 (S1-contract § 3; D1 a) — the office's delete of a message: the bin / "Delete…" opens "Delete this message?" (only the
  * owner: `threads.erased.read`, any message, for me or for everyone) → `POST /chat/messages/:id/delete` → the thread reads again and says
- * "Deleted for everyone." / "Deleted for you." (and "The e-mail was sent already." when a mail went); the owner's "What it said" opens the
+ * "Deleted for everyone." / "Deleted for you." (and "The email was sent already." when a mail went); the owner's "What it said" opens the
  * old text. Returns the actions for the thread and the windows to draw beside it.
  */
 export function useMessageDelete(api: ApiClient, base: Pick<RecordThreadBase, 'server' | 'held' | 'notify' | 'loadThread'>, me: string): { onDelete: (messageId: string) => void; onWhatItSaid: (messageId: string) => void; dialog: ReactNode } {
@@ -32,6 +33,10 @@ export function useMessageDelete(api: ApiClient, base: Pick<RecordThreadBase, 's
   const read = reading ? (base.server.messages.find((one) => one.id === reading) ?? null) : null
   const mine = message ? message.author.id === me : false
   const scope = deleteScopeOf(right, mine)
+  // owr-s1-10 (look r28): the card's face in the writer's colour — the bubble's (one colour per person inside this thread, tw- fx2 G-7).
+  const tones = useMemo(() => tonesFor(base.server.messages.map((one) => senderKeyOf(one.author, one.authorHidden))), [base.server.messages])
+  const senderKey = message ? senderKeyOf(message.author, message.authorHidden) : undefined
+  const tone = senderKey ? (tones.get(senderKey) ?? senderTone(senderKey)) : senderTone(undefined)
 
   const run = async (forWhom: DeleteFor) => {
     if (!message) return
@@ -54,7 +59,7 @@ export function useMessageDelete(api: ApiClient, base: Pick<RecordThreadBase, 's
       <MessageDeleteWindow
         open={message !== null}
         door="office"
-        card={message ? { who: message.authorHidden ? null : message.author.name, you: mine, time: timeOf(message.at, locale), words: excerptOf({ body: message.body, files: message.attachments }) } : null}
+        card={message ? { who: message.authorHidden ? null : message.author.name, you: mine, time: timeOf(message.at, locale), words: excerptOf({ body: message.body, files: message.attachments }), tone } : null}
         scope={scope}
         busy={busy}
         problem={problem}

@@ -20,6 +20,19 @@ export const basketPath = (code: string): string => `/floor/basket/${encodeURICo
  */
 export const BASKET_HOME = '/floor'
 
+// ---- the basket's name (owr-s5-17) ----------------------------------------------------------------------------------------------
+
+/**
+ * owr-s5-17 (look row W-82 (4); design walk 82: the prototype names a basket "B-0405", the printed card and page "B-0001J1"): the name
+ * the floor SHOWS for a basket — "B-" and the running part of its card code (`BN-<tag>-<ref>-<check>` → `B-<ref>`, the print's own
+ * rule: production/prints/sheet.ts basketNoOf), so the head, the cards, the Undo bar and For you say what the paper says and a phone's
+ * head is not cut. The card CODE stays what a scan reads, what opens the page and what is sent; a code of another shape stays as it is.
+ */
+export function basketNameOf(code: string): string {
+  const parts = code.split('-')
+  return parts.length >= 3 && parts[2] ? `B-${parts[2]}` : code
+}
+
 // ---- departments and pictures ---------------------------------------------------------------------------------------------------
 
 /** A department of a read, in the page's language (null: the step names none). */
@@ -177,6 +190,10 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
   if (view.hold) return { kind: 'hold', hold: view.hold.kind, words: view.hold.words }
   if (view.work.state !== 'WORKING') {
     if (designPending) return { kind: 'sawDesign' }
+    // owr-s5-17 (F; lead 14's pick, server unchanged): another person's PAUSED work — the server refuses Start to everyone else, a team
+    // leader too (factory-domain production/terminal/rules timingRefusal OPEN_BY_OTHER): no Start there (no dead button). Pause and Done
+    // do not stand on paused work; the leader's row (Give to…, Do this first, Will be late) stays on the page.
+    if (view.work.state === 'PAUSED' && !view.work.mine) return { kind: 'none' }
     return view.can.start ? { kind: 'start' } : { kind: 'none' }
   }
   if (!view.can.done) return { kind: 'none' }
@@ -184,7 +201,9 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
   return {
     kind: 'working',
     main: atQuality ? 'passed' : view.next.operationId === null ? 'packed' : 'done',
-    pause: view.work.mine,
+    // owr-s5-16 (look W-6; P/fplus.js:134 floorDock — Pause beside Done whoever has it open): the team leader pauses another's work
+    // too (the server writes it for that person: terminal/timing.ts); a worker keeps Pause on their own work only.
+    pause: view.work.mine || leader,
     held: atQuality && !(quality?.complete ?? false),
     back: atQuality && view.can.moveBack ? previousStepOf(view) : null,
   }

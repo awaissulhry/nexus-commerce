@@ -80,7 +80,9 @@ describe('the customer on RecordFrame', () => {
     expect(textOf(band)).toContain('Chat') // owb-of-lm16: the frame's button says the prototype's word
     expect(textOf(band)).not.toContain('Projects (')
     const view = readFileSync(new URL('../../sales/customers/record/view/CustomerRecordView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("{ id: 'projects', label: t('record.projects', { count: model.projects.open }), href: `${model.prefix}/products/projects?party=${id}&view=all` }")
+    // owr-b-5b (row 7; pin moved): Projects (n) comes from ONE builder here (projectsLineOf), used by the customer and the supplier.
+    expect(view).toContain('...projectsLineOf(model, party, t),')
+    expect(readFileSync(new URL('./view/PartyRecordView.tsx', import.meta.url), 'utf8')).toContain("model.can.projects && model.projects ? [{ id: 'projects', label: t('record.projects', { count: model.projects.open }), href: `${model.prefix}/products/projects?party=${encodeURIComponent(party.id)}&view=all` }] : []")
     expect(textOf(bandOf(customer('projects-none')))).not.toContain('Projects (')
   })
 
@@ -122,7 +124,9 @@ describe('the customer on RecordFrame', () => {
     expect(html).not.toContain('aria-keyshortcuts="Meta+J Control+J"')
     for (const id of ['loading', 'not-found', 'error', 'no-access']) {
       const state = customer(id)
-      expect(state, id).toContain('fw-rcf-hdr')
+      // owr-b-5b (row 7, R1; pin moved): the shared gate draws the design band before the read (both records) — no jump once it is read.
+      expect(state, id).toContain('class="fw-rcf-dband"')
+      expect(state.slice(state.indexOf('class="fw-rcf-dband"')), id).not.toContain('nds-detailhdr') // the office shell around the static render draws its own page head
       expect(state, id).not.toContain('class="fw-rcf-dock"')
     }
   })

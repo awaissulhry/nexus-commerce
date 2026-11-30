@@ -639,7 +639,6 @@ export type RecordDialog =
   | { kind: 'release'; workOrderSizeId: string }
   | { kind: 'plan' }
   | { kind: 'cancel' }
-  | { kind: 'shortcuts' }
   // W2a: add a defect from the library; place a line on the garment; take its photo with markup.
   | { kind: 'pick' }
   | { kind: 'zone'; index: number }

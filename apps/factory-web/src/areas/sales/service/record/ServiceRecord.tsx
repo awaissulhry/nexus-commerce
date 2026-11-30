@@ -87,7 +87,6 @@ function Container({ caseId }: { caseId: string }) {
   const today = todayOf(opened)
 
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [owners, setOwners] = useState<readonly Person[] | null>(null)
   const [customers, setCustomers] = useState<ServiceRecordModel['customers']>({ items: null, problem: null })
   const [contacts, setContacts] = useState<ServiceRecordModel['contacts']>({ items: null, problem: null })
@@ -109,7 +108,6 @@ function Container({ caseId }: { caseId: string }) {
 
   const take = useCallback((next: CaseRecord) => {
     setLoaded({ status: 'ready', record: next })
-    setAsOf(new Date().toISOString())
     setStale(null)
   }, [])
 
@@ -351,7 +349,7 @@ function Container({ caseId }: { caseId: string }) {
     [api],
   )
 
-  const model: ServiceRecordModel = { prefix, me, today, can, tab, loaded, live, asOf, owners, customers, contacts, draft, saving, dialog, notice, stale, busy, copied }
+  const model: ServiceRecordModel = { prefix, me, today, can, tab, loaded, live, owners, customers, contacts, draft, saving, dialog, notice, stale, busy, copied }
   // ---- B-TH-259: the case's thread docked beside every tab (its Head holds Activity's doors, R-ACT), with threads.read; the print view
   // prints the thread with ThreadPrint (B-TH-280). Brand wall (W08, W20, W25, W34): the case's own customer only (a rider's case: notes only).
   const threadRecord = record ? { type: 'ServiceCase', id: record.id, companyId: record.companyId, siteId: null } : null

@@ -2,11 +2,10 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, Archive, Boxes, Lock, MapPin, MoreHorizontal, Printer, Unlock } from 'lucide-react'
-import { Banner, Card, EmptyState, EntityPath, Field, KeyValue, Menu, Tabs, type TabItem } from '@nexus/ui/components'
+import { ArrowLeftRight, Archive, Boxes, Lock, MapPin, Printer, Unlock } from 'lucide-react'
+import { Banner, Card, EmptyState, EntityPath, Field, KeyValue, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { DetailHeader } from '@nexus/ui/patterns'
-import { Button, Input, Pill, Select, Skeleton, Toggle } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -26,6 +25,9 @@ import { blockHeldOf, countHref, defaultsOf, depthCan, kindFacts, kindFixed, lab
 import { DEPTH_WORDS, DepthDialogs, PrintDialog, type DepthDialog, type DepthDialogActions } from '../../depth/view/DepthDialogs'
 import { LabelsTab, type LabelCodeActions } from '../../depth/view/LabelsTab'
 import '../../../stock/depth/depth.css'
+// ---- owr-b-6c (plan § 3 D12, pattern M): the place on the shared record frame (the design band in the shell's band row) ----
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 export interface LocationRecordModel {
   prefix: string
@@ -36,7 +38,6 @@ export interface LocationRecordModel {
   stock: { value: StockOverview | null; problem: string | null }
   tab: RecordTab
   includeInside: boolean
-  asOf: string | null
   live: LiveState
   updates: number
   timeZone: string
@@ -95,9 +96,18 @@ function LocationRecord({ model, actions, printActions }: { model: LocationRecor
   useEffect(() => setDialog(model.dialog ?? null), [model.dialog])
   const back = `${model.prefix}/warehouse/locations`
 
-  if (!model.can.view) return <NoAccess permission="inventory.locations.view" />
+  // owr-b-6c (plan § 3 D12, pattern M; brief owr-b-6 § 5 row 34; R1): before the place is read (no right, reading, not found, a failed
+  // read) the page draws the same design band as once it is read — ‹ Locations and the place's word (a Skeleton while it reads) — with
+  // today's card under it; it drew no band at all before.
+  const waiting = (title: ReactNode, body: ReactNode) => (
+    <RecordFrame recordType="Location" personId={null} thread={null} threadLabel={t('lc.col.place')} band={{ back: <Link href={back}>{t('lc.record.back')}</Link>, title, moreLabel: stock('common.more'), design: true }}>
+      {body}
+    </RecordFrame>
+  )
+  if (!model.can.view) return waiting(t('lc.col.place'), <NoAccess permission="inventory.locations.view" />)
   if (model.record.status === 'loading')
-    return (
+    return waiting(
+      <Skeleton width={260} height={22} />,
       <div className="fw-st" aria-busy="true">
         <Skeleton height={36} />
         <Skeleton height={28} />
@@ -105,11 +115,12 @@ function LocationRecord({ model, actions, printActions }: { model: LocationRecor
           <Skeleton height={220} />
           <Skeleton height={220} />
         </div>
-      </div>
+      </div>,
     )
   if (model.record.status !== 'ready') {
     const problem = model.record.status === 'error' ? model.record.problem : null
-    return (
+    return waiting(
+      t('lc.col.place'),
       <div className="fw-st">
         <Card padded>
           <EmptyState
@@ -130,19 +141,20 @@ function LocationRecord({ model, actions, printActions }: { model: LocationRecor
             }
           />
         </Card>
-      </div>
+      </div>,
     )
   }
 
   const site = model.record.site
   const location = site.locations.find((entry) => entry.id === model.locationId)
   if (!location)
-    return (
+    return waiting(
+      t('lc.col.place'),
       <div className="fw-st">
         <Card padded>
           <EmptyState icon={<MapPin size={22} aria-hidden />} title={t('lc.record.notFound')} description={t('lc.record.notFoundBody')} action={<Button size="sm" asChild><Link href={back}>{t('lc.record.back')}</Link></Button>} />
         </Card>
-      </div>
+      </div>,
     )
   return <LoadedRecord model={model} actions={actions} printActions={printActions} site={site} location={location} dialog={dialog} setDialog={setDialog} />
 }
@@ -183,45 +195,51 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
   ]
   const tab = model.tab === 'stock' && !model.can.stock ? 'overview' : model.tab
 
+  // owr-b-6c (plan § 3 D12, pattern M; brief owr-b-6 § 5 row 34): the place moves onto the shared record frame — its band in the shell's
+  // band row (the design band, prototype ui.js:164-168): ‹ Locations · "<kind> <code>" · its name in plain words (was "· name" in the
+  // title) · ONE pill (its state) · the path as ONE chip (the same breadcrumb, its links) · no main (none today) · ⋯ today's lines (the
+  // shell's Print INSIDE it, the Keyboard line). The "Updated hh:mm" word left the band (W12); the tabs lead the body.
+  const more: MenuItemDef[] = [
+    ...(model.can.manage
+      ? [
+          { id: 'move', label: t('lc.menu.move'), icon: <ArrowLeftRight size={14} aria-hidden />, disabled: archived, description: archived ? t('lc.held.archived') : undefined, onSelect: () => setDialog({ kind: 'move', locationId: location.id }) },
+          { id: 'archive', label: t('lc.menu.archive'), tone: 'danger' as const, icon: <Archive size={14} aria-hidden />, disabled: !!heldArchive, description: heldArchive ?? undefined, onSelect: () => setDialog({ kind: 'archive', locationId: location.id }) },
+          { id: 'block', label: w(status === 'BLOCKED' ? 'wd.loc.menu.changeBlock' : 'wd.loc.menu.block'), icon: <Lock size={14} aria-hidden />, disabled: !!blockHeld, description: blockHeld ? w(blockHeld.key, blockHeld.params) : undefined, onSelect: () => setDepthDialog({ kind: 'block', locationId: location.id }) },
+          ...(status === 'BLOCKED' ? [{ id: 'unblock', label: w('wd.loc.menu.unblock'), icon: <Unlock size={14} aria-hidden />, disabled: !!blockHeld, description: blockHeld ? w(blockHeld.key, blockHeld.params) : undefined, onSelect: () => setDepthDialog({ kind: 'unblock', locationId: location.id }) }] : []),
+        ]
+      : []),
+    { id: 'label', label: w('wd.loc.menu.printLabel'), icon: <Printer size={14} aria-hidden />, disabled: !!labelHeld, description: labelHeld ? w(labelHeld) : undefined, onSelect: () => actions?.onPrint?.(place) },
+    ...(model.can.stock ? [{ id: 'moves', label: t('lc.menu.moves'), icon: <Boxes size={14} aria-hidden />, href: movesHref(model.prefix, { siteId: site.id, locationId: location.id }) }] : []),
+    { id: 'list', label: t('lc.record.allPlaces'), href: listHref },
+  ]
+
   return (
+    <RecordFrame
+      recordType="Location"
+      personId={null}
+      thread={null /* a place has no conversation of its own */}
+      threadLabel={t('lc.col.place')}
+      band={{
+        back: <Link href={listHref}>{t('lc.record.back')}</Link>,
+        title: `${stock(`locationKind.${location.kind}`)} ${location.code}`,
+        ref: location.name,
+        status: (
+          <Pill tone={STATUS_TONE[status]} className={chipClassOf(STATUS_TONE[status])}>
+            {w(`wd.loc.status.${status}`)}
+          </Pill>
+        ),
+        meta: (
+          <Tag tone="neutral" className={chipClassOf('neutral')}>
+            <EntityPath label={t('lc.record.where')} items={[{ id: site.id, name: site.code, href: listHref }, ...row.above.map((entry) => ({ id: entry.id, name: entry.code, href: href(entry) }))]} />
+          </Tag>
+        ),
+        more,
+        moreLabel: stock('common.more'),
+        design: true,
+      }}
+    >
     <div className="fw-st">
-      <div className="fw-lc-band">
-        <DetailHeader
-          backAsChild
-          backLabel={<Link href={listHref}>{t('lc.record.back')}</Link>}
-          title={t('lc.record.title', { kind: stock(`locationKind.${location.kind}`), code: location.code, name: location.name })}
-          meta={<EntityPath label={t('lc.record.where')} items={[{ id: site.id, name: site.code, href: listHref }, ...row.above.map((entry) => ({ id: entry.id, name: entry.code, href: href(entry) }))]} />}
-          status={
-            <span className="fw-st-inline">
-              <Pill tone={STATUS_TONE[status]}>{w(`wd.loc.status.${status}`)}</Pill>
-              <span className="fw-st-sub" role="status">
-                {model.asOf ? stock('live.updated', { time: formatTime(model.asOf, where) }) : ''}
-              </span>
-            </span>
-          }
-          actions={
-            <Menu
-              label={<MoreHorizontal size={16} aria-hidden />}
-              align="right"
-              triggerProps={{ 'aria-label': stock('common.more') }}
-              items={[
-                ...(model.can.manage
-                  ? [
-                      { id: 'move', label: t('lc.menu.move'), icon: <ArrowLeftRight size={14} aria-hidden />, disabled: archived, description: archived ? t('lc.held.archived') : undefined, onSelect: () => setDialog({ kind: 'move', locationId: location.id }) },
-                      { id: 'archive', label: t('lc.menu.archive'), tone: 'danger' as const, icon: <Archive size={14} aria-hidden />, disabled: !!heldArchive, description: heldArchive ?? undefined, onSelect: () => setDialog({ kind: 'archive', locationId: location.id }) },
-                      { id: 'block', label: w(status === 'BLOCKED' ? 'wd.loc.menu.changeBlock' : 'wd.loc.menu.block'), icon: <Lock size={14} aria-hidden />, disabled: !!blockHeld, description: blockHeld ? w(blockHeld.key, blockHeld.params) : undefined, onSelect: () => setDepthDialog({ kind: 'block', locationId: location.id }) },
-                      ...(status === 'BLOCKED' ? [{ id: 'unblock', label: w('wd.loc.menu.unblock'), icon: <Unlock size={14} aria-hidden />, disabled: !!blockHeld, description: blockHeld ? w(blockHeld.key, blockHeld.params) : undefined, onSelect: () => setDepthDialog({ kind: 'unblock', locationId: location.id }) }] : []),
-                    ]
-                  : []),
-                { id: 'label', label: w('wd.loc.menu.printLabel'), icon: <Printer size={14} aria-hidden />, disabled: !!labelHeld, description: labelHeld ? w(labelHeld) : undefined, onSelect: () => actions?.onPrint?.(place) },
-                ...(model.can.stock ? [{ id: 'moves', label: t('lc.menu.moves'), icon: <Boxes size={14} aria-hidden />, href: movesHref(model.prefix, { siteId: site.id, locationId: location.id }) }] : []),
-                { id: 'list', label: t('lc.record.allPlaces'), href: listHref },
-              ]}
-            />
-          }
-        />
-        {tabs.length > 1 && <Tabs ariaLabel={t('lc.record.tabs')} tabs={tabs} active={tab} size="sm" overflow="scroll" />}
-      </div>
+      {tabs.length > 1 && <Tabs ariaLabel={t('lc.record.tabs')} tabs={tabs} active={tab} size="sm" overflow="scroll" />}
 
       {archived && <Banner tone="info" title={t('lc.record.archivedTitle')}>{t('lc.record.archivedBody')}</Banner>}
       {/* B-W2b-327 (SCM-181; design page.conn "Counts (blocked during a count)"): a block that holds, in words. */}
@@ -389,6 +407,7 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
         }}
       />
     </div>
+    </RecordFrame>
   )
 }
 

@@ -138,6 +138,13 @@ describe('the words', () => {
       expect(t('viewer.cannotOpen', { count: 1 })).not.toBe(t('viewer.cannotOpen', { count: 2 }))
     }
   })
+  // owr-s1-11 (S4's look round via the lead: "Piece 10 of 1" was the Prices sheet's child row, fixed by owr-s4-10; the viewer's own counter is
+  // the place in the walk and the walk's length): the design's ONE viewer says "File 2 of 4 · …" (prototype dl.js:78).
+  it('the counter: "File n of m"', () => {
+    const say = (locale: 'en' | 'it') => createTranslator(locale, messagesFor(locale, ['record-thread-popups'])['record-thread-popups'] ?? {})
+    expect(say('en')('viewer.counter', { n: 2, count: 4 })).toBe('File 2 of 4')
+    expect(say('it')('viewer.counter', { n: 2, count: 4 })).toBe('File 2 di 4')
+  })
 
   it('draws every case of SCR-006-popups with no key on screen', () => {
     for (const item of designScreen.cases) {

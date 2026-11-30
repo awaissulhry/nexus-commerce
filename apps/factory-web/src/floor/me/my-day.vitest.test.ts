@@ -22,8 +22,6 @@ const model = (day: MeModel['day']): MeModel => ({
   department: null,
   languageName: 'English',
   settings: { large: false, sound: true },
-  online: true,
-  waiting: 0,
   record: [],
   jobs: [],
   day,

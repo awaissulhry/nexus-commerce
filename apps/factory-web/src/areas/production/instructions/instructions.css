@@ -1,12 +1,11 @@
 /*
  * Production › Work instructions (SCR-141 the list, SCR-285 the record, its floor preview and PDF tabs) LAYOUT: the page
- * head, the record band, the steps and their aside, the media per step, the windows. The controls are the design system's;
+ * head, the steps and their aside, the media per step, the windows. The controls are the design system's;
  * this file places them with semantic tokens only (no raw colours, no restyled controls). No page sets a max-width (Owner
  * rule 2026-10-29): the pages fill the shell's main area; wide screens get the aside beside the steps. The floor preview
  * is a tablet at its own width, centred (the floor's one-job screen is centred, which the rule allows).
  */
 .fw-wi,
-.fw-wi-record,
 .fw-wi-stack {
   display: flex;
   flex-direction: column;
@@ -35,9 +34,7 @@
 
 .fw-wi-actions,
 .fw-wi-chips,
-.fw-wi-inline,
-.fw-wi-band-status,
-.fw-wi-meta {
+.fw-wi-inline {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -47,10 +44,6 @@
 
 .fw-wi-actions {
   gap: var(--nds-space-8);
-}
-
-.fw-wi-meta {
-  gap: var(--nds-space-4) var(--nds-space-12);
 }
 
 .fw-wi-hint {
@@ -138,20 +131,6 @@
 .fw-wi-rowlink:hover,
 .fw-wi-rowlink:focus-visible {
   text-decoration: underline;
-}
-
-/* ---- the record band ---- */
-.fw-wi-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-.fw-wi-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-6);
 }
 
 /* ---- dialogs and forms ---- */

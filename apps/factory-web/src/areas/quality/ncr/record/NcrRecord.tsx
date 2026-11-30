@@ -759,7 +759,6 @@ export function NcrRecord({ ncrId }: { ncrId: string }) {
     timeZone: TIME_ZONE,
     now: asOf ?? opened,
     live,
-    asOf,
     people,
     site,
     photos,

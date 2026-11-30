@@ -23,7 +23,7 @@ import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
  *   POST /portal/chat/messages/:messageId/delete   portal · portal.chatGroups.manage (the customer's buyer: its own messages for
  *                                                  everyone; any message it reads for me) · nobody else gets the bin · never the floor
  *
- *   body { for: 'EVERYONE' | 'ME' } → { messageId, for, mailed, words }: `mailed` true for an OUTBOUND e-mail (it went out — "The e-mail was
+ *   body { for: 'EVERYONE' | 'ME' } → { messageId, for, mailed, words }: `mailed` true for an OUTBOUND e-mail (it went out — "The email was
  *   sent already."); it is deleted here anyway. EVERYONE writes ONE MessageErasure (the text stays in the database: D1 a), ME ONE
  *   MessageHide (the reader's alone); a second call answers 200 the same and writes nothing. A quiet or system line is never deleted (409
  *   SYSTEM_LINE); the buyer deleting another's message for everyone: 403 DELETE_OWN_ONLY; a message out of reach (another customer's, an

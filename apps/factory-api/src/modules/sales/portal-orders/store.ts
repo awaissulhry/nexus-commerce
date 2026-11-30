@@ -203,7 +203,8 @@ export async function sentRequests(db: Reader, companyId: string) {
     where: { companyId, status: 'SENT' },
     // pg-fx4: its subject (the draft's title, od- s.3: partner-readable) names the row. NEVER `styleIds` or `decidedById` here: the
     // partner role cannot read them (the whole read would fail).
-    select: { id: true, number: true, customerRef: true, subject: true, requestedDate: true, sentAt: true, currency: true },
+    // owr-s2-22: + the customer's own number ("Your order 7", partner-readable), given at its first Send.
+    select: { id: true, number: true, customerRef: true, subject: true, requestedDate: true, sentAt: true, currency: true, customerSeq: true },
     orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     take: ORDERS_MAX,
   })

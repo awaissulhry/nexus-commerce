@@ -57,6 +57,7 @@ import {
   requirementRefusal,
   todayOf,
   objectionAt, // F-CA-228
+  PLACED_REASON, // owr-s2-20
   wordsProblem,
   type HoldDialog,
   type Notice,
@@ -150,9 +151,11 @@ export function useCustomerDepth(partyId: string) {
 
   // ---- Tax & terms › Hold ----
   const [holdDialog, setHoldDialog] = useState<HoldDialog | null>(null)
-  const openPlace = () => setHoldDialog({ kind: 'place', draft: { companyId, reason: null, words: '' }, busy: false, failed: null, tried: false })
+  // owr-s2-20 (the Owner's "One hold"): the design's window — the customer's own company when it has one (`company`), else the session's;
+  // no reason to pick (PLACED_REASON); the why optional: none typed sends the window's words for it (`noWhy`, the reader's language).
+  const openPlace = (company?: string | null) => setHoldDialog({ kind: 'place', draft: { companyId: company ?? companyId, words: '' }, busy: false, failed: null, tried: false })
   const openRelease = (hold: Hold) => setHoldDialog({ kind: 'release', hold, draft: { holdId: hold.id, words: '' }, busy: false, failed: null, tried: false })
-  const confirmHold = async () => {
+  const confirmHold = async (noWhy?: string) => {
     const dialog = holdDialog
     if (!dialog || dialog.busy) return
     const problem = holdDraftProblem(dialog.kind === 'place' ? dialog.draft : { words: dialog.draft.words }, dialog.kind)
@@ -164,7 +167,7 @@ export function useCustomerDepth(partyId: string) {
     try {
       const answer =
         dialog.kind === 'place'
-          ? await placeHold(api, partyId, { companyId: dialog.draft.companyId, reason: dialog.draft.reason!, words: dialog.draft.words.trim() }, newIdempotencyKey())
+          ? await placeHold(api, partyId, { companyId: dialog.draft.companyId, reason: PLACED_REASON, words: dialog.draft.words.trim() || (noWhy ?? '').trim() }, newIdempotencyKey())
           : await releaseHold(api, partyId, dialog.hold.id, { version: dialog.hold.version, words: dialog.draft.words.trim() }, newIdempotencyKey())
       setHolds(ready(answer))
       setHoldDialog(null)
@@ -312,7 +315,7 @@ export function useCustomerDepth(partyId: string) {
       onPlace: openPlace,
       onRelease: openRelease,
       onDraft: (dialog: HoldDialog) => setHoldDialog(dialog),
-      onConfirm: () => void confirmHold(),
+      onConfirm: (noWhy?: string) => void confirmHold(noWhy), // owr-s2-20: the window's "No reason given" in the reader's words
       onClose: () => setHoldDialog(null),
       onRetry: () => void loadHolds(),
     },

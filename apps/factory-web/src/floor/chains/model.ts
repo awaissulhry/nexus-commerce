@@ -122,12 +122,19 @@ export function chainBundleOf(chain: Pick<FloorChain, 'lots'>): number | null {
 export const chainNameOf = (chain: Pick<FloorChain, 'line' | 'order'>): string => chain.order?.subject?.trim() || chain.line.name
 
 /**
+ * owr-s5-17 (look row W-8 (1); P/core.js whereOf `o.chain`, P/ui.js lifeChip0 `w.chain`): the lives of an order MADE on the chain —
+ * in production, or still Confirmed while its work stands on the line (the chain reads only live work: RELEASED, IN_PROGRESS,
+ * ON_HOLD), as the prototype's order on a chain is always "in production". Ready to ship and after: the order's own life word.
+ */
+export const MADE_ON_CHAIN: readonly string[] = ['CONFIRMED', 'IN_PRODUCTION']
+
+/**
  * Where an order made on the chain is (its life chip, P/ui.js lifeChip0 `w.chain`): the first step not done for every piece, else the
- * last — only while the order is IN_PRODUCTION; null otherwise, or when the chain names no step or no pieces.
+ * last — only while the order is made on the chain (MADE_ON_CHAIN); null otherwise, or when the chain names no step or no pieces.
  */
 export function chainPlaceOf(chain: Pick<FloorChain, 'steps' | 'lots' | 'order'>): FloorChain['steps'][number] | null {
   const pieces = chainPieces(chain)
-  if (chain.order?.life !== 'IN_PRODUCTION' || pieces <= 0 || chain.steps.length === 0) return null
+  if (!chain.order || !MADE_ON_CHAIN.includes(chain.order.life) || pieces <= 0 || chain.steps.length === 0) return null
   return chain.steps.find((step) => step.done < pieces) ?? chain.steps[chain.steps.length - 1]!
 }
 

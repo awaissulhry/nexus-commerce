@@ -19,6 +19,7 @@ import '../../../_shared/finance.css'
 // ---- B-TH-268: the supplier invoice on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 
 export type { SupplierInvoiceActions, SupplierInvoiceModel } from '../record-model'
 
@@ -47,7 +48,8 @@ function Record({ model, actions, thread, printThread, depth }: { model: Supplie
   const listHref = `${model.prefix}/finance/payables`
   // B-TH-268: no right, loading, a failed read and not found inside the frame, with no thread.
   const frame = (title: ReactNode, body: ReactNode) => (
-    <RecordFrame recordType="SupplierInvoice" personId={model.personId ?? null} band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title, moreLabel: t('record.more') }} thread={null} threadLabel={t('record.dockLabel')}>
+    // owr-b-6a (D12): the states before the read draw the same design band (no jump once the invoice is read).
+    <RecordFrame recordType="SupplierInvoice" personId={model.personId ?? null} band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title, moreLabel: t('record.more'), design: true }} thread={null} threadLabel={t('record.dockLabel')}>
       {body}
     </RecordFrame>
   )
@@ -157,7 +159,12 @@ function Ready({ invoice, model, actions, thread, printThread, depth }: { invoic
     onSelect,
     ...(tone ? { tone } : {}),
   })
+  // owr-b-6a (plan § 3 D12, R6): "As received" (the XML and PDF as the supplier sent them, in a new tab) was a second button beside the
+  // main: the TOP line of the ⋯ while Approve or Mark paid leads; with no step due it stays the ONE main (R7: a lone button).
+  const asReceived = { href: xmlHref(model.prefix, invoice.id), label: t('record.asReceived') }
+  const asReceivedLine: MenuItemDef[] = primary ? [{ id: 'asReceived', label: asReceived.label, icon: <ExternalLink size={15} aria-hidden />, href: asReceived.href, target: '_blank' }] : []
   const more: MenuItemDef[] = [
+    ...asReceivedLine,
     ...(invoice.matches.some((entry) => entry.stale) ? [item('match', t('match.again'), manage('map'), () => actions?.onMatchAgain?.())] : []),
     ...(outside ? [item('buyer', t('match.sendToBuyer'), manage('map'), () => actions?.onDialog?.({ kind: 'sendToBuyer', message: '' }))] : []),
     ...(invoice.status === 'RECEIVED' ? [item('dispute', t('approval.reject'), manage('dispute'), () => actions?.onDialog?.({ kind: 'dispute', reason: '' }))] : []),
@@ -188,20 +195,21 @@ function Ready({ invoice, model, actions, thread, printThread, depth }: { invoic
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'SupplierInvoice', id: invoice.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel (the top bar's Chat), so the band draws no Chat */}
         band={{
           back: <Link href={`${model.prefix}/finance/payables`}>{t('record.back')}</Link>,
-          title: (
-            <span className="fw-fin-title">
-              {invoice.number} <span className="fw-fin-title-sub">· {invoice.supplier.name}</span>
-            </span>
-          ),
+          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168, as the invoice sample): ‹ Supplier invoices · the number · its supplier in
+          // plain words · ONE pill · the chips (today's details) · ONE main · ⋯ (As received, the moves, the PDF, Copy number, the shell's
+          // Print INSIDE it, the Keyboard line). No Chat, no picture (the design draws them for no supplier invoice), no Live word (W12).
+          title: <span className="fw-fin-title">{invoice.number}</span>,
+          ref: invoice.supplier.name,
           // ONE pill: its state; the match in words travels with the identity (a Tag of its tone).
-          status: <Pill tone={STATUS_TONE[invoice.status]}>{t(`status.${invoice.status}`)}</Pill>,
+          status: <Pill tone={STATUS_TONE[invoice.status]} className={chipClassOf(STATUS_TONE[invoice.status])}>{t(`status.${invoice.status}`)}</Pill>,
           meta: (
             <>
-              <Tag tone={MATCH_TONE[invoice.matchStatus]}>{t(`match.${invoice.matchStatus}`)}</Tag>
-              <Tag tone={invoice.source === 'SDI' ? 'info' : 'neutral'}>{t(`source.${invoice.source}`)}</Tag>
-              {invoice.kind === 'CREDIT_NOTE' && <Tag tone="neutral">{t('kind.CREDIT_NOTE')}</Tag>}
+              <Tag tone={MATCH_TONE[invoice.matchStatus]} className={chipClassOf(MATCH_TONE[invoice.matchStatus])}>{t(`match.${invoice.matchStatus}`)}</Tag>
+              <Tag tone={invoice.source === 'SDI' ? 'info' : 'neutral'} className={chipClassOf(invoice.source === 'SDI' ? 'info' : 'neutral')}>{t(`source.${invoice.source}`)}</Tag>
+              {invoice.kind === 'CREDIT_NOTE' && <Tag tone="neutral" className={chipClassOf('neutral')}>{t('kind.CREDIT_NOTE')}</Tag>}
               {invoice.docType && <span className="fw-fpy-muted fw-fpy-code">{invoice.docType}</span>}
               <span className="fw-fpy-muted">{t('record.dates', { issued: day(invoice.issueDate), received: day(invoice.receivedOn) })}</span>
               <span className="fw-fpy-muted">{invoice.company.name}</span>
@@ -210,25 +218,20 @@ function Ready({ invoice, model, actions, thread, printThread, depth }: { invoic
                   {t('record.creditOf', { number: invoice.creditOf.number })}
                 </Link>
               )}
-              <span className="fw-fin-status" role="status">
-                {t(`live.${model.live}`)}
-              </span>
             </>
           ),
-          primary: (
-            <span className="fw-fin-actions">
-              {primary}
-              <Button size="sm" asChild>
-                <Link href={xmlHref(model.prefix, invoice.id)} target="_blank" rel="noopener">
-                  <ExternalLink size={14} aria-hidden /> <span>{t('record.asReceived')}</span>
-                </Link>
-              </Button>
-            </span>
+          primary: primary ?? (
+            <Button size="sm" asChild>
+              <Link href={asReceived.href} target="_blank" rel="noopener">
+                <ExternalLink size={14} aria-hidden /> <span>{asReceived.label}</span>
+              </Link>
+            </Button>
           ),
           more,
           moreLabel: t('record.more'),
           // PR-14: the record's own key in the frame's ONE Keyboard window.
           keys: [{ keys: ['A'], label: t('keys.approve') }],
+          design: true, // owr-b-6a
         }}
       >
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />

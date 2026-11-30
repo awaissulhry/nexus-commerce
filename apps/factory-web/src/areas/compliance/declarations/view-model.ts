@@ -113,8 +113,6 @@ export interface RecordModel {
   readonly userId: string
   readonly address: RecordAddress
   readonly read: Read<RecordDoc>
-  readonly readAt: string | null
-  readonly live: LiveState
   /** A live change of this document arrived while a draft was open: "Read again". */
   readonly changedAt: string | null
   readonly notice: PageNotice | null

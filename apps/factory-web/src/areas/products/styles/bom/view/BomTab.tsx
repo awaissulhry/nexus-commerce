@@ -13,7 +13,7 @@ import { SheetImportDialog } from '../../import/view/SheetImportDialog'
 import { decimalInput, decimalText, draftOf, editableRevision, editText, isRoutingIssue, issueWords, mayEditDraftParts, moneyText, nextRevisionNumber, revisionInView, stepLabel } from '../../model'
 // ---- owb-pd5 (steps 5.1, 5.2): the Materials tab in the section kit ----
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
-import { bomRefusalOf, ceRecheckOf, costsOf, customerSent, isMainLine, leatherChipsOf, leatherPress, lineFactsOf, longestWaits, mainOf, productLeathersOf, openOrdersNeedOf, orderNeedOf, piecesOf, topLineOf, unitsFor, type CeRecheck, type LineFacts, type MaterialsTop, type NeedRow } from '../materials-model'
+import { bomRefusalOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, customerSent, isMainLine, leatherChipsHeld, leatherChipsOf, leatherPress, leathersWord, lineFactsOf, longestWaits, mainOf, productLeathersOf, openOrdersNeedOf, orderNeedOf, piecesOf, topLineOf, unitsFor, type CeRecheck, type LineFacts, type MaterialsTop, type NeedRow } from '../materials-model'
 // ---- end owb-pd5
 import type { BomViewMode, StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
 // B-W2b-241: the BOM in depth (sections and group rows, the sub-assembly tree, alternates, customer-supplied and option
@@ -117,10 +117,16 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
   // owb-pd5 (steps 5.1, 5.2): the facts of each line (section, who brings it, wait, main), one piece's cost (cost grain only), the CE re-check.
   const facts = lineFactsOf(bom, structure, ready(depth.depth))
   const costs = costsOf(model.cost.status === 'ready' ? model.cost.value : null, model.grains)
-  const top = topLineOf(facts, costs?.piece ?? null)
+  // owr-s4-14b (look SP-7, ONE truth): the head names the leathers the Main material card presses — never another line's leather.
+  const top = topLineOf(facts, costs?.piece ?? null, chosenLeatherNamesOf(model.leathers?.status === 'ready' ? model.leathers.value : null, bom.lines))
   const ce = revision.status === 'DRAFT' ? ceRecheckOf(bom, facts, model.releasedBom?.status === 'ready' ? model.releasedBom.value : null) : null
-  // owb-pd-lm15: Each size up only for a product made in sizes (the prototype's `sized`).
-  const sized = !style.mtmAllowed && bom.sizes.length > 1
+  // owb-pd-lm15: Each size up only for a product made in sizes (the prototype's `sized`, mat.js:37 `!p.mtm && sizes > 1`). owr-s4-14b
+  // (look SP-8): "made to measure" is a product with NO size range (the sheet's rule, factory-domain sheet/paper `madeToMeasure`); a
+  // product in sizes that may ALSO be made to measure (mtmAllowed) keeps the column — on a draft as on a released revision.
+  const sized = bom.sizes.length > 1
+  // owr-s4-14b (look SP-8; prototype prod.js:73 matLock "… A cost can change at any time." for the owner): the person who types a cost on
+  // a released revision (the cost grain + the material price right, MaterialTable's `costTyped`) reads that line.
+  const costOpen = costs !== null && model.can.materialsCost === true && style.status !== 'ARCHIVED'
 
   const showMe = (issue: BomView['issues'][number]) => {
     const view: BomViewMode = issue.size ? 'sizes' : issue.colourwayId ? 'colours' : 'lines'
@@ -164,9 +170,10 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
   return (
     <div className="fw-pt fw-pd-mat">
       {/* owb-pd5 (step 5.1): the top line — lines, the leather, what the customer sends, the longest wait, one piece's cost (cost grain). */}
-      <MaterialsAnswer top={top} currency={costs?.currency ?? null} />
-      {/* owb-pd-lm7 (A6, prototype matLock): ONE quiet line for a released revision, and the way to the draft or the next revision. */}
-      <LockLine style={style} model={model} actions={actions} words="mat.lock" />
+      <MaterialsAnswer top={top} currency={costs?.currency ?? null} draft={revision.status === 'DRAFT'} />
+      {/* owb-pd-lm7 (A6, prototype matLock): ONE quiet line for a released revision, and the way to the draft or the next revision.
+          owr-s4-14b (look SP-8; prototype prod.js:73): who types a cost reads "… A cost can change at any time." (no start sentence). */}
+      <LockLine style={style} model={model} actions={actions} words={costOpen ? 'mat.lockCost' : 'mat.lock'} start={!costOpen} />
       {/* owb-pd5 (step 5.2): "CE: check the certificate again" with today's Tell Compliance (on the Compliance tab). */}
       {ce ? <CeSection ce={ce} model={model} styleId={style.id} /> : null}
       {revision.status === 'DRAFT' && structure ? (
@@ -224,7 +231,7 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
       )}
 
       <div className="fw-pt-pairs">
-        <MainSection bom={bom} facts={facts} editable={editable} model={model} actions={actions} />
+        <MainSection bom={bom} facts={facts} editable={editable} draft={revision.status === 'DRAFT'} model={model} actions={actions} />
         <BeforeSection facts={facts} />
       </div>
 
@@ -755,15 +762,28 @@ function RemoveLineDialog({ bom, model, actions, lineId }: { bom: BomView; model
 // ---- owb-pd5 (steps 5.1, 5.2; design § 5zc, prototype mat.js prodMaterialsTab) — the Materials tab's sections ---------------------
 
 /** The top line: how many lines, the leather, what the customer sends, the longest wait and (cost grain) one piece's material cost. */
-function MaterialsAnswer({ top, currency }: { top: MaterialsTop; currency: string | null }) {
+function MaterialsAnswer({ top, currency, draft }: { top: MaterialsTop; currency: string | null; draft: boolean }) {
   const td = useT('products-bom-depth')
   const locale = useLocale()
   // owb-pd-lm7 + lm15 (A6, prototype matHead): "6 material lines · Cowhide · 1 line from the customer · longest wait 21 days · materials
-  // € 124 a piece." — the count, the days and the amount bold.
+  // € 124 a piece." — the count, the days and the amount bold. owr-s4-14b (look SP-7; prototype mat.js:47): the product's leathers
+  // ("Kangaroo or Cowhide"), the ones Main material presses; none on a draft → "the leather is not chosen yet" in bold, as the design —
+  // the same fact as the card's "No leather is chosen yet" (a released revision says nothing of it, as its card).
   return (
     <AnswerLine icon={<Layers3 size={16} />} tone="blue">
       <b>{td('mat.top.lines', { count: top.lines })}</b>
-      {top.leather ? ` · ${top.leather.name}` : ''}
+      {top.leathers === null ? (
+        ''
+      ) : top.leathers.length > 0 ? (
+        ` · ${leathersWord(top.leathers, locale)}`
+      ) : draft ? (
+        <>
+          {' · '}
+          <b>{td('mat.top.noLeather')}</b>
+        </>
+      ) : (
+        ''
+      )}
       {top.customerLines > 0 ? ` · ${td('mat.top.customer', { count: top.customerLines })}` : ''}
       {top.longestWait !== null ? (
         <>
@@ -828,7 +848,7 @@ function CeSection({ ce, model, styleId }: { ce: CeRecheck; model: StyleRecordVi
  * "Main material"): the leathers of the materials library as chips, the main line's leather pressed. On a draft a chip makes that
  * leather the main material (a line that has it is marked; a main leather line takes it instead; else the add window, marked main).
  */
-function MainSection({ bom, facts, editable, model, actions }: { bom: BomView; facts: readonly LineFacts[]; editable: boolean; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+function MainSection({ bom, facts, editable, draft, model, actions }: { bom: BomView; facts: readonly LineFacts[]; editable: boolean; draft: boolean; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const td = useT('products-bom-depth')
   const t = useT('products')
   const locale = useLocale()
@@ -837,8 +857,11 @@ function MainSection({ bom, facts, editable, model, actions }: { bom: BomView; f
   const view = read?.status === 'ready' ? read.value : null
   const mainIsLeather = main?.kind === 'LEATHER'
   const mainLine = main ? (bom.lines.find((line) => line.id === main.id) ?? null) : null
-  // owr-s4-6 (C9; prototype mat.js:49): the leathers the product can be made in — SEVERAL pressed; the read's own "why not" first.
-  const held = !editable ? td('mat.main.chipHeld') : view?.held ? view.held[locale] : model.busy ? t('held.busy') : null
+  // owr-s4-6 (C9; prototype mat.js:49): the leathers the product can be made in — SEVERAL pressed. owr-s4-14b (look SP-7; prototype
+  // mat.js:49 `tog`: solid and pressable for who edits the draft): the read's own "why not" holds the chips only when a press writes the
+  // product's leathers (a main leather line); without one a press is today's BOM pick, so the owner's chips on a draft are never faded.
+  const heldBy = leatherChipsHeld({ editable, busy: model.busy, mainIsLeather, readHeld: view?.held ? view.held[locale] : null })
+  const held = heldBy === 'frozen' ? td('mat.main.chipHeld') : heldBy === 'read' ? view!.held![locale] : heldBy === 'busy' ? t('held.busy') : null
   const pressed = view ? productLeathersOf(view, bom.lines) : []
   const chips = view ? leatherChipsOf(view) : []
   const press = (itemId: string) => {
@@ -851,7 +874,9 @@ function MainSection({ bom, facts, editable, model, actions }: { bom: BomView; f
       else if (plan.pick.kind === 'add') actions?.onDialog?.({ kind: 'bomLine', lineId: null, itemId, main: true })
     }
   }
-  const answer = main && !mainIsLeather ? td('mat.main.answer', { code: main.code, name: main.name }) : pressed.length === 0 && read?.status === 'ready' ? td('mat.main.noLeather') : undefined
+  // owr-s4-14b (look SP-7; prototype mat.js:49): "No leather is chosen yet: the product cannot be released." only on a DRAFT — a released
+  // revision draws its chosen leathers pressed (read only, `.fw-pd-chips` keeps a pressed disabled chip clear) and no such line.
+  const answer = main && !mainIsLeather ? td('mat.main.answer', { code: main.code, name: main.name }) : draft && pressed.length === 0 && read?.status === 'ready' ? td('mat.main.noLeather') : undefined
   return (
     <Section id="pd-mat-main" icon={<Layers3 />} tone="orange" title={td('mat.main.title')} answer={answer} info={<p>{td('mat.main.info')}</p>}>
       {read?.status === 'loading' ? <PartReading rows={1} height={32} /> : null}
@@ -985,14 +1010,28 @@ function OpenNeedSection({ bom, facts, model, actions }: { bom: BomView; facts: 
   const td = useT('products-bom-depth')
   const part = model.orders
   const pieces = part?.status === 'ready' ? part.value.totals.openPieces : 0
+  const orders = part?.status === 'ready' ? part.value.totals.openOrders : 0
+  // owr-s4-14b (look W80; prototype mat.js:59 `<b>${plural(pieces, 'piece')}</b> in ${plural(orders, 'open order')}.`): each number its own
+  // plural (en + it: "12 pieces in 1 open order."), the pieces bold. A role that sees only the orders it is on (the designer's
+  // orders.view.own) reads them as its own — "No open order of yours has this product." — never a "none" its read cannot know (owr-common
+  // honest UI).
+  const own = model.can.ordersAll === false
+  const answer =
+    part?.status !== 'ready' ? undefined : pieces > 0 ? (
+      <>
+        <b>{td('mat.open.pieces', { count: pieces })}</b> {td(own ? 'mat.open.inOrdersOwn' : 'mat.open.inOrders', { count: orders })}
+      </>
+    ) : (
+      td(own ? 'mat.open.noneOwn' : 'mat.open.none')
+    )
   return (
     <Section
       id="pd-mat-open"
       icon={<ShoppingBag />}
       tone="orange"
-      count={part?.status === 'ready' ? part.value.totals.openOrders || null : null}
+      count={part?.status === 'ready' ? orders || null : null}
       title={td('mat.open.title')}
-      answer={part?.status === 'ready' ? (pieces > 0 ? td('mat.open.answer', { pieces, orders: part.value.totals.openOrders, size: bom.style.baseSize ?? '—' }) : td('mat.open.none')) : undefined}
+      answer={answer}
       info={<p>{td('mat.open.info')}</p>}
     >
       {!part || part.status === 'idle' || part.status === 'loading' ? (

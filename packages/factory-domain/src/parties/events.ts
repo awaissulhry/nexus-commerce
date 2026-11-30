@@ -79,14 +79,14 @@ export const events = [
   defineEvent({
     type: 'party.hold_placed',
     context: 'parties',
-    description: "A customer's account was put on hold for one company or every company, with a reason: new orders and shipments wait, quotes warn.",
+    description: "A customer's account was put on hold for one company or every company, with a reason: new orders wait (running orders go on and ship), quotes warn.",
     payload: z.strictObject({ partyId: z.uuid(), code: z.string(), holdId: z.uuid(), companyId: z.uuid().nullable(), reason: z.enum(HOLD_REASONS) }),
     live: { ...live, fields: ['partyId', 'code', 'holdId'] },
   }),
   defineEvent({
     type: 'party.hold_released',
     context: 'parties',
-    description: "A customer's account hold was released with words: its orders and shipments go on (another hold may still be in force).",
+    description: "A customer's account hold was released with words: its new orders go on (another hold may still be in force).",
     payload: z.strictObject({ partyId: z.uuid(), code: z.string(), holdId: z.uuid(), companyId: z.uuid().nullable(), reason: z.enum(HOLD_REASONS), stillOnHold: z.boolean() }),
     live: { ...live, fields: ['partyId', 'code', 'holdId'] },
   }),

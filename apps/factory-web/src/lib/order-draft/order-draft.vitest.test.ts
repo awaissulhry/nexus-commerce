@@ -365,7 +365,9 @@ describe('owb-po3: the New order window', () => {
   })
 
   // owr-s2-12 (walk 105; prototype composeSent — moved on purpose: "Your order · <subject> is with the factory" over "3 lines · 42 pieces").
-  it('after Send: "Your order is with the factory.", the order card (subject + its facts, or "Sent as a message"), bold Now / Next / Until then — never a number', () => {
+  // owr-s2-22 (pin moved: "never a number"): a Send whose answer names no number of its own (an older server) says "Your order" — the new
+  // truth with the number is the next test.
+  it('after Send: "Your order is with the factory.", the order card (subject + its facts, or "Sent as a message"), bold Now / Next / Until then — no number read: none', () => {
     const html = markup({ phase: 'sent', sent: { subject: 'Race team kit for 2027', lines: 3, pieces: '42', pieceCount: 42, files: 2, wanted: '12/12/2026', openHref: '/p/BRAND-ALPHA/orders/requests/r-1' } })
     const text = textOf(html)
     expect(text).toContain('Your order is with the factory.')
@@ -383,11 +385,31 @@ describe('owb-po3: the New order window', () => {
     expect(one).toContain('1 line · 1 piece')
   })
 
+  // owr-s2-22 (design portal.js:114-115 composeSent `portalNo(o)`; lead 14): the sent order's own number, given by the database at this Send.
+  it('after Send with its number: "Your order 7 is with the factory.", the card named by it (en + it); never an office series', () => {
+    const sent = { subject: 'Race team kit for 2027', lines: 3, pieces: '42', pieceCount: 42, files: 2, wanted: '12/12/2026', openHref: '/p/BRAND-ALPHA/orders/requests/r-1' }
+    const en = markup({ phase: 'sent', sent: { ...sent, yourNumber: 'Your order 7' } })
+    expect(textOf(en)).toContain('Your order 7 is with the factory.')
+    expect(textOf(en)).not.toContain('Your order is with the factory.')
+    expect(en).not.toMatch(/RQ-|SO-|SH-/)
+    const it = textOf(markup({ phase: 'sent', sent: { ...sent, yourNumber: 'Il vostro ordine 7' } }, 'it'))
+    expect(it).toContain('Il vostro ordine 7 è dalla fabbrica.')
+    // null (a request sent before the number existed): as before.
+    expect(textOf(markup({ phase: 'sent', sent: { ...sent, yourNumber: null } }))).toContain('Your order is with the factory.')
+    // The head says it too ("Sent · Your order 7"), the window's own words otherwise.
+    expect(source('./view/DraftWindow.tsx')).toContain("<OrderPic picture={picture} words={sent.yourNumber ?? t('window.yourOrder')} />")
+    // The words, en + it, with the number's place.
+    for (const locale of ['en', 'it'] as const) expect(td(locale)('window.sentLineNumbered', { number: 'N-7' })).toMatch(/^N-7 /)
+    // The portal host reads it from the send's answer (`request.yourNumber`), in the reader's language.
+    expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toContain('yourNumber: answer.request.yourNumber?.words[locale] ?? null')
+  })
+
   it('the Sent window: 620 px, its foot Close · + Write another order · › Open the order at the right (walk 105)', () => {
     const win = source('./view/DraftWindow.tsx')
     expect(win).toContain("<Plus size={14} aria-hidden /> {t('window.another')}")
     expect(win).toContain("words: t('window.openOrder'), icon: <ChevronRight size={14} aria-hidden />")
-    expect(win).toContain("subtitle={editing ? headLine : sent ? t('window.yourOrder') : undefined}")
+    // owr-s2-22 (pin moved): the head is "Sent · Your order 7" when the send's answer names the number, else "Sent · Your order".
+    expect(win).toContain("subtitle={editing ? headLine : sent ? (model.sent?.yourNumber ?? t('window.yourOrder')) : undefined}")
     const css = source('./order-draft.css')
     expect(css).toContain('.nds-modal.lg.fw-wsh:has(.fw-odw-sent) { width: min(620px, calc(100vw - 2 * var(--nds-space-24))); }')
     expect(css).toContain('.nds-modal.fw-wsh:has(.fw-odw-sent) > .nds-modal-f > .grow { order: -1; }')
@@ -482,7 +504,8 @@ describe('owb-po-lm2d: the New order window', () => {
     expect(win).toContain('const savedLine = <SavedLine words={model.saved} done={model.savedDone === true} />')
     expect(win).toContain('{done ? <Check size={12} aria-hidden /> : null}')
     // owb-po-lm2e: the saved line and "Drafts n" (moved on purpose); owr-s2-12 (moved pin, owb-of-wf3): once sent the head says "Your order".
-    expect(win).toContain("subtitle={editing ? headLine : sent ? t('window.yourOrder') : undefined}")
+    // owr-s2-22 (moved pin): "Your order 7" when the send's answer names the number, else "Your order".
+    expect(win).toContain("subtitle={editing ? headLine : sent ? (model.sent?.yourNumber ?? t('window.yourOrder')) : undefined}")
     expect(win).toMatch(/\{model\.open && small \? \(\s*<div className="fw-odw-bar" role="dialog" aria-label=\{t\('window\.smallLabel'\)\}>/)
     expect(win).toMatch(/aria-label=\{t\('window\.openSmall'\)\} onClick=\{\(\) => setSmall\(false\)\}/)
     expect(win).toMatch(/aria-label=\{t\('window\.closeSmall'\)\}[^>]*onClick=\{actions\.onClose\}/)

@@ -79,6 +79,9 @@ export function ShipmentsSection({ order, model, actions, where, legs }: { order
                 // owr-s3-5 step 2: the shipment window (a second door on the Warehouse commands) and the row's Ship it.
                 onOpen={legs ? () => legs.onOpenShipment(row.id, { onChanged: actions?.onReload, onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(row.id, 'delivered') }) : undefined}
                 onShip={legs ? () => legs.onOpenShipment(row.id, { onChanged: actions?.onReload, shipAtOnce: true }) : undefined}
+                // owr-s3-10b (the lead's decision: the design's one press, ship.js:109): Mark delivered at once; over a carrier's labels the
+                // server asks why, and the tab's own delivered window asks it.
+                onDeliver={legs ? () => legs.onOpenShipment(row.id, { onChanged: actions?.onReload, deliverAtOnce: true, onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(row.id, 'delivered') }) : undefined}
               />
             )
           })}

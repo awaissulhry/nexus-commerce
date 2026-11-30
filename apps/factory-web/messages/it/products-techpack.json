@@ -373,7 +373,8 @@
         },
         "customerSends": "Lo invia il cliente",
         "factoryBuys": "Lo compra la fabbrica",
-        "supplier": "{name}"
+        "supplier": "{name}",
+        "cePart": "{name} · parte CE"
       },
       "cols": {
         "one": "Una variante colore: i colori della pagina del modello.",

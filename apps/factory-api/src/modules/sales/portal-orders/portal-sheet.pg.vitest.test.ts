@@ -45,6 +45,8 @@ type Json = Record<string, any>
 const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
 const one = async <R = Json>(sql: string, values: unknown[] = []): Promise<R> => (await admin<R>(sql, values))[0]!
 const orderId = (number: string) => one<{ id: string }>('SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND number = $2', [T, number]).then((row) => row.id)
+/** owr-s2-21: the customer's share level (B-PR-40: the level alone; a new PortalSettings row starts at STATUS), set past the API. */
+const setLevel = (partyId: string, level: 'STATUS' | 'PROGRESS' | 'GATES' | 'QUALITY') => admin(`UPDATE "PortalSettings" SET "productionLevel" = $2::"ProductionShareLevel", version = version + 1 WHERE "partyId" = $1`, [partyId, level])
 
 const people = { buyer: 'bianca.buyer@th4-sheet.example.com', viewer: 'vito.viewer@th4-sheet.example.com', beta: 'bruna.buyer@th4-sheet-two.example.net' }
 const browsers = {} as Record<keyof typeof people, Browser>
@@ -186,6 +188,7 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
   })
 
   it('owb-po-lms3: an order in work with no basket yet shows its lines’ route — the first department NOW (its work order is released), numbers only', async () => {
+    await setLevel(P1, 'PROGRESS') // owr-s2-21 (pin moved): the departments are read from PROGRESS on (at STATUS: none, below)
     const order = await one<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0003'`, [T])
     expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" b JOIN "WorkOrderSize" ws ON ws.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = ws."salesOrderLineId" WHERE l."orderId" = $1`, [order.id])).n).toBe(0)
     const sheet = await ok(browsers.buyer, '/portal/sales-orders/sheet?chip=ALL')
@@ -196,6 +199,7 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
   })
 
   it('owb-po-lms1 (item 12): each ORDER row carries its department bar — numbers and states only, never a worker, team or basket', async () => {
+    for (const partyId of [P1, second.partyId]) await setLevel(partyId, 'PROGRESS') // owr-s2-21 (pin moved): from PROGRESS on
     for (const browser of [browsers.buyer, browsers.beta]) {
       const sheet = await ok(browser, '/portal/sales-orders/sheet?chip=ALL')
       for (const row of (sheet.items as Json[]).filter((item) => item.kind === 'ORDER')) {
@@ -207,6 +211,28 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
           expect(['DONE', 'NOW', 'TO_COME']).toContain(step.state)
         }
       }
+    }
+  })
+
+  // owr-s2-21 (owr-s2-15's ask; prototype ui.js deptBar / lifeChip0, round 36 W2-23): a customer at share level "Status" reads no department.
+  it('owr-s2-21 WALL: at share level "Status" no row carries a department — no bar, no "now" department (orders, drafts and sent orders); the rows are the same', async () => {
+    await setLevel(P1, 'PROGRESS')
+    const shared = await ok(browsers.buyer, '/portal/sales-orders/sheet?chip=ALL&drafts=true')
+    expect((shared.items as Json[]).some((row) => Array.isArray(row.departments) && row.departments.length > 0)).toBe(true)
+    await setLevel(P1, 'STATUS')
+    try {
+      const status = await ok(browsers.buyer, '/portal/sales-orders/sheet?chip=ALL&drafts=true')
+      expect((status.items as Json[]).map((row) => row.id)).toEqual((shared.items as Json[]).map((row) => row.id))
+      for (const row of status.items as Json[]) expect(row.departments, row.id).toBeNull()
+      expect(JSON.stringify(status.items.map((row: Json) => row.departments))).not.toMatch(/NOW|DONE|TO_COME/)
+      // The same customer's viewer reads the same; the life word stays on every row (the web's chip falls back to it).
+      const viewer = await ok(browsers.viewer, '/portal/sales-orders/sheet?chip=ALL')
+      for (const row of viewer.items as Json[]) {
+        expect(row.departments, row.id).toBeNull()
+        expect(typeof row.life).toBe('string')
+      }
+    } finally {
+      await setLevel(P1, 'PROGRESS')
     }
   })
 

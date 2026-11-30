@@ -4,8 +4,9 @@ import { type ReactNode } from 'react'
 import Link from 'next/link'
 import { ClipboardCheck, PencilRuler } from 'lucide-react'
 import { Banner, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Skeleton } from '@nexus/ui/primitives'
-import { Freshness, RecordProblem, RecordSkeleton } from '../../../../quality/_shared/parts'
+import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
+import { RecordProblem, RecordSkeleton } from '../../../../quality/_shared/parts'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-258: the rider profile on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -65,7 +66,8 @@ function Body({ model, actions }: { model: ProfileRecordModel; actions?: Profile
       <RecordFrame
         recordType="MeasurementProfile"
         personId={model.me}
-        band={{ back: <Link href={listHref(model.prefix)}>{t('band.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('band.more') }}
+        // owr-b-5b (plan § 3 D12; brief owr-b-5 R1): the states before the read draw the same design band (no jump once the profile is read).
+        band={{ back: <Link href={listHref(model.prefix)}>{t('band.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('band.more'), design: true }}
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
@@ -122,16 +124,28 @@ function Body({ model, actions }: { model: ProfileRecordModel; actions?: Profile
     { id: 'customer', label: t('band.customer', { customer: record.customer.name }), href: customerHref(model.prefix, record.partyId) },
   ]
 
-  const meta = (
-    <>
-      <span>{record.customer.name}</span>
-      <span className="fw-mtm-code">{record.customer.code}</span>
-      {latest && <span>{t('band.revision', { revision: latest.revision, count: record.revisions.length })}</span>}
-      {latest && <span>{t('band.taken', { date: day(latest.takenAt) })}</span>}
-      {record.nextFittingAt && <span>{t('band.nextFitting', { when: when(record.nextFittingAt) })}</span>}
-      <Freshness asOf={model.asOf} live={model.live} />
-    </>
-  )
+  // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 6; prototype ui.js bandHTML): the customer "name · code" is the band's words (`ref`);
+  // the chips — the revision, when it was taken, the next fitting — each the design's flag. The freshness word left the band (W12).
+  const meta =
+    latest || record.nextFittingAt ? (
+      <>
+        {latest && (
+          <Tag tone="neutral" className={chipClassOf('neutral')}>
+            {t('band.revision', { revision: latest.revision, count: record.revisions.length })}
+          </Tag>
+        )}
+        {latest && (
+          <Tag tone="neutral" className={chipClassOf('neutral')}>
+            {t('band.taken', { date: day(latest.takenAt) })}
+          </Tag>
+        )}
+        {record.nextFittingAt && (
+          <Tag tone="neutral" className={chipClassOf('neutral')}>
+            {t('band.nextFitting', { when: when(record.nextFittingAt) })}
+          </Tag>
+        )}
+      </>
+    ) : undefined
   // B-TH-258: the five tabs (Activity gone: its tools in the thread's "⋯", its timeline in Measurements › History).
   const tabs: TabItem[] = RECORD_TABS.map((tab) => ({
     id: tab,
@@ -148,14 +162,20 @@ function Body({ model, actions }: { model: ProfileRecordModel; actions?: Profile
         threadLabel={t('record.dockLabel')}
         thread={model.thread ?? null}
         printThread={model.printThread}
+        // owr-b-5b (R8): its conversation (ONE per rider and garment type, on the chain's first revision) lives in the office chat panel.
+        record={model.thread && model.threadRecordId ? { type: 'MeasurementProfile', id: model.threadRecordId } : undefined}
         band={{
           back: <Link href={listHref(model.prefix)}>{t('band.back')}</Link>,
+          // owr-b-5b (plan § 3 D12; brief owr-b-5 row 6): ‹ Made to measure · "rider · garment" · the customer "name · code" · ONE pill (the
+          // review; none without a revision) · the chips · ONE main (Review / New revision) · ⋯ (today's lines, Print inside, Keyboard).
           title: t('band.title', { rider: record.riderName, garment: record.garmentType }),
-          status: latest ? <ReviewPill status={latest.review.status} /> : undefined,
+          ref: `${record.customer.name} · ${record.customer.code}`,
+          status: latest ? <ReviewPill status={latest.review.status} flag /> : undefined,
           meta,
           primary,
           more: menu,
           moreLabel: t('band.more'),
+          design: true, // owr-b-5b
         }}
       >
         <div className="fw-mtm fw-mtm-record">

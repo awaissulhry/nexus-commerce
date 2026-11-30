@@ -80,9 +80,11 @@ describe('row 30: the office chain draws the pictures the server sends', () => {
     expect(second.slice(0, second.indexOf('</th>'))).not.toContain('fw-rpic')
   })
 
-  it('no picture at all: the route icon as before, the card not marked for pictures', () => {
+  // owr-s5-17 (look row W-8 (1); P/ui.js orderPics: garment pictures): no picture, the garment sign — never the chain's route sign.
+  it('no picture at all: the garment sign, the card not marked for pictures', () => {
     const head = hero(view({ ...answer, pictures: [] }))
-    expect(head).toContain('fw-ch-hero-icon')
+    expect(head).toMatch(/fw-ch-hero-icon" aria-hidden="true"><svg[^>]*lucide-shirt/)
+    expect(head).not.toMatch(/fw-ch-hero-icon" aria-hidden="true"><svg[^>]*lucide-route/)
     expect(head).not.toContain('data-pictures')
   })
 
@@ -107,10 +109,16 @@ describe('row 30: the head card wears the order\'s life colour (edge + wash), th
     // The table itself: lib/order-life-tone (its own test).
   })
 
-  it('Confirmed: the card in emerald (never the default blue), the life chip still the shared StateChip', () => {
+  // owr-s5-17 (look row W-8 (1)): Confirmed with its work on the chain is made on it — the step's colour and chip, as in production;
+  // an order past the chain (Ready to ship) keeps the life colour (emerald, never the default blue) and the shared StateChip.
+  it('Confirmed on the chain: the step\'s colour and chip; Ready to ship: emerald and the shared StateChip', () => {
     const head = hero(view(answer))
-    expect(head).toMatch(/^<section class="fw-ch-hero fw-dept-tone-emerald" data-tone=""/)
-    expect(head).toContain('data-life="CONFIRMED"')
+    expect(head).toMatch(/^<section class="fw-ch-hero fw-dept-tone-pink" data-tone=""/)
+    expect(head).toMatch(/fw-dept-chip fw-ch-life fw-dept-tone-pink/)
+    expect(head).not.toContain('data-life="CONFIRMED"')
+    const ready = hero(view({ ...answer, order: { ...answer.order, life: 'READY_TO_SHIP' } }))
+    expect(ready).toMatch(/^<section class="fw-ch-hero fw-dept-tone-emerald" data-tone=""/)
+    expect(ready).toContain('data-life="READY_TO_SHIP"')
     const made = hero(view({ ...answer, order: { ...answer.order, life: 'IN_PRODUCTION' } }))
     expect(made).toMatch(/^<section class="fw-ch-hero fw-dept-tone-pink" data-tone=""/)
     const none = hero(view({ ...answer, order: null }))

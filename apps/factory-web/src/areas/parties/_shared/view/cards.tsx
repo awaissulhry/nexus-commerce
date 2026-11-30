@@ -103,16 +103,11 @@ export function PartyDialogs({ model, party, actions }: { model: PartyRecordMode
         onSave={(after) => void actions?.onSaveParty?.(partyDraftOf(party), after)}
         onClose={() => open(null)}
       />
-      <BlockModal
-        side={side}
-        open={dialog?.kind === 'block'}
-        names={[partyName(party)]}
-        code={party.code /* owr-s2-18: the customer's hold window says "SEED-C1 · for new orders" */}
-        busy={model.busy}
-        problem={model.dialogProblem}
-        onBlock={(reason) => actions?.onBlock?.(reason)}
-        onClose={() => open(null)}
-      />
+      {/* owr-s2-20 (the Owner, 2026-11-30 "One hold"): a customer is never blocked any more — its record has no Block window (its More
+          actions menu opens the Terms tab's ONE hold window); a supplier keeps its Block window. */}
+      {side === 'suppliers' && (
+        <BlockModal side={side} open={dialog?.kind === 'block'} names={[partyName(party)]} busy={model.busy} problem={model.dialogProblem} onBlock={(reason) => actions?.onBlock?.(reason)} onClose={() => open(null)} />
+      )}
       <ArchiveModal
         side={side}
         open={dialog?.kind === 'archive'}

@@ -4,6 +4,8 @@ import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight, CircleAlert, Hourglass, Image as ImageIcon, Lock, Package, Pause, Pin, Play } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department, type DepartmentTone } from '../../../lib/department/model'
+// owr-s5-17 (look row W-82 (4)): a basket's shown name is "B-0001J1" (the paper's), never its card code.
+import { basketNameOf } from '../../basket/model'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { useT } from '../../../lib/i18n/provider'
 import type { BasketPicture, WorkState } from '../../basket/api'
@@ -142,7 +144,7 @@ export function LeadRow({ look, now, stepLabel, readyWord, onOpen, onStep }: { r
       <FloorButton className="fw-ld-row-main" onClick={onOpen}>
         <BasketPic id={look.key} code={look.code} picture={look.picture} size="lineLarge" now={now} />
         <span className="fw-ld-row-text">
-          <bdi className="fw-ld-code">{look.code}</bdi>
+          <bdi className="fw-ld-code">{basketNameOf(look.code)}</bdi>
           <RowSub look={look} />
           <RowChips look={look} />
         </span>
@@ -164,7 +166,7 @@ export function BasketCardRow({ look, now, label, onOpen, held }: { readonly loo
     <FloorButton className={`fw-ld-card ${departmentToneClass(rowToneOf(look))}`} data-problem={look.problem || undefined} aria-label={label} heldReason={held ?? null} onClick={onOpen}>
       <BasketPic id={look.key} code={look.code} picture={look.picture} size="board" now={now} />
       <span className="fw-ld-row-text">
-        <bdi className="fw-ld-code is-big">{look.code}</bdi>
+        <bdi className="fw-ld-code is-big">{basketNameOf(look.code)}</bdi>
         <RowSub look={look} />
         <RowChips look={look} />
       </span>

@@ -155,8 +155,16 @@ function OrderStructuresContainer() {
   const readChoices = () => {
     if (!teams) {
       setTeams(undefined)
-      getTeamsBoard(api, scope.siteId)
-        .then((board) => setTeams(board.teams.map((team) => ({ id: team.id, name: team.name, picture: team.picture }))))
+      // owr-s3-10c: the board is read per site (its API names one); with "All sites" chosen every site of the scope is read and the teams
+      // are put together (it said "The teams could not be read." while All sites was chosen). A site that fails adds none.
+      const sites = scope.siteId ? [scope.siteId] : scope.sites.map((site) => site.id)
+      Promise.all(sites.map((siteId) => getTeamsBoard(api, siteId).then((board) => board.teams, () => null)))
+        .then((lists) => {
+          if (lists.length > 0 && lists.every((list) => list === null)) return setTeams(null)
+          const byId = new Map<string, { id: string; name: string; picture: StructureRow['teams'][number]['picture'] }>()
+          for (const team of lists.flatMap((list) => list ?? [])) if (!byId.has(team.id)) byId.set(team.id, { id: team.id, name: team.name, picture: team.picture })
+          setTeams([...byId.values()])
+        })
         .catch(() => setTeams(null))
     }
     if (!people) {
@@ -222,7 +230,9 @@ function OrderStructuresContainer() {
   const openBuilder = () => {
     const draft = structureWin.draft
     if (!draft || structureWin.busy || !deptRows) return
-    const steps = draft.route.kind === 'PRODUCT' ? [] : draft.route.steps
+    // owr-s3-10 (W2-6b; prototype prod.js:345 rbOpen `plan`: a structure with no route of its own starts from the first ready-made route,
+    // ROUTE_TPL.leather): "As the product says" opens the builder on the first open ready-made route's steps, never an empty route.
+    const steps = draft.route.kind === 'PRODUCT' ? (templates?.[0]?.steps ?? []) : draft.route.steps
     setBuilding({ mode: 'structure', subtitle: t('structure.builderSub', { name: draft.name.trim() || t('structure.newTitle') }), start: steps.map((step) => ({ departmentId: step.departmentId, minutes: step.minutes })) })
   }
   // "Use this route": the structure takes the built steps as its own route; it is saved with the structure (Save the structure).

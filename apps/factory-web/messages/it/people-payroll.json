@@ -517,7 +517,6 @@
     "replacedBy": "Sostituito da",
     "replaces": "Sostituisce",
     "sentTo": "Inviato a (link sicuro)",
-    "title": "{month} · v{version}",
     "uses": "{used} di {max}",
     "values": "Cosa ha inviato questo file",
     "withdrawn": "Il link a {email} è stato ritirato."

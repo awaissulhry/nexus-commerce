@@ -10,6 +10,10 @@
     "forbidden": "You cannot read this thread",
     "forbiddenBody": "Your role does not include it.",
     "empty": "No messages yet",
+    "emptyChat": {
+      "office": "No message yet. Write the first one.",
+      "portal": "No message yet. Write the first one."
+    },
     "offline": "Offline · as of {time}",
     "offlineBody": "These are the messages until then. New ones show when you are back online; what you type stays on this device.",
     "stepUp": "Confirm it's you to read it: sign in again with your second step."

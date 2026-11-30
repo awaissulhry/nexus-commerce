@@ -2,6 +2,7 @@
 
 import { FileText, Files, ImageIcon, Lock } from 'lucide-react'
 import { useLocale, useT } from '../../../i18n/provider'
+import { usePanelPlace } from '../../head/panel-place'
 import { timeOf } from '../../parts/time'
 import { toneClass, type SenderTone } from '../../parts/tones'
 import type { CardLink } from '../model'
@@ -19,6 +20,8 @@ const MEDIA_ICON: Readonly<Record<QuoteMedia, typeof ImageIcon>> = { photo: Imag
 export function QuoteBlock({ link, onJump, tones }: { link: CardLink; onJump?: ((messageId: string) => void) | undefined; /* tw- fx2 (G-7) */ tones?: ReadonlyMap<string, SenderTone> | undefined }) {
   const t = useT('record-thread-card')
   const locale = useLocale()
+  // owr-s1-11 (look r7; prototype chat.js:55 `.wq` → `<span class="ell">`): in the chat panel the quoted words are ONE line ending in "…".
+  const oneLine = usePanelPlace() !== null
   const own = quoteOf(link)
   // tw- fx2 (G-7): the quoted person's colour in THIS list (a slate quote — removed, hidden — stays slate).
   const quote = own.tone !== 'slate' && link.senderKey && tones?.get(link.senderKey) ? { ...own, tone: tones.get(link.senderKey)! } : own
@@ -35,7 +38,7 @@ export function QuoteBlock({ link, onJump, tones }: { link: CardLink; onJump?: (
             {quote.lock && <Lock size={12} aria-hidden />}
           </span>
         )}
-        <span className={`fw-rt-quote-text${quote.lines === 1 ? ' is-one' : ''}${quote.removed ? ' is-gone' : ''}`}>
+        <span className={`fw-rt-quote-text${oneLine ? ' is-ell' : quote.lines === 1 ? ' is-one' : ''}${quote.removed ? ' is-gone' : ''}`}>
           {Icon && <Icon size={13} aria-hidden />}
           {text}
         </span>

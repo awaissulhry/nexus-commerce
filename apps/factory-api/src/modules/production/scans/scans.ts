@@ -69,7 +69,7 @@ import { guardReportInCommand, recordGuardsInCommand, type ComponentInput, type 
 // B-W2b-53 hook: scrap above the site's limit waits for the team leader (the answer's words).
 import { scrapWaitsInCommand, type ScrapWaits } from './hooks/scrap-limit'
 // B-W2b-40 hook (modules/production/terminal; MES-094): a report that ends a team's stretch names the team.
-import { timingAfterReportInCommand } from './hooks/timing'
+import { timingAfterReportInCommand, timingAfterUndoInCommand } from './hooks/timing'
 // B-W2b-47 hooks: a report entered on someone's behalf (MES-099), Finish held by the operation's steps (MES-102).
 import { undoViewer } from '@nexus/factory-domain/production/onbehalf/rules'
 import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
@@ -708,6 +708,8 @@ async function undo(caller: CommandCaller, session: Session, input: UndoInput): 
           await resolveRefusals(tx, tools.now, { deviceId: context.deviceId, clientScanId: input.clientScanId, scanId: id })
           const row = (await readScan(tx, id))!
           const operation = operations.find((entry) => entry.id === target.workOrderOperationId)!
+          // owr-s5-16 hook (hooks/timing.ts; look W-14, design core.js undoLast): the work the report closed comes back as it was.
+          await timingAfterUndoInCommand(tools, { undoId: id, reportId: target.id, tenantId: context.tenantId, workOrder: current, bundleId: target.bundleId, workOrderOperationId: target.workOrderOperationId, operationSeq: operation.seq, deviceId: context.deviceId, actorId: context.actorId })
           tools.audit({ action: 'production.undoScan', recordType: 'OperationScan', recordId: id, companyId: current.companyId, siteId: current.siteId, after: { correctsId: target.id, bundleId: target.bundleId, operationId: operation.id, clientScanId: input.clientScanId }, reason: UNDO_NOTE })
           tools.audit({ action: 'production.undoScan', recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { scanId: id, undoneId: target.id, bundleId: target.bundleId, operationId: operation.id }, reason: UNDO_NOTE })
           tools.emit(scanEvent(current, row, operation.seq, 'FLOOR'))

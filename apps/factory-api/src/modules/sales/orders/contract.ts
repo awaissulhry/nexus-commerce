@@ -832,6 +832,12 @@ export const customersWorkContract = defineContract({
           /** "to answer" (requests NEW / ASSIGNED + portal orders SENT) and "open quotes" (DRAFT, PENDING_APPROVAL, APPROVED, SENT). */
           beforeOrder: output({ toAnswer: z.number().int().optional(), openQuotes: z.number().int().optional() }),
           // ── end B-CL-009 ──
+          /**
+           * owr-s2-21 (design P/rec.js:263, the list's red "On hold" chip): a hold of the customer is in force that the reader may read —
+           * of every company, or of a company where the reader reads the customer (parties.view; the holds read's own rule). A yes/no:
+           * never the reason, the words or who placed it.
+           */
+          onHold: z.boolean(),
         }),
       ),
       /** Every waiting reply was read (false: beyond the threads' read cap; the web says so in words). */

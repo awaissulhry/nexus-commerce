@@ -142,8 +142,10 @@ export function PartyRecordGate({ model, actions, children }: { model: PartyReco
   const listHref = sideHref(model.prefix, config)
   const backLink = <Link href={listHref}>{t(`${side}.title`)}</Link>
   const party = model.party
+  // owr-b-5b (plan § 3 D12; brief owr-b-5 row 7, R1): the states before the read draw the design band on BOTH records (customer and
+  // supplier), so the band never jumps once the party is read (this ends owr-b-5a's open note "the customer's pre-read keeps today's band").
   const frameOf = (title: ReactNode, body: ReactNode) => (
-    <RecordFrame recordType="Party" personId={model.personId ?? null} band={{ back: backLink, title, moreLabel: t('record.more') }} thread={null} threadLabel={t('record.dockLabel')}>
+    <RecordFrame recordType="Party" personId={model.personId ?? null} band={{ back: backLink, title, moreLabel: t('record.more'), design: true }} thread={null} threadLabel={t('record.dockLabel')}>
       {body}
     </RecordFrame>
   )
@@ -168,6 +170,15 @@ export function PartyRecordGate({ model, actions, children }: { model: PartyReco
   return <>{children(party)}</>
 }
 
+/**
+ * owr-b-5b (plan § 3 D12; brief owr-b-5 row 7): the ⋯ line "Projects (n)" — this party's projects, the open ones counted, all of them
+ * behind the link (B-TH-260 / B-TH-070) — ONE builder for both records' design bands (it left the band's details line); none without
+ * the projects right or before the count is read.
+ */
+export function projectsLineOf(model: PartyRecordModel, party: Party, t: ReturnType<typeof useT>): MenuItemDef[] {
+  return model.can.projects && model.projects ? [{ id: 'projects', label: t('record.projects', { count: model.projects.open }), href: `${model.prefix}/products/projects?party=${encodeURIComponent(party.id)}&view=all` }] : []
+}
+
 /** F-SA-270: what a side changes in the shared band (the customer page's primary and extra ⋯ lines, F-SA-271). */
 export interface PartyBandOptions {
   /** The band's primary in place of the shared rule's (null: none); absent: Activate a prospect, else a customer's Check VIES. */
@@ -176,6 +187,13 @@ export interface PartyBandOptions {
   readonly more?: readonly MenuItemDef[]
   /** Check VIES sits in ⋯ for every status (the primary is the side's own). */
   readonly viesInMore?: boolean
+  /**
+   * owr-s2-20 (the Owner, 2026-11-30 "One hold": the customer's menu item opens the SAME Hold as the Terms tab, the separate Block goes):
+   * false — no Block line (a customer is never blocked any more; one already blocked keeps Unblock and its held Archive: a way out).
+   */
+  readonly block?: boolean
+  /** owr-s2-20: the side's ONE hold line ("Put on hold…"), first in ⋯ where Block stood. */
+  readonly hold?: MenuItemDef
 }
 
 /**
@@ -211,7 +229,8 @@ export function usePartyBand(model: PartyRecordModel, party: Party, actions?: Pa
 
   const menu: MenuItemDef[] = [
     ...(viesInMenu ? [{ id: 'vies', label: t('vies.checkNow'), onSelect: () => actions?.onCheckVies?.(), disabled: !!viesHeld, description: viesHeld ?? undefined }] : []),
-    ...(party.status === 'ACTIVE' ? [{ id: 'block', label: t('row.block'), onSelect: () => open({ kind: 'block' }), disabled: !can.block, description: can.block ? undefined : t('held.block') }] : []),
+    ...(options.hold ? [options.hold] : []), // owr-s2-20: the customer's ONE hold
+    ...(party.status === 'ACTIVE' && options.block !== false ? [{ id: 'block', label: t('row.block'), onSelect: () => open({ kind: 'block' }), disabled: !can.block, description: can.block ? undefined : t('held.block') }] : []),
     ...(party.status === 'BLOCKED'
       ? [{ id: 'unblock', label: t('row.unblock'), onSelect: () => actions?.onUnblock?.(), disabled: !can.block, description: can.block ? undefined : t('held.block') }]
       : []),
@@ -278,6 +297,7 @@ function PartyRecord({ model, actions, thread, printThread, fields, items, porta
 /** The supplier's record once read (F-SA-270: the customer's is areas/sales/customers/record/view/CustomerRecordView.tsx). */
 function PartyRecordBody({ model, party, actions, thread, printThread, fields, items, portal, questionnaire, depth }: { model: PartyRecordModel; party: Party; actions?: PartyRecordActions | undefined; thread?: ReactNode; printThread?: ReactNode; fields?: ReactNode; items?: ReactNode; portal?: ReactNode; questionnaire?: ReactNode; depth?: SupplierDepth | undefined }) {
   const t = useT('parties')
+  const locale = useLocale() // owr-b-5b: the band's country in words
   const side = model.side
   const config = SIDES[side]
   const can = model.can
@@ -294,12 +314,37 @@ function PartyRecordBody({ model, party, actions, thread, printThread, fields, i
     // B-TH-260: a supplier's Overview & contacts counts its contacts (Contacts merged into it).
     count: id === 'overview' ? activeContacts.length : id === 'orders' ? ordersCount : undefined,
   }))
-  const { band, viesHeld } = usePartyBand(model, party, actions)
+  // ---- owr-b-5b (plan § 3 D12; brief owr-b-5 row 7; prototype ui.js bandHTML, rec.js custBand's words): the supplier's design band — ‹
+  // Suppliers · its name · "CODE · Country" in plain words · ONE pill (its own state: holds are the customer's) · the chips (its roles, the
+  // VIES standing — each the design's flag, no button in it) · ONE main (Activate a prospect, else none) · ⋯ (the shared band's lines with
+  // Projects (n) after Start a project…, the shell's Print inside, the Keyboard line). Left the band: the VAT / fiscal code (the Overview's
+  // identity card shows them, cards.tsx IdentityCard), Projects (n) (now a ⋯ line), the freshness word (W12). The shared hook
+  // (usePartyBand) stays as it is; no letters picture (the design draws it only for the customer).
+  const { band: shared, viesHeld } = usePartyBand(model, party, actions, { more: projectsLineOf(model, party, t) })
+  const band: RecordBand = {
+    back: shared.back,
+    title: shared.title,
+    ref: `${party.code} · ${countryName(party.country, locale)}`,
+    status: <StatusPill status={party.status} flag />,
+    meta: (
+      <>
+        <RoleTags roles={party.roles} flag />
+        {party.vies.state !== 'NOT_APPLICABLE' && <ViesMark standing={party.vies} flag />}
+      </>
+    ),
+    ...(shared.primary !== undefined ? { primary: shared.primary } : {}),
+    ...(shared.more ? { more: shared.more } : {}),
+    ...(shared.moreLabel !== undefined ? { moreLabel: shared.moreLabel } : {}),
+    ...(shared.keys ? { keys: shared.keys } : {}),
+    design: true,
+  }
+  // ---- end owr-b-5b
 
   return (
     <>
       <RecordFrame
         recordType="Party"
+        record={thread ? { type: config.recordType, id: party.id } : undefined /* owr-b-5b (R8): as the customer — its conversation lives in the office chat panel, no Chat in this band */}
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabelOf', { name: partyName(party) })}
         thread={thread ?? null}

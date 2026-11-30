@@ -1,6 +1,6 @@
 import { createElement, useEffect, useState } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { canFor, CANCELLED, CARRIER, CLOSED, DRAFT, DRAFT_EMPTY, DRAFT_READY, inShell, LATE, NOW, PARTLY, PDF_MISSING, PLACES, PREFIX, RECEIVED, SHIPPED, SHIPPED_SENDER, STOCK, TODAY, type RoleCase } from '../demo/fixtures'
+import { canFor, CANCELLED, CARRIER, CLOSED, DRAFT, DRAFT_EMPTY, DRAFT_READY, inShell, LATE, PARTLY, PDF_MISSING, PLACES, PREFIX, RECEIVED, SHIPPED, SHIPPED_SENDER, STOCK, TODAY, type RoleCase } from '../demo/fixtures'
 import { emptyShipDraft, receiveDraftOf, type RecordTab, type TransferView } from '../model'
 import { stockKeyOf } from './view/PickerDialog'
 import { TransferRecordView, type TransferRecordModel } from './view/TransferRecordView'
@@ -23,7 +23,7 @@ interface DesignModel {
 function page(transfer: TransferView, over: Partial<TransferRecordModel> = {}, role: RoleCase = 'owner'): DesignModel {
   return {
     role,
-    model: { prefix: PREFIX, can: canFor(role), tab: 'lines', today: TODAY, loaded: { status: 'ready', transfer }, asOf: NOW, live: 'live', notice: null, lines: [], busy: false, stale: null, cells: {}, dialog: null, toPlaces: [PLACES.b1Store, PLACES.b1Cut], ...over },
+    model: { prefix: PREFIX, can: canFor(role), tab: 'lines', today: TODAY, loaded: { status: 'ready', transfer }, live: 'live', notice: null, lines: [], busy: false, stale: null, cells: {}, dialog: null, toPlaces: [PLACES.b1Store, PLACES.b1Cut], ...over },
   }
 }
 const tab = (transfer: TransferView, which: RecordTab, over: Partial<TransferRecordModel> = {}, role: RoleCase = 'owner') => page(transfer, { tab: which, ...over }, role)
@@ -98,7 +98,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'shipped-done', label: 'Shipped (the receipt)', model: tab(SHIPPED, 'transit', { notice: { key: 'ship.done', params: { ddt: 'DEMO-144' }, tone: 'success' } }) },
     { id: 'stale', label: 'Changed by someone else (Reload)', model: page(SHIPPED, { stale: '09:58' }) },
     { id: 'offline', label: 'Offline: every step held with the reason', model: page(DRAFT_READY, { live: 'offline' }) },
-    { id: 'loading', label: 'Loading', model: page(DRAFT, { loaded: { status: 'loading' }, asOf: null }) },
+    { id: 'loading', label: 'Loading', model: page(DRAFT, { loaded: { status: 'loading' } }) },
     { id: 'not-found', label: 'Not found (or of another company)', model: page(DRAFT, { loaded: { status: 'notFound' } }) },
     { id: 'error', label: 'A failed read (Try again)', model: page(DRAFT, { loaded: { status: 'error', problem: 'problem.unavailable' } }) },
     { id: 'buyer', label: 'Buyer: reads it; every step held (no right)', model: page({ ...SHIPPED, actions: { ...SHIPPED.actions, receive: { allowed: false, refusal: 'NO_RIGHT_TO' }, track: { allowed: false, refusal: 'NO_RIGHT_FROM' } } }, {}, 'buyer') },

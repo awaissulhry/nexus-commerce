@@ -27,7 +27,7 @@ export interface SheetParentRow {
   readonly page: RowPage | null
   /** The subject, else the PO; null: the host says "No subject". */
   readonly subject: string | null
-  /** The customer's own number ("Your order 12") once confirmed; never an office series. */
+  /** The customer's own number ("Your order 12") — an order's, and owr-s2-22 a sent order's (given at its Send); never an office series. */
   readonly yourNumber: string | null
   /** The first line's model in words (Product). */
   readonly product: string | null
@@ -176,7 +176,8 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
   return {
     key,
     record: { kind: order.kind === 'ORDER' ? 'ORDER' : 'REQUEST', id: page?.id ?? order.id, version: order.version ?? 0 },
-    // owb-po-lm2d (settle 3): a sent order is "Your order" before Confirm (never titled Draft); a draft has no number.
+    // owb-po-lm2d (settle 3): never titled Draft; a draft has no number. owr-s2-22 (design core.js:352 `portalNo`): a sent order says its
+    // own "Your order 7" (the read's `yourNumber`); one sent before the number existed: "Your order".
     number: order.yourNumber ? order.yourNumber.words[ctx.locale] : order.kind === 'REQUEST' ? ctx.t('ordersSheet.yourOrder') : null,
     subject: rowTitleOf(order),
     customer: null,

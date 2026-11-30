@@ -1,24 +1,24 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
 import { FileX, ImageOff, Play, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
-import { DetailHeader } from '@nexus/ui/patterns'
+import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { Button, Kbd, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { instructionIcon } from '../../../../lib/production/instruction-icons'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
 import type { VersionStatus } from '../api'
 import { NAMESPACES, NS, languageName, type Notice, type Phrase } from '../model'
 import '../instructions.css'
 
 /**
  * The parts Work instructions draws (the list, the record, its floor preview and PDF tabs), from design-system parts only;
- * nothing here fetches. The shell has no slot for a page's status and actions (`usePageBand`, design 00 §6.3: a DS gap), so
- * the list draws a head row and the record its band with the DS DetailHeader, as the product libraries do.
+ * nothing here fetches. The list draws a head row; the record sits on the shared record frame (owr-b-5c, D12: the design band
+ * in the shell's band row, its link tabs first in the body).
  */
 
 /** The page's catalogue plus the list frame's words. */
@@ -87,61 +87,16 @@ export function NoticeBanner({ notice, onDismiss }: { notice: Notice | null | un
   )
 }
 
-export interface RecordTabItem {
-  id: string
-  label: ReactNode
-  count?: number | null
-}
-
 /**
- * The record's band (design 00 §2.2; Owner L1: the tabs always in view): ‹ back (a real link), the record's name, its meta,
- * its state, the actions (primary first, ⋯ last), a row of facts and the link tabs (`?tab=`).
+ * owr-b-5c (D12, pattern M): a work instruction before it is read — loading, missing, refused or failed — on the shared record frame:
+ * the design band (‹ back, a skeleton or the state's title; `design: true`, so the band never jumps once it is read), no thread, then
+ * the state in words in the body (the same words as before).
  */
-export function RecordFrame({
-  back,
-  title,
-  meta,
-  status,
-  actions,
-  facts,
-  tabs,
-  active,
-  tabHref,
-  children,
-}: {
-  back: { href: string; label: string }
-  title: ReactNode
-  meta?: ReactNode
-  status?: ReactNode
-  actions?: ReactNode
-  facts?: ReactNode
-  tabs: readonly RecordTabItem[]
-  active: string
-  tabHref: (tab: string) => string
-  children?: ReactNode
-}) {
+export function RecordWaiting({ back, state, problem, onRetry }: { back: { href: string; label: string }; state: 'loading' | 'error' | 'notFound' | 'forbidden'; problem?: string | null; onRetry?: () => void }): ReactElement {
   const t = useT(NS)
-  const items: TabItem[] = tabs.map((tab) => ({ id: tab.id, label: tab.label, count: tab.count ?? null, href: tabHref(tab.id) }))
+  const title = t(`record.state.${state}.title`)
   return (
-    <div className="fw-wi">
-      <div className="fw-wi-band">
-        <DetailHeader backAsChild backLabel={<Link href={back.href}>{back.label}</Link>} title={title} meta={meta} status={status} actions={actions ? <span className="fw-wi-actions">{actions}</span> : undefined} />
-        {facts && <div className="fw-wi-facts">{facts}</div>}
-        <Tabs ariaLabel={t('record.tabsLabel')} tabs={items} active={active} size="sm" overflow="scroll" />
-      </div>
-      {children}
-    </div>
-  )
-}
-
-/** A record that is loading, missing, refused or failed: the band with ‹ back, then the state in words. */
-export function RecordState({ back, state, problem, onRetry }: { back: { href: string; label: string }; state: 'loading' | 'error' | 'notFound' | 'forbidden'; problem?: string | null; onRetry?: () => void }) {
-  const t = useT(NS)
-  return (
-    <div className="fw-wi">
-      <div className="fw-wi-band">
-        <DetailHeader backAsChild backLabel={<Link href={back.href}>{back.label}</Link>} title={state === 'loading' ? <Skeleton width={240} height={22} /> : t(`record.state.${state}.title`)} />
-      </div>
+    <RecordFrame recordType="WorkInstruction" personId={null} thread={null} threadLabel={title} band={{ back: <Link href={back.href}>{back.label}</Link>, title: state === 'loading' ? <Skeleton width={240} height={22} /> : title, moreLabel: t('record.more'), design: true }}>
       {state === 'loading' ? (
         <Card padded aria-busy="true">
           <p className="fw-wi-hint fw-wi-inline" role="status">
@@ -157,7 +112,7 @@ export function RecordState({ back, state, problem, onRetry }: { back: { href: s
         <Card padded>
           <EmptyState
             icon={state === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-            title={t(`record.state.${state}.title`)}
+            title={title}
             description={state === 'error' && problem ? t(problem) : t(`record.state.${state}.body`)}
             action={
               state === 'error' ? (
@@ -173,7 +128,7 @@ export function RecordState({ back, state, problem, onRetry }: { back: { href: s
           />
         </Card>
       )}
-    </div>
+    </RecordFrame>
   )
 }
 

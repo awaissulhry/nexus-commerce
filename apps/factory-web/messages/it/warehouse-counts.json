@@ -127,7 +127,6 @@
     "signedOff": "Firmato"
   },
   "sheets": {
-    "menu": "Fogli di conta",
     "withExpected": "Fogli di conta con quantità attese (PDF)",
     "blind": "Fogli di conta alla cieca, senza attese (PDF)"
   },

@@ -147,7 +147,7 @@
       "viesUnchecked": "VAT number not checked with VIES"
     },
     "hold": {
-      "none": "Not on hold: new orders and shipments go ahead.",
+      "none": "Not on hold: new orders go ahead.",
       "answer": {
         "every": "On hold since {date}, for every company ({reason}).",
         "with": "On hold since {date} with {company} ({reason}).",
@@ -156,8 +156,8 @@
         "itemEvery": "{reason} (every company)"
       },
       "stops": {
-        "every": "New orders and shipments of {customer} wait until the hold is released.",
-        "with": "New orders and shipments with {companies} wait until the hold is released.",
+        "every": "New orders of {customer} wait until the hold is released. Running orders go on and ship.",
+        "with": "New orders with {companies} wait until the hold is released. Running orders go on and ship.",
         "desc": "Quotes go on, with a warning on each. Invoices and payments go on as usual."
       },
       "releasedOn": "Released on {date} by {name}: “{words}”",
@@ -165,7 +165,7 @@
       "placedOn": "Placed on {date} by {name}: “{words}”",
       "placedOnCheck": "Placed on {date} by a credit check: “{words}”",
       "part": "the holds",
-      "another": "Put on hold for another reason…",
+      "another": "Put on hold for another company…",
       "releasedFold": "Released before ({count})",
       "releasedInline": "Released before ({count}) ›",
       "hideReleased": "Hide the released holds",
@@ -187,9 +187,9 @@
       "waitsTag": "Waits for the hold",
       "waitingHint": "Releasing makes no order by itself: make them in",
       "info": {
-        "what": "Hold: stops this customer's new orders and shipments — for one company or for every company — with a reason people read on the quote, the order and the shipment. Quotes go on with a warning; invoices and payments go on.",
+        "what": "Hold: stops this customer's new orders and the office's Confirm — for one company or for every company — with a reason people read on the quote and the order. Running orders go on and ship. Quotes go on with a warning; invoices and payments go on.",
         "release": "Releasing a hold makes no order by itself: the accepted quotes that waited are made into orders from Quotes › Accepted, order waits.",
-        "block": "More actions › Block… on the record is a different stop (the whole record). A credit limit is Money's."
+        "block": "One hold only: More actions › Put on hold… on the record opens this same window. A credit limit is Money's."
       }
     },
     "com": {

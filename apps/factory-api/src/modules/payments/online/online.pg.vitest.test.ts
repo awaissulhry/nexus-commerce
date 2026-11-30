@@ -298,6 +298,14 @@ describe('the customer portal’s Finance: what is open, the statement, a deposi
     expect(items.status, JSON.stringify(items.body)).toBe(200)
     const deposit = items.body.deposits.find((row: Json) => row.depositRequestId === request)
     expect(deposit).toMatchObject({ open: 30_000, total: 30_000, currency: 'EUR', canPay: true, payment: null })
+    // owr-s3-11 (plan § 5 walls): the order by the customer's own number (else its PO), never the office series SEED-SO-0002.
+    const [order] = await admin<{ seq: number | null; ref: string | null }>(`SELECT "customerSeq" AS seq, "customerRef" AS ref FROM "SalesOrder" WHERE id = $1`, [A.SO2])
+    expect(deposit).toMatchObject(
+      order!.seq !== null
+        ? { orderNumber: `#${order!.seq}`, label: { it: `Acconto per il vostro ordine ${order!.seq}`, en: `Deposit for your order ${order!.seq}` } }
+        : { orderNumber: order!.ref, label: order!.ref ? { it: `Acconto per il vostro ordine ${order!.ref}`, en: `Deposit for your order ${order!.ref}` } : { it: 'Acconto', en: 'Deposit' } },
+    )
+    expect(JSON.stringify(items.body)).not.toMatch(/\bSO-\d/)
     expect(items.body).toMatchObject({ mayPay: true, card: { available: true } })
     const home = await finance.get('/portal/home')
     expect(home.status, JSON.stringify(home.body)).toBe(200)

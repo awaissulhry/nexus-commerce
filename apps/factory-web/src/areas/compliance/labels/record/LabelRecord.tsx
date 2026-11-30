@@ -181,7 +181,7 @@ function LabelContainer({ templateId }: { templateId: string }) {
     if (act === 'revise' && current.status !== 'DRAFT') setDialog({ kind: 'revise' })
   }, [current, act])
 
-  const live = useLive(
+  useLive(
     (change) => {
       if (!current) return
       // B-W2b-270: a proof of this label, or a phrase / market, changed: read that part again.
@@ -302,7 +302,7 @@ function LabelContainer({ templateId }: { templateId: string }) {
     if (next?.kind === 'test' && dialog?.kind !== 'test') setTest({ job: null, label: null, printer: null })
   }
 
-  const model: LabelRecordModel = { prefix, can, tab, detail, today, draft, preview, ask, style, save, live, changed, notice, dialog, printers, prints, test, busy, problem, depth: depthPart.depth }
+  const model: LabelRecordModel = { prefix, can, tab, detail, today, draft, preview, ask, style, save, changed, notice, dialog, printers, prints, test, busy, problem, depth: depthPart.depth }
   return (
     <LabelRecordView
       model={model}

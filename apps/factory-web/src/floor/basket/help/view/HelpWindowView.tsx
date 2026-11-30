@@ -1,6 +1,6 @@
 'use client'
 
-import { Camera, Check, CircleAlert, Hourglass, Info, Mic, WifiOff } from 'lucide-react'
+import { Camera, Check, CircleAlert, Hourglass, Info, Mic, Shirt, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { departmentToneClass, type Department } from '../../../../lib/department/model'
@@ -258,10 +258,11 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
       }
     >
       <div className="fw-h2-window">
-        {/* P: the basket's picture with the window's note (the Problem window) or its question (the Ask window) beside it */}
+        {/* P: the basket's picture with the window's note (the Problem window) or its question (the Ask window) beside it; owr-s5-16 (look
+            W-6, W-19; P basketPic always draws the garment): no picture → the floor's no-picture mark, the shirt (as the basket page) */}
         <div className="fw-h2-basket">
           <span className="fw-h2-basket-pic" aria-hidden>
-            {model.basket.picture ? <img src={model.basket.picture} alt="" /> : null}
+            {model.basket.picture ? <img src={model.basket.picture} alt="" /> : <Shirt className="fw-h2-nopic" />}
           </span>
           {step.kind === 'tiles' ? <p className={ask ? 'fw-h2-q' : 'fw-h2-lead'}>{t(ask ? 'ask.whom' : 'problem.lead')}</p> : <bdi className="fw-h2-code">{model.basket.code}</bdi>}
         </div>
