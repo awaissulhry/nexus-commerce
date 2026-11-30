@@ -16,6 +16,10 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { lateDaysOf } from '@nexus/factory-domain/files/asks'
 import { taskWords } from '@nexus/factory-domain/portal/tasks/kinds'
 import { partnerLabelsOf } from '../../../platform/portal/tasks/partner-label'
+// owr-s2-2 P10: the customer's own asks to the factory (its partner read), in the ONE portal face of an ask.
+import { askWordsOf } from '../customer-file-asks/contract'
+import { portalViewsOf } from '../customer-file-asks/portal'
+import { LISTED_WHERE, PORTAL_ASK_COLUMNS } from '../customer-file-asks/views'
 
 /**
  * B-SA-037 (Sales page plan N9, P14, R6, R7; 13-backend B11 "Portal face"; 13 §9.9): GET /portal/sales-orders/:orderId/files — the
@@ -173,8 +177,23 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
     })
   })
   const place = { companyId: order.companyId, partyId: reader.session.partyId }
-  // add: the upload capability on an order still going; ask: "Ask the factory for a file" is not built (no place to keep it); zip: a file to download.
-  const may = { add: !reader.session.preview && can(reader.actor, PORTAL_UPLOAD, place) && !CLOSED_ORDER.has(order.status), ask: false, zip: files.length > 0 }
+  // owr-s2-2 P10: + the customer's own asks to the factory on this order (YOU): OPEN and ARRIVED, oldest first, withdrawn ones left out.
+  const ownRows = await request.withClient((client) => client.customerFileAsk.findMany({ where: LISTED_WHERE({ recordType: 'SalesOrder', recordId: order.id }), select: PORTAL_ASK_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
+  const ownAsks = (await portalViewsOf(request, reader, ownRows, place, now)).map((view) => ({
+    id: view.id,
+    from: 'YOU' as const,
+    words: askWordsOf(view.what),
+    dueOn: view.dueOn,
+    lateDays: view.lateDays,
+    state: view.state === 'ARRIVED' ? ('ARRIVED' as const) : ('OPEN' as const),
+    version: view.version,
+    askedBy: view.askedBy,
+    file: view.answered?.file ?? null,
+    mayWithdraw: view.may.withdraw,
+  }))
+  // add: the upload capability on an order still going; ask (owr-s2-2 P10): "Ask the factory for a file", the same capability; zip: a file to download.
+  const mayAdd = !reader.session.preview && can(reader.actor, PORTAL_UPLOAD, place) && !CLOSED_ORDER.has(order.status)
+  const may = { add: mayAdd, ask: mayAdd, zip: files.length > 0 }
   // ---- end owb-po-lms1
   const groups = CUSTOMER_FILE_GROUPS.map((key) => ({
     key,
@@ -186,7 +205,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
     order: { id: order.id, customerRef: order.customerRef, yourNumber: customerNumberOf('ORDER', order.customerSeq) },
     groups,
     total: files.length,
-    asks, // owb-po-lms1
+    asks: [...asks, ...ownAsks], // owb-po-lms1; owr-s2-2 P10: + the customer's own asks (YOU)
     may, // owb-po-lms1
   }
 }

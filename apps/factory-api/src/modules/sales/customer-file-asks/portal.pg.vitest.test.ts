@@ -1,0 +1,168 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
+import { useAbuseGuard } from '../../../platform/abuse/guard'
+import { usePortalOptions } from '../../../platform/auth/portal/service'
+import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { startHarness, type Answer, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { forgetProgress } from '../portal-orders/progress'
+import { PAST_DUE_WORDS } from './portal'
+
+/**
+ * owr-s2-2 P10 (R5 P10; prototype files.js "Ask the factory for a file…") — the portal's side, on the local stack through the real app and
+ * the real portal sign-in by code (the harness of portal-orders/portal-sheet-one-order.pg: the seeds up to shipping, the brand SEED-C1 =
+ * P1 with its orders; P1's portal and another customer's on; P1's buyer and viewer, the other customer's buyer). Every name is made up.
+ * Tests WRITTEN, run at the end run (the Owner's rule): `node scripts/factory/run-pg-tests.mjs customer-file-asks/portal`.
+ *
+ *   ASK       on a confirmed order and on a Draft: 201, OPEN, "YOU"; the list and the order's files read show it (`from: YOU`); a due day
+ *             in the past: 400 in words; the viewer (no portal.upload): 403
+ *   WITHDRAW  "Cancel this ask": WITHDRAWN, out of the list; twice: refused; a stale version: 409
+ *   LOG       the order's ONE log shows "File asked" and "File ask cancelled", by the customer's own person by name
+ *   WALLS     customer B never asks on, lists or cancels A's (404, the words of an unknown id); no office series in any answer; who in
+ *             the office would answer is never read
+ */
+
+let h: Harness
+let tenant: TestTenant
+let world: PortalWorld
+const NS = 'owr-s2-2-portal-file-asks'
+const T = seedUuid(NS, 'tenant')
+const companyA = seedUuid(NS, 'company:A')
+const P1 = seedUuid(NS, 'party:P1')
+
+type Json = Record<string, any>
+const people = { buyer: 'bea.buyer@owr-file-asks.example.com', viewer: 'vic.viewer@owr-file-asks.example.com', other: 'omar.buyer@owr-file-asks-two.example.com' }
+const browsers = {} as Record<keyof typeof people, Browser>
+
+async function partnerPerson(email: string, partyId: string, roleKeys: string[]): Promise<void> {
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
+    const id = newId()
+    await client.user.create({ data: { id, email, displayName: email.split('@')[0]!, locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId, partnerKind: 'CUSTOMER' }, select: { id: true } })
+    for (const key of roleKeys) {
+      const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key } }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    }
+  })
+}
+
+async function signedIn(email: string): Promise<Browser> {
+  const browser = await portalBrowser(h)
+  h.clock.advance(61_000)
+  expect((await browser.post('/portal/signin/start', { tenant: NS, company: 'SCA', email })).status).toBe(200)
+  await h.auth.settled()
+  const answer = await browser.post('/portal/signin/code', { tenant: NS, company: 'SCA', email, code: mailedCode(h, email)!.code })
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+  const terms = await browser.get('/portal/terms?locale=en')
+  expect((await browser.post('/portal/first-visit', { noticeId: terms.body.notice.id, noticeLocale: terms.body.notice.locale, sha256: terms.body.notice.sha256 })).status).toBe(200)
+  return browser
+}
+
+const call = (browser: Browser, method: 'GET' | 'POST', url: string, body?: unknown): Promise<Answer> => browser.send(method as 'POST', url, method === 'GET' ? undefined : (body ?? {}))
+async function ok(browser: Browser, method: 'GET' | 'POST', url: string, body?: unknown, status = 200): Promise<Json> {
+  const answer = await call(browser, method, url, body)
+  expect(answer.status, `${method} ${url}: ${JSON.stringify(answer.body)}`).toBe(status)
+  return answer.body as Json
+}
+
+const A = { so: '', draft: '' }
+
+beforeAll(async () => {
+  h = await startHarness('owr_s2_2_portal_file_asks')
+  h.clock.set(new Date())
+  usePortalOptions({ answerFloorMs: 0 })
+  await seedCore({ db: h.database, namespace: NS })
+  await seedShipping({ db: h.database, namespace: NS })
+  tenant = { id: T, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
+  const actorId = newId()
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
+    await applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId })
+    const accountId = newId()
+    await client.integrationAccount.create({ data: { id: accountId, provider: 'SES', code: 'ses-portal', label: 'Mail (fake)', mode: 'FAKE', rateLimitPerMinute: 6000, rateLimitBurst: 1000 } })
+    const domain = `mail.${NS}.example.com`
+    await client.emailIdentity.create({
+      data: { id: newId(), companyId: companyA, kind: 'NOTIFICATION', domain, fromAddress: `noreply@${domain}`, displayName: 'Seed A', displayNamePolicy: 'COMPANY', replyDomain: `reply.${NS}.example.com`, accountId, verificationStatus: 'SUCCESS', dkimStatus: 'SUCCESS', isDefault: true },
+    })
+    const settings = await client.portalSettings.findUnique({ where: { id: P1 }, select: { id: true, version: true } })
+    if (settings) await client.portalSettings.update({ where: { id: P1 }, data: { portalOn: true, version: settings.version + 1 }, select: { id: true } })
+    else await client.portalSettings.create({ data: { id: P1, partyId: P1, portalOn: true }, select: { id: true } })
+  })
+  world = await portalWorld(h, tenant)
+  freshGuard(h)
+  await partnerPerson(people.buyer, P1, ['customer-buyer'])
+  await partnerPerson(people.viewer, P1, ['customer-viewer'])
+  await partnerPerson(people.other, world.partyId, ['customer-buyer'])
+  for (const key of Object.keys(people) as (keyof typeof people)[]) browsers[key] = await signedIn(people[key])
+  A.so = (await h.db.admin.query(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0002'`, [T])).rows[0]!.id
+  const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up draft for a file ask' }, 201)
+  A.draft = made.request.id
+}, 300_000)
+
+beforeEach(() => {
+  freshGuard(h)
+})
+
+afterAll(async () => {
+  useAbuseGuard(undefined)
+  usePortalOptions({})
+  forgetProgress()
+  await h?.close()
+})
+
+describe('owr-s2-2 P10 the portal asks the factory for a file', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  let asked: Json
+
+  it('ASK on a confirmed order: 201, OPEN, YOU; the list and the files read show it', async () => {
+    const answer = await ok(browsers.buyer, 'POST', `/portal/sales-orders/${A.so}/file-asks`, { what: 'Photos of the finished suit' }, 201)
+    asked = answer.ask
+    expect(asked).toMatchObject({ recordType: 'SalesOrder', recordId: A.so, what: 'Photos of the finished suit', dueOn: null, lateDays: 0, askedBy: { who: 'YOU', name: 'bea.buyer' }, state: 'OPEN', answered: null, may: { withdraw: true }, version: 1 })
+    const list = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}/file-asks`)
+    expect(list.may).toEqual({ ask: true })
+    expect(list.asks.map((row: Json) => row.id)).toEqual([asked.id])
+    const files = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}/files`)
+    expect(files.may.ask).toBe(true)
+    expect(files.asks.find((row: Json) => row.id === asked.id)).toMatchObject({ from: 'YOU', words: { en: 'Photos of the finished suit', it: 'Photos of the finished suit' }, state: 'OPEN', mayWithdraw: true, file: null })
+  })
+
+  it('ASK on a Draft; a due day in the past is refused in words; the viewer (no portal.upload) is refused', async () => {
+    const draft = await ok(browsers.buyer, 'POST', `/portal/order-requests/${A.draft}/file-asks`, { what: 'The logo as a vector file', dueOn: '2099-01-15' }, 201)
+    expect(draft.ask).toMatchObject({ recordType: 'PortalOrderRequest', recordId: A.draft, dueOn: '2099-01-15', state: 'OPEN' })
+    expect((await ok(browsers.buyer, 'GET', `/portal/order-requests/${A.draft}/file-asks`)).asks).toHaveLength(1)
+    const past = await call(browsers.buyer, 'POST', `/portal/sales-orders/${A.so}/file-asks`, { what: 'Too late', dueOn: '2001-01-01' })
+    expect(past.status).toBe(400)
+    expect((past.body as Json).error.message).toBe(PAST_DUE_WORDS)
+    expect((await call(browsers.viewer, 'POST', `/portal/sales-orders/${A.so}/file-asks`, { what: 'Not mine to ask' })).status).toBe(403)
+  })
+
+  it('WALLS: customer B never asks on, lists or cancels A\'s asks (404); no office series anywhere', async () => {
+    expect((await call(browsers.other, 'POST', `/portal/sales-orders/${A.so}/file-asks`, { what: 'Made-up B ask' })).status).toBe(404)
+    expect((await call(browsers.other, 'GET', `/portal/sales-orders/${A.so}/file-asks`)).status).toBe(404)
+    expect((await call(browsers.other, 'POST', `/portal/order-requests/${A.draft}/file-asks`, { what: 'Made-up B ask' })).status).toBe(404)
+    const cancel = await call(browsers.other, 'POST', `/portal/file-asks/${asked.id}/withdraw`, { version: 1 })
+    expect(cancel.status).toBe(404)
+    expect(JSON.stringify(cancel.body)).not.toContain('Photos of the finished suit')
+    const list = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}/file-asks`)
+    expect(JSON.stringify(list)).not.toMatch(/SEED-SO-\d|SEED-RQ-\d|RQ-\d{4}|SH-\d{4}|answeredById/)
+  })
+
+  it('WITHDRAW: "Cancel this ask" — WITHDRAWN, out of the list; a stale version 409; twice refused', async () => {
+    expect((await call(browsers.buyer, 'POST', `/portal/file-asks/${asked.id}/withdraw`, { version: 9 })).status).toBe(409)
+    const done = await ok(browsers.buyer, 'POST', `/portal/file-asks/${asked.id}/withdraw`, { version: 1 })
+    expect(done.ask).toMatchObject({ id: asked.id, state: 'WITHDRAWN', version: 2, may: { withdraw: false } })
+    expect((await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}/file-asks`)).asks).toEqual([])
+    expect((await call(browsers.buyer, 'POST', `/portal/file-asks/${asked.id}/withdraw`, { version: 2 })).status).toBe(409)
+  })
+
+  it('LOG: the order\'s ONE log shows "File asked" and "File ask cancelled" by the customer\'s own person, with its words', async () => {
+    const log = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}/log`)
+    const askedRow = log.rows.find((row: Json) => row.action === 'FILE_ASKED')
+    expect(askedRow).toMatchObject({ who: { face: 'PERSON', name: 'bea.buyer' }, to: { kind: 'TEXT', text: 'Photos of the finished suit' }, reason: null })
+    expect(log.rows.find((row: Json) => row.action === 'FILE_ASK_CANCELLED')).toMatchObject({ from: { kind: 'TEXT', text: 'Photos of the finished suit' } })
+    // Customer B never reads A's log.
+    expect((await call(browsers.other, 'GET', `/portal/sales-orders/${A.so}/log`)).status).toBe(404)
+  })
+})
