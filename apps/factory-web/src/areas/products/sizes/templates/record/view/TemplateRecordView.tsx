@@ -6,7 +6,7 @@ import { Archive, RotateCcw } from 'lucide-react'
 import { Banner, Field, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input, Kbd, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
-import { BandFlags } from '../../../../../../lib/band-flags/BandFlags'
+import { chipClassOf } from '../../../../../sales/customers/record/view/CustomerBandParts' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
 import { RecordTabs, RecordWaiting } from '../../../../library/parts'
 import type { TemplateRules, TemplateView } from '../../api'
@@ -115,16 +115,20 @@ function Body({ model, actions }: { model: TemplateRecordModel; actions?: Templa
           title: template.code,
           ref: nameIn(template, locale),
           status: (
-            <BandFlags>
-              <Pill tone={archived ? 'neutral' : 'success'}>{t(`status.${template.status}`)}</Pill>
-            </BandFlags>
+            <Pill tone={archived ? 'neutral' : 'success'} className={chipClassOf(archived ? 'neutral' : 'success')}>
+              {t(`status.${template.status}`)}
+            </Pill>
           ),
           meta: (
-            <BandFlags>
-              <OnOffTag on={template.rulesOn} />
-              <Tag tone="neutral">{t(`type.${template.productType}`)}</Tag>
-              <Tag tone="neutral">{template.companyId ? t('record.ownCompany') : t('record.everyCompany')}</Tag>
-            </BandFlags>
+            <>
+              <OnOffTag on={template.rulesOn} flag />
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {t(`type.${template.productType}`)}
+              </Tag>
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {template.companyId ? t('record.ownCompany') : t('record.everyCompany')}
+              </Tag>
+            </>
           ),
           more: menu,
           moreLabel: t('record.more'),

@@ -6,7 +6,7 @@ import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { BandFlags } from '../../../../../lib/band-flags/BandFlags'
+import { chipClassOf } from '../../../../sales/customers/record/view/CustomerBandParts' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import type { Acknowledgements, InstructionRecord, VersionAnswer } from '../../api'
 import {
@@ -163,18 +163,31 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
 
   // owr-b-5c (D12, pattern M): ONE pill — the version in force (or none, or archived); the draft (was a second pill: the same tone and
   // words as a flag), the instruction's number, for whom and the version shown as flags; the save words in `save` (never folded).
+  const statusTone = instruction.status === 'ARCHIVED' ? 'neutral' : current ? 'success' : 'warning'
   const status = (
-    <BandFlags>
-      {instruction.status === 'ARCHIVED' ? <Pill tone="neutral" size="sm">{t('list.status.ARCHIVED')}</Pill> : current ? <Pill tone="success" size="sm">{t('record.inForce', { number: current.number })}</Pill> : <Pill tone="warning" size="sm">{t('list.status.NONE')}</Pill>}
-    </BandFlags>
+    <Pill tone={statusTone} size="sm" className={chipClassOf(statusTone)}>
+      {instruction.status === 'ARCHIVED' ? t('list.status.ARCHIVED') : current ? t('record.inForce', { number: current.number }) : t('list.status.NONE')}
+    </Pill>
   )
   const meta = (
-    <BandFlags>
-      {draft && <Tag tone={STATUS_TONE.DRAFT}>{t('version.pill', { number: draft.number, status: t('status.DRAFT') })}</Tag>}
-      <Tag tone="neutral">{instruction.number}</Tag>
-      <Tag tone="neutral">{instruction.style ? t('record.forRevision', { code: instruction.style.code, name: instruction.style.name, revision: instruction.style.revision }) : t('record.everyStyle')}</Tag>
-      {shownVersion && <Tag tone="neutral">{t('record.showing', { number: shownVersion.number, status: t(`status.${shownVersion.status}`) })}</Tag>}
-    </BandFlags>
+    <>
+      {draft && (
+        <Tag tone={STATUS_TONE.DRAFT} className={chipClassOf(STATUS_TONE.DRAFT)}>
+          {t('version.pill', { number: draft.number, status: t('status.DRAFT') })}
+        </Tag>
+      )}
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {instruction.number}
+      </Tag>
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {instruction.style ? t('record.forRevision', { code: instruction.style.code, name: instruction.style.name, revision: instruction.style.revision }) : t('record.everyStyle')}
+      </Tag>
+      {shownVersion && (
+        <Tag tone="neutral" className={chipClassOf('neutral')}>
+          {t('record.showing', { number: shownVersion.number, status: t(`status.${shownVersion.status}`) })}
+        </Tag>
+      )}
+    </>
   )
   const save = (
     <span className="fw-wi-hint" role="status">

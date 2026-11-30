@@ -20,7 +20,7 @@ import { ShipmentsTab } from './ShipmentsTab'
 // ---- B-TH-262: the round on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../../../lib/band-flags/BandFlags' // owr-b-5c: the chips as the design's flags
+import { chipClassOf } from '../../../../sales/customers/record/view/CustomerBandParts' // owr-b-5c: every band chip is the design's flag in its tone
 
 export type { SampleRecordActions, SampleRecordModel } from '../view-model'
 
@@ -188,19 +188,21 @@ function Body({ model, actions, thread, printThread }: { model: SampleRecordMode
           // rounds, Copy number, Cancel round…, the shell's Print INSIDE it, the Keyboard line). No Chat, no picture (the design draws none).
           title: r.number,
           ref: r.style.code,
-          status: (
-            <BandFlags>
-              <StagePill stage={r.stage} />
-            </BandFlags>
-          ),
+          status: <StagePill stage={r.stage} flag />,
           meta: (
-            <BandFlags>
-              <KindTag kind={r.kind} />
-              <Tag tone="neutral">{say(roundPhrase(r.kind, r.roundNo))}</Tag>
-              <Tag tone="neutral">{r.party ? t('record.for', { customer: r.party.name }) : t('row.internal')}</Tag>
-              <Tag tone="neutral">{t('record.pinned', { revision: r.revision.revision })}</Tag>
-              {r.decision && <DecisionTag decision={r.decision} />}
-            </BandFlags>
+            <>
+              <KindTag kind={r.kind} flag />
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {say(roundPhrase(r.kind, r.roundNo))}
+              </Tag>
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {r.party ? t('record.for', { customer: r.party.name }) : t('row.internal')}
+              </Tag>
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {t('record.pinned', { revision: r.revision.revision })}
+              </Tag>
+              {r.decision && <DecisionTag decision={r.decision} flag />}
+            </>
           ),
           primary,
           more: menu,

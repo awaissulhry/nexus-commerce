@@ -8,7 +8,7 @@ import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { BandFlags } from '../../../../../lib/band-flags/BandFlags'
+import { chipClassOf } from '../../../../sales/customers/record/view/CustomerBandParts' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey } from '../../../library/model'
 import { FrameDoors, RecordTabs, RecordWaiting, SaveWords } from '../../../library/parts'
@@ -136,20 +136,26 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
         title: group.code,
         ref: group.name,
         status: (
-          <BandFlags>
-            <Pill tone={STATUS_TONE[group.status]}>{tl(`status.${group.status}`)}</Pill>
-          </BandFlags>
+          <Pill tone={STATUS_TONE[group.status]} className={chipClassOf(STATUS_TONE[group.status])}>
+            {tl(`status.${group.status}`)}
+          </Pill>
         ),
         meta: (
-          <BandFlags>
-            {group.outsideCertificate > 0 && <Tag tone="warning">{t('record.outside', { count: group.outsideCertificate })}</Tag>}
+          <>
+            {group.outsideCertificate > 0 && (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {t('record.outside', { count: group.outsideCertificate })}
+              </Tag>
+            )}
             {group.description && (
-              <Tag tone="neutral" truncate title={group.description}>
+              <Tag tone="neutral" className={chipClassOf('neutral')} truncate title={group.description}>
                 {group.description}
               </Tag>
             )}
-            <Tag tone="neutral">{[t(`kind.${group.kind}`), t('record.picks', { picks: say(group.picks) }), group.companyId ? (model.companyName ?? t('record.ownCompany')) : t('list.everyCompany')].join(' · ')}</Tag>
-          </BandFlags>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {[t(`kind.${group.kind}`), t('record.picks', { picks: say(group.picks) }), group.companyId ? (model.companyName ?? t('record.ownCompany')) : t('list.everyCompany')].join(' · ')}
+            </Tag>
+          </>
         ),
         save: <SaveWords state={model.save.state} at={model.save.at} />,
         primary: primary ? (

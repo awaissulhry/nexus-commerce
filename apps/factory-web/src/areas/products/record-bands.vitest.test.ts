@@ -250,15 +250,15 @@ describe('owr-b-5c — the Products records on the design band (D12)', () => {
         } else expect(band).not.toContain('class="fw-rcf-primary"')
       })
 
-      it('the chips are the design’s flags: every pill and tag inside BandFlags, no button and no link inside a chip', () => {
+      it('the chips are the design’s flags (owr-b-12: the outline in its own tone): every pill and tag a flag, no button and no link inside a chip', () => {
         const chips = chipsOf(bandOf(page(entry, entry.ready).html))
         expect(chips.match(/class="nds-pill /g)).toHaveLength(1)
-        const flags = chips.split('class="fw-bflags"').length - 1
-        expect(flags).toBeGreaterThanOrEqual(2) // the status and the chips, each wrapped
+        const classes = [...chips.matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].map((match) => match[1]!)
+        expect(classes.length).toBeGreaterThanOrEqual(2) // the status and at least one chip
+        // Every DS chip carries the customer sample's flag class in a design tone (customer-band.css `.fw-cub-chip.is-<tone>`).
+        expect(classes.filter((name) => !/\bfw-cub-chip is-(emerald|red|blue|yellow|slate)\b/.test(name)), classes.join(' | ')).toEqual([])
         expect(chips).not.toContain('<button')
         expect(chips).not.toContain('<a ')
-        // Every DS chip sits inside a flags wrapper (the wrapper opens before the first chip).
-        expect(chips.indexOf('class="fw-bflags"')).toBeLessThan(chips.search(/class="nds-(pill|tag) /))
       })
 
       it('the ⋯ lines in today’s order, the shell’s Print inside, the frame’s ONE Keyboard line last; the page’s own keys line gone', () => {
@@ -322,13 +322,13 @@ describe('owr-b-5c — what each page’s chips hold (today’s parts, in today�
   it('the change: kind, priority, its title (one line, the whole words on hover) and a change order’s approvals', () => {
     const source = readFileSync(new URL('./changes/record/view/ChangeRecordView.tsx', import.meta.url), 'utf8')
     expect(source).toContain("record={{ type: model.kind === 'order' ? 'ChangeOrder' : 'ChangeRequest', id }")
-    expect(source).toMatch(/<Tag tone="neutral" truncate title=\{\(order \?\? request\)!\.title\}>/)
+    expect(source).toContain("<Tag tone=\"neutral\" className={chipClassOf('neutral')} truncate title={(order ?? request)!.title}>")
     expect(source).not.toContain('fw-chg-title-name')
   })
 
   it('the material: the approval is a flag (no second pill), the default supplier · base unit the last flag', () => {
     const source = readFileSync(new URL('./materials/record/view/MaterialRecordView.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('<Tag tone={APPROVAL_TONE[material.approval]}>')
+    expect(source).toContain('<Tag tone={APPROVAL_TONE[material.approval]} className={chipClassOf(APPROVAL_TONE[material.approval])}>')
     expect(source).not.toContain('<Pill tone={APPROVAL_TONE')
     const text = chipText(byName('material'), 'overview')
     expect(text).toMatch(/· /) // "supplier · base in …"
@@ -396,11 +396,16 @@ describe('owr-b-5c — pattern M: the five library records moved onto the shared
     }
   })
 
-  it('the shared flags part: a wrapper with no box, a 1 px rule in the chip’s own tone, tokens only', () => {
-    const css = readFileSync(new URL('../../lib/band-flags/band-flags.css', import.meta.url), 'utf8')
-    expect(css).toMatch(/\.fw-bflags \{\s*display: contents;/)
-    expect(css).toContain('.fw-bflags :is(.nds-pill, .nds-tag)')
-    expect(css).toContain('box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent)')
-    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  it('ONE flag mechanism: the chip parts take an optional `flag` (owr-b-12’s chipClassOf), the views use it, no second flag CSS', () => {
+    const viaFlag = ['./samples/parts.tsx', './changes/parts.tsx', './sizes/templates/parts.tsx']
+    for (const path of viaFlag) {
+      const source = read(path)
+      expect(source, path).toContain("import { chipClassOf } from '")
+      expect(source, path).toContain('className={flag ? chipClassOf(')
+    }
+    expect(read('./samples/record/view/SampleRecordView.tsx')).toContain('<StagePill stage={r.stage} flag />')
+    expect(read('./changes/record/view/ChangeRecordView.tsx')).toContain('<OrderPill status={order.status} flag />')
+    expect(read('./sizes/templates/record/view/TemplateRecordView.tsx')).toContain('<OnOffTag on={template.rulesOn} flag />')
+    for (const path of [...views, './samples/record/view/SampleRecordView.tsx', './changes/record/view/ChangeRecordView.tsx']) expect(read(path), path).not.toContain('band-flags')
   })
 })

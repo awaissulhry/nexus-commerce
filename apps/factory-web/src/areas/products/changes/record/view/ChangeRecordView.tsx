@@ -16,7 +16,7 @@ import { RequestAffectedTab, RequestApprovalsTab, RequestChangeTab, RequestImpac
 // ---- B-TH-262: the change on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../../../lib/band-flags/BandFlags' // owr-b-5c: the chips as the design's flags
+import { chipClassOf } from '../../../../sales/customers/record/view/CustomerBandParts' // owr-b-5c: every band chip is the design's flag in its tone
 
 export type { ChangeRecordActions, ChangeRecordModel } from '../view-model'
 
@@ -166,16 +166,20 @@ function Body({ model, actions, thread, printThread }: { model: ChangeRecordMode
           // step its state allows) · ⋯ (today's lines, the shell's Print INSIDE it, the Keyboard line). No Chat, no picture.
           title: number,
           ref: style.code,
-          status: <BandFlags>{order ? <OrderPill status={order.status} /> : <RequestPill status={request!.status} />}</BandFlags>,
+          status: order ? <OrderPill status={order.status} flag /> : <RequestPill status={request!.status} flag />,
           meta: (
-            <BandFlags>
-              <KindTag kind={model.kind} />
-              <PriorityTag priority={(order ?? request)!.priority} />
-              <Tag tone="neutral" truncate title={(order ?? request)!.title}>
+            <>
+              <KindTag kind={model.kind} flag />
+              <PriorityTag priority={(order ?? request)!.priority} flag />
+              <Tag tone="neutral" className={chipClassOf('neutral')} truncate title={(order ?? request)!.title}>
                 {(order ?? request)!.title}
               </Tag>
-              {order && order.approvals.required > 0 && <Tag tone="neutral">{t('approvals.count', { approved: order.approvals.approved, required: order.approvals.required })}</Tag>}
-            </BandFlags>
+              {order && order.approvals.required > 0 && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {t('approvals.count', { approved: order.approvals.approved, required: order.approvals.required })}
+                </Tag>
+              )}
+            </>
           ),
           primary,
           more: menu,

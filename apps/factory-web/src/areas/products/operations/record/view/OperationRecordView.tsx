@@ -11,7 +11,7 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { editText, minutesText } from '../../../styles/model'
-import { BandFlags } from '../../../../../lib/band-flags/BandFlags'
+import { chipClassOf } from '../../../../sales/customers/record/view/CustomerBandParts' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey, type LibraryCan, type Notice, type WriteProblem } from '../../../library/model'
 import { FrameDoors, LibraryMessages, NoticeBanner, ReadField, RecordTabs, RecordWaiting, SaveBar, SaveWords } from '../../../library/parts'
@@ -136,17 +136,27 @@ function Ready({ operation, model, actions }: { operation: OperationView; model:
         title: operation.code,
         ref: name,
         status: (
-          <BandFlags>
-            <Pill tone={STATUS_TONE[operation.status]}>{t(`status.${operation.status}`)}</Pill>
-          </BandFlags>
+          <Pill tone={STATUS_TONE[operation.status]} className={chipClassOf(STATUS_TONE[operation.status])}>
+            {t(`status.${operation.status}`)}
+          </Pill>
         ),
         meta: (
-          <BandFlags>
-            <Tag tone="info">{t('operations.list.minutes', { minutes: minutesText(operation.standardMinutes, locale) })}</Tag>
-            <Tag tone="neutral">{t('operations.list.usedIn', { count: operation.usedIn })}</Tag>
-            {operation.differing > 0 && <Tag tone="warning">{t('operations.list.differing', { count: operation.differing })}</Tag>}
-            <Tag tone="neutral">{[t(`department.${operation.workCentreKind}`), operation.machineType].filter(Boolean).join(' · ')}</Tag>
-          </BandFlags>
+          <>
+            <Tag tone="info" className={chipClassOf('info')}>
+              {t('operations.list.minutes', { minutes: minutesText(operation.standardMinutes, locale) })}
+            </Tag>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {t('operations.list.usedIn', { count: operation.usedIn })}
+            </Tag>
+            {operation.differing > 0 && (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {t('operations.list.differing', { count: operation.differing })}
+              </Tag>
+            )}
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {[t(`department.${operation.workCentreKind}`), operation.machineType].filter(Boolean).join(' · ')}
+            </Tag>
+          </>
         ),
         save: <SaveWords state={model.save.state} at={model.save.at} />,
         more,

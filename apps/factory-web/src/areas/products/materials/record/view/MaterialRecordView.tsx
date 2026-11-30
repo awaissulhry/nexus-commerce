@@ -8,7 +8,7 @@ import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { BandFlags } from '../../../../../lib/band-flags/BandFlags'
+import { chipClassOf } from '../../../../sales/customers/record/view/CustomerBandParts' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey } from '../../../library/model'
 import { FrameDoors, LibraryMessages, NoticeBanner, RecordTabs, RecordWaiting, SaveWords } from '../../../library/parts'
@@ -107,19 +107,39 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
         title: material.code,
         ref: material.name,
         status: (
-          <BandFlags>
-            <Pill tone={STATUS_TONE[material.status]}>{t(`status.${material.status}`)}</Pill>
-          </BandFlags>
+          <Pill tone={STATUS_TONE[material.status]} className={chipClassOf(STATUS_TONE[material.status])}>
+            {t(`status.${material.status}`)}
+          </Pill>
         ),
         meta: (
-          <BandFlags>
-            <Tag tone="neutral">{t(`kind.${material.kind}`)}</Tag>
-            {material.tracking !== 'NONE' && <Tag tone="info">{t(`tracking.${material.tracking}`)}</Tag>}
-            {crvi && <Tag tone="info">{t('materials.list.crvi', { limit: crvi })}</Tag>}
-            {material.isPpeComponent && <Tag tone="warning">{t('materials.list.ppe')}</Tag>}
-            {material.approval && <Tag tone={APPROVAL_TONE[material.approval]}>{td(`approval.state.${material.approval}`)}</Tag>}
-            <Tag tone="neutral">{meta}</Tag>
-          </BandFlags>
+          <>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {t(`kind.${material.kind}`)}
+            </Tag>
+            {material.tracking !== 'NONE' && (
+              <Tag tone="info" className={chipClassOf('info')}>
+                {t(`tracking.${material.tracking}`)}
+              </Tag>
+            )}
+            {crvi && (
+              <Tag tone="info" className={chipClassOf('info')}>
+                {t('materials.list.crvi', { limit: crvi })}
+              </Tag>
+            )}
+            {material.isPpeComponent && (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {t('materials.list.ppe')}
+              </Tag>
+            )}
+            {material.approval && (
+              <Tag tone={APPROVAL_TONE[material.approval]} className={chipClassOf(APPROVAL_TONE[material.approval])}>
+                {td(`approval.state.${material.approval}`)}
+              </Tag>
+            )}
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {meta}
+            </Tag>
+          </>
         ),
         save: <SaveWords state={model.save.state} at={model.save.at} />,
         primary: (

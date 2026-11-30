@@ -8,7 +8,7 @@ import { Button, Input, Pill, Select, Spinner, Tag, Toggle } from '@nexus/ui/pri
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { BandFlags } from '../../../../../lib/band-flags/BandFlags'
+import { chipClassOf } from '../../../../sales/customers/record/view/CustomerBandParts' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey, type LibraryCan, type Notice, type Read, type WriteProblem } from '../../../library/model'
 import { FrameDoors, LibraryMessages, NoticeBanner, RecordTabs, RecordWaiting, SaveWords } from '../../../library/parts'
@@ -154,16 +154,24 @@ function Ready({ scale, model, actions }: { scale: ScaleView; model: ScaleRecord
         title: scale.code,
         ref: scale.name,
         status: (
-          <BandFlags>
-            <Pill tone={STATUS_TONE[scale.status]}>{t(`status.${scale.status}`)}</Pill>
-          </BandFlags>
+          <Pill tone={STATUS_TONE[scale.status]} className={chipClassOf(STATUS_TONE[scale.status])}>
+            {t(`status.${scale.status}`)}
+          </Pill>
         ),
         meta: (
-          <BandFlags>
-            <Tag tone="neutral">{t('sizes.list.sizeCount', { count: scale.codes.length })}</Tag>
-            {scale.styleCount > 0 && <Tag tone="info">{t('scale.orderFixedTag')}</Tag>}
-            <Tag tone="neutral">{[rangeText(scale.codes), t('sizes.list.styles', { count: scale.styleCount })].join(' · ')}</Tag>
-          </BandFlags>
+          <>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {t('sizes.list.sizeCount', { count: scale.codes.length })}
+            </Tag>
+            {scale.styleCount > 0 && (
+              <Tag tone="info" className={chipClassOf('info')}>
+                {t('scale.orderFixedTag')}
+              </Tag>
+            )}
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {[rangeText(scale.codes), t('sizes.list.styles', { count: scale.styleCount })].join(' · ')}
+            </Tag>
+          </>
         ),
         save: <SaveWords state={model.save.state} at={model.save.at} />,
         primary: (
