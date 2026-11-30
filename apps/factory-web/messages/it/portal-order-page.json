@@ -435,7 +435,8 @@
         "ARRIVED": "Arrivato — controllatelo"
       },
       "late_one": "{count} giorno di ritardo",
-      "late_other": "{count} giorni di ritardo"
+      "late_other": "{count} giorni di ritardo",
+      "byName": "chiesto da {name}"
     },
     "files": {
       "title": "File",
@@ -464,7 +465,23 @@
       "pickLine": "Scegliete una riga…"
     },
     "zipFailed": "Non siamo riusciti a scaricare i file. Riprovate tra un momento.",
-    "zipping": "Stiamo creando il file zip…"
+    "zipping": "Stiamo creando il file zip…",
+    "ask": {
+      "door": "Chiedete un file alla fabbrica…",
+      "title": "Chiedete un file alla fabbrica",
+      "what": "Quale file?",
+      "whatPh": "Per esempio: foto della tuta finita",
+      "needWhat": "Dite quale file volete.",
+      "due": "Entro il giorno (se volete)",
+      "note": "La fabbrica vede questa richiesta sull'ordine. Il lavoro può andare avanti senza il file.",
+      "act": "Chiedete",
+      "failed": "La richiesta non è partita. Riprovate tra poco.",
+      "done": "Chiesto. La fabbrica lo vede sull'ordine.",
+      "cancel": "Annullate questa richiesta",
+      "cancelling": "Stiamo annullando la richiesta…",
+      "cancelled": "La richiesta è annullata.",
+      "cancelFailed": "La richiesta non è stata annullata. Riprovate tra poco."
+    }
   },
   "look": {
     "columnsFailed": "Le colonne non sono state salvate. Riprovate tra un momento."

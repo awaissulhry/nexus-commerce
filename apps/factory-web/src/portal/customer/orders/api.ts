@@ -768,14 +768,40 @@ export const orderFilesSchema = z.object({
   // owb-po-lm4 (S1 server owb-po-lms1 #2142, items 1–3): "Waiting for files" — the factory's open asks to you (its UPLOAD_DOCUMENT tasks on
   // the order, named by your own reference); what you may do here (add a file, download all as one zip; `ask` is always false: the
   // customer → factory ask is not built). Absent from an older answer: no row, and each door waits for its `may`.
+  // owr-s2-12 P10 (the server's owr-s2-2 contract, portal-orders/files.ts): the customer's own asks to the factory (`from: 'YOU'`) carry
+  // their version, who asked (you or a colleague by name), the file that answered and whether you may cancel it; all optional.
   asks: z
-    .array(z.object({ id: z.string(), from: z.enum(['FACTORY', 'YOU']), words: portalWords, dueOn: z.string().nullable(), lateDays: z.number(), state: z.enum(['OPEN', 'ARRIVED']) }))
+    .array(
+      z.object({
+        id: z.string(),
+        from: z.enum(['FACTORY', 'YOU']),
+        words: portalWords,
+        dueOn: z.string().nullable(),
+        lateDays: z.number(),
+        state: z.enum(['OPEN', 'ARRIVED']),
+        version: z.number().optional(),
+        askedBy: z.object({ who: z.enum(['YOU', 'COLLEAGUE']), name: z.string().nullable() }).optional(),
+        file: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
+        mayWithdraw: z.boolean().optional(),
+      }),
+    )
     .optional()
     .catch(undefined),
   may: z.object({ add: z.boolean(), ask: z.boolean(), zip: z.boolean() }).optional().catch(undefined),
 })
 export type PortalOrderFiles = z.infer<typeof orderFilesSchema>
 export type PortalFileAsk = NonNullable<PortalOrderFiles['asks']>[number]
+
+/**
+ * owr-s2-12 P10 (R5 P10; the server's owr-s2-2 contract customer-file-asks/contract.ts; prototype files.js `fask`): "Ask the factory for
+ * a file…" — POST /portal/sales-orders/:orderId/file-asks { what (1–200), dueOn? } → 201 { ask } · "Cancel this ask" — POST
+ * /portal/file-asks/:askId/withdraw { version }. The customer's OWN order only (another customer's: 404); the files read then lists it.
+ */
+const fileAskAnswer = z.object({ ask: z.object({ id: z.string(), version: z.number() }).passthrough() })
+export const askFactoryForFile = (api: ApiClient, orderId: string, body: { what: string; dueOn?: string }, idempotencyKey: string = newIdempotencyKey()) =>
+  api.post(`/portal/sales-orders/${encodeURIComponent(orderId)}/file-asks`, { body: { ...body }, schema: fileAskAnswer, idempotencyKey })
+export const withdrawFileAsk = (api: ApiClient, askId: string, body: { version: number }, idempotencyKey: string = newIdempotencyKey()) =>
+  api.post(`/portal/file-asks/${encodeURIComponent(askId)}/withdraw`, { body: { ...body }, schema: fileAskAnswer, idempotencyKey })
 
 /** GET /portal/sales-orders/:orderId/files — the customer's own shared files of the order (another customer's: "not found"). */
 export const fetchOrderFiles = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PortalOrderFiles> => api.get(`/portal/sales-orders/${encodeURIComponent(orderId)}/files`, { schema: orderFilesSchema, signal })

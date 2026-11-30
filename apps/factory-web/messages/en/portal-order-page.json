@@ -435,7 +435,8 @@
         "ARRIVED": "Arrived — check it"
       },
       "late_one": "{count} day late",
-      "late_other": "{count} days late"
+      "late_other": "{count} days late",
+      "byName": "asked by {name}"
     },
     "files": {
       "title": "Files",
@@ -464,7 +465,23 @@
       "pickLine": "Choose a line…"
     },
     "zipFailed": "The files could not be downloaded. Try again in a moment.",
-    "zipping": "Making the zip file…"
+    "zipping": "Making the zip file…",
+    "ask": {
+      "door": "Ask the factory for a file…",
+      "title": "Ask the factory for a file",
+      "what": "Which file?",
+      "whatPh": "For example: photos of the finished suit",
+      "needWhat": "Say which file you want.",
+      "due": "Due day (if you want)",
+      "note": "The factory sees this ask on the order. The work can go on without the file.",
+      "act": "Ask",
+      "failed": "The ask did not go. Try again in a moment.",
+      "done": "Asked. The factory sees it on the order.",
+      "cancel": "Cancel this ask",
+      "cancelling": "Cancelling the ask…",
+      "cancelled": "The ask is cancelled.",
+      "cancelFailed": "The ask was not cancelled. Try again in a moment."
+    }
   },
   "look": {
     "columnsFailed": "The columns could not be saved. Try again in a moment."
