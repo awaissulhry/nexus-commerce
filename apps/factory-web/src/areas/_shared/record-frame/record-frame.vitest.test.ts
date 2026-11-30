@@ -16,8 +16,6 @@ import { applyFold, type FoldItem } from './RecordFrame' // op-fx11
 import { showsOnArrival } from './model'
 import { defaultWidthAt } from '../../../lib/record-frame/model' // pp-k1 k1.2: the frame's core
 import { RecordNotices } from '../../../lib/record-frame/RecordNotices' // pp-k1 k1.2: the one notice is the lib's
-// B-TH-280: the print view of the custom fields
-import { PrintModeProvider } from '../../../shell/print/print-mode'
 
 /** B-TH-213 — RecordFrame: 40 % / one third / full by width, one thread per page, the old addresses (R-8), the keys (PR-14). */
 
@@ -112,7 +110,7 @@ describe('the frame on the page', () => {
     expect(html).not.toContain('aria-keyshortcuts="Meta+J Control+J"')
   })
 
-  it('the keys and the notices have words in both languages (no "?" overlay: the band menu’s Keyboard line, PR-14)', () => {
+  it('the keys and the notices have words in both languages (the Keyboard window; owr-b-21: no band line opens it, the page’s ? does)', () => {
     for (const locale of ['it', 'en'] as const) {
       const words = CATALOGUE[locale]['record-frame'] ?? {}
       for (const entry of FRAME_KEYS) expect(words[entry.words], `${locale} ${entry.words}`).toBeTruthy()
@@ -209,38 +207,36 @@ describe('B-TH-264 follow-up — a body part’s files open in the docked thread
   })
 })
 
-describe('TH-6 part B — the record’s own keys join the band menu’s ONE Keyboard line (PR-14)', () => {
-  it('RecordBand.keys are listed first in the frame’s Keyboard window, then the thread’s; the menu keeps one Keyboard line', () => {
+describe('TH-6 part B — the record’s own keys in the frame’s Keyboard window (owr-b-21: no band line; the page’s ? opens it)', () => {
+  it('RecordBand.keys are listed first in the frame’s Keyboard window, then the thread’s; the band’s ⋯ has no Keyboard line', () => {
     const frame = readFileSync(new URL('./RecordFrame.tsx', import.meta.url), 'utf8')
     expect(frame).toContain('readonly keys?: readonly { readonly keys: readonly string[]; readonly label: string }[]')
     expect(frame.indexOf('(band.keys ?? []).map((entry) =>')).toBeGreaterThan(-1)
     // F-OP-206: the frame's keys come through frameKeysFor (All of <Customer>'s rows where the dock holds it).
     expect(frame.indexOf('(band.keys ?? []).map((entry) =>')).toBeLessThan(frame.indexOf('{frameKeysFor(pageRecord'))
-    expect(frame.match(/id: 'keys', label: t\('keys\.line'\)/g)?.length).toBe(1)
+    // owr-b-21 (pin moved; the Owner, 2026-11-30; key hints in ONE ⓘ): the frame adds no Keyboard line; `openKeys` opens the window.
+    expect(frame).not.toContain("id: 'keys'")
+    expect(frame).toContain('const openKeys = useCallback(() => setKeys(true), [])')
   })
 })
 // ---- end B-TH-269 / B-TH-264 follow-up
 
 // ---- B-TH-280: the record's custom fields (Admin › Fields & lists) left with the old record panels; the frame draws them again at the
-// end of the body column, on the tab the page passes them (its first) — and in the print view after the body, before the thread.
+// end of the body column, on the tab the page passes them (its first). owr-b-21: no print view any more (the Owner, 2026-11-30).
 describe('B-TH-280 — the custom fields at the end of the body column', () => {
   const band = { back: createElement('a', { href: '/w/demo/sales/orders' }, 'Orders'), title: 'SO-2026-0101 · Brand Alpha' }
-  const page = (fields: unknown, printing = false) =>
+  const page = (fields: unknown) =>
     render(
-      createElement(
-        PrintModeProvider,
-        { printing },
-        createElement(RecordFrame, {
-          recordType: 'SalesOrder',
-          personId: 'u1',
-          band,
-          thread: createElement('div', { className: 'stand-in-thread' }, 'messages'),
-          threadLabel: 'The order’s thread',
-          printThread: createElement('p', { className: 'stand-in-print' }, 'Printed thread'),
-          ...(fields === undefined ? {} : { fields: fields as never }),
-          children: createElement('p', null, 'The body'),
-        }),
-      ),
+      createElement(RecordFrame, {
+        recordType: 'SalesOrder',
+        personId: 'u1',
+        band,
+        thread: createElement('div', { className: 'stand-in-thread' }, 'messages'),
+        threadLabel: 'The order’s thread',
+        printThread: createElement('p', { className: 'stand-in-print' }, 'Printed thread'),
+        ...(fields === undefined ? {} : { fields: fields as never }),
+        children: createElement('p', null, 'The body'),
+      }),
     )
 
   it('drawn inside the body column, after the tab’s body and before the dock', () => {
@@ -258,18 +254,17 @@ describe('B-TH-280 — the custom fields at the end of the body column', () => {
     expect(page(null)).not.toContain('stand-in-fields')
   })
 
-  it('the print view prints them after the body and before the thread’s print form; no dock', () => {
-    const html = page(createElement('section', { className: 'stand-in-fields' }, 'Custom fields'), true)
-    expect(html).toContain('class="fw-rcf-print"')
-    expect(html).not.toContain('<aside')
-    expect(html.indexOf('The body')).toBeLessThan(html.indexOf('class="stand-in-fields"'))
-    expect(html.indexOf('class="stand-in-fields"')).toBeLessThan(html.indexOf('class="stand-in-print"'))
+  it('owr-b-21 (pin moved): no print view — a page that still passes its thread for paper draws nothing of it (the prop is ignored)', () => {
+    const html = page(createElement('section', { className: 'stand-in-fields' }, 'Custom fields'))
+    expect(html).not.toContain('fw-rcf-print')
+    expect(html).not.toContain('stand-in-print')
+    expect(html).not.toContain('Printed thread')
   })
 
   it('one optional slot in the frame’s props, marked with its step', () => {
     const frame = readFileSync(new URL('./RecordFrame.tsx', import.meta.url), 'utf8')
     expect(frame.match(/readonly fields\?: ReactNode/g)?.length).toBe(1)
-    expect(frame.match(/\{fields \/\* B-TH-280 \*\/\}/g)?.length).toBe(2)
+    expect(frame.match(/\{fields \/\* B-TH-280 \*\/\}/g)?.length).toBe(1) // owr-b-21 (pin moved): the print view's second one went
   })
 })
 // ---- end B-TH-280

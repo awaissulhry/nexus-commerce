@@ -52,19 +52,17 @@ export interface GenericRecordActions {
 export interface GenericRecordSlots {
   /** The office's thread (OfficeRecordThread docked, outside a RecordFrame: no width menu), once the summary is read. */
   readonly thread?: ReactNode
-  /** What the print view shows of the thread (ThreadPrint: the thread for paper, B-TH-280). */
-  readonly printThread?: ReactNode
 }
 
-export function GenericRecordView({ model, actions, thread, printThread }: { model: GenericRecordModel; actions?: GenericRecordActions } & GenericRecordSlots) {
+export function GenericRecordView({ model, actions, thread }: { model: GenericRecordModel; actions?: GenericRecordActions } & GenericRecordSlots) {
   return (
     <WithMessages namespaces={[SUMMARY_NS]}>
-      <Page model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Page model={model} actions={actions} thread={thread} />
     </WithMessages>
   )
 }
 
-function Page({ model, actions, thread, printThread }: { model: GenericRecordModel; actions?: GenericRecordActions } & GenericRecordSlots) {
+function Page({ model, actions, thread }: { model: GenericRecordModel; actions?: GenericRecordActions } & GenericRecordSlots) {
   const t = useT(SUMMARY_NS)
   const locale = useLocale()
   const back = <Link href={model.prefix}>{t('band.home')}</Link>
@@ -146,7 +144,6 @@ function Page({ model, actions, thread, printThread }: { model: GenericRecordMod
       threadLabel={threadLabel}
       side={side}
       sideLabel={t('summary.label')}
-      printThread={printThread}
     >
       {/* No thread (the container had none to give): the summary alone, full width. */}
       {side}
