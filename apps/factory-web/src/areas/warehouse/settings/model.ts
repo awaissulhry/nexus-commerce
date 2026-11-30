@@ -4,6 +4,7 @@ import type { LocationKind } from '@nexus/factory-domain/inventory/locations/rul
 import { adjustmentLimitLoosened, backDatingLoosened, BACK_DATING_LIMITS, MAX_ADJUSTMENT_AMOUNT } from '@nexus/factory-domain/inventory/posting/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { ApprovalRule, AuditEntry, DefaultRow, Place, RulesAnswer, RulesView, SeparationBody, SeparationView, SetDefaultBody, SitePlaces } from './api'
+import { formatMoney } from '../../../lib/i18n/format'
 
 /**
  * Warehouse rules (SCR-258, B-W2b-355), the rules without React: the address, what each card shows and sends, when a change
@@ -249,7 +250,7 @@ export function amountWords(minor: number, currency: string | null, locale: 'it'
   const tag = locale === 'it' ? 'it-IT' : 'en-GB'
   const digits = minorDigits(currency)
   if (!currency) return new Intl.NumberFormat(tag, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(minor / 10 ** digits)
-  return new Intl.NumberFormat(tag, { style: 'currency', currency }).format(minor / 10 ** digits)
+  return formatMoney(minor / 10 ** digits, currency, locale)
 }
 
 /** The currency's sign for the field ("€"); null without a currency (every company: each its own). */

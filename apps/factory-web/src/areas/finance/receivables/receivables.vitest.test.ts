@@ -301,7 +301,7 @@ describe('every design case draws in both languages with no key or placeholder l
     const bare = render(screen, screen.cases.find((entry) => entry.id === 'read-only')!.model, 'en')
     expect(bare.slice(bare.indexOf('fw-frv'))).not.toMatch(EURO)
     const full = render(screen, screen.cases.find((entry) => entry.id === 'finance')!.model, 'en')
-    expect(full).toContain('€23,180.00')
+    expect(full).toContain('€ 23,180.00')
   })
 
   it('the dynamic words exist in both languages', () => {

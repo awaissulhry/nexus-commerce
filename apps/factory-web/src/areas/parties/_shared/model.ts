@@ -36,6 +36,7 @@ import type {
   ViesState,
   WarningCode,
 } from './api'
+import { currencyPlaces, formatMoney } from '../../../lib/i18n/format'
 
 /**
  * Customers and suppliers (SCR-032, SCR-033, SCR-056, SCR-057), pure: ONE party record seen from two sides. Sales ›
@@ -364,9 +365,7 @@ export function languageOf(country: string): string {
 /** An amount in minor units in its currency, in the page's language; null when the field was not sent (no grain). */
 export function money(minor: number | undefined, currency: string, locale: string): string | null {
   if (minor === undefined) return null
-  const format = new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency })
-  const places = format.resolvedOptions().maximumFractionDigits ?? 2
-  return format.format(minor / 10 ** places)
+  return formatMoney(minor / 10 ** currencyPlaces(currency), currency, locale === 'it' ? 'it' : 'en')
 }
 
 // ---- quotes and orders (the customer's Quotes & orders, the supplier's Orders) -----------------------------------------

@@ -1,4 +1,6 @@
 import type { Tone } from '@nexus/ui/primitives'
+import { currencyPlaces, formatMoney } from '../../i18n/format'
+import { DEFAULT_LOCALE, localeOf } from '../../i18n/locales'
 import type { SenderTone } from '../parts/tones' // tw- fx2 (G-7)
 import type { OfficeQuietEvent } from '../partner/quiet' // owb-f1d
 
@@ -522,19 +524,7 @@ export function excerptOf(text: string, max = 90): string {
 
 /** The amount in the reader's numbers ("€ 1.250,00", "€1,250.00"): minor units of its currency. */
 export function amountWords(amount: { readonly value: number; readonly currency: string }, intlLocale: string): string {
-  const places = (() => {
-    try {
-      return new Intl.NumberFormat(intlLocale, { style: 'currency', currency: amount.currency }).resolvedOptions().maximumFractionDigits ?? 2
-    } catch {
-      return 2
-    }
-  })()
-  const units = amount.value / 10 ** places
-  try {
-    return new Intl.NumberFormat(intlLocale, { style: 'currency', currency: amount.currency }).format(units)
-  } catch {
-    return `${units.toFixed(places)} ${amount.currency}`
-  }
+  return formatMoney(amount.value / 10 ** currencyPlaces(amount.currency), amount.currency, localeOf(intlLocale) ?? DEFAULT_LOCALE)
 }
 
 // ── B-TH-255 (B-TH-079; T3-F14 erased, T3-F15 files not kept) ─────────────────────────────────────────────────────────

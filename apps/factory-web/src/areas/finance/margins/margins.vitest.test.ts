@@ -211,7 +211,7 @@ describe('every design case draws in both languages with no key or placeholder l
     const sales = render(screen, caseOf('w2a-margin-sales').model, 'en')
     expect(sales).not.toContain('id="margin"')
     // F-OM-fx3 (W-19): the Money tab writes a percent with a no-break space and at most one decimal ("40.2\u00a0%", "43\u00a0%").
-    for (const figure of ['40.2 %', '40.2\u00a0%', '43.0 %', '43\u00a0%', '€9,600.00', '€5,744.00', '−€340.00']) expect(sales, figure).not.toContain(figure)
+    for (const figure of ['40.2 %', '40.2\u00a0%', '43.0 %', '43\u00a0%', '€ 9,600', '€ 5,744', '−€ 340']) expect(sales, figure).not.toContain(figure)
     const can = marginsCanOf(['costing.view', 'orders.view', 'money.price', 'money.margin'])
     const financeCase = caseOf('w2a-margin').model as { role: string; record: object }
     const priced = { ...financeCase, record: { ...financeCase.record, margin: { can, part: { value: asSeenBy(DETAIL_1043, can), problem: null } } } }
@@ -221,13 +221,13 @@ describe('every design case draws in both languages with no key or placeholder l
     expect(tab).toContain('40.2\u00a0%')
     // No cost anywhere: no Difference tile, no part of the bridge, no margin amount. F-OM-fx3 (W-10): Where it went is Money's own (in
     // points, not Finance's € waterfall); without the cost grain it and the bridge say why in words.
-    for (const cost of ['Difference', '€4,100.00', '€4,820.00', '−€340.00']) expect(tab, cost).not.toContain(cost)
+    for (const cost of ['Difference', '€ 4,100', '€ 4,820', '−€ 340']) expect(tab, cost).not.toContain(cost)
     expect(tab).not.toContain('needs the margin and the cost grain')
     expect(tab).toContain('Shown to people who see costs.')
     const finance = render(screen, screen.cases.find((entry) => entry.id === 'w2a-margin')!.model, 'en')
     const full = finance.slice(finance.indexOf('id="margin"'))
-    // With the cost grain: the Difference tile and the bridge (fabric and materials €4,100.00, the margin now €4,820.00).
-    for (const cost of ['Difference', '€4,100.00', '€4,820.00', '−€340.00']) expect(full, cost).toContain(cost)
+    // With the cost grain: the Difference tile and the bridge (fabric and materials € 4,100, the margin now € 4,820).
+    for (const cost of ['Difference', '€ 4,100', '€ 4,820', '−€ 340']) expect(full, cost).toContain(cost)
     expect(full).toMatch(EURO)
   })
 

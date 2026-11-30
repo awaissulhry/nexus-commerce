@@ -5,7 +5,7 @@ import { Banner, KeyValue } from '@nexus/ui/components'
 import { PaymentPanel } from '@nexus/ui/components/PaymentPanel/index'
 import { Button } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../lib/i18n/ds-parts'
-import { formatDate, formatNumber } from '../../../lib/i18n/format'
+import { formatDate, formatLegalMoney } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { LinkQuote } from '../api'
@@ -39,7 +39,8 @@ function Deposit({ quote, timeZone, onCopy }: { quote: LinkQuote; timeZone?: str
   const instructions = deposit.instructions
   const bank = instructions.bank
   const sender = quote.quote.seller.tradeName ?? quote.quote.seller.legalName
-  const money = (minor: number | undefined, currency: string) => (minor === undefined ? '—' : formatNumber(minor / 100, locale, { style: 'currency', currency }))
+  // owr-b-10: the deposit is a payment — a legal amount keeps its cents.
+  const money = (minor: number | undefined, currency: string) => (minor === undefined ? '—' : formatLegalMoney(minor / 100, currency, locale))
   const copyable = (label: string, value: string, shown = value) => ({
     label,
     value: (

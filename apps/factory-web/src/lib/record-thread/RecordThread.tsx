@@ -20,6 +20,10 @@ import type { DraftSaved } from './composer/server-draft'
 import { FollowUpTick, type FollowUpModel } from './helpers/view/FollowUp'
 // tw- W2.1 (Z4, Z14): the pick goes into the head's title; the pinned bar lives here, for every host.
 import { HeadPickProvider } from './head/view/HeadPick'
+// owr-s1-4 (4.2): a thread in the chat panel (drawn there, or portaled there by the office record frame) hands its place to its head
+// and its bubbles; the head draws the panel's ONE row, a face opens the writer's profile.
+import { PanelPlaceContext, useHostedPanelPlace } from './head/panel-place'
+import { PanelHead, PanelPickMenu } from './head/view/PanelHead'
 import { PinnedBar } from './head/view/PinnedBar'
 import type { BarPin } from './head/pins-bar'
 // tw- W2.2 (B7, Z2): the ONE Email details window, opened from a message's menu, for every host.
@@ -147,6 +151,17 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
   const lines = mode === 'reply' ? recipientsHeld(composer.to, composer.cc, composer.subject) : null
   const extraHeld = tray ? attach(tray.key, tray.params) : lines ? send(lines.key, lines.params) : null
   const focusBox = () => requestAnimationFrame(() => column.current?.querySelector<HTMLTextAreaElement>('.fw-rt-cx-text')?.focus())
+  // ---- owr-s1-4: the panel place (null outside the chat panel: today's column, node for node) and the face → profile door.
+  const place = useHostedPanelPlace(column)
+  const onPerson = place?.onPerson ?? null
+  const onFace = onPerson
+    ? (messageId: string) => {
+        const message = model.feed.state === 'ready' ? model.feed.messages.find((one) => one.id === messageId) : undefined
+        const key = faceKeyOf(message?.senderKey)
+        if (key) onPerson(key)
+      }
+    : undefined
+  // ---- end owr-s1-4
 
   // R / N from anywhere in the column outside a field (T5-F11); the feed's own J / K stay with the feed.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -169,10 +184,12 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
 
   return (
     <>
-      <section ref={column} className={`fw-rt-column${slots?.head || slots?.top /* F-OP-201 */ ? ' is-docked' : ''}`} aria-label={t('label', { record: model.title })} onKeyDown={onKeyDown}>
+      <section ref={column} className={`fw-rt-column${slots?.head || slots?.top /* F-OP-201 */ ? ' is-docked' : ''}${place ? ' is-panel' : ''}`} aria-label={t('label', { record: model.title })} onKeyDown={onKeyDown}>
+        <PanelPlaceContext.Provider value={place /* owr-s1-4: always drawn, so a place arriving never remounts the column */}>
         <HeadPickProvider pick={slots?.top ?? null}>
-        {/* tw- W2.1 (Z4, P19): the head with the pick as its title; a forbidden feed keeps only the title (the pick), no tools. */}
-        {model.feed.state !== 'forbidden' && slots?.head ? slots.head : slots?.top ? <TitleOnly pick={slots.top} /> : null}
+        {/* tw- W2.1 (Z4, P19): the head with the pick as its title; a forbidden feed keeps only the title (the pick), no tools.
+            owr-s1-4: in the panel a forbidden feed keeps the panel's head (back, close; the pick in its ⋮ comes with the head). */}
+        {model.feed.state !== 'forbidden' && slots?.head ? slots.head : place ? <PanelHead tools={<PanelPickMenu />} /> : slots?.top ? <TitleOnly pick={slots.top} /> : null}
         {/* tw- W2.1 (W-080, Z14): the pinned bar — the second and last band above the first message (S7). */}
         {model.feed.state !== 'forbidden' && model.pinned && model.pinned.length > 0 ? <PinnedBar pins={model.pinned} onJump={actions.onJump} /> : null}
         {model.notice && (
@@ -201,6 +218,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
               focusBox()
             },
             onEmailDetails: (messageId) => setDetailsOf(messageId), // tw- W2.2
+            ...(onFace ? { onFace } : {}), // owr-s1-4
           }}
         />
         {model.feed.state !== 'forbidden' && (
@@ -248,6 +266,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
         {model.leaving && <LeaveConfirm files={composer.files.filter((file) => file.phase !== 'refused').length} onStay={actions.onStay} onDiscard={actions.onDiscard} />}
         {details && <OriginalEmail model={details} onClose={() => setDetailsOf(null)} />}
         </HeadPickProvider>
+        </PanelPlaceContext.Provider>
       </section>
       {slots?.overlays}
     </>
@@ -270,6 +289,15 @@ export function emailWindowOf(message: CardMessage | undefined, card: (key: stri
     sent: details.sent,
     status: details.status ? card(`delivery.${details.status}`) : null,
   }
+}
+
+/**
+ * owr-s1-4: a writer's profile key (a Face.key, S1-contract § 1: `u:<userId>`) from the card's sender key (`USER:<id>` / `PARTY:<id>`,
+ * card/model.ts senderKeyOf); none for the system, a hidden writer or a name-only sender.
+ */
+export function faceKeyOf(senderKey: string | null | undefined): string | null {
+  const match = senderKey ? /^(USER|PARTY):(.+)$/.exec(senderKey) : null
+  return match ? `u:${match[2]}` : null
 }
 
 /** tw- W2.1 (P19): a head of its title alone — the dock's pick — when the thread may not be read (no tools, no count). */

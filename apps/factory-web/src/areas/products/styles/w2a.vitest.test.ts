@@ -259,7 +259,7 @@ describe('money by grain in the W2a parts (A1 §2.6)', () => {
   // owb-pd4 (step 4.1): the agreed price range of the row's extras (DEMO-JKT-01: €250 – €315), only with the price grain.
   it('the phone list shows the agreed price with the price grain, nothing without it', () => {
     const html = render(listScreen.view as ComponentType<{ model: unknown }>, phone.model, 'en')
-    expect(html).toContain('€250.00')
+    expect(html).toContain('€ 250')
     const production = { ...(phone.model as object), grains: GRAINS.production }
     expect(render(listScreen.view as ComponentType<{ model: unknown }>, production, 'en')).not.toContain('€')
   })
@@ -267,7 +267,7 @@ describe('money by grain in the W2a parts (A1 §2.6)', () => {
     const owner = routingScreen.cases.find((item) => item.id === 'subcontracted')!
     const production = routingScreen.cases.find((item) => item.id === 'subcontracted-production')!
     const ownerHtml = render(routingScreen.view as ComponentType<{ model: unknown }>, owner.model, 'en')
-    expect(ownerHtml).toContain('€4.50 per piece')
+    expect(ownerHtml).toContain('€ 4.50 per piece')
     expect(ownerHtml).toContain('TERZ-DEMO-01')
     const productionHtml = render(routingScreen.view as ComponentType<{ model: unknown }>, production.model, 'en')
     expect(productionHtml).not.toContain('€')
