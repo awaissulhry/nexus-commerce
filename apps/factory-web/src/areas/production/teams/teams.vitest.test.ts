@@ -755,6 +755,9 @@ describe('owr-s3-17 (R4-2): the last sizes of the two team windows', () => {
   it('Lend — teams.js:105 `<p class="muted">`: the sentence at the body\'s 13 px; the teams window\'s own note keeps the 12 px of a `.small` line', () => {
     expect(lend).toContain("<p className=\"fw-tm-note\">{t('lend.body')}</p>")
     expect(css).toMatch(/\.fw-tm-lend > \.fw-tm-note \{\s*font-size: var\(--nds-font-size-base\);\s*\}/)
+    // owr-s3-19 (look re-shoot 6, R6-1 + R6-2): the teams window's parts 10 px apart (v2.css:1074), Lend's 14 (v2.css:851)
+    expect(css).toMatch(/\.fw-tm-give \{[^}]*gap: var\(--nds-space-10\);/)
+    expect(css).toMatch(/\.fw-tm-lend \{[^}]*gap: var\(--nds-space-14\);/)
     expect(css).toMatch(/\.fw-tm-note \{\s*margin: 0;\s*font-size: var\(--nds-font-size-sm\);\s*color: var\(--nds-text-2\);/)
   })
 
