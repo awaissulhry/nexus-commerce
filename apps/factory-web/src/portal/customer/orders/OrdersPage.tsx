@@ -369,6 +369,8 @@ function ListContainer() {
   }
   const pageHref = (page: RowPage | null): string | null => (page ? (page.kind === 'order' ? `${frame.prefix}/orders/${encodeURIComponent(page.id)}` : `${frame.prefix}/orders/requests/${encodeURIComponent(page.id)}`) : null)
   const sentLine = sentLineOf(rows, sentIds)
+  // owr-s2-7 step 2 (prototype portal.js:128-133): "It is on your Prices page too" + Open Prices — a price holder only (My access's grain).
+  const sentPrices = frame.access?.role?.seesPrices === true && seesRequests ? `${frame.prefix}/prices` : null
 
   // ---- owb-po7b (po7.1): the sheet's own doors — a typed cell of a draft saved in place, the "New order" row makes a draft and opens
   // nothing, every number / chip / picture / bin a door, the bulk bar (Send… · Delete the drafts · Export). A delete always asks first.
@@ -603,7 +605,7 @@ function ListContainer() {
       {sentLine ? (
         <SentLine
           // owr-s2-6 (P16): "Open the order" — the ONE order just sent (its request page until the factory confirms, then the order's).
-          model={{ titles: sentLine.titles, takeBack: mayOrder && sentLine.takeBack.length > 0, busy: sentState.busy, refused: sentState.refused, open: sentLine.page ? (sentLine.page.kind === 'order' ? recordHref(frame.prefix, sentLine.page.id) : requestHref(frame.prefix, sentLine.page.id)) : null }}
+          model={{ titles: sentLine.titles, takeBack: mayOrder && sentLine.takeBack.length > 0, busy: sentState.busy, refused: sentState.refused, open: sentLine.page ? (sentLine.page.kind === 'order' ? recordHref(frame.prefix, sentLine.page.id) : requestHref(frame.prefix, sentLine.page.id)) : null, prices: sentPrices /* owr-s2-7 step 2 */ }}
           onTakeBack={() => void takeItBack(sentLine.takeBack)}
           onOk={() => {
             setSentIds([])

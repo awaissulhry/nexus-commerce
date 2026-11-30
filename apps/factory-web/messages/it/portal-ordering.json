@@ -539,6 +539,9 @@
     "askInWindow": "Chiedete questa modifica sull’ordine: Chiedete una modifica…",
     "typeSizes": "Taglie: scrivete ogni taglia con i suoi pezzi, come 50 × 2 · 52 × 3.",
     "askSizesInstead": "Questa riga ha più taglie: scrivetele in Taglie.",
-    "sendDrafts": "Inviate le bozze"
+    "sendDrafts": "Inviate le bozze",
+    "openPrices": "Aprite Prezzi",
+    "sentPrices": "È anche nella vostra pagina Prezzi: scrivete lì il vostro prezzo, la fabbrica risponde con il suo.",
+    "sentPricesMany": "Sono anche nella vostra pagina Prezzi."
   }
 }
