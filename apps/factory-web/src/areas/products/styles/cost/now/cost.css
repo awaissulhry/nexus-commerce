@@ -331,6 +331,13 @@
   border-color: var(--nds-danger-soft);
   background: var(--nds-danger-soft);
 }
+/* owr-s4-6 (C9; prototype cost.js:49): the leather chips at the line's end; the line wraps where the room is narrow (375 px). */
+.fw-ct-line:has(.fw-ct-line-chips) {
+  flex-wrap: wrap;
+}
+.fw-ct-line-chips {
+  margin-inline-start: auto;
+}
 .fw-ct-line-tile {
   flex: none;
   display: inline-grid;

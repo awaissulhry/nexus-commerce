@@ -379,8 +379,12 @@
       "required": "Uno dei campi obbligatori non si può richiedere.",
       "scale": "Questa scala taglie non si può prendere: deve essere attiva e dell’azienda di questo tipo o di tutte le aziende.",
       "label": "Questo modello di etichetta non si può prendere: non deve essere ritirato e deve essere dell’azienda di questo tipo o di tutte le aziende.",
-      "template": "Questo modello di misure non si può prendere qui."
-    }
+      "template": "Questo modello di misure non si può prendere qui.",
+      "rough": "Un importo da 0, al massimo due decimali, per esempio 160,50."
+    },
+    "rough": "Costo standard indicativo di un pezzo, €",
+    "roughHint": "Quanto costa un pezzo di questo tipo finché non è tenuto un costo: gli ordini e il margine contano con questo. Lo cambia solo chi gestisce le impostazioni dei costi.",
+    "roughInherits": "Nessuno proprio: {amount} da {code}."
   },
   "problem": {
     "read": {

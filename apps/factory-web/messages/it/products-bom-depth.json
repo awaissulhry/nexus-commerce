@@ -330,16 +330,17 @@
       "title": "Materiale principale",
       "answer": "{code} {name}.",
       "none": "Ancora nessun materiale principale segnato.",
-      "info": "La pelle in cui è fatto questo prodotto: il materiale principale della lista. Non si può togliere.",
+      "info": "Le pelli in cui si può fare questo prodotto. Il cliente ne sceglie una sulla riga dell’ordine.",
       "fixed": "Non si può togliere dalla lista.",
       "howTo": "Apri una riga della lista: Rendilo il materiale principale.",
       "noneRead": "Lo segna chi cambia i materiali.",
       "make": "Rendilo il materiale principale",
       "held": "Il materiale principale non si può togliere.",
-      "noLeather": "Ancora nessuna pelle scelta.",
+      "noLeather": "Ancora nessuna pelle scelta: il prodotto non si può rilasciare.",
       "chips": "Le pelli tra cui scegliere",
       "chipHeld": "Solo una bozza cambia il materiale principale, con il diritto di cambiare i materiali.",
-      "leathersFailed": "Non è stato possibile leggere le pelli della libreria dei materiali."
+      "leathersFailed": "Non è stato possibile leggere le pelli di questo prodotto.",
+      "mainStays": "La pelle del materiale principale resta: segna prima un’altra riga come materiale principale."
     },
     "before": {
       "title": "Prima che parta il lavoro",
@@ -399,7 +400,8 @@
         "name": "Scrivi prima il nome del materiale.",
         "qty": "Scrivi quanto serve a un pezzo: un numero sopra 0.",
         "unit": "Scegli prima un materiale: le sue unità seguono."
-      }
+      },
+      "picks": "il cliente sceglie: {names}"
     },
     "need": {
       "title": "Cosa serve a un ordine",

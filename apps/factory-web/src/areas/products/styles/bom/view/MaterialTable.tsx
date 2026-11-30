@@ -9,7 +9,7 @@ import { decimalInput, decimalText, editText, moneyText } from '../../model'
 import type { StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
 import { moveSeq } from '../bom-model'
 import { customerHeld, depthHeld, lineRows, ready, type BomDepthActions, type BomDepthModel, type LineRow } from '../depth/model'
-import { isCeLine, onePieceWrite, qtyAt, stepOf, stepWrite, typedMaterial, unitsFor, wasteWrite, type costsOf, type LineFacts, type LineWrite } from '../materials-model'
+import { customerPicksOf, isCeLine, onePieceWrite, qtyAt, stepOf, stepWrite, typedMaterial, unitsFor, wasteWrite, type costsOf, type LineFacts, type LineWrite } from '../materials-model'
 
 /**
  * owb-pd-lm15 (look match A6, prototype mat.js prodMaterialsTab "Material list") — ONE table of the revision's lines, in their grouped
@@ -32,6 +32,8 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
   const base = bom.style.baseSize
   const supplyHeld = depthHeld(structure, depth.canManage, depth.offline, depth.busy)
   const shown = costs !== null
+  // owr-s4-6 (C9; prototype mat.js:40): the main line says which leathers the customer picks from ("Kangaroo or Cowhide").
+  const picks = customerPicksOf(model.leathers?.status === 'ready' ? model.leathers.value : null, locale)
   const write = (lineId: string, plan: LineWrite) => {
     if (plan === null) return setProblem(null)
     if ('problem' in plan) return setProblem(t(plan.problem, plan.params))
@@ -104,6 +106,7 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
                         <span className="fw-pd-mt-sub">
                           {line.item.code} · {section}
                           {fact?.main ? ` · ${t('mat.list.mainWord')}` : ''}
+                          {fact?.main && picks ? ` · ${t('mat.list.picks', { names: picks })}` : ''}
                           {ce ? (
                             <span className="fw-pd-mt-ce">
                               <ShieldCheck size={12} aria-hidden /> {t('mat.list.ce')}

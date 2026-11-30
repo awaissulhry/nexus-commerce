@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { messagesFor } from '../../../../lib/i18n/messages'
+import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { BRANDS, GRAINS, ROWS } from '../demo/fixtures'
 import type { LooksState } from '../gallery/gallery-model'
@@ -63,6 +63,9 @@ describe('the family and the type in words', () => {
     expect(agreedText(null, 'en')).toBeNull()
     expect(marginHintKey(row({ marginPct: asMoney('margin', '35'), marginFrom: asMoney('margin', 'KEPT' as const) }))).toBe('list.margin.fromKept')
     expect(marginHintKey(row({ marginPct: asMoney('margin', '35'), marginFrom: asMoney('margin', 'KIND' as const) }))).toBe('list.margin.fromKind')
+    // owr-s4-6 (owr-s4-5 step 2, C11): the rough standard of its kind has its own word (it was read as "from the kept cost").
+    expect(marginHintKey(row({ marginPct: asMoney('margin', '35'), marginFrom: asMoney('margin', 'ROUGH' as const) }))).toBe('list.margin.fromRough')
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].products!['list.margin.fromRough'], locale).toBeTruthy()
     expect(marginHintKey(row({ marginPct: asMoney('margin', null) }))).toBeNull()
   })
   it('"n things before release" only for a draft the gate checked', () => {

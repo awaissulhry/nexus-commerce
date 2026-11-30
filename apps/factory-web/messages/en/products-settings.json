@@ -379,8 +379,12 @@
       "required": "One of the required fields cannot be required.",
       "scale": "This size scale cannot be taken: it must be active and of this type’s company or every company.",
       "label": "This label template cannot be taken: it must not be retired and be of this type’s company or every company.",
-      "template": "This measurement template cannot be taken here."
-    }
+      "template": "This measurement template cannot be taken here.",
+      "rough": "An amount from 0, at most two decimals, for example 160.50."
+    },
+    "rough": "Rough standard cost of one piece, €",
+    "roughHint": "What one piece of this kind costs while no cost is kept: the orders and the margin count with it. Only who keeps the costing settings changes it.",
+    "roughInherits": "None of its own: {amount} from {code}."
   },
   "problem": {
     "read": {

@@ -6,7 +6,7 @@ import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { writeProblem } from '../problems'
-import { BOM_REFUSALS, bomRefusalOf, ceRecheckOf, costsOf, customerSent, isCeLine, leatherPick, lineFactsOf, longestWaits, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, wasteWrite } from './materials-model'
+import { BOM_REFUSALS, bomRefusalOf, ceRecheckOf, costsOf, customerPicksOf, customerSent, isCeLine, leatherChipsOf, leatherPick, leatherPress, lineFactsOf, longestWaits, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, productLeathersOf, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, wasteWrite } from './materials-model'
 
 /**
  * owb-pd5 steps 5.1 + 5.2 (design § 5zc "Materials"; prototype mat.js needQ, openNeed, lineCost) — the Materials tab's rules (written,
@@ -215,5 +215,60 @@ describe('the fields typed in the material list', () => {
     expect(leatherPick(lines, 'goat')).toEqual({ kind: 'swap', lineId: 'l1' })
     expect(leatherPick([{ id: 'l3', isMain: true, item: item('jersey', 'TEXTILE') }], 'goat')).toEqual({ kind: 'add' })
     expect(leatherPick([], 'goat')).toEqual({ kind: 'add' })
+  })
+})
+
+// owr-s4-6 (C9; prototype mat.js:40, 49, walk 65 / 80): the product's leathers — several pressed, a press adds or takes one out (ONE
+// PUT of the whole set), the main line's leather stays; no main leather line yet: today's BOM pick; the main row says the customer's pick.
+describe('C9 — the leathers this product can be made in', () => {
+  const item = (id: string, kind: string) => ({ id, code: id, name: id, kind, status: 'ACTIVE', baseUom: 'M2' }) as unknown as BomLine['item']
+  const lines = [
+    { id: 'l1', isMain: true, item: item('cow', 'LEATHER') },
+    { id: 'l2', isMain: false, item: item('zip', 'TRIM') },
+  ]
+  const row = (itemId: string, name: string, main = false) => ({ valueId: `v-${itemId}`, itemId, code: itemId, name, nameI18n: null, main })
+  const view = {
+    leathers: [row('cow', 'Cowhide', true), row('kang', 'Kangaroo')],
+    choices: [
+      { itemId: 'cow', code: 'cow', name: 'Cowhide', nameI18n: null },
+      { itemId: 'kang', code: 'kang', name: 'Kangaroo', nameI18n: null },
+      { itemId: 'goat', code: 'goat', name: 'Goat', nameI18n: null },
+    ],
+  }
+  it('pressed = the product\'s leathers, the main line\'s always among them; the chips = the library\'s, then any leather it no longer offers', () => {
+    expect(productLeathersOf(view, lines)).toEqual(['cow', 'kang'])
+    expect(productLeathersOf({ leathers: [] }, lines)).toEqual(['cow'])
+    expect(leatherChipsOf(view).map((chip) => chip.itemId)).toEqual(['cow', 'kang', 'goat'])
+    expect(leatherChipsOf({ ...view, choices: view.choices.slice(2) }).map((chip) => chip.itemId)).toEqual(['goat', 'cow', 'kang'])
+  })
+  it('a press: adds one, takes a pressed one out, the main leather stays; no main leather line → the BOM pick of today', () => {
+    expect(leatherPress(view, lines, 'goat')).toEqual({ kind: 'set', itemIds: ['cow', 'kang', 'goat'] })
+    expect(leatherPress(view, lines, 'kang')).toEqual({ kind: 'set', itemIds: ['cow'] })
+    expect(leatherPress(view, lines, 'cow')).toEqual({ kind: 'mainStays' })
+    expect(leatherPress({ leathers: [] }, [{ id: 'l3', isMain: true, item: item('jersey', 'TEXTILE') }], 'goat')).toEqual({ kind: 'bom', pick: { kind: 'add' } })
+    expect(leatherPress({ leathers: [] }, [], 'goat')).toEqual({ kind: 'bom', pick: { kind: 'add' } })
+  })
+  it('the main row: "the customer picks: Cowhide or Kangaroo" (en + it); fewer than two leathers say nothing', () => {
+    expect(customerPicksOf(view, 'en')).toBe('Cowhide or Kangaroo')
+    expect(customerPicksOf(view, 'it')).toBe('Cowhide o Kangaroo')
+    expect(customerPicksOf({ leathers: [row('cow', 'Cowhide', true)] }, 'en')).toBeNull()
+    expect(customerPicksOf(null, 'en')).toBeNull()
+  })
+  it('the leathers\' refusals say why in words (409 refusal/<CODE>), nothing reloads', () => {
+    for (const code of ['NOT_DRAFT', 'NO_MAIN_LINE', 'NOT_LEATHER', 'MAIN_TAKEN_OUT', 'TWICE', 'SHARED_GROUP']) {
+      const problem = writeProblem(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: `refusal/${code}` }]))
+      expect(problem, code).toMatchObject({ key: `problem.write.leather.${code}`, reload: false })
+      for (const locale of LOCALES) expect(CATALOGUE[locale].products![`problem.write.leather.${code}`], `${locale} ${code}`).toBeTruthy()
+    }
+  })
+  it('Main material draws the product\'s leathers and writes them through onLeathers; the words are the design\'s (en + it)', () => {
+    const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toContain('if (plan.kind === \'set\') void actions?.onLeathers?.(plan.itemIds)')
+    const table = readFileSync(new URL('./view/MaterialTable.tsx', import.meta.url), 'utf8')
+    expect(table).toContain("t('mat.list.picks', { names: picks })")
+    const en = CATALOGUE.en['products-bom-depth']!
+    expect(en['mat.main.info']).toBe('The leathers this product can be made in. The customer picks one on the order line.')
+    expect(en['mat.main.noLeather']).toBe('No leather is chosen yet: the product cannot be released.')
+    for (const key of ['mat.main.mainStays', 'mat.list.picks']) for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']![key], `${locale} ${key}`).toBeTruthy()
   })
 })

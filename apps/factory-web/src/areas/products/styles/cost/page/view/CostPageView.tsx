@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { ChartColumn, Lock } from 'lucide-react'
 import { Banner, Card, Disclosure } from '@nexus/ui/components'
+import { FilterChip } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { BySizeCard } from '../../bysize/view/BySizeCard'
 import { CostStepsCard } from '../../components/view/CostStepsCard'
@@ -33,6 +34,8 @@ import '../../now/cost.css'
 
 export interface CostPageModel {
   readonly top: readonly Words[]
+  /** owr-s4-6 (C9; prototype cost.js:49): the chips "The material of the cost sheet" — only with more than one leather (else absent / null). */
+  readonly leathers?: { readonly chips: readonly { readonly valueId: string; readonly name: string }[]; readonly picked: string } | null
   /** A released revision: its material list and route are frozen; prices, rates and other costs move at any time. */
   readonly frozen: { readonly revision: number } | null
   readonly notice: Words | null
@@ -51,6 +54,8 @@ export interface CostPageModel {
 }
 
 export interface CostPageActions {
+  /** owr-s4-6 (C9): a leather chip pressed (its option value). */
+  readonly onLeather?: (valueId: string) => void
   readonly onKeepReason: (text: string) => void
   readonly onKeep: () => void
   readonly onRetryNow: () => void
@@ -77,6 +82,16 @@ export function CostPageView({ model, actions, ratesDoor, detail }: { model: Cos
             <ChartColumn size={16} />
           </span>
           <span>{model.top.map(say).join(' ')}</span>
+          {/* owr-s4-6 (C9; prototype cost.js:49): the leather chips at the line's end; the cost now, the standard and Price against cost follow. */}
+          {model.leathers ? (
+            <span className="fw-pd-chips fw-ct-line-chips" role="group" aria-label={t('top.leathers')}>
+              {model.leathers.chips.map((chip) => (
+                <FilterChip key={chip.valueId} pressed={chip.valueId === model.leathers!.picked} onClick={() => actions.onLeather?.(chip.valueId)}>
+                  {chip.name}
+                </FilterChip>
+              ))}
+            </span>
+          ) : null}
         </p>
         {model.frozen && (
           <p className="fw-ct-note">

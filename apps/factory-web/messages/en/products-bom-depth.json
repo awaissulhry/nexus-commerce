@@ -330,16 +330,17 @@
       "title": "Main material",
       "answer": "{code} {name}.",
       "none": "No main material is marked yet.",
-      "info": "The leather this product is made in: the main material of the list. It cannot be taken out.",
+      "info": "The leathers this product can be made in. The customer picks one on the order line.",
       "fixed": "It cannot be taken out of the list.",
       "howTo": "Open a line of the list: Make it the main material.",
       "noneRead": "The person who changes the materials marks one.",
       "make": "Make it the main material",
       "held": "The main material cannot be taken out.",
-      "noLeather": "No leather is chosen yet.",
+      "noLeather": "No leather is chosen yet: the product cannot be released.",
       "chips": "The leathers to choose from",
       "chipHeld": "Only a draft changes the main material, with the right to change the materials.",
-      "leathersFailed": "The leathers of the materials library could not be read."
+      "leathersFailed": "The leathers of this product could not be read.",
+      "mainStays": "The main material’s leather stays: mark another line as the main material first."
     },
     "before": {
       "title": "Before the work starts",
@@ -399,7 +400,8 @@
         "name": "Type the name of the material first.",
         "qty": "Type how much one piece needs: a number above 0.",
         "unit": "Pick a material first: its units follow."
-      }
+      },
+      "picks": "the customer picks: {names}"
     },
     "need": {
       "title": "What an order needs",

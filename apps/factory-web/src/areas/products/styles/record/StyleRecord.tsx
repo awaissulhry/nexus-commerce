@@ -29,7 +29,9 @@ import {
   documentDownload,
   exportBom,
   findMaterials,
+  getLeathers,
   productSheetPdf,
+  putLeathers,
   generateSkus,
   getBom,
   getCompliance,
@@ -64,6 +66,7 @@ import {
   type BomView,
   type CostDiffView,
   type CostSheetView,
+  type LeathersView,
   type MaterialView,
   type ProductRow,
   type RouteSummaryStep,
@@ -88,7 +91,6 @@ import { StyleRecordView } from './view/StyleRecordView'
 import { usePieces } from './pieces/use-pieces'
 // B-W2b-238: Compliance › Material checks — blocked or unapproved materials of the revision in view.
 import { useStyleApprovals } from '../../materials/approval/use-style-approvals'
-import { listMaterials, type MaterialRow } from '../../materials/api'
 import { useStyleComposition } from '../compliance/composition'
 import { usePrepacks } from './prepacks/use-prepacks'
 import { useProtectors } from './protectors/use-protectors'
@@ -158,8 +160,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // owb-pd4 (steps 4.3, 4.4): the open order lines of the product; the product's own list row (its agreed price range).
   const [orders, setOrders] = useState<Part<StyleOrders>>({ status: 'idle' })
   const [agreed, setAgreed] = useState<Part<ProductRow | null>>({ status: 'idle' })
-  // owb-pd-lm15 (A6, prototype "Main material"): the leathers of the materials library, read once the Materials tab shows.
-  const [leathers, setLeathers] = useState<Part<readonly MaterialRow[]>>({ status: 'idle' })
+  // owr-s4-6 (C9; prototype mat.js:49 "Main material"): the product's leathers and the library's choices, read once the Materials tab shows.
+  const [leathers, setLeathers] = useState<Part<LeathersView>>({ status: 'idle' })
   const styleRef = useRef<StyleView | null>(null)
   const [bom, setBom] = useState<Part<BomView>>({ status: 'idle' })
   const bomRef = useRef<BomView | null>(null)
@@ -567,6 +569,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   /** After a BOM write: the routing (its version moved) and the cost read again; and the other way round. */
   const afterBom = () => {
     if (!revisionId) return
+    // owr-s4-6 (C9): a BOM write may move the main line; the server's main-line hook moves the main leather with it — read them again.
+    if (leathers.status === 'ready') getLeathers(api, styleId).then((value) => setLeathers({ status: 'ready', value })).catch(() => undefined)
     pieces.reload()
     protectors.reload()
     bomDepth.reload() // B-W2b-241
@@ -710,10 +714,10 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   useEffect(() => {
     if (!leathersWanted) return
     setLeathers({ status: 'loading' })
-    listMaterials(api, { kind: ['LEATHER'], status: 'ACTIVE', limit: 20 })
-      .then((page) => setLeathers({ status: 'ready', value: page.materials }))
+    getLeathers(api, styleId)
+      .then((value) => setLeathers({ status: 'ready', value }))
       .catch((error: unknown) => setLeathers({ status: 'error', problem: readProblem(error) }))
-  }, [api, leathersWanted])
+  }, [api, styleId, leathersWanted])
 
   const model: StyleRecordViewModel = {
     prefix,
@@ -979,6 +983,14 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
         bomImport: bomImport.actions,
         onExportBom: exportFile,
         onSheet: downloadSheet,
+        // owr-s4-6 (C9): the product's leathers, all at once; the cost of each leather follows (the cost read again).
+        onLeathers: (itemIds) =>
+          run(async () => {
+            const current = leathers.status === 'ready' ? leathers.value : null
+            if (!current) return
+            setLeathers({ status: 'ready', value: await putLeathers(api, styleId, current.version, itemIds) })
+            if (can.costView && revisionId) loadCost(revisionId)
+          }, { key: 'notice.leathersSaved', tone: 'success' }),
         onStep: (stepId, patch) => routingWrite((target) => updateStep(api, styleId, target, stepId, patch)),
         onCostCell: setCostCell,
         onUpload: ({ kind, language, number, file }) =>

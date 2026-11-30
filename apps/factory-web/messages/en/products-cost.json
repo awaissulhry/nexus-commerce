@@ -1,7 +1,7 @@
 {
   "top": {
     "kept": "Standard cost {amount} for one piece · version {version}.",
-    "rough": "No standard cost is kept yet: the orders count with the rough standard of its kind.",
+    "rough": "No standard cost is kept yet, and its kind has no rough standard.",
     "now": "Cost now {amount}.",
     "nowSame": "Cost now {amount}: the same.",
     "nowHigher": "Cost now {amount}: {diff} higher.",
@@ -12,7 +12,11 @@
     "under_other": "{count} of {total} agreed prices are under the target of {target} %.",
     "allKeep_one": "The agreed price keeps the target of {target} %.",
     "allKeep_other": "All {count} agreed prices keep the target of {target} %.",
-    "frozen": "Revision {revision} is released: its material list and its route are frozen. A price, a rate and the other costs can change at any time."
+    "frozen": "Revision {revision} is released: its material list and its route are frozen. A price, a rate and the other costs can change at any time.",
+    "keptIn": "Standard cost {amount} for one piece in {leather} · version {version}.",
+    "roughAmount": "Standard cost {amount} for one piece · the rough standard of its kind.",
+    "roughAmountIn": "Standard cost {amount} for one piece in {leather} · the rough standard of its kind.",
+    "leathers": "The material of the cost sheet"
   },
   "part": {
     "materials": "Materials",
@@ -88,7 +92,7 @@
   },
   "keep": {
     "counts": "The factory counts with {amount}.",
-    "countsRough": "The factory counts with the rough standard of its kind.",
+    "countsRough": "No standard cost yet: its kind has no rough standard.",
     "reason": "Why",
     "reasonPlaceholder": "Why? For example: leather went up",
     "alone": "You keep it yourself (logged with the why).",
@@ -112,7 +116,8 @@
     "sameRead": "The margin of every order with this product reads it.",
     "differs": "The cost now is {amount}. The margin of every order with this product reads the standard cost.",
     "carton_one": "It counts with {count} garment per carton (typed under More): Keep keeps the number with it.",
-    "carton_other": "It counts with {count} garments per carton (typed under More): Keep keeps the number with it."
+    "carton_other": "It counts with {count} garments per carton (typed under More): Keep keeps the number with it.",
+    "countsRoughAmount": "The factory counts with the rough standard of a {kind}: {amount}."
   },
   "whatif": {
     "title": "What if",
@@ -240,7 +245,7 @@
   "kept": {
     "title": "Standard cost, kept",
     "answer": "The orders count with version {version}: {amount}, kept {day}.",
-    "none": "No version is kept yet. The orders count with the rough standard of its kind.",
+    "none": "No version is kept yet, and its kind has no rough standard (Products › Settings › Types).",
     "failed": "The kept versions could not be read. They are under More, with their approval.",
     "col": {
       "version": "Version",
@@ -254,6 +259,9 @@
     },
     "version": "Version {version}",
     "inUse": "in use",
-    "waiting": "Version {version} waits for approval (Finance)."
+    "waiting": "Version {version} waits for approval (Finance).",
+    "noneRough": "No version is kept yet. The orders count with the rough standard of a {kind}: {amount}.",
+    "rough": "Rough standard",
+    "roughWhy": "the rough standard of a {kind}"
   }
 }

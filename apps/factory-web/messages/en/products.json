@@ -171,7 +171,15 @@
       "unavailable": "The factory server did not answer: nothing was saved, try again.",
       "internal": "Something went wrong: nothing was saved, try again.",
       "piecesUse": "Pattern pieces are cut from this line: change them in Patterns first.",
-      "bomRule": "The materials list refused this: the Materials tab says why. Nothing was saved."
+      "bomRule": "The materials list refused this: the Materials tab says why. Nothing was saved.",
+      "leather": {
+        "NOT_DRAFT": "The leathers change on a draft only: the newest revision of this product is released. Start a new revision first.",
+        "NO_MAIN_LINE": "Mark the main material in the material list first: the leather the customer picks goes into that line.",
+        "NOT_LEATHER": "Only an active leather of this product’s company can be one of its leathers.",
+        "MAIN_TAKEN_OUT": "The main material’s leather stays: mark another line as the main material first, or keep this leather.",
+        "TWICE": "A leather is in the list twice: name each leather once.",
+        "SHARED_GROUP": "This product’s leathers come from an option group other products offer too: change them in the option library."
+      }
     }
   },
   "notice": {
@@ -204,7 +212,8 @@
     "inHouse": "The step is done in-house again.",
     "toldCompliance": "The task for Compliance is made: it shows on the product's Tasks and in their My tasks.",
     "sheetDownloaded": "Downloaded: {name}",
-    "sheetFailed": "The sheet could not be made."
+    "sheetFailed": "The sheet could not be made.",
+    "leathersSaved": "The leathers are saved."
   },
   "identity": {
     "title": "Identity",
@@ -600,7 +609,8 @@
     "margin": {
       "pct": "{pct} %",
       "fromKept": "from the kept cost",
-      "fromKind": "rough standard of its kind"
+      "fromKind": "from the kept costs of its kind (the middle one)",
+      "fromRough": "from the rough standard of its kind"
     },
     "agreed": {
       "none": "No agreed price"
@@ -619,7 +629,7 @@
     "cardTitle": "Products",
     "cardSub": "A product is a design that can be ordered again.",
     "cardInfo": "Each chip filters the list: the number is how many products it holds. Tick rows to export or archive them.",
-    "cardInfoMargin": "The margin comes from the product's kept standard cost; where none is kept yet, from a rough standard of its kind.",
+    "cardInfoMargin": "The margin comes from the product's kept standard cost; where none is kept yet, from the rough standard of its kind (Products › Settings › Types), else from the middle of the kept costs of its kind.",
     "chipsLabel": "Filter the products",
     "chip": {
       "open": "Open",

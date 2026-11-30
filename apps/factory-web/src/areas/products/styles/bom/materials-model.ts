@@ -1,5 +1,5 @@
 import { dimensionOf, UOMS } from '@nexus/factory-domain/product/units/units'
-import type { BomLine, BomLineInput, BomView, CostSheetView, MaterialView } from '../api'
+import type { BomLine, BomLineInput, BomView, CostSheetView, LeathersView, MaterialView } from '../api'
 import type { BomDepthView, BomStructureView } from './depth/api'
 import { costCellOf, decimalInput, defaultCostCell, type Grains } from '../model'
 
@@ -290,4 +290,41 @@ export function leatherPick(lines: readonly Pick<BomLine, 'id' | 'isMain' | 'ite
   if (has) return { kind: 'mark', lineId: has.id }
   if (main && main.item.kind === 'LEATHER') return { kind: 'swap', lineId: main.id }
   return { kind: 'add' }
+}
+
+// ---- owr-s4-6 (C9; prototype mat.js:40, 49 "Main material"): the product's leathers --------------------------------------------
+
+/** The leathers the product is made in (the read's materials) — the main line's leather always among them. */
+export function productLeathersOf(view: Pick<LeathersView, 'leathers'>, lines: readonly Pick<BomLine, 'isMain' | 'item'>[]): string[] {
+  const main = lines.find((line) => line.isMain === true)
+  const ids = view.leathers.flatMap((leather) => (leather.itemId ? [leather.itemId] : []))
+  return main && main.item.kind === 'LEATHER' && !ids.includes(main.item.id) ? [main.item.id, ...ids] : ids
+}
+
+/** The chips: the library's leathers (the read's choices), then any leather of the product the library no longer offers. */
+export function leatherChipsOf(view: Pick<LeathersView, 'leathers' | 'choices'>): { readonly itemId: string; readonly name: string }[] {
+  const chips = view.choices.map((choice) => ({ itemId: choice.itemId, name: choice.name }))
+  for (const leather of view.leathers) if (leather.itemId && !chips.some((chip) => chip.itemId === leather.itemId)) chips.push({ itemId: leather.itemId, name: leather.name })
+  return chips
+}
+
+/**
+ * A leather chip pressed, as the write it makes. No main line that is a leather yet: today's BOM pick (leatherPick: the main line takes
+ * it). Else the product's leathers as ONE set: a chip not pressed adds it; a pressed one takes it out; the main line's leather stays
+ * (said, nothing sent — the server's MAIN_TAKEN_OUT).
+ */
+export type LeatherPress = { kind: 'bom'; pick: LeatherPick } | { kind: 'set'; itemIds: string[] } | { kind: 'mainStays' }
+export function leatherPress(view: Pick<LeathersView, 'leathers'>, lines: readonly Pick<BomLine, 'id' | 'isMain' | 'item'>[], itemId: string): LeatherPress {
+  const main = lines.find((line) => line.isMain === true)
+  if (!main || main.item.kind !== 'LEATHER') return { kind: 'bom', pick: leatherPick(lines, itemId) }
+  if (itemId === main.item.id) return { kind: 'mainStays' }
+  const ids = productLeathersOf(view, lines)
+  return ids.includes(itemId) ? { kind: 'set', itemIds: ids.filter((id) => id !== itemId) } : { kind: 'set', itemIds: [...ids, itemId] }
+}
+
+/** "Kangaroo or Cowhide": the leathers the customer picks from, for the main line's sub line (null: fewer than two). */
+export function customerPicksOf(view: Pick<LeathersView, 'leathers'> | null, locale: 'it' | 'en'): string | null {
+  const names = view ? view.leathers.map((leather) => leather.name) : []
+  if (names.length < 2) return null
+  return new Intl.ListFormat(locale === 'it' ? 'it-IT' : 'en-GB', { type: 'disjunction' }).format(names)
 }
