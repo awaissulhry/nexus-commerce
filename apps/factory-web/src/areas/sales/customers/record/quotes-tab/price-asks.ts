@@ -53,12 +53,12 @@ export interface AskLine {
 
 export function askLineOf(ask: PriceAsk): AskLine {
   const name = [ask.product, ask.material ?? ''].filter((part) => part.trim() !== '').join(' ')
-  const step =
+  const step: AskLine['step'] =
     ask.from === null
       ? null
       : ask.upTo === null
-        ? ({ key: 'priceAsks.stepOpen', params: { from: ask.from } } as const)
-        : ({ key: 'priceAsks.stepRange', params: { from: ask.from, upTo: ask.upTo } } as const)
+        ? { key: 'priceAsks.stepOpen', params: { from: ask.from } }
+        : { key: 'priceAsks.stepRange', params: { from: ask.from, upTo: ask.upTo } }
   return { name, step, wish: ask.wish, acceptable: ask.wish !== null }
 }
 
