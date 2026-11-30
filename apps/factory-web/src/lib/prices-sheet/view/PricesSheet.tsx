@@ -16,9 +16,7 @@ import {
   SHEET_GRID_OPTIONS,
   gridGeometry,
   groupToneClasses,
-  groupToneHeaderClasses,
   rendererOwnsKeyboard,
-  withGroupHeaderClass,
   type ColDef,
   type ColGroupDef,
   type GridApi,
@@ -58,6 +56,7 @@ import {
   mayTypeOurs,
   mayTypeOwn,
   orderKey,
+  priceRowHeightOf,
   priceTyped,
   refusalToastOf,
   sheetFaceOf,
@@ -328,13 +327,9 @@ function Sheet(props: PricesSheetProps) {
   const columnDefs = useMemo(() => {
     const locked = lockedGroupOf(door)
     // owr-s4-14a (look S4 K10, P1 / P5-a / P8; prototype css/v2.css:437-440): the column heads row reads PLAIN — the raised row, the words
-    // in the text colour — under every band (the agreed grid's heads, owr-s4-10 K8); only the strip above it wears the group's tone. Each
-    // group still draws its edge where it starts.
-    const groupOf = (colId: string): { group: string; tone?: string } | undefined => {
-      if (colId === 'identity') return { group: 'identity', tone: 'slate' }
-      if (!(colId in COLUMN_GROUP)) return undefined
-      return { group: COLUMN_GROUP[colId as PriceColumn], tone: 'slate' }
-    }
+    // in the text colour — under every band (the agreed grid's heads, owr-s4-10 K8); only the strip above it wears the group's tone.
+    // owr-s4-20a (look S4 K13 b): plain = NO tone on the heads at all — the DS head itself, `--nds-surface-raised` (#f7f9fb light / #1f2c3d
+    // dark) with its 11.5 px / 700 words (v2.css:437 `.sheet thead th{…background:var(--nds-surface-raised)}`), never the slate tint (#f1f5f9).
     // The strip's band: its group's tint and a 2 px line in the group's solid tone under it (prototype css/v2.css:438 `.sheet thead
     // tr.strip th{… background:var(--t-bg); color:var(--t-fg); border-bottom:2px solid var(--t-solid)}`), no edge on its left.
     const bandClass = (group: PriceGroup | 'identity'): string[] => {
@@ -406,7 +401,7 @@ function Sheet(props: PricesSheetProps) {
         children: ids.map(dataColumn),
       })),
     ]
-    return withGroupHeaderClass<GridRow>(bands, (params) => groupToneHeaderClasses(params, groupOf))
+    return bands
     // `hiddenKey` stands for `hidden` (a new Set when a box changes).
   }, [columns, door, t, hiddenKey])
 
@@ -598,6 +593,8 @@ function Sheet(props: PricesSheetProps) {
           fill={!emptyTab}
           domLayout={emptyTab ? 'autoHeight' : 'normal'}
           rowHeight={PRICE_ROW_PX}
+          // owr-s4-20a (look S4 K21): the totals row 44 px, as the design's table foot (prototype css/v2.css:465; model.ts SHEET_TOTALS_PX).
+          getRowHeight={priceRowHeightOf}
           // owr-s4-15a (look S4 K13): the heads row 40 px and the strip 30 px, as the design's table (prototype css/v2.css:436, :438).
           headerHeight={SHEET_HEAD_PX}
           groupHeaderHeight={SHEET_STRIP_PX}

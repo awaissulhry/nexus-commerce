@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import type { ApiClient } from '../../../lib/api/client'
@@ -460,8 +461,9 @@ describe('TH-9 — pins, the draft on the server, Done, search, the follow-up', 
     // Discard is the person's word: the server's draft goes too; an emptied box discards it.
     expect(container).toMatch(/discardRef\.current = \(\) => \{[\s\S]*?discardServerDraft\(api, key\)/)
     // Leaving with the draft on the server asks nothing (only files still going up are not kept).
-    // B-TH-280: a read-only thread (the print view) keeps no draft and asks nothing.
-    expect(container).toContain("useLeaveGuard(host.readOnly ? { text: '', files: 0 } : keptOnServer ? { text: '', files: notKept } : { text: work.draft.body, files: unsentFiles })")
+    // owr-b-25 (pin moved): the read-only host of the thread print went with ThreadPrint — every thread keeps its draft and guards.
+    expect(container).toContain("useLeaveGuard(keptOnServer ? { text: '', files: notKept } : { text: work.draft.body, files: unsentFiles })")
+    expect(container).not.toContain('host.readOnly')
   })
 
   it('B-TH-288: Done on its own address (the customer can still write); search asks the server for this record’s messages only', async () => {
@@ -1017,5 +1019,35 @@ describe('owr-s1-14 — after a send the box keeps its chip ("For the floor" sta
     expect(source).not.toContain("draft: { mode: 'note', body: '', forFloor: false }, notes: [], files: [] }))")
     const dock = readFileSync(new URL('../../sales/orders/record/dock/OrderDock.tsx', import.meta.url), 'utf8')
     expect(dock).toContain('after a send keeps the chip as chosen (owr-s1-14')
+  })
+})
+
+// ---- owr-b-25: the two B-TH-280 guards moved here, unchanged, from `print/print.vitest.test.ts` (that folder went with ThreadPrint).
+describe('B-TH-280 — the old record panels and dock copies stay gone', () => {
+  const SRC = new URL('../../../', import.meta.url).pathname
+  const sources = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) return sources(path)
+      return /\.(ts|tsx)$/.test(name) && !/\.vitest\.test\.ts$/.test(name) ? [path] : []
+    })
+
+  it('no file mounts the old record panels or their views any more (B-TH-280)', () => {
+    for (const file of sources(SRC)) {
+      const source = readFileSync(file, 'utf8')
+      expect(source, file).not.toMatch(/record-panels\/(RecordPanels|view\/|fixtures'|print\/)/)
+      expect(source, file).not.toMatch(/<RecordPanels\b|RecordPanelsView|RecordPanelsViewModel|RecordPanelsActions/)
+    }
+  })
+
+  it('the old dock copies are gone: no own thread dock, ⌘J dock hook or dock CSS besides the record frame’s (B-TH-280)', () => {
+    for (const file of sources(SRC)) {
+      const source = readFileSync(file, 'utf8')
+      // Code, not the comments that say a hook went (B-TH-265, B-TH-268 name `useThreadDock` in theirs).
+      const code = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+      expect(code, file).not.toMatch(/useThreadDock|useRecordDock|'record\.dockHint'|'record\.noPanels'|fw-q-record-dock|has-dock/)
+    }
+    const quality = readFileSync(join(SRC, 'areas/quality/_shared/quality.css'), 'utf8')
+    expect(quality).not.toMatch(/has-dock|fw-q-record-dock|fw-q-keys/)
   })
 })

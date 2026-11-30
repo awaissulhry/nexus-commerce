@@ -468,6 +468,7 @@
     "yourOrder": "Il vostro ordine",
     "subjectPh": "Per esempio: Tute da gara 2027 — oppure: Rifacimento dell’ordine 13",
     "wanted": "Vi serve per",
+    "wantedPh": "gg/mm/aaaa",
     "reference": "Il vostro riferimento",
     "referencePh": "Numero d’ordine (PO)",
     "newAddress": "Nuovo indirizzo…",

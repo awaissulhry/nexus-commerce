@@ -34,12 +34,11 @@ export type { CountRecordActions, CountRecordModel } from '../../view-model'
  * decision, the apply, the year-end sign-off and its frozen valued list). ONE notice in the body column. No person's name outside
  * this one record.
  */
-// B-TH-264: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's); `printThread` what the print
-// view shows of it.
-export function CountRecordView({ model, actions, thread, printThread }: { model: CountRecordModel; actions?: CountRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-264: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's).
+export function CountRecordView({ model, actions, thread }: { model: CountRecordModel; actions?: CountRecordActions; thread?: ReactNode }) {
   return (
     <CountsMessages>
-      <CountRecordBody model={model} actions={actions} thread={thread} printThread={printThread} />
+      <CountRecordBody model={model} actions={actions} thread={thread} />
     </CountsMessages>
   )
 }
@@ -52,7 +51,7 @@ const STEP_ICON: Record<string, ReactNode> = {
   signOff: <Stamp size={14} aria-hidden />,
 }
 
-function CountRecordBody({ model, actions, thread, printThread }: { model: CountRecordModel; actions?: CountRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; actions?: CountRecordActions; thread?: ReactNode }) {
   const t = useWords()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -213,7 +212,6 @@ function CountRecordBody({ model, actions, thread, printThread }: { model: Count
     <RecordFrame
       {...frame}
       thread={thread ?? null}
-      printThread={printThread}
       defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
       record={thread ? { type: 'StockCount', id: value.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
       band={{ back, title, ref, status, meta, primary, more, moreLabel: t('record.more'), design: true /* owr-b-6a: the design band */ }}

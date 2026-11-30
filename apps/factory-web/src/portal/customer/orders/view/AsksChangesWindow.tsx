@@ -1,10 +1,11 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { ArrowLeftRight, Check, Clock, Lock } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { OrderChangeLog } from '../../../../lib/change-log/OrderChangeLog'
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
+import type { LogRow } from '../../../../lib/change-log/model' // owr-s2-28 step 7
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { ChangeRequest, OrderRecord } from '../api'
 import type { RequestsModel } from '../overview/model'
@@ -54,6 +55,31 @@ export function canChangeOf(stage: ChangeStage, seesPrices: boolean): { readonly
   }
 }
 
+/**
+ * owr-s2-28 step 7 (look M-7; P/rec.js changeStories `asks` + storiesTable): each of the customer's asks on the order is ONE story of
+ * "What changed" — when it was asked, by the customer ("You": the design's "You asked"), its kind in the server's words, the line and
+ * its pieces before → asked when it is about one line, and its answer as a chip (waits · accepted · said no · withdrawn). Its kind
+ * is "Asks"; the audit's "Change accepted" line of it is not shown a second time (lib/change-log withStories). Never an office note.
+ */
+export function askStoriesOf(items: readonly ChangeRequest[], locale: 'en' | 'it'): readonly LogRow[] {
+  return items.map((item): LogRow => {
+    const one = item.cells.length === 1 ? item.cells[0]! : null
+    return {
+      id: `ask:${item.id}`,
+      at: item.askedAt,
+      who: { face: 'YOU', name: null, departmentNo: null },
+      action: 'CHANGE_ASKED',
+      icon: 'arrow-left-right',
+      subject: one ? { kind: 'LINE', label: String(one.seq) } : { kind: 'ORDER', label: null },
+      from: one ? { kind: 'COUNT', n: one.before } : null,
+      to: one ? { kind: 'COUNT', n: one.asked } : null,
+      reason: null,
+      story: { what: item.kindWords[locale], answer: { tone: ASK_TONE[item.status], words: item.words[locale] } },
+    }
+  })
+}
+const ASK_TONE: Readonly<Record<ChangeRequest['status'], 'neutral' | 'success' | 'warning' | 'danger'>> = { OPEN: 'warning', COUNTERED: 'warning', ACCEPTED: 'success', REFUSED: 'danger', WITHDRAWN: 'neutral' }
+
 /** "Your agreement": a change waits for your yes · not confirmed yet · the design waits for your approval · agreed. */
 export type AgreementTag = 'waiting' | 'notConfirmed' | 'design' | 'agreed'
 export function agreementOf(order: Pick<OrderRecord['order'], 'reconfirmNeeded' | 'status' | 'design'>): AgreementTag {
@@ -83,6 +109,7 @@ export interface AsksChangesModel {
 
 export function AsksChangesWindow({ model, actions, onClose, onAsk }: { model: AsksChangesModel; actions?: OrderRecordActions; onClose: () => void; onAsk?: () => void }) {
   const page = usePageWords()
+  const { t } = useOrderWords()
   const ask =
     model.ask && onAsk ? (
       <Button size="sm" variant="secondary" onClick={onAsk}>
@@ -90,7 +117,9 @@ export function AsksChangesWindow({ model, actions, onClose, onAsk }: { model: A
       </Button>
     ) : undefined
   return (
-    <WindowShell open={model.open} onClose={onClose} title={page('changes.title')} subtitle={model.title} icon={ArrowLeftRight} tone="blue" size="xl" more={ask}>
+    // owr-s2-28 (look M-7; P/rec.js changesWindow `.modal.wide.sendmodal` = 760 px, its foot `Ask for a change…` + `Close` FILLED): the design's
+    // width, and Close given as the window's ONE act with no second way-out button (owr-b-18 18.3: "Close alone, given as the act").
+    <WindowShell open={model.open} onClose={onClose} title={page('changes.title')} subtitle={model.title} icon={ArrowLeftRight} tone="blue" size="xl" width={760} more={ask} act={{ words: t('dialog.close'), onAct: onClose }} leave={false}>
       {model.open ? <AsksChangesBody model={model} actions={actions} /> : null}
     </WindowShell>
   )
@@ -99,8 +128,9 @@ export function AsksChangesWindow({ model, actions, onClose, onAsk }: { model: A
 /** The window's body (exported for the tests: a server render draws no dialog). */
 export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; actions?: OrderRecordActions }): ReactNode {
   const page = usePageWords()
-  const { day } = useOrderWords()
+  const { day, locale } = useOrderWords()
   const order = model.record.order
+  const stories = useMemo(() => askStoriesOf(model.items, locale), [model.items, locale]) // owr-s2-28 step 7
   const can = canChangeOf(changeStageOf(order.status), model.record.seesPrices)
   const tag = agreementOf(order)
   const confirmed = order.status !== 'REQUESTED'
@@ -143,10 +173,13 @@ export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; a
           </>
         }
       >
-        {confirmed ? <KeyValues rows={[[page('changes.agree.confirmed'), day(order.orderDate.slice(0, 10))]]} /> : null}
+        {/* owr-s2-28 (look M-7; P/rec.js agreementOf portal: "The factory’s confirmation · The factory · <when>"): the factory is ONE name, the day
+            the order was confirmed (its Confirmed step's day; the order's day before the read had one). */}
+        {confirmed ? <KeyValues rows={[[page('changes.agree.confirmed'), page('changes.agree.byFactory', { date: day((model.record.milestones.find((step) => step.key === 'CONFIRMED')?.date ?? order.orderDate).slice(0, 10)) })]]} /> : null}
       </Section>
       <Section id="changes-log" title={page('changes.log.title')} icon={<Clock size={16} aria-hidden />} tone="blue" info={page('changes.log.info')}>
-        <OrderChangeLog read={model.log} kinds /* owr-s2-17 (look M-7): All · Asks · Lines · Dates · Design · Status */ />
+        {/* owr-s2-28 step 7 (look M-7): + the customer's asks as stories — the chips count them under "Asks". */}
+        <OrderChangeLog read={model.log} kinds /* owr-s2-17 (look M-7): All · Asks · Lines · Dates · Design · Status */ stories={stories} />
       </Section>
     </div>
   )

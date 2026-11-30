@@ -210,8 +210,11 @@ afterAll(async () => {
 describe('B-SA-037 GET /portal/sales-orders/:orderId/files — the customer’s face of the order’s files', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('lists only what is shared with the customer, in the office’s groups a customer may hold; never "also on", never "n hidden", never the office’s number', async () => {
     const answer = await get('alpha', filesOf(w.a.salesOrderId))
-    expect((answer.groups as Json[]).map((group) => group.key)).toEqual(['ORDER', 'LINES', 'REQUESTS', 'SHIPMENTS', 'RETURNS'])
+    // owr-s2-28 (pin moved): + INVOICES after SHIPMENTS — the design's "Invoices & credit notes"; Shipments says shipments only.
+    expect((answer.groups as Json[]).map((group) => group.key)).toEqual(['ORDER', 'LINES', 'REQUESTS', 'SHIPMENTS', 'INVOICES', 'RETURNS'])
     expect(groupOf(answer, 'ORDER').words).toEqual({ it: 'Ordine e conversazione', en: 'Order & thread' })
+    expect(groupOf(answer, 'SHIPMENTS').words).toEqual({ it: 'Spedizioni', en: 'Shipments' })
+    expect(groupOf(answer, 'INVOICES').words).toEqual({ it: 'Fatture e note di credito', en: 'Invoices & credit notes' })
     expect((groupOf(answer, 'ORDER').files as Json[]).map((file) => file.id)).toEqual([files.shared])
     expect((groupOf(answer, 'LINES').files as Json[]).map((file) => [file.id, file.line?.seq])).toEqual([[files.artwork, 900]])
     // The office's own note is never shared; the copy whose content is Beta's is left out, uncounted (the content wall).
