@@ -187,6 +187,12 @@ beforeAll(async () => {
   if ((await admin(`SELECT 1 FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])).length === 0) {
     await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), A.tenant])
   }
+  // owr-s5-21: the seeds ALREADY make the tenant's file store (seed/andon → people → privacy → files: a FAKE R2 account), so the insert
+  // above never runs, and the seeded account keeps the production rate of 60 calls a minute with a burst of 10. This file presigns far
+  // more within its first seconds: a run on 2026-11-30 ledgered 12 presigns SUCCEEDED, then 47 REFUSED `rate_limited` (45 downloads, 2
+  // uploads) — the owr-s5-8 PHOTO hit without its link and owr-s5-9's uploads answered 503 "the file store is not available". The
+  // tenant's R2 account at test rates (as urgency-world, price-words.pg, portal-replies.pg do).
+  await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])
   redis = testRedis()
   const connection = redis.connect()
   localRoot = mkdtempSync(join(tmpdir(), 'factory-floor-chat-test-'))
@@ -739,7 +745,9 @@ describe('owr-s5-8 — older messages: GET /floor/chat/:key/messages?before=', (
     const byId = new Map<string, Json>(response.json().results.map((result: Json) => [result.messageId, result]))
     // The link is made as the message view's (read.ts linksOf: PREVIEW_URL_SECONDS, inline, served as "photo").
     expect(byId.get(shown)).toMatchObject({ kind: 'PHOTO', file: { id: photo, kind: 'PHOTO', src: expect.any(String), expiresAt: expect.any(String) } })
-    expect(Object.keys(byId.get(shown)!.file).sort()).toEqual(['expiresAt', 'id', 'kind', 'src'])
+    // Pin moved (owr-s5-21, to the new truth): the file of a hit says `seconds` since owr-s5-9 (asserted null for this photo below); this
+    // line was never reached before (the store refused the link at its rate limit, see beforeAll).
+    expect(Object.keys(byId.get(shown)!.file).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src'])
     // The same file the chat's own read gives for that message.
     const inChat = (await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages`)).messages.find((message: Json) => message.id === shown)
     expect(inChat.files.map((file: Json) => file.id)).toEqual([byId.get(shown)!.file.id])
