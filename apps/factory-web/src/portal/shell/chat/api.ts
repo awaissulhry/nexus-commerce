@@ -1,5 +1,14 @@
 import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
+import { chatPanelApiOf } from '../../../lib/chat-panel/api'
+import type { ChatPanelApi } from '../../../lib/chat-panel'
+
+/**
+ * owr-s1-4 step 4.4 — the portal's chat port: the contract's `/portal/chat/…` routes (S1-contract.md § 2–4: conversations with General
+ * first and drafts too, the count, people, groups, search…), parsed by the contract's shapes (lib/chat-panel/schemas.ts). The panel lists
+ * with it; `fetchChats` below (the older `/portal/threads` read) is no longer called by the shell.
+ */
+export const portalChatApi = (client: ApiClient): ChatPanelApi => chatPanelApiOf(client, 'portal')
 
 /**
  * owb-po5.4 — the Chat panel's list: every conversation the person may read (`GET /portal/threads`, the partner read: its party's

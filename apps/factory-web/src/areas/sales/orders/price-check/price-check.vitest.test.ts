@@ -145,7 +145,7 @@ describe('F-CP-114: the window\'s states', () => {
     for (const words of ['Where it comes from', "From the customer's PO", 'Typed by us', 'PO file', 'Brand Alpha PO 4471.pdf', 'Line', 'Pieces', 'Our unit price', "Customer's price as", 'Without VAT', 'Unit price', 'Line total', "Customer's total for the whole order (optional)", 'Note']) expect(text, words).toContain(words)
     expect(text).toContain('1 · JKT-01 Rider jacket · Black')
     expect(text).toContain('From the portal')
-    expect(text).toContain('€92.00')
+    expect(text).toContain('€ 92')
     expect(draw('edit')).toContain('aria-label="PAT-05 Patch set · Red: the customer&#x27;s price without VAT"')
   })
   it('changed meanwhile: ONE banner "Here they are now" and the prices as they are now', () => {
@@ -158,7 +158,7 @@ describe('F-CP-114: the window\'s states', () => {
     const html = draw('closed')
     expect(textOf(html)).toContain('A closed or cancelled order keeps its prices.')
     expect(html).not.toContain('<input')
-    expect(textOf(html)).toContain('€95.50')
+    expect(textOf(html)).toContain('€ 95.50')
   })
   it('the currency in words, and every word in both languages (no key left)', () => {
     expect(t('priceCheck.currency', { currency: 'EUR' })).toBe("The order is in EUR: type the customer's price in EUR.")

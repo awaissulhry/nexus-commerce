@@ -5,6 +5,9 @@ import { Info, MoreVertical } from 'lucide-react'
 import { DetailPopover, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { useT } from '../../../i18n/provider'
 import { widthRows } from '../../head/model'
+// owr-s1-4 (4.2): in the chat panel the partner head joins the panel's head as ONE row (its tools: the ⓘ only).
+import { usePanelPlace } from '../../head/panel-place'
+import { PanelHead, PanelKeyRows } from '../../head/view/PanelHead'
 import '../../head/head.css'
 
 /** The partner's keys in the ⓘ: J / K, Enter on a quote, Enter, Shift+Enter, Esc (no modes, no search). A link's guest has no quotes. */
@@ -32,6 +35,37 @@ export interface PartnerWidth {
  */
 export function PartnerHead({ title, label, help, quotes, width }: { title: string; label: string; help: readonly string[]; quotes: boolean; width?: PartnerWidth | null | undefined }): ReactNode {
   const t = useT('record-thread-head')
+  const place = usePanelPlace() // owr-s1-4
+  const keys = (
+    <dl className="fw-rth-keylist">
+      {PARTNER_KEYS.filter((row) => quotes || !row.quote).map((row) => (
+        <div key={row.key} className="fw-rth-keyrow">
+          <dt>
+            <kbd className="nds-kbd">{typeof row.glyph === 'string' ? row.glyph : t(row.glyph.key)}</kbd>
+          </dt>
+          <dd>{t(row.key)}</dd>
+        </div>
+      ))}
+      {place ? <PanelKeyRows door={place.door} /> : null}
+    </dl>
+  )
+  // owr-s1-4 (4.2): in the panel — back · picture + title + sub · the ONE ⓘ (keys + the host's sentences) · Open the order · close.
+  if (place) {
+    return (
+      <PanelHead
+        tools={
+          <DetailPopover trigger={<Info size={18} aria-hidden />} triggerLabel={t('keys.title')} triggerClassName="nds-btn sm quiet icon fw-rth-keys fw-cp-hbtn" label={t('keys.title')} hoverDelay={0}>
+            {keys}
+            {help.map((line) => (
+              <p key={line} className="fw-rtp-help">
+                {line}
+              </p>
+            ))}
+          </DetailPopover>
+        }
+      />
+    )
+  }
   const items: MenuItemDef[] = width
     ? [
         { id: 'width-heading', heading: true, label: t('width.title') },
@@ -53,16 +87,7 @@ export function PartnerHead({ title, label, help, quotes, width }: { title: stri
       <div className="fw-rth-tools">
         {/* The ONE ⓘ — the only place key hints and the long sentences live. */}
         <DetailPopover trigger={<Info size={18} aria-hidden />} triggerLabel={t('keys.title')} triggerClassName="nds-btn sm quiet icon fw-rth-keys" label={t('keys.title')} hoverDelay={0}>
-          <dl className="fw-rth-keylist">
-            {PARTNER_KEYS.filter((row) => quotes || !row.quote).map((row) => (
-              <div key={row.key} className="fw-rth-keyrow">
-                <dt>
-                  <kbd className="nds-kbd">{typeof row.glyph === 'string' ? row.glyph : t(row.glyph.key)}</kbd>
-                </dt>
-                <dd>{t(row.key)}</dd>
-              </div>
-            ))}
-          </dl>
+          {keys}
           {help.map((line) => (
             <p key={line} className="fw-rtp-help">
               {line}

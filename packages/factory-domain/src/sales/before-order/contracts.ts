@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { id, input, instant, output } from '../../core/contracts'
+import { notMoney } from '../../money/marked'
 
 /**
  * B-CQ-002 (customer page › Quotes & incoming, settle L11; 13-backend ★(1), §1): GET /sales/before-order/counts — one customer's
@@ -70,6 +71,13 @@ export const beforeOrderCountsAnswer = beforeOrderCounts.extend({
   partyId: id(),
   /** The customer's sample rounds in progress, Overview's rule (sales.samples.view; with the screen's company when asked). */
   sampleRounds: maybe(),
+  /**
+   * owr-s4-1 (step 1.4; design rec.js "Before an order: … n prices asked"): the customer's open price asks (apps/factory-api
+   * modules/pricing asks.ts, the same rows as GET /pricing/agreed/asks); null without pricelists.view AND the price grain (left out,
+   * never 0). A count, never an amount: notMoney (the server leaves it null for a reader without the grain). Optional: an answer
+   * made before it says nothing.
+   */
+  priceAsks: notMoney(maybe().optional()),
   asOf: instant(),
 })
 export type BeforeOrderCountsAnswer = z.output<typeof beforeOrderCountsAnswer>

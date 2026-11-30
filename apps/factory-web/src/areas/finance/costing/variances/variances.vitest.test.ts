@@ -100,8 +100,8 @@ describe('every design case draws in both languages with no key or placeholder l
     const manager = variancesScreen.cases.find((entry) => entry.id === 'manager')!
     for (const locale of LOCALES) expect(render(screen, manager.model, locale).match(AMOUNT)?.[0] ?? null, `manager (${locale})`).toBeNull()
     const full = render(screen, variancesScreen.cases.find((entry) => entry.id === 'finance')!.model, 'en')
-    expect(full).toContain('Total +€98.40 (4 lines)')
-    expect(full).toContain('Material usage (yield) +€62.40')
+    expect(full).toContain('Total +€ 98.40 (4 lines)')
+    expect(full).toContain('Material usage (yield) +€ 62.40')
     expect(render(screen, variancesScreen.cases.find((entry) => entry.id === 'waits')!.model, 'en')).toContain('Waits for the accountant')
   })
 

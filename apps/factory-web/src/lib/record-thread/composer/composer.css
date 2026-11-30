@@ -429,3 +429,38 @@
   color: var(--nds-text-muted);
   opacity: 1;
 }
+
+/*
+ * owr-s1-4 (4.2; design § 5d; prototype chat.js chatComposer :139-141, v2.css .cd-comp / .cd-in / .rbtn :575-582, :979-980) — the
+ * measured writing bar, ONE look wherever the composer is (the panel, a dock, a window): 10 px on both sides, round buttons 40 × 40 with
+ * an 18 px icon, the box radius 20 and 40 high, everything on ONE middle line.
+ */
+.fw-rt-composer {
+  padding: 8px 10px 10px;
+}
+
+.fw-rt-composer .fw-rt-cx-row {
+  align-items: center;
+  gap: 8px;
+}
+
+.fw-rt-composer .fw-rt-cx-box {
+  border-radius: 20px;
+  min-height: 40px;
+  align-items: center;
+}
+
+.fw-rt-composer .fw-rt-cx-send.nds-btn {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--nds-radius-pill);
+}
+
+.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn svg,
+.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip-menu > .nds-btn svg,
+.fw-rt-composer .fw-rt-cx-send.nds-btn svg {
+  width: 18px;
+  height: 18px;
+}
