@@ -17,15 +17,22 @@ export interface SeenItem {
   readonly kind: string
   readonly bundleId: string | null
   readonly at: string
+  /** owr-s5-19 step 12: a CHANGED_DESIGN line's note (the one "Got it" marks on this device); absent: none. */
+  readonly noteId?: string | null
 }
 
 /** One line's key: its kind, its basket and when it happened (a new answer on the same basket is a new line). */
 export const seenKeyOf = (item: SeenItem): string => `${item.kind}:${item.bundleId ?? '-'}:${item.at}`
 
-/** The lines still to show: news not opened on this device, and every live problem or ask. */
-export function unseenForYou<T extends SeenItem>(items: readonly T[], seen: readonly string[]): T[] {
+/**
+ * The lines still to show: news not opened on this device, and every live problem or ask. owr-s5-19 step 12 (look row W-82 (1);
+ * P/fplus.js:89 chgOpen, :109 fnewsList `chg`): a changed design leaves For you once "Got it" was tapped for its note on this device
+ * (`gotIt`: the device's own marks, tasks/mywork/order-change-seen gotItHere — never sent), however the basket was opened.
+ */
+export function unseenForYou<T extends SeenItem>(items: readonly T[], seen: readonly string[], gotIt: readonly string[] = []): T[] {
   const opened = new Set(seen)
-  return items.filter((item) => !SEEN_KINDS.includes(item.kind) || !opened.has(seenKeyOf(item)))
+  const got = new Set(gotIt)
+  return items.filter((item) => !(item.kind === 'CHANGED_DESIGN' && item.noteId && got.has(item.noteId)) && (!SEEN_KINDS.includes(item.kind) || !opened.has(seenKeyOf(item))))
 }
 
 /** The keys with one more, newest last, at most SEEN_KEPT. */

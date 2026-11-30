@@ -22,6 +22,9 @@ export interface BasketOpen {
  *   anything else        null
  *
  * Null: the caller goes on as before (Scan anything looks the code up; the home's router tries its tasks).
+ * owr-s5-19 step 7 (look row W-5; design walk 5 "B-0405"): a typed basket NAME ("B-0001J2", the name every floor screen shows) is a free
+ * code too: the server reads it as that basket's card code (production/baskets/read.ts codeOf), and the page opens at the card code
+ * the server answered, so the page, its writes and its address are the card's, as after a scan.
  */
 export async function basketOpenFor(api: ApiClient, deviceMode: string | null | undefined, read: ScanRead, stationMode?: FloorMode | null): Promise<BasketOpen | null> {
   const page = basketPageFor(deviceMode, read, stationMode)
@@ -29,5 +32,7 @@ export async function basketOpenFor(api: ApiClient, deviceMode: string | null | 
   const code = basketToAsk(deviceMode, read, stationMode)
   if (code === null) return null
   const answer = await fetchBasket(api, code, true)
-  return answer.ok ? { page: basketPath(code), code } : null
+  if (!answer.ok) return null
+  const card = answer.value.basket?.code ?? code
+  return { page: basketPath(card), code: card }
 }

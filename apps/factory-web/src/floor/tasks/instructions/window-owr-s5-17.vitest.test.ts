@@ -40,11 +40,13 @@ const send = { label: 'Send', onPress: () => undefined, id: 'send' }
 const stepOf = (id: string): InstructionsStep => caseOf(id).step
 
 describe('owr-s5-17 B: the window\'s foot — Close, and only the page\'s main action that stays in the window', () => {
-  it('open with Seen due: Close then Seen; open with nothing due: Close alone, the main one', () => {
+  // owr-s5-19 step 13 (b) (W-82 (3); P/office.js:172 `<button class="btn">Close</button>`): moved to the new truth — Close alone is the
+  // plain button (secondary), not the strong one.
+  it('open with Seen due: Close then Seen; open with nothing due: Close alone, a plain button', () => {
     expect(windowActions(stepOf('first-time'), [back, seen], close).map((action) => action.id)).toEqual(['close', 'seen'])
     const alone = windowActions(stepOf('not-due'), [{ ...back, variant: 'primary' }], close)
     expect(alone).toHaveLength(1)
-    expect([...alone][0]).toMatchObject({ id: 'close', variant: 'primary', label: 'Close' })
+    expect([...alone][0]).toMatchObject({ id: 'close', variant: 'secondary', label: 'Close' })
   })
 
   it('a spec problem keeps its Back and Send; after it, Close then back to the instruction; a failure or the camera: Close', () => {
@@ -91,7 +93,9 @@ describe('owr-s5-17 B: the basket page opens the design as a window, never the i
     expect(page).toContain("case 'designPage':\n        return load.state === 'ready' && load.read.designPageHref ? setDesignOpen(true) : undefined")
     expect(page).toContain("case 'closeDesign':\n        return setDesignOpen(false)")
     expect(page).not.toContain('router.push(load.read.designPageHref)')
-    expect(view).toContain("<FloorInstructions window={{ code: model.design.code, operationId: model.design.operationId, title: designWord, closeLabel: tb('steps.close'), onClose: () => onAction({ type: 'closeDesign' }) }} />")
+    // owr-s5-19 step 13 (a): moved to the new truth — the window's title names what the basket is ("Design page · Race suit No. 19").
+    expect(view).toContain("<FloorInstructions window={{ code: model.design.code, operationId: model.design.operationId, title: designTitle, closeLabel: tb('steps.close'), onClose: () => onAction({ type: 'closeDesign' }) }} />")
+    expect(view).toContain("const designTitle = view.basket.words.label ? tb('page.designTitle', { name: view.basket.words.label }) : designWord")
   })
 
   it('the window opens its basket\'s own code at its step, takes no other page\'s hand-over and reads no open work', () => {

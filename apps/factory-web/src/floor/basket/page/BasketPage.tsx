@@ -80,6 +80,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [askOpen, setAskOpen] = useState(false)
   // owr-s5-15: this page sent the locked basket's ask (until the next read says it).
   const [accessAsked, setAccessAsked] = useState(false)
+  // owr-s5-19 step 11 (look row W-21 (2); P/app.js:220 fask): when the locked basket's one-tap ask went — the short floating line.
+  const [accessAskedAt, setAccessAskedAt] = useState<number | null>(null)
   // owr-s5-17 (look row W-82 (3)): the design window over this page (the instructions screen as the floor's window).
   const [designOpen, setDesignOpen] = useState(false)
   const [photo, setPhoto] = useState<{ readonly code: string; readonly words: string } | null>(null)
@@ -280,6 +282,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (outcome.problem) return outcome.problem
       feedback('success')
       setAccessAsked(true)
+      setAccessAskedAt(Date.now())
       return null
     })
 
@@ -416,6 +419,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         photo,
         online,
         accessAsked,
+        accessAskedAt,
       }}
       onFrame={onFrame}
       onAction={onAction}

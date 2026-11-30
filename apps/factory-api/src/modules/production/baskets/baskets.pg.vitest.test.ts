@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
@@ -682,5 +683,108 @@ describe('owr-s5-14 — For you in words, the answered ask, the changed design f
     }
     const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
     if (read.changedDesign) expect(read.changedDesign.words).not.toMatch(/^The design changed:/)
+  })
+})
+
+/**
+ * owr-s5-19 step 7 (look row W-5; design walk 5: Omar types the basket's NAME and it opens) — written, run at the end (Owner rule). The
+ * floor shows a basket as "B-" and the running part of its card code (web floor/basket/model basketNameOf); typed under "No camera? Type
+ * the basket number" it reads that basket. Walls: another site's floor and an office person limited to another customer get 404 by the
+ * name as by the code; a name of no basket, or of two (never a guess), is not found.
+ */
+describe('owr-s5-19 step 7 — GET /production/baskets/<the basket\'s NAME>', () => {
+  // owr-s5-19 step 15: the name reads a ticket's code (`BN-<tag>-<ref>-<check>`: the ref a whole middle part). The seed's bundles carry
+  // 3-part codes (SEED-BN-000n), so bundle 1 wears a ticket's code in this block (triggers off) and gets its own back after it.
+  const ticket = formatScanId({ type: 'BUNDLE', tenantTag: tenantTag(A.tenant), ref: 987_654 })
+  let seedCode = ''
+  beforeAll(async () => {
+    seedCode = await codeOf(A.bundle1)
+    await replica('UPDATE "Bundle" SET code = $2 WHERE id = $1', [A.bundle1, ticket])
+  })
+  afterAll(async () => {
+    if (seedCode) await replica('UPDATE "Bundle" SET code = $2 WHERE id = $1', [A.bundle1, seedCode])
+  })
+
+  it('"B-<running part>" reads the one basket of the site whose card code it names, as a scan; typed in small letters too', async () => {
+    const code = await codeOf(A.bundle1)
+    const ref = code.split('-')[2]!
+    const name = `B-${ref}`
+    const [alike] = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" WHERE "siteId" = $1 AND split_part(code, '-', 3) = $2`, [A.siteA1, ref])
+    expect(alike!.n, 'the seed names one basket of A1 by this name').toBe(1)
+    const read = await ok('worker', 'GET', `/production/baskets/${encodeURIComponent(name)}?via=scan`)
+    expect(read.basket).toMatchObject({ id: A.bundle1, code })
+    expect(read.scanned).toBe(true)
+    expect((await ok('worker', 'GET', `/production/baskets/${encodeURIComponent(name.toLowerCase())}`)).basket.id).toBe(A.bundle1)
+    expect((await ok('lead', 'GET', `/production/baskets/${encodeURIComponent(name)}`)).basket.id).toBe(A.bundle1)
+  })
+
+  it('the brand wall: another site\'s floor and an office person limited to another customer get 404 by the name; a name of no basket 404', async () => {
+    const name = `B-${(await codeOf(A.bundle1)).split('-')[2]!}`
+    expect((await call('otherSite', 'GET', `/production/baskets/${encodeURIComponent(name)}`)).statusCode).toBe(404)
+    const other = await call('otherCustomer', 'GET', `/production/baskets/${encodeURIComponent(name)}`)
+    expect(other.statusCode).toBe(404)
+    expect(other.body).not.toContain(await codeOf(A.bundle1))
+    expect((await call('worker', 'GET', '/production/baskets/B-ZZZZZZZZ')).statusCode).toBe(404)
+    // A code that is no name keeps today's answer.
+    expect((await call('worker', 'GET', '/production/baskets/B-NOT-THERE')).statusCode).toBe(404)
+  })
+
+  it('step 15: the ref is a WHOLE code part — a short name ("B-1") reads no code that only contains it; a 3-part code is read by its name', async () => {
+    const [whole] = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" WHERE "siteId" = $1 AND split_part(code, '-', 3) = '1'`, [A.siteA1])
+    expect(whole!.n, 'no basket of A1 has "1" as its third part').toBe(0)
+    expect((await call('worker', 'GET', '/production/baskets/B-1')).statusCode).toBe(404)
+    // The ticket's own running part, cut short, names nothing either.
+    const ref = ticket.split('-')[2]!
+    expect((await call('worker', 'GET', `/production/baskets/${encodeURIComponent(`B-${ref.slice(1)}`)}`)).statusCode).toBe(404)
+    // The seed's 3-part code (SEED-BN-0002: its ref is its last part) is read by its name too, as the floor shows it ("B-0002"),
+    // when it is the only basket of A1 with that third part; by its code always.
+    const second = await codeOf(A.bundle2)
+    const secondRef = second.split('-')[2]!
+    const [alike] = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" WHERE "siteId" = $1 AND split_part(code, '-', 3) = $2`, [A.siteA1, secondRef])
+    const byName = await call('worker', 'GET', `/production/baskets/${encodeURIComponent(`B-${secondRef}`)}`)
+    if (alike!.n === 1) expect(byName.statusCode).toBe(200)
+    else expect(byName.statusCode).toBe(404)
+    expect((await ok('worker', 'GET', `/production/baskets/${encodeURIComponent(second)}`)).basket.id).toBe(A.bundle2)
+  })
+
+  it('two baskets of the site named alike: not found — the name is never a guess', async () => {
+    const code = await codeOf(A.bundle1)
+    const ref = code.split('-')[2]!
+    const twin = newId()
+    // A second bundle of the same work order whose card code has the same running part (by hand, triggers off).
+    await replica(
+      `INSERT INTO "Bundle" SELECT (jsonb_populate_record(b, jsonb_build_object('id', $2::uuid, 'code', $3::text, 'replacedCodes', '[]'::jsonb))).* FROM "Bundle" b WHERE b.id = $1`,
+      [A.bundle2, twin, `TW-IN-${ref}-9`],
+    )
+    try {
+      expect((await call('worker', 'GET', `/production/baskets/${encodeURIComponent(`B-${ref}`)}`)).statusCode).toBe(404)
+      // Its own card code reads it as before.
+      expect((await ok('worker', 'GET', `/production/baskets/${encodeURIComponent(code)}`)).basket.id).toBe(A.bundle1)
+    } finally {
+      await replica('DELETE FROM "Bundle" WHERE id = $1', [twin])
+    }
+  })
+})
+
+/**
+ * owr-s5-19 step 12 (look row W-82 (1); P/fplus.js:89 chgOpen) — written, run at the end (Owner rule). A CHANGED_DESIGN line of the
+ * worker's home carries its note's own id, so the phone hides it once "Got it" was tapped for that note there (the mark stays on the
+ * device: nothing comes back, no read record of a worker); the other lines carry none.
+ */
+describe('owr-s5-19 step 12 — the For-you line of a changed design names its note', () => {
+  it('each CHANGED_DESIGN line\'s noteId is the newest "The design changed" note of its basket\'s work order; no other line has one', async () => {
+    const home = await ok('worker', 'GET', '/production/baskets/home')
+    for (const item of home.forYou as Json[]) {
+      if (item.kind !== 'CHANGED_DESIGN') {
+        expect(item.noteId ?? null).toBeNull()
+        continue
+      }
+      const [newest] = await admin<{ id: string }>(
+        `SELECT m.id::text AS id FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" JOIN "Bundle" b ON b."workOrderId" = t."recordId"
+          WHERE b.id = $1 AND t."recordType" = 'WorkOrder' AND m."forFloor" AND m."bodyText" LIKE 'The design changed:%' ORDER BY m.at DESC, m.id DESC LIMIT 1`,
+        [item.bundleId],
+      )
+      expect(item.noteId).toBe(newest!.id)
+    }
   })
 })

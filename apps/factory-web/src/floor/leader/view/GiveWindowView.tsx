@@ -24,7 +24,7 @@ export interface GivePerson {
   readonly key: string
   /** Shown name: the person's, or "Person n" where names are not shown. */
   readonly label: string
-  /** What the person holds now (a basket's code), or null: free. */
+  /** What the person holds now (the basket's name, "B-0405": owr-s5-19), or null: free. */
   readonly holds: string | null
   /** Holds THIS basket now. */
   readonly current: boolean

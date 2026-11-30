@@ -304,6 +304,15 @@
 .nds-backdrop.sheet > .nds-modal.fw-floor-dialog > .nds-modal-grab {
   display: none;
 }
+/* owr-s5-19 step 1 (look rows W-4 (6), W-14 (c), W-76, W-89, W-90, W-91, W-94, W-97, W-98; P v2.css:413 `#modal-root.d-floor .ibtn
+   {width:48px;height:48px}`): every floor window's Close (the DS Modal's ×: 28 × 28 on a PC, 44 × 44 in the phone's sheet) is the
+   floor's 48 × 48 target — the floor tier's `--nds-density-target-min` (FloorApp sets data-density="floor" on <html>, so a window
+   portalled to <body> reads it). One class more than the DS sheet's rule (modalSheet.css), so the phone takes it too; a held Close
+   (inside its tooltip) as well. */
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-h .nds-modal-x {
+  width: var(--nds-density-target-min);
+  height: var(--nds-density-target-min);
+}
 /* owr-s5-12 (look rows W-6, W-93, W-97; P css base `.modal{width:min(var(--mw,560px),…)}` + v2 `#modal-root.d-floor .modal{--mw:640px}`):
    EVERY floor window is ONE width on a tablet or a PC, the design's 640 px, whatever size it opens with (it was per window: Give to 440,
    Problem and Steps 560, the handover 640). ONE size, `--fw-floor-window`; a phone keeps the DS sheet (modalSheet.css, under 720 px).

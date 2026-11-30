@@ -47,7 +47,8 @@
     "voiceLost": "Il messaggio vocale ha bisogno della rete: non è partito. Di' al tuo caposquadra cosa ti serve.",
     "voiceFailed": "La richiesta è partita, il messaggio vocale no. Di' al tuo caposquadra cosa ti serve.",
     "takeIt": "Lo prendo io",
-    "answerGroup": "Rispondi alla richiesta"
+    "answerGroup": "Rispondi alla richiesta",
+    "asked": "Chiesto. Qui vedi quando è fatto."
   },
   "answer": {
     "title": "Una risposta per te",
@@ -151,6 +152,7 @@
     "rec": {
       "what": {
         "basket": "Cesto",
+        "paused": "In pausa",
         "problem": "Problema",
         "photo": "Foto",
         "quality": "Controllo qualità",
@@ -164,6 +166,7 @@
         "other": "Azione"
       },
       "to": {
+        "waiting": "In attesa",
         "working": "In lavorazione",
         "paused": "In pausa",
         "done": "Fatto",

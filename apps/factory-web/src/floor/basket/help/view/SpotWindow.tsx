@@ -5,6 +5,8 @@ import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { TaskLine } from '../../../tasks/shared/view/TaskParts'
 import { SPOTS } from '../model'
+// owr-s5-19 step 2 (look rows W-14 (t), W-6, W-97 (1)): a floor window names the basket by its NAME ("B-0001J2"), never its card code.
+import { basketNameOf } from '../../model'
 import '../help2.css'
 
 /**
@@ -30,7 +32,7 @@ export function SpotWindow({ open, basketCode, picture, value, busy, failed, onP
     <Modal
       open={open}
       onClose={onClose}
-      title={t('spot.title', { code: basketCode })}
+      title={t('spot.title', { code: basketNameOf(basketCode) })}
       size="md"
       sheet
       className="fw-floor-dialog"
