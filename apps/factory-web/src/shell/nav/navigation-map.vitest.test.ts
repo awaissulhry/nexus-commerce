@@ -884,8 +884,12 @@ describe('Sales opens on Orders; Incoming declares its badge (F-SA-210)', () => 
     const main = sales.sections!.find((section) => section.id === 'sales-main')!
     expect(main.items.map((item) => item.id)).toEqual(['sales-orders', 'sales-incoming', 'sales-quotes', 'sales-customers'])
     expect(main.items.find((item) => item.id === 'sales-incoming')!.badge).toBe('sales.incoming.waiting')
-    // No other Sales row carries a badge.
-    expect(main.items.filter((item) => item.badge).map((item) => item.id)).toEqual(['sales-incoming'])
+    // owr-b-4 (prototype pageCount 'orders'): Orders carries its number too; no other Sales row carries a badge.
+    expect(main.items.filter((item) => item.badge).map((item) => [item.id, item.badge])).toEqual([
+      ['sales-orders', 'sales.orders.all'],
+      ['sales-incoming', 'sales.incoming.waiting'],
+    ])
+    expect(sales.sections!.filter((section) => section.id !== 'sales-main').flatMap((section) => section.items).filter((item) => item.badge)).toEqual([])
   })
   // owr-b-4 (R2 C1; prototype ui.js railHTML): the rail's Sales icon carries Incoming's number — the same key; no other area has one.
   it('the Sales area (the rail) carries Incoming\'s badge key; no other area does', () => {
@@ -897,14 +901,19 @@ describe('Sales opens on Orders; Incoming declares its badge (F-SA-210)', () => 
 
 // ── owb-fl-lm9 (LM look row 28; lead 88, shared-asks 21:2x item 3): Production's menu opens with the prototype's four ──
 describe('Production opens with the order workflow prototype\'s four; Baskets board declares its number (owb-fl-lm9)', () => {
-  it('Baskets board · Teams · Order structures · Chains first, every other page after them; only Baskets board carries a badge', () => {
+  it('Baskets board · Teams · Order structures · Chains first, every other page after them; the first three carry a badge (owr-b-4)', () => {
     const production = OFFICE_NAV.areas.find((area) => area.id === 'production')!
     const rows = production.sections!.flatMap((section) => section.items)
     expect(rows.slice(0, 4).map((item) => item.id)).toEqual(['production-baskets', 'production-teams', 'production-order-structures', 'production-chains'])
     expect(production.sections![0]!.items.slice(4).map((item) => item.id)).toEqual(['production-overview', 'production-floor', 'production-work-orders', 'production-dispatch'])
     // Nothing is lost (plan § 5 E): every page of the area keeps its row.
     expect(rows).toHaveLength(16)
-    expect(rows.filter((item) => item.badge).map((item) => [item.id, item.badge])).toEqual([['production-baskets', 'production.baskets.onBoard']])
+    // owr-b-4 (prototype pageCount 'board', 'teams', 'rules'): Teams = no team yet, Order structures = rules never used; Chains none.
+    expect(rows.filter((item) => item.badge).map((item) => [item.id, item.badge])).toEqual([
+      ['production-baskets', 'production.baskets.onBoard'],
+      ['production-teams', 'production.teams.noTeam'],
+      ['production-order-structures', 'production.orderStructures.neverUsed'],
+    ])
   })
 })
 // ── end owb-fl-lm9 ──
