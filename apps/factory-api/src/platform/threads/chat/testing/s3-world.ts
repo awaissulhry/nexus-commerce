@@ -79,6 +79,17 @@ export async function s3World(h: Harness, namespace: string): Promise<S3World> {
     for (const [key, id] of Object.entries(office) as [keyof typeof office, string][]) {
       await client.user.create({ data: { id, email: `${key.toLowerCase()}.${namespace}@example.com`, displayName: names[key], status: 'ACTIVE', audience: 'OFFICE', locale: 'en' }, select: { id: true } })
     }
+    // Their roles as the database holds them (the bell and the mention checks read the live roles: personReads): the owner, sales,
+    // sales limited to customer B, the Factory designer; Nina Nobody holds none.
+    const officeRoles = new Map((await client.role.findMany({ where: { audience: 'OFFICE', key: { in: ['owner', 'sales', 'designer'] } }, select: { id: true, key: true } })).map((role) => [role.key, role.id]))
+    for (const [userId, key, partyIds] of [
+      [office.owner, 'owner', []],
+      [office.sales, 'sales', []],
+      [office.salesB, 'sales', [p3]],
+      [office.designer, 'designer', []],
+    ] as const) {
+      await client.roleAssignment.create({ data: { id: newId(), userId, roleId: officeRoles.get(key)!, allCompanies: true, partyIds: [...partyIds], validFrom: new Date(now.getTime() - 60_000) }, select: { id: true } })
+    }
   })
   await adminOf(h)(
     `INSERT INTO "PortalSettings" (id, "tenantId", "partyId", "portalOn", "createdAt", "updatedAt") VALUES ($1, $2, $1, true, now(), now())
