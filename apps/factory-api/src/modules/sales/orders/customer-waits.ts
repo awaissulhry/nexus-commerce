@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { anyOf, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
@@ -82,8 +82,10 @@ export async function customerWaits(caller: CommandCaller, partyId: string): Pro
   const actor = actorOf(context)
   if (!isUuid(partyId)) throw new NotFoundError('Customer not found.')
   return caller.withClient(async (db) => {
+    // owr-s2-29: ONE clause for "either right" (anyOf): a reader of every customer has the empty clause, and Prisma drops an empty object
+    // inside OR (`OR: [{}, NO_ROWS]` matched no row: Sales with orders.view over every customer and no parties.view got 404).
     const reached = await db.party.findFirst({
-      where: { AND: [{ id: partyId }, { OR: [scopeWhere(actor, ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput] }] },
+      where: { AND: [{ id: partyId }, anyOf([scopeWhere(actor, ORDERS_VIEW, { party: 'id' }), scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE)]) as Prisma.PartyWhereInput] },
       select: { id: true },
     })
     if (!reached) throw new NotFoundError('Customer not found.')

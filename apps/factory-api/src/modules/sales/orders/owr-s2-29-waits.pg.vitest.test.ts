@@ -15,6 +15,10 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './t
  *             stays REST
  *   WALL      customer B never reads customer A's waits: P4's answer holds none of P1's orders (a reader of every customer and a
  *             reader of P4 only); P4's reader asking for P1 gets 404 "Customer not found." and none of P1's ids; never an amount
+ *   SCOPE     a reader of every customer with orders.view and no parties.view reaches the customer (one `anyOf` clause: Prisma drops
+ *             an empty object inside OR — it was 404)
+ *   SUBJECT   GET /sales/orders: a row's `subject` = the customer's Draft/Sent order it was confirmed from (portal-orders/store.ts
+ *             orderSubjects); an order made in the office: null; P4's reader never gets P1's row or its subject
  */
 
 vi.setConfig({ testTimeout: 120_000 })
@@ -40,6 +44,8 @@ beforeAll(async () => {
     { sql: `UPDATE "SalesOrder" SET "depositRequired" = false, status = 'CONFIRMED' WHERE id = $1`, values: [w.ids.so2] },
     deposit(PAID, w.ids.so2, 'PAID', 111111),
     deposit(CANCELLED, w.ids.so2, 'CANCELLED', 222222),
+    // SUBJECT: SEED-SO-0002 was confirmed from SEED-RQ-0002 (ACCEPTED): its subject names the row.
+    { sql: `UPDATE "PortalOrderRequest" SET subject = 'Made-up race kit 2027' WHERE id = $1`, values: [w.ids.rq2] },
   ])
 }, 900_000)
 
@@ -88,5 +94,31 @@ describe('C-O9 the deposit waits on the customer (owr-s2-29)', () => {
     expect(theirs.statusCode).toBe(404)
     expect(theirs.json().error.message).toBe('Customer not found.')
     for (const id of [w.ids.so1, w.ids.so2, w.ids.so3, OPEN_EXTRA]) expect(theirs.body).not.toContain(id)
+  })
+})
+
+describe('owr-s2-29 — SCOPE and the office rows\' subject (C-O10a)', () => {
+  it('SCOPE: orders.view over every customer, no parties.view, reaches the customer (200, not 404)', async () => {
+    const read = await waits('sales', w.ids.p1)
+    expect(read.statusCode, read.body.slice(0, 300)).toBe(200)
+    expect((read.json() as Json).partyId).toBe(w.ids.p1)
+  })
+
+  it('SUBJECT: a row says the subject of the customer\'s order it was confirmed from; an order made in the office: null', async () => {
+    const read = await w.get('sales', `/sales/orders?partyId=${w.ids.p1}&limit=50`)
+    expect(read.statusCode, read.body.slice(0, 300)).toBe(200)
+    const rows = (read.json() as Json).orders as Json[]
+    expect(rows.find((row) => row.id === w.ids.so2)?.subject).toBe('Made-up race kit 2027')
+    const so1 = rows.find((row) => row.id === w.ids.so1)
+    expect(so1).toBeDefined()
+    expect(so1!.subject).toBeNull()
+    for (const row of rows) expect(row).toHaveProperty('subject')
+  })
+
+  it('BRAND WALL: P4\'s reader never gets P1\'s rows nor their subject', async () => {
+    const read = await w.get('onlyP4', '/sales/orders?limit=50')
+    expect(read.statusCode, read.body.slice(0, 300)).toBe(200)
+    expect(read.body).not.toContain('Made-up race kit 2027')
+    for (const id of [w.ids.so1, w.ids.so2, w.ids.so3]) expect(read.body).not.toContain(id)
   })
 })
