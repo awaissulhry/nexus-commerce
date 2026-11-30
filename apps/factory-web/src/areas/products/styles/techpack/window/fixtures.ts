@@ -77,7 +77,7 @@ export const designScreen = defineDesignScreen<Case>({
   title: 'Tech pack PDF (window and scanned QR)',
   view: ({ model }: { model: Case }) => inWindow(createElement(TechPackWindowView, { model: model.model }), PERMISSIONS[model.role]),
   cases: [
-    { id: 'workshop', label: 'v3 workshop copy (production manager)', model: windowCase('production'), note: 'Revision and version pickers, Make new version, Print; the draft banner; who made it and the code under its QR.' },
+    { id: 'workshop', label: 'v3 workshop copy (production manager)', model: windowCase('production'), note: 'Revision and version pickers, Make new version (no Print: owr-s4-18, the design has none); the draft banner; who made it and the code under its QR.' },
     { id: 'customer', label: 'v2 customer copy in English', model: windowCase('production', { versionId: VERSIONS[1]!.id }) },
     { id: 'reader', label: 'A reader without Make', model: windowCase('viewer'), note: 'Make new version held: the production manager or the buyer makes it.' },
     { id: 'make', label: 'Make new version (here)', model: windowCase('production', { make: { styleCode: 'DEMO-JKT-01', styleName: 'Giacca Touring Demo', revision: { revision: 3, status: 'DRAFT' }, nextLabel: null, complete: null, archived: false, draft: { audience: 'SUBCONTRACTOR', language: 'en', sections: defaultSections('SUBCONTRACTOR') }, busy: false, problem: null } }), note: 'owr-s4-7: the design\'s window (Reader, Language, Parts for this reader); here no next version and no gaps (this page reads neither).' },

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { FileText, Printer, QrCode, RefreshCw, ShieldOff } from 'lucide-react'
+import { FileText, QrCode, RefreshCw, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
@@ -55,8 +55,9 @@ export interface TechPackWindowActions {
 /**
  * tab:styles.techpack "Tech pack PDF" (sent to workshops and customers; kept open while sampling): a stored version of the
  * revision's tech pack in the DS PdfViewer — which revision, which version (each says its audience, language and the code
- * printed under its QR), Make new version, Print. Opened from a scanned QR (`/tech-pack/<code>`), it first says whether that
- * printed page is current, and offers the newest. Fetches nothing: TechPackWindow.tsx loads it.
+ * printed under its QR), Make new version. Opened from a scanned QR (`/tech-pack/<code>`), it first says whether that printed page
+ * is current, and offers the newest. Fetches nothing: TechPackWindow.tsx loads it. owr-s4-18 (A11; design techpack.js:157, :162, :218:
+ * "Make the tech pack PDF…" and "Download", never Print): no Print button — the viewer's own Download saves the PDF.
  */
 export function TechPackWindowView({ model, actions }: { model: TechPackWindowModel; actions?: TechPackWindowActions }) {
   return (
@@ -113,7 +114,7 @@ function Window({ model, actions }: { model: TechPackWindowModel; actions?: Tech
 
   return (
     <div className="fw-tp-window">
-      <div className="fw-tp-window-band fw-tp-noprint">
+      <div className="fw-tp-window-band">
         <span className="fw-tp-cell">
           <h1 className="fw-tp-h1">{title}</h1>
           <span className="fw-tp-hint">{style ? style.name : t('techpack.window.reading')}</span>
@@ -139,9 +140,6 @@ function Window({ model, actions }: { model: TechPackWindowModel; actions?: Tech
           )}
           <Button size="sm" heldReason={!model.can.make ? t('techpack.held.noMake') : !model.online ? t('techpack.held.offline') : !revision ? t('techpack.held.noRevision') : null} onClick={() => actions?.onMake?.()}>
             <FileText size={13} aria-hidden /> {t('techpack.window.make')}
-          </Button>
-          <Button size="sm" variant="primary" heldReason={pdf ? null : t('techpack.window.printHeld')} onClick={() => window.print()}>
-            <Printer size={13} aria-hidden /> {t('techpack.window.print')}
           </Button>
         </span>
       </div>
@@ -182,7 +180,7 @@ function Window({ model, actions }: { model: TechPackWindowModel; actions?: Tech
       {revision && revision.status !== 'RELEASED' && version && <Banner tone={revision.status === 'DRAFT' ? 'info' : 'warning'} title={t(revision.status === 'DRAFT' ? 'techpack.banner.draft' : 'techpack.banner.obsolete', { revision: revision.revision })} />}
 
       {version && (
-        <p className="fw-tp-hint fw-tp-noprint">
+        <p className="fw-tp-hint">
           {t('techpack.window.made', { audience: version.audience ? t(`techpack.audienceLong.${version.audience}`) : '—', code: printedCode(version.code), at: formatDateTime(version.createdAt, { locale }), by: version.createdBy ?? '—' })}
         </p>
       )}
