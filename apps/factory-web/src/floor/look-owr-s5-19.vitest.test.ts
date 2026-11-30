@@ -1,9 +1,14 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createElement, type ReactElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { messagesFor } from '../lib/i18n/messages'
+import { I18nProvider } from '../lib/i18n/provider'
 import type { BasketTeam } from './basket/api'
 import { basketNameOf } from './basket/model'
+import { UndoBar } from './basket/undo/view/UndoBar'
 import { givePeopleOf } from './leader/give'
 
 /**
@@ -25,6 +30,7 @@ function filesUnder(folder: string, test: (name: string) => boolean): string[] {
 }
 
 const CODE = 'BN-NZ-0001J2-2'
+const draw = (element: ReactElement, namespaces: readonly string[] = ['floor', 'floor-basket']) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [...namespaces]) }, element))
 
 describe('step 2 — a floor window names the basket by its NAME, never its card code (W-14 (t), W-98 (t), W-6, W-97 (1))', () => {
   it('the name is "B-" and the running part of the card code (the print\'s rule)', () => {
@@ -83,5 +89,36 @@ describe('step 2 — a floor window names the basket by its NAME, never its card
       .filter((file) => raw.test(readFileSync(file, 'utf8')))
       .map((file) => file.slice(FLOOR.length))
     expect(found).toEqual([])
+  })
+})
+
+describe('step 3 — the Undo bar after a give: the letters and the first name of who had it → who has it (W-97 (2), S5-13 (2))', () => {
+  const give = { kind: 'give' as const, code: CODE, from: 'Omar Operator', to: 'Petra Printer', assignment: { id: 'a-1', version: 1 }, backTo: 'w-1' }
+
+  it('each person as the floor\'s person mark (P fundoBar: pFace + the first name), no person icon, no whole name', () => {
+    const html = draw(createElement(UndoBar, { model: { entry: give, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
+    expect(html.match(/class="fw-rw-who"/g)).toHaveLength(2)
+    expect(html).toContain('>OO<')
+    expect(html).toContain('>PP<')
+    expect(html).toContain('<bdi>Omar</bdi>')
+    expect(html).toContain('<bdi>Petra</bdi>')
+    expect(html.indexOf('<bdi>Omar</bdi>')).toBeLessThan(html.indexOf('<bdi>Petra</bdi>'))
+    expect(html).not.toContain('lucide-user-round')
+    expect(html).not.toContain('Petra Printer')
+    // the basket by its name, as before
+    expect(html).toContain('>B-0001J2<')
+  })
+
+  it('nobody held it before: only who has it now', () => {
+    const html = draw(createElement(UndoBar, { model: { entry: { ...give, from: null, backTo: null }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
+    expect(html.match(/class="fw-rw-who"/g)).toHaveLength(1)
+    expect(html).toContain('<bdi>Petra</bdi>')
+  })
+
+  it('basket.css: the two people on ONE line, a long first name cut with an ellipsis; the old person-icon rules are gone', () => {
+    const css = src('./basket/basket.css')
+    expect(css).toContain('.fw-bk-undo-way:has(> .fw-rw-who) {\n  flex-wrap: nowrap;\n}')
+    expect(css).toContain('.fw-bk-undo-way > .fw-rw-who > bdi {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}')
+    expect(css).not.toContain('.fw-bk-undo-p')
   })
 })

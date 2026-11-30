@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, RotateCcw, UserRound, X } from 'lucide-react'
+import { ArrowRight, RotateCcw, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
@@ -8,6 +8,7 @@ import { FloatLine, useFloatShown } from '../../../frame/view/FloatLine'
 import { BASKET_NS, BasketPic } from '../../parts'
 import { DockChip } from '../../dock/BasketDock'
 import { basketNameOf } from '../../model'
+import { WorkerMark } from '../../row-words'
 import type { UndoEntry, UndoSaid } from '../store'
 import '../../basket.css'
 
@@ -27,6 +28,9 @@ import '../../basket.css'
  * Stitching", P/fplus.js:229 give → toast "B-0405 → Tilde"): with each new change, the short floating line at the top says it for 2.6 s
  * (frame/view/FloatLine) — the basket's name → where it went (the department's short name, Ready to ship, or who has it now); kept on
  * the phone, it says so. On whichever floor page the bar stands (a Done goes home: the line goes on there for the rest of its time).
+ * owr-s5-19 step 3 (look rows W-97 (2), S5-13 (2); P/fsteps.js:113 fundoBar `l.give`: `pFace(id, 26)` + the first name in bold): a give's
+ * "who had it → who has it" is the floor's person mark (row-words WorkerMark: the letters in their tone + the first name), on one line
+ * — "PP Petra → OO Omar" — never a person icon with the whole name cut on a phone.
  */
 export interface UndoBarModel {
   readonly entry: UndoEntry | null
@@ -80,17 +84,9 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
               </>
             ) : (
               <>
-                {entry.from ? (
-                  <span className="fw-bk-undo-p">
-                    <UserRound aria-hidden="true" />
-                    <bdi>{entry.from}</bdi>
-                  </span>
-                ) : null}
+                {entry.from ? <WorkerMark name={entry.from} /> : null}
                 <ArrowRight className="fw-bk-mirror" aria-hidden="true" />
-                <span className="fw-bk-undo-p">
-                  <UserRound aria-hidden="true" />
-                  <bdi>{entry.to}</bdi>
-                </span>
+                <WorkerMark name={entry.to} />
               </>
             )}
           </span>

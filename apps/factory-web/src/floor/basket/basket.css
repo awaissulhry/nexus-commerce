@@ -1099,23 +1099,21 @@ button.fw-bk-stepbar:focus-visible {
   width: 1.25rem;
   height: 1.25rem;
 }
-.fw-bk-undo-p {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: var(--nds-space-6);
-  min-width: 0;
-  font-weight: var(--nds-font-weight-bold);
+/* owr-s5-19 step 3 (look rows W-97 (2), S5-13 (2); P/fsteps.js:113 fundoBar `l.give`, q-floor.css:49 `.fu-p`, :85 `.fundo .fu-w:has(.fu-p)
+   {flex-wrap:nowrap}` + `.fu-p b{ellipsis}`): a give's people are the floor's person mark (row-words WorkerMark: the letters + the first
+   name, bold), on ONE line; a long first name gives way with an ellipsis, the letters never. */
+.fw-bk-undo-way:has(> .fw-rw-who) {
+  flex-wrap: nowrap;
 }
-.fw-bk-undo-p > bdi {
+.fw-bk-undo-way > .fw-rw-who {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.fw-bk-undo-way > .fw-rw-who > bdi {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.fw-bk-undo-p > svg {
-  flex: none;
-  width: 1.125rem;
-  height: 1.125rem;
 }
 .fw-bk-undo-said {
   flex: 1 1 100%;
