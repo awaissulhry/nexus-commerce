@@ -299,7 +299,7 @@ function Sheet(props: PricesSheetProps) {
       }
       const answer = await run(act)
       if (answer.ok) typedRef.current.delete(cell)
-      else if (answer.why === 'price' || answer.why === 'negative' || answer.why === 'big' || answer.why === 'confirmFirst') {
+      else if (answer.why === 'price' || answer.why === 'negative' || answer.why === 'big') {
         typedRef.current.set(cell, raw)
         reopen(row.key, column)
       } else typedRef.current.delete(cell)
@@ -346,7 +346,7 @@ function Sheet(props: PricesSheetProps) {
       const editableOf = (row: GridRow | undefined): boolean => {
         if (!row || row.kind !== 'C' || !row.line) return false
         if (id === 'ownPrice') return mayTypeOwn(door, row.line)
-        if (id === 'factoryPrice') return mayTypeOurs(door, row.order, propsRef.current.mayPrice)
+        if (id === 'factoryPrice') return mayTypeOurs(door, propsRef.current.mayPrice)
         return false
       }
       return {
@@ -370,7 +370,6 @@ function Sheet(props: PricesSheetProps) {
         cellRendererParams: { sheetColumn: id },
         tooltipValueGetter: (params) => {
           const row = params.data
-          if (id === 'factoryPrice' && row && row.kind === 'C' && door === 'office' && propsRef.current.mayPrice && row.order.kind !== 'ORDER') return t('refused.confirmFirst')
           if (id === 'ownPrice' && row && row.kind === 'C' && row.line && door === 'portal' && !row.line.own.editable && row.line.own.why) return row.line.own.why
           return undefined
         },

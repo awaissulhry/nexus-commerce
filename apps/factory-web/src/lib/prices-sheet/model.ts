@@ -149,15 +149,15 @@ export function priceTyped(text: string): PriceTyped {
 /** The customer types its own price where the read allows it (DRAFT; SENT with D6; an open ORDER) — only on the portal. */
 export const mayTypeOwn = (door: PricesDoor, line: PriceLine): boolean => door === 'portal' && line.own.editable
 
-/** The office types its own price on an ORDER line, with the price right; a DRAFT / SENT line waits for Confirm (lead answer 4). */
-export const mayTypeOurs = (door: PricesDoor, order: Pick<PriceOrder, 'kind'>, mayPrice: boolean): boolean => door === 'office' && mayPrice && order.kind === 'ORDER'
+/**
+ * The office types its own price, with the price right, on a line of any life (owb-of-wf4, the Owner 2026-11-30 "Follow the design":
+ * prototype sheet.js:110 fprice `ed: !portal && money`): an ORDER line (an amendment), a DRAFT or SENT line (the request line's own
+ * price of ours, carried onto the order at Confirm). Was: an ORDER line only, a DRAFT / SENT line "Confirm the order first".
+ */
+export const mayTypeOurs = (door: PricesDoor, mayPrice: boolean): boolean => door === 'office' && mayPrice
 
-/** Why the office cannot type its price here: "Confirm the order first; then type our price." (a DRAFT or SENT line). */
-export const oursHeldOf = (door: PricesDoor, order: Pick<PriceOrder, 'kind'>, mayPrice: boolean): 'confirmFirst' | null => (door === 'office' && mayPrice && order.kind !== 'ORDER' ? 'confirmFirst' : null)
-
-/** The undo arrow "Back to the agreed price (€ n)": a price typed by hand on a line that has an agreed price (office, price right). */
-export const mayBack = (door: PricesDoor, order: Pick<PriceOrder, 'kind'>, line: PriceLine, mayPrice: boolean): boolean =>
-  door === 'office' && mayPrice && order.kind === 'ORDER' && line.factory.source === 'HAND' && line.factory.agreed !== null
+/** The undo arrow "Back to the agreed price (€ n)": a price typed by hand on a line that has an agreed price (office, price right; any life). */
+export const mayBack = (door: PricesDoor, line: PriceLine, mayPrice: boolean): boolean => door === 'office' && mayPrice && line.factory.source === 'HAND' && line.factory.agreed !== null
 
 // ---- the factory price's tag and the equal states ------------------------------------------------------------------------------
 
@@ -285,7 +285,7 @@ export type PricesAct =
   | { readonly kind: 'back'; readonly order: PriceOrder; readonly line: PriceLine }
   | { readonly kind: 'take'; readonly lines: ReadonlyArray<{ readonly order: PriceOrder; readonly line: PriceLine }>; readonly scope: 'one' | 'bulk' }
 
-export type RefusalWhy = 'price' | 'negative' | 'big' | 'confirmFirst' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
+export type RefusalWhy = 'price' | 'negative' | 'big' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
 
 export type PricesAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy }
 
@@ -318,7 +318,7 @@ export interface Toast {
 
 /** A refusal in words: the typed ones are warnings, a 403 says the door's words ("Prices are not part of your access."). */
 export function refusalToastOf(why: RefusalWhy, door: PricesDoor): Toast {
-  const typed = why === 'price' || why === 'negative' || why === 'big' || why === 'confirmFirst'
+  const typed = why === 'price' || why === 'negative' || why === 'big'
   return { key: why === 'forbidden' ? `refused.forbidden.${door}` : `refused.${why}`, tone: typed ? 'warning' : 'danger' }
 }
 
@@ -342,7 +342,6 @@ export const TOAST_KEYS: readonly string[] = Object.freeze([
   'refused.price',
   'refused.negative',
   'refused.big',
-  'refused.confirmFirst',
   'refused.forbidden.office',
   'refused.forbidden.portal',
   'refused.stale',

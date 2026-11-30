@@ -254,7 +254,7 @@ function FactoryPrice({ order, line, ctx }: { order: PriceOrder; line: PriceLine
   return (
     <span className="fw-prs-fprice">
       {door === 'portal' && <Lock size={12} aria-hidden className="fw-prs-lockmark" />}
-      {mayBack(door, order, line, ctx.mayPrice) && (
+      {mayBack(door, line, ctx.mayPrice) && (
         <button type="button" className="fw-prs-back" onClick={() => ctx.onBack(order, line)} title={t('cell.back', { price: euroWords(line.factory.agreed, locale) })} aria-label={t('cell.back', { price: euroWords(line.factory.agreed, locale) })}>
           <Undo2 size={12} aria-hidden />
         </button>
@@ -265,7 +265,7 @@ function FactoryPrice({ order, line, ctx }: { order: PriceOrder; line: PriceLine
         </span>
       )}
       {line.factory.price === null ? (
-        door === 'office' && mayTypeOurs(door, order, ctx.mayPrice) ? <span className="fw-prs-ph">{t('cell.typeOurs')}</span> : muted(t('cell.notPriced'))
+        door === 'office' && mayTypeOurs(door, ctx.mayPrice) ? <span className="fw-prs-ph">{t('cell.typeOurs')}</span> : muted(t('cell.notPriced'))
       ) : (
         <span className="fw-prs-num">{euroWords(line.factory.price, locale)}</span>
       )}
