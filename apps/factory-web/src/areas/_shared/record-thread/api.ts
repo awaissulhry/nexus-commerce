@@ -3,6 +3,8 @@ import { browserAddress } from '../../../lib/api/browser-address' // F-OP-126: a
 import type { ApiClient } from '../../../lib/api/client'
 import { messageSchema, presignedSchema, threadSchema, type RecordKey } from '../../../record-panels/api'
 import { CHECK_WARNINGS, RECIPIENT_KINDS, type SendCheck } from '../../../lib/record-thread/send-check/model'
+import { floorSiteFor, visibilityTo } from '../../../lib/record-thread/files-view/model' // owr-s1-20: S2's ONE floor-site rule (owr-s2-38)
+import type { FileAudience } from '../../../record-panels/model'
 
 /**
  * The office thread's own calls (B-TH-212), beside the record panels' (record-panels/api.ts: emails, files, people, timeline,
@@ -292,13 +294,26 @@ export async function readContacts(api: ApiClient, partyId: string, signal?: Abo
 
 const fileAnswer = z.object({ file: z.object({ id: z.string(), version: z.number().int(), visibility: z.array(z.string()) }).passthrough() })
 
+/** owr-s1-20: a share that keeps FLOOR while the order has no ONE floor site — nothing is sent (the server would refuse the act). */
+export class FloorSiteHeld extends Error {
+  constructor() {
+    super('A file that keeps the floor needs the order\'s one floor site.')
+    this.name = 'FloorSiteHeld'
+  }
+}
+
 /**
  * PUT /files/<id>/visibility: share a file of the record with its customer ("Share with <customer>", files.manage). The API shares
  * a file only with its own record's customer (B-TH-003) and records who did it.
+ * owr-s1-20 (S2's find, LF2/shared-asks.md 2026-12-01): a file that keeps FLOOR names the order's floor site — the server asks it
+ * whenever FLOOR is in — by S2's ONE rule (`floorSiteFor`, `visibilityTo`; never a copy). FLOOR kept and no ONE site: `FloorSiteHeld`,
+ * and nothing is sent.
  */
-export async function shareWithParty(api: ApiClient, file: { id: string; version: number; visibility: readonly string[] }, partyId: string): Promise<void> {
-  const visibility = [...new Set(['OFFICE', ...file.visibility, 'PARTNER'])]
-  await api.request('PUT', `/files/${enc(file.id)}/visibility`, { body: { visibility, partyId, version: file.version }, schema: fileAnswer, idempotencyKey: globalThis.crypto.randomUUID() })
+export async function shareWithParty(api: ApiClient, file: { id: string; version: number; visibility: readonly string[] }, partyId: string, floorSiteId: string | null = null): Promise<void> {
+  const visibility = visibilityTo(file.visibility as readonly FileAudience[], 'CUSTOMER')
+  const floor = floorSiteFor(visibility, floorSiteId)
+  if (!floor) throw new FloorSiteHeld()
+  await api.request('PUT', `/files/${enc(file.id)}/visibility`, { body: { visibility: [...visibility], partyId, ...(floor.site ? { floorSiteId: floor.site } : {}), version: file.version }, schema: fileAnswer, idempotencyKey: globalThis.crypto.randomUUID() })
 }
 
 // ---- B-TH-300: the Files view's bulk work (the API checks each file's record and right again) ----

@@ -12,7 +12,7 @@ import type { UseOnModel } from '../../../lib/record-thread/files/view/UseOnDial
 import { actHeld, type ActItem, type FileActWindow } from '../../../lib/record-thread/files-view/model'
 import { detailWhyHeld, type DetailStep } from '../../../lib/record-thread/files-view/model' // owr-s2-13: Versions and details…
 import { detailSeeTo, sameAudiences } from '../../../lib/record-thread/files-view/model' // owr-s2-37a step 6: the design's ONE choice (+ Floor)
-import { floorSiteFor, whoCanSeeChangesOf } from '../../../lib/record-thread/files-view/model' // owr-s2-38 step 5: the ONE floor-site rule of both Who can see paths
+import { floorSiteFor, visibilityTo, whoCanSeeChangesOf } from '../../../lib/record-thread/files-view/model' // owr-s2-38 step 5: the ONE floor-site rule of both Who can see paths (+ owr-s1-20: Share N)
 import { officeOnly, readUseOnTargets, shareWithParty, useFileOn } from './api'
 import { addVersion, deleteDocument, renameFile, setVisibility } from './file-acts-api'
 import { refusalCode } from './state'
@@ -128,10 +128,17 @@ export function useFileActs(
       return
     }
     if (action === 'remove') return openAct('delete', ids)
+    // owr-s1-20 (S2's find): Share N names the order's floor site for a file that keeps FLOOR, by the ONE rule; a chosen file on the
+    // floor while the order has no ONE site → nothing is sent and the bar says why (never half the files shared, never a refused act).
+    const site = latest.current.floorSiteId ?? null
+    if (action === 'share' && raw.some((file) => !floorSiteFor(visibilityTo(file.visibility, 'CUSTOMER'), site))) {
+      notify({ ns: 'record-thread-files-view', key: 'acts.problem.floorSite', tone: 'warning' })
+      return
+    }
     setBusy(true)
     try {
       for (const file of raw) {
-        if (action === 'share' && partyId) await shareWithParty(api, file, partyId)
+        if (action === 'share' && partyId) await shareWithParty(api, file, partyId, site)
         else if (action === 'officeOnly') await officeOnly(api, file)
       }
       latest.current.onCleared?.()
