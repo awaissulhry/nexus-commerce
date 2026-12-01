@@ -6,6 +6,7 @@ import type { ChatPanelCore } from '../../../lib/chat-panel/use-chat-panel'
 import type { ChatPanelRecord } from '../../../lib/record-frame/chat-panel'
 import type { ReadPictures } from '../../../lib/record-picture/cache'
 import type { PanelPlace } from '../../../lib/record-thread/head/panel-place'
+import type { CompanyRef } from '../../../lib/session/session'
 
 /**
  * owr-s1-4 step 4.3 — the office chat panel's state, shared by its host (OfficeChatPanel.tsx), the top bar's count
@@ -21,6 +22,8 @@ export interface OfficeChatState {
   readonly setHost: (element: HTMLElement | null) => void
   readonly setPlace: (place: PanelPlace | null) => void
   readonly pictures: ReadPictures
+  /** owr-b-33: the person's companies (the session's): a row of another company opens in ITS company (host.ts chatPrefixOf). */
+  readonly companies: readonly CompanyRef[]
 }
 
 export const OfficeChatStateContext = createContext<OfficeChatState | null>(null)
