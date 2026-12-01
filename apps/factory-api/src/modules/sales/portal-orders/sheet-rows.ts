@@ -92,6 +92,11 @@ export interface SheetFacts {
   readonly remakeOf: RemakeOf | null
   /** owr-s2-1 P15: the customer's Factory designer helps (../orders/designer-helps.ts, the office sheet's rule): a yes/no only. */
   readonly designerHelps: boolean
+  /**
+   * owr-s2-40 (D3 a; prototype ui.js:19 orderPage): the pair the row's own picture place draws — its first line that names a product
+   * (its `pictures`, linePairsFor's walls), only while no picture of the order's own is chosen; null: none (the one picture as before).
+   */
+  readonly pictures: LinePair
 }
 
 /** What the draft rows say beside their row (from the portal-ordering read). */
@@ -153,7 +158,10 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   const seesDesigns = can(reader.actor, PORTAL_APPROVALS_VIEW, scope)
   // The partner's own rows (row-level security: the party's only).
   const own = await request.withClient(async (client) => ({
-    orders: orderIds.length > 0 ? await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, status: true } }) : [],
+    // owr-s2-40: + pictureFileId (the order's chosen picture: the partner reads it, as POST /portal/sales-orders/pictures does).
+    orders: orderIds.length > 0 ? await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, status: true, pictureFileId: true } }) : [],
+    // owr-s2-40: the Draft and Sent orders' chosen pictures (the party's own rows, row-level security).
+    requestPictures: requestIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, pictureFileId: true } }) : [],
     orderLines: await readOrderLines(client, orderIds),
     requestLines: await readDraftLines(client, requestIds),
     people: await readDraftPeople(client, requestIds),
@@ -229,6 +237,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     return { who: userId === reader.session.userId ? 'YOU' : 'COLLEAGUE', name: user.displayName }
   }
   const askOf = new Map(own.lineAsks.map((ask) => [ask.id, ask]))
+  // owr-s2-40 (D3 a): the rows with a picture of their own chosen draw it, never their first line's pair.
+  const chosen = new Set([...own.orders, ...own.requestPictures].flatMap((row) => (row.pictureFileId ? [row.id] : [])))
   const facts = new Map<string, SheetFacts>()
   for (const item of items) {
     const columns = own.columns.get(item.id) ?? NO_OWN_COLUMNS
@@ -308,7 +318,19 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
       may,
       remakeOf: tenant.remakes.get(item.id) ?? null, // owr-s2-1 P15
       designerHelps: tenant.helps.has(item.id), // owr-s2-1 P15
+      pictures: rowPairOf(chosen.has(item.id), item.kind === 'ORDER' ? lines.map((line) => line.id) : own.requestLines.filter((line) => line.requestId === item.id && line.styleId !== null).map((line) => line.id), pairs), // owr-s2-40
     })
   }
   return { facts, ownColumns: columnsUsedBy(own.columns.values()) }
+}
+
+/**
+ * owr-s2-40 (D3 a; prototype ui.js:19 orderPage: the order's chosen picture, else the FIRST line's page — its front + back): the row's
+ * pair — the pair of its first line that names a product (`firstLineIds` in line order: an ORDER's goods lines, a Draft or Sent order's
+ * live lines naming a product), only while no picture of the order's own is chosen; null: none.
+ */
+export function rowPairOf(chosen: boolean, firstLineIds: readonly string[], pairs: ReadonlyMap<string, LinePair>): LinePair {
+  if (chosen) return null
+  const head = firstLineIds[0]
+  return head ? (pairs.get(head) ?? null) : null
 }
