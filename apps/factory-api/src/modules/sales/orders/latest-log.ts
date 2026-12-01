@@ -1,12 +1,13 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { buildOrderLog, type LogAuditRow } from '@nexus/factory-domain/sales/order-log/build'
+import { BASKET_MOVE_ACTION, buildOrderLog, type LogAuditRow } from '@nexus/factory-domain/sales/order-log/build'
 import { ACTION_FACES, type FaceGate, type LogAudience } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
 import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
 import { peopleOf } from './log'
 import { LATEST_CHANGES_MAX } from './log-contract'
 import { ownOrdersOf } from './on-the-order'
+import { departmentLooks, operationsOf, stepDepartmentsOf } from '../../production/baskets/store' // owr-s2-32 step 2: S5's ONE step → department rule
 
 /**
  * owr-s2-1 O5b (owr- "orders, both doors", step 3; R5 O5 b; prototype office.js:51 Today › "Last changes": the 7 latest log lines
@@ -23,6 +24,11 @@ import { ownOrdersOf } from './on-the-order'
  *            Today a floor worker NEVER by name, whatever the site's gate: the department (the brief's wall: "never a worker name")
  *   values   typed only (a life word, a date, a count, a picture): no price, cost or note reaches a value, whatever the grains
  *   order    each row's `order`: ORDER (its SO- number) or REQUEST (its RQ- number, null while never sent) and its id
+ *   baskets  owr-s2-32 step 2 (prototype office.js:51 "Basket B-0408" · "6 Packing → Ready to ship"): a floor row on an order (a basket
+ *            moved, a move taken back, its route changed or set back) says its basket's code as the subject's label; a basket moved by
+ *            hand says from → to as the route steps' departments (S5's one step → department rule; Ready to ship: that life). Only
+ *            this read asks for them (the builder's opt-in `rowLabels` / `stepDepartments`): the order's own log answers as before.
+ *            The department only — never a worker, a price or a note.
  *
  * Load: no index on the audit table's time across records (schema queue: a line to lead 68 in LF2/shared-asks.md); the read walks
  * the primary key backwards in pages of BATCH rows.
@@ -86,7 +92,10 @@ export async function latestChanges(caller: CommandCaller, query: { readonly lim
     const people = await peopleOf(client, rows.filter((row) => row.audience !== 'FLOOR'), 'office')
     const gate: FaceGate = { workerNamesOpen: false }
     const labels = new Map(kept.flatMap((entry) => (entry.label ? [[entry.row.recordId, entry.label] as const] : [])))
-    const built = buildOrderLog(rows, { door: 'office', gate, ...people, hiddenWorkerRows: new Set(rows.filter((row) => row.audience === 'FLOOR').map((row) => row.id)), labels })
+    // owr-s2-32 step 2: the basket's code on its order's floor row; the departments of the steps a basket moved between.
+    const rowLabels = new Map(rows.flatMap((row) => { const code = basketCodeOf(row); return code ? [[row.id, code] as const] : [] }))
+    const stepDepartments = await stepDepartmentsOfSteps(client, unique(rows.flatMap((row) => (row.action === BASKET_MOVE_ACTION ? movedStepsOf(row) : []))))
+    const built = buildOrderLog(rows, { door: 'office', gate, ...people, hiddenWorkerRows: new Set(rows.filter((row) => row.audience === 'FLOOR').map((row) => row.id)), labels, rowLabels, stepDepartments })
     const orderOf = new Map(kept.map((entry) => [entry.row.id, entry.order]))
     return { rows: built.map((row) => ({ ...row, order: orderOf.get(row.id)! })) }
   })
@@ -120,4 +129,33 @@ async function ordersOfRows(client: Reader, rows: readonly AuditRead[]): Promise
     }
   }
   return out
+}
+
+// ---- owr-s2-32 step 2 (Today › Last changes: the basket and its departments) -------------------------------------------------------------
+
+/** The floor's actions written on an order's row (S5 owb-fl2: moves.ts, route-edits.ts), each carrying its basket's `after.code`. */
+export const BASKET_ACTIONS: ReadonlySet<string> = new Set([BASKET_MOVE_ACTION, 'production.baskets.moveUndo', 'production.baskets.route', 'production.baskets.routeNormal'])
+
+/** A floor row's basket code ("B-0408"), only on an order's row of a basket action; else null. */
+export function basketCodeOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'after'>): string | null {
+  if (row.recordType !== 'SalesOrder' || !BASKET_ACTIONS.has(row.action)) return null
+  const after = row.after !== null && typeof row.after === 'object' && !Array.isArray(row.after) ? (row.after as Record<string, unknown>) : {}
+  return typeof after.code === 'string' && after.code.trim() !== '' ? after.code.trim() : null
+}
+
+/** The route steps a basket moved between (`after.from` / `after.to`, null = Ready to ship: no step). */
+export function movedStepsOf(row: Pick<LogAuditRow, 'after'>): string[] {
+  const after = row.after !== null && typeof row.after === 'object' && !Array.isArray(row.after) ? (row.after as Record<string, unknown>) : {}
+  return [after.from, after.to].filter((step): step is string => typeof step === 'string')
+}
+
+/** Each step's department number (S5's ONE rule, production/baskets/store stepDepartmentsOf), by its operation id; none: an empty map. */
+async function stepDepartmentsOfSteps(client: Reader, stepIds: readonly string[]): Promise<Map<string, number>> {
+  if (stepIds.length === 0) return new Map()
+  const steps = await client.workOrderOperation.findMany({ where: { id: { in: [...stepIds] } }, select: { id: true, workOrderId: true } })
+  const workOrderIds = unique(steps.map((step) => step.workOrderId))
+  if (workOrderIds.length === 0) return new Map()
+  const [operations, departments] = await Promise.all([operationsOf(client, workOrderIds), departmentLooks(client)])
+  const looks = await stepDepartmentsOf(client, workOrderIds, [...operations.values()].flat(), departments)
+  return new Map(stepIds.flatMap((id) => { const look = looks.get(id); return look ? [[id, look.number] as const] : [] }))
 }

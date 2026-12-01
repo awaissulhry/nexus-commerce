@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildOrderLog, decodeLogCursor, encodeLogCursor, valuesOf, type LogAuditRow, type LogContext } from './build'
+import { BASKET_MOVE_ACTION, basketMoveValues, buildOrderLog, decodeLogCursor, encodeLogCursor, valuesOf, type LogAuditRow, type LogContext } from './build' // owr-s2-32 step 2: + basket moves
 import { PICTURE_SET_ACTION } from './faces'
 
 /** owb- (order workflow, b3.1): the ONE log's builder — three faces, the allow-list, typed values only. Made-up names only. */
@@ -69,5 +69,36 @@ describe('the page cursor', () => {
     const cursor = encodeLogCursor({ at: '2026-11-20T09:00:00.000Z', id: '0195f5d0-0000-7000-8000-000000000001' })
     expect(decodeLogCursor(cursor)).toEqual({ at: new Date('2026-11-20T09:00:00.000Z'), id: '0195f5d0-0000-7000-8000-000000000001' })
     for (const wrong of ['', 'x', '123', '12_not-an-id', undefined, null]) expect(decodeLogCursor(wrong as string | undefined)).toBeNull()
+  })
+})
+
+// ---- owr-s2-32 step 2 (Today › Last changes; prototype office.js:51 "Basket B-0408" · "6 Packing → Ready to ship") ----------------------
+describe('owr-s2-32 step 2 — a basket\'s code and its departments, ONLY for a reader that asks (rowLabels / stepDepartments)', () => {
+  const STEP = { packing: 'step-packing', stitching: 'step-stitching' }
+  const move = row({ id: '0195f5d0-0000-7000-8000-0000000000b1', at: '2026-11-30T09:00:00.000Z', action: BASKET_MOVE_ACTION, audience: 'FLOOR', actorId: 'worker-1', after: { bundleId: 'b1', code: 'B-0408', kind: 'FORWARD', from: STEP.packing, to: null } })
+  const back = row({ id: '0195f5d0-0000-7000-8000-0000000000b2', at: '2026-11-30T09:01:00.000Z', action: BASKET_MOVE_ACTION, audience: 'FLOOR', actorId: 'worker-1', after: { bundleId: 'b1', code: 'B-0408', kind: 'BACK', from: STEP.packing, to: STEP.stitching } })
+  const other = row({ id: '0195f5d0-0000-7000-8000-0000000000b3', at: '2026-11-30T09:02:00.000Z', action: 'orders.changePromise', after: { promiseDate: '2026-12-10', previous: '2026-12-01' } })
+  const departments = new Map([[STEP.packing, 6], [STEP.stitching, 4]])
+  const office = { ...base, door: 'office' as const, gate: { workerNamesOpen: false } }
+
+  it('the move\'s from → to as the steps\' departments; to Ready to ship: that life; a step the map does not name: nothing', () => {
+    expect(basketMoveValues(move, departments)).toEqual({ from: { kind: 'DEPT', no: 6 }, to: { kind: 'LIFE', life: 'READY_TO_SHIP' } })
+    expect(basketMoveValues(back, departments)).toEqual({ from: { kind: 'DEPT', no: 6 }, to: { kind: 'DEPT', no: 4 } })
+    expect(basketMoveValues(back, new Map())).toEqual({ from: null, to: null })
+    expect(basketMoveValues(row({ id: 'x', at: '2026-11-30T09:00:00.000Z', action: BASKET_MOVE_ACTION, after: null }), departments)).toEqual({ from: null, to: null })
+  })
+
+  it('asked: the row\'s own label before the record\'s, the departments on the move — every other row as before', () => {
+    const rows = buildOrderLog([move, back, other], { ...office, rowLabels: new Map([[move.id, 'B-0408'], [back.id, 'B-0408']]), stepDepartments: departments, labels: new Map([[ORDER, 'not this']]) })
+    const byId = new Map(rows.map((entry) => [entry.id, entry]))
+    expect(byId.get(move.id)).toMatchObject({ action: 'CHANGED_ON_FLOOR', subject: { kind: 'ORDER', label: 'B-0408' }, from: { kind: 'DEPT', no: 6 }, to: { kind: 'LIFE', life: 'READY_TO_SHIP' } })
+    expect(byId.get(back.id)).toMatchObject({ from: { kind: 'DEPT', no: 6 }, to: { kind: 'DEPT', no: 4 } })
+    expect(byId.get(other.id)).toMatchObject({ subject: { kind: 'ORDER', label: 'not this' }, from: { kind: 'DATE', date: '2026-12-01' }, to: { kind: 'DATE', date: '2026-12-10' } })
+  })
+
+  it('NOT asked (the order\'s own log, the portal, every other reader): the very same answer as before — no label, no from → to', () => {
+    const before = buildOrderLog([move, back, other], office)
+    for (const entry of before.filter((item) => item.action === 'CHANGED_ON_FLOOR')) expect([entry.subject.label, entry.from, entry.to]).toEqual(['SO-2026-0042', null, null]) // the record's label, as before
+    expect(valuesOf(move)).toEqual({ from: null, to: null }) // valuesOf itself is unchanged
   })
 })

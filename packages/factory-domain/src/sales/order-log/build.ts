@@ -91,7 +91,19 @@ export interface LogContext {
   readonly labels?: ReadonlyMap<string, string>
   /** portal: the files shared with the customer — a FILE subject (or a PICTURE value) outside it is dropped / blanked. */
   readonly visibleFileIds?: ReadonlySet<string>
+  // ---- owr-s2-32 step 2 (Today › Last changes; prototype office.js:51 "Basket B-0408" + "6 Packing → Ready to ship"), each opt-in: absent,
+  // every reader gets the answer it got before ----
+  /** A label by audit ROW id, said before the record's own label (a basket's code on its order's row). */
+  readonly rowLabels?: ReadonlyMap<string, string>
+  /**
+   * The department number of each route step, by its operation id: a basket moved by hand (`production.baskets.move` on its order) then
+   * says from → to as those departments (to Ready to ship: that life). Absent: such a row has no from → to.
+   */
+  readonly stepDepartments?: ReadonlyMap<string, number>
 }
+
+/** owr-s2-32 step 2: the audit action of a basket moved by hand (its order's row carries `after.from` / `after.to`, the route steps). */
+export const BASKET_MOVE_ACTION = 'production.baskets.move'
 
 const record = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null)
@@ -136,6 +148,20 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   return { from, to }
 }
 
+/**
+ * owr-s2-32 step 2: the from → to of a basket moved by hand, as the steps' departments (`after.from` / `after.to`: route step ids; null:
+ * Ready to ship, said as that life). A step the map does not name says nothing (never a guess). Pure.
+ */
+export function basketMoveValues(row: Pick<LogAuditRow, 'after'>, stepDepartments: ReadonlyMap<string, number>): { from: LogValue | null; to: LogValue | null } {
+  const after = record(row.after)
+  const at = (step: unknown): LogValue | null => {
+    if (step === null) return { kind: 'LIFE', life: 'READY_TO_SHIP' }
+    const no = typeof step === 'string' ? stepDepartments.get(step) : undefined
+    return no === undefined ? null : { kind: 'DEPT', no }
+  }
+  return { from: 'from' in after ? at(after.from) : null, to: 'to' in after ? at(after.to) : null }
+}
+
 /** A reader of the portal may read this row: a customer record type, an allowed action, a shared file. */
 function portalKeeps(row: LogAuditRow, context: LogContext): boolean {
   const viewer = context.gate.viewerPartyId
@@ -169,7 +195,8 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
         context.door,
         context.gate,
       )
-      const values = valuesOf(row)
+      // owr-s2-32 step 2: a basket moved by hand says its departments only for a reader that hands their map (Today's read).
+      const values = context.stepDepartments && row.action === BASKET_MOVE_ACTION ? basketMoveValues(row, context.stepDepartments) : valuesOf(row)
       // owr-s2-2 P10: the portal reads the answer's file name only when it may open that file (shared with it, the content wall).
       if (context.door === 'portal' && row.action === FILE_ASK_ANSWER_ACTION) {
         const fileId = text(record(row.after).fileId)
@@ -181,7 +208,7 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
         who,
         action: face.key,
         icon: face.icon,
-        subject: { kind: SUBJECT_OF_RECORD_TYPE[row.recordType] ?? 'ORDER', label: context.labels?.get(row.recordId) ?? null },
+        subject: { kind: SUBJECT_OF_RECORD_TYPE[row.recordType] ?? 'ORDER', label: context.rowLabels?.get(row.id) ?? context.labels?.get(row.recordId) ?? null },
         from: shownValue(values.from, context),
         to: shownValue(values.to, context),
         reason: context.door === 'office' ? row.reason : null,
