@@ -70,3 +70,21 @@ describe('step 3 — the Choose card\'s corner 18 px (W-94 (1c); P v2.css:628 `.
     expect(css).toMatch(/\.fw-bk-card,\n\.fw-bk-head \{[^}]*border-radius: var\(--nds-radius-3xl\);/)
   })
 })
+
+describe('step 4 — Will be late\'s reason tiles 76 px high, 10 px apart, words 16 px (W-90 (h3); P v2.css:335-336 `.acts2`, `.fbtn2`)', () => {
+  const css = src('./basket/basket.css')
+  const view = src('./basket/leader/LateWindow.tsx')
+
+  it('the four reasons: as high as the day tiles (4.75rem = 76), 10 px apart, the floor\'s label size (16) — one class above the shared tile', () => {
+    expect(ruleOf(css, '.fw-bk-late > .fw-bk-two')).toContain('gap: var(--nds-space-10);')
+    const tile = ruleOf(css, '.fw-bk-late > .fw-bk-two > .fw-bk-tile.nds-floor-btn')
+    expect(tile).toContain('min-height: 4.75rem;')
+    expect(tile).toContain('font-size: var(--nds-density-font-label);')
+    expect(ruleOf(css, '.fw-bk-day.nds-floor-btn')).toContain('min-height: 4.75rem;')
+  })
+
+  it('the reasons\' group is the window body\'s own child (the rule reaches it); the route editor\'s two-up tiles keep the shared 8 px', () => {
+    expect(view).toMatch(/<div className="fw-floor-dialog-body fw-bk-late">[\s\S]*?<div className="fw-bk-two" role="group" aria-label=\{tb\('late\.why'\)\}>/)
+    expect(ruleOf(css, '.fw-bk-two')).toContain('gap: var(--nds-space-8);')
+  })
+})

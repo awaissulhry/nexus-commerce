@@ -1626,6 +1626,16 @@ button.fw-bk-srow[aria-disabled='true'] {
 .fw-bk-late > .fw-bk-steps-note {
   margin-top: var(--nds-space-12);
 }
+/* owr-s5-25 step 4 (look W-90 (h3): real 66 / P 76 px high, 8 / P 10 px apart, words 15 / P 16 px; P v2.css:335-336 `.acts2{gap:10px}`,
+   `.fbtn2{min-height:76px;font-size:16px}`): Will be late's four reason tiles as high as its day tiles (76), 10 px apart, their words at
+   the floor's label size (16). Only in this window (the route editor's two-up tiles keep theirs). */
+.fw-bk-late > .fw-bk-two {
+  gap: var(--nds-space-10);
+}
+.fw-bk-late > .fw-bk-two > .fw-bk-tile.nds-floor-btn {
+  min-height: 4.75rem;
+  font-size: var(--nds-density-font-label);
+}
 .fw-bk-days {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
