@@ -346,9 +346,17 @@
   font-size: 13px;
 }
 
+/* owr-s5-28 step 5 (look S5-4 (3): a run's first face 40 / P 30 px, letters 10.5 / P 11.4, and on the tablet the bubble covered the face's
+   right edge; P chat.js:59 `avatar(f, 30)` — its inline --s:30px wins over v2.css:553 `.fl .wb .av{--s:40px}` —, v2.css:517 `.wb{gap:8px}`,
+   :518 `.wb .av{margin-top:1px}`, measured on :8765 PC, tablet and phone: 30 × 30, letters 11.4, the bubble 8 px after the face, the face
+   1 px under the bubble's top): S1's row keeps its bubbles 52 px in (16 + 28 + 8, lib/record-thread, never edited here), so the 30 px face
+   stands 14 px in — 14 + 30 + 8 = 52 — and the bubble's tail (8 px) starts at the face's edge, never over it. */
 .fw-fchat .fw-rt-msg > .fw-rt-av.is-run {
-  inline-size: 40px;
-  block-size: 40px;
+  top: 1px;
+  inset-inline-start: 14px;
+  inline-size: 30px;
+  block-size: 30px;
+  font-size: calc(30px * 0.38);
 }
 
 .fw-fchat .fw-rt-pill {

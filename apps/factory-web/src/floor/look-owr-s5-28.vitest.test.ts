@@ -99,3 +99,19 @@ describe('step 4 — the frame head\'s team mark: 20 px, rounded 0.28 × 20, P\'
     expect(src('./frame/view/PhoneBars.tsx')).toContain("<PeoplePicture source={{ name: team.name, who: 'team' }} size=\"sm\" />")
   })
 })
+
+describe('step 5 — a run\'s first chat face: 30 px, letters 0.38 × 30, 8 px before the bubble (S5-4 (3))', () => {
+  it('the floor\'s own rule: 30 × 30, letters 11.4, 14 px in (14 + 30 + 8 = S1\'s 52 px bubble edge), 1 px under the bubble\'s top', () => {
+    const face = ruleOf(src('./chat/chat.css'), '.fw-fchat .fw-rt-msg > .fw-rt-av.is-run')
+    expect(face).toContain('inline-size: 30px;')
+    expect(face).toContain('block-size: 30px;')
+    expect(face).toContain('font-size: calc(30px * 0.38);')
+    expect(face).toContain('inset-inline-start: 14px;')
+    expect(face).toContain('top: 1px;')
+    expect(face).not.toContain('40px')
+    // S1's row (read only): the bubbles 52 px in, the face placed from the row's start — the floor rule moves only the face
+    const card = readFileSync(new URL('../lib/record-thread/card/card.css', import.meta.url), 'utf8')
+    expect(card).toContain('.fw-rt-msg.is-others {\n  padding-inline-start: 52px;\n}')
+    expect(card).toContain('.fw-rt-msg > .fw-rt-av.is-run {\n  position: absolute;\n  top: 0;\n  inset-inline-start: 16px;\n}')
+  })
+})
