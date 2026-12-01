@@ -131,3 +131,22 @@ body {
   background: var(--nds-white);
   color: var(--fw-dept-solid, var(--fw-dept-fg));
 }
+
+/* owr-b-32 (32.2, look S5 W-90 (1), W-91 (1); shared-asks 2026-11-30 22:13): THE FLOOR FIELD'S FOCUS RING as the design draws it — a thin
+   blue ring 2 px outside the field, its edge as at rest (prototype css/base.css:64 `:focus-visible{outline:2px solid var(--nds-info);
+   outline-offset:2px}`, dark :65 `html.dark :focus-visible{outline-color:#9cc2f3}`; the floor's field is the plain `.inp`, base.css:153
+   + v2.css:1156 `.fhandin .inp`, with no focus rule of its own). The DS field rings in the TEXT colour, its edge primary, with a soft glow
+   (packages/ui primitives.css:406-411 `.nds-field:focus-within`; the textarea :449-452): navy in light, white in dark. The DS tokens hold
+   the design's two values: `--nds-info` = #1f6fde (tokens.css:115 → :17; the prototype's `--nds-info:#1f6fde`), dark `--nds-text-link` =
+   #9cc2f3 (tokens.css:569). WHERE: every DS field on the floor (FloorApp's data-density="floor" on <html>, so a floor window portalled to
+   <body> too) but the floor chat's own boxes (S5's `.fw-fchat`: the design's `.cd-q` / `.cd-in` draw their own focus, v2.css:546, :691).
+   DS tokens only; packages/ui untouched. */
+:root[data-density='floor'] :is(.nds-field:focus-within, .nds-textarea:focus):not(.fw-fchat *) {
+  border-color: var(--nds-border);
+  box-shadow: none;
+  outline: 2px solid var(--nds-info);
+  outline-offset: 2px;
+}
+:root.dark[data-density='floor'] :is(.nds-field:focus-within, .nds-textarea:focus):not(.fw-fchat *) {
+  outline-color: var(--nds-text-link);
+}

@@ -64,3 +64,40 @@ describe('owr-b-32 32.1 — the floor’s Done in dark: the design’s dark gree
     expect(ruleOf(CHIP)).not.toMatch(RAW)
   })
 })
+
+describe('owr-b-32 32.2 — the floor field’s focus ring: the design’s thin blue ring', () => {
+  const RING = ":root[data-density='floor'] :is(.nds-field:focus-within, .nds-textarea:focus):not(.fw-fchat *)"
+  const DARK = ":root.dark[data-density='floor'] :is(.nds-field:focus-within, .nds-textarea:focus):not(.fw-fchat *)"
+
+  it('why: the DS field rings in the text colour with a primary edge and a glow (navy in light, white in dark)', () => {
+    expect(ds('styles/primitives.css')).toMatch(/\.nds-field:focus-within \{\s*outline: 2px solid var\(--nds-text\);\s*outline-offset: 1px;\s*border-color: var\(--nds-primary\);\s*box-shadow: var\(--nds-focus-ring\);/)
+    expect(ds('styles/primitives.css')).toMatch(/\.nds-textarea:focus \{\s*border-color: var\(--nds-primary\);\s*box-shadow: var\(--nds-focus-ring\);/)
+  })
+
+  it('the DS tokens hold the design’s two ring colours: --nds-info #1f6fde, dark --nds-text-link #9cc2f3 (base.css:64-65)', () => {
+    const tokens = ds('styles/tokens.css')
+    expect(tokens).toContain('--nds-blue-600: #1f6fde;')
+    expect(tokens).toContain('--nds-info: var(--nds-blue-600);')
+    expect(tokens).toContain('--nds-text-link: #9cc2f3;')
+  })
+
+  it('ONE rule on the floor: 2 px solid info, 2 px outside, the edge as at rest, no glow; in dark the light blue', () => {
+    const rule = ruleOf(RING)
+    expect(rule).not.toBeNull()
+    expect(rule).toContain('outline: 2px solid var(--nds-info);')
+    expect(rule).toContain('outline-offset: 2px;')
+    expect(rule).toContain('border-color: var(--nds-border);')
+    expect(rule).toContain('box-shadow: none;')
+    const dark = ruleOf(DARK)
+    expect(dark).not.toBeNull()
+    expect(dark).toContain('outline-color: var(--nds-text-link);')
+    expect(dark!.match(/^\s+[-\w]+:/gm)).toHaveLength(1)
+  })
+
+  it('the floor only, never the floor chat’s own boxes (S5’s), DS tokens only', () => {
+    expect(RING.startsWith(":root[data-density='floor'] ")).toBe(true)
+    expect(RING).toContain(':not(.fw-fchat *)')
+    expect(ruleOf(RING)).not.toMatch(RAW)
+    expect(ruleOf(DARK)).not.toMatch(RAW)
+  })
+})
