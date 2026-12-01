@@ -65,7 +65,9 @@ describe('owr-s2-34 Where it is in one line: the department now and the bar, onl
   })
   it('the cell: the line face draws the chip, On hold and the bar — no health chip, no other chip 3, no pieces line (it stays the tooltip)', () => {
     const parts = read('./sheet/parts.tsx')
-    expect(parts).toContain("if (line && !half) return <WhereLine row={row} t={t} s={s} first={first} title={piecesText} prefix={prefix} doorHref={doorHref} now={now} />")
+    // owr-s2-39b step 3 (pin moved): the phone qcard draws the same ONE line without the department bar (`dots={!qcard}`).
+    expect(parts).toContain("if ((line || qcard) && !half) return <WhereLine row={row} t={t} s={s} first={first} title={piecesText} prefix={prefix} doorHref={doorHref} now={now} dots={!qcard} />")
+    expect(parts).toContain('{dots && steps.length > 0 && <DeptDots steps={steps} />}')
     const line = parts.slice(parts.indexOf('function WhereLine('), parts.indexOf('export function urgencyFlagOf('))
     expect(line).toContain('<DeptChip dept={dept} />')
     expect(line).toContain("{held && <StopChipPart chip={{ kind: 'held' }}")
