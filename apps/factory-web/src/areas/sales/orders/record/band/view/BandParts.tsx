@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Camera, Users } from 'lucide-react'
+import { ArrowRightLeft, Camera, Check, CircleAlert, Hourglass, Lock, Pause, Undo2, Users, type LucideIcon } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { RecordPicture } from '../../../../../../lib/record-picture/view/RecordPicture'
 import { OrderPictureWindow } from '../../../../../../lib/record-picture/OrderPictureWindow'
@@ -59,14 +59,32 @@ export function BandTags({ tags }: { readonly tags: readonly BandTag[] }) {
   const f = useFlowWords()
   return (
     <>
-      {tags.map((tag) => (
-        <Tag key={tag.kind} tone={tag.tone}>
-          {f(tag.key, tag.params)}
-        </Tag>
-      ))}
+      {tags.map((tag) => {
+        const Icon = BAND_TAG_ICON[tag.key]
+        return (
+          <Tag key={tag.kind} tone={tag.tone}>
+            {Icon ? <Icon size={12} aria-hidden /> : null} {f(tag.key, tag.params)}
+          </Tag>
+        )
+      })}
     </>
   )
 }
+
+/**
+ * owr-s2-39a (S1's look L9; prototype office.js:74-75 DESIGN_WORD + designChip, rec.js:80 the band's chips, ui.js:50 problemFlag): every band
+ * flag carries the design's icon before its words — Customer on hold ⏸, the design's state (Waits for the customer's approval ⧗ · The
+ * customer asks a change ⇄ · Design approved ✓), Restricted 🔒, problems ⚠, Remake ↺ (lucide, as the design's sprites).
+ */
+export const BAND_TAG_ICON: Readonly<Record<string, LucideIcon>> = Object.freeze({
+  'tag.CUSTOMER_ON_HOLD': Pause,
+  'tag.DESIGN_WAITS': Hourglass,
+  'tag.DESIGN_CHANGE': ArrowRightLeft,
+  'tag.DESIGN_APPROVED': Check,
+  'tag.RESTRICTED': Lock,
+  'tag.PROBLEMS': CircleAlert,
+  'tag.REMAKE': Undo2,
+})
 
 /**
  * People: a button that opens the order's People card in a window (the card is the host's). owb-of-lm2 (LOOK MATCH; prototype ui.js

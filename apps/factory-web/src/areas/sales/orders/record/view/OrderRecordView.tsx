@@ -5,13 +5,14 @@ import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm
 import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the band's former doors, placed on the Overview
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation' // F-OP-210: the tab links keep the dock's scope
-import { FileX, Lock, Printer, ShieldOff, Truck, Warehouse } from 'lucide-react'
+import { FileX, Printer, ShieldOff, Truck, Warehouse } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import { WithSalesCard, withSalesBandOf } from './WithSalesPage' // owr-s2-39a step 4: the ONE With-sales face (both pages)
 import type { Order } from '../../api'
 import { amendHeld, closeLinesHeld, copyHeld, reopenHeld } from '../../daily-model'
 import { splitHeld } from '../../model' // F-OP-111
@@ -151,7 +152,7 @@ function OrderRecord({ model, actions, thread, customFields }: { model: OrderRec
         personId={model.personId ?? null}
         band={
           withSales
-            ? { back: <Link href={`${model.prefix}/home/design-desk`}>{withSalesWords('back.designDesk')}</Link>, title: withSalesWords('owr.withSales.head'), design: true, noMore: true }
+            ? withSalesBandOf(model.prefix, withSalesWords) /* owr-s2-39a step 4: the ONE With-sales face (WithSalesPage.tsx), the Sent page's too */
             : { back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more') }
         }
         thread={null}
@@ -169,19 +170,7 @@ function OrderRecord({ model, actions, thread, customFields }: { model: OrderRec
             </div>
           </Card>
         ) : withSales ? (
-          <Card padded>
-            <div className="fw-so-withsales">
-              <span className="fw-so-withsales-i" aria-hidden="true">
-                <Lock size={22} />
-              </span>
-              <p className="fw-so-withsales-t">{withSalesWords('owr.withSales.title')}</p>
-              {/* owr-s2-30 (look round 5 S2-18; O16, D4): the order page is a SALES ORDER's, and a designer sees one only while she is on it
-                  (on-the-order.ts: she follows it — "Give the graphics to the designer" or "Add people" — or is its customer's designer);
-                  its being confirmed opens nothing, so the design's "…or when it is confirmed" (prototype core.js:433, a wider rule) would
-                  say what is not so. owr-s2-33: the Draft / Sent page says the same — ONE word key for both pages. */}
-              <p className="fw-so-withsales-s">{withSalesWords('owr.withSales.body')}</p>
-            </div>
-          </Card>
+          <WithSalesCard />
         ) : (
           <Card padded>
             <EmptyState
@@ -642,7 +631,11 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           {!model.flow || model.tab === 'overview' ? <GateNotices model={model.links} prefix={model.prefix} /> : null}
           {/* B-W2b-323: the yes the order waits for. */}
           {/* F-OP-101: the approver decides it here (the order read's open yes). */}
-          {model.depth && notOverview /* F-OO-111 */ && <WaitingBanner model={model.depth} actions={actions?.depth} prefix={model.prefix} yes={{ approvals: order.openApprovals, busy: model.busy }} onYes={actions?.yes} />}
+          {/* owr-s2-39a (S1's look L9 / r10; prototype rec.js orderBody: "ONE notice, and only on Overview" — every other tab starts with its own
+              answer line): on the real page (the flow's face) the yes the order waits for is not a banner over Lines, Production…; Overview's
+              "Where it is now" strip says it with the same doors (F-OO-111), Changes › Waiting and Agreement say it too ("Waits for the customer
+              to accept"); the design's band chip is the DESIGN's state ("Waits for the customer's approval", BandTags DESIGN_WAITS). */}
+          {model.depth && notOverview /* F-OO-111 */ && !model.flow && <WaitingBanner model={model.depth} actions={actions?.depth} prefix={model.prefix} yes={{ approvals: order.openApprovals, busy: model.busy }} onYes={actions?.yes} />}
           {/* F-SA-243: after an answer the window's own notice; "<Customer> asks: … · Answer…" and "Change of hh:mm: N steps need a
               decision · Open" (only while a row asks this reader) — one banner place, the most serious first. */}
           {model.requestDoor && <RequestDoorNoticeBanner door={model.requestDoor.parts} />}

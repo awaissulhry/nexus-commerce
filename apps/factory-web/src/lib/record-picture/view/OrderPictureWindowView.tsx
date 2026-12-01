@@ -9,6 +9,7 @@ import type { PictureSource } from '../model'
 import { PICTURE_ACCEPT, type OrderPictureView, type Phrase, type PictureRow } from '../order-picture'
 import { usePictureWords } from '../words'
 import { RecordPicture } from './RecordPicture'
+import { orderTitleWith } from '../../order-cells/order-title' // owr-s2-39a step 1: the ONE "<number> · <subject>" rule
 import '../record-picture.css'
 import '../order-picture.css'
 
@@ -49,7 +50,9 @@ export function OrderPictureWindowView({ model, actions }: { model: OrderPicture
       open={model.open}
       onClose={actions.onClose}
       title={t('window.title')}
-      subtitle={model.subject ? t('window.subtitle', { number: model.number, subject: model.subject }) : model.number}
+      // owr-s2-39a step 1 (look round 7 M-115 + S2-3 "No-subject"; P/rec.js:80): "SEED-SO-0001 · New order" / "Your order · New order", the
+      // ONE rule of every window's subtitle, on both doors — never the number alone.
+      subtitle={orderTitleWith(model.number, model.subject, t('window.newOrder'))}
       icon={ImageIcon}
       tone="pink"
       size="md"

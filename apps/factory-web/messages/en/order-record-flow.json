@@ -19,9 +19,9 @@
   },
   "tag": {
     "CUSTOMER_ON_HOLD": "Customer on hold",
-    "DESIGN_WAITS": "Design: waits for approval",
+    "DESIGN_WAITS": "Waits for the customer’s approval",
     "DESIGN_APPROVED": "Design approved",
-    "DESIGN_CHANGE": "Design: a change is asked",
+    "DESIGN_CHANGE": "The customer asks a change",
     "RESTRICTED": "Restricted",
     "PROBLEMS_one": "{count} problem",
     "PROBLEMS_other": "{count} problems",
@@ -403,7 +403,13 @@
       },
       "more": "More for the money of this order",
       "askPay": "Ask {customer} for the payment",
-      "recordPay": "Record a payment…"
+      "recordPay": "Record a payment…",
+      "changeStep": "Change the payment step: {step}",
+      "received": "Payments received",
+      "receivedOne": "Received",
+      "takeOut": "Take this payment out",
+      "aPayment": "A payment",
+      "paymentOf": "The payment {what}"
     },
     "confirm": {
       "promiseNoteHead": "You promise this day. The customer sees it.",
@@ -411,6 +417,7 @@
     },
     "band": {
       "newOrder": "New order",
+      "draft": "Draft order",
       "people": "The people of this order",
       "customer": "The customer's person",
       "factory": "The factory"

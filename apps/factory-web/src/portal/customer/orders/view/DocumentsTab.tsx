@@ -250,7 +250,8 @@ function AskFileWindow({ window, order, actions }: { window: AskWindow; order: s
     <WindowShell open onClose={() => actions?.onAskClose?.()} icon={Plus} tone="yellow" title={page('filesTab.ask.title')} subtitle={order || undefined} act={{ words: page('filesTab.ask.act'), icon: <Send size={14} aria-hidden />, onAct: () => actions?.onAskSend?.(), busy: window.busy, held: null }} size="md" width={520}>
       {window.failed ? <Banner tone="danger" title={page('filesTab.ask.failed')} /> : null}
       <Field label={page('filesTab.ask.what')} error={window.problem === 'needWhat' ? page('filesTab.ask.needWhat') : undefined}>
-        <Input value={window.what} maxLength={ASK_WHAT_MAX} placeholder={page('filesTab.ask.whatPh')} disabled={window.busy} onChange={(event) => actions?.onAskWhat?.(event.target.value)} />
+        {/* owr-s2-39a step 3 (look round 7 S2-8; P/app.js:70 a new window focuses its first field): "Which file?" has the focus. */}
+        <Input value={window.what} maxLength={ASK_WHAT_MAX} placeholder={page('filesTab.ask.whatPh')} disabled={window.busy} onChange={(event) => actions?.onAskWhat?.(event.target.value)} data-autofocus="true" />
       </Field>
       <Field label={page('filesTab.ask.due')}>
         {/* owr-s2-28 (look S2-8): the design's empty date "dd/mm/yyyy" (P/files.js fask `<input type="date">`), not "not set". */}

@@ -41,6 +41,7 @@ import { useProductionActs } from './use-production-acts'
 import { useShipmentsActs } from './use-shipments-acts'
 import { useMoneyActs } from './use-money-acts'
 import { withSalesOf } from './with-sales' // owr-s2-4 step 5 (O16)
+import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-39a step 2: the files' customer by its short name
 import { usePriceCheckCard } from './use-price-check-card' // F-CP-142: Money's Price check card
 import { useLinesDraft } from './use-lines-draft' // F-OL-03: the Lines tab's draft, Review and save, two people
 import { ADD_TERM, addDoorOf, withoutAddTerm } from './lines-add-door' // owr-s2-27: S4's ?tab=lines&add=1 door
@@ -623,7 +624,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
     today: romeToday(),
     // F-OF-301 / F-OF-303: a card's Versions… opens the page's ONE depth (below); Who can see… names the order's customer
     onVersions: (fileId) => depthOpen.current(fileId),
-    partyName: order.status === 'ready' ? (order.value.party?.legalName ?? null) : null,
+    // owr-s2-39a step 2 (look round 7 M-59 "C-name"; P/files.js:67 the chip `custOf(o).name`): the bulk "Who can see N…" window and the
+    // files' acts name the customer by its short name — the ONE rule, as the Files tab's chips (FilesTab.tsx).
+    partyName: order.status === 'ready' && order.value.party ? customerNameOf(order.value.party) : null,
     canSeePrices: can.price, // fx5w (W-09): "This file shows prices" only for a reader with the price grain
   })
   // ---- end F-SA-237

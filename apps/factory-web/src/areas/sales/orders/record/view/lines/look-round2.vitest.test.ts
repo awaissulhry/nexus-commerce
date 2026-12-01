@@ -53,9 +53,9 @@ describe('the four facts (prototype rec.js:381-382)', () => {
 
 describe('the answer line ends with the total (prototype rec.js linesTab)', () => {
   it('price readers: "promised 25/12/2026 · total € 1,080."; without a total: no total words', () => {
-    const out = html(createElement(LinesAnswer, { order: order('CONFIRMED', { promiseDate: '2026-12-25' }), head: HEAD as never, writes: false, held: null, busy: null, mayPromise: false, total: '€ 1,080' }))
+    const out = html(createElement(LinesAnswer, { order: order('CONFIRMED', { promiseDate: '2026-12-25' }), head: HEAD as never, writes: false, held: null, busy: null, total: '€ 1,080' }))
     expect(out).toMatch(/25\/12\/2026.*·.*total.*€ 1,080.*\./)
-    const none = html(createElement(LinesAnswer, { order: order('CONFIRMED', { promiseDate: '2026-12-25' }), head: HEAD as never, writes: false, held: null, busy: null, mayPromise: false }))
+    const none = html(createElement(LinesAnswer, { order: order('CONFIRMED', { promiseDate: '2026-12-25' }), head: HEAD as never, writes: false, held: null, busy: null }))
     expect(none).not.toContain('total')
   })
   it('LinesHead passes the net only to price readers', () => {

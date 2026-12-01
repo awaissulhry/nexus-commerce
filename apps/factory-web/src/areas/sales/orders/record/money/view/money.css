@@ -255,6 +255,9 @@
 .fw-om-mg-br td:first-child { overflow-wrap: anywhere; }
 .fw-om-mg-folds { display: flex; flex-wrap: wrap; gap: var(--nds-space-2) var(--nds-space-20); }
 .fw-om-mg-fold { display: flex; flex-direction: column; gap: var(--nds-space-4); padding-top: var(--nds-space-8); border-top: 1px solid var(--nds-border-subtle); min-width: 0; }
+/* owr-s2-39a (prototype rec.js:686, v2.css .mbar margin 4px 0 14px + .tblwrap): on the design face the lines' table follows the bar — no line,
+   no padding above it (the card's 14 px gap is the design's); the table keeps its own width rules (Finance's MarginLines). */
+.fw-om-mg-lines { min-width: 0; }
 
 /* ── the plan's windows (F-OM-201 / 202): the fields, the plan before → after, the five parts ── */
 .fw-om-dlg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--nds-space-10) var(--nds-space-14); }
@@ -294,3 +297,10 @@
 .fw-om-paymark.is-success { color: var(--nds-success-text); }
 .fw-om-paymark.is-warning { color: var(--nds-warning-text); }
 .fw-om-pr.fw-om-payrow.is-done .fw-om-payrow-t > b { color: var(--nds-text-2); }
+
+/* owr-s2-39a step 5 (look round 7 S2-15; prototype rec.js:651 `grp()` → v2.css .wgroup / .fg-h / .s2n, :667 payRows): on the design face the
+   payments that came in, under the steps — the group's head in small capitals with its count, each payment a soft row as a step's. */
+.fw-om-pgrp { display: grid; gap: var(--nds-space-6); margin-top: var(--nds-space-10); }
+.fw-om-pgrp-h { display: flex; align-items: center; gap: var(--nds-space-8); font-size: 11.5px; font-weight: var(--nds-font-weight-bold); letter-spacing: 0.05em; text-transform: uppercase; color: var(--nds-text-2); }
+.fw-om-pgrp-n { min-width: 20px; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: 11.5px; font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; color: var(--nds-text-2); }
+.fw-om-pgrp .fw-om-payrow-t > span { color: var(--nds-text-2); }

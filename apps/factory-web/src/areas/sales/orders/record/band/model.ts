@@ -42,6 +42,8 @@ export interface ActInput {
   readonly may: { readonly confirm?: boolean; readonly print?: boolean; readonly ship?: boolean }
   /** The order's warehouse legs (S3's read); absent or null: none read. */
   readonly legs?: readonly LegFacts[] | null
+  /** owr-s2-39a: the order was printed once (print/model.ts printedOnceOf — it has work orders); absent: not printed. */
+  readonly printed?: boolean
 }
 
 export interface ActAnswer {
@@ -59,7 +61,9 @@ export function orderActOf(input: ActInput): ActAnswer | null {
       // A Sent order that waits for the office's yes (PENDING_APPROVAL) keeps today's yes door: the band's caller decides it.
       return input.may.confirm && input.note?.kind !== 'WAITS_FOR_APPROVAL' ? { act: 'CONFIRM' } : null
     case 'CONFIRMED':
-      return input.may.print ? { act: 'PRINT' } : null
+      // owr-s2-39a (found by lead 04's S3 look): "Print and start the work…" only while nothing is printed yet — after the first print the
+      // band has no main act (the design's officeNext for a printed order, office.js:63-67) and Print again… stays on Production.
+      return input.may.print && !input.printed ? { act: 'PRINT' } : null
     case 'READY_TO_SHIP':
       return input.may.ship ? { act: 'SHIP' } : null
     case 'SHIPPED': {

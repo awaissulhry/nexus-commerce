@@ -20,7 +20,7 @@ const HEAD = { pieces: 12, piecesWas: null, lines: 2, charges: 0 }
 
 describe('owb-of-lm4: the answer line', () => {
   it('says the pieces, the lines, the charges and the promise, with Add a line for who may change lines', () => {
-    const out = html(createElement(LinesAnswer, { order: order('CONFIRMED', { promiseDate: '2026-12-25' }), head: HEAD as never, writes: true, held: null, busy: null, mayPromise: false }))
+    const out = html(createElement(LinesAnswer, { order: order('CONFIRMED', { promiseDate: '2026-12-25' }), head: HEAD as never, writes: true, held: null, busy: null }))
     expect(out).toContain('fw-sec-ans fw-sec-tone-orange')
     expect(out).toContain('12 pieces')
     expect(out).toContain('2 lines')
@@ -30,7 +30,7 @@ describe('owb-of-lm4: the answer line', () => {
     expect(out).toContain('Add a line')
   })
   it('a reader who may not change lines gets no Add a line', () => {
-    expect(html(createElement(LinesAnswer, { order: order('CONFIRMED'), head: HEAD as never, writes: false, held: null, busy: null, mayPromise: false }))).not.toContain('Add a line')
+    expect(html(createElement(LinesAnswer, { order: order('CONFIRMED'), head: HEAD as never, writes: false, held: null, busy: null }))).not.toContain('Add a line')
   })
 })
 
