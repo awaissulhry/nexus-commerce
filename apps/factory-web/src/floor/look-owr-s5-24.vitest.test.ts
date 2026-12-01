@@ -1,5 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { catalogueFor, createTranslator } from '../lib/i18n/messages'
+import { dayOf } from '../lib/record-thread/parts/time'
+import { senderTone } from '../lib/record-thread/parts/tones'
+import { message, NOW } from './chat/fixtures'
+import { FLOOR_TONES, floorToneOf, quoteLinkOf, rowModelOf, senderKeyOf, type ChatWords } from './chat/model'
 
 /**
  * owr-s5-24 — the floor's look round 4 rest (look/S5.md rows named per block). Written, run at the end (Owner rule "checks only at the
@@ -18,5 +23,33 @@ describe('step 2 — Find\'s marked word on YELLOW, as the prototype (S5-3b; P v
   it('never the warning\'s peach, and no raw colour in the chat\'s sheet', () => {
     expect(css).not.toMatch(/\.fw-fchat-hit mark \{[^}]*--nds-warning-soft/)
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+  })
+})
+
+describe('step 3 — the Office bubble\'s face and name BLUE, as the prototype (S5-4 (2); P/core.js:448 Office `tone:\'blue\'`)', () => {
+  const words: ChatWords = { t: createTranslator('en', catalogueFor('en', 'floor-chat', 'office')), locale: 'en', today: dayOf(NOW) }
+
+  it('an Office message\'s bubble: the "O" face and the name in blue — never the tone its key hashes to', () => {
+    const row = rowModelOf(message(1, { face: 'OFFICE', text: 'The zips come at two.' }), false, words)
+    expect(row).toMatchObject({ who: 'Office', face: 'Office', tone: 'blue' })
+    expect(floorToneOf('OFFICE', null, false)).toBe('blue')
+    expect(FLOOR_TONES.get(senderKeyOf('OFFICE', null, false))).toBe('blue')
+  })
+
+  it('everybody else keeps the shared tone of their key; the nameless floor stays slate; my own message is mine', () => {
+    expect(floorToneOf('WORKER', 'Omar Demo', false)).toBe(senderTone('worker:Omar Demo'))
+    expect(floorToneOf('YOU', null, false)).toBe(senderTone('you'))
+    expect(rowModelOf(message(2, { face: 'FLOOR', text: 'Hi' }), false, words).tone).toBe('slate')
+    expect(rowModelOf(message(3, { face: 'WORKER', name: 'Omar Demo', text: 'Hi' }), false, words).tone).toBe(senderTone('worker:Omar Demo'))
+  })
+
+  it('a quote of the Office\'s words is blue too (the feed passes FLOOR_TONES to the shared row); a found Office message\'s face too', () => {
+    const quote = quoteLinkOf({ id: 'm-1', face: 'OFFICE', name: null, kind: 'TEXT', text: 'Two zips.', erased: false }, NOW, words.t)
+    expect(FLOOR_TONES.get(quote.senderKey!)).toBe('blue')
+    const view = src('./chat/view/Conversation.tsx')
+    expect(view).toContain('const FEED_CONTEXT = { tones: FLOOR_TONES }')
+    expect(view).toContain('context={FEED_CONTEXT}')
+    expect(view).toContain('tone={floorToneOf(hit.face, hit.name, hit.own)}')
+    expect(view).not.toContain('senderTone(')
   })
 })

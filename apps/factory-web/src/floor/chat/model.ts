@@ -5,7 +5,7 @@ import type { CardFiles, CardLink } from '../../lib/record-thread/card/model'
 import type { RowModel } from '../../lib/record-thread/card/view/MessageRow'
 import { runPlace, type RunPlace } from '../../lib/record-thread/feed/runs'
 import { dayOf, dayWord, timeOf } from '../../lib/record-thread/parts/time'
-import { senderTone } from '../../lib/record-thread/parts/tones'
+import { senderTone, type SenderTone } from '../../lib/record-thread/parts/tones'
 import { lettersOf } from '../../lib/people-picture/model'
 import { basketNameOf } from '../basket/model'
 import { EVERYBODY, type FloorChatRow, type FloorFace, type FloorMessage, type Mention } from './api'
@@ -73,6 +73,19 @@ export function whoOf(face: FloorFace, name: string | null, mine: boolean, t: Tr
 
 /** A writer's colour key in one chat: the face and the name the server gave, never an id. */
 export const senderKeyOf = (face: FloorFace, name: string | null, mine: boolean): string => (mine || face === 'YOU' ? 'you' : face === 'WORKER' && name ? `worker:${name}` : face.toLowerCase())
+
+/**
+ * owr-s5-24 step 3 (look S5-4 (2); P/core.js:448 the office's face `{ name:'Office', init:'O', tone:'blue' }`, P/chat.js:59-60 the bubble's
+ * face and `.wn t-<tone>` name): the Office is BLUE wherever the floor draws it — the bubble's face and name, a quote of its words, a
+ * found message's face — never the colour its key would hash to. Everybody else keeps the shared tone of their key (rt senderTone).
+ */
+export const FLOOR_TONES: ReadonlyMap<string, SenderTone> = new Map([['office', 'blue']])
+
+/** A writer's colour: the Office blue (FLOOR_TONES), anyone else the shared tone of their key. */
+export const floorToneOf = (face: FloorFace, name: string | null, mine: boolean): SenderTone => {
+  const key = senderKeyOf(face, name, mine)
+  return FLOOR_TONES.get(key) ?? senderTone(key)
+}
 
 const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name
 
@@ -301,7 +314,7 @@ export function rowModelOf(message: FloorMessage, mine: boolean, words: ChatWord
     who,
     face: nameless ? null : worker ? floorFaceWordsOf(who) : who,
     org: worker ? departmentWordsOf(message.department, words.locale) : null,
-    tone: nameless ? 'slate' : senderTone(senderKeyOf(message.face, message.name, mine)),
+    tone: nameless ? 'slate' : floorToneOf(message.face, message.name, mine),
     words: message.erased ? 'erased' : message.text.trim() ? { text: message.text, quoted: null } : null,
     files: NO_FILES,
     replyTo: message.quote && !message.erased ? quoteLinkOf(message.quote, options.quotedAt ?? message.at, words.t) : null,
