@@ -4,6 +4,7 @@ import type { ApiClient } from '../../../../../lib/api/client'
 import { createTranslator, catalogueFor } from '../../../../../lib/i18n/messages'
 import { DESIGNER_ORDERS_MAX } from './api'
 import { designerReceiptOf, designerStepOf, runGiveDesigner } from './give-designer'
+import { SHEET_REVIEW_CHANGES, reviewSubtitleOf } from './windows/ReviewChangeWindow'
 
 /**
  * owr-s2-38 step 2 — look round 6 W-14c "Give n orders to the designer" (prototype sheet.js:152 `bulkDesign` → app.js:214 toast: the
@@ -101,5 +102,32 @@ describe('owr-s2-38 step 2 — the sheet and the window', () => {
     const view = read('./windows/GiveDesignerWindow.tsx')
     expect(view).toMatch(/size="md"\n\s+width=\{520\}/)
     expect(view).toContain('onDone(designerReceiptOf(t, answer.added, name, skipped))')
+  })
+})
+
+describe('owr-s2-38 step 3 — W-14e Review and save: "<number> · <subject> · N changes" (prototype rec.js:394), no customer', () => {
+  const it_ = createTranslator('it', catalogueFor('it', 'orders-sheet', 'office'))
+
+  it('the ONE title rule, then the count of changes; no subject: "New order"', () => {
+    expect(reviewSubtitleOf({ number: 'SO-2026-0101', subject: 'Race suits 2027' }, 1, t)).toBe('SO-2026-0101 · Race suits 2027 · 1 change')
+    expect(reviewSubtitleOf({ number: 'SO-2026-0101', subject: null }, 1, t)).toBe('SO-2026-0101 · New order · 1 change')
+    expect(reviewSubtitleOf({ number: 'SO-2026-0101', subject: '   ' }, 2, t)).toBe('SO-2026-0101 · New order · 2 changes')
+    expect(reviewSubtitleOf({ number: 'SO-2026-0101', subject: null }, 1, it_)).toBe('SO-2026-0101 · Nuovo ordine · 1 modifica')
+    expect(reviewSubtitleOf({ number: 'SO-2026-0101', subject: 'Tute' }, 2, it_)).toBe('SO-2026-0101 · Tute · 2 modifiche')
+  })
+
+  it('the sheet stages ONE change (a line\'s sizes); the window says it and no longer names the customer', () => {
+    expect(SHEET_REVIEW_CHANGES).toBe(1)
+    const view = read('./windows/ReviewChangeWindow.tsx')
+    expect(view).toContain('subtitle={reviewSubtitleOf(row, SHEET_REVIEW_CHANGES, t)')
+    expect(view).not.toContain('row.party.name')
+    expect(view).toMatch(/\n\s+width=\{760\}/)
+  })
+
+  it('the words in en AND it', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const review = (JSON.parse(read(`../../../../../../messages/${locale}/orders-sheet.json`)) as { office: { review: Record<string, string> } }).office.review
+      for (const key of ['changes_one', 'changes_other', 'newOrder']) expect(review[key], `${locale} ${key}`).toBeTruthy()
+    }
   })
 })
