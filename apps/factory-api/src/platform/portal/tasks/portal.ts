@@ -12,7 +12,8 @@ import { assignInCommand, closeOne, reopenInCommand, taskById, TASK_COLUMNS, typ
 import { sourceOf } from './sources'
 import { assigneeNames, partnerTaskView, taskView } from './views'
 // th3b follow-up 5 (threads plan §0.5): the customer's own numbers in its task list, never the office's series.
-import { partnerLabelsOf } from './partner-label'
+// owr-s3-21: in both languages, so each reader reads its own.
+import { partnerTaskLabelsOf, type PartnerLabel } from './partner-label'
 
 /**
  * The partner's one task list (B-W2b-167, COL-043; design portal.frame action-needed "What waits for you", the rail's badges,
@@ -37,6 +38,9 @@ import { partnerLabelsOf } from './partner-label'
 
 const LIST_MAX = 1000
 const DONE_DAYS = 7
+
+/** owr-s3-21: the language the person's portal is in (their own, kept on their user): the one `record.label` is in. */
+const localeOf = (session: PortalSession): 'it' | 'en' => (session.person.locale === 'en' ? 'en' : 'it')
 
 /** The party's code (its portal address) in the partner scope. */
 async function partyCode(request: FastifyRequest, session: PortalSession): Promise<string> {
@@ -63,7 +67,7 @@ export async function myTasks(request: FastifyRequest, state: 'OPEN' | 'DONE', n
   const names = await request.withClient((client) => assigneeNames(client, mine))
   // th3b follow-up 5: the records as the party reads them (its own tasks' records only, read in the tenant scope as the person).
   const labels = await partnerLabels(request, session, mine)
-  const facts = { partyCode: code, personId: session.userId, preview: session.preview, names, partnerKind: session.person.partnerKind, labels }
+  const facts = { partyCode: code, personId: session.userId, preview: session.preview, locale: localeOf(session), names, partnerKind: session.person.partnerKind, labels }
   const open = state === 'OPEN' ? mine : []
   // "Mine": only the ones handed to this person; the badges and counts stay the whole list's.
   const shown = onlyMine ? mine.filter((row) => row.assigneeId === session.userId) : mine
@@ -123,7 +127,7 @@ async function viewOf(request: FastifyRequest, session: PortalSession, taskId: s
     return { row: found, names: await assigneeNames(client, [found]) }
   })
   const labels = await partnerLabels(request, session, [row]) // th3b follow-up 5
-  return partnerTaskView(row, now, { partyCode: code, personId: session.userId, preview: session.preview, names, partnerKind: session.person.partnerKind, labels })
+  return partnerTaskView(row, now, { partyCode: code, personId: session.userId, preview: session.preview, locale: localeOf(session), names, partnerKind: session.person.partnerKind, labels })
 }
 
 // ── th3b follow-up 5 (threads plan §0.5) ──
@@ -132,9 +136,9 @@ async function viewOf(request: FastifyRequest, session: PortalSession, taskId: s
  * revised order's amendment, a concession), so the labels are read in the tenant's scope as the person — of these tasks only,
  * which the session already read in its own party scope, and only of rows of its own party.
  */
-function partnerLabels(request: FastifyRequest, session: PortalSession, rows: readonly TaskRow[]): Promise<Map<string, string>> {
+function partnerLabels(request: FastifyRequest, session: PortalSession, rows: readonly TaskRow[]): Promise<Map<string, PartnerLabel>> {
   if (rows.length === 0) return Promise.resolve(new Map())
-  return portalOf(request.server).auth.inTenant(session.tenantId, session.userId, (client) => partnerLabelsOf(client, session.partyId, rows))
+  return portalOf(request.server).auth.inTenant(session.tenantId, session.userId, (client) => partnerTaskLabelsOf(client, session.partyId, rows))
 }
 // ── end th3b follow-up 5
 
@@ -221,12 +225,14 @@ export async function handover(app: FastifyInstance, request: FastifyRequest, us
     .map((reader) => ({ id: reader.personId, displayName: reader.displayName, count: theirs.filter((task) => isTaskFor(reader.actor, task)).length }))
     .filter((entry) => entry.count > 0)
   const labels = await partnerLabels(request, session, alone) // th3b follow-up 5: the party's own numbers
+  const locale = localeOf(session) // owr-s3-21
   return {
     open: theirs.length,
     kept: theirs.length - alone.length,
     assigned,
     alone: alone.map((task) => {
-      const view = taskView({ ...task, recordLabel: labels.get(task.id) ?? task.recordLabel }, now)
+      const words = labels.get(task.id)?.words
+      const view = taskView({ ...task, recordLabel: words ? words[locale] : task.recordLabel }, now, undefined, words)
       return { id: view.id, kind: view.kind, words: view.words, record: view.record, dueAt: view.dueAt }
     }),
     colleagues,

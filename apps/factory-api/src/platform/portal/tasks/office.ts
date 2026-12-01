@@ -14,13 +14,16 @@ import { recordLabelOf } from '../../threads/labels'
 import { resolveRecord } from '../../threads/records'
 import { closeOne, moveDueInCommand, openTaskInCommand, reopenInCommand, taskById, TASK_COLUMNS, type TaskRow } from './store'
 import { assigneeNames, taskView } from './views'
+// owr-s3-21: an approval's label in both languages (it is kept in the one it was asked in), the office's own numbers.
+import { officeTaskLabelsOf } from './office-label'
 
 /**
  * The office's side of the requests to partners (B-W2b-167, COL-043; design office home.tasks "tasks staff give the customer",
  * sales.customers and purchasing.suppliers › Portal access):
  *
  *   GET   /partners/:partyId/tasks                 the party's requests (partners.view over each request's company), with the
- *                                                  colleague each was handed to (B-W2b-F14)
+ *                                                  colleague each was handed to (B-W2b-F14); owr-s3-21: an approval's words in
+ *                                                  each language (./office-label.ts), not the one it was asked in
  *   POST  /partners/:partyId/tasks                 ask the party for a document, an answer, measurements or progress on a
  *                                                  record of theirs, by a date (partners.tasks.manage over the record);
  *                                                  B-TH-051: on its open request (Inquiry) a document, an answer or
@@ -43,19 +46,20 @@ export async function partyTasks(app: FastifyInstance, request: FastifyRequest, 
   const context = officeOf(request)
   const actor = actorOf(context)
   const now = appClock(app).now()
-  const { party, rows, names } = await request.withClient(async (client) => {
+  const { party, rows, names, labels } = await request.withClient(async (client) => {
     const found = await client.partnerTask.findMany({ where: { partyId, ...(status === 'ALL' ? {} : { status }) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: OFFICE_LIST_MAX + 1, select: TASK_COLUMNS })
     return {
       party: await client.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true } }),
       rows: found,
       // B-W2b-F14: who of the partner has each request (the colleague it was handed to).
       names: await assigneeNames(client, found),
+      labels: await officeTaskLabelsOf(client, found), // owr-s3-21
     }
   })
   if (!party || !can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId })) throw new NotFoundError('Partner not found.')
   const visible = rows.slice(0, OFFICE_LIST_MAX).filter((row) => can(actor, PARTNERS_VIEW, { companyId: row.companyId, partyId }))
   if (status === 'OPEN') visible.sort(byDue)
-  return { asOf: toUtcIso(now), items: visible.map((row) => taskView(row, now, names)), complete: rows.length <= OFFICE_LIST_MAX }
+  return { asOf: toUtcIso(now), items: visible.map((row) => taskView(row, now, names, labels.get(row.id))), complete: rows.length <= OFFICE_LIST_MAX }
 }
 
 export interface AskBody {
@@ -138,7 +142,7 @@ async function change(app: FastifyInstance, request: FastifyRequest, name: 'part
     if (task.version !== version) throw new ConflictError(`This request changed since you read it (now version ${task.version}). Read it again.`)
     await work(tools, task)
     const after = (await taskById(tools.tx, taskId))!
-    return { task: taskView(after, tools.now, await assigneeNames(tools.tx, [after])) }
+    return { task: taskView(after, tools.now, await assigneeNames(tools.tx, [after]), (await officeTaskLabelsOf(tools.tx, [after])).get(after.id)) }
   })
   return result
 }

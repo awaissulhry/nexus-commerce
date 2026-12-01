@@ -1,9 +1,10 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { portalRecordPath } from '@nexus/factory-domain/portal/home/links'
-import { KIND_RULES, taskArea, taskWords } from '@nexus/factory-domain/portal/tasks/kinds'
+import { KIND_RULES, taskArea, taskWords, type PortalLocale, type Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import { dueStateOf, UNDO_WINDOW_MS } from '@nexus/factory-domain/portal/tasks/rules'
 import type { CommandTx } from '../../../core/command'
+import type { PartnerLabel } from './partner-label'
 import type { TaskRow } from './store'
 import { sourceOf } from './sources'
 
@@ -16,15 +17,21 @@ export async function assigneeNames(client: FactoryClient | CommandTx, rows: rea
   return new Map((await client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } })).map((person) => [person.id, person.displayName]))
 }
 
-/** A task as the office and the portal read it (B-W2b-167); B-W2b-F14: who of the party has it (null: anyone). */
-export function taskView(row: TaskRow, now: Date, names: ReadonlyMap<string, string> = NO_NAMES) {
+/**
+ * A task as the office and the portal read it (B-W2b-167); B-W2b-F14: who of the party has it (null: anyone).
+ * owr-s3-21: `label` — the record's label in each language (the office's: ./office-label.ts; a partner's: ./partner-label.ts), so
+ * each language of `words` is in its own words; without it the one label the task keeps. `record.words` gives both, `record.label`
+ * stays one text (the row's own: the office reads it as it was asked).
+ */
+export function taskView(row: TaskRow, now: Date, names: ReadonlyMap<string, string> = NO_NAMES, label?: Words) {
   const rule = KIND_RULES[row.kind]
+  const labels = label ?? { it: row.recordLabel, en: row.recordLabel }
   return {
     id: row.id,
     kind: row.kind,
     verb: { it: rule.verb.it, en: rule.verb.en },
-    words: { it: taskWords(row.kind, row.recordLabel, 'it'), en: taskWords(row.kind, row.recordLabel, 'en') },
-    record: { type: row.recordType, id: row.recordId, label: row.recordLabel },
+    words: { it: taskWords(row.kind, labels.it, 'it'), en: taskWords(row.kind, labels.en, 'en') },
+    record: { type: row.recordType, id: row.recordId, label: row.recordLabel, words: { it: labels.it, en: labels.en } },
     companyId: row.companyId,
     dueAt: row.dueAt ? toUtcIso(row.dueAt) : null,
     due: row.status === 'OPEN' ? dueStateOf(row.dueAt, now) : ('NONE' as const),
@@ -40,15 +47,26 @@ export function taskView(row: TaskRow, now: Date, names: ReadonlyMap<string, str
 
 /**
  * The partner's row: the record's page at the task, whether it can be marked done here, whether Undo is still offered;
- * th3b follow-up 5: `labels` (partnerLabelsOf) — what the partner reads of the record instead of the office's label;
+ * th3b follow-up 5: `labels` (partnerTaskLabelsOf) — what the partner reads of the record instead of the office's label;
  * B-W2b-F14: whether it is handed to this person (`mine`) and whether they may take it or hand it on (an open task, not a
  * preview).
+ * owr-s3-21: the label in the reader's language — `words` and `record.words` in both, `record.label` in the person's own (`locale`:
+ * the language their portal is in); `yours` and `detail`: the label's parts, for a page that words the row itself ("Your order 11 ·
+ * revision 1"): the party's own number, never the office's.
  */
-export function partnerTaskView(row: TaskRow, now: Date, facts: { readonly partyCode: string; readonly personId: string; readonly preview: boolean; readonly names?: ReadonlyMap<string, string>; readonly partnerKind?: string | null; readonly labels?: ReadonlyMap<string, string> }) {
+export function partnerTaskView(
+  row: TaskRow,
+  now: Date,
+  facts: { readonly partyCode: string; readonly personId: string; readonly preview: boolean; readonly locale: PortalLocale; readonly names?: ReadonlyMap<string, string>; readonly partnerKind?: string | null; readonly labels?: ReadonlyMap<string, PartnerLabel> },
+) {
   const source = sourceOf(row.sourceKey)
+  const label = facts.labels?.get(row.id)
+  const words: Words = label?.words ?? { it: row.recordLabel, en: row.recordLabel }
   return {
     // th3b follow-up 5 (§0.5): the record as the partner reads it (./partner-label.ts: a customer's own numbers), never the office's.
-    ...taskView({ ...row, recordLabel: facts.labels?.get(row.id) ?? row.recordLabel }, now, facts.names),
+    ...taskView({ ...row, recordLabel: words[facts.locale] }, now, facts.names, words),
+    yours: label?.yours ? { kind: label.yours.kind, seq: label.yours.seq, words: { it: label.yours.words.it, en: label.yours.words.en } } : null,
+    detail: label?.detail ? { it: label.detail.it, en: label.detail.en } : null,
     // B-W2b-F17: the area as the person's partner kind has it (a supplier's approvals on Home), as the badges count it.
     area: taskArea(row.kind, facts.partnerKind),
     mine: row.assigneeId === facts.personId,
