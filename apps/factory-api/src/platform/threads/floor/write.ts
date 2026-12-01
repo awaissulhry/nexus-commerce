@@ -258,7 +258,9 @@ export async function completeChatFile(request: FastifyRequest, rawKey: string, 
   const { context, place } = await placeOfKey(request, rawKey)
   const record = await fileRecordOf(request, context, place)
   const uploader = siteUploader(request, context.tenantId, record)
-  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: record.recordType, recordId: record.recordId, kind: { in: ['PHOTO', 'AUDIO'] } }, select: { id: true } })) : null
+  // owr-f1-wall: only a file shared with the floor, as the post and the read take (a floor upload is born OFFICE + FLOOR). An office-only
+  // file of the same chat — available or still pending — is the same "File not found." as an unknown id: never named, never confirmed.
+  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: record.recordType, recordId: record.recordId, kind: { in: ['PHOTO', 'AUDIO'] }, visibility: { has: 'FLOOR' } }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
   return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }
