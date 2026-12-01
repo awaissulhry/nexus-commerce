@@ -148,12 +148,22 @@ body:has(.fw-portal) > .fw-skip {
   white-space: nowrap;
 }
 
+/* owr-s1-17 (look r1; prototype v2.css:827-829, :1032): the left part (logo · line · customer) and the right part (Chat · bell · person)
+   are as wide as each other, so the search box (at most 560 px) stands in the middle of the bar; under 900 px the parts take their own
+   width (v2.css:829) and the search the rest. */
+.fw-ptop-left {
+  flex: 1 1 0;
+  min-width: max-content;
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+
 .fw-ptop-search {
-  flex: 1 1 520px;
+  flex: 0 1 560px;
   max-width: 560px;
   display: flex;
   align-items: center;
-  margin-left: auto;
 }
 
 .fw-ptop-field {
@@ -161,15 +171,22 @@ body:has(.fw-portal) > .fw-skip {
 }
 
 .fw-ptop-utility {
-  flex: 0 0 auto;
+  flex: 1 1 0;
+  min-width: max-content;
   display: flex;
   align-items: center;
-  gap: var(--nds-space-6);
-  margin-left: auto;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
 }
 
-.fw-ptop-search + .fw-ptop-utility {
-  margin-left: 0;
+@media (max-width: 899px) {
+  .fw-ptop-left {
+    flex: 0 1 auto;
+  }
+
+  .fw-ptop-utility {
+    flex: 1 1 auto;
+  }
 }
 
 .fw-ptop-bell {
@@ -178,10 +195,32 @@ body:has(.fw-portal) > .fw-skip {
 
 /* owr-s1-4 (4.4): a PLAIN bell — no count on it (the red count is Chat's, as the design's). */
 
-/* owb-po-lm5: Chat WITH its word and a red count badge on its corner */
+/* owb-po-lm5: Chat WITH its word and a red count badge on its corner. owr-s1-17 (look r1; prototype base.css:91 `.ptop .tbtn` 36 high,
+   v2.css:487 `.chatbtn` 12 px at each side, semibold, radius 8): as tall as the person button, the portal's 16 px words (on a phone the
+   icon alone, 42 × 36). */
 .fw-ptop-chat {
   position: relative;
   gap: var(--nds-space-6);
+}
+
+/* Over the DS small button's own height, sides and words (`.nds-btn.sm`, 0,2,0). */
+.fw-ptop .fw-ptop-chat.nds-btn {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 var(--nds-space-12);
+  border-radius: var(--nds-radius-lg);
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* owr-s1-17 (look r1; prototype base.css:92 `.ptop .tbtn.person`: 36 high, the line, 12 px at each side, semibold): the person button. */
+.fw-pmenu > .nds-btn {
+  height: 36px;
+  min-height: 36px;
+  gap: var(--nds-space-8);
+  padding: 0 var(--nds-space-12);
+  border-radius: var(--nds-radius-lg);
+  font-weight: var(--nds-font-weight-semibold);
 }
 
 /* owr-s1-10 (item 4, look r3 r5 r11: "top-bar Chat not filled while the panel is open"; prototype v2.css:490 `.chatbtn[aria-pressed="true"]`
@@ -209,6 +248,15 @@ body:has(.fw-portal) > .fw-skip {
   font-weight: var(--nds-font-weight-bold);
   line-height: 14px;
   text-align: center;
+}
+
+/* owr-s1-17 (look F1, r16, r28, r34; "one person, one colour"): the reader's OWN face in the chat, the band, a window's card and Your
+   people is the top bar's letters' colour (`.fw-pavatar` below: emerald, the design's Bianca, prototype core.js:79). A window or menu
+   drawn outside the frame takes it too (the root rule). */
+:root:has(.fw-portal) .fw-rt-tone-own {
+  --fw-rt-tone-bg: var(--nds-grid-tone-emerald-bg);
+  --fw-rt-tone-fg: var(--nds-grid-tone-emerald-fg);
+  --fw-rt-tone-rule: var(--nds-grid-tone-emerald-rule);
 }
 
 /* owb-po-lm5: the person's letters (person photos are OUT) */
@@ -340,6 +388,63 @@ span.fw-pband-pic {
 
   .fw-pband .nds-detailhdr.dense .nds-detailhdr-title h1 {
     flex-shrink: 0;
+  }
+}
+
+/* owr-s1-17 (look r35 F38; prototype v2.css:971 `.portal .band .acts .btn{min-height:44px}`, base.css:131 `.btn` in the portal: 14 px words,
+   16 px at each side): the portal band's buttons — Chat, the people (web B's faces button), Messages — are the design's 44 px ones, ONE
+   height with the big primary. (The title, the chip and the back link are the DS band's sizes: BASE's, F39.) */
+.fw-pband-actions .nds-btn {
+  min-height: 44px;
+}
+
+.fw-pband-actions .nds-btn.sm,
+.fw-pband-actions .fw-cpp-pbtn {
+  padding-inline: var(--nds-space-16);
+  font-size: var(--nds-font-size-md-minus);
+}
+
+/* owr-s1-17 (look r35, r11, r12; prototype ui.js:164-168 `bandHTML`, rec.js:77 `orderBand`, v2.css:951-952 "the title of a page is never cut:
+   when the title bar has too little room, its buttons go to a second row", v2.css:1342 8 px above and below): an ORDER's band
+   (`is-two-rows`, PortalShellView) from 720 px is two rows — the title row (‹ Orders · picture · title · chip), then "Chat · n new" · the
+   people · the ONE filled act on a row of their own at the right end (the design's `.acts{margin-left:auto}` after the wrap). In a narrow
+   page the buttons wrap among themselves (at 600 px of page the act goes to a third row); the title is never cut, the band never folds
+   to one 32 px line. On a phone the band's own phone rules below draw the same rows, at the left. */
+@media (min-width: 720px) {
+  .fw-pband.is-two-rows .nds-detailhdr.dense,
+  .fw-pband.is-two-rows.nds-detailhdr-fold.is-folded .nds-detailhdr.dense {
+    height: auto;
+    min-height: var(--nds-space-48);
+  }
+
+  .fw-pband.is-two-rows .nds-detailhdr.dense .nds-detailhdr-row {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-6);
+    padding-block: var(--nds-space-8);
+  }
+
+  .fw-pband.is-two-rows .nds-detailhdr.dense .nds-detailhdr-title {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+  }
+
+  .fw-pband.is-two-rows .nds-detailhdr.dense .nds-detailhdr-title h1 {
+    flex: 0 1 auto;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  .fw-pband.is-two-rows .nds-detailhdr-right {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .fw-pband.is-two-rows .fw-pband-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 }
 
@@ -874,14 +979,23 @@ span.fw-pband-pic {
     display: none;
   }
 
+  /* owr-s1-17 (look r1; prototype base.css:84/:88 `.plogo` gap 10 · `.party` 16 px semibold in the second text colour): the customer as on
+     a PC, 10 px after the logo tile (the left part's gap; the line between them is hidden). */
   .fw-ptop-party {
     max-width: 16ch;
-    color: var(--nds-text);
   }
 
   .fw-ptop-search {
     flex: 0 0 auto;
     margin-left: auto;
+  }
+
+  /* owr-s1-17 (look r1; prototype v2.css:617 `.ptop .tbtn.person{padding:0 4px;border-color:transparent}`): on a phone the person is
+     the round letters alone — no box around them. */
+  .fw-pmenu > .nds-btn {
+    padding: 0 var(--nds-space-4);
+    border-color: transparent;
+    background: transparent;
   }
 
   /* owr-s1-4 (4.4): no compact search button on a phone (the design's top bar: Chat · bell · person); "/" still opens search. */

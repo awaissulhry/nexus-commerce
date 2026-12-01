@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type KeyboardEvent, type ReactElement } from 'react'
-import { SendHorizontal, X } from 'lucide-react'
+import { Send, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../i18n/provider'
 import { useVoiceRecorder, type VoiceTake } from '../../../voice'
@@ -63,7 +63,8 @@ export function VoiceBar({ door = 'office', onSend, onCancel }: { door?: 'office
         <X aria-hidden />
       </Button>
       <Button size="sm" variant="primary" className="fw-rt-roundbtn" aria-label={t(`voice.${form}.send`)} title={t(`voice.${form}.send`)} onClick={onSend} autoFocus>
-        <SendHorizontal aria-hidden />
+        {/* owr-s1-17 (look r33; S5's ask 2026-11-30 21:09; prototype chat.js:140 `ic('send')`): the tilted paper plane, as the text's Send. */}
+        <Send aria-hidden />
       </Button>
     </div>
   )

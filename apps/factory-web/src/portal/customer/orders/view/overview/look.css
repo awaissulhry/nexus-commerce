@@ -532,6 +532,12 @@
   }
 }
 
+/* owr-s2-31 (look round 5 M-109; P/rec.js linesTab Totals `kv`, a half-width card): the four facts two by two — PIECES | LINES / CHARGES |
+   TOTAL — at every width (as the office's owr-s2-27), never three in a row with the total under them. */
+.fw-pkv.is-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 
 /* owb-po-lm6: the flow's two columns, each a stack from the top (the design's columns) */
 .fw-plk-col {

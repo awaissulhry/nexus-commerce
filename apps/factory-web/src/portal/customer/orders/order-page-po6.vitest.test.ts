@@ -56,8 +56,11 @@ describe('owb-po6.1 — Lines on the ONE table: typing after Confirm makes an as
     // Review opens ONE window "Review and ask the factory"; the ask goes with today's change request.
     const page = read('./OrderPage.tsx')
     expect(page).toContain('onLineAsk: (lineId, text) => setLineAsks((current) => askTyped(current, lineRows, lineId, text))')
-    expect(page).toContain("setDialog({ kind: 'change', review: true, why: '', draft: { ...EMPTY_CHANGE, cells, note, step: 'review', focusLine: lineAsks.order[0] ?? null }")
-    expect(read('./view/LinesTab.tsx')).toContain("onAsk: (rowId, field, value) => (field === 'pieces' ? actions?.onLineAsk?.(rowId, value) : undefined)")
+    // owr-s2-31 (look M-109, moved on purpose): + a size run asked (its cells) and another material (its colourway) in the same window.
+    expect(page).toContain("setDialog({ kind: 'change', review: true, why: '', draft: { ...EMPTY_CHANGE, cells: { ...cells, ...sized }, ...(Object.keys(colourways).length > 0 ? { colourways } : {}), note, step: 'review', focusLine: first }")
+    const tab = read('./view/LinesTab.tsx')
+    expect(tab).toContain("if (field === 'pieces') {")
+    expect(tab).toContain('actions?.onLineAsk?.(rowId, value)')
   })
 
   // owr-s2-12 step 6 (walk 49; moved on purpose — was the DS edit bar "1 change not asked yet · Undo · Save with ⌘S"): the dark bar.

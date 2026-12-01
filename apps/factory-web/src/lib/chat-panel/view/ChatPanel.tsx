@@ -9,6 +9,7 @@ import { PanelHead } from '../../record-thread/head/view/PanelHead'
 import { dayOf } from '../../record-thread/parts/time'
 import { WithMessages } from '../../../record-panels/i18n'
 import { CHAT_PANEL_NS, formOf, isFloor, type ChatDoor } from '../door'
+import { BUSY_FOCUS, FIELD_WAIT_MS, fieldTakesFocus } from '../focus'
 import type { ChatPanelApi } from '../index'
 import { chatKeyOf, listRowsOf, sameTarget, subOf, titleOf, type ChatTab, type ChatTarget, type ListRow, type ListState } from '../model'
 import { ChatNavContext, type ChatNav } from '../nav'
@@ -124,6 +125,7 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
   }, [layout])
 
   // The focus into the panel once per open: the composer when it opens at a chat (the thread may still be reading), else the first row.
+  // owr-s1-17 (look r7; prototype app.js:76 has no phone exception): on a phone too.
   useEffect(() => {
     if (focusSeq === 0) return
     let tries = 0
@@ -133,8 +135,7 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
       if (!element) return
       const box = element.querySelector<HTMLElement>('textarea:not([disabled])')
       const row = element.querySelector<HTMLElement>('.fw-cp-row, .fw-cp-tab[aria-selected="true"]')
-      // owr-s1-14: never the writing field on a phone (a field in focus there pops the keyboard over the chat).
-      if (box && layout !== 'phone') return box.focus()
+      if (box) return box.focus()
       if ((view.kind === 'list' && row) || tries > 40) return (row ?? element.querySelector<HTMLElement>('button') ?? element).focus()
       tries += 1
       frame = requestAnimationFrame(tryFocus)
@@ -144,30 +145,63 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
     // Once per open (the container counts the opens).
   }, [focusSeq]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // owr-s1-14 (look r5; prototype app.js:76: with a chat on screen and the focus nowhere, the field `.cd-in` takes it): each chat that comes
-  // on screen — picked in the list, back from its info or its search — puts the writing field in focus, so a keyboard person types at once.
-  // Never while the focus is somewhere else (a field, a menu, a window); never on the floor (app.js:76 `door !== 'floor'`) and never on a
-  // phone (the keyboard would cover the chat).
+  // owr-s1-14 (look r5) + owr-s1-17 (look r5, r7, r29; prototype app.js:76: after every change, a chat on screen with no window open and the
+  // focus nowhere → the field `.cd-in` takes it; never on the floor, no phone exception): each chat that comes on screen puts the writing
+  // field in focus as soon as the field is there (watched up to FIELD_WAIT_MS — owr-s1-14 tried 40 frames, ≈ 0.7 s, while the thread
+  // still read); and while it stays on screen, a focus that falls to nowhere (the bin of a message just deleted for everyone, a window
+  // that closed on a button that went away) comes back to the field. Never while the focus is elsewhere or a window is open, and never
+  // after the person pressed outside a window (cp/focus.ts).
   const chatOnScreen = view.kind === 'chat' ? `${view.chat.type}:${view.chat.id}` : null
   useEffect(() => {
-    if (!chatOnScreen || floor || layout === 'phone') return
-    let tries = 0
+    const element = aside.current
+    if (!chatOnScreen || floor || !element) return
+    let opening = true
+    let userLeft = false
     let frame = 0
-    const tryFocus = () => {
-      const element = aside.current
-      if (!element) return
-      const active = document.activeElement as HTMLElement | null
-      const elsewhere = active && active !== document.body && (!element.contains(active) || active.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]'))
-      if (elsewhere) return
+    const look = () => {
       const box = element.querySelector<HTMLElement>('textarea:not([disabled])')
-      if (box) return box.focus()
-      if (tries > 40) return
-      tries += 1
-      frame = requestAnimationFrame(tryFocus)
+      if (!box) return
+      const active = document.activeElement as HTMLElement | null
+      const nowhere = !active || active === document.body
+      const at = { opening, nowhere, inPanelFree: Boolean(active && !nowhere && element.contains(active) && !active.closest(BUSY_FOCUS)), windowOpen: document.querySelector('[role="dialog"]') !== null, userLeft }
+      // The opening ends here, with the focus or without it (the focus was elsewhere on purpose).
+      opening = false
+      if (fieldTakesFocus(at)) box.focus()
     }
-    frame = requestAnimationFrame(tryFocus)
-    return () => cancelAnimationFrame(frame)
-  }, [chatOnScreen, floor, layout])
+    const soon = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(look)
+      })
+    }
+    const onPress = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest('[role="dialog"]')) userLeft = true
+    }
+    const onFocusIn = (event: FocusEvent) => {
+      if (event.target instanceof Node && element.contains(event.target)) userLeft = false
+    }
+    const onFocusOut = (event: FocusEvent) => {
+      if (!event.relatedTarget) soon()
+    }
+    // A focused button that leaves the page sends no focusout in every browser: a change inside the panel looks again.
+    const changes = new MutationObserver(soon)
+    changes.observe(element, { childList: true, subtree: true })
+    document.addEventListener('pointerdown', onPress, true)
+    document.addEventListener('focusin', onFocusIn, true)
+    document.addEventListener('focusout', onFocusOut, true)
+    const waited = window.setTimeout(() => {
+      opening = false
+    }, FIELD_WAIT_MS)
+    soon()
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(waited)
+      changes.disconnect()
+      document.removeEventListener('pointerdown', onPress, true)
+      document.removeEventListener('focusin', onFocusIn, true)
+      document.removeEventListener('focusout', onFocusOut, true)
+    }
+  }, [chatOnScreen, floor])
 
   // Esc closes the panel — not inside a field, a menu, a listbox or a window (those take their own Esc first).
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {

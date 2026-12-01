@@ -85,3 +85,28 @@
 .fw-pord-choice.is-on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }
 .fw-pord-choice.is-on .fw-pord-choice-r { border-color: var(--nds-primary); background: radial-gradient(var(--nds-primary) 45%, transparent 50%); }
 .fw-pord-choice-lead { margin: 0; color: var(--nds-text-muted); line-height: 1.45; }
+/* owr-s2-31 (look round 5 M-40; P/app.js askchg `.choice` is a button: no underline): a door that is a link ("Change a line" → the sheet)
+   draws as the other two cards — no underline at rest, on hover or on focus. */
+a.fw-pord-choice, a.fw-pord-choice:hover, a.fw-pord-choice:focus-visible { text-decoration: none; }
+
+/* owr-s2-31 (look round 5 M-53; prototype rec.js moneyModal 'opaid' `figs` · v2.css:822 + :859 `.cc-money.three`): the "I paid" window's
+   three figures in ONE grey box of three columns — Order total · Paid · Still to pay (red) — on a phone too (the design's `.three` keeps
+   its three columns). DS tokens only. */
+.fw-pord-money { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-12); align-items: center; padding: var(--nds-space-12) var(--nds-space-14); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface-raised); min-width: 0; }
+.fw-pord-money > div { display: grid; min-width: 0; }
+.fw-pord-money-k { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); line-height: 1.45; }
+.fw-pord-money-v { font-size: 1.35em; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; }
+.fw-pord-money .is-owe .fw-pord-money-v { color: var(--nds-danger-text); }
+/* "How was it paid?" (design v2.css:854 `.mfield` + `.mfield .pchip`, :696-697 `.pchip`): its label over five separate pills, 34 high,
+   13 px in, 17 px round; the pressed one on the primary's soft step (the DS chip's pressed face); a phone 44 high. */
+.fw-pord-mfield { display: grid; gap: var(--nds-space-6); min-width: 0; }
+.fw-pord-mfield-k { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
+.fw-pord-pchips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); min-width: 0; }
+.fw-pord-pchips .nds-fchip { height: 34px; padding: 0 13px; border-radius: 17px; font-size: var(--nds-font-size-sm-plus); }
+/* the amount after its currency mark, 190 wide (design `.amt`); the date 170 wide beside the reference (design `.mgrid2`) */
+.fw-pord-amt { width: 190px; max-width: 100%; }
+.fw-pord-two.is-date { grid-template-columns: 170px minmax(0, 1fr); }
+@media (max-width: 719px) {
+  .fw-pord-two.is-date { grid-template-columns: minmax(0, 1fr); }
+  .fw-pord-pchips .nds-fchip { height: 44px; border-radius: 22px; }
+}

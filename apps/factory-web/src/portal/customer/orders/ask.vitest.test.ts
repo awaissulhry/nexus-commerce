@@ -531,7 +531,9 @@ describe('pp-fx4 W-05: one Ask pop-up — the band and a line’s ⋯ open the s
   // owb-po-lm3 (LOOK MATCH, design `linesTab()`, on purpose): Lines has no per-line ask door any more — after Confirm a line's typed
   // change is the ask ("Review and ask…" opens this dialog at the change step with the first asked line); the dialog's rules stay.
   it('an ask on a line opens it at the change step with that line chosen (only that line is drawn); Back leads to "What you would like"', () => {
-    expect(page).toContain("focusLine: lineAsks.order[0] ?? null")
+    // owr-s2-31 (look M-109, moved on purpose): the first asked LINE of the typing order (a pieces, sizes or material ask).
+    expect(page).toContain('const first = asksInOrder(lineAsks)[0]?.lineId ?? null')
+    expect(page).toContain("step: 'review', focusLine: first }")
     expect(page).toContain("if (kind === 'CHANGE') return openChange(line)")
     expect(page).toContain("changeDirty ? { ...current, discard: true, discardTo: 'what' } : askAtWhat('CHANGE')")
     const read = rulesOf()

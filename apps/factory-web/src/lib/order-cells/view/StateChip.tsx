@@ -2,7 +2,7 @@
 
 import { Pill } from '@nexus/ui/primitives'
 import type { LifeNote, OrderLife } from '@nexus/factory-domain/sales/order-life'
-import { lifeChipClassOf, lifeChipOf, lifeOfStatus, type OrderStatusCode, type Phrase, type StateChipModel } from '../model'
+import { lifeChipClassOf, lifeChipOf, lifeOfStatus, stateChipLookOf, type OrderStatusCode, type Phrase, type StateChipModel } from '../model'
 import { useCellWords } from '../words'
 import '../order-cells.css'
 
@@ -42,8 +42,11 @@ export function StateChip(props: StateChipProps) {
   if ('chip' in props) {
     const { chip } = props
     const Icon = chip.mark
+    // owr-s3-20 (additive; S2's yes): one of the five DS tones draws as it always did; the design's violet and purple (a state only a
+    // shipment has) are no DS tone — the neutral Pill, and the tone as a class the sheet colours from the DS grid tone tokens.
+    const look = stateChipLookOf(chip)
     return (
-      <Pill tone={chip.tone} size={pill} icon={<Icon size={mark} aria-hidden />} className={chip.line ? 'fw-sheet-st is-line' : 'fw-sheet-st'}>
+      <Pill tone={look.tone} size={pill} icon={<Icon size={mark} aria-hidden />} className={look.className}>
         {chip.words}
         {chip.tail ? ` · ${chip.tail}` : ''}
       </Pill>

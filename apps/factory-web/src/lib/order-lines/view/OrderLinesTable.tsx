@@ -83,6 +83,18 @@ export interface OrderLinesModel {
    */
   readonly groups?: readonly LinesGroup[]
   /**
+   * owr-s2-31 (look M-109; prototype rec.js linesTab `cell()` on a confirmed order: Sizes an input, Material a select, "€" + Your price an
+   * input) — true: a confirmed order that asks (`onAsk`) draws Sizes as a field (a size run typed is an ask: `onAsk(row, 'sizes', words)`;
+   * made to measure, people or a size file read in a field's box), Material as its select (the host's `material.options`; a pick is an
+   * ask) and Your price as the "€" field the host saves at once (`prices.edit` + `onPrice`: the customer's own price is hers, D6). Absent:
+   * those cells read as before (the office's order page keeps its face).
+   */
+  readonly confirmedFields?: boolean
+  /** owr-s2-31: a confirmed order's size runs asked and not sent yet (line id → the run typed): the Sizes field keeps it, in orange. */
+  readonly askedSizes?: Readonly<Record<string, string>>
+  /** owr-s2-31: a confirmed order's materials asked and not sent yet (line id → the option's value): the select keeps it, in orange. */
+  readonly askedMaterials?: Readonly<Record<string, string>>
+  /**
    * owr-s2-30 (look round 5, F; prototype rec.js linesTab: Pieces is a field in every row, `input.cin.le.num`) — opt-in: a line's pieces
    * COUNTED from its sizes (a row whose pieces are not typed, in a draft or a sent order the host writes) are drawn as the Sizes door's
    * field face (the design's white field), and a press opens the line's sizes (`onSizes`), where the count is changed. Absent (the portal,
@@ -113,7 +125,7 @@ export function gridStyleOf(heads: ReadonlyArray<{ readonly min: number }>): CSS
 /** owr-s2-17: the table's least width in rem — the line mark, each column at its least, the row's buttons. */
 export const leastRemOf = (heads: ReadonlyArray<{ readonly min: number }>): number => 2.75 + 5 + heads.reduce((sum, head) => sum + head.min, 0)
 
-export type AskField = 'model' | 'material' | 'pieces'
+export type AskField = 'model' | 'material' | 'sizes' | 'pieces' // owr-s2-31: + 'sizes' (the `confirmedFields` Sizes field)
 
 export interface OrderLinesActions {
   /** A model picked: `rowId` null = the row "Add a line" drew. */
@@ -240,7 +252,7 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   }
   // owb-of-wf5: every row of a sent order the office writes, the new line's and the saved ones, writes as a draft's (rec.js mayOut:
   // take-out on draft · sent while more than one line; Copy is the draft's only).
-  const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft: adds, asks, copies: draft, takesOut: draft || (sentAdds && model.rows.length > 1), notes }
+  const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft: adds, asks, copies: draft, takesOut: draft || (sentAdds && model.rows.length > 1), notes, fields: asks && model.confirmedFields === true }
   /** The lines given (all of them, or one group's), with the new line's row when `pending`: one card a line in a narrow room, else the grid. */
   const linesOf = (rows: readonly LineRow[], pending: boolean): ReactNode =>
     rows.length === 0 && !pending ? (
@@ -387,11 +399,13 @@ interface RowContext {
   readonly takesOut: boolean
   /** owr-s2-19 step 3: the line's notes row. */
   readonly notes: RowNotes
+  /** owr-s2-31: a confirmed order that asks draws Sizes, Material and Your price as the design's fields (`model.confirmedFields`). */
+  readonly fields: boolean
 }
 
 /** One line's cells: a grid row's cells, or a card's labelled fields (`card`). */
 function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRow | null; index: number; card?: boolean }) {
-  const { words, model, actions, lineHeld, ownHeld, draft } = ctx
+  const { words, model, actions, lineHeld, ownHeld, draft, fields } = ctx
   const { t } = words
   const seq = row?.seq ?? index + 1
   const cell = (col: number) => `${index}:${col}`
@@ -424,14 +438,17 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
             ) : null}
           </div>
         ) : id === 'material' ? (
-          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)} data-field="material">
+          <div key={id} role={card ? undefined : 'gridcell'} className={fields && row && model.askedMaterials?.[row.id] !== undefined ? 'fw-ol-cell is-asked' : 'fw-ol-cell'} data-cell={cell(col++)} data-field="material">
             {label(t('col.material'))}
             {row ? <MaterialCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
           </div>
         ) : id === 'sizes' ? (
-          <div key={id} role={card ? undefined : 'gridcell'} className={draft && row ? 'fw-ol-cell is-field' : 'fw-ol-cell'} data-cell={cell(col++)} data-field="sizes">
+          <div key={id} role={card ? undefined : 'gridcell'} className={draft && row ? 'fw-ol-cell is-field' : fields && row && model.askedSizes?.[row.id] !== undefined ? 'fw-ol-cell is-asked' : 'fw-ol-cell'} data-cell={cell(col++)} data-field="sizes">
             {label(t('col.sizes'))}
-            {row ? (
+            {row && fields ? (
+              // owr-s2-31 (look M-109; P/rec.js linesTab `cell(i, 'size', …)`): on a confirmed order that asks, the Sizes field.
+              <SizesAskCell ctx={ctx} row={row} seq={seq} />
+            ) : row ? (
               // owb-po-lm2e (prototype `composeWin`: a field in every row): in a draft the Sizes door looks like a field ("Can come later"
               // as its empty words); it still opens the line's sizes (a run, a size file, the people).
               <button type="button" className="fw-ol-cellbtn" aria-haspopup="dialog" aria-label={`${t('col.sizes')} · ${t('line', { seq })}`} onClick={() => actions?.onSizes?.(row.id)}>
@@ -470,7 +487,9 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
         <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
           {label(t('col.price'))}
           {/* owb-of-wf5: the customer's own price is typed in a draft only (a sent order the office writes keeps it frozen: the money wall) */}
-          {row ? <PriceCell prices={model.prices} row={row} seq={seq} held={model.mode === 'draft' ? lineHeld : t('price.frozen')} words={words} actions={actions} hint={model.prices.factory !== true} /> : <span className="fw-ol-quiet">—</span>}
+          {/* owr-s2-31 (look M-109; P/rec.js linesTab `may.yprice`): with `confirmedFields` the customer's own price is typed on a confirmed
+              order too (hers: the host saves it at once, D6); the office's order page passes no `confirmedFields` and keeps it frozen. */}
+          {row ? <PriceCell prices={model.prices} row={row} seq={seq} held={model.mode === 'draft' ? lineHeld : fields ? model.writeHeld : t('price.frozen')} words={words} actions={actions} hint={model.prices.factory !== true} /> : <span className="fw-ol-quiet">—</span>}
         </div>
       ) : null}
       <div role={card ? undefined : 'gridcell'} className="fw-ol-acts" data-cell={cell(col++)}>
@@ -665,7 +684,7 @@ function MaterialCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: n
   if (!draft && !asks) return <span>{material.words ?? t('later')}</span>
   return (
     <Select
-      value={material.value}
+      value={ctx.model.askedMaterials?.[row.id] ?? material.value /* owr-s2-31: an asked material stays picked, in orange, until sent */}
       aria-label={t('material.aria', { seq })}
       disabled={lineHeld !== null}
       className={material.value === '' ? 'fw-ol-open' : undefined}
@@ -719,6 +738,35 @@ function PiecesCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: num
       aria-label={t('pieces.aria', { seq })}
       disabled={lineHeld !== null}
       className="fw-ol-numin"
+      onFocus={field.onFocus}
+      onChange={(event) => field.onChange(event.target.value)}
+      onBlur={field.onBlur}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') field.onEscape()
+        if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
+      }}
+    />
+  )
+}
+
+/**
+ * owr-s2-31 (look M-109; prototype rec.js linesTab `cell(i, 'size', it.size, { ph: 'Sizes — they can come later' })`): a confirmed order's
+ * Sizes as a field — the run as the line holds it (or as asked, in orange); a new run typed is an ask (`onAsk(row, 'sizes', words)`), the
+ * host reads it. Made to measure, people or a size file are no run to type over: their words in a field's box.
+ */
+function SizesAskCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: number }) {
+  const { words, actions, lineHeld } = ctx
+  const { t } = words
+  const now = sizesWords(row, words)
+  const asked = ctx.model.askedSizes?.[row.id]
+  const field = useCell(asked ?? now ?? '', (text) => actions?.onAsk?.(row.id, 'sizes', text.trim()))
+  if (row.sizes.mode !== 'SIZES' && row.sizes.mode !== 'TOTAL' && row.sizes.mode !== 'NONE') return <span className="fw-ol-fieldbox is-text">{now ?? '—'}</span>
+  return (
+    <Input
+      value={field.text}
+      aria-label={`${t('col.sizes')} · ${t('line', { seq })}`}
+      placeholder={t('later')}
+      disabled={lineHeld !== null}
       onFocus={field.onFocus}
       onChange={(event) => field.onChange(event.target.value)}
       onBlur={field.onBlur}

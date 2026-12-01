@@ -30,8 +30,20 @@ export function bulkOf(rows: readonly OrderRow[], picked: readonly string[]): { 
   return { send: chosen.filter((row) => row.may?.send ?? true), remove: chosen.filter((row) => row.may?.delete ?? true) }
 }
 
-/** A row's name in the sheet's words: its subject, else its PO, else null (the host says "No subject"). */
+/** A row's name in the sheet's words: its subject, else its PO, else null (the host says "No subject yet"). */
 export const rowTitleOf = (row: Pick<OrderRow, 'subject' | 'customerRef'>): string | null => row.subject?.trim() || row.customerRef?.trim() || null
+
+/**
+ * owr-s2-31 (look S2-23b: Home said "Your order" where the Sheet and the List said "Your order 12"; Home "Your order" where they said
+ * "Draft") — a row's ONE name on Home, the Sheet and the List: the customer's own number when the row has one ("Your order 12": an
+ * order's, and a sent order's, given at its Send — design core.js:352 `portalNo`); else a draft is "Draft" (D7: no number before
+ * Send) and any other row "Your order" (sent before the number existed). Each page says DRAFT and YOUR_ORDER in its own words.
+ */
+export type RowName = { readonly kind: 'NUMBER'; readonly words: string } | { readonly kind: 'YOUR_ORDER' } | { readonly kind: 'DRAFT' }
+export function rowNameOf(row: { readonly kind: 'ORDER' | 'REQUEST' | 'DRAFT'; readonly yourNumber?: { readonly words: { readonly it: string; readonly en: string } } | null }, locale: 'it' | 'en'): RowName {
+  if (row.yourNumber) return { kind: 'NUMBER', words: row.yourNumber.words[locale] }
+  return row.kind === 'DRAFT' ? { kind: 'DRAFT' } : { kind: 'YOUR_ORDER' }
+}
 
 /**
  * The line after Send: the orders just sent and which of them may still be taken back (the factory has not confirmed: the row is
