@@ -231,7 +231,7 @@ describe('F-OO-133: People › Answers the customer — who and why in the threa
     expect(nobody).not.toContain('—')
     // The words come from the thread head's catalogue, which the card brings itself (the design index draws it without the dock).
     const view = source('../view/overview/PeopleCard.tsx')
-    expect(view).toContain('<WithMessages namespaces={[OWNER_WORDS_NS]}>')
+    expect(view).toContain('<WithMessages namespaces={[OWNER_WORDS_NS, CHAT_PROFILE_NS]}>') // owr-s2-41 step 3: + S1's chat-profile words
     expect(view).toContain('{answererWordsOf(view.people.answersCustomer, head)}')
     expect(view).not.toContain("answersCustomer?.name ?? '—'")
   })

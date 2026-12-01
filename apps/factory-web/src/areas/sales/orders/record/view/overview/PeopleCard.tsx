@@ -17,7 +17,7 @@ import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
 import { peopleViewOf, placeLinesOf, placeLineWords, planningWorkOrderOf } from '../../overview/people'
 import { personChipsOf, type PersonChip } from '../../overview/people' // owr-s2-4 step 2 (O8): ONE People section of face chips
 import { orderPeopleOf } from '../../overview/people' // owr-s2-41 step 3: the people on the order = the order chat's members (S1's ONE read)
-import type { OrderMembers } from '../../band/use-order-members' // owr-s2-41 step 3
+import type { OrderMembers } from '../../band/model' // owr-s2-41 step 3 (the type; the hook stays out of the card)
 import { CHAT_PROFILE_NS, faceSub } from '../../../../../../lib/chat-panel/profile/model' // owr-s2-41 step 3: S1's line under a face, never a copy
 import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-41 step 5: the customer's short name (ONE rule)
 import { answererWordsOf, answerHeldOf, OWNER_WORDS_NS } from '../../overview/people' // F-OO-133

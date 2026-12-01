@@ -129,7 +129,7 @@ describe('owr-s2-39b step 6 — the five design cards drawn, in both languages, 
         expect(text(html)).toContain('Something waits on 3 orders.')
         expect(text(html)).not.toMatch(/\d+ things?\b/)
         expect(text(html)).toContain('on us · on Seed Racing')
-        expect(text(html)).not.toMatch(/\d+ on us/)
+        expect(text(html)).not.toMatch(/(?<![\w-])\d+ on us/) // no count of things (an order number's own digits are not one)
         expect(text(html)).toContain('your turn')
         expect(html).toContain('<b>Something waits</b>')
       }
