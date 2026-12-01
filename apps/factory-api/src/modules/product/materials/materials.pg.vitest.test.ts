@@ -452,9 +452,10 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
     const cleared = await call('maker', 'PUT', url, { version: snap.version + 1, leadTimeDays: null })
     expect(cleared.json()).toMatchObject({ leadTimeDays: null, material: { version: snap.version + 2 } })
     const rows = (await historyOf('maker', 'Item', snap.id)).filter((entry) => entry.action === 'product.materials.setLeadTime')
+    // The history reads newest first (platform/audit/read.ts: at desc, as the colour history above): the clear, then the set.
     expect(rows.map((entry) => [entry.before, entry.after])).toEqual([
-      [{ leadTimeDays: null }, { leadTimeDays: 12 }],
       [{ leadTimeDays: 12 }, { leadTimeDays: null }],
+      [{ leadTimeDays: null }, { leadTimeDays: 12 }],
     ])
     expect((await eventsOf(snap.id)).filter((event) => event.type === 'material.updated').map((event) => event.payload.fields)).toEqual([['leadTimeDays'], ['leadTimeDays']])
   })
