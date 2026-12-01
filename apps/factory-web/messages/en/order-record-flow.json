@@ -413,8 +413,7 @@
     },
     "withSales": {
       "title": "This order is with sales.",
-      "body": "You see it when design work is asked, or when it is confirmed.",
-      "bodyOrder": "You see it when design work is asked, or when someone adds you to the order.",
+      "body": "You see it when design work is asked, or when someone adds you to the order.",
       "head": "With sales"
     },
     "draftTabs": {

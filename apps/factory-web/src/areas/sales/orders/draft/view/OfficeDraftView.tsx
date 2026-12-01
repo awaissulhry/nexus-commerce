@@ -141,7 +141,9 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const params = useSearchParams() // owb-of-lm14: the tab (Overview · Lines) of a Draft/Sent order on the real page
   const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live, placed on the Overview by the design band's page (owr-s2-25: no Print)
   if (model.load === 'loading') return <Skeleton height={96} />
-  // owr-s2-4 step 5 (O16): a designer not on this order reads "This order is with sales." — existence only, no content.
+  // owr-s2-4 step 5 (O16): a designer not on this order reads "This order is with sales." — existence only, no content. owr-s2-33
+  // (S2-18; D11 / O16): the SAME honest words as the sales order page (ONE key): "…or when someone adds you to the order" — confirming
+  // opens nothing for a designer, so never the design's "…or when it is confirmed".
   if (model.load === 'withSales') {
     return <EndState tone="neutral" title={f('owr.withSales.title')} body={f('owr.withSales.body')} actions={[{ label: to('record.back'), href: `${model.prefix}/home/design-desk`, variant: 'primary' as const }]} labels={ds.endState} focusOnMount={false} />
   }

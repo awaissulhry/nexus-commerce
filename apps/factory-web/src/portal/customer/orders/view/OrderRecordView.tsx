@@ -47,7 +47,7 @@ import type { FilesActs, FilesActsModel, PortalFilesSide } from '../files-tab' /
 import '../orders.css'
 import type { PriceCheckActions, PriceCheckModel } from './PriceCheck' // F-CP-143
 import { AskChangeWindow, type AskChangeWindowActions, type AskChangeWindowModel } from './AskChangeWindow'
-import { ClaimWindow, type ClaimWindowActions, type ClaimWindowModel } from './ClaimWindow' // owr-s2-6 (P7)
+import { ClaimWindow, type ClaimWindowActions, type ClaimWindowModel } from '../../../../lib/order-claim/view/ClaimWindow' // owr-s2-6 (P7) → owr-s2-33: ONE window, both doors
 import { AsksChangesWindow } from './AsksChangesWindow' // owr-s2-6 (walks 7 + 119)
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
 import { asksOf } from './OverviewTab'

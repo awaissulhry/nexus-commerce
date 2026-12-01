@@ -23,6 +23,18 @@
     },
     "columnHint": "Your new messages since you last read the conversation. A click opens the conversation at the first new one."
   },
+  "order-claim": {
+    "title": "Report a complaint or a return",
+    "what": "What you report",
+    "hint": {
+      "COMPLAINT": "Something is wrong with a piece or a parcel.",
+      "RETURN": "You send a piece back to the factory."
+    },
+    "piecePick": "Choose the piece…",
+    "reasonPick": "Choose the reason…",
+    "text": "What is wrong? Say which piece.",
+    "send": "Tell the factory"
+  },
   "order-life": {
     "life": {
       "AT_OUR_WAREHOUSE": "At the factory’s warehouse"

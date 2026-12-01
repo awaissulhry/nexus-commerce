@@ -112,6 +112,11 @@
   border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
 }
+/* owr-s3-22 (look re-shoot 8, R8-1; v2.css:1313 `.rurow{grid-template-columns:34px …}` + :1314 `.rn` as the row's grid item): a rule's
+   round mark fills its 34 px place, as the design — the mark elsewhere (How it works, the windows) keeps its own width */
+.fw-os-rule > .fw-os-no {
+  justify-self: stretch;
+}
 .fw-os-rule.is-dead {
   border-color: var(--nds-warning-border);
 }

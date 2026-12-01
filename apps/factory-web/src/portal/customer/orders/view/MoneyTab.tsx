@@ -16,6 +16,7 @@ import { Loading } from './parts'
 import { PriceCheckDialog, PriceCheckSection } from './PriceCheck'
 import { AnswerLine, capital, Flow, rich, Row, RowGroup, Section, type SectionTone } from './sections'
 import './order-tabs.css'
+import '../../../../lib/order-claim/claim-window.css' // owr-s2-33: the choice cards ("I paid") live with the ONE claim window
 
 /**
  * owb-po6.2 / owb-po-lm4 (plan § 5m "Money (price holders)"; prototype rec.js `moneyTab('portal', …)`, LOOK MATCH) — Order › Money, for a

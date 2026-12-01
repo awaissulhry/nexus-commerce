@@ -394,7 +394,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
   })
   // F-OS-303: a return or a complaint opened from the Shipments tab reads the order's links again (they are read below).
   const linksAgain = useRef<() => void>(() => undefined)
-  const shipments = useShipmentsActs({ order: ready, prefix, permissions: session.permissions, reload: () => void load() /* F-OP-119 */, api /* F-OP-121 */, setNotice /* F-OP-121 */, onCaseOpened: () => linksAgain.current() /* F-OS-303 */, shipmentsOpen: tab === 'shipments' /* os-fx9 (N-01): the rows' facts only on Shipments */ })
+  // owr-s2-33 (W-14f): the claim window's "<number> · <subject>" — the subject is the band's read (useOrderFlow, below), kept here.
+  const claimSubject = useRef<string | null>(null)
+  const shipments = useShipmentsActs({ order: ready, prefix, permissions: session.permissions, reload: () => void load() /* F-OP-119 */, api /* F-OP-121 */, setNotice /* F-OP-121 */, onCaseOpened: () => linksAgain.current() /* F-OS-303 */, shipmentsOpen: tab === 'shipments' /* os-fx9 (N-01): the rows' facts only on Shipments */, subjectOf: () => claimSubject.current /* owr-s2-33 */ })
   // ---- F-CP-142 (customer page plan C3): Money's "Price check" — read while Money shows, by a price holder only (else hidden, F-OM-301:
   // no call); its save and take-over say so in the page's one notice.
   const priceCheck = usePriceCheckCard({ api, orderId, can, tab, version: order.status === 'ready' ? order.value.version : null, permissions: session.permissions, setNotice })
@@ -633,6 +635,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- owb-of5: what the design band and the Overview's new parts read beside the order (S3's legs, the picture's ports, the request it
   // came from, S5's baskets per department) and Restrict on the floor; the order is read again after a picture save or a restrict.
   const flow = useOrderFlow({ api, order: order.status === 'ready' ? order.value : null, permissions: session.permissions, files: orderRead, onReload: () => void load() })
+  claimSubject.current = flow.model?.subject ?? null // owr-s2-33 (W-14f)
   // ---- end owb-of5
   const depthFiles = useMemo(() => (orderRead ? orderFilesOf(orderRead).filter((file) => file.version !== undefined).map((file) => ({ id: file.id, originalName: file.name, contentType: file.contentType, version: file.version! })) : null), [orderRead])
   // fx3w: `fileDepth` (the page's `depth` is the orders in depth, B-W2b-323).
