@@ -232,3 +232,17 @@ describe('owr-s2-39a step 5 — S2-15 Payments as the design (P/rec.js:664-673):
     }
   })
 })
+
+describe('owr-s2-39a step 5b — Margin (the S2 lead after owr-s4-27; P/rec.js:686 `.mbar` then `.tblwrap`): no line and no 8 px above the lines\' table', () => {
+  it('the design face wraps the lines in a plain box (the card\'s 14 px gap is the design\'s .mbar margin); the old face keeps its folds', () => {
+    const margin = read('./record/money/view/MarginSection.tsx')
+    const design = margin.slice(margin.indexOf('{design ? (\n          <div className="fw-om-mg-lines">'), margin.indexOf('{design ? null : (\n        <div className="fw-om-mg-folds">'))
+    expect(design).toContain('<MarginLines detail={detail} can={marginCan} />')
+    expect(design).not.toContain('fw-om-mg-fold"')
+    const css = read('./record/money/view/money.css')
+    expect(css).toContain('.fw-om-mg-lines { min-width: 0; }')
+    expect(css).toContain('.fw-om-mg { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }')
+    // tokens only: the new rule draws no colour, no border
+    expect(css.slice(css.indexOf('.fw-om-mg-lines'))).not.toMatch(/^\.fw-om-mg-lines \{[^}]*(border|#|rgb)/)
+  })
+})
