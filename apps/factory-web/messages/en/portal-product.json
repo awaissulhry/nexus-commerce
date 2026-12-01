@@ -7,7 +7,7 @@
   "band": {
     "order": "Order it again…",
     "own": "Your design",
-    "range": "The factory's range",
+    "range": "The factory’s range",
     "active": "Active"
   },
   "state": {
@@ -17,7 +17,7 @@
   "overview": {
     "answer": {
       "own": "Your own design.",
-      "range": "From the factory's range.",
+      "range": "From the factory’s range.",
       "orders_one": "It is in {count} order of yours.",
       "orders_other": "It is in {count} orders of yours."
     },
@@ -27,7 +27,7 @@
       "type": "Type",
       "family": "Family",
       "own": "Your design",
-      "range": "The factory's range",
+      "range": "The factory’s range",
       "protection": "Protection",
       "name": "Name",
       "materials": "Materials",
@@ -147,7 +147,7 @@
     "newDesign": "A new design…",
     "yours": "Your designs",
     "yoursSub": "Every design the factory makes for you.",
-    "range": "The factory's range",
+    "range": "The factory’s range",
     "rangeSub": "Standard products the factory opens to you.",
     "none": "Nothing here yet.",
     "sizes": "sizes {range}",
