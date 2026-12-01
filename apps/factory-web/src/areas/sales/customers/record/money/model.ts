@@ -6,11 +6,11 @@ import type { CompanyTerms, Glance } from '../../depth/api'
 import type { Read } from '../../depth/model'
 import type { OrderSummary } from '../../../orders/api'
 import type { CustomerReturn, OpenOrderMoney } from '../../money/api'
-import { doorCanOf, type DoorCan } from '../../../orders/record/money/door/model' // F-CM-201: a row's acts are the money door's rule
 import { stopsCanOf } from '../../../../finance/receivables/reminder-stops/model' // F-CM-201: Finance's own rule decides the stop's door
 import { readProblem } from '../../../orders/model' // cm-fx2: the orders catalogue's own key of a failed read (its rule, never a literal here)
 import type { CommercialTerms } from '../../terms/api' // M-2 (cm-fx4)
 import { paymentTermsInForce, type TermsSources } from '../terms/in-force' // F-CT-521 (ct-w2 W2.3): the ONE source of the terms in force
+import type { OrderWorth } from './api' // owr-s2-32 (C-O10c): the customer's orders' worth
 
 /**
  * F-CM-101 (customer page › MONEY tab, 10-design §1–§4; 18-lead-settles Z3–Z11, Z18–Z25) — what the customer's Money tab is handed and
@@ -68,8 +68,6 @@ export interface MoneyTabCan {
   readonly statementsSend: boolean
   /** parties.hold — Put on hold… · Release… */
   readonly hold: boolean
-  /** F-CM-201 (W2.1): the money door's rights for a To-collect request row, by the order page's own rule (door/model.ts doorCanOf). */
-  readonly door: DoorCan
   /** F-CM-303 (W3.3): costing.view — Margin & cost's read (with the margin grain). */
   readonly costing: boolean
   /** F-CM-303: money.cost — the estimated cost figure. */
@@ -97,7 +95,6 @@ export function moneyTabCanOf(permissions: readonly string[]): MoneyTabCan {
     remindersManage: stopsCanOf(permissions).manage, // F-CM-201: Finance's stop rule (receivables.reminders.manage)
     statementsSend: held.has('receivables.statements.send'),
     hold: held.has('parties.hold'),
-    door: doorCanOf(permissions), // F-CM-201
     costing: held.has('costing.view'), // F-CM-303
     cost: held.has('money.cost'), // F-CM-303
   }
@@ -194,6 +191,12 @@ export interface MoneyTabInput {
   readonly summary: Part<OrderSummary> | null
   /** Shipped, not invoiced (invoices.view). */
   readonly shipped: Part<ShippedNotInvoiced | null> | null
+  /**
+   * owr-s2-32 (C-O10c; prototype rec.js:223-224): the customer's orders' worth — in work and delivered per currency, the lines not equal
+   * (orders.view; every amount only with the price grain). The green line and Balance's In work · Delivered · Orders. Absent: not handed
+   * (a design case); null: no right.
+   */
+  readonly worth?: Part<OrderWorth> | null
   /** The customer at a glance (the hold, the credit standing): the page's read, through the depth provider; null: not handed. */
   readonly glance: Read<Glance> | null
   /** The open orders' money (the page's read): tells an EXTRA deposit apart (`extraOpenDue`). */
@@ -254,7 +257,7 @@ export function moneyChangeIsOurs(change: { readonly type: string; readonly fiel
 export const LIVE_COALESCE_MS = 800
 
 /** The tab's own reads (use-customer-money-tab.ts), each with its Try again. */
-export const TAB_READS = ['refunds', 'stops', 'reminders', 'summary', 'shipped'] as const
+export const TAB_READS = ['refunds', 'stops', 'reminders', 'summary', 'shipped', 'worth' /* owr-s2-32 (C-O10c) */] as const
 export type TabRead = (typeof TAB_READS)[number]
 /** F-CM-202: the tab's reads made only when their section nears the room (13-backend §1.4 "scrolling to the end"). */
 export const LAZY_READS = ['documents', 'received', 'refundsMade', 'credit', 'statement', 'priceRows', 'margin', 'terms' /* M-2 (cm-fx4): Balance's payment terms */] as const // F-CM-203: + Payments & refunds, its folded Refunds made; F-CM-301…303: + Credit & terms, Statement & reminders, Price check, Margin & cost

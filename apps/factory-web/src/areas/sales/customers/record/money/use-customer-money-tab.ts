@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOfficeApi } from '../../../../../lib/session/context'
+import { pictureReader } from '../../../../../lib/record-picture/api' // owr-s2-32 step 5c: To collect's order pictures (the ONE batch read)
+import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import { useLiveBus } from '../../../../../shell/live/use-live'
 import { listRefunds, openRefunds, type OpenRefunds, type Refund } from '../../../../finance/payments/refunds/api'
 import { getReceivablesSettings, listReminders, type Reminder, type ReceivablesSettings } from '../../../../finance/receivables/api'
@@ -14,7 +16,7 @@ import { listInvoices, listPayments } from '../../../../finance/_shared/api' // 
 import { listStops, type ReminderStop } from '../../../../finance/receivables/reminder-stops/api'
 import { getOrderSummary, listOrders, type OrderRow, type OrderSummary } from '../../../orders/api'
 import { readProblem } from '../../../orders/model'
-import { creditBalanceOf, shippedOfCustomer, type CreditBalanceRead } from './api'
+import { creditBalanceOf, orderWorthOf, shippedOfCustomer, type CreditBalanceRead, type OrderWorth } from './api' // owr-s2-32: + the orders' worth
 import { PAYMENTS_READ, type PaymentsRead } from './received' // F-CM-203
 import { documentQueryOf, DOCUMENTS_READ, type DocumentChip, type DocumentsRead } from './documents' // F-CM-202
 import { LIVE_COALESCE_MS, moneyChangeIsOurs, partReady, READING, TAB_READS, type LazyRead, type MoneyTabCan, type Part, type ShippedNotInvoiced, type TabRead } from './model'
@@ -35,6 +37,10 @@ export interface CustomerMoneyTabReads {
   readonly reminders: Part<readonly Reminder[]> | null
   readonly summary: Part<OrderSummary> | null
   readonly shipped: Part<ShippedNotInvoiced | null> | null
+  /** owr-s2-32 (C-O10c): the customer's orders' worth — in work, delivered, the lines not equal (orders.view; amounts: the price grain). */
+  readonly worth: Part<OrderWorth> | null
+  /** owr-s2-32 step 5c: the orders' pictures of To collect's rows (the page's ONE batch read, POST /sales/orders/pictures). */
+  readonly pictures: ReadPictures
   /** A section's Try again: that read again. */
   readonly retry: (read: TabRead | LazyRead) => void
   /** F-CM-201: after a write in place, every read of the tab again (keeping what it shows while it reads). */
@@ -107,7 +113,7 @@ export function useCustomerMoneyTab(input: { readonly partyId: string; readonly 
   const api = useOfficeApi()
   const { partyId, companyId, currency, can } = input
   const allowed: Record<TabRead, boolean> = useMemo(
-    () => ({ refunds: can.payments, stops: can.receivables, reminders: can.receivables, summary: can.orders, shipped: can.invoices }),
+    () => ({ refunds: can.payments, stops: can.receivables, reminders: can.receivables, summary: can.orders, shipped: can.invoices, worth: can.orders /* owr-s2-32 */ }),
     [can.payments, can.receivables, can.orders, can.invoices],
   )
   const [refunds, setRefunds] = useState<Part<OpenRefunds>>(READING)
@@ -115,6 +121,8 @@ export function useCustomerMoneyTab(input: { readonly partyId: string; readonly 
   const [reminders, setReminders] = useState<Part<readonly Reminder[]>>(READING)
   const [summary, setSummary] = useState<Part<OrderSummary>>(READING)
   const [shipped, setShipped] = useState<Part<ShippedNotInvoiced | null>>(READING)
+  const [worth, setWorth] = useState<Part<OrderWorth>>(READING) // owr-s2-32
+  const pictures = useMemo(() => pictureReader(api), [api]) // owr-s2-32 step 5c
   const aborts = useRef(new Map<TabRead, AbortController>())
 
   const load = useCallback(
@@ -146,6 +154,12 @@ export function useCustomerMoneyTab(input: { readonly partyId: string; readonly 
         getOrderSummary(api, { partyId, companyId, open: true }, null, abort.signal)
           .then((value) => live() && setSummary(partReady(value)))
           .catch(fail(setSummary))
+      } else if (read === 'worth') {
+        // owr-s2-32 (C-O10c): the green line and Balance's In work · Delivered · Orders.
+        if (!again) setWorth(READING)
+        orderWorthOf(api, { companyId, partyId }, abort.signal)
+          .then((value) => live() && setWorth(partReady(value)))
+          .catch(fail(setWorth))
       } else {
         if (!again) setShipped(READING)
         shippedOfCustomer(api, { companyId, partyId, currency }, abort.signal)
@@ -338,6 +352,8 @@ export function useCustomerMoneyTab(input: { readonly partyId: string; readonly 
       reminders: allowed.reminders ? reminders : null,
       summary: allowed.summary ? summary : null,
       shipped: allowed.shipped ? shipped : null,
+      worth: allowed.worth ? worth : null, // owr-s2-32
+      pictures,
       retry,
       reload,
       want,
@@ -357,6 +373,6 @@ export function useCustomerMoneyTab(input: { readonly partyId: string; readonly 
       priceRows: can.orders && can.price ? priceRows.part : null,
       margin: can.margin && can.costing ? margin.part : null,
     }),
-    [allowed, refunds, stops, reminders, summary, shipped, retry, reload, want, can.invoices, documents, chip, moreDocuments, can.payments, payments, credit, refundsMade, morePayments, can.credit, creditRow.part, terms.part, companyTerms.part, can.receivables, trust.part, settings.part, can.orders, can.price, priceRows.part, can.margin, can.costing, margin.part],
+    [allowed, refunds, stops, reminders, summary, shipped, worth, pictures, retry, reload, want, can.invoices, documents, chip, moreDocuments, can.payments, payments, credit, refundsMade, morePayments, can.credit, creditRow.part, terms.part, companyTerms.part, can.receivables, trust.part, settings.part, can.orders, can.price, priceRows.part, can.margin, can.costing, margin.part],
   )
 }

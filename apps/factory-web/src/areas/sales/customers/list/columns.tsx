@@ -2,7 +2,7 @@
 
 import { useMemo, type ReactNode } from 'react' // F-CL-301: + ReactNode
 import Link from 'next/link'
-import { AlertTriangle, ClipboardCheck, MessageSquare, UserCheck } from 'lucide-react'
+import { AlertTriangle, ClipboardCheck, MessageSquare, Plus, UserCheck } from 'lucide-react' // owr-s2-32 step 1: + Plus (the design bar's Add a task)
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import type { MenuItemDef } from '@nexus/ui/components'
 import type { CardFieldOverride } from '@nexus/ui/grid/card-list/index'
@@ -274,6 +274,14 @@ export function customerBarActs(rights: CustomerRights, ticked: readonly PartyRo
       ? { id: act.id, order: act.order, label: c('bar.task', { count }), icon: <ClipboardCheck size={13} aria-hidden />, held: act.held ? c('bar.tooMany', act.held) : null, run: () => run.onTask(ticked) }
       : { id: act.id, order: act.order, label: c('bar.supervisor', { count }), icon: <UserCheck size={13} aria-hidden />, held: act.held ? c('bar.tooMany', act.held) : null, run: () => run.onSupervisor(ticked) },
   )
+}
+
+/**
+ * owr-s2-32 step 1 (look S2-23a; prototype rec.js:258 custList `bulkBar('custs', …)`: "+ Add a task" — a plus, the words, no count, no
+ * "…") — the design face's bar: Add task in the design's words and mark; every other act as it is. Shared with the design view.
+ */
+export function leanBarActs(acts: readonly BarAct[], c: Translate): BarAct[] {
+  return acts.map((act) => (act.id === 'task' ? { ...act, label: c('lean.task'), icon: <Plus size={13} aria-hidden /> } : act))
 }
 
 /** The row's doors in its ⋯ (after "Open in new tab"), each with its own right: Open thread · Open Work tab · Add task… (F-CL-104). */

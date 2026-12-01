@@ -26,5 +26,5 @@ export const CUSTOMER_MONEY_ANCHORS: readonly string[] = [...CUSTOMER_MONEY_SECT
  */
 export const kitId = (id: CustomerMoneySectionId | typeof NOTHING_YET): SectionId => id as string as SectionId
 
-/** The anchor of a To-collect row: its own id (an open item's), never another customer's (the row is this customer's). */
-export const collectAnchor = (target: 'DEPOSIT_REQUEST' | 'INVOICE', id: string): string => `cm-${target === 'INVOICE' ? 'Invoice' : 'DepositRequest'}-${id}`
+/** The anchor of a To-collect row (owr-s2-32 step 5c: one row per order): its order's id, never another customer's (the row is this customer's). */
+export const collectAnchor = (orderId: string): string => `cm-Order-${orderId}`

@@ -60,11 +60,8 @@ import type { WorkBandActions, WorkBandModel } from './WorkBand' // owr-s2-10c s
 import { WorkCardBody, WorkCardInfo } from './WorkCard' // owr-s2-10c step 3 (O10a)
 // ---- end F-CW-101
 import { WorkLayoutTools } from '../work-layout' // F-CW-103: the Work tab's own browser layout
-// ---- F-CW-302 (10-design §3.6; S35): the foot line — the order the rows stand in and the customer's urgency state (host-only) ----
-import { sortChoicesOf } from '../../../orders/model'
-import { LIMITS_ANCHOR } from '../../portal/limits/model'
-import { workFootOf, type UrgencyFoot } from '../urgency-foot'
-import { WorkFoot } from './WorkFoot'
+// ---- F-CW-302 (S35): the customer's urgency switch as the page read it (owr-s2-32 step 4b: its foot line went — no place in the design) ----
+import type { UrgencyFoot } from '../urgency-foot'
 // ---- end F-CW-302
 import './customer-work.css'
 
@@ -237,8 +234,13 @@ export const WAITING_SET: readonly string[] = Object.freeze(['picture', 'number'
 export const WORK_MIN: Readonly<Record<string, number>> = Object.freeze({ picture: 58, number: 150, subject: 147 /* owr-s2-29: Customer urgency's width; one line, cut with … */, whereItIs: 220, promised: 98, customerUrgency: 147, newMessages: 44, waitingOn: 178, deposit: 136, shipped: 104, priority: 112, units: 96, orderDate: 144 /* cw fx6 (re-walk R-5) */, supervisor: 130, status: 196 })
 /** cw fx5: the side padding of the set's narrow columns (the grid's own is 14 px): the picture in its middle; Where it is, the date and the Deposit pill closer to their edges. */
 export const WORK_PAD: Readonly<Record<string, 'tight' | 'snug'>> = Object.freeze({ picture: 'tight', whereItIs: 'snug', promised: 'snug', deposit: 'snug', orderDate: 'snug' /* cw fx6 (R-5) */ })
-/** cw fx5 (walk W-5, W-14): no menu button in the header of a narrow fixed column — "Promised" / "Promesso" whole beside its sort mark (Picture, New messages and ⋯ have none already). */
-export const WORK_PLAIN_HEADS: readonly string[] = Object.freeze(['picture', 'promised', 'newMessages'])
+/**
+ * cw fx5 (walk W-5, W-14): no menu button in the header of a narrow fixed column — "Promised" / "Promesso" whole beside its sort mark.
+ * owr-s2-32 step 4 (look C-O10a "⋮ on 6 column heads"; prototype rec.js:184 ordersGrid `tr.heads`: plain words, no menu): EVERY column
+ * of the tab's own sets draws its header without the menu button — the menu stays on the header's right click and in Customise. A
+ * column a person adds from Customise (Customer urgency, Status) keeps its button.
+ */
+export const WORK_PLAIN_HEADS: readonly string[] = Object.freeze([...WORK_SETS.widest])
 
 // ---- owr-s2-10c step 3 (O10a; prototype rec.js ordersGrid :184 `tr.strip`: ORDER slate · WHAT slate · WORK orange (3) · TALK blue) ----
 /** The design's strip over the Work columns, drawn by the list frame's ONE `columnGroups`: every Work column that joins a wider room rides with WORK. */
@@ -378,12 +380,10 @@ export interface WorkTabProps {
   /** F-CW-101 (S27): the band's "Before an order" line — the page's counts (before-order.ts); absent: no line. */
   readonly before?: BeforeOrderCounts
   /**
-   * F-CW-302 (S35): the customer's urgency as the page read it for this tab (urgency-foot.ts; workorders.view) — the foot's "3 of at
-   * most 3 urgent now" / "Customer urgency is off"; null or absent: not read (the foot then says the sort only).
+   * F-CW-302 (S35): the customer's urgency as the page read it for this tab (urgency-foot.ts; workorders.view) — whether the switch is
+   * on (the sheet's urgency acts); null or absent: not read. owr-s2-32 step 4b: the foot line that said it went (no place in the design).
    */
   readonly urgencyFoot?: UrgencyFoot | null
-  /** F-CW-302: the reader may change the customer's portal settings (the switch): the foot's door is drawn only then. */
-  readonly mayPortal?: boolean
   /** cw fx5 (walk W-10): the reader may open Sales › Incoming — "Replies waiting on us" is a door only then (else its count, plain). */
   readonly mayIncoming?: boolean
   /** F-CP-104: the page's ask (the band's New order, ⋯ Import orders for <customer>…), served once the sheet is here; then `onAsked`. */
@@ -413,7 +413,7 @@ export function WorkTab(props: WorkTabProps) {
   )
 }
 
-function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow, ask, onAsked, before, urgencyFoot = null, mayPortal = false, mayIncoming = false }: WorkTabProps) {
+function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow, ask, onAsked, before, urgencyFoot = null, mayIncoming = false }: WorkTabProps) {
   const t = useT('parties')
   const o = useT('orders')
   const s = useT(SHEET_NS) // F-CW-101
@@ -606,10 +606,6 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
   // The picked order left the view (it moved on, live): the dock keeps its conversation; one line says so, with the way back.
   const items = sheet.model.list.items
   const gone = picked && picked.type === 'SalesOrder' /* F-CQ-303: no drafts view */ && items && sheet.model.updates === 0 && !items.some((row) => row.id === picked.id) && !(rows === 'all' && !waiting && !notEqual /* F-CP-141 */ && !phase /* F-CW-101 */)
-  // ---- F-CW-302: the foot line's words (the sort's own word from the sheet's choices; the door to the customer's Portal settings).
-  const sortChoice = sortChoicesOf(true).find((choice) => choice.value === (sheet.model.sort ?? '')) ?? null
-  const foot = workFootOf({ sort: sheet.model.sort ?? null, sortWord: sortChoice ? s(`sort.${sortChoice.word}`) : null, customer: party.name, foot: urgencyFoot, portalHref: `${prefix}${basePath}?tab=portal#${LIMITS_ANCHOR}`, mayPortal })
-  // ---- end F-CW-302
   const viewName = waiting ? t('customers.work.view.waitingUs') : notEqual ? t('customers.work.view.notEqual') /* F-CP-141 */ : phase ? phaseWords(phase) /* F-CW-101 */ : o(`rows.${rows}`)
   return (
     <CustomerOverrideProvider onDone={door.refresh}>
@@ -652,8 +648,8 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
         <WorkLayoutTools listKey={ORDERS_LIST_KEY}>
           <OrdersListView model={model} actions={actions /* F-SA-279 */} />
         </WorkLayoutTools>
-        {/* F-CW-302 (10-design §3.6): the foot — the order the rows stand in, the customer's urgency state (this tab only). */}
-        <WorkFoot line={foot} />
+        {/* owr-s2-32 step 4b (S2's answer; the Owner 11-29: words with no place in the design are left out): no foot sentence under the
+            sheet — the design's card ends with its rows (prototype rec.js:203 sheetfoot "n rows · ⓘ"). */}
       </div>
       <RequestDoorWindow door={{ ...door, window: { ...door.window, review: reviewNamed(door.window.review, party.name) } } /* cw fx6 (re-walk W-8) */} />
       {/* F-CQ-303: the draft's read-only window opens from Quotes & incoming now. */}

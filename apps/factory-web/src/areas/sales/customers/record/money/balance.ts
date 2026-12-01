@@ -3,8 +3,9 @@ import { word, type MoneyWord } from '../../../orders/record/money/word'
 import type { Loaded } from '../../../../parties/_shared/model'
 import type { CustomerMoneyModel } from '../../money/overview'
 import { customerTabHref, priceDifferHref, receivablesHref, workOpenOrdersHref } from './doors'
-import { figuresOf, standingOf, type CurrencyFigures } from './head'
-import { daysFrom, daysLateOf, isFailed, isReading, orderProblemOf, partReady, paymentTermsOf, READING, type MoneyTabCan, type MoneyTabInput, type OpenItemsRead, type Part } from './model'
+import { figuresOf, standingOf, worthRowsOf, worthSaid, type CurrencyFigures } from './head' // owr-s2-32: + the worth rows
+import { readProblem } from '../../../orders/model' // owr-s2-32: the orders catalogue's own key of a failed read
+import { daysFrom, daysLateOf, isFailed, isReading, orderProblemOf, partReady, paymentTermsOf, READING, type MoneyTabInput, type OpenItemsRead, type Part } from './model'
 
 /**
  * F-CM-104 (customer page › MONEY tab, 10-design §5.1; 18-lead-settles Z4, Z11, Z24) — section 1, Balance (#balance): the figures in
@@ -64,7 +65,21 @@ export interface Fact {
   readonly href?: string
 }
 
+/**
+ * owr-s2-32 (C-O10c; prototype rec.js:224 Balance `kv([['In work', …], ['Delivered', …], ['Orders', n]])`): the design's key–value rows
+ * on top of Balance, from the worth read — In work and Delivered per currency (the amount with the price grain, else how many orders),
+ * then Orders (in work + delivered). Null: no right to the read (orders.view) or not handed.
+ */
+export interface WorthFactsModel {
+  readonly reading: boolean
+  /** The read failed: an `orders` problem key (the kit's PartFailed with its own Try again). */
+  readonly problem: string | null
+  readonly rows: readonly { readonly key: string; readonly label: MoneyWord; readonly value: MoneyWord; readonly currency: string }[]
+}
+
 export interface BalanceModel {
+  /** owr-s2-32 (C-O10c): In work · Delivered · Orders (the design's Balance). */
+  readonly worth: WorthFactsModel | null
   readonly reading: boolean
   /** The head's ONE answer: "7 things need you · 3 invoices open · 2 late · …". */
   readonly answer: readonly MoneyWord[]
@@ -184,6 +199,29 @@ export function needsOf(input: MoneyTabInput, figures: readonly CurrencyFigures[
   return out
 }
 
+/** owr-s2-32 (C-O10c): Balance's In work · Delivered (per currency) · Orders, from the worth read (pure). */
+export function worthFactsOf(input: MoneyTabInput): WorthFactsModel | null {
+  const part = input.worth ?? null
+  if (!part) return null
+  if (isReading(part)) return { reading: true, problem: null, rows: [] }
+  const rows = worthRowsOf(input)
+  if (isFailed(part) || !part.value || !rows) return { reading: false, problem: part.problem ?? readProblem(null), rows: [] }
+  const price = input.can.price
+  const two = rows.length > 1
+  const label = (key: string, currency: string): MoneyWord => (two ? word('cm.dot', { words: { first: word(key), second: word('cm.text', { params: { text: currency } }) } }) : word(key))
+  return {
+    reading: false,
+    problem: null,
+    rows: [
+      ...rows.flatMap((row) => [
+        { key: `inWork-${row.currency}`, label: label('cm.balance.inWork', row.currency), value: worthSaid(row.inWork, price), currency: row.currency },
+        { key: `delivered-${row.currency}`, label: label('cm.balance.delivered', row.currency), value: worthSaid(row.delivered, price), currency: row.currency },
+      ]),
+      { key: 'orders', label: word('cm.balance.worthOrders'), value: word('cm.text', { params: { text: part.value.orders } }), currency: rows[0]?.currency ?? input.party.currency ?? 'EUR' },
+    ],
+  }
+}
+
 /** The section's model (pure). `prefix`: `/w/<company>` — every door names this customer. */
 export function balanceOf(input: MoneyTabInput, prefix: string): BalanceModel {
   const reading = isReading(input.ageing) || isReading(input.openItems)
@@ -230,6 +268,7 @@ export function balanceOf(input: MoneyTabInput, prefix: string): BalanceModel {
   if (!input.can.price && notInvoiced !== null && notInvoiced > 0)
     facts.push({ key: 'notInvoiced', label: word('cm.balance.notInvoiced'), value: word('cm.balance.ordersDoor', { params: { count: notInvoiced } }), href: workOpenOrdersHref(prefix, input.party.id) })
   return {
+    worth: worthFactsOf(input), // owr-s2-32 (C-O10c)
     reading,
     answer,
     blocks: withCount,
@@ -247,7 +286,7 @@ export function lastPaymentOf(rows: readonly AgeingRow[] | null): string | null 
   return (rows ?? []).reduce<string | null>((newest, row) => (row.lastPaymentOn && (newest === null || row.lastPaymentOn > newest) ? row.lastPaymentOn : newest), null)
 }
 
-// ---- the page-level reads as Parts, and the tab's count ----------------------------------------------------------------
+// ---- the page-level reads as Parts ----------------------------------------------------------------
 
 /** The page's money reads (useCustomerMoney) as the tab's Parts: null without the right, the problem as an `orders` key. */
 export function pagePartsOf(money: CustomerMoneyModel | null): { readonly ageing: Part<readonly AgeingRow[]> | null; readonly ageingElsewhere: Part<readonly AgeingRow[]> | null; readonly openItems: Part<OpenItemsRead> | null } {
@@ -261,32 +300,5 @@ export function pagePartsOf(money: CustomerMoneyModel | null): { readonly ageing
   }
 }
 
-/**
- * The tab's count (Z11): late invoices (the ageing's S7 count, else the open items' due days) + late deposit requests (open items).
- * null while read · undefined when nothing is late or nothing can be counted (never a "0" chip).
- */
-export function moneyBadgeOf(input: { readonly can: Pick<MoneyTabCan, 'receivables' | 'payments' | 'price'>; readonly today: string; readonly ageing: Part<readonly AgeingRow[]> | null; readonly openItems: Part<OpenItemsRead> | null; readonly currency: string | null }): number | null | undefined {
-  if (isReading(input.ageing) || isReading(input.openItems)) return null
-  const figures = figuresOf({
-    party: { id: '', name: '', currency: input.currency, paymentTerms: null },
-    company: null,
-    companies: 1,
-    can: { ...BADGE_CAN, receivables: input.can.receivables, payments: input.can.payments, price: input.can.price },
-    today: input.today,
-    ageing: input.ageing,
-    ageingElsewhere: null,
-    openItems: input.openItems,
-    refunds: null,
-    stops: null,
-    reminders: null,
-    summary: null,
-    shipped: null,
-    glance: null,
-    openOrders: null,
-    priceDiffer: null,
-  })
-  const count = sumOf(figures.map((entry) => (entry.lateInvoices ?? 0) + entry.requestsLate))
-  return count > 0 ? count : undefined
-}
-
-const BADGE_CAN: MoneyTabCan = { price: false, margin: false, receivables: false, payments: false, paymentsRecord: false, paymentsRefund: false, paymentsVoid: false, invoices: false, invoicesManage: false, invoicesIssue: false, orders: false, moneyPlan: false, waive: false, credit: false, creditLimits: false, remindersManage: false, statementsSend: false, hold: false, door: { recordPayment: false, price: false, moneyPlan: false, waive: false }, costing: false, cost: false }
+// owr-s2-32 step 3b (look r3b / C-O9; prototype rec.js:59): the tab's late count (F-CM-104 Z11) went — Money counts only
+// "the customer says it paid" (the board's open "I paid" notices: CustomerRecordView).

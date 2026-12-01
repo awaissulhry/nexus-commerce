@@ -60,9 +60,11 @@ export interface BalanceSectionProps {
   readonly recordPaymentHref?: string | null
   /** F-CM-302: Statement… — Finance's statement window, in place (receivables.view + price, something to state); absent: not drawn. */
   readonly onStatement?: () => void
+  /** owr-s2-32 (C-O10c): the worth read again (In work · Delivered · Orders failed). */
+  readonly onRetryWorth?: () => void
 }
 
-export function BalanceSection({ model, present, sayIn, unit, asOf, menu, failed, onRetry, onRetryTerms, recordPaymentHref, onStatement }: BalanceSectionProps) {
+export function BalanceSection({ model, present, sayIn, unit, asOf, menu, failed, onRetry, onRetryTerms, recordPaymentHref, onStatement, onRetryWorth }: BalanceSectionProps) {
   const locale = useLocale()
   const say = sayIn(unit)
   const title = say(word('cm.balance.title'))
@@ -100,6 +102,7 @@ export function BalanceSection({ model, present, sayIn, unit, asOf, menu, failed
   const items: MenuItemDef[] = [...menu, { id: 'link', label: say(word('cm.linkTo', { params: { section: title } })), onSelect: () => copyLinkTo('balance') }]
   const info = (
     <>
+      {model.worth ? <p>{say(word('cm.balance.worthInfo'))}</p> : null}
       <p>{say(word('cm.balance.info'))}</p>
       <p>{say(word('cm.keys'))}</p>
     </>
@@ -131,6 +134,21 @@ export function BalanceSection({ model, present, sayIn, unit, asOf, menu, failed
       info={info}
     >
       <div className="fw-cm-bal">
+        {/* owr-s2-32 (C-O10c; prototype rec.js:224 Balance kv): In work · Delivered · Orders, the design's key–value rows, on top. */}
+        {model.worth?.problem ? (
+          <PartFailed part={say(word('cm.balance.worthPart'))} problem={model.worth.problem} {...(onRetryWorth ? { onRetry: onRetryWorth } : {})} />
+        ) : model.worth?.reading ? (
+          <PartReading rows={1} />
+        ) : model.worth && model.worth.rows.length > 0 ? (
+          <dl className="fw-cm-kv">
+            {model.worth.rows.map((row) => (
+              <div key={row.key}>
+                <dt>{say(row.label)}</dt>
+                <dd>{sayIn(row.currency)(row.value)}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
         {failed ? <PartFailed part={say(word('cm.balance.part'))} problem={failed} onRetry={onRetry} /> : null}
         {model.reading && !failed ? <PartReading rows={3} /> : null}
         {(model.blocks ?? []).map((block, index) => (
