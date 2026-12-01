@@ -150,3 +150,21 @@ body {
 :root.dark[data-density='floor'] :is(.nds-field:focus-within, .nds-textarea:focus):not(.fw-fchat *) {
   outline-color: var(--nds-text-link);
 }
+
+/* owr-b-32 (32.3, look S5 W-14 (f), W-92 (f), W-94 (f), W-95 (f), W-96 (f)): THE FLOOR WINDOW'S FOOT — the design's grey band (prototype
+   css/v2.css:851 `.mfoot{padding:14px 20px;gap:10px;background:var(--nds-surface-raised)}` over css/base.css:223 `.mfoot{…border-top:1px
+   solid var(--nds-border-subtle)…}`; a phone v2.css:1396 `.mfoot{padding-top:12px;padding-bottom:12px}`). `--nds-surface-raised` IS the
+   design's band (#f7f9fb light = the DS grey-25, packages/ui tokens.css:21/:90; #1f2c3d dark, :522). The DS Modal's foot is the window's
+   white (components.css:682-690: 12 / 18 px, gap 8); its line is the body's bottom edge (:678), kept. WHERE: every floor window
+   (`.fw-floor-dialog`, the floor's ONE window class, floor/floor.css; the office and portal windows have their own frame,
+   lib/window-shell/window-frame.css, which leaves this class out). DS tokens only; packages/ui untouched. */
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-f {
+  gap: 10px;
+  padding: 14px 20px;
+  background: var(--nds-surface-raised);
+}
+@media (max-width: 719px) {
+  .nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-f {
+    padding-block: 12px;
+  }
+}

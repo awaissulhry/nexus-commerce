@@ -101,3 +101,29 @@ describe('owr-b-32 32.2 — the floor field’s focus ring: the design’s thin 
     expect(ruleOf(DARK)).not.toMatch(RAW)
   })
 })
+
+describe('owr-b-32 32.3 — the floor window’s foot: the design’s grey band', () => {
+  const FOOT = '.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-f'
+
+  it('why: the DS foot is the window’s white, 12 / 18 px, gap 8; the grey is the DS’s own raised surface (#f7f9fb, the design’s)', () => {
+    expect(ds('styles/components.css')).toMatch(/\.nds-modal-f \{\s*flex-shrink: 0;\s*flex-wrap: wrap;\s*display: flex;\s*align-items: center;\s*justify-content: flex-end;\s*gap: 8px;\s*padding: 12px 18px;\s*\}/)
+    const tokens = ds('styles/tokens.css')
+    expect(tokens).toContain('--nds-grey-25: #f7f9fb;')
+    expect(tokens).toContain('--nds-surface-raised: var(--nds-grey-25);')
+  })
+
+  it('every floor window’s foot: the raised surface, 14 / 20 px, gap 10 (v2.css:851); 12 px above and below on a phone (v2.css:1396)', () => {
+    const rule = ruleOf(FOOT)
+    expect(rule).not.toBeNull()
+    expect(rule).toContain('background: var(--nds-surface-raised);')
+    expect(rule).toContain('padding: 14px 20px;')
+    expect(rule).toContain('gap: 10px;')
+    expect(rule).not.toMatch(RAW)
+    expect(mediaRuleOf('@media (max-width: 719px)', FOOT)).toContain('padding-block: 12px;')
+  })
+
+  it('the floor’s window only: the office and portal frame leaves the floor window out by name', () => {
+    expect(FOOT).toContain('.fw-floor-dialog')
+    expect(readFileSync(new URL('../lib/window-shell/window-frame.css', import.meta.url), 'utf8')).toContain(":not(.full, .fw-floor-dialog, .nds-moresheet)")
+  })
+})
