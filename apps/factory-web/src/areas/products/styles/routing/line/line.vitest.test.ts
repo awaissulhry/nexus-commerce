@@ -16,7 +16,8 @@ import { LineRoutesView, type LineRoutesViewModel } from './view/LineRoutesView'
 
 /**
  * owb-pd6 step 6.4 (S4; design plan § 5v, § 5z) — "Route of each line" on the office order's Production tab: where each line's route
- * comes from in words (From the product · Model · For this customer · Order structure · Only this order), once the basket cards are
+ * comes from in words (From the product · Model · For this customer · Its order structure · By a rule · Only this order — owr-s4-28
+ * RL-5, prototype js/prod.js:279), once the basket cards are
  * printed every route is read only, sales picks a model only with `may.pick`, the production manager's exception and its way back.
  * Written, not run (Owner rule). Made-up data only.
  */
@@ -48,9 +49,11 @@ const answer = (over: Partial<LineRoutes> = {}): LineRoutes =>
   })
 
 describe('where a line\'s route comes from, in words', () => {
-  it('From the product · Model · For this customer · Order structure (STRUCTURE and RULE) · Only this order; a new source: "Its route"', () => {
-    expect(['REVISION', 'MODEL', 'CUSTOMER', 'STRUCTURE', 'RULE', 'EXCEPTION', 'LATER'].map((source) => say(sourceOf(source).key))).toEqual(['From the product', 'Model', 'For this customer', 'Order structure', 'Order structure', 'Only this order', 'Its route'])
-    expect(sourceOf('EXCEPTION').tone).toBe('warning')
+  // owr-s4-28 RL-5 (look S3.md "S2 round 7" RL-5; prototype js/prod.js:279 FROM): the pin moved from "Order structure" for both
+  // STRUCTURE and RULE (neutral) and EXCEPTION in the warning tone, to the design's words and flag tones.
+  it('From the product · Model · For this customer · Its order structure · By a rule · Only this order; a new source: "Its route"', () => {
+    expect(['REVISION', 'MODEL', 'CUSTOMER', 'STRUCTURE', 'RULE', 'EXCEPTION', 'LATER'].map((source) => say(sourceOf(source).key))).toEqual(['From the product', 'Model', 'For this customer', 'Its order structure', 'By a rule', 'Only this order', 'Its route'])
+    expect(['REVISION', 'MODEL', 'CUSTOMER', 'STRUCTURE', 'RULE', 'EXCEPTION', 'LATER'].map((source) => sourceOf(source).tone)).toEqual(['slate', 'blue', 'violet', 'orange', 'violet', 'orange', 'slate'])
     // `toString` is no source: an own key only.
     expect(sourceOf('toString').key).toBe('line.source.other')
   })
@@ -147,7 +150,9 @@ describe('the section draws its model', () => {
   it('before the print: the source words, the steps as words, the model chips, "Another route for this order…", "Back to the normal route"', () => {
     const html = render(createElement(LineRoutesView, { model: model(answer()), actions }))
     const text = textOf(html)
-    for (const part of ['Route of each line', 'From the product', 'Model', 'Only this order', 'Why: The customer sends the finished shells', 'Another route for this order…', 'Back to the normal route', 'Normal', ' → ']) expect(text, part).toContain(part)
+    // owr-s4-28 RL-5 (prototype js/prod.js:284 `· why: ${r.why}`): the pin moved from "Why: …" to the design's small "why: …".
+    for (const part of ['Route of each line', 'From the product', 'Model', 'Only this order', ' · why: The customer sends the finished shells', 'Another route for this order…', 'Back to the normal route', 'Normal', ' → ']) expect(text, part).toContain(part)
+    expect(text).not.toContain('Why: ')
     expect(html.match(/class="fw-lr-steps"/g)?.length).toBe(4)
     expect(html.match(/class="fw-lr-pick" role="group"/g)?.length).toBe(2)
     expect(html).not.toContain('fw-dept-bar')
@@ -225,7 +230,7 @@ describe('words and looks', () => {
   it('every key the section names exists in both languages', () => {
     const sources = ['model.ts', 'view/LineRoutesView.tsx', '../../../_shared/parts/RouteOfEachLinePart.tsx'].map((file) => readFileSync(join(HERE, file), 'utf8')).join('\n')
     const keys = [...sources.matchAll(/['"`]((?:line|held|builder)\.[A-Za-z_.]+[A-Za-z_])['"`]/g)].map((match) => match[1]!)
-    const named = [...new Set([...keys, ...['REVISION', 'MODEL', 'CUSTOMER', 'STRUCTURE', 'EXCEPTION', 'other'].map((source) => `line.source.${source}`)])]
+    const named = [...new Set([...keys, ...['REVISION', 'MODEL', 'CUSTOMER', 'STRUCTURE', 'RULE', 'EXCEPTION', 'other'].map((source) => `line.source.${source}`)])]
     expect(named.length).toBeGreaterThan(15)
     for (const locale of LOCALES) expect(named.filter((key) => !has(locale, key)), locale).toEqual([])
   })
@@ -234,5 +239,130 @@ describe('words and looks', () => {
     const css = readFileSync(join(HERE, 'line.css'), 'utf8')
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
     expect(css).not.toContain('@media')
+  })
+})
+
+// owr-s4-28 (look S3.md "S2 round 7 — S3's parts (M-3, S2-14)", rows RL-1 … RL-5; shots look/S3/owr/S2-14*-real-s2r7*): the row, the
+// name, the steps, the picture tile and the source flags exactly as the design. Pins name DS tokens only (no raw colour).
+describe('owr-s4-28 — "Route of each line" as the design (RL-1 … RL-5)', () => {
+  const css = readFileSync(join(HERE, 'line.css'), 'utf8')
+  /** The declarations of the rule whose line starts with `selector {` (one block; the file's own rules, no comment inside a block). */
+  const declsOf = (selector: string): Record<string, string> => {
+    const rows = css.split('\n')
+    const start = rows.findIndex((row) => row.startsWith(`${selector} {`))
+    expect(start, selector).toBeGreaterThanOrEqual(0)
+    const rest = rows.slice(start).join('\n')
+    const block = rest.slice(rest.indexOf('{') + 1, rest.indexOf('}'))
+    return Object.fromEntries(
+      block
+        .split(';')
+        .map((decl) => decl.trim())
+        .filter(Boolean)
+        .map((decl) => [decl.slice(0, decl.indexOf(':')).trim(), decl.slice(decl.indexOf(':') + 1).trim()]),
+    )
+  }
+  const sources = ['REVISION', 'MODEL', 'CUSTOMER', 'STRUCTURE', 'RULE', 'EXCEPTION'] as const
+  const allSources = (): LineRoutes =>
+    lineRoutesAnswer.parse({
+      frozen: false,
+      may: { pick: false, exception: false },
+      lines: sources.map((source, at) => ({
+        lineId: `line-${at + 1}`,
+        seq: at + 1,
+        product: jacket,
+        source,
+        routeName: source === 'REVISION' || source === 'EXCEPTION' ? null : `Route ${at + 1}`,
+        steps: leather,
+        exception: source === 'EXCEPTION' ? { reason: 'The customer sends the finished shells', by: null, at: '2026-11-20T09:00:00.000Z' } : null,
+        floorChanged: source === 'REVISION',
+      })),
+    })
+  const drawn = (locale?: (typeof LOCALES)[number]) =>
+    render(
+      createElement(LineRoutesView, {
+        model: { state: 'ready', problem: null, answer: answerOfLines(allSources()), rows: lineRowsOf(allSources(), looks, fixed, unknown), busyLine: null, exceptionHeld: null, actProblem: null },
+        actions: { onPick: () => undefined, onException: () => undefined, onBack: () => undefined, onRetry: () => undefined },
+      }),
+      locale,
+    )
+
+  it('RL-1: the row in the raised fill (prototype css/v2.css:884 `.reqrow`), corner 10, padding 8 10, 10 between its parts, 8 between rows', () => {
+    expect(declsOf('.fw-lr-row')).toMatchObject({
+      background: 'var(--nds-surface-raised)',
+      'border-radius': 'var(--nds-radius-xl)',
+      padding: 'var(--nds-space-8) var(--nds-space-10)',
+      gap: 'var(--nds-space-10)',
+      border: '1px solid var(--nds-border-subtle)',
+      'flex-wrap': 'wrap',
+    })
+    expect(css).not.toContain('var(--nds-surface-sunken)')
+    expect(declsOf('.fw-lr-list')).toMatchObject({ gap: 'var(--nds-space-8)' })
+    // the `<b>` and the block `<small>` touch at the design's line height (base.css:58): the row 54 high as the design's
+    expect(declsOf('.fw-lr-main')).toMatchObject({ gap: '0', 'line-height': '1.45' })
+  })
+
+  it('RL-1: the source chip and "Changed on the floor" are the design\'s flag (css/v2.css:78 `.flag`): a pill with a line, 11.5 px / 700', () => {
+    expect(declsOf('.fw-lr-row .nds-tag.fw-lr-flag')).toEqual({
+      padding: '1px var(--nds-space-8)',
+      border: '1px solid var(--fw-lr-flag-rule)',
+      background: 'var(--fw-lr-flag-bg)',
+      color: 'var(--fw-lr-flag-fg)',
+      'font-size': 'var(--nds-font-size-xs-plus)',
+      'font-weight': 'var(--nds-font-weight-bold)',
+      'line-height': '1.45',
+    })
+    for (const tone of ['slate', 'blue', 'violet', 'orange'])
+      expect(declsOf(`.fw-lr-flag.is-${tone}`), tone).toEqual({
+        '--fw-lr-flag-bg': `var(--nds-grid-tone-${tone}-bg)`,
+        '--fw-lr-flag-fg': `var(--nds-grid-tone-${tone}-fg)`,
+        '--fw-lr-flag-rule': `var(--nds-grid-tone-${tone}-rule)`,
+      })
+    const html = drawn()
+    expect(html).toContain('<span class="nds-tag neutral fw-lr-flag is-slate">From the product</span>')
+    expect(html).toContain('<span class="nds-tag neutral fw-lr-flag is-orange">Changed on the floor</span>')
+    expect(html).not.toContain('nds-tag warning')
+    expect(html).not.toContain('nds-tag info')
+  })
+
+  it('RL-2: the line\'s name (and its route\'s name) in the first text colour (prototype js/prod.js:284 `<b>`, v2.css:884 `.reqrow`)', () => {
+    expect(declsOf('.fw-lr-name')).toMatchObject({ color: 'var(--nds-text)' })
+    expect(declsOf('.fw-lr-name').color).not.toBe('var(--nds-text-strong)')
+    // " · its route's name" has no colour of its own: the design writes it in the row's words
+    expect(css).not.toMatch(/\.fw-lr-route\b/)
+  })
+
+  it('RL-3: the steps 11.5 px / 500 in the second text colour (prototype css/v2.css:926 `.payrow small`)', () => {
+    expect(declsOf('.fw-lr-steps')).toMatchObject({ 'font-size': 'var(--nds-font-size-xs-plus)', 'font-weight': 'var(--nds-font-weight-medium)', color: 'var(--nds-text-2)' })
+  })
+
+  it('RL-4: the picture tile 28, corner 8, no fill of its own, its subtle line (prototype css/v2.css:60 `.pic`, itemPic 28)', () => {
+    expect(declsOf('.fw-lr-pic')).toMatchObject({ width: '1.75rem', height: '1.75rem', 'border-radius': 'var(--nds-radius-lg)', background: 'none', border: '1px solid var(--nds-border-subtle)' })
+    expect(declsOf('.fw-lr-pic').background).not.toBe('var(--nds-surface)')
+  })
+
+  it('RL-5: each source in its own words and the design\'s tone — "Its order structure" orange, "By a rule" violet, "Only this order" orange', () => {
+    const html = drawn()
+    for (const [tone, label] of [
+      ['slate', 'From the product'],
+      ['blue', 'Model'],
+      ['violet', 'For this customer'],
+      ['orange', 'Its order structure'],
+      ['violet', 'By a rule'],
+      ['orange', 'Only this order'],
+    ] as const)
+      expect(html, label).toContain(`<span class="nds-tag neutral fw-lr-flag is-${tone}">${label}</span>`)
+    expect(textOf(html)).not.toContain('Order structure')
+    expect(textOf(html)).toContain(' · why: The customer sends the finished shells')
+    for (const locale of LOCALES) expect(textOf(drawn(locale)), locale).not.toMatch(/\b(line|held|builder)\.[a-zA-Z]/)
+  })
+
+  it('RL-5: the words in en AND it — the sources, " · why: …" and the info as the design (prototype js/prod.js:279-280, :284)', () => {
+    const it_ = (key: string) => words('it')[key]
+    expect(['REVISION', 'MODEL', 'CUSTOMER', 'STRUCTURE', 'RULE', 'EXCEPTION'].map((source) => say(`line.source.${source}`))).toEqual(['From the product', 'Model', 'For this customer', 'Its order structure', 'By a rule', 'Only this order'])
+    expect(['REVISION', 'MODEL', 'CUSTOMER', 'STRUCTURE', 'RULE', 'EXCEPTION'].map((source) => it_(`line.source.${source}`))).toEqual(['Dal prodotto', 'Modello', 'Per questo cliente', "La sua struttura d'ordine", 'Da una regola', 'Solo questo ordine'])
+    expect(say('line.why')).toBe('why: {reason}')
+    expect(it_('line.why')).toBe('perché: {reason}')
+    expect(say('line.info')).toBe('Which departments each line goes through, and where that route comes from: the product, a model, the customer, or only this order.')
+    expect(it_('line.info')).toBe('Quali reparti attraversa ogni riga e da dove viene il percorso: il prodotto, un modello, il cliente o solo questo ordine.')
   })
 })

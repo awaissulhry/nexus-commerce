@@ -254,7 +254,7 @@
   },
   "line": {
     "section": "Percorso di ogni riga",
-    "info": "Quali reparti attraversa ogni riga e da dove viene il percorso: il prodotto, un modello, il cliente, la struttura dell'ordine o solo questo ordine. Lo vedono solo le persone della fabbrica; il cliente non vede mai un percorso.",
+    "info": "Quali reparti attraversa ogni riga e da dove viene il percorso: il prodotto, un modello, il cliente o solo questo ordine.",
     "answer": {
       "open": "Le vendite scelgono il modello di una riga. Il percorso viene con lui. Un altro percorso è un'eccezione del responsabile di produzione.",
       "frozen": "Le pagine e le schede sono stampate. Da ora un capo squadra può cambiare il percorso di un cesto in produzione, con un motivo. Si vede qui."
@@ -263,13 +263,14 @@
       "REVISION": "Dal prodotto",
       "MODEL": "Modello",
       "CUSTOMER": "Per questo cliente",
-      "STRUCTURE": "Struttura dell'ordine",
+      "STRUCTURE": "La sua struttura d'ordine",
+      "RULE": "Da una regola",
       "EXCEPTION": "Solo questo ordine",
       "other": "Il suo percorso"
     },
     "title": "{seq} · {product}",
     "titleNoProduct": "{seq} · Ancora nessun prodotto",
-    "why": "Perché: {reason}",
+    "why": "perché: {reason}",
     "whenBy": "{by}, {date}",
     "when": "{date}",
     "pickOf": "Il modello di {line}",
