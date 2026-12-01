@@ -10,7 +10,11 @@ import { catalogueFor, CATALOGUE, createTranslator, messagesFor, URDU } from '..
 import { I18nProvider } from '../lib/i18n/provider'
 import { dayOf } from '../lib/record-thread/parts/time'
 import { senderTone } from '../lib/record-thread/parts/tones'
+import { dockDraws } from './basket/dock/BasketDock'
+import { basketRead } from './basket/fixtures'
+import { dockOf, qualityOf, viewOf } from './basket/model'
 import { FLOOR_REFUSALS, PHONE_REFUSALS, problemWordsOf, refusalWordsOf, stayCodeOf, stayWordsOf } from './basket/refusal'
+import { STEPS_READY } from './basket/steps'
 import { message, NOW } from './chat/fixtures'
 import { FLOOR_TONES, floorToneOf, quoteLinkOf, rowModelOf, senderKeyOf, type ChatWords } from './chat/model'
 import { myRecordOf } from './me/record'
@@ -289,5 +293,37 @@ describe('step 9 (b) — EVERY refusal of the floor\'s basket screens in the flo
       ['./chains/Chain.tsx', 'problemWordsOf(answer.problem, tb)'],
       ['./chat/FloorChat.tsx', 'refusalWordsOf(found.code, tb)'],
     ] as const) expect(src(file), file).toContain(call)
+  })
+})
+
+describe('step 9 (a) — no dead Start after "Moved by mistake": the dock follows the server\'s `can.start` (W-93; the lead\'s pick A)', () => {
+  // The server's read says can.start false at a step whose report the START still counts (baskets/read.ts over factory-domain
+  // standingForStart, the START's own rule): "Moved by mistake" back to a step already reported. Made-up data.
+  const dockFor = (start: boolean, extra: Parameters<typeof basketRead>[0] = {}) => {
+    const read = basketRead({ place: { operationId: 'op-2', how: 'MOVE', waitingFirst: false }, work: { state: 'WAITING', mine: false }, ...extra })
+    const view = viewOf({ ...read, can: { ...read.can!, start } })!
+    return dockOf({ view, scanned: false, leader: false, designPending: false, stepsReady: STEPS_READY, quality: qualityOf(view.quality, view.quality?.steps ?? []) })
+  }
+
+  it('a waiting basket the server will not start (moved back by mistake to a reported step): no Start — no dock at all', () => {
+    const dock = dockFor(false)
+    expect(dock).toEqual({ kind: 'none' })
+    expect(dockDraws({ dock, canAsk: true, problem: null })).toBe(false)
+    // a team leader on it: the same (the server refuses the START to everyone; the Steps window stays the way on)
+    const view = viewOf({ ...basketRead({ place: { operationId: 'op-2', how: 'MOVE', waitingFirst: false } }), can: { ...basketRead().can!, start: false } })!
+    expect(dockOf({ view, scanned: true, leader: true, designPending: false, stepsReady: STEPS_READY, quality: null })).toEqual({ kind: 'none' })
+  })
+
+  it('"Work again" (the server says can.start true) and a fresh waiting step keep Start; a changed design still asks first', () => {
+    expect(dockFor(true)).toEqual({ kind: 'start' })
+    expect(dockFor(true, { place: { operationId: 'op-4', how: 'SCANS', waitingFirst: false } })).toEqual({ kind: 'start' })
+  })
+
+  it('the dock reads the server\'s word in its one place (model dockOf); the web makes no rule of its own', () => {
+    const model = src('./basket/model.ts')
+    expect(model).toContain("return view.can.start ? { kind: 'start' } : { kind: 'none' }")
+    const read = src('../../../factory-api/src/modules/production/baskets/read.ts')
+    expect(read).toContain('const startStanding = facts.place.operationId !== null ? standingForStart(facts.operations, facts.flow.standing, bundleId, facts.moves) : null')
+    expect(read).toContain('&& !reportedForStart,')
   })
 })
