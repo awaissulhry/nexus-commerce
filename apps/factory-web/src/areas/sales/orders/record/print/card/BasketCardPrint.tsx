@@ -3,14 +3,19 @@
 import type { CSSProperties, ReactElement, ReactNode } from 'react'
 import { departmentIconOf } from '../../../../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../../../../lib/department/model'
+// owr-s3-23 (look S2 round 7, P-4; prototype v2.css:253-254 `var(--t-solid)`): a tile's foot rule and icon take the department's SOLID
+// tone — the tone classes' own variables (lib/department) and their solid step (lib/dept-solid), loaded here so the card stands alone.
+import '../../../../../../lib/department/department.css'
+import '../../../../../../lib/dept-solid/dept-solid.css'
 import './basket-card.css'
 
 /**
  * owb-ss-lm2a (look match; prototype ui.js `basketCardPrint`, v2.css `.cardprint`) — ONE basket card as it prints: the scan code on the
  * left, the basket number big, the line words, the customer's CODE and the due day (never a name, never a price), the picture on the
- * right, and under them the route as ONE row of equal tiles (the department's icon in its tone, "1 Pattern", the Urdu name, a line in
- * the tone at the foot). "Print and start the work" draws a sample of it; the print sheet draws every card. Draws its props; fetches
- * nothing. A narrow room drops the picture and puts the tiles three a row.
+ * right, and under them the route as ONE row of equal tiles (the department's icon in its SOLID tone, "1 Pattern", the Urdu name, a
+ * line in the same tone at the foot). "Print and start the work" draws a sample of it; the print sheet draws every card. Draws its
+ * props; fetches nothing. A narrow room drops the picture and puts the tiles three a row. In a window the card is white paper in
+ * light and dark (owr-s3-23, P-5: basket-card.css).
  */
 export interface BasketCardPrintProps {
   /** The scan code: a drawn QR picture, or a sample's placeholder. */
