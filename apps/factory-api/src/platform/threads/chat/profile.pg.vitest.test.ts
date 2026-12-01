@@ -112,7 +112,7 @@ describe('owr-s1-3 s3.4 chat and person profiles', { timeout: SLOW_TEST_TIMEOUT_
 
   it('chats with this person lists only chats the READER may read (ORDER WALL + GROUP WALL)', async () => {
     // The buyer is on SO-0001 and SO-0002 (portal people) and in a group; the designer reads only SO-0001 (he is on it).
-    await portalOnOrder(h, world, 'SalesOrder', order, world.p1, world.people.buyer.id)
+    // owr-b-36: on SO-0001 from the seed (seed/owr-order-people.ts; one open row per order and person), on SO-0002 planted here.
     await portalOnOrder(h, world, 'SalesOrder', order2, world.p1, world.people.buyer.id)
     await onOrder(h, world, 'SalesOrder', order, world.office.designer)
     const group = await groupOf(h, world, world.p1, 'Buyer only', world.people.buyer.id, [])

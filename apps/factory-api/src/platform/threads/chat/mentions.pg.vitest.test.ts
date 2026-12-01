@@ -8,7 +8,7 @@ import { startHarness, type Browser, type Harness } from '../../auth/sessions/te
 import { postPortalReply } from '../replies'
 import { postNote } from '../threads'
 import { unreadOf } from './conversations'
-import { adminOf, DESIGNER, everywhere, groupOf, idOf, officeAs, onlyParty, onOrder, OWNER, pooled, portalAs, portalOnOrder, SALES, s3World, type S3World } from './testing/s3-world'
+import { adminOf, DESIGNER, everywhere, groupOf, idOf, officeAs, onlyParty, onOrder, OWNER, pooled, portalAs, SALES, s3World, type S3World } from './testing/s3-world'
 
 /**
  * owr-s1-3 s3.2 — @ mentions in the shared chat (S1-contract § 4 "Mentions"): an office reply to the customer and a portal post name
@@ -35,9 +35,9 @@ beforeAll(async () => {
   buyer = await portalAs(h, world, world.people.buyer)
   order = await idOf(h, world, 'SalesOrder', 'SEED-SO-0001')
   // The order's people: sales and the designer follow it (office), the buyer is one of its portal people; the owner is in P1's pool.
+  // owr-b-36: the buyer is on SEED-SO-0001 from the seed (seed/owr-order-people.ts; one open row per order and person).
   await onOrder(h, world, 'SalesOrder', order, world.office.sales)
   await onOrder(h, world, 'SalesOrder', order, world.office.designer)
-  await portalOnOrder(h, world, 'SalesOrder', order, world.p1, world.people.buyer.id)
   await onOrder(h, world, 'SalesOrder', order, world.office.owner)
   await pooled(h, world, world.p1, world.office.owner)
 }, 900_000)
