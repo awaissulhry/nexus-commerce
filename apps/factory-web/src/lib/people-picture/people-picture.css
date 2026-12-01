@@ -11,8 +11,10 @@
   width: var(--nds-space-32);
   height: var(--nds-space-32);
   border-radius: var(--nds-radius-full);
+  font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-bold);
   line-height: 1;
+  letter-spacing: 0.02em;
   background: var(--nds-grid-tone-slate-bg);
   color: var(--nds-grid-tone-slate-fg);
   box-shadow: inset 0 0 0 1px var(--nds-grid-tone-slate-rule);
@@ -24,31 +26,23 @@
 .fw-ppic.is-sm {
   width: var(--nds-space-24);
   height: var(--nds-space-24);
+  font-size: var(--nds-font-size-micro);
 }
 .fw-ppic.is-lg {
   width: var(--nds-space-48);
   height: var(--nds-space-48);
+  font-size: var(--nds-font-size-md);
 }
 .fw-ppic.is-lg.is-team {
   border-radius: var(--nds-radius-xl);
 }
-/* owr-s3-23 (S5's ask in shared-asks, look/S5.md W-97 (4); prototype v2.css:67 `.av{…font-size:calc(var(--s) * .38)…}`, :1083
-   `.upic{…font-size:calc(var(--s) * .38)…}`) — ONE rule for the letters of EVERY face: 0.38 of the face's own width, as the design.
-   The letters stand in a room as wide as the face; the room is a size container, so `38cqi` is 38 % of the face — also where a
-   host's sheet gives the face another size (a 40 px face on the floor: 15.2 px; the three own sizes 24 · 32 · 48: 9.1 · 12.2 ·
-   18.2 px). A face's size rule therefore names NO letter size any more, here or in a host's sheet. The room, not the face, is the
-   container: the face itself stays a plain box, which a host sizes by width and height alone. */
-.fw-ppic-fit {
-  container-type: inline-size;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 100%;
-}
+/* owr-s3-23 (S5's ask in shared-asks, look/S5.md W-97 (4); prototype v2.css:67 `.av{…font-size:calc(var(--s) * .38)…}`) — ONE
+   optional property a HOST may set on a face it gives another size: `--fw-ppic-letters`, the size of the face's letters (the
+   design's letters are 0.38 of the face: `--fw-ppic-letters: calc(2.5rem * 0.38)` on a 2.5rem face). The part sets it nowhere.
+   Without it the letters are `1em` — the face's own letter size, to the pixel as before — so a host that sets nothing draws as it
+   did. Read in this ONE place; an icon has no letters. */
 .fw-ppic-l {
-  font-size: 38cqi;
-  letter-spacing: 0.02em;
+  font-size: var(--fw-ppic-letters, 1em);
   white-space: nowrap;
 }
 
@@ -86,8 +80,8 @@
    .28);…font-size:calc(var(--s) * .38)}`, :1084 `.upic .ic{width:…calc(var(--s) * .54)}`): the design draws ONE pill on every screen
    that names a team — the order's Team part (teams.js:117), a structure's teams (rules.js:85, :94), the floor (floor.js:52, :98; a
    basket's fact floor.js:65 takes the same 20 px picture) — so the SHARED chip follows it: 28 high, the name 12.5 px semibold, the
-   line `--nds-border`, the picture 20 × 20 (its letters follow by the one rule above). Small words inside the pill (`sub`) read at
-   the browser's `small` size (10.4 px of 12.5), medium, in the second text colour (the design's `<small class="muted">`). */
+   line `--nds-border`, the picture 20 × 20. Small words inside the pill (`sub`) read at the browser's `small` size (10.4 px of 12.5),
+   medium, in the second text colour (the design's `<small class="muted">`). */
 .fw-ppic-chip {
   display: inline-flex;
   align-items: center;
@@ -106,6 +100,7 @@
   width: 20px;
   height: 20px;
   border-radius: calc(20px * 0.28);
+  font-size: calc(20px * 0.38);
 }
 .fw-ppic-chip > .fw-ppic.is-sm > svg {
   width: calc(20px * 0.54);

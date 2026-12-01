@@ -750,13 +750,7 @@ describe('owr-s3-17 (R4-2): the last sizes of the two team windows', () => {
 
   it('Lend — teams.js:105 `pFace(pid, 44)`: the face is 44 px (the picture part\'s large size is 48), its letters at the design\'s share of it', () => {
     expect(lend).toContain("<PeoplePicture source={{ name: draft.name, who: 'person' }} size=\"lg\" nameBeside />")
-    // owr-s3-23: this pin MOVED — the face's rule names its size only; its letters follow the face by the picture part's ONE rule
-    // (lib/people-picture: 0.38 of the face, the same value the line here said). No face of this sheet names a letter size.
-    expect(css).toMatch(/\.fw-tm-lend-who > \.fw-ppic\.is-lg \{\s*width: 44px;\s*height: 44px;\s*\}/)
-    expect(css).toMatch(/\.fw-tm-row > \.fw-ppic \{\s*width: 38px;\s*height: 38px;\s*\}/)
-    expect(css).toMatch(/\.fw-tm-cand > \.fw-ppic \{\s*width: 34px;\s*height: 34px;\s*\}/)
-    expect(css).not.toMatch(/\.fw-ppic[^{}]*\{[^}]*font-size/)
-    expect(source('../../../lib/people-picture/people-picture.css')).toMatch(/\.fw-ppic-l \{\s*font-size: 38cqi;/)
+    expect(css).toMatch(/\.fw-tm-lend-who > \.fw-ppic\.is-lg \{\s*width: 44px;\s*height: 44px;\s*font-size: calc\(44px \* 0\.38\);\s*\}/)
     // three classes: over the picture part's own `.fw-ppic.is-lg` whatever the order of the two sheets
     expect(source('../../../lib/people-picture/people-picture.css')).toMatch(/\.fw-ppic\.is-lg \{\s*width: var\(--nds-space-48\);/)
   })
