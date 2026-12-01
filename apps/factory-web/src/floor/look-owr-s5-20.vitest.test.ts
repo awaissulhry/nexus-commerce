@@ -126,8 +126,11 @@ describe('step 4 — the composer: "Write a message" on ONE line at 390; the @ d
     expect(drawComposer({})).toMatch(/fw-fchat-atb"[^>]*aria-pressed="false"/)
   })
 
-  it('the pressed look is the DS\'s pressed look with the prototype\'s ring, one class above S1\'s plain round button', () => {
-    expect(css).toContain(".fw-fchat .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn.fw-fchat-atb[aria-pressed='true'] {\n  border-color: var(--nds-fchip-on-border);\n  background: var(--nds-fchip-on-bg);\n  color: var(--nds-fchip-on-fg);\n  box-shadow: 0 0 0 3px var(--nds-primary-soft);")
+  // Pin moved (owr-s5-24 steps 10 + 10b, to the new truth): the pressed look written straight from P v2.css:802-803 on DS tokens; the DS
+  // chip's `--nds-fchip-on-*` are re-pointed by the portal and the office kit only (BASE's pin portal/shell/pressed-chip.vitest).
+  it('the pressed look is the prototype\'s (primary soft ground, primary line and colour, a 3 px ring), one class above S1\'s plain round button', () => {
+    expect(css).toContain(".fw-fchat .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn.fw-fchat-atb[aria-pressed='true'] {\n  border-color: var(--nds-primary);\n  background: var(--nds-primary-soft);\n  color: var(--nds-primary);\n  box-shadow: 0 0 0 3px var(--nds-primary-soft);\n}")
+    expect(css).not.toContain('--nds-fchip-on-')
     expect(css).not.toContain(".fw-fchat .fw-fchat-atb[aria-pressed='true'] {")
   })
 
