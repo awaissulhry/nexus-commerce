@@ -516,6 +516,19 @@
   width: 1em;
   height: 1em;
 }
+/* owr-s5-28 step 1 (look W-76 (t): the team's picture 48 / P 34 px, rounded 10 / P 9.5; P teams.js:123 `tBadge(t, true)` = org.js:76
+   uPic 34, v2.css:1083 `.upic{border-radius:calc(var(--s) * .28);font-size:calc(var(--s) * .38)}`, `.upic .ic{calc(var(--s) * .54)}`,
+   measured on :8765 34 × 34, rounded 9.52, letters 12.92, the icon 18.4): the shared picture at 34, its letters and icon as P's. */
+.fw-ld-team-head > .fw-ppic.is-team {
+  width: 34px;
+  height: 34px;
+  border-radius: calc(34px * 0.28);
+  --fw-ppic-letters: calc(34px * 0.38);
+}
+.fw-ld-team-head > .fw-ppic.is-team > svg {
+  width: calc(34px * 0.54);
+  height: calc(34px * 0.54);
+}
 .fw-ld-faces {
   display: flex;
   flex: none;
@@ -523,7 +536,17 @@
 }
 .fw-ld-faces > * {
   margin-inline-start: calc(var(--nds-space-8) * -1);
-  box-shadow: 0 0 0 2px var(--nds-surface);
+}
+/* owr-s5-28 step 1 (look W-76 (t2): the faces 32 / P 34 px, letters 11 / P 12.9, a 1 px tone ring / P 2 px; P teams.js:123 `pFace(p, 34)`,
+   v2.css:67 `.av` letters 0.38 × the face, :1078 `.tfaces .av{margin-inline-start:-8px;border:2px solid var(--nds-surface)}` on P's
+   border-box — measured on :8765: 34 × 34, a 2 px ring white in light and the dark surface (#18263b) in dark, inside the 34): the ring is
+   the card's surface, 2 px INSIDE the face, in the place of the tone's 1 px line. The rule names the card, the faces and the part, so it
+   beats the shared tone rule `.fw-ppic.t-<tone>{box-shadow:inset 0 0 0 1px …}` (lib/people-picture, never edited here). */
+.fw-ld-team-head .fw-ld-faces > .fw-ppic {
+  width: 34px;
+  height: 34px;
+  box-shadow: inset 0 0 0 2px var(--nds-surface);
+  --fw-ppic-letters: calc(34px * 0.38);
 }
 .fw-ld-missing {
   display: flex;

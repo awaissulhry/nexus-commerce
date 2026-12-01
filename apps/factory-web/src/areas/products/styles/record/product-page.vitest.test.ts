@@ -358,6 +358,11 @@ describe('owr-s4-14b — the band as the design', () => {
     expect(css).toMatch(/\.fw-pd-bandacts \{[^}]*flex-wrap: wrap;[^}]*max-width: 100%;/)
     expect(css).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-rcf-primary:has\(> \.fw-pd-bandacts\) \{ flex: 1 1 100%; min-width: 0; \}/)
     expect(css).toContain('.fw-pd-bandacts > * { flex: 1 1 auto; justify-content: center; }')
+    // owr-b-39 (S4's yes): the same lines at 653 px of the band's own room (the frame's `@container fw-band` twin) — the two blocks
+    // say the same three lines, so the product band and the frame switch together.
+    expect(css).toMatch(/@container fw-band \(max-width: 653px\) \{\n {2}\.fw-rcf-primary:has\(> \.fw-pd-bandacts\) \{ flex: 1 1 100%; min-width: 0; \}/)
+    const block = (head: string) => css.slice(css.indexOf(head), css.indexOf('\n}', css.indexOf(head))).split('\n').slice(1).join('\n')
+    expect(block('@container fw-band (max-width: 653px) {')).toBe(block('@media (max-width: 719px) {'))
   })
 })
 

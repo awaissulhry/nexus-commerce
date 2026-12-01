@@ -29,10 +29,13 @@
   display: inline-flex;
   flex: none;
 }
+/* owr-s5-28 step 3 (look W-84 (f), F7 (f): the letters 18 / P 21.3 px on the 56 px face; P floor.js:97 `pFace(UI.person, 56)`, v2.css:67
+   `.av` letters 0.38 × the face, measured on :8765 21.28): the shared face's one letter size, `--fw-ppic-letters` (lib/people-picture);
+   the face's own font-size no longer reaches the letters, so it is gone. */
 .fw-me-face > .fw-ppic {
   width: 56px;
   height: 56px;
-  font-size: var(--nds-font-size-lg);
+  --fw-ppic-letters: calc(56px * 0.38);
 }
 .fw-me-who {
   display: grid;

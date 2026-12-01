@@ -161,6 +161,10 @@ describe('the one task list (COL-043) as the DS ActionList takes it', () => {
     expect(groups[0].rows[0]).toMatchObject({ title: 'Confirm order PO-1', verb: 'Confirm', act: 'link', href: '/p/SEED-S1/open/PurchaseOrder/po1#task:t1', due: { state: 'soon', at: '2026-11-10T12:00:00.000Z' } })
     expect(groups[0].rows[1].due?.state).toBe('overdue')
     expect(groups[1].rows[0]).toMatchObject({ act: 'inline', due: null, askedBy: 'Anna' })
+    // owr-s2-43: the approval's kind rides on its row; a task that answers no approval has no `approval` key at all
+    const kinds = taskGroupsOf([task({ approval: 'REVISED_ORDER' }), task({ id: 't2' })], 'en', '/p/SEED-S1')[0]!.rows
+    expect(kinds[0]!.approval).toBe('REVISED_ORDER')
+    expect('approval' in kinds[1]!).toBe(false)
   })
 
   // owr-s1-19 (moved pin of "a badge only for what waits (never 0)"): the task list's counts by area left the frame — the design's rail
@@ -223,6 +227,12 @@ describe('the one task list (COL-043) as the DS ActionList takes it', () => {
     expect(model).toContain('...(task.yours !== undefined ? { yours: task.yours } : {}),')
     expect(model).toContain('...(task.detail !== undefined ? { detail: task.detail } : {}),')
     expect(model).not.toMatch(/record\.words/)
+    // owr-s2-43 (S1's yes; owr-s3-22 #2514): `approval` — the kind of the party's own approval a task answers; absent (no key) on every
+    // other task. It parses with and without, an unknown kind is refused, and the frame passes it on only when the read has it.
+    expect(before.approval).toBeUndefined()
+    expect(portalTaskSchema.parse({ ...today, approval: 'REVISED_ORDER' }).approval).toBe('REVISED_ORDER')
+    expect(portalTaskSchema.safeParse({ ...today, approval: 'NOT_A_KIND' }).success).toBe(false)
+    expect(model).toContain('...(task.approval !== undefined ? { approval: task.approval } : {}),')
   })
 })
 
