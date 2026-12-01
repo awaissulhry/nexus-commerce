@@ -126,3 +126,35 @@ describe('owr-b-17 17.1 — the office’s pressed chip: a pale fill and the des
     expect(ruleOf(SELECTOR)).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i)
   })
 })
+
+/**
+ * owr-b-32 32.13 — the floor's pressed chip: the floor draws ONE DS FilterChip (the chat search's "Find in" kinds), and the design's floor
+ * chip pressed is the office's `.fk` (prototype css/v2.css:693; js/chat.js:96 the floor's `cd-fk` row). The same three variables, in the
+ * ONE kit file the scan above allows, scoped to the floor.
+ */
+describe('owr-b-32 32.13 — the floor’s pressed chip: the design’s pale fill and ring', () => {
+  const FLOOR = ":where(:root[data-density='floor']) .nds-fchip"
+
+  it('why: the floor draws a DS FilterChip, pressed by its kind', () => {
+    const bar = readFileSync(new URL('../floor/chat/view/FindBar.tsx', import.meta.url), 'utf8')
+    expect(bar).toMatch(/import \{[^}]*\bFilterChip\b[^}]*\} from '@nexus\/ui\/primitives'/)
+    expect(bar).toContain('<FilterChip key={kind} className="fw-fchat-chip" pressed={query.kind === kind}')
+  })
+
+  it('ONE floor rule in the root kit file, beside the office’s: the soft primary, the primary, the text — only the three variables', () => {
+    const rule = ruleOf(FLOOR)
+    expect(rule).not.toBeNull()
+    expect(rule).toContain('--nds-fchip-on-bg: var(--nds-primary-soft);')
+    expect(rule).toContain('--nds-fchip-on-border: var(--nds-primary);')
+    expect(rule).toContain('--nds-fchip-on-fg: var(--nds-text);')
+    expect(rule!.match(/^\s+[-\w]+:/gm)).toHaveLength(3)
+    expect(css.indexOf(FLOOR)).toBeGreaterThan(css.indexOf(SELECTOR))
+    expect(ruleOf(FLOOR)).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i)
+  })
+
+  it('the floor only (its root marker), never the office or the portal scope', () => {
+    expect(FLOOR).not.toContain('fw-office')
+    expect(FLOOR).not.toContain('fw-portal')
+    expect(readFileSync(new URL('../floor/FloorApp.tsx', import.meta.url), 'utf8')).toContain("html.setAttribute('data-density', 'floor')")
+  })
+})

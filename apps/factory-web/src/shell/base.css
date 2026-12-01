@@ -94,6 +94,16 @@ body {
   --nds-fchip-on-border: var(--nds-primary);
   --nds-fchip-on-fg: var(--nds-text);
 }
+/* owr-b-32 (32.13): THE FLOOR'S PRESSED CHIP, the same three as the office's — the floor draws ONE DS FilterChip, the chat search's "Find
+   in" kinds (floor/chat/view/FindBar.tsx `<FilterChip … className="fw-fchat-chip" pressed=…>`), and the design's floor chip pressed is
+   the office's `.fk` (prototype css/v2.css:693 `.fk[aria-pressed="true"]{background:var(--nds-primary-soft);border-color:var(--nds-primary);
+   color:var(--nds-text)}`; js/chat.js:96 the floor's `cd-fk` row; v2.css:714 `.fl .fk` sizes only). The DS default is the tonal trio
+   (17.1 above). WHERE: the floor (FloorApp's data-density="floor" on <html>), on the chip itself; only the three variables. */
+:where(:root[data-density='floor']) .nds-fchip {
+  --nds-fchip-on-bg: var(--nds-primary-soft);
+  --nds-fchip-on-border: var(--nds-primary);
+  --nds-fchip-on-fg: var(--nds-text);
+}
 
 /* owr-b-17 (17.2, look BASE B-27; S4 SP-1): NO COLUMN DIVIDERS in a grid's header row, as the design's tables draw none (prototype
    css/v2.css:888 `table.lt2 th{…border-bottom:1px solid var(--nds-border)…}` — the products list prod.js:57 and the record tables;
