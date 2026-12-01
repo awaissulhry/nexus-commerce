@@ -224,3 +224,13 @@
 @container fw-so-ov-card (max-width: 380px) { .fw-flow-steps2 { grid-template-columns: repeat(2, max-content); } }
 .fw-flow-cardinfo { display: inline-flex; }
 .fw-flow-restricted { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-danger-text); }
+
+/* owr-s2-42 (item 5; prototype v2.css:891 `.mkrow`, :731-732 `.mk-th` / `.mk-thb`): Production's "What we make it to" — each line's design
+   page in a row, 112 px wide, a 2 px clear edge, corner 8, padding 3, on the sunken surface; the page tile at 297 / 210. */
+.fw-mkv-row { display: flex; gap: var(--nds-space-8); overflow-x: auto; padding: var(--nds-space-2); }
+.fw-mkv-mk { flex: none; width: 112px; padding: var(--nds-space-3); border: 2px solid transparent; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); cursor: pointer; }
+.fw-mkv-mk:focus-visible { outline: none; box-shadow: var(--nds-focus-ring); }
+.fw-mkv-mkb { display: grid; place-items: center; aspect-ratio: 297 / 210; }
+.fw-mkv-lines { display: flex; gap: var(--nds-space-8); flex-wrap: wrap; }
+.fw-mkv-line { display: grid; place-items: center; width: 62px; height: 62px; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); overflow: hidden; }
+.fw-mkv-line img { width: 100%; height: 100%; object-fit: contain; }

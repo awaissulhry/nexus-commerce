@@ -61,11 +61,14 @@ describe('F-OL-10: the Lines cases of SCR-039', () => {
     for (const words of ['Bea Esempio', 'Keep mine', 'Take theirs']) expect(moved, words).toContain(words)
   })
 
-  it('Review and save: the tick on by default when the total goes up; taken off, "Not ticked: they are not asked." (en, it)', () => {
+  // owr-s2-42 item 4 (pin moved; prototype rec.js:401 the tick's ONE small line, the same whether ticked or not): the tick on by default
+  // when the total goes up; taken off, the box is unticked — no "Not ticked: …" line (the design's window draws none).
+  it('Review and save: the tick on by default when the total goes up; taken off, unticked (en, it)', () => {
     const on = drawTab('lines-review')
     expect(on).toMatch(/<input(?=[^>]*type="checkbox")(?=[^>]*checked="")[^>]*>/)
     const off = drawTab('lines-review-tick-off')
-    expect(textOf(off)).toContain('Not ticked: they are not asked.')
+    expect(off).not.toMatch(/<input(?=[^>]*type="checkbox")(?=[^>]*checked="")[^>]*>/)
+    expect(textOf(off)).toContain('The customer gets a line in the chat and one button: Accept. The changes apply now in both cases.')
     expect(textOf(drawTab('lines-review-tick-off', 'it'))).not.toMatch(/\breview\.[a-zA-Z.]+/)
   })
 

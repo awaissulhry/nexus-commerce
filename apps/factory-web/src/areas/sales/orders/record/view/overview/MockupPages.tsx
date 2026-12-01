@@ -123,6 +123,40 @@ function Pages({ orderId, companyId, pages, drawn, placements, mayPlace, onPlace
 }
 
 /**
+ * owr-s2-42 (item 5, look round 8 S2-14; prototype rec.js:467-468 "What we make it to" `.mkrow` of `.mk-th` buttons) — Production's row of
+ * each line's design page (the scan code on it, where it prints), a press opens that page big (the SAME "Open big" window as the Overview's
+ * viewer). The same page read as the Overview's (`pagesRead`, S3's placements + the drawn pages); null when there is no design page to
+ * show (no read, none, still reading): the section then draws its lines' own pictures.
+ */
+export function MockupThumbs({ pagesRead }: { readonly pagesRead?: MockupPagesRead | null }): ReactElement | null {
+  const f = useFlowWords()
+  const [big, setBig] = useState<number | null>(null)
+  const answer = pagesRead?.answer ?? null
+  const pages = pagesRead?.pages ?? []
+  if (!pagesRead || pages.length === 0 || answer === null || answer === 'none') return null
+  const drawn = pagesRead.drawn
+  const drawnOf = (entry: MockPage) => {
+    const value = drawn.get(drawKeyOf({ fileId: entry.fileId, page: 1 }))
+    return value && value !== 'failed' ? value : null
+  }
+  const codeOf = (entry: MockPage) => codeWordsOf(savedOf(answer.placements, entry.salesOrderLineId, entry.fileId, 1), drawnOf(entry) ?? A4_UPRIGHT).place
+  const waitingOf = (entry: MockPage) => (drawn.get(drawKeyOf({ fileId: entry.fileId, page: 1 })) === 'failed' ? f('owr.mock.failed') : f('owr.mock.drawing'))
+  const open = big === null ? null : Math.min(big, pages.length - 1)
+  return (
+    <div className="fw-mkv-row" role="group" aria-label={f('owr.mock.strip')}>
+      {pages.map((entry, k) => (
+        <button key={entry.salesOrderLineId} type="button" className="fw-mkv-mk" aria-label={f('owr.mock.thumb', { i: k + 1 })} title={entry.label} onClick={() => setBig(k)}>
+          <span className="fw-mkv-mkb">
+            <PageThumb drawn={drawnOf(entry)} fallback={A4_UPRIGHT} code={codeOf(entry)} waiting={waitingOf(entry)} />
+          </span>
+        </button>
+      ))}
+      {open !== null ? <BigPage pages={pages} index={open} onIndex={setBig} shown={drawnOf(pages[open]!)} code={codeOf(pages[open]!)} waiting={waitingOf(pages[open]!)} download={pagesRead.download} onClose={() => setBig(null)} /> : null}
+    </div>
+  )
+}
+
+/**
  * owr-s2-16 (look round 2 S2-11; prototype ui.js mockModal) — "Open big": the line's design page in a wide window. Head: the file tile, its
  * name, "A4 page · front and back". Body: the whole page, at 100 % to 300 % (it scrolls when bigger). Foot: ‹ i of n › between the lines'
  * pages (several lines only), then − zoom + · Whole page · Download (the order files' route; a refusal said in the window).

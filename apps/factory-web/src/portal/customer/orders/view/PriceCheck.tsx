@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeftRight, Equal, EqualNot, Landmark, Lock, Minus, Tags } from 'lucide-react'
+import { ArrowLeftRight, Banknote, Equal, EqualNot, Lock, Minus, Tags } from 'lucide-react' // owr-s2-42 item 9: the design's `bank` = Banknote
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -85,7 +85,7 @@ export function PriceCheckSection({ model, actions, pricesHref = null }: { model
   const open = pricesHref ? (
     <Button key="prices" asChild size="sm" variant="secondary">
       <a href={pricesHref}>
-        <Landmark size={14} aria-hidden /> {t('priceCheck.openPrices')}
+        <Banknote size={14} aria-hidden /> {t('priceCheck.openPrices')}
       </a>
     </Button>
   ) : null

@@ -60,7 +60,8 @@ describe('owr-s2-41 step 3 — the people on the order are the order chat\'s mem
   it('the card: members from model.flow.members, never order.people; "Nobody…" only once the read answered with nobody; failed says so', () => {
     const card = read('./view/overview/PeopleCard.tsx')
     expect(card).toContain("const onOrder = members?.state === 'ready' ? orderPeopleOf(members.people, (face) => faceSub(face, 'office', locale, profile('info.factoryOffice'))) : []")
-    expect(card).toContain('if (model.flow) return <FlowPeople members={members} chips={personChipsOf(onOrder, ')
+    // owr-s2-42 item 2 (pin moved): the card's count is the members (`count={onOrder.length}`), the chips stay uncounted.
+    expect(card).toContain('if (model.flow) return <FlowPeople members={members} count={onOrder.length} chips={personChipsOf(onOrder, ')
     expect(card).not.toContain('personChipsOf(order.people')
     expect(card).toContain('<WithMessages namespaces={[OWNER_WORDS_NS, CHAT_PROFILE_NS]}>')
     expect(card).toContain(') : reading ? (\n        <Skeleton height={44} />')

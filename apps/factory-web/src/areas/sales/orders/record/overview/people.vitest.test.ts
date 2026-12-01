@@ -111,7 +111,8 @@ describe('F-OO-131: People — one aligned list, label | value | one door; Follo
     // owr-s2-4 step 2 (pin moved): the real page draws FlowPeople (faces + Add people in the head); this face keeps Followers, as before.
     expect(view).toContain("aside={<FollowersDoor />}")
     // owr-s2-41 step 3 (pin moved): the people on the order = the order chat's members (S1's ONE people read), never order.people.
-    expect(view).toContain('if (model.flow) return <FlowPeople members={members} chips={personChipsOf(onOrder, ')
+    // owr-s2-42 item 2 (pin moved): the card's count is the chat's members, the chips uncounted.
+    expect(view).toContain('if (model.flow) return <FlowPeople members={members} count={onOrder.length} chips={personChipsOf(onOrder, ')
     expect(view.indexOf('<FollowersDoor />')).toBeLessThan(view.indexOf('<RowList>')) // F-CO-K2: the rows are the kit's ONE list
     expect(view).toContain("import './people.css'")
     expect(view).not.toContain('madeBy')

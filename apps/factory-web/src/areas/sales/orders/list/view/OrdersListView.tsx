@@ -734,6 +734,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       ) : model.layout === 'board' ? (
         <OrdersBoard model={model} actions={actions} search={searchField} rowsSelect={rowsSelect} onHelp={() => setHelp(true)} />
       ) : (
+        <PhoneDesignCard on={!!designBar && phone} foot={items ? s('design.rows', { count: items.length }) : null}>
         <ListFrame<OrderRow>
           listKey={model.listKey /* F-SA-220: 'sales.orders' on every host (its export, its saved views) */}
           label={t('list.tableLabel')}
@@ -741,7 +742,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           rowId={(row) => row.id}
           columns={columns}
           {...(model.columnGroups ? { columnGroups: model.columnGroups } : {}) /* owr-s2-10c step 3 (O10a): the host's strip (the customer's Work tab) */}
-          count={items ? (designBar ? <DesignBarCount title={designBar.title} count={countWords(items.length, count, !!model.list.more, model.countOf, t, s)} /> : countWords(items.length, count, !!model.list.more, model.countOf, t, s)) /* F-CW-104; owr-s2-34: the design's "<title> · N orders" */ : '—'}
+          count={items ? (designBar ? <DesignBarCount title={designBar.title} count={countWords(items.length, count, !!model.list.more, model.countOf, t, s)} sort={designBar && phone && !designBar.tools ? sortWords : undefined /* owr-s2-42 item 8: the phone card's head says the order too */} /> : countWords(items.length, count, !!model.list.more, model.countOf, t, s)) /* F-CW-104; owr-s2-34: the design's "<title> · N orders" */ : '—'}
           search={toolsOn ? searchField : undefined}
           // owr-s2-34 (C-O10a; prototype rec.js:203 sheetbar): the design bar says the order in words at its right; its tools wait for the More actions menu.
           {...(designBar ? { right: designBar.tools ? undefined : <span className="fw-so-dbar-sort">{sortWords}</span>, toolsShown: designBar.tools, ...(items ? { foot: s('design.rows', { count: items.length }) } : {}) } : {})}
@@ -816,6 +817,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
               : null
           }
         />
+        </PhoneDesignCard>
       )}
       {showing /* F-SA-276; F-CP-102: compared with the host's default — rows=open on the customer page says it */ && <p className="fw-so-hint">{t('list.viewing', { view: model.waiting === 'us' && model.rows === 'open' ? s('views.waitingUs') /* cw fx5 (walk W-29): the view really shown */ : t(`rows.${showing}`) })}</p>}
 
@@ -994,11 +996,33 @@ export function hostEmptyOf(model: Pick<OrdersListModel, 'empty' | 'rows'>, narr
 /** The rows views as built-in views (the address terms each stands for), the open orders first; a customer's sheet names them so. */
 // F-SA-221: + "Made-to-measure" after them (`kind=mtm` with the open orders).
 /** owr-s2-34 (look round 5, C-O10a; prototype rec.js:203 `<span class="b">Orders</span><span class="muted">· 4 orders</span>`): the design bar's words. */
-export function DesignBarCount({ title, count }: { title: string; count: string }) {
-  return (
+export function DesignBarCount({ title, count, sort }: { title: string; count: string; /** owr-s2-42 item 8: on a phone's card the order in words at the head's right (the table's bar says it in its `right`). */ sort?: string }) {
+  const said = (
     <span className="fw-so-dbar">
       <b>{title}</b> <span className="fw-so-dbar-n">· {count}</span>
     </span>
+  )
+  if (sort === undefined) return said
+  return (
+    <span className="fw-so-dcard-h">
+      {said}
+      <span className="fw-so-dbar-sort">{sort}</span>
+    </span>
+  )
+}
+
+/**
+ * owr-s2-42 (item 8, look round 8 C-O10a phone; prototype rec.js:181 ordersGrid `.qcards` inside the sheet's card, under its sheetbar
+ * "Orders · 4 orders · Most urgent first", the foot "4 rows") — a design-bar host's phone cards stand in ONE card: the list frame's card
+ * list (its head carries "<title> · N orders" and the order), then the foot "N rows". Off (a table, another host): the frame as it is.
+ */
+export function PhoneDesignCard({ on, foot, children }: { on: boolean; foot: string | null; children: ReactNode }) {
+  if (!on) return <>{children}</>
+  return (
+    <section className="fw-so-dcard">
+      {children}
+      {foot ? <p className="fw-so-dcard-f">{foot}</p> : null}
+    </section>
   )
 }
 

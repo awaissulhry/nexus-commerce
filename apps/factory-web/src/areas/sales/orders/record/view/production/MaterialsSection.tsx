@@ -21,6 +21,9 @@ import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { LineMenuButton } from '../LineMenu'
 import { PartFailed, PartReading, Quiet, Section, useUnitWords } from '../../../../../../lib/record-sections/Kit'
 import { ReceiptDialog } from './ReceiptDialog' // F-PT-304
+import { Shirt } from 'lucide-react' // owr-s2-42 item 5: a line with no picture yet
+import { useFlowWords } from '../../flow-words' // owr-s2-42 item 5
+import { flowMaterialsOf } from '../../production/materials' // owr-s2-42 item 5: the design's rows, one a line
 
 const WORK_ORDERS_NS = 'production-work-orders'
 
@@ -74,6 +77,22 @@ function Materials({ order, model, actions }: { order: Order; model: OrderRecord
     ) : null
   const workOrderSites = order.chain.workOrders.map((row) => ({ id: row.id, siteId: row.siteId }))
   const answerWords = answer.kind === 'missing' ? t('productionTab.materials.missing', { count: answer.count }) : answer.kind === 'allHere' ? t('productionTab.materials.allHere') : answer.kind === 'noWork' ? t('productionTab.materials.noWork') : null
+
+  // owr-s2-42 (item 5, look round 8 S2-14; prototype rec.js:469-471 "Materials"): on the real page (the flow's face) the design's card — "Everything
+  // is here." or "<n> things are missing. The work can start without them.", the count of what is missing, then ONE row a line (missing
+  // first): its picture, its name, "Missing: material" or its material · sizes, and its material at the right. The material is picked on
+  // the Lines tab (the line's Options window, its ONE door). Its working doors with no place in the design — Record what the customer
+  // sent…, Update from the BOM — stay in the card's More (D12); the windows they open stay mounted.
+  if (model.flow) {
+    const flowItems: MenuItemDef[] = [...(model.receipt && goods && goods.length > 0 ? [{ id: 'receive', label: t('productionTab.receipt.open'), disabled: !!receiveHeld, description: receiveHeld ?? undefined, onSelect: () => actions?.receipt?.onOpen(null) }] : []), ...items]
+    return (
+      <Section id="materials" {...sectionMarkOf(model.flow, 'materials')} {...flowMaterialsHead(order)} title={t('productionTab.materials.title')} answer={<FlowMaterialsAnswer order={order} />} more={flowItems.length > 0 ? <LineMenuButton label={t('productionTab.more', { section: t('productionTab.materials.title') })} items={flowItems} /> : null} info={<p>{t('productionTab.materials.infoBody')}</p>}>
+        <FlowMaterialsRows order={order} />
+        {model.receipt?.dialog ? <ReceiptDialog order={order} model={model.receipt.dialog} actions={actions?.receipt} /> : null}
+        {model.askBuyers?.element ?? null}
+      </Section>
+    )
+  }
 
   return (
     <Section id="materials" {...sectionMarkOf(model.flow, 'materials')} title={t('productionTab.materials.title')} answer={answerWords} buttons={model.receipt && goods && goods.length > 0 ? [record(null, t('productionTab.receipt.open'))] : undefined} more={items.length > 0 ? <LineMenuButton label={t('productionTab.more', { section: t('productionTab.materials.title') })} items={items} /> : null} info={<p>{t('productionTab.materials.infoBody')}</p>}>
@@ -218,5 +237,44 @@ function Materials({ order, model, actions }: { order: Order; model: OrderRecord
       {model.receipt?.dialog ? <ReceiptDialog order={order} model={model.receipt.dialog} actions={actions?.receipt} /> : null}
       {model.askBuyers?.element ?? null}
     </Section>
+  )
+}
+
+// ---- owr-s2-42 (item 5; prototype rec.js:469-471) — the design's Materials: tone, count, answer and ONE row a line ----------------------
+/** The head's tone and count: yellow with the count of what is missing, else emerald and no count (the design's `n: nMiss || null`). */
+function flowMaterialsHead(order: Order): { tone: 'yellow' | 'emerald'; count: number | null } {
+  const missing = flowMaterialsOf(order).missing
+  return { tone: missing > 0 ? 'yellow' : 'emerald', count: missing > 0 ? missing : null }
+}
+
+function FlowMaterialsAnswer({ order }: { order: Order }) {
+  const f = useFlowWords()
+  const missing = flowMaterialsOf(order).missing
+  if (missing === 0) return <b>{f('owr.mat.allHere')}</b>
+  return (
+    <>
+      <b>{f('owr.mat.missing', { count: missing })}</b> {f('owr.mat.canStart')}
+    </>
+  )
+}
+
+function FlowMaterialsRows({ order }: { order: Order }) {
+  const f = useFlowWords()
+  const rows = flowMaterialsOf(order).rows
+  return (
+    <ul className="fw-pt-flowmat">
+      {rows.map((row) => (
+        <li key={row.id} className="fw-pt-flowmat-row">
+          <span className="fw-pt-flowmat-pic" aria-hidden="true">
+            {row.picture ? <img src={row.picture} alt="" loading="lazy" /> : <Shirt size={16} />}
+          </span>
+          <span className="fw-pt-flowmat-said">
+            <b>{row.name}</b>
+            <small>{row.missing.length > 0 ? f('owr.mat.missingWhat', { what: row.missing.map((what) => f(`owr.mat.what.${what}`)).join(' · ') }) : [row.material, row.sizes].filter(Boolean).join(' · ')}</small>
+          </span>
+          {row.material ? <span className="fw-lt-szb">{row.material}</span> : <Tag tone="warning">{f('owr.lines.notDecided')}</Tag>}
+        </li>
+      ))}
+    </ul>
   )
 }

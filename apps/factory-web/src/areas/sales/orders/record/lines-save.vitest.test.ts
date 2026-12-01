@@ -29,7 +29,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const production = order('IN_PRODUCTION')
 const draft = removeLine(setCell(EMPTY_HISTORY, production, LINE_BLK, '50', 3), production, LINE_RED).draft
 const preview = (over: Partial<AmendPreview> = {}): AmendPreview => ({ ...AMEND_PREVIEW, ok: true, problems: [], amountChanges: true, totalUp: true, ...over })
-const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, why: null, words: '', ask: null, tell: { words: '', chosen: null }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
+const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, why: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
 
 describe('F-OL-03: the notice after a save and the fee of a priced change', () => {
   it('"Saved · WO changed · waiting for production" and "the customer is asked" — never an amendment number or an amount', () => {
@@ -84,22 +84,25 @@ describe('F-OL-03: the save bar', () => {
 })
 
 describe('F-OL-03: Review and save — one window, the money wall, ONE tick, Why optional', () => {
-  const draw = (seesPrices: boolean, over: Partial<ReviewState> = {}, locale: 'en' | 'it' = 'en') => render(createElement(ReviewSave, { order: seesPrices ? production : { ...production, netAmount: undefined, vatAmount: undefined, grossAmount: undefined }, draft, review: review(over), seesPrices, freeze: null, floors: {}, portalGone: false, saving: false }), locale)
+  // owr-s2-42 item 4 (pins moved to the design's window, prototype rec.js:392-405 leReviewModal): no `portalGone` (the conversation tick
+  // left the window), the table Line · what / Before / After, "Why (if you want)" ONE box, foot Cancel · Discard · Save changes.
+  const draw = (seesPrices: boolean, over: Partial<ReviewState> = {}, locale: 'en' | 'it' = 'en') => render(createElement(ReviewSave, { order: seesPrices ? production : { ...production, netAmount: undefined, vatAmount: undefined, grossAmount: undefined }, draft, review: review(over), seesPrices, freeze: null, floors: {}, saving: false }), locale)
 
-  it('the Owner: what changes per line, the total before → after, Why (optional) with its quick picks, the tick on (the total goes up)', () => {
+  it('the Owner: the table of what changes, Total before / after / Difference, Why (if you want), the tick on (the total goes up)', () => {
     const text = textOf(draw(true))
-    for (const words of ['Review and save · SO-2026-0088', 'What changes', '50: 2 → 3', 'Removed — closes with fewer pieces: work orders make it', 'Why (optional)', 'Customer asked', 'Our mistake', 'Production', 'Other…', 'Ask Moto Demo S.r.l. to accept the new order', 'Ticked because the total goes up', 'Back', 'Save changes']) expect(text, words).toContain(words)
+    for (const words of ['Review and save', 'Line · what', 'Before', 'After', '50: 2', '50: 3', 'applies now', 'Removed — closes with fewer pieces: work orders make it', 'Total before', 'Total after', 'Difference', 'Why (if you want)', 'Ask the customer to accept the new order', 'The customer gets a line in the chat and one button: Accept.', 'Words for the customer (if you want)', 'Cancel', 'Discard', 'Save changes']) expect(text, words).toContain(words)
     expect(draw(true)).toMatch(/<input(?=[^>]*type="checkbox")(?=[^>]*checked="")[^>]*>/)
+    // the design's ONE Why box: no quick picks, no "What changes" list, no Production section, no "Back"
+    for (const gone of ['Customer asked', 'Our mistake', 'What changes', 'No work orders yet', 'Back']) expect(text, gone).not.toContain(gone)
   })
 
-  it('Sales: pieces only, "the amount changes" — no amount, no currency, never which way; the tick on whenever the amount changes', () => {
+  it('Sales: no amount, no currency, never which way (the design draws no money block for them); the tick on whenever the amount changes', () => {
     const html = draw(false, { preview: preview({ totalUp: undefined }) })
     const text = textOf(html)
-    expect(text).toContain('Pieces 14 → 9 (−5)')
-    expect(text).toContain('The amount changes')
-    expect(text).toContain('Ticked because the amount changes')
+    expect(text).not.toContain('Total before')
     expect(text).not.toMatch(/€|EUR|goes up|goes down/)
     expect(text).not.toMatch(/\d+[.,]\d{2}/)
+    expect(html).toMatch(/<input(?=[^>]*type="checkbox")(?=[^>]*checked="")[^>]*>/)
   })
 
   it('reading: Save changes held "Working out what changes…"; someone saved meanwhile: said at the top (en, it)', () => {
@@ -145,7 +148,8 @@ describe('F-OL-03: the container — only my changes sent, the ask after a ticke
     expect(container).toContain('linesTab: linesDraft.actions, // F-OL-03')
     const tab = read('./view/LinesTab.tsx')
     expect(tab).toContain('<SaveBar order={order} draft={draft}')
-    expect(tab).toContain('<ReviewSave order={order} draft={draft}')
+    // owr-s2-42 item 4 (pin moved): + the order's subject for the design's head.
+    expect(tab).toContain('<ReviewSave order={order} subject={model.flow?.subject ?? null} draft={draft}')
     // ⌘S is the DS bar's own; the leave-page guard is the bar's too.
     expect(read('./view/lines/SaveBar.tsx')).toContain('saveShortcut')
   })
@@ -170,6 +174,12 @@ describe('F-OL-08: the REVISED_ORDER question — the words typed, else the defa
     expect(review).not.toContain("t('review.question'")
     const hook = read('./use-lines-draft.ts')
     expect(hook).toContain('customerQuestionOf(value, question)')
+    // owr-s2-42 (the S2 lead's review; prototype rec.js leSave `say(id, words || …)` only when the tick is on): the words go with the ask
+    // ONLY — no second message in the order's conversation (the window has no conversation tick), so nothing of that path is left.
+    expect(hook).not.toMatch(/tellCustomer|postPortalReplyKeyed|portalGone|tickOn|tellHeld/)
+    expect(read('./lines-tab-model.ts')).not.toMatch(/portalGone|chosen: boolean/)
+    // the words box takes words only while the ask is on (nothing else would carry them)
+    expect(review).toContain('disabled={!ask}')
     // F-OC-201 (W2): the ask moved to the ONE helper on the revision — it sends the order's language.
     expect(read('./revised-order-ask.ts')).toContain('language: customerLocaleOf(order),')
   })

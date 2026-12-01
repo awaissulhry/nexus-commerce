@@ -607,6 +607,16 @@
     },
     "styleDraft": {
       "make": "Crea bozza di modello…"
+    },
+    "mat": {
+      "allHere": "Qui c’è tutto.",
+      "missing_one": "Manca {count} cosa.",
+      "missing_other": "Mancano {count} cose.",
+      "canStart": "Il lavoro può iniziare anche senza.",
+      "missingWhat": "Manca: {what}",
+      "what": {
+        "material": "materiale"
+      }
     }
   }
 }

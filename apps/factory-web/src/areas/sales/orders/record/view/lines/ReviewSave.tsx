@@ -1,38 +1,45 @@
 'use client'
 
-import { Factory, List } from 'lucide-react'
+import { ArrowRight, Check, List, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Pill, Spinner } from '@nexus/ui/primitives'
-import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
+import { Button, CheckboxCard, Input, Spinner, Tag } from '@nexus/ui/primitives'
+import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import type { Locale } from '../../../../../../lib/i18n/locales'
+import type { Translate } from '../../../../../../lib/i18n/messages'
+import { orderTitleWith } from '../../../../../../lib/order-cells/order-title' // owr-s2-42 item 4: the ONE "<number> · <subject>" rule
 import { money, unitPrice } from '../../../../quotes/model'
 import type { Order } from '../../../api'
-import { extraChoicesOf, heldWordsOf, issuePhrases, outcomeHeld, stripWorkOrderOf, workOrderWords, type CellFloors } from '../../../daily-model'
+import { extraChoicesOf, heldWordsOf, issuePhrases, outcomeHeld, type CellFloors } from '../../../daily-model'
 import { frozenOffer, frozenProblemsOf } from '../../../depth/model'
 import type { Freeze } from '../../../depth/api'
 import { ExtraPieces } from '../../../../../home/approvals/requests/view/ExtraPieces'
-import { ConversationTick } from '../../../../../home/approvals/requests/view/ConversationTick'
-import { askDefaultOf, bodyLinesOf, feeProblem, piecesBeforeAfter, reasonOf, reviewEntriesOf, WHY_PICKS, type LinesDraft } from '../../lines-draft'
+import { askDefaultOf, bodyLinesOf, feeProblem, reasonOf, reviewRowsOf, type LinesDraft, type ReviewRow } from '../../lines-draft'
 import type { LinesTabActions, ReviewState } from '../../lines-tab-model'
+import { useFlowWords } from '../../flow-words' // owr-s2-42 item 4: "New order" (the band's word)
 import { lineNameOf } from './StyleTable'
+import './review-save.css' // owr-s2-42 item 4: the window's own rules (it opens from the orders sheet too)
 
 /**
- * F-OL-03 (Order LINES lane; 10-design-tab §12 as settled by 18-lead-settles F10, F22, F25) — "Review and save": ONE centred window
- * before anything is saved — what changes per line (sizes before → after; the price and line totals only for price readers), the
- * order total before → after (Sales: the pieces only, and at most "the amount changes": never which way), what production does (the
- * preview's work orders), pieces already cut beyond the new figures pre-picked "Keep for this customer", Why (optional) with quick
- * picks, ONE tick "Ask {customer} to accept the new order" (price readers: on when the total goes up; Sales: on when the amount
- * changes; a company lock asks it by its rule), words for the customer + "Also write it in the order's conversation", Back · Save
- * changes. A change a company rule froze is the SAME window (its fee optional, 0 allowed; Sales saves it with no money: the customer
- * is asked). Someone saved meanwhile: it says so at the top and asks its preview again. Fetches nothing.
+ * F-OL-03 (Order LINES lane) — "Review and save": ONE centred window before anything is saved; Back · Save changes.
+ *
+ * owr-s2-42 (item 4, look round 8 W-14e; prototype rec.js:392-405 leReviewModal) — the design's window, ONE window for its two hosts: the
+ * order's Lines tab (LinesTab, use-lines-draft) and the orders sheet's typed cell (list/office-sheet/windows/ReviewChangeWindow.tsx), each
+ * handing the same draft, review state and acts. Head "Review and save" · "<number> · <subject, else New order> · n changes"; the table
+ * Line · what / Before / → / After / "applies now" (one row per field: `reviewRowsOf`); for a price reader Total before / Total after /
+ * Difference (the money wall: Sales reads no amount, and the design draws no money block for them); "Why (if you want)" focused on open;
+ * the ONE tick "Ask the customer to accept the new order" (price readers: on when the total goes up; Sales: when the amount changes; a
+ * company lock asks it by its rule) and "Words for the customer (if you want)"; foot Cancel · Discard · Save changes. Kept beside the
+ * design, only when they happen (the commands need them; named in owr-s2-42's notes): someone saved meanwhile, the preview's problems, a
+ * change locked for good or locked by a rule (+ its fee), pieces already cut ("Keep for this customer" pre-picked). Fetches nothing.
  */
-export function ReviewSave({ order, draft, review, seesPrices, freeze, floors, portalGone, saving, actions }: { order: Order; draft: LinesDraft; review: ReviewState; seesPrices: boolean; freeze: Freeze | null; floors: CellFloors; portalGone: boolean; saving: boolean; actions?: LinesTabActions }) {
+export function ReviewSave({ order, subject = null, draft, review, seesPrices, freeze, floors, saving, actions }: { order: Order; /** owr-s2-42: the order's subject (the band's); null: "New order". */ subject?: string | null; draft: LinesDraft; review: ReviewState; seesPrices: boolean; freeze: Freeze | null; floors: CellFloors; saving: boolean; actions?: LinesTabActions }) {
   const t = useT('orders')
+  const f = useFlowWords()
   const locale = useLocale()
   const preview = review.phase === 'ready' ? review.preview : null
-  const entries = reviewEntriesOf(draft, order, { seesPrices, floors })
+  const rows = reviewRowsOf(draft, order, { seesPrices, floors })
   const diff = preview?.diff ?? null
-  const customer = order.party?.legalName ?? ''
   // The freeze rules' refusals are the priced path (the same window); the rest are said by place.
   const frozen = preview && !preview.ok ? frozenProblemsOf(preview.problems) : []
   const offer = frozen.length > 0 ? frozenOffer(frozen, freeze) : null
@@ -61,35 +68,37 @@ export function ReviewSave({ order, draft, review, seesPrices, freeze, floors, p
               : extraHeld
                 ? heldWordsOf(extraHeld, t, locale)
                 : null
-  const why = (pick: (typeof WHY_PICKS)[number]) => t(`review.whyPick.${pick}`)
   // F-OL-08: the words typed go as they are; none typed, the container asks in the CUSTOMER's language (never the office's).
-  const go = () => actions?.onSave?.({ reason: reasonOf(review.why, review.words, why), question: review.tell.words.trim() })
-  const pieces = piecesBeforeAfter(draft, order)
+  // owr-s2-42: "Why (if you want)" is ONE box (the design's), its words the reason (no quick pick).
+  const go = () => actions?.onSave?.({ reason: reasonOf(null, review.words, () => ''), question: review.tell.words.trim() })
+  const close = () => actions?.onReviewClose?.()
   const vat = order.priceBasis === 'GROSS' || (order.vatAmount ?? 0) > 0
   const before = vat ? diff?.grossAmountBefore : diff?.netAmountBefore
   const after = vat ? diff?.grossAmountAfter : diff?.netAmountAfter
-  const signed = (delta: number, text: (n: number) => string) => `${delta >= 0 ? '+' : '−'}${text(Math.abs(delta))}`
-  const workOrders = (preview?.workOrders?.plan ?? []).map(stripWorkOrderOf)
-  const tick = { chosen: review.tell.chosen, reach: portalGone ? ('none' as const) : ('portal' as const) }
-  const priceOf = (lineId: string | null) => (lineId ? (diff?.prices ?? []).find((entry) => entry.lineId === lineId) : undefined)
+  // "<number> · <subject> · n changes" (n: the table's rows; none yet while the sheet's host reads the order: the title alone).
+  const named = orderTitleWith(order.number, subject, f('owr.band.newOrder'))
+  const subtitle = rows.length > 0 ? `${named} · ${t('review.changes', { count: rows.length })}` : named
   return (
     <Modal
       open
-      onClose={() => actions?.onReviewClose?.()}
-      title={t('review.title', { number: order.number })}
+      onClose={close}
+      title={t('review.heading')}
+      subtitle={subtitle}
       size="lg"
       width={760} // owr-s2-24: P/rec.js:394 leReviewModal `.modal.wide.sendmodal` (760: `.sendmodal` after `.wide`)
       icon={List} // owr-s2-24: the design's head tile, `micon t-orange` + `list`
       tone="orange"
       footer={
         <>
-          <span className="fw-so-hint">{t('review.nothingSent')}</span>
           <span className="grow" />
-          <Button size="sm" onClick={() => actions?.onReviewClose?.()}>
-            {t('review.back')}
+          <Button size="sm" onClick={close}>
+            {t('review.cancel')}
+          </Button>
+          <Button size="sm" variant="quiet" onClick={() => actions?.onDiscard?.()}>
+            <X size={14} aria-hidden /> {t('review.discard')}
           </Button>
           <Button size="sm" variant="primary" heldReason={held} onClick={go} aria-keyshortcuts="Meta+Enter Control+Enter">
-            {saving ? t('save.saving') : t('review.save')}
+            <Check size={14} aria-hidden /> {saving ? t('save.saving') : t('review.save')}
           </Button>
         </>
       }
@@ -105,65 +114,64 @@ export function ReviewSave({ order, draft, review, seesPrices, freeze, floors, p
       >
         {review.changedMeanwhile && <Banner tone="info" title={t('review.changed')} />}
         {review.problem && <Banner tone="danger" title={t(review.problem.key, review.problem.params)} />}
-        <section aria-label={t('review.what')}>
-          <h3 className="fw-so-h3">{t('review.what')}</h3>
-          <ul className="fw-so-list">
-            {entries.map((entry) => {
-              const name = lineNameOf(order, draft, entry.key)
-              if (entry.kind === 'added') {
-                const added = draft.added.find((line) => line.key === entry.key)
-                const own = diff?.lines.find((line) => line.change === 'ADDED' && line.styleId === added?.styleId && line.colourwayId === added?.colourwayId)
-                const price = priceOf(own?.lineId ?? null)
-                return (
-                  <li key={entry.key}>
-                    <strong>{`${added?.style.code ?? ''} ${name}`.trim()}</strong> · {t('review.added', { count: entry.pieces })}
-                    {seesPrices && price && ` · ${money(price.netAfter, order.currency, locale)}`}
-                  </li>
-                )
-              }
-              const line = order.lines.find((row) => row.id === entry.key)
-              const title = t('review.line', { seq: entry.seq, name: `${line?.style?.code ?? ''} ${name}`.trim() })
-              if (entry.kind === 'removed')
-                return (
-                  <li key={entry.key}>
-                    <strong>{title}</strong> · {t(entry.closesShort ? 'review.closesShort' : 'review.removed')}
-                  </li>
-                )
-              const price = priceOf(entry.key)
-              const parts = [
-                ...(entry.sizes.length > 0 ? [entry.sizes.map((size) => `${size.size}: ${size.before} → ${size.after}`).join(' · ')] : []),
-                ...(entry.price ? [t('review.price', { before: unitPrice(entry.price.before, order.currency, locale), after: unitPrice(entry.price.after, order.currency, locale) })] : []),
-                ...(entry.notes ? [t('review.notes')] : []),
-              ]
-              return (
-                <li key={entry.key}>
-                  <strong>{title}</strong> · {parts.join(' · ')}
-                  {entry.piecesBefore !== entry.piecesAfter && ` · ${t('review.pieces', { before: entry.piecesBefore, after: entry.piecesAfter, delta: signed(entry.piecesAfter - entry.piecesBefore, String) })}`}
-                  {seesPrices && price && price.netBefore !== price.netAfter && ` · ${money(price.netBefore, order.currency, locale)} → ${money(price.netAfter, order.currency, locale)}`}
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-        <div className="fw-lt-review-total">
-          {seesPrices ? (
-            before !== undefined && after !== undefined ? (
-              <span>{t(vat ? 'review.totalVat' : 'review.total', { before: money(before, order.currency, locale), after: money(after, order.currency, locale), delta: signed(after - before, (n) => `\u2060${money(n, order.currency, locale)}`) /* OL fix 3: a word joiner keeps the sign on the amount */ })}</span>
-            ) : review.phase === 'reading' ? (
-              <span className="fw-so-hint" role="status">
-                <Spinner size={12} /> {t('review.held.reading')}
-              </span>
-            ) : null
-          ) : (
-            <>
-              <span>{t('review.pieces', { before: pieces.before, after: pieces.after, delta: signed(pieces.after - pieces.before, String) })}</span>
-              {preview?.amountChanges && <span className="fw-so-hint">{t('review.amountNeutral')}</span>}
-            </>
-          )}
+        <div className="fw-lt-review-wrap">
+          <table className="fw-lt-review-tbl">
+            <thead>
+              <tr>
+                <th scope="col">{t('review.colWhat')}</th>
+                <th scope="col">{t('review.colBefore')}</th>
+                <th aria-hidden="true" />
+                <th scope="col">{t('review.colAfter')}</th>
+                <th aria-hidden="true" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.key}>
+                  <td className="fw-lt-review-what">
+                    <b>{rowLineOf(row, order, draft, t)}</b> <span className="fw-lt-review-muted">· {t(`review.field.${row.field}`)}</span>
+                  </td>
+                  <td className="fw-lt-review-muted" data-l={t('review.colBefore')}>
+                    {rowValueOf(row, 'before', order, locale, t) || '—'}
+                  </td>
+                  <td className="fw-lt-review-arrow" aria-hidden="true">
+                    <ArrowRight size={14} />
+                  </td>
+                  <td className="fw-lt-review-after" data-l={t('review.colAfter')}>
+                    {rowValueOf(row, 'after', order, locale, t) || '—'}
+                  </td>
+                  <td className="fw-lt-review-end">
+                    <Tag tone="success">{t('review.appliesNow')}</Tag>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-        {!seesPrices && <p className="fw-so-hint">{t('held.noPrice')}</p>}
+        {seesPrices &&
+          (before !== undefined && after !== undefined ? (
+            <div className="fw-lt-review-money">
+              <div>
+                <div className="fw-lt-review-k">{t('review.totalBefore')}</div>
+                <div className="fw-lt-review-v">{money(before, order.currency, locale)}</div>
+              </div>
+              <div>
+                <div className="fw-lt-review-k">{t('review.totalAfter')}</div>
+                <div className="fw-lt-review-v">{money(after, order.currency, locale)}</div>
+              </div>
+              <div className={after > before ? 'is-up' : undefined}>
+                <div className="fw-lt-review-k">{t('review.difference')}</div>
+                {/* the design: "—" when equal, "+ € 560" / "− € 40" (a no-break space keeps the sign on the amount, OL fix 3) */}
+                <div className="fw-lt-review-v">{after === before ? '—' : `${after > before ? '+' : '−'}\u00a0${money(Math.abs(after - before), order.currency, locale)}`}</div>
+              </div>
+            </div>
+          ) : review.phase === 'reading' ? (
+            <span className="fw-lt-review-muted" role="status">
+              <Spinner size={12} /> {t('review.held.reading')}
+            </span>
+          ) : null)}
         {review.phase === 'failed' && (
-          <p className="fw-so-hint" role="alert">
+          <p className="fw-lt-review-muted" role="alert">
             {t('review.held.failed')}{' '}
             <Button size="sm" variant="quiet" onClick={() => actions?.onReviewRetry?.()}>
               {t('common.retry')}
@@ -181,58 +189,50 @@ export function ReviewSave({ order, draft, review, seesPrices, freeze, floors, p
         )}
         {offer === 'blocked' && <Banner tone="danger" title={t('review.blocked')} />}
         {priced && <Banner tone="warning" title={t('review.priced')} />}
-        {preview && (
-          <section aria-label={t('review.production')}>
-            <h3 className="fw-so-h3">
-              <Factory size={14} aria-hidden /> {t('review.production')}
-            </h3>
-            {workOrders.length === 0 ? (
-              <p className="fw-so-hint">{t('review.noWo')}</p>
-            ) : (
-              <ul className="fw-so-list">
-                {workOrders.map((wo) => (
-                  <li key={wo.key}>{workOrderWords(wo, t, locale)}</li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
         {preview?.workOrders && preview.workOrders.extra.length > 0 && <ExtraPieces name={`fw-lt-extra-${order.id}`} {...extraChoicesOf(preview.workOrders, order, seesPrices)} chosen={review.extraOutcome} onChoose={actions?.onReviewOutcome} />}
         {priced && seesPrices && (
           <Field label={t('review.fee')} hint={t('review.feeHint', { currency: order.currency })} error={feeProblem(review.fee) ? t('review.held.fee') : undefined}>
             <Input value={review.fee} inputMode="decimal" placeholder="0,00" autoComplete="off" onChange={(event) => actions?.onReviewFee?.(event.target.value)} />
           </Field>
         )}
-        <fieldset className="fw-so-choices">
-          <legend className="fw-so-legend">{t('review.why')}</legend>
-          <span className="fw-lt-chips">
-            {WHY_PICKS.map((pick) => (
-              <Pill key={pick} tone={review.why === pick ? 'info' : 'neutral'} pressed={review.why === pick} onClick={() => actions?.onReviewWhy?.(review.why === pick ? null : pick)}>
-                {why(pick)}
-              </Pill>
-            ))}
-          </span>
-          <Textarea rows={1} honourRows value={review.words} maxLength={1000} aria-label={t('review.whyWords')} placeholder={t('review.whyWords')} onChange={(event) => actions?.onReviewWords?.(event.target.value)} />
-          <span className="fw-so-hint">{t('review.whyHint')}</span>
-        </fieldset>
+        {/* the design's first box, focused on open (P/app.js:70: a new window focuses its first `[data-in]`) */}
+        <Field label={t('review.whyIf')}>
+          <Input value={review.words} maxLength={1000} autoComplete="off" placeholder={t('review.whyHolder')} data-autofocus onChange={(event) => actions?.onReviewWords?.(event.target.value)} />
+        </Field>
+        {order.party &&
+          (priced ? (
+            <p className="fw-lt-review-muted">{t('review.askRule')}</p>
+          ) : (
+            <CheckboxCard checked={ask} selected={ask} onChange={(event) => actions?.onReviewAsk?.(event.target.checked)} title={t('review.askAll')} description={t('review.askSmall')} />
+          ))}
+        {/* owr-s2-42 (the S2 lead's review; prototype rec.js leSave: the words go with the ask only, `say(id, words || …)`): with the ask off
+            the box takes no words — nothing would carry them (honest UI); the words typed stay for when the tick is on again. */}
         {order.party && (
-          <fieldset className="fw-so-choices">
-            <legend className="fw-so-legend">{t('review.customer')}</legend>
-            {priced ? (
-              <p className="fw-so-hint">{t('review.askRule')}</p>
-            ) : (
-              <>
-                <Checkbox checked={ask} onChange={(event) => actions?.onReviewAsk?.(event.target.checked)} label={t('review.ask', { customer })} />
-                <span className="fw-so-hint">{ask ? (review.ask === null ? t(seesPrices ? 'review.askUp' : 'review.askChanges') : t('review.askOn')) : t('review.askOff')}</span>
-              </>
-            )}
-            <Field label={t('amend.tell.words')} hint={t('amend.tell.hint')}>
-              <Textarea rows={2} honourRows value={review.tell.words} maxLength={2000} onChange={(event) => actions?.onReviewTell?.({ words: event.target.value })} />
-            </Field>
-            <ConversationTick id={`lines-review-${order.id}`} tick={tick} words={review.tell.words} customer={customer} onTick={(on) => actions?.onReviewTell?.({ chosen: on })} />
-          </fieldset>
+          <Field label={t('review.wordsFor')}>
+            <Input value={review.tell.words} maxLength={2000} autoComplete="off" placeholder={t('review.wordsHolder')} disabled={!ask} onChange={(event) => actions?.onReviewTell?.({ words: event.target.value })} />
+          </Field>
         )}
       </div>
     </Modal>
   )
+}
+
+/** owr-s2-42 item 4: a row's line in words — "Line 10 · SEED-JKT-01 Seed leather jacket · Black", a new row its style and colour. */
+function rowLineOf(row: ReviewRow, order: Order, draft: LinesDraft, t: Translate): string {
+  const name = lineNameOf(order, draft, row.line)
+  if (row.seq === null) {
+    const added = draft.added.find((line) => line.key === row.line)
+    return `${added?.style.code ?? ''} ${name}`.trim()
+  }
+  const line = order.lines.find((entry) => entry.id === row.line)
+  return t('review.line', { seq: row.seq, name: `${line?.style?.code ?? ''} ${name}`.trim() })
+}
+
+/** owr-s2-42 item 4: Before / After in words — sizes as they are ("50: 2 · 52: 4"), a price in the order's currency, pieces counted. */
+function rowValueOf(row: ReviewRow, side: 'before' | 'after', order: Order, locale: Locale, t: Translate): string {
+  const value = row[side]
+  if (row.field === 'price') return unitPrice(value, order.currency, locale)
+  if (row.field === 'added') return side === 'after' && value !== null ? t('review.piecesN', { count: Number(value) }) : ''
+  if (row.field === 'removed') return side === 'before' ? (value === null ? '' : t('review.piecesN', { count: Number(value) })) : t(row.closesShort ? 'review.closesShort' : 'review.removed')
+  return value ?? ''
 }

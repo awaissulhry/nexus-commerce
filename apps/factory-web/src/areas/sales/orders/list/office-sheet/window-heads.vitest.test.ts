@@ -13,7 +13,6 @@ const WINDOWS: readonly { readonly file: string; readonly icon: string; readonly
   { file: './windows/DeleteDraftsWindow.tsx', icon: 'Trash2', tone: 'red', modals: 1, design: "app.js:65 bindraft askModal('trash', 'red')" },
   { file: './windows/GiveDesignerWindow.tsx', icon: 'ImageIcon', tone: 'pink', modals: 1, design: 'sheet.js:152 image button + M_ICON /design/ image pink' },
   { file: './windows/PickCustomerWindow.tsx', icon: 'Users', tone: 'blue', modals: 1, design: 'M_ICON /customer/ users blue' },
-  { file: './windows/ReviewChangeWindow.tsx', icon: 'List', tone: 'orange', modals: 1, design: 'rec.js:392 leReviewModal micon t-orange list' },
   { file: '../../../returns/claim-link/view/ClaimLinkDialog.tsx', icon: 'AlertTriangle', tone: 'red', modals: 2, design: 'ship.js:191 claimModal micon t-red alert' },
   { file: '../../../../people/by-customer/PeopleByCustomerPage.tsx', icon: 'Users', tone: 'red', modals: 1, design: "app.js:65 poolout askModal('users', 'red')" },
 ]
@@ -34,6 +33,17 @@ describe('owr-s2-14 — S2’s windows open through the factory Modal with the d
       expect(text.split(`tone="${entry.tone}"`).length - 1).toBeGreaterThanOrEqual(entry.modals)
     })
   }
+  // owr-s2-42 item 4 (pin moved): Review and save is the order page's ONE window (record/view/lines/ReviewSave.tsx: List · orange, rec.js:392
+  // leReviewModal micon t-orange list); the sheet's ReviewChangeWindow hosts it and opens no Modal of its own.
+  it('ReviewChangeWindow.tsx: the order page’s ReviewSave — List · orange (rec.js:392 leReviewModal micon t-orange list)', () => {
+    const host = source('./windows/ReviewChangeWindow.tsx')
+    expect(host.split('<Modal').length - 1).toBe(0)
+    expect(host).toContain('<ReviewSave ')
+    const review = source('../../record/view/lines/ReviewSave.tsx')
+    expect(review).toMatch(/import \{ Modal \} from '(\.\.\/)+lib\/i18n\/ds-parts'/)
+    expect(review).toContain('icon={List}')
+    expect(review).toContain('tone="orange"')
+  })
   it('the tones are the window tones the tile knows', () => {
     for (const entry of WINDOWS) expect(WINDOW_TONES as readonly string[]).toContain(entry.tone)
   })

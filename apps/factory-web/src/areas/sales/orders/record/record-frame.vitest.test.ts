@@ -597,7 +597,10 @@ describe('F-OP-134 — one acts hook per tab, mounted by the container, never by
     for (const call of ['applyAmendment(', 'closeLines(', 'reopenLines(', 'cancelOrder(', 'getCancelCheck(']) expect(lines, call).toContain(call)
     // F-OL-03: the Lines tab's draft — its preview, its save, the ask and the words to the customer — is use-lines-draft's.
     const draft = source('./use-lines-draft.ts')
-    for (const call of ['previewAmendment(', 'applyAmendment(', 'applyPricedChange(', 'askRevisedOrder(', 'postPortalReplyKeyed(', 'findStylesForOrder(']) expect(draft, call).toContain(call)
+    for (const call of ['previewAmendment(', 'applyAmendment(', 'applyPricedChange(', 'askRevisedOrder(', 'findStylesForOrder(']) expect(draft, call).toContain(call)
+    // owr-s2-42 (pin moved; the S2 lead's review, prototype rec.js leSave): the words for the customer go with the ask only — the draft's
+    // save posts no second message in the order's conversation any more.
+    expect(draft).not.toContain('postPortalReplyKeyed(')
     // F-OC-201 (W2): the customer's new yes is asked by the ONE helper on the revision (never on the order).
     expect(source('./revised-order-ask.ts')).toContain('askApproval(')
     const money = source('./use-money-acts.ts')
@@ -826,23 +829,25 @@ describe('F-OP-129 — the order page at the end in the design screen: Review an
     expect(ids).toEqual(['lines-review-wo-sales', 'lines-review-wo-owner', 'lines-review-outcome', 'lines-review-outcome-none', 'f-op-129-ship-tracking', 'f-op-129-ship-tracking-sales', 'f-op-129-ship-shared', 'f-op-129-ship-elsewhere'])
   })
 
-  it('Sales: the DRAFT follows now, the released one waits for production with its words; the Owner: both follow, the work sheet printed again (R-4)', () => {
-    const sales = textOf(draw('lines-review-wo-sales'))
-    expect(sales).toContain('WO-00023 2 → 1 · follows now')
-    expect(sales).toContain('WO-00022 2 → 1 · waits for production — decide on this page')
-    expect(sales).toContain('WO-00022 is released: production applies the change (a planner or a production manager).')
-    const owner = textOf(draw('lines-review-wo-owner'))
-    expect(owner).toContain('WO-00022 2 → 1 · follows now')
-    expect(owner).toContain('its work sheet is printed again')
-    expect(owner).not.toContain('waits for production')
-    // Italian too: the same plan in the reader's language.
-    expect(textOf(draw('lines-review-wo-sales', 'it'))).toContain('WO-00022 è rilasciato')
+  // owr-s2-42 item 4 (pins moved; prototype rec.js:392-405 leReviewModal draws no Production part): the design's window says what changes
+  // (the table) and the money; what each work order did is the notice after Save (savedNotice: "WO-… changed · WO-… waits for production",
+  // lines-save.vitest) — the same reader, after the save, not a part of the window.
+  it('Sales and the Owner: the design\'s table and no Production part in the window (what each work order does is said after Save)', () => {
+    for (const id of ['lines-review-wo-sales', 'lines-review-wo-owner']) {
+      const text = textOf(draw(id))
+      expect(text, id).toContain('Line · what')
+      expect(text, id).toContain('applies now')
+      expect(text, id).not.toContain('follows now')
+      expect(text, id).not.toContain('waits for production')
+    }
+    expect(textOf(draw('lines-review-wo-sales', 'it'))).not.toContain('WO-00022 è rilasciato')
   })
 
   it('under cut: "Keep for this customer" picked for you (Save changes live); with nothing picked Save changes is held for it', () => {
     const held = draw('lines-review-outcome-none')
     expect(held).toContain('Choose what happens to the 1 extra piece')
-    expect(textOf(held)).toContain('WO-00021')
+    // owr-s2-42 item 4 (pin moved): the cut pieces' choice stays in the window (kept: the command needs it), said by the line, not the work order.
+    expect(textOf(held)).toContain('Extra pieces')
     const chosen = draw('lines-review-outcome')
     expect(chosen).not.toContain('aria-description="Choose what happens to the 1 extra piece"')
   })
