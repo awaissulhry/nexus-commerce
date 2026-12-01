@@ -80,18 +80,22 @@ interface FixtureTask {
   dueIn: number
   askedBy: string | null
   inline: boolean
+  /** owr-s2-36 step 6 (owr-s3-21 § 4): the customer's own number the label names and the words after it, as GET /portal/tasks sends them. */
+  yours?: { kind: 'ORDER' | 'QUOTE' | 'REQUEST'; seq: number; words: Readonly<Record<Locale, string>> } | null
+  detail?: Readonly<Record<Locale, string>> | null
 }
 
 const SAMPLE_ID = id(101)
 const REVISED_ID = id(102)
 const TASKS: readonly FixtureTask[] = [
   // fix-portal-numbers-1 (B-TH-303): the customer's own numbers ("#42"), as GET /portal/tasks relabels them — never the office's SO-….
-  { id: id(1), kind: 'RECONFIRM_ORDER', record: { it: 'Ordine modificato · #42 · revisione 2', en: 'Revised order · #42 · revision 2' }, recordType: 'ApprovalRequest', recordId: REVISED_ID, due: 'today', dueIn: 5, askedBy: 'Marta Verdi', inline: false },
-  { id: id(2), kind: 'APPROVE', record: 'Campione JKT-ESEMPIO-01', recordType: 'ApprovalRequest', recordId: SAMPLE_ID, due: 'soon', dueIn: 52, askedBy: 'Marta Verdi', inline: false },
-  { id: id(3), kind: 'UPLOAD_DOCUMENT', record: '#40', recordType: 'SalesOrder', recordId: id(40), due: 'overdue', dueIn: -30, askedBy: 'Marta Verdi', inline: true },
-  { id: id(4), kind: 'ANSWER_MESSAGE', record: '#38', recordType: 'SalesOrder', recordId: id(38), due: 'later', dueIn: 24 * 6, askedBy: null, inline: false },
+  // owr-s2-36 step 6: + owr-s3-21's fields — the revised order names the customer's own order 42 ("revision 2" after it); the sample none.
+  { id: id(1), kind: 'RECONFIRM_ORDER', record: { it: 'Ordine modificato · #42 · revisione 2', en: 'Revised order · #42 · revision 2' }, recordType: 'ApprovalRequest', recordId: REVISED_ID, due: 'today', dueIn: 5, askedBy: 'Marta Verdi', inline: false, yours: { kind: 'ORDER', seq: 42, words: { it: 'Il vostro ordine 42', en: 'Your order 42' } }, detail: { it: 'revisione 2', en: 'revision 2' } },
+  { id: id(2), kind: 'APPROVE', record: { it: 'Campione · JKT-ESEMPIO-01', en: 'Sample · JKT-ESEMPIO-01' }, recordType: 'ApprovalRequest', recordId: SAMPLE_ID, due: 'soon', dueIn: 52, askedBy: 'Marta Verdi', inline: false, yours: null, detail: null },
+  { id: id(3), kind: 'UPLOAD_DOCUMENT', record: '#40', recordType: 'SalesOrder', recordId: id(40), due: 'overdue', dueIn: -30, askedBy: 'Marta Verdi', inline: true, yours: { kind: 'ORDER', seq: 40, words: { it: 'Il vostro ordine 40', en: 'Your order 40' } }, detail: null },
+  { id: id(4), kind: 'ANSWER_MESSAGE', record: '#38', recordType: 'SalesOrder', recordId: id(38), due: 'later', dueIn: 24 * 6, askedBy: null, inline: false, yours: { kind: 'ORDER', seq: 38, words: { it: 'Il vostro ordine 38', en: 'Your order 38' } }, detail: null },
   // owb-po-lm1c: a quote with no number of its own — the API's record word is "—" ("Accept quote —"): the row says "Accept quote".
-  { id: id(6), kind: 'ACCEPT_QUOTE', record: '—', recordType: 'Quote', recordId: id(70), due: 'overdue', dueIn: -24 * 15, askedBy: 'Marta Verdi', inline: false },
+  { id: id(6), kind: 'ACCEPT_QUOTE', record: '—', recordType: 'Quote', recordId: id(70), due: 'overdue', dueIn: -24 * 15, askedBy: 'Marta Verdi', inline: false, yours: null, detail: null },
 ]
 
 function tasksOf(locale: Locale, list: readonly FixtureTask[] = TASKS, state: TasksViewModel['state'] = 'ready', held: string | null = null): TasksViewModel {
@@ -110,6 +114,8 @@ function tasksOf(locale: Locale, list: readonly FixtureTask[] = TASKS, state: Ta
       act: task.inline ? 'inline' : 'link',
       href: `${PREFIX}/open/${task.recordType}/${task.recordId}#task:${task.id}`,
       held,
+      ...(task.yours !== undefined ? { yours: task.yours } : {}), // owr-s2-36 step 6: as the frame passes them through
+      ...(task.detail !== undefined ? { detail: task.detail } : {}),
     })
     groups.set(task.kind, rows)
   }

@@ -113,6 +113,7 @@
     "failedBody": "Nothing changed. Try again in a moment.",
     "titleRef": "Your order {ref}",
     "titleNone": "Your order",
+    "noSubject": "New order",
     "refNone": "this order"
   },
   "tabs": {

@@ -1555,7 +1555,7 @@
     "failed": "The customer's portal could not open. Try again."
   },
   "links": {
-    "title": "Complaints and returns",
+    "title": "Complaints & returns",
     "loading": "Reading the order's complaints and returns…",
     "complaints": {
       "title": "Complaints"

@@ -1,4 +1,4 @@
-import { KIND_RULES as APPROVAL_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
+import type { ApprovalDecision, ApprovalKind, ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { Locale } from '../../../lib/i18n/locales'
 import { lifeOfStatus } from '../../../lib/order-cells/model'
@@ -168,6 +168,13 @@ export interface WaitingTask {
   readonly done?: unknown
   /** owr-s2-31: the record as the API's partner label names it (an approval: "<kind> · #12 · revision 2"); absent: not read. */
   readonly record?: string
+  /**
+   * owr-s2-36 step 6 (owr-s3-21 § 4, the frame passes them through): the customer's OWN number the label names (ORDER / QUOTE / REQUEST,
+   * both languages; null: none, or none yet — never an office series) and what the label says after it (null: nothing). Absent: an older
+   * read — the row then says the task's own words.
+   */
+  readonly yours?: { readonly kind: 'ORDER' | 'QUOTE' | 'REQUEST'; readonly seq: number; readonly words: Readonly<Record<Locale, string>> } | null
+  readonly detail?: Readonly<Record<Locale, string>> | null
 }
 
 export type WaitingRow<T extends WaitingTask = WaitingTask> =
@@ -204,59 +211,28 @@ const SALES_ORDER_LINK = /\/(?:open\/SalesOrder|orders)\/([0-9a-f]{8}-[0-9a-f]{4
 /**
  * The frame's task list as rows, in its reading order: an approval names its request (answered in the Approve pop-up — only for who
  * sees approvals, `answersHere`; else the row keeps its own link), an order's task shows the order's picture.
- * owr-s2-31 (look S2-23b: "Re-confirm the changed order" drew the shirt mark): an approval of an order (its label "#11 · revision 1")
- * shows that order's picture too — the order found by the customer's own number among Home's own orders (`orders`: the read the cards
- * come from; this customer's alone), never read anew.
+ * owr-s2-31 (look S2-23b: "Re-confirm the changed order" drew the shirt mark) → owr-s2-36 step 6: a task that names one of the customer's
+ * own ORDERS (the server's `yours`) shows that order's picture too — the order found by its own number among Home's own orders (`orders`:
+ * the read the cards come from; this customer's alone), never read anew.
  */
 export function taskWaitsOf<T extends WaitingTask>(groups: readonly { readonly rows: readonly T[] }[], answersHere = true, orders: HomeOrdersRead | null = null): WaitingRow<T>[] {
   return groups.flatMap((group) =>
     group.rows.map((task): WaitingRow<T> => {
       const order = SALES_ORDER_LINK.exec(task.href)
-      return { kind: 'task', key: `task:${task.id}`, task, approval: answersHere ? approvalOfTask(task) : null, picture: order ? { source: 'customerOrder', id: order[1]! } : approvalPictureOf(task, orders) }
+      return { kind: 'task', key: `task:${task.id}`, task, approval: answersHere ? approvalOfTask(task) : null, picture: order ? { source: 'customerOrder', id: order[1]! } : ownOrderPictureOf(task, orders) }
     }),
   )
 }
 
-/** owr-s2-31: the picture of the order an approval task names ("#11 · …"), when Home's own orders hold it; else null (the mark). */
-function approvalPictureOf(task: WaitingTask, orders: HomeOrdersRead | null): PictureRef | null {
-  if (!orders || task.record === undefined || !APPROVAL_LINK.test(task.href)) return null
-  const no = approvalLabelOf(task.record)?.order ?? null
-  const row = no === null ? undefined : orders.items.find((item) => item.kind === 'ORDER' && item.yourNumber?.seq === no)
+/** owr-s2-36 step 6: the picture of the customer's own ORDER a task names (`yours`), when Home's own orders hold it; else null (the mark). */
+function ownOrderPictureOf(task: WaitingTask, orders: HomeOrdersRead | null): PictureRef | null {
+  const no = task.yours?.kind === 'ORDER' ? task.yours.seq : null
+  const row = !orders || no === null ? undefined : orders.items.find((item) => item.kind === 'ORDER' && item.yourNumber?.seq === no)
   return row ? pictureOfRow(row) : null
 }
 
-// ── owr-s2-31 (look S2-23b): an approval's label in the reader's language ──────────────────────────────────────────────
-/** An approval task's link (the API's `/open/ApprovalRequest/<id>`): its label is "<kind's name> · <record>" (partner-label.ts). */
+/** An approval task's link (the API's `/open/ApprovalRequest/<id>`): its words are "<what to do> <label>" (APPROVE, RECONFIRM_ORDER). */
 const APPROVAL_LINK = /\/open\/ApprovalRequest\//i
-/** The approval kinds whose record is an order or a part of one: their "#12" is the customer's own ORDER number (partner-label.ts). */
-const ORDER_APPROVALS: ReadonlySet<ApprovalKind> = new Set<ApprovalKind>(['PROOF', 'REVISED_ORDER', 'REPROMISE', 'COUNTER_OFFER'])
-/** The words the API writes after a number in a partner label (partner-label.ts WORDS), in both languages. */
-const LABEL_WORDS: readonly { readonly it: string; readonly en: string }[] = [
-  { it: 'riga', en: 'line' },
-  { it: 'revisione', en: 'revision' },
-  { it: 'concessione', en: 'concession' },
-]
-
-/**
- * An approval's partner label read back: its kind (the name, written in the language the office asked in), the customer's own order
- * number when the kind is about an order ("#11" → 11), and the parts after it ("revisione 1"). null: not an approval's label.
- */
-export function approvalLabelOf(label: string): { readonly kind: ApprovalKind; readonly order: number | null; readonly rest: readonly string[] } | null {
-  const [head = '', ...tail] = label.split(' · ').map((part) => part.trim())
-  const kind = (Object.keys(APPROVAL_RULES) as ApprovalKind[]).find((each) => APPROVAL_RULES[each].name.it === head || APPROVAL_RULES[each].name.en === head)
-  if (!kind) return null
-  const own = ORDER_APPROVALS.has(kind) ? /^#(\d+)$/.exec(tail[0] ?? '') : null
-  return own ? { kind, order: Number(own[1]), rest: tail.slice(1) } : { kind, order: null, rest: tail }
-}
-
-/** A part of a partner label in the reader's language ("revisione 1" → "revision 1"); any other part as it is. */
-export function labelPartIn(part: string, locale: Locale): string {
-  for (const words of LABEL_WORDS) {
-    const match = new RegExp(`^(?:${words.it}|${words.en})(?= )`).exec(part)
-    if (match) return `${words[locale]}${part.slice(match[0].length)}`
-  }
-  return part
-}
 
 /** The record word the API writes for a record with no number of its own (platform/portal/tasks/partner-label.ts NO_NUMBER). */
 const NO_NUMBER = '—'
@@ -270,22 +246,19 @@ const ORDER_RECORD_LINK = /\/open\/(?:SalesOrder|Shipment|SalesOrderLine|SalesOr
  * owb-po-lm1d: a task of an order names it first under the title, as the prototype's rows do ("Your order 14 · …"): `order.no` from
  * the API's partner label ("#14", "#14 · line 30": the customer's own number), null when the order has none yet ("Your order");
  * `record` is then the rest of the label ("line 30"), if any.
+ * owr-s2-36 step 6 (owr-s3-21 § 4; the work-around that read an approval's label back is gone): an APPROVAL whose read names the
+ * customer's own number (`yours`) says the server's words — the title without the label that ends it ("Re-confirm the changed order",
+ * "Approve": both in the reader's language since owr-s3-21), `name` the server's "Your order 11" (its order number in `order`: the
+ * picture), `record` the server's `detail` ("revision 1"). `yours: null` (a concession, a sample — no number of the customer's), absent
+ * (an older read) or another kind of task ("Upload the document we asked for on #40": its label is part of its sentence): the task's
+ * own words, as before.
  */
-export function taskWordsOf(task: { readonly title: string; readonly record: string; readonly href?: string }, locale?: Locale): { readonly title: string; readonly record: string | null; readonly order: { readonly no: number | null } | null } {
+export function taskWordsOf(task: { readonly title: string; readonly record: string; readonly href?: string; readonly yours?: WaitingTask['yours']; readonly detail?: WaitingTask['detail'] }, locale?: Locale): { readonly title: string; readonly record: string | null; readonly order: { readonly no: number | null } | null; readonly name?: string } {
   const record = task.record.trim()
-  // owr-s2-31 (look S2-23b: "Re-confirm the changed order Ordine modificato · #11 · revisione 1" on an English page): an approval's label
-  // is written in the language the office asked in, and the API puts it in both titles. The row says what to do in the reader's words
-  // (the title without the label), then the order first and the rest of the label in the reader's words ("Your order 11 · revision 1");
-  // an approval of no order keeps its label in the title, its kind's name and words in the reader's language.
-  const approval = locale && task.href !== undefined && APPROVAL_LINK.test(task.href) ? approvalLabelOf(record) : null
-  if (approval && locale) {
-    const rest = approval.rest.map((part) => labelPartIn(part, locale))
-    if (approval.order !== null) {
-      const plain = task.title.includes(record) ? task.title.replace(record, '').replace(/\s*[—–:-]?\s*$/, '').trim() : task.title
-      return { title: plain, record: rest.length > 0 ? rest.join(' · ') : null, order: { no: approval.order } }
-    }
-    const said = [APPROVAL_RULES[approval.kind].name[locale], ...rest].join(' · ')
-    return { title: task.title.includes(record) ? task.title.replace(record, said) : task.title, record: null, order: null }
+  if (locale && task.yours && task.href !== undefined && APPROVAL_LINK.test(task.href)) {
+    const label = record !== '' && task.title.endsWith(record) ? record : null
+    const title = label ? task.title.slice(0, task.title.length - label.length).replace(/\s*[—–:-]?\s*$/, '').trim() : task.title
+    return { title, record: task.detail?.[locale] ?? null, order: task.yours.kind === 'ORDER' ? { no: task.yours.seq } : null, name: task.yours.words[locale] }
   }
   const bare = record === '' || record === NO_NUMBER
   const title = bare ? task.title.replace(/\s*[—–-]\s*$/, '').trim() : task.title

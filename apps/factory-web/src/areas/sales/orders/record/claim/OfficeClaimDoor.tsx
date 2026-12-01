@@ -6,6 +6,8 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../../../lib/session/context'
 import { ClaimWindow, type ClaimKind, type ClaimWindowModel } from '../../../../../lib/order-claim/view/ClaimWindow'
 import { useClaimWords } from '../../../../../lib/order-claim/words'
+import { orderTitleWith } from '../../../../../lib/order-cells/order-title' // owr-s2-36 step 2: the ONE "<number> · <subject>" rule
+import { useFlowWords } from '../flow-words'
 import { logComplaint, OFFICE_CHANNELS, type OfficeChannel } from '../../../../quality/complaints/api'
 import { createReturn, listReturnable, listReturnReasons } from '../../../returns/api'
 import { returnableKey } from '../../../returns/model'
@@ -25,10 +27,11 @@ export interface OfficeClaimDone {
  * factory's return reasons) for who may open a return, and saves through the EXISTING commands — POST /quality/complaints or POST
  * /sales/returns (./model.ts) — with ONE Idempotency-Key per body. Saved, the opener says where it went; Cancel closes it.
  */
-export function OfficeClaimDoor({ order, title, shipmentId, can, onDone, onClose }: { order: Pick<Order, 'id' | 'companyId' | 'partyId'>; title: string; shipmentId: string | null; can: OfficeClaimCan; onDone: (done: OfficeClaimDone) => void; onClose: () => void }) {
+export function OfficeClaimDoor({ order, subject, shipmentId, can, onDone, onClose }: { order: Pick<Order, 'id' | 'companyId' | 'partyId' | 'number'>; subject: string | null; shipmentId: string | null; can: OfficeClaimCan; onDone: (done: OfficeClaimDone) => void; onClose: () => void }) {
   const api = useOfficeApi()
   const locale = useLocale()
   const t = useClaimWords()
+  const f = useFlowWords()
   const [state, setState] = useState<OfficeClaimState>(() => claimStartOf(can))
   const [attempt, setAttempt] = useState(0)
   const writeKey = useRef<{ readonly body: string; readonly key: string } | null>(null)
@@ -95,7 +98,8 @@ export function OfficeClaimDoor({ order, title, shipmentId, can, onDone, onClose
   const held = claimHeldOf(state, can, order.id)
   const model: ClaimWindowModel = {
     open: true,
-    title,
+    // owr-s2-36 step 2 (look round 6 "No-subject"; P/ship.js:191 + rec.js:80): "SEED-SO-0002 · <subject>", no subject "· New order".
+    title: orderTitleWith(order.number, subject, f('owr.band.newOrder')),
     kind: state.kind,
     // A complaint names its piece in the line ("Say which piece."): no pick. A return: this order's pieces still to come back.
     pieces:

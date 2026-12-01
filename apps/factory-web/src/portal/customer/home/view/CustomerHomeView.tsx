@@ -299,9 +299,10 @@ function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>
   }
   const task = row.task
   const due = task.due && task.due.state !== 'none' ? (task.due.state === 'overdue' ? t('waiting.overdue', { date: task.due.text ?? day(task.due.at) }) : task.due.state === 'today' ? t('waiting.today') : t('waiting.due', { date: task.due.text ?? day(task.due.at) })) : null
-  const named = taskWordsOf(task, locale) // owr-s2-31: an approval's label in the reader's language, its order first
-  // owb-po-lm1d: a task of an order says the order first, as the prototype's rows ("Your order 14 · …").
-  const order = named.order ? (named.order.no !== null ? t('waiting.order', { n: named.order.no }) : t('work.yourOrder')) : null
+  const named = taskWordsOf(task, locale) // owr-s2-36 step 6: the server's own words (yours, detail), else the task's own words
+  // owb-po-lm1d: a task of an order says the order first, as the prototype's rows ("Your order 14 · …"); owr-s2-36: the server's name of
+  // the customer's own number when the read gives one ("Your order 11", "Il vostro ordine 11").
+  const order = named.name ?? (named.order ? (named.order.no !== null ? t('waiting.order', { n: named.order.no }) : t('work.yourOrder')) : null)
   const sub = [order, named.record, due].filter(Boolean).join(' · ')
   const approval = row.approval && !task.done ? row.approval : null
   return (
@@ -323,7 +324,7 @@ function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>
         {/* owb-po-lm1d: a picture at the row's left as the prototype's rows (`orderPic(w.o, 48)`): the order's when the task names one,
             else the shared part's empty picture (the garment mark; `picture={null}` reads nothing) — never an icon tile. */}
         {row.picture ? (
-          <Picture picture={row.picture} number={named.order?.no != null ? t('waiting.order', { n: named.order.no }) : named.title} size="phone" pictures={pictures} />
+          <Picture picture={row.picture} number={named.name ?? (named.order?.no != null ? t('waiting.order', { n: named.order.no }) : named.title)} size="phone" pictures={pictures} />
         ) : (
           <RecordPicture source="customerRequest" recordId={task.id} number={named.title} picture={null} size="phone" read={null} />
         )}

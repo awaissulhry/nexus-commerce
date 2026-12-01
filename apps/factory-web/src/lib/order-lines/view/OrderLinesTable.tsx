@@ -101,6 +101,13 @@ export interface OrderLinesModel {
    * the New order window): the grey read-only box, as before.
    */
   readonly countedOpensSizes?: boolean
+  /**
+   * owr-s2-36 (look round 6 M-109; prototype rec.js:68 / :373 linesTab `eur(it.price) <span class="ptag">agreed</span>`, `td.num.b`, :364
+   * `COLW`) — opt-in: the design's Lines face of an order page: the Factory price's "agreed" a small grey chip INLINE after the price
+   * ("€ 560 agreed"), not a line of words under it; the Line total bold; the columns in the design's widths (DESIGN_COLUMN_PX: Sizes
+   * twice as wide as Pieces, so a size run is read whole). Absent: today's face (the other hosts).
+   */
+  readonly designFace?: boolean
 }
 
 /** owr-s2-27b: one group of lines (a card of the order page: a kind + material) — its key and its lines' ids. */
@@ -116,9 +123,16 @@ const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'col.factory', 'm
 /** owb-po-lm2d: a column's least width in rem (the model wide; the Material select whole: "Not decided yet"; the rest as before). */
 export const COLUMN_MIN_REM: Readonly<Record<string, number>> = { model: 11, material: 10.5, other: 7.5 }
 
-/** The grid's columns: the line mark, each head at its least width (the model 2 shares, the rest 1), the row's buttons. */
-export function gridStyleOf(heads: ReadonlyArray<{ readonly min: number }>): CSSProperties {
-  const tracks = heads.map((head, index) => `minmax(${head.min}rem, ${index === 0 ? 2 : 1}fr)`).join(' ')
+/**
+ * owr-s2-36 (look round 6 M-109; prototype rec.js:364 linesTab `COLW` in px: Line 180 · Sizes 150 · Pieces 72 · Material 150 · an own
+ * column 128 · Factory price 124 · Line total 92 · Your price 112): the design face's columns — each at least its design width, and
+ * sharing the room in the same proportions (the design's colgroup percentages).
+ */
+export const DESIGN_COLUMN_PX: Readonly<Record<string, number>> = { model: 180, sizes: 150, pieces: 72, material: 150, own: 128, factory: 124, lineTotal: 92, price: 112 }
+
+/** The grid's columns: the line mark, each head at its least width (the model 2 shares, the rest 1; or the head's own `share`), the row's buttons. */
+export function gridStyleOf(heads: ReadonlyArray<{ readonly min: number; readonly share?: number }>): CSSProperties {
+  const tracks = heads.map((head, index) => `minmax(${head.min}rem, ${head.share ?? (index === 0 ? 2 : 1)}fr)`).join(' ')
   return { '--fw-ol-template': `2.75rem ${tracks} 5rem`, '--fw-ol-least': `${leastRemOf(heads)}rem` } as CSSProperties
 }
 
@@ -236,10 +250,12 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   const fixed = FIXED_COLUMNS[model.layout ?? 'draft']
   const factory = model.prices?.factory === true
   // owb-po-lm2d (look S1 row 3 item 6): each column's least width — the Material select says "Not decided yet" whole.
+  // owr-s2-36 (M-109): the design face's columns at the design's widths and proportions (DESIGN_COLUMN_PX), else today's least widths.
+  const sized = (key: string, today: number): { readonly min: number; readonly share?: number } => (model.designFace ? { min: DESIGN_COLUMN_PX[key]! / 16, share: DESIGN_COLUMN_PX[key]! } : { min: today })
   const heads = [
-    ...fixed.map((id) => ({ words: t(id === 'model' && model.layout === 'record' ? 'col.line' : `col.${id}`), num: id === 'pieces', min: COLUMN_MIN_REM[id] ?? COLUMN_MIN_REM.other })),
-    ...model.columns.map((column) => ({ words: column.name, num: false, min: COLUMN_MIN_REM.other })),
-    ...(model.prices ? [...(factory ? [{ words: t('col.factory'), num: true, min: COLUMN_MIN_REM.other }, { words: t('col.lineTotal'), num: true, min: COLUMN_MIN_REM.other }] : []), ...(model.prices.ownPrice === false ? [] : [{ words: t('col.price'), num: true, min: COLUMN_MIN_REM.other }])] : []),
+    ...fixed.map((id) => ({ words: t(id === 'model' && model.layout === 'record' ? 'col.line' : `col.${id}`), num: id === 'pieces', ...sized(id, COLUMN_MIN_REM[id] ?? COLUMN_MIN_REM.other) })),
+    ...model.columns.map((column) => ({ words: column.name, num: false, ...sized('own', COLUMN_MIN_REM.other) })),
+    ...(model.prices ? [...(factory ? [{ words: t('col.factory'), num: true, ...sized('factory', COLUMN_MIN_REM.other) }, { words: t('col.lineTotal'), num: true, ...sized('lineTotal', COLUMN_MIN_REM.other) }] : []), ...(model.prices.ownPrice === false ? [] : [{ words: t('col.price'), num: true, ...sized('price', COLUMN_MIN_REM.other) }])] : []),
   ]
   // owr-s2-17: the room — given (the design index, the tests), else measured: by the columns' least widths (`stack`), else a phone's.
   const room = model.room ?? (model.stack === 'least' ? stackRoomOf(measured.value, leastRemOf(heads)) : linesRoomOf(measured.value))
@@ -475,11 +491,11 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
         <>
           <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
             {label(t('col.factory'))}
-            {row ? <FactoryPriceCell prices={model.prices} row={row} words={words} /> : <span className="fw-ol-quiet">—</span>}
+            {row ? <FactoryPriceCell prices={model.prices} row={row} words={words} inline={model.designFace === true} /> : <span className="fw-ol-quiet">—</span>}
           </div>
           <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
             {label(t('col.lineTotal'))}
-            {row ? <span>{lineTotalOf(model.prices, row, words) ?? '—'}</span> : <span className="fw-ol-quiet">—</span>}
+            {row ? <span className={model.designFace ? 'fw-ol-linetotal' : undefined}>{lineTotalOf(model.prices, row, words) ?? '—'}</span> : <span className="fw-ol-quiet">—</span>}
           </div>
         </>
       ) : null}
@@ -882,14 +898,14 @@ export function currencyMarkOf(words: Pick<LinesWords, 'money'>, currency: strin
 
 /** owb-po-lm2 (web B's ask): Factory price — today's list price with its "agreed" tag, else "the factory answers". owr-s2-27b: no tag
  * where the host says its read cannot tell an agreed price from one typed by hand (`agreedTag: false`). */
-function FactoryPriceCell({ prices, row, words }: { prices: LinePrices; row: LineRow; words: LinesWords }) {
+function FactoryPriceCell({ prices, row, words, inline = false }: { prices: LinePrices; row: LineRow; words: LinesWords; /** owr-s2-36 (M-109): "€ 560 agreed" on one line, the chip after. */ inline?: boolean }) {
   const { t } = words
   const list = prices.byLine[row.id]?.list ?? null
   const money = words.money(list, prices.currency)
   return money ? (
-    <span className="fw-ol-price">
+    <span className={inline ? 'fw-ol-price is-inline' : 'fw-ol-price'}>
       <span>{money}</span>
-      {prices.agreedTag === false ? null : <span className="fw-ol-hint is-ok">{t('price.agreedTag')}</span>}
+      {prices.agreedTag === false ? null : <span className={inline ? 'fw-ol-ptag' : 'fw-ol-hint is-ok'}>{t('price.agreedTag')}</span>}
     </span>
   ) : (
     <span className="fw-ol-hint">{t('price.factory')}</span>

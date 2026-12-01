@@ -217,8 +217,12 @@ describe('the one task list (COL-043) as the DS ActionList takes it', () => {
     // the whole list parses with them too (GET /portal/tasks `items[]`)
     const list = portalTasksSchema.parse({ asOf: '2026-12-01T09:00:00.000Z', items: [today, { ...today, id: '00000000-0000-7000-8000-000000000303', yours: { kind: 'QUOTE', seq: 4, words: { it: 'Il vostro preventivo 4', en: 'Your quote 4' } }, detail: null }], counts: { open: 2, overdue: 0, dueSoon: 0 }, live: { events: [] } })
     expect(list.items.map((item) => item.yours?.kind ?? null)).toEqual([null, 'QUOTE'])
-    // nothing reads them yet (S2's Home will): the frame's model does not name them
-    expect(readFileSync(new URL('./model.ts', import.meta.url), 'utf8')).not.toMatch(/\.yours\b|\.detail\b|record\.words/)
+    // owr-s2-36 step 6a (pin moved; S2's ask in LF2/shared-asks.md 2026-12-01 02:21): the frame's rows pass `yours` and `detail` through
+    // (S2's Home reads them), only when the read has them; `record.words` is still read by nobody.
+    const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
+    expect(model).toContain('...(task.yours !== undefined ? { yours: task.yours } : {}),')
+    expect(model).toContain('...(task.detail !== undefined ? { detail: task.detail } : {}),')
+    expect(model).not.toMatch(/record\.words/)
   })
 })
 

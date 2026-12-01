@@ -148,6 +148,12 @@ export interface TaskRow {
   /** `inline`: marked done here with Undo; `link`: the record's page at the request. */
   act: 'inline' | 'link'
   href: string
+  /**
+   * owr-s2-36 (S2's ask in LF2/shared-asks.md 2026-12-01 02:21; owr-s3-21 § 4): the customer's own number the record names (null: none)
+   * and what the label says after it (null: nothing), both languages — absent on an older read. Home's Waiting for you reads them.
+   */
+  yours?: PortalTask['yours']
+  detail?: PortalTask['detail']
 }
 
 export interface TaskGroup {
@@ -171,6 +177,8 @@ export function taskGroupsOf(tasks: readonly PortalTask[], locale: Locale, prefi
       due: task.dueAt && task.due !== 'NONE' ? { at: task.dueAt, state: DUE_STATE[task.due], text: formatDate(task.dueAt, { locale, timeZone }) } : null,
       act: task.canMarkDone ? 'inline' : 'link',
       href: portalLink(task.link, prefix),
+      ...(task.yours !== undefined ? { yours: task.yours } : {}), // owr-s2-36 (S2's ask): passed through, absent on an older read
+      ...(task.detail !== undefined ? { detail: task.detail } : {}),
     })
     groups.set(task.kind, rows)
   }

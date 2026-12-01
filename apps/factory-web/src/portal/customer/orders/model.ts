@@ -26,6 +26,7 @@ import type { RequestRow } from '../requests/api'
 import { requestHref, yourNumberText } from '../requests/model'
 // B-TH-275: the portal record frame's tab rule and a record's conversation page.
 import { tabOrFirst } from '../../shell/record/model'
+import { orderTitleWith } from '../../../lib/order-cells/order-title' // owr-s2-36 step 2: the ONE "<number> · <subject>" rule
 
 /**
  * SCR-184 — the customer's Orders & tracking (B-W2b-191; design portal.customer.orders), pure: the list's address, the
@@ -73,6 +74,13 @@ export const orderThreadHref = (prefix: string, id: string): string => `${prefix
 export function orderNameOf(order: Pick<OrderRecord['order'], 'yourNumber' | 'customerRef'>, locale: Locale, t: Translate): string {
   if (order.yourNumber) return order.yourNumber.words[locale]
   return order.customerRef ? t('record.titleRef', { ref: order.customerRef }) : t('record.titleNone')
+}
+/**
+ * owr-s2-36 step 2 (look round 6 "No-subject"; P/rec.js:80 `portalNo(o) · (o.subject || 'New order')`): the order's ONE title in the
+ * band and in every window's subtitle — "Your order 14 · Race suits 2027"; no subject: "Your order 14 · New order".
+ */
+export function orderTitleOf(order: Pick<OrderRecord['order'], 'yourNumber' | 'customerRef' | 'subject'>, locale: Locale, t: Translate): string {
+  return orderTitleWith(orderNameOf(order, locale, t), order.subject, t('record.noSubject'))
 }
 export function orderRefOf(order: Pick<OrderRecord['order'], 'yourNumber' | 'customerRef'>, t: Translate): string {
   if (order.yourNumber) return `#${order.yourNumber.seq}`

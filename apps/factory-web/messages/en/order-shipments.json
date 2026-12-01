@@ -228,9 +228,6 @@
   "after": {
     "part": "the complaints and returns",
     "info": "What the customer reported about what we shipped, and where each case stands. The tab only lists a case: each one lives on its own page.",
-    "more": "More for complaints and returns",
-    "openReturns": "Open Sales › Returns & repairs ›",
-    "openComplaints": "Open Quality › Complaints ›",
     "answer": {
       "open_one": "{count} open",
       "open_other": "{count} open",
@@ -266,11 +263,7 @@
     "hideClosed": "Hide closed",
     "truncated": "Showing the latest 50",
     "act": {
-      "case": "Log a complaint or a return…",
-      "claim": "Send a claim link…"
-    },
-    "held": {
-      "claim": "A claim link is sent for a shipment that left."
+      "case": "Log a complaint or a return…"
     },
     "done": {
       "return": "Return {number} is open.",

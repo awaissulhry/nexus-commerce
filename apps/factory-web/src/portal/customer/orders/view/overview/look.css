@@ -617,3 +617,13 @@
   background: var(--nds-surface-sunken);
   color: var(--nds-text-3);
 }
+
+/* owr-s2-36 step 5 (look round 6 M-7 / M-47; P/rec.js:531 `<span class="flag t-blue">your turn</span>`, P/v2.css:78 `.flag`): "your turn"
+   is the design's flag — a bold pill with a 1 px rule in its tone (the DS pill draws no rule: the rule is an inset shadow, DS tokens). */
+.nds-pill.info.fw-pord-flag-blue {
+  padding: 1px var(--nds-space-8);
+  background: var(--nds-grid-tone-blue-bg);
+  color: var(--nds-grid-tone-blue-fg);
+  box-shadow: inset 0 0 0 1px var(--nds-grid-tone-blue-rule);
+  font-weight: var(--nds-font-weight-bold);
+}

@@ -82,6 +82,7 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
         asked: asks.pieces, // owr-s2-12 step 6 (walk 49): the asked pieces stay in their cell, marked orange
         // owr-s2-31 (look M-109): Sizes, Material and Your price as the design's fields on a confirmed order; the asked ones in orange.
         confirmedFields: true,
+        designFace: true, // owr-s2-36 (look round 6 M-109): the design's Lines face ("€ 560 agreed")
         askedSizes: asks.sizes ?? {},
         askedMaterials: Object.fromEntries(Object.entries(asks.materials ?? {}).map(([lineId, material]) => [lineId, material.id])),
         refusals: refused,

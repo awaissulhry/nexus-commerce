@@ -7,7 +7,7 @@ import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { formatLegalMoney } from '../../../../lib/i18n/format'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OrderRecord } from '../api'
-import { orderNameOf, shownLinesOf } from '../model'
+import { orderTitleOf, shownLinesOf } from '../model'
 import { dueNowOf, dueStepOf, headPartsOf, invoicePayOf, moneyStandOf, moneyToneOf, planLineOf, stepDueOf, stepNameOf, stepOpen, stepPercentOf, stepsLeftOf, toldOn, type MoneyRead, type MoneyStand, type NoticeDraft, type PlanStep } from '../money'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
@@ -97,7 +97,7 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
         <Invoices read={read} money={legal} day={day} wide />
       )}
       {check?.dialog && check.check ? <PriceCheckDialog model={check.dialog} check={check.check} actions={actions?.priceCheck?.dialog} /> : null}
-      {model.noticeWindow ? <NoticeWindow window={model.noticeWindow} money={money} stepLabel={stepLabel} totals={read.totals} order={[orderNameOf(record.order, words.locale, words.t), record.order.subject ?? ''].filter(Boolean).join(' · ')} actions={actions} /> : null}
+      {model.noticeWindow ? <NoticeWindow window={model.noticeWindow} money={money} stepLabel={stepLabel} totals={read.totals} order={orderTitleOf(record.order, words.locale, words.t) /* owr-s2-36 step 2 */} actions={actions} /> : null}
     </div>
   )
 }

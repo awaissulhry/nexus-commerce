@@ -149,17 +149,18 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
       {/* owr-s2-19 step 2: the stage opens the line's design file big (the ONE file viewer) where the page wires it. */}
       <WhereLook model={where} {...(actions?.onPicture ? { onPicture: actions.onPicture } : {})} {...(actions?.onRetryProduction ? { onRetry: actions.onRetryProduction } : {})} {...(actions?.onMockupBig ? { onOpenBig: actions.onMockupBig } : {})} />
       {making && !statusLevel && cards.progress ? <ProgressLook model={cards.progress} lines={lines.length} pieces={record.pieces.ordered} linesHref={linesHref} fresh={cards.where.fresh} onRetry={cards.progress.from === 'progress' ? actions?.onRetryProgress : actions?.onRetryProduction} /> : null}
-      {/* owb-po-lm6 (design `secFlow()`: two columns, each from the top): LEFT Asks & changes → Next dates; RIGHT What you pay → Quality
-          and photos → Order facts → Linked records. On a phone one column in the same order. */}
+      {/* owb-po-lm6 (design `secFlow()`: two columns, each from the top) → owr-s2-36 (look round 6 M-47; P/rec.js:120 `secFlow(reqs, dates,
+          pay, photos, facts, linked)`, the design draws What you pay on the LEFT under Next dates at every share level): LEFT Asks & changes
+          → Next dates → What you pay; RIGHT Quality and photos → Order facts → Linked records. On a phone one column in the same order. */}
       <Flow>
         <div className="fw-plk-col">
         <AsksLook requests={cards.requests} items={model.requests.items} you={you} factory={factory} actions={actions} />
         {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: promise ? day(promise) : null, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null, steps: gatesLevel ? stepsOf(order.status, words) : [] }} /> : null}
-        </div>
-        <div className="fw-plk-col">
         {/* owr-s2-7 step 2 (prototype rec.js:115): the head says "Not equal to your price" / "✓ Equal to your price" from the order's own
             price check (the ONE price function's answer, read by the page; price holders only). */}
         <PayLook sentence={pay} moneyHref={record.seesPrices ? recordHref(model.prefix, order.id, 'money') : null} match={record.seesPrices ? matchOf(model) : null} />
+        </div>
+        <div className="fw-plk-col">
         {quality}
         <FactsLook
           rows={[

@@ -216,7 +216,9 @@ describe('owr-s2-30 step 8 → owr-s2-33: a designer not on an order reads when 
 describe('owr-s2-30 step 9: the order band — "<number> · New order" with no subject; the customer by its short name', () => {
   const view = read('./view/OrderRecordView.tsx')
   it('the title always says the second part: the subject, else "New order" (en and it)', () => {
-    expect(view).toContain("<span className=\"fw-so-title-sub\"> · {subject ?? f('owr.band.newOrder')}</span>")
+    // owr-s2-36 step 2 (pin moved, look round 6 B-4): the whole title ONE bold run — no lighter "· New order" span.
+    expect(view).toContain("orderTitleWith(order.number, subject, f('owr.band.newOrder'))")
+    expect(view).not.toContain("<span className=\"fw-so-title-sub\"> · {subject ?? f('owr.band.newOrder')}</span>")
     expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBe('New order')
     expect(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBe('Nuovo ordine')
   })

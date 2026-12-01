@@ -9,7 +9,7 @@ import type { OrderRecord, PortalFileAsk } from '../api'
 import { ADD_NAME_MAX, ASK_WHAT_MAX, filesAnswerOf, mayAnswerAsk, withGroupWords, type AddWindow, type AgainWindow, type AskWindow, type FilesActsModel } from '../files-tab'
 import { ASK_AGAIN_WHY_MAX } from '../api'
 import { DateField } from '../../../../lib/i18n/ds-parts'
-import { orderNameOf, shownLinesOf } from '../model'
+import { orderTitleOf, shownLinesOf } from '../model'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
 import { Loading, PricesNote } from './parts'
@@ -76,7 +76,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
       </Button>
     ) : null,
   ].filter((door) => door !== null)
-  const order = model.record ? [orderNameOf(model.record.order, locale, t), model.record.order.subject ?? ''].filter(Boolean).join(' · ') : ''
+  const order = model.record ? orderTitleOf(model.record.order, locale, t) : '' // owr-s2-36 step 2: "<number> · <subject>", else "· New order"
   return (
     <div className="fw-pord-tab is-lm">
       {read ? (
