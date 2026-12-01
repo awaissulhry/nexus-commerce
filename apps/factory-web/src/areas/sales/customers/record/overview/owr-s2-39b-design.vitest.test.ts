@@ -16,7 +16,7 @@ import { facesOf, peopleCountOf, peopleFacesOf } from '../people/faces'
 import { peopleCountOfFaces } from '../people/use-people-count'
 import type { WorkReads } from '../use-customer-work'
 import { AsksDesignCard, DatesDesignCard, FactsDesignCard, LinkedDesignCard, PeopleDesignCard, type DesignCardsModel } from '../view/overview-design/DesignCards'
-import { asksCardOf, NEXT_DATES, nextDatesOf, sinceYearOf, thingsOf } from './design'
+import { asksCardOf, NEXT_DATES, nextDatesOf, sidesOf, sinceYearOf } from './design' // owr-s2-41 step 6: sidesOf (thingsOf went: no count of things)
 import { OVERVIEW_NAMESPACES } from './model'
 
 /**
@@ -45,15 +45,16 @@ describe('owr-s2-39b step 6 — Asks & changes: ONE row per order where somethin
     expect(by['SEED-SO-0104']).toMatchObject({ onUs: 1, onCustomer: 0, still: 0, mine: true }) // the reply waits on us
     expect(by['SEED-SO-0107']).toMatchObject({ onUs: 1, onCustomer: 0, still: 1, mine: false }) // a request another team answers, a task
     expect(card.rows).toHaveLength(3)
-    expect(card.total).toBe(card.rows.reduce((sum, row) => sum + thingsOf(row), 0))
-    expect(card.total).toBe(6)
+    // owr-s2-41 step 6 (pin moved, ONE count rule): no total of things — the card says who waits (the order's Changes badge counts)
+    expect(card).not.toHaveProperty('total')
+    expect(card.rows.map(sidesOf)).toEqual([['onUs', 'onCustomer'], ['onUs'], ['onUs', 'still']])
     expect(card.mine).toBe(true)
     // "your turn" first, then the most things
     expect(card.rows.map((row) => row.number)).toEqual(['SEED-SO-0101', 'SEED-SO-0104', 'SEED-SO-0107'])
   })
   it('a failed or refused part counts nothing (never a 0 in its place); every part still read: the card reads', () => {
     const none = asksCardOf(reads({ requests: { status: 'failed' }, replies: { status: 'off' }, tasks: { status: 'failed' } }), null)
-    expect(none).toEqual({ reading: false, rows: [], total: 0, mine: false })
+    expect(none).toEqual({ reading: false, rows: [], mine: false }) // owr-s2-41 step 6 (pin moved): no total
     expect(asksCardOf(reads({ requests: { status: 'reading' }, replies: { status: 'reading' }, tasks: { status: 'reading' } }), { status: 'reading' }).reading).toBe(true)
     // the rows already read are drawn while another part still reads
     expect(asksCardOf(reads({ tasks: { status: 'reading' } }), ready(waits)).reading).toBe(false)
@@ -116,21 +117,24 @@ const design = (over: Partial<DesignCardsModel> = {}): DesignCardsModel => ({
 })
 
 describe('owr-s2-39b step 6 — the five design cards drawn, in both languages, no key left', () => {
-  it('Asks & changes: "<b>6 things wait</b> on 3 orders.", a row per order to its Changes tab, "your turn", "x on us · y on Seed Racing"', () => {
+  // owr-s2-41 step 6 (pins moved to the new truth, the ONE count rule): who waits, never how many — "<b>Something waits</b> on 3 orders.",
+  // "SEED-SO-0101" without "· 3 things", "on us · on Seed Racing", no count chip; the order's Changes badge is the ONE number.
+  it('Asks & changes: "<b>Something waits</b> on 3 orders.", a row per order to its Changes tab, "your turn", "on us · on Seed Racing"', () => {
     for (const locale of LOCALES) {
       const html = draw(createElement(AsksDesignCard, { model: design() }), locale)
       expect(html.match(LEFT), locale).toBeNull()
       expect(html).toContain('href="/w/SEEDA/sales/orders/o-1?tab=changes"')
       expect(html.match(/class="fw-cov-row"/g)).toHaveLength(3)
       if (locale === 'en') {
-        expect(text(html)).toContain('6 things wait on 3 orders.')
-        expect(text(html)).toContain('SEED-SO-0101 · 3 things')
-        expect(text(html)).toContain('1 on us · 2 on Seed Racing')
+        expect(text(html)).toContain('Something waits on 3 orders.')
+        expect(text(html)).not.toMatch(/\d+ things?\b/)
+        expect(text(html)).toContain('on us · on Seed Racing')
+        expect(text(html)).not.toMatch(/\d+ on us/)
         expect(text(html)).toContain('your turn')
-        expect(html).toContain('<b>6 things wait</b>')
+        expect(html).toContain('<b>Something waits</b>')
       }
     }
-    expect(text(draw(createElement(AsksDesignCard, { model: design({ asks: { reading: false, rows: [], total: 0, mine: false } }) }), 'en'))).toContain('Nothing waits.')
+    expect(text(draw(createElement(AsksDesignCard, { model: design({ asks: { reading: false, rows: [], mine: false } }) }), 'en'))).toContain('Nothing waits.')
   })
   it('People: the faces as chips — "role · customer", the factory\'s "Factory office"; none: "No person yet."', () => {
     for (const locale of LOCALES) expect(draw(createElement(PeopleDesignCard, { model: design() }), locale).match(LEFT), locale).toBeNull()

@@ -13,7 +13,7 @@ import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
 import { PeoplePicture } from '../../../../../../lib/people-picture/view/PeoplePicture'
 import { departmentToneClass } from '../../../../../../lib/department/model'
 import type { PersonFace } from '../../people/faces'
-import { thingsOf, type AsksCard, type DateRow } from '../../overview/design'
+import { sidesOf, type AsksCard, type DateRow } from '../../overview/design' // owr-s2-41 step 6: who waits, never how many
 import '../../../../../../lib/orders-sheet/view/office-cards.css' // the design's flags (`.fw-oc-flag`), as the office cards draw them
 import '../../../../../../lib/department/department.css' // the flags' tones
 import './design-cards.css'
@@ -23,8 +23,9 @@ import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
  * owr-s2-39b step 6 (look round 7 C-O10b; the S2 lead's decision: the customer Overview's card bodies AS THE DESIGN; prototype rec.js:215-220,
  * v2.css:884 `.linkrow` / `.pplrow .ppl` / :883 `.kv`) — the five design cards that flow in two columns under "Where <customer> stands":
  *
- *   Asks & changes   a link row per order (its picture, "<b>number</b> · n things", "x on us · y on <customer> · z still to do", "your turn"),
- *                    the row opens that order's Changes tab; "<b>n things wait</b> on m orders." or "Nothing waits."
+ *   Asks & changes   a link row per order (its picture, "<b>number</b>", "on us · on <customer> · still to do", "your turn"), the row
+ *                    opens that order's Changes tab; "<b>Something waits</b> on m orders." or "Nothing waits." — owr-s2-41 step 6 (ONE
+ *                    count rule): no count of things here (the order's Changes badge is the ONE number; see overview/design.ts)
  *   People           the faces (the customer's people and the factory's given to it) as chips; "No person yet."; "People by customer"
  *   Next dates       a link row per order (its picture, "<b>date</b> · number", "subject · n lines", On hold, Late), the order's Overview
  *   Linked records   Agreed prices <year> (the price grain), General chat, "n orders" (the Work tab)
@@ -82,29 +83,30 @@ function More({ summary, children }: { summary: string; children: ReactNode }) {
 export function AsksDesignCard({ model, more }: { model: DesignCardsModel; more?: ReactNode }) {
   const t = useScopedT('parties')
   const { asks, customer, prefix, pictures } = model
-  const tone = asks.mine ? 'yellow' : asks.total > 0 ? 'blue' : 'slate'
+  // owr-s2-41 step 6 (ONE count rule): who waits, never how many — the order's Changes badge is the ONE number (overview/design.ts).
+  const tone = asks.mine ? 'yellow' : asks.rows.length > 0 ? 'blue' : 'slate'
   const answer = asks.reading ? (
     t('customers.overview.design.asks.reading')
-  ) : asks.total > 0 ? (
+  ) : asks.rows.length > 0 ? (
     <>
-      <b>{t('customers.overview.design.asks.waits', { count: asks.total })}</b> {t('customers.overview.design.asks.onOrders', { count: asks.rows.length })}
+      <b>{t('customers.overview.design.asks.waitsSome')}</b> {t('customers.overview.design.asks.onOrders', { count: asks.rows.length })}
     </>
   ) : (
     t('orders:changesTab.waiting.nothing')
   )
   return (
-    <OverviewCard icon={<ArrowLeftRight aria-hidden />} tone={tone} title={t('orders:overview.requests.title')} count={asks.total > 0 ? asks.total : null} answer={answer}>
+    <OverviewCard icon={<ArrowLeftRight aria-hidden />} tone={tone} title={t('orders:overview.requests.title')} count={null} answer={answer}>
       {asks.rows.length > 0 ? (
         <ul className="fw-cov-rows" aria-label={t('orders:overview.requests.title')}>
           {asks.rows.map((row) => {
-            const parts = [row.onUs > 0 ? t('customers.overview.design.asks.onUs', { count: row.onUs }) : null, row.onCustomer > 0 ? t('customers.overview.design.asks.onCustomer', { count: row.onCustomer, customer }) : null, row.still > 0 ? t('customers.overview.design.asks.still', { count: row.still }) : null].filter((part): part is string => part !== null)
+            const parts = sidesOf(row).map((side) => t(`customers.overview.design.asks.side.${side}`, { customer }))
             return (
               <li key={row.orderId}>
                 <Link className="fw-cov-row" href={orderPath(prefix, row.orderId, 'changes')}>
                   <RecordPicture source="order" recordId={row.orderId} number={row.number} size="cell" read={pictures} />
                   <span className="fw-cov-grow">
                     <span>
-                      <b>{row.number}</b> · {t('customers.overview.design.asks.things', { count: thingsOf(row) })}
+                      <b>{row.number}</b>
                     </span>
                     <small>{parts.join(' · ')}</small>
                   </span>
