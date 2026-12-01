@@ -255,7 +255,8 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
       {team.team ? (
         <div className="fw-ld-card-box fw-ld-team">
           <div className="fw-ld-team-head">
-            <PeoplePicture source={{ name: team.team.name, who: 'team', ...teamPictureOf(team.team) }} size="lg" nameBeside />
+            {/* owr-s5-28 step 1 (look W-76 (t); P teams.js:123 `tBadge(t, true)` = uPic 34): the 32 px size, made 34 in leader.css */}
+            <PeoplePicture source={{ name: team.team.name, who: 'team', ...teamPictureOf(team.team) }} size="md" nameBeside />
             <span className="fw-ld-team-name">
               <span className="fw-ld-team-title">{team.team.name}</span>
               <span className="fw-ld-team-load" aria-label={tl('leader.load', { orders: model.load.orders, baskets: model.load.baskets })}>

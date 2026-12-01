@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+/**
+ * owr-s5-28 — look9's FACES in S5's own floor files (look/S5.md rows "re-shot 12-01 on 3b7706e159"; the prototype measured on :8765):
+ * the leader's Team card, the basket rows, Me, the frame head's team mark, a run's first chat face. Each rule is S5's host rule; the
+ * shared face (lib/people-picture) and S1's thread (lib/record-thread) are never edited. Written, run at the end (Owner rule "checks only
+ * at the end").
+ */
+
+const src = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+/** A rule's body as written in a sheet (the text between `selector {` and its `}`). */
+const ruleOf = (css: string, selector: string): string => {
+  const at = css.indexOf(`${selector} {`)
+  expect(at, selector).toBeGreaterThan(-1)
+  return css.slice(at + selector.length + 2, css.indexOf('}', at))
+}
+
+describe('step 1 — the leader\'s Team card: the team\'s picture 34 px, its faces 34 px with a 2 px surface ring (W-76 (t)(t2))', () => {
+  const css = src('./leader/leader.css')
+  const view = src('./leader/view/LeaderHomeView.tsx')
+
+  it('(t) the team\'s picture: the 32 px size made 34, rounded 0.28 × 34, letters 0.38 × 34, the icon 0.54 × 34 (P uPic 34)', () => {
+    expect(view).toContain("<PeoplePicture source={{ name: team.team.name, who: 'team', ...teamPictureOf(team.team) }} size=\"md\" nameBeside />")
+    expect(view).not.toContain("...teamPictureOf(team.team) }} size=\"lg\"")
+    const pic = ruleOf(css, '.fw-ld-team-head > .fw-ppic.is-team')
+    expect(pic).toContain('width: 34px;')
+    expect(pic).toContain('height: 34px;')
+    expect(pic).toContain('border-radius: calc(34px * 0.28);')
+    expect(pic).toContain('--fw-ppic-letters: calc(34px * 0.38);')
+    const icon = ruleOf(css, '.fw-ld-team-head > .fw-ppic.is-team > svg')
+    expect(icon).toContain('width: calc(34px * 0.54);')
+    expect(icon).toContain('height: calc(34px * 0.54);')
+  })
+
+  it('(t2) the faces: 34 px, letters 0.38 × 34, the 2 px ring of the card\'s surface INSIDE the face (P `.tfaces .av` border), 8 px over', () => {
+    const face = ruleOf(css, '.fw-ld-team-head .fw-ld-faces > .fw-ppic')
+    expect(face).toContain('width: 34px;')
+    expect(face).toContain('height: 34px;')
+    expect(face).toContain('box-shadow: inset 0 0 0 2px var(--nds-surface);')
+    expect(face).toContain('--fw-ppic-letters: calc(34px * 0.38);')
+    // the overlap stays; the old outer ring (it lost to the shared tone rule) is gone
+    const over = ruleOf(css, '.fw-ld-faces > *')
+    expect(over).toContain('margin-inline-start: calc(var(--nds-space-8) * -1);')
+    expect(over).not.toContain('box-shadow')
+    expect(view).toContain('<PeoplePicture key={person.key} source={{ name: person.label }} size="md" nameBeside />')
+  })
+})
