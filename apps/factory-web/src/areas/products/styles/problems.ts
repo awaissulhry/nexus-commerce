@@ -21,22 +21,27 @@ export function readProblem(error: unknown): string {
   }
 }
 
-/** owr-f1-b (owr-s4-20b open): how long a refused (429) part read waits before its one quiet retry (the web keeps no Retry-After). */
+/** owr-f1-b (owr-s4-20b open): how long a refused (429) part read waits before its one quiet retry when the answer names no wait. */
 export const LIMITED_RETRY_MS = 2000
+/** owr-s4-29 (F1): the longest wait a quiet retry takes; an answer that asks a longer one goes to the part at once (Try again). */
+export const LIMITED_RETRY_MAX_MS = 10_000
 
 /**
- * owr-f1-b (owr-s4-20b open): a part read the API refused with 429 ("too many requests") is asked ONE more time, quietly, after
- * ~2 s (`LIMITED_RETRY_MS`; the web's ApiError keeps no Retry-After); a second refusal, or any other error, goes to the caller as it is
- * (the part says why, with Try again). `still`: whether the same part is still wanted when the wait ends — a revision chosen meanwhile
- * asks its own parts, so the old read is dropped (it never settles: the newer read owns the part).
+ * owr-f1-b (owr-s4-20b open): a part read the API refused with 429 ("too many requests") is asked ONE more time, quietly; a second
+ * refusal, or any other error, goes to the caller as it is (the part says why, with Try again). owr-s4-29 (F1): the wait is the
+ * answer's own Retry-After (the web's ApiError keeps it now), else ~2 s (`LIMITED_RETRY_MS`); an answer that asks for more than
+ * `LIMITED_RETRY_MAX_MS` is not waited for quietly — the part says why at once. `still`: whether the same part is still wanted when the
+ * wait ends — a revision chosen meanwhile asks its own parts, so the old read is dropped (it never settles: the newer read owns the part).
  */
 export function readOnceMore<T>(read: () => Promise<T>, still: () => boolean = () => true, later: (run: () => void, ms: number) => void = (run, ms) => void setTimeout(run, ms)): Promise<T> {
   return read().catch((error: unknown) => {
     if (!isApiError(error) || error.kind !== 'rate_limited') throw error
+    const wait = error.retryAfterMs ?? LIMITED_RETRY_MS
+    if (wait > LIMITED_RETRY_MAX_MS) throw error
     return new Promise<T>((resolve, reject) => {
       later(() => {
         if (still()) read().then(resolve, reject)
-      }, LIMITED_RETRY_MS)
+      }, wait)
     })
   })
 }

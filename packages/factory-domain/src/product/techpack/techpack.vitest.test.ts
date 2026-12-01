@@ -64,6 +64,7 @@ const FACTS: TechPackFacts = {
     id: '01900000-0000-7000-8000-0000000000aa',
     code: 'SEED-JKT-01',
     name: 'Touring jacket',
+    productName: 'Touring jacket',
     shortDescription: 'A made-up touring jacket',
     longDescription: null,
     textLanguage: 'en',
@@ -338,5 +339,29 @@ describe('the paper (owr-s4-7s, round 38 techPdfPages)', () => {
     const customer = techPackPaper(viewFor('BRAND'), META)
     expect(customer.styleLine).toBe('Touring jacket')
     expect(JSON.stringify(customer)).not.toContain('SEED-JKT-01')
+  })
+
+  // owr-s4-29 (F1; DONE-S4 "Not done": the PDF printed `productTypeName ?? productType` and the copy's text name; the tab's cover was
+  // aligned in owr-s4-14c / owr-s4-15b): the cover and every page name the product by its own name; the type is its name, else its kind.
+  it('owr-s4-29: the product\'s own name on the cover and every page (never the copy\'s text name); the type\'s name, else its kind in words', () => {
+    const texted: TechPackFacts = { ...FACTS, style: { ...FACTS.style, name: 'Giacca da turismo (testo)', productName: 'Touring jacket', productTypeName: null } }
+    const coverFacts = (language: 'en' | 'it', facts: TechPackFacts = texted) => {
+      const paper = techPackPaper(techPackViewOf(facts, { audience: 'INTERNAL', language, sections: [...TECH_PACK_SECTIONS], notAllowed: {} }), META)
+      const block = paper.sections.find((section) => section.section === 'COVER')!.blocks[0]!
+      return { paper, facts: block.kind === 'facts' ? Object.fromEntries(block.facts.map((fact) => [fact.label, fact.value])) : {} }
+    }
+    const en = coverFacts('en')
+    expect(en.facts).toMatchObject({ Name: 'Touring jacket', 'Product type': 'Jacket' })
+    expect(en.paper.styleLine).toBe('Touring jacket · SEED-JKT-01')
+    expect(en.paper.meta.subject).toBe('Touring jacket · SEED-JKT-01')
+    expect(JSON.stringify(en.paper)).not.toContain('Giacca da turismo (testo)')
+    expect(JSON.stringify(en.paper)).not.toMatch(/"JACKET"/)
+    expect(coverFacts('it').facts).toMatchObject({ Nome: 'Touring jacket', 'Tipo di prodotto': 'Giacca' })
+    // a type with a name of its own is said by it (trimmed); a blank name falls back to the kind
+    expect(coverFacts('en', { ...texted, style: { ...texted.style, productTypeName: '  Seed jacket ' } }).facts['Product type']).toBe('Seed jacket')
+    expect(coverFacts('en', { ...texted, style: { ...texted.style, productType: 'SUIT', productTypeName: '  ' } }).facts['Product type']).toBe('Race suit')
+    // the customer's copy: no code, the same name
+    const customer = techPackPaper(techPackViewOf(texted, { audience: 'BRAND', language: 'en', sections: [...TECH_PACK_SECTIONS], notAllowed: {} }), META)
+    expect([customer.styleLine, customer.meta.title]).toEqual(['Touring jacket', `TECH PACK Touring jacket ${META.label}`])
   })
 })

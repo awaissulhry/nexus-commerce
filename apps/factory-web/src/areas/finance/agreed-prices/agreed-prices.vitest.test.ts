@@ -110,8 +110,9 @@ describe('owr-s4-3 3.2 — each act through its office route (server A Shape)', 
       ['DELETE', '/pricing/agreed/steps/c1-s2'],
     ])
     expect(calls[0]!.body).toEqual({ partyId: 'party-c1', year: 2027 })
-    expect(calls[1]!.body).toEqual({ upTo: 40, version: 1 })
-    expect(calls[2]!.query).toEqual({ version: 3 })
+    // owr-s4-29 (F1): a step names the sheet it was read on (a step of a year never started is not stored yet)
+    expect(calls[1]!.body).toEqual({ upTo: 40, version: 1, partyId: 'party-c1', year: 2027 })
+    expect(calls[2]!.query).toEqual({ version: 3, partyId: 'party-c1', year: 2027 })
   })
 
   it('a new row, the percent (its count = changed), the asked prices agreed (its count = agreed)', async () => {

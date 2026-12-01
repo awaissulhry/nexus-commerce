@@ -207,12 +207,12 @@ export function orderLinePct(value: string | null | undefined, locale: Locale): 
 /**
  * owr-s4-27 (look round 7 S2-15; prototype js/rec.js:686 moneyTab "Margin", css/v2.css:888 table.lt2, css/q-order.css:38-51 table.qstk): the
  * ORDER page's Margin lines as the design — Line · Pieces · Price · Cost · Margin, in that order, no totals row (the design has none).
- * From the SAME read (GET /costing/margins/orders/:id), no new price source: Price = the line's net now (`value`, the price grain), Cost =
- * its cost now (`estimateCost`, the cost grain; none: "—" and the tag "no cost"), Margin = its margin now (`estimateMarginPct`, the margin
- * grain); each column only with its grain (the API drops the figure too: the money wall). Money in the kit's ONE money (`moneyText` =
- * formatMoney: "€ 3,360"), percents in the Money tab's (`orderLinePct`).
- * Kept, why (named in the notes): the design's Price and Cost are one piece's; the read carries the LINE's (all its pieces) — a cost per
- * piece is a new computation, so both stay per line and the margin is the same either way. The design's tag "standard" / "by hand" beside
+ * From the SAME read (GET /costing/margins/orders/:id), no new price source. owr-s4-29 (F1, the lead's D2; the design's Price and Cost are
+ * ONE piece's): Price = one piece's net now (`unitValue`, the price grain), Cost = one piece's cost now (`unitEstimateCost`, the cost
+ * grain; no cost yet: "—" and the tag "no cost") — both divided on the server (factory-domain margins perPieceOf), never here — Margin =
+ * the line's margin now (`estimateMarginPct`, the margin grain; the same per piece or per line); each column only with its grain (the API
+ * drops the figure too: the money wall). Money in the kit's ONE money (`moneyText` = formatMoney), percents in the Money tab's
+ * (`orderLinePct`). The design's tag "standard" / "by hand" beside
  * a cost is left out: the read names no cost source per line (a cost set by hand is the order's own line, the section's list above).
  * Mounted by the order page (sales/orders/record/money/view/MarginSection.tsx, S2's); Finance's page draws MarginLinesByStage.
  */
@@ -232,7 +232,7 @@ export function MarginLines({ detail, can }: { detail: OrderMargin; can: Pick<Ma
           {line.closedShort > 0 ? <span className="nds-summary-sub">{t('orderLines.closed', { count: line.closedShort })}</span> : null}
         </span>
       )
-    if (column === 'price') return moneyText(line.value ?? null, detail.currency, locale)
+    if (column === 'price') return moneyText(line.unitValue ?? null, detail.currency, locale)
     if (column === 'cost')
       return line.estimateCost === null || line.estimateCost === undefined ? (
         <span className="fw-fmg-ol-cost">
@@ -240,7 +240,7 @@ export function MarginLines({ detail, can }: { detail: OrderMargin; can: Pick<Ma
           <Tag>{t('orderLines.noCost')}</Tag>
         </span>
       ) : (
-        moneyText(line.estimateCost, detail.currency, locale)
+        moneyText(line.unitEstimateCost ?? null, detail.currency, locale)
       )
     return <span className="fw-fmg-ol-b">{orderLinePct(line.estimateMarginPct, locale)}</span>
   }

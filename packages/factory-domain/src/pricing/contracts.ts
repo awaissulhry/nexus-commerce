@@ -117,10 +117,14 @@ export type AddStepBody = z.output<typeof addStepBody>
 
 /** PUT /pricing/agreed/steps/:stepId — where a step ends (the next one starts one piece later). */
 export const stepParams = input({ stepId: id() })
-export const setStepBody = input({ upTo: z.number().int(), version: z.number().int().min(0) })
+// owr-s4-29 (F1, named by owr-f1-s4): the sheet the step was read on (its customer and year), optional. A step not stored yet has an
+// id worked out from its customer, year and quantity; read with `?year=` (a year never started) it is found only with them.
+const stepSheet = { partyId: z.uuid({ error: 'Name the customer.' }).optional(), year: z.coerce.number().int().optional() }
+export const setStepBody = input({ upTo: z.number().int(), version: z.number().int().min(0), partyId: stepSheet.partyId, year: z.number().int().optional() })
 export type SetStepBody = z.output<typeof setStepBody>
-/** DELETE /pricing/agreed/steps/:stepId?version= */
-export const stepOutQuery = input({ version: z.coerce.number().int().min(0) })
+/** DELETE /pricing/agreed/steps/:stepId?version=[&partyId=&year=] */
+export const stepOutQuery = input({ version: z.coerce.number().int().min(0), ...stepSheet })
+export type StepOutQuery = z.output<typeof stepOutQuery>
 
 /** POST /pricing/agreed/rows — a product in a leather added to the customer's list (it has no price yet: "Then type its prices."). */
 export const addRowBody = input({ partyId: id(), year: z.number().int(), ref: refInput })

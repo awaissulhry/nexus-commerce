@@ -7,7 +7,7 @@ import { REORDER_NOTICES as DOMAIN_NOTICES } from '@nexus/factory-domain/sales/p
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { filterCount, filtersOf, orderHeld, ppeKey, sizeMatrix, styleName, typeKey } from '../catalogue/model'
+import { filtersOf, orderHeld, ppeKey, sizeMatrix, styleName, typeKey } from '../catalogue/model'
 import { designScreen as catalogueScreen } from '../catalogue/fixtures'
 import { pickerLineCount, pickerStyles } from './view/Dialogs'
 import { LIMITS, NOTICE_CODES, PROBLEM_CODES, SOURCES, STATUSES } from './api'
@@ -220,8 +220,8 @@ describe('the catalogue', () => {
     const search = new URLSearchParams('q=jkt&category=JACKET&range=OWN_LABEL&ppe=CATEGORY_II&view=list')
     const filters = filtersOf(search)
     expect(filters).toEqual({ q: 'jkt', category: 'JACKET', season: null, ppe: 'CATEGORY_II', range: 'OWN_LABEL' })
-    expect(filterCount(filters)).toBe(3)
     // owr-f1-b: the address writer `catalogueHref` went (no caller); the page only reads its filters.
+    // owr-s4-29: `filterCount` went too (only this test read it).
     expect(filtersOf(new URLSearchParams('range=EVERYTHING')).range).toBe('ALL')
   })
   it('says a PPE category and a type from their codes, in both languages', () => {

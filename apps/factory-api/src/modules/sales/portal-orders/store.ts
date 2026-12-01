@@ -212,9 +212,16 @@ export async function orderSubjects(db: Reader, orderIds: readonly string[]): Pr
 }
 
 /** The party's SENT portal requests with no order yet (the list's "Requested"), with their pieces. */
+/**
+ * owr-s4-29 (F1; S2's yes): ONE rule for the requests the portal's order list shows (GET /portal/sales-orders, every chip) and the
+ * catalogue card counts with its orders (portal-ordering/catalogue-pictures ordersWith; design prod.js:36 `prodOrders`, ONE list): the
+ * SENT ones — a draft is no row yet, an ACCEPTED one is its order's row (counted once), a REFUSED or WITHDRAWN one is gone.
+ */
+export const LISTED_REQUEST = { status: 'SENT' } as const
+
 export async function sentRequests(db: Reader, companyId: string) {
   const requests = await db.portalOrderRequest.findMany({
-    where: { companyId, status: 'SENT' },
+    where: { companyId, ...LISTED_REQUEST },
     // pg-fx4: its subject (the draft's title, od- s.3: partner-readable) names the row. NEVER `styleIds` or `decidedById` here: the
     // partner role cannot read them (the whole read would fail).
     // owr-s2-22: + the customer's own number ("Your order 7", partner-readable), given at its first Send.

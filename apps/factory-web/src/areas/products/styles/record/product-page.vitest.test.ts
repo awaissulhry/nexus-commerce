@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import * as productModel from './product-model'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { ApiError } from '../../../../lib/api/errors'
-import { LIMITED_RETRY_MS, readOnceMore } from '../problems'
+import { LIMITED_RETRY_MAX_MS, LIMITED_RETRY_MS, readOnceMore } from '../problems'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { beforeReleaseRows, howItIsMadeOf, howToOf, materialWordsOf, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, summaryRowsOf, whereUsedOf } from './product-model'
 
@@ -358,6 +358,11 @@ describe('owr-s4-14b — the band as the design', () => {
     expect(css).toMatch(/\.fw-pd-bandacts \{[^}]*flex-wrap: wrap;[^}]*max-width: 100%;/)
     expect(css).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-rcf-primary:has\(> \.fw-pd-bandacts\) \{ flex: 1 1 100%; min-width: 0; \}/)
     expect(css).toContain('.fw-pd-bandacts > * { flex: 1 1 auto; justify-content: center; }')
+    // owr-b-39 (S4's yes): the same lines at 653 px of the band's own room (the frame's `@container fw-band` twin) — the two blocks
+    // say the same three lines, so the product band and the frame switch together.
+    expect(css).toMatch(/@container fw-band \(max-width: 653px\) \{\n {2}\.fw-rcf-primary:has\(> \.fw-pd-bandacts\) \{ flex: 1 1 100%; min-width: 0; \}/)
+    const block = (head: string) => css.slice(css.indexOf(head), css.indexOf('\n}', css.indexOf(head))).split('\n').slice(1).join('\n')
+    expect(block('@container fw-band (max-width: 653px) {')).toBe(block('@media (max-width: 719px) {'))
   })
 })
 
@@ -491,7 +496,8 @@ describe('owr-s4-20c — the Overview as the design: How it is sized 34 px, Prod
 })
 
 // owr-f1-b (owr-s4-20b open): a part read of the product page refused with 429 is asked ONE more time, quietly, after ~2 s (problems
-// readOnceMore; the web's ApiError keeps no Retry-After) — only while the same revision is in view; a second refusal says why as before.
+// readOnceMore; owr-s4-29: the wait is the answer's Retry-After when it sends one) — only while the same revision is in view; a second
+// refusal says why as before.
 describe('owr-f1-b — StyleRecord loadParts: one quiet retry of a refused (429) part read', () => {
   const limited = () => new ApiError('rate_limited', 429, 'rate_limited', 'Too many requests.')
   const clock = () => {
@@ -551,6 +557,26 @@ describe('owr-f1-b — StyleRecord loadParts: one quiet retry of a refused (429)
     waits[0]!.run()
     expect(await settled(answer)).toBe('pending')
     expect(calls()).toBe(1)
+  })
+
+  // owr-s4-29 (F1): the web keeps the answer's Retry-After now — the quiet retry waits what the API asked, up to 10 s.
+  it('owr-s4-29: the wait is the answer\'s Retry-After; a longer one than 10 s is not waited for quietly (the part says why at once)', async () => {
+    const asked = (ms: number | null) => new ApiError('rate_limited', 429, 'rate_limited', 'Too many requests.', null, [], ms)
+    const three = clock()
+    const answer = readOnceMore(reader([asked(3000), 'bom']).read, () => true, three.later)
+    await settled(answer)
+    expect(three.waits.map((wait) => wait.ms)).toEqual([3000])
+    three.waits[0]!.run()
+    await expect(answer).resolves.toBe('bom')
+    const edge = clock()
+    await settled(readOnceMore(reader([asked(LIMITED_RETRY_MAX_MS), 'bom']).read, () => true, edge.later))
+    expect(edge.waits.map((wait) => wait.ms)).toEqual([10_000])
+    const long = clock()
+    const longRead = reader([asked(45_000), 'never'])
+    await expect(readOnceMore(longRead.read, () => true, long.later)).rejects.toMatchObject({ kind: 'rate_limited', retryAfterMs: 45_000 })
+    expect(long.waits).toEqual([])
+    expect(longRead.calls()).toBe(1)
+    expect(LIMITED_RETRY_MAX_MS).toBe(10_000)
   })
 
   it('StyleRecord: every part read of loadParts goes through it, for the revision it was asked for', () => {

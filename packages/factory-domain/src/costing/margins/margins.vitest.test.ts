@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { averageMarginPct, estimateNowOf, leatherInMix, marginPctOf, mixOfSnapshot, partsInMix, shareOf, shareParts, totalOf, valueNowOf, waterfallOf, type Parts } from './rules'
+import { averageMarginPct, estimateNowOf, leatherInMix, marginPctOf, mixOfSnapshot, partsInMix, perPieceOf, shareOf, shareParts, totalOf, valueNowOf, waterfallOf, type Parts } from './rules'
 
 /**
  * Order margin from estimate to actual (B-W2a-29; FIN-047): shares add up exactly, a quote's cost keeps its mix, an open
@@ -105,5 +105,21 @@ describe('the margin', () => {
     expect(steps).toHaveLength(7)
     expect(quoted.value - totalOf(quoted.parts) + steps.reduce((sum, step) => sum + step.amount, 0)).toBe(now.value - totalOf(now.parts) - now.freight)
     expect(waterfallOf(quoted, { ...now, freight: 0 })).toHaveLength(6)
+  })
+})
+
+// owr-s4-29 (F1, the lead's D2; design rec.js:687): the order's Margin lines say ONE piece's price and cost — Decimal, rounded half up once.
+describe('owr-s4-29 — one piece of the pieces still to deliver', () => {
+  it('divides in minor units, half up once; no amount or no piece left: null', () => {
+    expect(perPieceOf(960_000, 40)).toBe(24_000)
+    expect(perPieceOf(574_400, 40)).toBe(14_360)
+    expect(perPieceOf(100_000, 3)).toBe(33_333)
+    expect(perPieceOf(5, 2)).toBe(3)
+    expect(perPieceOf(200_000, 3)).toBe(66_667)
+    expect(perPieceOf(null, 4)).toBeNull()
+    expect(perPieceOf(126_000, 0)).toBeNull()
+    expect(perPieceOf(126_000, -1)).toBeNull()
+    // the line's value now over its pieces now: 168,000 for 4, 1 closed short → 126,000 for 3 → 42,000 a piece
+    expect(perPieceOf(valueNowOf(168_000, 4, 1), 4 - 1)).toBe(42_000)
   })
 })

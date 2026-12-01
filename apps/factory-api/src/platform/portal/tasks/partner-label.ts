@@ -180,6 +180,11 @@ export interface PartnerLabel {
   readonly yours: PartnerParts['yours']
   /** What the label says after that number; null: nothing. */
   readonly detail: Words | null
+  /**
+   * owr-s3-22: the approval's kind when the task answers one of this party's approvals (its code only; the web words it); absent on
+   * any other task. Read from the same party-walled approval rows as the label, never from the label's words.
+   */
+  readonly approval?: ApprovalKind
 }
 
 /**
@@ -219,18 +224,20 @@ export async function partnerTaskLabelsOf(client: Client, partyId: string, tasks
     if (task.recordType === APPROVAL_RECORD) {
       const approval = approvalOf.get(task.recordId)
       if (!approval) continue
-      const name = APPROVAL_KINDS[approval.kind as ApprovalKind].name
+      const kind = approval.kind as ApprovalKind // owr-s3-22
+      const name = APPROVAL_KINDS[kind].name
       // B-PR-31: a counter-offer reads its request's order (or the kind's name alone), never the office's label.
       const counter = approval.recordType === COUNTER_OFFER_RECORD
       if (counter || CUSTOMER_RECORDS.has(approval.recordType)) {
         const parts = counter ? counterPartsOf(approval.recordId) : partsOf(approval.recordType, approval.recordId)
-        labels.set(task.id, { words: approvalWords(name, parts?.words ?? null), yours: parts?.yours ?? null, detail: parts?.detail ?? null })
+        labels.set(task.id, { words: approvalWords(name, parts?.words ?? null), yours: parts?.yours ?? null, detail: parts?.detail ?? null, approval: kind })
         continue
       }
       // Any other record keeps the label it was asked with: the kind's name follows the reader's language, and a sample round's or
-      // a swatch's own words too (its own party's row; not found: as the label says it).
+      // a swatch's own words too (its own party's row; not found: as the label says it). owr-s3-22: a label that is not "<kind's
+      // name> · <record>" keeps its words as they are and still carries its kind.
       const rest = approvalRestOf(task.recordLabel, name)
-      if (rest !== null) labels.set(task.id, { words: approvalWords(name, rest === '' ? null : (sampleOf(approval.recordType, approval.recordId) ?? sameWords(rest))), yours: null, detail: null })
+      labels.set(task.id, { words: rest === null ? sameWords(task.recordLabel) : approvalWords(name, rest === '' ? null : (sampleOf(approval.recordType, approval.recordId) ?? sameWords(rest))), yours: null, detail: null, approval: kind })
     } else if (CUSTOMER_RECORDS.has(task.recordType)) {
       const parts = partsOf(task.recordType, task.recordId)
       labels.set(task.id, parts ? { words: parts.words, yours: parts.yours, detail: parts.detail } : { words: sameWords(NO_NUMBER), yours: null, detail: null })
