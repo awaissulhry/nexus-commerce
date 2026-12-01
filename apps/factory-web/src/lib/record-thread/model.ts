@@ -22,7 +22,7 @@ export interface ThreadApiMessage {
   forFloor: boolean
   body: string
   mentions?: readonly string[]
-  attachments: ReadonlyArray<{ id: string; originalName: string; contentType: string; sizeBytes: number; status: CardFileStatus; locked?: 'MEASUREMENTS' | 'PRICED' /* B-CP-014 */ | undefined }>
+  attachments: ReadonlyArray<{ id: string; originalName: string; contentType: string; sizeBytes: number; status: CardFileStatus; locked?: 'MEASUREMENTS' | 'PRICED' /* B-CP-014 */ | undefined; /* owr-s1-23: a voice note's kept length (office) */ seconds?: number | undefined }>
   /** B-TH-231 (B-TH-029): the message's files the reader may not see (counted, never dropped). */
   hiddenAttachments?: number | undefined
   // ---- B-TH-236 (B-TH-049, B-TH-050): the typed amount (price grain only), what it answers or corrects, its newest correction.
@@ -130,7 +130,7 @@ export function cardOf(message: ThreadApiMessage, sources: CardSources): CardMes
     // owr-s1-7b: the message names the reader (a note, or a message the customer reads): their name, for the highlight and the bar.
     ...(sources.me && (message.mentions ?? []).includes(sources.me) && sources.names.get(sources.me) ? { atMe: sources.names.get(sources.me) } : {}),
     // B-TH-231: a sheet locked for the reader (B-TH-083) and the files the API left out are counted, never shown by name.
-    files: message.attachments.filter((file) => !file.locked).map((file) => ({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, contentType: file.contentType, status: file.status })),
+    files: message.attachments.filter((file) => !file.locked).map((file) => ({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, contentType: file.contentType, status: file.status, ...(file.seconds !== undefined ? { seconds: file.seconds } : {}) })),
     ...(message.hiddenAttachments ? { hiddenFiles: message.hiddenAttachments } : {}),
     ...(message.attachments.some((file) => file.locked === 'MEASUREMENTS') ? { lockedSheets: message.attachments.filter((file) => file.locked === 'MEASUREMENTS').length } : {}),
     // B-CP-014: a file that shows prices, locked for a reader who does not see prices: counted in its own words, never named.

@@ -5,6 +5,7 @@ import { CATALOGUE } from '../../i18n/messages'
 import { render } from '../parts/testing'
 import { CHAT_VOICE_SECONDS, mss, progressOf, showsMic, voiceContentType, voiceName } from './model'
 import { VoiceBar } from './view/VoiceBar'
+import { VoiceBubble } from './view/VoiceBubble'
 
 /**
  * owr-s1-5 step 5.2 — the chat's voice notes: "m:ss", the 120 s chat limit (the server's), the bars' progress, the mic ↔ Send by the
@@ -68,5 +69,18 @@ describe('voice notes in the chat', () => {
     const css = readFileSync(new URL('./voice.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-rt-voice-sec \{\s*flex: none;\s*font-size: 11\.5px;\s*color: var\(--nds-text-2\);\s*font-variant-numeric: tabular-nums;\s*\}/)
     expect(css).toMatch(/\.fw-rt-voicebar \{\s*flex: 1 1 auto;\s*inline-size: 100%;/)
+  })
+
+  it('owr-s1-23: the length the file kept shows at once ("0:08", whole seconds) and the file is then not probed; without it, no time', () => {
+    expect(render(createElement(VoiceBubble, { fileId: 'f1', seconds: 8 }))).toMatch(/<span class="fw-rt-voice-sec">0:08<\/span>/)
+    expect(render(createElement(VoiceBubble, { fileId: 'f1', seconds: 77 }))).toMatch(/<span class="fw-rt-voice-sec">1:17<\/span>/)
+    expect(render(createElement(VoiceBubble, { fileId: 'f1' }))).toMatch(/<span class="fw-rt-voice-sec"><\/span>/)
+    expect(render(createElement(VoiceBubble, { fileId: 'f1', seconds: null }))).toMatch(/<span class="fw-rt-voice-sec"><\/span>/)
+    const bubble = readFileSync(new URL('./view/VoiceBubble.tsx', import.meta.url), 'utf8')
+    expect(bubble).toContain('const [length, setLength] = useState<number | null>(kept)')
+    expect(bubble).toMatch(/const lengthOf = \(element: HTMLAudioElement\) => \{\s*if \(kept !== null\) return/)
+    // The office message row hands the kept length to the bubble.
+    const row = readFileSync(new URL('../card/view/MessageRow.tsx', import.meta.url), 'utf8')
+    expect(row).toContain('<VoiceBubble key={file.id} fileId={file.id} seconds={file.seconds} />')
   })
 })

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openRecordChat, recordChatCard } from './_harness/ui' // owb-of-lm22 → owr-s1-4: the record's chat in the ONE chat panel
+import { openRecordChat } from './_harness/ui' // owb-of-lm22 → owr-s1-4: the record's chat in the ONE chat panel
 import { bandChatButton, chatPanel, openBandChat } from './_harness/portal-chat' // owb-po-f4b: a portal order's conversation
 import { homeHeading } from './_harness/portal-home' // owb-po-f4b: the Home's heading is the band's greeting
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testing/two-brands'
