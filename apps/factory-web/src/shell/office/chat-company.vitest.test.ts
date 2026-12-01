@@ -7,7 +7,8 @@ import { OfficeChatStateContext, type OfficeChatState } from '../../areas/_share
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { OfficeSessionProvider, useOfficeSession } from '../../lib/session/context'
-import { companyPrefix, type OfficeSession } from '../../lib/session/session'
+import { companyPrefix, companyPrefixOf, type OfficeSession } from '../../lib/session/session'
+import { useRecordThread, type RecordThreadHost } from '../../areas/_shared/record-thread/use-record-thread'
 import { OfficeChatPanelHost } from './chat/OfficeChatPanel'
 import { OfficeShell } from './OfficeShell'
 
@@ -111,8 +112,54 @@ describe('owr-b-33 — the office chat host gets the address\'s company', () => 
     expect(view.match(/<OfficeChatPanelHost\b/g)).toHaveLength(1)
     const docked = read('../../areas/_shared/record-thread/DockedOfficeThread.tsx')
     expect(docked).toContain('const session = useOfficeSession()')
-    expect(docked).toContain("prefix: companyPrefix(session.company?.code ?? ''),")
+    // owr-b-37: the docked window's own links read the thread's ONE prefix (the record's company), never the address's again
+    expect(docked).toContain('prefix: base.prefix, // owr-b-37: the record\'s company')
+    expect(docked).not.toContain('companyPrefix(')
     const thread = read('../../areas/_shared/record-thread/use-record-thread.ts')
-    expect(thread).toContain("const prefix = companyPrefix(session.company?.code ?? '')")
+    expect(thread).toContain("const pagePrefix = companyPrefix(session.company?.code ?? '')")
+    expect(thread).toContain('const prefix = companyPrefixOf(host.record.companyId, session.company ? [session.company, ...session.companies] : session.companies, pagePrefix) ?? pagePrefix')
+  })
+})
+
+/** owr-b-37: the prefix the thread hook hands the docked window (`base.prefix`) and builds its cards' links with, for a host on a page. */
+const thread: { prefix: string | null } = { prefix: null }
+function ThreadProbe({ host }: { host: RecordThreadHost }): ReactElement {
+  const { base } = useRecordThread(host)
+  thread.prefix = base.prefix
+  return createElement('p', { children: 'thread' })
+}
+function threadPrefixAt(session: OfficeSession, host: RecordThreadHost): string | null {
+  thread.prefix = null
+  stubFetch()
+  renderToStaticMarkup(
+    createElement(I18nProvider, {
+      locale: 'en',
+      messages: messagesFor('en', ['shell', 'ds-words', 'record-thread']),
+      children: createElement(OfficeSessionProvider, { session, children: createElement(ThreadProbe, { host }) }),
+    }),
+  )
+  return thread.prefix
+}
+const ORDER = { type: 'SalesOrder', id: '0190f0e2-5555-7000-8000-0000000000a1' }
+
+describe('owr-b-37 — a docked thread links to ITS record\'s company, not the address\'s', () => {
+  it('a company-ALPHA order docked on a /w/BETA page: the thread\'s links are /w/ALPHA/… (place, files, in-project, a task, Mail to sort)', () => {
+    expect(threadPrefixAt(AT_BETA, { record: { ...ORDER, companyId: COMPANY_A.id }, title: 'SO-1', recordLabel: 'SO-1' })).toBe('/w/ALPHA')
+  })
+
+  it('the page\'s own record (company BETA) and a record of no company: the page\'s address, as before', () => {
+    expect(threadPrefixAt(AT_BETA, { record: { ...ORDER, companyId: COMPANY_B.id }, title: 'SO-2', recordLabel: 'SO-2' })).toBe('/w/BETA')
+    expect(threadPrefixAt(AT_BETA, { record: { ...ORDER, companyId: null }, title: 'SO-3', recordLabel: 'SO-3' })).toBe('/w/BETA')
+  })
+
+  it('the page\'s company counts even when the grants list only another one (the page\'s own record keeps its address)', () => {
+    const onlyAlpha: OfficeSession = { ...AT_BETA, companies: [COMPANY_A] }
+    expect(threadPrefixAt(onlyAlpha, { record: { ...ORDER, companyId: COMPANY_B.id }, title: 'SO-4', recordLabel: 'SO-4' })).toBe('/w/BETA')
+  })
+
+  it('companyPrefixOf: the company\'s code among the person\'s; no company → the given prefix; an unknown company → null (no link)', () => {
+    expect(companyPrefixOf(COMPANY_A.id, [COMPANY_A, COMPANY_B], '/w/BETA')).toBe('/w/ALPHA')
+    expect(companyPrefixOf(null, [COMPANY_A, COMPANY_B], '/w/BETA')).toBe('/w/BETA')
+    expect(companyPrefixOf('c-unknown', [COMPANY_A, COMPANY_B], '/w/BETA')).toBeNull()
   })
 })

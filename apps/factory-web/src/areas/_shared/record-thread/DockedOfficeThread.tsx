@@ -73,7 +73,6 @@ import type { RecordThreadBase, RecordThreadHost } from './use-record-thread'
 import { useDockTop } from './ThreadPick' // F-OP-202: the dock's pick band, the card's first band
 // B-TH-251 (PROJ.linked-F05): "In project …" on the head of a record a project may link.
 import { useInProject } from '../../products/projects/record/linked/use-in-project'
-import { companyPrefix } from '../../../lib/session/session'
 // ---- B-TH-280: what only the old record panels drew lives on here (the panels went): the files in depth in the Files view, the
 // record's requests to its partner and its invitations in windows (Withdraw, Change, Revoke), and the record's approval history.
 import { previewLink } from '../../../record-panels/files/api'
@@ -182,7 +181,7 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
   // ---- F-SA-244: the conversation the read named, when it is another record's: its page, the conversation shown there.
   const place = base.server.place ?? null
   const placePage = place && (place.type !== key.type || place.id !== key.id) ? recordAddress({ type: place.type, id: place.id }, OFFICE_PAGES) : null
-  const placeHref = placePage ? `${companyPrefix(session.company?.code ?? '')}${placePage}${placePage.includes('?') ? '&' : '?'}thread=open` : null
+  const placeHref = placePage ? `${base.prefix}${placePage}${placePage.includes('?') ? '&' : '?'}thread=open` : null
   // ---- end F-SA-244
 
   // ── the Head's View (T1-F04) ────────────────────────────────────────────────────────────────────────────────────────
@@ -321,7 +320,7 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
 
   // ---- B-TH-251 (PROJ.linked-F05): the projects this record is in that the reader may open (threads.read), read once and again when
   // this record is linked or unlinked; the Head's "In project: …" chip opens the first.
-  const inProject = useInProject(api, key, held.has('threads.read'), companyPrefix(session.company?.code ?? ''))
+  const inProject = useInProject(api, key, held.has('threads.read'), base.prefix)
   // ---- end B-TH-251
 
   // ── Ask a partner to approve, Share with a partner (the record-panels modules' own containers and dialogs) ────────────
@@ -408,7 +407,7 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
     partyId: partyId ?? null,
     canShare: can.share,
     onProblem: (problem) => base.notify({ ns: FILES_VIEW_NS, key: problem, tone: 'danger' }),
-    hrefOf: (record) => orderFileHrefOf(record, { prefix: companyPrefix(session.company?.code ?? ''), id: key.id, companyId: host.record.companyId }), // F-OF-101
+    hrefOf: (record) => orderFileHrefOf(record, { prefix: base.prefix, id: key.id, companyId: host.record.companyId }), // F-OF-101
     // F-OF-103: "Add files…" in this window (the order; no line is known here), and this thread's files read again after it.
     companyId: host.record.companyId,
     canUpload: can.upload,
@@ -439,7 +438,7 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
     files: filesOpen && can.readFiles && base.filesRead ? base.files : null,
     canUpload: can.upload,
     canRead: can.readFiles,
-    prefix: companyPrefix(session.company?.code ?? ''),
+    prefix: base.prefix, // owr-b-37: the record's company
     reloadFiles: () => void base.loadFiles(),
     openPdf: openOneFile,
   })
