@@ -691,6 +691,20 @@ export const listOrdersContract = defineContract({
             readyNow: z.number().int(),
             withheld: z.array(z.enum(PRODUCTION_WITHHELD)),
           }).optional(),
+          // ── owr-s2-34 (look round 5, C-O10a: the customer's Work tab as the design, prototype rec.js ordersGrid; additive) ──
+          /**
+           * The order is restricted on the floor (only named workers make it): the design's Urgency column says "Restricted" when the
+           * order is not late. An office fact (the portal never reads this answer); every reader of the row reads it.
+           */
+          restricted: z.boolean(),
+          /**
+           * Only with `production=true` — the departments of the order's route in order, each DONE, here NOW or TO_COME: the ONE rule of
+           * the orders sheet and the portal (portal-orders/departments.ts orderDepartmentsIn), behind the sheet's production wall
+           * (orders.view or workorders.view over the row, else null). Department numbers only — never a worker, a team or a basket.
+           * null: no route, a cancelled order, or the wall. "Where it is" draws them as the department bar after the chip.
+           */
+          departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(),
+          // ── end owr-s2-34 ──
           // ── B-CP-018 (customer page plan C2d): the price check, read only for a price holder (absent without the price grain) ──
           /** The customer's price of the order: its total row, else the sum of its line prices when every line has one; null: none yet. */
           brandPrice: money.price(z.number().int().nullable()),
