@@ -154,6 +154,11 @@
       "label": "Messaggio fissato {n} di {count}: andate al messaggio"
     }
   },
+  "record-thread-popups": {
+    "viewer": {
+      "goToMessage": "Mostrate nella chat"
+    }
+  },
   "safety-reports": {
     "held": {
       "offline": "Nessuna connessione: riprovate quando siete di nuovo online."
