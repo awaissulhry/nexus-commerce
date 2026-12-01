@@ -1,0 +1,31 @@
+# Build context of this directory's Dockerfile (GOLIVE step 3). BuildKit reads <Dockerfile>.dockerignore beside the
+# Dockerfile. Not a root .dockerignore: Railway's builder applies a root .dockerignore to Commerce's own builds too.
+#
+# An allow-list: only what the factory web image is built from goes to the builder. Everything else stays out, and so
+# does every .env: on a developer machine the root .env holds production credentials.
+*
+!package.json
+!package-lock.json
+!turbo.json
+!patches/
+!apps/factory-web/
+!packages/ui/
+!packages/shared/
+!packages/factory-domain/
+
+**/node_modules
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/.next
+**/.next-*
+**/dist
+**/.turbo
+**/coverage
+**/playwright-report
+**/test-results
+**/*.tsbuildinfo
+**/.DS_Store
+# The browser tests (Playwright): next build does not read them.
+apps/factory-web/tests

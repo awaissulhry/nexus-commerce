@@ -1,0 +1,144 @@
+# The factory's container images (GOLIVE step 3: the factory on a server of the Owner's own). Built here on GitHub,
+# never on a Mac, for linux/amd64; infra/factory/server/compose.yml runs them.
+#
+#   ghcr.io/<owner>/factory-api      apps/factory-api/Dockerfile, target runtime: the API, the worker and the scheduler
+#   ghcr.io/<owner>/factory-migrate  apps/factory-api/Dockerfile, target migrate: packages/factory-db's migrations
+#   ghcr.io/<owner>/factory-web      apps/factory-web/Dockerfile: the web
+#
+# Tags: sha-<the commit's first 10 characters> (one fixed build: the server names one of these) and main (the newest
+# build of main). Each image passes scripts/ci/check-image-secrets.sh, Commerce's "no secret in the image" check (the
+# image's variables, secret-shaped files under /app, live-secret patterns under /app outside node_modules and in the
+# build history), before it is pushed.
+#
+#   push to main       a file the images are built from changed: build, check, push
+#   workflow_dispatch  build and check; push only when asked, and only from main
+#
+# Only GITHUB_TOKEN (packages: write); no other secret is read. Nothing deploys from here: the server takes a new tag
+# when a person updates it (infra/factory/server/README.md).
+
+name: Factory images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/factory-api/**'
+      - 'apps/factory-web/**'
+      - 'packages/factory-*/**'
+      - 'packages/db-kit/**'
+      # The design system and the shared package, which the web compiles in.
+      - 'packages/ui/**'
+      - 'packages/shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      # The Dockerfiles run `turbo prune`, which reads turbo.json; the web applies the root's patches.
+      - 'turbo.json'
+      - 'patches/**'
+      - 'scripts/ci/check-image-secrets.sh'
+      - '.github/workflows/factory-images.yml'
+      - '!**/*.md'
+  workflow_dispatch:
+    inputs:
+      push:
+        description: Push the images to GHCR (only from main)
+        type: boolean
+        default: false
+
+# One run at a time, in order, so `main` always ends on the newest build; a newer push replaces a run still waiting.
+concurrency:
+  group: factory-images-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: factory-${{ matrix.image }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: api
+            file: apps/factory-api/Dockerfile
+            target: runtime
+          - image: migrate
+            file: apps/factory-api/Dockerfile
+            target: migrate
+          - image: web
+            file: apps/factory-web/Dockerfile
+            target: runtime
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Names
+        id: names
+        env:
+          IMAGE_NAME: ${{ matrix.image }}
+          PUSH_ASKED: ${{ inputs.push == true }}
+        run: |
+          set -euo pipefail
+          # Image names are lower case; an owner's name may not be.
+          owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          repo="ghcr.io/$owner/factory-$IMAGE_NAME"
+          image="$repo:sha-${GITHUB_SHA:0:10}"
+          push=false
+          if [ "$GITHUB_REF" = refs/heads/main ] && { [ "$GITHUB_EVENT_NAME" = push ] || [ "$PUSH_ASKED" = true ]; }; then push=true; fi
+          {
+            echo "repo=$repo"
+            echo "image=$image"
+            echo "push=$push"
+          } >> "$GITHUB_OUTPUT"
+          echo "$image (push: $push)"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          tags: ${{ steps.names.outputs.image }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          load: true
+          provenance: false
+
+      - name: No secret in the image
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+        run: scripts/ci/check-image-secrets.sh "$IMAGE"
+
+      - name: Size
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+        run: |
+          bytes=$(docker image inspect "$IMAGE" --format '{{.Size}}')
+          echo "$IMAGE: $((bytes / 1048576)) MB unpacked"
+
+      - name: Log in to GHCR
+        if: steps.names.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        if: steps.names.outputs.push == 'true'
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          REPO: ${{ steps.names.outputs.repo }}
+        run: |
+          set -euo pipefail
+          docker push "$IMAGE"
+          docker tag "$IMAGE" "$REPO:main"
+          docker push "$REPO:main"
