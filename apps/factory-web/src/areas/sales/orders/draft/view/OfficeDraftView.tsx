@@ -12,7 +12,7 @@ import { Button, Skeleton } from '@nexus/ui/primitives'
 import { Combobox, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { draftTitleOf, draftViewOf, productRowsOf, rowProductOf, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
-import { requestTitleOf } from '../request-title' // owr-s2-39a step 1: the band's ONE title
+import { requestHeadOf, requestTitleOf } from '../request-title' // owr-s2-39a step 1: the band's ONE title · owr-s2-42 item 3: its number + subject
 import type { DraftRecord, SavedBy } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { DraftPage } from '../../../../../lib/order-draft/view/DraftPage'
@@ -266,9 +266,9 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
     />
   )
   // ---- owb-of5 step 1: the band's facts — its number (Sent), its life (the band read's, else the draft's own status), its main button
-  const number = model.band?.number ?? record?.request.number ?? null
   // owr-s2-39a step 1: the order's own subject (the band read's, else the draft's) — never the first line's style (draftTitleOf).
-  const subject = model.band ? model.band.subject : (record?.request.subject ?? null)
+  // owr-s2-42 (item 3): both through ONE helper (`requestHeadOf`) — the page's chat title reads the same.
+  const { number, subject } = requestHeadOf(model.band, record?.request)
   const bandTitle = requestTitleOf({ number, subject }, { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') })
   const life = model.band ? { life: model.band.life, note: null } : orderLifeOf({ request: { status: record?.request.status ?? 'DRAFT' } })
   const rowCount = record ? productRowsOf(record.request).length : 0
@@ -375,6 +375,10 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       personId={null}
       threadLabel={t('thread.title')}
       thread={thread}
+      // owr-s2-42 (item 3, look round 8 S2-17): a SENT order's chat lives in the office's ONE chat panel, as the confirmed order's (the frame
+      // needs the page's record for it; without a panel it keeps the dock) — "+ Add people" then opens the same chat info. A Draft keeps
+      // its dock (S1's chat reads no draft).
+      {...(record.request.status === 'SENT' ? { record: { type: 'PortalOrderRequest', id: record.request.id } } : {})}
       band={{
         back,
         // owb-of5: "number · subject" once the order has its number (Sent). owr-s2-39a step 1 (look round 7 S2-17 "No-subject"; P/rec.js:80):

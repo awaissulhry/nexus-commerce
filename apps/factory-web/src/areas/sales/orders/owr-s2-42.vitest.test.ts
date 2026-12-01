@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { orderPeopleOf, personChipsOf, type MemberFace } from './record/overview/people'
+import { requestHeadOf, requestTitleOf } from './draft/request-title'
+import { addPeopleOf, requestChatOf } from './draft/view/DraftOverview'
+import { onChatInfoAsk, takePendingAdd, type ChatInfoAsk } from '../../../lib/chat-panel/profile/bus'
+import type { FrameDoor } from '../../_shared/record-frame/model'
 
 /**
  * owr-s2-42 — the last S2 fix PR: look round 8's S2 rows (LF2/look/S2.md "## Real-side round 8", "Next PR — S2's" 1–9) + the portal's
@@ -61,5 +65,58 @@ describe('owr-s2-42 item 2 — the People card counts the chat\'s members, the b
   it('a hidden face or a member twice is never counted twice nor at all (one rule for both numbers)', () => {
     const twice = [...members, face('u:u-buyer', 'Seed Portal Buyer'), { key: 'factory:1', userId: null, name: null, hidden: true }]
     expect(orderPeopleOf(twice, () => '').length).toBe(2)
+  })
+})
+
+// ---- item 3: S2-17 the Sent page (prototype chat.js:28 the chat's title; rec.js:104 People → app.js:119 `chatPeople`) --------------------
+describe('owr-s2-42 item 3 — the Sent page: the chat\'s title is the band\'s; "+ Add people" opens the confirmed order\'s door', () => {
+  const words = { draft: 'Draft order', newOrder: 'New order' }
+
+  it('(a) ONE head for the band and the chat: the band read\'s number + subject, else the draft\'s; "<number> · New order" with no subject', () => {
+    expect(requestTitleOf(requestHeadOf({ number: 'SEED-RQ-0001', subject: null }, { number: null, subject: 'old' }), words)).toBe('SEED-RQ-0001 · New order')
+    expect(requestTitleOf(requestHeadOf(null, { number: 'SEED-RQ-0001', subject: 'Race suits 2027' }), words)).toBe('SEED-RQ-0001 · Race suits 2027')
+    expect(requestTitleOf(requestHeadOf(null, { number: null }), words)).toBe('Draft order · New order')
+    expect(requestHeadOf(undefined, undefined)).toEqual({ number: null, subject: null })
+  })
+
+  it('(a) the page\'s chat title goes through it — never draftTitleOf (the first line\'s style "SEED-JKT-01 Seed leather jacket")', () => {
+    const page = read('./draft/OfficeDraftPage.tsx')
+    expect(page).toContain("const title = record ? requestTitleOf(requestHeadOf(band, record.request), { draft: flow('owr.band.draft'), newOrder: flow('owr.band.newOrder') }) : ''")
+    expect(page).not.toContain('const title = record ? draftTitleOf(')
+    expect(page).toContain('title={title} recordLabel={title}')
+    // the band reads the same helper
+    expect(read('./draft/view/OfficeDraftView.tsx')).toContain('const { number, subject } = requestHeadOf(model.band, record?.request)')
+  })
+
+  it('(b) a Sent order in the chat panel: the panel at the record, then ITS chat info with the Add people box open (S1\'s door, no copy)', () => {
+    const asks: ChatInfoAsk[] = []
+    const stop = onChatInfoAsk((ask) => void asks.push(ask))
+    const steps: string[] = []
+    const chat = requestChatOf({ id: 'rq-1', status: 'SENT' }, true)
+    expect(chat).toEqual({ recordType: 'PortalOrderRequest', recordId: 'rq-1' })
+    const add = addPeopleOf(true, { openDoor: (door: FrameDoor) => void steps.push(`door:${door}`), showThread: () => void steps.push('show') }, chat)
+    add?.()
+    stop()
+    expect(steps).toEqual(['show'])
+    expect(asks).toEqual([{ chat: { recordType: 'PortalOrderRequest', recordId: 'rq-1' }, add: true, opened: true }])
+    expect(takePendingAdd({ recordType: 'PortalOrderRequest', recordId: 'rq-1' })).toBe(true)
+  })
+
+  it('(b) a Draft (S1\'s chat reads no draft) or no chat panel: today\'s Followers door; a reader who may not: no door', () => {
+    expect(requestChatOf({ id: 'rq-1', status: 'DRAFT' }, true)).toBeNull()
+    expect(requestChatOf({ id: 'rq-1', status: 'SENT' }, false)).toBeNull()
+    const doors: FrameDoor[] = []
+    addPeopleOf(true, { openDoor: (door: FrameDoor) => void doors.push(door), showThread: () => undefined }, null)?.()
+    expect(doors).toEqual(['followers'])
+    expect(addPeopleOf(false, { openDoor: () => undefined, showThread: () => undefined }, { recordType: 'PortalOrderRequest', recordId: 'rq-1' })).toBeNull()
+  })
+
+  it('(b) the Sent page hands its frame the record (its chat in the ONE panel, as the confirmed order\'s); the view imports S1\'s bus, never a copy', () => {
+    const view = read('./draft/view/OfficeDraftView.tsx')
+    expect(view).toContain("{...(record.request.status === 'SENT' ? { record: { type: 'PortalOrderRequest', id: record.request.id } } : {})}")
+    const overview = read('./draft/view/DraftOverview.tsx')
+    expect(overview).toContain("import { askChatInfo } from '../../../../../lib/chat-panel/profile/bus'")
+    expect(overview).toContain('askChatInfo(chat, { add: true, opened: true })')
+    expect(overview).not.toContain("'/chat/threads/")
   })
 })
