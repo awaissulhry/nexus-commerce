@@ -408,10 +408,16 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
     const url = `/sales/before-order/counts?partyId=${P1()}&companyId=${companyA()}`
     const owners = await ok(P.owner, 'GET', url)
     expect(owners.groups.WRITING, 'Brand Alpha’s drafts count as the customer writing').toBeGreaterThanOrEqual(1)
-    const counted = new Set(['partyId', 'groups', 'openQuotes', 'waitsOnUs', 'byKind', 'quotes', 'requests', 'portalOrders', 'drafts', 'sampleRounds', 'asOf', ...BEFORE_ORDER_GROUPS])
+    // F1 (end runs 1 and 2: "sales: priceAsks"): owr-s4-1 added `priceAsks` to this answer (sales/before-order/counts.ts) — the customer's
+    // open price asks, for a reader with pricelists.view AND the price grain; for anybody else the part is `null` ("a wish is a price":
+    // pricing/asks.ts seesPriceAsks), as `sampleRounds` is without its right. The list of counted keys names it, and the wall is said
+    // outright: a person without prices reads NO number there; the Owner reads one.
+    expect(typeof owners.priceAsks, 'the Owner reads how many prices the customer asked').toBe('number')
+    const counted = new Set(['partyId', 'groups', 'openQuotes', 'waitsOnUs', 'byKind', 'quotes', 'requests', 'portalOrders', 'drafts', 'sampleRounds', 'priceAsks', 'asOf', ...BEFORE_ORDER_GROUPS])
     for (const who of noPrice()) {
       const counts = await noPriceIn(who, url)
       if (counts) for (const key of keysOf(counts)) expect(counted.has(key), `${who.key}: ${key}`).toBe(true)
+      if (counts) expect(counts.priceAsks, `${who.key}: the price asks are withheld (null, never a number)`).toBeNull()
       const quotes = await noPriceIn(who, `/sales/quotes?partyId=${P1()}&group=LIVE&sort=urgent`)
       if (quotes) for (const row of (quotes.quotes ?? []) as Json[]) for (const key of ['netAmount', 'grossAmount', 'marginPct', 'marginFloorBreached']) expect(row, `${who.key}: ${key}`).not.toHaveProperty(key)
     }
