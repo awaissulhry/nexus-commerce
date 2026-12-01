@@ -287,8 +287,11 @@ export const COLUMN_GROUP: Readonly<Record<SheetColumnId, SheetGroup>> = Object.
   act: 'act',
 })
 
-/** The strip's tone of each group (the grid's group tones: slate, blue, orange, pink); the act column wears none. */
-export const GROUP_TONE: Readonly<Record<SheetGroup, string | null>> = Object.freeze({ order: 'slate', product: 'blue', production: 'orange', news: 'pink', act: null })
+/**
+ * The strip's tone of each group (the grid's group tones: slate, blue, orange, pink). owr-s2-40 (BASE's ask 2026-12-01 09:36, #2478;
+ * prototype sheet.js:56 `sheetGroups … act:['slate', '', '']`): the act column's band wears slate too (its 2 px slate line, no words).
+ */
+export const GROUP_TONE: Readonly<Record<SheetGroup, string | null>> = Object.freeze({ order: 'slate', product: 'blue', production: 'orange', news: 'pink', act: 'slate' })
 
 /** The coloured strip: each run of neighbouring columns of one group is one band. */
 export function groupsOf(columns: readonly SheetColumnId[]): Array<{ readonly group: SheetGroup; readonly columns: SheetColumnId[] }> {

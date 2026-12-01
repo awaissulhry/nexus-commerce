@@ -8,7 +8,7 @@ import { fixedDepartments } from '../department/model'
 import { departmentWordsFor } from '../department/words'
 import { line, order } from './fixtures'
 import type { OrdersSheetOrder } from './model'
-import { sheetPairOf } from './rows'
+import { GROUP_TONE, sheetPairOf } from './rows'
 import { IdentityCell, OrderPictureButton, type SheetContext } from './view/SheetCells'
 import { PairPicture } from './view/PairPicture'
 
@@ -131,6 +131,23 @@ describe('owr-s2-40 the look (prototype v2.css:60, :63, :458, :765; q-order.css:
     expect(words('en')).toEqual({ order: 'The front and the back of {number}', orderFront: 'The front of {number}', line: 'The front and the back of piece {seq}', lineFront: 'The front of piece {seq}', more: '+{count}' })
     expect(Object.keys(words('it')).sort()).toEqual(Object.keys(words('en')).sort())
     expect(words('it').line).toBe('Il davanti e il dietro del pezzo {seq}')
-    for (const value of [...Object.values(words('en')), ...Object.values(words('it'))]) expect(value).not.toContain('⋯')
+    for (const value of [...Object.values(words('en')), ...Object.values(words('it'))]) expect(value).not.toContain('\u22ef')
+  })
+})
+
+// ── BASE's S2 lines (LF2/shared-asks.md 2026-12-01 09:36, after #2478 owr-b-35) ──────────────────────────────────────────────────────
+describe('owr-s2-40 the sheet as the design\'s table (prototype v2.css:436-445, sheet.js:56)', () => {
+  const view = readFileSync(new URL('./view/OrdersSheet.tsx', import.meta.url), 'utf8')
+  it('the column names are plain: no group tint, no step in, no 2 px group edge on a name; the bands keep their tone', () => {
+    expect(view).not.toContain('withGroupHeaderClass')
+    expect(view).not.toContain('groupToneHeaderClasses')
+    expect(view).toContain('    return bands\n')
+    expect(view).toContain('headerClass: groupToneClasses(GROUP_TONE[group]),')
+  })
+  it('the act column\'s band wears slate (sheet.js:56 `act:[\'slate\', \'\', \'\']`)', () => {
+    expect(GROUP_TONE).toEqual({ order: 'slate', product: 'blue', production: 'orange', news: 'pink', act: 'slate' })
+  })
+  it('the New order row: tinted, and its 2 px primary-soft line under it (v2.css:445)', () => {
+    expect(sheetCss).toMatch(/\.ag-row\.fw-osh-row\.is-n \{\s*background: color-mix\(in srgb, var\(--nds-primary\) 5%, var\(--nds-surface\)\);[^}]*border-bottom: 2px solid var\(--nds-primary-soft\);/)
   })
 })
