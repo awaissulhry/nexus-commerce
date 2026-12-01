@@ -614,13 +614,17 @@ const csvCell = (value: string | number | null | undefined): string => {
   return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
-/** The shown (or selected) orders as CSV: one line per order line; money as the server's decimal strings (never rounded here). */
-export function csvOf(orders: readonly PriceOrder[], door: PricesDoor, head: Readonly<Record<string, string>>): string {
+/**
+ * The shown (or selected) orders as CSV: one line per order line; money as the server's decimal strings (never rounded here).
+ * owr-f1-b (owr-s4-16): the order cell names the order as the screen does (`orderNameOf`: a SENT row on the portal "Your order 7",
+ * a draft "Draft"), in the reader's language — never the bare `number` (empty on a portal request).
+ */
+export function csvOf(orders: readonly PriceOrder[], door: PricesDoor, head: Readonly<Record<string, string>>, t: (key: string) => string, locale: Locale): string {
   const columns = ['order', ...(door === 'office' ? ['customer'] : []), 'subject', 'product', 'material', 'pieces', 'own', 'ownTotal', 'equal', 'factory', 'factoryTotal']
   const lines = [columns.map((column) => csvCell(head[column] ?? column)).join(',')]
   for (const order of orders) {
     for (const line of order.lines) {
-      const cells: Array<string | number | null> = [order.number, ...(door === 'office' ? [order.customer?.name ?? ''] : []), order.subject, `${line.product} ${pieceNoOf(order, line)}`, line.material, line.pieces, line.own.price, line.own.total, line.equal, line.factory.price, line.factory.total]
+      const cells: Array<string | number | null> = [orderNameOf(order, door, t, locale), ...(door === 'office' ? [order.customer?.name ?? ''] : []), order.subject, `${line.product} ${pieceNoOf(order, line)}`, line.material, line.pieces, line.own.price, line.own.total, line.equal, line.factory.price, line.factory.total]
       lines.push(cells.map(csvCell).join(','))
     }
   }
