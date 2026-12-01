@@ -579,10 +579,13 @@
   width: 2.5rem;
   height: 2.5rem;
 }
+/* owr-s5-27 step 4 (look W-97 (5): the person's name 18 / P 17 px semibold; P v2.css:1154 `.fwrow{font-size:17px}` + `.grow.b` 600 — Give
+   to and Who has what are both P's `.fwrow`): 17 px words; the narrowest phones keep 16 (below, owr-s5-19). */
 .fw-ld-who-name {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
+  font-size: 17px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

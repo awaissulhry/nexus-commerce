@@ -167,3 +167,26 @@ describe('step 3 — Give a basket\'s row: the name 22 px on 24, the label regul
     expect(ruleOf(css, '.fw-ld-chip.is-small')).toContain('min-height: 1.6em;')
   })
 })
+
+describe('step 4 — Give to: the person\'s name 17 px, the Free / basket chip 15 px (W-97 (5)(6); P v2.css:1154 `.fwrow`, :304 `.fstate`)', () => {
+  const css = src('./leader/leader.css')
+
+  it('the name: 17 px on PC, one line cut with "…"; the narrowest phones keep 16 (the later rule, owr-s5-19)', () => {
+    const name = ruleOf(css, '.fw-ld-who-name')
+    expect(name).toContain('font-size: 17px;')
+    expect(name).toContain('white-space: nowrap;')
+    expect(name).toContain('text-overflow: ellipsis;')
+    const phone = css.indexOf('@media (max-width: 379px) {\n  .fw-ld-who-row > .nds-floor-btn-label {')
+    expect(phone).toBeGreaterThan(css.indexOf('.fw-ld-who-name {'))
+    expect(css.slice(phone)).toMatch(/^@media \(max-width: 379px\) \{[\s\S]*?\.fw-ld-who-name \{\s*font-size: 16px;/)
+  })
+
+  it('the Free and the basket chip are the floor\'s ONE chip (step 3: 15 px, 30 high), in Give to and in Who has what alike', () => {
+    const give = src('./leader/view/GiveWindowView.tsx')
+    expect(give).toContain('<bdi className="fw-ld-who-name">{person.label}</bdi>')
+    expect(give).toMatch(/<ToneChip tone=\{person\.holdsTone \?\? 'slate'\}>[\s\S]*?<ToneChip tone="emerald" icon=\{<Check \/>\}>\s*\{tb\('give\.free'\)\}/)
+    expect(src('./leader/view/LeaderHomeView.tsx')).toContain('<bdi className="fw-ld-who-name">{person.label}</bdi>')
+    expect(src('./leader/view/parts.tsx')).toContain("<span className={['fw-ld-chip', departmentToneClass(tone), className ?? ''].filter(Boolean).join(' ')}>")
+    expect(ruleOf(css, '.fw-ld-chip')).toContain('font-size: 15px;')
+  })
+})
