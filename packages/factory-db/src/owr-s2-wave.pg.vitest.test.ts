@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { seed as seedCore } from '../seed/_core'
 import { seed as seedFiles } from '../seed/files'
 import { seed as seedPortalAuth, type PortalAuthSeed } from '../seed/portal-auth'
 import { openFactoryDatabase, type FactoryClient, type FactoryDatabase, type FactoryScope } from './client'
@@ -54,6 +55,9 @@ const refusalOf = (work: Promise<unknown>): Promise<string | null> => work.then(
 beforeAll(async () => {
   db = await migratedDatabase('owrs29bwave')
   factory = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
+  // owr-f1-s2 (as owr-s1-16 in owr-rest.pg): the tenant, its companies and sites first — the parties seed (via portal-auth) names
+  // company A (Party_tenantId_companyId_fkey, since the parties schema #837).
+  await seedCore({ db: factory, namespace: NS })
   portal = await seedPortalAuth({ db: factory, namespace: NS })
   fx = await seedOwrChatRest({ db: factory, namespace: NS })
   await seedFiles({ db: factory, namespace: NS })
