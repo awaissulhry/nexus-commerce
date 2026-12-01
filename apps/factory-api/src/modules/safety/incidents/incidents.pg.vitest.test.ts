@@ -24,6 +24,7 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
 import { applyQueued } from '../../../platform/floor-sync/kinds'
 import { ruleContext } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
+import { fileStateOf, uploadBody } from '../../../platform/files/testing/office-only' // owr-f1-wall5
 import { hazardOnLock } from './handlers'
 import { INCIDENT_RULES } from './notices'
 
@@ -205,6 +206,87 @@ describe('reporting from a tablet in three taps (QHS-265)', () => {
     expect(start.areas.length).toBeGreaterThan(0)
   })
 })
+
+// ---- owr-f1-wall5 (the floor file walls, row 10): the tablet confirms only a photo it sent; the office as before ---------------------
+/**
+ * Before: POST /safety/floor/incidents/:id/photos/:fileId/complete looked the photo up by id, incident and PHOTO only — through the
+ * site's SYSTEM uploader — and answered the OFFICE's view: a tablet that sent the id of an office photo of its report confirmed it
+ * (a pending one) or read its name back. An incident's file has no floor mark (the database keeps every one the office's only), so a
+ * tablet's photo is now born with the category INCIDENT_FLOOR_PHOTO and the tablet confirms only those. Every office read and count
+ * asks no category: what the office sees and counts does not change.
+ */
+describe('owr-f1-wall5 — the tablet confirms only the photos it sent; the office as before', () => {
+  const NOT_FOR_THE_FLOOR_KEYS = ['partyId', 'legalHold', 'scanEngine', 'scanFinding', 'seriesId', 'sourceFileId', 'priced']
+  const query = (sql: string, values: unknown[]) => admin(sql, values)
+  const floorUrl = (incidentId: string) => `/safety/floor/incidents/${incidentId}/photos`
+  const officeUrl = (incidentId: string) => `/safety/incidents/${incidentId}/photos`
+  const refs = { floorPhoto: '', officeAvailable: '', officePending: '' }
+  /** Announced through `url`, then its bytes PUT to the store; confirmed by the caller. */
+  async function sent(session: string, url: string, name: string): Promise<{ id: string; name: string; sha: string }> {
+    const { bytes, body } = uploadBody(name, 'image/jpeg')
+    const announced = await ok(session, 'POST', url, body, 201)
+    const put = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
+    expect(put.statusCode, put.body).toBeLessThan(300)
+    return { id: announced.file.id, name: String(body.originalName), sha: String(body.sha256) }
+  }
+  const markOf = async (fileId: string) => (await admin<{ category: string | null; visibility: string[]; floorSiteId: string | null }>('SELECT category::text AS category, visibility::text[] AS visibility, "floorSiteId"::text AS "floorSiteId" FROM "StoredFile" WHERE id = $1', [fileId]))[0]!
+  const auditsOf = async (fileId: string) => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1', [fileId]))[0]!.n
+
+  it("the tablet's own photo: born with the floor's mark (still the office's only), sent, confirmed (200) in the floor's view", async () => {
+    const own = await sent('tablet', floorUrl(named.id), 'made-up-floor-guard.jpg')
+    expect(await markOf(own.id)).toEqual({ category: 'INCIDENT_FLOOR_PHOTO', visibility: ['OFFICE'], floorSiteId: null })
+    const done = await ok('tablet', 'POST', `${floorUrl(named.id)}/${own.id}/complete`)
+    expect(done.file).toMatchObject({ id: own.id, status: 'AVAILABLE', visibility: ['OFFICE'] })
+    for (const key of NOT_FOR_THE_FLOOR_KEYS) expect(done.file, key).not.toHaveProperty(key)
+    refs.floorPhoto = own.id
+    // A report without a name: any tablet of the site adds its photo, with the same mark (the anonymous path).
+    const anon = await sent('other', floorUrl(anonymous.id), 'made-up-floor-stairs.jpg')
+    expect((await markOf(anon.id)).category).toBe('INCIDENT_FLOOR_PHOTO')
+    expect((await ok('other', 'POST', `${floorUrl(anonymous.id)}/${anon.id}/complete`)).file).toMatchObject({ id: anon.id, status: 'AVAILABLE' })
+  })
+
+  it('an office photo of the same report, AVAILABLE and PENDING (its bytes sent) → 404 "File not found." as an unknown id; unnamed, unchanged, nothing written', async () => {
+    // The office's photos, through its own route: no category.
+    const available = await sent('officer', officeUrl(named.id), 'made-up-office-injury.jpg')
+    await ok('officer', 'POST', `${officeUrl(named.id)}/${available.id}/complete`)
+    const pending = await sent('officer', officeUrl(named.id), 'made-up-office-pending.jpg')
+    for (const office of [available, pending]) expect(await markOf(office.id)).toEqual({ category: null, visibility: ['OFFICE'], floorSiteId: null })
+    refs.officeAvailable = available.id
+    refs.officePending = pending.id
+    const unknown = await call('tablet', 'POST', `${floorUrl(named.id)}/${newId()}/complete`)
+    expect(unknown.statusCode, unknown.body).toBe(404)
+    expect(unknown.json().error.message).toBe('File not found.')
+    for (const office of [available, pending]) {
+      const before = { row: await fileStateOf(query, office.id), audits: await auditsOf(office.id) }
+      const refused = await call('tablet', 'POST', `${floorUrl(named.id)}/${office.id}/complete`)
+      expect(refused.statusCode, refused.body).toBe(404)
+      expect(refused.json().error).toEqual({ ...unknown.json().error, requestId: expect.any(String) })
+      for (const secret of [office.name, office.sha]) expect(refused.body).not.toContain(secret)
+      expect(await fileStateOf(query, office.id)).toEqual(before.row)
+      expect(await auditsOf(office.id)).toBe(before.audits)
+    }
+    expect((await fileStateOf(query, pending.id)).status).toBe('PENDING_UPLOAD')
+  })
+
+  it("the office side unchanged: the record lists every available photo (the tablet's too), the list counts them, the office downloads the tablet's and confirms its own", async () => {
+    const available = async () => (await admin<{ id: string }>(`SELECT id::text AS id FROM "StoredFile" WHERE "recordType" = 'Incident' AND "recordId" = $1 AND kind = 'PHOTO' AND status = 'AVAILABLE' ORDER BY "createdAt", id`, [named.id])).map((row) => row.id)
+    const record = (await ok('officer', 'GET', `/safety/incidents/${named.id}`)).incident
+    expect(record.photos.map((photo: Json) => photo.id)).toEqual(await available())
+    expect(record.photos.map((photo: Json) => photo.id)).toEqual(expect.arrayContaining([refs.floorPhoto, refs.officeAvailable]))
+    const listed = (await ok('officer', 'GET', `/safety/incidents?companyId=${T.companyA}`)).incidents.find((row: Json) => row.id === named.id)
+    expect(listed.photos).toBe((await available()).length)
+    expect((await ok('officer', 'GET', `${officeUrl(named.id)}/${refs.floorPhoto}/download`)).download.url).toEqual(expect.any(String))
+    const confirmed = (await ok('officer', 'POST', `${officeUrl(named.id)}/${refs.officePending}/complete`)).file
+    expect(confirmed).toMatchObject({ id: refs.officePending, status: 'AVAILABLE', visibility: ['OFFICE'] })
+    expect(confirmed).toHaveProperty('legalHold')
+    expect((await ok('officer', 'GET', `/safety/incidents/${named.id}`)).incident.photos.map((photo: Json) => photo.id)).toEqual(await available())
+    // The tablet's limit of 4 counts every photo of the report, the office's too (as before): 4 now, so a fifth is refused.
+    const held = (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "recordType" = 'Incident' AND "recordId" = $1 AND kind = 'PHOTO' AND status IN ('PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED')`, [named.id]))[0]!.n
+    expect(held).toBe(4)
+    expect(await no('tablet', 'POST', floorUrl(named.id), uploadBody('made-up-fifth.jpg', 'image/jpeg').body, 409)).toContain('refusal/PHOTOS_FULL')
+  })
+})
+// ---- end owr-f1-wall5
 
 describe('the record, anonymised, and the protected people (QHS-270)', () => {
   it('shows everyone with the view what, where and the deadlines, the people as a count, the reporter hidden while the site names no workers', async () => {

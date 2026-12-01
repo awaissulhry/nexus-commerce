@@ -1,0 +1,3 @@
+-- AlterEnum
+ALTER TYPE "FileCategory" ADD VALUE 'INCIDENT_FLOOR_PHOTO';
+

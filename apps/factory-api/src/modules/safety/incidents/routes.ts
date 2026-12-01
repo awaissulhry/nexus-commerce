@@ -9,6 +9,7 @@ import {
   announceReceiptContract,
   cancelActionContract,
   cancelContract,
+  completeFloorPhotoContract, // owr-f1-wall5
   completePhotoContract,
   completeReceiptContract,
   countsContract,
@@ -108,5 +109,5 @@ export default defineRoutes('safety.incidents', manifest, async (app) => {
   })
   app.get('/safety/floor/incidents/:incidentId', { schema: floorIncidentContract }, async (request) => floorIncident(request, request.params.incidentId))
   app.post('/safety/floor/incidents/:incidentId/photos', { schema: announcePhotoContract }, async (request, reply) => reply.code(201).send(await announceFloorPhoto(request, request.params.incidentId, request.body, idempotencyKeyFrom(request))))
-  app.post('/safety/floor/incidents/:incidentId/photos/:fileId/complete', { schema: completePhotoContract }, async (request) => completeFloorPhoto(request, request.params.incidentId, request.params.fileId, idempotencyKeyFrom(request)))
+  app.post('/safety/floor/incidents/:incidentId/photos/:fileId/complete', { schema: completeFloorPhotoContract }, async (request) => completeFloorPhoto(request, request.params.incidentId, request.params.fileId, idempotencyKeyFrom(request)))
 })
