@@ -14,6 +14,8 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
+import { fileStateOf, officeOnlyFile, uploadBody } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
 /**
  * Leather cutting rules (B-W2b-103; MES-053 same shade, MES-063 wrong hide, MES-064 thickness, MES-055 the pieces' minimum
@@ -348,6 +350,36 @@ describe('the wrong hide (MES-063) and the photo of the hide (MES-060)', () => {
     // The reserved hide is issued: nothing waits any more, so the other one is no longer the wrong hide.
     expect((await scan('RES-2')).checks.standing).toEqual([])
   })
+
+  // ---- owr-f1-wall3 (the floor file walls, row 9): the table completes only a photo shared with ITS floor ---------------------------
+  // Before: the complete asked id, hide and PHOTO only, through the site's SYSTEM caller, and answered the office view (a hide is no
+  // module-owned record: the office may file its own photos on it). cut.ts already asks the floor site of a cut's photo.
+  it('owr-f1-wall3: the table and an OFFICE-ONLY photo of the hide (available or pending) → 404 as an unknown id, unnamed, unchanged; its own photo the floor view', async () => {
+    const hide = hides['RES-1']!.id
+    const url = `/production/cutting/hides/${hide}/photos`
+    const query = (sql: string, values: unknown[]) => admin(sql, values)
+    const spec = { tenantId: T, companyId: companyA, recordType: 'Hide', recordId: hide, kind: 'PHOTO' } as const
+    const unknown = await call('cutter', 'POST', `${url}/${newId()}/complete`, undefined, cid('wall3-unknown'))
+    expect(unknown.statusCode).toBe(404)
+    for (const status of ['AVAILABLE', 'PENDING_UPLOAD'] as const) {
+      const office = await officeOnlyFile(query, { ...spec, status })
+      const before = await fileStateOf(query, office.id)
+      const refused = await call('cutter', 'POST', `${url}/${office.id}/complete`, undefined, cid(`wall3-${status}`))
+      expect(refused.statusCode, `${status}: ${refused.body}`).toBe(404)
+      expect(refused.json().error.message, status).toBe(unknown.json().error.message)
+      for (const secret of [office.name, office.sha]) expect(refused.body, status).not.toContain(secret)
+      expect(await fileStateOf(query, office.id), status).toEqual(before)
+    }
+    const { bytes, body } = uploadBody('hide-2.jpg', 'image/jpeg')
+    const announced = await ok('cutter', 'POST', url, body, 201, cid('wall3-announce'))
+    expect(announced.file).toMatchObject({ visibility: ['OFFICE', 'FLOOR'], floorSiteId: siteA1 })
+    const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
+    expect(sent.statusCode, sent.body).toBeLessThan(300)
+    const done = await ok('cutter', 'POST', `${url}/${announced.file.id}/complete`, undefined, 200, cid('wall3-complete'))
+    expect(done.file).toMatchObject({ id: announced.file.id, status: 'AVAILABLE', visibility: ['OFFICE', 'FLOOR'] })
+    for (const column of NOT_FOR_THE_FLOOR) expect(done.file, column).not.toHaveProperty(column)
+  })
+  // ---- end owr-f1-wall3
 })
 
 describe('B-W2b-219: the site\'s shade rule and the photo before cutting (Floor rules & codes › Cutting)', () => {

@@ -21,6 +21,8 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
 import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
 import { applyPlan, planImport } from '../../../platform/imports/worker'
 import { systemContext } from '../../../platform/outbox/system'
+import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
+import { fileStateOf, officeOnlyFile } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
 /**
  * Receiving every day (B-W2a-31; SCM-115, SCM-118, SCM-123, SCM-248) on the local stack, with the app's real routes, the
@@ -287,6 +289,39 @@ describe("the supplier's delivery note: number, date and photo, office and floor
     await refused('floor', 'POST', `/inventory/receipts/${receipt.id}/ddt-photos`, { originalName: 'x.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'a'.repeat(64) }, 400)
     expect((await ok('viewer', 'GET', `/inventory/receipts/${receipt.id}`)).receipt.ddtPhotos).toHaveLength(2)
   })
+
+  // ---- owr-f1-wall3 (the floor file walls, row 5): the tablet completes only a DDT photo shared with ITS floor; the office as before ----
+  // Before: the complete asked id, receipt, PHOTO and the DDT_PHOTO category — which the office's own DDT photos carry too — through the
+  // site's SYSTEM uploader, and answered the office view. Now a tablet is answered "Photo not found." for an office-only one.
+  it('owr-f1-wall3: the tablet and an OFFICE-ONLY DDT photo (available or pending) → 404 as an unknown id, unnamed, unchanged; its own photo the floor view; the office completes an office-only one as before', async () => {
+    const companyId = (await admin<{ companyId: string }>('SELECT "companyId"::text AS "companyId" FROM "GoodsReceipt" WHERE id = $1', [receipt.id]))[0]!.companyId
+    const query = (sql: string, values: unknown[]) => admin(sql, values)
+    const spec = { tenantId: A.tenant, companyId, recordType: 'GoodsReceipt', recordId: receipt.id, kind: 'PHOTO', category: 'DDT_PHOTO' } as const
+    const complete = (session: string, fileId: string) => call(session, 'POST', `/inventory/receipts/${receipt.id}/ddt-photos/${fileId}/complete`)
+    const unknown = await complete('floor', newId())
+    expect(unknown.statusCode).toBe(404)
+    for (const status of ['AVAILABLE', 'PENDING_UPLOAD'] as const) {
+      const office = await officeOnlyFile(query, { ...spec, status })
+      const before = await fileStateOf(query, office.id)
+      const refused = await complete('floor', office.id)
+      expect(refused.statusCode, `${status}: ${refused.body}`).toBe(404)
+      expect(refused.json().error.message, status).toBe(unknown.json().error.message)
+      for (const secret of [office.name, office.sha]) expect(refused.body, status).not.toContain(secret)
+      expect(await fileStateOf(query, office.id), status).toEqual(before)
+    }
+    // The allowed side: the tablet's own photo answers the floor's view; the office's own photo the office's, as before.
+    const own = await photo('floor', `/inventory/receipts/${receipt.id}/ddt-photos`, 'ddt-tablet-2.jpg')
+    for (const column of NOT_FOR_THE_FLOOR) expect(own, column).not.toHaveProperty(column)
+    const officeOwn = await photo('warehouse', `/inventory/receipts/${receipt.id}/ddt-photos`, 'ddt-office-2.jpg')
+    expect(officeOwn).toMatchObject({ visibility: ['OFFICE'], originalName: 'ddt-office-2.jpg' })
+    expect(officeOwn).toHaveProperty('legalHold')
+    // The office completes an office-only DDT photo of the receipt (an upload of its own on the generic path) as before.
+    const officeOnly = await officeOnlyFile(query, { ...spec, status: 'AVAILABLE', priced: false })
+    const done = await complete('warehouse', officeOnly.id)
+    expect(done.statusCode, done.body).toBe(200)
+    expect(done.json().file).toMatchObject({ id: officeOnly.id, originalName: officeOnly.name, visibility: ['OFFICE'] })
+  })
+  // ---- end owr-f1-wall3
 })
 
 // ---- SCM-118: discrepancies and the report to the supplier ---------------------------------------------------------------------

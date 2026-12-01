@@ -36,6 +36,7 @@ import { bindingOf, factsReader, identityFacts, measurementsOf, mtmFacts, RESULT
 import { sizeSpecFor } from './size-spec'
 import { readDefects, type InspectionRow } from './store'
 import { sheetOf } from './sheet'
+import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * Recording a final inspection on its plan (B-W2b-97; QHS-014, QHS-023, QHS-049, QHS-052, QHS-053, QHS-054; design floor.final
@@ -310,8 +311,11 @@ export async function announceResultPhoto(request: FastifyRequest, inspectionId:
 
 /** POST /quality/inspections/:inspectionId/results/:resultId/photos/:fileId/complete: the photo stored, the bench told. */
 export async function completeResultPhoto(request: FastifyRequest, inspectionId: string, resultId: string, fileId: string, idempotencyKey?: string) {
-  const { inspection, result, uploader } = await photoTarget(request, inspectionId, resultId)
-  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: RESULT_RECORD, recordId: result.id, kind: 'PHOTO' }, select: { id: true } })) : null
+  const { inspection, result, uploader, floor } = await photoTarget(request, inspectionId, resultId)
+  // owr-f1-wall3: a bench completes only a photo shared with this site's floor (the mark announceResultPhoto gives the bench's own); an
+  // office-only photo of the result — available or pending — is "Photo not found." as an unknown id: no audit row, no event. The office
+  // completes as before.
+  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: RESULT_RECORD, recordId: result.id, kind: 'PHOTO', ...(floor ? sharedWithFloorAt(inspection.siteId) : {}) }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('Photo not found.')
   const stored = await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true })
   // The live message for the office's photo set and another bench (one command on the inspection: no version is asked of a
@@ -326,5 +330,6 @@ export async function completeResultPhoto(request: FastifyRequest, inspectionId:
     if (row.status === 'OPEN') await emitRecorded(tools, inspection, 'PHOTO', await stateAfter(tx, inspection, inspectedNow(row), binding))
     return { id: inspection.id }
   })
-  return { file: stored }
+  // owr-f1-wall3: a bench reads the floor's view (the system uploader answers with the office's columns); the office as before.
+  return { file: floor ? asFloorFile(stored) : stored }
 }
