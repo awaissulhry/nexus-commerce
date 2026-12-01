@@ -83,8 +83,10 @@ export function LineRoutesView({ model, actions }: { model: LineRoutesViewModel;
                     )}
                   </small>
                 </div>
-                {row.floorChanged && <Tag tone="warning">{t('line.floorChanged')}</Tag>}
-                <Tag tone={row.source.tone}>{t(row.source.key)}</Tag>
+                {/* owr-s4-28 RL-1 + RL-5 (prototype js/prod.js:284 `flag t-orange` "Changed on the floor", `flag t-${FROM[from][0]}`): the
+                    design's flags — the DS Tag in the source's tone, a line round it (line.css `.fw-lr-flag`). */}
+                {row.floorChanged && <Tag className="fw-lr-flag is-orange">{t('line.floorChanged')}</Tag>}
+                <Tag className={`fw-lr-flag is-${row.source.tone}`}>{t(row.source.key)}</Tag>
                 {(row.may.pick || row.may.exception || row.may.back) && (
                   <div className="fw-lr-acts">
                     {row.may.pick && (
