@@ -654,6 +654,7 @@ function OfficeDraftContainer() {
         styleWin: styleWin ? { ...styleWin, held: styleHeld(styleWin.draft) } : null,
         done,
         band, // owb-of5
+        mayPeople: manages, // owr-s2-38 step 1 (S2-17): People's "+ Add people" — orders.manage, as the confirmed order's People (model.can.manage)
         tabs: recordTabs(abilitiesOf(session.permissions)), // owr-s2-4 (C-O7): the order page's tabs, by the ONE rule (the designer: no Money, no Shipments)
         picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices, upload: pictureUpload /* owr-s2-13 */ } : null, // owb-of5
         mayStyles: office?.may.styleDraft ?? may('product.styles.manage'),
@@ -688,6 +689,7 @@ function OfficeDraftContainer() {
         onRetrySave: () => void saveHeader(),
         onDismissNotice: () => setNotice(null),
         onPictureSaved: () => (recordRef.current ? readOffice(recordRef.current.request.id) : undefined), // owb-of5: the band reads its picture again
+        onPeopleChanged: () => (recordRef.current ? readOffice(recordRef.current.request.id) : undefined), // owr-s2-38 step 1: the band's people again
         files: { onFiles: (list) => void addFiles('REFERENCE', list, null), onRemove: removeFile, onLogo: markLogo },
         table: {
           onProduct: (rowId, value) => void writeRow(rowId, 'styleId' in value ? { styleId: value.styleId } : { description: value.words === '' ? null : value.words }),

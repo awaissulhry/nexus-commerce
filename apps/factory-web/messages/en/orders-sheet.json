@@ -860,7 +860,10 @@
       "problems_one": "The order does not take this change ({count} problem). Open the Lines tab to see why.",
       "problems_other": "The order does not take this change ({count} problems). Open the Lines tab to see why.",
       "cut": "Some pieces are already cut beyond the new sizes: choose what happens to them on the Lines tab.",
-      "amount": "The order’s amount changes with it."
+      "amount": "The order’s amount changes with it.",
+      "changes_one": "{count} change",
+      "changes_other": "{count} changes",
+      "newOrder": "New order"
     },
     "pick": {
       "title": "New order: pick the customer",

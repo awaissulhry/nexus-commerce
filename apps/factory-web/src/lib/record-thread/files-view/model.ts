@@ -844,7 +844,7 @@ export function actHeld(window: FileActWindow): string | null {
 /** The acts the window holds. */
 export const DETAIL_ACTS: readonly OrderFileAct[] = ['newVersion', 'versions', 'whoCanSee', 'markPriced', 'unmarkPriced', 'delete']
 /** One act of the window, sent from it at once (a new version with its file, who can see, the price mark, the delete with its why). */
-export type DetailStep = 'version' | 'share' | 'office' | 'priced' | 'unpriced' | 'delete'
+export type DetailStep = 'version' | 'share' | 'office' | 'floor' | 'priced' | 'unpriced' | 'delete' // owr-s2-37a step 6: + floor
 type ActOf = { readonly act: OrderFileAct; readonly held: string | null; readonly params?: Readonly<Record<string, string>> }
 /** The card's menu: "Versions and details…" first (when the window holds anything for this reader), then Rename… and Use on another record…. */
 export function cardMenuOf(acts: readonly ActOf[]): ActOf[] {
@@ -877,6 +877,63 @@ export function detailsOf(acts: readonly ActOf[]): FileDetails {
 /** Delete this file: why? — 3 to 500 characters (the audit keeps it), as the Delete window. */
 export const detailWhyHeld = (reason: string): string | null => (reason.trim().length < ACT_REASON.min || reason.trim().length > ACT_REASON.max ? 'acts.held.why' : null)
 // ── end owr-s2-13
+
+// ── owr-s2-37a step 6 (look round 6 M-59; prototype files.js:67 "Who can see it": ONE choice of three — Office only · the customer · Floor) ──
+/** Who can see the file in the window: the choice pressed (a file the floor and the customer both see, from before, presses both). */
+export type DetailSee = 'OFFICE' | 'CUSTOMER' | 'FLOOR'
+/**
+ * The visibility of one choice of the window: the office always; the customer (PARTNER) OR the floor (FLOOR) — the design's ONE choice; a
+ * link the file has stays (its own page sets it). Pressing what is pressed changes nothing (the caller compares).
+ */
+export function detailSeeTo(current: readonly FileAudience[], to: DetailSee): readonly FileAudience[] {
+  const others = current.filter((one) => one !== 'OFFICE' && one !== 'PARTNER' && one !== 'FLOOR')
+  return to === 'CUSTOMER' ? ['OFFICE', ...others, 'PARTNER'] : to === 'FLOOR' ? ['OFFICE', ...others, 'FLOOR'] : ['OFFICE', ...others]
+}
+/** The same audiences, in any order. */
+export const sameAudiences = (a: readonly FileAudience[], b: readonly FileAudience[]): boolean => a.length === b.length && a.every((one) => b.includes(one))
+/**
+ * Why the Floor choice waits for this file (null: it may go) — the floor wall and the share rule, said BEFORE the server refuses: a priced
+ * file never goes to a floor (B-CP-014: the floor sees no price), a measurement sheet never (body data: the database refuses FLOOR on it),
+ * and the floor is a site's: the read's `floorSiteId` (the site of the order's live work orders, when ONE) — none yet, or more than one,
+ * holds it. Who may share at all is the window's own `who` (files.manage; the server checks the site again).
+ */
+export type FloorHeld = 'priced' | 'sheet' | 'noSite'
+export function floorChoiceHeld(file: Pick<OrderFile, 'priced' | 'bodyData'>, siteId: string | null | undefined): FloorHeld | null {
+  if (file.priced) return 'priced'
+  if (file.bodyData) return 'sheet'
+  return siteId ? null : 'noSite'
+}
+// ── end owr-s2-37a step 6
+
+// ── owr-s2-38 step 5 (S4's find, LF2/shared-asks.md: the bulk "Who can see N…" sent no `floorSiteId` for a file that keeps FLOOR, so the
+// server refused the whole act — `PUT /files/:id/visibility` asks the site whenever FLOOR is in, platform/files/rules.ts sharingProblems) ──
+/**
+ * The floor site a visibility change sends — the ONE rule of "Versions and details…" (one file) and "Who can see N…" (the chosen files):
+ * a new visibility with FLOOR in it (kept or taken) names the order's floor site (`siteId`: the site of the order's live work orders, when
+ * ONE — the read's `floorSiteId`); without FLOOR it names none. `null`: FLOOR is in but there is no ONE site — the change is held, never a
+ * refused send. The floor wall stays the server's: a priced file never goes to a floor (B-CP-014), a sheet never.
+ */
+export function floorSiteFor(visibility: readonly FileAudience[], siteId: string | null | undefined): { readonly site: string | null } | null {
+  if (!visibility.includes('FLOOR')) return { site: null }
+  return siteId ? { site: siteId } : null
+}
+/**
+ * "Who can see N…" (one file or the chosen ones): the files whose visibility the choice changes, each with its new visibility and its
+ * floor site (floorSiteFor) — a file that keeps FLOOR names the order's floor site, as "Versions and details…" does. `'floorSite'`: a
+ * change keeps FLOOR but the order has no ONE site — nothing is sent (the window says why).
+ */
+export function whoCanSeeChangesOf<T extends Pick<ActItem, 'visibility'>>(items: readonly T[], to: 'OFFICE' | 'CUSTOMER', siteId: string | null | undefined): { readonly item: T; readonly next: readonly FileAudience[]; readonly site: string | null }[] | 'floorSite' {
+  const out: { item: T; next: readonly FileAudience[]; site: string | null }[] = []
+  for (const item of items) {
+    if (to === 'CUSTOMER' ? item.visibility.includes('PARTNER') : !item.visibility.includes('PARTNER')) continue
+    const next = visibilityTo(item.visibility, to)
+    const floor = floorSiteFor(next, siteId)
+    if (!floor) return 'floorSite'
+    out.push({ item, next, site: floor.site })
+  }
+  return out
+}
+// ── end owr-s2-38 step 5
 
 /** Who can see: the visibility a file takes — shared with the customer (the floor or link it has stays), or taken back (the rest stays). */
 export function visibilityTo(current: readonly FileAudience[], to: 'OFFICE' | 'CUSTOMER'): readonly FileAudience[] {

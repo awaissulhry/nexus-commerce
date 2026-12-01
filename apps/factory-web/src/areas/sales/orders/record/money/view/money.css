@@ -273,3 +273,24 @@
 
 /* F-OM-fx6 (N11): a document or record number stays whole on a narrow room (say.ts keepNumbers; the also-bills order links). */
 .fw-om-num, .fw-om-ir-also > a { white-space: nowrap; }
+
+/* owr-s2-37a step 4 (look round 6 S2-15; prototype v2.css:884 `.reqrow`, :920 `.wgroup` + `.reqrow.mine`, :926 `.payrow`): on the design face
+   the payment plan is ONE row a step — a raised, rounded row: the state mark · the step and its amount with the due words small under it ·
+   the state chip · the ONE act · the row's own menu; the reader's turn (Record a payment…) in the primary's soft tone. It wraps in a narrow
+   tab (the words keep 190 px). Tokens only, light and dark. */
+.fw-om-pl.is-design { display: grid; gap: var(--nds-space-6); }
+.fw-om-pr.fw-om-payrow,
+.fw-om-pr.fw-om-payrow:last-child { padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); }
+.fw-om-pr.fw-om-payrow.is-mine { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
+.fw-om-payrow-r { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); min-width: 0; }
+.fw-om-payrow-w { flex: 1 1 190px; display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
+.fw-om-payrow-t { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-2) var(--nds-space-6); }
+.fw-om-payrow-t > b { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
+.fw-om-payrow-w > small { display: flex; gap: var(--nds-space-6); align-items: flex-start; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-medium); color: var(--nds-text-2); }
+.fw-om-payrow-w > small > svg { flex: none; margin-top: 1px; }
+.fw-om-payrow-w > small.is-warning { color: var(--nds-warning-text); }
+.fw-om-payrow-w > small.is-hand { color: var(--nds-text-muted); }
+.fw-om-paymark { flex: none; color: var(--nds-text-2); }
+.fw-om-paymark.is-success { color: var(--nds-success-text); }
+.fw-om-paymark.is-warning { color: var(--nds-warning-text); }
+.fw-om-pr.fw-om-payrow.is-done .fw-om-payrow-t > b { color: var(--nds-text-2); }

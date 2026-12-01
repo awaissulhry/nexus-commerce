@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Link2, Route, Shirt, SlidersHorizontal, Users } from 'lucide-react'
 import { materialWords } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s2-16b: the ONE sheet's material words (colour + picked choices)
@@ -17,7 +17,8 @@ import { textCardOf } from '../../../../../lib/order-draft/written' // owr-s2-27
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
-import { CardInfo, LinesWhere, OrderTextCard, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-27b: + OrderTextCard
+import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-27b: + OrderTextCard; owr-s2-38: + People's "+ Add people"
+import { useRecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame' // owr-s2-38 step 1: the page thread's Followers door
 import type { RequestBand } from '../../record/band/api' // owr-s2-16b: the request's followers (O14)
 import { RequestPeople } from './RequestPeople' // owr-s2-16b: the People card lists them
 import { BandDoorsRow, BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20; owr-s2-27b: + the band's More actions in Order facts
@@ -60,7 +61,25 @@ export interface DraftOverviewProps {
   readonly people?: NonNullable<RequestBand['people']> | null
   /** owr-s2-27b: the style drafts made from this order (the office read's `styles`, Make style draft…) — rows of Linked records; absent: none. */
   readonly styles?: readonly { readonly id: string; readonly code: string; readonly name: string; readonly status: string }[]
+  /** owr-s2-38 step 1 (S2-17): this reader may put people on the order (orders.manage, as the confirmed page's People): "+ Add people". */
+  readonly mayAddPeople?: boolean
+  /** owr-s2-38 step 1: the people changed in the thread's Followers (an add, a follow, a leave) — the page reads its band again. */
+  readonly onPeopleChanged?: () => void
 }
+
+/**
+ * owr-s2-38 step 1 (look round 6 S2-17; prototype rec.js:104 People `mayPeople(o.id) ? sbtn('chatPeople', o.id, 'Add people', 'plus')`):
+ * "+ Add people" opens the page thread's Followers through the record frame's door — the confirmed order's People does the same
+ * (PeopleCard → `openDoor('followers')`); the add itself is the thread's own command (`POST /threads/PortalOrderRequest/:id/followers`,
+ * the RecordFollower rows the band's `people` lists): no new write path. Null: not for this reader, or no frame to open it in.
+ */
+export function addPeopleOf(may: boolean, frame: Pick<RecordFrameState, 'openDoor'> | null): (() => void) | null {
+  const open = frame?.openDoor
+  return may && open ? () => open('followers') : null
+}
+
+/** owr-s2-38 step 1: the thread's follower count MOVED (not its first report): the People card's list is read again. */
+export const followersMovedOf = (before: number | null, now: number | null): boolean => before !== null && now !== null && before !== now
 
 /** owr-s2-16b (prototype rec.js:118 Material, the ONE sheet's words): each row's material once (its colour, then each picked choice); null: not decided yet. */
 export function draftMaterialsOf(rows: readonly Pick<ProductRow, 'colour' | 'choices'>[]): (string | null)[] {
@@ -72,7 +91,17 @@ export function draftMaterialsOf(rows: readonly Pick<ProductRow, 'colour' | 'cho
   return out
 }
 
-export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null, styles = [] }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null, styles = [], mayAddPeople = false, onPeopleChanged }: DraftOverviewProps): ReactNode {
+  // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
+  const frame = useRecordFrame()
+  const addPeople = addPeopleOf(mayAddPeople, frame)
+  const followers = frame?.followers ?? null
+  const seenFollowers = useRef<number | null>(null)
+  useEffect(() => {
+    const before = seenFollowers.current
+    if (followers !== null) seenFollowers.current = followers
+    if (followersMovedOf(before, followers)) onPeopleChanged?.()
+  }, [followers, onPeopleChanged])
   const { t } = useDraftWords()
   const f = useFlowWords()
   const cells = useCellWords()
@@ -170,9 +199,22 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             </div>
           ) : null}
         </OverviewCard>
-        {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:104): People — the request's followers (office people and the customer's own). */}
+        {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:104): People — the request's followers (office people and the customer's own).
+            owr-s2-38 step 1: "+ Add people" in its head for who may (the thread's Followers; see addPeopleOf). */}
         {people ? (
-          <OverviewCard icon={<Users aria-hidden />} tone="blue" count={people.length || null} title={f('owr.peopleCard')} answer={people.length > 0 ? null : f('lm.people.nobody')} aside={<CardInfo title={f('owr.peopleCard')}>{f('owr.info.people')}</CardInfo>}>
+          <OverviewCard
+            icon={<Users aria-hidden />}
+            tone="blue"
+            count={people.length || null}
+            title={f('owr.peopleCard')}
+            answer={people.length > 0 ? null : f('lm.people.nobody')}
+            aside={
+              <>
+                {addPeople ? <PeopleDoors onFollowers={addPeople} designer={false} /> : null}
+                <CardInfo title={f('owr.peopleCard')}>{f('owr.info.people')}</CardInfo>
+              </>
+            }
+          >
             {people.length > 0 ? <RequestPeople people={people} /> : null}
           </OverviewCard>
         ) : null}
@@ -211,7 +253,9 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
         ) : null}
         {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:117-118): the six facts in the design's two columns — Order · Customer · Pieces ·
             Material · Delivery · On the floor — and the card's ⓘ; the customer's PO kept after them (their words, a real fact of the order).
-            No Restrict on the floor here: a Draft / Sent order is not on the floor yet. */}
+            owr-s2-38 (S2-17): the design draws "Restrict on the floor" in this head (rec.js:117), but a Draft / Sent order is a request and the
+            request side has no restrict command (`floorRestricted` is the SalesOrder's; `POST /sales/orders/:id/restrict` takes an order id) —
+            left out and named, never a new write path; On the floor says the truth: the department sees it. */}
         <OverviewCard
           icon={<FileText aria-hidden />}
           tone="slate"
@@ -226,7 +270,9 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             </>
           }
         >
-          <dl className="fw-flow-kv">
+          {/* owr-s2-38 step 1b (look round 6 S2-17 "Order facts in three columns"; prototype rec.js:118 kv): two by two, as the confirmed page
+              (owr-s2-37a's `fw-flow-kv2`, flow-parts.css). */}
+          <dl className="fw-flow-kv fw-flow-kv2">
             <div>
               <dt>{f('lm.draft.order')}</dt>
               <dd>{number ?? cells.life('life.DRAFT')}</dd>

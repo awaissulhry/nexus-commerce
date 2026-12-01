@@ -24,8 +24,9 @@ export const deleteDocument = (api: ApiClient, fileId: string, body: { readonly 
 export const renameFile = (api: ApiClient, fileId: string, body: { readonly version: number; readonly name: string }) => api.post(`/files/${enc(fileId)}/rename`, { body, schema: anyAnswer, idempotencyKey: key() })
 
 /** PUT /files/:fileId/visibility (files.manage): who sees it now; a partner or a link names THIS record's customer. */
-export const setVisibility = (api: ApiClient, file: { readonly id: string; readonly version: number }, visibility: readonly FileAudience[], partyId: string | null) =>
-  api.request('PUT', `/files/${enc(file.id)}/visibility`, { body: { visibility: [...visibility], partyId: visibility.includes('PARTNER') || visibility.includes('LINK') ? partyId : null, version: file.version }, schema: anyAnswer, idempotencyKey: key() })
+/** owr-s2-37a step 6: `floorSiteId` — the site whose floor sees a file shared with the floor (the server asks it whenever FLOOR is in). */
+export const setVisibility = (api: ApiClient, file: { readonly id: string; readonly version: number }, visibility: readonly FileAudience[], partyId: string | null, floorSiteId: string | null = null) =>
+  api.request('PUT', `/files/${enc(file.id)}/visibility`, { body: { visibility: [...visibility], partyId: visibility.includes('PARTNER') || visibility.includes('LINK') ? partyId : null, ...(visibility.includes('FLOOR') && floorSiteId ? { floorSiteId } : {}), version: file.version }, schema: anyAnswer, idempotencyKey: key() })
 
 const announced = z.object({ file: z.object({ id: z.string() }), upload: presignedSchema })
 

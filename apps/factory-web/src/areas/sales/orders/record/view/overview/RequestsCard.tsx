@@ -6,6 +6,7 @@ import { Button } from '@nexus/ui/primitives' // owb-of-lm2
 import { useFlowWords } from '../../flow-words' // owb-of-lm2
 import { changesMineOf } from '../../overview/model' // owb-of-lm2
 import type { Order } from '../../../api'
+import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a: the ONE rule
 import { readOnlyOnPage } from '../../../model' // F-OO-205: Read-only sees no moves (the band's own rule)
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { PartState } from '../OrderRecordView'
@@ -51,7 +52,7 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
   const f = useFlowWords() // owb-of-lm2
   const search = useSearchParams()?.toString() ?? '' // F-OP-210: the tab links keep the dock's scope
   const changes = tabHref(`${model.prefix}/sales/orders/${order.id}`, 'changes', search)
-  const customer = order.party?.legalName ?? ''
+  const customer = order.party ? customerNameOf(order.party) : '' // owr-s2-37a step 1: "Waiting on <short name>" (rec.js:528)
   // F-OP-301 (walk #3): while the production read is out the card says it reads (never "Nothing waits" before it); failed: so said.
   if (waiting.status !== 'ready') return <PartState problem={waiting.status === 'failed' ? waiting.problem : null} label={t('overview.requests.title')} onRetry={() => actions?.onRetryProduction?.()} />
   const card = waiting.card

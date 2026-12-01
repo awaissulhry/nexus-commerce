@@ -21,9 +21,10 @@ import { PartFailed, PartReading, Section } from '../../../../../../lib/record-s
 import { marginOf, type MarginView } from '../margin'
 import { Fold } from './parts' // F-CM-k1: the shared fold
 import { lineOf, pctOf, useSay, type Say } from './say'
+import type { Translate } from '../../../../../../lib/i18n/messages' // owr-s2-37a step 4
 import { useFlowWords } from '../../flow-words' // owr-s2-16b
 
-type FoldId = 'lines' | 'workOrders' | 'why' | 'counted' // F-CM-k1: was `Fold` (the shared part's name now); owr-s2-16b: + counted
+type FoldId = 'lines' | 'workOrders' | 'why' // F-CM-k1: was `Fold` (the shared part's name now); owr-s2-37a: owr-s2-16b's "How it is counted" goes (the design face folds nothing)
 
 /**
  * F-OM-302 (order MONEY tab, 10-design §8) — section 5, Margin (#margin), in the kit (replaces margin/view/MarginTab.tsx): ONE card —
@@ -51,14 +52,14 @@ export function MarginSection({ order, model, actions }: { order: Order; model: 
   )
   if (!part || (!part.value && !part.problem)) {
     return (
-      <Section id="margin" {...sectionMarkOf(model.flow, 'margin')} title={title} answer={t('moneyTab.margin.reading')} more={finance} info={info}>
+      <Section id="margin" {...sectionMarkOf(model.flow, 'margin')} title={title} answer={t('moneyTab.margin.reading')} more={model.flow ? undefined : finance} info={info}>
         <PartReading rows={2} height={46} />
       </Section>
     )
   }
   if (!part.value) {
     return (
-      <Section id="margin" {...sectionMarkOf(model.flow, 'margin')} title={title} more={finance} info={info}>
+      <Section id="margin" {...sectionMarkOf(model.flow, 'margin')} title={title} more={model.flow ? undefined : finance} info={info}>
         <PartFailed part={t('moneyTab.margin.part')} problem={part.problem ?? 'problem.read.unavailable'} onRetry={() => actions?.onRetryMargin?.()} />
       </Section>
     )
@@ -71,9 +72,8 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
   const locale = useLocale()
   const ds = useDsWords()
   const say = useSay(detail.currency)
-  const f = useFlowWords() // owr-s2-16b
   const design = !!model.flow // owr-s2-16b: the design face
-  const [fold, setFold] = useState<FoldId | null>(design ? 'lines' : null)
+  const [fold, setFold] = useState<FoldId | null>(null)
   const marginCan = model.margin!.can
   const view = marginOf({ detail, order, can: model.can, marginCan, prefix: model.prefix })
 
@@ -83,13 +83,15 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
         <Hand size={13} aria-hidden /> {t('moneyTab.margin.setCost.door')}
       </Button>
     ) : null,
-    view.setTarget ? (
+    // owr-s2-37a step 4 (look round 6 S2-15; prototype rec.js:684 `acts: sbtn('modal', 'ocost|…', 'Set a cost by hand…')`): the design face's head
+    // holds Set a cost by hand… alone; Set target… (a working act) is in the Money tab's ONE More menu.
+    view.setTarget && !design ? (
       <Button key="target" size="sm" heldReason={view.setTarget.held ? say(view.setTarget.held) : null} onClick={() => actions?.onDialog?.({ kind: 'marginTarget' })}>
         {t('moneyTab.margin.target.door')}
       </Button>
     ) : null,
   ].filter((button) => button !== null)
-  const items: MenuItemDef[] = [{ id: 'finance', label: t('moneyTab.margin.finance'), href: view.finance }]
+  const items = marginItems(view, { t, say, actions }, false)
   const pct = (value: number) => pctOf(value, locale) // F-OM-fx3 (W-19): the page's one percent format
   // owr-s2-16b (look round 2 S2-15; prototype rec.js:684-686 moneyTab "Margin"): on the design face the answer is the design's sentence
   // ("24 % margin · € 260 · the target is 35 % · under the target."), the bar, then the lines' table open (Line · Pieces · Price · Cost ·
@@ -126,32 +128,38 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
         <div className="fw-om-mg-m">
           {/* F-OM-fx3 (W-09): the bar and the margin now (its sentence is its name); the ONE line under it says the rest, once. */}
           <MarginMeter size="mini" value={view.meter.now} floor={view.meter.floor} target={view.meter.target} allowed={marginCan.margin} format={pct} labels={ds.marginMeter} label={t('moneyTab.margin.meter.label')} />
-          {view.meter.words.length > 0 ? <p className="fw-om-mg-ml">{lineOf(view.meter.words.map(say))}</p> : null}
+          {/* owr-s2-37a step 4 (look round 6 S2-15: "Minimum 10 % (Owner role) · Above the minimum" · the design has no such line): the old face only. */}
+          {view.meter.words.length > 0 && !design ? <p className="fw-om-mg-ml">{lineOf(view.meter.words.map(say))}</p> : null}
         </div>
         {view.hand && view.hand.length > 0 ? <HandList view={view} currency={detail.currency} say={say} actions={actions} /> : null}
         {/* F-OM-fx3 (W-10): Where it went in points and the page's words (At quote → Materials · Making (CMT) · … → Now). */}
         {design ? null : pair}
+        {/* owr-s2-37a step 4 (look round 6 S2-15; prototype rec.js:686: the bar, then the lines' table — no fold): on the design face the lines stand
+            open (Finance's own part, in place); what it is based on, the tiles, where it went, the work orders and why are Finance's order
+            profitability page (the ONE More menu's "Open in Finance › Margins ›"). */}
+        {design ? (
+          <div className="fw-om-mg-fold">
+            <WithMessages namespaces={[MARGINS_NAMESPACE]}>
+              <MarginLines detail={detail} can={marginCan} />
+            </WithMessages>
+          </div>
+        ) : null}
+        {design ? null : (
         <div className="fw-om-mg-folds">
           {(
             [
               ['lines', t('moneyTab.margin.fold.lines', { count: view.folds.lines })],
               ['workOrders', t('moneyTab.margin.fold.workOrders', { count: view.folds.workOrders })],
               ['why', t('moneyTab.margin.fold.why')],
-              ...(design ? ([['counted', f('owr.money.margin.counted')]] as const) : []),
             ] as const
           ).map(([id, label]) => (
             <Fold key={id} open={fold === id} onToggle={() => setFold((now) => (now === id ? null : id))} label={label} />
           ))}
         </div>
+        )}
         {fold === 'lines' || fold === 'workOrders' ? (
           <div className="fw-om-mg-fold">
             <WithMessages namespaces={[MARGINS_NAMESPACE]}>{fold === 'lines' ? <MarginLines detail={detail} can={marginCan} /> : <WorkOrderShares detail={detail} can={marginCan} prefix={model.prefix} />}</WithMessages>
-          </div>
-        ) : fold === 'counted' ? (
-          <div className="fw-om-mg-fold">
-            <p className="fw-pt-quiet">{lineOf(view.answer.map(say))}</p>
-            {tiles}
-            {pair}
           </div>
         ) : fold === 'why' ? (
           <ul className="fw-om-mg-fold fw-om-dlg-list">
@@ -280,4 +288,16 @@ export function DesignMarginAnswer({ view, detail }: { view: MarginView; detail:
       .
     </>
   )
+}
+
+/**
+ * Margin's other doors: Open in Finance › Margins › (the head's ⋯ on the old face). owr-s2-37a step 4: ONE builder — with `design` (the Money
+ * tab's ONE More menu) it starts with Set target…, which the design face's head no longer draws.
+ */
+export function marginItems(view: Pick<MarginView, 'setTarget' | 'finance'>, ctx: { readonly t: Translate; readonly say: Say; readonly actions?: OrderRecordActions }, design: boolean): MenuItemDef[] {
+  const { t, say, actions } = ctx
+  return [
+    ...(design && view.setTarget ? [{ id: 'target', label: t('moneyTab.margin.target.door'), disabled: !!view.setTarget.held, description: view.setTarget.held ? say(view.setTarget.held) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'marginTarget' }) }] : []),
+    { id: 'finance', label: t('moneyTab.margin.finance'), href: view.finance },
+  ]
 }

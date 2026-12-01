@@ -2,6 +2,9 @@ import type { Translate } from '../../../../../lib/i18n/messages'
 import type { GridTone, OrdersSheetOrder, SheetChip, SheetColumnId, SheetDepartmentStep, SheetTabTone } from '../../../../../lib/orders-sheet/model'
 import { sizesFromText } from '../../../../../lib/orders-sheet/rows'
 import { SHEET_FILTERS, type SheetCounts, type SheetFilter, type SheetLineRead, type SheetRowRead, type SheetTiles } from './api'
+// owr-s2-37a (S2's yes): the customer's short name is ONE rule for the sheet and the order page — lib/order-cells/customer-name.ts; the
+// sheet's places keep importing it from here (owr-s2-37b's Customer column, phone cards, List, the customer-asks window).
+import { customerNameOf } from '../../../../../lib/order-cells/customer-name'
 
 /**
  * owb-of3 steps 2–4 — the office door of the ONE orders sheet, pure: its read's rows as the part's orders (the office words, every
@@ -65,12 +68,6 @@ export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate): Sh
   return out
 }
 
-/**
- * owr-s2-37b (look round 6, C-name; prototype sheet.js:79 / :277, office.js `custOf(o).name`): the customer's SHORT name — its trade name,
- * else its legal name. The ONE rule owr-s2-30 set for the order band (B-4: `tradeName ?? legalName`), for every place of the sheet that
- * names the customer: the Customer column and the phone cards (through `sheetOrderOf`), the List's Customer cell, the customer-asks window.
- */
-export const customerNameOf = (party: Pick<SheetRowRead['party'], 'name' | 'tradeName'>): string => party.tradeName ?? party.name
 
 /** The read's department state as the part's (owb-of-wf2 W5; the portal's adapter maps it the same way). */
 const DEPARTMENT_STATE: Readonly<Record<NonNullable<SheetRowRead['departments']>[number]['state'], SheetDepartmentStep['state']>> = Object.freeze({ DONE: 'done', NOW: 'now', TO_COME: 'later' })
@@ -186,6 +183,7 @@ export function csvOf(rows: readonly SheetRowRead[], keys: readonly string[], t:
 
 /** Sizes as typed → pieces by size: owr-s2-3 moved the ONE reading into the shared part (lib/orders-sheet/rows.ts); re-exported here. */
 export { sizesFromText }
+export { customerNameOf }
 
 export type CommitRoute =
   | { readonly kind: 'header'; readonly requestId: string; readonly body: { readonly subject: string | null } | { readonly requestedDate: string | null } }

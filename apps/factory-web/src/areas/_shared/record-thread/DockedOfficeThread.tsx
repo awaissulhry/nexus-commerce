@@ -481,6 +481,8 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
     partyId: partyId ?? null,
     party: party ? { name: party.name } : null,
     canShare: can.share,
+    // owr-s1-20 (S2's find): the floor site a shared file keeps — the record's site, as this dock's upload sends it (Share N, Who can see N…)
+    floorSiteId: host.record.siteId ?? null,
     notify: (notice) => base.notify(notice),
     reload: () => void base.loadFiles(),
     onCleared: () => setSelected([]),

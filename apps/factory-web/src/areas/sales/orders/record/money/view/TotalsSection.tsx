@@ -18,7 +18,8 @@ import { LineMenuButton } from '../../view/LineMenu'
 import { PartFailed, Section } from '../../../../../../lib/record-sections/Kit' // F-OM-101 (L6): the Production kit, in place
 import { stillToPayOf, totalsOf, type TotalsDoor } from '../totals'
 import { Facts, Fold, GapRow } from './parts' // F-CM-k1: the shared parts (a gap, the fold, the facts)
-import { useSay } from './say'
+import { useSay, type Say } from './say'
+import type { Translate } from '../../../../../../lib/i18n/messages' // owr-s2-37a step 4
 
 /** A hash link: the browser scrolls to the section (and its address names it). */
 function HashLink({ href, className, children }: { href: string; className?: string; children?: ReactNode }) {
@@ -78,7 +79,7 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
       </a>
     )
   const items: MenuItemDef[] = [
-    ...(totals.close ? [{ id: 'close', label: t('moneyTab.totals.close'), disabled: !!totals.close.held, description: totals.close.held ? say(totals.close.held) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'close' }) }] : []),
+    ...totalsCloseItems(totals.close, { t, say, actions }),
     {
       id: 'link',
       label: t('moneyTab.menu.copyLinkTotals'),
@@ -112,7 +113,8 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
             ]
           : undefined
       }
-      more={!design || totals.close ? <LineMenuButton label={t('moneyTab.totals.more')} items={design ? items.filter((item) => item.id === 'close') : items} /> : undefined}
+      /* owr-s2-37a step 4 (look round 6 S2-15: no "⋯" on the money cards): on the design face Close unsettled… is in the tab's ONE More menu. */
+      more={!design ? <LineMenuButton label={t('moneyTab.totals.more')} items={items} /> : undefined}
       info={info}
     >
       <div className={`fw-om-tt${totals.tiles ? '' : ' is-np'}${left && (!fold || adding) ? '' : ' is-nr' /* F-OM-fx3 (W-05); owr-s2-16b: folded on the design face */}${doorless ? ' is-nd' /* F-OM-fx5w (N10) */ : ''}`}>
@@ -176,4 +178,10 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
       </div>
     </Section>
   )
+}
+
+/** Close unsettled… (the band's own dialog; orders.close; held in its words). owr-s2-37a step 4: ONE builder — Totals' ⋯ on the old face, the
+ * Money tab's ONE More menu on the design face. */
+export function totalsCloseItems(close: ReturnType<typeof totalsOf>['close'], ctx: { readonly t: Translate; readonly say: Say; readonly actions?: OrderRecordActions }): MenuItemDef[] {
+  return close ? [{ id: 'close', label: ctx.t('moneyTab.totals.close'), disabled: !!close.held, description: close.held ? ctx.say(close.held) : undefined, onSelect: () => ctx.actions?.onDialog?.({ kind: 'close' }) }] : []
 }

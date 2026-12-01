@@ -860,7 +860,10 @@
       "problems_one": "L’ordine non accetta questa modifica ({count} problema). Apri la scheda Righe per vedere perché.",
       "problems_other": "L’ordine non accetta questa modifica ({count} problemi). Apri la scheda Righe per vedere perché.",
       "cut": "Alcuni pezzi sono già tagliati oltre le nuove taglie: scegli cosa farne nella scheda Righe.",
-      "amount": "L’importo dell’ordine cambia con essa."
+      "amount": "L’importo dell’ordine cambia con essa.",
+      "changes_one": "{count} modifica",
+      "changes_other": "{count} modifiche",
+      "newOrder": "Nuovo ordine"
     },
     "pick": {
       "title": "Nuovo ordine: scegli il cliente",

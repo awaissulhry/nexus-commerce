@@ -9,8 +9,10 @@ import { storeUrl } from '../../../record-panels/store'
 import { pricedRefusalKey, type ThreadFile } from '../../../lib/record-thread/files/model'
 import { carriable, offeredTargets, openRefusal, queryReady, targetLabel, useOnRefusal } from '../../../lib/record-thread/files/use-on'
 import type { UseOnModel } from '../../../lib/record-thread/files/view/UseOnDialog'
-import { actHeld, visibilityTo, type ActItem, type FileActWindow } from '../../../lib/record-thread/files-view/model'
+import { actHeld, type ActItem, type FileActWindow } from '../../../lib/record-thread/files-view/model'
 import { detailWhyHeld, type DetailStep } from '../../../lib/record-thread/files-view/model' // owr-s2-13: Versions and details…
+import { detailSeeTo, sameAudiences } from '../../../lib/record-thread/files-view/model' // owr-s2-37a step 6: the design's ONE choice (+ Floor)
+import { floorSiteFor, visibilityTo, whoCanSeeChangesOf } from '../../../lib/record-thread/files-view/model' // owr-s2-38 step 5: the ONE floor-site rule of both Who can see paths (+ owr-s1-20: Share N)
 import { officeOnly, readUseOnTargets, shareWithParty, useFileOn } from './api'
 import { addVersion, deleteDocument, renameFile, setVisibility } from './file-acts-api'
 import { refusalCode } from './state'
@@ -71,6 +73,8 @@ export function useFileActs(
     readonly partyId: string | null
     readonly party: { readonly name: string } | null
     readonly canShare: boolean
+    /** owr-s2-37a step 6: the floor a file goes to from "Versions and details…" (the site of the order's live work orders, when ONE). */
+    readonly floorSiteId?: string | null
     readonly notify: (notice: ActNotice) => void
     /** Read the files again after an act. */
     readonly reload: () => void
@@ -124,10 +128,17 @@ export function useFileActs(
       return
     }
     if (action === 'remove') return openAct('delete', ids)
+    // owr-s1-20 (S2's find): Share N names the order's floor site for a file that keeps FLOOR, by the ONE rule; a chosen file on the
+    // floor while the order has no ONE site → nothing is sent and the bar says why (never half the files shared, never a refused act).
+    const site = latest.current.floorSiteId ?? null
+    if (action === 'share' && raw.some((file) => !floorSiteFor(visibilityTo(file.visibility, 'CUSTOMER'), site))) {
+      notify({ ns: 'record-thread-files-view', key: 'acts.problem.floorSite', tone: 'warning' })
+      return
+    }
     setBusy(true)
     try {
       for (const file of raw) {
-        if (action === 'share' && partyId) await shareWithParty(api, file, partyId)
+        if (action === 'share' && partyId) await shareWithParty(api, file, partyId, site)
         else if (action === 'officeOnly') await officeOnly(api, file)
       }
       latest.current.onCleared?.()
@@ -236,7 +247,14 @@ export function useFileActs(
     setProblem(null)
     try {
       if (asked.kind === 'whoCanSee') {
-        for (const item of asked.items) if (asked.to === 'CUSTOMER' ? !item.visibility.includes('PARTNER') : item.visibility.includes('PARTNER')) await setVisibility(api, item, visibilityTo(item.visibility, asked.to), customerId)
+        // owr-s2-38 step 5: each change names its floor site by the ONE rule (floorSiteFor) — a file that keeps FLOOR sends the order's
+        // floor site, as "Versions and details…" does; with FLOOR kept and no ONE site, nothing is sent and the window says why.
+        const changes = whoCanSeeChangesOf(asked.items, asked.to, latest.current.floorSiteId)
+        if (changes === 'floorSite') {
+          setProblem({ key: 'acts.problem.floorSite' })
+          return
+        }
+        for (const change of changes) await setVisibility(api, change.item, change.next, customerId, change.site)
         notify({ ns: 'record-thread-files-view', key: 'acts.done.saved', tone: 'success' })
         latest.current.onCleared?.()
       } else if (asked.kind === 'rename') {
@@ -271,8 +289,12 @@ export function useFileActs(
     if (!item) return
     if (step === 'version' && !picked) return
     if (step === 'delete' && detailWhyHeld(asked.reason)) return
-    const to = step === 'share' ? 'CUSTOMER' : 'OFFICE'
-    if ((step === 'share' || step === 'office') && (to === 'CUSTOMER') === item.visibility.includes('PARTNER')) return
+    // owr-s2-37a step 6 (M-59; prototype files.js:67): Office only · the customer · Floor — ONE choice; pressing what is pressed sends nothing.
+    const see = step === 'share' ? detailSeeTo(item.visibility, 'CUSTOMER') : step === 'floor' ? detailSeeTo(item.visibility, 'FLOOR') : step === 'office' ? detailSeeTo(item.visibility, 'OFFICE') : null
+    if (see && sameAudiences(see, item.visibility)) return
+    // owr-s2-38 step 5: the ONE floor-site rule (floorSiteFor) — FLOOR in the choice names the order's floor site; none: held.
+    const floor = see ? floorSiteFor(see, latest.current.floorSiteId) : null
+    if (see && !floor) return // the window holds Floor in words without the site; never a refused send
     const { notify, partyId: customerId } = latest.current
     setBusy(true)
     setProblem(null)
@@ -281,8 +303,8 @@ export function useFileActs(
         const made = await addVersion(api, item.id, picked, asked.name.trim().slice(0, 120) || item.name)
         notify(made.status === 'AVAILABLE' ? { ns: 'record-thread-files-view', key: 'acts.done.version', tone: 'success' } : { ns: 'record-thread-files-view', key: 'upload.heldTitle', params: { count: 1 }, tone: 'warning' })
         setWindow((now) => (now?.kind === 'details' && now.fileId === item.id ? { ...now, fileId: made.id, name: '' } : now))
-      } else if (step === 'share' || step === 'office') {
-        await setVisibility(api, item, visibilityTo(item.visibility, to), customerId)
+      } else if (see) {
+        await setVisibility(api, item, see, customerId, floor?.site ?? null)
         notify({ ns: 'record-thread-files-view', key: 'acts.done.saved', tone: 'success' })
       } else if (step === 'priced' || step === 'unpriced') {
         await setFilePriced(api, item.id, { priced: step === 'priced', version: item.version })

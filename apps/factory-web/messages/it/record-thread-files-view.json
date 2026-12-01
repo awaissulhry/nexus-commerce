@@ -317,7 +317,8 @@
       "forbidden": "Non hai il permesso di farlo.",
       "notFound": "Questo file non c'è più: l'elenco viene riletto.",
       "stale": "Qualcuno ha cambiato questo file nel frattempo: l'elenco viene riletto. Riprova.",
-      "words": "{detail}"
+      "words": "{detail}",
+      "floorSite": "Un file scelto è in reparto. Il reparto ha bisogno di una sede, e questo ordine non ne ha ancora una, o ne ha due. Nulla è cambiato."
     },
     "done": {
       "saved": "Chi può vederlo è salvato.",
@@ -374,6 +375,10 @@
     "delete": "Elimina il file",
     "preview": "Anteprima",
     "earlierRow": "Versione {n} · {day}",
-    "restoreHint": "Ripristina una versione precedente"
+    "restoreHint": "Ripristina una versione precedente",
+    "floor": {
+      "sheet": "Una scheda misure non va mai in reparto.",
+      "noSite": "Il reparto riceve i file dell'ordine quando i suoi ordini di lavoro sono fatti, in un solo stabilimento."
+    }
   }
 }

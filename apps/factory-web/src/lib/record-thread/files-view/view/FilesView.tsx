@@ -45,6 +45,7 @@ import type { FileActActions } from './FileActParts'
 import { dayWords } from '../day' // fx5w (W-11): "29 Oct", the app's day words
 import { AddFileWindow } from './AddFileWindow' // owr-s2-13 (M-59 / M-62): the order's "Add a file"
 import { FileDetailsWindow } from './FileDetailsWindow' // owr-s2-13 (M-59): "Versions and details…"
+import { floorChoiceHeld } from '../model' // owr-s2-37a step 6 (M-59): why the Floor choice waits
 import { cardMenuOf, detailsOf, orderFilesOf } from '../model' // owr-s2-13
 import { UseOnDialog, type UseOnActions } from '../../files/view/UseOnDialog'
 // ---- end F-OF-302
@@ -1103,6 +1104,7 @@ function DetailsOf({ window, acts, read, sections, model, party, actions, words 
       group={group}
       party={party}
       seesPrices={model.seesPrices !== false}
+      floor={{ held: file ? floorChoiceHeld(file, read.floorSiteId) : null } /* owr-s2-37a step 6 (M-59): the Floor choice, held in words */}
       actions={{ onActChange: actions?.onActChange, onActDetail: actions?.onActDetail, onActClose: actions?.onActClose, onOrderOpen: actions?.onOrderOpen, onOrderAct: actions?.onOrderAct }}
     />
   )

@@ -21,6 +21,7 @@ import { afterConfirmed, confirmRunOf, receiptOf, receiptSays, type CatalogueCon
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFilter, type SheetRowRead, type SheetTiles } from './api'
 import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, orderKeyOf, pageOf, patchRow, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
+import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
 
 /**
  * owb-of3 steps 3–4 — the office Orders sheet's state: its read (`GET /sales/orders/sheet`, the filter and the search in the address:
@@ -392,10 +393,29 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     [t, lifeT],
   )
   // owb-of4 extra step: Give to the designer — the confirmed orders not with the designer yet; the rest skipped and counted.
-  const openDesigner = useCallback((keys: readonly string[]) => {
-    const plan = designerPlanOf(rowsRef.current ?? [], keys)
-    setShown({ kind: 'designer', rows: plan.go, skipped: plan.already + plan.other })
-  }, [])
+  // owr-s2-38 step 2 (look round 6 W-14c; prototype sheet.js:152 bulkDesign: the design gives at once, no window): the company's
+  // designers are read first — ONE: the orders go to that person at once and ONE line says it; several: the pick window (kept beside
+  // the design, why: several designers need a pick); none: the line says so. One run at a time (a second press waits for it).
+  const designerRunning = useRef(false)
+  const openDesigner = useCallback(
+    (keys: readonly string[]) => {
+      if (designerRunning.current) return
+      const plan = designerPlanOf(rowsRef.current ?? [], keys)
+      const skipped = plan.already + plan.other
+      designerRunning.current = true
+      setNotice(null)
+      void runGiveDesigner(api, plan.go, skipped, t, (error) => refusalWordsOf(error, t))
+        .then((run) => {
+          if (run.kind === 'pick') return setShown({ kind: 'designer', rows: plan.go, skipped })
+          setNotice({ tone: run.tone, words: run.words })
+          if (run.gave) void load(null)
+        })
+        .finally(() => {
+          designerRunning.current = false
+        })
+    },
+    [api, t, load],
+  )
   // owb-of-wf2 (O6; prototype sheet.js sheetBulk): the design's office bulk bar — Confirm · Give the graphics to the designer · Restrict on
   // the floor · Export. No "Delete the drafts" here: an office person deletes ONE draft through its P row's bin ("Delete this draft").
   // owr-s2-15 (look round 2, C-O6; prototype sheet.js:149 `b(…, count)`): each act counts the selected orders it takes, by the plan its

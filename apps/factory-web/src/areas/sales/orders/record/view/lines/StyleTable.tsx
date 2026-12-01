@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, FileImage, Lock, MessageSquare, Plus, Ruler 
 import { Card, Menu } from '@nexus/ui/components'
 import { Button, InfoTip, Input, Tag } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
-import { formatDate, formatNumber } from '../../../../../../lib/i18n/format'
+import { formatDate, formatMoney, formatNumber } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { RecordPicture } from '../../../../../../lib/record-picture/view/RecordPicture'
 import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
@@ -49,6 +49,8 @@ import {
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 3 (O10)
 import { LineMenuButton, type LineMenu } from '../LineMenu'
+import { money } from '../../../../quotes/model' // owr-s2-37a step 2: "€ 560" as the design writes money (eur())
+import { currencyMarkOf } from '../../lines-charge' // owr-s2-37a step 2: the "€" before the price field
 
 /**
  * F-OL-02 (Order LINES lane; 10-design-tab §3–§8) — one style's card: its head (the picture opens large, the name opens the style,
@@ -85,6 +87,8 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 
 const amountText = (minor: number | null, locale: 'it' | 'en'): string => (minor === null ? '—' : formatNumber(minor / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 const priceText = (price: string | null, locale: 'it' | 'en'): string => (price === null ? '—' : formatNumber(Number(price), locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 }))
+/** owr-s2-37a step 2 (prototype rec.js:378 `num(it.price)` = eur()): a unit price as the design writes money — "€ 560", "€ 12.3456". */
+const designPrice = (price: string | null, currency: string, locale: 'it' | 'en'): string => (price === null ? '—' : formatMoney(Number(price), currency, locale, { maximumFractionDigits: 4 }))
 
 /** A colour row's name ("BLK · Black"); a new row says its own. */
 export const rowName = (row: CardRow): string => (row.kind === 'new' ? row.row.colour : row.line.colourway ? `${row.line.colourway.code} · ${row.line.colourway.name}` : '—')
@@ -327,14 +331,14 @@ function HeadCell({ column, ctx }: { column: Column; ctx: LinesCtx }) {
       return (
         <th scope="col" className="fw-lt-num fw-lt-price">
           {ctx.basis.kind === 'gross' ? t('lines.col.unitGross') : t('lines.col.unitPrice')}
-          {vat && <small>{t('lines.col.exVat')}</small>}
+          {vat && !ctx.model.flow /* owr-s2-37a step 2 (prototype rec.js:379: "Unit price", no second line) */ && <small>{t('lines.col.exVat')}</small>}
         </th>
       )
     case 'lineTotal':
       return (
         <th scope="col" className="fw-lt-num">
           {t('lines.col.lineTotal')}
-          {vat && <small>{t('lines.col.exVat')}</small>}
+          {vat && !ctx.model.flow /* owr-s2-37a step 2 (prototype rec.js:379: "Line total") */ && <small>{t('lines.col.exVat')}</small>}
         </th>
       )
     case 'readyBy':
@@ -358,7 +362,10 @@ function HeadCell({ column, ctx }: { column: Column; ctx: LinesCtx }) {
 function Row({ row, card, columns, ctx, style, below, above, onPerSize }: { row: CardRow; card: StyleCardModel; columns: readonly Column[]; ctx: LinesCtx; style: StyleDetail | null | undefined; below: (size: string) => string | null; above: (size: string) => string | null; /** owr-s2-4 step 3: the Sizes cell opens the per-size editor. */ onPerSize?: () => void }) {
   const t = useT('orders')
   // owr-s2-30 (prototype rec.js:375 `open = … || it.note || it.fnote`): on the design face a line that holds a note shows it at first.
-  const [open, setOpen] = useState(() => !!ctx.model.flow && notesOf(row, ctx.draft).notes > 0)
+  // owr-s2-37a step 2 (look round 6 S2-13: "the notes rows OPEN at first · design behind the chat icon"): closed at first — the line's
+  // description is no typed note (the server fills it with the style and colour when nobody typed one: quotes/lines.ts
+  // defaultLineDescription), so it opened every line. Only a note for the floor (always typed by a person; the design's `it.fnote`) opens it.
+  const [open, setOpen] = useState(() => !!ctx.model.flow && notesOf(row, ctx.draft).note.trim() !== '')
   const { draft } = ctx
   const isNew = row.kind === 'new'
   const removed = row.kind === 'line' && row.removed
@@ -390,7 +397,7 @@ function Row({ row, card, columns, ctx, style, below, above, onPerSize }: { row:
             }
             return <SizeCell key={`s-${column.size}`} row={row} size={column.size!} ctx={ctx} offered={offered} typeable={typeable} below={below(column.size!)} above={above(column.size!)} />
           }
-          return <FactCell key={`${column.key}-${index}`} column={column} row={row} card={card} ctx={ctx} typeable={typeable} notes={notes} open={open} onOpen={() => setOpen((on) => !on)} />
+          return <FactCell key={`${column.key}-${index}`} column={column} row={row} card={card} ctx={ctx} typeable={typeable} notes={notes} open={open} onOpen={() => setOpen((on) => !on)} onPerSize={columns.some((entry) => entry.key === 'sizes') ? onPerSize : undefined} />
         })}
       </tr>
       {open && !removed && (
@@ -482,7 +489,7 @@ function ClashChoice({ clash, ctx }: { clash: Clash; ctx: LinesCtx }) {
   )
 }
 
-function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen }: { column: Column; row: CardRow; card: StyleCardModel; ctx: LinesCtx; typeable: boolean; notes: ReturnType<typeof notesOf>; open: boolean; onOpen: () => void }) {
+function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen, onPerSize }: { column: Column; row: CardRow; card: StyleCardModel; ctx: LinesCtx; typeable: boolean; notes: ReturnType<typeof notesOf>; open: boolean; onOpen: () => void; /** owr-s2-37a step 2: the ONE Sizes cell's door (the per-size editor), when the line draws it. */ onPerSize?: () => void }) {
   const t = useT('orders')
   const d = useT(DEPTH)
   const locale = useLocale()
@@ -500,11 +507,16 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen }: { c
       const pieces = row.kind === 'new' ? Object.values(row.row.sizes).reduce((sum, value) => sum + value, 0) : piecesNow(row, draft)
       const was = row.kind === 'line' && !removed && pieces !== row.line.quantity ? row.line.quantity : null
       const shipped = line?.progress.shipped ?? 0
+      // owr-s2-37a step 2 (look round 6 S2-13; prototype rec.js:372 `cell(i, 'qty', …, { num: true })`: Pieces is a field): on the design
+      // face, for who changes the line (its boxes), the pieces stand in the design's field face — they are counted from the sizes, so a
+      // press opens where they are counted (the ONE Sizes door: the per-size editor), as F's `countedOpensSizes`. Anyone else reads the
+      // number (the design's plain `cell` for who may not edit: not bold).
+      const field = ctx.model.flow && typeable && onPerSize && line && !mtmOf(line)
       return (
         <td className={`fw-lt-fact fw-lt-num${was !== null ? ' fw-lt-changed' : ''}`} data-label={t('lines.col.pieces')}>
           <span className="fw-lt-cell">
             <span className="fw-lt-cell-value">
-              <strong>{pieces}</strong>
+              {field ? <PiecesField pieces={pieces} name={rowName(row)} onOpen={onPerSize} /> : ctx.model.flow ? <span>{pieces}</span> : <strong>{pieces}</strong>}
             </span>
             {was !== null && <span className="fw-lt-was">{t('lines.cell.was', { value: was })}</span>}
             {shipped > 0 && <span className="fw-lt-sub">{t('lines.row.shipped', { count: shipped })}</span>}
@@ -539,10 +551,16 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen }: { c
                   design face the tag stands before the price, on its line */}
               {ctx.model.flow && line && !changed && line.priceSource ? <PriceSourceTag source={line.priceSource} inline /> : null}
               {(lock || shipped) && !box && <Lock size={12} aria-hidden />}
+              {/* owr-s2-37a step 2 (look round 6 S2-13; prototype rec.js:378 `<span class="muted">€</span>[box]`): the currency mark before the field */}
+              {box && ctx.model.flow ? (
+                <span className="fw-lt-cur" aria-hidden>
+                  {currencyMarkOf(order.currency, locale)}
+                </span>
+              ) : null}
               {box ? (
                 <Box id={priceCellId(row.key)} label={t('editor.priceOf', { colour: name })} value={typed ?? (price === null ? '' : price)} decimal onType={(text) => ctx.actions?.linesTab?.onPrice?.(row.key, text)} invalid={badPriceText(typed)} lead={lock ? <Lock size={11} aria-hidden /> : undefined} />
               ) : (
-                <span className="fw-lt-plain">{priceText(price, locale)}</span>
+                <span className="fw-lt-plain">{ctx.model.flow ? designPrice(price, order.currency, locale) /* owr-s2-37a step 2 (rec.js:378 `num(it.price)`: "€ 560") */ : priceText(price, locale)}</span>
               )}
             </span>
             {clash ? <ClashChoice clash={clash} ctx={ctx} /> : changed && line ? <span className="fw-lt-was">{t('lines.cell.was', { value: priceText(line.unitPrice ?? null, locale) })}</span> : null}
@@ -558,8 +576,9 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen }: { c
       return (
         <td className={`fw-lt-fact fw-lt-num${amount.was !== null ? ' fw-lt-changed' : ''}`} data-label={t('lines.col.lineTotal')}>
           <span className="fw-lt-cell">
-            <span className="fw-lt-cell-value">{amountText(amount.now, locale)}</span>
-            {amount.was !== null && <span className="fw-lt-was">{t('lines.cell.was', { value: amountText(amount.was, locale) })}</span>}
+            {/* owr-s2-37a step 2 (look round 6 S2-13; prototype rec.js:378 `<td class="num b">eurN(p * q)`): "€ 560", bold, on the design face */}
+            <span className="fw-lt-cell-value">{ctx.model.flow ? <strong>{money(amount.now, order.currency, locale)}</strong> : amountText(amount.now, locale)}</span>
+            {amount.was !== null && <span className="fw-lt-was">{t('lines.cell.was', { value: ctx.model.flow ? money(amount.was, order.currency, locale) : amountText(amount.was, locale) })}</span>}
           </span>
         </td>
       )
@@ -596,6 +615,7 @@ function piecesNow(row: Extract<CardRow, { kind: 'line' }>, draft: LinesDraft): 
 /** The colour cell: picture, "BLK · Black", tags, Put back, and ONE quiet line (notes, a closed line's figures, the rider). */
 function ColourCell({ row, ctx, notes, open, onOpen }: { row: CardRow; ctx: LinesCtx; notes: ReturnType<typeof notesOf>; open: boolean; onOpen: () => void }) {
   const t = useT('orders')
+  const f = useFlowWords() // owr-s2-37a step 2
   const locale = useLocale()
   const { order, model } = ctx
   const line = row.kind === 'line' ? row.line : null
@@ -608,6 +628,12 @@ function ColourCell({ row, ctx, notes, open, onOpen }: { row: CardRow; ctx: Line
     return auto ? t(auto.key) : reason
   }
   const quiet: ReactNode[] = []
+  // owr-s2-37a step 2 (look round 6 S2-13; prototype rec.js:371 `.lname > .small.muted` "1 piece · made to measure"): on the design face the
+  // Line cell's second line — the line's pieces, and "made to measure" for a made-to-measure unit (the portal's lineSubOf says the same).
+  if (model.flow && !removed) {
+    const count = row.kind === 'new' ? Object.values(row.row.sizes).reduce((sum, value) => sum + value, 0) : piecesNow(row, ctx.draft)
+    quiet.push(<span key="sub">{[t('lines.head.pieces', { count }), mtm ? f('owr.lines.mtm') : null].filter(Boolean).join(' · ')}</span>)
+  }
   if (removed && line && line.progress.inWorkOrders > 0) quiet.push(<span key="close">{t('lines.row.closesShort')}</span>)
   if (closed && line?.closedShort) {
     const by = line.closedShort.byId ? (order.people.find((person) => person.id === line.closedShort!.byId)?.name ?? t('dates.someone')) : null
@@ -720,7 +746,7 @@ function Foot({ card, columns, ctx, first }: { card: StyleCardModel; columns: re
   const sizeTotal = (size: string) => live.reduce((sum, row) => sum + (row.kind === 'line' && row.line.kind !== 'SIZE_GRID' ? 0 : cellOfRow(row, size, { draft, offered: null }).value), 0)
   const pieces = live.reduce((sum, row) => sum + (row.kind === 'new' ? Object.values(row.row.sizes).reduce((total, value) => total + value, 0) : piecesNow(row, draft)), 0)
   const amounts = live.map((row) => lineAmountOf(row, draft, ctx.figures).now) // F-OL-09
-  const money = amounts.every((amount) => amount !== null) ? amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0) : null
+  const sum = amounts.every((amount) => amount !== null) ? amounts.reduce<number>((total, amount) => total + (amount ?? 0), 0) : null
   return (
     <tfoot>
       <tr>
@@ -759,7 +785,7 @@ function Foot({ card, columns, ctx, first }: { card: StyleCardModel; columns: re
             case 'lineTotal':
               return (
                 <td key="t" className="fw-lt-fact fw-lt-num" data-label={t('lines.col.lineTotal')}>
-                  {amountText(money, locale)}
+                  {ctx.model.flow ? money(sum, ctx.order.currency, locale) /* owr-s2-37a step 2: "€ 5,040" as the lines say it */ : amountText(sum, locale)}
                 </td>
               )
             default:
@@ -886,3 +912,18 @@ function NotesIcon({ name, open, onOpen }: { name: string; open: boolean; onOpen
   )
 }
 // ---- end owr-s2-16b
+
+/**
+ * owr-s2-37a step 2 (look round 6 S2-13; prototype rec.js:372 Pieces `input.cin.le.num`): the line's pieces in the design's field face. They
+ * are counted from the sizes, so a press opens where they are counted — the ONE Sizes door (the per-size editor), as F's
+ * `countedOpensSizes` on the Sent Lines.
+ */
+function PiecesField({ pieces, name, onOpen }: { pieces: number; name: string; onOpen: () => void }) {
+  const f = useFlowWords()
+  const words = f('owr.lines.piecesOpen', { line: name })
+  return (
+    <button type="button" className="fw-lt-piecesbtn" aria-label={`${words} · ${pieces}`} title={words} onClick={onOpen}>
+      {pieces}
+    </button>
+  )
+}

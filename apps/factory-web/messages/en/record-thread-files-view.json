@@ -317,7 +317,8 @@
       "forbidden": "You do not have the right to do this.",
       "notFound": "This file is no longer there: the list is read again.",
       "stale": "Someone changed this file meanwhile: the list is read again. Try again.",
-      "words": "{detail}"
+      "words": "{detail}",
+      "floorSite": "A chosen file is on the floor. The floor needs one site, and this order has none yet, or two. Nothing is changed."
     },
     "done": {
       "saved": "Who can see it is saved.",
@@ -374,6 +375,10 @@
     "delete": "Delete the file",
     "preview": "Preview",
     "earlierRow": "Version {n} · {day}",
-    "restoreHint": "Restore an earlier version"
+    "restoreHint": "Restore an earlier version",
+    "floor": {
+      "sheet": "A measurement sheet never goes to the floor.",
+      "noSite": "The floor gets the order's files once its work orders are made, at one site."
+    }
   }
 }

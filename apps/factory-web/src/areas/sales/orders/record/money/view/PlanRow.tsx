@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { Banknote, Factory, Hand, Info, Receipt, Send, Truck } from 'lucide-react'
+import { Banknote, Check, CircleAlert, Clock, Factory, Hand, Hourglass, Info, Receipt, Send, Truck } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Button, ExpandToggle, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -20,6 +20,8 @@ import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { LineMenuButton } from '../../view/LineMenu'
 import { isHandAct, type PlanAct, type PlanRow } from '../plan'
 import type { Say } from './say'
+import { useFlowWords } from '../../flow-words' // owr-s2-37a step 4: "Record a payment…"
+import type { Tone } from '../../../model' // owr-s2-37a step 4: the row's state mark
 
 const financePayHref = (prefix: string, invoiceId: string) => `${prefix}/finance/payments?new=1&invoice=${encodeURIComponent(invoiceId)}`
 
@@ -34,6 +36,7 @@ const financePayHref = (prefix: string, invoiceId: string) => `${prefix}/finance
 export function PlanRowView({ row, order, model, actions, say, final }: { row: PlanRow; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; say: Say; final: boolean }) {
   const t = useT('orders')
   const f = useT('record-frame')
+  const w = useFlowWords() // owr-s2-37a step 4
   const locale = useLocale()
   const frame = useRecordFrame()
   const search = useSearchParams()?.toString() ?? ''
@@ -68,16 +71,20 @@ export function PlanRowView({ row, order, model, actions, say, final }: { row: P
 
   // ---- the ONE act ----
   const act = row.act
+  // owr-s2-37a step 4 (prototype rec.js:664 `sbtn('modal', 'opay|…', 'Record a payment…', 'check')`): on the design face the act says the
+  // design's words and every row's act is a plain button (the ONE filled button of the page is the band's).
+  const design = !!model.flow
+  const actWords = (entry: PlanAct): string => (design && entry.id === 'record' ? w('owr.money.recordPay') : say(entry.label))
   const primary = act ? (
     act.id === 'payInvoice' && row.invoice ? (
       <Button size="sm" asChild>
         <Link href={financePayHref(model.prefix, row.invoice.id)}>
-          <Banknote size={13} aria-hidden /> {say(act.label)}
+          <Banknote size={13} aria-hidden /> {actWords(act)}
         </Link>
       </Button>
     ) : (
-      <Button size="sm" variant={act.id === 'record' || act.id === 'send' || act.id === 'ACCEPT_SHORT' /* F-OM-fx3 (W-01) */ ? 'primary' : 'secondary'} heldReason={heldOf(act)} onClick={() => run(act)}>
-        {act.id === 'send' ? <Send size={13} aria-hidden /> : act.id === 'record' ? <Banknote size={13} aria-hidden /> : null} {say(act.label)}
+      <Button size="sm" variant={!design && (act.id === 'record' || act.id === 'send' || act.id === 'ACCEPT_SHORT') /* F-OM-fx3 (W-01) */ ? 'primary' : 'secondary'} heldReason={heldOf(act)} onClick={() => run(act)}>
+        {act.id === 'send' ? <Send size={13} aria-hidden /> : act.id === 'record' ? design ? <Check size={13} aria-hidden /> : <Banknote size={13} aria-hidden /> : null} {actWords(act)}
       </Button>
     )
   ) : null
@@ -106,6 +113,61 @@ export function PlanRowView({ row, order, model, actions, say, final }: { row: P
   })
 
   const noteIcon = (tone: 'warning' | 'neutral', key: string) => (key.includes('production') || key.includes('extraWaits') || key.includes('depositMissing') ? <Factory size={13} aria-hidden /> : key.includes('holdsShipment') ? <Truck size={13} aria-hidden /> : tone === 'neutral' ? <Receipt size={13} aria-hidden /> : null)
+  // owr-s2-37a step 4 (look round 6 S2-15; prototype rec.js:664-665 stepRow `.reqrow.payrow`): on the design face ONE row a step — its state
+  // mark · "<b>Deposit · 30 %</b> · <b>€ 324</b>" with the due words small under it · the state chip · the ONE act · the row's own menu (the
+  // other acts, kept: D12). The row with "Record a payment…" is the reader's turn (`.mine`). A request still unfolds to its steps and payments.
+  if (design) {
+    const mine = !final && act?.id === 'record'
+    const due = [say(row.due), row.dueSub ? say(row.dueSub) : null, row.left !== null && row.left > 0 ? t('deposit.left', { amount: money(row.left, order.currency, locale) }) : null].filter((part): part is string => !!part)
+    return (
+      <div className={`fw-om-pr fw-om-payrow${mine ? ' is-mine' : ''}${row.done ? ' is-done' : ''}`} id={row.anchor} tabIndex={-1}>
+        {row.alias ? <span id={row.alias} className="fw-om-alias" tabIndex={-1} /> : null}
+        <div className="fw-om-payrow-r">
+          {row.unfolds ? <ExpandToggle expanded={open} label={t(open ? 'moneyTab.plan.fold' : 'moneyTab.plan.unfold')} onClick={() => setToggled(!open)} /> : null}
+          <PayMark tone={row.pill.tone} />
+          <span className="fw-om-payrow-w">
+            <span className="fw-om-payrow-t">
+              <b>{title}</b>
+              {row.amount !== null ? (
+                <>
+                  {' · '}
+                  <b className="fw-om-amt">{money(row.amount, order.currency, locale)}</b>
+                </>
+              ) : null}
+              {row.byHand ? (
+                <Tag tone="info">
+                  <Hand size={12} aria-hidden /> {t('moneyTab.plan.setByHand')}
+                </Tag>
+              ) : null}
+              {row.sub ? <span className="fw-pt-sub">{say(row.sub)}</span> : null}
+              {row.fromChange ? (
+                <Link className="fw-pt-link" href={`${tabHref(`${model.prefix}/sales/orders/${order.id}`, 'changes', search)}#history`}>
+                  {t('moneyTab.plan.fromChange', { revision: row.fromChange.revision })}
+                </Link>
+              ) : null}
+            </span>
+            <small>{due.join(' · ')}</small>
+            {row.notes.map((note) => (
+              <small key={note.word.key} className={note.tone === 'warning' ? 'is-warning' : undefined}>
+                {noteIcon(note.tone, note.word.key)}
+                {say(note.word)}
+              </small>
+            ))}
+            {row.byHand ? (
+              <small className="is-hand">
+                {say(row.byHand.word)}
+                {row.byHand.reason ? ` · “${row.byHand.reason}”` : ''}
+              </small>
+            ) : null}
+          </span>
+          <Pill tone={row.pill.tone}>{say(row.pill.word)}</Pill>
+          {final ? null : primary}
+          <LineMenuButton label={t('moneyTab.plan.more', { row: title })} items={items} />
+        </div>
+        {row.unfolds && open && request ? <RequestBox row={row} request={request} order={order} model={model} actions={actions} invoiceHref={invoiceHref} say={say} /> : null}
+      </div>
+    )
+  }
   return (
     <div className={`fw-om-pr${row.done ? ' is-done' : ''}`} id={row.anchor} tabIndex={-1}>
       {row.alias ? <span id={row.alias} className="fw-om-alias" tabIndex={-1} /> : null}
@@ -181,6 +243,12 @@ function PaymentMenu({ payment, request, model, actions }: { payment: PlanPaymen
   if (model.can.viewPayments) items.push({ id: 'open', label: t('moneyTab.payment.open'), href: `${model.prefix}${recordAddress({ type: 'Payment', id: payment.paymentId, label: payment.externalRef, companyId: order?.companyId }, OFFICE_PAGES)}` })
   items.push({ id: 'ref', label: t('moneyTab.payment.copyRef'), onSelect: () => void navigator.clipboard?.writeText(payment.externalRef) })
   return <LineMenuButton label={t('moneyTab.payment.more', { date: formatDate(dayInstant(payment.receivedOn), { locale }) })} items={items} />
+}
+
+/** owr-s2-37a step 4 (prototype rec.js:618 PAY_STATE icons): the row's state mark — paid ✓, open / part paid ⧗, not due yet a clock. */
+function PayMark({ tone }: { tone: Tone }) {
+  const Mark = tone === 'success' ? Check : tone === 'warning' || tone === 'info' ? Hourglass : tone === 'danger' ? CircleAlert : Clock
+  return <Mark size={15} aria-hidden className={`fw-om-paymark is-${tone}`} />
 }
 
 function StepDot({ state }: { state: DepositStepState }) {

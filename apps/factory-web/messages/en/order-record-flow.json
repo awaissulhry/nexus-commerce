@@ -293,7 +293,9 @@
       "notes": "Notes",
       "notesShow": "Notes of {line}",
       "notesHide": "Hide the notes of {line}",
-      "materialOpen": "The material of {line}: {material}. Change it in the line’s options"
+      "materialOpen": "The material of {line}: {material}. Change it in the line’s options",
+      "mtm": "made to measure",
+      "piecesOpen": "The pieces of {line}: counted from the sizes. Change the sizes"
     },
     "mock": {
       "openBig": "Open the mockup big",
@@ -397,9 +399,11 @@
         "target": "the target is {pct}",
         "floor": "the floor is {pct}",
         "underTarget": "under the target",
-        "underFloor": "under the floor",
-        "counted": "How it is counted"
-      }
+        "underFloor": "under the floor"
+      },
+      "more": "More for the money of this order",
+      "askPay": "Ask {customer} for the payment",
+      "recordPay": "Record a payment…"
     },
     "confirm": {
       "promiseNoteHead": "You promise this day. The customer sees it.",
