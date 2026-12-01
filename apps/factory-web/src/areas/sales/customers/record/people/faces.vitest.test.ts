@@ -139,7 +139,9 @@ describe('owr-s2-32 step 3 — the People & addresses tab counts its people, as 
   it('the record counts on EVERY tab: the portal people in ONE read per customer (partners.view), the factory people on every tab', () => {
     const record = readFileSync(new URL('../CustomerRecord.tsx', import.meta.url), 'utf8')
     expect(record).toContain('const factoryPeople = useFactoryPeople(api, partyId, true, mayKeepPeopleByCustomer(session.permissions))')
-    expect(record).toContain('usePeopleCount(api, record.party, peopleCan(session.permissions).portal, factoryPeople?.people ?? null)')
+    // owr-s2-39b step 6: the faces of the ONE read (the Overview's People chips too); the count is theirs.
+    expect(record).toContain('usePeopleFaces(api, record.party, peopleCan(session.permissions).portal, factoryPeople?.people ?? null)')
+    expect(record).toContain('const peopleCount = peopleCountOfFaces(peopleFaces)')
     expect(record).toContain('peopleTabBadgeOf(record.party, peopleCount)')
     const hook = readFileSync(new URL('./use-people-count.ts', import.meta.url), 'utf8')
     expect(hook).toContain('getPortalAccess(api, partyId)')
