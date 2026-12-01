@@ -6,12 +6,15 @@ import { Button, FilterChip, Tag } from '@nexus/ui/primitives'
 import { departmentByNo, unknownDepartment, type Department } from '../../department/model'
 import { DeptChip } from '../../department/view/DeptChip'
 import { useDepartmentWords } from '../../department/words'
+import { lifeChipOf } from '../../order-cells/model' // owr-b-35 (35.b6): a state in plain words
 import { StateChip } from '../../order-cells/view/StateChip'
+import { useCellWords } from '../../order-cells/words' // owr-b-35 (35.b6)
 import type { ReadPictures } from '../../record-picture/cache'
 import type { PictureSource } from '../../record-picture/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
+import { Avatar } from '../../record-thread/parts/Avatar' // owr-b-35 (35.b7): Who as the design's face (prototype rec.js:575 `avatar(f2, 22)`)
 import { logIconOf } from '../icons'
-import { actionWordKeyOf, CHANGE_KINDS, rowKindOf, subjectKeyOf, whoViewOf, type ChangeKind, type ChangeLogState, type LogRow, type LogValue } from '../model'
+import { CHANGE_KINDS, partLabelOf, rowKindOf, subjectKeyOf, whatKeyOfRow, whoViewOf, type ChangeKind, type ChangeLogState, type LogRow, type LogValue } from '../model'
 import { useChangeLogWords, type ChangeLogWords } from '../words'
 import '../change-log.css'
 
@@ -36,12 +39,17 @@ export interface ChangeLogActions {
 }
 
 /**
- * owb-b4 w4.4 (design § 8, § 5zk C, § 5zl; prototype ui.js logTable, fromTo) — the ONE change log of an order, in every door: on a PC a
- * table (when · who · what · from → to), on a phone a list — the part's OWN room decides (a container query: a narrow page beside an
- * open chat is a phone's room too), never the window. Who is drawn from the face only (a name on PERSON; "The factory", "You",
- * "Office", "Nexus"; a department's chip). One icon per action (the answer's lucide id; unknown: a plain dot). From → to as chips: a
- * life → the StateChip, a department → the DeptChip, a day, a text, a count, a picture → a small RecordPicture. A reason shows only
- * when the answer has one (a portal row never has: the server's wall). "Load more" through the host's port. It draws its model only.
+ * owb-b4 w4.4 (design § 8, § 5zk C, § 5zl) — the ONE change log of an order, in every door: on a PC a table, on a phone a list — the
+ * part's OWN room decides (a container query: a narrow page beside an open chat is a phone's room too), never the window. Who is drawn
+ * from the face only (a name on PERSON; "The factory", "You", "Office", "Nexus"; a department's chip). One icon per action (the answer's
+ * lucide id; unknown: a plain dot). A reason shows only when the answer has one (a portal row never has: the server's wall). "Load more"
+ * through the host's port. It draws its model only.
+ * owr-b-35 (35.b4–35.b7; S2 look round 7 M-48, shared-asks 2026-12-01 08:55): the table is the design's Changes table (prototype
+ * js/rec.js:575 storiesTable — the office's Changes tab and the customer's "Asks & changes" window alike): When ("26/11 07:30", plain) ·
+ * What (its icon and the noun, model.ts whatKeyOfRow) · Before → after (the before quiet, the after bold, plain words) · Why · the answer
+ * (the ask's answer chip, the reason) · Who (a face and the name). The list (a phone) says the same words. The design's row act
+ * "Restore as before" is KEPT where it is: the page's ONE door in the section's head (S2's HistorySection, the latest revision), never a
+ * row act of the log (a log row carries no revision to put back).
  */
 export function ChangeLog({ model: given, actions }: { model: ChangeLogModel; actions?: ChangeLogActions }) {
   const words = useChangeLogWords()
@@ -111,28 +119,35 @@ export function ChangeLog({ model: given, actions }: { model: ChangeLogModel; ac
       <div className="fw-clog-scroll">
         <table className="fw-clog-table">
           <caption className="nds-vh">{t('caption')}</caption>
+          {/* owr-b-35 (35.b4; prototype rec.js:575): When · What · Before → after · Why · the answer · Who */}
           <thead>
             <tr>
               <th scope="col">{t('head.when')}</th>
-              <th scope="col">{t('head.who')}</th>
               <th scope="col">{t('head.what')}</th>
-              <th scope="col">{t('head.fromTo')}</th>
+              <th scope="col">{t('head.beforeAfter')}</th>
+              <th scope="col">{t('head.why')}</th>
+              <th scope="col">{t('head.who')}</th>
             </tr>
           </thead>
           <tbody>
             {model.rows.map((row) => (
               <tr key={row.id} data-row={row.id}>
                 <td className="fw-clog-when">
-                  <time dateTime={row.at}>{words.when(row.at)}</time>
-                </td>
-                <td>
-                  <Who row={row} model={model} words={words} />
+                  <time dateTime={row.at} title={words.when(row.at)}>
+                    {words.short(row.at)}
+                  </time>
                 </td>
                 <td>
                   <What row={row} words={words} mark />
                 </td>
                 <td>
-                  <FromTo row={row} model={model} words={words} />
+                  <BeforeAfter row={row} model={model} words={words} />
+                </td>
+                <td>
+                  <Why row={row} />
+                </td>
+                <td>
+                  <Who row={row} model={model} words={words} />
                 </td>
               </tr>
             ))}
@@ -146,12 +161,14 @@ export function ChangeLog({ model: given, actions }: { model: ChangeLogModel; ac
               <ActionMark icon={row.icon} />
             </span>
             <div className="fw-clog-item-body">
-              <What row={row} words={words} />
-              <FromTo row={row} model={model} words={words} />
+              <What row={row} words={words} why />
+              <BeforeAfter row={row} model={model} words={words} />
               <div className="fw-clog-meta">
                 <Who row={row} model={model} words={words} />
                 <span aria-hidden>·</span>
-                <time dateTime={row.at}>{words.when(row.at)}</time>
+                <time dateTime={row.at} title={words.when(row.at)}>
+                  {words.short(row.at)}
+                </time>
               </div>
             </div>
           </li>
@@ -167,34 +184,102 @@ function ActionMark({ icon }: { icon: string }) {
   return Icon ? <Icon className="fw-clog-icon" aria-hidden /> : <span className="fw-clog-dot" aria-hidden />
 }
 
-/** Who: from the face only. */
+/**
+ * Who: from the face only. owr-b-35 (35.b7; prototype js/rec.js:575 `avatar(f2, 22)` + `<span class="small">name</span>`): a face of
+ * letters (never a picture) and the name or the face's word; a department keeps its chip (the floor's face names no person).
+ */
 function Who({ row, model, words }: { row: LogRow; model: ChangeLogModel; words: ChangeLogWords }) {
   const dept = useDepartmentWords()
   const who = whoViewOf(row.who)
   if (who.kind === 'department') return <DeptChip dept={departmentByNo(model.departments, who.no) ?? unknownDepartment(who.no, dept('unknown', { no: who.no }))} />
-  return <span className="fw-clog-who">{who.kind === 'name' ? who.name : words.t(who.key)}</span>
+  const name = who.kind === 'name' ? who.name : words.t(who.key)
+  return (
+    <span className="fw-clog-face">
+      <Avatar name={name} size="sm" />
+      <span className="fw-clog-who">{name}</span>
+    </span>
+  )
 }
 
-/** What: the action's icon (table) and words, the subject, and the reason when the answer has one. */
-function What({ row, words, mark = false }: { row: LogRow; words: ChangeLogWords; mark?: boolean }) {
+/**
+ * What: the action's icon (table) and the words of WHAT changed (owr-b-35 35.b5: the design's noun, model.ts whatKeyOfRow), the part it
+ * is about (never the order's own number: partLabelOf). `why` (the list, a phone): the ask's answer and the reason under it too — the
+ * table gives them their own column (Why).
+ */
+function What({ row, words, mark = false, why = false }: { row: LogRow; words: ChangeLogWords; mark?: boolean; why?: boolean }) {
   const subject = subjectKeyOf(row.subject)
+  const part = partLabelOf(row.subject)
   return (
     <span className="fw-clog-what">
       <span className="fw-clog-action">
         {mark ? <ActionMark icon={row.icon} /> : null}
         {/* owr-s2-28 step 7: a story says its own words, its answer as a chip (P/rec.js storiesTable "Why · the answer"). */}
-        <span>{row.story ? row.story.what : words.t(actionWordKeyOf(row.action))}</span>
-        {row.story?.answer ? <Tag tone={row.story.answer.tone}>{row.story.answer.words}</Tag> : null}
+        <b>{row.story ? row.story.what : words.t(whatKeyOfRow(row))}</b>
+        {why && row.story?.answer ? <Tag tone={row.story.answer.tone}>{row.story.answer.words}</Tag> : null}
       </span>
-      {row.subject.label ? (
+      {part ? (
         <span className="fw-clog-subject">
           {subject ? `${words.t(subject)} ` : ''}
-          <span className="fw-clog-label">{row.subject.label}</span>
+          <span className="fw-clog-label">{part}</span>
         </span>
       ) : null}
+      {why && row.reason ? <span className="fw-clog-reason">{row.reason}</span> : null}
+    </span>
+  )
+}
+
+/** owr-b-35 (35.b4; prototype rec.js:575 the "Why · the answer" cell): the ask's answer as its chip, then the reason in quiet words. */
+function Why({ row }: { row: LogRow }) {
+  const answer = row.story?.answer ?? null
+  if (!answer && !row.reason) return null
+  return (
+    <span className="fw-clog-why">
+      {answer ? <Tag tone={answer.tone}>{answer.words}</Tag> : null}
       {row.reason ? <span className="fw-clog-reason">{row.reason}</span> : null}
     </span>
   )
+}
+
+/**
+ * owr-b-35 (35.b6; prototype js/rec.js:575 `<span class="muted">${from}</span> ${ic('arrow')} <b>${to}</b>`, "—" for a side with none):
+ * Before → after in plain words — the before quiet, the after bold; a state, a department, a day, a text, a count in words. A picture
+ * keeps its small picture (the read names no picture: the design's words are its name). Nothing before and nothing after: "—" once.
+ * The words a screen reader hears say "from" and "to". (FromTo, the chips, stays for Today's "Last changes", prototype ui.js fromTo.)
+ */
+function BeforeAfter({ row, model, words }: { row: LogRow; model: ChangeLogModel; words: ChangeLogWords }) {
+  if (!row.from && !row.to) return <span className="fw-clog-none">—</span>
+  return (
+    <span className="fw-clog-ba">
+      <span className="nds-vh">{words.t('fromTo.from')}</span>
+      <span className="fw-clog-before">{row.from ? <Plain value={row.from} model={model} words={words} /> : '—'}</span>
+      <ArrowRight className="fw-clog-arrow" aria-hidden />
+      <span className="nds-vh">{words.t('fromTo.to')}</span>
+      <b className="fw-clog-after">{row.to ? <Plain value={row.to} model={model} words={words} /> : '—'}</b>
+    </span>
+  )
+}
+
+function Plain({ value, model, words }: { value: LogValue; model: ChangeLogModel; words: ChangeLogWords }) {
+  const cell = useCellWords()
+  const dept = useDepartmentWords()
+  switch (value.kind) {
+    case 'LIFE': {
+      const chip = lifeChipOf({ life: value.life })
+      return <>{cell.life(chip.word.key, chip.word.params)}</>
+    }
+    case 'DEPT': {
+      const found = departmentByNo(model.departments, value.no) ?? unknownDepartment(value.no, dept('unknown', { no: value.no }))
+      return <>{found.shortName || found.name}</>
+    }
+    case 'DATE':
+      return <>{words.day(value.date)}</>
+    case 'TEXT':
+      return <>{value.text}</>
+    case 'COUNT':
+      return <>{words.count(value.n)}</>
+    case 'PICTURE':
+      return value.fileId === null || !model.picture ? <>{words.t(value.fileId === null ? 'value.design' : 'value.picture')}</> : <Value value={value} model={model} words={words} />
+  }
 }
 
 /** From → to as chips; the words a screen reader hears say "from" and "to". owr-s2-5: also Today's "Last changes" list (exported). */

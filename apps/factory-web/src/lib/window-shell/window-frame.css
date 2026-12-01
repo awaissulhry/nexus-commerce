@@ -162,6 +162,59 @@
   }
 }
 
+/* ── owr-b-35 (35.2, look S2 round 7: M-2, S2-8, M-53, M-59; shared-asks 2026-12-01 08:55): ONE HEIGHT FOR A FIELD IN A WINDOW, 38 px,
+   at every width, office and portal (prototype css/v2.css:1359 "V1-27: ONE height for a field in a window" `.modal .inp,.modal
+   select.inp{min-height:38px}` — it outweighs v2.css:854 `.mfield .inp{min-height:40px}` by order and the portal's 44 px `.inp`,
+   base.css:153 `--d-control`, by weight). Measured on the prototype's shots: S2-8 "Which file?" and "Due day" 38, M-53 "Date" 38, M-59
+   "Its name" 38 (PC and phone); the DS field is its words' height, 32–34 px (packages/ui primitives.css `.nds-field` / `.nds-select
+   select` / components.css `.nds-listbox-btn`: 7 px above and below, no height of its own). WHO: the control of a DS `Field` (its
+   direct child: Input, Input with an outside sign, Select, DateField, Listbox) in an office or portal window; never a small field
+   (`.sm` / `.xs`, a cell or a find box), never the floor. WEIGHT 0 (every part in `:where`): the DS sets no least height here, and a
+   window's own rule (a lane's 34 or 40 px, e.g. the Teams windows' `.fld` 40 px, q-office.css:60) wins at any weight. A window whose
+   design draws 40 (the Confirm window, q-office.css:117-118; the New order window, q-portal.css:24) is its own file's (S2's, named in
+   build/notes/owr-b-35-a.md). ── */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) :where(.nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)) :where(.nds-field-w > .nds-field:not(.sm, .xs), .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs), .nds-field-w > .nds-select:not(.sm, .xs) > select, .nds-field-w > .nds-datefield > .nds-listbox-btn, .nds-field-w > .nds-listbox:not(.sm, .xs) > .nds-listbox-btn) {
+  min-height: 38px;
+}
+
+/* ── owr-b-35 (35.3, look S2 round 7 M-59 Add a file + Versions and details): A FIELD'S CHIPS IN A WINDOW, 34 px, 13 px in from each
+   side, 12.5 px words (prototype css/v2.css:854 `.mfield .pchip{height:34px;padding:0 13px;border-radius:17px}` over v2.css:696 `.pchip
+   {…font-size:12.5px;font-weight:600…}`; js/files.js:46 / :67 the file windows' chips; measured 34 on the prototype's shots, PC and phone
+   — the design's 44 px phone chips are the record pages' and the Tech pack windows' only, q-order.css:77, q-tech.css:100). The DS chip is
+   24 px, `md` 28 px (packages/ui primitives.css `.nds-fchip` 4 px 10 px, 11.5 px; `.nds-fchip.md` `--nds-control-h-sm`); its corner is
+   already the full pill (17 px on 34). WHO: the chips of a group a DS field label names (`.nds-field-lbl` + `[role='group']`, the
+   design's `.mfield > span + .chips`) in an office or portal window; a lane's own chip rule (another structure) is untouched. WEIGHT
+   (0,3,0): over the DS's `.nds-fchip.md` (0,2,0). ── */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) :where(.nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)) .nds-field-lbl + [role='group'] > .nds-fchip {
+  height: 34px;
+  padding: 0 13px;
+  font-size: var(--nds-font-size-sm-plus);
+}
+
+/* ── owr-b-35 (35.4, look S2 round 7 W-14f, light and dark): A FIELD'S FOCUS RING IN A WINDOW as the design draws it — a thin blue ring
+   2 px outside the field, its edge as at rest, no glow (prototype css/base.css:64 `:focus-visible{outline:2px solid var(--nds-info);
+   outline-offset:2px}`, dark :65 `html.dark :focus-visible{outline-color:#9cc2f3}`; the window's `.inp` has no focus rule of its own,
+   base.css:153). The DS field rings in the TEXT colour, 1 px outside, its edge primary, with a soft glow (packages/ui primitives.css
+   `.nds-field:focus-within`, `.nds-textarea:focus`, `.nds-select select:focus-visible`; components.css `.nds-listbox-btn:focus-visible`):
+   navy-black in light, WHITE in dark. Measured on the W-14f shots: design #1f6fde / dark #9cc2f3, real #1c2530 / dark #e7ebf1. The DS
+   tokens hold the design's two values: `--nds-info` = #1f6fde (tokens.css, blue-600, not restated in dark), dark `--nds-text-link` =
+   #9cc2f3 — the same pair as the floor's ring (shell/base.css, owr-b-32 32.2). A DARK window is the DS Modal with `.dark` (packages/ui
+   Modal.tsx puts it on every window that opens dark, lib/opens-dark.ts; the dark tokens then resolve on it). A field with a problem keeps its red edge
+   (`.nds-field-w.invalid`, components.css). WHERE: every office and portal window (the LOOK scope), never the floor's (its own ring,
+   owr-b-32); the page's fields keep the DS ring (not asked). ── */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) :is(.nds-field:focus-within, .nds-textarea:focus, .nds-select > select:focus-visible, .nds-listbox-btn:focus-visible) {
+  border-color: var(--nds-border);
+  box-shadow: none;
+  outline: 2px solid var(--nds-info);
+  outline-offset: 2px;
+}
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) :is(.nds-field-w.invalid > .nds-field, .nds-field-w.invalid > .nds-field-row > .nds-field):focus-within {
+  border-color: var(--nds-danger);
+}
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full).dark :is(.nds-field:focus-within, .nds-textarea:focus, .nds-select > select:focus-visible, .nds-listbox-btn:focus-visible) {
+  outline-color: var(--nds-text-link);
+}
+
 /* ── owr-b-14 (14.2; BASE look B-11 "kit-wide, every danger button"): THE DANGER BUTTON in the design's red with white words, in light
    AND dark, in every office and portal danger button — a window's foot, a band, a page (not only windows: the design's rule is global,
    prototype css/v2.css:835 `.btn.danger{background:var(--nds-danger,#d92d20);border-color:var(--nds-danger,#d92d20);color:#fff}`,

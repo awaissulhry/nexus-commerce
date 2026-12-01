@@ -62,8 +62,9 @@ export interface WindowShellProps {
    */
   readonly before?: ReactNode
   /**
-   * How wide on a PC (the DS sizes: md 560 · lg 660 · xl 920; owb-of-lm6: `full` = the whole screen less 60 px at each edge, its body
-   * still scrolling); a phone always gets the bottom sheet (`full`: the whole phone screen).
+   * How wide on a PC (the DS sizes: md 560 · lg 660 · xl 920; owb-of-lm6: `full` = the design's New order window — owr-b-35: 18 px from
+   * each edge of the screen, at most 1320 px wide (window-shell.css) — its body still scrolling); a phone always gets the bottom sheet
+   * (`full`: the whole phone screen).
    */
   readonly size?: 'md' | 'lg' | 'xl' | 'full'
   /**
