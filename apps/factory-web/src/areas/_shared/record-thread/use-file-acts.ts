@@ -9,9 +9,10 @@ import { storeUrl } from '../../../record-panels/store'
 import { pricedRefusalKey, type ThreadFile } from '../../../lib/record-thread/files/model'
 import { carriable, offeredTargets, openRefusal, queryReady, targetLabel, useOnRefusal } from '../../../lib/record-thread/files/use-on'
 import type { UseOnModel } from '../../../lib/record-thread/files/view/UseOnDialog'
-import { actHeld, visibilityTo, type ActItem, type FileActWindow } from '../../../lib/record-thread/files-view/model'
+import { actHeld, type ActItem, type FileActWindow } from '../../../lib/record-thread/files-view/model'
 import { detailWhyHeld, type DetailStep } from '../../../lib/record-thread/files-view/model' // owr-s2-13: Versions and details…
 import { detailSeeTo, sameAudiences } from '../../../lib/record-thread/files-view/model' // owr-s2-37a step 6: the design's ONE choice (+ Floor)
+import { floorSiteFor, whoCanSeeChangesOf } from '../../../lib/record-thread/files-view/model' // owr-s2-38 step 5: the ONE floor-site rule of both Who can see paths
 import { officeOnly, readUseOnTargets, shareWithParty, useFileOn } from './api'
 import { addVersion, deleteDocument, renameFile, setVisibility } from './file-acts-api'
 import { refusalCode } from './state'
@@ -239,7 +240,14 @@ export function useFileActs(
     setProblem(null)
     try {
       if (asked.kind === 'whoCanSee') {
-        for (const item of asked.items) if (asked.to === 'CUSTOMER' ? !item.visibility.includes('PARTNER') : item.visibility.includes('PARTNER')) await setVisibility(api, item, visibilityTo(item.visibility, asked.to), customerId)
+        // owr-s2-38 step 5: each change names its floor site by the ONE rule (floorSiteFor) — a file that keeps FLOOR sends the order's
+        // floor site, as "Versions and details…" does; with FLOOR kept and no ONE site, nothing is sent and the window says why.
+        const changes = whoCanSeeChangesOf(asked.items, asked.to, latest.current.floorSiteId)
+        if (changes === 'floorSite') {
+          setProblem({ key: 'acts.problem.floorSite' })
+          return
+        }
+        for (const change of changes) await setVisibility(api, change.item, change.next, customerId, change.site)
         notify({ ns: 'record-thread-files-view', key: 'acts.done.saved', tone: 'success' })
         latest.current.onCleared?.()
       } else if (asked.kind === 'rename') {
@@ -277,8 +285,9 @@ export function useFileActs(
     // owr-s2-37a step 6 (M-59; prototype files.js:67): Office only · the customer · Floor — ONE choice; pressing what is pressed sends nothing.
     const see = step === 'share' ? detailSeeTo(item.visibility, 'CUSTOMER') : step === 'floor' ? detailSeeTo(item.visibility, 'FLOOR') : step === 'office' ? detailSeeTo(item.visibility, 'OFFICE') : null
     if (see && sameAudiences(see, item.visibility)) return
-    const floorSiteId = latest.current.floorSiteId ?? null
-    if (see && see.includes('FLOOR') && !floorSiteId) return // the window holds Floor in words without the site; never a refused send
+    // owr-s2-38 step 5: the ONE floor-site rule (floorSiteFor) — FLOOR in the choice names the order's floor site; none: held.
+    const floor = see ? floorSiteFor(see, latest.current.floorSiteId) : null
+    if (see && !floor) return // the window holds Floor in words without the site; never a refused send
     const { notify, partyId: customerId } = latest.current
     setBusy(true)
     setProblem(null)
@@ -288,7 +297,7 @@ export function useFileActs(
         notify(made.status === 'AVAILABLE' ? { ns: 'record-thread-files-view', key: 'acts.done.version', tone: 'success' } : { ns: 'record-thread-files-view', key: 'upload.heldTitle', params: { count: 1 }, tone: 'warning' })
         setWindow((now) => (now?.kind === 'details' && now.fileId === item.id ? { ...now, fileId: made.id, name: '' } : now))
       } else if (see) {
-        await setVisibility(api, item, see, customerId, see.includes('FLOOR') ? floorSiteId : null)
+        await setVisibility(api, item, see, customerId, floor?.site ?? null)
         notify({ ns: 'record-thread-files-view', key: 'acts.done.saved', tone: 'success' })
       } else if (step === 'priced' || step === 'unpriced') {
         await setFilePriced(api, item.id, { priced: step === 'priced', version: item.version })
