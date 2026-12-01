@@ -1,6 +1,6 @@
-import type { FactoryClient } from '@nexus/factory-db'
-import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { FILES_MANAGE, FILES_UPLOAD, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -33,7 +33,8 @@ import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope'
  *               uploaded: shared with the site's floor, made by the system for the tablet), the quality step's photo (the same
  *               kind of file, named by its tick) and a problem's photo (a PHOTO of a help call on one of them); `shared` once a
  *               copy reached the customer (a PARTNER copy naming it as its source: today's POST /files/:fileId/use-on, sales or
- *               the owner — nothing else shares a floor photo).
+ *               the owner — nothing else shares a floor photo). owr-s5-29 step 4: `kept` once the office kept it inside
+ *               (StoredFile.keptInsideAt, below)
  *               owr-s5-29 step 1 (P fplus.js:195 "Quality check · front" or the STEP's name): `what` — as STORED, never guessed:
  *               the quality step's photo → QUALITY with its step's words (OperationChecklistResult.fileId → the step of the
  *               operation's checklist, e.g. "Photo of the front"); a floor note's picture → STEP with the operation the note
@@ -54,6 +55,16 @@ import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope'
  *   POST /production/baskets/late/:id/answer {state}        orders.manage: OPEN → KEPT ("The date holds") or CHANGED ("Change the
  *                                                          promise…": the promise itself is changed by its own command), once
  *                                                          (the base's guard G6); the brand wall: company + that customer
+ *   POST /production/baskets/from-the-floor/photos/:fileId/keep {salesOrderId}
+ *                                                          owr-s5-29 step 4 (the lead's pick A: STORED; P fplus.js:215 fphKeep
+ *                                                          "Keep inside"): office only, the same right as Share with the customer
+ *                                                          (files.upload + files.manage over the order, the web's mayShare); the
+ *                                                          file is one of THAT order's floor photos the person already sees (the
+ *                                                          read's own query: the order's work orders under workorders.view, the
+ *                                                          brand wall), else "Photo not found." (404); once — a second keep, or a
+ *                                                          keep of a photo the customer has (shared), answers in words (409);
+ *                                                          StoredFile.keptInsideAt / keptInsideById (hidden from the floor and
+ *                                                          partner roles), its audit row, its idempotency key
  *
  * The customer reads none of this: no stage notice comes from a move or a warning, and a floor photo reaches them only when sales
  * shares it.
@@ -136,41 +147,61 @@ async function mayReadOrderChat(db: FactoryClient, context: OfficeContext, actor
   return mayOnThread(actor, THREADS_READ, ORDER_RECORD, scope) && (await orderWallHolds(db, context, { type: ORDER_RECORD, id: order.id }, scope))
 }
 
+/** The order as the reader reaches it: workorders.view over its customer (the brand wall); else null. */
+async function reachedOrder(caller: CommandCaller, actor: Actor, salesOrderId: string) {
+  const order = isUuid(salesOrderId) ? await caller.withClient((db) => db.salesOrder.findUnique({ where: { id: salesOrderId }, select: { id: true, companyId: true, partyId: true, status: true } })) : null
+  return order && can(actor, WORKORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? order : null
+}
+
+/** The order's work orders the reader sees (workorders.view: the brand wall) and their help calls — the read's and Keep inside's ONE scope. */
+async function orderFloor(db: FactoryClient, actor: Actor, orderId: string) {
+  const workOrders = await db.workOrder.findMany({ where: { AND: [workOrderWhere(actor, WORKORDERS_VIEW), { sizes: { some: { salesOrderLine: { is: { orderId } } } } }] }, select: { id: true } })
+  const workOrderIds = workOrders.map((workOrder) => workOrder.id)
+  const calls = workOrderIds.length === 0 ? [] : await db.helpCall.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, workOrderId: true, bundleId: true } })
+  return { workOrderIds, calls }
+}
+
+/**
+ * A floor photo of those work orders: a PHOTO the system made for the floor of one of them (a floor note's picture, the quality step's
+ * photo: OFFICE + FLOOR, shared with its site's floor) or a problem's photo (a PHOTO of one of their help calls); AVAILABLE only.
+ */
+function floorPhotoWhere(floor: { readonly workOrderIds: readonly string[]; readonly calls: readonly { readonly id: string }[] }): Prisma.StoredFileWhereInput {
+  return {
+    kind: 'PHOTO',
+    status: 'AVAILABLE',
+    OR: [
+      { recordType: 'WorkOrder', recordId: { in: [...floor.workOrderIds] }, createdById: SYSTEM_ACTOR_ID, floorSiteId: { not: null } },
+      ...(floor.calls.length > 0 ? [{ recordType: 'HelpCall', recordId: { in: floor.calls.map((call) => call.id) } }] : []),
+    ],
+  }
+}
+
 /** GET /production/baskets/from-the-floor. */
 export async function fromTheFloor(caller: CommandCaller, query: { readonly salesOrderId: string }) {
   const context = officeOf(caller)
   const actor = actorOf(context)
-  const order = isUuid(query.salesOrderId) ? await caller.withClient((db) => db.salesOrder.findUnique({ where: { id: query.salesOrderId }, select: { id: true, companyId: true, partyId: true, status: true } })) : null
-  if (!order || !can(actor, WORKORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId })) throw new NotFoundError('Order not found.')
+  const order = await reachedOrder(caller, actor, query.salesOrderId)
+  if (!order) throw new NotFoundError('Order not found.')
   // owr-s5-29 step 1: before the factory's yes the card is not drawn (P rec.js:472): nothing more is read.
   const started = !BEFORE_THE_YES.includes(order.status)
   if (!started) return { started, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: null } }
   const fromChat = await caller.withClient(async (db) => ((await mayReadOrderChat(db, context, actor, order)) ? chatPhotosOf(db, order.id) : null))
   const read = await caller.withClient(async (db) => {
-    const workOrders = await db.workOrder.findMany({
-      where: { AND: [workOrderWhere(actor, WORKORDERS_VIEW), { sizes: { some: { salesOrderLine: { is: { orderId: order.id } } } } }] },
-      select: { id: true, siteId: true },
-    })
-    const workOrderIds = workOrders.map((workOrder) => workOrder.id)
+    const floor = await orderFloor(db, actor, order.id)
+    const workOrderIds = floor.workOrderIds
     if (workOrderIds.length === 0) return null
     const bundles = await db.bundle.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, code: true, workOrderId: true, status: true } })
     const codeOf = new Map(bundles.map((bundle) => [bundle.id, bundle.code]))
 
-    // Photos: the floor notes' pictures (uploaded for the tablet by the system, shared with the site's floor) and problems' photos.
-    const calls = await db.helpCall.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, workOrderId: true, bundleId: true } })
-    const callOf = new Map(calls.map((call) => [call.id, call]))
+    // Photos: the floor notes' pictures and the quality step's photos (made for the tablet by the system, shared with the site's floor)
+    // and problems' photos. owr-s5-29 step 4: + whether the office kept it inside (the office's own column; the floor and the partner
+    // roles have no grant on it).
+    const callOf = new Map(floor.calls.map((call) => [call.id, call]))
     const photos = await db.storedFile.findMany({
-      where: {
-        kind: 'PHOTO',
-        status: 'AVAILABLE',
-        OR: [
-          { recordType: 'WorkOrder', recordId: { in: workOrderIds }, createdById: SYSTEM_ACTOR_ID, floorSiteId: { not: null } },
-          ...(calls.length > 0 ? [{ recordType: 'HelpCall', recordId: { in: calls.map((call) => call.id) } }] : []),
-        ],
-      },
+      where: floorPhotoWhere(floor),
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       take: MAX_ROWS,
-      select: { id: true, recordType: true, recordId: true, createdAt: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true },
+      select: { id: true, recordType: true, recordId: true, createdAt: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true, keptInsideAt: true },
     })
     const sharedIds = new Set(
       photos.length === 0 ? [] : (await db.storedFile.findMany({ where: { sourceFileId: { in: photos.map((photo) => photo.id) }, visibility: { has: 'PARTNER' }, status: { not: 'DELETED' } }, select: { sourceFileId: true } })).map((row) => row.sourceFileId),
@@ -217,6 +248,8 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
       basketCode: bundleId ? (read.codeOf.get(bundleId) ?? null) : null,
       workOrderId: call?.workOrderId ?? photo.recordId,
       shared: read.sharedIds.has(photo.id),
+      // owr-s5-29 step 4: kept inside by the office (stored; no page memory).
+      kept: photo.keptInsideAt !== null,
       what: fact?.what ?? null,
     }
   })
@@ -247,6 +280,59 @@ export async function answerLate(caller: CommandCaller, lateId: string, body: { 
     await tx.floorLateWarning.update({ where: { id: lateId }, data: { state: body.state, answeredAt: now, answeredById: context.actorId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'production.answerLate', recordType: 'WorkOrder', recordId: known.workOrder.id, companyId: known.workOrder.companyId, siteId: known.workOrder.siteId, before: { lateId, state: 'OPEN' }, after: { lateId, state: body.state, answeredAt: toUtcIso(now) } })
     return { late: { id: lateId, state: body.state as LateState, answeredAt: toUtcIso(now) } }
+  })
+  return { ...result, replayed }
+}
+
+/** owr-s5-29 step 4: Keep inside's words (the office's; a refusal is read in its danger line). */
+export const KEEP_WORDS = Object.freeze({
+  notFound: 'Photo not found.',
+  needsRights: 'Keeping a floor photo inside is for whoever shares photos with the customer: it needs the rights to upload and to manage files.',
+  kept: { code: 'KEPT_INSIDE', message: 'This photo is kept inside already.', fix: 'Read the order again: it shows it as kept inside.' },
+  shared: { code: 'SHARED', message: 'The customer has this photo already: it was shared with them.', fix: 'Read the order again: it shows it as shared.' },
+})
+
+/**
+ * POST /production/baskets/from-the-floor/photos/:fileId/keep {salesOrderId} (owr-s5-29 step 4): the office keeps a floor photo of the
+ * order inside, once (see the head of this file). The customer never learns it; the floor never reads it.
+ */
+export async function keepPhotoInside(caller: CommandCaller, fileId: string, body: { readonly salesOrderId: string }, idempotencyKey?: string) {
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  // The brand wall first: an order the reader does not reach, or a file that is not one of its floor photos they see, is not found.
+  const order = await reachedOrder(caller, actor, body.salesOrderId)
+  const photo =
+    order && isUuid(fileId)
+      ? await caller.withClient(async (db) => {
+          const floor = await orderFloor(db, actor, order.id)
+          if (floor.workOrderIds.length === 0) return null
+          return db.storedFile.findFirst({ where: { AND: [{ id: fileId }, floorPhotoWhere(floor)] }, select: { id: true, companyId: true, floorSiteId: true, recordType: true, recordId: true } })
+        })
+      : null
+  if (!order || !photo) throw new NotFoundError(KEEP_WORDS.notFound)
+  // The same right as Share with the customer (today's use-on; the web's mayShare): files.upload and files.manage over the order.
+  const scope = { companyId: order.companyId, partyId: order.partyId }
+  if (!can(actor, FILES_UPLOAD, scope) || !can(actor, FILES_MANAGE, scope)) throw new ForbiddenError(KEEP_WORDS.needsRights)
+  const { result, replayed } = await command(caller, { name: 'production.keepFloorPhoto', idempotencyKey, input: { fileId, ...body } }, async (tools) => {
+    const { tx, now } = tools
+    await tx.$queryRaw`SELECT "id" FROM "StoredFile" WHERE "id" = ${fileId}::uuid FOR UPDATE`
+    const row = await tx.storedFile.findUnique({ where: { id: fileId }, select: { status: true, keptInsideAt: true } })
+    if (!row || row.status !== 'AVAILABLE') throw new NotFoundError(KEEP_WORDS.notFound)
+    // Once: kept already, or the customer has it (a PARTNER copy names it as its source, as the read's `shared`), is said in words.
+    if (row.keptInsideAt !== null) refuse(KEEP_WORDS.kept)
+    const shared = await tx.storedFile.count({ where: { sourceFileId: fileId, visibility: { has: 'PARTNER' }, status: { not: 'DELETED' } } })
+    if (shared > 0) refuse(KEEP_WORDS.shared)
+    await tx.storedFile.update({ where: { id: fileId }, data: { keptInsideAt: now, keptInsideById: context.actorId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+    tools.audit({
+      action: 'production.keepFloorPhoto',
+      recordType: 'StoredFile',
+      recordId: fileId,
+      companyId: photo.companyId,
+      siteId: photo.floorSiteId,
+      before: { keptInsideAt: null },
+      after: { keptInsideAt: toUtcIso(now), keptInsideById: context.actorId, salesOrderId: order.id, recordType: photo.recordType, recordId: photo.recordId },
+    })
+    return { photo: { fileId, kept: true, keptAt: toUtcIso(now) } }
   })
   return { ...result, replayed }
 }

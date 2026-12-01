@@ -182,6 +182,8 @@ export const fromTheFloorContract = defineContract({
           basketCode: z.string().nullable(),
           workOrderId: id(),
           shared: z.boolean(),
+          /** owr-s5-29 step 4: the office kept it inside (StoredFile.keptInsideAt; stored, never page memory). */
+          kept: z.boolean(),
           what: output({ kind: z.enum(['QUALITY', 'STEP']), words: z.string().nullable() }).nullable(),
         }),
       ),
@@ -189,6 +191,16 @@ export const fromTheFloorContract = defineContract({
       customerPhotos: output({ fromFloor: z.number().int().min(0), fromChat: z.number().int().min(0).nullable() }),
     }),
   },
+})
+
+/**
+ * owr-s5-29 step 4 (the lead's pick A; P fplus.js:215 fphKeep): POST /production/baskets/from-the-floor/photos/:fileId/keep — the office
+ * keeps one floor photo of the order inside, once (201 never: the photo exists; 200 with the answer, `replayed` on a resend of its key).
+ */
+export const keepPhotoContract = defineContract({
+  params: input({ fileId: id() }),
+  body: input({ salesOrderId: id() }),
+  response: { 200: output({ photo: output({ fileId: id(), kept: z.boolean(), keptAt: instant() }), replayed: z.boolean() }) },
 })
 
 export const lateAnswerContract = defineContract({

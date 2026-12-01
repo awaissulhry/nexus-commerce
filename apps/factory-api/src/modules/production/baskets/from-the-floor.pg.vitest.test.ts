@@ -30,6 +30,12 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *            shared photos; the order chat's photos the customer sees — not held, not erased, shared with the party; null for a
  *            reader who may not read that chat)
  *   step 2   "Changed on the floor" (`changes`) left the answer: its keys are exactly the card's
+ *   step 4   Keep inside, STORED (the lead's pick A): POST …/from-the-floor/photos/:fileId/keep keeps the photo (read back after a
+ *            "reload", its audit row, its key's replay), once (a second keep, a shared photo: 409 in words); without files.manage
+ *            refused (at the route; for another customer, in the handler); another brand, an order not reached or a file that is not
+ *            one of the order's floor photos: 404 "Photo not found."; a floor device and a portal refused at the route; the partner and
+ *            the floor roles never read keptInsideAt / keptInsideById and the floor never writes them (no column grant:
+ *            ownership/files.json hiddenColumns, "permission denied" — as files-voice-duration.pg proves durationSeconds)
  *
  * Rows only an upload, a note or the floor reaches are planted by the owner with every trigger off (as the files PG tests do).
  */
@@ -62,6 +68,21 @@ const SESSIONS: Record<string, SessionContext> = {
   noChat: office(['workorders.view']),
   // The brand wall: every right, limited to another customer.
   onlyP2: office(['workorders.view', 'orders.view', 'orders.manage', 'threads.read', 'files.read', 'files.upload', 'files.manage'], [idOf('party:P2')]),
+  // owr-s5-29 step 4: no files.manage at all (refused at the route) …
+  noManage: office(['workorders.view', 'orders.view', 'threads.read', 'files.read', 'files.upload']),
+  // … and files.manage only over another customer (the route lets it through; the handler refuses it over P1's order).
+  manageOtherCustomer: {
+    audience: 'office',
+    tenantId: A.tenant,
+    actorId: newId(),
+    grants: [
+      { permissions: ['workorders.view', 'files.read', 'files.upload'], companies: 'all', sites: 'all', parties: 'all' },
+      { permissions: ['files.manage'], companies: 'all', sites: 'all', parties: [idOf('party:P2')] },
+    ],
+  },
+  // A floor device and a portal person: Keep inside is the office's alone.
+  floor: { audience: 'floor', tenantId: A.tenant, actorId: A.lead, siteId: A.siteA1, deviceId: newId(), grants: [{ permissions: ['floor.work', 'floor.lead', 'production.scan', 'files.upload', 'files.manage'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] },
+  portal: { audience: 'partner', tenantId: A.tenant, actorId: newId(), partyId: A.p1, grants: [{ permissions: ['orders.view', 'files.read', 'files.upload', 'files.manage'], companies: 'all', sites: 'all', parties: [A.p1] }] } as unknown as SessionContext,
 }
 
 type Json = Record<string, any>
@@ -228,7 +249,8 @@ describe('owr-s5-29 step 1 — what each photo shows, as stored (P fplus.js:195 
   it('the answer carries no price key and no customer name; step 2: "Changed on the floor" (`changes`) left it', async () => {
     const read = await readAs('sales')
     expect(Object.keys(read).sort()).toEqual(['customerPhotos', 'late', 'photos', 'started'])
-    for (const photo of read.photos as Json[]) expect(Object.keys(photo).sort()).toEqual(['at', 'basketCode', 'fileId', 'shared', 'src', 'what', 'workOrderId'])
+    // step 4: + `kept` (stored).
+    for (const photo of read.photos as Json[]) expect(Object.keys(photo).sort()).toEqual(['at', 'basketCode', 'fileId', 'kept', 'shared', 'src', 'what', 'workOrderId'])
     expect(pathsOf(read).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!))).toEqual([])
     expect(JSON.stringify(read)).not.toMatch(/Seed Customer One|Seed Racing/)
   })
@@ -312,5 +334,111 @@ describe('owr-s5-29 step 1 — `started` (P rec.js:472: the card only once the o
       await replica(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [A.order])
     }
     expect((await readAs('sales')).started).toBe(true)
+  })
+})
+
+describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.js:215 fphKeep)', () => {
+  const keepUrl = (fileId: string) => `/production/baskets/from-the-floor/photos/${fileId}/keep`
+  const keptOf = async (fileId: string) => (await admin<{ keptInsideAt: Date | null; keptInsideById: string | null }>('SELECT "keptInsideAt", "keptInsideById" FROM "StoredFile" WHERE id = $1', [fileId]))[0]!
+  const refusalOf = (body: Json): string => String(body.error?.issues?.[0]?.path ?? '')
+
+  it('the office keeps a floor photo inside: the read says `kept` after a "reload" (no page memory), with its audit row; once — a second keep answers in words', async () => {
+    const photo = await plantFile()
+    expect(photoOf(await readAs('sales'), photo)).toMatchObject({ kept: false, shared: false })
+    const kept = await ok('sales', 'POST', keepUrl(photo), { salesOrderId: A.order })
+    expect(kept).toMatchObject({ photo: { fileId: photo, kept: true }, replayed: false })
+    // A new read, as a reload of the page: the photo is kept inside.
+    expect(photoOf(await readAs('sales'), photo)).toMatchObject({ kept: true, shared: false })
+    const row = await keptOf(photo)
+    expect(row.keptInsideAt).not.toBeNull()
+    expect(row.keptInsideById).toBe(SESSIONS.sales!.actorId)
+    expect((await admin('SELECT after FROM "AuditLog" WHERE action = $1 AND "recordType" = $2 AND "recordId" = $3', ['production.keepFloorPhoto', 'StoredFile', photo]))).toHaveLength(1)
+    // Once: a second keep is refused in words (409), nothing changes.
+    const again = await call('sales', 'POST', keepUrl(photo), { salesOrderId: A.order })
+    expect(again.statusCode, again.body).toBe(409)
+    expect(refusalOf(again.json())).toBe('refusal/KEPT_INSIDE')
+    expect((await keptOf(photo)).keptInsideAt).toEqual(row.keptInsideAt)
+  })
+
+  it('the same key again answers the first keep (replayed), nothing written twice', async () => {
+    const photo = await plantFile()
+    const key = `ftf-keep-${run}`
+    const send = () => app.inject({ method: 'POST', url: keepUrl(photo), headers: { 'x-test-session': 'sales', 'idempotency-key': key }, payload: { salesOrderId: A.order } })
+    const first = await send()
+    expect(first.statusCode, first.body).toBe(200)
+    const second = await send()
+    expect(second.statusCode, second.body).toBe(200)
+    expect(second.json()).toMatchObject({ photo: { fileId: photo, kept: true }, replayed: true })
+    expect((await admin('SELECT id FROM "AuditLog" WHERE action = $1 AND "recordId" = $2', ['production.keepFloorPhoto', photo]))).toHaveLength(1)
+  })
+
+  it('a photo the customer has (a PARTNER copy names it) answers in words (409), and stays not kept', async () => {
+    const photo = await plantFile()
+    await plantFile({ recordType: 'SalesOrder', recordId: A.order, visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, partyId: A.p1, sourceFileId: photo, createdById: newId() })
+    const refused = await call('sales', 'POST', keepUrl(photo), { salesOrderId: A.order })
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(refusalOf(refused.json())).toBe('refusal/SHARED')
+    expect((await keptOf(photo)).keptInsideAt).toBeNull()
+  })
+
+  it('without files.manage: refused at the route (403); files.manage only over another customer: refused by the handler (403, in words); nothing kept', async () => {
+    const photo = await plantFile()
+    expect((await call('noManage', 'POST', keepUrl(photo), { salesOrderId: A.order })).statusCode).toBe(403)
+    const other = await call('manageOtherCustomer', 'POST', keepUrl(photo), { salesOrderId: A.order })
+    expect(other.statusCode, other.body).toBe(403)
+    expect(other.body).toContain('manage files')
+    expect((await keptOf(photo)).keptInsideAt).toBeNull()
+  })
+
+  it('the brand wall: another customer\'s person, an order nobody reaches, a file that is not one of the order\'s floor photos — all "Photo not found." (404)', async () => {
+    const photo = await plantFile()
+    const notFound = async (session: string, fileId: string, salesOrderId: string) => {
+      const answer = await call(session, 'POST', keepUrl(fileId), { salesOrderId })
+      expect(answer.statusCode, answer.body).toBe(404)
+      expect(answer.body).toContain('Photo not found.')
+    }
+    await notFound('onlyP2', photo, A.order)
+    await notFound('sales', photo, newId())
+    // The order's own customer photo (not a floor photo) and an office-only file of the work order the floor never saw.
+    await notFound('sales', await plantFile({ recordType: 'SalesOrder', recordId: A.order, visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, partyId: A.p1, createdById: newId() }), A.order)
+    await notFound('sales', await plantFile({ visibility: ['OFFICE'], floorSiteId: null, createdById: newId() }), A.order)
+    expect((await keptOf(photo)).keptInsideAt).toBeNull()
+  })
+
+  it('a floor device and a portal person are refused at the route (403)', async () => {
+    const photo = await plantFile()
+    expect((await call('floor', 'POST', keepUrl(photo), { salesOrderId: A.order })).statusCode).toBe(403)
+    expect((await call('portal', 'POST', keepUrl(photo), { salesOrderId: A.order })).statusCode).toBe(403)
+    expect((await keptOf(photo)).keptInsideAt).toBeNull()
+  })
+
+  it('the partner and the floor roles never read keptInsideAt / keptInsideById, and the floor never writes them (no column grant)', async () => {
+    const photo = await plantFile({ keptInsideAt: new Date().toISOString(), keptInsideById: newId() })
+    const partnerScope = { audience: 'partner' as const, tenantId: A.tenant, actorId: newId(), partyId: A.p1 }
+    const floorScope = { audience: 'floor' as const, tenantId: A.tenant, actorId: newId(), siteId: A.siteA1 }
+    for (const scope of [partnerScope, floorScope]) {
+      for (const column of ['keptInsideAt', 'keptInsideById']) {
+        await expect(h.database.withScope(scope, (client) => client.$queryRawUnsafe(`SELECT "${column}" FROM "StoredFile" LIMIT 1`)), `${scope.audience} ${column}`).rejects.toThrow(/permission denied/)
+      }
+    }
+    // The floor reads its own site's photo as before (its other columns) and may not write either column.
+    expect(await h.database.withScope(floorScope, (client) => client.$queryRawUnsafe<Json[]>('SELECT id FROM "StoredFile" WHERE id = $1::uuid', photo))).toEqual([{ id: photo }])
+    await expect(h.database.withScope(floorScope, (client) => client.$executeRawUnsafe('UPDATE "StoredFile" SET "keptInsideAt" = NULL WHERE id = $1::uuid', photo))).rejects.toThrow(/permission denied/)
+    const grants = await admin<{ grantee: string; privilege_type: string }>(
+      `SELECT grantee, privilege_type FROM information_schema.column_privileges WHERE table_name = 'StoredFile' AND column_name IN ('keptInsideAt', 'keptInsideById') AND grantee IN ('factory_partner_runtime', 'factory_floor_runtime', 'factory_runtime') ORDER BY grantee, privilege_type`,
+    )
+    expect(grants.filter((row) => row.grantee !== 'factory_runtime')).toEqual([])
+    expect([...new Set(grants.filter((row) => row.grantee === 'factory_runtime').map((row) => row.privilege_type))].sort()).toEqual(['INSERT', 'SELECT', 'UPDATE'])
+    // Both columns: nullable, no default (every row before owr-s5-29 reads null).
+    expect(await admin(`SELECT column_name, is_nullable, column_default FROM information_schema.columns WHERE table_name = 'StoredFile' AND column_name IN ('keptInsideAt', 'keptInsideById') ORDER BY column_name`)).toEqual([
+      { column_name: 'keptInsideAt', is_nullable: 'YES', column_default: null },
+      { column_name: 'keptInsideById', is_nullable: 'YES', column_default: null },
+    ])
+  })
+
+  it('the read: a kept photo no longer waits (the web\'s n counts NEW photos only), and Keep inside is never asked of the floor', async () => {
+    const read = await readAs('sales')
+    for (const photo of read.photos as Json[]) expect(typeof photo.kept).toBe('boolean')
+    expect((read.photos as Json[]).some((photo) => photo.kept === true)).toBe(true)
   })
 })

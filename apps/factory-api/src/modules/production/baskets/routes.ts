@@ -15,8 +15,8 @@ import { setFlags } from './flags'
 import { sayLate } from './late'
 import { flagsContract, lateContract } from './signals-contract'
 import { basketsBoard, basketsOnBoard } from './board'
-import { boardContract, boardCountContract, fromTheFloorContract, lateAnswerContract, teamContract } from './board-contract'
-import { answerLate, fromTheFloor } from './from-the-floor'
+import { boardContract, boardCountContract, fromTheFloorContract, keepPhotoContract, lateAnswerContract, teamContract } from './board-contract'
+import { answerLate, fromTheFloor, keepPhotoInside } from './from-the-floor'
 import { teamHome } from './team'
 import { askOffice, setMissing, teamAsks } from './team-day'
 import { askContract, missingContract, teamAsksContract } from './team-day-contract'
@@ -91,6 +91,9 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   app.get('/production/baskets/from-the-floor', { schema: fromTheFloorContract }, async (request) => fromTheFloor(request, request.query))
 
   app.post('/production/baskets/late/:id/answer', { schema: lateAnswerContract }, async (request) => answerLate(request, request.params.id, request.body, idempotencyKeyFrom(request)))
+
+  // owr-s5-29 step 4: Keep inside, stored (the office; once; the same right as Share with the customer, checked in the handler).
+  app.post('/production/baskets/from-the-floor/photos/:fileId/keep', { schema: keepPhotoContract }, async (request) => keepPhotoInside(request, request.params.fileId, request.body, idempotencyKeyFrom(request)))
 
   // owb-fl-lm4: the leader's Team card writes (the number: 200 always, the last tap stands; the ask: 201 new, 200 a resend) and the
   // office's open asks.
