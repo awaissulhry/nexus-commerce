@@ -108,17 +108,20 @@
 }
 
 /* ── a chip in a tone (Working cyan, Waiting slate, Late red, a department's colour) ────────────────────────────────────── */
+/* owr-s5-27 step 3 (look W-89 (r3), W-97 (6): the chips' words 16 / P 15 px — 'Working' 114 / P 109 wide, 'Free' 83 / P 80; P v2.css:304-305
+   `.fstate{gap:6px;min-height:30px;padding:0 12px;font-size:15px;font-weight:700}` `.fstate .ic{width:18px;height:18px}`, every P chip
+   of the floor — the small one keeps its own 1.6em: 24 px = P `.og-l1 > .fstate`): 15 px words, the chip 30 high (2em), its icon 18 (1.2em). */
 .fw-ld-chip {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
   max-width: 100%;
-  min-height: 1.9em;
+  min-height: 2em;
   padding: 0 var(--nds-space-12);
   border-radius: var(--nds-radius-pill);
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
-  font-size: var(--nds-density-font-label);
+  font-size: 15px;
   font-weight: var(--nds-font-weight-bold);
   white-space: nowrap;
 }
@@ -126,8 +129,8 @@
   display: inline-flex;
 }
 .fw-ld-chip svg {
-  width: 1.15em;
-  height: 1.15em;
+  width: 1.2em;
+  height: 1.2em;
   flex: none;
 }
 .fw-ld-chip.is-small {
@@ -336,8 +339,10 @@
   line-height: 1.1;
   white-space: nowrap;
 }
+/* owr-s5-27 step 3 (look W-89 (r): Give a basket's name 22.5 px on a 25 px line box / P 22 on 24; P v2.css:298 `.fb .fid{font:800
+   22px/1.1 var(--nds-font-mono)}` — the window is outside P's device frame, so its phone rule (19 px) never reaches it): 22 px on 1.1. */
 .fw-ld-code.is-big {
-  font-size: calc(var(--nds-density-font-body) * 1.25);
+  font-size: 22px;
 }
 .nds-floor-btn.fw-ld-row-step {
   min-width: 0;
@@ -409,8 +414,11 @@
   flex: 1 1 auto;
   gap: 0;
 }
+/* owr-s5-27 step 3 (look W-89 (r2): the label semibold 600 / P regular 400 — P q-floor.css `.flab`, v2.css:298 `.fb .fsub` set no weight;
+   real inherited the floor button's): the label regular. */
 .fw-ld-card .fw-ld-row-text > .fw-rw-sub {
   margin-top: var(--nds-space-3);
+  font-weight: var(--nds-font-weight-normal);
   line-height: 1.45;
 }
 .fw-ld-card .fw-ld-row-text > .fw-ld-chips {

@@ -131,3 +131,39 @@ describe('step 2 — in a window a row of tiles keeps its icons on ONE line: eac
     expect(view).toContain('<div className="fw-me-tiles fw-tell-send"')
   })
 })
+
+describe('step 3 — Give a basket\'s row: the name 22 px on 24, the label regular, the chips 15 px (W-89 (r)(r2)(r3); P v2.css:298, :304)', () => {
+  const css = src('./leader/leader.css')
+
+  it('the basket\'s name: 22 px in the mono face, extra bold, on a 1.1 line box (24 px), as P `.fb .fid`', () => {
+    expect(ruleOf(css, '.fw-ld-code.is-big')).toContain('font-size: 22px;')
+    expect(ruleOf(css, '.fw-ld-code.is-big')).not.toContain('calc(')
+    const code = ruleOf(css, '.fw-ld-code')
+    expect(code).toContain('font-family: var(--nds-font-mono);')
+    expect(code).toContain('font-weight: var(--nds-font-weight-extrabold);')
+    expect(code).toContain('line-height: 1.1;')
+    // only Give a basket's card draws the big name
+    expect(src('./leader/view/parts.tsx').match(/fw-ld-code is-big/g)?.length).toBe(1)
+  })
+
+  it('the label: regular 400, still 3 px under the name on a 22 px line box (owr-s5-26 step 9 stays)', () => {
+    const sub = ruleOf(css, '.fw-ld-card .fw-ld-row-text > .fw-rw-sub')
+    expect(sub).toContain('font-weight: var(--nds-font-weight-normal);')
+    expect(sub).toContain('margin-top: var(--nds-space-3);')
+    expect(sub).toContain('line-height: 1.45;')
+  })
+
+  it('every floor chip: 15 px words, 30 high (2em), its icon 18 (1.2em), as P `.fstate`; the small chip keeps its 1.6em (24 px = P `.og-l1 > .fstate`)', () => {
+    const chip = ruleOf(css, '.fw-ld-chip')
+    expect(chip).toContain('font-size: 15px;')
+    expect(chip).not.toContain('--nds-density-font-label')
+    expect(chip).toContain('min-height: 2em;')
+    expect(chip).toContain('padding: 0 var(--nds-space-12);')
+    expect(chip).toContain('gap: var(--nds-space-6);')
+    expect(chip).toContain('font-weight: var(--nds-font-weight-bold);')
+    const icon = ruleOf(css, '.fw-ld-chip svg')
+    expect(icon).toContain('width: 1.2em;')
+    expect(icon).toContain('height: 1.2em;')
+    expect(ruleOf(css, '.fw-ld-chip.is-small')).toContain('min-height: 1.6em;')
+  })
+})
