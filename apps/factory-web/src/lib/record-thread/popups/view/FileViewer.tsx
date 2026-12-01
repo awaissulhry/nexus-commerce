@@ -14,6 +14,21 @@ import '../popups.css'
 
 export const POPUPS_NS = 'record-thread-popups'
 
+/**
+ * owr-s2-41 (S1's yes, LF2/shared-asks.md 2026-12-01 09:44; prototype dl.js:80 `fileViewer` mfoot) — a host's act on the file shown,
+ * drawn in the window's foot as the design draws its own: a plain button with its icon and words (the host's, already in the page's
+ * language). The design's order: "Zoom and scan code…" / "Versions and details…" BEFORE "Show in the chat", "Open Money" AFTER it
+ * (`afterChat`); Download, the ONE filled button, stays at the right.
+ */
+export interface FileViewerAction {
+  readonly key: string
+  readonly label: string
+  readonly icon?: LucideIcon
+  readonly onPress: () => void
+  /** Drawn after "Show in the chat" (the design's "Open Money"); else before it. */
+  readonly afterChat?: boolean
+}
+
 export interface FileViewerProps {
   /** Every file of the place it was opened from; the viewer walks those the reader may open. */
   files: readonly ViewerFile[]
@@ -34,6 +49,11 @@ export interface FileViewerProps {
   onDownload?: (fileId: string) => void
   /** F-OF-104 (F7-B1): "Try again" on a file whose open failed (asked once more, by the person). */
   onRetry?: (fileId: string) => void
+  /**
+   * owr-s2-41 (S1's yes): the host's acts on the file SHOWN (the viewer walks files: asked again for each one), drawn in the window's
+   * foot (see FileViewerAction). Optional and additive: absent, or none for a file = the viewer as before.
+   */
+  actions?: (file: ViewerFile) => readonly FileViewerAction[]
 }
 
 /**
@@ -53,7 +73,7 @@ export function FileViewer(props: FileViewerProps) {
   )
 }
 
-function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, walk: walkAll, onOpenLocked, onDownload, onRetry }: FileViewerProps) {
+function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, walk: walkAll, onOpenLocked, onDownload, onRetry, actions }: FileViewerProps) {
   const t = useT(POPUPS_NS)
   const shellT = useT('shell')
   const locale = useLocale()
@@ -105,6 +125,24 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
       <DownloadLink file={current} t={t} primary={primary} />
     )
   const notOpen = cannotOpen > 0 ? <span className="fw-rtp-muted">{t('viewer.cannotOpen', { count: cannotOpen })}</span> : null
+  // owr-s2-41 (S1's yes; dl.js:80): the host's acts on THIS file — before "Show in the chat", or after it (`afterChat`).
+  const hostActs = actions ? actions(current) : []
+  const actsOf = (after: boolean, small: boolean) =>
+    hostActs
+      .filter((act) => !!act.afterChat === after)
+      .map((act) => {
+        const Icon = act.icon
+        // The same face as "Show in the chat" beside it: the window foot's plain button, the Lightbox caption's small quiet one.
+        return small ? (
+          <Button key={act.key} size="sm" variant="quiet" onClick={act.onPress}>
+            {Icon ? <Icon size={14} aria-hidden /> : null} {act.label}
+          </Button>
+        ) : (
+          <Button key={act.key} onClick={act.onPress}>
+            {Icon ? <Icon size={16} aria-hidden /> : null} {act.label}
+          </Button>
+        )
+      })
 
   if (inLightbox) {
     const { photos, at: photoAt } = photoRun(items, at)
@@ -124,11 +162,13 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
         caption={
           <span className="fw-rtp-actions">
             {downloadOf(false)}
+            {actsOf(false, true)}
             {goToMessage && (
               <Button size="sm" variant="quiet" onClick={goToMessage}>
                 <MessageSquare size={14} aria-hidden /> {t('viewer.goToMessage')}
               </Button>
             )}
+            {actsOf(true, true)}
             {notOpen}
           </span>
         }
@@ -172,14 +212,16 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
       }
       returnFocusTo={returnFocusTo ?? undefined}
       footer={
-        notOpen || goToMessage || downloadShown ? (
+        notOpen || goToMessage || downloadShown || hostActs.length > 0 ? (
           <>
             {notOpen}
+            {actsOf(false, false)}
             {goToMessage && (
               <Button onClick={goToMessage}>
                 <MessageSquare size={16} aria-hidden /> {t('viewer.goToMessage')}
               </Button>
             )}
+            {actsOf(true, false)}
             <span className="grow fw-rtp-grow" />
             {downloadShown && downloadOf(true)}
           </>
