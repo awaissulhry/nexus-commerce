@@ -33,7 +33,6 @@ export function betaShellOf(locale: Locale, band: PortalBand, path: string, over
     prefix: PREFIX,
     termsHref: `${PREFIX}/terms`,
     path,
-    badges: {},
     ...over,
   })
 }

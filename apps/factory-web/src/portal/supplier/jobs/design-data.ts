@@ -2,7 +2,6 @@ import type { PartnerMessage } from '@nexus/ui/patterns/PartnerThread/index'
 import { formatDateTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
-import { badgesOf } from '../../shell/model'
 import { portalNavFor } from '../../shell/nav/portal-nav'
 import type { PortalShellViewModel } from '../../shell/view/PortalShellView'
 import type { ThreadViewModel } from '../../shell/view/ThreadView'
@@ -45,7 +44,6 @@ export function shellOf(locale: Locale, over: Partial<PortalShellViewModel> = {}
     nav: portalNavFor({ can: CAN, kinds: ['SUBCONTRACTOR'] }),
     path: '/jobs',
     prefix: PREFIX,
-    badges: badgesOf([{ area: 'orders', count: 2, words: { it: '2 da fare', en: '2 to do' } }], locale),
     bell: { unread: 1, complete: true },
     notice: null,
     band: null,

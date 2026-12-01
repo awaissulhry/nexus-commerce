@@ -29,7 +29,7 @@ export interface PortalFrameValue {
   access: MyAccess | null
   /** Opens the conversation about a record (`Party` = the account), its composer focused (the ⋯ "Ask a question"). */
   ask: (record: { type: string; id: string; label?: string | null } | null) => void
-  /** Reads the badges and the task list again (a page that answered a request). */
+  /** Reads the task list again (a page that answered a request). */
   refreshTasks: () => void
 }
 

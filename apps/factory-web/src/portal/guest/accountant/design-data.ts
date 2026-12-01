@@ -45,7 +45,6 @@ export function shellOf(locale: Locale, over: Partial<PortalShellViewModel> = {}
     nav: portalNavFor({ can, kinds: ['GUEST'] }),
     path: '/accounting',
     prefix: PREFIX,
-    badges: null,
     bell: { unread: 0, complete: true },
     notice: null,
     band: null,

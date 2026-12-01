@@ -308,7 +308,6 @@ function shellOf(locale: Locale, input: CaseInput, page: Partial<DocumentsViewMo
     nav: portalNavFor({ can, kinds: ['CUSTOMER'] }),
     path: '/documents',
     prefix: PREFIX,
-    badges: null,
     bell: { unread: 1, complete: true },
     notice: null,
     band: input.closed ? { title: t('title'), back: { href: PREFIX, label: t('noAccess.home') } } : documentsBandOf({ t, asOf: page.chips?.state === 'loading' ? null : formatTime(at(0), { locale }), onStatement: statement ? () => undefined : null, statementHeld: input.facts?.offline ? t('held.offline') : null }),

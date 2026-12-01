@@ -30,7 +30,7 @@ export const orderingWords = (locale: Locale): OrderingWords => orderingWordsFor
 const id = (n: number) => `0194f0e2-1940-7000-8000-${String(n).padStart(12, '0')}`
 
 export function shellOf(locale: Locale, band: PortalBand, path: string, over: Partial<PortalShellViewModel> = {}): PortalShellViewModel {
-  return ordersShellOf(locale, band, { path, badges: {}, ...over })
+  return ordersShellOf(locale, band, { path, ...over })
 }
 
 // ── the catalogue ───────────────────────────────────────────────────────────────────────────────────────────────────────

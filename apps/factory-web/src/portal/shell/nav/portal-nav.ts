@@ -19,10 +19,9 @@ import { areaNavForPerson, findAreaNavPlace, type AreaNav, type AreaNavArea, typ
  * It FAILS CLOSED (the DS's `areaNavForPerson`, view `portal`): an area or page shows only to the partner kinds it names and
  * only with its permission, and only once it is BUILT — navigation never shows a door that leads nowhere. A money page shows
  * only to a person who sees prices (`money`; unknown = no). An area whose person keeps one page of several takes that page's
- * name and address ("Orders & jobs" is "Jobs" for a workshop). Labels are `portal` message keys (`translatePortalNav`). Each
- * area names the rail badge it carries: the area of the one task list (factory-domain portal/tasks/kinds.ts PORTAL_AREAS), so
- * the rail, the bottom bar and Home count the same requests; a page that moved into an area brings its own (owb-po4.4: the row
- * counts both, one key joined by `+`, read with shell/model.ts `badgeOf`).
+ * name and address ("Orders & jobs" is "Jobs" for a workshop). Labels are `portal` message keys (`translatePortalNav`).
+ * owr-s1-19: no area carries a count (the design's rail and phone bar have none: owr-s1-7, owr-s1-17); a page row names the key of
+ * its menu count (`badge`: Orders, shell/model.ts `menuCountOf`).
  */
 
 export const PORTAL_KINDS = ['CUSTOMER', 'SUPPLIER', 'SUBCONTRACTOR', 'GUEST'] as const
@@ -33,9 +32,6 @@ export const isPortalKind = (value: unknown): value is PortalKind => typeof valu
 // B-W2b-201 declared portal.accounting.view. owb-po4: Your customers + Payments (plan § 6: a later session) named theirs; owr-b-2
 // declared it (portal.brandCustomers.view, factory-domain brand-book/permissions), so it left this list.
 export const PORTAL_PENDING_PERMISSIONS: ReadonlySet<string> = new Set(['portal.quotes.view', 'portal.auditRoom.view'])
-
-/** owb-po4.4: the task-list areas one rail row counts, joined (`orders+production+returns`). */
-export const BADGE_JOIN = '+'
 
 /** One page of the portal. */
 export interface PortalPageDef {
@@ -60,7 +56,7 @@ export interface PortalPageDef {
   menu?: false
   /** owb-po4.1: a money page (the price grain): only a person who sees prices keeps the row. */
   money?: true
-  /** owb-po4.4: the task-list area this page shows: its count on the row, and on its area's rail row. */
+  /** owr-s1-7 (P1): the key of the row's menu count (`menuCounts`, shell/model.ts `menuCountOf`: `orders`; `prices` when S4 names it). */
   badge?: string
   /** owb-po4.2: on a phone, a tab of the bottom bar (New order: plan § 5 "Home · Orders · New order · Account"). */
   phone?: 'tab' | 'more'
@@ -77,13 +73,6 @@ export interface PortalAreaDef {
   icon: LucideIcon
   permission: string
   kinds: readonly PortalKind[]
-  /** The task list's area its badge counts (`badges[].area` of GET /portal/tasks). */
-  badge?: string
-  /**
-   * B-W2b-203: the pages that show what the badge counts. Given, the row carries its badge only while the person keeps one
-   * of them: a count must lead to its requests (Home lists every one of them anyway).
-   */
-  badgePages?: readonly string[]
   /** On a phone: a tab of the bottom bar, or a row under More. */
   phone: 'tab' | 'more'
   /** The second key of its `g` chord (`g o` Orders). */
@@ -105,7 +94,6 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
     icon: Home,
     permission: 'portal.home.view',
     kinds: ALL,
-    badge: 'home',
     phone: 'tab',
     key: 'h',
     built: true,
@@ -125,15 +113,12 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
     // (its start lists the drafts); the orders list keeps portal.salesOrders.view.
     permission: 'portal.home.view',
     kinds: ['CUSTOMER'],
-    badge: 'orders',
-    // F-CP-152: the count is of orders and requests: it shows where the orders list does (a Designer's New order carries none).
-    badgePages: ['orders.list'],
     phone: 'tab',
     key: 'o',
     built: true,
     pages: [
       // B-W2b-191: the customer's Orders & tracking (SCR-184). owb-po4.1: the design's one name, "Orders".
-      // owb-po-lm6 (design: the sub-sidebar's rows carry their counts): the Orders row shows what waits there (the area's own count).
+      // owb-po-lm6 (design: the sub-sidebar's rows carry their counts) · owr-s1-7 (P1): the Orders row counts the orders (`menuCounts`).
       { id: 'orders.list', label: 'nav.orders', href: '/orders', permission: 'portal.salesOrders.view', badge: 'orders', built: true },
       // owb-po4.1 (plan § 5d, § 6): Prices and Agreed prices are a later session's pages; money only. owr-b-2: their route stubs
       // (`/prices`, `/agreed-prices`) are placed; owr-s4-4 and owr-s4-3 build the pages, lead 68 flips `built` at their land.
@@ -144,12 +129,12 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
       // B-W2b-194: New order & reorder (SCR-185). F-CP-152: the draft order's start for who keeps drafts, the request like an
       // e-mail for who may order. owb-po4.2: a tab of the phone's bottom bar.
       { id: 'orders.new', label: 'nav.newOrder', href: '/orders/new', icon: Plus, permission: 'portal.orderDrafts.edit', anyOf: ['portal.orderDrafts.edit', 'portal.orderRequests.manage'], phone: 'tab', built: true },
-      // F-PR-11: My production — owb-po4.1 (plan § 5 F): a row under Orders (and the order's Overview, owb-po5). Its id, its key
-      // `g p` and its count stay.
-      { id: 'production', label: 'nav.production', href: '/production', icon: Factory, permission: 'portal.production.view', badge: 'production', key: 'p', built: true },
+      // F-PR-11: My production — owb-po4.1 (plan § 5 F): a row under Orders (and the order's Overview, owb-po5). Its id and its key
+      // `g p` stay (owr-s1-19: no count — the menu counts only Orders and Prices).
+      { id: 'production', label: 'nav.production', href: '/production', icon: Factory, permission: 'portal.production.view', key: 'p', built: true },
       // B-W2b-197: Returns & claims (SCR-187) — owb-po4.1: a row under Orders (and "Report a complaint or a return…" on the
-      // order's Shipments, owb-po6). Its id and its count stay.
-      { id: 'returns', label: 'nav.returns', href: '/returns', icon: RotateCcw, permission: 'portal.returns.view', badge: 'returns', built: true },
+      // order's Shipments, owb-po6). Its id stays (owr-s1-19: no count).
+      { id: 'returns', label: 'nav.returns', href: '/returns', icon: RotateCcw, permission: 'portal.returns.view', built: true },
     ],
   },
   // owb-po4.1 (plan § 6, R31 a): Your customers and Payments are a later session's: the area is hidden while both rows are.
@@ -170,7 +155,7 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
     ],
   },
   // owb-po4.1 (plan § 5 F): Products = the Catalogue, Samples & tech packs its second page (S4 builds those pages; this file
-  // only names their rows). Quotes & requests waits for its step. Approvals are answered on Samples: the badge stays here.
+  // only names their rows). Quotes & requests waits for its step. Approvals are answered on Samples.
   {
     id: 'products',
     label: 'nav.products',
@@ -179,10 +164,6 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
     // The area is any of its pages: each page keeps its own permission.
     permission: 'portal.home.view',
     kinds: ['CUSTOMER'],
-    badge: 'quotes',
-    // B-W2b-203: quotes to accept and approvals are answered on Quotes & requests (W3) or Samples & tech packs (W2b-4); the
-    // Catalogue alone shows neither, so it carries no badge then (Home lists them).
-    badgePages: ['products.quotes', 'products.samples'],
     phone: 'more',
     built: true,
     pages: [
@@ -196,9 +177,9 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
   // owb-po4.3: People › Your people — the customer's own people (today's team cards), its own page.
   { id: 'people', label: 'nav.people', href: '/people', icon: UserCheck, permission: 'portal.colleagues.view', kinds: ['CUSTOMER'], phone: 'more', built: true },
   // B-W2b-195: the customer's Documents (SCR-186). owb-po4.2: under More on a phone (the design's four tabs).
-  { id: 'documents', label: 'nav.documents', href: '/documents', icon: FileText, permission: 'portal.customerDocuments.view', kinds: ['CUSTOMER'], badge: 'documents', phone: 'more', key: 'd', built: true },
+  { id: 'documents', label: 'nav.documents', href: '/documents', icon: FileText, permission: 'portal.customerDocuments.view', kinds: ['CUSTOMER'], phone: 'more', key: 'd', built: true },
   // B-W2b-196: the customer's Account (SCR-188). owb-po4.2: a tab on a phone (Home · Orders · New order · Account).
-  { id: 'account', label: 'nav.account', href: '/account', icon: UserRound, permission: 'portal.colleagues.view', kinds: ['CUSTOMER'], badge: 'account', phone: 'tab', built: true },
+  { id: 'account', label: 'nav.account', href: '/account', icon: UserRound, permission: 'portal.colleagues.view', kinds: ['CUSTOMER'], phone: 'tab', built: true },
   {
     id: 'work',
     label: 'nav.ordersJobs',
@@ -206,7 +187,6 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
     icon: Package,
     permission: 'portal.home.view',
     kinds: SUPPLIERS,
-    badge: 'orders',
     phone: 'tab',
     key: 'o',
     built: false,
@@ -218,13 +198,13 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
     ],
   },
   // B-W2b-186: the supplier's Ship notices (SCR-227).
-  { id: 'deliveries', label: 'nav.deliveries', href: '/deliveries', icon: Truck, permission: 'portal.shipNotices.view', kinds: ['SUPPLIER'], badge: 'deliveries', phone: 'tab', built: true },
+  { id: 'deliveries', label: 'nav.deliveries', href: '/deliveries', icon: Truck, permission: 'portal.shipNotices.view', kinds: ['SUPPLIER'], phone: 'tab', built: true },
   // B-W2b-193: a supplier's and a workshop's Documents (SCR-190) and Profile (SCR-191).
-  { id: 'supplier-documents', label: 'nav.documents', href: '/documents', icon: FileText, permission: 'portal.supplierDocuments.view', kinds: SUPPLIERS, badge: 'documents', phone: 'tab', key: 'd', built: true },
-  { id: 'profile', label: 'nav.profile', href: '/profile', icon: IdCard, permission: 'portal.supplierProfile.view', kinds: SUPPLIERS, badge: 'account', phone: 'more', built: true },
+  { id: 'supplier-documents', label: 'nav.documents', href: '/documents', icon: FileText, permission: 'portal.supplierDocuments.view', kinds: SUPPLIERS, phone: 'tab', key: 'd', built: true },
+  { id: 'profile', label: 'nav.profile', href: '/profile', icon: IdCard, permission: 'portal.supplierProfile.view', kinds: SUPPLIERS, phone: 'more', built: true },
   // B-W2b-201: the accountant's room (SCR-268).
-  { id: 'accounting', label: 'nav.accounting', href: '/accounting', icon: Calculator, permission: 'portal.accounting.view', kinds: ['GUEST'], badge: 'documents', phone: 'tab', key: 'd', built: true },
-  { id: 'audit-room', label: 'nav.auditRoom', href: '/audit-room', icon: Archive, permission: 'portal.auditRoom.view', kinds: ['GUEST'], badge: 'documents', phone: 'tab', built: false },
+  { id: 'accounting', label: 'nav.accounting', href: '/accounting', icon: Calculator, permission: 'portal.accounting.view', kinds: ['GUEST'], phone: 'tab', key: 'd', built: true },
+  { id: 'audit-room', label: 'nav.auditRoom', href: '/audit-room', icon: Archive, permission: 'portal.auditRoom.view', kinds: ['GUEST'], phone: 'tab', built: false },
 ]
 
 /**
@@ -290,14 +270,14 @@ const toArea = (def: PortalAreaDef): AreaNavArea => {
     href: page.href,
     permission: page.permission,
     ...(page.kinds ? { kinds: page.kinds } : {}),
-    // owb-po4.2/4.4: a row's own icon (the sub-sidebar, the phone), its phone mark and its count.
+    // owb-po4.2: a row's own icon (the sub-sidebar, the phone), its phone mark; owr-s1-7: the key of its menu count.
     ...(page.icon ? { icon: page.icon } : {}),
     ...(page.phone ? { phone: page.phone } : {}),
     ...(page.badge ? { badge: page.badge } : {}),
     exact: page.href === def.href && pages.some((other) => other !== page && other.href.startsWith(`${page.href}/`)),
   }))
   const sections: AreaNavSection[] = items.length > 0 ? [{ id: `${def.id}.pages`, label: def.label, hideLabel: true, noCrumb: true, items }] : []
-  return { id: def.id, label: def.label, href: def.href, icon: def.icon, permission: def.permission, kinds: def.kinds, phone: def.phone, ...(def.badge ? { badge: def.badge } : {}), ...(sections.length > 0 ? { sections } : {}) }
+  return { id: def.id, label: def.label, href: def.href, icon: def.icon, permission: def.permission, kinds: def.kinds, phone: def.phone, ...(sections.length > 0 ? { sections } : {}) }
 }
 
 /** An area left with one page of several takes that page's name and address and has no sub-sidebar. */
@@ -312,20 +292,6 @@ const collapse = (area: AreaNavArea): AreaNavArea => {
 const firstPage = (area: AreaNavArea): AreaNavArea => {
   const items = area.sections?.flatMap((section) => section.items) ?? []
   return items.length === 0 || items.some((item) => item.href === area.href) ? area : { ...area, href: items[0].href }
-}
-
-/**
- * What a rail row counts. B-W2b-203: its own badge only while the person keeps a page that shows what it counts (`badgePages`).
- * owb-po4.4 (plan § 5 F): + each kept page's own (Production and Returns moved under Orders with their counts) — one key, the
- * task-list areas joined by BADGE_JOIN (`orders+production+returns`), so no count is lost when a door moves.
- */
-const counted = (area: AreaNavArea, def: PortalAreaDef | undefined): AreaNavArea => {
-  const items = area.sections?.flatMap((section) => section.items) ?? []
-  const showing = def?.badgePages
-  const own = area.badge && (!showing || items.some((item) => showing.includes(item.id))) ? [area.badge] : []
-  const keys = [...new Set([...own, ...items.flatMap((item) => (item.badge ? [item.badge] : []))])]
-  const { badge: _badge, ...rest } = area
-  return keys.length > 0 ? { ...rest, badge: keys.join(BADGE_JOIN) } : rest
 }
 
 /** The navigation this person may open, in rail order (fails closed; unbuilt pages hidden unless `everyPage`). */
@@ -343,8 +309,7 @@ export function portalNavFor(access: PortalAccess, defs: readonly PortalAreaDef[
   // A preview reads as every kind of its party: the union of each kind's areas, the first of an address kept.
   const ids = new Set<string>()
   const hrefs = new Set<string>()
-  const defOf = new Map(defs.map((def) => [def.id, def]))
-  const areas = access.kinds.flatMap((kind) => areaNavForPerson(nav, { can: access.can, kind }).areas.map((area) => firstPage(collapse(counted(area, defOf.get(area.id))))))
+  const areas = access.kinds.flatMap((kind) => areaNavForPerson(nav, { can: access.can, kind }).areas.map((area) => firstPage(collapse(area))))
   return {
     view: 'portal',
     areas: areas.filter((area) => {
@@ -356,7 +321,7 @@ export function portalNavFor(access: PortalAccess, defs: readonly PortalAreaDef[
   }
 }
 
-/** The labels drawn by `t`; ids, addresses, icons and badges stay. */
+/** The labels drawn by `t`; ids, addresses, icons and count keys stay. */
 export function translatePortalNav(nav: AreaNav, t: (key: string) => string): AreaNav {
   const row = (item: AreaNavItem): AreaNavItem => ({ ...item, label: t(item.label) })
   return { ...nav, areas: nav.areas.map((area) => ({ ...area, label: t(area.label), ...(area.sections ? { sections: area.sections.map((section) => ({ ...section, label: t(section.label), items: section.items.map(row) })) } : {}) })) }

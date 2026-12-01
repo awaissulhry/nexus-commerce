@@ -116,8 +116,6 @@
   "bottomBar": {
     "navigation": "Portal areas",
     "more": "More",
-    "count_one": "{count} waiting for you",
-    "count_other": "{count} waiting for you",
     "currentInside": "the current page is here"
   },
   "state": {

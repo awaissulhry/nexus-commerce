@@ -53,13 +53,11 @@ export const portalTaskSchema = z.object({
 })
 export type PortalTask = z.infer<typeof portalTaskSchema>
 
-export const portalBadgeSchema = z.object({ area: z.string(), count: z.number(), words })
-export type PortalBadge = z.infer<typeof portalBadgeSchema>
-
+// owr-s1-19: the answer's `badges` (the rail's and the phone bar's counts by area) are not read any more — no part of the frame draws a
+// task count (the design's rail and phone bar have none); zod drops the field. The server still sends it (GET /portal/tasks, /portal/home).
 export const portalTasksSchema = z.object({
   asOf: z.string(),
   items: z.array(portalTaskSchema),
-  badges: z.array(portalBadgeSchema),
   counts: z.object({ open: z.number(), overdue: z.number(), dueSoon: z.number() }),
   live: z.object({ events: z.array(z.string()) }),
 })

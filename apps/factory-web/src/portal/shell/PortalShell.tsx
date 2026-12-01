@@ -37,7 +37,6 @@ import {
 import { PortalBandProvider, PortalFrameProvider, PortalGuardProvider, portalBrowserApi, usePortalLive, type GuardRegistry, type PortalBand, type PortalFrameValue, type UnsavedGuard } from './frame'
 import {
   allNonEssentialOff,
-  badgesOf,
   emailChanges,
   emailDraftOf,
   idleEndAfterCall,
@@ -88,7 +87,7 @@ import type { TaskRowState, TasksViewModel } from './view/TasksView'
 
 /**
  * The live portal frame (B-W2b-173): the signed-in partner (from the layout) → the frame's view model, and everything the
- * view does not do — the address, client navigation, the one task list (badges and Home), the bell, the one live channel,
+ * view does not do — the address, client navigation, the one task list (Home), the bell, the one live channel,
  * the idle sign-out and "Still there?", the notices and their dismissal (per person, on this device), the pop-ups, the
  * keys, the unsaved-work guard, the company's branding on every pop-up (D24), the language (the person's own, kept by the
  * API) and the theme (this device). Pages read it through `usePortalFrame` / `usePortalBand` / `usePortalTasks`.
@@ -235,7 +234,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
     }
   }, [dirtyGuard, guardTick])
 
-  // ── the one task list (badges, Home) ──
+  // ── the one task list (Home; owr-s1-19: no count of it in the rail or the phone bar) ──
   const [tasks, setTasks] = useState<PortalTasks | null>(null)
   const [tasksState, setTasksState] = useState<'loading' | 'error' | 'ready'>(can.has('portal.home.view') ? 'loading' : 'ready')
   const [loadedAt, setLoadedAt] = useState<number | null>(null)
@@ -683,7 +682,6 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
                 nav,
                 path,
                 prefix,
-                badges: badgesOf(tasks?.badges ?? null, locale),
                 menuCounts: { orders: orderCount, prices: null },
                 bell: unread,
                 notice,

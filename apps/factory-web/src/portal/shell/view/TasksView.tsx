@@ -9,7 +9,7 @@ import type { TaskGroup, TaskRow } from '../model'
 
 /**
  * "What waits for you" (design portal.frame › action-needed; COL-043): every request we make of the partner, in ONE model,
- * wherever it shows — Home here, the rail's badges and the reminder e-mails read the same rows. A task: what to do, on
+ * wherever it shows — Home here and the reminder e-mails read the same rows. A task: what to do, on
  * which record, the due (a Countdown when it is today or soon, overdue in words), who at the company asked; ONE verb in the
  * row: a request with no answer of its own is marked done in place with Undo; every other verb opens its record at the
  * request (a real link). A failed read is never drawn as an empty list.

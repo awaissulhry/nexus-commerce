@@ -24,7 +24,7 @@ import type { ReadPictures } from '../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../lib/record-picture/view/RecordPicture'
 import type { LiveState } from '../../../shell/live/bus'
 import type { PortalBand } from '../frame'
-import { menuCountOf, type BadgeWords, type MenuCounts, type PortalNotice } from '../model'
+import { menuCountOf, type MenuCounts, type PortalNotice } from '../model'
 import { phoneBarOf, portalPlace, translatePortalNav, type PhonePlace } from '../nav/portal-nav'
 import { initialsOf } from '../../../lib/initials/initials' // owr-b-3: ONE initialsOf for both doors (was defined here)
 import { messagesButtonWords } from '../record/model' // pp-w1 (w1.1): the band's thread button words
@@ -68,11 +68,6 @@ export interface PortalShellViewModel {
   path: string
   /** `/p/<party code>`. */
   prefix: string
-  /**
-   * The badges by the task list's area; null: unknown (no badge, never 0). owr-s1-17 (look cv-P1; prototype ui.js:172 `bottomBar` draws
-   * no count): the phone's bottom bar draws none of them any more — the frame still reads the task list (Home, Waiting for you).
-   */
-  badges: Readonly<Record<string, BadgeWords>> | null
   /** owr-s1-7 (P1): the menu's counts (Orders: the orders the reader may see; Prices: S4's "not equal"); absent / null: none. */
   menuCounts?: MenuCounts | null
   /** The bell: unread notifications; null: not known (no badge). */
@@ -500,12 +495,13 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       <BottomBar
         /* owb-po-lm5 (design `bottomBar('portal', …)`): the four tabs and NO More — its places are rows of the person menu on a phone. */
         nav={phoneBar}
-        /* owb-po4.1: a card's page (Waiting for you) lights its area's slot; owb-po4.4: a slot's count adds up its moved pages'. */
+        /* owb-po4.1: a card's page (Waiting for you) lights its area's slot. */
         pathname={place?.card ? place.area.href : model.path}
         LinkComponent={BarLink}
         href={toHref}
-        /* owr-s1-17 (look cv-P1; prototype ui.js:172 `bottomBar('portal', …)`: four tabs, no count): no task count on a tab. */
-        labels={{ navigation: t('bottomBar.navigation'), more: t('bottomBar.more'), count: (n) => t('bottomBar.count', { count: n }), currentInside: t('bottomBar.currentInside') }}
+        /* owr-s1-17 (look cv-P1; prototype ui.js:172 `bottomBar('portal', …)`: four tabs, no count): no task count on a tab. owr-s1-19: so
+           no count's words either (the DS label is optional and never said without a count). */
+        labels={{ navigation: t('bottomBar.navigation'), more: t('bottomBar.more'), currentInside: t('bottomBar.currentInside') }}
       />
     </div>
   )

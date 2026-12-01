@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { defaultFrequencyOf, NON_ESSENTIAL_TOPICS } from '@nexus/factory-domain/portal/notifications/topics'
 import { MAX_BODY_LENGTH } from '@nexus/factory-domain/threads/rules'
 import { COMPOSER_REASONS } from '@nexus/factory-domain/threads/partner/rules'
-import type { EmailSettings, PortalTask } from './api'
+import { portalTasksSchema, type EmailSettings, type PortalTask } from './api'
 import {
   addressNamesParty,
   allNonEssentialOff,
-  badgesOf,
   emailChanges,
   emailDraftOf,
   idleEndAfterCall,
@@ -157,9 +156,16 @@ describe('the one task list (COL-043) as the DS ActionList takes it', () => {
     expect(groups[1].rows[0]).toMatchObject({ act: 'inline', due: null, askedBy: 'Anna' })
   })
 
-  it('a badge only for what waits (never 0); nothing known: no badges at all', () => {
-    expect(badgesOf(null, 'it')).toBeNull()
-    expect(badgesOf([{ area: 'orders', count: 2, words: { it: '2 da confermare', en: '2 to confirm' } }, { area: 'documents', count: 0, words: { it: '', en: '' } }], 'it')).toEqual({ orders: { count: 2, words: '2 da confermare' } })
+  // owr-s1-19 (moved pin of "a badge only for what waits (never 0)"): the task list's counts by area left the frame — the design's rail
+  // and phone bar draw none (owr-s1-7, owr-s1-17) — so `badgesOf`, `badgeOf` and `BadgeWords` went and the web reads no `badges` of the
+  // answer (the server still sends them; zod drops the field). Home's task list, the bell and the menu counts stay.
+  it('the task list carries no count by area: no badgesOf / badgeOf, no `badges` read or handed to the frame (owr-s1-19)', () => {
+    expect(readFileSync(new URL('./model.ts', import.meta.url), 'utf8')).not.toMatch(/\bbadgesOf\b|\bbadgeOf\b|\bBadgeWords\b/)
+    expect(Object.keys(portalTasksSchema.shape)).not.toContain('badges')
+    const read = portalTasksSchema.parse({ asOf: '2026-12-01T09:00:00.000Z', items: [], badges: [{ area: 'orders', count: 2, words: { it: '2 da confermare', en: '2 to confirm' } }], counts: { open: 0, overdue: 0, dueSoon: 0 }, live: { events: [] } })
+    expect(read).not.toHaveProperty('badges')
+    expect(readFileSync(new URL('./view/PortalShellView.tsx', import.meta.url), 'utf8')).not.toMatch(/\bbadges\??:/)
+    expect(readFileSync(new URL('./PortalShell.tsx', import.meta.url), 'utf8')).not.toMatch(/\bbadges\??:|\.badges\b/)
   })
 })
 

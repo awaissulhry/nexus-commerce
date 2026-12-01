@@ -4,7 +4,7 @@ import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { formatDate } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
-import { badgesOf, noticesOf } from '../../shell/model'
+import { noticesOf } from '../../shell/model'
 import { portalNavFor } from '../../shell/nav/portal-nav'
 import type { PortalShellViewModel } from '../../shell/view/PortalShellView'
 import type { TasksViewModel } from '../../shell/view/TasksView'
@@ -54,7 +54,6 @@ function shell(locale: Locale, over: Partial<PortalShellViewModel> = {}, can = B
     nav: portalNavFor({ can, kinds: ['CUSTOMER'] }),
     path: '/',
     prefix: PREFIX,
-    badges: badgesOf([{ area: 'orders', count: 1, words: { it: '1 da riconfermare', en: '1 to re-confirm' } }], locale),
     bell: { unread: 2, complete: true },
     notice: null,
     band: null,

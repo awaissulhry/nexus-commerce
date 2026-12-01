@@ -6,13 +6,12 @@ import { describe, expect, it } from 'vitest'
 import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { PARTNER_ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { CAPABILITY_ROLE_KEYS } from '@nexus/factory-domain/auth/partners/kinds'
-import { PORTAL_AREAS as TASK_AREAS, taskArea } from '@nexus/factory-domain/portal/tasks/kinds'
 import { bottomBarLayout } from '@nexus/ui/components/BottomBar/index'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 // B-SA-054b: the address the API hands out for a notice's record.
 import { portalRecordPath } from '@nexus/factory-domain/portal/home/links'
-import { BADGE_JOIN, PORTAL_AREAS, PORTAL_PENDING_PERMISSIONS, portalChordLabel, portalChords, portalNavFor, portalNavLabelKeys, portalNavPermissions, portalPlace, recordPageOf, RECORD_PAGES, type PortalKind } from './portal-nav'
-import { badgeOf } from '../model' // owb-po4.4
+import { PORTAL_AREAS, PORTAL_PENDING_PERMISSIONS, portalChordLabel, portalChords, portalNavFor, portalNavLabelKeys, portalNavPermissions, portalPlace, recordPageOf, RECORD_PAGES, type PortalKind } from './portal-nav'
+import { menuCountOf } from '../model' // owr-s1-19 (was badgeOf, owb-po4.4)
 import type { AreaNav } from '@nexus/ui/patterns/shell/index'
 
 const everything = () => true
@@ -127,10 +126,13 @@ describe('the portal navigation (B-W2b-173; design portal.frame › rail, bottom
     expect([...PORTAL_PENDING_PERMISSIONS].filter((name) => declared.has(name))).toEqual([])
   })
 
-  it('every badge is an area of the one task list, every label is in both languages', () => {
-    for (const area of PORTAL_AREAS) if (area.badge) expect(TASK_AREAS).toContain(area.badge)
-    // owb-po4.4: a page that moved into an area brings its own count (Production, Returns).
-    for (const page of PORTAL_AREAS.flatMap((area) => area.pages ?? [])) if (page.badge) expect(TASK_AREAS).toContain(page.badge)
+  // owr-s1-19 (moved pin of "every badge is an area of the one task list"; owb-po4.4): the rail and the phone bar draw no count (owr-s1-7,
+  // owr-s1-17), so no area names a count key; a page row's key is its MENU count's (Orders: `menuCountOf`), never a task-list area.
+  it('no area names a count key, a page row only its menu count\'s; every label is in both languages', () => {
+    expect(PORTAL_AREAS.filter((area) => 'badge' in area || 'badgePages' in area).map((area) => area.id)).toEqual([])
+    const keyed = PORTAL_AREAS.flatMap((area) => area.pages ?? []).filter((page) => page.badge)
+    expect(keyed.map((page) => [page.id, page.badge])).toEqual([['orders.list', 'orders']])
+    for (const page of keyed) expect(menuCountOf({ orders: 1, prices: 1 }, page.badge ?? ''), page.id).toBe(1)
     for (const locale of ['it', 'en'] as const) {
       const words = CATALOGUE[locale].portal ?? {}
       expect(portalNavLabelKeys().filter((key) => !(key in words))).toEqual([])
@@ -180,7 +182,7 @@ describe('the portal navigation (B-W2b-173; design portal.frame › rail, bottom
 })
 
 // B-W2b-203, the W2b-3 sweep (design check I8): every partner role as it signs in (its main role and the capabilities it
-// gets by default), on built pages only — the rail, the badges, the phone bar and the keys.
+// gets by default), on built pages only — the rail (owr-s1-19: with no count key), the phone bar and the keys.
 describe('the portal rail per partner role (B-W2b-203)', () => {
   const asSigned = (key: string) => {
     const template = PARTNER_ROLE_TEMPLATES.find((entry) => entry.key === key)!
@@ -195,31 +197,31 @@ describe('the portal rail per partner role (B-W2b-203)', () => {
       keys: portalChords(nav),
     }
   }
-  // owb-po4 (plan § 5 F): Production and Returns are rows of Orders and bring their counts (the row counts all three: one key joined
-  // by BADGE_JOIN); a role with the samples page has Products with its badge (approvals are answered there); Finance keeps the Catalogue
-  // (= Products, no badge). Every customer role has its colleagues: People (no count) and Account.
+  // owb-po4 (plan § 5 F): Production and Returns are rows of Orders; Finance keeps the Catalogue (= Products). Every customer role has its
+  // colleagues: People and Account. owr-s1-19 (moved pin; owr-s1-7 + owr-s1-17: the design's rail and phone bar draw no count): no row
+  // carries a count key any more — `#key` after a row would show one (was `orders#orders+production+returns`, `products#quotes`, …).
   // owr-s3-2 (flipped at the land): Your customers for the roles that hold portal.brandCustomers.view — the customer Buyer, Finance and
   // Designer, the Admin following (D11 line 5) —; never Quality, Production or Viewer. The rail here has no price grain read (unknown =
-  // no money), so Payments is not drawn and the area takes Your customers' name; no badge (the book is no task of the factory's).
-  const customerRead = ['home:nav.home#home', 'orders:nav.orders#orders+production+returns', 'products:nav.products#quotes', 'people:nav.people', 'documents:nav.documents#documents', 'account:nav.account#account']
-  const customerFull = ['home:nav.home#home', 'orders:nav.orders#orders+production+returns', 'customers:nav.yourCustomers', 'products:nav.products#quotes', 'people:nav.people', 'documents:nav.documents#documents', 'account:nav.account#account']
-  const customerFinance = ['home:nav.home#home', 'orders:nav.orders#orders+returns', 'customers:nav.yourCustomers', 'products:nav.products', 'people:nav.people', 'documents:nav.documents#documents', 'account:nav.account#account']
-  const supplierOrders = ['home:nav.home#home', 'work:nav.purchaseOrders#orders', 'deliveries:nav.deliveries#deliveries', 'supplier-documents:nav.documents#documents', 'profile:nav.profile#account']
-  const supplierPapers = ['home:nav.home#home', 'supplier-documents:nav.documents#documents', 'profile:nav.profile#account']
-  const workshop = ['home:nav.home#home', 'work:nav.jobs#orders', 'supplier-documents:nav.documents#documents', 'profile:nav.profile#account']
+  // no money), so Payments is not drawn and the area takes Your customers' name.
+  const customerRead = ['home:nav.home', 'orders:nav.orders', 'products:nav.products', 'people:nav.people', 'documents:nav.documents', 'account:nav.account']
+  const customerFull = ['home:nav.home', 'orders:nav.orders', 'customers:nav.yourCustomers', 'products:nav.products', 'people:nav.people', 'documents:nav.documents', 'account:nav.account']
+  const customerFinance = ['home:nav.home', 'orders:nav.orders', 'customers:nav.yourCustomers', 'products:nav.products', 'people:nav.people', 'documents:nav.documents', 'account:nav.account']
+  const supplierOrders = ['home:nav.home', 'work:nav.purchaseOrders', 'deliveries:nav.deliveries', 'supplier-documents:nav.documents', 'profile:nav.profile']
+  const supplierPapers = ['home:nav.home', 'supplier-documents:nav.documents', 'profile:nav.profile']
+  const workshop = ['home:nav.home', 'work:nav.jobs', 'supplier-documents:nav.documents', 'profile:nav.profile']
 
-  it('every role of every kind: its areas, each with the badge of the one task list (none on a row that cannot show it)', () => {
+  it('every role of every kind: its areas, none with a count key (owr-s1-19)', () => {
     const rails = Object.fromEntries(PARTNER_ROLE_TEMPLATES.filter((entry) => entry.kind).map((entry) => [entry.key, asSigned(entry.key).rail]))
     expect(rails).toEqual({
       'customer-buyer': customerFull,
       'customer-finance': customerFinance,
       'customer-quality': customerRead,
       // The Designer: the catalogue, the samples (B-W2b-262) and its colleagues; F-CP-152: New order (its drafts); owb-b7: the orders
-      // list, so Orders keeps its own name and count (no Production, no Returns: no count of theirs).
-      'customer-designer': ['home:nav.home#home', 'orders:nav.orders#orders', 'customers:nav.yourCustomers', 'products:nav.products#quotes', 'people:nav.people', 'account:nav.account#account'],
+      // list, so Orders keeps its own name.
+      'customer-designer': ['home:nav.home', 'orders:nav.orders', 'customers:nav.yourCustomers', 'products:nav.products', 'people:nav.people', 'account:nav.account'],
       // B-PR-13: the Production role — its orders and My production (a row of Orders, owb-po4.1), the samples (no catalogue: Products
       // takes the page's name), the shared files.
-      'customer-production': ['home:nav.home#home', 'orders:nav.orders#orders+production', 'products:nav.samples#quotes', 'people:nav.people', 'documents:nav.documents#documents', 'account:nav.account#account'],
+      'customer-production': ['home:nav.home', 'orders:nav.orders', 'products:nav.samples', 'people:nav.people', 'documents:nav.documents', 'account:nav.account'],
       'customer-viewer': customerRead,
       'customer-admin': customerFull,
       'supplier-orders': supplierOrders,
@@ -229,32 +231,28 @@ describe('the portal rail per partner role (B-W2b-203)', () => {
       'subcontractor-jobs': workshop,
       'subcontractor-admin': workshop,
       // The accountant's room (B-W2b-201); the auditor's room is W3.
-      'guest-accountant': ['home:nav.home#home', 'accounting:nav.accounting#documents'],
+      'guest-accountant': ['home:nav.home', 'accounting:nav.accounting'],
     })
   })
 
-  it('B-W2b-F17: an approval counts on a row the partner kind has — Home for every supplier, workshop and guest role', () => {
-    for (const entry of PARTNER_ROLE_TEMPLATES.filter((template) => template.kind && template.kind !== 'CUSTOMER')) {
-      expect(asSigned(entry.key).rail, entry.key).toContain(`home:nav.home#${taskArea('APPROVE', entry.kind)}`)
-    }
-    // A customer's on Products (Samples & tech packs shows the approvals; owb-po4.1: Quotes & samples is Products).
-    expect(portalNavFor({ can: everything, kinds: ['CUSTOMER'], everyPage: true }).areas.find((area) => area.badge === taskArea('APPROVE', 'CUSTOMER'))?.id).toBe('products')
-  })
+  // owr-s1-19: B-W2b-F17's pin ("an approval counts on a row the partner kind has — Home for every supplier, workshop and guest role;
+  // a customer's on Products") is deleted: it pinned the rail's task counts, which the design's rail and phone bar do not draw (owr-s1-7,
+  // owr-s1-17) and which left the frame here. The task list still names each task's area (factory-domain portal/tasks; Home lists them).
 
-  it('a count leads to its requests: Products carries its badge once a page that shows quotes or approvals is built', () => {
-    // B-W2b-262: Samples & tech packs shows the approvals: the badge is there; owb-po4.1: Products opens the Catalogue (its own page).
+  it('Products: the Catalogue\'s name and address, or a lone page\'s; no count key (owr-s1-19: was B-W2b-203 "a count leads to its requests")', () => {
+    // B-W2b-262: Samples & tech packs shows the approvals; owb-po4.1: Products opens the Catalogue (its own page).
     const customer = portalNavFor({ can: everything, kinds: ['CUSTOMER'] }).areas.find((area) => area.id === 'products')!
-    expect([customer.label, customer.href, customer.badge]).toEqual(['nav.products', '/catalogue', 'quotes'])
+    expect([customer.label, customer.href, customer.badge]).toEqual(['nav.products', '/catalogue', undefined])
     const catalogueOnly = portalNavFor({ can: (permission) => permission !== 'portal.samples.view', kinds: ['CUSTOMER'] }).areas.find((area) => area.id === 'products')!
     expect([catalogueOnly.label, catalogueOnly.href, catalogueOnly.badge]).toEqual(['nav.products', '/catalogue', undefined])
-    // Samples only (the Production role): the area takes the page's name and address, with its badge.
+    // Samples only (the Production role): the area takes the page's name and address.
     const samplesOnly = portalNavFor({ can: (permission) => permission !== 'portal.catalogue.view', kinds: ['CUSTOMER'] }).areas.find((area) => area.id === 'products')!
-    expect([samplesOnly.label, samplesOnly.href, samplesOnly.badge]).toEqual(['nav.samples', '/samples', 'quotes'])
+    expect([samplesOnly.label, samplesOnly.href, samplesOnly.badge]).toEqual(['nav.samples', '/samples', undefined])
     const later = PORTAL_AREAS.map((def) => (def.id === 'products' ? { ...def, pages: def.pages!.map((page) => ({ ...page, built: true })) } : def))
     const withQuotes = portalNavFor({ can: everything, kinds: ['CUSTOMER'] }, later).areas.find((area) => area.id === 'products')!
-    expect([withQuotes.label, withQuotes.badge]).toEqual(['nav.products', 'quotes'])
-    // The design review draws the frame as it will be: the badge is there.
-    expect(portalNavFor({ can: everything, kinds: ['CUSTOMER'], everyPage: true }).areas.find((area) => area.id === 'products')!.badge).toBe('quotes')
+    expect([withQuotes.label, withQuotes.badge]).toEqual(['nav.products', undefined])
+    // The design review draws the frame as it will be: no count there either.
+    expect(portalNavFor({ can: everything, kinds: ['CUSTOMER'], everyPage: true }).areas.find((area) => area.id === 'products')!.badge).toBeUndefined()
   })
 
   it('the phone: Home · Orders · New order · Account and More for a customer; a supplier\'s one More row (Profile) is its fifth tab (the DS bar), a workshop four tabs', () => {
@@ -313,9 +311,11 @@ describe('the Production row and Waiting for you (F-PR-10, moved by owb-po4.1)',
     return { nav, areas: nav.areas.map((area) => area.id), orderPages: pagesOf('orders'), homePages: pagesOf('home'), keys: portalChords(nav) }
   }
 
-  it('declares Production as a row of Orders for customers with portal.production.view: key p, its own count, built', () => {
+  // owr-s1-19 (moved pin): no count key — the menu counts only Orders and Prices (owr-s1-7), the rail and the phone bar none.
+  it('declares Production as a row of Orders for customers with portal.production.view: key p, no count key, built', () => {
     const page = PORTAL_AREAS.find((area) => area.id === 'orders')!.pages!.find((entry) => entry.id === 'production')!
-    expect(page).toMatchObject({ label: 'nav.production', href: '/production', permission: 'portal.production.view', key: 'p', badge: 'production', built: true })
+    expect(page).toMatchObject({ label: 'nav.production', href: '/production', permission: 'portal.production.view', key: 'p', built: true })
+    expect(page.badge).toBeUndefined()
     expect(PORTAL_AREAS.map((area) => area.id)).not.toContain('production')
   })
 
@@ -354,13 +354,14 @@ describe('the Production row and Waiting for you (F-PR-10, moved by owb-po4.1)',
     expect(portalChordLabel(nav, '/production')).toBe('nav.production')
   })
 
-  it('Waiting for you: no menu row any more — Home is one page again, its name, address and badge; /waiting still lights Home', () => {
+  it('Waiting for you: no menu row any more — Home is one page again, its name and address (owr-s1-19: no count key); /waiting still lights Home', () => {
     const home = PORTAL_AREAS.find((area) => area.id === 'home')!
     expect(home.pages!.find((page) => page.id === 'home.waiting')).toMatchObject({ href: '/waiting', permission: 'portal.approvals.view', kinds: ['CUSTOMER'], menu: false, built: true })
     for (const key of ['customer-production', 'customer-buyer', 'customer-admin', 'customer-quality', 'customer-viewer', 'customer-designer', 'customer-finance', 'supplier-orders', 'subcontractor-jobs', 'guest-accountant']) {
       const signed = signedAs(key)
       expect(signed.homePages, key).toEqual([])
-      expect(signed.nav.areas.find((area) => area.id === 'home'), key).toMatchObject({ label: 'nav.home', href: '/', badge: 'home' })
+      expect(signed.nav.areas.find((area) => area.id === 'home'), key).toMatchObject({ label: 'nav.home', href: '/' })
+      expect(signed.nav.areas.find((area) => area.id === 'home')?.badge, key).toBeUndefined()
     }
     // The page is reached from Home's card: the address is placed in Home (the rail lights Home), as a card's page.
     const nav = signedAs('customer-buyer').nav
@@ -426,20 +427,21 @@ describe('F-CP-152 — Orders is any of its pages: who keeps drafts without the 
     expect(portalChords(signed(['portal.home.view', 'portal.orderDrafts.edit'])).o).toBe('/orders/new')
   })
 
-  it('the Buyer (orders, drafts, ordering): both pages, the area’s own name and address, its count', () => {
+  // owr-s1-19 (moved pin): the count is the Orders MENU row's (owr-s1-7 `menuCounts`), never the rail row's.
+  it('the Buyer (orders, drafts, ordering): both pages, the area’s own name and address, the Orders row its count', () => {
     const area = orders(['portal.salesOrders.view', 'portal.orderDrafts.edit', 'portal.orderRequests.manage'])!
-    expect([area.label, area.href, area.badge]).toEqual(['nav.orders', '/orders', 'orders'])
-    expect(area.sections!.flatMap((section) => section.items).map((item) => [item.id, item.href])).toEqual([
-      ['orders.list', '/orders'],
-      ['orders.new', '/orders/new'],
+    expect([area.label, area.href, area.badge]).toEqual(['nav.orders', '/orders', undefined])
+    expect(area.sections!.flatMap((section) => section.items).map((item) => [item.id, item.href, item.badge])).toEqual([
+      ['orders.list', '/orders', 'orders'],
+      ['orders.new', '/orders/new', undefined],
     ])
   })
 
   it('New order opens with either right: who keeps drafts, or who may order (the request like an e-mail); neither: no door', () => {
     expect(orders(['portal.salesOrders.view', 'portal.orderRequests.manage'])!.sections!.flatMap((section) => section.items).map((item) => item.id)).toEqual(['orders.list', 'orders.new'])
     expect(orders(['portal.orderRequests.manage'])!.href).toBe('/orders/new')
-    // Orders only: the list, its name (owb-po4.1: the design's one name, "Orders"), its count.
-    expect([orders(['portal.salesOrders.view'])!.label, orders(['portal.salesOrders.view'])!.badge]).toEqual(['nav.orders', 'orders'])
+    // Orders only: the list, its name (owb-po4.1: the design's one name, "Orders"); owr-s1-19: no rail count.
+    expect([orders(['portal.salesOrders.view'])!.label, orders(['portal.salesOrders.view'])!.badge]).toEqual(['nav.orders', undefined])
     // Neither orders nor drafts nor ordering: no Orders area at all (fails closed), whatever home.view says.
     expect(orders([])).toBeUndefined()
     expect(portalNavPermissions()).toEqual(expect.arrayContaining(['portal.orderDrafts.edit', 'portal.orderRequests.manage']))
@@ -540,25 +542,17 @@ describe('owb-po4 — the portal menu: the five doors move, nothing is lost', ()
     expect(rowsOf(portalNavFor({ can: roleCan('customer-buyer'), kinds: ['CUSTOMER'], everyPage: true, prices: true }))).toEqual(expect.arrayContaining(['orders.prices', 'orders.agreedPrices']))
   })
 
-  it('owb-po4.4: every task-list area lands on a badge of a rail row — no count is lost when a door moves', () => {
-    const keysOf = (nav: AreaNav) => nav.areas.flatMap((area) => (area.badge ? area.badge.split(BADGE_JOIN) : []))
-    const landed = new Set([...keysOf(portalNavFor({ can: everything, kinds: ['CUSTOMER'] })), ...keysOf(portalNavFor({ can: everything, kinds: ['SUPPLIER'] }))])
-    expect(TASK_AREAS.filter((area) => !landed.has(area))).toEqual([])
-    // The rows of Orders carry their own count in the sub-sidebar; the rail row adds them up (one key, joined).
+  // owr-s1-19 (moved pin of owb-po4.4 "every task-list area lands on a badge of a rail row"): the design's rail and phone bar draw no count
+  // (owr-s1-7, owr-s1-17), so the frame's task counts by area (`badgesOf`, `badgeOf`, BADGE_JOIN) went; no rail row carries a key. The
+  // sub-sidebar keeps the design's page counts (owb-po-lm6, `subHTML('portal')`): the Orders row, read from `menuCounts` (owr-s1-7).
+  it('owr-s1-19: no rail row of any kind carries a count key; the Orders menu row keeps its own', () => {
+    for (const kind of ['CUSTOMER', 'SUPPLIER', 'SUBCONTRACTOR', 'GUEST'] as const) {
+      expect(portalNavFor({ can: everything, kinds: [kind], everyPage: true, prices: true }).areas.filter((area) => area.badge).map((area) => area.id), kind).toEqual([])
+    }
     const orders = portalNavFor({ can: everything, kinds: ['CUSTOMER'] }).areas.find((area) => area.id === 'orders')!
-    expect(orders.badge).toBe(['orders', 'production', 'returns'].join(BADGE_JOIN))
-    // owb-po-lm6 (look round 3, design `subHTML('portal')`: the sub-sidebar's rows with counts, on purpose): the Orders row carries its own
-    // count too; the rail's sum is unchanged (one key per area).
-    expect(orders.sections!.flatMap((section) => section.items).filter((item) => item.badge).map((item) => [item.id, item.badge])).toEqual([
-      ['orders.list', 'orders'],
-      ['production', 'production'],
-      ['returns', 'returns'],
-    ])
-    const badges = { orders: { count: 2, words: '2 to confirm' }, returns: { count: 1, words: '1 to send back' } }
-    expect(badgeOf(badges, orders.badge)).toEqual({ count: 3, words: '2 to confirm, 1 to send back' })
-    expect(badgeOf(badges, 'production')).toBeNull()
-    expect(badgeOf(null, orders.badge)).toBeNull()
-    expect(badgeOf(badges, undefined)).toBeNull()
+    expect(orders.badge).toBeUndefined()
+    expect(orders.sections!.flatMap((section) => section.items).filter((item) => item.badge).map((item) => [item.id, item.badge])).toEqual([['orders.list', 'orders']])
+    expect(menuCountOf({ orders: 3, prices: null }, 'orders')).toBe(3)
   })
 })
 // ── end owb-po4 ──

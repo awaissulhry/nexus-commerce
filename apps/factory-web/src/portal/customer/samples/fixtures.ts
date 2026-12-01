@@ -236,7 +236,6 @@ function shellOf(locale: Locale, input: CaseInput, page: SamplesViewModel | null
     nav: portalNavFor({ can, kinds: ['CUSTOMER'] }),
     path: '/samples',
     prefix: PREFIX,
-    badges: null,
     bell: { unread: 1, complete: true },
     notice: null,
     band: input.closed ? { title: t('title'), back: { href: PREFIX, label: t('noAccess.home') } } : samplesBandOf({ t, asOf: page && page.state !== 'loading' ? formatTime(at(0), { locale }) : null, waiting, onDecideFirst: () => undefined, held: null }),
