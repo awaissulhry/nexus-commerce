@@ -42,7 +42,9 @@ describe('BA-1 the band of a Sent order', () => {
     const read = await band('sales')
     expect(read.statusCode, read.body.slice(0, 300)).toBe(200)
     const answer = read.json()
-    expect(Object.keys(answer).sort()).toEqual(['id', 'life', 'may', 'number', 'open', 'party', 'picture', 'subject', 'version'])
+    // F1 (end run 1): + `people` — the request's followers as faces (owr-s2-1 O14, band.ts: names only; no amount, no price key).
+    expect(Object.keys(answer).sort()).toEqual(['id', 'life', 'may', 'number', 'open', 'party', 'people', 'picture', 'subject', 'version'])
+    expect(JSON.stringify(answer.people)).not.toMatch(/price|amount|total|cost/i)
     expect(answer).toMatchObject({ id: w.ids.rq1, number: 'SEED-RQ-0001', life: 'SENT', party: { id: w.ids.p1 }, may: { confirm: true, picture: true } })
     expect([...keysIn(answer)].filter((key) => MONEY_KEY.test(key))).toEqual([])
     await w.planted([{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'CHOSE')`, values: [newId(), w.tenant, w.ids.rq1, w.people.designer] }])
