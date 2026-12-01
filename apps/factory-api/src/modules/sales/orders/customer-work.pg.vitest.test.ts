@@ -255,6 +255,9 @@ describe('GET /sales/orders/customers/work — every count is the rows its door 
       newestOrder: null,
       // B-CL-009: this reader holds neither quotes.view nor sales.inquiries.view: both parts are left out (never 0).
       beforeOrder: {},
+      // owr-f1-s2 (pin moved): the additive `onHold` of owr-s2-21 (#2387, the customers list's "On hold" flag) — a yes/no, no reason,
+      // no words, no price; this customer has no hold.
+      onHold: false,
     })
   })
 
