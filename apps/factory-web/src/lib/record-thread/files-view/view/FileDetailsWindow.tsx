@@ -8,7 +8,7 @@ import { WindowShell } from '../../../window-shell/view/WindowShell'
 import { useLocale, useT } from '../../../i18n/provider'
 import { ddmmOf, dayWords } from '../day'
 import { ACT_REASON, ADD_NAME_MAX, detailWhyHeld, type DetailStep, type FileActsState, type FileActWindow, type FileDetails, type OrderFile } from '../model'
-import { sharedWithCustomer } from '../model'
+import { sharedWithCustomer, type FloorHeld } from '../model'
 import './files-tab.css'
 
 const FILES_VIEW_NS = 'record-thread-files-view'
@@ -34,7 +34,7 @@ export interface FileDetailsActions {
  * Delete this file: why? + Delete the file (who may delete; held with its words) · the foot: Preview · Download · Close. Each act goes at
  * once; a refusal is said here. The design's window: 520 × 602 (the frame is the factory window's). Draws its model; fetches nothing.
  */
-export function FileDetailsWindow({ window, file, state, details, group, party, seesPrices = true, actions }: { window: Extract<FileActWindow, { kind: 'details' }>; file: OrderFile | null; state: FileActsState; details: FileDetails; group: string; party: { readonly name: string } | null; seesPrices?: boolean; actions?: FileDetailsActions }) {
+export function FileDetailsWindow({ window, file, state, details, group, party, seesPrices = true, floor: floorChoice = null, actions }: { window: Extract<FileActWindow, { kind: 'details' }>; file: OrderFile | null; state: FileActsState; details: FileDetails; group: string; party: { readonly name: string } | null; seesPrices?: boolean; /** owr-s2-37a step 6 (M-59): the Floor choice (absent: only said when the file is on the floor); `held` why it waits. */ floor?: { readonly held: FloorHeld | null } | null; actions?: FileDetailsActions }) {
   const t = useT(FILES_VIEW_NS)
   const p = useT('record-files')
   const locale = useLocale()
@@ -158,7 +158,7 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
             {t('add.who')}
           </span>
           <div className="fw-of-add-chips" role="group" aria-labelledby={whoId}>
-            <FilterChip size="md" pressed={!shared} disabled={!details.who || busy} onClick={() => actions?.onActDetail?.('office')}>
+            <FilterChip size="md" pressed={!shared && !floor} disabled={!details.who || busy} onClick={() => actions?.onActDetail?.('office')}>
               {t('add.audience.OFFICE')}
             </FilterChip>
             {party ? (
@@ -166,13 +166,20 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
                 {party.name}
               </FilterChip>
             ) : null}
-            {floor ? (
+            {/* owr-s2-37a step 6 (look round 6 M-59; prototype files.js:67 `[['office', …], ['customer', name], ['floor', 'Floor']]`): Floor is the
+                third choice — the file goes to the floor of the order's live work orders; held in words for a priced file, a measurement sheet,
+                or before the work orders (no site). */}
+            {floorChoice ? (
+              <FilterChip size="md" pressed={floor} disabled={!details.who || busy || (floorChoice.held !== null && !floor)} onClick={() => actions?.onActDetail?.('floor')}>
+                {t('add.audience.FLOOR')}
+              </FilterChip>
+            ) : floor ? (
               <FilterChip size="md" pressed disabled>
                 {t('add.audience.FLOOR')}
               </FilterChip>
             ) : null}
           </div>
-          {!details.who ? <p className="fw-of-add-quiet">{t('details.ownerOnly')}</p> : floor ? <p className="fw-of-add-quiet">{t('acts.who.floor')}</p> : null}
+          {!details.who ? <p className="fw-of-add-quiet">{t('details.ownerOnly')}</p> : floorChoice?.held && !floor ? <p className="fw-of-add-quiet">{floorChoice.held === 'priced' ? p('priced.floor') : t(`details.floor.${floorChoice.held}`)}</p> : floor && !floorChoice ? <p className="fw-of-add-quiet">{t('acts.who.floor')}</p> : null}
         </div>
 
         {seesPrices && details.priced ? (
