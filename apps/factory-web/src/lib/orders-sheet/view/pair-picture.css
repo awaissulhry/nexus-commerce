@@ -1,0 +1,53 @@
+/* owr-s2-40 (plan.md § 3 D3 a; lib/orders-sheet/view/PairPicture.tsx) — a line's front + back pair on ONE page tile, as the design's
+   page picture: prototype v2.css:60 `.pic{…border-radius:8px;…overflow:hidden;position:relative;border:1px solid var(--nds-border-subtle)}`,
+   :765 `.pic.page{width:calc(var(--s) * 1.414);background:#fff;…}` + q-order.css:8 `.pic.page{padding:0 calc(var(--s) * .04);gap:calc(
+   var(--s) * .03)}` (the page white in light; dark v2.css:1361 the picture ground — the DS surface, light and dark), :765 `.pic.page svg
+   {width:46%;height:84%}`, :61 `.pic svg{width:86%;height:86%}` (the front alone), :63 `.pic .more` (18 px, 10.5 px, the chrome). The
+   host sets the height: `--fw-pair-h` (the sheet's 30 px, v2.css:458 `.idc .pic{--s:30px;border-radius:6px}`). DS tokens only. */
+.fw-pair {
+  --fw-pair-h: 30px;
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--fw-pair-h);
+  height: var(--fw-pair-h);
+  overflow: hidden;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  vertical-align: middle;
+}
+.fw-pair.is-page {
+  width: calc(var(--fw-pair-h) * 1.414);
+  gap: calc(var(--fw-pair-h) * 0.03);
+  padding: 0 calc(var(--fw-pair-h) * 0.04);
+}
+.fw-pair > img {
+  display: block;
+  width: 86%;
+  height: 86%;
+  object-fit: contain;
+}
+.fw-pair.is-page > img {
+  width: 46%;
+  height: 84%;
+}
+.fw-pair-more {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-chrome-bg);
+  color: var(--nds-chrome-fg-strong);
+  font-size: var(--nds-font-size-micro-plus);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 18px;
+  text-align: center;
+}

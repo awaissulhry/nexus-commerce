@@ -641,6 +641,13 @@
       "choose": "The picture of {number}: change it",
       "tip": "Change the picture of the order"
     },
+    "pair": {
+      "order": "The front and the back of {number}",
+      "orderFront": "The front of {number}",
+      "line": "The front and the back of piece {seq}",
+      "lineFront": "The front of piece {seq}",
+      "more": "+{count}"
+    },
     "ask": {
       "asked": "Asked: {to}",
       "tip": "Asked: {to}. It changes only after a yes."

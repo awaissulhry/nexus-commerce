@@ -547,6 +547,28 @@
 .fw-osh-card .fw-rpic-phone {
   --fw-rpic-size: 64px;
 }
+/* ---- owr-s2-40 (plan.md § 3 D3 a; view/PairPicture.tsx): the front + back pair at the design's sizes — the P and C rows' 30 px page
+   (prototype sheet.js:127 `orderPage(o, 30)`, :128 `style="--s:30px"`, v2.css:458 `.idc .pic{--s:30px;border-radius:6px}`), the phone
+   card's 64 (sheet.js:237, portal.js:24, office.js:30 `orderPage(o, 64)`). Its "+n" gives way to the camera while the row is under the
+   mouse or the picture has the focus, and always on a screen with no mouse (q-portal.css:108 `.idc .covbtn .more{visibility:hidden}`). */
+.fw-osh-id .fw-pair {
+  --fw-pair-h: 30px;
+  border-radius: var(--nds-radius-sm);
+}
+.fw-osh-card .fw-pair {
+  --fw-pair-h: 64px;
+}
+.ag-row:hover .fw-osh-id .fw-osh-picbtn .fw-pair-more,
+.ag-row-hover .fw-osh-id .fw-osh-picbtn .fw-pair-more,
+.fw-osh-id .fw-osh-picbtn:hover .fw-pair-more,
+.fw-osh-id .fw-osh-picbtn:focus-visible .fw-pair-more {
+  visibility: hidden;
+}
+@media (hover: none) {
+  .fw-osh-id .fw-osh-picbtn .fw-pair-more {
+    visibility: hidden;
+  }
+}
 .fw-osh-card .fw-osh-cam {
   top: -7px;
   right: -7px;

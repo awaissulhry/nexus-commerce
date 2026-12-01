@@ -641,6 +641,13 @@
       "choose": "L’immagine di {number}: cambiala",
       "tip": "Cambia l’immagine dell’ordine"
     },
+    "pair": {
+      "order": "Il davanti e il dietro di {number}",
+      "orderFront": "Il davanti di {number}",
+      "line": "Il davanti e il dietro del pezzo {seq}",
+      "lineFront": "Il davanti del pezzo {seq}",
+      "more": "+{count}"
+    },
     "ask": {
       "asked": "Chiesto: {to}",
       "tip": "Chiesto: {to}. Cambia solo dopo un sì."

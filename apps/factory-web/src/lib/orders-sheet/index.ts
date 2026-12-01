@@ -5,5 +5,5 @@
  */
 export { OrdersSheet, SheetFilterTabs } from './view/OrdersSheet'
 export { SheetPicturesProvider, type SheetPictures } from './pictures'
-export type { GridTone, OrderLife, OrdersSheetLine, OrdersSheetOrder, OrdersSheetProps, SheetAsk, SheetChip, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetDepartmentStep, SheetExtraColumn, SheetKind, SheetOwnValue, SheetTabTone } from './model'
+export type { GridTone, OrderLife, OrdersSheetLine, OrdersSheetOrder, OrdersSheetProps, SheetAsk, SheetChip, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetDepartmentStep, SheetExtraColumn, SheetKind, SheetOwnValue, SheetPair, SheetTabTone } from './model'
 export { HeadIcon, OfficeCard, OfficeEmpty, OfficeFlag, OfficeTiles, RowCard, RowCards, type OfficeTile, type OfficeTone } from './view/OfficeCards'

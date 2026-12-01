@@ -1,4 +1,4 @@
-import type { OrdersSheetLine, OrdersSheetOrder, SheetAsk, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetKind, SheetOwnValue } from './model'
+import type { OrdersSheetLine, OrdersSheetOrder, SheetAsk, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetKind, SheetOwnValue, SheetPair } from './model'
 
 /**
  * owb-of3 — the ONE orders sheet's rules, pure (no React, no fetch): which rows it draws, which cell a person may type in, what a
@@ -484,4 +484,18 @@ export function askCellsOf(now: string | null, typed: readonly SizeCell[]): Size
 export function onePieceCellOf(now: string | null, pieces: number): SizeCell | null {
   const before = sizesFromText(now ?? '')
   return before !== null && before.length === 1 ? { size: before[0]!.size, quantity: pieces } : null
+}
+
+// ---- owr-s2-40 (plan.md § 3 D3 a): a read's front + back pair as the part's -------------------------------------------------------
+/** One side as both doors' reads answer it (the server's `{ small }`; its address already through `browserAddress`); null: none. */
+type ReadPairSide = { readonly small: { readonly url: string } | null } | null | undefined
+
+/**
+ * A read's pair (office GET /sales/orders/sheet `pictures`, portal GET /portal/sales-orders/sheet `pictures` — a line's and a row's) as
+ * the part's: each side's small address (a side with no preview yet: null). Neither side: null — the one picture as before.
+ */
+export function sheetPairOf(pictures: { readonly front?: ReadPairSide; readonly back?: ReadPairSide } | null | undefined): SheetPair | null {
+  const front = pictures?.front?.small?.url ?? null
+  const back = pictures?.back?.small?.url ?? null
+  return front || back ? { front, back } : null
 }
