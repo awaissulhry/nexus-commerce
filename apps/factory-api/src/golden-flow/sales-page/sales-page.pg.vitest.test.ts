@@ -1020,7 +1020,9 @@ describe('B-SA-089 golden flow sales page: one change of Alpha’s order told to
  *       place confirms it
  *   O3  the settlement share on a shared TD24 (two of Alpha's orders on one issued monthly invoice, partly paid, its freight apart:
  *       the world's set-up, as B-OP-022's): each order reads its own share, the same as its row in Sales › Orders
- *   O4  a shipment made elsewhere of SEED-SO-0002's free black 52 while Alpha is on a credit hold: Wanda is refused in words and
+ *   O4  a shipment made elsewhere of SEED-SO-0002's free black 52 while Alpha is on a credit hold: the customer hold alone holds no
+ *       shipment (the Owner, 2026-11-30: a hold stops only new orders and Confirm; running orders ship); with the company's credit
+ *       rule on "on credit hold" the credit check does: Wanda is refused in words and
  *       nothing is written; Olga (the hold-release right) records it with a reason: SHIPPED, made elsewhere with its paper DDT, the
  *       override recorded; a Nexus DDT of it refused in words; the hold released again
  *   O5  tracking typed on it from the order page (number and link): the office line on the order's thread; the portal and the
@@ -1364,9 +1366,31 @@ describe('B-OP-071 golden flow order page: the order page’s acts on Alpha’s 
     const placed = (await stepped(olga, 'POST', `/parties/${world.ids.a}/holds`, { companyId: world.w.companyId, reason: 'CREDIT', words: HOLD_WORDS }, 201)).holds as Json
     expect(placed.onHold).toBe(true)
     const hold = (placed.holds as Json[]).find((row) => row.inForce && row.reason === 'CREDIT')!
+    const shippedAt = new Date(world.h.clock.now().getTime() - 60 * 60_000)
+    // owr-f1-s2 (moved to the Owner's decision, OWNER-YES.md addendum 2026-11-30 13:02 "Hold and shipments"; built in owr-s2-21 #2387
+    // and owr-s3-12 #2395): a customer hold stops only NEW orders and the office's Confirm — running orders ship. The hold alone holds
+    // no shipment: the preview says so and asks no reason.
+    expect((await ok(wanda, 'POST', '/shipping/shipments/elsewhere/preview', elsewhereBody(shippedAt))).holds).toEqual({ held: false, creditHeld: false, mayRelease: false })
+    // The credit check still holds a shipment (shipping/elsewhere/elsewhere.ts R-9, unchanged): finance's set-up, as elsewhere.pg's
+    // owr-s2-21 case — a limit with company A and an active CREDIT_OVERRIDE rule on the check's "on credit hold" (made-up facts, past
+    // the API); both put back once the hold is released below.
+    const terms = await admin<{ id: string; creditLimitAmount: number | null; creditLimitCurrency: string | null }>(
+      'SELECT id, "creditLimitAmount", "creditLimitCurrency" FROM "PartyCompanyTerms" WHERE "tenantId" = $1 AND "partyId" = $2 AND "companyId" = $3 AND "endedAt" IS NULL',
+      [T(), world.ids.a, world.w.companyId],
+    )
+    const termsId = terms[0]?.id ?? newId()
+    const creditRuleId = newId()
+    await world.replica([
+      terms[0]
+        ? { sql: `UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = 900000000, "creditLimitCurrency" = 'EUR' WHERE id = $1`, values: [termsId] }
+        : { sql: `INSERT INTO "PartyCompanyTerms" (id, "tenantId", "partyId", "companyId", "creditLimitAmount", "creditLimitCurrency") VALUES ($1, $2, $3, $4, 900000000, 'EUR')`, values: [termsId, T(), world.ids.a, world.w.companyId] },
+      {
+        sql: `INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, sequence, active) VALUES ($1, $2, $3, 'CREDIT_OVERRIDE', 'Made-up: customers on credit hold', $4::jsonb, 10, true)`,
+        values: [creditRuleId, T(), world.w.companyId, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'onHold', operator: 'isTrue', value: null }] })],
+      },
+    ])
 
     // The dialog's preview names the hold; the warehouse's record is refused in words, nothing written, her reason changes nothing.
-    const shippedAt = new Date(world.h.clock.now().getTime() - 60 * 60_000)
     const preview = await ok(wanda, 'POST', '/shipping/shipments/elsewhere/preview', elsewhereBody(shippedAt))
     expect(preview.holds).toMatchObject({ held: true, mayRelease: false })
     // The seeds' free black 52 and the one released two hours ago: two on no shipment.
@@ -1413,6 +1437,11 @@ describe('B-OP-071 golden flow order page: the order page’s acts on Alpha’s 
     // The hold released again (the paper of the next steps is not held).
     const released = (await stepped(olga, 'POST', `/parties/${world.ids.a}/holds/${hold.id}/release`, { version: hold.version, words: 'Made-up: both invoices paid.' })).holds as Json
     expect(released.onHold).toBe(false)
+    // owr-f1-s2: finance's set-up put back (the rule off, the limit as it was).
+    await world.replica([
+      { sql: 'UPDATE "ApprovalRule" SET active = false WHERE id = $1', values: [creditRuleId] },
+      { sql: 'UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = $2, "creditLimitCurrency" = $3 WHERE id = $1', values: [termsId, terms[0]?.creditLimitAmount ?? null, terms[0]?.creditLimitCurrency ?? null] },
+    ])
     await settle()
     await pageWall('O4')
   })
