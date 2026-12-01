@@ -958,7 +958,9 @@
       "pieces_one": "{count} piece",
       "pieces_other": "{count} pieces",
       "all": "All requests",
-      "allHint": "Every request: phone calls, mail, prospects, change requests and quotes"
+      "allHint": "Every request: phone calls, mail, prospects, change requests and quotes",
+      "more": "More",
+      "moreLabel": "More for Incoming"
     }
   },
   "design": {
