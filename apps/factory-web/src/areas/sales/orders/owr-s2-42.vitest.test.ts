@@ -257,3 +257,19 @@ describe('owr-s2-42 item 5 — Production: "What we make it to" the design chip 
     for (const locale of LOCALES) for (const key of ['owr.mat.allHere', 'owr.mat.missing_one', 'owr.mat.missing_other', 'owr.mat.canStart', 'owr.mat.missingWhat', 'owr.mat.what.material']) expect(CATALOGUE[locale]['order-record-flow']?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })
+
+// ---- item 6: M-113 (prototype rec.js:80 `${portalNo(o)} · ${o.subject || 'New order'}`) --------------------------------------------------
+describe('owr-s2-42 item 6 — M-113: the portal List\'s picture window says "<number> · <subject, else New order>", never the PO', () => {
+  const page = read('../../../portal/customer/orders/OrdersPage.tsx')
+
+  it('the subject is the record\'s own (else the row\'s) — no `rowTitleOf` (its PO fallback) for the window', () => {
+    expect(page).toContain("const subjectOf = (read: string | null | undefined) => read?.trim() || order.subject?.trim() || null")
+    expect(page).toContain('subject: subjectOf(record.request.subject), version: record.request.version')
+    expect(page).toContain('subject: subjectOf(record.order.subject), version: record.order.version')
+    expect(page).not.toContain('const subject = rowTitleOf(order)')
+  })
+
+  it('the window says it through the ONE title rule ("New order" with none)', () => {
+    expect(read('../../../lib/record-picture/view/OrderPictureWindowView.tsx')).toContain("subtitle={orderTitleWith(model.number, model.subject, t('window.newOrder'))}")
+  })
+})
