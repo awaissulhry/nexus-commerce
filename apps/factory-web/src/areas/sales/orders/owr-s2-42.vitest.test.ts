@@ -1,5 +1,14 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { LOCALES } from '../../../lib/i18n/locales'
+import { CATALOGUE } from '../../../lib/i18n/messages'
+import { render, textOf } from '../../../lib/record-thread/parts/testing'
+import { AMEND_PREVIEW, LINE_BLK, LINE_RED, order as demoOrder } from './_demo/fixtures'
+import type { AmendPreview } from './api'
+import { EMPTY_HISTORY, removeLine, reviewRowsOf, setCell, setText } from './record/lines-draft'
+import type { ReviewState } from './record/lines-tab-model'
+import { ReviewSave } from './record/view/lines/ReviewSave'
 import { orderPeopleOf, personChipsOf, type MemberFace } from './record/overview/people'
 import { requestHeadOf, requestTitleOf } from './draft/request-title'
 import { addPeopleOf, requestChatOf } from './draft/view/DraftOverview'
@@ -12,6 +21,14 @@ import type { FrameDoor } from '../../_shared/record-frame/model'
  */
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+// The DS Modal draws into a portal once hydrated, never on the server: here it draws in place, with its subtitle (as lines-save does).
+vi.mock('@nexus/ui/components', async (original) => {
+  const actual = await original<typeof import('@nexus/ui/components')>()
+  const Modal = ({ open, title, subtitle, children, footer }: { open: boolean; title?: unknown; subtitle?: unknown; children?: unknown; footer?: unknown }) =>
+    open ? createElement('section', { role: 'dialog', 'data-modal': '' }, createElement('h2', null, title as never), createElement('p', { 'data-sub': '' }, subtitle as never), children as never, footer as never) : null
+  return { ...actual, Modal }
+})
 
 // ---- item 1: r10 (prototype rec.js orderBody "ONE notice, and only on Overview") ---------------------------------------------------------
 describe('owr-s2-42 item 1 — r10: on the flow face no reapproval or deposit notice over a tab (no "1 more notice" fold there)', () => {
@@ -118,5 +135,78 @@ describe('owr-s2-42 item 3 — the Sent page: the chat\'s title is the band\'s; 
     expect(overview).toContain("import { askChatInfo } from '../../../../../lib/chat-panel/profile/bus'")
     expect(overview).toContain('askChatInfo(chat, { add: true, opened: true })')
     expect(overview).not.toContain("'/chat/threads/")
+  })
+})
+
+// ---- item 4: W-14e Review and save (prototype rec.js:392-405 leReviewModal) — ONE window, two hosts ------------------------------------
+describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Lines tab\'s ReviewSave), the orders sheet its second host', () => {
+  const production = demoOrder('IN_PRODUCTION')
+  const draft = removeLine(setCell(EMPTY_HISTORY, production, LINE_BLK, '50', 3), production, LINE_RED).draft
+  const preview = (over: Partial<AmendPreview> = {}): AmendPreview => ({ ...AMEND_PREVIEW, ok: true, problems: [], amountChanges: true, totalUp: true, ...over })
+  const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, why: null, words: '', ask: null, tell: { words: '', chosen: null }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
+  const draw = (over: { subject?: string | null; seesPrices?: boolean; locale?: 'en' | 'it' } = {}) =>
+    render(createElement(ReviewSave, { order: production, subject: over.subject ?? null, draft, review: review(), seesPrices: over.seesPrices ?? true, freeze: null, floors: {}, saving: false }), over.locale ?? 'en')
+
+  it('the table: ONE row per field that changes — the sizes typed ("50: 2" → "50: 3"), a removed line, a note in its own row', () => {
+    const rows = reviewRowsOf(draft, production, { seesPrices: true })
+    expect(rows.map((row) => [row.field, row.before, row.after])).toEqual([
+      ['sizes', '50: 2', '50: 3'],
+      ['removed', String(production.lines.find((line) => line.id === LINE_RED)!.quantity), null],
+    ])
+    const noted = setText({ draft, undo: [], last: null }, production, LINE_BLK, 'note', 'Smaller logo').draft
+    expect(reviewRowsOf(noted, production, { seesPrices: true }).map((row) => row.field)).toEqual(['sizes', 'note', 'removed'])
+  })
+
+  it('the head: "Review and save" · "<number> · <subject, else New order> · n changes" (the ONE title rule), en and it', () => {
+    const named = textOf(draw({ subject: 'Race suits 2027' }))
+    expect(named).toContain('Review and save')
+    expect(named).toContain(`${production.number} · Race suits 2027 · 2 changes`)
+    expect(textOf(draw())).toContain(`${production.number} · New order · 2 changes`)
+    const it_ = textOf(draw({ locale: 'it' }))
+    expect(it_).toContain('Rivedi e salva')
+    expect(it_).toContain(`${production.number} · Nuovo ordine · 2 modifiche`)
+  })
+
+  it('the body: Line · what / Before / After + "applies now"; Total before / Total after / Difference (a rise "+ …"); Why focused', () => {
+    const html = draw()
+    const text = textOf(html)
+    for (const words of ['Line · what', 'Before', 'After', 'Sizes', 'applies now', 'Total before', 'Total after', 'Difference', 'Why (if you want)', 'Ask the customer to accept the new order', 'Words for the customer (if you want)']) expect(text, words).toContain(words)
+    expect(text).toMatch(/Difference \+/)
+    expect(html).toMatch(/<input(?=[^>]*data-autofocus)(?=[^>]*placeholder="For example: the customer added a rider")[^>]*>/)
+    // the foot in the design's order: Cancel · Discard · Save changes
+    expect(text.indexOf('Cancel')).toBeLessThan(text.indexOf('Discard'))
+    expect(text.indexOf('Discard')).toBeLessThan(text.indexOf('Save changes'))
+  })
+
+  it('the money wall: Sales reads no money block, no amount, no currency', () => {
+    const text = textOf(render(createElement(ReviewSave, { order: { ...production, netAmount: undefined, vatAmount: undefined, grossAmount: undefined }, draft, review: review(), seesPrices: false, freeze: null, floors: {}, saving: false }), 'en'))
+    expect(text).not.toContain('Total before')
+    expect(text).not.toMatch(/€|EUR/)
+  })
+
+  it('Discard is the host\'s (Lines: the draft goes; the sheet: the typed cell goes); Cancel closes; the Lines tab hands the subject', () => {
+    const view = read('./record/view/lines/ReviewSave.tsx')
+    expect(view).toContain('onClick={() => actions?.onDiscard?.()}')
+    expect(view).toContain('const close = () => actions?.onReviewClose?.()')
+    expect(view).toContain("reasonOf(null, review.words, () => '')")
+    expect(read('./record/view/LinesTab.tsx')).toContain('<ReviewSave order={order} subject={model.flow?.subject ?? null} draft={draft}')
+  })
+
+  it('the sheet hosts the SAME window with the Lines tab\'s commands: the amendment (or the priced change), then the ask on the revision', () => {
+    const host = read('./list/office-sheet/windows/ReviewChangeWindow.tsx')
+    expect(host).toContain("import { ReviewSave } from '../../../record/view/lines/ReviewSave'")
+    expect(host).not.toContain('<Modal')
+    expect(host).toContain('await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask }, idempotency.current)')
+    expect(host).toContain('await applyPricedChange(api, row.id,')
+    expect(host).toContain('asked = await askRevisedOrder(api, order, target, customerQuestionOf(order, question), { quotes: can.viewQuotes })')
+    expect(host).toContain('onDiscard: () => onDone(null)')
+    expect(host).toContain('onReviewClose: onClose')
+    // no Lines tab link in the foot any more (the design's foot: Cancel · Discard · Save changes)
+    expect(host).not.toContain('linesTab')
+  })
+
+  it('every new word in en AND it', () => {
+    const keys = ['heading', 'changes_one', 'changes_other', 'colWhat', 'colBefore', 'colAfter', 'appliesNow', 'piecesN_one', 'piecesN_other', 'totalBefore', 'totalAfter', 'difference', 'whyIf', 'whyHolder', 'askAll', 'askSmall', 'wordsFor', 'wordsHolder', 'cancel', 'discard', ...['sizes', 'price', 'description', 'note', 'added', 'removed'].map((field) => `field.${field}`)]
+    for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale].orders?.[`review.${key}`], `${locale} review.${key}`).toBeTruthy()
   })
 })

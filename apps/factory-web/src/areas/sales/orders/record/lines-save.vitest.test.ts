@@ -84,22 +84,25 @@ describe('F-OL-03: the save bar', () => {
 })
 
 describe('F-OL-03: Review and save — one window, the money wall, ONE tick, Why optional', () => {
-  const draw = (seesPrices: boolean, over: Partial<ReviewState> = {}, locale: 'en' | 'it' = 'en') => render(createElement(ReviewSave, { order: seesPrices ? production : { ...production, netAmount: undefined, vatAmount: undefined, grossAmount: undefined }, draft, review: review(over), seesPrices, freeze: null, floors: {}, portalGone: false, saving: false }), locale)
+  // owr-s2-42 item 4 (pins moved to the design's window, prototype rec.js:392-405 leReviewModal): no `portalGone` (the conversation tick
+  // left the window), the table Line · what / Before / After, "Why (if you want)" ONE box, foot Cancel · Discard · Save changes.
+  const draw = (seesPrices: boolean, over: Partial<ReviewState> = {}, locale: 'en' | 'it' = 'en') => render(createElement(ReviewSave, { order: seesPrices ? production : { ...production, netAmount: undefined, vatAmount: undefined, grossAmount: undefined }, draft, review: review(over), seesPrices, freeze: null, floors: {}, saving: false }), locale)
 
-  it('the Owner: what changes per line, the total before → after, Why (optional) with its quick picks, the tick on (the total goes up)', () => {
+  it('the Owner: the table of what changes, Total before / after / Difference, Why (if you want), the tick on (the total goes up)', () => {
     const text = textOf(draw(true))
-    for (const words of ['Review and save · SO-2026-0088', 'What changes', '50: 2 → 3', 'Removed — closes with fewer pieces: work orders make it', 'Why (optional)', 'Customer asked', 'Our mistake', 'Production', 'Other…', 'Ask Moto Demo S.r.l. to accept the new order', 'Ticked because the total goes up', 'Back', 'Save changes']) expect(text, words).toContain(words)
+    for (const words of ['Review and save', 'Line · what', 'Before', 'After', '50: 2', '50: 3', 'applies now', 'Removed — closes with fewer pieces: work orders make it', 'Total before', 'Total after', 'Difference', 'Why (if you want)', 'Ask the customer to accept the new order', 'The customer gets a line in the chat and one button: Accept.', 'Words for the customer (if you want)', 'Cancel', 'Discard', 'Save changes']) expect(text, words).toContain(words)
     expect(draw(true)).toMatch(/<input(?=[^>]*type="checkbox")(?=[^>]*checked="")[^>]*>/)
+    // the design's ONE Why box: no quick picks, no "What changes" list, no Production section, no "Back"
+    for (const gone of ['Customer asked', 'Our mistake', 'What changes', 'No work orders yet', 'Back']) expect(text, gone).not.toContain(gone)
   })
 
-  it('Sales: pieces only, "the amount changes" — no amount, no currency, never which way; the tick on whenever the amount changes', () => {
+  it('Sales: no amount, no currency, never which way (the design draws no money block for them); the tick on whenever the amount changes', () => {
     const html = draw(false, { preview: preview({ totalUp: undefined }) })
     const text = textOf(html)
-    expect(text).toContain('Pieces 14 → 9 (−5)')
-    expect(text).toContain('The amount changes')
-    expect(text).toContain('Ticked because the amount changes')
+    expect(text).not.toContain('Total before')
     expect(text).not.toMatch(/€|EUR|goes up|goes down/)
     expect(text).not.toMatch(/\d+[.,]\d{2}/)
+    expect(html).toMatch(/<input(?=[^>]*type="checkbox")(?=[^>]*checked="")[^>]*>/)
   })
 
   it('reading: Save changes held "Working out what changes…"; someone saved meanwhile: said at the top (en, it)', () => {

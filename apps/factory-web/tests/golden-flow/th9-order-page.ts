@@ -34,8 +34,9 @@ import { MONEY_WORDS, moneyWorld, scheduleOf } from './th9-money-world'
  *      no price): the acts with prices are the Owner's or Finance's; Sales keeps the no-price ones (the quantity change of step 3, D1);
  *   2  make a work order in place (the planner, the Production tab): a DRAFT of the new order; the production lane releases it
  *      (set-up: 10-work-order's flow);
- *   3  Lines changed in place (Sales, F-OL-05): Review and save says what each work order does — the released one waits for
- *      production, the new pieces follow now as a new DRAFT; Save changes; the planner decides the waiting change on the order page;
+ *   3  Lines changed in place (Sales, F-OL-05): Review and save (owr-s2-42: the design's window — the table Line · what / Before /
+ *      After, no money for Sales) — Save changes; the toast says what each work order did (the released one waits for production, the
+ *      new pieces follow now as a new DRAFT); the planner decides the waiting change on the order page;
  *   4  tracking typed, corrected and cleared on SEED-SO-0003's shipment (a carrier booked by hand): "No live tracking" (owb-ss-f4: on
  *      the shipment's page › Carrier & tracking, one click from the order's line, as every act of the old row ⋯ — owb-ss-lm1d);
  *   5  a shipment made elsewhere: the dialog on SEED-SO-0002 — its released garments, the paper DDT, no Nexus DDT number; the live
@@ -441,7 +442,7 @@ export default defineStage({
       return { id: made.id as string, number: made.number as string }
     })
 
-    await flow.step('3 · Lines changed in place (Sales): Review and save says the released work order waits and the new pieces follow now; Save changes; the planner decides the waiting change in place', async () => {
+    await flow.step('3 · Lines changed in place (Sales): Review and save as the design (the table, no money); Save changes says the released work order waits and the new pieces follow now; the planner decides the waiting change in place', async () => {
       const { page } = sales
       await sales.go(`/sales/orders/${world.order.id}?tab=lines`)
       // F-OL-06 (Order LINES lane): no edit mode — the boxes are in the table, each named "{colour}, size {size}". Two more 50 (a new
@@ -467,23 +468,25 @@ export default defineStage({
       await press(bar.getByRole('button', { name: OD('save.review'), exact: true }))
       const reviewWindow = dialog(page)
       await seen(reviewWindow, 60_000)
-      const production = reviewWindow.getByRole('region', { name: OD('review.production'), exact: true })
-      await seen(production.getByText(OD('edit.strip.wo.waits'), { exact: false }).first(), 60_000)
-      await expect(production.getByText(OD('edit.strip.wo.waits'), { exact: false }).first()).toContainText(workOrder.number)
-      await seen(production.getByText(OD('edit.strip.wo.now'), { exact: false }).first())
-      // Review and save for Sales: the pieces 8 → 9, "The amount changes" — never an amount, never which way it moved.
-      await seen(reviewWindow.getByText(OD('review.pieces', { before: 8, after: 9, delta: '+1' }), { exact: true }))
-      await seen(reviewWindow.getByText(OD('review.amountNeutral'), { exact: true }))
+      // owr-s2-42 item 4 (pins moved; prototype rec.js:392-405 leReviewModal): the design's table — ONE row "Sizes", before → after, each
+      // change "applies now"; Sales reads no money block (no Total before / after) and never an amount. What each work order does is
+      // said once saved (the toast below), as the design's window draws no Production section.
+      await seen(reviewWindow.getByRole('columnheader', { name: OD('review.colWhat'), exact: true }), 60_000)
+      await seen(reviewWindow.getByText(OD('review.field.sizes'), { exact: false }).first())
+      await seen(reviewWindow.getByText('50: 4 · 52: 4', { exact: true }))
+      await seen(reviewWindow.getByText('50: 6 · 52: 3', { exact: true }))
+      await seen(reviewWindow.getByText(OD('review.appliesNow'), { exact: true }).first())
+      await expect(reviewWindow.getByText(OD('review.totalBefore'), { exact: true })).toHaveCount(0)
       await expect(reviewWindow).not.toContainText('€')
-      const why = reviewWindow.getByRole('textbox', { name: startsWith(OD('review.whyWords')) })
-      if ((await why.count()) > 0) await why.first().fill(AMEND_REASON)
-      // The tick: on by default (the amount changes, as Sales reads it), said in words; taken off here (the ask is the approvals
-      // lane's flow), and then the words say the customer is not asked.
-      const ask = reviewWindow.getByRole('checkbox', { name: startsWith(lead(OD('review.ask'))) })
+      // "Why (if you want)": the design's ONE box, focused on open.
+      const why = reviewWindow.getByRole('textbox', { name: OD('review.whyIf'), exact: true })
+      await expect(why).toBeFocused()
+      await why.fill(AMEND_REASON)
+      // The tick: on by default (the amount changes, as Sales reads it); taken off here (the ask is the approvals lane's flow).
+      const ask = reviewWindow.getByRole('checkbox', { name: startsWith(OD('review.askAll')) })
       await expect(ask).toBeChecked()
-      await seen(reviewWindow.getByText(OD('review.askChanges'), { exact: true }))
       await ask.uncheck()
-      await seen(reviewWindow.getByText(OD('review.askOff'), { exact: true }))
+      await expect(ask).not.toBeChecked()
       await flow.shot(page, 'review-sales')
       const applied = await answerOf(page, 'POST', /^\/sales\/orders\/[^/]+\/amendments$/, () => press(reviewWindow.getByRole('button', { name: OD('review.save'), exact: true })))
       expect((applied.workOrders.waiting as Json[]).map((entry) => entry.workOrderId)).toEqual([workOrder.id])

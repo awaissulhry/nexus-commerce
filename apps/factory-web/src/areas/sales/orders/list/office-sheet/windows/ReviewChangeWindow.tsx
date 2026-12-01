@@ -1,29 +1,32 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
-import { ArrowRight, List } from 'lucide-react'
-import { Button } from '@nexus/ui/primitives'
-import { Banner } from '@nexus/ui/components'
-import { Modal } from '../../../../../../lib/i18n/ds-parts'
-import { useOfficeApi } from '../../../../../../lib/session/context'
+import { useEffect, useRef, useState } from 'react'
+import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
+import { useOfficeApi, useOfficeSession } from '../../../../../../lib/session/context'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { newIdempotencyKey } from '../../../../../../lib/api/client'
-import { applyAmendment, getOrder, previewAmendment, type AmendLineInput, type AmendPreview, type Order } from '../../../api'
-import { EMPTY_HISTORY, baseSizesOf, bodyLinesOf, piecesBeforeAfter, setCell, type DraftHistory } from '../../../record/lines-draft'
+import { abilitiesOf, writeProblem } from '../../../model'
+import { applyAmendment, getOrder, previewAmendment, type Order } from '../../../api'
+import { applyPricedChange } from '../../../depth/api'
+import { frozenOffer, frozenProblemsOf, PRICED_EMPTY, pricedBodyOf } from '../../../depth/model'
+import { EMPTY_HISTORY, askDefaultOf, baseSizesOf, bodyLinesOf, customerQuestionOf, setCell, type DraftHistory } from '../../../record/lines-draft'
+import { askRevisedOrder, askTargetOf } from '../../../record/revised-order-ask' // F-OC-201: the customer's new yes, asked on the revision
+import type { LinesTabActions, ReviewState } from '../../../record/lines-tab-model'
+import { ReviewSave } from '../../../record/view/lines/ReviewSave' // owr-s2-42 item 4: the order page's ONE window, the sheet its second host
 import type { SheetRowRead } from '../api'
-import type { Translate } from '../../../../../../lib/i18n/messages'
-import { orderTitleWith } from '../../../../../../lib/order-cells/order-title' // owr-s2-38 step 3: the ONE "<number> · <subject>" rule
-import { NS, pageOf } from '../map'
-import { refusalWordsOf } from '../use-office-sheet'
+import { NS } from '../map'
 
 /**
- * owb-of3 step 3 (L2) — a typed cell of a CONFIRMED order stages ONE change (a line's sizes) and opens this window: today's Review and
- * save path of the order's Lines tab — the amendment's preview (`POST …/amendments/preview`), then Save (`POST …/amendments` at the
- * order's version). Built from the Lines tab's own pure draft (`record/lines-draft.ts`: `setCell`, `bodyLinesOf`), never a copy; never
- * a silent write. What the preview cannot settle here (pieces already cut, a problem it names) goes to the Lines tab, one press away.
- * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — `prototype/js/rec.js:392` leReviewModal "Review and
- * save": `micon t-orange` + `list` (lucide List, orange).
+ * owb-of3 step 3 (L2) — a typed cell of a CONFIRMED order stages ONE change (a line's sizes) and opens "Review and save". Built from the
+ * Lines tab's own pure draft (`record/lines-draft.ts`: `setCell`, `bodyLinesOf`), never a copy; never a silent write.
+ *
+ * owr-s2-42 (item 4, look round 8 W-14e; prototype rec.js:392-405 leReviewModal) — the window is the order page's OWN (`ReviewSave`, the
+ * Lines tab's): ONE window, two hosts. This host reads the order, stages the typed sizes, asks the preview (`POST …/amendments/preview`)
+ * and keeps the window's choices (Why, the ONE tick, the words for the customer, the cut pieces' outcome, a priced change's fee); Save is
+ * the Lines tab's own commands — the amendment at the order's version (or, locked by a company rule, the priced change), then the ask of
+ * the customer's yes on the revision it made (`askRevisedOrder`, the Lines tab's helper) when ticked. Cancel closes (nothing saved);
+ * Discard drops the typed cell (the sheet reads again). The company's freeze rules are not read here: a rule's lock is the server's
+ * answer (the preview names it; a lock for good is refused on Save and said in the window).
  */
 export function stagedHistoryOf(order: Pick<Order, 'lines'>, lineId: string, sizes: Readonly<Record<string, number>>): DraftHistory {
   const line = order.lines.find((entry) => entry.id === lineId)
@@ -34,101 +37,92 @@ export function stagedHistoryOf(order: Pick<Order, 'lines'>, lineId: string, siz
   return history
 }
 
-/**
- * owr-s2-38 step 3 (look round 6 W-14e; prototype rec.js:394 leReviewModal `${officeNo(o)} · ${esc(o.subject)} · ${plural(list.length,
- * 'change')}`): the subtitle names the order ("<number> · <subject>", else "· New order": the ONE title rule) and how many changes it
- * reviews — no customer. The sheet stages ONE change here (a line's sizes, owb-of3 L2; the design counts one per line and field).
- */
-export const SHEET_REVIEW_CHANGES = 1
-export function reviewSubtitleOf(row: Pick<SheetRowRead, 'number' | 'subject'>, changes: number, t: Translate): string {
-  return `${orderTitleWith(row.number ?? t('part.noNumber'), row.subject, t('office.review.newOrder'))} · ${t('office.review.changes', { count: changes })}`
-}
+const REVIEW_START: ReviewState = { key: 'sheet', phase: 'reading', preview: null, problem: null, why: null, words: '', ask: null, tell: { words: '', chosen: null }, extraOutcome: null, fee: '', changedMeanwhile: false }
 
-type Phase = { readonly kind: 'reading' } | { readonly kind: 'ready'; readonly order: Order; readonly lines: AmendLineInput[]; readonly preview: AmendPreview } | { readonly kind: 'failed'; readonly words: string }
-
-export function ReviewChangeWindow({ row, lineId, sizes, prefix, onClose, onDone }: { row: SheetRowRead; lineId: string; sizes: Readonly<Record<string, number>>; prefix: string; onClose: () => void; onDone: (words: string | null) => void }) {
+export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { row: SheetRowRead; lineId: string; sizes: Readonly<Record<string, number>>; onClose: () => void; onDone: (words: string | null, tone?: 'success' | 'warning') => void }) {
   const api = useOfficeApi()
+  const session = useOfficeSession()
+  const can = abilitiesOf(session.permissions)
   const t = useT(NS)
-  const [phase, setPhase] = useState<Phase>({ kind: 'reading' })
+  const o = useT('orders')
+  const [order, setOrder] = useState<Order | null>(null)
+  const [review, setReview] = useState<ReviewState>(REVIEW_START)
   const [saving, setSaving] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
+  const [tick, setTick] = useState(0) // Try again: the preview is asked again
+  const idempotency = useRef(newIdempotencyKey()) // a network retry of the same Save sends the same key
   const sizesKey = JSON.stringify(sizes)
 
   useEffect(() => {
     const control = new AbortController()
+    setReview((known) => ({ ...known, phase: 'reading', preview: null, problem: null }))
     void (async () => {
       try {
-        const order = await getOrder(api, row.id, control.signal)
-        const history = stagedHistoryOf(order, lineId, JSON.parse(sizesKey) as Record<string, number>)
-        const lines = bodyLinesOf(history.draft, order)
-        const preview = await previewAmendment(api, row.id, { version: order.version, lines }, control.signal)
-        if (!control.signal.aborted) setPhase({ kind: 'ready', order, lines, preview })
+        const read = await getOrder(api, row.id, control.signal)
+        const history = stagedHistoryOf(read, lineId, JSON.parse(sizesKey) as Record<string, number>)
+        const preview = await previewAmendment(api, row.id, { version: read.version, lines: bodyLinesOf(history.draft, read) }, control.signal)
+        if (control.signal.aborted) return
+        setOrder(read)
+        // Pieces already cut beyond the new figures: "Keep for this customer" pre-picked (the Lines tab's own default).
+        setReview((known) => ({ ...known, phase: 'ready', preview, extraOutcome: known.extraOutcome ?? ((preview.workOrders?.extra.length ?? 0) > 0 ? ('LEFTOVER' as ExtraOutcome) : null) }))
       } catch (error) {
-        if (!control.signal.aborted) setPhase({ kind: 'failed', words: refusalWordsOf(error, t) })
+        if (!control.signal.aborted) setReview((known) => ({ ...known, phase: 'failed', preview: null, problem: writeProblem(error) }))
       }
     })()
     return () => control.abort()
-  }, [api, row.id, lineId, sizesKey, t])
+  }, [api, row.id, lineId, sizesKey, tick])
 
-  const line = row.lines.find((entry) => entry.id === lineId)
-  const pieces = useMemo(() => (phase.kind === 'ready' ? piecesBeforeAfter(stagedHistoryOf(phase.order, lineId, sizes).draft, phase.order) : null), [phase, lineId, sizes])
-  const cut = phase.kind === 'ready' && (phase.preview.workOrders?.extra.length ?? 0) > 0
-  const held = phase.kind !== 'ready' || !phase.preview.ok || cut
-  const linesTab = pageOf(prefix, row, 'lines')
+  const draft = order ? stagedHistoryOf(order, lineId, sizes).draft : EMPTY_HISTORY.draft
 
-  const save = async () => {
-    if (phase.kind !== 'ready' || held) return
+  const save = async (reason: string | undefined, question: string) => {
+    const preview = review.preview
+    if (!order || !preview || review.phase !== 'ready' || saving) return
+    const frozen = preview.ok ? [] : frozenProblemsOf(preview.problems)
+    const priced = frozen.length > 0 && frozenOffer(frozen, null) === 'priced'
+    const ask = priced ? true : (review.ask ?? askDefaultOf(preview, can.price))
+    const lines = bodyLinesOf(draft, order)
+    const extra = (preview.workOrders?.extra.length ?? 0) > 0 && review.extraOutcome ? { extraOutcome: review.extraOutcome } : {}
     setSaving(true)
-    setProblem(null)
+    setReview((known) => ({ ...known, problem: null }))
     try {
-      await applyAmendment(api, row.id, { version: phase.order.version, lines: phase.lines }, newIdempotencyKey())
-      onDone(t('office.review.saved', { number: row.number ?? '' }))
+      const done = priced
+        ? await applyPricedChange(api, row.id, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? review.fee : '' }, { lines }, can.price), version: order.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true }, idempotency.current)
+        : await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask }, idempotency.current)
+      // F-OC-201: the ask on the REVISION the save made (a priced change always); its failure never undoes the save — said, the Changes
+      // tab asks again. F-OL-08: the words typed, else the default in the customer's language.
+      const target = askTargetOf(done)
+      let asked = true
+      if (ask && target) asked = await askRevisedOrder(api, order, target, customerQuestionOf(order, question), { quotes: can.viewQuotes }).then(() => true, () => false)
+      onDone(asked ? t('office.review.saved', { number: row.number ?? '' }) : o('save.askFailed', { customer: order.party?.legalName ?? '' }), asked ? 'success' : 'warning')
     } catch (error) {
-      setProblem(refusalWordsOf(error, t))
+      const words = writeProblem(error)
+      // Someone saved meanwhile: the order is read again and its preview asked again; the window says so at the top.
+      if (words.key === 'problem.write.moved') {
+        setReview((known) => ({ ...known, changedMeanwhile: true }))
+        idempotency.current = newIdempotencyKey()
+        setTick((n) => n + 1)
+      } else setReview((known) => ({ ...known, problem: words }))
       setSaving(false)
     }
   }
 
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      size="md"
-      width={760} // owr-s2-24 (look W-14e): P/rec.js:394 leReviewModal `.modal.wide.sendmodal` = 760
-      icon={List}
-      tone="orange"
-      title={t('office.review.title')}
-      subtitle={reviewSubtitleOf(row, SHEET_REVIEW_CHANGES, t) /* owr-s2-38 step 3 (W-14e): "<number> · <subject> · 1 change" */}
-      footer={
-        <>
-          <Button variant="link" asChild>
-            <Link href={linesTab}>{t('office.review.linesTab')}</Link>
-          </Button>
-          <span className="grow" />
-          <Button onClick={onClose}>{t('office.cancel')}</Button>
-          <Button variant="primary" disabled={held || saving} onClick={() => void save()}>
-            {t(saving ? 'office.review.saving' : 'office.review.save')}
-          </Button>
-        </>
-      }
-    >
-      {problem && <Banner tone="danger" title={problem} />}
-      {phase.kind === 'reading' && <p className="fw-osp-muted">{t('office.reading')}</p>}
-      {phase.kind === 'failed' && <Banner tone="danger" title={phase.words} />}
-      {phase.kind === 'ready' && (
-        <div className="fw-osp-review">
-          <p className="fw-osp-strong">{t('office.review.line', { seq: line?.seq ?? '', what: line?.product ? `${line.product.code} ${line.product.name}` : (line?.text ?? '') })}</p>
-          <p className="fw-osp-fromto">
-            <span className="fw-osp-from">{line?.sizes ?? '—'}</span>
-            <ArrowRight size={14} aria-label={t('office.asks.to')} />
-            <span className="fw-osp-to">{Object.entries(sizes).map(([size, count]) => `${size}:${count}`).join(' ')}</span>
-          </p>
-          {pieces && <p className="fw-osp-muted">{t('office.review.pieces', { before: pieces.before, after: pieces.after })}</p>}
-          {!phase.preview.ok && <Banner tone="warning" title={t('office.review.problems', { count: Math.max(1, phase.preview.problems.length) })} />}
-          {cut && <Banner tone="warning" title={t('office.review.cut')} />}
-          {phase.preview.amountChanges && <p className="fw-osp-muted">{t('office.review.amount')}</p>}
-        </div>
-      )}
-    </Modal>
-  )
+  const actions: LinesTabActions = {
+    onReviewClose: onClose,
+    onDiscard: () => onDone(null), // the typed cell goes: the sheet reads its row again
+    onReviewRetry: () => setTick((n) => n + 1),
+    onReviewWords: (text) => setReview((known) => ({ ...known, words: text })),
+    onReviewAsk: (on) => setReview((known) => ({ ...known, ask: on })),
+    onReviewTell: (next) => setReview((known) => ({ ...known, tell: { ...known.tell, ...next } })),
+    onReviewOutcome: (outcome) => setReview((known) => ({ ...known, extraOutcome: outcome })),
+    onReviewFee: (text) => setReview((known) => ({ ...known, fee: text })),
+    onSave: ({ reason, question }) => void save(reason, question),
+  }
+
+  // Before the order is read the SAME window stands with the row's number, no row yet, "Working out what changes…" on Save (a read that
+  // failed says it, with Try again).
+  return <ReviewSave order={order ?? readingOrderOf(row)} subject={row.subject ?? null} draft={draft} review={review} seesPrices={can.price} freeze={null} floors={{}} saving={saving} actions={actions} />
+}
+
+/** While the order is read: its number from the sheet's row and no line yet (the window's head; nothing else of it is drawn). */
+function readingOrderOf(row: SheetRowRead): Order {
+  return { id: row.id, number: row.number ?? '', lines: [], party: null, currency: 'EUR', priceBasis: 'NET', vatAmount: 0 } as unknown as Order
 }

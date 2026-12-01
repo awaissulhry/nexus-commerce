@@ -857,19 +857,7 @@
       "done_other": "{count} richieste con risposta"
     },
     "review": {
-      "title": "Rivedi e salva",
       "saved": "{number}: la modifica è salvata",
-      "linesTab": "Apri la scheda Righe",
-      "save": "Salva",
-      "saving": "Salvataggio…",
-      "line": "Pezzo {seq} · {what}",
-      "pieces": "Pezzi dell’ordine: {before} → {after}",
-      "problems_one": "L’ordine non accetta questa modifica ({count} problema). Apri la scheda Righe per vedere perché.",
-      "problems_other": "L’ordine non accetta questa modifica ({count} problemi). Apri la scheda Righe per vedere perché.",
-      "cut": "Alcuni pezzi sono già tagliati oltre le nuove taglie: scegli cosa farne nella scheda Righe.",
-      "amount": "L’importo dell’ordine cambia con essa.",
-      "changes_one": "{count} modifica",
-      "changes_other": "{count} modifiche",
       "newOrder": "Nuovo ordine"
     },
     "pick": {
