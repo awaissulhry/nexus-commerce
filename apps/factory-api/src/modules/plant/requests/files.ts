@@ -10,6 +10,7 @@ import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { completeUpload, downloadFile, requestUpload, systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { contextOf, may, refused, type PlantContext } from '../access'
+import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * Photos and voice notes of a machine request or a maintenance job (B-W2b-96; QHS-189; design floor.machine "Optional photo
@@ -103,9 +104,13 @@ export async function announceMedia(request: FastifyRequest, recordType: Owner['
 export async function completeMedia(request: FastifyRequest, recordType: Owner['recordType'], id: string, fileId: string, idempotencyKey?: string) {
   const { owner, context } = await ownerOf(request, recordType, id)
   const uploader = siteCaller(request, tenantOf(context), owner, [FILES_UPLOAD, FILES_MANAGE])
-  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: owner.recordType, recordId: owner.id, kind: { in: ['PHOTO', 'AUDIO'] } }, select: { id: true } })) : null
+  const floor = context.audience === 'floor'
+  // owr-f1-wall3: a floor device completes only a file shared with this site's floor (the mark this flow's floor uploads are born with): an office-only file of
+  // the record — available or pending — is the same not-found as an unknown id, never confirmed. The office as before.
+  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: owner.recordType, recordId: owner.id, kind: { in: ['PHOTO', 'AUDIO'] }, ...(floor ? sharedWithFloorAt(owner.siteId) : {}) }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
-  return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey) }
+  const stored = await completeUpload(processFiles(), uploader, fileId, idempotencyKey)
+  return { file: floor ? asFloorFile(stored) : stored }
 }
 
 /** The photos and voice notes a request or job shows (available ones, oldest first). */

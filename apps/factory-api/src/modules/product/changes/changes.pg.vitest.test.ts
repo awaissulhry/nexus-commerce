@@ -28,6 +28,8 @@ import { systemContext } from '../../../platform/outbox/system'
 // B-SA-047: a customer's design change raises a CUSTOMER change request (the accept's command, Sales' module).
 import { designTitleOf } from '@nexus/factory-domain/sales/change-requests/apply-plan'
 import { raiseCustomerRequestInCommand } from './requests'
+import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
+import { fileStateOf, officeOnlyFile, uploadBody } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
 /**
  * Change requests and change orders (B-W2b-226; PRD-169, PRD-170, PRD-175, PRD-259, MES-006) through the app's real routes on a
@@ -206,6 +208,33 @@ describe('a spec problem from the floor (PRD-259)', () => {
     const refused = await applyQueued(caller, { clientEventId: newId(), kind: 'product.change.report', payload: { workOrderId: wo1, problem: 'SMELLS' } }, { key: `q2-${run}` })
     expect(refused.status).toBe('refused')
   })
+
+  // ---- owr-f1-wall3 (the floor file walls, row 12): the tablet completes only a photo shared with ITS floor ---------------------------
+  // Before: the complete asked id, the request and PHOTO only, through the site's SYSTEM caller, and answered the office view (a change
+  // request is no module-owned record: the office may file its own photos on it).
+  it('owr-f1-wall3: the tablet and an OFFICE-ONLY photo of its request (available or pending) → 404 as an unknown id, unnamed, unchanged; its own photo the floor view', async () => {
+    const url = `/product/floor/change-requests/${floorRequest}/photos`
+    const query = (sql: string, values: unknown[]) => admin(sql, values)
+    const spec = { tenantId: T, companyId: companyA, recordType: 'ChangeRequest', recordId: floorRequest, kind: 'PHOTO' } as const
+    const unknown = await call('floor', 'POST', `${url}/${newId()}/complete`)
+    expect(unknown.statusCode).toBe(404)
+    for (const status of ['AVAILABLE', 'PENDING_UPLOAD'] as const) {
+      const office = await officeOnlyFile(query, { ...spec, status })
+      const before = await fileStateOf(query, office.id)
+      const refusedNow = await call('floor', 'POST', `${url}/${office.id}/complete`)
+      expect(refusedNow.statusCode, `${status}: ${refusedNow.body}`).toBe(404)
+      expect(refusedNow.json().error.message, status).toBe(unknown.json().error.message)
+      for (const secret of [office.name, office.sha]) expect(refusedNow.body, status).not.toContain(secret)
+      expect(await fileStateOf(query, office.id), status).toEqual(before)
+    }
+    const { bytes, body } = uploadBody('sleeve-2.jpg', 'image/jpeg')
+    const announced = await ok('floor', 'POST', url, body, 201)
+    expect((await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })).statusCode).toBe(200)
+    const own = (await ok('floor', 'POST', `${url}/${announced.file.id}/complete`)).file
+    expect(own).toMatchObject({ status: 'AVAILABLE', visibility: ['OFFICE', 'FLOOR'] })
+    for (const column of NOT_FOR_THE_FLOOR) expect(own, column).not.toHaveProperty(column)
+  })
+  // ---- end owr-f1-wall3
 })
 
 describe('change requests in the office (PRD-169, MES-006)', () => {

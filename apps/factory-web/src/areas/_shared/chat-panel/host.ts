@@ -2,7 +2,7 @@ import type { ChatTarget, ConversationRow } from '../../../lib/chat-panel'
 import { sameTarget } from '../../../lib/chat-panel/model'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { recordAddress } from '../../../lib/records/record-links'
-import { companyPrefix, type CompanyRef } from '../../../lib/session/session'
+import { companyPrefixOf, type CompanyRef } from '../../../lib/session/session'
 import type { DockedHost } from '../record-thread/DockedOfficeThread'
 
 /**
@@ -39,10 +39,7 @@ export function rowOf(rows: readonly ConversationRow[] | null, chat: Pick<ChatTa
  * person cannot switch to: null — no link rather than the order under the wrong company's address.
  */
 export function chatPrefixOf(row: Pick<ConversationRow, 'companyId'> | null, companies: readonly CompanyCode[], prefix: string): string | null {
-  const id = row?.companyId ?? null
-  if (!id) return prefix
-  const company = companies.find((one) => one.id === id)
-  return company ? companyPrefix(company.code) : null
+  return companyPrefixOf(row?.companyId ?? null, companies, prefix)
 }
 
 /**

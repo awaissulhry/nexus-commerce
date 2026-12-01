@@ -8,6 +8,7 @@ import { moveView } from '../../inventory/ledger/contract'
 import { SHADE_RULES } from '@nexus/factory-domain/inventory/reservations/shade'
 import { CUT_OVERRIDE_REASON_CODES, CUT_WARNING_CODES, CUT_WARNING_KINDS, WRONG_HIDE_DIFFERENCES } from '@nexus/factory-domain/production/cutting/checks'
 import { fileView, presignedView } from '../../../platform/files/contract'
+import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * The cutting log per hide (B-W1-40; MES-051, MES-056, MES-058, SCM-194, SCM-253; A2 SCR-094, SCR-071). Areas are
@@ -341,7 +342,8 @@ export const announceHidePhotoContract = defineContract({
   response: { 201: output({ file: fileView, upload: presignedView }) },
 })
 
-export const completeHidePhotoContract = defineContract({ params: input({ hideId: id(), fileId: id() }), response: { 200: output({ file: fileView }) } })
+// owr-f1-wall3: the floor's view of the file (platform/files/floor-view.ts; a floor-only route).
+export const completeHidePhotoContract = defineContract({ params: input({ hideId: id(), fileId: id() }), response: { 200: output({ file: floorFileView }) } })
 
 export const remnantContract = defineContract({
   params: input({ workOrderId: id(), hideId: id() }),

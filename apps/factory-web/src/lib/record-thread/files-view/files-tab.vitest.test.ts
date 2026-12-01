@@ -242,7 +242,7 @@ describe('F-OF-101: the tab\'s layout — the Production kit in place, one answe
   })
   it('the doors\' addresses come from the page and the dock, through the container', () => {
     expect(source('../../../areas/sales/orders/record/OrderRecord.tsx')).toContain('hrefOf: (record) => (readyId ? orderFileHrefOf(record, { prefix, id: readyId')
-    expect(source('../../../areas/_shared/record-thread/DockedOfficeThread.tsx')).toContain("hrefOf: (record) => orderFileHrefOf(record, { prefix: companyPrefix(session.company?.code ?? ''), id: key.id, companyId: host.record.companyId }), // F-OF-101")
+    expect(source('../../../areas/_shared/record-thread/DockedOfficeThread.tsx')).toContain('hrefOf: (record) => orderFileHrefOf(record, { prefix: base.prefix, id: key.id, companyId: host.record.companyId }), // F-OF-101')
     const container = source('../../../areas/_shared/record-thread/use-order-files.ts')
     expect(container).toContain('const listed = useMemo(() => (read ? orderShownFilesOf(orderSectionsOf(read)) : null), [read])')
     expect(container).toContain('...(input.hrefOf ? { orderHrefOf: input.hrefOf } : {}), // F-OF-101')

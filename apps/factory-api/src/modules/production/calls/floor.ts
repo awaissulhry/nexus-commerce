@@ -16,6 +16,7 @@ import { keepVoiceLength } from '../../../platform/threads/floor/voice-length'
 import { reachesWorkOrder } from '../work-orders/scope'
 import { contextOf, floorOf, refuse } from './access'
 import { callPlaceOf, codeWordsOf, lockCall, readCall, scopeOfCall, typesOfSite, wordsOf, type CallRow } from './store'
+import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * Problems and asks on a phone (owb- order workflow, S5 fl3 step 1; `_owb-fl-common.md` § 2 settles 1–5, § 3 "fl3"; LF plan.md
@@ -140,9 +141,11 @@ export async function completeCallFile(request: FastifyRequest, callId: string, 
   // The call may have been solved while the photo went up: the upload still completes (it was announced on the open call).
   const call = await ownCall(request, context, callId, false)
   const uploader = siteUploader(request, context.tenantId, scopeOfCall(call), [FILES_UPLOAD, FILES_MANAGE])
-  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'HelpCall', recordId: call.id, kind: { in: ['PHOTO', 'AUDIO'] } }, select: { id: true } })) : null
+  // owr-f1-wall3: the phone completes only a file shared with this site's floor (the mark this flow's floor uploads are born with): an office-only file of
+  // the record — available or pending — is the same not-found as an unknown id, never confirmed.
+  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'HelpCall', recordId: call.id, kind: { in: ['PHOTO', 'AUDIO'] }, ...sharedWithFloorAt(call.siteId) }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
-  return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey) }
+  return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }
 
 // ---- the place on the picture --------------------------------------------------------------------------------------------------

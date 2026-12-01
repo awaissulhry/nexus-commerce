@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { SUGGESTION_LIMITS } from '@nexus/factory-domain/production/baskets/signals'
 import { fileView, presignedView } from '../../../platform/files/contract'
+import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * owr-s5-6 step 2 (F3; P/fplus.js fhand: the handover window's Voice) — the voice of a handover note, on the team leader's phone. NO schema
@@ -39,7 +40,8 @@ export const handoverVoiceAnnounceContract = defineContract({
 
 export const handoverVoiceCompleteContract = defineContract({
   params: input({ noteId: id(), fileId: id() }),
-  response: { 200: output({ file: fileView }) },
+  // owr-f1-wall3: the floor's view of the voice (platform/files/floor-view.ts; a floor-only route).
+  response: { 200: output({ file: floorFileView }) },
 })
 
 export const handoverVoiceDownloadContract = defineContract({

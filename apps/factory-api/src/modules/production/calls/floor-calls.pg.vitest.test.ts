@@ -23,6 +23,8 @@ import { answerAsk, openDesignerAsks, openDesignerProblems, takeAsk } from './as
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { callWall } from './access'
 import { runCallEscalation } from './escalation'
+import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
+import { fileStateOf, officeOnlyFile, uploadBody } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
 /**
  * owb-fl3 (S5 server B; order workflow pick C) — problems and asks on a phone, on the local stack with the app's real routes: a
@@ -227,6 +229,34 @@ describe('a photo, a voice note and the spot on the caller’s own open call', (
     expect(refusalOf(await no('phone', 'POST', `/production/calls/${problemCallId}/files`, { ...photo, originalName: 'clip.mp4', contentType: 'video/mp4' }, 400))).toBe('body/contentType')
     expect(refusalOf(await no('sew2', 'POST', `/production/calls/${problemCallId}/files`, photo, 409))).toBe('refusal/NOT_YOUR_CALL')
   })
+
+  // ---- owr-f1-wall3 (the floor file walls, row 4): the phone completes only a file shared with ITS floor -----------------------------
+  // Before: the complete asked id, the call and PHOTO/AUDIO only, through the site's SYSTEM uploader, and answered the office view (a help
+  // call is no module-owned record: the office may file its own files on it).
+  it('owr-f1-wall3: the phone and an OFFICE-ONLY file of its call (available or pending) → 404 as an unknown id, unnamed, unchanged; its own photo the floor view', async () => {
+    const companyId = (await admin<{ companyId: string }>('SELECT s."companyId"::text AS "companyId" FROM "HelpCall" c JOIN "Site" s ON s.id = c."siteId" WHERE c.id = $1', [problemCallId]))[0]!.companyId
+    const url = `/production/calls/${problemCallId}/files`
+    const query = (sql: string, values: unknown[]) => admin(sql, values)
+    const spec = { tenantId: A.tenant, companyId, recordType: 'HelpCall', recordId: problemCallId, kind: 'PHOTO' } as const
+    const unknown = await call('phone', 'POST', `${url}/${newId()}/complete`)
+    expect(unknown.statusCode).toBe(404)
+    for (const status of ['AVAILABLE', 'PENDING_UPLOAD'] as const) {
+      const office = await officeOnlyFile(query, { ...spec, status })
+      const before = await fileStateOf(query, office.id)
+      const refusedNow = await call('phone', 'POST', `${url}/${office.id}/complete`)
+      expect(refusedNow.statusCode, `${status}: ${refusedNow.body}`).toBe(404)
+      expect(refusedNow.json().error.message, status).toBe(unknown.json().error.message)
+      for (const secret of [office.name, office.sha]) expect(refusedNow.body, status).not.toContain(secret)
+      expect(await fileStateOf(query, office.id), status).toEqual(before)
+    }
+    const { bytes, body } = uploadBody('damage-2.jpg', 'image/jpeg')
+    const announced = await ok('phone', 'POST', url, body, 201)
+    expect((await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })).statusCode).toBe(200)
+    const own = (await ok('phone', 'POST', `${url}/${announced.file.id}/complete`)).file
+    expect(own).toMatchObject({ status: 'AVAILABLE', visibility: ['OFFICE', 'FLOOR'] })
+    for (const column of NOT_FOR_THE_FLOOR) expect(own, column).not.toHaveProperty(column)
+  })
+  // ---- end owr-f1-wall3
   it('sets the spot 0–8 while the call is open', async () => {
     expect((await ok('phone', 'POST', `/production/calls/${problemCallId}/spot`, { spot: 4 })).spot).toBe(4)
     expect((await callRow(problemCallId)).spot).toBe(4)
