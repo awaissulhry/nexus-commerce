@@ -225,7 +225,8 @@ describe('F-CM-102 → owr-s2-32: the answer is the design\'s green line (C-O10c
     const none = moneyAnswerOf(input('owner', { worth: partReady({ orders: 0, currencies: [], linesNotEqual: 0, collect: [] }) }))
     expect(lineOf(none, 'en')).toBe(`Orders in work: ${m(0, 'en')}. Delivered: ${m(0, 'en')}.`)
     const elsewhere = moneyAnswerOf(input('owner', { companies: 2, ageingElsewhere: partReady([ageingRow({ company: COMPANY_B, invoices: 2, daysLate: 19 })]) }))
-    expect(sentenceOf([sayIn('en')(elsewhere.company!)])).toBe('With Seed Company A.')
+    // owr-s2-39b step 5 (look round 7 C-O10c; prototype rec.js:223): no "With <company>." after the line any more.
+    expect('company' in elsewhere).toBe(false)
     expect(elsewhere.elsewhere).toHaveLength(1)
     expect(sayIn('en')(elsewhere.elsewhere[0]!.words)).toBe('Seed Customer One S.r.l. also owes Seed Company B: 2 invoices, some late')
     expect(sayIn('it')(elsewhere.elsewhere[0]!.door)).toBe('Apri con Seed Company B ›')

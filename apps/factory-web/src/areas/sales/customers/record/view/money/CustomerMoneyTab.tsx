@@ -254,9 +254,9 @@ function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onStop, pictu
           </span>
         )
       })}
-      {answer.company || answer.elsewhere.length > 0 ? (
+      {/* owr-s2-39b step 5 (look round 7 C-O10c): no "With {company}." after the line (the design's line ends with its own words). */}
+      {answer.elsewhere.length > 0 ? (
         <span className="fw-pt-sub">
-          {answer.company ? sentenceOf([say(answer.company)]) : null}
           {answer.elsewhere.map((also) => (
             <span key={also.company.id} className="fw-cm-also">
               {' '}
