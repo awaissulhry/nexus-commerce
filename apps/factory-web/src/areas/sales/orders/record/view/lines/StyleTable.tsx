@@ -284,7 +284,9 @@ function CardHead({ card, ctx }: { card: StyleCardModel; ctx: LinesCtx }) {
       {model.flow && card.material !== undefined && lines.length > 0 ? card.material ? <span className="fw-lt-szb">{card.material.name}</span> : <Tag tone="warning">{f('owr.lines.notDecidedFlag')}</Tag> : null}
       {/* owb-of-lm4 (LOOK MATCH; prototype rec.js linesTable .ltb-h): the group's pieces as a chip beside its name. */}
       {model.flow ? <Tag tone="neutral">{t('lines.head.pieces', { count: lines.reduce((sum, line) => sum + line.quantity, 0) })}</Tag> : null}
-      {pattern.kind === 'none' ? <Tag tone="neutral">{t('lines.pattern.none')}</Tag> : <Tag tone={pattern.kind === 'approved' ? 'success' : 'warning'}>{t(`lines.pattern.${pattern.kind}`, { revision: pattern.revision })}</Tag>}
+      {/* owr-s2-39a step 6 (look round 7 S2-13; P/rec.js:376 the card head: name · material · pieces, no pattern chip): on the design face the
+          pattern version is not in the card head — Production › "What we make it to" says it per style (MakeToSection, the same words). */}
+      {model.flow ? null : pattern.kind === 'none' ? <Tag tone="neutral">{t('lines.pattern.none')}</Tag> : <Tag tone={pattern.kind === 'approved' ? 'success' : 'warning'}>{t(`lines.pattern.${pattern.kind}`, { revision: pattern.revision })}</Tag>}
       {card.leaves && <Tag tone="danger">{t('lines.leaves')}</Tag>}
       {card.fresh && <Tag tone="info">{t('lines.row.new')}</Tag>}
       <span className="fw-lt-grow" />

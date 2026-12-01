@@ -246,3 +246,24 @@ describe('owr-s2-39a step 5b — Margin (the S2 lead after owr-s4-27; P/rec.js:6
     expect(css.slice(css.indexOf('.fw-om-mg-lines'))).not.toMatch(/^\.fw-om-mg-lines \{[^}]*(border|#|rgb)/)
   })
 })
+
+describe('owr-s2-39a step 6 — S2-13 Lines: the answer line without the pencil and the "⋯", no pattern chip in the card head (P/rec.js linesTab, :376)', () => {
+  it('the promised day is words ("promised <b>dd/mm/yyyy</b>"), never a pencil door; the tab\'s acts in ONE "More ▾"', () => {
+    const look = read('./record/view/lines/LinesLook.tsx')
+    expect(look).toContain("{f('lm.lines.promised')} <b>{date}</b>")
+    expect(look).not.toMatch(/PencilLine|onPromise|mayPromise|readyByChange/)
+    const head = read('./record/view/lines/LinesHead.tsx')
+    const flowFace = head.slice(head.indexOf('if (model.flow) {'), head.indexOf('if (model.flow) {') + 1600)
+    expect(flowFace).toContain("label={<>{f('lm.band.more')} <ChevronDown size={14} aria-hidden /></>}")
+    expect(flowFace).not.toMatch(/MoreHorizontal|onPromise|mayPromise/)
+    // The promise keeps its doors: the band's More, Production › Dates, Overview › Next dates (one window).
+    expect(read('./record/view/OrderRecordView.tsx')).toContain("onSelect: () => actions?.onDialog?.({ kind: 'promise' })")
+    expect(read('./record/view/production/DatesSection.tsx')).toContain("onOpen={() => actions?.onDialog?.({ kind: 'promise' })}")
+  })
+
+  it('the card head on the design face: name · material · pieces — the pattern version is Production\'s ("What we make it to")', () => {
+    const table = read('./record/view/lines/StyleTable.tsx')
+    expect(table).toContain("{model.flow ? null : pattern.kind === 'none' ? <Tag tone=\"neutral\">{t('lines.pattern.none')}</Tag>")
+    expect(read('./record/view/production/MakeToSection.tsx')).toContain("return t('lines.pattern.none')")
+  })
+})

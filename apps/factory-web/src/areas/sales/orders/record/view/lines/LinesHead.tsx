@@ -1,6 +1,6 @@
 'use client'
 
-import { Eye, Lock, MoreHorizontal, PencilLine, Plus } from 'lucide-react'
+import { ChevronDown, Eye, Lock, MoreHorizontal, PencilLine, Plus } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -13,6 +13,7 @@ import { MAKE_STATUSES } from '../../line-moves'
 import type { LinesHead as HeadFigures, LinesReader, TaxBasis, TotalRow } from '../../lines-table'
 import { makeHeldOf } from '../../production'
 import { LinesAnswer } from './LinesLook' // owb-of-lm4: the design's answer line
+import { useFlowWords } from '../../flow-words' // owr-s2-39a step 6: "More ▾"
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 
 /** The "Add a style" button's id (the key n focuses it). */
@@ -26,6 +27,7 @@ export const ADD_STYLE_ID = 'lines-add-style'
  */
 export function LinesHead({ order, model, actions, head, total, net = null, basis, reader, held, busy }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; head: HeadFigures; total: TotalRow | null; /** owr-s2-16: the total before VAT the design's answer line says (price readers) */ net?: number | null; basis: TaxBasis; reader: LinesReader; held: Phrase | null; busy: boolean }) {
   const t = useT('orders')
+  const f = useFlowWords()
   const locale = useLocale()
   const say = (phrase: Phrase | null) => (phrase ? t(phrase.key, phrase.params?.date ? { ...phrase.params, date: formatDate(dayInstant(String(phrase.params.date)), { locale }) } : phrase.params) : null)
   const busyWords = busy ? t('held.busy') : null
@@ -59,12 +61,11 @@ export function LinesHead({ order, model, actions, head, total, net = null, basi
           writes={reader.writes}
           held={say(held)}
           busy={busyWords}
-          mayPromise={model.can.manage}
-          promiseHeld={say(promiseWait) ?? busyWords}
           onAdd={() => actions?.linesTab?.onAddStyleOpen?.()}
-          onPromise={() => actions?.onDialog?.({ kind: 'promise' })}
           total={reader.prices && net !== null ? money(net, order.currency, locale) : null}
-          more={showMore ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('lines.head.more') }} items={items} /> : null}
+          // owr-s2-39a step 6 (look round 7 S2-13: no "⋯" in the answer line; the Owner's D12): the tab's acts the design has no place for
+          // (Close lines with fewer pieces…, Reopen…, Make work orders…) in ONE "More ▾", as the Money tab's.
+          more={showMore ? <Menu align="right" label={<>{f('lm.band.more')} <ChevronDown size={14} aria-hidden /></>} triggerProps={{ 'aria-label': t('lines.head.more') }} items={items} /> : null}
         />
         {reader.writes && held && held.key !== 'held.noManage' && (
           <p className="fw-lt-quiet">
