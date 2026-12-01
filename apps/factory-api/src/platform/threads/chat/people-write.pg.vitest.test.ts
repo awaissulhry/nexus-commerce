@@ -17,7 +17,7 @@ import { officeAddPerson, officeTakeOutPerson } from './people-write'
  * owr-s1-2 step 2 (S1 THE CHAT; S1-contract § 3 "people"; core.js mayPeople / memberAdd / memberRemove; D11 line 6): the people of an
  * order and of a group, written by the office and by the customer's buyer, on the local stack — every base seed in one namespace, real
  * portal sign-ins, the partner role's row-level security; the office through the commands themselves. SEED-SO-0001 is P1's, with P1's
- * buyer and the seeds' member on it (owr-b-36, seed/owr-order-people.ts); P1's group
+ * buyer and the seeds' member on it (owr-b-36, seed/zz-order-people.ts); P1's group
  * "Sizes and fit" was made by P1's buyer. Customer B is the seeds' P3 with a buyer of its own. Every name is made up. Run with
  * `node scripts/factory/run-pg-tests.mjs platform/threads/chat/people-write`.
  */
@@ -39,7 +39,7 @@ const asOwner = () => office(world.officeId, [...READER, 'orders.view', 'threads
 const asDesigner = () => office(PEOPLE.designer.id, [...READER, 'orders.view.own'])
 const people = (browser: Browser, method: 'POST' | 'DELETE', type: string, id: string, userId: string) =>
   method === 'POST' ? browser.send('POST', `/portal/chat/threads/${type}/${id}/people`, { userId }) : browser.send('DELETE', `/portal/chat/threads/${type}/${id}/people/${userId}`, undefined)
-// owr-b-36: oldest first — SEED-SO-0001 has P1's buyer on it from the seed (seed/owr-order-people.ts), before anyone this file adds.
+// owr-b-36: oldest first — SEED-SO-0001 has P1's buyer on it from the seed (seed/zz-order-people.ts), before anyone this file adds.
 const openPortalPeople = async (orderId: string) => (await admin<{ userId: string }>(`SELECT "userId" FROM "OrderPortalPerson" WHERE "recordId" = $1 AND "endedAt" IS NULL ORDER BY "addedAt", id`, [orderId])).map((row) => row.userId)
 const followers = async (recordId: string) => admin<{ userId: string; reason: string; createdById: string | null }>(`SELECT "userId", reason::text, "createdById" FROM "RecordFollower" WHERE "recordId" = $1 AND "partyId" IS NULL`, [recordId])
 

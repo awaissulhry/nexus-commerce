@@ -35,7 +35,7 @@ beforeAll(async () => {
   buyer = await portalAs(h, world, world.people.buyer)
   order = await idOf(h, world, 'SalesOrder', 'SEED-SO-0001')
   // The order's people: sales and the designer follow it (office), the buyer is one of its portal people; the owner is in P1's pool.
-  // owr-b-36: the buyer is on SEED-SO-0001 from the seed (seed/owr-order-people.ts; one open row per order and person).
+  // owr-b-36: the buyer is on SEED-SO-0001 from the seed (seed/zz-order-people.ts; one open row per order and person).
   await onOrder(h, world, 'SalesOrder', order, world.office.sales)
   await onOrder(h, world, 'SalesOrder', order, world.office.designer)
   await onOrder(h, world, 'SalesOrder', order, world.office.owner)
