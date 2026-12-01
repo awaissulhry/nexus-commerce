@@ -105,11 +105,25 @@ describe('the claim rows\' words and who (additive)', () => {
       expect(shown.text).toBe(row.note?.trim() || row.first?.trim() || null)
       expect(shown.by).toEqual(row.name !== null && row.createdById !== null ? { id: row.createdById, name: row.name } : null)
     }
-    // A return the office made with words on its line (the ONE claim window's "What is wrong?"): those words come back.
-    const rma = (answer.returns as Json[])[0]!
-    await admin(`UPDATE "ReturnAuthorisation" SET "customerNote" = NULL WHERE id = $1`, [rma.id])
-    await admin(`UPDATE "ReturnLine" SET "reasonNote" = 'Made-up words: the left sleeve is short.' WHERE id = (SELECT id FROM "ReturnLine" WHERE "returnId" = $1 ORDER BY seq LIMIT 1)`, [rma.id])
-    expect(((await links('sales', order.id)).returns as Json[]).find((entry) => entry.id === rma.id)!.text).toBe('Made-up words: the left sleeve is short.')
+    // A return the office made with words on its line (the ONE claim window's "What is wrong?"): those words come back. Its lines change
+    // only before the goods arrive (the database's own guard), so a return still waiting for its goods is taken; none in the seeds: one
+    // whose first line already has words, its customer's note taken off.
+    const ids = (answer.returns as Json[]).map((entry) => entry.id as string)
+    const waiting = await admin<{ id: string }>(`SELECT id FROM "ReturnAuthorisation" WHERE id = ANY($1::uuid[]) AND "receivedAt" IS NULL ORDER BY "requestedAt" LIMIT 1`, [ids])
+    if (waiting[0]) {
+      const id = waiting[0].id
+      await admin(`UPDATE "ReturnAuthorisation" SET "customerNote" = NULL WHERE id = $1`, [id])
+      await admin(`UPDATE "ReturnLine" SET "reasonNote" = 'Made-up words: the left sleeve is short.' WHERE id = (SELECT id FROM "ReturnLine" WHERE "returnId" = $1 ORDER BY seq LIMIT 1)`, [id])
+      expect(((await links('sales', order.id)).returns as Json[]).find((entry) => entry.id === id)!.text).toBe('Made-up words: the left sleeve is short.')
+    } else {
+      const noted = await admin<{ id: string; first: string }>(
+        `SELECT r.id, l."reasonNote" AS first FROM "ReturnAuthorisation" r JOIN LATERAL (SELECT "reasonNote" FROM "ReturnLine" WHERE "returnId" = r.id AND "reasonNote" IS NOT NULL AND btrim("reasonNote") <> '' ORDER BY seq LIMIT 1) l ON true WHERE r.id = ANY($1::uuid[]) LIMIT 1`,
+        [ids],
+      )
+      expect(noted.length, 'a seeded return with words on a line').toBeGreaterThan(0)
+      await admin(`UPDATE "ReturnAuthorisation" SET "customerNote" = NULL WHERE id = $1`, [noted[0]!.id])
+      expect(((await links('sales', order.id)).returns as Json[]).find((entry) => entry.id === noted[0]!.id)!.text).toBe(noted[0]!.first.trim())
+    }
   })
 
   it('the brand wall (W27): customer B\'s complaint words never reach customer A\'s order; B\'s rep finds no order of A', async () => {
