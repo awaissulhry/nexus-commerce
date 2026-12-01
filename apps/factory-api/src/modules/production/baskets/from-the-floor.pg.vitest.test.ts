@@ -351,7 +351,9 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.
     expect(photoOf(await readAs('sales'), photo)).toMatchObject({ kept: true, shared: false })
     const row = await keptOf(photo)
     expect(row.keptInsideAt).not.toBeNull()
-    expect(row.keptInsideById).toBe(SESSIONS.sales!.actorId)
+    const sales = SESSIONS.sales!
+    expect(sales.audience).toBe('office')
+    expect(row.keptInsideById).toBe(sales.audience === 'office' ? sales.actorId : 'not an office session')
     expect((await admin('SELECT after FROM "AuditLog" WHERE action = $1 AND "recordType" = $2 AND "recordId" = $3', ['production.keepFloorPhoto', 'StoredFile', photo]))).toHaveLength(1)
     // Once: a second keep is refused in words (409), nothing changes.
     const again = await call('sales', 'POST', keepUrl(photo), { salesOrderId: A.order })
