@@ -13,6 +13,7 @@ import { HoldSection } from './HoldSection'
 import { IdentitySection } from './IdentitySection' // F-CT-518 (W2.2)
 import { RequirementsSection } from './RequirementsSection' // F-CT-507 (W2.1)
 import { TermsAnswer } from './TermsAnswer'
+import { PartReading } from '../../../../../../lib/record-sections/Kit' // owr-s2-39b step 5: the tab while the party is read
 import { CustomerStructurePart } from '../../../../../production/order-structures/parts/CustomerStructurePart' // owb-b5 (w5.5): S3's slot (owb-ss8)
 import './terms.css'
 
@@ -45,10 +46,11 @@ export function TermsTab(props: TermsTabProps) {
 }
 
 function TermsTabBody({ model, actions, requirements, companyId }: TermsTabProps) {
+  // owr-s2-39b step 5: no answer banner while the party is read (the design has none) — the sections' own reading lines.
   if (!model)
     return (
-      <div className="fw-pt fw-ctr">
-        <TermsAnswer answer={null} chip={null} reading />
+      <div className="fw-pt fw-ctr" aria-busy="true">
+        <PartReading rows={3} height={44} />
       </div>
     )
   // A chip opens its section at once and marks exactly its rows (pressed again: the mark leaves); a door chip leaves the tab.

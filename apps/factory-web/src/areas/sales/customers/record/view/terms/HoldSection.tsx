@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { Ban, Clock, Info, Pause, Play } from 'lucide-react'
-import { Banner } from '@nexus/ui/components'
+import { Banner, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { LineMenuButton } from '../../../../orders/record/view/LineMenu'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit'
@@ -22,6 +22,20 @@ import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's secti
  * release with the door to Quotes, the released ones folded. The window is the depth provider's own (HoldDialogView, the one Money
  * opens), mounted by the tab as it is. Rows lay out by the LIST's room (terms.css), never the screen. Draws its model; reads nothing.
  */
+
+/**
+ * owr-s2-39b step 5 (the Owner's D12 rule) — what Hold's head ⋯ held, as lines of the record's ONE More actions menu: the released holds'
+ * fold, the quotes that wait for the release, the section's link. The SAME items the head drew (never a copy). Pure.
+ */
+export function holdMoreItems(model: TermsTabModel, actions: TermsTabActions | undefined, say: Say): MenuItemDef[] {
+  const hold = model.hold
+  const title = say(said('sales-customers-depth:hold.title'))
+  return menuOf([
+    [hold.released.length > 0 ? { id: 'released', label: say(hold.releasedOpen ? said('ct.hold.hideReleased') : said('ct.hold.releasedFold', { params: { count: hold.released.length } })), onSelect: () => actions?.onFold?.('released', !hold.releasedOpen) } : null],
+    [hold.waiting.total > 0 ? { id: 'quotes', label: say(said('ct.hold.orderWaitsDoor')), href: hold.waiting.door } : null],
+    [{ id: 'link', label: say(said('ct.copyLink', { params: { section: title } })), onSelect: () => actions?.onCopyLink?.('party-hold') }],
+  ])
+}
 
 export function HoldSection({ model, actions }: { model: TermsTabModel; actions?: TermsTabActions | undefined }) {
   const say = useTermsSay()
@@ -46,17 +60,14 @@ export function HoldSection({ model, actions }: { model: TermsTabModel; actions?
             </Button>,
           ]
         : []
-  const more = menuOf([
-    [hold.released.length > 0 ? { id: 'released', label: say(hold.releasedOpen ? said('ct.hold.hideReleased') : said('ct.hold.releasedFold', { params: { count: hold.released.length } })), onSelect: () => actions?.onFold?.('released', !hold.releasedOpen) } : null],
-    [hold.waiting.total > 0 ? { id: 'quotes', label: say(said('ct.hold.orderWaitsDoor')), href: hold.waiting.door } : null],
-    [{ id: 'link', label: say(said('ct.copyLink', { params: { section: title } })), onSelect: () => actions?.onCopyLink?.('party-hold') }],
-  ])
+  // owr-s2-39b step 5 (look round 7 C-O10d: "an extra ⋯ on Hold's head ('More for Hold')"; prototype rec.js:239 Hold `acts` = Put on hold… /
+  // Lift the hold only; the Owner's D12 rule): the head keeps the design's ONE act and its ⓘ; what its ⋯ held (holdMoreItems) is in the
+  // record's ONE More actions menu while the Terms tab shows (CustomerRecordView `termsMore`).
   const head = {
     id: termsKitId('party-hold'),
     ...markOf('party-hold', hold.inForce.length > 0 ? 'red' : undefined),
     title,
     buttons,
-    more: <LineMenuButton label={say(said('ct.more', { params: { section: title } }))} items={more} />,
     info: (
       <>
         <p>{say(said('ct.hold.info.what'))}</p>

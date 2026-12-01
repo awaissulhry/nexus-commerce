@@ -199,3 +199,60 @@ button.fw-sheet-flagbtn {
 .fw-sheet-po > span {
   white-space: nowrap;
 }
+
+/* ---- owr-s2-39b step 3 (look round 7 C-O10a; prototype rec.js ordersGrid, q-order.css:88 `.qcard{flex-wrap:wrap}
+   .qcard-c{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:5px;padding-left:46px}`, v2.css:884 `.linkrow` / `.linkrow small`) ----
+   The design grid's Promised: the day in the text's own colour (no door). The phone qcard: the DS card is its box; inside, ONE link —
+   the 36 px picture, the number in bold over one small line, the arrow — and under it the chips, indented past the picture. */
+.fw-sheet-plainday {
+  color: var(--nds-text);
+  white-space: nowrap;
+}
+.fw-sheet-qcard {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  width: 100%;
+  min-width: 0;
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-normal);
+  text-decoration: none;
+}
+.fw-sheet-qcard:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+  border-radius: var(--nds-radius-sm);
+}
+.fw-sheet-qcard > .fw-rpic {
+  flex: none;
+}
+.fw-sheet-qcard-words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-sheet-qcard-words > b {
+  color: var(--nds-text-strong);
+  font-weight: var(--nds-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+.fw-sheet-qcard-words > small {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
+}
+.fw-sheet-qcard-go {
+  flex: none;
+  color: var(--nds-text-2);
+}
+.fw-sheet-qcard-c {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-5);
+  min-width: 0;
+  padding-left: 46px;
+}
+/* ---- end owr-s2-39b step 3 */

@@ -8,3 +8,12 @@ export function orderTitleWith(name: string, subject: string | null | undefined,
   const said = subject?.trim()
   return `${name} · ${said || newOrder}`
 }
+
+/**
+ * owr-s2-39b step 3 (look round 7 C-O10a phone; prototype rec.js ordersGrid qcard `<small>${o.subject || 'New order'} · promised …</small>`)
+ * — the subject alone where the number stands apart (the phone qcard's small line): the same rule as `orderTitleWith`, "New order"
+ * with no subject (none given, or only spaces). Pure; imports nothing.
+ */
+export function orderSubjectWith(subject: string | null | undefined, newOrder: string): string {
+  return subject?.trim() || newOrder
+}

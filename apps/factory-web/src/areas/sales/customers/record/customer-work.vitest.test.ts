@@ -1005,7 +1005,8 @@ describe('F-CP-103: each tile opens the rows it counts; the Views counts come fr
     expect(rows).toContain("if (before.openQuotes > 0) parts.push({ say: ov('linked.open', { count: before.openQuotes }), ...group('OPEN_QUOTES') })")
     // F-CO-102: the container builds the tab from the reads the page ALREADY holds (no second read of any of them).
     const page = readFileSync(new URL('./CustomerRecord.tsx', import.meta.url), 'utf8')
-    expect(page).toMatch(/<CustomerOverview [^\n]*reads=\{work\.reads\}[^\n]*counts=\{pageCounts\}/)
+    // owr-s2-39b step 6 (pin moved): the mount on its own lines (+ the faces, People by customer, General chat) — the same reads.
+    expect(page).toMatch(/<CustomerOverview\s[\s\S]*?reads=\{work\.reads\}\s+counts=\{pageCounts\}/)
     // S11: the ONE read that joins — only on the Overview, only with orders.view.
     expect(page).toContain("const standing = useCustomersWork(api, standingRows, tab === 'overview' && can.orders)")
   })
