@@ -11,7 +11,7 @@ import { qcPointIcon } from './basket/dock/QcCard'
 import { basketHome, route } from './basket/fixtures'
 import { sentBasketsOfGroup } from './basket/steps/model'
 import { keepHome, offlineHomeOf } from './basket/home/kept'
-import { atFeedEnd, keptAtEnd, type Drawn } from './chat/view/Conversation'
+import { atFeedEnd, keptAtEnd, type FeedHold } from './chat/view/Conversation'
 import { keptDeptOf, myRecordOf, recordDeptOf, sentAtOf, sentBasketsOf, sentStepsOf } from './me/record'
 import { sentEntryOf } from './me/sent-log'
 import { MeView, type MeModel } from './me/view/MeView'
@@ -239,7 +239,8 @@ describe('step 5 — the floor windows\' body: parts 14 px apart (W-19 (h3), W-6
 })
 
 describe('step 6 — a basket chat opens at its NEWEST message: a photo that loads after the jump to the end keeps the feed at its end (look7-A)', () => {
-  const was = (fromEnd: number): Drawn => ({ key: 'basket:b-1', first: 'm-1', last: 'm-9', fromEnd })
+  // owr-s5-27 step 1 moved these pins to the feed's hold (FeedHold): `held` + where it stood (`top`), no longer the place a scroll read
+  const was = (held: boolean, top: number): FeedHold => ({ held, top })
 
   it('at its end: what lies below the top of the view fits in the view (2 px of slack)', () => {
     expect(atFeedEnd(400, 400)).toBe(true)
@@ -252,29 +253,31 @@ describe('step 6 — a basket chat opens at its NEWEST message: a photo that loa
   it('a photo loaded under a feed that stood at its end: the feed goes to its end again, and keeps that place', () => {
     // the jump to the end ran on 600 px of words (the photos had no height): scrollTop 200, 400 high → 400 from the end
     const feed = { scrollTop: 200, scrollHeight: 1200, clientHeight: 400 }
-    const kept = keptAtEnd(feed, was(400))
+    const kept = keptAtEnd(feed, was(true, 200))
     expect(feed.scrollTop).toBe(1200)
-    expect(kept).toEqual({ key: 'basket:b-1', first: 'm-1', last: 'm-9', fromEnd: 0 })
+    expect(kept).toEqual({ held: true, top: 1200 })
     // a feed shorter than its room when it opened (it stood at the TOP = its end): the grown feed goes to its end
     const short = { scrollTop: 0, scrollHeight: 900, clientHeight: 400 }
-    keptAtEnd(short, was(300))
+    keptAtEnd(short, was(true, 0))
     expect(short.scrollTop).toBe(900)
   })
 
-  it('a feed the person scrolled up (or a jump to a message moved) stays where it is; nothing drawn yet: nothing moves', () => {
+  it('a feed the person scrolled up (or a jump to a message moved) stays where it is', () => {
     const feed = { scrollTop: 100, scrollHeight: 1200, clientHeight: 400 }
-    const up = was(1100)
-    expect(keptAtEnd(feed, up)).toBe(up)
+    expect(keptAtEnd(feed, was(false, 100))).toEqual({ held: false, top: 100 })
     expect(feed.scrollTop).toBe(100)
-    expect(keptAtEnd(feed, null)).toBeNull()
+    // moved up from where it stood held (the scroll not heard yet): let go, not pulled back
+    expect(keptAtEnd(feed, was(true, 800))).toEqual({ held: false, top: 100 })
     expect(feed.scrollTop).toBe(100)
   })
 
   it('the feed hears every picture that loads under it (load does not bubble: the capture phase), and lets go when it goes', () => {
     const view = src('./chat/view/Conversation.tsx')
     expect(view).toContain("element.addEventListener('load', onLoad, true)")
-    expect(view).toContain("return () => element.removeEventListener('load', onLoad, true)")
-    expect(view).toContain('if (event.target instanceof HTMLImageElement) drawn.current = keptAtEnd(element, drawn.current)')
+    expect(view).toContain("element.removeEventListener('load', onLoad, true)")
+    // owr-s5-27 step 1: a picture's load keeps a HELD feed at its end (keep → keptAtEnd(element, hold.current))
+    expect(view).toContain('if (event.target instanceof HTMLImageElement) keep()')
+    expect(view).toContain('hold.current = keptAtEnd(element, hold.current)')
     // the jump to the end on opening stays as it was (owr-s5-8)
     expect(view).toContain('const place = feedPlaceOf(was, { key: model.key, first, last }, element.scrollHeight)')
     // the photo has no size of its own until it loads (why the end moved): its picture's size, at most 260
