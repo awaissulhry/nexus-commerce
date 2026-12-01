@@ -70,6 +70,17 @@ export function companyPrefix(code: string): string {
 }
 
 /**
+ * owr-b-33 / owr-b-37 — the address of a record's company: `/w/<code>` of the person's company with that id (`companies`). A record of
+ * no company: `prefix` (the page's). A company not among `companies`: null — the caller draws no link rather than the record under the
+ * wrong company's address.
+ */
+export function companyPrefixOf(companyId: string | null, companies: readonly Pick<CompanyRef, 'id' | 'code'>[], prefix: string): string | null {
+  if (!companyId) return prefix
+  const company = companies.find((one) => one.id === companyId)
+  return company ? companyPrefix(company.code) : null
+}
+
+/**
  * An office address split into its company and the company-free rest: `/w/ACME/admin/users` → `ACME`, `/admin/users`.
  * Navigation manifests use the rest; the shell adds the prefix back.
  */

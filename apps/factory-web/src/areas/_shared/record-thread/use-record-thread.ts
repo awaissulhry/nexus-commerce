@@ -25,7 +25,7 @@ import { anchorOf, cardOf, closedBy, eventOf, feedShowsChange, withOutbox, type 
 import type { RecordThreadActions, RecordThreadModel } from '../../../lib/record-thread/RecordThread'
 import { classify, cleanAddress, defaultSubject, defaultTo, sendBody, type CheckState, type Contact, type Recipient } from '../../../lib/record-thread/send-check/model'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { companyPrefix } from '../../../lib/session/session'
+import { companyPrefix, companyPrefixOf } from '../../../lib/session/session'
 import { completeUpload, downloadLink, listEmails, listFiles, listPeople, readTimeline, requestUpload, setThreadStatus, type ApiFile } from '../../../record-panels/api'
 import { useLiveChanges } from '../../../record-panels/live'
 import { liveParts } from '../../../record-panels/model'
@@ -125,6 +125,8 @@ export interface RecordThreadBase {
   // ---- B-TH-288 (B-TH-097): a message found by the Head's search, or a pin's line — older pages read until it is on screen, then
   // in view and focused (false: it is not in this conversation any more, or out of reach). tw- W1.4: its row lights up (the flash).
   readonly jumpTo: (messageId: string) => Promise<boolean>
+  /** owr-b-37: the address of the record's company (`/w/<code>`) — the docked window's own links. */
+  readonly prefix: string
 }
 
 const EMPTY_WORK = (draft: ComposerDraft = { mode: 'note', body: '', forFloor: false }): Work => ({ draft, notes: [], files: [], to: [], cc: [], subject: '', outbox: [] })
@@ -139,7 +141,12 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     () => ({ read: held.has('threads.read'), post: held.has('threads.post'), email: held.has('email.send'), manage: held.has('threads.manage'), readFiles: held.has('files.read'), upload: held.has('files.upload'), share: held.has('files.manage') }),
     [held],
   )
-  const prefix = companyPrefix(session.company?.code ?? '')
+  // owr-b-37: the thread's links (a task, Mail to sort; the docked window's place, files, in-project — `base.prefix`) go to the RECORD's
+  // company: a company-B chat docked on a company-A page links /w/B/…. The page's own record is the page's company (in the lookup even
+  // when the grants list other companies); a record of no company: the page's. A company not among the person's is never docked (the
+  // chat list holds only rows of the companies the person's grants reach): the page's address, as before.
+  const pagePrefix = companyPrefix(session.company?.code ?? '')
+  const prefix = companyPrefixOf(host.record.companyId, session.company ? [session.company, ...session.companies] : session.companies, pagePrefix) ?? pagePrefix
   const locale = useLocale() // B-TH-289: the follow-up's day in words
 
   const [server, setServer] = useState<ServerThread>(EMPTY_SERVER)
@@ -1284,7 +1291,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     if (can.post) void discardServerDraft(api, key).catch(() => undefined)
   }
 
-  const base: RecordThreadBase = { key, server, files, filesRead, closed, offline, held, can, partyId, people, loadFiles, loadThread, loadTimeline, notify: setNotice, newCount: server.reading?.newCount ?? 0, peopleState, loadPeople, pins, unpin: (messageId) => pinOrUnpin(messageId, false) /* B-TH-286 */, jumpTo /* B-TH-288 */ }
+  const base: RecordThreadBase = { key, server, files, filesRead, closed, offline, held, can, partyId, people, loadFiles, loadThread, loadTimeline, notify: setNotice, newCount: server.reading?.newCount ?? 0, peopleState, loadPeople, pins, unpin: (messageId) => pinOrUnpin(messageId, false) /* B-TH-286 */, jumpTo /* B-TH-288 */, prefix /* owr-b-37 */ }
   return { model, actions, kept, guard: { ask: leave.ask }, base }
 }
 

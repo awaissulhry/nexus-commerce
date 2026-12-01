@@ -16,6 +16,7 @@ import { floorOf, systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
 import { HANDOVER_VOICE_RECORD, type HandoverVoiceBody } from './handover-voice-contract'
 import { leaderTeam } from './team'
+import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * The voice of a handover note (owr-s5-6 step 2, F3; P/fplus.js fhand "Voice"; see ./handover-voice-contract.ts). The note itself is
@@ -74,9 +75,12 @@ export async function announceHandoverVoice(request: FastifyRequest, noteId: str
 export async function completeHandoverVoice(request: FastifyRequest, noteId: string, fileId: string, idempotencyKey?: string) {
   const { context, scope } = await leaderNote(request, noteId, true)
   const uploader = siteUploader(request, context.tenantId, scope, [FILES_UPLOAD, FILES_MANAGE])
-  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: HANDOVER_VOICE_RECORD, recordId: noteId, kind: 'AUDIO' }, select: { id: true } })) : null
+  // owr-f1-wall3: only a voice shared with this site's floor (the mark announceHandoverVoice gives it; the download below asks the same
+  // site): an office-only file of the note — available or pending — is "File not found." as an unknown id, never confirmed.
+  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: HANDOVER_VOICE_RECORD, recordId: noteId, kind: 'AUDIO', ...sharedWithFloorAt(scope.siteId) }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
-  return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey) }
+  // owr-f1-wall3: the floor's view (the system uploader answers with the office's columns).
+  return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }
 
 /** GET /production/baskets/team/handover/:noteId/voice/:fileId/download: a short presigned GET of the note's voice. */

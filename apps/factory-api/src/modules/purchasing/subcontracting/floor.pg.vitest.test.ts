@@ -238,6 +238,21 @@ describe('Send a kit (SCM-140): the lining and the bundles go out with the DDT f
     expect(pdf.download.url).toEqual(expect.any(String))
     await refused('floor', 'GET', kits(order.id, `/ddts/${newId()}/pdf`), undefined, 404)
     await refused('floorB1', 'GET', kits(order.id, `/ddts/${answer.ddt.id}/pdf`), undefined, 404)
+    // owr-f1-wall3 (the floor file walls, row 42): the PDF is asked again before the presign. Narrowed by the office to OFFICE, or marked
+    // priced (setPriced takes the floor off): no link — the same words as a DDT with no PDF (an unknown DDT's).
+    const [file] = await admin<{ id: string; visibility: string[]; floorSiteId: string }>(`SELECT id::text AS id, visibility::text[] AS visibility, "floorSiteId"::text AS "floorSiteId" FROM "StoredFile" WHERE "recordType" = 'Ddt' AND "recordId" = $1 AND kind = 'FISCAL_ARCHIVE'`, [answer.ddt.id])
+    expect(file!.visibility).toContain('FLOOR')
+    const noPdf = (await refused('floor', 'GET', kits(order.id, `/ddts/${newId()}/pdf`), undefined, 404)).message
+    for (const [change, set] of [['narrowed', `visibility = '{OFFICE}', "floorSiteId" = NULL`], ['priced', `priced = true, visibility = '{OFFICE}', "floorSiteId" = NULL`]] as const) {
+      await admin(`UPDATE "StoredFile" SET ${set}, version = version + 1 WHERE id = $1`, [file!.id])
+      const held = await call('floor', 'GET', kits(order.id, `/ddts/${answer.ddt.id}/pdf`))
+      expect(held.statusCode, `${change}: ${held.body}`).toBe(404)
+      expect(held.json().error.message, change).toBe(noPdf)
+      expect(held.body, change).not.toMatch(/download|url|X-Amz/i)
+      await admin(`UPDATE "StoredFile" SET priced = false, visibility = $2::"FileAudience"[], "floorSiteId" = $3, version = version + 1 WHERE id = $1`, [file!.id, file!.visibility, file!.floorSiteId])
+    }
+    // Shared with the floor again: the link comes back.
+    expect((await ok('floor', 'GET', kits(order.id, `/ddts/${answer.ddt.id}/pdf`))).download.url).toEqual(expect.any(String))
   })
 
   it('answers a stale version with a conflict (the office changed the order meanwhile)', async () => {

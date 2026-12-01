@@ -17,6 +17,7 @@ import {
 // owb-fl3 (S5 server B): the floor's problem and ask windows, photo and voice on a call.
 import { ASK_TO_KINDS, CALL_FILE_LIMITS, CALL_SPOTS, FLOOR_CALL_GROUPS } from '@nexus/factory-domain/production/baskets/signals'
 import { fileView, presignedView } from '../../../platform/files/contract'
+import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * The help calls' routes (B-W2b-35; MES-142 … MES-145, MES-147, MES-137; design floor.help SCR-172, production.calls
@@ -368,7 +369,8 @@ export const callFileAnnounceContract = defineContract({
   }),
   response: { 201: output({ file: fileView, upload: presignedView }) },
 })
-export const callFileCompleteContract = defineContract({ params: input({ callId: id(), fileId: id() }), response: { 200: output({ file: fileView }) } })
+// owr-f1-wall3: the floor's view of the file (platform/files/floor-view.ts; a floor-only route).
+export const callFileCompleteContract = defineContract({ params: input({ callId: id(), fileId: id() }), response: { 200: output({ file: floorFileView }) } })
 
 export const callSpotContract = defineContract({
   params: callFileParams,
