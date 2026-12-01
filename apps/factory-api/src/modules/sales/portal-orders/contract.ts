@@ -435,6 +435,13 @@ const sheetFacts = {
    * ("Give to the designer", of1) — and, on an ORDER, its newest design approval is not approved yet. A yes/no only: never a name.
    */
   designerHelps: z.boolean().optional(),
+  /**
+   * owr-s2-40 (D3 a; prototype ui.js:19 orderPage: the order's chosen picture, else the FIRST line's page — its front + back — with
+   * "+n"; portal.js:22 the List's picture, :24 the card's): the pair the row's own picture place draws — the `pictures` of its first
+   * line that names a product (its own walls: `linePair`), only while no picture of the order's own is chosen (the order's or the
+   * Draft / Sent order's pictureFileId: the chosen one is drawn instead, as before). null: none (the row's one picture as before).
+   */
+  pictures: linePair.nullable().optional(),
 }
 // ---- end owb- po1.1
 
