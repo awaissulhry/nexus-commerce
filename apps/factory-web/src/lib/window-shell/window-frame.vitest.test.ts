@@ -271,3 +271,101 @@ describe('owr-b-14 14.2 — every office and portal danger button in the design\
     expect(PAGE).not.toContain('floor')
   })
 })
+
+// ---- owr-b-35 (look S2 round 7; shared-asks 2026-12-01 08:55): a window's fields, its field chips and its focus ring as the design ----
+describe('owr-b-35 35.2–35.4 — a field in a window: 38 px, its chips 34 px, the design’s blue focus ring (light and dark)', () => {
+  const primitives = uncommented(source('../../../../../packages/ui/src/styles/primitives.css'))
+  const components = uncommented(source('../../../../../packages/ui/src/styles/components.css'))
+  const tokens = source('../../../../../packages/ui/src/styles/tokens.css')
+  const ui = (path: string): string => source(`../../../../../packages/ui/src/${path}`)
+  const declarations = (body: string): number => body.split(';').filter((part) => part.trim()).length
+  const CONTROLS = ':where(.nds-field-w > .nds-field:not(.sm, .xs), .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs), .nds-field-w > .nds-select:not(.sm, .xs) > select, .nds-field-w > .nds-datefield > .nds-listbox-btn, .nds-field-w > .nds-listbox:not(.sm, .xs) > .nds-listbox-btn)'
+  const FIELDS = `${PAGE} :where(${LOOK}) ${CONTROLS}`
+  const CHIPS = `${PAGE} :where(${LOOK}) .nds-field-lbl + [role='group'] > .nds-fchip`
+  const FOCUSED = ':is(.nds-field:focus-within, .nds-textarea:focus, .nds-select > select:focus-visible, .nds-listbox-btn:focus-visible)'
+  const RING = `${PAGE} ${LOOK} ${FOCUSED}`
+  const INVALID = `${PAGE} ${LOOK} :is(.nds-field-w.invalid > .nds-field, .nds-field-w.invalid > .nds-field-row > .nds-field):focus-within`
+  const DARK = `${PAGE} ${LOOK}.dark ${FOCUSED}`
+
+  it('why: the DS field is its words’ height (7 px above and below, no height of its own), its chip 24 px or 28 px (md)', () => {
+    expect(primitives).toMatch(/\.nds-field > input \{[^}]*padding: 7px 11px;/)
+    expect(primitives).toMatch(/\.nds-select select \{[^}]*padding: 7px 30px 7px 11px;/)
+    expect(components).toMatch(/\.nds-listbox-btn \{[^}]*padding: 7px 11px;/)
+    for (const block of [/\.nds-field \{[^}]*\}/, /\.nds-select select \{[^}]*\}/, /\.nds-listbox-btn \{[^}]*\}/]) {
+      const found = (primitives + components).match(block)
+      expect(found, String(block)).not.toBeNull()
+      expect(found![0]).not.toMatch(/(^|[^-])(min-)?height:/)
+    }
+    expect(primitives).toMatch(/\.nds-fchip \{[^}]*padding: 4px 10px;[^}]*font-size: var\(--nds-font-size-xs-plus\);/)
+    expect(primitives).toMatch(/\.nds-fchip\.md \{\s*height: var\(--nds-control-h-sm\);\s*padding: 0 11px;/)
+    expect(tokens).toContain('--nds-control-h-sm: 28px;')
+    expect(tokens).toContain('--nds-font-size-sm-plus: 12.5px;')
+  })
+
+  it('35.2: the control of a DS Field in an office or portal window is 38 px high, at every width (v2.css:1359); never a small field', () => {
+    const rule = ruleOf(FIELDS)
+    expect(rule).toContain('min-height: 38px;')
+    expect(declarations(rule)).toBe(1)
+    expect(rules.filter((each) => each.selector === FIELDS)).toHaveLength(1) // no phone rule: the design's 38 holds on a phone too
+    expect(CONTROLS.match(/:not\(\.sm, \.xs\)/g)).toHaveLength(4)
+    // weight 0 (the page, the window and the controls all in `:where`): a window's own field rule wins at any weight
+    expect(FIELDS.startsWith(`${PAGE} :where(`)).toBe(true)
+    // the selectors stand on what the DS draws: Field's wrapper and its control as the direct child
+    expect(ui('components/Field.tsx')).toContain("<div className={['nds-field-w', errorId ? 'invalid' : '', className].filter(Boolean).join(' ')}>")
+    expect(ui('primitives/Input.tsx')).toContain("const cls = ['nds-field', size === 'md' ? '' : size,")
+    expect(ui('primitives/Select.tsx')).toContain("<span className={['nds-select', size === 'md' ? '' : size].filter(Boolean).join(' ')}>")
+    expect(ui('components/DateField.tsx')).toContain('<div className={`nds-datefield${className ? ` ${className}` : \'\'}`}')
+    expect(ui('components/DateField.tsx')).toContain('className="nds-listbox-btn"')
+    expect(ui('components/Listbox.tsx')).toContain("<div className={['nds-listbox', size === 'md' ? '' : size, className].filter(Boolean).join(' ')}")
+  })
+
+  it('35.3: a field’s chips in a window are 34 px, 13 px in, 12.5 px words, at every width (v2.css:854, :696); over the DS md chip', () => {
+    const rule = ruleOf(CHIPS)
+    expect(rule).toContain('height: 34px;')
+    expect(rule).toContain('padding: 0 13px;')
+    expect(rule).toContain('font-size: var(--nds-font-size-sm-plus);')
+    expect(declarations(rule)).toBe(3)
+    expect(rules.filter((each) => each.selector === CHIPS)).toHaveLength(1)
+    // the hook is the design's `.mfield > span + .chips`: the S2 file windows draw their chips so (label, then the labelled group)
+    for (const window of ['../record-thread/files-view/view/AddFileWindow.tsx', '../record-thread/files-view/view/FileDetailsWindow.tsx']) {
+      const view = source(window)
+      expect(view, window).toMatch(/<span className="nds-field-lbl" id=\{whoId\}>[\s\S]{0,80}<\/span>\s*<div className="fw-of-add-chips" role="group" aria-labelledby=\{whoId\}>[\s\S]{0,60}?<FilterChip /)
+    }
+    expect(ui('primitives/FilterChip.tsx')).toContain("className={['nds-fchip', size === 'md' ? 'md' : '', className].filter(Boolean).join(' ')}")
+  })
+
+  it('35.4: a focused field in a window: 2 px --nds-info, 2 px outside, the edge at rest, no glow; a field with a problem keeps its red edge', () => {
+    const ring = ruleOf(RING)
+    expect(ring).toContain('border-color: var(--nds-border);')
+    expect(ring).toContain('box-shadow: none;')
+    expect(ring).toContain('outline: 2px solid var(--nds-info);')
+    expect(ring).toContain('outline-offset: 2px;')
+    expect(declarations(ring)).toBe(4)
+    expect(ruleOf(INVALID)).toContain('border-color: var(--nds-danger);')
+    expect(components).toMatch(/\.nds-field-w\.invalid > \.nds-field,\s*\.nds-field-w\.invalid > \.nds-field-row > \.nds-field \{\s*border-color: var\(--nds-danger\);/)
+    // why: the DS rings in the text colour, 1 px out, a primary edge and a glow
+    expect(primitives).toMatch(/\.nds-field:focus-within \{\s*outline: 2px solid var\(--nds-text\);\s*outline-offset: 1px;\s*border-color: var\(--nds-primary\);\s*box-shadow: var\(--nds-focus-ring\);/)
+    expect(primitives).toMatch(/\.nds-select select:focus-visible \{\s*outline: 2px solid var\(--nds-text\);/)
+    expect(components).toMatch(/\.nds-listbox-btn:focus-visible \{ outline: 2px solid var\(--nds-text\);/)
+  })
+
+  it('35.4: in a DARK window the ring is the light blue (base.css:65); the DS tokens hold both design values', () => {
+    const dark = ruleOf(DARK)
+    expect(dark).toContain('outline-color: var(--nds-text-link);')
+    expect(declarations(dark)).toBe(1)
+    expect(tokens).toContain('--nds-blue-600: #1f6fde;')
+    expect(tokens).toContain('--nds-info: var(--nds-blue-600);')
+    expect(tokens.match(/--nds-info:/g)).toHaveLength(1) // one blue in light and dark
+    expect(tokens).toContain('--nds-text-link: #9cc2f3;')
+    // a dark window is the DS Modal with `.dark` (lib/opens-dark); the dark tokens resolve on it
+    expect(ui('components/Modal.tsx')).toContain("dark ? 'dark' : ''")
+  })
+
+  it('office and portal windows only, never the floor’s (its own ring, shell/base.css owr-b-32); the page’s fields keep the DS ring', () => {
+    for (const selector of [FIELDS, CHIPS, RING, INVALID, DARK]) {
+      expect(selector.startsWith(`${PAGE} `), selector).toBe(true)
+      expect(selector, selector).toContain(':not(.full, .fw-floor-dialog, .nds-moresheet)')
+    }
+    expect(rules.filter((rule) => /outline/.test(rule.body)).map((rule) => rule.selector).sort()).toEqual([DARK, RING].sort())
+  })
+})
