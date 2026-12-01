@@ -42,7 +42,7 @@ import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { blockRefOf, isOrderOwn, orderFileActsOf, type FileActsState, type OrderFileAct } from '../model'
 import { FileActWindows } from './FileActWindows'
 import type { FileActActions } from './FileActParts'
-import { dayWords } from '../day' // fx5w (W-11): "29 Oct", the app's day words
+import { ddmmOf, dayWords } from '../day' // fx5w (W-11): "29 Oct", the app's day words · owr-s2-39a step 7: a file card's day dd/mm
 import { AddFileWindow } from './AddFileWindow' // owr-s2-13 (M-59 / M-62): the order's "Add a file"
 import { FileDetailsWindow } from './FileDetailsWindow' // owr-s2-13 (M-59): "Versions and details…"
 import { floorChoiceHeld } from '../model' // owr-s2-37a step 6 (M-59): why the Floor choice waits
@@ -987,9 +987,10 @@ function OrderCard({ file, orderId, customer, older, chosen, onChoose, actions, 
             <span className="fw-rtv-card-name">{file.name}</span>
           </button>
           {/* owr-s2-27 (look round 3 M-59; prototype dl.js `fileRow`): ONE quiet line under the name — where it came from (not "on the order":
-              the group head says it), the type, the size, who added it, the day — never a tall card of stacked lines. */}
+              the group head says it), the type, the size, who added it, the day — never a tall card of stacked lines. owr-s2-39a step 7 (look
+              round 7 M-59 / M-40 Files; P/files.js `fmtT(…).slice(0, 5)` "24/11"): the day as dd/mm on both doors, as the Versions window. */}
           <span className="fw-rtv-card-meta fw-of-card-sub">
-            {[!customer && source.key !== 'order.source.order' ? t(source.key, source.params) : null, type, sizeWords(file.sizeBytes, locale), added ? t(added.key, added.params) : null, dayWords(file.at, locale) /* fx5w (W-11) */].filter(Boolean).join(' · ')}
+            {[!customer && source.key !== 'order.source.order' ? t(source.key, source.params) : null, type, sizeWords(file.sizeBytes, locale), added ? t(added.key, added.params) : null, ddmmOf(file.at, locale)].filter(Boolean).join(' · ')}
             {file.versionNo > 1 && <> · {t('version.inForce', { n: file.versionNo })}</>}
             {!customer && earlier > 0 && <> · {t('version.earlier', { count: earlier })}</>}
           </span>
@@ -1133,7 +1134,7 @@ function HeldCard({ held, words }: { held: OrderHeldFile; words: CardWords }) {
         </span>
         <div className="fw-of-card-bd">
           <span className="fw-of-card-title">{held.name}</span>
-          <span className="fw-rtv-card-meta">{[typeLabelOf({ name: held.name, contentType: '' }), dayWords(held.at, locale), t('card.addedByYou')].filter(Boolean).join(' · ')}</span>
+          <span className="fw-rtv-card-meta">{[typeLabelOf({ name: held.name, contentType: '' }), ddmmOf(held.at, locale) /* owr-s2-39a step 7 */, t('card.addedByYou')].filter(Boolean).join(' · ')}</span>
           <span className="fw-rtv-card-meta">{t(heldReasonKey(held))}</span>
         </div>
       </div>
@@ -1156,7 +1157,7 @@ function WorksheetCard({ sheet, actions, words }: { sheet: OrderWorksheet; actio
           <button type="button" className="fw-rtv-card-open" data-row={worksheetCardId(sheet)} title={name} onClick={() => actions?.onOrderWorksheet?.(sheet)}>
             <span className="fw-rtv-card-name">{name}</span>
           </button>
-          <span className="fw-rtv-card-meta">{[sheet.number, sheet.language.toUpperCase(), dayWords(sheet.createdAt, locale)].filter(Boolean).join(' · ')}</span>
+          <span className="fw-rtv-card-meta">{[sheet.number, sheet.language.toUpperCase(), ddmmOf(sheet.createdAt, locale) /* owr-s2-39a step 7 */].filter(Boolean).join(' · ')}</span>
           <span className="fw-rtv-marks">
             <Tag tone="warning">{fileWords('sheet.recorded')}</Tag>
           </span>

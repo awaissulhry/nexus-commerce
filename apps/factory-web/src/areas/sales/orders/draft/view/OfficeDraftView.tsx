@@ -12,6 +12,7 @@ import { Button, Skeleton } from '@nexus/ui/primitives'
 import { Combobox, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { draftTitleOf, draftViewOf, productRowsOf, rowProductOf, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
+import { requestTitleOf } from '../request-title' // owr-s2-39a step 1: the band's ONE title
 import type { DraftRecord, SavedBy } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { DraftPage } from '../../../../../lib/order-draft/view/DraftPage'
@@ -22,6 +23,7 @@ import { OptionsWindow, PiecesWindow, RowFilesWindow, type OptionsWindowActions,
 import { PersonDialog, type PersonDialogActions } from '../../../../../lib/order-draft/view/PeopleRoster'
 import { personProblems, draftFilesOf, customLinesOf, uploadsOpenOf, draftMailName, filesAddHeld, type PersonDraft } from '../../../../../lib/order-draft/model'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { WithSalesPage } from '../../record/view/WithSalesPage' // owr-s2-39a step 4: the ONE With-sales face
 import { StyleDraftDialog } from '../../../inquiries/view/Dialogs'
 import type { ScaleOption, StyleDetail } from '../../../inquiries/api'
 import type { StyleDraftDraft } from '../../../inquiries/model'
@@ -147,9 +149,10 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   if (model.load === 'loading') return <Skeleton height={96} />
   // owr-s2-4 step 5 (O16): a designer not on this order reads "This order is with sales." — existence only, no content. owr-s2-33
   // (S2-18; D11 / O16): the SAME honest words as the sales order page (ONE key): "…or when someone adds you to the order" — confirming
-  // opens nothing for a designer, so never the design's "…or when it is confirmed".
+  // opens nothing for a designer, so never the design's "…or when it is confirmed". owr-s2-39a step 4 (look round 7 S2-18; P/office.js:109):
+  // the order page's OWN face (record/view/WithSalesPage.tsx, never a copy) — "‹ Design desk · With sales", the lock tile, no "Orders" button.
   if (model.load === 'withSales') {
-    return <EndState tone="neutral" title={f('owr.withSales.title')} body={f('owr.withSales.body')} actions={[{ label: to('record.back'), href: `${model.prefix}/home/design-desk`, variant: 'primary' as const }]} labels={ds.endState} focusOnMount={false} />
+    return <WithSalesPage prefix={model.prefix} recordType="PortalOrderRequest" threadLabel={t('thread.title')} />
   }
   if (model.load === 'missing' || model.load === 'error' || (model.load === 'ready' && !record && !model.start)) {
     return (
@@ -264,6 +267,9 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   )
   // ---- owb-of5 step 1: the band's facts — its number (Sent), its life (the band read's, else the draft's own status), its main button
   const number = model.band?.number ?? record?.request.number ?? null
+  // owr-s2-39a step 1: the order's own subject (the band read's, else the draft's) — never the first line's style (draftTitleOf).
+  const subject = model.band ? model.band.subject : (record?.request.subject ?? null)
+  const bandTitle = requestTitleOf({ number, subject }, { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') })
   const life = model.band ? { life: model.band.life, note: null } : orderLifeOf({ request: { status: record?.request.status ?? 'DRAFT' } })
   const rowCount = record ? productRowsOf(record.request).length : 0
   // A button this reader may not use is not drawn (orders.manage: the band read's may.confirm, else the office read's); held while no row.
@@ -371,8 +377,9 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       thread={thread}
       band={{
         back,
-        // owb-of5: "number · subject" once the order has its number (Sent); a draft keeps its title.
-        title: number ? `${number} · ${title ?? ''}` : t('head.title', { title: title ?? '' }),
+        // owb-of5: "number · subject" once the order has its number (Sent). owr-s2-39a step 1 (look round 7 S2-17 "No-subject"; P/rec.js:80):
+        // through the ONE rule — "SEED-RQ-0001 · New order" without a subject, never the first line's style; a draft "Draft order · …" (D7).
+        title: bandTitle,
         // owb-of-lm20 (LOOK MATCH; prototype bandHTML): on the real page the design band — the customer in plain words after the title.
         // owr-b-3 (F1, D12, W12): `doorsOnPage` — Live sits in Where it is now (BandDoors; owr-s2-25: no Print, no Keyboard line);
         // `chatInBand` — the design draws Chat in the Draft/Sent band.
@@ -385,8 +392,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
                 <BandPicture
                   source="portalOrder"
                   recordId={record.request.id}
-                  number={number ?? title ?? ''}
-                  subject={title}
+                  number={number ?? f('owr.band.draft')}
+                  subject={subject /* owr-s2-39a step 1: the picture window says the band's title (OrderPictureWindowView's ONE rule) */}
                   version={model.band?.version ?? record.request.version}
                   fileId={model.band?.picture?.fileId ?? null}
                   read={model.picture.read}

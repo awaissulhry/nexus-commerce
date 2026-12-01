@@ -1656,14 +1656,21 @@ button.fw-bk-srow[aria-disabled='true'] {
 }
 /* owr-s5-26 step 3 (look W-90 (h5): the word 'day' / 'days' 15 / P 16 px; P v2.css:336 `.fbtn2{font-size:16px}`): the day tiles' words at
    the floor's label size (16), as the reason tiles under them (owr-s5-25 step 4); the big number keeps its own 30 px (`.fw-bk-day-n`). */
+/* owr-s5-27 step 5 (look W-90 (h5): Will be late 640×513 / P 514 — the day tiles 76 / P 77 high, the big number and its word 0 / P 4 px
+   apart; P v2.css:336 `.fbtn2{gap:4px;padding:8px}` + q-floor.css:72 `#modal-root.d-floor .acts2 > .fbtn2:not(.inl){justify-content:
+   flex-start;padding-top:12px}`): the tile starts at its top, 12 px in and 8 px above its end (the sides keep 4: four tiles a row); the
+   number and its word 4 px apart (the label holds both) — 2 + 12 + 30 + 4 + 19.2 + 8 + 2 = 77, as P. */
 .fw-bk-day.nds-floor-btn {
+  justify-content: flex-start;
   gap: 0;
   min-height: 4.75rem;
+  padding: var(--nds-space-12) var(--nds-space-4) var(--nds-space-8);
   font-size: var(--nds-density-font-label);
 }
 .fw-bk-day .nds-floor-btn-label {
   display: grid;
   justify-items: center;
+  gap: var(--nds-space-4);
 }
 .fw-bk-day-n {
   font-size: 1.875rem;

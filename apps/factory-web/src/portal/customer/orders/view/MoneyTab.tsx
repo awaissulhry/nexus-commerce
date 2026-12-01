@@ -389,7 +389,8 @@ function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { wi
       ) : null}
       {mode === 'part' ? (
         <Field label={page('money.field.amount')} error={problem && window.problem !== 'money.problem.day' ? problem : undefined}>
-          <Input inputMode="decimal" value={draft.amount} placeholder="0" prefix={mark || undefined} affix="outside" fieldClassName="fw-pord-amt" onChange={(event) => set({ amount: event.target.value })} />
+          {/* owr-s2-39a step 3 (look round 7 M-53; P/app.js:70 the first field, a date skipped): "Another amount" opens on the amount. */}
+          <Input inputMode="decimal" value={draft.amount} placeholder="0" prefix={mark || undefined} affix="outside" fieldClassName="fw-pord-amt" onChange={(event) => set({ amount: event.target.value })} data-autofocus="true" />
         </Field>
       ) : problem && window.problem !== 'money.problem.day' ? (
         <Banner tone="warning" title={problem} />
@@ -414,7 +415,8 @@ function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { wi
           <Input type="date" value={draft.paidOn} onChange={(event) => set({ paidOn: event.target.value })} />
         </Field>
         <Field label={page('money.field.note')}>
-          <Input value={draft.note} maxLength={200} placeholder={page('money.field.notePh')} onChange={(event) => set({ note: event.target.value })} />
+          {/* owr-s2-39a step 3 (look round 7 M-53; P/rec.js opaid: the step's window has no amount field, its first is "Your reference"). */}
+          <Input value={draft.note} maxLength={200} placeholder={page('money.field.notePh')} onChange={(event) => set({ note: event.target.value })} data-autofocus={mode === 'part' ? undefined : 'true'} />
         </Field>
       </div>
       {/* owr-s2-17 (look M-53; P/rec.js moneyModal 'opaid'): no file block — the design's window has none. */}

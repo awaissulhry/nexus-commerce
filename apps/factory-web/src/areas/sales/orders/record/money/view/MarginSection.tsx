@@ -137,8 +137,10 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
         {/* owr-s2-37a step 4 (look round 6 S2-15; prototype rec.js:686: the bar, then the lines' table — no fold): on the design face the lines stand
             open (Finance's own part, in place); what it is based on, the tiles, where it went, the work orders and why are Finance's order
             profitability page (the ONE More menu's "Open in Finance › Margins ›"). */}
+        {/* owr-s2-39a (the S2 lead's item after owr-s4-27; prototype rec.js:686 `.mbar` (margin-bottom 14 px) then `.tblwrap`, no rule
+            between): the lines' table sits 14 px under the bar (the card's own gap) with no line above it — not the old face's fold box. */}
         {design ? (
-          <div className="fw-om-mg-fold">
+          <div className="fw-om-mg-lines">
             <WithMessages namespaces={[MARGINS_NAMESPACE]}>
               <MarginLines detail={detail} can={marginCan} />
             </WithMessages>

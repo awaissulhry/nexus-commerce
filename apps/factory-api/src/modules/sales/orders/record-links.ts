@@ -28,11 +28,13 @@ import { approvedTexts } from '../../compliance/phrases/store'
  *
  *   complaints  the complaints made against it (Complaint.salesOrderId): number, status, when, the triage — with
  *               quality.complaints.view over each (null: the reader holds no complaint right, the section is not drawn).
- *               B-OS-004: also those about one of its shipments only (Complaint.shipmentId), each naming its shipment
+ *               B-OS-004: also those about one of its shipments only (Complaint.shipmentId), each naming its shipment.
+ *               owr-s2-39a: + its words (the description) and who logged it (the design's claim row, ship.js:169)
  *   returns     its returns (ReturnAuthorisation.salesOrderId): number, status, when — with sales.returns.view over each
  *               (null: the reader holds no return right). B-OS-004: also a return whose lines are of this order's lines (one
  *               across two orders shows on both), with its pieces of this order and its replacement order; `truncated` says
- *               when a list stopped at 50
+ *               when a list stopped at 50. owr-s2-39a: + its words (the customer's note, else its first line's reason note) and
+ *               who made it — never a line's price
  *   rePromises  planning's re-promise proposals still WAITING for sales (B-W2b-317): the line, the dates per size, the reason,
  *               who proposed; accept and decline go to the planning routes (POST /planning/promises/re-promises/:id/accept |
  *               decline), with orders.manage over the order and never by the person who proposed (`may`); the production
@@ -75,6 +77,11 @@ export const recordLinksContract = defineContract({
             answerDueOn: businessDateSchema().nullable(),
             /** B-OS-004: the shipment it is about (one of the order's), when it names one. */
             shipment: output({ id: id(), number: z.string() }).nullable(),
+            // ── owr-s2-39a (look round 7 W-14f; prototype ship.js:169 the claim row "<b>Complaint</b> · <its words> <small>who · when ·
+            // shipment</small>"): ADDITIVE — what happened in the words it was reported with (Complaint.description), and who logged it
+            // (its creator's display name; null: not known, e.g. a claim link). Text only: no price, no cost, no other customer's row. ──
+            text: z.string(),
+            by: person.nullable(),
           }),
         )
         .nullable(),
@@ -91,6 +98,11 @@ export const recordLinksContract = defineContract({
             // replacement order made for it. A return line names no shipment: which shipment the pieces came from is not known. ──
             pieces: z.number().int(),
             replacementOrder: output({ id: id(), number: z.string() }).nullable(),
+            // ── owr-s2-39a (W-14f, ship.js:169): ADDITIVE — the return's words (the customer's note of the RMA, else the first reason note
+            // of its lines; null: none said) and who made it (its creator's display name; null: not known). Never a price (unitPrice,
+            // creditAmount and feeAmount stay out). ──
+            text: z.string().nullable(),
+            by: person.nullable(),
           }),
         )
         .nullable(),
@@ -188,6 +200,15 @@ async function passedSince(db: Reader, row: { readonly gate: string; readonly su
   }
 }
 
+// ── owr-s2-39a (W-14f): who logged a complaint or made a return — its creator's display name, read once for a list (null: not known) ──
+async function peopleNamesOf(db: Reader, ids: readonly (string | null)[]): Promise<ReadonlyMap<string, string>> {
+  const wanted = [...new Set(ids.filter((value): value is string => value !== null))]
+  if (wanted.length === 0) return new Map()
+  return new Map((await db.user.findMany({ where: { id: { in: wanted } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
+}
+const personOf = (names: ReadonlyMap<string, string>, id: string | null) => (id !== null && names.has(id) ? { id, name: names.get(id)! } : null)
+// ── end owr-s2-39a ──
+
 /** GET /sales/orders/:orderId/links — what points at the order (see the module comment). */
 export async function orderLinks(caller: CommandCaller, orderId: string) {
   const context = officeContextOf(caller)
@@ -213,15 +234,14 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
           const rows = await db.complaint.findMany({
             // B-OS-004 (H4-B1): also those about one of its shipments only (Complaint.shipmentId), still of its own customer and company.
             where: { partyId: order.partyId, companyId: order.companyId, OR: [{ salesOrderId: order.id }, ...(shipments.length > 0 ? [{ shipmentId: { in: shipments.map((row) => row.id) } }] : [])] },
-            select: { id: true, companyId: true, partyId: true, number: true, status: true, receivedAt: true, category: true, severity: true, answerDueOn: true, /* B-OS-004 */ shipmentId: true },
+            select: { id: true, companyId: true, partyId: true, number: true, status: true, receivedAt: true, category: true, severity: true, answerDueOn: true, /* B-OS-004 */ shipmentId: true, /* owr-s2-39a */ description: true, createdById: true },
             orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
             take: LIMIT + 1, // B-OS-004 (H4-B3): one more says there are more
           })
           truncated.complaints = rows.length > LIMIT
-          return rows
-            .slice(0, LIMIT)
-            .filter((row) => can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: row.companyId, partyId: row.partyId }))
-            .map((row) => ({
+          const visible = rows.slice(0, LIMIT).filter((row) => can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: row.companyId, partyId: row.partyId }))
+          const names = await peopleNamesOf(db, visible.map((row) => row.createdById)) // owr-s2-39a: who logged each one
+          return visible.map((row) => ({
               id: row.id,
               number: row.number,
               status: row.status,
@@ -230,6 +250,9 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
               severity: row.severity,
               answerDueOn: day(row.answerDueOn),
               shipment: row.shipmentId && shipmentNumbers.has(row.shipmentId) ? { id: row.shipmentId, number: shipmentNumbers.get(row.shipmentId)! } : null, // B-OS-004
+              // owr-s2-39a (W-14f, ship.js:169): its words and who logged it.
+              text: row.description,
+              by: personOf(names, row.createdById),
             }))
         })()
       : null
@@ -238,7 +261,7 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
           const rows = await db.returnAuthorisation.findMany({
             // B-OS-004 (H4-B2): also a return naming another order (or none) whose lines are of this order's lines.
             where: { partyId: order.partyId, companyId: order.companyId, OR: [{ salesOrderId: order.id }, ...(orderLineIds.length > 0 ? [{ lines: { some: { salesOrderLineId: { in: orderLineIds } } } }] : [])] },
-            select: { id: true, companyId: true, siteId: true, partyId: true, number: true, status: true, requestedAt: true, closedAt: true, outcomeWanted: true, /* B-OS-004 */ replacementOrderId: true },
+            select: { id: true, companyId: true, siteId: true, partyId: true, number: true, status: true, requestedAt: true, closedAt: true, outcomeWanted: true, /* B-OS-004 */ replacementOrderId: true, /* owr-s2-39a */ customerNote: true, createdById: true },
             orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }],
             take: LIMIT + 1, // B-OS-004 (H4-B3)
           })
@@ -251,6 +274,16 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
               : new Map<string, number>()
           const replacementIds = [...new Set(visible.flatMap((row) => (row.replacementOrderId ? [row.replacementOrderId] : [])))]
           const replacements = new Map((replacementIds.length > 0 ? await db.salesOrder.findMany({ where: { id: { in: replacementIds }, partyId: order.partyId }, select: { id: true, number: true } }) : []).map((row) => [row.id, row.number]))
+          // owr-s2-39a (W-14f, ship.js:169): each return's words — the customer's note, else its first line's reason note (one read; the
+          // lines are the return's own, of the same customer: W27) — and who made it. The line's prices are never read here.
+          const notes = new Map<string, string>()
+          if (visible.length > 0) {
+            for (const line of await db.returnLine.findMany({ where: { returnId: { in: visible.map((row) => row.id) }, partyId: order.partyId, reasonNote: { not: null } }, select: { returnId: true, reasonNote: true }, orderBy: [{ seq: 'asc' }] })) {
+              const said = line.reasonNote?.trim() ?? ''
+              if (said !== '' && !notes.has(line.returnId)) notes.set(line.returnId, said)
+            }
+          }
+          const names = await peopleNamesOf(db, visible.map((row) => row.createdById))
           return visible.map((row) => ({
             id: row.id,
             number: row.number,
@@ -262,6 +295,9 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
             pieces: pieces.get(row.id) ?? 0,
             replacementOrder: row.replacementOrderId && replacements.has(row.replacementOrderId) ? { id: row.replacementOrderId, number: replacements.get(row.replacementOrderId)! } : null,
             // ── end B-OS-004 ──
+            // owr-s2-39a: its words and who made it.
+            text: row.customerNote?.trim() || notes.get(row.id) || null,
+            by: personOf(names, row.createdById),
           }))
         })()
       : null

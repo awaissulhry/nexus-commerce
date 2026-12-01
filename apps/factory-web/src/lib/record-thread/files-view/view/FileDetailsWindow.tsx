@@ -133,7 +133,8 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
         {details.version ? (
           <div className="fw-of-det-hold">
             <Field label={t('details.newName')}>
-              <Input value={window.name} maxLength={ADD_NAME_MAX} placeholder={file.name} disabled={busy} onChange={(event) => set({ name: event.target.value })} />
+              {/* owr-s2-39a step 3 (look round 7 M-59; P/files.js fdoc: the first field `fvname`, focused on open, P/app.js:70). */}
+              <Input value={window.name} maxLength={ADD_NAME_MAX} placeholder={file.name} disabled={busy} onChange={(event) => set({ name: event.target.value })} data-autofocus="true" />
             </Field>
             <Button size="sm" heldReason={versionHeld} onClick={() => pickRef.current?.click()}>
               <Plus size={14} aria-hidden /> {t('details.addVersion')}
@@ -201,7 +202,8 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
         {details.remove ? (
           <div className="fw-of-det-hold">
             <Field label={t('details.deleteWhy')}>
-              <Input value={window.reason} maxLength={ACT_REASON.max} placeholder={t('details.deletePh')} disabled={busy} onChange={(event) => set({ reason: event.target.value })} />
+              {/* owr-s2-39a step 3: without "A new version" (no right), "Delete this file: why?" is the first field (P/files.js `fwhy`). */}
+              <Input value={window.reason} maxLength={ACT_REASON.max} placeholder={t('details.deletePh')} disabled={busy} onChange={(event) => set({ reason: event.target.value })} data-autofocus={details.version ? undefined : 'true'} />
             </Field>
             <Button size="sm" variant="danger" heldReason={removeHeld} onClick={() => actions?.onActDetail?.('delete')}>
               <Trash2 size={14} aria-hidden /> {t('details.delete')}

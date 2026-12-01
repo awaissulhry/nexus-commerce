@@ -122,9 +122,10 @@ export interface InvoiceListRow {
 /**
  * The list of Invoices & credit notes: the head row, then one row per document. With the price grain: Payment · Total · the sixth
  * column (`extraHead`) · Open; without it no amount column at all — only the Payment words, once any row names them (has-pay).
- * Each row's ⋯ holds the host's lines only (`menuOf`: its doors, Discuss, copy the number, copy a link).
+ * Each row's ⋯ holds the host's lines only (`menuOf`: its doors, Discuss, copy the number, copy a link). owr-s2-39a step 5: no `menuOf`
+ * (the order's design face, whose doors live in its ONE More) — no row ⋯; the column stays, so the rows line up.
  */
-export function InvoiceList({ rows, price, extraHead, menuOf, onRetrySdi }: { rows: readonly InvoiceListRow[]; price: boolean; extraHead: string; menuOf: (row: InvoiceListRow) => readonly MenuItemDef[]; onRetrySdi?: () => void }): ReactElement {
+export function InvoiceList({ rows, price, extraHead, menuOf, onRetrySdi }: { rows: readonly InvoiceListRow[]; price: boolean; extraHead: string; menuOf?: ((row: InvoiceListRow) => readonly MenuItemDef[]) | undefined; onRetrySdi?: () => void }): ReactElement {
   const t = useT('orders')
   // F-OM-203 (B-OM-023): a reader without the price grain reads the Payment words once any row carries them.
   const words = !price && rows.some((row) => row.payment !== null)
@@ -148,13 +149,13 @@ export function InvoiceList({ rows, price, extraHead, menuOf, onRetrySdi }: { ro
         <div />
       </div>
       {rows.map((row) => (
-        <InvoiceListRowView key={row.id} row={row} price={price} words={words} items={menuOf(row)} onRetrySdi={onRetrySdi} />
+        <InvoiceListRowView key={row.id} row={row} price={price} words={words} items={menuOf ? menuOf(row) : null} onRetrySdi={onRetrySdi} />
       ))}
     </div>
   )
 }
 
-function InvoiceListRowView({ row, price, words, items, onRetrySdi }: { row: InvoiceListRow; price: boolean; words: boolean; items: readonly MenuItemDef[]; onRetrySdi?: () => void }) {
+function InvoiceListRowView({ row, price, words, items, onRetrySdi }: { row: InvoiceListRow; price: boolean; words: boolean; items: readonly MenuItemDef[] | null; onRetrySdi?: () => void }) {
   const t = useT('orders')
   const locale = useLocale()
   const say = useSay(row.currency)
@@ -219,9 +220,7 @@ function InvoiceListRowView({ row, price, words, items, onRetrySdi }: { row: Inv
       ) : words ? (
         <div className="fw-om-ir-p">{row.payment ? <Tag tone={row.payment.tone}>{say(row.payment.word)}</Tag> : null}</div>
       ) : null}
-      <div className="fw-om-ir-o">
-        <LineMenuButton label={t('moneyTab.invoices.more', { number: row.name ?? number })} items={[...items]} />
-      </div>
+      <div className="fw-om-ir-o">{items ? <LineMenuButton label={t('moneyTab.invoices.more', { number: row.name ?? number })} items={[...items]} /> : null}</div>
     </div>
   )
 }

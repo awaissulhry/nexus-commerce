@@ -255,7 +255,8 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
               <DateField value={date} onChange={setDate} min={model.today} locale={INTL_LOCALE[locale]} ariaLabel={f('owr.promise.date')} />
             </Field>
             <Field label={f('owr.promise.why')}>
-              <Input value={note} maxLength={PROMISE_WHY_MAX} placeholder={f('owr.promise.whyPh')} onChange={(event) => setNote(event.target.value)} />
+              {/* owr-s2-39a step 3 (look round 7 M-46; P/app.js:70 a new window focuses its first field, a date skipped): "Why" has the focus. */}
+              <Input value={note} maxLength={PROMISE_WHY_MAX} placeholder={f('owr.promise.whyPh')} onChange={(event) => setNote(event.target.value)} data-autofocus="true" />
             </Field>
           </div>
           <p className="fw-so-hint">{f('owr.promise.sees')}</p>

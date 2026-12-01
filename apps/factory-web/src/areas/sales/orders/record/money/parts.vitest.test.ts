@@ -285,7 +285,8 @@ describe('F-CM-k1: the parts file', () => {
   it('K1.3: Invoices & credit notes draws the shared list — it builds each row\'s ⋯ and hands the sixth column; the row markup lives in the part only', () => {
     const text = source('./view/InvoicesSection.tsx')
     expect(text.indexOf("from './parts'")).toBeGreaterThan(text.indexOf("from '../../../../../../lib/record-sections/Kit'"))
-    expect(text).toContain("<InvoiceList rows={rows} price={price} extraHead={t('money.share')} menuOf={menuOf} onRetrySdi={() => actions?.onRetryPart?.('sdi')} />")
+    // owr-s2-39a step 5 (pin moved; look round 7 S2-15): the design face hands no row ⋯ (its doors are in the Money tab's ONE More).
+    expect(text).toContain("<InvoiceList rows={rows} price={price} extraHead={t('money.share')} menuOf={model.flow ? undefined : menuOf} onRetrySdi={() => actions?.onRetryPart?.('sdi')} />")
     expect(text).toContain('extra: row.share === null ? null : legalMoney(row.share, order.currency, locale),') // owr-b-10 (pin moved in owr-b-16): an invoice's share keeps its cents
     expect(text).not.toMatch(/className="fw-om-ir|className=\{`fw-om-il/)
     // The order's row carries the plain fields the list draws (its `invoice` stays, for the row's ⋯).

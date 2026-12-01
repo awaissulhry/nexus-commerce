@@ -10,7 +10,8 @@ import type { Order } from '../../../api'
 import { complaintHref, returnHref } from '../../links/model'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OS-104: the Production kit, in place
-import { afterSalesOf, type CaseRow } from '../after-sales'
+import { afterSalesOf, claimRowsOf, type CaseRow } from '../after-sales'
+import { ddmmOf } from '../../../../../../lib/record-thread/files-view/day' // owr-s2-39a: the design's "24/11 10:00" (fmtT)
 import { Button } from '@nexus/ui/primitives' // F-OS-303
 import { afterSalesDoorsOf } from '../doors' // F-OS-303
 import { kitId } from './hrefs'
@@ -58,6 +59,23 @@ export function AfterSalesSection({ order, model, actions }: { order: Order; mod
   ))
   const title = say(after.title)
   const shown = [...after.open, ...(showClosed ? after.closed : [])]
+  // owr-s2-39a (look round 7 W-14f, the S2 lead's decision; prototype ship.js:168-169): on the design face the design's claim rows — no
+  // table, no fold; the answer only when nothing is reported ("Nothing reported for this order."). A list cut at 50 still says so.
+  if (model.flow) {
+    const rows = claimRowsOf(after)
+    return (
+      <Section id={kitId('after-sales')} title={title} answer={rows.length === 0 ? t('after.answer.empty') : null} buttons={buttons} info={info} icon={<RotateCcw />} tone={after.open.length > 0 ? 'red' : 'slate'} count={rows.length || undefined}>
+        {rows.length > 0 ? (
+          <div className="fw-os-claims">
+            {rows.map((row) => (
+              <ClaimRowView key={`${row.kind}-${row.id}`} row={row} prefix={model.prefix} />
+            ))}
+          </div>
+        ) : null}
+        {after.truncated ? <p className="fw-os-mu">{t('after.truncated')}</p> : null}
+      </Section>
+    )
+  }
   return (
     <Section id={kitId('after-sales')} title={title} answer={sentenceOf(after.answer.map(say))} buttons={buttons} info={info} icon={<RotateCcw />} tone={after.open.length > 0 ? 'red' : 'slate'} count={after.open.length + after.closed.length}>
       {shown.length > 0 ? (
@@ -85,6 +103,34 @@ export function AfterSalesSection({ order, model, actions }: { order: Order; mod
         </div>
       ) : null}
     </Section>
+  )
+}
+
+/**
+ * owr-s2-39a (prototype ship.js:169 `.reqrow.payrow`): ONE claim row — the round arrow (a return) or the alert (a complaint) · "<b>Return</b> ·
+ * <its words>" with "<who> · 24/11 10:00 · <its shipment>" small under it · the flag: Open (yellow), Solved (green), else its own state
+ * (a return refused or cancelled). The whole row opens its record (Quality's complaint, the RMA) — a read only: no act here ("Mark as
+ * solved" is the record's own page). Its number is the link's title.
+ */
+function ClaimRowView({ row, prefix }: { row: CaseRow; prefix: string }) {
+  const t = useT('order-shipments')
+  const say = useShipSay()
+  const locale = useLocale()
+  const href = row.kind === 'return' ? returnHref(prefix, row.id) : complaintHref(prefix, row.id)
+  const small = [row.by, ddmmOf(row.at, locale, new Date(), true), row.about.kind === 'shipment' ? row.about.number : null].filter(Boolean).join(' · ')
+  const Mark = row.kind === 'return' ? RotateCcw : AlertTriangle
+  return (
+    <Link className="fw-os-claim" href={href} title={row.number}>
+      <Mark size={16} aria-hidden className="fw-os-claim-i" />
+      <span className="fw-os-claim-w">
+        <span>
+          <b>{t(`after.kind.${row.kind}`)}</b>
+          {row.text ? ` · ${row.text}` : ''}
+        </span>
+        <small>{small}</small>
+      </span>
+      {row.flag === 'other' ? <Pill tone={row.tone}>{say(row.status)}</Pill> : <Pill tone={row.flag === 'open' ? 'warning' : 'success'}>{t(`after.flag.${row.flag}`)}</Pill>}
+    </Link>
   )
 }
 

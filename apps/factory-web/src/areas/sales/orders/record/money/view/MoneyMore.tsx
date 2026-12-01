@@ -1,8 +1,13 @@
 'use client'
 
+import { useSearchParams } from 'next/navigation' // owr-s2-39a step 5: a row's Copy link keeps the page's address terms
 import { ChevronDown } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
-import { useT } from '../../../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { formatDate } from '../../../../../../lib/i18n/format'
+import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
+import { money } from '../../../../quotes/model'
+import { dayInstant } from '../../../model'
 import { recordAddress } from '../../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../../shell/nav/office-nav'
 import { orderProfitabilityHref } from '../../../../../finance/margins/model'
@@ -15,9 +20,11 @@ import { marginOf } from '../margin'
 import { planHistoryHref, planOf } from '../plan'
 import { priceCheckOf } from '../price'
 import { stillToPayOf, totalsOf } from '../totals'
-import { invoicesHeadItems } from './InvoicesSection'
+import { invoiceRowItems, invoicesHeadItems } from './InvoicesSection'
 import { marginItems } from './MarginSection'
 import { planHeadItems } from './PaymentsSection'
+import { designPlanOf } from '../pay-rows'
+import { paymentActs, planRowActs, receivedPaymentsOf } from './PlanRow'
 import { priceCheckItems } from './PriceCheckSection'
 import { totalsCloseItems } from './TotalsSection'
 import { useSay } from './say'
@@ -35,6 +42,10 @@ import { useSay } from './say'
 export function MoneyMore({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
   const f = useFlowWords()
+  const frameWords = useT('record-frame')
+  const locale = useLocale()
+  const frame = useRecordFrame()
+  const search = useSearchParams()?.toString() ?? ''
   const say = useSay(order.currency)
   const words = { t, say, actions }
   const settlementPart = model.can.viewInvoices ? model.settlement : null
@@ -46,6 +57,19 @@ export function MoneyMore({ order, model, actions }: { order: Order; model: Orde
   if (schedule) {
     const plan = planOf({ order, schedule, settlement, can: model.can, stepCan: model.scheduleSteps?.can ?? null, today: model.today, stillToPay: stillToPayOf(order, settlement) })
     groups.push({ id: 'payments', title: t('moneyTab.payments.title'), items: planHeadItems(plan, { ...words, auditRead: model.can.auditRead === true, historyHref: planHistoryHref(model.prefix, order.id) }) })
+    // owr-s2-39a step 5 (look round 7 S2-15: no unfold and no ⋯ on the rows): each step's other acts and doors, under its name — the
+    // SAME builder as the old face's row ⋯ (planRowActs); "Change the payment step" stays the row's own sliders button.
+    const design = designPlanOf(plan)
+    const rowCtx = { t, frameWords, say, order, model, actions, frame, search }
+    for (const row of design.rows) groups.push({ id: `row-${row.anchor}`, title: say(row.title), items: planRowActs(row, rowCtx, ['CHANGE_STEP']).items })
+    // Each payment received: Open in Finance › Payments › and Copy the bank reference (its take-out is the row's own ✕).
+    if (model.can.viewPayments) {
+      for (const { payment, request } of receivedPaymentsOf(design.rows)) {
+        const day = formatDate(dayInstant(payment.receivedOn), { locale })
+        const title = model.can.price && payment.amount !== undefined ? `${money(payment.amount, request.currency, locale)} · ${day}` : day
+        groups.push({ id: `pay-${payment.allocationId}`, title: f('owr.money.paymentOf', { what: title }), items: paymentActs(payment, request, { t, locale, model, actions }).doors })
+      }
+    }
   }
   // Invoices & credit notes (invoices.view): Finance's list; the statement while nothing is invoiced (else the card's foot link).
   if (model.can.viewInvoices) {
@@ -53,6 +77,9 @@ export function MoneyMore({ order, model, actions }: { order: Order; model: Orde
     const empty = invoicesOf({ order, settlement: model.settlement?.value ?? null, sdi: model.sdi, can: model.can, invoiceHref, prefix: model.prefix }).rows.length === 0 && !model.settlement?.problem
     const statementHref = `${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}?tab=money#invoices`
     groups.push({ id: 'invoices', title: t('moneyTab.invoices.title'), items: invoicesHeadItems({ t, prefix: model.prefix, statement: empty && order.party ? { customer: customerNameOf(order.party), href: statementHref } : null }) })
+    // owr-s2-39a step 5 (look round 7 S2-15: "and the invoice row"): each invoice's doors under its number — the SAME builder as the old ⋯.
+    const rows = invoicesOf({ order, settlement: model.settlement?.value ?? null, sdi: model.sdi, can: model.can, invoiceHref, prefix: model.prefix }).rows
+    for (const row of rows) groups.push({ id: `inv-${row.id}`, title: row.invoice.number ?? t('money.draft'), items: invoiceRowItems(row, { t, frameWords, say, order, model, frame, search }) })
   }
   // Price check (the price grain, its read in): Customer's price… and Change our price › first, then the card's own ⋯.
   const read = model.can.price ? model.priceCheck?.read : undefined

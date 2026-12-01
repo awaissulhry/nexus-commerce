@@ -3,6 +3,7 @@ import type { Leg } from './legs/api'
 import type { LegAct } from './legs/model'
 import type { RowAct } from './doors'
 import { madeElsewhereChip } from './elsewhere/model'
+import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-39a step 2: the customer's short name (the ONE rule)
 import { goodsOf, type AtWarehouse, type Received, type ShipmentRow, type WhereModel } from './where'
 
 /**
@@ -183,7 +184,8 @@ export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>,
     mine,
     all: mine === null ? null : mine + (row.otherPieces ?? 0),
     parcels: row.parcels ? row.parcels.length : null,
-    to: leg ? { kind: 'warehouse', name: leg.warehouse.name } : { kind: 'customer', name: order.party?.legalName ?? '' },
+    // owr-s2-39a step 2 (look round 7 W-14f "C-name"; P/ship.js:148 `cn = esc(custOf(o).name)`): "To Seed Racing", the short name.
+    to: leg ? { kind: 'warehouse', name: leg.warehouse.name } : { kind: 'customer', name: order.party ? customerNameOf(order.party) : '' },
     sentOn: leg?.state === 'SENT_ON',
     carrier: row.carrier?.name ?? row.carrier?.code ?? null,
     transportBy: row.transportBy ?? null,
