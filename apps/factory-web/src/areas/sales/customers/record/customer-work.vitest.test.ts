@@ -181,10 +181,10 @@ describe('F-SA-276: the four views (no tabs inside the tab)', () => {
     expect(tab).not.toMatch(/WORK_JOINS|WORK_ADDS|WAITING_SET|workJoinedOf/)
   })
   it('F-CW-102: the set\'s own order on screen, its honest widths; Subject and Where it is share the room left (no stretched date)', () => {
-    expect(WORK_ORDER).toEqual(['picture', 'number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor'])
+    expect(WORK_ORDER).toEqual(['number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages', 'picture', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor'])
     // The sheet draws the host's set in the host's order; its other columns follow in their own order; ⋯ stays last.
     const sheet = ['picture', 'number', 'brand', 'status', 'whereItIs', 'newMessages', 'deposit', 'promised', 'urgency', 'waitingOn', 'customerUrgency', 'more'].map((colId) => ({ colId }))
-    expect(orderedByPreset(sheet, workPreset()).map((column) => column.colId)).toEqual(['picture', 'number', 'whereItIs', 'promised', 'urgency', 'newMessages', 'customerUrgency', 'waitingOn', 'deposit', 'brand', 'status', 'more'])
+    expect(orderedByPreset(sheet, workPreset()).map((column) => column.colId)).toEqual(['number', 'whereItIs', 'promised', 'urgency', 'newMessages', 'picture', 'customerUrgency', 'waitingOn', 'deposit', 'brand', 'status', 'more'])
     expect(orderedByPreset(sheet, null).map((column) => column.colId)).toEqual(sheet.map((column) => column.colId))
     // The honest widths (owr-s2-34): "SEED-SO-W39-01" beside its 30 px picture, "In ritardo" with its mark, "2 nuovi", the date.
     expect(WORK_MIN).toMatchObject({ number: 172, subject: 112, whereItIs: 194, promised: 98, urgency: 108, newMessages: 88, status: 196 })

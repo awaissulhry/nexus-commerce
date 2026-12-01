@@ -94,6 +94,10 @@ describe('F-CW-103: Customise tells the truth for the Work tab\'s set (S12; A1-B
     const base = sheetFor()
     expect(ticked(base)).toEqual(['number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages', 'more'])
     for (const id of ['picture', 'brand', 'status', 'waitingOn', 'deposit', 'shipped', 'priority', 'units', 'orderDate', 'supervisor', 'customerUrgency']) expect(ticked(base), id).not.toContain(id)
+    // The sheet's picture LEADS (context.leading): after the six it is no longer the frame's always-shown leading column (WORK_ORDER).
+    const leading = orderedByPreset(SHEET.map((column) => (column.colId === 'picture' ? { ...column, context: { leading: true } } : column)).map((column) => withPreset(column, workPreset(), false, label)), workPreset())
+    expect(ticked(leading)).not.toContain('picture')
+    expect(preferenceColumnsOf(toolColumnsOf(leading as readonly ColDef<unknown>[])).find((column) => column.key === 'picture')).not.toHaveProperty('alwaysShown')
     expect(Object.values(labels(base)).filter((text) => String(text).includes(' · from'))).toEqual([])
     expect(labels(base)).toMatchObject({ whereItIs: 'Where it is', urgency: 'Urgency', waitingOn: 'Waiting on', supervisor: 'Supervisor', status: 'Status' })
   })

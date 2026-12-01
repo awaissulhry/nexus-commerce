@@ -196,8 +196,12 @@ export const colsTermOf = (set: ColumnSet, notEqual: boolean): ColumnSet | null 
  * Status and a Picture of its own stay in Customise, offered unticked; a person who ticks one gets it at this page's width (WORK_MIN).
  */
 export const WORK_SET: readonly string[] = Object.freeze(['number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages'])
-/** The row's own order on screen: the design's six, the columns a person may add beside their kin (the sheet's ⋯ last). */
-export const WORK_ORDER: readonly string[] = Object.freeze(['picture', 'number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor'])
+/**
+ * The row's own order on screen: the design's six first, then the columns a person may add (the sheet's ⋯ last). The Picture of its own
+ * follows them: the six's first column (Picture · order) is the row's name in Customise — a picture before it would be the frame's
+ * always-shown leading column, ticked while the design face hides it (Customise must tell the truth, F-CW-103).
+ */
+export const WORK_ORDER: readonly string[] = Object.freeze(['number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages', 'picture', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor'])
 /**
  * The honest room of each column on this page. Beside the open thread at 1440 the tab has 863 px: the tick box (43, the grid engine's
  * own) and the sheet's ⋯ (48) leave 772 for the six — Picture · order 172 ("SEED-SO-W39-01" whole beside its 30 px picture), Subject
