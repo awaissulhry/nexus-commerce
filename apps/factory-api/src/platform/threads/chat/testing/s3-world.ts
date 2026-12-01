@@ -77,7 +77,9 @@ export async function s3World(h: Harness, namespace: string): Promise<S3World> {
     }
     const names: Record<keyof typeof office, string> = { owner: 'Olga Owner', sales: 'Sara Sales', salesB: 'Bruno Sales', designer: 'Dario Designer', nobody: 'Nina Nobody' }
     for (const [key, id] of Object.entries(office) as [keyof typeof office, string][]) {
-      await client.user.create({ data: { id, email: `${key.toLowerCase()}.${namespace}@example.com`, displayName: names[key], status: 'ACTIVE', audience: 'OFFICE', locale: 'en' }, select: { id: true } })
+      // owr-s1-22: an own prefix — the partner world runs every seed file, and seed/auth.ts already makes `owner.<namespace>@example.com`
+      // (User_tenantId_email_key): with the bare key the world never set up and every case of its files was SKIPPED.
+      await client.user.create({ data: { id, email: `s3.${key.toLowerCase()}.${namespace}@example.com`, displayName: names[key], status: 'ACTIVE', audience: 'OFFICE', locale: 'en' }, select: { id: true } })
     }
     // Their roles as the database holds them (the bell and the mention checks read the live roles: personReads): the owner, sales,
     // sales limited to customer B, the Factory designer; Nina Nobody holds none.
