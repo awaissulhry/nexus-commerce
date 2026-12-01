@@ -94,6 +94,16 @@ body {
   --nds-fchip-on-border: var(--nds-primary);
   --nds-fchip-on-fg: var(--nds-text);
 }
+/* owr-b-32 (32.13): THE FLOOR'S PRESSED CHIP, the same three as the office's — the floor draws ONE DS FilterChip, the chat search's "Find
+   in" kinds (floor/chat/view/FindBar.tsx `<FilterChip … className="fw-fchat-chip" pressed=…>`), and the design's floor chip pressed is
+   the office's `.fk` (prototype css/v2.css:693 `.fk[aria-pressed="true"]{background:var(--nds-primary-soft);border-color:var(--nds-primary);
+   color:var(--nds-text)}`; js/chat.js:96 the floor's `cd-fk` row; v2.css:714 `.fl .fk` sizes only). The DS default is the tonal trio
+   (17.1 above). WHERE: the floor (FloorApp's data-density="floor" on <html>), on the chip itself; only the three variables. */
+:where(:root[data-density='floor']) .nds-fchip {
+  --nds-fchip-on-bg: var(--nds-primary-soft);
+  --nds-fchip-on-border: var(--nds-primary);
+  --nds-fchip-on-fg: var(--nds-text);
+}
 
 /* owr-b-17 (17.2, look BASE B-27; S4 SP-1): NO COLUMN DIVIDERS in a grid's header row, as the design's tables draw none (prototype
    css/v2.css:888 `table.lt2 th{…border-bottom:1px solid var(--nds-border)…}` — the products list prod.js:57 and the record tables;
@@ -111,4 +121,131 @@ body {
    DS tokens only, no raw colour; packages/ui untouched. */
 :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-ag-wrap .ag-header-cell {
   --ag-header-column-border: none;
+}
+
+/* owr-b-32 (32.8, look S4 SP-1; shared-asks 2026-11-30 21:17 (b)): A LIST'S HEADER ROW IS WHITE, as the design's lists draw it — the grid's
+   own ground, no grey band (prototype css/v2.css:888 `table.lt2 th{…}`: no background of its own, on the white card — the products list
+   js/prod.js:57, the record tables js/rec.js `lt2 qstk`, cost, materials, tech pack, shipping, the structure; css/base.css:183 `.tbl th`
+   the same). The DS grid paints its header row on `--nds-grid-header-bg` = `--nds-surface-raised` (#f7f9fb; packages/ui grid/theme/
+   theme.ts:67 `headerBackgroundColor`, tokens.css:263) → AG's `--ag-header-background-color`, which AG paints on the header row's cells
+   and its filler (ag-grid-community 36.1.0: `.ag-header-row .ag-grid-scrolling-cells`, `.ag-grid-container-wrapper`, `.ag-header-row:after`).
+   The column-header row (`.ag-header-row-column`) takes the grid's own ground, `--nds-grid-bg` (= `--nds-surface`, tokens.css:262/:594:
+   white in light, the surface in dark); the variable is set on the row, so only that row reads it.
+   KEPT on the DS's raised head: (1) the grids the design draws as a SHEET or an ORDER GRID, whose head IS the raised surface (v2.css:437
+   `.sheet thead th{…background:var(--nds-surface-raised)…}`, v2.css:121 `.ogrid th{…background:var(--nds-surface-raised)}`), named by
+   their roots: the orders sheet `.fw-osh` (js/sheet.js:167), the office orders list `.fw-osl` (js/office.js:34 `ogrid`), a customer's
+   orders `.fw-so > .fw-list` (js/rec.js:182 ordersGrid; the list frame right under the orders list's root — the customer record's own
+   root is `.fw-so` too), the portal orders list `.fw-pol` (js/portal.js:29 `ogrid`), the price sheets `.fw-prs`
+   (js/sheet.js:256; S4's K13 b) and the agreed prices `.fw-agr` (S4's K8), the customers list `.fw-pty > .fw-list`
+   (js/rec.js:254 custList; the list frame right under the list's root — a party record's root is `.fw-pty` too), the
+   brand's book `.fw-bk-room` (js/crm.js:114, :141), the people by customer `.fw-pbc` (js/chat.js:239); (2) the column-group strip
+   (`.ag-header-row-group`, the DS's own sunken strip, grid.css:261) and the filter row. WHERE: every DS grid while the office or the
+   portal is the page (as 17.2 above); the floor keeps its kit. DS tokens only; packages/ui untouched. */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-ag-wrap:not(:is(.fw-osh, .fw-osl, .fw-so > .fw-list, .fw-pol, .fw-prs, .fw-agr, .fw-pty > .fw-list, .fw-bk-room, .fw-pbc) .nds-ag-wrap) .ag-header-row-column {
+  --ag-header-background-color: var(--nds-grid-bg);
+}
+
+/* owr-b-32 (32.10; S1's 2026-12-01 00:51 asks, answered 01:0x): THE PHONE'S BOTTOM BAR — the open page's tab is said by its words and its
+   icon in the primary, with NO accent line over it (prototype css/base.css:211-214: `.bottombar button[aria-current="page"]{color:
+   var(--nds-primary)}`, nothing else; base.css:210 the bar's own line on top). The DS draws a 3 px bar over the open tab (packages/ui
+   components/BottomBar/bottom-bar.css:63-71 `.nds-bottombar-tab::before`, :74 `.nds-bottombar-tab.on::before{background:var(
+   --nds-brand-accent, var(--nds-primary))}`) and already paints the open tab's words and icon in the primary (:73). So the bar over the
+   tab is clear again, nothing else. WEIGHT: the DS sheet comes with its component (BottomBar.tsx imports it), so it may load after
+   this file: the bar's own class makes this rule one step heavier (0,3,1 over the DS's 0,2,1). WHERE: the office AND the portal (their phone bar is the DS BottomBar; the floor draws its own bar,
+   floor/frame/view/PhoneBars.tsx). DS tokens only; packages/ui untouched. */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-bottombar .nds-bottombar-tab.on::before {
+  background: transparent;
+}
+
+/* owr-b-32 (32.1, look S5 W-98 (1), W-6 (4); shared-asks 2026-11-30 12:11 (2)): THE FLOOR'S DONE IN DARK as the design draws it — its dark
+   green with white words (prototype css/v2.css:334 `.bigbtn.ok{--t-solid:#047857}` over v2.css:329 `.bigbtn{…border:3px solid
+   var(--t-solid);background:var(--t-solid);color:#fff…}`; the prototype never restates it in dark), and the next department's chip on
+   it white with the department's solid words (v2.css:331 `.bigbtn .nx{…background:#fff;color:var(--t2-solid,#111)…}`). The DS floor
+   kit's success button reads `--nds-success-strong` / `--nds-text-inverse` (packages/ui floor/floor.css:96-100): in dark a light mint
+   (#6ee7a8, tokens.css:566) with dark navy words (#14223a, :519), and the chip on it the dark surface (floor/basket/basket.css:794).
+   The DS token that IS the design's green, one value in both themes: `--nds-grid-tone-emerald-solid` (#047857, tokens.css:369 / :680);
+   white = `--nds-white` (#ffffff, :13). WHERE: the floor (FloorApp sets data-density="floor" on <html>) in LIGHT AND DARK — the design's
+   one green (the DS light green #15803d differs too; the base lead, look S5). DS tokens only, no raw colour; packages/ui untouched. */
+:root[data-density='floor'] .nds-floor-btn.success {
+  background: var(--nds-grid-tone-emerald-solid);
+  border-color: var(--nds-grid-tone-emerald-solid);
+  color: var(--nds-white);
+}
+:root[data-density='floor'] .nds-floor-btn.success .fw-bk-nx {
+  background: var(--nds-white);
+  color: var(--fw-dept-solid, var(--fw-dept-fg));
+}
+
+/* owr-b-32 (32.2, look S5 W-90 (1), W-91 (1); shared-asks 2026-11-30 22:13): THE FLOOR FIELD'S FOCUS RING as the design draws it — a thin
+   blue ring 2 px outside the field, its edge as at rest (prototype css/base.css:64 `:focus-visible{outline:2px solid var(--nds-info);
+   outline-offset:2px}`, dark :65 `html.dark :focus-visible{outline-color:#9cc2f3}`; the floor's field is the plain `.inp`, base.css:153
+   + v2.css:1156 `.fhandin .inp`, with no focus rule of its own). The DS field rings in the TEXT colour, its edge primary, with a soft glow
+   (packages/ui primitives.css:406-411 `.nds-field:focus-within`; the textarea :449-452): navy in light, white in dark. The DS tokens hold
+   the design's two values: `--nds-info` = #1f6fde (tokens.css:115 → :17; the prototype's `--nds-info:#1f6fde`), dark `--nds-text-link` =
+   #9cc2f3 (tokens.css:569). WHERE: every DS field on the floor (FloorApp's data-density="floor" on <html>, so a floor window portalled to
+   <body> too) but the floor chat's own boxes (S5's `.fw-fchat`: the design's `.cd-q` / `.cd-in` draw their own focus, v2.css:546, :691).
+   DS tokens only; packages/ui untouched. */
+:root[data-density='floor'] :is(.nds-field:focus-within, .nds-textarea:focus):not(.fw-fchat *) {
+  border-color: var(--nds-border);
+  box-shadow: none;
+  outline: 2px solid var(--nds-info);
+  outline-offset: 2px;
+}
+:root.dark[data-density='floor'] :is(.nds-field:focus-within, .nds-textarea:focus):not(.fw-fchat *) {
+  outline-color: var(--nds-text-link);
+}
+
+/* owr-b-32 (32.3, look S5 W-14 (f), W-92 (f), W-94 (f), W-95 (f), W-96 (f)): THE FLOOR WINDOW'S FOOT — the design's grey band (prototype
+   css/v2.css:851 `.mfoot{padding:14px 20px;gap:10px;background:var(--nds-surface-raised)}` over css/base.css:223 `.mfoot{…border-top:1px
+   solid var(--nds-border-subtle)…}`; a phone v2.css:1396 `.mfoot{padding-top:12px;padding-bottom:12px}`). `--nds-surface-raised` IS the
+   design's band (#f7f9fb light = the DS grey-25, packages/ui tokens.css:21/:90; #1f2c3d dark, :522). The DS Modal's foot is the window's
+   white (components.css:682-690: 12 / 18 px, gap 8); its line is the body's bottom edge (:678), kept. WHERE: every floor window
+   (`.fw-floor-dialog`, the floor's ONE window class, floor/floor.css; the office and portal windows have their own frame,
+   lib/window-shell/window-frame.css, which leaves this class out). DS tokens only; packages/ui untouched. */
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-f {
+  gap: 10px;
+  padding: 14px 20px;
+  background: var(--nds-surface-raised);
+}
+@media (max-width: 719px) {
+  .nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-f {
+    padding-block: 12px;
+  }
+}
+
+/* owr-b-32 (32.4, look S5 W-4 (h), W-6 (h), W-19, W-76 (h), W-90 (h), W-91 (h)): THE FLOOR WINDOW'S HEAD AND PADDINGS as the design draws
+   them (prototype css/v2.css:848 `.modal{…border:1px solid var(--nds-border-subtle)…}`; :849 `.mhead{padding:16px 20px;gap:12px}` over
+   css/base.css:220 `.mhead{display:flex;align-items:center;…border-bottom:1px solid var(--nds-border-subtle)}`; :851 `.mbody{padding:18px
+   20px}`; v2.css:413 the floor's 48 px × with no pull; v2.css:860 the phone sheet `border-bottom:0`): a head of 16 + 48 + 16 px and its
+   line (81 px), centred; the body 20 px inside the window's 1 px edge (21 px from the outside) and 18 px above and below — the design's
+   foot space under a window that has no foot, whose body then draws no line at the window's end (the design's line is the foot's top).
+   The DS Modal: head 16 / 18 / 12 px with its title nudged to the 28 px controls (packages/ui components.css:604-620), body 12 / 18 px
+   between two lines (:669-681), no edge (:528-539); in the phone sheet the × pulls 8 px into the head (modalSheet.css `margin: -8px -8px
+   -8px 0`), so the floor's 48 px × made the head no taller there. Measured (look rows, design / real): PC 281 / 264 (Ask the office),
+   423 / 379 (Tell the office), 597 / 566 (Ask for help); the phone sheet 317 / 266. WHERE: every floor window (`.fw-floor-dialog`);
+   the title's 20 px and the 48 px × stay floor/floor.css's (S5). DS tokens only; packages/ui untouched. */
+.nds-modal.fw-floor-dialog {
+  border: 1px solid var(--nds-border-subtle);
+}
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-h {
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+}
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-h .t {
+  margin-top: 0;
+}
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-h .nds-modal-x {
+  margin: 0;
+}
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-b {
+  padding: 18px 20px;
+}
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-b:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 719px) {
+  .nds-backdrop.sheet > .nds-modal.fw-floor-dialog {
+    border-bottom: 0;
+  }
 }

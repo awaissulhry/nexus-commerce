@@ -34,7 +34,8 @@ afterEach(() => resetDepartments())
 
 describe('the model', () => {
   it('the fixed table is the seed\'s nine in the design\'s tones: 1 Pattern ruler blue … 7 Design indigo, 8 Molding brown, 9 Assembly lime', () => {
-    expect(FIXED_DEPARTMENTS.map(({ no, icon, tone }) => `${no} ${icon} ${tone}`)).toEqual(['1 ruler blue', '2 scissors orange', '3 layers pink', '4 shirt cyan', '5 shield-check purple', '6 package yellow', '7 pen-tool indigo', '8 cylinder brown', '9 puzzle lime'])
+    // owr-b-32 (32.6, pin moved; prototype js/prod.js:240 DEPTS): 7 Design pencil, 8 Molding droplet, 9 Assembly boxes (were pen-tool, cylinder, puzzle)
+    expect(FIXED_DEPARTMENTS.map(({ no, icon, tone }) => `${no} ${icon} ${tone}`)).toEqual(['1 ruler blue', '2 scissors orange', '3 layers pink', '4 shirt cyan', '5 shield-check purple', '6 package yellow', '7 pencil indigo', '8 droplet brown', '9 boxes lime'])
     expect(nine.map((dept) => dept.shortName)).toEqual(['Pattern', 'Cutting', 'Patch & print', 'Stitching', 'Quality', 'Packing', 'Design', 'Molding', 'Assembly'])
     expect(nine[2]).toMatchObject({ no: 3, name: 'Patchwork & printing', shortName: 'Patch & print', id: null })
     expect(fixedDepartments(departmentWordsFor('it'))[1]!.shortName).toBe('Taglio')
@@ -43,6 +44,27 @@ describe('the model', () => {
   it('every seeded icon id is a lucide icon; an unknown id (or an object key) is none — the part draws a plain dot', () => {
     for (const { icon } of FIXED_DEPARTMENTS) expect(departmentIconOf(icon), icon).toBe(DEPARTMENT_ICONS[icon])
     for (const id of ['hand-stitch', 'needle', '', null, undefined, 'toString', '__proto__']) expect(departmentIconOf(id), String(id)).toBeNull()
+  })
+
+  // owr-b-32 (32.6, look S5 W-4 (3); prototype js/prod.js:240 DEPTS `icon:'pencil'` · `'drop'` · `'boxes'`): the seed and the fixed table give the
+  // design's icons to 7 Design, 8 Molding, 9 Assembly; the map draws them (pencil → Pencil, droplet → Droplet, boxes → Boxes); the ids a
+  // database seeded earlier holds (pen-tool, cylinder, puzzle) still draw. Stitching keeps the shirt (the design's needle: no lucide icon).
+  it('owr-b-32: the design\'s icons for 7 Design (pencil), 8 Molding (droplet), 9 Assembly (boxes) — in the seed, the fixed table and the map', () => {
+    const seed = readFileSync(join(HERE, '../../../../../packages/factory-db/seed/product.ts'), 'utf8')
+    const seedIcon = (no: number): string | undefined => new RegExp(`\\{ number: ${no}, [^}]*icon: '([a-z-]+)'`).exec(seed)?.[1]
+    expect([7, 8, 9].map(seedIcon)).toEqual(['pencil', 'droplet', 'boxes'])
+    expect(seedIcon(4)).toBe('shirt')
+    // the fixed table is the seed's nine, icon for icon
+    for (const fixed of FIXED_DEPARTMENTS) expect(seedIcon(fixed.no), String(fixed.no)).toBe(fixed.icon)
+    expect(DEPARTMENT_ICONS.pencil).toBeDefined()
+    expect(DEPARTMENT_ICONS.droplet).toBeDefined()
+    expect(DEPARTMENT_ICONS.pencil).toBe(departmentIconOf('pencil'))
+    expect(DEPARTMENT_ICONS.droplet).toBe(departmentIconOf('droplet'))
+    expect(departmentIconOf('boxes')).not.toBeNull()
+    const icons = readFileSync(join(HERE, 'icons.ts'), 'utf8')
+    expect(icons).toContain('  pencil: Pencil,\n  droplet: Droplet,')
+    for (const old of ['pen-tool', 'cylinder', 'puzzle']) expect(departmentIconOf(old), old).not.toBeNull()
+    expect(departmentIconOf('needle')).toBeNull()
   })
 
   it('owr-s4-6b: the server\'s turn of seven (layers, boxes, pin, scissors, hand, ruler, flag) is drawn whole — none is a plain dot', () => {

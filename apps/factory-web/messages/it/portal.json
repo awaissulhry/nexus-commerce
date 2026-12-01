@@ -116,8 +116,6 @@
   "bottomBar": {
     "navigation": "Aree del portale",
     "more": "Altro",
-    "count_one": "{count} in attesa per voi",
-    "count_other": "{count} in attesa per voi",
     "currentInside": "qui c'è la pagina attuale"
   },
   "state": {

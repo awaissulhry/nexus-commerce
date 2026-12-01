@@ -124,3 +124,31 @@ describe('owb-of-lm20: a section title is never cut either', () => {
     expect(css).toContain('.fw-pt-head.is-marked .fw-pt-head-r { flex: 0 1 auto; justify-content: flex-start; margin-left: 0; }')
   })
 })
+
+// owr-b-32 (32.7; S4 look round 4 SP-3 phone): on a phone the band's acts are ONE wrapping row of buttons side by side at their own width
+// (prototype v2.css:893 `.band .acts{flex-wrap:wrap;justify-content:flex-start;width:100%}`); a page's group of band buttons (product.css
+// `.fw-pd-bandacts`, grown to the band's width) no longer stretches each button across its line.
+describe('owr-b-32 32.7 — the band’s buttons on a phone wrap side by side', () => {
+  const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
+  const phone = css.slice(css.lastIndexOf('@media (max-width: 719px)'))
+
+  it('why: the product page grows its group of band buttons to the band’s width on a phone (S4’s page rule, kept)', () => {
+    const product = readFileSync(new URL('../../products/styles/record/product.css', import.meta.url), 'utf8')
+    expect(product).toContain('.fw-rcf-primary:has(> .fw-pd-bandacts) { flex: 1 1 100%; min-width: 0; }')
+    expect(product).toContain('.fw-pd-bandacts > * { flex: 1 1 auto; justify-content: center; }')
+  })
+
+  it('the frame’s phone rules: the main slot and a page’s plain group of buttons draw no box; a band button keeps its own width', () => {
+    expect(phone).toContain('.fw-rcf-dband:not(.is-thread) .fw-rcf-dacts > .fw-rcf-primary,\n  .fw-rcf-dband:not(.is-thread) .fw-rcf-primary > span:not(.nds-tooltip):has(> :is(.nds-btn, .nds-tooltip)) { display: contents; }')
+    expect(phone).toContain('.fw-rcf-dband .fw-rcf-dacts :is(.nds-btn, .nds-tooltip) { flex: 0 1 auto; }')
+    // heavier than the page's rules (0,4,0 and 0,5,1 over 0,2,0; 0,3,0 over 0,1,0), so the order the sheets load in does not matter
+    expect(phone.indexOf('{ flex: 0 1 auto; }')).toBeGreaterThan(-1)
+  })
+
+  it('kept: the acts row itself (S3’s pins), the phone’s 36 px buttons, and the main slot waits while the conversation is open', () => {
+    expect(phone).toContain('.fw-rcf-dacts { width: 100%; margin-left: 0; justify-content: flex-start; }')
+    expect(phone).toContain('.fw-rcf-dband .fw-rcf-dacts .nds-btn, .fw-rcf-dband .fw-rcf-dacts .nds-btn.primary { height: 36px; }')
+    expect(phone).toContain('.fw-rcf-dband.is-thread .fw-rcf-primary, .fw-rcf-dband.is-thread .fw-rcf-people { display: none; }')
+    expect(phone.indexOf('.fw-rcf-dband.is-thread .fw-rcf-primary')).toBeLessThan(phone.indexOf('.fw-rcf-dband:not(.is-thread) .fw-rcf-dacts > .fw-rcf-primary'))
+  })
+})

@@ -3,7 +3,6 @@ import type { PartnerMessage } from '@nexus/ui/patterns/PartnerThread/index'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
-import { badgesOf } from '../../shell/model'
 import { portalNavFor } from '../../shell/nav/portal-nav'
 import type { PortalShellViewModel } from '../../shell/view/PortalShellView'
 import type { TasksViewModel } from '../../shell/view/TasksView'
@@ -46,7 +45,6 @@ export function shellOf(locale: Locale, over: Partial<PortalShellViewModel> = {}
     nav: portalNavFor({ can: CAN, kinds: ['SUPPLIER'] }),
     path: '/',
     prefix: PREFIX,
-    badges: badgesOf([{ area: 'orders', count: 2, words: { it: '2 da confermare', en: '2 to confirm' } }], locale),
     bell: { unread: 1, complete: true },
     notice: null,
     band: null,

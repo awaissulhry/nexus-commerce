@@ -7,7 +7,7 @@ import type { Locale } from '../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../lib/i18n/messages'
 import type { EmailFrequency } from './api'
 import type { PortalBand } from './frame'
-import { badgesOf, emailTopicNoteKey, noticesOf, type TaskRow } from './model'
+import { emailTopicNoteKey, noticesOf, type TaskRow } from './model'
 import { portalNavFor, type PortalKind } from './nav/portal-nav'
 import type { ShortcutGroup } from './view/FrameDialogs'
 import { PortalFrameCase, type PortalFrameCaseBuilder, type PortalFramePage, type PortalFramePopup } from './view/PortalFrameCase'
@@ -47,12 +47,6 @@ const ALL = (permission: string) => permission.startsWith('portal.') || permissi
 // owb-po4.1: the design review reads as a customer's buyer, who sees prices (Prices, Agreed prices and Payments drawn as they will be).
 const navFor = (kind: PortalKind, everyPage = true) => portalNavFor({ can: ALL, kinds: [kind], everyPage, prices: kind === 'CUSTOMER' })
 
-const BADGES = [
-  { area: 'orders', count: 2, words: { it: '2 da confermare', en: '2 to confirm' } },
-  { area: 'documents', count: 1, words: { it: '1 richiesto', en: '1 requested' } },
-  { area: 'quotes', count: 1, words: { it: '1 da approvare', en: '1 to approve' } },
-]
-
 /**
  * pp-w1 (w1.1; pp-fx1: shared by every record host's design case): the design review's band with the record frame's thread button ("Messages (2 new)" while the conversation is not on
  * screen) — the live frame puts it in the band itself (usePortalBandThread); a design case has no frame state to do it.
@@ -71,7 +65,6 @@ function shell(locale: Locale, over: Partial<PortalShellViewModel> = {}): Portal
     nav: navFor('CUSTOMER'),
     path: '/',
     prefix: PREFIX,
-    badges: badgesOf(BADGES, locale),
     bell: { unread: 3, complete: true },
     notice: null,
     band: null,
@@ -340,7 +333,7 @@ export const designScreen = defineDesignScreen<PortalFrameCaseBuilder>({
       id: 'customer',
       label: 'Customer: Home, what waits for you (branded)',
       model: caseOf((locale) => ({ shell: shell(locale), page: home(locale) })),
-      note: 'owb-po4: the office\'s rail (66 px, labels on hover or focus; badges with their nouns: "Orders, 2 to confirm") — Home · Orders · Customers · Products · People · Documents · Account — search, the bell (3 unread), the person menu. Tasks overdue first, due today with a countdown, a safe verb in place. Phone: the bottom bar (Home, Orders, New order, Account + More). Keys: / search, g h / g o / g p / g d, ?.',
+      note: 'owb-po4: the office\'s rail (66 px, labels on hover or focus; no count: owr-s1-7, owr-s1-19) — Home · Orders · Customers · Products · People · Documents · Account — search, the bell (3 unread), the person menu. Tasks overdue first, due today with a countdown, a safe verb in place. Phone: the bottom bar (Home, Orders, New order, Account + More). Keys: / search, g h / g o / g p / g d, ?.',
     },
     {
       id: 'today',
@@ -371,19 +364,19 @@ export const designScreen = defineDesignScreen<PortalFrameCaseBuilder>({
     {
       id: 'workshop',
       label: 'Subcontractor: Home, Jobs, Documents, Profile',
-      model: caseOf((locale) => ({ shell: shell(locale, { nav: navFor('SUBCONTRACTOR'), partyName: 'Laboratorio Esempio', freeForSuppliers: true, badges: null }), page: home(locale, []) })),
-      note: 'A workshop: four areas, no More on a phone. Nothing waits: the empty words. No badge known: no badge (never 0).',
+      model: caseOf((locale) => ({ shell: shell(locale, { nav: navFor('SUBCONTRACTOR'), partyName: 'Laboratorio Esempio', freeForSuppliers: true }), page: home(locale, []) })),
+      note: 'A workshop: four areas, no More on a phone. Nothing waits: the empty words.',
     },
     {
       id: 'loading',
       label: 'Loading',
-      model: caseOf((locale) => ({ shell: shell(locale, { badges: null, bell: null }), page: { kind: 'home', tasks: { state: 'loading', groups: [] } } })),
-      note: 'Skeletons in the shape of the rows; no badge and no bell count until they are read.',
+      model: caseOf((locale) => ({ shell: shell(locale, { bell: null }), page: { kind: 'home', tasks: { state: 'loading', groups: [] } } })),
+      note: 'Skeletons in the shape of the rows; no bell count until it is read.',
     },
     {
       id: 'error',
       label: 'The task list failed',
-      model: caseOf((locale) => ({ shell: shell(locale, { badges: null }), page: { kind: 'home', tasks: { state: 'error', groups: [] } } })),
+      model: caseOf((locale) => ({ shell: shell(locale), page: { kind: 'home', tasks: { state: 'error', groups: [] } } })),
       note: 'The problem in our words + Try again; a failed read is never drawn as an empty list.',
     },
     {

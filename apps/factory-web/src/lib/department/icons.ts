@@ -1,4 +1,4 @@
-import { Boxes, CircleDot, Cylinder, Flag, Hand, Layers, Package, PenTool, Pin, Puzzle, Ruler, Scissors, Shirt, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { Boxes, CircleDot, Cylinder, Droplet, Flag, Hand, Layers, Package, Pencil, PenTool, Pin, Puzzle, Ruler, Scissors, Shirt, ShieldCheck, type LucideIcon } from 'lucide-react'
 
 /**
  * owb-b4 w4.2 — a department's icon id (lucide kebab name, fixed by the seed: owb-b1 a.6) → its lucide icon. A fixed map, so the bundle
@@ -15,6 +15,10 @@ export const DEPARTMENT_ICONS: Readonly<Record<string, LucideIcon>> = Object.fre
   shirt: Shirt,
   'shield-check': ShieldCheck,
   package: Package,
+  // owr-b-32 (32.6; prototype js/prod.js:240 DEPTS): the design's icons of 7 Design and 8 Molding (9 Assembly's `boxes` is below); the seed
+  // gives them since owr-b-32. The three ids before stay: a database seeded earlier keeps them until it is seeded again or changed.
+  pencil: Pencil,
+  droplet: Droplet,
   'pen-tool': PenTool,
   cylinder: Cylinder,
   puzzle: Puzzle,

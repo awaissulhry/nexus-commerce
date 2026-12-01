@@ -14,7 +14,7 @@ import { pictureReader } from '../../../lib/record-picture/api'
 import { ChatPanelContext, type ChatPanel as FramePanel, type ChatPanelRecord } from '../../../lib/record-frame/chat-panel'
 import { PanelHostContext, type PanelPlace } from '../../../lib/record-thread/head/panel-place'
 import { useOfficeSession } from '../../../lib/session/context'
-import type { OfficeSession } from '../../../lib/session/session'
+import { splitOfficePath, type OfficeSession } from '../../../lib/session/session'
 import { useLiveChanges } from '../../../record-panels/live'
 import { WithMessages } from '../../../record-panels/i18n'
 import { OfficeRecordThread } from '../record-thread/OfficeRecordThread'
@@ -67,7 +67,11 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   const pictures = useMemo(() => pictureReader(client), [client])
   // owr-s1-6: the people's host extras of the office (New group: threads.groups.manageOwn / .manage; People by customer for roles.assign;
   // the group photo upload), around the whole office: the panel's New group and chat info, and the band's People faces.
-  const peopleHost = useMemo(() => chatPeopleHostOf({ door: 'office', permissions: session.permissions, companyCode: company, client }), [session.permissions, company, client])
+  // owr-s1-19 (F42, look r23): People by customer is the ADDRESS's company (`prefix`, `/w/<code>`). This host sits above the company
+  // layout's session (BASE's OfficeShellView mounts it; the pages' OfficeSessionProvider is inside): the session read here is the
+  // office layout's, whose company is null in a tenant of several companies (lib/session/session.ts) — so the owner's link was never drawn.
+  const pageCompany = splitOfficePath(prefix).company ?? company
+  const peopleHost = useMemo(() => chatPeopleHostOf({ door: 'office', permissions: session.permissions, companyCode: pageCompany, client }), [session.permissions, pageCompany, client])
   const enabled = true // the host is drawn only for a person with threads.read (OfficeChatPanelHost)
   const panelId = `fw-chat-panel-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const core = useChatPanelCore({ api, door: 'office', personId: session.user.id, panelId, enabled })

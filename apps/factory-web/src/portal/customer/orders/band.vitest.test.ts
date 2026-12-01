@@ -319,10 +319,12 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
     const at = css.indexOf('.fw-pband.nds-detailhdr-fold.is-folded .nds-detailhdr.dense .nds-detailhdr-meta > *,')
     expect(at).toBeGreaterThan(css.indexOf('@media (max-width: 719px)'))
     expect(css.slice(at, at + 260)).toMatch(/\.nds-detailhdr-meta \.nds-pill \{\s*opacity: 1;\s*transform: none;\s*pointer-events: auto;\s*\}/)
-    // Wider bands fold as the DS does; the ONE rule above the phone media that names the fold is owr-s1-17's two-row ORDER band, which keeps
-    // its height (the design: the title is never cut) — it fades nothing.
+    // Wider bands fold as the DS does; the rules above the phone media that name the fold are owr-s1-17's two-row ORDER band, which keeps
+    // its height (the design: the title is never cut), and owr-s1-19's 17 px title for a band that is NOT folded (the fold keeps the DS's
+    // smaller title) — neither fades anything.
     const wide = css.slice(0, css.indexOf('@media (max-width: 719px)'))
-    expect(wide.match(/is-folded/g)).toHaveLength(1)
+    expect(wide.match(/is-folded/g)).toHaveLength(2)
+    expect(wide).toContain('.fw-pband:not(.is-folded) .nds-detailhdr.dense .nds-detailhdr-title h1 {')
     expect(wide).toContain('.fw-pband.is-two-rows.nds-detailhdr-fold.is-folded .nds-detailhdr.dense {\n    height: auto;')
     expect(wide).not.toMatch(/is-folded[^{]*\{[^}]*opacity/)
   })

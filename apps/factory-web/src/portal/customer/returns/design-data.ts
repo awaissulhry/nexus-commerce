@@ -5,7 +5,6 @@ import { formatDateTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import type { PortalBand } from '../../shell/frame'
-import { badgesOf } from '../../shell/model'
 import { portalNavFor } from '../../shell/nav/portal-nav'
 import type { PortalShellViewModel } from '../../shell/view/PortalShellView'
 import type { ThreadViewModel } from '../../shell/view/ThreadView'
@@ -47,7 +46,6 @@ export function shellOf(locale: Locale, band: PortalBand, over: Partial<PortalSh
     nav: portalNavFor({ can: ALL, kinds: ['CUSTOMER'], everyPage: true }),
     path: '/returns',
     prefix: PREFIX,
-    badges: badgesOf([{ area: 'returns', count: 1, words: { it: '1 in attesa di te', en: '1 waiting for you' } }], locale),
     bell: { unread: 1, complete: true },
     notice: null,
     band,
