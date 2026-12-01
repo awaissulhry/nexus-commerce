@@ -25,6 +25,7 @@ import { ASK_COLUMNS, auditViewOf, eventIdsOf, eventPlaceOf, writeCheckTask } fr
 import { answerableAsk } from './asks'
 // owr-s5-25 step 1: whether the site's floor chat is on (its FLOOR_CHAT gate), when a note names a basket.
 import { floorChatOn } from '../../../platform/threads/floor/access'
+import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall2
 
 /**
  * A comment or a photo from the floor (B-W2b-47; MES-101 "Comment and photo", COL-017 "Photo and short video from the
@@ -103,9 +104,12 @@ export async function completeFile(request: FastifyRequest, workOrderId: string,
   const context = floorOf(request)
   const workOrder = await scanWorkOrder(request, workOrderId, PRODUCTION_SCAN)
   const uploader = siteUploader(request, context.tenantId, workOrder)
-  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'WorkOrder', recordId: workOrder.id, kind: 'PHOTO' }, select: { id: true } })) : null
+  // owr-f1-wall2: only a file shared with this site's floor (the mark every floor note photo is born with, announceFile above): an
+  // office-only file of the work order — available or still pending — is the same "File not found." as an unknown id, never confirmed.
+  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'WorkOrder', recordId: workOrder.id, kind: 'PHOTO', ...sharedWithFloorAt(workOrder.siteId) }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
-  return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey) }
+  // owr-f1-wall2: the floor's view of the file (the system uploader answers with the office's columns).
+  return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }
 
 export interface NoteInput {

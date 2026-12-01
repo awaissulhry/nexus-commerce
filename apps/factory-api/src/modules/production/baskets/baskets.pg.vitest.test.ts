@@ -27,6 +27,7 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall2
 
 /**
  * owb-fl1 (S5 server A) — the basket read, the home, the department pick and the quality photo's refusals, on the local stack
@@ -344,6 +345,9 @@ describe('the quality step photo — a step proved by a photo (owb-fl-f1a: `[p] 
     expect(sent.statusCode, sent.body).toBeLessThan(300)
     const photo = await ok('worker', 'POST', `/production/baskets/${A.bundle2}/checklist/PHOTO_FRONT/photo/${announced.file.id}/complete`, { workOrderOperationId: A.qc, clientEventId: eventId() })
     expect(photo.tick).toMatchObject({ stepCode: 'PHOTO_FRONT', outcome: 'DONE', fileId: announced.file.id })
+    // owr-f1-wall2: the floor's view of its own photo — none of the office's columns, no `priced`.
+    expect(photo.file).toMatchObject({ id: announced.file.id, visibility: ['OFFICE', 'FLOOR'] })
+    for (const column of NOT_FOR_THE_FLOOR) expect(photo.file, column).not.toHaveProperty(column)
     const after = await ok('worker', 'GET', `/production/baskets/${A.bundle2}`)
     expect(after.quality).toMatchObject({ ticks: { required: 1, done: 1 }, photos: { required: 1, done: 1 } })
     expect(after.quality.steps.every((step: Json) => step.done)).toBe(true)
@@ -1164,3 +1168,88 @@ describe('owr-s5-24 step 9 (a) — `can.start` says what the START will do (W-93
     expect((await ok('worker', 'GET', `/production/baskets/${again.id}`)).can.start).toBe(false)
   })
 })
+
+// ---- owr-f1-wall2 (the floor file walls): a floor device completes only a file shared with ITS floor ------------------------------
+/**
+ * Before: POST /production/floor-notes/work-orders/:workOrderId/files/:fileId/complete and POST /production/baskets/:bundleId/checklist/
+ * :stepCode/photo/:fileId/complete looked the file up by id, the work order and PHOTO only, through the site's SYSTEM uploader, and
+ * answered its OFFICE view — a floor device that sent the id of an office-only photo of the work order got its name, checksum, size and
+ * sharing (a priced one too), a pending office upload was confirmed by the floor, and the step photo route went on to its tick. Now
+ * such a file is the same "File not found." as an unknown id, nothing changes and nothing is written; the floor's own upload (born
+ * OFFICE + FLOOR at the work order's site) completes as before and answers the floor's view (platform/files/floor-view.ts).
+ */
+describe('owr-f1-wall2 — the work order\'s floor uploads complete only a file shared with the floor', () => {
+  beforeAll(async () => {
+    // The harness's own file store again: the design sheet block above ends with useFiles(undefined), which leaves every later upload
+    // of this file on no store (an announce answered 500).
+    useFiles(h.files)
+    // The quality step's photo step (as the photo block above sets it): PHOTO_FRONT on the QC operation.
+    await replica(
+      `UPDATE "RoutingOperation" r SET instructions = $2 FROM "WorkOrderOperation" o WHERE o.id = $1 AND r."revisionId" = o."styleRevisionId" AND r.seq = o."routingSeq"`,
+      [A.qc, 'Check the jacket.\n[ ] SEAMS Check the seams\n[p] PHOTO_FRONT Photo of the front'],
+    )
+  })
+
+  /** An OFFICE-ONLY photo of WO-0001 (no FLOOR, no floor site), priced, with a name and checksum of its own. */
+  async function officeOnlyPhoto(status: 'AVAILABLE' | 'PENDING_UPLOAD'): Promise<{ id: string; name: string; sha: string }> {
+    const id = newId()
+    const name = `Made-up office price sheet ${run} ${status}.jpg`
+    const sha = createHash('sha256').update(`office-only ${id}`).digest('hex')
+    const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
+    await admin(
+      `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "floorSiteId", "availableAt", priced)
+       VALUES ($1, $2, $3, 'WorkOrder', $4, 'PHOTO', $5, 'image/jpeg', 100, $6, $7, $8, $9::"FileStatus", '{OFFICE}'::"FileAudience"[], NULL, CASE WHEN $9 = 'AVAILABLE' THEN now() END, true)`,
+      [id, A.tenant, A.companyA, A.wo1, name, sha, store, `t/${A.tenant}/c/${A.companyA}/2026/${newId()}`, status],
+    )
+    return { id, name, sha }
+  }
+  const rowOf = async (fileId: string) => (await admin<{ status: string; version: number; visibility: string[] }>('SELECT status::text AS status, version, visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1', [fileId]))[0]!
+  const ticksOf = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "OperationChecklistResult" WHERE "bundleId" = $1', [A.bundle2]))[0]!.n
+  let events = 0
+  const eventId = () => `wall2-${run}-${String(++events).padStart(4, '0')}`
+  const ROUTES = {
+    'floor note': (fileId: string) => call('worker', 'POST', `/production/floor-notes/work-orders/${A.wo1}/files/${fileId}/complete`),
+    'quality step photo': (fileId: string) => call('worker', 'POST', `/production/baskets/${A.bundle2}/checklist/PHOTO_FRONT/photo/${fileId}/complete`, { workOrderOperationId: A.qc, clientEventId: eventId() }),
+  } as const
+
+  it('the allowed side: the floor note\'s own photo, announced, sent and completed (200), OFFICE + FLOOR; its answer is the floor\'s view', async () => {
+    const bytes = Buffer.from(`made-up floor note photo ${run} ${newId()}`)
+    const announced = await ok('worker', 'POST', `/production/floor-notes/work-orders/${A.wo1}/files`, { originalName: 'basket.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, 201)
+    expect(announced.file).toMatchObject({ status: 'PENDING_UPLOAD', visibility: ['OFFICE', 'FLOOR'], floorSiteId: A.siteA1 })
+    const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
+    expect(sent.statusCode, sent.body).toBeLessThan(300)
+    const done = await ok('worker', 'POST', `/production/floor-notes/work-orders/${A.wo1}/files/${announced.file.id}/complete`)
+    expect(done.file).toMatchObject({ id: announced.file.id, status: 'AVAILABLE', visibility: ['OFFICE', 'FLOOR'] })
+    for (const column of NOT_FOR_THE_FLOOR) expect(done.file, column).not.toHaveProperty(column)
+  })
+
+  for (const [route, complete] of Object.entries(ROUTES)) {
+    it(`${route}: an OFFICE-ONLY (priced) photo of the same work order, AVAILABLE → 404 "File not found." as an unknown id; unnamed, unchanged, no tick`, async () => {
+      const office = await officeOnlyPhoto('AVAILABLE')
+      const before = await rowOf(office.id)
+      const ticks = await ticksOf()
+      const refused = await complete(office.id)
+      expect(refused.statusCode, refused.body).toBe(404)
+      expect(refused.json().error.message).toBe('File not found.')
+      for (const secret of [office.name, office.sha, 'price sheet']) expect(refused.body).not.toContain(secret)
+      const unknown = await complete(newId())
+      expect(unknown.statusCode).toBe(404)
+      expect(unknown.json().error.message).toBe(refused.json().error.message)
+      expect(await rowOf(office.id)).toEqual(before)
+      expect(await ticksOf()).toBe(ticks)
+      expect((await admin<{ n: number }>('SELECT count(*)::int AS n FROM "OperationChecklistResult" WHERE "fileId" = $1', [office.id]))[0]!.n).toBe(0)
+    })
+
+    it(`${route}: a PENDING office-only upload of the same work order → the same 404; still pending, no tick`, async () => {
+      const pending = await officeOnlyPhoto('PENDING_UPLOAD')
+      const ticks = await ticksOf()
+      const refused = await complete(pending.id)
+      expect(refused.statusCode, refused.body).toBe(404)
+      expect(refused.json().error.message).toBe('File not found.')
+      for (const secret of [pending.name, pending.sha]) expect(refused.body).not.toContain(secret)
+      expect(await rowOf(pending.id)).toEqual({ status: 'PENDING_UPLOAD', version: 1, visibility: ['OFFICE'] })
+      expect(await ticksOf()).toBe(ticks)
+    })
+  }
+})
+// ---- end owr-f1-wall2
