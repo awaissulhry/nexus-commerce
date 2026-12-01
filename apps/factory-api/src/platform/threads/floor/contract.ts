@@ -158,6 +158,14 @@ const postAnswer = output({ key: z.string(), messageId: id(), at: instant(), ask
 
 export const floorChatPostContract = defineContract({ params: keyParams, body: floorChatPostBody, response: { 201: postAnswer, 200: postAnswer } })
 
+/**
+ * owr-f1-wall (the money wall on the floor chat's answers, contract.vitest "no money field anywhere"): the files platform's view without
+ * its `priced` lock flag. A floor chat file is the floor's own upload, never priced: a priced file never goes to a floor (files.ts
+ * pricedFileProblem; setPriced takes FLOOR off), write.ts asFloorFile strips the key, and complete takes only a FLOOR file — now the
+ * floor's answer cannot carry it either.
+ */
+const floorFileView = fileView.omit({ priced: true })
+
 export const floorChatFileContract = defineContract({
   params: keyParams,
   body: input({
@@ -169,7 +177,7 @@ export const floorChatFileContract = defineContract({
     /** A voice message: its length, by the device (at most two minutes); owr-s5-9: kept on the file in whole seconds (0: none said). */
     durationSeconds: z.number().min(0).max(600).optional(),
   }),
-  response: { 201: output({ file: fileView, upload: presignedView, reminder: reminder.nullable() }) },
+  response: { 201: output({ file: floorFileView, upload: presignedView, reminder: reminder.nullable() }) },
 })
 
-export const floorChatFileCompleteContract = defineContract({ params: input({ key: z.string().min(1).max(64), fileId: id() }), response: { 200: output({ file: fileView }) } })
+export const floorChatFileCompleteContract = defineContract({ params: input({ key: z.string().min(1).max(64), fileId: id() }), response: { 200: output({ file: floorFileView }) } })

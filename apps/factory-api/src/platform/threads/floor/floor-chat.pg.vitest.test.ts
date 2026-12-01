@@ -899,3 +899,73 @@ describe('owr-s5-20 step 9 — a worker\'s bubble names the department their pho
     }
   })
 })
+
+// ---- owr-f1-wall (the floor chat file WALL): POST /floor/chat/:key/files/:fileId/complete takes only a file shared with the floor ----
+/**
+ * Before: complete looked the file up by id, the chat's record and kind only, then answered the file's view through the site's SYSTEM
+ * uploader — a floor device that sent the id of an OFFICE-ONLY photo of its basket's work order got that file's name, checksum, size
+ * and sharing back (a priced one too: B-CP-014 never names it), and a pending office upload was confirmed by the floor. Now such a file
+ * is the same "File not found." as an unknown id, and nothing of it changes; the floor's own upload (born OFFICE + FLOOR) completes.
+ */
+describe('owr-f1-wall — the floor completes only a file shared with the floor', () => {
+  let gateOff: (() => Promise<void>) | null = null
+  beforeAll(async () => {
+    gateOff = await switchOnFloorChat((sql, values) => h.db.admin.query(sql, values as unknown[]), { tenantId: A.tenant, companyId: A.companyA, siteId: A.siteA1, byId: A.actor })
+  })
+  afterAll(async () => {
+    await gateOff?.()
+  })
+
+  /** An OFFICE-ONLY photo of WO-0001 (the chat record of A.bundle1's basket), priced, with a name and checksum of its own. */
+  async function officeOnlyPhoto(status: 'AVAILABLE' | 'PENDING_UPLOAD'): Promise<{ id: string; name: string; sha: string }> {
+    const id = newId()
+    const name = `Made-up office price sheet ${run} ${status}.jpg`
+    const sha = createHash('sha256').update(`office-only ${id}`).digest('hex')
+    const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
+    await admin(
+      `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "floorSiteId", "availableAt", priced)
+       VALUES ($1, $2, $3, 'WorkOrder', $4, 'PHOTO', $5, 'image/jpeg', 100, $6, $7, $8, $9::"FileStatus", '{OFFICE}'::"FileAudience"[], NULL, CASE WHEN $9 = 'AVAILABLE' THEN now() END, true)`,
+      [id, A.tenant, A.companyA, A.wo1, name, sha, store, `t/${A.tenant}/c/${A.companyA}/2026/${newId()}`, status],
+    )
+    return { id, name, sha }
+  }
+  const complete = (fileId: string) => call('worker', 'POST', `/floor/chat/${A.bundle1}/files/${fileId}/complete`)
+  const rowOf = async (fileId: string) => (await admin<{ status: string; version: number; visibility: string[] }>('SELECT status::text AS status, version, visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1', [fileId]))[0]!
+
+  it('the allowed side: the floor\'s own photo, announced, sent and completed (200), shared OFFICE + FLOOR; no `priced` key in either answer', async () => {
+    const body = Buffer.from(`made-up floor photo ${run} ${newId()}`)
+    const announced = await ok('worker', 'POST', `/floor/chat/${A.bundle1}/files`, { originalName: 'patch.jpg', contentType: 'image/jpeg', sizeBytes: body.length, sha256: createHash('sha256').update(body).digest('hex') }, 201)
+    expect(announced.file).toMatchObject({ status: 'PENDING_UPLOAD', visibility: ['OFFICE', 'FLOOR'] })
+    const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })
+    expect(sent.statusCode, sent.body).toBe(200)
+    const done = await complete(announced.file.id)
+    expect(done.statusCode, done.body).toBe(200)
+    bodies.push(done.body)
+    expect(done.json().file).toMatchObject({ id: announced.file.id, status: 'AVAILABLE', visibility: ['OFFICE', 'FLOOR'] })
+    for (const answer of [announced.file, done.json().file]) expect(answer).not.toHaveProperty('priced')
+  })
+
+  it('an OFFICE-ONLY (priced) photo of the same chat record, AVAILABLE: 404 "File not found." as an unknown id — no name, no checksum, nothing changed', async () => {
+    const office = await officeOnlyPhoto('AVAILABLE')
+    const before = await rowOf(office.id)
+    const refused = await complete(office.id)
+    expect(refused.statusCode, refused.body).toBe(404)
+    expect(refused.json().error.message).toBe('File not found.')
+    for (const secret of [office.name, office.sha, 'price sheet']) expect(refused.body).not.toContain(secret)
+    // The same answer as an id nobody has.
+    const unknown = await complete(newId())
+    expect(unknown.statusCode).toBe(404)
+    expect(unknown.json().error.message).toBe(refused.json().error.message)
+    expect(await rowOf(office.id)).toEqual(before)
+  })
+
+  it('a PENDING office-only upload of the same chat record: the same 404, and its row is still pending (the floor confirms nothing of the office)', async () => {
+    const pending = await officeOnlyPhoto('PENDING_UPLOAD')
+    const refused = await complete(pending.id)
+    expect(refused.statusCode, refused.body).toBe(404)
+    expect(refused.json().error.message).toBe('File not found.')
+    for (const secret of [pending.name, pending.sha]) expect(refused.body).not.toContain(secret)
+    expect(await rowOf(pending.id)).toEqual({ status: 'PENDING_UPLOAD', version: 1, visibility: ['OFFICE'] })
+  })
+})
+// ---- end owr-f1-wall

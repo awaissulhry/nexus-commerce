@@ -141,7 +141,9 @@ describe('owr-s5-9 — a voice message keeps its length, on the contracts', () =
   const voice = { key: 'everybody', messageId: '00000000-0000-4000-8000-0000000000aa', text: '', face: 'WORKER', name: 'Made-up Tilde', kind: 'VOICE', at: '2026-11-30T08:00:00.000Z', file: null }
   const search = floorChatSearchContract.response[200]
   const audio = { id: '00000000-0000-4000-8000-0000000000f3', kind: 'AUDIO', src: 'https://example.com/voice?sig=x', expiresAt: '2026-11-30T08:01:00.000Z' }
-  const message = { id: '00000000-0000-4000-8000-0000000000ab', at: '2026-11-30T08:00:00.000Z', face: 'OFFICE', name: null, kind: 'VOICE', text: '', cut: false, quote: null, mention: null, erased: false }
+  // owr-f1-wall (the same one-line fixture fix as owr-f1-s1): `department` (null for an OFFICE face) — a message carries it since
+  // owr-s5-20 step 9 (#2431, contract.ts authorDepartment).
+  const message = { id: '00000000-0000-4000-8000-0000000000ab', at: '2026-11-30T08:00:00.000Z', face: 'OFFICE', name: null, department: null, kind: 'VOICE', text: '', cut: false, quote: null, mention: null, erased: false }
 
   it('a voice hit says its length in whole seconds, 1 to 120; a voice kept before it says none (null); the field is always there', () => {
     expect(search.parse({ results: [{ ...voice, seconds: 6 }] }).results[0]!.seconds).toBe(6)
