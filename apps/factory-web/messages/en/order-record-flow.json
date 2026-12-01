@@ -607,6 +607,16 @@
     },
     "styleDraft": {
       "make": "Make style draft…"
+    },
+    "mat": {
+      "allHere": "Everything is here.",
+      "missing_one": "{count} thing is missing.",
+      "missing_other": "{count} things are missing.",
+      "canStart": "The work can start without them.",
+      "missingWhat": "Missing: {what}",
+      "what": {
+        "material": "material"
+      }
     }
   }
 }

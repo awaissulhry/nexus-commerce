@@ -256,3 +256,10 @@ button.fw-sheet-flagbtn {
   padding-left: 46px;
 }
 /* ---- end owr-s2-39b step 3 */
+/* owr-s2-42 (item 8, look round 8 C-O10a phone; prototype rec.js:181 `.qcards` in the sheet's card, v2.css `.card`): a design-bar host's
+   phone cards in ONE card — a subtle line, corner 12, padding 12 × 14; its head "<title> · N orders" left, the order in words right; its
+   foot "N rows" under a line. */
+.fw-so-dcard { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-12) var(--nds-space-14); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-2xl); background: var(--nds-surface); }
+.fw-so-dcard .nds-cardlist-count { flex: 1 1 auto; min-width: 0; }
+.fw-so-dcard-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--nds-space-8); width: 100%; min-width: 0; }
+.fw-so-dcard-f { margin: 0; padding-top: var(--nds-space-10); border-top: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }

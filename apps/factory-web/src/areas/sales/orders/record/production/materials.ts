@@ -1,6 +1,8 @@
 import type { ReadinessRow } from '../../../../production/work-orders/daily/api'
 import type { Materials } from '../../depth/api'
 import type { ShortageLine } from '../../../../purchasing/requests/ask/model'
+import type { Order } from '../../api' // owr-s2-42 item 5
+import { baseSizesOf } from '../lines-draft' // owr-s2-42 item 5: a line's sizes, the Lines tab's own rule
 
 /**
  * F-PT-303 (order PRODUCTION tab, 10-design §8; S9; bugs B40–B43; lead settle L4) — Materials, without a screen: do we have everything
@@ -147,4 +149,41 @@ export function materialsAnswerOf(goods: readonly CustomerGood[] | null, bought:
   if (workOrders === 0) return { kind: 'noWork' }
   if (goods === null && bought === null) return { kind: 'reading' }
   return { kind: 'allHere' }
+}
+
+// ---- owr-s2-42 (item 5, look round 8 S2-14; prototype rec.js:469-471 "Materials") ---------------------------------------------------------
+/**
+ * The design's Materials on the order's own read: ONE row a goods line — its picture, its name ("Seed leather jacket · Black"), what is
+ * missing (its material: the line's MATERIAL option not picked yet; `undefined` — not read — is never called missing), else its material
+ * and its sizes ("50: 2 · 52: 4"); the missing rows first. `missing` counts the missing things. Only what the order read gives (the
+ * design's "sizes" and "mockup" have no such fact on an order line: never claimed). Pure.
+ */
+export interface FlowMaterialRow {
+  readonly id: string
+  readonly name: string
+  readonly picture: string | null
+  readonly material: string | null
+  readonly sizes: string
+  readonly missing: readonly 'material'[]
+}
+
+export function flowMaterialsOf(order: Pick<Order, 'lines'>): { readonly rows: readonly FlowMaterialRow[]; readonly missing: number } {
+  const rows = order.lines
+    .filter((line) => !line.feeKind)
+    .map((line): FlowMaterialRow => {
+      const sizes = Object.entries(baseSizesOf(line))
+        .filter(([, count]) => count > 0)
+        .map(([size, count]) => `${size}: ${count}`)
+        .join(' · ')
+      return {
+        id: line.id,
+        name: [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '),
+        picture: line.picture?.small?.url ?? null,
+        material: line.material?.name ?? null,
+        sizes,
+        missing: line.material === null ? ['material'] : [],
+      }
+    })
+  const ordered = [...rows].sort((a, b) => b.missing.length - a.missing.length)
+  return { rows: ordered, missing: rows.reduce((sum, row) => sum + row.missing.length, 0) }
 }

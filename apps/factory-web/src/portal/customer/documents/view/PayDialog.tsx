@@ -1,6 +1,6 @@
 'use client'
 
-import { Landmark } from 'lucide-react'
+import { Banknote } from 'lucide-react' // owr-s2-42 item 9: the design's `bank` icon (sprite i-bank: a note, a circle, two dots)
 import { Banner, KeyValue } from '@nexus/ui/components'
 import { PaymentPanel } from '@nexus/ui/components/PaymentPanel/index'
 import { Button } from '@nexus/ui/primitives'
@@ -112,7 +112,7 @@ export function PayDialog({ model, actions }: { model: PayDialogModel; actions?:
           labels={ds.paymentPanel}
         />
         <p className="fw-pdoc-transfer">
-          <Landmark size={16} aria-hidden />
+          <Banknote size={16} aria-hidden />
           <span>{t(invoice ? 'pay.dialog.transfer' : 'pay.dialog.transferDeposit')}</span>
         </p>
       </div>

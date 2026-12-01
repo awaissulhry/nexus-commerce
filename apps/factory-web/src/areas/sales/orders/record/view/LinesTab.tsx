@@ -154,7 +154,8 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
       {/* ---- F-OL-04: Add a style (the order's own search), + Add a colour ---- */}
       {tab?.addStyle && <AddStyleDialog order={order} draft={draft} state={tab.addStyle} seesPrices={reader.prices} actions={actions?.linesTab} />}
       {addColourCard && <AddColourDialog card={addColourCard} style={styles[addColourCard.styleId]} actions={actions?.linesTab} />}
-      {tab?.review && <ReviewSave order={order} draft={draft} review={tab.review} seesPrices={reader.prices} freeze={ctx.freeze} floors={ctx.floors} portalGone={tab.portalGone} saving={busy} actions={actions?.linesTab} />}
+      {/* owr-s2-42 item 4: the design's ONE window (the orders sheet hosts it too); its head names the order's subject (the band's). */}
+      {tab?.review && <ReviewSave order={order} subject={model.flow?.subject ?? null} draft={draft} review={tab.review} seesPrices={reader.prices} freeze={ctx.freeze} floors={ctx.floors} saving={busy} actions={actions?.linesTab} />}
     </div>
   )
 }

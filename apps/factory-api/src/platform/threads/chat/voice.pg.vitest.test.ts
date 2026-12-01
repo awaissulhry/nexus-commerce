@@ -137,9 +137,9 @@ describe('owr-s1-3 s3.3 voice messages', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
 
   // owr-s1-23 (look r6 r7 cv-C3; the lead's yes 2026-12-01): a chat voice note keeps the length its upload announced, in whole seconds,
   // in StoredFile.durationSeconds (the column of owr-s5-9). It replaces owr-s1-3's 'no length is stored'. The office's thread read
-  // answers it as the attachment's `seconds`; the portal's read does not (factory_partner_runtime cannot read the column: it waits for
-  // the Owner's word on that grant).
-  it('owr-s1-23: an office and a portal voice keep their length; the office read answers `seconds`, the portal read none', async () => {
+  // answers it as the attachment's `seconds`; owr-s1-25 (the Owner's 2A, 2026-12-01 23:19): the portal's read too, for a voice note it
+  // may play — and still nothing of a voice note it may not see (an office note's; another customer's order).
+  it('owr-s1-23 / s1-25: a voice keeps its length; the office and the portal read `seconds`; the walls hold', async () => {
     const owner = officeAs(h, world, world.office.owner, everywhere(OWNER))
     const office = await announceVoice(owner, { type: 'SalesOrder', id: order }, voiceBody(77))
     const portal = await portalFile(buyer, 'SalesOrder', order, { originalName: 'voice.webm', contentType: 'audio/webm', sizeBytes: 2048, sha256: sha(newId()), durationSeconds: 7.6 })
@@ -161,13 +161,19 @@ describe('owr-s1-3 s3.3 voice messages', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     const fileIn = (messageId: string, fileId: string) => page.messages.find((message) => message.id === messageId)?.attachments.find((file) => file.id === fileId)
     expect(fileIn(ours.message.id, office.file.id)).toMatchObject({ id: office.file.id, kind: 'AUDIO', seconds: 77 })
     expect(fileIn(theirs.body.message.id, portal.body.file.id)).toMatchObject({ id: portal.body.file.id, kind: 'AUDIO', seconds: 8 })
-    // The portal reads its own voice note without a length key.
+    // owr-s1-25: the portal reads its own voice note's length — and the office note's voice nowhere (the office note stays the office's).
     const read = await buyer.get(`/portal/threads/SalesOrder/${order}`)
     expect(read.status).toBe(200)
     const mine = read.body.messages.find((message: { id: string }) => message.id === theirs.body.message.id)
-    expect(mine?.attachments.map((file: { id: string }) => file.id)).toEqual([portal.body.file.id])
-    expect(keysOf(read.body).has('seconds')).toBe(false)
+    expect(mine?.attachments).toEqual([expect.objectContaining({ id: portal.body.file.id, seconds: 8 })])
     expect(keysOf(read.body).has('durationSeconds')).toBe(false)
+    expect(JSON.stringify(read.body)).not.toContain(office.file.id)
+    expect(read.body.messages.some((message: { id: string }) => message.id === ours.message.id)).toBe(false)
+    // The wall: customer B reads nothing of this order's chat — no message, no file, no length.
+    const other = await buyerB.get(`/portal/threads/SalesOrder/${order}`)
+    expect(other.status).toBe(404)
+    expect(JSON.stringify(other.body)).not.toContain(portal.body.file.id)
+    expect(keysOf(other.body).has('seconds')).toBe(false)
   })
 })
 

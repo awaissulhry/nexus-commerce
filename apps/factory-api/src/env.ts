@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { isAbsolute, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 import { z } from 'zod'
@@ -12,7 +13,8 @@ import { trustedProxies, TrustedProxiesError } from '@nexus/factory-domain/core/
  * the Owner's Mac that file holds Commerce's production credentials, and its DATABASE_URL can never be picked up here.
  *
  * Variables:
- *   FACTORY_ENV               local | test | staging | production
+ *   FACTORY_ENV               local | test | own-server | staging | production (own-server: a real server on a machine of
+ *                             the Owner's own, off Railway; GOLIVE step 1, see the refusals below)
  *   FACTORY_DATABASE_URL      the runtime login `factory_app` (never the owner; openFactoryDatabase audits it at boot)
  *   FACTORY_DATABASE_CLIENTS  optional, 1-64: most Prisma clients each process keeps, one per tenant, floor site and
  *                             portal party (at most 160 MB of heap each); default factory-db's DEFAULT_CLIENT_CAPACITY (13)
@@ -32,17 +34,18 @@ import { trustedProxies, TrustedProxiesError } from '@nexus/factory-domain/core/
  *                             the sets `loopback` and `private`, comma or space separated, or `none`; local and test
  *                             default `loopback` (the web beside the API); staging and production must set it (Railway:
  *                             `private`, apps/factory-api/CLAUDE.md "Client address")
- *   FACTORY_SECRETS_MASTER_KEY  local and test only: the master key that wraps the data keys of sealed secrets
- *                             (platform/secrets), 32 random bytes in base64 (`openssl rand -base64 32`); optional (sealing
- *                             and opening fail without it)
+ *   FACTORY_SECRETS_MASTER_KEY  local, test and own-server only: the master key that wraps the data keys of sealed secrets
+ *                             (platform/secrets), 32 random bytes in base64 (`openssl rand -base64 32`); optional on local
+ *                             and test (sealing and opening fail without it), required on own-server
  *   FACTORY_KMS_KEY_ID        staging and production only, and required there: the AWS KMS key that wraps them instead
  *   FACTORY_AWS_REGION        default eu-south-1
  *   FACTORY_AWS_ACCESS_KEY_ID, FACTORY_AWS_SECRET_ACCESS_KEY
  *                             staging and production only, and required there: the IAM user for KMS (passed to the AWS
  *                             client explicitly, so it never falls back to a profile or another variable)
- *   FACTORY_LOCAL_FILES_DIR   local and test only: the folder of the local file store (the store of a FAKE R2
- *                             account; platform/files), an absolute path; default a folder under the system's
- *                             temporary directory named after FACTORY_QUEUE_PREFIX
+ *   FACTORY_LOCAL_FILES_DIR   local, test and own-server only: the folder of the local file store (the store of a FAKE
+ *                             R2 account; platform/files), an absolute path; local and test default to a folder under
+ *                             the system's temporary directory named after FACTORY_QUEUE_PREFIX; own-server requires it,
+ *                             outside the temporary directory (a restart may empty that one)
  *   FACTORY_HIDE_TEST_MODE_BANNER  local only (B-W2b-F58; the Owner's answer A of 11-15): `1` hides the office shell's top
  *                             TEST MODE bar on the Owner's local test server, while the test carrier and the fake SDI keep
  *                             working and every other TEST word stays (GET /shell/notices says the bar is hidden); refused on
@@ -56,6 +59,12 @@ import { trustedProxies, TrustedProxiesError } from '@nexus/factory-domain/core/
  *   - FACTORY_HIDE_TEST_MODE_BANNER on any FACTORY_ENV but local (B-W2b-F58);
  *   - FACTORY_ENV local or test: the database and Redis must be on this machine (loopback), and FACTORY_QUEUE_PREFIX
  *     must be set; no KMS or AWS variable (nothing local reaches AWS);
+ *   - FACTORY_ENV own-server (a real server off Railway, GOLIVE): never on Railway; an https web origin, a real cookie
+ *     secret and PIN pepper (as staging and production), the local master key and the local files folder (outside the
+ *     temporary directory) both required, no KMS or AWS variable, and FACTORY_TRUSTED_PROXIES. The database and Redis may
+ *     be on another host (the containers' own network). Everything else treats it as a live server: every other `local or
+ *     test` branch of the app (fakes, the local mailbox, placeholder texts, made-up GTIN ranges, unscanned outside
+ *     uploads, the read log's default) stays as on production;
  *   - FACTORY_ENV staging or production: only on Railway (RAILWAY_ENVIRONMENT set by the platform, never by the file),
  *     with an https web origin, a real cookie secret and PIN pepper of at least 32 characters each (never the local
  *     placeholders), the KMS key
@@ -93,7 +102,7 @@ const origin = z.string().refine(
 )
 
 const schema = z.object({
-  FACTORY_ENV: z.enum(['local', 'test', 'staging', 'production']),
+  FACTORY_ENV: z.enum(['local', 'test', 'own-server', 'staging', 'production']),
   FACTORY_DATABASE_URL: z.string().min(1),
   FACTORY_DATABASE_CLIENTS: z.coerce.number().int().min(1).max(64).optional(),
   FACTORY_REDIS_URL: z.string().min(1),
@@ -167,6 +176,51 @@ export function readFactoryVariables({ file = FACTORY_ENV_FILE, processEnv = pro
   return variables
 }
 
+/**
+ * What every live server needs (staging, production, own-server): an https web origin, a real cookie secret and PIN
+ * pepper (32+ characters, never the public local placeholders), and the proxies in front of the API named.
+ */
+function assertLiveBasics(env: z.infer<typeof schema>): void {
+  if (env.FACTORY_WEB_ORIGIN === undefined || !env.FACTORY_WEB_ORIGIN.startsWith('https://')) {
+    throw new FactoryEnvError(`FACTORY_WEB_ORIGIN must be set to the https origin of the factory web with FACTORY_ENV=${env.FACTORY_ENV}`)
+  }
+  const secret = env.FACTORY_COOKIE_SECRET
+  if (secret === undefined || secret.length < 32 || secret === LOCAL_COOKIE_SECRET) {
+    throw new FactoryEnvError(
+      `FACTORY_COOKIE_SECRET must be a random secret of at least 32 characters with FACTORY_ENV=${env.FACTORY_ENV} (not the local placeholder)`,
+    )
+  }
+  for (const key of ['FACTORY_PIN_PEPPER', 'FACTORY_PIN_PEPPER_PREVIOUS'] as const) {
+    const pepper = env[key]
+    if ((key === 'FACTORY_PIN_PEPPER' && pepper === undefined) || (pepper !== undefined && (pepper.length < 32 || pepper === LOCAL_PIN_PEPPER))) {
+      throw new FactoryEnvError(`${key} must be a random secret of at least 32 characters with FACTORY_ENV=${env.FACTORY_ENV} (not the local placeholder)`)
+    }
+  }
+  // B-W2b-F57: behind the web every browser would be the web's one address (one rate-limit budget for everybody).
+  if (env.FACTORY_TRUSTED_PROXIES === undefined || env.FACTORY_TRUSTED_PROXIES.trim() === '') {
+    throw new FactoryEnvError(
+      `FACTORY_TRUSTED_PROXIES must be set with FACTORY_ENV=${env.FACTORY_ENV}: the proxies in front of the API (on Railway \`private\`), or \`none\``,
+    )
+  }
+}
+
+/** A folder as written and as its real path (macOS: /tmp is a link into /private); the folder as written when it is missing. */
+function bothPaths(folder: string): string[] {
+  const written = resolve(folder)
+  try {
+    return [written, realpathSync(written)]
+  } catch {
+    return [written]
+  }
+}
+
+/** Whether a folder sits in the system's temporary directory, /tmp or /var/tmp (or their real paths): a restart may empty them. */
+function insideTemporaryFolder(folder: string): boolean {
+  const paths = bothPaths(folder).map((path) => path + sep)
+  const temporaries = [tmpdir(), '/tmp', '/var/tmp'].flatMap(bothPaths).map((path) => path + sep)
+  return paths.some((path) => temporaries.some((temporary) => path.startsWith(temporary)))
+}
+
 /** Validates the variables and applies the refusals. `railwayEnvironment` comes from the platform, never the file. */
 export function parseFactoryEnv(variables: Record<string, string>, railwayEnvironment: string | undefined): FactoryEnv {
   const parsed = schema.safeParse(variables)
@@ -204,26 +258,31 @@ export function parseFactoryEnv(variables: Record<string, string>, railwayEnviro
         throw new FactoryEnvError(`${key} is for staging and production only; with FACTORY_ENV=${env.FACTORY_ENV} secrets use FACTORY_SECRETS_MASTER_KEY`)
       }
     }
+  } else if (env.FACTORY_ENV === 'own-server') {
+    // GOLIVE step 1: a real server on the Owner's own machine. The live rules first, then what only this mode has.
+    if (railwayEnvironment !== undefined && railwayEnvironment !== '') {
+      throw new FactoryEnvError('FACTORY_ENV=own-server is for a machine of your own, not Railway (RAILWAY_ENVIRONMENT is set); use staging or production there')
+    }
+    assertLiveBasics(env)
+    if (env.FACTORY_SECRETS_MASTER_KEY === undefined) {
+      throw new FactoryEnvError('FACTORY_SECRETS_MASTER_KEY must be set with FACTORY_ENV=own-server: it wraps the stored secrets there (no AWS KMS)')
+    }
+    const files = env.FACTORY_LOCAL_FILES_DIR
+    if (files === undefined) {
+      throw new FactoryEnvError('FACTORY_LOCAL_FILES_DIR must be set with FACTORY_ENV=own-server: the files are kept in that folder there (no R2)')
+    }
+    if (insideTemporaryFolder(files)) {
+      throw new FactoryEnvError(`FACTORY_LOCAL_FILES_DIR must not be inside a temporary folder with FACTORY_ENV=own-server (${files}): a restart may empty it`)
+    }
+    for (const key of ['FACTORY_KMS_KEY_ID', 'FACTORY_AWS_ACCESS_KEY_ID', 'FACTORY_AWS_SECRET_ACCESS_KEY'] as const) {
+      if (env[key] !== undefined) throw new FactoryEnvError(`${key} is refused with FACTORY_ENV=own-server: secrets use FACTORY_SECRETS_MASTER_KEY there`)
+    }
   } else if (railwayEnvironment === undefined || railwayEnvironment === '') {
     throw new FactoryEnvError(
-      `FACTORY_ENV=${env.FACTORY_ENV} runs only on Railway (RAILWAY_ENVIRONMENT is not set); use local or test here`,
+      `FACTORY_ENV=${env.FACTORY_ENV} runs only on Railway (RAILWAY_ENVIRONMENT is not set); use local or test here, or own-server on a machine of your own`,
     )
   } else {
-    if (env.FACTORY_WEB_ORIGIN === undefined || !env.FACTORY_WEB_ORIGIN.startsWith('https://')) {
-      throw new FactoryEnvError(`FACTORY_WEB_ORIGIN must be set to the https origin of the factory web with FACTORY_ENV=${env.FACTORY_ENV}`)
-    }
-    const secret = env.FACTORY_COOKIE_SECRET
-    if (secret === undefined || secret.length < 32 || secret === LOCAL_COOKIE_SECRET) {
-      throw new FactoryEnvError(
-        `FACTORY_COOKIE_SECRET must be a random secret of at least 32 characters with FACTORY_ENV=${env.FACTORY_ENV} (not the local placeholder)`,
-      )
-    }
-    for (const key of ['FACTORY_PIN_PEPPER', 'FACTORY_PIN_PEPPER_PREVIOUS'] as const) {
-      const pepper = env[key]
-      if ((key === 'FACTORY_PIN_PEPPER' && pepper === undefined) || (pepper !== undefined && (pepper.length < 32 || pepper === LOCAL_PIN_PEPPER))) {
-        throw new FactoryEnvError(`${key} must be a random secret of at least 32 characters with FACTORY_ENV=${env.FACTORY_ENV} (not the local placeholder)`)
-      }
-    }
+    assertLiveBasics(env)
     if (env.FACTORY_SECRETS_MASTER_KEY !== undefined) {
       throw new FactoryEnvError(`FACTORY_SECRETS_MASTER_KEY (a local master key) is refused with FACTORY_ENV=${env.FACTORY_ENV}; secrets are wrapped by AWS KMS there`)
     }
@@ -232,12 +291,6 @@ export function parseFactoryEnv(variables: Record<string, string>, railwayEnviro
     }
     for (const key of ['FACTORY_KMS_KEY_ID', 'FACTORY_AWS_ACCESS_KEY_ID', 'FACTORY_AWS_SECRET_ACCESS_KEY'] as const) {
       if (env[key] === undefined) throw new FactoryEnvError(`${key} must be set with FACTORY_ENV=${env.FACTORY_ENV}: secrets are wrapped by AWS KMS there`)
-    }
-    // B-W2b-F57: behind the web every browser would be the web's one address (one rate-limit budget for everybody).
-    if (env.FACTORY_TRUSTED_PROXIES === undefined || env.FACTORY_TRUSTED_PROXIES.trim() === '') {
-      throw new FactoryEnvError(
-        `FACTORY_TRUSTED_PROXIES must be set with FACTORY_ENV=${env.FACTORY_ENV}: the proxies in front of the API (on Railway \`private\`), or \`none\``,
-      )
     }
   }
   return Object.freeze({

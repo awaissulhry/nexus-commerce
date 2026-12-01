@@ -27,7 +27,7 @@ import { useOrderWords } from './words'
 // ---- owb-po7.2 + po7.3: the drafts bar, Send… (Review and send), Take it back, Delete the drafts, Withdrawn, the picture window.
 import { Banner } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives' // owb-po7b: the delete question's buttons · owb-po-lm2: Find an order…
-import { ChevronRight, Landmark, Plus, SlidersHorizontal } from 'lucide-react' // owr-s2-3 (P12): + New row · Customise; owr-s2-7: Prices ›
+import { Banknote, ChevronRight, Plus, SlidersHorizontal } from 'lucide-react' // owr-s2-3 (P12): + New row · Customise; owr-s2-7: Prices › (owr-s2-42 item 9: the design's `bank` = Banknote)
 import type { PreferencesValue } from '@nexus/ui/patterns'
 import { PreferencesModal } from '../../../lib/i18n/ds-parts'
 import { pickedColumnsOf, pickedOfPreferences, preferencesOfPicked } from '../../../lib/orders-sheet/columns'
@@ -344,17 +344,21 @@ function ListContainer() {
   const openPicture = async (order: OrderRow) => {
     const page = pictureDoorOf(order)
     if (!page) return
-    const subject = rowTitleOf(order)
+    // owr-s2-42 (item 6, look round 8 M-113; prototype rec.js:80 `${portalNo(o)} · ${o.subject || 'New order'}`): the window names the order by
+    // its subject alone — the record's own (read here anyway; an ORDER row of the list carries none), else the row's — and the ONE title rule
+    // (lib/order-cells/order-title.ts, in OrderPictureWindowView) says "Your order 8 · New order" when there is none; never the PO in the
+    // subject's place (`rowTitleOf` falls back to the customer's reference: the list's own title, not this window's).
+    const subjectOf = (read: string | null | undefined) => read?.trim() || order.subject?.trim() || null
     try {
       if (page.kind === 'request') {
         const record = await fetchDraft(api, page.id)
         const files = record.request.files ? [...record.request.files.logos, ...record.request.files.references] : []
         const choices = files.filter((file) => file.contentType.startsWith('image/') || file.contentType === 'application/pdf').map((file) => ({ fileId: file.id, name: file.originalName ?? '—', kind: pictureKindOf({ type: file.contentType, name: file.originalName ?? '' }), small: null }))
         // owr-s2-22: a sent order's own number ("Your order 7", the row's); a draft none (D7) — "Your order".
-        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject, version: record.request.version, fileId: record.request.picture?.fileId ?? null, choices })
+        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.request.subject), version: record.request.version, fileId: record.request.picture?.fileId ?? null, choices })
       } else {
         const record = await fetchOrder(api, page.id)
-        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject, version: record.order.version, fileId: null, choices: [] })
+        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.order.subject), version: record.order.version, fileId: null, choices: [] })
       }
     } catch (error) {
       setNotice(refusalWords(error))
@@ -707,7 +711,7 @@ function ListContainer() {
             sentPrices ? (
               <Button asChild size="sm" variant="ghost">
                 <a href={sentPrices}>
-                  <Landmark size={14} aria-hidden /> {ts('ordersSheet.prices')} <ChevronRight size={14} aria-hidden />
+                  <Banknote size={14} aria-hidden /> {ts('ordersSheet.prices')} <ChevronRight size={14} aria-hidden />
                 </a>
               </Button>
             ) : null

@@ -100,12 +100,16 @@ describe('owr-s2-24 step 2 — the design’s 760 (`.modal.wide.sendmodal`: `.se
     expect(open).toMatch(/\n\s+width=\{760\}/)
     expect(open).toContain('icon={List}')
     expect(open).toContain('tone="orange"')
-    expect(text).toContain("import { Factory, List } from 'lucide-react'")
+    // owr-s2-42 item 4 (pin moved): + the foot's icons (✓ Save changes, × Discard) and the table's arrow; no Production section (Factory).
+    expect(text).toContain("import { ArrowRight, Check, List, X } from 'lucide-react'")
   })
 
   it('W-14e Review and save from the orders sheet (the same design window): 760', () => {
-    const open = openingOf(source('./list/office-sheet/windows/ReviewChangeWindow.tsx'), 'export function ReviewChangeWindow(', 'Modal')
-    expect(open).toMatch(/\n\s+width=\{760\}/)
+    // owr-s2-42 item 4 (pin moved): the sheet hosts the order page's ONE window (ReviewSave, 760 above) — no Modal of its own.
+    const host = source('./list/office-sheet/windows/ReviewChangeWindow.tsx')
+    expect(host).toContain("import { ReviewSave } from '../../../record/view/lines/ReviewSave'")
+    expect(host).toContain('return <ReviewSave order={order ?? readingOrderOf(row)}')
+    expect(host).not.toContain('<Modal')
   })
 
   it('Review and send (sheet.js:140 sendModal): 760 on the window frame', () => {

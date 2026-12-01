@@ -185,7 +185,8 @@ async function visibleAttachments(client: FactoryClient | CommandTx, caller: Par
   if (ids.length === 0) return seen
   const viewer = { audience: 'partner' as const, partyId: caller.context.partyId }
   const sees = seesPrices(caller.actor) // B-CP-023: the brand's Buyer, Finance, Admin (the partner price grain)
-  for (const row of await client.storedFile.findMany({ where: { id: { in: ids } }, select: FILE_PARTNER })) {
+  // owr-s1-25 (the Owner's 2A): + a voice note's kept length, which the partner role reads since 202612012330_files_voice_partner_policies.
+  for (const row of await client.storedFile.findMany({ where: { id: { in: ids } }, select: { ...FILE_PARTNER, durationSeconds: true } })) {
     if (row.status !== 'AVAILABLE' || !audienceSees(viewer, { ...row, visibility: row.visibility as FileAudience[] })) continue
     if (!can(caller.actor, FILES_READ, { companyId: row.companyId, partyId: row.partyId })) continue
     // B-CP-023: a priced file the reader may not open (a Designer, a Viewer) is shown locked — counted, never named (opening is 404).
@@ -193,7 +194,9 @@ async function visibleAttachments(client: FactoryClient | CommandTx, caller: Par
       seen.set(row.id, { id: row.id, kind: row.kind, originalName: '', contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, locked: PRICED_LOCK })
       continue
     }
-    seen.set(row.id, { id: row.id, kind: row.kind, originalName: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status })
+    // owr-s1-25: a voice note's kept length, only on a file that passed every check above (the reader may already play it).
+    const seconds = row.kind === 'AUDIO' && typeof row.durationSeconds === 'number' ? row.durationSeconds : null
+    seen.set(row.id, { id: row.id, kind: row.kind, originalName: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, ...(seconds !== null ? { seconds } : {}) })
   }
   return seen
 }
@@ -748,7 +751,7 @@ export async function announcePartnerFile(files: FilesRuntime, request: FastifyR
   const tenantId = caller.context.tenantId
   const uploader = partnerUploader(request, tenantId, place.companyId, place.partyId)
   // ---- owr-s1-3 s3.3: a sound from the composer is a VOICE message (AUDIO): its length announced (≤ 120 s; kept on the file right after
-  // the announce, owr-s1-23 — the portal's own read does not answer it: the partner role cannot read the column) and its own
+  // the announce, owr-s1-23; the portal's own read answers it since owr-s1-25) and its own
   // cap (PORTAL_VOICE_PER_RECORD), counted apart from the 50 files — a voice never fills the files' room, nor a file the voices'.
   const contentType = normaliseContentType(body.contentType)
   const kind = portalFileKindOf(contentType, { voice: true })

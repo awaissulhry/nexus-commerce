@@ -23,7 +23,7 @@ import type { ShipmentStatus, TransportBy } from '../shipments'
  */
 
 /** Environments (env.ts FACTORY_ENV). */
-export type LabelEnvironment = 'local' | 'test' | 'staging' | 'production'
+export type LabelEnvironment = 'local' | 'test' | 'own-server' | 'staging' | 'production'
 
 /** The carrier account a label is bought with. */
 export interface LabelAccount {

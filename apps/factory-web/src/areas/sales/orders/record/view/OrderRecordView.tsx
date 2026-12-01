@@ -70,6 +70,7 @@ import { bandHealthOf, healthInputOf, readOf } from '../overview/model'
 import { changesBadgeOf, changesDotOf, orderWaitingOf } from '../overview/model' // F-OP-117: the Changes count, R-22 (F-OP-301: the ONE call)
 import { createShipmentDoor } from '../shipments/model' // F-OP-121
 import { answerHeldOf, OWNER_WORDS_NS } from '../overview/people' // F-OO-111 (BC-2): "Who answers the customer…" held in the card's words
+import { orderPeopleOf } from '../overview/people' // owr-s2-42 (item 2): the people on the order — ONE rule for the band's faces and the People card
 // ---- F-PT-202: Planning's gate dialogs and a step's window, mounted once for the page ----
 import { GateDialogs } from '../../../../planning/milestones/view/GateDialogs'
 import { MilestoneDialog } from '../../../../planning/milestones/view/MilestoneDialog'
@@ -211,7 +212,9 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   // its faces are the order chat's members too — S1's ONE people read, as BandPeopleFaces and the Overview card — once read; before it
   // (or with no flow read), the order read's names as before.
   const flowMembers = model.flow?.members ?? null
-  const bandPeople: readonly { readonly name: string }[] = flowMembers?.state === 'ready' ? flowMembers.people.flatMap((face) => (face.hidden || !face.name ? [] : [{ name: face.name }])) : order.people
+  // owr-s2-42 (item 2, look round 8 S2-41 ONE count; prototype rec.js:104 `membersOf`): the members through the card's own rule
+  // (`orderPeopleOf`: each named, not hidden member once), so the band's number and the People card's count are ONE number.
+  const bandPeople: readonly { readonly name: string }[] = flowMembers?.state === 'ready' ? orderPeopleOf(flowMembers.people, () => '') : order.people
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   // F-OP-210 (11-dock §4; RC4): every tab link keeps the dock's scope (`thread=`): a pick in the dock survives a change of tab.
   const search = useSearchParams()?.toString() ?? ''
@@ -627,9 +630,12 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           {model.depth && <DepthNotice model={model.depth} actions={actions?.depth} />}
           {order.status === 'CANCELLED' && notMoney && <Banner tone="danger" title={t('record.cancelled', { reason: order.cancelReason ?? '—' })} />}
           {/* F-OO-111 (BC-1, Owner D5): on Overview the deposit and the yes banners step back — section 1's strips say the same with the
-              same doors (one place per fact); on every other tab they stay. Every band tag stays. */}
-          {depositOverdue && depositRequest && notOverview && notMoney && <Banner tone="danger" title={t('record.depositOpen', { date: formatDate(dayInstant(depositRequest.dueDate), { locale }) })} action={toMoney} />}
-          {gate.state === 'MISSING' && !isFinal(order) && notOverview && notMoney && <Banner tone="danger" title={t('record.depositMissing')} action={toMoney} />}
+              same doors (one place per fact); on every other tab they stay. Every band tag stays.
+              owr-s2-42 (item 1, look round 8 r10; prototype rec.js orderBody "ONE notice, and only on Overview"): on the real page (the flow's
+              face) no deposit banner over a tab either — Overview's deposit strip and the Money tab (its dot, its answer line) say it with the
+              same doors; this was the "1 more notice" fold over Lines. The older face keeps them on every tab but Overview and Money. */}
+          {depositOverdue && depositRequest && notOverview && notMoney && !model.flow && <Banner tone="danger" title={t('record.depositOpen', { date: formatDate(dayInstant(depositRequest.dueDate), { locale }) })} action={toMoney} />}
+          {gate.state === 'MISSING' && !isFinal(order) && notOverview && notMoney && !model.flow && <Banner tone="danger" title={t('record.depositMissing')} action={toMoney} />}
           {/* B-TH-256: a compliance gate still blocks a work order or a shipment of this order (the gate's own words).
               owr-s2-27 (look round 3 M-48; the design draws no notice above a tab's sections): on the real page (the flow's face) the notice
               stands on Overview only — Production › Problems & holds lists the same gates as rows (GateRows), one place per tab. */}
@@ -650,7 +656,10 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           {!model.flow || model.tab === 'overview' ? <RequestBandNotices order={order} model={model} /> : null}
           {/* B-W2b-368: the made-to-measure units the order waits for, each with its factory review. */}
           {model.reviewBanner}
-          {order.reapprovalNeededAt && !isFinal(order) && (
+          {/* owr-s2-42 (item 1, look round 8 r10; prototype rec.js orderBody "ONE notice, and only on Overview" — every other tab starts with
+              its own answer line): on the real page (the flow's face) "Waiting for the customer to accept the change · Amended · rev n" stands
+              on Overview only; Changes › Agreement says it on its own tab. The older face keeps it on every tab. */}
+          {order.reapprovalNeededAt && !isFinal(order) && (!model.flow || model.tab === 'overview') && (
             <Banner
               tone="warning"
               title={t('record.reapproval')}
@@ -666,7 +675,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           {/* B-TH-256: planning proposes new dates: Accept / Decline (orders.manage, never the proposer), "Tell the customer" only ticked. */}
           {/* F-PT-201: on Production the proposals live in Dates & plan (Accept / Decline… there); on every other tab here. */}
           {model.tab !== 'production' && <RePromiseNotices model={model.links} actions={actions?.links} />}
-          {gate.state === 'WAITING' && !depositOverdue && depositRequest && notOverview /* F-OO-111 */ && notMoney && <Banner tone="info" title={t('record.depositOpen', { date: formatDate(dayInstant(depositRequest.dueDate), { locale }) })} action={toMoney} />}
+          {gate.state === 'WAITING' && !depositOverdue && depositRequest && notOverview /* F-OO-111 */ && notMoney && !model.flow /* owr-s2-42 item 1 */ && <Banner tone="info" title={t('record.depositOpen', { date: formatDate(dayInstant(depositRequest.dueDate), { locale }) })} action={toMoney} />}
           {model.changed && (
             <Banner
               tone="info"

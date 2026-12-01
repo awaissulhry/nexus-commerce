@@ -26,12 +26,12 @@ const contextBytes = (context: EncryptionContext): Buffer =>
 export interface LocalKeyOptions {
   /** 32 bytes. */
   readonly masterKey: Uint8Array
-  /** Refused with staging or production. */
+  /** Refused with staging or production (allowed: local, test, own-server). */
   readonly environment: FactoryEnv['FACTORY_ENV']
 }
 
 export function localKeyProvider({ masterKey, environment }: LocalKeyOptions): KmsPort {
-  if (environment !== 'local' && environment !== 'test') {
+  if (environment !== 'local' && environment !== 'test' && environment !== 'own-server') {
     throw new LocalKeyRefusedError(`A local master key is refused with FACTORY_ENV=${environment}; secrets are wrapped by AWS KMS there.`)
   }
   const master = Buffer.from(masterKey ?? [])
