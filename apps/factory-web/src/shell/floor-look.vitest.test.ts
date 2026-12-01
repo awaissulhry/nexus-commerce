@@ -127,3 +127,42 @@ describe('owr-b-32 32.3 — the floor window’s foot: the design’s grey band'
     expect(readFileSync(new URL('../lib/window-shell/window-frame.css', import.meta.url), 'utf8')).toContain(":not(.full, .fw-floor-dialog, .nds-moresheet)")
   })
 })
+
+describe('owr-b-32 32.4 — the floor window’s head and paddings: the design’s numbers', () => {
+  const WINDOW = '.nds-backdrop > .nds-modal.fw-floor-dialog'
+
+  it('why: the DS head is 16 / 18 / 12 px with the title nudged, the body 12 / 18 px, no edge; the phone sheet pulls the × 8 px in', () => {
+    const components = ds('styles/components.css')
+    expect(components).toMatch(/\.nds-modal-h \{\s*flex-shrink: 0;\s*display: flex;\s*align-items: flex-start;\s*justify-content: space-between;\s*gap: 12px;\s*padding: 16px 18px 12px;/)
+    expect(components).toContain('margin-top: calc((var(--nds-control-h-sm) - 1lh) / 2);')
+    expect(components).toMatch(/\.nds-modal-b \{[^}]*padding: 12px 18px;/)
+    expect(ds('components/modalSheet.css')).toMatch(/\.nds-backdrop\.sheet > \.nds-modal \.nds-modal-x \{\s*width: 44px;\s*height: 44px;\s*margin: -8px -8px -8px 0;/)
+  })
+
+  it('the window’s 1 px subtle edge (v2.css:848); the head 16 / 20 px, centred, gap 12, the title not nudged, the × not pulled (v2.css:849, base.css:220)', () => {
+    expect(ruleOf('.nds-modal.fw-floor-dialog')).toContain('border: 1px solid var(--nds-border-subtle);')
+    const head = ruleOf(`${WINDOW} > .nds-modal-h`)
+    expect(head).not.toBeNull()
+    expect(head).toContain('padding: 16px 20px;')
+    expect(head).toContain('align-items: center;')
+    expect(head).toContain('gap: 12px;')
+    expect(ruleOf(`${WINDOW} > .nds-modal-h .t`)).toContain('margin-top: 0;')
+    expect(ruleOf(`${WINDOW} > .nds-modal-h .nds-modal-x`)).toContain('margin: 0;')
+  })
+
+  it('the body 18 / 20 px (v2.css:851); with no foot no line at the window’s end; the phone sheet no bottom edge (v2.css:860)', () => {
+    expect(ruleOf(`${WINDOW} > .nds-modal-b`)).toContain('padding: 18px 20px;')
+    expect(ruleOf(`${WINDOW} > .nds-modal-b:last-child`)).toContain('border-bottom: 0;')
+    const at = css.indexOf('.nds-backdrop.sheet > .nds-modal.fw-floor-dialog {')
+    expect(at).toBeGreaterThan(css.lastIndexOf('@media (max-width: 719px) {'))
+    expect(css.slice(at, css.indexOf('}', at))).toContain('border-bottom: 0;')
+  })
+
+  it('S5’s window rules stay theirs (the title 20 px, the 48 px ×): this kit sets no size on them; DS tokens only', () => {
+    const floor = readFileSync(new URL('../floor/floor.css', import.meta.url), 'utf8')
+    expect(floor).toContain('.nds-modal.fw-floor-dialog .nds-modal-h .t {\n  font-size: 20px;')
+    expect(ruleOf(`${WINDOW} > .nds-modal-h .nds-modal-x`)).not.toMatch(/width|height/)
+    expect(ruleOf(`${WINDOW} > .nds-modal-h .t`)).not.toMatch(/font-size/)
+    for (const selector of ['.nds-modal.fw-floor-dialog', `${WINDOW} > .nds-modal-h`, `${WINDOW} > .nds-modal-b`]) expect(ruleOf(selector), selector).not.toMatch(RAW)
+  })
+})

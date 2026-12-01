@@ -168,3 +168,40 @@ body {
     padding-block: 12px;
   }
 }
+
+/* owr-b-32 (32.4, look S5 W-4 (h), W-6 (h), W-19, W-76 (h), W-90 (h), W-91 (h)): THE FLOOR WINDOW'S HEAD AND PADDINGS as the design draws
+   them (prototype css/v2.css:848 `.modal{…border:1px solid var(--nds-border-subtle)…}`; :849 `.mhead{padding:16px 20px;gap:12px}` over
+   css/base.css:220 `.mhead{display:flex;align-items:center;…border-bottom:1px solid var(--nds-border-subtle)}`; :851 `.mbody{padding:18px
+   20px}`; v2.css:413 the floor's 48 px × with no pull; v2.css:860 the phone sheet `border-bottom:0`): a head of 16 + 48 + 16 px and its
+   line (81 px), centred; the body 20 px inside the window's 1 px edge (21 px from the outside) and 18 px above and below — the design's
+   foot space under a window that has no foot, whose body then draws no line at the window's end (the design's line is the foot's top).
+   The DS Modal: head 16 / 18 / 12 px with its title nudged to the 28 px controls (packages/ui components.css:604-620), body 12 / 18 px
+   between two lines (:669-681), no edge (:528-539); in the phone sheet the × pulls 8 px into the head (modalSheet.css `margin: -8px -8px
+   -8px 0`), so the floor's 48 px × made the head no taller there. Measured (look rows, design / real): PC 281 / 264 (Ask the office),
+   423 / 379 (Tell the office), 597 / 566 (Ask for help); the phone sheet 317 / 266. WHERE: every floor window (`.fw-floor-dialog`);
+   the title's 20 px and the 48 px × stay floor/floor.css's (S5). DS tokens only; packages/ui untouched. */
+.nds-modal.fw-floor-dialog {
+  border: 1px solid var(--nds-border-subtle);
+}
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-h {
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+}
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-h .t {
+  margin-top: 0;
+}
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-h .nds-modal-x {
+  margin: 0;
+}
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-b {
+  padding: 18px 20px;
+}
+.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-b:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 719px) {
+  .nds-backdrop.sheet > .nds-modal.fw-floor-dialog {
+    border-bottom: 0;
+  }
+}
