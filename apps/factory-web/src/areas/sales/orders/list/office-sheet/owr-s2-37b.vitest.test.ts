@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { createElement, type ReactElement } from 'react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { createTranslator, catalogueFor, messagesFor } from '../../../../../lib/i18n/messages'
@@ -73,7 +73,7 @@ describe('the List: the Customer cell', () => {
     const context: ListContext = { t, locale: 'en', department: () => null, onOpen: noop }
     const item = (row: ReturnType<typeof readRow>): ListRow => ({ key: orderKeyOf(row), order: sheetOrderOf(row, PREFIX, t), row })
     const draw = (data: ListRow) =>
-      renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders-sheet', 'order-life', 'department', 'record-picture']) }, createElement(ReaderProvider, { reader: 'office' }, createElement(CustomerCell as (params: never) => ReactElement | null, { data, context } as never))))
+      renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders-sheet', 'order-life', 'department', 'record-picture']) }, createElement(ReaderProvider, { reader: 'office' }, createElement(CustomerCell as never, { data, context } as never))))
     const named = draw(item(NAMED))
     expect(named).toContain('Alpha Racing</span>')
     expect(named).not.toContain('S.r.l.')
