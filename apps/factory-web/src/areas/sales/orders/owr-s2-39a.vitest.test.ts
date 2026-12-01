@@ -223,7 +223,7 @@ describe('owr-s2-39a step 5 — S2-15 Payments as the design (P/rec.js:664-673):
     const design = row.slice(row.indexOf('  if (design) {'), row.indexOf('  return (\n    <div className={`fw-om-pr${row.done'))
     expect(design).not.toMatch(/ExpandToggle|LineMenuButton|RequestBox/)
     expect(design).toContain('<SlidersVertical size={16} aria-hidden />')
-    expect(read('./record/money/view/PaymentsSection.tsx')).toContain('{design ? <PaymentsReceived rows={rows} order={order} model={model} actions={actions} /> : null}')
+    expect(read('./record/money/view/PaymentsSection.tsx')).toContain('{design ? <PaymentsReceived rows={rows} model={model} actions={actions} /> : null}')
     expect(read('./record/money/view/InvoicesSection.tsx')).toContain('menuOf={model.flow ? undefined : menuOf}')
     expect(read('./record/money/view/parts.tsx')).toContain("{items ? <LineMenuButton label={t('moneyTab.invoices.more', { number: row.name ?? number })} items={[...items]} /> : null}")
     const more = read('./record/money/view/MoneyMore.tsx')

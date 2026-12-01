@@ -78,7 +78,7 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
           ))}
         </div>
       ) : null}
-      {design ? <PaymentsReceived rows={rows} order={order} model={model} actions={actions} /> : null}
+      {design ? <PaymentsReceived rows={rows} model={model} actions={actions} /> : null}
       {plan.earlier.length > 0 ? <EarlierSteps rows={plan.earlier} say={say} currency={order.currency} /> : null}
     </Section>
   )

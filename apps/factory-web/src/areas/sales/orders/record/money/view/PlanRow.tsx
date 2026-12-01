@@ -306,7 +306,7 @@ export function receivedPaymentsOf(rows: readonly PlanRow[]): { readonly payment
  * held in the server's words where the state holds it, else the green "Received". Its other doors (Open in Finance ›, Copy the bank
  * reference) are in the Money tab's ONE More. Payments come with the plan read (payments.view): without it, nothing is drawn.
  */
-export function PaymentsReceived({ rows, order, model, actions }: { rows: readonly PlanRow[]; order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
+export function PaymentsReceived({ rows, model, actions }: { rows: readonly PlanRow[]; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
   const w = useFlowWords()
   const locale = useLocale()
