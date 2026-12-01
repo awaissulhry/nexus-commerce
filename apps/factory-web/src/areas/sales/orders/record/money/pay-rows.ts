@@ -22,7 +22,7 @@ export function designPlanOf(plan: Pick<PlanModel, 'rows' | 'final'>): DesignPla
   const rows: PlanRow[] = []
   for (const row of plan.rows) {
     const acts = [row.act, ...row.more].filter((act): act is PlanAct => act !== null)
-    const send = ask === null && !row.done ? acts.find((act) => act.id === 'send') : undefined
+    const send: PlanAct | undefined = ask === null && !row.done ? acts.find((act) => act.id === 'send') : undefined
     if (send) ask = { row, act: send }
     const left = acts.filter((act) => act !== send)
     const own = row.act && row.act !== send ? row.act : null

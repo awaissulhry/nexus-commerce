@@ -45,7 +45,7 @@ export function MoneyMore({ order, model, actions }: { order: Order; model: Orde
   const schedule = model.schedule?.value ?? null
   if (schedule) {
     const plan = planOf({ order, schedule, settlement, can: model.can, stepCan: model.scheduleSteps?.can ?? null, today: model.today, stillToPay: stillToPayOf(order, settlement) })
-    groups.push({ id: 'payments', title: t('moneyTab.payments.title'), items: planHeadItems(plan, { ...words, auditRead: model.can.auditRead, historyHref: planHistoryHref(model.prefix, order.id) }) })
+    groups.push({ id: 'payments', title: t('moneyTab.payments.title'), items: planHeadItems(plan, { ...words, auditRead: model.can.auditRead === true, historyHref: planHistoryHref(model.prefix, order.id) }) })
   }
   // Invoices & credit notes (invoices.view): Finance's list; the statement while nothing is invoiced (else the card's foot link).
   if (model.can.viewInvoices) {

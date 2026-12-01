@@ -55,7 +55,7 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
   const plan = planOf({ order, schedule: part.value, settlement, can: model.can, stepCan: model.scheduleSteps?.can ?? null, today: model.today, stillToPay: stillToPayOf(order, settlement) })
   // F-OM-201: the head's ⋯ — Change payment terms… · Add a step… (orders.moneyPlan + the price grain; held when the order is closed).
   // owr-s2-37a step 4 (look round 6 S2-15: no "⋯" on the money cards): on the design face they live in the Money tab's ONE More menu.
-  const head = planHeadItems(plan, { t, say, actions, auditRead: model.can.auditRead, historyHref: planHistoryHref(model.prefix, order.id) })
+  const head = planHeadItems(plan, { t, say, actions, auditRead: model.can.auditRead === true, historyHref: planHistoryHref(model.prefix, order.id) })
   // owr-s2-37a step 4 (prototype rec.js:663-673): the design face — the head's "Ask <customer> for the payment" (the first open row's Send
   // the page) and each row's ONE act "Record a payment…" where the plan offers it.
   const design = model.flow ? designPlanOf(plan) : null
