@@ -78,3 +78,24 @@ describe('step 3 — Me\'s face: 56 px, its letters 0.38 × 56 = 21.3 px (W-84 (
     expect(src('./me/view/MeView.tsx')).toContain("<PeoplePicture source={{ name: model.name, who: 'person' }} size=\"lg\" />")
   })
 })
+
+describe('step 4 — the frame head\'s team mark: 20 px, rounded 0.28 × 20, P\'s 2 px white ring, on every frame width (W-84 (f2), F7 (f))', () => {
+  const phone = src('./frame/phone.css')
+
+  it('one rule outside the phone block: 20 × 20, rounded, letters 0.38 × 20, the white ring at .9 — strong enough for the shared team rule', () => {
+    const mark = ruleOf(phone, '.fw-fhead .fw-fhead-team > .fw-ppic.is-team')
+    expect(mark).toContain('width: 20px;')
+    expect(mark).toContain('height: 20px;')
+    expect(mark).toContain('border-radius: calc(20px * 0.28);')
+    expect(mark).toContain('box-shadow: 0 0 0 2px color-mix(in srgb, var(--nds-white) 90%, transparent);')
+    expect(mark).toContain('--fw-ppic-letters: calc(20px * 0.38);')
+    // it stands before the phone block, so it reaches a PC too
+    expect(phone.indexOf('.fw-fhead .fw-fhead-team > .fw-ppic.is-team {')).toBeLessThan(phone.indexOf('@container nds-floor-frame (max-width: 759.98px) {'))
+  })
+
+  it('the phone block only puts the mark on the face\'s corner (P -6 / -6); its old size + ring rule (it lost to the shared rule) is gone', () => {
+    expect(phone).toContain('  .fw-fhead-team {\n    position: absolute;\n    inset-inline-end: -6px;\n    bottom: -6px;\n  }\n}')
+    expect(phone).not.toContain('.fw-fhead-team .fw-ppic {')
+    expect(src('./frame/view/PhoneBars.tsx')).toContain("<PeoplePicture source={{ name: team.name, who: 'team' }} size=\"sm\" />")
+  })
+})
