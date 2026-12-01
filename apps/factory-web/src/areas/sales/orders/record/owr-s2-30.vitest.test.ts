@@ -35,9 +35,10 @@ describe('owr-s2-30 step 1: Print again only after the first print; a never-prin
     expect(read('./view/production/WorkOrdersSection.tsx')).toContain('printAgainShownOf({ status: order.status, workOrders: order.chain.workOrders.length }')
   })
 
-  it('the window: the preview\'s printedAt null → the state notPrinted (no cards error, no act); its words in en and it', () => {
+  it('the window: not printed once (the door\'s fact, owr-s2-42) → the state notPrinted (no cards error, no act); its words in en and it', () => {
     const container = read('./print/PrintAgainWindow.tsx')
-    expect(container).toContain('if (preview.printedAt === null) setNotPrinted(true)')
+    // owr-s2-42 item 7 (pin moved, look round 8 M-118): the door's own fact (printedOnceOf), from the preview's existing work orders.
+    expect(container).toContain('if (!printedOnceOf({ workOrders: madeWorkOrdersOf(preview) })) setNotPrinted(true)')
     expect(container).toContain("notPrinted ? 'notPrinted'")
     expect(container).toContain('cardsMissing: cardsMissing && !notPrinted')
     const view = read('./print/view/PrintAgainView.tsx')

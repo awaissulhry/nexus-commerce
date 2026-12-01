@@ -6,7 +6,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/conte
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
 import { printAgain, printSheet, printStartPreview, readPlacements, type Placement, type PrintPreview, type SheetCard } from './api'
-import { againBodyOf, againCardsOf, againFormOf, againFormOnlyOf, againHeldOf, againPagesOf, againPagesWith, mayPrintOf, measurementKey, pageKey, PRINT_NS, toggledIn, type AgainForm, type AgainPage } from './model'
+import { againBodyOf, againCardsOf, againFormOf, againFormOnlyOf, againHeldOf, againPagesOf, againPagesWith, madeWorkOrdersOf, mayPrintOf, measurementKey, pageKey, printedOnceOf, PRINT_NS, toggledIn, type AgainForm, type AgainPage } from './model'
 import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
 import { PrintSheet } from './sheet/PrintSheet'
@@ -92,7 +92,10 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
         if (!live) return
         // owr-s2-30 (M-118): an order in production with no first print (made in production without "Print and start the work") has
         // nothing to print again: the print sheet's read answers 404 "Nothing was printed yet" — that is no failed read of the cards.
-        if (preview.printedAt === null) setNotPrinted(true)
+        // owr-s2-42 (item 7, look round 8 M-118): the SAME fact as the door (`printedOnceOf`, print/model.ts: the order has work orders), from
+        // the preview's existing work orders — the door and its window never disagree. The server still refuses a print again before any
+        // first print (refusal/NOT_PRINTED, said in its words on the act).
+        if (!printedOnceOf({ workOrders: madeWorkOrdersOf(preview) })) setNotPrinted(true)
         setPages(againPagesWith(againPagesOf(preview.pages), preview.pages, pageOnly))
         setBefore(preview.printedAgain)
       })

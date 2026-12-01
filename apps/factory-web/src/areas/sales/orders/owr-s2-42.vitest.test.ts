@@ -10,6 +10,7 @@ import { EMPTY_HISTORY, removeLine, reviewRowsOf, setCell, setText } from './rec
 import type { ReviewState } from './record/lines-tab-model'
 import { ReviewSave } from './record/view/lines/ReviewSave'
 import { flowMaterialsOf } from './record/production/materials'
+import { madeWorkOrdersOf, printAgainShownOf, printedOnceOf } from './record/print/model'
 import { orderPeopleOf, personChipsOf, type MemberFace } from './record/overview/people'
 import { requestHeadOf, requestTitleOf } from './draft/request-title'
 import { addPeopleOf, requestChatOf } from './draft/view/DraftOverview'
@@ -271,5 +272,32 @@ describe('owr-s2-42 item 6 — M-113: the portal List\'s picture window says "<n
 
   it('the window says it through the ONE title rule ("New order" with none)', () => {
     expect(read('../../../lib/record-picture/view/OrderPictureWindowView.tsx')).toContain("subtitle={orderTitleWith(model.number, model.subject, t('window.newOrder'))}")
+  })
+})
+
+// ---- item 7: M-118 — ONE "printed once" fact for the Print again door AND its window -----------------------------------------------------
+describe('owr-s2-42 item 7 — M-118: the door and its window read the SAME fact (printedOnceOf)', () => {
+  const preview = (ids: readonly (string | null)[]) => ({ workOrders: ids.map((workOrderId) => ({ workOrderId })) })
+
+  it('the preview\'s EXISTING work orders (an id) count; one the print would make (no id) does not', () => {
+    expect(madeWorkOrdersOf(preview(['wo-1', null]))).toBe(1)
+    expect(madeWorkOrdersOf(preview([null, null]))).toBe(0)
+    expect(madeWorkOrdersOf(preview([]))).toBe(0)
+  })
+
+  it('the look copy\'s SEED-SO-0002 (its seed work order, no first print): the door offers Print again… AND the window draws its pages', () => {
+    // the door (Production › Baskets): the order's own count
+    expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 1 }, true)).toBe(true)
+    // the window: the same helper on the preview's existing work orders → printed once → not the "never printed" words
+    expect(printedOnceOf({ workOrders: madeWorkOrdersOf(preview(['wo-seed'])) })).toBe(true)
+    // no work order at all: neither the door nor the window
+    expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 0 }, true)).toBe(false)
+    expect(printedOnceOf({ workOrders: madeWorkOrdersOf(preview([null])) })).toBe(false)
+  })
+
+  it('the window no longer decides by printedAt', () => {
+    const window = read('./record/print/PrintAgainWindow.tsx')
+    expect(window).toContain('if (!printedOnceOf({ workOrders: madeWorkOrdersOf(preview) })) setNotPrinted(true)')
+    expect(window).not.toContain('preview.printedAt === null')
   })
 })
