@@ -125,6 +125,11 @@ beforeAll(async () => {
   office = new Browser(h.app)
   expect((await office.signIn(NS, user.email, user.password)).status).toBe(200)
   await enrolTotp(h, office)
+  // F1 (end run 1: all 8 cases red): each portal sign-in above moved the harness clock 61 s ahead of the real one. A command stamps
+  // its rows with the harness clock, and the database refuses an agreement accepted more than a minute after ITS now() ("accepted now
+  // or before, never later") — so the acceptance answered 409 refusal/DATABASE_RULE and the book never opened. The harness just behind
+  // the real clock, as sales/portal-ordering/one-order.pg does.
+  h.clock.set(new Date(Date.now() - 2_000))
   ownOrder = (await one<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND "partyId" = $2 AND "companyId" = $3 AND status <> 'CANCELLED' ORDER BY number LIMIT 1`, [T, P1, companyA])).id
   openOrder = (await one<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND "partyId" = $2 AND status IN ('CONFIRMED', 'IN_PRODUCTION', 'READY') ORDER BY number DESC LIMIT 1`, [T, P1]))?.id ?? ''
   theirOrder = (await one<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND "partyId" <> $2 ORDER BY number LIMIT 1`, [T, P1]))?.id ?? ''
@@ -161,6 +166,7 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
     const stale = await call(browsers.buyer, 'POST', '/portal/brand-book/agreement', { textVersion: 'v-other' })
     expect(stale.status).toBe(409)
     expect(stale.body.error.issues[0].path).toBe('refusal/TEXT_CHANGED')
+    h.clock.advance(1_000) // F1: the harness clock stands still — a second on, so `since` leaves the earlier cases' rows out
     const since = h.clock.now()
     const accepted = await ok(browsers.buyer, 'POST', '/portal/brand-book/agreement', { textVersion: BOOK_AGREEMENT.textVersion }, 201)
     expect(accepted).toMatchObject({ accepted: true, acceptedByName: 'bea.buyer' })
@@ -173,6 +179,7 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
   })
 
   it('BOOK: a typed name is a customer (contact 0 carries it); typed cells save with their history; stale 409; NAME_NEEDED', async () => {
+    h.clock.advance(1_000) // F1: the harness clock stands still — a second on, so `since` leaves the earlier cases' rows out
     const since = h.clock.now()
     const made = (await ok(browsers.buyer, 'POST', '/portal/brand-book/customers', { name: '  Rider Anna Example  ' }, 201)).customer
     expect(made).toMatchObject({ name: 'Rider Anna Example', kind: 'RIDER', archivedAt: null, archivesOnDelete: false, version: 1, orders: [] })
@@ -297,6 +304,7 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
     const main = linked.customer.contacts[0]
     await ok(browsers.buyer, 'PATCH', `/portal/brand-book/contacts/${main.id}`, { version: main.version, phone: '+39 011 0000' })
     await ok(browsers.buyer, 'PATCH', `/portal/brand-book/customers/${c.id}`, { version: 1, note: 'A private note the factory never reads' })
+    h.clock.advance(1_000) // F1: the harness clock stands still — a second on, so `since` leaves the earlier cases' rows out
     const since = h.clock.now()
     const on = (await ok(browsers.buyer, 'POST', `/portal/brand-book/customer-orders/${link.id}/deliver-to`, { on: true })).customer
     expect(on.orders.find((o: Json) => o.id === link.id).deliverTo).toEqual({ name: 'Direct Rider Example', lines: 'Via Diretta 5', postcode: '10100', city: 'Torino', country: 'it', phone: '+39 011 0000' })
