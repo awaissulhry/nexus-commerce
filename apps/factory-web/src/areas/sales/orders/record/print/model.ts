@@ -265,5 +265,13 @@ export const PRINT_AGAIN_STATUSES = ['IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED']
  * SEED-SO-W39-02: its print sheet answers 404 "Nothing was printed yet"), so there is nothing to print again.
  */
 export function printAgainShownOf(order: { readonly status: string; readonly workOrders: number }, printStart: boolean): boolean {
-  return printStart && (PRINT_AGAIN_STATUSES as readonly string[]).includes(order.status) && order.workOrders > 0
+  return printStart && (PRINT_AGAIN_STATUSES as readonly string[]).includes(order.status) && printedOnceOf(order)
 }
+
+/**
+ * owr-s2-30 → owr-s2-39a (the S2 lead's bug, found by lead 04's S3 look: the PRINTED SO-2026-0002 still offered "Print and start the
+ * work…") — ONE fact: the order was printed once, i.e. it HAS work orders (the first print makes them; the order stays CONFIRMED until the
+ * floor starts). Print again… needs it (above); the band's main act "Print and start the work…" is offered only while it is NOT so
+ * (record/band/model.ts orderActOf). Never a second rule.
+ */
+export const printedOnceOf = (order: { readonly workOrders: number }): boolean => order.workOrders > 0

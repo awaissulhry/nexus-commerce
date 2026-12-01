@@ -39,6 +39,7 @@ import { PROMISE_REASON_CODES, PROMISE_REASON_WORDS, type PromiseReasonCode } fr
 import type { ApiIssue } from '../../../lib/api/errors'
 import type { SplitBody } from './api'
 import { lifeOfOrder, orderActOf, type LegFacts, type OrderAct } from './record/band/model' // owb-of5: the band's ONE act
+import { printedOnceOf } from './record/print/model' // owr-s2-39a: "Print and start the work…" only before the first print
 
 /**
  * The sales order screens' pure rules (SCR-038 list and board, SCR-039 the order studio; B-W1-25 part 2): what a person
@@ -777,7 +778,7 @@ export function bandStepOf(order: Order, can: OrderAbilities, readOnly: boolean,
   // only with production.print.start: "Make work orders" became it; the deposit and the release checks are said in S3's window),
   // In production → none, Ready to ship → Ship…, a leg on its way → It arrived, at our warehouse → Send on (S3's windows).
   const life = lifeOfOrder(order, legs)
-  const act = orderActOf({ life: life.life, note: life.note, may: { print: !!can.printStart, ship: (can.createShipment || !!can.planShipping) && readyToShipOf(order.progress) > 0 }, legs })
+  const act = orderActOf({ life: life.life, note: life.note, may: { print: !!can.printStart, ship: (can.createShipment || !!can.planShipping) && readyToShipOf(order.progress) > 0 }, legs, printed: printedOnceOf({ workOrders: order.chain.workOrders.length }) /* owr-s2-39a: the ONE first-print fact */ })
   if (act && act.act !== 'CONFIRM') return { kind: ACT_STEP[act.act], held: null, ...(act.shipmentId ? { shipmentId: act.shipmentId } : {}) }
   // Shipped or delivered (not waiting at our warehouse): closing it stays the next step (today's Close order…, held until settled).
   if (isShippedInFull(order) && life.life !== 'AT_OUR_WAREHOUSE') return { kind: 'close', held: closeHeld(order, can) }

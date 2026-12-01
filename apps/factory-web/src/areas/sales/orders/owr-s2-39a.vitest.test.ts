@@ -13,6 +13,9 @@ import { ddmmOf } from '../../../lib/record-thread/files-view/day'
 import { linksSchema, type OrderLinks } from './record/links/api'
 import { readyLinks } from './record/links/model'
 import { afterSalesOf, claimRowsOf } from './record/shipments/after-sales'
+import { orderActOf } from './record/band/model'
+import { printAgainShownOf, printedOnceOf } from './record/print/model'
+import { bandStepOf } from './model'
 import { shipLineOf } from './record/shipments/look'
 import type { ShipmentRow } from './record/shipments/where'
 
@@ -367,5 +370,28 @@ describe('owr-s2-39a step 9 — S1\'s look asks L9 / L10 on the office ORDER pag
     const table = read('./record/view/lines/StyleTable.tsx')
     expect(table).toContain('<StackBox min={tableMinWidth(columns)}>')
     expect(table).toContain("<div ref={ref} className={`fw-lt-scroll${stack ? ' is-stack' : ''}`}>")
+  })
+})
+
+describe('owr-s2-39a step 10 — BUG found by lead 04\'s S3 look: a PRINTED order (SO-2026-0002) offered "Print and start the work…" again', () => {
+  const confirmed = demoOrder('CONFIRMED')
+  const printed = { ...confirmed, chain: { ...confirmed.chain, workOrders: [{ id: 'wo-1', number: 'WO-00021', status: 'RELEASED', siteId: 'site-1', releasedAt: '2026-11-30T08:00:00.000Z' }] } } as unknown as typeof confirmed
+  const printer = { ...canOf('owner'), printStart: true }
+
+  it('ONE first-print fact (the first print makes the work orders): Print again… needs it, the band\'s Print offers only without it', () => {
+    expect(printedOnceOf({ workOrders: 0 })).toBe(false)
+    expect(printedOnceOf({ workOrders: 2 })).toBe(true)
+    expect(orderActOf({ life: 'CONFIRMED', may: { print: true } })).toEqual({ act: 'PRINT' })
+    expect(orderActOf({ life: 'CONFIRMED', may: { print: true }, printed: false })).toEqual({ act: 'PRINT' })
+    expect(orderActOf({ life: 'CONFIRMED', may: { print: true }, printed: true })).toBeNull()
+    expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 1 }, true)).toBe(true)
+    expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 0 }, true)).toBe(false)
+    expect(read('./record/print/model.ts')).toContain('PRINT_AGAIN_STATUSES as readonly string[]).includes(order.status) && printedOnceOf(order)')
+  })
+
+  it('both states on the band: confirmed and never printed → "Print and start the work…"; confirmed and printed → no main act', () => {
+    expect(bandStepOf(confirmed, printer, false).kind).toBe('printStart')
+    expect(bandStepOf(printed, printer, false)).toEqual({ kind: null, held: null })
+    expect(read('./model.ts')).toContain('printed: printedOnceOf({ workOrders: order.chain.workOrders.length })')
   })
 })
