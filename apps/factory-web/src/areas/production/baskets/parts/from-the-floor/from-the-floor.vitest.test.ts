@@ -1,0 +1,164 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import en from '../../../../../../messages/en/production-baskets.json'
+import it_ from '../../../../../../messages/it/production-baskets.json'
+import { messagesFor } from '../../../../../lib/i18n/messages'
+import { I18nProvider } from '../../../../../lib/i18n/provider'
+import { fromTheFloorSchema, type FromTheFloor } from '../../api'
+import { FromTheFloorView, type FromTheFloorActions, type FromTheFloorModel } from './FromTheFloorView'
+import { answerOf, oldestFirst, photoStateOf, photoTitleOf, toneOf, waitingCount } from './model'
+
+/**
+ * owr-s5-29 (build/briefs/owr-s5-29.md; P/fplus.js:183-197 floorSec, rec.js:11 `sec`, rec.js:472; look S2-14 / M-86) — the office order's
+ * Production tab › "From the floor" as the design's card: its count, tone and ONE answer line, the late rows, the photo rows with what each
+ * shows, and the acts each reader may use. Pure model + the view drawn to a string (no network). Written, not run (Owner rule).
+ */
+
+const at = (minute: number) => new Date(Date.UTC(2026, 10, 26, 8, minute)).toISOString()
+const photo = (fileId: string, minute: number, more: Partial<FromTheFloor['photos'][number]> = {}): FromTheFloor['photos'][number] => ({ fileId, src: null, at: at(minute), basketCode: 'B-0402', shared: false, what: null, ...more })
+const late = (id: string, minute: number, more: Partial<FromTheFloor['late'][number]> = {}): FromTheFloor['late'][number] => ({ id, days: 2, reason: 'MATERIAL', state: 'OPEN', at: at(minute), basketCodes: ['B-0402'], by: null, ...more })
+const read = (more: Partial<FromTheFloor> = {}): FromTheFloor => ({ started: true, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: 0 }, ...more })
+
+const NO_ACTS: FromTheFloorActions = { onShare: () => undefined, onKeep: () => undefined, onHolds: () => undefined, onChange: () => undefined, onRetry: () => undefined }
+const model = (value: FromTheFloor | null, more: Partial<FromTheFloorModel> = {}): FromTheFloorModel => ({ state: value ? 'ready' : 'loading', read: value, canShare: true, canAnswer: true, busy: null, problem: null, ...more })
+const draw = (value: FromTheFloorModel, locale: 'en' | 'it' = 'en'): string =>
+  renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['production-baskets', 'orders']) }, createElement(FromTheFloorView, { model: value, actions: NO_ACTS })))
+/** The page's words without tags (React's text markers and entities as the reader sees them). */
+const textOf = (html: string): string => html.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+
+describe('owr-s5-29 step 2 — the card\'s count, tone and answer (P fplus.js:184-191)', () => {
+  it('n = the photos that wait + the open warnings; yellow while n > 0, else slate', () => {
+    const value = read({ photos: [photo('f1', 1), photo('f2', 2, { shared: true }), photo('f3', 3, { kept: true })], late: [late('l1', 4), late('l2', 5, { state: 'KEPT' })] })
+    expect(waitingCount(value)).toBe(2)
+    expect(toneOf(value)).toBe('yellow')
+    expect(toneOf(read())).toBe('slate')
+    expect(toneOf(null)).toBe('slate')
+  })
+
+  it('a photo is NEW, SHARED or KEPT — shared wins (the customer has it)', () => {
+    expect(photoStateOf({ shared: false })).toBe('NEW')
+    expect(photoStateOf({ shared: false, kept: true })).toBe('KEPT')
+    expect(photoStateOf({ shared: true, kept: true })).toBe('SHARED')
+  })
+
+  it('the answer: n waits (+ the customer\'s photos when they have some) · Nothing waits (+ always the sentence) · Nothing yet', () => {
+    expect(answerOf(read({ photos: [photo('f1', 1)] }))).toEqual({ lead: { kind: 'waits', count: 1 }, withCustomer: null })
+    expect(answerOf(read({ photos: [photo('f1', 1), photo('f2', 2, { shared: true })], customerPhotos: { fromFloor: 1, fromChat: 0 } }))).toEqual({ lead: { kind: 'waits', count: 1 }, withCustomer: { kind: 'shared', count: 1 } })
+    expect(answerOf(read({ photos: [photo('f2', 2, { shared: true })], customerPhotos: { fromFloor: 1, fromChat: 2 } }))).toEqual({ lead: { kind: 'nothingWaits' }, withCustomer: { kind: 'split', total: 3, floor: 1, chat: 2 } })
+    // An answered warning alone: Nothing waits (no longer "Nothing yet": P round 36 W3-33), with the sentence even at 0.
+    expect(answerOf(read({ late: [late('l1', 1, { state: 'KEPT' })] }))).toEqual({ lead: { kind: 'nothingWaits' }, withCustomer: { kind: 'shared', count: 0 } })
+    expect(answerOf(read())).toEqual({ lead: { kind: 'nothingYet' }, withCustomer: null })
+    expect(answerOf(read({ customerPhotos: { fromFloor: 0, fromChat: 1 } }))).toEqual({ lead: { kind: 'nothingYet' }, withCustomer: { kind: 'split', total: 1, floor: 0, chat: 1 } })
+    // A reader who may not read the order's chat (fromChat null): the floor's photos only.
+    expect(answerOf(read({ photos: [photo('f2', 2, { shared: true })], customerPhotos: { fromFloor: 1, fromChat: null } })).withCustomer).toEqual({ kind: 'shared', count: 1 })
+  })
+
+  it('what a photo shows, as stored: "Quality check · <step words>", the step\'s name, or "Photo" — never a guess', () => {
+    expect(photoTitleOf({ kind: 'QUALITY', words: 'Photo of the front' })).toEqual({ kind: 'quality', view: 'Photo of the front' })
+    expect(photoTitleOf({ kind: 'QUALITY', words: null })).toEqual({ kind: 'quality', view: null })
+    expect(photoTitleOf({ kind: 'STEP', words: 'Sewing' })).toEqual({ kind: 'step', step: 'Sewing' })
+    expect(photoTitleOf({ kind: 'STEP', words: null })).toEqual({ kind: 'photo' })
+    expect(photoTitleOf({ kind: 'SOMETHING_NEW', words: 'x' })).toEqual({ kind: 'photo' })
+    expect(photoTitleOf(null)).toEqual({ kind: 'photo' })
+  })
+
+  it('oldest first, as the floor sent them (ties by id)', () => {
+    expect(oldestFirst([photo('b', 2), photo('a', 1), photo('c', 2)], (row) => row.fileId).map((row) => row.fileId)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('the answer parses with the new fields; an unknown `what` kind still parses (the card says "Photo")', () => {
+    const parsed = fromTheFloorSchema.parse({ ...read({ photos: [photo('f1', 1, { what: { kind: 'SOMETHING_NEW', words: 'x' } })] }), extra: true })
+    expect(parsed.photos[0]!.what).toEqual({ kind: 'SOMETHING_NEW', words: 'x' })
+    expect(() => fromTheFloorSchema.parse({ photos: [], late: [] })).toThrow()
+  })
+})
+
+describe('owr-s5-29 step 2 — the card drawn (look S2-14 / M-86)', () => {
+  const full = read({
+    photos: [photo('q1', 1, { what: { kind: 'QUALITY', words: 'Photo of the front' } }), photo('s1', 2, { what: { kind: 'STEP', words: 'Sewing' }, shared: true }), photo('k1', 3, { kept: true, basketCode: null })],
+    late: [late('l1', 4, { days: 2 }), late('l2', 5, { days: 1, state: 'KEPT', by: 'Mara Example' })],
+    customerPhotos: { fromFloor: 1, fromChat: 2 },
+  })
+
+  it('the design\'s card: camera tile, the count, ONE ⓘ, the answer, the late rows, the photo rows — no "Changed on the floor"', () => {
+    const text = textOf(draw(model(full)))
+    expect(text).toContain('From the floor')
+    expect(text).toContain('2 things wait for a decision. 3 photos with the customer: 1 from the floor, 2 from the chat.')
+    expect(text).toContain('The floor says: about 2 days late. Material missing · basket B-0402')
+    expect(text).toContain('The floor ·')
+    expect(text).toContain('The customer does not know yet.')
+    expect(text).toContain('Change the promise…')
+    expect(text).toContain('The date holds')
+    // The answered warning: a quiet line with its teller and the flag.
+    expect(text).toContain('The floor said: about 1 day late. Material missing · basket B-0402')
+    expect(text).toContain('Mara Example ·')
+    expect(text).toContain('Quality check · Photo of the front')
+    expect(text).toContain('Sewing')
+    expect(text).toContain('The customer sees it')
+    expect(text).toContain('Kept inside')
+    expect(text).toContain('Share with the customer')
+    expect(text).toContain('Keep inside')
+    expect(text).not.toContain('Changed on the floor')
+    expect(text).not.toContain('Nothing from the floor for this order yet.')
+    const html = draw(model(full))
+    expect(html).toContain('id="from-the-floor"')
+    expect(html).toContain('fw-sec-tone-yellow')
+    expect(html.match(/class="fw-sec-n"[^>]*>2</)).not.toBeNull()
+  })
+
+  it('order: the open warning, the answered one, then the photos oldest first', () => {
+    const text = textOf(draw(model(full)))
+    const order = ['The floor says:', 'The floor said:', 'Quality check · Photo of the front', 'Sewing', 'Kept inside'].map((words) => text.indexOf(words))
+    expect(order.every((index) => index >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+  })
+
+  it('who may not share reads "Waits for sales"; who may not answer gets no late buttons', () => {
+    const text = textOf(draw(model(full, { canShare: false, canAnswer: false })))
+    expect(text).toContain('Waits for sales')
+    expect(text).not.toContain('Share with the customer')
+    expect(text).not.toContain('Keep inside')
+    expect(text).not.toContain('Change the promise…')
+  })
+
+  it('nothing at all: "Nothing yet. A photo from the floor comes here. You share it with one tap." — slate, no count', () => {
+    const html = draw(model(read()))
+    expect(textOf(html)).toContain('Nothing yet. A photo from the floor comes here. You share it with one tap.')
+    expect(html).toContain('fw-sec-tone-slate')
+    expect(html).not.toContain('class="fw-sec-n"')
+  })
+
+  it('before the order has started (P rec.js:472): nothing is drawn', () => {
+    expect(draw(model(read({ started: false })))).toBe('')
+  })
+
+  it('in Italian: the card\'s words and "cesto"', () => {
+    const text = textOf(draw(model(full), 'it'))
+    expect(text).toContain('Dal reparto')
+    expect(text).toContain('2 cose aspettano una decisione.')
+    expect(text).toContain('cesto B-0402')
+    expect(text).toContain('Controllo qualità · Photo of the front')
+  })
+
+  it('every word the card uses is in en AND it; the old words are gone', () => {
+    const keys = ['title', 'info', 'waits_one', 'waits_other', 'nothingWaits', 'nothingYet', 'nothingYetMore', 'withCustomer_one', 'withCustomer_other', 'sharedCount_one', 'sharedCount_other', 'late', 'lateSays_one', 'lateSays_other', 'lateSaid_one', 'lateSaid_other', 'basket_one', 'basket_other', 'theFloor', 'notKnown', 'holds', 'changePromise', 'promiseChanged', 'photos', 'quality', 'qualityView', 'photo', 'share', 'keep', 'kept', 'customerSees', 'waitsForSales']
+    for (const words of [en, it_] as Record<string, any>[]) {
+      for (const key of keys) expect(typeof words.floor[key], key).toBe('string')
+      for (const gone of ['empty', 'changed', 'why', 'lateNote', 'inside', 'shared']) expect(words.floor, gone).not.toHaveProperty(gone)
+      expect(words).not.toHaveProperty('changeReason')
+      expect(words).not.toHaveProperty('lateState')
+    }
+    expect(en.floor.info).toBe('Photos and warnings that the floor sent for this order. You decide what the customer sees. The customer never sees who made a photo, and never a face.')
+  })
+
+  it('the rows use DS tokens only (no raw colour) and the kit, never a hand-made head', () => {
+    const css = readFileSync(new URL('../../baskets.css', import.meta.url), 'utf8')
+    const block = css.slice(css.indexOf('/* ── From the floor'), css.indexOf('/* ── owb-fl-lm4'))
+    expect(block).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i)
+    const view = readFileSync(new URL('./FromTheFloorView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("from '../../../../../lib/record-sections/Kit'")
+    expect(view).not.toContain('<h3')
+  })
+})

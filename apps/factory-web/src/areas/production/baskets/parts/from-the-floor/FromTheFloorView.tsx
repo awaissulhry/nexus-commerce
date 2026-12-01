@@ -1,19 +1,27 @@
 'use client'
 
-import { CalendarClock, Check, Clock, Eye, EyeOff, Factory, Route, Share2 } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Calendar, Camera, Check, Clock, Lock, Send } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import { Button, Pill } from '@nexus/ui/primitives'
+import { Button } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import type { FromTheFloor } from '../../api'
+import { OfficeFlag } from '../../../../../lib/orders-sheet/view/OfficeCards'
+import { PartFailed, PartReading, Section } from '../../../../../lib/record-sections/Kit'
+import type { FloorPhoto, FromTheFloor, LateWarning } from '../../api'
 import { BASKETS_NAMESPACE } from '../../model'
-import { isEmpty, lateOpen, newestFirst } from './model'
+import { answerOf, answeredLates, openLates, photosOf, photoStateOf, photoTitleOf, toneOf, waitingCount, type FloorAnswer } from './model'
 import '../../baskets.css'
 
 /**
- * owb-fl9 step 4 — the part "From the floor" (design § 5zf D): the floor's photos with **Share with the customer** / **Keep inside**,
- * "Changed on the floor" (who, what, why), and Will be late with **The date holds** / **Change the promise…**. Empty → one sentence.
- * Office only. The view fetches nothing (FromTheFloorPart.tsx reads and sends).
+ * owb-fl9 step 4, owr-s5-29 step 2 — the part "From the floor" as the design's card (P/fplus.js:183-197 floorSec, drawn with rec.js:11
+ * `sec`; look S2-14 / M-86): ONE section of the shared kit (lib/record-sections/Kit — as the order's other Production sections): the camera
+ * tile, yellow while something waits (else slate), wide (the tab draws it over both columns), the count n (none at 0), ONE ⓘ, the ONE
+ * answer line; then the open late warnings (The floor says: about n days late. · Change the promise… · The date holds), the answered ones
+ * as quiet lines with their flag, and the photo rows (the picture, what it shows, its basket and time; Share with the customer · Keep
+ * inside, or its flag). Not drawn at all before the order has started (P rec.js:472). "Changed on the floor" is not in this card: S4's line
+ * routes show it under each line's route (prod.js:284 floorStepsNote; one path per change). Office only. The view fetches nothing
+ * (FromTheFloorPart.tsx reads and sends).
  */
 
 export interface FromTheFloorModel {
@@ -21,8 +29,7 @@ export interface FromTheFloorModel {
   readonly read: FromTheFloor | null
   readonly canShare: boolean
   readonly canAnswer: boolean
-  /** Photos kept inside on this page (Keep inside calls nothing). */
-  readonly keptInside: readonly string[]
+  /** What runs now (a photo's or a warning's id); while anything runs every act of the card waits. */
   readonly busy: string | null
   readonly problem: string | null
 }
@@ -32,120 +39,181 @@ export interface FromTheFloorActions {
   readonly onKeep: (fileId: string) => void
   readonly onHolds: (lateId: string) => void
   readonly onChange: (lateId: string) => void
+  readonly onRetry: () => void
 }
+
+/** The section's address on the tab. */
+export const FROM_THE_FLOOR_ID = 'from-the-floor'
 
 export function FromTheFloorView({ model, actions }: { model: FromTheFloorModel; actions: FromTheFloorActions }) {
   const t = useT(BASKETS_NAMESPACE)
-  const locale = useLocale()
-  const when = (at: string) => formatDateTime(at, { locale })
   const read = model.read
+  // P rec.js:472 `started ? floorSec(o) : ''`: before the factory's yes the card is not drawn.
+  if (read && !read.started) return null
+  const ready = model.state === 'ready' && read ? read : null
+  const n = ready ? waitingCount(ready) : 0
+  const opens = ready ? openLates(ready) : []
+  const olds = ready ? answeredLates(ready) : []
+  const photos = ready ? photosOf(ready) : []
+  const held = model.busy !== null ? t('window.busy') : null
   return (
-    <section className="fw-ff" aria-labelledby="fw-ff-title">
-      <h3 id="fw-ff-title" className="fw-bb-wh">
-        <Factory aria-hidden className="fw-bb-icon" /> {t('floor.title')}
-      </h3>
-      {model.state === 'loading' ? <p className="fw-bb-muted">{t('floor.loading')}</p> : null}
-      {model.state === 'failed' ? <p className="fw-bb-muted">{t('floor.failed')}</p> : null}
+    <Section
+      id={FROM_THE_FLOOR_ID}
+      title={t('floor.title')}
+      icon={<Camera size={16} aria-hidden />}
+      tone={toneOf(ready)}
+      count={n > 0 ? n : null}
+      info={t('floor.info')}
+      answer={ready ? <AnswerWords answer={answerOf(ready)} /> : undefined}
+    >
+      {model.state === 'loading' ? <PartReading rows={2} height={34} /> : null}
+      {model.state === 'failed' ? <PartFailed part={t('floor.title')} problem="problem.read.unavailable" onRetry={actions.onRetry} /> : null}
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
-      {read && model.state === 'ready' && isEmpty(read) ? <p className="fw-bb-muted">{t('floor.empty')}</p> : null}
-
-      {read && read.late.length > 0 ? (
-        <div className="fw-ff-block">
-          <h4 className="fw-ff-h">
-            <CalendarClock aria-hidden className="fw-bb-icon" /> {t('floor.late')}
-          </h4>
-          <ul className="fw-ff-list">
-            {newestFirst(read.late).map((late) => (
-              <li key={late.id} className="fw-ff-row">
-                <div className="fw-ff-what">
-                  <Pill tone={lateOpen(late) ? 'danger' : 'neutral'} icon={<Clock aria-hidden />}>
-                    {t('floor.lateDays', { count: late.days })}
-                  </Pill>
-                  <span>{t(`lateReason.${late.reason}`)}</span>
-                  <bdi className="fw-bb-code">{late.basketCodes.join(', ')}</bdi>
-                  <span className="fw-bb-muted">{when(late.at)}</span>
-                </div>
-                {lateOpen(late) && model.canAnswer ? (
-                  <div className="fw-bb-targets">
-                    <Button size="sm" heldReason={model.busy === late.id ? t('window.busy') : null} onClick={() => actions.onHolds(late.id)}>
-                      <Check aria-hidden /> {t('floor.holds')}
-                    </Button>
-                    <Button size="sm" variant="primary" heldReason={model.busy === late.id ? t('window.busy') : null} onClick={() => actions.onChange(late.id)}>
-                      <CalendarClock aria-hidden /> {t('floor.changePromise')}
-                    </Button>
-                  </div>
-                ) : (
-                  <Pill tone={late.state === 'KEPT' ? 'success' : late.state === 'CHANGED' ? 'info' : 'warning'}>{t(`lateState.${late.state}`)}</Pill>
-                )}
-              </li>
-            ))}
-          </ul>
-          <p className="fw-bb-muted">{t('floor.lateNote')}</p>
-        </div>
+      {opens.length + olds.length > 0 ? (
+        <ul className="fw-ff-rows" aria-label={t('floor.late')}>
+          {opens.map((late) => (
+            <LateRow key={late.id} late={late} open>
+              {model.canAnswer ? (
+                <span className="fw-ff-acts">
+                  <Button size="sm" variant="primary" heldReason={held} onClick={() => actions.onChange(late.id)}>
+                    <Calendar size={14} aria-hidden /> {t('floor.changePromise')}
+                  </Button>
+                  <Button size="sm" variant="secondary" heldReason={held} onClick={() => actions.onHolds(late.id)}>
+                    <Check size={14} aria-hidden /> {t('floor.holds')}
+                  </Button>
+                </span>
+              ) : null}
+            </LateRow>
+          ))}
+          {olds.map((late) => (
+            <LateRow key={late.id} late={late} open={false}>
+              <OfficeFlag tone="slate" icon={Check}>
+                {late.state === 'KEPT' ? t('floor.holds') : t('floor.promiseChanged')}
+              </OfficeFlag>
+            </LateRow>
+          ))}
+        </ul>
       ) : null}
-
-      {read && read.photos.length > 0 ? (
-        <div className="fw-ff-block">
-          <h4 className="fw-ff-h">{t('floor.photos')}</h4>
-          <ul className="fw-ff-photos">
-            {newestFirst(read.photos).map((photo) => {
-              const kept = model.keptInside.includes(photo.fileId)
-              return (
-                <li key={photo.fileId} className="fw-ff-photo">
-                  <span className="fw-ff-img" aria-hidden>
-                    {photo.src ? <img src={photo.src} alt="" /> : null}
-                  </span>
-                  <span className="fw-bb-muted">
-                    {photo.basketCode ? <bdi className="fw-bb-code">{photo.basketCode}</bdi> : null} {when(photo.at)}
-                  </span>
-                  {photo.shared ? (
-                    <Pill tone="success" icon={<Eye aria-hidden />}>
-                      {t('floor.shared')}
-                    </Pill>
-                  ) : kept ? (
-                    <Pill tone="neutral" icon={<EyeOff aria-hidden />}>
-                      {t('floor.kept')}
-                    </Pill>
-                  ) : model.canShare ? (
-                    <span className="fw-bb-targets">
-                      <Button size="sm" variant="primary" heldReason={model.busy === photo.fileId ? t('window.busy') : null} onClick={() => actions.onShare(photo.fileId)}>
-                        <Share2 aria-hidden /> {t('floor.share')}
-                      </Button>
-                      <Button size="sm" onClick={() => actions.onKeep(photo.fileId)}>
-                        <EyeOff aria-hidden /> {t('floor.keep')}
-                      </Button>
-                    </span>
-                  ) : (
-                    <Pill tone="neutral" icon={<EyeOff aria-hidden />}>
-                      {t('floor.inside')}
-                    </Pill>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
+      {photos.length > 0 ? (
+        <ul className="fw-ff-grid" aria-label={t('floor.photos')}>
+          {photos.map((photo) => (
+            <PhotoRow key={photo.fileId} photo={photo}>
+              <PhotoActs photo={photo} model={model} actions={actions} held={held} />
+            </PhotoRow>
+          ))}
+        </ul>
       ) : null}
+    </Section>
+  )
+}
 
-      {read && read.changes.length > 0 ? (
-        <div className="fw-ff-block">
-          <h4 className="fw-ff-h">
-            <Route aria-hidden className="fw-bb-icon" /> {t('floor.changed')}
-          </h4>
-          <ul className="fw-ff-list">
-            {newestFirst(read.changes).map((change, index) => (
-              <li key={`${change.at}-${index}`} className="fw-ff-row">
-                <div className="fw-ff-what">
-                  <bdi className="fw-bb-code">{change.basketCodes.join(', ')}</bdi>
-                  <span>{change.words}</span>
-                  {change.reason ? <span className="fw-bb-muted">{t('floor.why', { why: t(`changeReason.${change.reason}`) })}</span> : null}
-                </div>
-                <span className="fw-bb-muted">{[change.who, when(change.at)].filter(Boolean).join(' · ')}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </section>
+/** The answer line: its bold start, then the photos the customer has where the design says it. */
+function AnswerWords({ answer }: { answer: FloorAnswer }) {
+  const t = useT(BASKETS_NAMESPACE)
+  const lead = answer.lead.kind === 'waits' ? t('floor.waits', { count: answer.lead.count }) : answer.lead.kind === 'nothingWaits' ? t('floor.nothingWaits') : t('floor.nothingYet')
+  const more = answer.lead.kind === 'nothingYet' ? t('floor.nothingYetMore') : null
+  const shared = answer.withCustomer
+    ? answer.withCustomer.kind === 'split'
+      ? t('floor.withCustomer', { count: answer.withCustomer.total, floor: answer.withCustomer.floor, chat: answer.withCustomer.chat })
+      : t('floor.sharedCount', { count: answer.withCustomer.count })
+    : null
+  const tail = [more, shared].filter((part): part is string => !!part).join(' ')
+  return (
+    <>
+      <b>{lead}</b>
+      {tail ? ` ${tail}` : null}
+    </>
+  )
+}
+
+/** "basket B-0402" (or "baskets B-0402, B-0403"), the code in the mono face; nothing without a basket. */
+function BasketWords({ codes }: { codes: readonly string[] }) {
+  const t = useT(BASKETS_NAMESPACE)
+  if (codes.length === 0) return null
+  return (
+    <>
+      {t('floor.basket', { count: codes.length })} <bdi className="fw-ff-mono">{codes.join(', ')}</bdi>
+    </>
+  )
+}
+
+/** A late warning as the design's row (P fplus.js:193-194): open — bold, "The customer does not know yet."; answered — quiet. */
+function LateRow({ late, open, children }: { late: LateWarning; open: boolean; children?: ReactNode }) {
+  const t = useT(BASKETS_NAMESPACE)
+  const locale = useLocale()
+  const says = open ? t('floor.lateSays', { count: late.days }) : t('floor.lateSaid', { count: late.days })
+  const small = [late.by ?? t('floor.theFloor'), formatDateTime(late.at, { locale }), open ? t('floor.notKnown') : null].filter((part): part is string => !!part).join(' · ')
+  return (
+    <li className="fw-ff-row" data-open={open || undefined}>
+      <Clock size={15} aria-hidden />
+      <span className="fw-ff-grow">
+        {open ? <b>{says}</b> : says} {t(`lateReason.${late.reason}`)}
+        {late.basketCodes.length > 0 ? (
+          <>
+            {' · '}
+            <BasketWords codes={late.basketCodes} />
+          </>
+        ) : null}
+        <small className="fw-ff-small">{small}</small>
+      </span>
+      {children}
+    </li>
+  )
+}
+
+/** A photo as the design's row (P fplus.js:195 `.fph`): the picture 56, what it shows, its basket and time, then its acts or flag. */
+function PhotoRow({ photo, children }: { photo: FloorPhoto; children?: ReactNode }) {
+  const t = useT(BASKETS_NAMESPACE)
+  const locale = useLocale()
+  const title = photoTitleOf(photo.what)
+  const words = title.kind === 'quality' ? (title.view ? t('floor.qualityView', { view: title.view }) : t('floor.quality')) : title.kind === 'step' ? title.step : t('floor.photo')
+  return (
+    <li className="fw-ff-ph">
+      <span className="fw-ff-pic" aria-hidden>
+        {photo.src ? <img src={photo.src} alt="" loading="lazy" /> : <Camera size={20} />}
+      </span>
+      <span className="fw-ff-pht">
+        <b>{words}</b>
+        <small className="fw-ff-small">
+          {photo.basketCode ? (
+            <>
+              <BasketWords codes={[photo.basketCode]} />
+              {' · '}
+            </>
+          ) : null}
+          {formatDateTime(photo.at, { locale })}
+        </small>
+      </span>
+      {children}
+    </li>
+  )
+}
+
+/** Waits: Share with the customer + Keep inside (who shares) or "Waits for sales"; shared: "The customer sees it"; kept: "Kept inside". */
+function PhotoActs({ photo, model, actions, held }: { photo: FloorPhoto; model: FromTheFloorModel; actions: FromTheFloorActions; held: string | null }) {
+  const t = useT(BASKETS_NAMESPACE)
+  const state = photoStateOf(photo)
+  if (state === 'SHARED')
+    return (
+      <OfficeFlag tone="emerald" icon={Check}>
+        {t('floor.customerSees')}
+      </OfficeFlag>
+    )
+  if (state === 'KEPT')
+    return (
+      <OfficeFlag tone="slate" icon={Lock}>
+        {t('floor.kept')}
+      </OfficeFlag>
+    )
+  if (!model.canShare) return <OfficeFlag tone="yellow">{t('floor.waitsForSales')}</OfficeFlag>
+  return (
+    <span className="fw-ff-acts">
+      <Button size="sm" variant="primary" heldReason={held} onClick={() => actions.onShare(photo.fileId)}>
+        <Send size={14} aria-hidden /> {t('floor.share')}
+      </Button>
+      <Button size="sm" variant="secondary" heldReason={held} onClick={() => actions.onKeep(photo.fileId)}>
+        <Lock size={14} aria-hidden /> {t('floor.keep')}
+      </Button>
+    </span>
   )
 }

@@ -17,9 +17,11 @@ import { PromiseWindow, type PromiseWindowModel } from './from-the-floor/Promise
 
 /**
  * SLOT — owner: S5 (owb-fl9); placed by the base (owb-b5 w5.5) with its FINAL export name and props, filled by fl9 step 4: the part
- * "From the floor" (floor photos with Share with the customer / Keep inside, Changed on the floor, Will be late with The date holds /
- * Change the promise…). MOUNTED by the base in the office order page's Production tab (areas/sales/orders/record/view/ProductionTab.tsx),
- * right after Work orders (the baskets). Office only: the customer never reaches it.
+ * "From the floor" (floor photos with Share with the customer / Keep inside, Will be late with The date holds / Change the promise…).
+ * MOUNTED by the base in the office order page's Production tab (areas/sales/orders/record/view/ProductionTab.tsx), right after Work
+ * orders (the baskets). Office only: the customer never reaches it.
+ * owr-s5-29 step 2: drawn as the design's card (FromTheFloorView, the shared section kit — whose words are the order page's `orders`
+ * catalogue, loaded beside this part's); nothing before the order has started (the read's `started`); "Changed on the floor" left it.
  */
 export interface FromTheFloorPartProps {
   /** The company the page works in (the session's). */
@@ -31,11 +33,14 @@ export interface FromTheFloorPartProps {
 export function FromTheFloorPart(props: FromTheFloorPartProps) {
   if (!useOfficeOrNull()) return null
   return (
-    <WithMessages namespaces={BASKETS_NAMESPACES}>
+    <WithMessages namespaces={PART_NAMESPACES}>
       <Part {...props} />
     </WithMessages>
   )
 }
+
+/** The part's words and the section kit's (lib/record-sections/Kit reads `orders`: its ⓘ label, its failed line). */
+const PART_NAMESPACES = [...BASKETS_NAMESPACES, 'orders'] as const
 
 const problemOf = (error: unknown, fallback: string): string => {
   if (!isApiError(error)) return fallback
@@ -105,15 +110,22 @@ function Part({ orderId }: FromTheFloorPartProps) {
     }
   }
 
+  // Keep inside on this page (until the server keeps it): the photo reads as kept.
+  const shown = read ? { ...read, photos: read.photos.map((photo) => (kept.includes(photo.fileId) ? { ...photo, kept: true } : photo)) } : null
+
   return (
     <>
       <FromTheFloorView
-        model={{ state, read, canShare: mayShare(permissions), canAnswer: mayAnswerLate(permissions), keptInside: kept, busy, problem }}
+        model={{ state, read: shown, canShare: mayShare(permissions), canAnswer: mayAnswerLate(permissions), busy, problem }}
         actions={{
           onShare: (fileId) => void run(fileId, () => sharePhoto(api, fileId, orderId)),
           onKeep: (fileId) => setKept((now) => (now.includes(fileId) ? now : [...now, fileId])),
           onHolds: (lateId) => void run(lateId, () => answerLate(api, lateId, 'KEPT')),
           onChange: (lateId) => void openPromise(lateId),
+          onRetry: () => {
+            setState('loading')
+            load()
+          },
         }}
       />
       {promise ? (

@@ -169,10 +169,28 @@ export const giveBasket = (api: ApiClient, workerId: string, bundleId: string): 
 
 export const LATE_STATES = ['OPEN', 'KEPT', 'CHANGED'] as const
 
+/**
+ * owr-s5-29 step 2 (P fplus.js floorSec): `started` (the card only once the order is past the factory's yes), each photo's `what` (as
+ * the server stored it: QUALITY + its step's words, STEP + the step's name; null or a kind this web does not know: "Photo"), each
+ * warning's `by` (null: "The floor") and the photos the customer has. "Changed on the floor" left the card (S4's line routes show it
+ * under each line's route: one path per change).
+ */
 export const fromTheFloorSchema = z.object({
-  photos: z.array(z.object({ fileId: z.string(), src: z.string().nullable().optional(), at: z.string(), basketCode: z.string().nullable().optional(), shared: z.boolean() })),
-  changes: z.array(z.object({ at: z.string(), kind: z.string(), basketCodes: z.array(z.string()), words: z.string(), reason: z.string().nullable().optional(), who: z.string().nullable().optional() })),
-  late: z.array(z.object({ id: z.string(), days: z.number(), reason: z.string(), state: z.string(), at: z.string(), basketCodes: z.array(z.string()) })),
+  started: z.boolean(),
+  photos: z.array(
+    z.object({
+      fileId: z.string(),
+      src: z.string().nullable().optional(),
+      at: z.string(),
+      basketCode: z.string().nullable().optional(),
+      shared: z.boolean(),
+      /** Kept inside: the office decided the customer does not see it (absent: not decided). */
+      kept: z.boolean().optional(),
+      what: z.object({ kind: z.string(), words: z.string().nullable().optional() }).nullable().optional(),
+    }),
+  ),
+  late: z.array(z.object({ id: z.string(), days: z.number(), reason: z.string(), state: z.string(), at: z.string(), basketCodes: z.array(z.string()), by: z.string().nullable().optional() })),
+  customerPhotos: z.object({ fromFloor: z.number(), fromChat: z.number().nullable() }),
 })
 export type FromTheFloor = z.infer<typeof fromTheFloorSchema>
 export type LateWarning = FromTheFloor['late'][number]
