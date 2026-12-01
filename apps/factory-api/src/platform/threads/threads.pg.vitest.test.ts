@@ -260,7 +260,11 @@ describe('internal notes never reach a party (COL-003)', () => {
     for (const session of ['partner-one', 'link-one']) {
       const seen = await thread(session, 'Quote', quote)
       expect(seen.messages.map((message: Json) => message.id), session).toEqual([shared])
-      expect(seen.messages[0]).toMatchObject({ direction: 'OUTBOUND', audience: 'PARTNER', author: { kind: 'USER', name: 'Ada Author' } })
+      // F1 (end runs 1 and 2): THE face rule of owr-s1-1 step 4 (threads.ts readThread, "on every portal and link read, old messages
+      // too"): a message of ours names its writer only when that person is GIVEN to the reader's customer; Ada is not, so the party
+      // reads no name (`name: null, hidden: true` — the screen says "The factory"), and her name is nowhere in what it reads.
+      expect(seen.messages[0]).toMatchObject({ direction: 'OUTBOUND', audience: 'PARTNER', author: { kind: 'USER', name: null, hidden: true } })
+      expect(JSON.stringify(seen), session).not.toContain('Ada Author')
       // Who in the office wrote it, whom a note mentioned and the thread's last activity stay inside.
       expect(seen.messages[0].author).not.toHaveProperty('id')
       expect(seen.messages[0]).not.toHaveProperty('mentions')
