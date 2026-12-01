@@ -199,9 +199,10 @@ describe('owr-s2-30 step 7: Versions and details — 520 wide, Preview and Downl
 // ---- step 8: S2-18 the "with sales" sentence on a SALES ORDER (O16, D4; on-the-order.ts: only while she is on it) ----------------------
 describe('owr-s2-30 step 8 → owr-s2-33: a designer not on an order reads when she sees it — never "when it is confirmed" (that opens nothing)', () => {
   it('the order page AND the Draft / Sent page say the real rule, from ONE word key (D11 / O16)', () => {
-    const page = read('./view/OrderRecordView.tsx')
-    expect(page).toContain("<p className=\"fw-so-withsales-s\">{withSalesWords('owr.withSales.body')}</p>")
-    expect(read('../draft/view/OfficeDraftView.tsx')).toContain("body={f('owr.withSales.body')}")
+    // owr-s2-39a step 4 (pin moved): both pages draw the ONE face (view/WithSalesPage.tsx) — its card says the ONE key.
+    expect(read('./view/WithSalesPage.tsx')).toContain("<p className=\"fw-so-withsales-s\">{f('owr.withSales.body')}</p>")
+    expect(read('./view/OrderRecordView.tsx')).toContain('<WithSalesCard />')
+    expect(read('../draft/view/OfficeDraftView.tsx')).toContain('<WithSalesPage prefix={model.prefix} recordType="PortalOrderRequest" threadLabel={t(\'thread.title\')} />')
     expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.withSales.body']).toBe('You see it when design work is asked, or when someone adds you to the order.')
     expect(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.withSales.body']).toBe('Lo vedi quando è chiesto un lavoro di grafica, o quando qualcuno ti aggiunge all’ordine.')
     for (const locale of LOCALES) {

@@ -306,15 +306,22 @@ describe('owr-s2-4 step 5 (O16, D11): a designer not on the order reads "This or
     // owr-s2-16 (pin moved; look round 2 S2-18, prototype office.js:109): the design's page — the band "‹ Design desk · With sales" with no
     // ⋯, the lock in a blue circle, the two lines, no second way back.
     expect(page).toContain("const withSales = loaded.status === 'forbidden' && loaded.withSales")
-    expect(page).toContain("{ back: <Link href={`${model.prefix}/home/design-desk`}>{withSalesWords('back.designDesk')}</Link>, title: withSalesWords('owr.withSales.head'), design: true, noMore: true }")
-    expect(page).toContain("<p className=\"fw-so-withsales-t\">{withSalesWords('owr.withSales.title')}</p>")
-    expect(page).toContain('<Lock size={22} />')
+    // owr-s2-39a step 4 (pin moved): the face lives in ONE part (WithSalesPage.tsx) that the order page and the Sent page both draw.
+    expect(page).toContain('? withSalesBandOf(model.prefix, withSalesWords)')
+    expect(page).toContain('<WithSalesCard />')
+    const face = read('../WithSalesPage.tsx')
+    expect(face).toContain("{ back: <Link href={`${prefix}/home/design-desk`}>{f('back.designDesk')}</Link>, title: f('owr.withSales.head'), design: true, noMore: true }")
+    expect(face).toContain("<p className=\"fw-so-withsales-t\">{f('owr.withSales.title')}</p>")
+    expect(face).toContain('<Lock size={22} />')
     const withSalesBranch = page.slice(page.indexOf(') : withSales ? ('), page.indexOf('<EmptyState'))
     expect(withSalesBranch).not.toContain('backToList')
     expect(read('../../../orders.css')).toContain('.fw-so-withsales-i { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: var(--nds-primary-soft); color: var(--nds-primary); }')
     const draft = read('../../../draft/view/OfficeDraftView.tsx')
     const branch = draft.slice(draft.indexOf("if (model.load === 'withSales') {"), draft.indexOf("if (model.load === 'missing'"))
-    expect(branch).toContain("title={f('owr.withSales.title')}")
+    // owr-s2-39a step 4 (pin moved; look round 7 S2-18): the Sent page draws the order page's own face, not an EndState with an "Orders" button.
+    expect(branch).toContain('<WithSalesPage prefix={model.prefix} recordType="PortalOrderRequest" threadLabel={t(\'thread.title\')} />')
+    expect(branch).not.toContain('EndState')
+    expect(branch).not.toContain("to('record.back')")
     expect(branch).not.toMatch(/record\.request|model\.customer|\bnumber\b/)
     // owr-s2-36 step 1 (S2-18): pin moved — a 404 of the draft read asks the band (the page read) before it says "missing".
     expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('setLoad(await draftLoadOf(error, () => readRequestBand(api, draftId)))')

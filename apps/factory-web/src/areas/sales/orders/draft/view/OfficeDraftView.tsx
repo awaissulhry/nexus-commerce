@@ -23,6 +23,7 @@ import { OptionsWindow, PiecesWindow, RowFilesWindow, type OptionsWindowActions,
 import { PersonDialog, type PersonDialogActions } from '../../../../../lib/order-draft/view/PeopleRoster'
 import { personProblems, draftFilesOf, customLinesOf, uploadsOpenOf, draftMailName, filesAddHeld, type PersonDraft } from '../../../../../lib/order-draft/model'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { WithSalesPage } from '../../record/view/WithSalesPage' // owr-s2-39a step 4: the ONE With-sales face
 import { StyleDraftDialog } from '../../../inquiries/view/Dialogs'
 import type { ScaleOption, StyleDetail } from '../../../inquiries/api'
 import type { StyleDraftDraft } from '../../../inquiries/model'
@@ -148,9 +149,10 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   if (model.load === 'loading') return <Skeleton height={96} />
   // owr-s2-4 step 5 (O16): a designer not on this order reads "This order is with sales." — existence only, no content. owr-s2-33
   // (S2-18; D11 / O16): the SAME honest words as the sales order page (ONE key): "…or when someone adds you to the order" — confirming
-  // opens nothing for a designer, so never the design's "…or when it is confirmed".
+  // opens nothing for a designer, so never the design's "…or when it is confirmed". owr-s2-39a step 4 (look round 7 S2-18; P/office.js:109):
+  // the order page's OWN face (record/view/WithSalesPage.tsx, never a copy) — "‹ Design desk · With sales", the lock tile, no "Orders" button.
   if (model.load === 'withSales') {
-    return <EndState tone="neutral" title={f('owr.withSales.title')} body={f('owr.withSales.body')} actions={[{ label: to('record.back'), href: `${model.prefix}/home/design-desk`, variant: 'primary' as const }]} labels={ds.endState} focusOnMount={false} />
+    return <WithSalesPage prefix={model.prefix} recordType="PortalOrderRequest" threadLabel={t('thread.title')} />
   }
   if (model.load === 'missing' || model.load === 'error' || (model.load === 'ready' && !record && !model.start)) {
     return (

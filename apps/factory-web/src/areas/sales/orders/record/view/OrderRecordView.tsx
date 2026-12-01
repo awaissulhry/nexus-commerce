@@ -5,13 +5,14 @@ import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm
 import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the band's former doors, placed on the Overview
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation' // F-OP-210: the tab links keep the dock's scope
-import { FileX, Lock, Printer, ShieldOff, Truck, Warehouse } from 'lucide-react'
+import { FileX, Printer, ShieldOff, Truck, Warehouse } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import { WithSalesCard, withSalesBandOf } from './WithSalesPage' // owr-s2-39a step 4: the ONE With-sales face (both pages)
 import type { Order } from '../../api'
 import { amendHeld, closeLinesHeld, copyHeld, reopenHeld } from '../../daily-model'
 import { splitHeld } from '../../model' // F-OP-111
@@ -151,7 +152,7 @@ function OrderRecord({ model, actions, thread, customFields }: { model: OrderRec
         personId={model.personId ?? null}
         band={
           withSales
-            ? { back: <Link href={`${model.prefix}/home/design-desk`}>{withSalesWords('back.designDesk')}</Link>, title: withSalesWords('owr.withSales.head'), design: true, noMore: true }
+            ? withSalesBandOf(model.prefix, withSalesWords) /* owr-s2-39a step 4: the ONE With-sales face (WithSalesPage.tsx), the Sent page's too */
             : { back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more') }
         }
         thread={null}
@@ -169,19 +170,7 @@ function OrderRecord({ model, actions, thread, customFields }: { model: OrderRec
             </div>
           </Card>
         ) : withSales ? (
-          <Card padded>
-            <div className="fw-so-withsales">
-              <span className="fw-so-withsales-i" aria-hidden="true">
-                <Lock size={22} />
-              </span>
-              <p className="fw-so-withsales-t">{withSalesWords('owr.withSales.title')}</p>
-              {/* owr-s2-30 (look round 5 S2-18; O16, D4): the order page is a SALES ORDER's, and a designer sees one only while she is on it
-                  (on-the-order.ts: she follows it — "Give the graphics to the designer" or "Add people" — or is its customer's designer);
-                  its being confirmed opens nothing, so the design's "…or when it is confirmed" (prototype core.js:433, a wider rule) would
-                  say what is not so. owr-s2-33: the Draft / Sent page says the same — ONE word key for both pages. */}
-              <p className="fw-so-withsales-s">{withSalesWords('owr.withSales.body')}</p>
-            </div>
-          </Card>
+          <WithSalesCard />
         ) : (
           <Card padded>
             <EmptyState

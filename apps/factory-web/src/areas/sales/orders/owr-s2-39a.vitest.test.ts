@@ -135,3 +135,20 @@ describe('owr-s2-39a step 3 — first focus (P/app.js:70: a new window focuses i
     expect(read('../../../../../../packages/ui/src/components/Modal.tsx')).toContain("elements.find(element => element.matches('[data-autofocus], [autofocus]'))")
   })
 })
+
+describe('owr-s2-39a step 4 — S2-18 the Sent page of an order a designer is not on: the order page\'s OWN With-sales face (P/office.js:109)', () => {
+  it('ONE part draws it for both pages — the band "‹ Design desk · With sales" (no ⋯), the lock tile, the two lines; never a copy', () => {
+    const face = read('./record/view/WithSalesPage.tsx')
+    expect(face).toContain("{ back: <Link href={`${prefix}/home/design-desk`}>{f('back.designDesk')}</Link>, title: f('owr.withSales.head'), design: true, noMore: true }")
+    expect(face).toContain('<Lock size={22} />')
+    expect(face).toContain("import '../../orders.css'")
+    const order = read('./record/view/OrderRecordView.tsx')
+    expect(order).toContain("import { WithSalesCard, withSalesBandOf } from './WithSalesPage'")
+    expect(order).not.toContain('fw-so-withsales-t')
+    const sent = read('./draft/view/OfficeDraftView.tsx')
+    const branch = sent.slice(sent.indexOf("if (model.load === 'withSales') {"), sent.indexOf("if (model.load === 'missing'"))
+    expect(branch).toContain('<WithSalesPage prefix={model.prefix} recordType="PortalOrderRequest"')
+    // No info glyph (EndState), no "Sales" head, no "Orders" button; nothing of the order (existence only, D11 / O16).
+    expect(branch).not.toMatch(/EndState|record\.back|record\.request|model\.customer/)
+  })
+})
