@@ -257,10 +257,21 @@ export const stepDoor = (key: string, label: Say, door: OverviewDoor, held: Say 
 /** The ladder's line that says the standing (10-design §2.1). */
 export type StandingLine = 'ARCHIVED' | 'BLOCKED' | 'ON_HOLD' | 'PROSPECT' | 'NO_ORDER' | 'NO_OPEN' | 'OPEN' | 'STATUS'
 
+/**
+ * owr-s2-32 step 7 (prototype rec.js:214): the design's ONE sentence — "<b>Active.</b> 3 orders in work, 0 orders to confirm, <b>1 late</b>.
+ * Customer since 2023." (headline.ts says each part's rule). `sentence` null: still read (a skeleton line), every part then null too.
+ */
 export interface OverviewHeadline {
-  /** null: still read (a skeleton line); else the parts, joined by " · " (four at most). */
+  /** The standing word, said bold with its full stop ("Active", "On hold", "Blocked since 12/11/2026"). */
+  readonly lead: Say | null
+  /** On hold: the hold's own words (or how many holds), said quiet after the lead; else null. */
+  readonly why: Say | null
+  /** The counts said with ", " between them ("3 orders in work", "0 orders to confirm"); empty: none read. null: still read. */
   readonly sentence: readonly Say[] | null
-  readonly quiet: Say | null
+  /** "1 late", said bold after the counts; null: none late (or not read). */
+  readonly late: Say | null
+  /** "Customer since 2023." */
+  readonly since: Say | null
   readonly line: StandingLine | null
 }
 

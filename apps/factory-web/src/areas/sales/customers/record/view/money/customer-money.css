@@ -19,6 +19,15 @@
 /* (1) Balance: the figures in two groups (two directions, never one net). A group asks 150 px per tile: both on one line when the
    room has it, else one group per line — every line is full, never a hole. */
 .fw-cm-bal { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
+/* owr-s2-32 (C-O10c; prototype v2.css:883 .kv): In work · Delivered · Orders — the design's key–value rows, the key in small capitals
+   over its value; as many columns as the room holds (170 px each), two under 560 px. */
+.fw-cm-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--nds-space-10) var(--nds-space-18); margin: 0; min-width: 0; }
+.fw-cm-kv > div { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.fw-cm-kv dt { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.fw-cm-kv dd { margin: 0; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@container sec (max-width: 559px) {
+  .fw-cm-kv { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
 .fw-cm-h3 { padding-bottom: var(--nds-space-6); border-bottom: 1px solid var(--nds-border); }
 .fw-cm-needs { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: var(--nds-space-22); min-width: 0; }
 /* M-3 (cm-fx4): a need that is late (the shared line's danger tone) draws its mark in danger, as the picture. */
@@ -48,6 +57,18 @@
   .fw-cm-cells > div:first-child { border-top: 0; }
 }
 .fw-cm-blk { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; }
+
+/* owr-s2-32 step 5c (C-O10c; prototype v2.css:884 .linkrow): To collect — one row per order, the design's link row (the picture, the
+   number in bold over one small line of its steps, the arrow), its More actions menu beside it. The whole row opens the order's Money. */
+.fw-cm-orders { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.fw-cm-orow { display: flex; align-items: center; gap: var(--nds-space-4); min-width: 0; scroll-margin-top: 96px; }
+.fw-cm-orow:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; border-radius: var(--nds-radius-sm); }
+.fw-cm-olink { flex: 1 1 auto; display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; min-height: 44px; padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); color: var(--nds-text); text-decoration: none; }
+.fw-cm-olink:hover { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
+.fw-cm-olink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-cm-olink > svg { flex: none; color: var(--nds-text-2); }
+.fw-cm-ogrow { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.fw-cm-ogrow small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
 
 /* (3) THE customer row. Its list is a size container: S under 560 (blocks, the act full width, 44 px to tap) · M from 560: what |
    amount | act | ⋯ · L from 1000: + when as its own column · XL from 1500: + the words as their own column. The amount and act

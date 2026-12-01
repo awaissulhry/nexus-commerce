@@ -218,10 +218,11 @@
     "rows_one": "{count} row",
     "rows_other": "{count} rows",
     "more": "More",
-    "moreHeld": "A filter or a search is on: clear it to close More.",
+    "moreHeld": "A filter or a search is on: clear it to hide them.",
+    "tools": "Search, filters and views",
     "onHold": "On hold",
     "onHoldHint": "On hold: new orders wait until the hold is released; running orders go on and ship.",
-    "task": "Add a task…",
+    "task": "Add a task",
     "strip": {
       "customer": "Customer",
       "needs": "Needs us",

@@ -132,7 +132,8 @@
       "late": "In ritardo o con un problema",
       "yourTurn": "Tocca a te",
       "check": "Serve il tuo intervento",
-      "onHold": "In blocco"
+      "onHold": "In blocco",
+      "saysPaid": "Il cliente dice di aver pagato"
     },
     "side": {
       "contacts": "Contatti principali",
@@ -272,14 +273,6 @@
       "emptyDrafts_other": "{count} bozze sono in scrittura nel portale — mai contate come ordini.",
       "showDrafts": "Mostra le bozze",
       "search": "Cerca numero, PO o modello",
-      "foot": {
-        "after": "Seguono gli ordini usciti dalla produzione, dal più recente.",
-        "sorted": "Ordinati: {sort}.",
-        "use": "Urgenza cliente: {used} di al massimo {max} urgenti ora.",
-        "off": "L'urgenza cliente è spenta per {customer}",
-        "useEach": "Urgenza cliente: {companies} urgenti ora.",
-        "useCompany": "{company} {used} di al massimo {max}"
-      },
       "card": {
         "inWork_one": "{count} ordine in lavoro",
         "inWork_other": "{count} ordini in lavoro",
@@ -389,19 +382,11 @@
     "overview": {
       "where": "La situazione di {customer}",
       "headline": {
-        "onHold": "In blocco ({reason})",
-        "onHoldMany": "In blocco ({count} blocchi)",
-        "openOrders_one": "{count} ordine aperto",
-        "openOrders_other": "{count} ordini aperti",
-        "waitYes_one": "{count} ordine aspetta un sì",
-        "waitYes_other": "{count} ordini aspettano un sì",
-        "nextPromise": "prossima promessa {date}"
-      },
-      "quiet": {
-        "archived": "Solo lettura finché non viene riattivato (Altre azioni › Riattiva).",
-        "blocked": "Niente nuovi preventivi, ordini o spedizioni.",
-        "prospect": "Attivalo per poter prendere ordini.",
-        "lastOrder": "Ultimo ordine {date}"
+        "toConfirm_one": "{count} ordine da confermare",
+        "toConfirm_other": "{count} ordini da confermare",
+        "holds_one": "{count} blocco",
+        "holds_other": "{count} blocchi",
+        "since": "Cliente dal {year}."
       },
       "strip": {
         "label": "Cosa ferma {customer}",

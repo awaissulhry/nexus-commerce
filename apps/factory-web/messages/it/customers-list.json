@@ -218,10 +218,11 @@
     "rows_one": "{count} riga",
     "rows_other": "{count} righe",
     "more": "Altro",
-    "moreHeld": "Un filtro o una ricerca è attivo: toglilo per chiudere Altro.",
+    "moreHeld": "Un filtro o una ricerca è attivo: toglilo per nasconderli.",
+    "tools": "Ricerca, filtri e viste",
     "onHold": "In blocco",
     "onHoldHint": "In blocco: i nuovi ordini attendono lo sblocco; gli ordini in corso proseguono e si spediscono.",
-    "task": "Aggiungi un’attività…",
+    "task": "Aggiungi un’attività",
     "strip": {
       "customer": "Cliente",
       "needs": "Da seguire",
