@@ -128,7 +128,7 @@
 }
 /* owr-s5-28 step 4 (look W-84 (f2), F7 (f): the team mark 24 / P 20 px on a PC, rounded 8 / P 5.6, no ring / P a 2 px white ring — on the
    orange Cutting head only 'LT' showed; P floor.js:119 `tBadge(myTeam())` = org.js:76 uPic 20, v2.css:1077 `.fl-top .who > span.upic
-   {box-shadow:0 0 0 2px rgb(255 255 255 / .9)}` + q-floor.css:36 (V3-29: the same ring on a tablet and a PC), measured on :8765 PC and
+   {box-shadow: a 2 px ring, white at 90 %}` + q-floor.css:36 (V3-29: the same ring on a tablet and a PC), measured on :8765 PC and
    phone, light and dark: 20 × 20, rounded 5.6, letters 7.6, the ring white at .9): the mark at P's size and ring on every frame width (the
    phone block only places it on the face's corner). The rule names the head, the mark and the part, so it beats the shared team rule
    `.fw-ppic.is-team.t-<tone>{box-shadow:none}` (lib/people-picture, never edited here). */
