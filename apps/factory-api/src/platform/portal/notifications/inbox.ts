@@ -4,7 +4,7 @@ import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { recordsInGroup } from '@nexus/factory-domain/notifications/rules'
 import { portalRecordPath } from '@nexus/factory-domain/portal/home/links'
-import { noticeLabelOf, partnerSentence } from '@nexus/factory-domain/portal/notifications/messages'
+import { partnerSentence } from '@nexus/factory-domain/portal/notifications/messages'
 import { portalSessionOf, type PortalSession } from '../../auth/portal/authenticator'
 import { portalOf } from '../../auth/portal/service'
 
@@ -72,8 +72,6 @@ export async function listMine(request: FastifyRequest, query: { readonly unread
   const last = shown.at(-1)?.at(-1)
   const code = await partyCode(request, session)
   const company = session.company.name
-  // owr-s3-21: a request's record in the language the person's portal is in (a label whose words differ by language).
-  const locale = session.person.locale === 'en' ? 'en' : 'it'
   return {
     asOf: toUtcIso(now),
     ...(await unreadOf(request, session)),
@@ -83,7 +81,7 @@ export async function listMine(request: FastifyRequest, query: { readonly unread
         id: row.id,
         category: row.category,
         eventType: row.eventType,
-        record: { type: row.recordType, id: row.recordId, label: noticeLabelOf(row, locale) },
+        record: { type: row.recordType, id: row.recordId, label: row.recordLabel },
         messageKey: row.messageKey,
         sentence: { it: partnerSentence(row, 'it', company), en: partnerSentence(row, 'en', company) },
         link: portalRecordPath(code, row.recordType, row.recordId, row.anchor),

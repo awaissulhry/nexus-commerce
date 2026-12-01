@@ -16,6 +16,12 @@ export interface PartnerDraft {
   /** The record's company: the readers' roles must reach it (a tenant-wide partner sees each company's portal apart). */
   readonly companyId: string
   readonly record: { readonly type: string; readonly id: string; readonly label: string }
+  /**
+   * owr-s3-21: the record's label in each language, when its words differ by language (a request's "Revised order · #12 · revision 2"
+   * / "Ordine modificato · #12 · revisione 2"): each reader's notification keeps the one of that reader's own language instead of
+   * `record.label`. The party's own label only (its own numbers): never the office's.
+   */
+  readonly labels?: { readonly it: string; readonly en: string }
   readonly messageKey: PartnerMessageKey
   /** What the sentence needs (a task's kind, a date): never an amount, never an office person's id. */
   readonly params: Record<string, Prisma.InputJsonValue | null>

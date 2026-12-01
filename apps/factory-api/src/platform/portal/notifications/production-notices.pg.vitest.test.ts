@@ -279,8 +279,6 @@ describe('B-PR-31: the customer is told of its own production', { timeout: SLOW_
     const task = toBuyer.find((notice) => notice.messageKey === 'portal.task.opened')!
     expect(task).toMatchObject({ recordType: 'ApprovalRequest', recordId: rushCounter.approvalRequestId, category: 'ASSIGNMENT' })
     expect(task.recordLabel).toMatch(new RegExp(`^(Counter-offer|Controproposta) · #${await seqOf(orders.a4)}$`))
-    // owr-s3-21: the label in BOTH languages (the sentence, the bell and the mails read the reader's), whatever language it was asked in.
-    expect(task.params.label).toEqual({ it: `Controproposta · #${await seqOf(orders.a4)}`, en: `Counter-offer · #${await seqOf(orders.a4)}` })
     // The finance person sees no production: neither answer reaches them (nor the task: it approves nothing).
     expect(await fresh(alphaFinance)).toEqual([])
 
@@ -623,22 +621,12 @@ describe('B-PR-31: the customer is told of its own production', { timeout: SLOW_
     ]
     const all = (await Promise.all(people.map(async ({ person, partyId }) => (await noticesOf(person.id)).map((notice) => ({ ...notice, partyOfUser: partyId }))))).flat()
     expect(all.length).toBeGreaterThan(10)
-    // owr-s3-21: + `label` — a request's record in both languages ({ it, en }: "Controproposta · #N" / "Counter-offer · #N"), the words
-    // the row's own recordLabel says; it holds those two texts only, and neither names an office series (checked below).
-    const ALLOWED = new Set(['yourKind', 'yourSeq', 'more', 'inSeq', 'kind', 'taskId', 'dueAt', 'label'])
+    const ALLOWED = new Set(['yourKind', 'yourSeq', 'more', 'inSeq', 'kind', 'taskId', 'dueAt'])
     for (const notice of all) {
       expect(notice.partyId, notice.messageKey).toBe(notice.partyOfUser)
       expect(notice.actorId, notice.messageKey).toBeNull()
       for (const name of Object.keys(notice.params ?? {})) expect(ALLOWED.has(name), `${notice.messageKey}.${name}`).toBe(true)
       expect(notice.recordLabel, notice.messageKey).not.toMatch(/SO-|T-URG-|WO-/)
-      const label = notice.params?.label as Record<string, unknown> | undefined
-      if (label !== undefined) {
-        expect(Object.keys(label).sort(), `${notice.messageKey}.label`).toEqual(['en', 'it'])
-        for (const words of Object.values(label)) {
-          expect(typeof words, `${notice.messageKey}.label`).toBe('string')
-          expect(String(words), `${notice.messageKey}.label`).not.toMatch(/SO-|T-URG-|WO-/)
-        }
-      }
       for (const word of officeWords) expect(JSON.stringify(notice), `${notice.messageKey} names ${word}`).not.toContain(word)
     }
     // B: nothing of A, in its rows or in its bell.

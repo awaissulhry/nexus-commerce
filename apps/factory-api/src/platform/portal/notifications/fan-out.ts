@@ -93,6 +93,9 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
           for (const reader of await partyReaders(tx, tenantId, draft.partyId, draft.companyId, now)) {
             if (!draft.forReader(reader) || made.some((row) => row.userId === reader.personId)) continue
             const id = newId()
+            // owr-s3-21: a label whose words differ by language: this reader's notice keeps the one of their own language (the bell,
+            // their mail and their summary say it), never the language the office asked in.
+            const record = draft.labels ? { ...draft.record, label: draft.labels[reader.locale] } : draft.record
             // B-TH-045: a batch of ours (one answer to several records) is one group per person and kind; else the record's group.
             const groupKey = draft.batchId ? batchGroupKey(draft.batchId, template.category) : groupKeyFor(await latestOfGroup(tx, reader.personId, draft.record.type, draft.record.id, template.category, new Date(now.getTime() - GROUP_WINDOW_MS)), id, now)
             const inserted = await tx.notification.createMany({
@@ -107,7 +110,7 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
                   eventId: event.eventId,
                   recordType: draft.record.type,
                   recordId: draft.record.id,
-                  recordLabel: draft.record.label,
+                  recordLabel: record.label,
                   anchor: draft.anchor,
                   messageKey: draft.messageKey,
                   params: draft.params as Prisma.InputJsonValue,
@@ -121,7 +124,7 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
             })
             if (inserted.count === 0) continue
             const stored = topic === null ? 'OFF' : frequencyOf(topic, await preferencesOf(tx, reader.personId))
-            made.push({ id, userId: reader.personId, email: reader.email, displayName: reader.displayName, locale: reader.locale, partyId: reader.partyId, companyId: draft.companyId, record: draft.record, messageKey: draft.messageKey, params: draft.params as Prisma.InputJsonValue, anchor: draft.anchor, frequency: stored })
+            made.push({ id, userId: reader.personId, email: reader.email, displayName: reader.displayName, locale: reader.locale, partyId: reader.partyId, companyId: draft.companyId, record, messageKey: draft.messageKey, params: draft.params as Prisma.InputJsonValue, anchor: draft.anchor, frequency: stored })
             parties.set(reader.partyId, (parties.get(reader.partyId) ?? 0) + 1)
           }
         }

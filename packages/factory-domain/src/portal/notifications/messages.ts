@@ -170,26 +170,12 @@ export function productionWordsOf(params: unknown, locale: PortalLocale): { read
 }
 // ---- end B-PR-31
 
-// ---- owr-s3-21: a request's record in the reader's language --------------------------------------------------------------------
-/**
- * The record a request's notice names, in the reader's language: `params.label` ({ it, en }) when the label's words differ by
- * language — an approval's "Revised order · #12 · revision 2" / "Ordine modificato · #12 · revisione 2" (the API's
- * platform/portal/tasks/partner-label: the kind's name and the record, never the language the office asked in) — else the one
- * label the notice keeps (a number, a code; a notice made before `params.label`).
- */
-export function noticeLabelOf(notice: PartnerNotice, locale: PortalLocale): string {
-  const label = paramsOf(notice.params).label
-  const own = label !== null && typeof label === 'object' && !Array.isArray(label) ? (label as Record<string, unknown>)[locale] : undefined
-  return typeof own === 'string' && own !== '' ? own : notice.recordLabel
-}
-// ---- end owr-s3-21
-
 /** The sentence in the reader's language; `company` is the factory's name as the portal shows it. */
 export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, company: string): string {
   if (!isPartnerMessageKey(notice.messageKey)) return notice.recordLabel
   const params = paramsOf(notice.params)
   const kind = params.kind
-  const what = isPartnerTaskKind(kind) ? taskWords(kind, noticeLabelOf(notice, locale), locale) : notice.recordLabel // owr-s3-21: the reader's label
+  const what = isPartnerTaskKind(kind) ? taskWords(kind, notice.recordLabel, locale) : notice.recordLabel
   const dueAt = typeof params.dueAt === 'string' && !Number.isNaN(Date.parse(params.dueAt)) ? new Date(params.dueAt) : null
   const due = dueAt ? (locale === 'it' ? ` (entro il ${shortDate(dueAt, locale)})` : ` (by ${shortDate(dueAt, locale)})`) : ''
   // B-W2b-F15: a reason the office wrote, as it wrote it. Free text (the reason; an address typed by the customer as the

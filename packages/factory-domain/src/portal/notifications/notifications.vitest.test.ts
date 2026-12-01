@@ -11,7 +11,7 @@ import { KIND_RULES } from '../tasks/kinds'
 import { digestFrequenciesAt } from './digest'
 import { partnerLiveViewFor, /* B-PR-16 */ PARTNER_LIVE_EVENTS } from './live'
 import { composeDigestMail, composeNotificationMail, readUnsubscribeToken, unsubscribeToken, unsubscribeUrl } from './mail'
-import { noticeLabelOf, PARTNER_MESSAGE_KEYS, partnerSentence, topicOfNotice } from './messages'
+import { PARTNER_MESSAGE_KEYS, partnerSentence, topicOfNotice } from './messages'
 import { allNonEssentialOff, changeProblems, frequencyOf, NON_ESSENTIAL_TOPICS, rowsOfChange, settingsOf, TRANSACTIONAL_TOPICS, type PartnerEmailFrequency, type PartnerEmailTopic } from './topics'
 
 const T = '00000000-0000-7000-8000-0000000000aa'
@@ -80,34 +80,6 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     for (const messageKey of ['portal.order.confirmed', 'portal.request.received', 'portal.order.change_accepted'] as const) {
       for (const locale of ['it', 'en'] as const) expect(partnerSentence({ messageKey, ...order }, locale, 'Factory Spa')).not.toMatch(/SO-|INQ-|QT-/)
     }
-  })
-
-  // owr-s3-21: an approval's label was kept in the language the office asked in and filled both languages of the sentence.
-  it("says a request's record in the READER's language when its label differs by language (params.label), whatever language it was asked in", () => {
-    const label = { it: 'Ordine modificato · #11 · revisione 1', en: 'Revised order · #11 · revision 1' }
-    // The notification keeps one label (the English); both go in params.label.
-    const asked = { recordLabel: label.en, params: { kind: 'RECONFIRM_ORDER', taskId: 'task-1', dueAt: '2026-11-05T11:00:00.000Z', label } }
-    const opened = { messageKey: 'portal.task.opened', ...asked }
-    expect(partnerSentence(opened, 'en', 'Factory Spa')).toBe('Factory Spa asks you: Re-confirm the changed order Revised order · #11 · revision 1')
-    expect(partnerSentence(opened, 'it', 'Factory Spa')).toBe("Factory Spa vi chiede: Riconferma l'ordine modificato Ordine modificato · #11 · revisione 1")
-    const reminded = { messageKey: 'portal.task.reminded', ...asked }
-    expect(partnerSentence(reminded, 'en', 'Factory Spa')).toBe('Reminder: Re-confirm the changed order Revised order · #11 · revision 1 (by 5 Nov)')
-    expect(partnerSentence(reminded, 'it', 'Factory Spa')).toBe("Promemoria: Riconferma l'ordine modificato Ordine modificato · #11 · revisione 1 (entro il 5 nov)")
-    // Each language in its own words: no word of the other one.
-    for (const notice of [opened, reminded]) {
-      expect(partnerSentence(notice, 'en', 'Factory Spa')).not.toMatch(/Ordine modificato|revisione/)
-      expect(partnerSentence(notice, 'it', 'Factory Spa')).not.toMatch(/Revised order|revision /)
-    }
-    expect(noticeLabelOf(opened, 'en')).toBe(label.en)
-    expect(noticeLabelOf(opened, 'it')).toBe(label.it)
-    // A label that says the same in both languages (a number), a notice made before params.label, a label that is no pair of
-    // texts: the one label the notice keeps.
-    const plain = { messageKey: 'portal.task.opened', recordLabel: '#12', params: { kind: 'UPLOAD_DOCUMENT' } }
-    expect(noticeLabelOf(plain, 'it')).toBe('#12')
-    expect(partnerSentence(plain, 'it', 'Factory Spa')).toBe('Factory Spa vi chiede: Carica il documento richiesto per #12')
-    for (const broken of [null, 'Revised order', ['a', 'b'], { it: 7 }, { it: '' }, {}]) expect(noticeLabelOf({ ...plain, params: { kind: 'UPLOAD_DOCUMENT', label: broken } }, 'it')).toBe('#12')
-    // Only a request's sentence reads it: any other notice keeps its own words.
-    expect(partnerSentence({ messageKey: 'portal.invoice.issued', recordLabel: 'INV-1', params: { label } }, 'en', 'Factory Spa')).toBe('Invoice INV-1 was issued')
   })
 
   it("takes a new request's e-mail topic from its kind, every other from its key", () => {
