@@ -793,9 +793,13 @@
   display: grid;
   gap: var(--nds-space-12);
 }
+/* owr-s5-26 step 11 (look W-76 (h-phone): the phone sheet's last tile 'Too much work this week' 75 / P 92 px high; P v2.css:1133
+   `.acts2{grid-auto-rows:1fr}` "the buttons of one group have ONE height: the highest one sets it" — the two-line 'Another team for an
+   order'): every row of tiles as high as the highest tile. */
 .fw-ld-need-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: var(--nds-space-10);
 }
 .fw-ld-need-grid > :last-child:nth-child(odd) {

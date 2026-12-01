@@ -380,3 +380,17 @@ describe('step 10 — Give to: "Give it to whom?" as P\'s `.b`, the people card 
     expect(src('../shell/base.css')).toContain('.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-b {\n  padding: 18px 20px;\n}')
   })
 })
+
+describe('step 11 — Ask the office: every row of tiles ONE height, the highest tile sets it (W-76 (h-phone); P v2.css:1133 `.acts2{grid-auto-rows:1fr}`)', () => {
+  const css = src('./leader/leader.css')
+
+  it('the grid\'s rows share one height (the lone last tile as high as the two-line one above it)', () => {
+    const grid = ruleOf(css, '.fw-ld-need-grid')
+    expect(grid).toContain('grid-auto-rows: 1fr;')
+    expect(grid).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));')
+    // the odd last tile still takes the whole row; each tile still at least 76 high
+    expect(ruleOf(css, '.fw-ld-need-grid > :last-child:nth-child(odd)')).toContain('grid-column: 1 / -1;')
+    expect(ruleOf(css, '.nds-floor-btn.fw-ld-need-tile')).toContain('min-height: 4.75rem;')
+    expect(src('./leader/view/TeamAskWindowView.tsx')).toContain('<div className="fw-ld-need-grid" role="group" aria-label={tl(\'leader.askOffice\')}>')
+  })
+})
