@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultFrequencyOf, NON_ESSENTIAL_TOPICS } from '@nexus/factory-domain/portal/notifications/topics'
 import { MAX_BODY_LENGTH } from '@nexus/factory-domain/threads/rules'
 import { COMPOSER_REASONS } from '@nexus/factory-domain/threads/partner/rules'
-import { portalTasksSchema, type EmailSettings, type PortalTask } from './api'
+import { portalTaskSchema, portalTasksSchema, type EmailSettings, type PortalTask } from './api'
 import {
   addressNamesParty,
   allNonEssentialOff,
@@ -166,6 +166,52 @@ describe('the one task list (COL-043) as the DS ActionList takes it', () => {
     expect(read).not.toHaveProperty('badges')
     expect(readFileSync(new URL('./view/PortalShellView.tsx', import.meta.url), 'utf8')).not.toMatch(/\bbadges\??:/)
     expect(readFileSync(new URL('./PortalShell.tsx', import.meta.url), 'utf8')).not.toMatch(/\bbadges\??:|\.badges\b/)
+  })
+
+  // owr-s1-19 (lead 04's ask 2026-12-01; owr-s3-21, build/notes/owr-s3-21.md § 4, not landed yet): a task may carry `record.words`, `yours`
+  // and `detail`. Optional: the frame parses the answer both before that server lands (absent: undefined) and after it. Nobody reads them yet.
+  it('a task parses WITHOUT record.words / yours / detail (today\'s server) and WITH them (owr-s3-21), nothing else changed', () => {
+    const today = {
+      id: '00000000-0000-7000-8000-000000000301',
+      kind: 'RECONFIRM_ORDER',
+      verb: { it: 'Riconferma', en: 'Re-confirm' },
+      words: { it: "Riconferma l'ordine modificato Ordine modificato · #11 · revisione 1", en: 'Re-confirm the changed order Revised order · #11 · revision 1' },
+      record: { type: 'ApprovalRequest', id: '00000000-0000-7000-8000-000000000302', label: 'Revised order · #11 · revision 1' },
+      dueAt: null,
+      due: 'NONE',
+      askedBy: null,
+      status: 'OPEN',
+      area: 'orders',
+      version: 1,
+      link: '/p/SEED-C1/open/ApprovalRequest/00000000-0000-7000-8000-000000000302#task%3A00000000-0000-7000-8000-000000000301',
+      canMarkDone: false,
+      canUndo: false,
+    }
+    const before = portalTaskSchema.parse(today)
+    expect(before.record.words).toBeUndefined()
+    expect(before.yours).toBeUndefined()
+    expect(before.detail).toBeUndefined()
+    expect(before.record.label).toBe('Revised order · #11 · revision 1')
+
+    const after = portalTaskSchema.parse({
+      ...today,
+      record: { ...today.record, words: { it: 'Ordine modificato · #11 · revisione 1', en: 'Revised order · #11 · revision 1' } },
+      yours: { kind: 'ORDER', seq: 11, words: { it: 'Il vostro ordine 11', en: 'Your order 11' } },
+      detail: { it: 'revisione 1', en: 'revision 1' },
+    })
+    expect(after.record.words).toEqual({ it: 'Ordine modificato · #11 · revisione 1', en: 'Revised order · #11 · revision 1' })
+    expect(after.yours).toEqual({ kind: 'ORDER', seq: 11, words: { it: 'Il vostro ordine 11', en: 'Your order 11' } })
+    expect(after.detail).toEqual({ it: 'revisione 1', en: 'revision 1' })
+    // a concession: no number of the customer's (null), its detail; a sample round: neither
+    const concession = portalTaskSchema.parse({ ...today, yours: null, detail: { it: 'concessione 2', en: 'concession 2' } })
+    expect([concession.yours, concession.detail?.en]).toEqual([null, 'concession 2'])
+    const round = portalTaskSchema.parse({ ...today, yours: null, detail: null })
+    expect([round.yours, round.detail]).toEqual([null, null])
+    // the whole list parses with them too (GET /portal/tasks `items[]`)
+    const list = portalTasksSchema.parse({ asOf: '2026-12-01T09:00:00.000Z', items: [today, { ...today, id: '00000000-0000-7000-8000-000000000303', yours: { kind: 'QUOTE', seq: 4, words: { it: 'Il vostro preventivo 4', en: 'Your quote 4' } }, detail: null }], counts: { open: 2, overdue: 0, dueSoon: 0 }, live: { events: [] } })
+    expect(list.items.map((item) => item.yours?.kind ?? null)).toEqual([null, 'QUOTE'])
+    // nothing reads them yet (S2's Home will): the frame's model does not name them
+    expect(readFileSync(new URL('./model.ts', import.meta.url), 'utf8')).not.toMatch(/\.yours\b|\.detail\b|record\.words/)
   })
 })
 

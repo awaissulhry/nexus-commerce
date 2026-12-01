@@ -40,7 +40,9 @@ export const portalTaskSchema = z.object({
   kind: z.string(),
   verb: words,
   words,
-  record: z.object({ type: z.string(), id: z.string(), label: z.string() }),
+  // owr-s1-19 (lead 04's ask 2026-12-01; owr-s3-21, build/notes/owr-s3-21.md § 4): `record.words` — the label in both languages. Optional
+  // until that server lands (absent: undefined); nothing reads it yet (S2's Home will).
+  record: z.object({ type: z.string(), id: z.string(), label: z.string(), words: words.optional() }),
   dueAt: z.string().nullable(),
   due: z.enum(['OVERDUE', 'TODAY', 'SOON', 'LATER', 'NONE']),
   askedBy: z.string().nullable(),
@@ -50,6 +52,10 @@ export const portalTaskSchema = z.object({
   link: z.string(),
   canMarkDone: z.boolean(),
   canUndo: z.boolean(),
+  // owr-s1-19 (owr-s3-21 § 4, not landed yet; optional: absent = undefined): the CUSTOMER's own number the label names (never SO- / QT- /
+  // RQ-; null: none, or none yet) and what the label says after it (null: nothing). Read by nobody yet (S2's Home will).
+  yours: z.object({ kind: z.enum(['ORDER', 'QUOTE', 'REQUEST']), seq: z.number(), words }).nullable().optional(),
+  detail: words.nullable().optional(),
 })
 export type PortalTask = z.infer<typeof portalTaskSchema>
 
