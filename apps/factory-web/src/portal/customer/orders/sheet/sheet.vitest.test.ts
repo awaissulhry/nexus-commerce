@@ -141,7 +141,8 @@ describe('owb-po7.2: drafts and Send', () => {
     expect(page).toContain("{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts')")
     expect(text).not.toContain('The factory never saw') // the question comes only after the press
     expect(html).toContain('aria-label="Delete the draft “Race suits 2027”"')
-    expect(html).toContain('aria-label="Delete the draft “No subject”"')
+    // owr-s2-31 (look S2-23b, moved on purpose): ONE word for a row with no subject on Home, the Sheet, the List and its asks.
+    expect(html).toContain('aria-label="Delete the draft “No subject yet”"')
     // the delete command runs only from the question's own Delete button
     const parts = readFileSync(new URL('./view/SheetParts.tsx', import.meta.url), 'utf8')
     expect(parts.match(/actions\?\.onDelete\?\./g)).toHaveLength(1)

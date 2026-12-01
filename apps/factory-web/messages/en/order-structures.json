@@ -142,7 +142,7 @@
     "title": "How it works",
     "structure": "A structure is a named way to handle an order: its route, its team, its people in the office.",
     "rule": "A rule says “orders like this use that structure”. The first rule that fits wins. An exception is a more exact rule above.",
-    "order": "One order by hand: on the order, its Production tab, the Order structure part › “Another structure for this order…”, with a reason.",
+    "order": "One order by hand: on the order, Production › Order structure › “Another structure for this order…”, with a reason.",
     "kept": "An order that is not started follows the rules. At the first print it keeps what it has.",
     "info": "Three things, no more. An order in work is never touched.",
     "lead": {

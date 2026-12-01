@@ -815,3 +815,104 @@ describe('owr-s3-17 (rules.js:148-149): on a phone "Close this rule" stands at t
     expect(source('../../../lib/window-shell/window-shell.css')).toContain('@media (max-width: 719px) {\n  .nds-modal.fw-wsh > .nds-modal-f { flex-direction: column-reverse; align-items: stretch; }')
   })
 })
+
+// ---- owr-s3-20 (look re-shoot 7, R7-4 = row R-120; prototype js/rules.js:112-125, css/v2.css:854, :1312-1329) ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-20 R7-4 (rules.js:120, v2.css:854 `.mfield`): the two choices of "Try an order" are the design\'s fields', () => {
+  const view = source('./view/OrderStructuresView.tsx')
+  const css = source('./order-structures.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const tryPart = view.slice(view.indexOf('function TrySection('), view.indexOf('function HowSection('))
+
+  it('a label is 12.5 px semibold in the second text colour, 6 px over its choice; the type is on the words only', () => {
+    expect(css).toMatch(/\.fw-os-field \{\s*display: flex;\s*flex-direction: column;\s*gap: var\(--nds-space-6\);\s*min-width: 0;\s*font-size: var\(--nds-font-size-sm\);\s*font-weight: var\(--nds-font-weight-medium\);\s*\}/)
+    expect(css).toMatch(/\.fw-os-field > span:first-child \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text-2\);\s*\}/)
+    // the words are the label's first child, the choice comes right after them
+    expect(tryPart).toContain("<label className=\"fw-os-field\">\n          <span>{t('try.customer')}</span>\n          <Select size=\"sm\" value={partyId ?? ''}")
+    expect(tryPart).toContain("<label className=\"fw-os-field\">\n          <span>{t('try.category')}</span>\n          <Select size=\"sm\" value={category}")
+    expect(tryPart.match(/<label className="fw-os-field">/g)).toHaveLength(2)
+  })
+
+  it('a choice is 40 high (not the DS small select\'s 28) at every width — the design has ONE height here', () => {
+    expect(css).toMatch(/\.fw-os-field > \.nds-select\.sm > select \{\s*height: 40px;\s*\}/)
+    expect(css.match(/\.fw-os-field > \.nds-select/g)).toHaveLength(1)
+    // only this page's two choices wear the class: the windows' fields have their own rules
+    expect(source('./view/Windows.tsx')).not.toContain('fw-os-field"')
+    expect(source('./view/Parts.tsx')).not.toContain('fw-os-field"')
+  })
+
+  it('as drawn: the label\'s words, then the DS small select — the two shapes the sheet\'s rules name', () => {
+    const drawn = render(createElement(OrderStructuresView, { model: designScreen.cases.find((item) => item.id === 'owner')!.model }))
+    expect(drawn).toMatch(/<label class="fw-os-field"><span>Customer<\/span><span class="nds-select sm"><select /)
+    expect(drawn).toMatch(/<label class="fw-os-field"><span>Category<\/span><span class="nds-select sm"><select /)
+  })
+})
+
+describe('owr-s3-20 R7-4 (rules.js:124, v2.css:1329 `.rh-r`, :1314 `.rn`): "How it works" — line 3\'s words and the rows\' type', () => {
+  const css = source('./order-structures.css').replace(/\/\*[\s\S]*?\*\//g, '')
+
+  it('line 3 names the way as the design does: "Production › Order structure ›" (en + it); its bold lead stays', () => {
+    expect(CATALOGUE.en['order-structures']?.['how.order']).toBe('One order by hand: on the order, Production › Order structure › “Another structure for this order…”, with a reason.')
+    expect(CATALOGUE.it['order-structures']?.['how.order']).toBe("Un ordine a mano: sull'ordine, Produzione › Struttura d'ordine › «Un'altra struttura per questo ordine…», con un motivo.")
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale]['order-structures']!
+      expect(words['how.order']!.startsWith(words['how.lead.order']!), locale).toBe(true)
+    }
+    const drawn = render(createElement(OrderStructuresView, { model: designScreen.cases.find((item) => item.id === 'owner')!.model }))
+    expect(drawn).toContain('<b>One order by hand:</b> on the order, Production › Order structure › “Another structure for this order…”, with a reason.')
+    expect(textOf(drawn)).not.toContain('its Production tab')
+    expect(textOf(render(createElement(OrderStructuresView, { model: designScreen.cases.find((item) => item.id === 'owner')!.model }), 'it'))).not.toContain('la scheda Produzione')
+  })
+
+  it('a numbered row reads at 13.5 px, a plain row at 12.5 px in the second text colour; the lines are 1.4 high', () => {
+    expect(css).toMatch(/\.fw-os-how-r \{\s*display: flex;\s*align-items: flex-start;\s*gap: var\(--nds-space-10\);\s*font-size: var\(--nds-font-size-base-plus\);\s*line-height: 1\.4;\s*\}/)
+    expect(css).toMatch(/\.fw-os-how-r\.is-plain \{\s*padding-inline-start: var\(--nds-space-4\);\s*color: var\(--nds-text-2\);\s*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
+  })
+
+  it('the number of a row (and of a rule) is 12.5 px / 800; a rule\'s line in "Try an order" keeps its 11.5 px', () => {
+    expect(css).toMatch(/\.fw-os-no \{[^}]*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-extrabold\);\s*flex: none;\s*\}/)
+    // owr-s3-22 (look re-shoot 8, R8-1): in a rule's row the round mark fills the row's 34 px first place (v2.css:1313-1314)
+    expect(css).toMatch(/\.fw-os-rule \{[^}]*grid-template-columns: 34px /)
+    expect(css).toMatch(/\.fw-os-rule > \.fw-os-no \{\s*justify-self: stretch;\s*\}/)
+    expect(css).toMatch(/\.fw-os-trace \.fw-os-no \{[^}]*font-size: var\(--nds-font-size-xs-plus\);/)
+  })
+})
+
+describe('owr-s3-20 R7-4 (v2.css:1324-1325 `.plcard` `.pl-h` `.pl-f`): a structure\'s card — its name bold, a 12 px corner, its last line 12 px', () => {
+  const view = source('./view/OrderStructuresView.tsx')
+  const css = source('./order-structures.css').replace(/\/\*[\s\S]*?\*\//g, '')
+
+  it('the name is a `b` at 15 px / 700 (it was 600)', () => {
+    expect(view).toContain('<span className="fw-os-card-h">\n                  <b>{row.name}</b>\n                  <ChevronRight size={16} aria-hidden />')
+    expect(css).toMatch(/\.fw-os-card-h \{[^}]*font-size: var\(--nds-font-size-md\);\s*\}/)
+    expect(css).toMatch(/\.fw-os-card-h b \{\s*flex: 1 1 auto;\s*min-width: 0;\s*font-weight: var\(--nds-font-weight-bold\);\s*\}/)
+  })
+
+  it('the card: 12 px of room and a 12 px corner; its last line 12 px in the second text colour', () => {
+    expect(css).toMatch(/\.fw-os-card \{[^}]*padding: var\(--nds-space-12\);\s*border: 1px solid var\(--nds-border-subtle\);\s*border-radius: var\(--nds-radius-2xl\);/)
+    expect(css).toMatch(/\.fw-os-card-f \{[^}]*color: var\(--nds-text-2\);\s*font-size: var\(--nds-font-size-sm\);\s*\}/)
+  })
+})
+
+describe('owr-s3-20 R-120 (v2.css:1312 `.rurow`, :1315 `.rchip`, :1318 `.ruse`, :1320 `.runote`): a rule\'s row at the design\'s sizes', () => {
+  const view = source('./view/OrderStructuresView.tsx')
+  const css = source('./order-structures.css').replace(/\/\*[\s\S]*?\*\//g, '')
+
+  it('the row\'s 12 px corner; the structure it uses 14 px bold over a 12 px line; its note 12.5 px (the yellow one with an 8 px corner)', () => {
+    expect(css).toMatch(/\.fw-os-rule \{[^}]*border-radius: var\(--nds-radius-2xl\);/)
+    expect(css).toMatch(/\.fw-os-use b \{\s*font-size: var\(--nds-font-size-md-minus\);\s*font-weight: var\(--nds-font-weight-bold\);\s*\}/)
+    expect(css).toMatch(/\.fw-os-use small \{[^}]*font-size: var\(--nds-font-size-sm\);/)
+    expect(css).toMatch(/\.fw-os-note \{[^}]*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
+    expect(css).toMatch(/\.fw-os-note\.is-warn \{[^}]*border-radius: var\(--nds-radius-lg\);/)
+  })
+
+  it('a rule\'s chips read at 12.5 px — the chips of its "when" only, so the structure window\'s chips keep their size', () => {
+    expect(css).toMatch(/\.fw-os-when > \.fw-os-chip \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
+    expect(view).toContain("<span className=\"fw-os-when\">\n      <Tag tone={rule.party ? 'info' : 'neutral'} className={rule.party ? 'fw-os-chip' : 'fw-os-chip is-any'}>")
+    expect(view).toContain('<span className="fw-os-when">\n            <Tag tone="neutral" className="fw-os-chip is-any">')
+    expect(source('./view/Windows.tsx')).not.toContain('fw-os-when')
+  })
+
+  it('tokens only in the sheet', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
+  })
+})

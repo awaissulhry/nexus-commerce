@@ -14,8 +14,10 @@ import { fetchHomeOrders, homeOrdersSchema, type ApprovalRead, type HomeOrder, t
 import { greetingKeyOf, homeBandOf, hourIn } from './band'
 import { designScreen } from './fixtures'
 import { CustomerHomeView } from './view/CustomerHomeView'
+import { rowNameOf } from '../orders/sheet/model'
 import {
   answerProblem,
+  approvalLabelOf,
   answerRefusal,
   approvalIds,
   approvalOfTask,
@@ -28,6 +30,7 @@ import {
   referenceOf,
   requestHeld,
   taskWaitsOf,
+  labelPartIn,
   taskWordsOf,
   tilesOf,
   waitingCountOf,
@@ -114,23 +117,43 @@ describe('the four tiles', () => {
 })
 
 describe('Your orders in work', () => {
-  it('one card per order in work: "Your order 14" once confirmed, none before Confirm; its page, picture, chip and Late', () => {
+  // owr-s2-31 (look S2-23b, moved on purpose: Home said "Your order" where the Sheet and the List said "Your order 12", and "Your order"
+  // where they said "Draft"): ONE rule — the customer's own number (an order's, a sent order's), a draft "Draft", else "Your order".
+  it('one card per order in work, named as the Sheet and the List name the row: "Your order 14", a sent "Your order 30", a draft "Draft"', () => {
     const read = readOf([
       row(14, { subject: 'Race suits 2027' }),
       row(13, { life: 'IN_PRODUCTION', status: 'IN_PRODUCTION', waits: [{ kind: 'LATE', count: null }] }),
-      row(30, { kind: 'REQUEST', life: 'SENT', status: 'REQUESTED', subject: 'Club vests', yourNumber: { seq: 30, words: { en: 'Your request 30', it: 'La vostra richiesta 30' } }, page: { kind: 'request', id: UUID(330) } }),
+      row(30, { kind: 'REQUEST', life: 'SENT', status: 'REQUESTED', subject: 'Club vests', page: { kind: 'request', id: UUID(330) } }),
+      row(32, { kind: 'REQUEST', life: 'SENT', status: 'REQUESTED', subject: 'Rain covers', yourNumber: null, page: { kind: 'request', id: UUID(332) } }),
       row(31, { kind: 'DRAFT', life: 'DRAFT', status: null, customerRef: null, subject: null, yourNumber: null, page: undefined }),
       row(6, { life: 'DELIVERED', status: 'DELIVERED' }),
       row(7, { life: 'SHIPPED', status: 'SHIPPED' }),
     ])
     const cards = workCardsOf(read, PREFIX, 'en')
-    expect(cards.map((card) => [card.number, card.subject, card.life, card.late, card.href, card.picture.source])).toEqual([
-      ['Your order 14', 'Race suits 2027', 'CONFIRMED', false, `${PREFIX}/orders/${UUID(214)}`, 'customerOrder'],
-      ['Your order 13', 'PO-13', 'IN_PRODUCTION', true, `${PREFIX}/orders/${UUID(213)}`, 'customerOrder'],
-      [null, 'Club vests', 'SENT', false, `${PREFIX}/orders/requests/${UUID(330)}`, 'customerRequest'],
-      [null, null, 'DRAFT', false, `${PREFIX}/orders/requests/${UUID(231)}`, 'customerRequest'],
+    expect(cards.map((card) => [card.number, card.draft, card.subject, card.life, card.late, card.href, card.picture.source])).toEqual([
+      ['Your order 14', false, 'Race suits 2027', 'CONFIRMED', false, `${PREFIX}/orders/${UUID(214)}`, 'customerOrder'],
+      ['Your order 13', false, 'PO-13', 'IN_PRODUCTION', true, `${PREFIX}/orders/${UUID(213)}`, 'customerOrder'],
+      ['Your order 30', false, 'Club vests', 'SENT', false, `${PREFIX}/orders/requests/${UUID(330)}`, 'customerRequest'],
+      [null, false, 'Rain covers', 'SENT', false, `${PREFIX}/orders/requests/${UUID(332)}`, 'customerRequest'],
+      [null, true, null, 'DRAFT', false, `${PREFIX}/orders/requests/${UUID(231)}`, 'customerRequest'],
     ])
     expect(workCardsOf(read, PREFIX, 'it')[0]!.number).toBe('Il vostro ordine 14')
+    expect(workCardsOf(read, PREFIX, 'it')[2]!.number).toBe('Il vostro ordine 30')
+    // The Sheet's own rule, the same rows: the number, "Your order" before one existed, a draft none (the part says "Draft").
+    expect(read.items.map((item) => rowNameOf(item, 'en'))).toEqual([
+      { kind: 'NUMBER', words: 'Your order 14' },
+      { kind: 'NUMBER', words: 'Your order 13' },
+      { kind: 'NUMBER', words: 'Your order 30' },
+      { kind: 'YOUR_ORDER' },
+      { kind: 'DRAFT' },
+      { kind: 'NUMBER', words: 'Your order 6' },
+      { kind: 'NUMBER', words: 'Your order 7' },
+    ])
+    // Both pages read the rule from ONE place (the Sheet's model), and the subject too.
+    const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
+    expect(model).toContain("import { rowNameOf, rowTitleOf } from '../orders/sheet/model'")
+    const adapter = readFileSync(new URL('../orders/sheet/adapter.ts', import.meta.url), 'utf8')
+    expect(adapter).toContain('const name = rowNameOf(order, ctx.locale)')
   })
 
   // owb-po-lm1b: the server's department bar of an ORDER row (numbers and states only).
@@ -243,6 +266,58 @@ describe('a task row (owb-po-lm1c)', () => {
   it('a task whose link names an order draws that order’s picture (the API’s /open/SalesOrder/<id> or the order page /orders/<id>)', () => {
     const rows = taskWaitsOf([{ rows: [{ id: 'a', kind: 'UPLOAD_DOCUMENT', href: `${PREFIX}/open/SalesOrder/${UUID(40)}#task:a` }, { id: 'b', kind: 'ANSWER_MESSAGE', href: `${PREFIX}/orders/${UUID(41)}?tab=files` }, { id: 'c', kind: 'ANSWER_MESSAGE', href: `${PREFIX}/orders/requests/${UUID(42)}` }, { id: 'd', kind: 'ACCEPT_QUOTE', href: `${PREFIX}/open/Quote/${UUID(43)}` }] }])
     expect(rows.map((entry) => (entry.kind === 'task' ? entry.picture : 'x'))).toEqual([{ source: 'customerOrder', id: UUID(40) }, { source: 'customerOrder', id: UUID(41) }, null, null])
+  })
+})
+
+// owr-s2-31 (look S2-23b): "Re-confirm the changed order Ordine modificato · #11 · revisione 1" on an English page, beside a shirt mark.
+describe('an approval task in the reader’s language (owr-s2-31)', () => {
+  const href = `${PREFIX}/open/ApprovalRequest/${UUID(11)}#task:r`
+  it('a revised order: what to do in the reader’s words, then its order first and the rest of the label in the reader’s words', () => {
+    const it = 'Ordine modificato · #11 · revisione 1'
+    expect(taskWordsOf({ title: `Re-confirm the changed order ${it}`, record: it, href }, 'en')).toEqual({ title: 'Re-confirm the changed order', record: 'revision 1', order: { no: 11 } })
+    expect(taskWordsOf({ title: `Riconferma l’ordine modificato ${it}`, record: it, href }, 'it')).toEqual({ title: 'Riconferma l’ordine modificato', record: 'revisione 1', order: { no: 11 } })
+    const en = 'Revised order · #11 · revision 1'
+    expect(taskWordsOf({ title: `Riconferma l’ordine modificato ${en}`, record: en, href }, 'it')).toEqual({ title: 'Riconferma l’ordine modificato', record: 'revisione 1', order: { no: 11 } })
+    // a design proof of a line: "#12 · riga 30" → "line 30"; a counter-offer "#7" alone: no rest
+    expect(taskWordsOf({ title: 'Approve Bozza del design · #12 · riga 30', record: 'Bozza del design · #12 · riga 30', href }, 'en')).toEqual({ title: 'Approve', record: 'line 30', order: { no: 12 } })
+    expect(taskWordsOf({ title: 'Approve Controproposta · #7', record: 'Controproposta · #7', href }, 'en')).toEqual({ title: 'Approve', record: null, order: { no: 7 } })
+  })
+
+  it('an approval of no order keeps its label in the title, the kind’s name in the reader’s words; another task as before; no locale: as before', () => {
+    expect(taskWordsOf({ title: 'Approve Campione · JKT-01', record: 'Campione · JKT-01', href }, 'en')).toEqual({ title: 'Approve Sample · JKT-01', record: null, order: null })
+    expect(taskWordsOf({ title: 'Approve Campione JKT-01', record: 'Campione JKT-01', href }, 'en')).toEqual({ title: 'Approve Campione JKT-01', record: null, order: null })
+    expect(taskWordsOf({ title: 'Upload the document we asked for on #40', record: '#40', href: `${PREFIX}/open/SalesOrder/${UUID(40)}` }, 'en')).toEqual({ title: 'Upload the document we asked for on #40', record: null, order: { no: 40 } })
+    expect(taskWordsOf({ title: 'Re-confirm Ordine modificato · #11', record: 'Ordine modificato · #11', href })).toEqual({ title: 'Re-confirm Ordine modificato · #11', record: null, order: null })
+    // a sample's "#3" may be a quote: never read as an order
+    expect(approvalLabelOf('Campione · #3')).toEqual({ kind: 'SAMPLE', order: null, rest: ['#3'] })
+    expect(approvalLabelOf('Revised order · #11 · revision 1')).toEqual({ kind: 'REVISED_ORDER', order: 11, rest: ['revision 1'] })
+    expect(approvalLabelOf('#11 · revision 1')).toBeNull()
+    expect([labelPartIn('revisione 2', 'en'), labelPartIn('line 30', 'it'), labelPartIn('concession 2', 'it'), labelPartIn('JKT-01', 'en')]).toEqual(['revision 2', 'riga 30', 'concessione 2', 'JKT-01'])
+  })
+
+  it('the order’s picture: found by the customer’s own number among Home’s own orders (never another order, never read anew)', () => {
+    const read = readOf([row(11, { subject: 'Club jackets' }), row(12, { kind: 'REQUEST', life: 'SENT', status: 'REQUESTED', page: { kind: 'request', id: UUID(312) } })])
+    const groups = [{ rows: [
+      { id: 'r', kind: 'RECONFIRM_ORDER', href, record: 'Ordine modificato · #11 · revisione 1' },
+      { id: 's', kind: 'RECONFIRM_ORDER', href, record: 'Revised order · #12 · revision 1' }, // #12 is a sent order here: no order 12 to show
+      { id: 'q', kind: 'APPROVE', href, record: 'Campione · #11' }, // a sample's number is no order's
+      { id: 'x', kind: 'RECONFIRM_ORDER', href, record: 'Revised order · #99' }, // not among Home's orders
+    ] }]
+    expect(taskWaitsOf(groups, true, read).map((entry) => (entry.kind === 'task' ? entry.picture : 'x'))).toEqual([{ source: 'customerOrder', id: UUID(211) }, null, null, null])
+    expect(taskWaitsOf(groups, true, null).every((entry) => entry.kind === 'task' && entry.picture === null)).toBe(true)
+    const home = readFileSync(new URL('./CustomerHome.tsx', import.meta.url), 'utf8')
+    expect(home).toContain('taskWaitsOf(tasks.model.groups, seesApprovals, seesOrders ? orders.value : null)')
+    const view = readFileSync(new URL('./view/CustomerHomeView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('const named = taskWordsOf(task, locale)')
+  })
+
+  it('the design case: the revised order’s row says what to do in English, its order first, no Italian word on the English page', () => {
+    const en = textOf(caseHtml('lm-tasks', 'en'))
+    expect(en).toContain('Re-confirm the changed order Your order 42 · revision 2 · Due today')
+    expect(en).not.toMatch(/Ordine modificato|revisione/)
+    const it = textOf(caseHtml('lm-tasks', 'it'))
+    expect(it).toContain('Il vostro ordine 42 · revisione 2')
+    expect(it).not.toMatch(/Revised order|revision 2/)
   })
 })
 
@@ -415,10 +490,13 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     expect(it).toContain('Buongiorno, Anna')
   })
 
-  it('before Confirm the card says "Your order" (no number); the task list joins Waiting for you; a role without the order right has no New order', () => {
+  // owr-s2-31 (look S2-23b, moved on purpose): a draft says "Draft" (the Sheet's and the List's word), a sent order with no number of
+  // its own yet "Your order"; no subject: "No subject yet".
+  it('before Confirm a draft card says "Draft", a sent one "Your order"; the task list joins Waiting for you; a role without the order right has no New order', () => {
     const before = textOf(caseHtml('lm-before-confirm', 'en'))
-    expect(before).toMatch(/Your order Winter jackets .*Draft/)
+    expect(before).toMatch(/Draft Winter jackets .*Draft/)
     expect(before).toMatch(/Your order Club vests .*Sent/)
+    expect(textOf(caseHtml('lm-before-confirm', 'it'))).toMatch(/Bozza Winter jackets .*Bozza/)
     expect(before).toContain('Vest 1: send the sizes')
     expect(before).not.toContain('Jacket 1: tell us the leather')
     const tasks = caseHtml('lm-tasks', 'en')

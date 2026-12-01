@@ -49,7 +49,8 @@
 }
 .fw-ppeople-table tr:last-child td { border-block-end: 0; }
 .fw-ppeople-pc { inline-size: 56px; }
-.fw-ppeople-what { color: var(--nds-text-2); }
+/* owr-s1-17 (look r34; prototype v2.css:126 `.ogrid .o2{font-size:.92em}` of the 14 px table): "What this person does" in 13 px. */
+.fw-ppeople-what { color: var(--nds-text-2); font-size: var(--nds-font-size-base); }
 .fw-ppeople-act { text-align: end; white-space: nowrap; }
 .fw-ppeople-who {
   display: inline-flex;
@@ -89,7 +90,7 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  gap: var(--nds-space-8);
+  gap: var(--nds-space-10);
 }
 .fw-ppeople-card {
   display: flex;
@@ -103,6 +104,22 @@
   border-radius: var(--nds-radius-md);
 }
 .fw-ppeople-card > :last-child:not(.fw-ppeople-text) { margin-inline-start: auto; }
+/* owr-s1-17 (look r34; prototype v2.css:129-130 `.ocard`: 12 px inside, radius 10, the surface, a subtle line; `.o1` 15 px bold in the
+   text colour, `.o2` 13 px in the second text colour; v2.css:1304 `.ocard-go`): a phone card per person, the whole card a button for an
+   admin (no Change button drawn). */
+.fw-ppeople-cards .fw-ppeople-card.is-bordered {
+  inline-size: 100%;
+  padding: var(--nds-space-12);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: start;
+}
+.fw-ppeople-card.is-go { cursor: pointer; }
+.fw-ppeople-card.is-go:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 3px; }
+.fw-ppeople-card-name { font-weight: var(--nds-font-weight-bold); font-size: var(--nds-font-size-md); overflow-wrap: anywhere; }
+.fw-ppeople-card-sub { color: var(--nds-text-2); font-size: var(--nds-font-size-base); overflow-wrap: anywhere; }
 @media (max-width: 719px) {
   .fw-ppeople-table { display: none; }
   .fw-ppeople-cards { display: grid; }
@@ -131,16 +148,22 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
+/* owr-s1-17 (look r34; prototype base.css:196-198 + :203 `.note.info` (14 px in the comfortable portal, line 1.4, 10 × 12 inside, the
+   18 px icon), v2.css:613 radius 10): the tinted note at the design's size on a PC and a phone; its lock keeps its 18 px (it shrank to
+   6 px beside the words on a phone). */
 .fw-ppeople-wall {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--nds-space-10);
   margin: 0;
-  padding: var(--nds-space-10) var(--nds-space-16);
-  border-radius: var(--nds-radius-md);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-radius: var(--nds-radius-xl);
   background: var(--nds-primary-soft);
   color: var(--nds-text);
+  font-size: var(--nds-font-size-md-minus);
+  line-height: 1.4;
 }
+.fw-ppeople-wall > svg { flex: none; margin-block-start: 1px; }
 .fw-ppeople-change { display: grid; gap: var(--nds-space-12); }
 .fw-ppeople-change-head { display: flex; align-items: center; gap: var(--nds-space-12); }
 .fw-ppeople-acts-h { margin: 0; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-bold); }

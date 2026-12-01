@@ -2,17 +2,18 @@ import type { ReactNode } from 'react'
 import { Factory, Flag, Image as ImageIcon, Layers, MessageSquare, Package, Shirt, Tag, Users, type LucideIcon } from 'lucide-react'
 import type { GroupIcon } from '../../index'
 import type { ChatPicture, Face } from '../../model'
-import { faceLetters, faceToneClass, generalLetter } from '../model'
+import { faceLetters, faceToneClass, generalLetter, type ToneFace } from '../model'
 import '../../../record-thread/parts/parts.css'
 import '../profile.css'
 
 /**
  * owr-s1-6 — a person's tile (no photo, D13): the server's letters on the person's ONE colour, the same as their name in the bubbles
- * (`faceTone`: `senderTone('USER:' + userId)`, the S1 lead's settle); "F" on slate for a hidden face ("The factory"). Decorative: the
+ * (`faceTone`: `senderTone('USER:' + userId)`, the S1 lead's settle; owr-s1-17 F1: the reader's own face — `you` — in the shell's person
+ * tone, as the top bar's letters); "F" on slate for a hidden face ("The factory"). Decorative: the
  * name stands in words beside it. Sizes of the design: 18 (an @ chip, owr-s1-7b), 22 (a chip), 24 (the band), 26 (the @ list), 38 (a
  * people row), 40 (a search hit, a table's person), 44 (a person card), 88 (a profile).
  */
-export function FaceTile({ face, px }: { readonly face: Pick<Face, 'userId' | 'hidden' | 'letters'>; readonly px: 18 | 22 | 24 | 26 | 38 | 40 | 44 | 88 }) {
+export function FaceTile({ face, px }: { readonly face: ToneFace & Pick<Face, 'letters'>; readonly px: 18 | 22 | 24 | 26 | 38 | 40 | 44 | 88 }) {
   return (
     <span className={`fw-cpp-face is-${px} ${faceToneClass(face)}`} aria-hidden="true">
       {faceLetters(face)}

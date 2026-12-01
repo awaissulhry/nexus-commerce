@@ -84,7 +84,7 @@ export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, 
     ) : line.status === 'DELIVERED' ? (
       <StateChip life="DELIVERED" />
     ) : (
-      <StateChip chip={{ words: s(`status.${line.status}`), tone: line.status === 'PACKED' ? 'info' : line.status === 'RETURNED' ? 'warning' : 'neutral', mark: line.status === 'PACKED' ? Package : line.status === 'RETURNED' ? Undo2 : line.status === 'CANCELLED' ? XCircle : FileText, line: true }} />
+      <StateChip chip={{ words: s(`status.${line.status}`), tone: line.status === 'PACKED' ? 'violet' /* owr-s3-20 (R7-3; ship.js:20 SH_STATE: packed is violet) */ : line.status === 'RETURNED' ? 'warning' : 'neutral', mark: line.status === 'PACKED' ? Package : line.status === 'RETURNED' ? Undo2 : line.status === 'CANCELLED' ? XCircle : FileText, line: true }} />
     )
   const icon = line.atWarehouse ? <Warehouse size={16} aria-hidden /> : (ICON[line.status] ?? <FileText size={16} aria-hidden />)
   return (

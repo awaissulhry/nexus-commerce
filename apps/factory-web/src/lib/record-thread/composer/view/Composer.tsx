@@ -405,14 +405,18 @@ export function Composer(props: ComposerProps) {
   ) : null
 
   // The chips row (Follow up, Amount, About): above the writing row, under the audience chips — only when one is on (P6).
-  const chipsOn = (toCustomer(draft.mode) && Boolean(props.followUp)) || (amount && draft.amount !== undefined) || Boolean(about)
+  // owr-s1-17 (look r8 r10 r13 F27; lead 2f: prototype chat.js:131-141 draws no "Follow up" under the chips): in the chat PANEL no Follow up
+  // chip — the same follow-up stays one press away there: the message menu's Remind on your own message to the customer (the server's
+  // ONE rule, th/follow-ups.ts isFollowUp: an AT_TIME reminder on the reader's own message to the customer). The docked thread keeps it.
+  const followUp = inPanel ? null : (props.followUp ?? null)
+  const chipsOn = (toCustomer(draft.mode) && Boolean(followUp)) || (amount && draft.amount !== undefined) || Boolean(about)
   const chips =
     audienceRow || chipsOn ? (
       <>
         {audienceRow}
         {chipsOn ? (
       <div className="fw-rt-cx-chips">
-        {toCustomer(draft.mode) && props.followUp}
+        {toCustomer(draft.mode) && followUp}
         {amount && draft.amount !== undefined && (
           <AmountField
             value={draft.amount}
