@@ -269,6 +269,10 @@
       "return": "Return {number} is open.",
       "complaint": "Complaint {number} is logged.",
       "open": "Open it ›"
+    },
+    "flag": {
+      "open": "Open",
+      "solved": "Solved"
     }
   },
   "door": {

@@ -17,8 +17,10 @@ const person = z.object({ id: z.string(), name: z.string() })
 // F-OS-104 (B-OS-004, optional until the server's S1 lands): a complaint names the shipment it is about (null: the whole order); a
 // return says how many of THIS order's pieces it takes back and the replacement order made from it (a return line names no shipment).
 const ref = z.object({ id: z.string(), number: z.string() })
-const complaint = z.object({ id: z.string(), number: z.string(), status: z.string(), receivedAt: z.string(), category: z.string().nullable(), severity: z.string().nullable(), answerDueOn: z.string().nullable(), shipment: ref.nullable().optional() /* F-OS-104 */ })
-const returned = z.object({ id: z.string(), number: z.string(), status: z.string(), requestedAt: z.string(), closedAt: z.string().nullable(), outcomeWanted: z.string().nullable(), pieces: z.number().optional() /* F-OS-104 */, replacementOrder: ref.nullable().optional() /* F-OS-104 */ })
+// owr-s2-39a (look round 7 W-14f; the server's record-links.ts, additive): each one's words and who logged it — the design's claim row
+// (ship.js:169). Absent in an older answer: the row says the kind alone.
+const complaint = z.object({ id: z.string(), number: z.string(), status: z.string(), receivedAt: z.string(), category: z.string().nullable(), severity: z.string().nullable(), answerDueOn: z.string().nullable(), shipment: ref.nullable().optional() /* F-OS-104 */, text: z.string().optional() /* owr-s2-39a */, by: person.nullable().optional() /* owr-s2-39a */ })
+const returned = z.object({ id: z.string(), number: z.string(), status: z.string(), requestedAt: z.string(), closedAt: z.string().nullable(), outcomeWanted: z.string().nullable(), pieces: z.number().optional() /* F-OS-104 */, replacementOrder: ref.nullable().optional() /* F-OS-104 */, text: z.string().nullable().optional() /* owr-s2-39a */, by: person.nullable().optional() /* owr-s2-39a */ })
 const rePromise = z.object({
   id: z.string(),
   state: z.enum(PROPOSAL_STATES),

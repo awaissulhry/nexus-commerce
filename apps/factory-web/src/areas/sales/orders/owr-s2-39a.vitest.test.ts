@@ -10,6 +10,9 @@ import { planOf } from './record/money/plan'
 import { paymentActs, planRowActs, receivedPaymentsOf, type PlanRowCtx } from './record/money/view/PlanRow'
 import type { OrderRecordModel } from './record/record-model'
 import { ddmmOf } from '../../../lib/record-thread/files-view/day'
+import { linksSchema, type OrderLinks } from './record/links/api'
+import { readyLinks } from './record/links/model'
+import { afterSalesOf, claimRowsOf } from './record/shipments/after-sales'
 import { shipLineOf } from './record/shipments/look'
 import type { ShipmentRow } from './record/shipments/where'
 
@@ -283,5 +286,56 @@ describe('owr-s2-39a step 7 — a file card\'s day as dd/mm on both doors (P/fil
     expect(view).toContain('ddmmOf(sheet.createdAt, locale)')
     expect(view).not.toContain('dayWords(file.at, locale)')
     expect(read('../../../portal/customer/orders/view/DocumentsTab.tsx')).toContain("import { OrderFilesBody } from '../../../../lib/record-thread/files-view/view/FilesView'")
+  })
+})
+
+describe('owr-s2-39a step 8 — W-14f the design\'s claim rows on Shipments (P/ship.js:168-169), a READ of the order\'s complaints and returns', () => {
+  const links = (over: Partial<OrderLinks> = {}): OrderLinks => ({
+    order: { id: 'so-2', number: 'SEED-SO-0002' },
+    complaints: [
+      { id: 'c1', number: 'CMP-0012', status: 'INVESTIGATING', receivedAt: '2026-11-20T09:00:00.000Z', category: 'FIT', severity: 'MAJOR', answerDueOn: null, shipment: { id: 'sh-11', number: 'SEED-SH-0011' }, text: 'The left sleeve of suit 2 is too short', by: { id: 'u-1', name: 'Sam Sales' } },
+      { id: 'c2', number: 'CMP-0009', status: 'CLOSED', receivedAt: '2026-11-02T09:00:00.000Z', category: null, severity: null, answerDueOn: null, shipment: null, text: '  ', by: null },
+    ],
+    returns: [
+      { id: 'r1', number: 'RMA-0007', status: 'REQUESTED', requestedAt: '2026-11-21T09:00:00.000Z', closedAt: null, outcomeWanted: null, pieces: 1, replacementOrder: null, text: 'Wrong size', by: { id: 'u-2', name: 'Bianca Brand' } },
+      { id: 'r2', number: 'RMA-0003', status: 'REJECTED', requestedAt: '2026-11-01T09:00:00.000Z', closedAt: '2026-11-03T09:00:00.000Z', outcomeWanted: null, pieces: 1, replacementOrder: null },
+    ],
+    rePromises: [],
+    gates: [],
+    asOf: '2026-11-22T09:00:00.000Z',
+    ...over,
+  })
+
+  it('every case, open and closed together, oldest first; its words and who; the flag Open / Solved / its own state', () => {
+    const after = afterSalesOf(readyLinks(links()), [{ id: 'sh-11' }])
+    if (after.state !== 'ready') throw new Error('ready expected')
+    const rows = claimRowsOf(after)
+    expect(rows.map((row) => row.number)).toEqual(['RMA-0003', 'CMP-0009', 'CMP-0012', 'RMA-0007'])
+    expect(rows.map((row) => row.flag)).toEqual(['other', 'solved', 'open', 'open'])
+    expect(rows[2]).toMatchObject({ kind: 'complaint', text: 'The left sleeve of suit 2 is too short', by: 'Sam Sales', about: { kind: 'shipment', number: 'SEED-SH-0011' } })
+    expect(rows[1]).toMatchObject({ text: null, by: null }) // blank words are no words
+    expect(rows[0]).toMatchObject({ text: null, by: null }) // an older answer: no words, no who
+  })
+
+  it('the web reads the server\'s additive fields (absent in an older answer: still valid)', () => {
+    expect(linksSchema.safeParse(links()).success).toBe(true)
+    const older = { ...links(), complaints: [{ id: 'c1', number: 'CMP-0012', status: 'NEW', receivedAt: '2026-11-20T09:00:00.000Z', category: null, severity: null, answerDueOn: null }] }
+    expect(linksSchema.safeParse(older).success).toBe(true)
+  })
+
+  it('the design face draws the rows: each opens its own record (no act, no new write path); nothing reported: one line', () => {
+    const view = read('./record/shipments/view/AfterSalesSection.tsx')
+    const design = view.slice(view.indexOf('  if (model.flow) {'), view.indexOf('  return (\n    <Section id={kitId(\'after-sales\')} title={title} answer={sentenceOf'))
+    expect(design).toContain("answer={rows.length === 0 ? t('after.answer.empty') : null}")
+    expect(design).toContain('<ClaimRowView key={`${row.kind}-${row.id}`} row={row} prefix={model.prefix} />')
+    const row = view.slice(view.indexOf('function ClaimRowView('), view.indexOf('function CaseRowView('))
+    expect(row).toContain("const href = row.kind === 'return' ? returnHref(prefix, row.id) : complaintHref(prefix, row.id)")
+    expect(row).toContain('<Link className="fw-os-claim" href={href} title={row.number}>')
+    expect(row).not.toMatch(/onClick|onDialog|Button/)
+    for (const locale of LOCALES) {
+      const after = json(`../../../../messages/${locale}/order-shipments.json`).after
+      expect(after.flag.open, locale).toBeTruthy()
+      expect(after.flag.solved, locale).toBeTruthy()
+    }
   })
 })

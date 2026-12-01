@@ -35,6 +35,11 @@ export interface CaseRow {
   /** When it came in (ISO). */
   readonly at: string
   readonly closed: boolean
+  /** owr-s2-39a (W-14f; ship.js:169): its words (a complaint's description; a return's note) and who logged it; null: not said / not known. */
+  readonly text: string | null
+  readonly by: string | null
+  /** owr-s2-39a: the design's flag — Open (yellow) while open, Solved (green) once closed as done; a return refused or cancelled says so. */
+  readonly flag: 'open' | 'solved' | 'other'
 }
 
 export type AfterSalesModel =
@@ -74,6 +79,9 @@ export function complaintRow(row: OrderComplaint, shipments: readonly Pick<Shipm
     replacement: null,
     at: row.receivedAt,
     closed: CLOSED_COMPLAINT.has(row.status),
+    text: row.text?.trim() || null, // owr-s2-39a
+    by: row.by?.name ?? null,
+    flag: CLOSED_COMPLAINT.has(row.status) ? 'solved' : 'open',
   }
 }
 
@@ -93,7 +101,19 @@ export function returnRow(row: OrderReturn): CaseRow {
     replacement: row.replacementOrder ?? null,
     at: row.requestedAt,
     closed: CLOSED_RETURN.has(row.status),
+    text: row.text?.trim() || null, // owr-s2-39a
+    by: row.by?.name ?? null,
+    flag: row.status === 'CLOSED' ? 'solved' : CLOSED_RETURN.has(row.status) ? 'other' : 'open',
   }
+}
+
+/**
+ * owr-s2-39a (look round 7 W-14f, the S2 lead's decision; prototype ship.js:169 `claims.map(…)`): the design's claim rows — every case of
+ * the order (open and closed together, no fold), oldest first as the design adds them; each row opens its own record (Quality's
+ * complaint, the RMA). Pure: the section's ready model in, the rows out.
+ */
+export function claimRowsOf(after: Extract<AfterSalesModel, { state: 'ready' }>): readonly CaseRow[] {
+  return [...after.open, ...after.closed].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 }
 
 /** The section by what the reader may see; null lists (no right) are not drawn, nor counted. */

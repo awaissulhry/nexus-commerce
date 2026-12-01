@@ -269,6 +269,10 @@
       "return": "Il reso {number} è aperto.",
       "complaint": "Il reclamo {number} è registrato.",
       "open": "Aprilo ›"
+    },
+    "flag": {
+      "open": "Aperto",
+      "solved": "Risolto"
     }
   },
   "door": {
