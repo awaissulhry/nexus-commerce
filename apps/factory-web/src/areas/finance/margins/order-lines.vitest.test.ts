@@ -37,12 +37,14 @@ const rowsOf = (html: string) =>
   )
 
 describe('owr-s4-27: the order page\'s Margin lines as the design (rec.js:686)', () => {
-  it('the owner: Line · Pieces · Price · Cost · Margin, the line\'s net, cost and margin now, the kit\'s money, the Money tab\'s percent', () => {
+  it('the owner: Line · Pieces · Price · Cost · Margin, one piece\'s price and cost now, the line\'s margin, the kit\'s money, the Money tab\'s percent', () => {
     const html = lines(asSeenBy(DETAIL_1043, ALL), ALL)
     expect(headsOf(html)).toEqual(['Line', 'Pieces', 'Price', 'Cost', 'Margin'])
+    // owr-s4-29 (F1, the lead's D2; rec.js:687): ONE piece's price and cost now (the read's unitValue / unitEstimateCost): € 9,600 for 40
+    // pieces = € 240, € 5,744 = € 143.60; line 2: € 2,400 and € 1,436 over its 10 pieces still to deliver (12, 2 closed short).
     expect(rowsOf(html)).toEqual([
-      ['1 · Giacca pelle demo · NERO', '40', '€ 9,600', '€ 5,744', '40.2 %'],
-      ['2 · Pantalone pelle demo · NERO', '12 2 closed short', '€ 2,400', '€ 1,436', '40.2 %'],
+      ['1 · Giacca pelle demo · NERO', '40', '€ 240', '€ 143.60', '40.2 %'],
+      ['2 · Pantalone pelle demo · NERO', '12 2 closed short', '€ 240', '€ 143.60', '40.2 %'],
     ])
     // No totals row (the design has none), no Finance column.
     expect(html).not.toContain('<tfoot')
@@ -62,7 +64,7 @@ describe('owr-s4-27: the order page\'s Margin lines as the design (rec.js:686)',
 
   it('a line with no cost yet: "—" and the tag "no cost"; its margin "—" (rec.js:686 `no cost`)', () => {
     const open: OrderMargin = { ...DETAIL_1043, lines: DETAIL_1043.lines.map((line) => ({ ...line, estimateCost: null, estimateMarginPct: null })) }
-    expect(rowsOf(lines(open, ALL))[0]).toEqual(['1 · Giacca pelle demo · NERO', '40', '€ 9,600', '— no cost', '—'])
+    expect(rowsOf(lines(open, ALL))[0]).toEqual(['1 · Giacca pelle demo · NERO', '40', '€ 240', '— no cost', '—'])
     expect(rowsOf(lines(open, ALL, 'it'))[0]![3]).toBe('— nessun costo')
   })
 
@@ -76,8 +78,8 @@ describe('owr-s4-27: the money wall on the order\'s Margin lines', () => {
     for (const detail of [asSeenBy(DETAIL_1043, NO_COST), DETAIL_1043]) {
       const html = lines(detail, NO_COST)
       expect(headsOf(html)).toEqual(['Line', 'Pieces', 'Price', 'Margin'])
-      for (const cost of ['€ 5,744', '€ 1,436', '€ 3,160', 'no cost', '>Cost<']) expect(html, cost).not.toContain(cost)
-      expect(rowsOf(html)[0]).toEqual(['1 · Giacca pelle demo · NERO', '40', '€ 9,600', '40.2 %'])
+      for (const cost of ['€ 5,744', '€ 1,436', '€ 3,160', '€ 143.60', 'no cost', '>Cost<']) expect(html, cost).not.toContain(cost)
+      expect(rowsOf(html)[0]).toEqual(['1 · Giacca pelle demo · NERO', '40', '€ 240', '40.2 %'])
     }
   })
 

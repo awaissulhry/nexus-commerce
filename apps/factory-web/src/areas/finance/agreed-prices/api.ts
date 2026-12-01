@@ -26,11 +26,12 @@ export const setCell = (api: ApiClient, body: { partyId: string; year: number; r
 
 export const addStep = (api: ApiClient, body: { partyId: string; year: number }) => api.post('/pricing/agreed/steps', { body, schema: sheetAnswerSchema, idempotencyKey: newIdempotencyKey() })
 
-export const setStepUpTo = (api: ApiClient, stepId: string, body: { upTo: number; version: number }) =>
+/** owr-s4-29: a step names the sheet it was read on (its customer + year): a step of a year never started is not stored yet. */
+export const setStepUpTo = (api: ApiClient, stepId: string, body: { upTo: number; version: number; partyId: string; year: number }) =>
   api.request('PUT', `/pricing/agreed/steps/${encodeURIComponent(stepId)}`, { body, schema: sheetAnswerSchema })
 
-export const takeStepOut = (api: ApiClient, stepId: string, version: number) =>
-  api.request('DELETE', `/pricing/agreed/steps/${encodeURIComponent(stepId)}`, { query: { version }, schema: sheetAnswerSchema })
+export const takeStepOut = (api: ApiClient, stepId: string, query: { version: number; partyId: string; year: number }) =>
+  api.request('DELETE', `/pricing/agreed/steps/${encodeURIComponent(stepId)}`, { query, schema: sheetAnswerSchema })
 
 /** 409 `DUPLICATE`: the product + leather has a row already. */
 export const addRow = (api: ApiClient, body: { partyId: string; year: number; ref: AgreedRef }) => api.post('/pricing/agreed/rows', { body, schema: sheetAnswerSchema, idempotencyKey: newIdempotencyKey() })
@@ -50,9 +51,9 @@ export async function runOfficeAct(api: ApiClient, sheet: Pick<AgreedSheet, 'par
     case 'price':
       return { sheet: (await setCell(api, { partyId, year, ref: act.ref, stepId: act.stepId, price: act.price, version: act.version })).sheet, count: 1 }
     case 'stepUpTo':
-      return { sheet: (await setStepUpTo(api, act.stepId, { upTo: act.upTo, version: act.version })).sheet, count: 1 }
+      return { sheet: (await setStepUpTo(api, act.stepId, { upTo: act.upTo, version: act.version, partyId, year })).sheet, count: 1 }
     case 'stepOut':
-      return { sheet: (await takeStepOut(api, act.stepId, act.version)).sheet, count: 1 }
+      return { sheet: (await takeStepOut(api, act.stepId, { version: act.version, partyId, year })).sheet, count: 1 }
     case 'stepAdd':
       return { sheet: (await addStep(api, { partyId, year })).sheet, count: 1 }
     case 'rowAdd':

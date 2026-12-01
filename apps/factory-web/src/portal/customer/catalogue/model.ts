@@ -32,9 +32,6 @@ export function filtersOf(search: { get: (name: string) => string | null } | nul
   return { q: text('q') ?? '', category: text('category'), season: text('season'), ppe: text('ppe'), range: isRange(range) ? range : 'ALL' }
 }
 
-/** How many filters are on (the phone's "Filters (n)"; the search is its own field). */
-export const filterCount = (filters: CatalogueFilters): number => [filters.category, filters.season, filters.ppe].filter(Boolean).length + (filters.range !== 'ALL' ? 1 : 0)
-
 /** The style's name in the page's language (its translation when it has one). */
 export const styleName = (style: Pick<StyleCard, 'name' | 'nameI18n'>, locale: Locale): string => style.nameI18n?.[locale]?.trim() || style.name
 

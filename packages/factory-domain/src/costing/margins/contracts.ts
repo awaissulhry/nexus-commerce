@@ -201,6 +201,13 @@ export const orderMarginView = orderMarginRowView.extend({
       quotedMarginPct: money.margin(z.string().nullable()),
       estimateMarginPct: money.margin(z.string().nullable()),
       actualMarginPct: money.margin(z.string().nullable()),
+      /**
+       * owr-s4-29 (F1, D2; design rec.js:687 the Margin lines' Price and Cost are ONE piece's): `value` and `estimateCost` for one of
+       * the pieces still to deliver (quantity − closedShort), rounded once on the server (rules perPieceOf); null: no piece left, or no
+       * cost yet. Each behind its own grain, as the line's figure.
+       */
+      unitValue: money.price(z.number().int().nullable()),
+      unitEstimateCost: money.cost(z.number().int().nullable()),
     }),
   ),
   /** The work orders behind the cost, each a link (Finance › Standard vs actual). */

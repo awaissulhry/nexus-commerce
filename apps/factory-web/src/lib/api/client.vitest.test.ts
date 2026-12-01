@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { cookieValue } from '../cookies'
 import { linkTokenFromHash } from '../links/token'
 import { apiUrl, createApiClient, requestHeaders, type ApiClientOptions } from './client'
-import { ApiError, apiErrorFrom, errorKindFor, issuePath } from './errors'
+import { ApiError, apiErrorFrom, errorKindFor, issuePath, retryAfterMsOf } from './errors'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
@@ -100,6 +100,23 @@ describe('the API client', () => {
     expect(errorKindFor(429)).toBe('rate_limited')
     expect(errorKindFor(500)).toBe('internal')
     expect(apiErrorFrom(500, 'not an envelope')).toBeInstanceOf(ApiError)
+  })
+
+  // owr-s4-29 (F1, named by owr-f1-b): the answer's Retry-After stays on the error (the API sends whole seconds on a 429 and a busy 503).
+  it('keeps the answer\'s Retry-After on the error, in ms (seconds or an HTTP date); none or unreadable: null', async () => {
+    const now = Date.parse('2026-12-01T20:00:00Z')
+    expect(retryAfterMsOf('3', now)).toBe(3000)
+    expect(retryAfterMsOf(' 0 ', now)).toBe(0)
+    expect(retryAfterMsOf('Tue, 01 Dec 2026 20:00:05 GMT', now)).toBe(5000)
+    expect(retryAfterMsOf('Tue, 01 Dec 2026 19:59:00 GMT', now)).toBe(0)
+    for (const odd of [null, undefined, '', '-1', '1.5', '12abc!', 'soon?x']) expect(retryAfterMsOf(odd, now), String(odd)).toBeNull()
+    const limited = new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'Too many requests.' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '4' } })
+    const { api } = client(limited)
+    await expect(api.get('/product/styles')).rejects.toMatchObject({ kind: 'rate_limited', status: 429, retryAfterMs: 4000 })
+    const bytes = client(new Response('{}', { status: 503, headers: { 'retry-after': '2' } }))
+    await expect(bytes.api.bytes('/x.pdf')).rejects.toMatchObject({ kind: 'unavailable', retryAfterMs: 2000 })
+    await expect(client(json(429, { error: { code: 'rate_limited', message: 'Too many.' } })).api.get('/x')).rejects.toMatchObject({ retryAfterMs: null })
+    expect(apiErrorFrom(429, {}).retryAfterMs).toBeNull()
   })
 })
 
