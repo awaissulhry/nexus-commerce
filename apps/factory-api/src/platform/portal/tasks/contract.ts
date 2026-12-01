@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { PARTNER_TASK_KINDS, PARTNER_TASK_STATUSES, PORTAL_AREAS } from '@nexus/factory-domain/portal/tasks/kinds'
 import { ASKABLE_KINDS } from '@nexus/factory-domain/portal/tasks/rules'
@@ -62,6 +63,11 @@ const partnerTask = task.extend({
   yours: output({ kind: z.enum(CUSTOMER_NUMBER_KINDS), seq: z.number().int(), words }).nullable(),
   /** owr-s3-21: what the label says after that number, in both languages ("revision 1" / "revisione 1"); null: nothing. */
   detail: words.nullable(),
+  /**
+   * owr-s3-22: the approval's kind (its code: "REVISED_ORDER", "PROOF" …) when the task answers one of the party's approvals; absent
+   * on every other task. The web words it from its own catalogue; read from the party's own approval, never from the label.
+   */
+  approval: z.enum(APPROVAL_KINDS).optional(),
 })
 
 const badge = output({ area: z.enum(PORTAL_AREAS), count: z.number().int(), words: words, kinds: z.record(z.string(), z.number().int()) })

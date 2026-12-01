@@ -124,6 +124,7 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
       words: { it: 'Ordine modificato · #11 · revisione 1', en: 'Revised order · #11 · revision 1' },
       yours: { kind: 'ORDER', seq: 11, words: { it: 'Il vostro ordine 11', en: 'Your order 11' } },
       detail: { it: 'revisione 1', en: 'revision 1' },
+      approval: 'REVISED_ORDER', // owr-s3-22: the approval's kind, from the party's own approval row
     }
     // The language it was asked in decides nothing: both tasks read the same.
     expect(labels.get(italian.id)).toEqual(expected)
@@ -145,13 +146,13 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
     }
     const labels = await partnerTaskLabelsOf(fake().client, A, Object.values(tasks))
     const order = { kind: 'ORDER', seq: 11, words: { it: 'Il vostro ordine 11', en: 'Your order 11' } }
-    expect(labels.get(tasks.proof.id)).toEqual({ words: { it: 'Bozza del design · #11 · riga 30', en: 'Design proof · #11 · line 30' }, yours: order, detail: { it: 'riga 30', en: 'line 30' } })
+    expect(labels.get(tasks.proof.id)).toEqual({ words: { it: 'Bozza del design · #11 · riga 30', en: 'Design proof · #11 · line 30' }, yours: order, detail: { it: 'riga 30', en: 'line 30' }, approval: 'PROOF' })
     // A concession: never the office's NCR number, and no number of the customer's own.
-    expect(labels.get(tasks.concession.id)).toEqual({ words: { it: 'Concessione · concessione 2', en: 'Concession · concession 2' }, yours: null, detail: { it: 'concessione 2', en: 'concession 2' } })
-    expect(labels.get(tasks.counter.id)).toEqual({ words: { it: 'Controproposta · #11', en: 'Counter-offer · #11' }, yours: order, detail: null })
-    expect(labels.get(tasks.newDate.id)).toEqual({ words: { it: 'Nuova data · #11', en: 'New date · #11' }, yours: order, detail: null })
+    expect(labels.get(tasks.concession.id)).toEqual({ words: { it: 'Concessione · concessione 2', en: 'Concession · concession 2' }, yours: null, detail: { it: 'concessione 2', en: 'concession 2' }, approval: 'CONCESSION' })
+    expect(labels.get(tasks.counter.id)).toEqual({ words: { it: 'Controproposta · #11', en: 'Counter-offer · #11' }, yours: order, detail: null, approval: 'COUNTER_OFFER' })
+    expect(labels.get(tasks.newDate.id)).toEqual({ words: { it: 'Nuova data · #11', en: 'New date · #11' }, yours: order, detail: null, approval: 'REPROMISE' })
     // A quote's own number is a QUOTE's, not an order's.
-    expect(labels.get(tasks.quoteSample.id)).toEqual({ words: { it: 'Campione · #3', en: 'Sample · #3' }, yours: { kind: 'QUOTE', seq: 3, words: { it: 'Il vostro preventivo 3', en: 'Your quote 3' } }, detail: null })
+    expect(labels.get(tasks.quoteSample.id)).toEqual({ words: { it: 'Campione · #3', en: 'Sample · #3' }, yours: { kind: 'QUOTE', seq: 3, words: { it: 'Il vostro preventivo 3', en: 'Your quote 3' } }, detail: null, approval: 'SAMPLE' })
   })
 
   it('a task on a customer’s record itself (no approval): its own number, the words after it in each language', async () => {
@@ -171,12 +172,12 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
     const nameAlone = asked(AP.styleSample, 'Campione')
     const otherWords = asked(AP.styleSample, 'Made-up artwork · proof 1')
     const labels = await partnerTaskLabelsOf(fake().client, A, [italian, english, nameAlone, otherWords])
-    const expected = { words: { it: 'Campione · JKT-RACE Made-up jacket', en: 'Sample · JKT-RACE Made-up jacket' }, yours: null, detail: null }
+    const expected = { words: { it: 'Campione · JKT-RACE Made-up jacket', en: 'Sample · JKT-RACE Made-up jacket' }, yours: null, detail: null, approval: 'SAMPLE' }
     expect(labels.get(italian.id)).toEqual(expected)
     expect(labels.get(english.id)).toEqual(expected)
-    expect(labels.get(nameAlone.id)).toEqual({ words: { it: 'Campione', en: 'Sample' }, yours: null, detail: null })
-    // A label that is not "<kind's name> · <record>" stays as it is: not listed.
-    expect(labels.has(otherWords.id)).toBe(false)
+    expect(labels.get(nameAlone.id)).toEqual({ words: { it: 'Campione', en: 'Sample' }, yours: null, detail: null, approval: 'SAMPLE' })
+    // A label that is not "<kind's name> · <record>" stays as it is (its own words in both languages); owr-s3-22: it still carries its kind.
+    expect(labels.get(otherWords.id)).toEqual({ words: { it: 'Made-up artwork · proof 1', en: 'Made-up artwork · proof 1' }, yours: null, detail: null, approval: 'SAMPLE' })
     expect(approvalRestOf('Concessione · NCR-1', { it: 'Concessione', en: 'Concession' })).toBe('NCR-1')
     expect(approvalRestOf('Concession · NCR-1', { it: 'Concessione', en: 'Concession' })).toBe('NCR-1')
     expect(approvalRestOf('Concession', { it: 'Concessione', en: 'Concession' })).toBe('')
@@ -189,15 +190,15 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
     const roundOfB = asked(AP.roundOfB, 'Campione · SR-2026-0020 · Prototipo · giro 1')
     const { client, reads } = fake()
     const labels = await partnerTaskLabelsOf(client, A, [round, swatch, roundOfB])
-    expect(labels.get(round.id)).toEqual({ words: { it: 'Campione · SR-2026-0012 · Pre-produzione · giro 2', en: 'Sample · SR-2026-0012 · Pre-production · round 2' }, yours: null, detail: null })
-    expect(labels.get(swatch.id)).toEqual({ words: { it: 'Tessuto · JKT-RACE · tessuto LIN-200 GRY', en: 'Fabric · JKT-RACE · fabric LIN-200 GRY' }, yours: null, detail: null })
+    expect(labels.get(round.id)).toEqual({ words: { it: 'Campione · SR-2026-0012 · Pre-produzione · giro 2', en: 'Sample · SR-2026-0012 · Pre-production · round 2' }, yours: null, detail: null, approval: 'SAMPLE' })
+    expect(labels.get(swatch.id)).toEqual({ words: { it: 'Tessuto · JKT-RACE · tessuto LIN-200 GRY', en: 'Fabric · JKT-RACE · fabric LIN-200 GRY' }, yours: null, detail: null, approval: 'FABRIC' })
     // The Italian reads as the task keeps it (the adapters' own words); the English has no Italian word.
     expect(labels.get(round.id)!.words.it).toBe(round.recordLabel)
     expect(labels.get(swatch.id)!.words.it).toBe(swatch.recordLabel)
     expect(`${labels.get(round.id)!.words.en} ${labels.get(swatch.id)!.words.en}`).not.toMatch(/Campione|giro|Pre-produzione|Tessuto|tessuto/)
     // BRAND WALL: B's round is never read for A (the round and the swatch are asked for by A's party only): A's request that names
     // it keeps the words it was asked with, the kind's name in each language.
-    expect(labels.get(roundOfB.id)).toEqual({ words: { it: 'Campione · SR-2026-0020 · Prototipo · giro 1', en: 'Sample · SR-2026-0020 · Prototipo · giro 1' }, yours: null, detail: null })
+    expect(labels.get(roundOfB.id)).toEqual({ words: { it: 'Campione · SR-2026-0020 · Prototipo · giro 1', en: 'Sample · SR-2026-0020 · Prototipo · giro 1' }, yours: null, detail: null, approval: 'SAMPLE' })
     for (const table of ['approvalRequest', 'sampleRound', 'sampleSwatch']) expect(reads.find((read) => read.table === table)!.where.partyId, table).toBe(A)
     // The office reads the same words (these records keep one label for every reader), with no party to keep to.
     const office = await officeTaskLabelsOf(fake().client, [round, swatch])
@@ -224,8 +225,8 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
       expect(labels.has(one.id), one.recordLabel).toBe(true)
       expect(JSON.stringify(labels.get(one.id)), one.recordLabel).not.toMatch(OFFICE_SERIES)
     }
-    expect(labels.get(noNumberYet.id)).toEqual({ words: { it: 'Ordine modificato · — · revisione 2', en: 'Revised order · — · revision 2' }, yours: null, detail: { it: 'revisione 2', en: 'revision 2' } })
-    expect(labels.get(recordGone.id)).toEqual({ words: { it: 'Ordine modificato', en: 'Revised order' }, yours: null, detail: null })
+    expect(labels.get(noNumberYet.id)).toEqual({ words: { it: 'Ordine modificato · — · revisione 2', en: 'Revised order · — · revision 2' }, yours: null, detail: { it: 'revisione 2', en: 'revision 2' }, approval: 'REVISED_ORDER' })
+    expect(labels.get(recordGone.id)).toEqual({ words: { it: 'Ordine modificato', en: 'Revised order' }, yours: null, detail: null, approval: 'REVISED_ORDER' })
     // One language's labels (an order's own asks): the English words, the same rule.
     const english = await partnerLabelsOf(fake().client, A, tasks)
     expect(english.get(tasks[0]!.id)).toBe('Revised order · #11 · revision 1')
@@ -241,7 +242,7 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
     const { client, reads } = fake()
     const labels = await partnerTaskLabelsOf(client, A, [mine, namesTheirs, theirTask, theirOrderTask])
     // A's request that names B's amendment: the kind's name alone — never B's order number ("#3") nor its revision.
-    expect(labels.get(namesTheirs.id)).toEqual({ words: { it: 'Ordine modificato', en: 'Revised order' }, yours: null, detail: null })
+    expect(labels.get(namesTheirs.id)).toEqual({ words: { it: 'Ordine modificato', en: 'Revised order' }, yours: null, detail: null, approval: 'REVISED_ORDER' })
     // A's own task that names B's amendment as its record: "—", nothing of B's.
     expect(labels.get(theirOrderTask.id)).toEqual({ words: { it: '—', en: '—' }, yours: null, detail: null })
     // B's task in the list is not A's: no label for it, and its request is never asked for.
@@ -254,6 +255,9 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
     const forB = await partnerTaskLabelsOf(fake().client, B, [mine, theirTask])
     expect(forB.get(theirTask.id)?.words).toEqual({ it: 'Ordine modificato · #3 · revisione 4', en: 'Revised order · #3 · revision 4' })
     expect(forB.has(mine.id)).toBe(false)
+    // owr-s3-22: the kind rides only on a party's OWN approvals: B's comes for B, never for A; a task that is no approval has none.
+    expect(forB.get(theirTask.id)?.approval).toBe('REVISED_ORDER')
+    expect(labels.get(theirOrderTask.id)).not.toHaveProperty('approval')
   })
 })
 
