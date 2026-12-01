@@ -22,5 +22,18 @@
   "piecesFailed": "The pieces of this order could not be read.",
   "retry": "Try again",
   "send": "Save",
-  "busy": "Working on it…"
+  "busy": "Working on it…",
+  "office": {
+    "held": {
+      "mayComplaint": "Only colleagues who may log complaints log one.",
+      "mayReturn": "Only colleagues who may open returns open one.",
+      "nothing": "No piece of this order can come back yet.",
+      "channel": "Choose how it came in first.",
+      "piece": "Choose the piece first.",
+      "reason": "Choose why it goes back first.",
+      "text": "Write a few words first."
+    },
+    "refused": "It could not be saved like this: check the piece and try again.",
+    "failed": "It was not saved. Try again in a moment."
+  }
 }
