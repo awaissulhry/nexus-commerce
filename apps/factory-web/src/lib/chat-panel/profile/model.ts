@@ -1,5 +1,5 @@
 import type { Translate } from '../../i18n/messages'
-import { senderTone, toneClass, type SenderTone } from '../../record-thread/parts/tones'
+import { senderTone, toneClass, type FaceTone } from '../../record-thread/parts/tones'
 import { formOf, type ChatDoor } from '../door'
 import type { ChatInfoAnswer, ChatMedia, ChatPeople, PersonAnswer } from '../index'
 import { subOf, titleOf, type ChatKey, type ConversationRow, type Face } from '../model'
@@ -32,14 +32,19 @@ export const chatKeyText = (key: ChatKey): string => `${key.recordType}:${key.re
 
 // ── the face: one person, one colour (the bubble's) ─────────────────────────────────────────────────────────────────────
 
+/** A face as the tone rule reads it: `you` (the reader's own face) is optional — a list that does not know the reader leaves it out. */
+export type ToneFace = Pick<Face, 'userId' | 'hidden'> & { readonly you?: boolean }
+
 /**
  * The S1 lead's settle: a face takes the BUBBLE's colour (`senderTone('USER:' + userId)`), not `Face.tone` — one person, one colour in
  * the bubbles, the band and the profile. A hidden face ("The factory") and a face with no id are slate (never a person colour).
+ * owr-s1-17 (look F1, r16, r34): the reader's OWN face is the shell's person tone (`own`: the top bar's letters), everywhere.
  */
-export function faceTone(face: Pick<Face, 'userId' | 'hidden'>): SenderTone {
-  return face.hidden || !face.userId ? 'slate' : senderTone(`USER:${face.userId}`)
+export function faceTone(face: ToneFace): FaceTone {
+  if (face.hidden || !face.userId) return 'slate'
+  return face.you ? 'own' : senderTone(`USER:${face.userId}`)
 }
-export const faceToneClass = (face: Pick<Face, 'userId' | 'hidden'>): string => toneClass(faceTone(face))
+export const faceToneClass = (face: ToneFace): string => toneClass(faceTone(face))
 
 /** The face's letters: the server's (1–2), "F" for a hidden face (the design's "The factory" tile). */
 export const faceLetters = (face: Pick<Face, 'letters' | 'hidden'>): string => (face.hidden ? 'F' : face.letters.trim().slice(0, 2).toLocaleUpperCase() || '·')
