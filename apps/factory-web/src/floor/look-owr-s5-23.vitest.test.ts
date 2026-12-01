@@ -155,7 +155,8 @@ describe('step 5 — the section headings of the Will be late and Handover note 
 
 describe('step 7 — the room above Will be late\'s note and the handover\'s Save, as the prototype (W-90 (h))', () => {
   it('Will be late: the note 12 px more below the reasons (P `.fq-n` style="margin-top:12px"), over its own margin 0', () => {
-    expect(src('./basket/basket.css')).toContain('.fw-bk-late > .fw-bk-steps-note {\n  margin-top: var(--nds-space-12);\n}')
+    // Pin moved (owr-s5-26 step 3, to the new truth): the note's line box 22 px (15 px × 1.45, P `.fq-n` on body 1.45).
+    expect(src('./basket/basket.css')).toContain('.fw-bk-late > .fw-bk-steps-note {\n  margin-top: var(--nds-space-12);\n  line-height: 1.45;\n}')
     expect(src('./basket/leader/LateWindow.tsx')).toContain('<p className="fw-bk-steps-note is-start">')
   })
 

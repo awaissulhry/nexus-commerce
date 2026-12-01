@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, CircleAlert, CircleCheck, Ellipsis, Hourglass, Layers, Mic, Shield, SlidersVertical, TriangleAlert } from 'lucide-react'
+import { Check, CircleAlert, CircleCheck, Ellipsis, Hourglass, Layers, Mic, ShieldCheck, SlidersVertical, TriangleAlert } from 'lucide-react'
 import { HANDOVER_LIMITS } from '@nexus/factory-domain/production/dispatch/handover'
 import { FloorButton } from '@nexus/ui/floor'
 import { Input } from '@nexus/ui/primitives'
@@ -41,7 +41,8 @@ export type HandAction =
   | { readonly type: 'save' }
   | { readonly type: 'close' }
 
-const ICONS: Readonly<Record<HandIcon, typeof TriangleAlert>> = { alert: TriangleAlert, hourglass: Hourglass, sliders: SlidersVertical, layers: Layers, shield: Shield, more: Ellipsis }
+// owr-s5-26 step 8 (look W-90 (h6)): the prototype's `shield` IS a shield with a check (P index.html sprite `i-shield`: the shield + `m9 12 2 2 4-4`)
+const ICONS: Readonly<Record<HandIcon, typeof TriangleAlert>> = { alert: TriangleAlert, hourglass: Hourglass, sliders: SlidersVertical, layers: Layers, shield: ShieldCheck, more: Ellipsis }
 
 export function HandoverWindowView({ open, draft, step, online, onAction }: { readonly open: boolean; readonly draft: HandDraft; readonly step: HandStep; readonly online: boolean; readonly onAction: (action: HandAction) => void }) {
   const t = useT(HAND_NS)

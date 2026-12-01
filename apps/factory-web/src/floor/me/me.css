@@ -345,17 +345,25 @@
 .fw-me-tiles.fw-tell-kinds {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+/* owr-s5-26 step 4 (look W-91 (h2): 16 / P 28 px under the tiles; P v2.css:1156 `.fhandin{margin-top:14px}` + the window's gap 14):
+   14 px more room above the Voice row (the window's gap, help2.css `.fw-h2-window`, 14 + 14). */
 .fw-tell-say {
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
   gap: var(--nds-space-10);
   min-width: 0;
+  margin-top: var(--nds-space-14);
 }
+/* owr-s5-26 step 4 (look W-91 (h2): Voice 18 / P 16 px, 140 / P 114 px wide; P v2.css:1132 `.fbtn2.inl{gap:8px;padding:0 16px}` over
+   `.fbtn2{font-size:16px}`): 16 px words, 16 px each side, 8 px to the icon — as the handover's Voice (leader/handover.css). */
 .fw-tell-say > .fw-tell-mic {
   flex: none;
+  gap: var(--nds-space-8);
   min-height: 56px;
+  padding: 0 var(--nds-space-16);
   border-width: 2px;
+  font-size: var(--nds-density-font-label);
   font-weight: var(--nds-font-weight-bold);
 }
 .fw-tell-say > .fw-tell-words {
@@ -365,15 +373,21 @@
   border-width: 2px;
   border-radius: var(--nds-radius-xl);
 }
+/* owr-s5-26 step 4 (look W-91 (h2): the field's words 18 / P 17 px; P v2.css:1156 `.fhandin .inp{font-size:17px}`), as the handover's */
 .fw-tell-words > input {
   min-width: 0;
-  font-size: var(--nds-density-font-body);
+  font-size: 17px;
 }
 .fw-tell-voice {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: var(--nds-space-4);
+}
+/* owr-s5-26 step 4 (look W-91 (h2): 16 / P 28 px under the Voice row; P fplus.js:173 `.acts2.c2` style="margin-top:14px" + the window's
+   gap 14): the two sends 14 px more below the part above them. */
+.fw-me-tiles.fw-tell-send {
+  margin-top: var(--nds-space-14);
 }
 .fw-me-tiles.fw-tell-send > .nds-floor-btn.fw-me-tile[aria-disabled='true'] {
   border-style: dashed;

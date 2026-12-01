@@ -9,6 +9,7 @@ import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { BASKET_NS } from '../../basket/parts'
 import { BasketCardRow, FloorEmpty, ToneChip, type RowLook } from './parts'
 import '../../basket/basket.css'
+import '../../basket/help/help2.css'
 import '../leader.css'
 
 /**
@@ -18,6 +19,8 @@ import '../leader.css'
  *                   its department's colour, or Free) and a round tick (the holder of this basket ticked)
  *   from a person   the team's baskets as basket cards (picture, B-number, state, who holds it, a round "›")
  * A name only where the site names workers; else the window says so. View only.
+ * owr-s5-26 step 10 (look W-97 (3); P/fsteps.js:150 ftoModal `.fsteps` > `.b` + `.fcardx.fwho`): the question is the floor's one question
+ * part; the people card 12 px under it (P `.fsteps{gap:12px}`; leader.css), and on a short screen P's 10 px and the body's 12 px.
  */
 
 export interface GivePerson {
@@ -68,7 +71,9 @@ export function GiveWindowView({ model, onAction }: { readonly model: GiveWindow
         {model.state === 'ready' && model.people ? (
           model.people.length > 0 ? (
             <>
-              <p className="fw-ld-give-q">{tb('give.whom')}</p>
+              {/* owr-s5-26 step 10 (look W-97 (3): bold 700 on a 21 px line box / P `.b` semibold 600 at 18 px on body 1.45 = 26): the
+                  floor window's ONE question part (help2.css `.fw-h2-q`), as Ask for help and Tell the office */}
+              <p className="fw-h2-q">{tb('give.whom')}</p>
               <div className="fw-ld-card-box fw-ld-who" role="group" aria-label={model.title}>
                 {model.people.map((person) => (
                   <FloorButton key={person.key} className="fw-ld-who-row" aria-pressed={person.current} heldReason={held} onClick={() => onAction({ type: 'person', key: person.key })}>

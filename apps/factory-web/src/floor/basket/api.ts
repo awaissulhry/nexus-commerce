@@ -4,6 +4,7 @@ import { browserAddress } from '../../lib/api/browser-address' // owr-s5-23 step
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
 import { putToStore, sha256Hex } from '../../record-panels/store'
 import { presignedSchema } from '../../record-panels/api'
+import type { SentNote } from '../me/sent-log'
 import { onlineFirst, type KeepsActions } from '../queue/online-first'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../tasks/shared/task-api'
 
@@ -274,14 +275,16 @@ export function pickDepartment(api: ApiClient, departmentId: string, stationId?:
 
 /**
  * Done (and Passed, Packed): today's REPORT of the whole basket as good at the step it is at — online first, kept on the phone under
- * the same id when the network fails (floor-sync `production.scan.report`, as the Operation screen sends it).
+ * the same id when the network fails (floor-sync `production.scan.report`, as the Operation screen sends it). owr-s5-26 step 2 (look
+ * F6 (3)): `note` — the departments it goes from → to, kept on this device for My record when it went at once (never sent).
  */
-export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }) {
+export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote) {
   return onlineFirst(queue, {
     online,
     kind: 'production.scan.report',
     payload: body,
     attempt: (clientScanId) => floorWrite(api, 'POST', '/production/scans', { body: { ...body, clientScanId }, schema: reportAnswerSchema, idempotencyKey: clientScanId }),
+    ...(note ? { note } : {}),
   })
 }
 
@@ -298,16 +301,23 @@ export type MoveBody = {
  * A move by hand (fl2's command): Take it here (TAKEN_HERE), Quality's "Not good: send back" (BACK, REDO), the Steps window (FORWARD;
  * BACK with its reason), Change all (one call per target step). Online first, kept on the phone under the same id when the network
  * fails (floor-sync `production.baskets.move`, as the dock's Done). A kept move has no group yet: the sync's answer names it
- * (`QueueItem.result.id`), and the Undo bar reads it there.
+ * (`QueueItem.result.id`), and the Undo bar reads it there. owr-s5-26 step 2 (look F6 (3)): `note` — one basket's code and the
+ * departments it goes from → to, kept on this device for My record when it went at once (never sent: the body is the same).
+ * owr-s5-26 step 12: (or a Change all move's baskets) — kept only when EVERY basket moved: a basket that stays went nowhere, and the answer
+ * does not say which one stayed, so then My record keeps its one "Moved" row, as before (`movedNoteOf`).
  */
-export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody) {
+export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote) {
   return onlineFirst(queue, {
     online,
     kind: 'production.baskets.move',
     payload: body,
     attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/move', { body: { ...body, clientEventId }, schema: moveAnswerSchema, idempotencyKey: clientEventId }),
+    ...(note ? { note: (answer: TaskOutcome<MoveAnswer>) => movedNoteOf(answer, note) } : {}),
   })
 }
+
+/** owr-s5-26 step 12: a move's note for My record — whole when every basket moved, else nothing (the row says "Moved" only). */
+export const movedNoteOf = (answer: TaskOutcome<MoveAnswer>, note: SentNote): SentNote => (answer.ok && answer.value.moved > 0 && answer.value.stay === 0 ? note : {})
 
 const undoAnswerSchema = z.object({ undone: z.number().int(), stay: z.number().int() })
 export type UndoAnswer = z.infer<typeof undoAnswerSchema>

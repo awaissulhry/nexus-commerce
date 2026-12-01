@@ -100,7 +100,8 @@ describe('step 5 — Handover: the Voice row 28 px under the tiles, Save 88 px h
   })
 
   it('Save the note: 88 px (5.5rem) from 720 px wide, one class above the big button; a phone keeps its 80 (P `@container dev (max-width:719px)`)', () => {
-    expect(css).toMatch(/@media \(min-width: 720px\) \{\s*\.fw-bk-big\.nds-floor-btn\.fw-hand-save \{\s*min-height: 5\.5rem;\s*\}\s*\}/)
+    // Pin moved (owr-s5-26 step 3, to the new truth): from 720 px Save's words are P's 24 px too (`.bigbtn{font-size:24px}`).
+    expect(css).toMatch(/@media \(min-width: 720px\) \{\s*\.fw-bk-big\.nds-floor-btn\.fw-hand-save \{\s*min-height: 5\.5rem;\s*font-size: 1\.5rem;\s*\}\s*\}/)
     expect(ruleOf(src('./basket/basket.css'), '.fw-bk-big.nds-floor-btn')).toContain('min-height: 5rem;')
     expect(src('./leader/view/HandoverWindowView.tsx')).toContain('className={`fw-bk-big fw-bk-dept-fill fw-hand-save ${departmentToneClass(\'purple\')}`}')
   })
@@ -126,12 +127,13 @@ describe('step 6 — line boxes and lines at the prototype\'s size (W-90 (h2), W
     expect(src('./tasks/scans/view/OperationView.tsx')).not.toContain('fw-dpick-note')
   })
 
-  it('the Problem window\'s lead and the Ask window\'s two questions at 18 px; "What do you need?" 28 px under the people tiles (16 + 12)', () => {
+  it('the Problem window\'s lead and the Ask window\'s two questions at 18 px; "What do you need?" 28 px under the people tiles (14 + 14, owr-s5-26)', () => {
     const both = ruleOf(help, '.fw-h2-lead,\n.fw-h2-q')
     expect(both).toContain('font-size: var(--nds-density-font-body);')
     expect(both).toContain('line-height: 1.45;')
-    expect(ruleOf(help, '.fw-h2-window > .fw-h2-grid + .fw-h2-q')).toContain('margin-top: var(--nds-space-12);')
-    expect(ruleOf(help, '.fw-h2-window')).toContain('gap: var(--nds-density-gap);')
+    // Pin moved (owr-s5-26 step 5, to the new truth): the window's gap is P's 14, so the room above is 14 (14 + 14 = 28, still P's 28).
+    expect(ruleOf(help, '.fw-h2-window > .fw-h2-grid + .fw-h2-q')).toContain('margin-top: var(--nds-space-14);')
+    expect(ruleOf(help, '.fw-h2-window')).toContain('gap: var(--nds-space-14);')
     // The question follows the people tiles inside the window (the rule's `+` reaches it); the Problem window has no question there.
     const view = src('./basket/help/view/HelpWindowView.tsx')
     expect(view).toMatch(/<div className="fw-h2-grid" role="group" aria-label=\{t\('ask\.whom'\)\}>[\s\S]*?<\/div>\s*\) : null\}\s*\{ask \? <p className="fw-h2-q">\{t\('ask\.question'\)\}<\/p> : null\}/)

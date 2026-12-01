@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Clock, Package, Search } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { MessageRow } from '../../../lib/record-thread/card/view/MessageRow'
@@ -145,6 +145,21 @@ export function feedPlaceOf(was: Drawn | null, now: Omit<Drawn, 'fromEnd'>, scro
   return null
 }
 
+/** owr-s5-26 step 6: the feed stands at its end (the newest in view) — what lies below the top of the view fits in it (2 px of slack). */
+export const atFeedEnd = (fromEnd: number, clientHeight: number): boolean => fromEnd <= clientHeight + 2
+
+/**
+ * owr-s5-26 step 6 (look7-A: a basket chat opened at its TOP, the newest photo out of view) — a photo of the feed has no height until it
+ * loads (parts.tsx PhotoBlock: its size is the picture's), so the jump to the end ran on a shorter feed and the photos then grew it under
+ * the view. When a picture loads: a feed that stood at its end goes to its end again (the newest in view, as the prototype's feed);
+ * one the person scrolled up (or a jump to a message moved) stays where it is. The new place is what the feed drew (`fromEnd`).
+ */
+export function keptAtEnd(element: { scrollTop: number; readonly scrollHeight: number; readonly clientHeight: number }, was: Drawn | null): Drawn | null {
+  if (!was || !atFeedEnd(was.fromEnd, element.clientHeight)) return was
+  element.scrollTop = element.scrollHeight
+  return { ...was, fromEnd: element.scrollHeight - element.scrollTop }
+}
+
 function Feed({ model, words, onAction }: { model: ConversationModel; words: ChatWords; onAction: (action: ConversationAction) => void }) {
   const { t } = words
   const feed = useRef<HTMLDivElement>(null)
@@ -168,6 +183,18 @@ function Feed({ model, words, onAction }: { model: ConversationModel; words: Cha
     const fresh = !was || was.key !== model.key || was.first !== first
     if (fresh && readsOlder && element.scrollHeight <= element.clientHeight) onAction({ type: 'older' })
   }, [items, first, last, model.key, readsOlder, onAction])
+
+  // owr-s5-26 step 6: a photo that loads after the jump to the end keeps a feed that stood at its end there (keptAtEnd). `load` does not
+  // bubble: the feed listens in the capture phase, so every picture under it is heard (the photos, a quote's, a face).
+  useEffect(() => {
+    const element = feed.current
+    if (!element) return
+    const onLoad = (event: Event) => {
+      if (event.target instanceof HTMLImageElement) drawn.current = keptAtEnd(element, drawn.current)
+    }
+    element.addEventListener('load', onLoad, true)
+    return () => element.removeEventListener('load', onLoad, true)
+  }, [])
 
   const onScroll = () => {
     const element = feed.current

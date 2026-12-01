@@ -402,8 +402,19 @@
 .nds-floor-btn.fw-ld-card[data-problem] {
   border-color: var(--nds-danger-strong);
 }
+/* owr-s5-26 step 9 (look W-89 (r): a three-line row 111 / P 115 high, the chips 4–5 px closer under the label; P v2.css:298-299
+   `.fb .fsub{font-size:15px;margin-top:3px}` on P base.css:58 `body{line-height:1.45}`, `.fb .fst{margin-top:8px}`): in Give a basket's
+   card the name, the label 3 px under it on a 22 px line box (15 × 1.45), the chips 8 px under the label — not the row text's even 4. */
 .fw-ld-card .fw-ld-row-text {
   flex: 1 1 auto;
+  gap: 0;
+}
+.fw-ld-card .fw-ld-row-text > .fw-rw-sub {
+  margin-top: var(--nds-space-3);
+  line-height: 1.45;
+}
+.fw-ld-card .fw-ld-row-text > .fw-ld-chips {
+  margin-top: var(--nds-space-8);
 }
 .fw-ld-go {
   display: inline-flex;
@@ -599,9 +610,23 @@
   background: var(--nds-primary);
   color: var(--nds-text-inverse);
 }
-.fw-ld-give-q {
-  margin: 0 0 var(--nds-space-8);
-  font-weight: var(--nds-font-weight-bold);
+/* owr-s5-26 step 10 (look W-97 (3): the people card 29 / P 17 px under 'Give it to whom?'; P v2.css:1186 `.fsteps{display:grid;gap:12px}`
+   holds the question and the card): the window's parts 12 px apart (it was the floor body's 16 + the question's own 8 below). The question
+   is help2.css `.fw-h2-q` (18 px, semibold, 1.45). On a screen up to 860 px high (the phone; P q-floor.css:71 `@media (max-height:860px)`)
+   P draws them 10 px apart and the body 12 px from the head and the window's end (`.mbody:has(> .fsteps){padding-top:12px;
+   padding-bottom:12px}`; the floor window's own 18 is BASE's, shell/base.css) — only the window that gives a basket to a person (P's
+   `.fsteps`); the one that gives a person a basket keeps the floor window's 18. */
+.fw-floor-dialog-body.fw-ld-give {
+  gap: var(--nds-space-12);
+}
+@media (max-height: 860px) {
+  .fw-floor-dialog-body.fw-ld-give {
+    gap: var(--nds-space-10);
+  }
+  .nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-b:has(> .fw-ld-give > .fw-ld-who) {
+    padding-top: var(--nds-space-12);
+    padding-bottom: var(--nds-space-12);
+  }
 }
 /* owr-s5-19 step 2 (look row W-97 (1); P q-floor.css:73–74 `.fwrow > .grow.b`, `@media (max-width:379px)`): the held basket's chip says
    its short NAME ("B-0405", give.ts), so the person's name keeps its room; on the narrowest phones the row's gap is 10 px and the name
@@ -768,9 +793,13 @@
   display: grid;
   gap: var(--nds-space-12);
 }
+/* owr-s5-26 step 11 (look W-76 (h-phone): the phone sheet's last tile 'Too much work this week' 75 / P 92 px high; P v2.css:1133
+   `.acts2{grid-auto-rows:1fr}` "the buttons of one group have ONE height: the highest one sets it" — the two-line 'Another team for an
+   order'): every row of tiles as high as the highest tile. */
 .fw-ld-need-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: var(--nds-space-10);
 }
 .fw-ld-need-grid > :last-child:nth-child(odd) {

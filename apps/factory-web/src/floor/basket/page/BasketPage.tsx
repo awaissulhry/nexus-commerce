@@ -6,6 +6,7 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor, useFloorRouter } from '../../FloorApp'
+import { recordDeptOf } from '../../me/record'
 import { gateOf, gotItHere, markGotIt } from '../../tasks/mywork/order-change-seen'
 import { useOrderChangeGate } from '../../tasks/mywork/use-order-change-gate'
 import { TASK_ROUTES } from '../../tasks/routes'
@@ -188,7 +189,10 @@ export function BasketPage({ code }: { readonly code: string }) {
     act(async () => {
       const operationId = view ? hereOperationOf(view) : null
       if (!view || !operationId) return { kind: 'unavailable' }
-      const sent = await timingOrKeep(api, queue, online, route, { code: view.basket.code, workOrderOperationId: operationId })
+      // owr-s5-26 step 12 (look F6 (3); P/core.js:572 start() logs the department as the line's word): a Start / resume keeps, for My
+      // record on this device, the department the page shows the basket at (a pause is "Paused", P: no department)
+      const note = route === 'pause' ? undefined : { atDept: recordDeptOf(stepBarOf(view, locale).now?.dept ?? null) }
+      const sent = await timingOrKeep(api, queue, online, route, { code: view.basket.code, workOrderOperationId: operationId }, note)
       if (sent.kept) {
         feedback('success')
         setLoad((now) => (now.state === 'ready' && now.read.work ? { ...now, read: { ...now.read, work: { ...now.read.work, state: route === 'pause' ? 'PAUSED' : 'WORKING', mine: true } } } : now))
@@ -204,7 +208,9 @@ export function BasketPage({ code }: { readonly code: string }) {
     act(async () => {
       const operationId = view ? hereOperationOf(view) : null
       if (!view || !operationId) return { kind: 'unavailable' }
-      const sent = await reportDone(api, queue, online, { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity })
+      // owr-s5-26 step 2 (look F6 (3); P/core.js:577): My record keeps where it goes from → to (as the Undo bar: no next = Ready to ship).
+      const fromDept = stepBarOf(view, locale).now?.dept ?? null
+      const sent = await reportDone(api, queue, online, { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity }, { fromDept: recordDeptOf(fromDept), toDept: recordDeptOf(nextDept, nextDept === null) })
       let scanId: string | null = null
       let groupId: string | null = null
       let flash: DoneFlash
@@ -222,7 +228,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       // Done back — from the step it was at to the next (or Ready to ship). Online: the report the office wrote; kept on the phone: its
       // client id (the sync names the report later). owr-s5-11: a second Done answered online: the move group the answer names.
       const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
-      const entry = doneEntryOf({ scanId, groupId, kept: sent.kept?.clientEventId ?? null }, { code: view.basket.code, from: stepBarOf(view, locale).now?.dept ?? null, to: nextDept, toReady: nextDept === null, pic })
+      const entry = doneEntryOf({ scanId, groupId, kept: sent.kept?.clientEventId ?? null }, { code: view.basket.code, from: fromDept, to: nextDept, toReady: nextDept === null, pic })
       // owr-s5-17 (look row W-14 (2); P/app.js:194 done → toast): the Undo bar's short floating line says the Done; the home's own line
       // only for a Done that left nothing on the bar (one line, never two).
       if (entry) undoStore.put(me.worker.id, entry)
@@ -234,8 +240,11 @@ export function BasketPage({ code }: { readonly code: string }) {
   const move = (kind: 'TAKEN_HERE' | 'BACK', toOperationId: string) =>
     act(async () => {
       if (!view) return { kind: 'unavailable' }
+      // owb-fl6: where it was and where it goes (the Undo bar's, and owr-s5-26 step 2: My record's "Basket B-… · from → to", P/core.js:584).
+      const bar = stepBarOf(view, locale)
+      const to = kind === 'BACK' && back ? deptOf(back.department, locale) : hereDept
       // owb-fl-f1c: online first, kept on the phone with no network (floor-sync production.baskets.move), as Done.
-      const sent = await moveBaskets(api, queue, online, { bundleIds: [view.basket.id], toOperationId, kind, ...(kind === 'BACK' ? { reason: 'REDO' as const } : {}) })
+      const sent = await moveBaskets(api, queue, online, { bundleIds: [view.basket.id], toOperationId, kind, ...(kind === 'BACK' ? { reason: 'REDO' as const } : {}) }, { code: view.basket.code, fromDept: recordDeptOf(bar.now?.dept ?? null), toDept: recordDeptOf(to) })
       let groupId: string | null = null
       if (!sent.kept) {
         if (!sent.answer.ok) return sent.answer.problem
@@ -245,8 +254,6 @@ export function BasketPage({ code }: { readonly code: string }) {
       }
       feedback('success')
       // owb-fl6: the Undo bar offers it back (from where it was to where it went); a kept move by its client id (its group comes later).
-      const bar = stepBarOf(view, locale)
-      const to = kind === 'BACK' && back ? deptOf(back.department, locale) : hereDept
       const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
       undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: view.basket.code, count: 1, from: bar.now?.dept ?? null, to, toReady: false, pic })
       // owr-s5-17 (look row W-92 (2)): the Undo bar's short floating line says the move (kept on the phone: so); no second line.

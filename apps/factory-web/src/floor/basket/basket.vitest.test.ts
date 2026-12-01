@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { Camera, Image as ImageIcon, Layers, Ruler, Shield, ShieldCheck, SlidersHorizontal, Spline, UnfoldVertical } from 'lucide-react'
+import { Camera, Image as ImageIcon, Layers, Ruler, ShieldCheck, SlidersHorizontal, Spline, UnfoldVertical } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { LOCALES } from '../../lib/i18n/locales'
@@ -212,7 +212,8 @@ describe('the quality check', () => {
 
   it('each point has its own icon, as the prototype; a published step its own; a photo the camera (owb-fl-lm5)', () => {
     const icons = atQuality(0).quality!.steps.map((step) => qcPointIcon(step))
-    expect(icons).toEqual([Spline, Ruler, ImageIcon, Layers, SlidersHorizontal, Shield, Camera, Camera])
+    // Pin moved (owr-s5-26 step 8, to the new truth): 'Clean and complete' wears P's shield WITH its check (P sprite `i-shield`).
+    expect(icons).toEqual([Spline, Ruler, ImageIcon, Layers, SlidersHorizontal, ShieldCheck, Camera, Camera])
     expect(qcPointIcon({ code: 'SEAMS', icon: null, photo: false })).toBe(ShieldCheck)
     expect(qcPointIcon({ code: 'STITCH', icon: 'zip', photo: false })).toBe(UnfoldVertical)
   })

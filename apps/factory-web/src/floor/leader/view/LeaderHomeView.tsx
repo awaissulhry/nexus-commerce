@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, Ellipsis, Hand, History, Hourglass, Layers, Mic, Minus, Package, Plus, RotateCcw, Route, Shield, ShoppingBag, SlidersVertical, TriangleAlert, UserCheck, Users, X } from 'lucide-react'
+import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, Ellipsis, Hand, History, Hourglass, Layers, Mic, Minus, Package, Plus, RotateCcw, Route, ShieldCheck, ShoppingBag, SlidersVertical, TriangleAlert, UserCheck, Users, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
@@ -120,7 +120,8 @@ export type LeaderHomeAction =
   | DepartmentPickAction
 
 /** owr-s5-6 (F3; P/fplus.js HAND_T): each handover topic's icon. */
-const HAND_ICONS: Readonly<Record<HandIcon, typeof TriangleAlert>> = { alert: TriangleAlert, hourglass: Hourglass, sliders: SlidersVertical, layers: Layers, shield: Shield, more: Ellipsis }
+// owr-s5-26 step 8: the prototype's `shield` IS a shield with a check (P sprite `i-shield`), as the handover window's tile
+const HAND_ICONS: Readonly<Record<HandIcon, typeof TriangleAlert>> = { alert: TriangleAlert, hourglass: Hourglass, sliders: SlidersVertical, layers: Layers, shield: ShieldCheck, more: Ellipsis }
 
 /** The tone of a number with something in it (P/fplus.js leaderToday K); a zero is slate. */
 const NUMBER_TONE: Readonly<Record<TeamFilter, DepartmentTone>> = { working: 'cyan', waiting: 'slate', late: 'red', problem: 'red' }

@@ -1,6 +1,6 @@
 'use client'
 
-import { Camera, CircleCheck, Image as ImageIcon, Info, Layers, RotateCcw, Ruler, Shield, ShieldCheck, SlidersHorizontal, Spline, type LucideIcon } from 'lucide-react'
+import { Camera, CircleCheck, Image as ImageIcon, Info, Layers, RotateCcw, Ruler, ShieldCheck, SlidersHorizontal, Spline, type LucideIcon } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -33,9 +33,9 @@ export interface QcCardModel {
  * owb-fl-lm5 (look match, P/fplus.js QC): each point has its own icon, as the prototype — the six standard quality points by the
  * code a typed `[ ] CODE words` line gives them (stitching needle, measurements ruler, logos image, colour layers, zips sliders,
  * clean shield); a published instruction step draws its own icon (lib/production/instruction-icons); a photo step the camera;
- * any other point the shield.
+ * any other point the shield. owr-s5-26 step 8: P's `shield` (P/fplus.js:74 QC 'clean') IS a shield with a check (P sprite `i-shield`).
  */
-const POINT_ICONS: Readonly<Record<string, LucideIcon>> = { STITCH: Spline, SIZE: Ruler, LOGO: ImageIcon, COLOUR: Layers, ZIPS: SlidersHorizontal, CLEAN: Shield }
+const POINT_ICONS: Readonly<Record<string, LucideIcon>> = { STITCH: Spline, SIZE: Ruler, LOGO: ImageIcon, COLOUR: Layers, ZIPS: SlidersHorizontal, CLEAN: ShieldCheck }
 
 export function qcPointIcon(step: Pick<QualityStep, 'code' | 'icon' | 'photo'>): LucideIcon {
   if (step.photo) return Camera

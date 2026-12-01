@@ -1,4 +1,5 @@
 import type { Department } from '../../../lib/department/model'
+import { recordDeptOf, type SentBasket } from '../../me/record'
 import type { BasketStep } from '../api'
 import { deptOf, readyOf } from '../model'
 
@@ -121,6 +122,20 @@ export type Choice = { readonly mode: 'all' } | { readonly mode: 'at'; readonly 
 export function hereDepartmentOf(basket: ManyBasket): string | null {
   const list = counted(basket.steps)
   return list[hereIndexOf(basket.steps)]?.department?.id ?? null
+}
+
+/**
+ * owr-s5-26 step 12 (look F6 (3); P/fsteps.js:104 fMoveOne logs each basket "Basket B-0405 · from → to") — the baskets of one sent group
+ * as My record keeps them: each one's code and where the window showed it (its department now; READY when every step is reported).
+ */
+export function sentBasketsOfGroup(baskets: readonly ManyBasket[], bundleIds: readonly string[], locale: string): SentBasket[] {
+  return baskets
+    .filter((basket) => bundleIds.includes(basket.bundleId))
+    .map((basket): SentBasket => {
+      const list = counted(basket.steps)
+      const at = hereIndexOf(basket.steps)
+      return { code: basket.code, fromDept: at >= list.length ? 'READY' : recordDeptOf(deptOf(list[at]?.department ?? null, locale)) }
+    })
 }
 
 /** The baskets a choice keeps. */

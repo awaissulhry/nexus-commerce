@@ -301,10 +301,13 @@
 }
 
 /* ── a window's body (the DS Modal sheet on a phone, centred from 720 px) ─────────────────────────────────────────── */
+/* owr-s5-26 step 5 (look W-19 (h3), W-6: 16 / P 14 px between the parts; P v2.css:851 `.mbody{gap:14px}`): the parts 14 px apart, as
+   every prototype window (it was the floor density's 16, `--nds-density-gap`). The floor's windows that use this body: Problem, Ask for
+   help, Photo / Voice, Spot, the basket's Notes and Photo, Tell the office. */
 .fw-h2-window {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-density-gap);
+  gap: var(--nds-space-14);
   min-width: 0;
 }
 .fw-h2-basket {
@@ -419,9 +422,14 @@
   color: var(--nds-text);
 }
 /* owr-s5-25 step 6 (look W-19 (h2): 16 / P 28 px under the two people tiles; P floor.js:133 `<div class="b" style="margin-top:14px">` + the
-   window's gap 14): "What do you need?" 12 px more room above it (the window's gap 16 + 12 = 28). */
+   window's gap 14): "What do you need?" more room above it — owr-s5-26 step 5: 14, as P, now the window's gap is P's 14 (14 + 14 = 28). */
 .fw-h2-window > .fw-h2-grid + .fw-h2-q {
-  margin-top: var(--nds-space-12);
+  margin-top: var(--nds-space-14);
+}
+/* owr-s5-26 step 5 (look W-6: 16 / P 24 px under the five kinds; P floor.js:137 the Photo · Voice `.acts2.c2` style="margin-top:10px" + the
+   window's gap 14): the Problem window's Photo · Voice row 10 px more below the kinds (14 + 10 = 24). Only the Problem window has it. */
+.fw-h2-window > .fw-h2-grid + .fw-h2-grid.fw-h2-media {
+  margin-top: var(--nds-space-10);
 }
 /* two columns of tiles; a lone last tile takes the whole row */
 .fw-h2-grid {
