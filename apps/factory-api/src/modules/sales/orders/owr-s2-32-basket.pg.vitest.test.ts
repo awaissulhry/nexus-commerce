@@ -14,6 +14,8 @@ import { officeWorld, type Json, type OfficeWorld } from './testing/office-world
  *   VALUES  a basket moved to Ready to ship says that life as its "to"; a step the read cannot place says nothing (never a guess)
  *   SAME    the order's own log (GET /sales/orders/:id/log) answers as before: no basket label, no from → to on those rows
  *   WALL    the floor row is the department, never the worker; another customer's role reads none of it
+ *   3b      GET /sales/orders/board?partyId= says `saysPaid`: the customer's "I paid" notices still OPEN on the orders under the view
+ *           (a count, never an amount); an answered notice is not counted; another customer's role counts none
  */
 
 vi.setConfig({ testTimeout: 120_000 })
@@ -31,7 +33,15 @@ beforeAll(async () => {
     sql: `INSERT INTO "AuditLog" (id, "tenantId", "companyId", "siteId", at, audience, "actorId", action, "recordType", "recordId", after, "requestId") VALUES ($1, $2, $3, $4, $5, $6::"AuditAudience", $7, $8, $9, $10, $11::jsonb, $12)`,
     values: [id, w.tenant, w.ids.company, siteId, at(minutes), audience, actorId, action, recordType, recordId, after === null ? null : JSON.stringify(after), `owr-s2-32-${id}`],
   })
+  const order = (await w.admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [w.ids.so1]))[0]!
+  const notice = (id: string, state: 'OPEN' | 'DISMISSED') => ({
+    sql: `INSERT INTO "PaymentNotice" (id, "tenantId", "companyId", "partyId", "salesOrderId", amount, currency, "paidOn", state, "answeredAt", "answeredById") VALUES ($1, $2, $3, $4, $5, 10000, 'EUR', DATE '2026-11-28', $6::"PaymentNoticeState", $7, $8)`,
+    values: [id, w.tenant, order.companyId, order.partyId, w.ids.so1, state, state === 'OPEN' ? null : new Date(Date.UTC(2026, 10, 29)).toISOString(), state === 'OPEN' ? null : w.people.sales],
+  })
   await w.planted([
+    // owr-s2-32 step 3b: one "I paid" notice still open and one answered, on SEED-SO-0001 (customer P1).
+    notice(newId(), 'OPEN'),
+    notice(newId(), 'DISMISSED'),
     { sql: `DELETE FROM "AuditLog" WHERE "tenantId" = $1`, values: [w.tenant] },
     // A basket moved by hand to Ready to ship from a step the read cannot place, on SEED-SO-0001 (its own BasketMove row too: never read here).
     audit(ROW.move, 1, 'FLOOR', WORKER, 'production.baskets.move', 'SalesOrder', w.ids.so1, { bundleId: newId(), code: 'B-0408', kind: 'FORWARD', from: NO_STEP, to: null, reason: null, groupId: newId(), workerId: WORKER }, SITE),
@@ -89,5 +99,22 @@ describe('owr-s2-32 step 2 — Today › Last changes: the basket and where it w
     expect(basketCodeOf({ action: 'orders.changePromise', recordType: 'SalesOrder', after: { code: 'B-0410' } })).toBeNull()
     expect(movedStepsOf({ after: { from: 'a', to: null } })).toEqual(['a'])
     expect(movedStepsOf({ after: null })).toEqual([])
+  })
+})
+
+describe('owr-s2-32 step 3b — the board says how many "I paid" notices are still open (the customer page\'s Money count)', () => {
+  const board = async (who: Parameters<OfficeWorld['get']>[0], partyId: string) => {
+    const answer = await w.get(who, `/sales/orders/board?partyId=${partyId}`)
+    expect(answer.statusCode, answer.body.slice(0, 300)).toBe(200)
+    return answer.json() as Json
+  }
+  it('the OPEN notices of the customer\'s orders, an answered one not counted; a count, never an amount', async () => {
+    const answer = await board('sales', w.ids.p1)
+    expect(answer.saysPaid).toBe(1)
+    expect(JSON.stringify(answer)).not.toContain('10000')
+  })
+  it('WALL: another customer\'s board counts none of P1\'s; another customer\'s role reads none of them', async () => {
+    expect((await board('sales', w.ids.p4)).saysPaid).toBe(0)
+    expect((await board('onlyP4', w.ids.p1)).saysPaid).toBe(0)
   })
 })

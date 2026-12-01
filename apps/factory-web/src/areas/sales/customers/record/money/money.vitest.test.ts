@@ -12,7 +12,7 @@ import { money } from '../../../quotes/model'
 import { sentenceOf } from '../../../orders/record/money/view/say'
 import { amountsOf, type MoneyWord } from '../../../orders/record/money/word'
 import type { CompanyTerms, Glance } from '../../depth/api'
-import { balanceOf, moneyBadgeOf } from './balance'
+import { balanceOf } from './balance' // owr-s2-32 step 3b: moneyBadgeOf went (Money counts only "says it paid")
 import { collectOf, COLLECT_SHOWN } from './collect'
 import { documentQueryOf, documentsOf, DOCUMENTS_SHOWN, paymentWordOf } from './documents' // F-CM-202
 import type { InvoiceRow } from '../../../../finance/_shared/api'
@@ -281,14 +281,10 @@ describe('F-CM-104: Balance (10-design §5.1; Z4, Z11, Z24)', () => {
     expect(calm.calm?.key).toBe('cm.balance.calm')
   })
 
-  it('the tab\'s count (Z11): late invoices + late deposit requests; null while read; never "0"', () => {
-    const base = { can: { receivables: true, payments: true, price: true }, today: TODAY, currency: 'EUR' }
-    const busy = input('owner')
-    expect(moneyBadgeOf({ ...base, ageing: busy.ageing, openItems: busy.openItems })).toBe(2)
-    expect(moneyBadgeOf({ ...base, ageing: READING, openItems: busy.openItems })).toBeNull()
-    expect(moneyBadgeOf({ ...base, ageing: partReady([]), openItems: partReady({ items: [], creditBalance: [] }) })).toBeUndefined()
-    // The server's count (S7) wins over the open items' due days when every row has it.
-    expect(moneyBadgeOf({ ...base, ageing: partReady([ageingRow({ lateInvoices: 2 })]), openItems: busy.openItems })).toBe(3)
+  // owr-s2-32 step 3b (pin moved; look r3b / C-O9; prototype rec.js:59): the late count left the tab — the tab counts only "the customer
+  // says it paid", the board's open "I paid" notices (customers/record/view/tab-needs.vitest.test.ts).
+  it('the tab\'s late count is gone from the rules (balance.ts holds no badge)', () => {
+    expect(readFileSync(new URL('./balance.ts', import.meta.url), 'utf8')).not.toMatch(/moneyBadgeOf|BADGE_CAN/)
   })
 })
 
@@ -542,7 +538,9 @@ describe('F-CM-104: the page (cm-w1 W1.4; 13-backend §5.3–§5.6; Z11, Z27, D2
     const view = page('../view/CustomerRecordView.tsx')
     expect(view).toContain("{tab === 'money' && moneyTab}")
     expect(view).toContain("{tab === 'work' && moneyTabNote && <MoneyTabNote />}")
-    expect(view).toContain('moneyBadgeOf({ can: { receivables: moneyModel.can.receivables, payments: !!moneyModel.can.payments, price: moneyModel.can.price }')
+    // owr-s2-32 step 3b (pin moved): the count is the customer's open "I paid" notices only, never what is late.
+    expect(view).toContain('const moneyCount = saysPaid !== null && saysPaid > 0 ? saysPaid : undefined')
+    expect(view).not.toContain('moneyBadgeOf')
     expect(view).toContain("id === 'money' ? moneyCount : undefined")
     // The old tab is no longer mounted (it goes in cm-w3 W3.4, after a grep on main).
     expect(view).not.toContain('<MoneyTab ')

@@ -16,9 +16,6 @@ import { PartiesMessages } from '../../../../parties/_shared/view/parts'
 import { RecordFrame, type RecordBand } from '../../../../_shared/record-frame/RecordFrame'
 import { rightRef } from '../../../../../lib/i18n/rights' // F-SA-271
 import { CUSTOMER_MONEY_NAMESPACE } from '../../money/model'
-import type { CustomerMoneyModel } from '../../money/overview'
-import { moneyBadgeOf, pagePartsOf } from '../money/balance' // F-CM-104: the tab's count (late invoices + late deposit requests)
-import { romeToday } from '../../../../finance/costing/model' // F-CM-104
 import { OverviewNotices } from './overview/Notices' // F-CO-103: the Overview's notices (no Blocked / Archived banner on that tab)
 // ---- owr-b-5a (plan § 3 D12, sample band 1; R2 § 3 F2; prototype rec.js custBand): the design band's picture and ONE status
 import { CustomerLetter, CustomerNeedChips, CustomerStatus, NeedTabLabel, type TabNeedTone } from './CustomerBandParts'
@@ -43,7 +40,7 @@ export function CustomerRecordView({
   thread,
   overviewTab, // F-CO-103
   portal,
-  money: moneyModel,
+  saysPaid, // owr-s2-32 step 3b
   onAddTask,
   taskDialog,
   peopleTab, // F-CA-119
@@ -77,7 +74,11 @@ export function CustomerRecordView({
   overviewTab?: ReactNode
   /** B-W2b-180: Portal access (`?tab=portal`). */
   portal?: ReactNode
-  money?: CustomerMoneyModel | null
+  /**
+   * owr-s2-32 step 3b (look r3b / C-O9; prototype rec.js:59 the Money tab's count): the customer's "I paid" notices still open (the
+   * board's count) — the Money tab's ONE count, yellow ("The customer says it paid"); none or not read: no count.
+   */
+  saysPaid?: number | null
   /** F-SA-271: the band's ⋯ "Add task for <customer>…" (the record's New task dialog, drawn by the container). */
   onAddTask?: () => void
   taskDialog?: ReactNode
@@ -127,7 +128,7 @@ export function CustomerRecordView({
   return (
     <WithMessages namespaces={[CUSTOMER_MONEY_NAMESPACE]}>
       <PartiesMessages>
-        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} money={moneyModel ?? null} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} onPutOnHold={onPutOnHold /* owr-s2-20 */} />
+        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} saysPaid={saysPaid ?? null /* owr-s2-32 step 3b */} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} onPutOnHold={onPutOnHold /* owr-s2-20 */} />
       </PartiesMessages>
     </WithMessages>
   )
@@ -139,7 +140,7 @@ interface CustomerProps {
   thread?: ReactNode
   overviewTab?: ReactNode // F-CO-103
   portal?: ReactNode
-  money: CustomerMoneyModel | null
+  saysPaid: number | null // owr-s2-32 step 3b
   onAddTask?: (() => void) | undefined
   taskDialog?: ReactNode
   peopleTab?: ReactNode // F-CA-119
@@ -232,7 +233,7 @@ function ScrollOnArrival({ id }: { id: string }) {
   return null
 }
 
-function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, money: moneyModel, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */, onPutOnHold /* owr-s2-20 */ }: CustomerProps & { party: Party }) {
+function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, saysPaid /* owr-s2-32 step 3b */, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */, onPutOnHold /* owr-s2-20 */ }: CustomerProps & { party: Party }) {
   const t = useT('parties')
   const locale = useLocale() // owr-b-5a: the band's country in words
   const side = model.side
@@ -248,14 +249,12 @@ function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 *
   // ---- F-CQ-302: with the page's count read, what waits on us there (To answer + Accepted, order waits), marked when > 0.
   const quotesCount = quotesBadge !== undefined ? (quotesBadge?.count ?? null) : model.quotes.items && !model.quotes.more ? model.quotes.items.length : null
   // ---- end F-CQ-302
-  // F-CM-104 (Z11): Money counts what is LATE — late invoices + late deposit requests (the page's ageing and open items); null while
-  // read; no chip at all when nothing is late or nothing can be counted (never "0").
-  const page = pagePartsOf(moneyModel)
-  const moneyCount = moneyModel && (page.ageing || page.openItems) ? moneyBadgeOf({ can: { receivables: moneyModel.can.receivables, payments: !!moneyModel.can.payments, price: moneyModel.can.price }, today: romeToday(), ageing: page.ageing, openItems: page.openItems, currency: party.currency }) : undefined
+  // owr-s2-32 step 3b (look r3b / C-O9; prototype rec.js:59): Money counts ONLY "the customer says it paid" — its open "I paid" notices,
+  // yellow; none: no count (the design draws no other count on Money; F-CM-104's late count went — the tab itself says what is late).
+  const moneyCount = saysPaid !== null && saysPaid > 0 ? saysPaid : undefined
   // owr-s2-29 (look round 3, C-O9 tabs; prototype rec.js:187 custTabsOf + :22 recTabs): a count that NEEDS you is a chip of the design's tone
   // after the words (Work red "Late or a problem", Incoming & price asks blue "Your turn", People & addresses yellow), Terms & requirements a
   // red dot while the customer is on hold; no small icon before the words any more. A count that needs nothing stays the DS grey pill.
-  // F-CM-104 (Z11): Money counts the late invoices and the late deposit requests (null while reading; none: no chip).
   // Work counts the orders in work (owr-s2-29; use-customer-work workAttention), red when one is late.
   // owr-s2-32 step 3 (look C-O9 / C-O12; prototype rec.js:187 "People & addresses 7"): People counts its people (the customer's and the
   // factory's, as the tab's answer line); F-CA-119 (Z4): the yellow mark while an address waits for our check.
@@ -270,7 +269,9 @@ function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 *
           ? { tone: 'yellow', tip: t('customers.tabNeed.check') }
           : id === 'terms' && onHold === true
             ? { tone: 'red', tip: t('customers.tabNeed.onHold') }
-            : null
+            : id === 'money' && moneyCount !== undefined
+              ? { tone: 'yellow', tip: t('customers.tabNeed.saysPaid') } // owr-s2-32 step 3b
+              : null
   const tabItems: TabItem[] = tabs.map((id) => {
     const label = t(`${side}.tab.${id}`)
     const count = countOf(id)

@@ -48,3 +48,23 @@ describe('owr-s2-29 — the customer tabs: the design\'s names and its toned cou
     for (const locale of LOCALES) for (const key of ['late', 'yourTurn', 'check', 'onHold']) expect((CATALOGUE[locale].parties as Record<string, string>)[`customers.tabNeed.${key}`], `${locale} ${key}`).toBeTruthy()
   })
 })
+
+// ---- owr-s2-32 step 3b (look r3b / C-O9; prototype rec.js:59 the Money tab: `P.notices.length || null`, yellow, "The customer says it paid") ----
+describe('owr-s2-32 step 3b — the customer\'s Money tab counts only "the customer says it paid"', () => {
+  it('the count is the board\'s open "I paid" notices, yellow with the design\'s words; none or not read: no count at all', () => {
+    const view = read('./CustomerRecordView.tsx')
+    expect(view).toContain('const moneyCount = saysPaid !== null && saysPaid > 0 ? saysPaid : undefined')
+    expect(view).toContain("? { tone: 'yellow', tip: t('customers.tabNeed.saysPaid') } // owr-s2-32 step 3b")
+    expect(view).not.toMatch(/moneyBadgeOf|pagePartsOf|romeToday/)
+    const record = read('../CustomerRecord.tsx')
+    expect(record).toContain("saysPaid={work.reads.board.status === 'ready' ? (work.reads.board.value.saysPaid ?? null) : null")
+    for (const locale of LOCALES) expect((CATALOGUE[locale].parties as Record<string, string>)['customers.tabNeed.saysPaid'], locale).toBeTruthy()
+    expect((CATALOGUE.en.parties as Record<string, string>)['customers.tabNeed.saysPaid']).toBe('The customer says it paid')
+    const chip = renderToStaticMarkup(createElement(NeedTabLabel, { label: 'Money', count: 2, tone: 'yellow', tip: 'The customer says it paid' }))
+    expect(chip).toMatch(/Money<span class="fw-cub-tabn is-yellow" aria-label="2 · The customer says it paid">2<\/span>/)
+  })
+  it('the board says it (one count of the OPEN notices under the view, never an amount); an older answer has none', () => {
+    const api = read('../../../orders/api.ts')
+    expect(api).toContain('saysPaid: z.number().optional(),')
+  })
+})

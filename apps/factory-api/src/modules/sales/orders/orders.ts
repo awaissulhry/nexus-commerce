@@ -512,6 +512,9 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     const phases = phaseCountsOf(statusCounts, started)
     const waitsForDeposit = await client.salesOrder.count({ where: { AND: [base, { status: 'CONFIRMED' }, depositOpenWhere] } })
     // ── end B-CW-003 ──
+    // owr-s2-32 step 3b (look r3b / C-O9; prototype rec.js:59 the Money tab's count "The customer says it paid"): the customer's "I paid"
+    // notices still OPEN on the orders under the view — ONE count, never an amount (as the sheet's row count paymentNotices).
+    const saysPaid = await client.paymentNotice.count({ where: { state: 'OPEN', salesOrder: { is: base } } })
     const counts: Record<(typeof TILES)[number], { count: number; filter: Record<string, string> }> = {
       late: { count: late, filter: { late: 'true' } },
       waitingForApproval: { count: countOf('PENDING_APPROVAL'), filter: { status: 'PENDING_APPROVAL' } }, // B-SA-012
@@ -527,6 +530,7 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
       notSent: { waitsForYes: countOf('PENDING_APPROVAL'), waitsForDeposit },
       lanes: [...BOARD_LANES],
       tiles: TILES.map((key) => ({ key, ...counts[key] })),
+      saysPaid, // owr-s2-32 step 3b
       asOf: toUtcIso(serverClock.now()),
     }
   })

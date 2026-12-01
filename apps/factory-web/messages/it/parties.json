@@ -132,7 +132,8 @@
       "late": "In ritardo o con un problema",
       "yourTurn": "Tocca a te",
       "check": "Serve il tuo intervento",
-      "onHold": "In blocco"
+      "onHold": "In blocco",
+      "saysPaid": "Il cliente dice di aver pagato"
     },
     "side": {
       "contacts": "Contatti principali",

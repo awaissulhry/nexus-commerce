@@ -132,7 +132,8 @@
       "late": "Late or a problem",
       "yourTurn": "Your turn",
       "check": "It needs you",
-      "onHold": "On hold"
+      "onHold": "On hold",
+      "saysPaid": "The customer says it paid"
     },
     "side": {
       "contacts": "Main contacts",

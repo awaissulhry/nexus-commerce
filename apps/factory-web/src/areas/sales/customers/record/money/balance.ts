@@ -5,7 +5,7 @@ import type { CustomerMoneyModel } from '../../money/overview'
 import { customerTabHref, priceDifferHref, receivablesHref, workOpenOrdersHref } from './doors'
 import { figuresOf, standingOf, worthRowsOf, worthSaid, type CurrencyFigures } from './head' // owr-s2-32: + the worth rows
 import { readProblem } from '../../../orders/model' // owr-s2-32: the orders catalogue's own key of a failed read
-import { daysFrom, daysLateOf, isFailed, isReading, orderProblemOf, partReady, paymentTermsOf, READING, type MoneyTabCan, type MoneyTabInput, type OpenItemsRead, type Part } from './model'
+import { daysFrom, daysLateOf, isFailed, isReading, orderProblemOf, partReady, paymentTermsOf, READING, type MoneyTabInput, type OpenItemsRead, type Part } from './model'
 
 /**
  * F-CM-104 (customer page › MONEY tab, 10-design §5.1; 18-lead-settles Z4, Z11, Z24) — section 1, Balance (#balance): the figures in
@@ -286,7 +286,7 @@ export function lastPaymentOf(rows: readonly AgeingRow[] | null): string | null 
   return (rows ?? []).reduce<string | null>((newest, row) => (row.lastPaymentOn && (newest === null || row.lastPaymentOn > newest) ? row.lastPaymentOn : newest), null)
 }
 
-// ---- the page-level reads as Parts, and the tab's count ----------------------------------------------------------------
+// ---- the page-level reads as Parts ----------------------------------------------------------------
 
 /** The page's money reads (useCustomerMoney) as the tab's Parts: null without the right, the problem as an `orders` key. */
 export function pagePartsOf(money: CustomerMoneyModel | null): { readonly ageing: Part<readonly AgeingRow[]> | null; readonly ageingElsewhere: Part<readonly AgeingRow[]> | null; readonly openItems: Part<OpenItemsRead> | null } {
@@ -300,32 +300,5 @@ export function pagePartsOf(money: CustomerMoneyModel | null): { readonly ageing
   }
 }
 
-/**
- * The tab's count (Z11): late invoices (the ageing's S7 count, else the open items' due days) + late deposit requests (open items).
- * null while read · undefined when nothing is late or nothing can be counted (never a "0" chip).
- */
-export function moneyBadgeOf(input: { readonly can: Pick<MoneyTabCan, 'receivables' | 'payments' | 'price'>; readonly today: string; readonly ageing: Part<readonly AgeingRow[]> | null; readonly openItems: Part<OpenItemsRead> | null; readonly currency: string | null }): number | null | undefined {
-  if (isReading(input.ageing) || isReading(input.openItems)) return null
-  const figures = figuresOf({
-    party: { id: '', name: '', currency: input.currency, paymentTerms: null },
-    company: null,
-    companies: 1,
-    can: { ...BADGE_CAN, receivables: input.can.receivables, payments: input.can.payments, price: input.can.price },
-    today: input.today,
-    ageing: input.ageing,
-    ageingElsewhere: null,
-    openItems: input.openItems,
-    refunds: null,
-    stops: null,
-    reminders: null,
-    summary: null,
-    shipped: null,
-    glance: null,
-    openOrders: null,
-    priceDiffer: null,
-  })
-  const count = sumOf(figures.map((entry) => (entry.lateInvoices ?? 0) + entry.requestsLate))
-  return count > 0 ? count : undefined
-}
-
-const BADGE_CAN: MoneyTabCan = { price: false, margin: false, receivables: false, payments: false, paymentsRecord: false, paymentsRefund: false, paymentsVoid: false, invoices: false, invoicesManage: false, invoicesIssue: false, orders: false, moneyPlan: false, waive: false, credit: false, creditLimits: false, remindersManage: false, statementsSend: false, hold: false, costing: false, cost: false }
+// owr-s2-32 step 3b (look r3b / C-O9; prototype rec.js:59): the tab's late count (F-CM-104 Z11) went — Money counts only
+// "the customer says it paid" (the board's open "I paid" notices: CustomerRecordView).
