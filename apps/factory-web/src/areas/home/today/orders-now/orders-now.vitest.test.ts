@@ -226,3 +226,20 @@ describe('owr-s2-18 — look round 2 (S2-21): Needs you as the prototype, the de
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i)
   })
 })
+
+// ---- owr-s2-32 step 2 (look S2-21; prototype office.js:51 "Basket B-0408" · "6 Packing → Ready to ship"): the server's read now names the
+// basket on its order's floor row (subject label) and the move's departments (from → to); the part draws what it gets ----------------------
+describe('owr-s2-32 step 2 — Last changes: the basket\'s number and from → to on a basket line', () => {
+  it('the read\'s new row parses whole: "Basket" + its code, from a department to Ready to ship', () => {
+    const answer = latestChangesSchema.parse({
+      rows: [{ id: 'l3', at: '2026-11-30T09:00:00Z', who: { face: 'DEPARTMENT', name: null, departmentNo: 6 }, action: 'CHANGED_ON_FLOOR', icon: 'factory', subject: { kind: 'ORDER', label: 'B-0408' }, from: { kind: 'DEPT', no: 6 }, to: { kind: 'LIFE', life: 'READY_TO_SHIP' }, reason: null, order: { kind: 'ORDER', id: 'o1', number: 'SO-2026-0002' } }],
+    })
+    expect(answer.rows[0]).toMatchObject({ subject: { label: 'B-0408' }, from: { kind: 'DEPT', no: 6 }, to: { kind: 'LIFE', life: 'READY_TO_SHIP' } })
+    expect(whatWordKeyOf('CHANGED_ON_FLOOR')).toBe('what.CHANGED_ON_FLOOR') // "Basket" / "Cesto", then the code
+  })
+  it('the part draws the label after the noun and the from → to chips whenever the row has them (no web rule of its own)', () => {
+    const part = readFileSync(new URL('./LastChanges.tsx', import.meta.url), 'utf8')
+    expect(part).toContain('{row.subject.label ? <span className="fw-onow-logi-sub">{row.subject.label}</span> : null}')
+    expect(part).toContain('{row.from || row.to ? <FromTo row={row}')
+  })
+})

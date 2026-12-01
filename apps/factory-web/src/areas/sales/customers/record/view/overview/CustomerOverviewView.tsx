@@ -9,7 +9,7 @@ import { ageOf } from '../../../../../../lib/production/model'
 import { useProductionWords } from '../../../../../../lib/production/words'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 // The shared overview kit: every card, row, strip, fact and group below is ITS part — this file hands them data and doors only.
-import { CardState, Door, Fact, FactCols, Group, GroupRow, Groups, Headline, Overview, OverviewCard, OverviewPair, QuietLine, Row, RowAge, RowList, Strip, Strips, StripSaid, useOverviewWords } from '../../../../../../lib/record-overview/Overview'
+import { CardState, Door, Fact, FactCols, Group, GroupRow, Groups, Overview, OverviewCard, OverviewPair, QuietLine, Row, RowAge, RowList, Strip, Strips, StripSaid, useOverviewWords } from '../../../../../../lib/record-overview/Overview'
 import type { BeforeLinePart } from '../../before-order'
 import {
   OVERVIEW_NAMESPACES,
@@ -19,6 +19,7 @@ import {
   type FactRow,
   type LabelledDoor,
   type OverviewAct,
+  type OverviewHeadline, // owr-s2-32 step 7
   type OverviewRow,
   type OverviewStrip,
   type OverviewWindow,
@@ -35,7 +36,7 @@ import { WorkGroupTiles } from '../WorkCard' // owr-s2-10c step 4 (O10b): the de
  * F-CO-103 (customer page › Overview; plan §1; 10-design; picture 20; lead settles S5, S6, S9, S10, S23, S24) — the customer's
  * Overview, drawn ONLY with the shared overview kit's parts (lib/record-overview), in the order's reading order:
  *
- *   1  Where <customer> stands      the headline (one sentence) · its quiet note · the strips (what stops the customer)
+ *   1  Where <customer> stands      the design's ONE sentence (owr-s2-32 step 7) · the strips (what stops the customer)
  *   2  All orders of <customer>     the Work tab's own band (WorkBand, no chips, no group pressed) INSIDE a card (S6) — a press is a
  *                                   door into Work; a customer with no order: one quiet line and the "Before an order" doors
  *   3 · 4  People · Next dates      a pair; no date at all: Next dates is left out and People takes the row (S24); People holds both
@@ -136,8 +137,11 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
     <>
       {/* 1 — Where <customer> stands: the sentence, its quiet note, what stops the customer (no strip: nothing is drawn). */}
       {/* owr-s2-10b step 3 (O10; prototype rec.js overview: each sec({ icon, tone })): the design's marks on every card of the tab. */}
-      <OverviewCard lead icon={<Route aria-hidden />} tone="emerald" title={t('customers.overview.where', { customer })}>
-        <Headline sentence={headline.sentence ? headline.sentence.map(said).join(' · ') : null} quiet={headline.quiet ? said(headline.quiet) : null} />
+      {/* owr-s2-32 step 7 (look C-O10b; prototype rec.js:214): the design's ONE sentence — "<b>Active.</b> 3 orders in work, 0 orders to
+          confirm, <b>1 late</b>. Customer since 2023." — in the card's ONE answer line (the kit's, the design's `.s2a`), not a large headline;
+          a skeleton line while it is read. */}
+      <OverviewCard lead icon={<Route aria-hidden />} tone="emerald" title={t('customers.overview.where', { customer })} answer={headline.sentence !== null && headline.lead !== null ? <StandingSentence headline={headline} said={said} /> : undefined}>
+        {headline.sentence === null || headline.lead === null ? <Skeleton width={320} height={18} /> : null}
         {/* owr-s2-10c step 4 (O10b; prototype rec.js overview :206): the six counter tiles in the same card (a press opens the Work tab at
             that group); the separate "All orders of" card is drawn only while there is no band (no order yet, its Before-an-order line). */}
         {model.band === 'band' && band ? <WorkGroupTiles model={band.model} onGroup={band.actions?.onGroup ?? null} /> : null}
@@ -475,3 +479,31 @@ function FactView({ row, words, unread, actions }: { row: FactRow; words: Words;
     />
   )
 }
+
+/**
+ * owr-s2-32 step 7 (look C-O10b; prototype rec.js:214, v2.css:882 `.s2a`) — the Overview's ONE sentence as the design draws it, inside the
+ * kit card's answer line: the standing word bold with its full stop, a hold's own words quiet after it (the kit's hint class), the counts
+ * with ", ", "n late" bold, then "Customer since <year>.". Draws its model (said once it is read).
+ */
+export function StandingSentence({ headline, said }: { headline: OverviewHeadline; said: (words: Say) => string }) {
+  if (headline.lead === null) return null
+  const counts = (headline.sentence ?? []).map(said).join(', ')
+  return (
+    <>
+      <b>{`${said(headline.lead)}.`}</b>
+      {headline.why ? <span className="fw-ro-hint">{` ${withStop(said(headline.why))}`}</span> : null}
+      {counts ? ` ${counts}` : ''}
+      {headline.late ? (
+        <>
+          {counts ? ', ' : ' '}
+          <b>{said(headline.late)}</b>
+        </>
+      ) : null}
+      {counts || headline.late ? '.' : ''}
+      {headline.since ? ` ${said(headline.since)}` : ''}
+    </>
+  )
+}
+
+/** A person's own words as one sentence: a full stop added unless they end one. */
+const withStop = (words: string): string => (/[.!?…]$/.test(words) ? words : `${words}.`)

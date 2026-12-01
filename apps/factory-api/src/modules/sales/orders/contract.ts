@@ -742,6 +742,8 @@ export const boardContract = defineContract({
       // B-W2b-323: + waitingForCustomer (design sec:orders.tiles "Waiting for the customer to accept a change").
       // B-SA-012: + waitingForApproval (status PENDING_APPROVAL: the board's first lane).
       tiles: z.array(output({ key: z.enum(['late', 'waitingForApproval', 'waitingForDeposit', 'inProduction', 'readyToShip', 'waitingForCustomer']), count: z.number().int(), filter: z.record(z.string(), z.string()) })),
+      /** owr-s2-32 step 3b (additive): the customer's "I paid" notices still OPEN on the orders under the view — a count, never an amount. */
+      saysPaid: z.number().int(),
       asOf: instant(),
     }),
   },

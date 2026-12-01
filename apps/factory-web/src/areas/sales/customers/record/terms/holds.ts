@@ -139,6 +139,13 @@ export interface HoldSectionModel {
   /** Put on hold… — in the head while nothing is in force (Z22). owr-s2-29: the ONE hold is the customer's (no other company to hold). */
   readonly place: Act
   readonly placeInHead: boolean
+  /**
+   * owr-s2-32 step 6 (look C-O10d; prototype rec.js:239 Terms › Hold, held: "<b>On hold.</b> <why>. The office starts no new order for this
+   * customer: … The customer reads nothing of it. <small>who · day</small>" and "Lift the hold" in the head) — the ONE hold in force (the
+   * Owner's "One hold", 2026-11-30 12:08), said as the design says it: no danger band, no row table. null while none is in force, or more
+   * than one (an older pair of holds: their rows say each, as before).
+   */
+  readonly one: HoldRow | null
 }
 
 export interface HoldsInput {
@@ -250,6 +257,7 @@ export function holdSection(input: HoldsInput): HoldSectionModel {
     waitingForHold: waiting.counts?.hold ?? 0,
     place: actOf(can.hold && (read?.mayPlace ?? true), archived),
     placeInHead: inForce.length === 0,
+    one: inForce.length === 1 ? inForce[0]! : null, // owr-s2-32 step 6
   }
 }
 

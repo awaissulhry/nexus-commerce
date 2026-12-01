@@ -8,7 +8,7 @@ import type { CommercialTerms } from '../../terms/api'
 import type { Holds, Requirement, Requirements } from '../../depth/api'
 import { ready, failedRead, LOADING } from '../../depth/model'
 import { identityFactsOf, termsAnswer, type TermsFacts } from './answer'
-import { commercialSection, type CarrierFacts, type CommercialInput, type CompanyTermsRead, type CompanyTermsReadEntry, type CompanyTermsRow } from './commercial'
+import { commercialKvOf, commercialSection, type CarrierFacts, type CommercialInput, type CompanyTermsRead, type CompanyTermsReadEntry, type CompanyTermsRow } from './commercial'
 import { holdSection, waitingOf, type HoldFacts, type HoldsFacts, type HoldsInput } from './holds'
 import { depositInForce, paymentTermsInForce, termsInForce, type TermsSources } from './in-force'
 import { CT, said, sayOf, sentenceOf, TERMS_SECTIONS, TERMS_TAB_NAMESPACES, termsCan, type Said } from './model'
@@ -664,7 +664,11 @@ describe('the views of the tab (W1.3)', () => {
       expect(html).toContain('id="party-hold"')
       expect(html).toContain('id="party-commercial"')
       expect(html.indexOf('id="party-hold"')).toBeLessThan(html.indexOf('id="party-commercial"')) // Z10: Hold first
-      expect(html).toContain('fw-ctr-row is-h is-mark') // the pressed chip marks its row
+      // owr-s2-32 step 6 (pin moved; prototype rec.js:239): the ONE hold in force is the design's sentence, no row table — the pressed chip
+      // marks that sentence (its hold's own address on it)
+      expect(html).toContain('fw-ctr-sa is-mark')
+      expect(html).toContain(`id="${model.hold.one!.anchor}"`)
+      expect(html).not.toContain('fw-ctr-row is-h')
     }
   })
 
@@ -1325,3 +1329,65 @@ describe('owr-s2-20 / owr-s2-29 — one hold: the Terms tab opens the record\'s 
   })
 })
 // ---- end owr-s2-20
+
+// ---- owr-s2-32 step 6 (look C-O10d; prototype rec.js:239 Terms › Hold, :240 Commercial terms `kv(...)`, v2.css:883 `.kv`) ------------------
+describe('owr-s2-32 step 6 — Terms as the design: the in-force hold\'s sentence, Commercial terms\' capital key–value row', () => {
+  const CARRIER: CarrierFacts = { carrierCode: 'brt', carrierName: 'BRT', accountOnFile: true, freightBilling: 'COLLECT', defaultCarrierService: 'Express 24h', version: 7 }
+  const input = (over: Partial<CommercialInput> = {}): CommercialInput => ({ commercial: ready(own({ incoterm: 'DAP' })), companies: ready({ tenantWide: true, companies: [entry(A, null, own({ incoterm: 'DAP' }))] }), carrier: ready(CARRIER), companyId: A.id, typed: null, can: OWNER, archived: false, prefix: '/w/SEEDA', partyId: PARTY_ID, poWaiting: [], poWaitingCount: 0, endedOpen: false, locale: 'en', ...over })
+  const draw = (node: ReactElement, locale: Locale = 'en') => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(WithMessages, { namespaces: [...TERMS_TAB_NAMESPACES] }, node)))
+
+  it('ONE hold in force: the model hands it as `one`; none, or two, in force: null (the rows say each, as before)', () => {
+    const one = holdSection(holdsInput())
+    expect(one.one?.id).toBe(HOLDS.holds[0]!.id)
+    expect(holdSection(holdsInput({ read: ready({ ...HOLDS, onHold: false, holds: [], ordersWaiting: [], ordersWaitingCount: { onHold: 0, poNumber: 0, other: 0 } }) })).one).toBeNull()
+    const two = holdSection(holdsInput({ read: ready({ ...HOLDS, holds: [hold(), hold({ id: '0190f0e2-c700-7000-8000-000000000603', reason: 'LEGAL', companyId: B.id, company: { code: B.code, name: B.name } })] }) }))
+    expect(two.one).toBeNull()
+  })
+
+  it('the design\'s sentence word for word, in en and it; no danger band, no row table; "Lift the hold" in the head (play)', () => {
+    const en = CATALOGUE.en[CT] as Record<string, string>
+    const it_ = CATALOGUE.it[CT] as Record<string, string>
+    expect(en['ct.hold.design.lead']).toBe('On hold.')
+    expect(en['ct.hold.design.rest']).toBe('The office starts no new order for this customer: “New order” is off here, and an incoming order says “Customer on hold” before you confirm it. Running orders go on. The customer reads nothing of it.')
+    for (const key of ['lead', 'rest', 'by', 'byCheck']) expect(it_[`ct.hold.design.${key}`], key).toBeTruthy()
+    const model = termsTabModel({ party: partyWith({ id: PARTY_ID, taxIdentities: [], warnings: [], vies: { ...MODA.vies, state: 'NOT_APPLICABLE' } }), prefix: '/w/SEEDA', can: OWNER, locale: 'en', now: NOW, companyId: A.id, companyNames: NAMES, commercial: ready(own()), carrier: null, holds: ready(HOLDS), companies: null, requirements: null, library: null, lists: null, history: { items: [] }, viesRunning: false }, TERMS_TAB_START)
+    const html = draw(createElement(TermsTab, { model }))
+    expect(html).toContain('<b>On hold.</b> Waiting for the tax identity (made-up). The office starts no new order for this customer:')
+    expect(html).toContain('Alex Demo · 20/11/2026')
+    expect(html).toContain('Its cause: no tax identity ↓') // P19: the cause a door (no tax identity)
+    expect(html).not.toContain('fw-ctr-row is-h')
+    expect(html).not.toContain('New orders of') // the danger band's title: the sentence says it
+    const section = readFileSync(new URL('../view/terms/HoldSection.tsx', import.meta.url), 'utf8')
+    expect(section).toContain("<Play size={14} aria-hidden /> {say(said('sales-customers-depth:hold.release'))}")
+    expect(section).toContain('one && one.release.shown')
+  })
+
+  it('no hold: "<b>No hold.</b> Orders start as usual." — the first sentence bold, in both languages', () => {
+    const none = { ...HOLDS, onHold: false, holds: [], ordersWaiting: [], ordersWaitingCount: { onHold: 0, poNumber: 0, other: 0 } }
+    for (const locale of LOCALES) {
+      const model = termsTabModel({ party: partyWith({ id: PARTY_ID, taxIdentities: [], warnings: [], vies: { ...MODA.vies, state: 'NOT_APPLICABLE' } }), prefix: '/w/SEEDA', can: OWNER, locale, now: NOW, companyId: A.id, companyNames: NAMES, commercial: ready(own()), carrier: null, holds: ready(none), companies: null, requirements: null, library: null, lists: null, history: { items: [] }, viesRunning: false }, TERMS_TAB_START)
+      expect(draw(createElement(TermsTab, { model }), locale)).toContain(locale === 'en' ? '<b>No hold.</b> Orders start as usual.' : '<b>Nessun blocco.</b> Gli ordini partono come sempre.')
+    }
+  })
+
+  it('Commercial terms: HOW IT PAYS · DEPOSIT · ORDERING RULES · DELIVERY · PRICES from the section\'s own facts (no second rule)', () => {
+    const owner = commercialKvOf(commercialSection(input()))
+    expect(owner.map((entry) => entry.key)).toEqual(['pays', 'deposit', 'rules', 'delivery', 'prices'])
+    expect(owner.map((entry) => said1(entry.label))).toEqual(['How it pays', 'Deposit', 'Ordering rules', 'Delivery', 'Prices'])
+    expect(said1(owner.find((entry) => entry.key === 'delivery')!.value)).toMatch(/^DAP .+ · BRT · Express 24h$/)
+    // the money wall: no minimum without the price grain (the row leaves Ordering rules out, never "—")
+    expect(commercialKvOf(commercialSection(input({ can: SALES }))).map((entry) => entry.key)).not.toContain('rules')
+    // no carrier: the delivery terms alone
+    expect(said1(commercialKvOf(commercialSection(input({ carrier: null }))).find((entry) => entry.key === 'delivery')!.value)).not.toContain('BRT')
+    for (const locale of LOCALES) for (const key of ['deposit', 'prices', 'deliveryWith']) expect((CATALOGUE[locale][CT] as Record<string, string>)[`ct.kv.${key}`], `${locale} ${key}`).toBeTruthy()
+    expect(owner.map((entry) => entry.label.key)).toEqual(['ct.com.pays', 'ct.kv.deposit', 'ct.com.order', 'ct.com.delivery', 'ct.kv.prices']) // one word per thing
+  })
+
+  it('drawn: the row in small capitals (the design\'s .kv), today\'s facts in ONE closed "More" (DS Disclosure) — nothing lost', () => {
+    const view = readFileSync(new URL('../view/terms/CommercialSection.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('{kv.length > 0 ? <TermsKvRow kv={kv} say={say} /> : null}')
+    expect(view).toContain("<Disclosure className=\"fw-ctr-more\" summary={say(said('ct.com.more'))}")
+    const css = readFileSync(new URL('../view/terms/terms.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-ctr-kv dt \{[^}]*text-transform: uppercase;/)
+  })
+})

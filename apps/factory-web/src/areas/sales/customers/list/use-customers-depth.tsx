@@ -24,7 +24,7 @@ import { hostTier, reaches } from '../../_shared/list-room' // F-CL-202: the lis
 import type { ListDepth } from '../../../parties/_shared/view/PartiesListView'
 import { useOverdueColumns } from '../money/columns'
 import { useOverdueList } from '../money/hooks'
-import { customerBarActs, customerRowItems, customiseAboutOf, useCustomerColumns } from './columns' // F-CL-301: + customiseAboutOf
+import { customerBarActs, customerRowItems, customiseAboutOf, leanBarActs, useCustomerColumns } from './columns' // F-CL-301: + customiseAboutOf; owr-s2-32: + leanBarActs
 import { customerRightsOf, customerSortOf, CUSTOMERS_LIST_NS, namesOtherCustomer, workReadOf } from './model' // F-CL-301: + workReadOf
 import { useCustomersWork } from './use-customers-work' // F-CL-201
 import { useWorkBand } from './use-work-band' // F-CL-201
@@ -160,7 +160,7 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
     const needsCount = band.band?.groups.find((group) => group.group === 'NEEDS_US')?.customers ?? null
     const leanFace = lean
       ? {
-          top: <CustomersTop band={band.band} problem={band.problem} total={list.total} work={list.work} onWork={list.onWork} c={c} p={p} />,
+          top: (more: ReactNode) => <CustomersTop band={band.band} problem={band.problem} total={list.total} work={list.work} onWork={list.onWork} c={c} p={p} more={more} />, // owr-s2-32 step 1b: + the page's ONE More
           count: c('lean.count', { count: list.total ?? list.rows.length }),
           foot: c('lean.rows', { count: list.rows.length }),
           promoted: LEAN_PROMOTED,
@@ -183,7 +183,7 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
       hiddenColumns: lean ? LEAN_HIDDEN_COLUMNS : columns.hiddenColumns,
       card: columns.card,
       rowItems,
-      acts: lean ? acts.map((act) => (act.id === 'task' ? { ...act, label: c('lean.task') } : act)) : acts,
+      acts: lean ? leanBarActs(acts, c) : acts, // owr-s2-32 step 1: the design's "+ Add a task"
       ...(bandNode && !lean ? { band: bandNode } : {}),
       workChip,
       exportAbout,

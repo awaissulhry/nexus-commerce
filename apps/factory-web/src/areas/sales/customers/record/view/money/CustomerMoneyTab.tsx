@@ -1,18 +1,19 @@
 'use client'
 
-import { useEffect } from 'react'
+import { Fragment, useEffect } from 'react'
 import Link from 'next/link'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { Landmark, Lock } from 'lucide-react' // owr-s2-10c step 4 (O10c): the green line's bank tile, the wall's lock
 import { Button } from '@nexus/ui/primitives'
-import { keepNumbers, sentenceOf } from '../../../../orders/record/money/view/say'
+import { sentenceOf } from '../../../../orders/record/money/view/say'
 import { word } from '../../../../orders/record/money/word'
 import { AnswerLine, Section } from '../../../../../../lib/record-sections/Kit' // owr-s2-10c step 4: + AnswerLine
 import { balanceOf } from '../../money/balance'
-import { collectOf, type CollectInPlace, type CollectRow } from '../../money/collect'
+import { collectOf, type StopInvoice } from '../../money/collect' // owr-s2-32 step 5c: one row per order
+import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
 import { documentsOf, type DocumentChip, type DocumentsRead } from '../../money/documents' // F-CM-202
-import { otherCompanyHref, receivablesHref, recordPaymentForCustomerHref, workAllOrdersHref } from '../../money/doors'
+import { otherCompanyHref, receivablesHref, recordPaymentForCustomerHref } from '../../money/doors'
 import { moneyAnswerOf } from '../../money/head'
 import { MONEY_TAB_NAMESPACES, type LazyRead, type MoneyRead, type MoneyTabInput, type Part } from '../../money/model'
 import { kitId, NOTHING_YET, type CustomerMoneySectionId } from '../../money/sections'
@@ -61,8 +62,10 @@ export interface CustomerMoneyTabProps {
   readonly onRetry: (read: MoneyRead) => void
   /** Show in the thread: the row's order docks beside the tab. */
   readonly onPick?: (pick: DockPick) => void
-  /** cm-w2: an act in place on a To-collect row (the order's own windows through the money door). */
-  readonly onAct?: (act: CollectInPlace, row: CollectRow) => void
+  /** owr-s2-32 step 5c: Promise to pay / dispute… on one open invoice of a To-collect row's order (Finance's stop form, in place). */
+  readonly onStop?: (invoice: StopInvoice) => void
+  /** owr-s2-32 step 5c: To collect's order pictures (the container's ONE batch read); absent: the placeholder. */
+  readonly pictures?: ReadPictures | null
   /** F-CM-202: the reads made when their section nears the room, and their controls. */
   readonly lazy?: LazyParts
 }
@@ -117,7 +120,7 @@ const READING_PART: Part<never> = { value: null, problem: null }
 
 const stateOf = (part: Part<unknown> | null): string => (!part ? '-' : part.value !== null ? 'v' : part.problem ? 'p' : 'r')
 
-function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onAct, lazy }: CustomerMoneyTabProps) {
+function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onStop, pictures, lazy }: CustomerMoneyTabProps) {
   const sayIn = useSayIn()
   const unit = input.party.currency ?? 'EUR'
   const say = sayIn(unit)
@@ -174,7 +177,7 @@ function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onAct, lazy }
   ]
 
   // ---- the landing: `#<id>` comes into view, and again as each read above it arrives ----
-  const landing = [input.ageing, input.openItems, input.refunds, input.stops, input.reminders, input.summary, input.shipped, lazy?.documents ?? null, lazy?.payments ?? null, lazy?.terms ?? null, lazy?.priceRows ?? null].map(stateOf).join('')
+  const landing = [input.ageing, input.openItems, input.refunds, input.stops, input.reminders, input.summary, input.shipped, input.worth ?? null /* owr-s2-32 */, lazy?.documents ?? null, lazy?.payments ?? null, lazy?.terms ?? null, lazy?.priceRows ?? null].map(stateOf).join('')
   useEffect(() => {
     const id = typeof window === 'undefined' ? '' : decodeURIComponent(window.location.hash.slice(1))
     if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' })
@@ -228,6 +231,8 @@ function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onAct, lazy }
   const title = (
     <span className="fw-cm-ans">
       {answer.reading ? <span className="fw-cm-al">{sentenceOf([say(word('orders:moneyTab.head.reading'))])}</span> : null}
+      {/* owr-s2-32 (C-O10c; prototype rec.js:223): "Orders in work: <b>€ 2,720</b>. Delivered: <b>€ 1,040</b>. <b>1 line not equal</b> to
+          the customer’s own price." — one line per currency, each sentence ended by its full stop. */}
       {answer.lines.map((line) => {
         const sayLine = sayIn(line.currency ?? unit)
         return (
@@ -238,11 +243,17 @@ function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onAct, lazy }
                 {' · '}
               </>
             ) : null}
-            {keepNumbers(sentenceOf(line.parts.map(sayLine)))}
+            {line.parts.map((part, at) => (
+              <Fragment key={part.strong.key + at}>
+                {at > 0 ? ' ' : null}
+                {part.lead ? `${sayLine(part.lead)} ` : null}
+                <b>{sayLine(part.strong)}</b>
+                {part.tail ? ` ${sayLine(part.tail)}` : null}.
+              </Fragment>
+            ))}
           </span>
         )
       })}
-      {answer.nothing ? <span className="fw-cm-al">{sentenceOf([say(answer.nothing)])}</span> : null}
       {answer.company || answer.elsewhere.length > 0 ? (
         <span className="fw-pt-sub">
           {answer.company ? sentenceOf([say(answer.company)]) : null}
@@ -288,9 +299,9 @@ function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onAct, lazy }
       ) : null}
       {/* owr-s2-10b step 3 (O10; prototype rec.js money secFlow): the sections two-up, each from the top (one column under 860 px of the tab). */}
       <div className="fw-sec-flow">
-      <BalanceSection model={balance} present={present} sayIn={sayIn} unit={unit} asOf={asOf} menu={balanceMenu} failed={pageFailed} onRetry={() => onRetry('page')} onRetryTerms={() => onRetry('terms') /* ct-fx3 G-W11 */} recordPaymentHref={can.paymentsRecord && can.price ? recordPaymentForCustomerHref(prefix, partyId) : null /* F-CM-204 */} {...(chase?.statement && onStatement ? { onStatement: () => onStatement(false) } : {}) /* F-CM-302 */} />
+      <BalanceSection model={balance} present={present} sayIn={sayIn} unit={unit} asOf={asOf} menu={balanceMenu} failed={pageFailed} onRetry={() => onRetry('page')} onRetryTerms={() => onRetry('terms') /* ct-fx3 G-W11 */} onRetryWorth={() => onRetry('worth') /* owr-s2-32 */} recordPaymentHref={can.paymentsRecord && can.price ? recordPaymentForCustomerHref(prefix, partyId) : null /* F-CM-204 */} {...(chase?.statement && onStatement ? { onStatement: () => onStatement(false) } : {}) /* F-CM-302 */} />
       {collect && present.has('collect') ? (
-        <CollectSection model={collect} sayIn={sayIn} unit={unit} companyId={input.company?.id ?? null} menu={receivables} onRetry={() => onRetry('page')} onPick={onPick} onAct={onAct} allOrdersHref={workAllOrdersHref(prefix, partyId)} />
+        <CollectSection model={collect} sayIn={sayIn} unit={unit} companyId={input.company?.id ?? null} menu={receivables} onRetry={() => onRetry('worth') /* owr-s2-32 step 5c: the order-worth read */} {...(onPick ? { onPick } : {})} {...(onStop ? { onStop } : {})} pictures={pictures ?? null} />
       ) : null}
       {documents && lazy && present.has('invoices') ? (
         <DocumentsSection model={documents} price={can.price} chip={chip} onChip={lazy.onChip} onMore={lazy.onMoreDocuments} sayIn={sayIn} unit={unit} companyId={input.company?.id ?? null} menu={invoicesMenu} onRetry={() => onRetry('documents')} onPick={onPick} />

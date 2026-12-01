@@ -364,6 +364,8 @@ export const boardSchema = z.object({
   notSent: z.object({ waitsForYes: z.number(), waitsForDeposit: z.number() }).optional(),
   lanes: z.array(status),
   tiles: z.array(z.object({ key: z.enum(TILE_KEYS), count: z.number(), filter: z.record(z.string(), z.string()) })),
+  /** owr-s2-32 step 3b (the API's additive count): the customer's "I paid" notices still open on these orders; absent: an older answer. */
+  saysPaid: z.number().optional(),
   asOf: instant,
 })
 export type OrderBoard = z.infer<typeof boardSchema>

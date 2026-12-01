@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { COLLECT_STATES, COLLECT_STEP_KINDS } from '@nexus/factory-domain/sales/orders/customer-worth' // owr-s2-32 step 5c
 import type { ApiClient } from '../../../../../lib/api/client'
 import type { ShippedNotInvoiced } from './model'
 
@@ -53,4 +54,22 @@ export type CreditBalanceRead = z.infer<typeof creditBalanceSchema>
 /** This customer's money on account in a company and the payments that hold it. */
 export function creditBalanceOf(api: ApiClient, input: { readonly companyId: string; readonly partyId: string }, signal?: AbortSignal): Promise<CreditBalanceRead> {
   return api.get('/payments/credit-balance', { query: { companyId: input.companyId, partyId: input.partyId }, schema: creditBalanceSchema, signal })
+}
+
+// ── owr-s2-32 (C-O10c; prototype rec.js:223-224): what THIS customer's orders are worth — in work and delivered, per currency (GET
+// /sales/customers/:partyId/order-worth?companyId: orders.view; the counts for every reader, each amount only with the price grain —
+// absent without it, never 0). The green line "Orders in work: € … Delivered: € …" and Balance's In work · Delivered · Orders. ──
+const worthFigure = z.object({ orders: z.number(), amount: z.number().optional() })
+const orderWorthSchema = z.object({
+  orders: z.number(),
+  currencies: z.array(z.object({ currency: z.string(), inWork: worthFigure, delivered: worthFigure })),
+  linesNotEqual: z.number().optional(),
+  // owr-s2-32 step 5c (To collect, prototype rec.js:225): each order in work, its payment steps and their state; amounts: price grain.
+  collect: z.array(z.object({ orderId: z.string(), number: z.string(), currency: z.string(), steps: z.array(z.object({ kind: z.enum(COLLECT_STEP_KINDS), state: z.enum(COLLECT_STATES), amount: z.number().optional() })) })),
+})
+export type OrderWorth = z.infer<typeof orderWorthSchema>
+
+/** This customer's orders' worth in the page's company (in work, delivered; amounts with the price grain only). */
+export function orderWorthOf(api: ApiClient, input: { readonly companyId: string | null; readonly partyId: string }, signal?: AbortSignal): Promise<OrderWorth> {
+  return api.get(`/sales/customers/${encodeURIComponent(input.partyId)}/order-worth`, { query: { companyId: input.companyId ?? undefined }, schema: orderWorthSchema, signal })
 }
