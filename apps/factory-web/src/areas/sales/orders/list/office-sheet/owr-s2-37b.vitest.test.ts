@@ -98,3 +98,16 @@ describe('W-14a The customer asks for a change: the order block', () => {
     expect(read('./OfficeListView.tsx')).not.toContain('{item.row.party.name}')
   })
 })
+
+describe('step 3 — the List on a phone: "Sheet · List" at the right of the tabs row (S2-23a; prototype office.js:32 tabrow + viewSwitch)', () => {
+  it('the phone card opens with the ONE tab row that holds the switch (the row\'s CSS keeps it in one line: lib/orders-sheet); the Sheet\'s phone form keeps the tabs alone (v2.css:1355)', () => {
+    const list = read('./OfficeListView.tsx')
+    expect(list).toContain('const tabs = <SheetFilterTabs filters={props.filters} filtersEnd={props.filtersEnd} />')
+    const phone = list.slice(list.indexOf('<div className="fw-osh-phonecard">'), list.indexOf('<SheetCards'))
+    expect(phone).toContain('{tabs}')
+    expect(read('./OfficeSheetPage.tsx')).toContain('filtersEnd={viewSwitch}')
+    const sheet = read('../../../../../lib/orders-sheet/view/OrdersSheet.tsx')
+    const sheetPhone = sheet.slice(sheet.indexOf('<div className="fw-osh-phonecard">'), sheet.indexOf('<SheetCards'))
+    expect(sheetPhone).toContain('<SheetFilterTabs filters={props.filters} />')
+  })
+})
