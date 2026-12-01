@@ -163,7 +163,7 @@ export const MONEY_PRESET: NonNullable<OrdersListModel['preset']> = Object.freez
   shown: Object.freeze(['number', 'status', 'ourPrice', 'brandPrice', 'priceMatch', 'balance']),
   wide: Object.freeze(['picture', 'promised', 'paid']),
   // F-CW-103: Customise says so of the three that wait for a wider sheet (ticked, "… · from a wider sheet"). F-CW-104 (10-design
-  // §3.8): they return from the `wide` room (WORK_ROOMS.wide: the row fits whole), not only at the widest.
+  // §3.8): they return from the `wide` room (owr-s2-34: MONEY_WIDE_FROM, the room the row fits whole in), not only at the widest.
   later: Object.freeze({ picture: 'wider', promised: 'wider', paid: 'wider' } as const),
 })
 
@@ -189,63 +189,45 @@ export function columnSetOf(asked: string | null | undefined, notEqual: boolean,
 export const colsTermOf = (set: ColumnSet, notEqual: boolean): ColumnSet | null => (set === viewColumnSet(notEqual) ? null : set)
 // ---- end F-CP-105
 
-// ---- F-CW-102 (customer Work tab plan §1; 10-design §1, §3.5; lead settles S4, S31, S39): the row, by the ROOM the sheet has ----
+// ---- owr-s2-34 (look round 5, C-O10a; prototype rec.js ordersGrid: Picture · order | Subject | Where it is | Promised | Urgency |
+// New messages under ORDER · WHAT · WORK · TALK): the design's six columns, the same in EVERY room ----
 /**
- * The rooms of the Work tab's sheet — its OWN width, never the window's (F-CW-103 measures it): `base` beside the open thread at 1440
- * (865 px), `wide` at 1920 beside the thread (1185), `wider` with the thread closed at 1440 (1314), `widest` with it closed at 1920
- * (1794). Closing the thread ADDS columns. cw fx8: these four are the MEASURED rooms; between them the extra columns join one at a
- * time, each where the set with it still leaves "Where it is" 275 px (WORK_JOINS, WORK_JOIN_AT below; the sums are pinned by a test).
+ * The Work tab's grid is the design's (the sheet's `preset.design`): Number in its design face "Picture · order" (the 30 px picture and
+ * the number in one line), Subject, Where it is (one line: the department chip or the state, On hold, the department bar), Promised,
+ * Urgency (Late, else Restricted) and New messages ("2 new") — at every width, beside the thread or not: no column joins a wider sheet
+ * any more (cw fx8's joins went with the design). Waiting on, Deposit, Shipped, Priority, Pieces, Ordered, Supervisor, Customer urgency,
+ * Status and a Picture of its own stay in Customise, offered unticked; a person who ticks one gets it at this page's width (WORK_MIN).
  */
-export type WorkRoom = 'base' | 'wide' | 'wider' | 'widest'
-// cw fx7 (third look N-1): WORK_ROOMS — where each wider room starts — is summed from the sets' own widths, below WORK_MIN.
-// cw fx8: the four rooms are the four MEASURED ones (865 · 1185 · 1314 · 1794 px); between them the columns join one at a time
-// (WORK_JOINS below) — a named room is the last of the four the joined columns have reached.
-export const workRoomOf = (width: number | null | undefined): WorkRoom => workRoomOfJoined(workJoinedOf(width))
-
-/** The row's own order on screen (the sheet's other columns follow in their own order; ⋯ last). */
-// owr-s2-29 (look round 3, C-O10a; prototype rec.js ordersGrid: Picture · order | Subject | Where it is | Promised | Urgency | New messages
-// under ORDER · WHAT · WORK · TALK): Subject stands after the number, in the base set in Customer urgency's place and at its width (the
-// rooms and their sums stay as they were); Customer urgency stays in Customise (the design's grid has no such column).
-export const WORK_ORDER: readonly string[] = Object.freeze(['picture', 'number', 'subject', 'whereItIs', 'promised', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor', 'newMessages'])
-/** What each wider room adds: Waiting on · Deposit, then Shipped, then Priority · Pieces · Ordered · Supervisor. Status waits in Customise (it is chip 1). */
-export const WORK_ADDS: Readonly<Record<Exclude<WorkRoom, 'base'>, readonly string[]>> = Object.freeze({ wide: Object.freeze(['waitingOn', 'deposit']), wider: Object.freeze(['shipped']), widest: Object.freeze(['priority', 'units', 'orderDate', 'supervisor']) })
-const BASE_SET: readonly string[] = Object.freeze(['picture', 'number', 'subject', 'whereItIs', 'promised', 'newMessages'])
-/** The columns of each room: Picture · Number · Subject · Where it is · Promised · New messages (owr-s2-29), then each room's adds. */
-export const WORK_SETS: Readonly<Record<WorkRoom, readonly string[]>> = Object.freeze({
-  base: BASE_SET,
-  wide: Object.freeze([...BASE_SET, ...WORK_ADDS.wide]),
-  wider: Object.freeze([...BASE_SET, ...WORK_ADDS.wide, ...WORK_ADDS.wider]),
-  widest: Object.freeze([...BASE_SET, ...WORK_ADDS.wide, ...WORK_ADDS.wider, ...WORK_ADDS.widest]),
-})
-/** Waiting on us and Late beside the open thread: Waiting on takes the place of Customer urgency and New messages (no sideways scroll). */
-export const WAITING_SET: readonly string[] = Object.freeze(['picture', 'number', 'whereItIs', 'promised', 'waitingOn'])
+export const WORK_SET: readonly string[] = Object.freeze(['number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages'])
+/** The row's own order on screen: the design's six, the columns a person may add beside their kin (the sheet's ⋯ last). */
+export const WORK_ORDER: readonly string[] = Object.freeze(['picture', 'number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor'])
 /**
- * The honest room of each column of the set: the picture 36 px; a seed's "SEED-SO-W39-01"; a date and its header; "Urgente (cliente)
- * 2" beside "Priorità: Massima"; the bubble; the longest words of each wider column in Italian. Status (in Customise): "In attesa
- * di approvazione" whole. On this page's sheet only: Sales › Orders keeps the sheet's own widths.
- *
- * cw fx5 (walk W-5, W-6, W-7; 30-walk §6.2): the narrow fixed columns stand at the design's widths (Picture 58 · Promised 98 · New
- * messages 44; the ⋯ column 48 is the sheet's own) with less side padding (WORK_PAD) — the px they give back go to Where it is:
- * 275 px in the 863 px room beside the thread (it had 232), so two chips and the pieces line fit. The tick box stays 43 px (the
- * grid engine's own; the design drew 40): Customer urgency gives those 3 px (its words wrap, never cut). Pieces 96: its header
- * whole beside its menu. Shipped 104 (as on Sales › Orders). Deposit 136: "Extra deposit open" on one line in English.
- *
- * cw fx6 (re-walk R-5): Ordered 144 with the closer padding — its second line ("requested 18/12/2026", "richiesto il 18/12/2026")
- * stands on ONE line: the cell was three lines of text in a 49 px row. The 40 px come from Where it is in the widest room (it has
- * 304 px there at 1792); that room starts later for it (WORK_ROOMS below), so Where it is never falls under its 275 px.
+ * The honest room of each column on this page. Beside the open thread at 1440 the tab has 863 px: the tick box (43, the grid engine's
+ * own) and the sheet's ⋯ (48) leave 772 for the six — Picture · order 172 ("SEED-SO-W39-01" whole beside its 30 px picture), Subject
+ * 112, Promised 98, Urgency 108 ("In ritardo" with its mark), New messages 88 ("2 nuovi"), and Where it is the 194 left (the department
+ * chip and its bar on one line; they wrap whole, never cut). With more room Subject and Where it is share it (no dead space at
+ * 1440 / 1920). The columns a person may add keep the widths this page gave them (cw fx5, cw fx6).
  */
-export const WORK_MIN: Readonly<Record<string, number>> = Object.freeze({ picture: 58, number: 150, subject: 147 /* owr-s2-29: Customer urgency's width; one line, cut with … */, whereItIs: 220, promised: 98, customerUrgency: 147, newMessages: 44, waitingOn: 178, deposit: 136, shipped: 104, priority: 112, units: 96, orderDate: 144 /* cw fx6 (re-walk R-5) */, supervisor: 130, status: 196 })
-/** cw fx5: the side padding of the set's narrow columns (the grid's own is 14 px): the picture in its middle; Where it is, the date and the Deposit pill closer to their edges. */
-export const WORK_PAD: Readonly<Record<string, 'tight' | 'snug'>> = Object.freeze({ picture: 'tight', whereItIs: 'snug', promised: 'snug', deposit: 'snug', orderDate: 'snug' /* cw fx6 (R-5) */ })
-/** cw fx5 (walk W-5, W-14): no menu button in the header of a narrow fixed column — "Promised" / "Promesso" whole beside its sort mark (Picture, New messages and ⋯ have none already). */
-export const WORK_PLAIN_HEADS: readonly string[] = Object.freeze(['picture', 'promised', 'newMessages'])
+export const WORK_MIN: Readonly<Record<string, number>> = Object.freeze({ number: 172, subject: 112, whereItIs: 194, promised: 98, urgency: 108, newMessages: 88, picture: 58, customerUrgency: 147, waitingOn: 178, deposit: 136, shipped: 104, priority: 112, units: 96, orderDate: 144, supervisor: 130, status: 196 })
+/** What stands beside the six: the tick box (the grid engine's own) and the sheet's ⋯ column. */
+export const WORK_TICK = 43
+export const WORK_MORE = 48
+/** Every column keeps its width but the two that share the room left: Subject and Where it is (and Status, when a person adds it). */
+export const WORK_MAX: Readonly<Record<string, number>> = Object.freeze(Object.fromEntries(Object.entries(WORK_MIN).filter(([id]) => id !== 'whereItIs' && id !== 'subject' && id !== 'status')))
+/** cw fx5: the side padding of the narrow columns (the grid's own is 14 px): the chips, the date and the flags closer to their edges. */
+export const WORK_PAD: Readonly<Record<string, 'tight' | 'snug'>> = Object.freeze({ picture: 'tight', whereItIs: 'snug', promised: 'snug', urgency: 'snug', newMessages: 'snug', deposit: 'snug', orderDate: 'snug' /* cw fx6 (R-5) */ })
+/**
+ * owr-s2-34 (prototype rec.js:184 ordersGrid `tr.heads`: plain words, no menu): the six heads draw no menu button — the menu stays on the
+ * header's right click and in Customise. A column a person adds from Customise keeps its button.
+ */
+export const WORK_PLAIN_HEADS: readonly string[] = Object.freeze([...WORK_SET])
 
 // ---- owr-s2-10c step 3 (O10a; prototype rec.js ordersGrid :184 `tr.strip`: ORDER slate · WHAT slate · WORK orange (3) · TALK blue) ----
-/** The design's strip over the Work columns, drawn by the list frame's ONE `columnGroups`: every Work column that joins a wider room rides with WORK. */
+/** The design's strip over the Work columns, drawn by the list frame's ONE `columnGroups`: a column a person adds rides with its kin. */
 export const WORK_COLUMN_GROUPS: ReadonlyArray<{ readonly id: string; readonly key: string; readonly tone: ListColumnGroup['tone']; readonly columns: readonly string[] }> = Object.freeze([
   { id: 'order', key: 'customers.work.cols.order', tone: 'slate', columns: ['picture', 'number'] },
   { id: 'what', key: 'customers.work.cols.what', tone: 'slate', columns: ['subject'] },
-  { id: 'work', key: 'customers.work.cols.work', tone: 'orange', columns: ['status', 'whereItIs', 'promised', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor'] },
+  { id: 'work', key: 'customers.work.cols.work', tone: 'orange', columns: ['status', 'whereItIs', 'promised', 'urgency', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor'] },
   { id: 'talk', key: 'customers.work.cols.talk', tone: 'blue', columns: ['newMessages'] },
 ])
 /** The strip's groups in the page's words (`t` = parties). */
@@ -253,109 +235,35 @@ export function workColumnGroupsOf(t: Translate): ListColumnGroup[] {
   return WORK_COLUMN_GROUPS.map((group) => ({ id: group.id, label: t(group.key), tone: group.tone, columns: group.columns }))
 }
 
-// ---- cw fx7 (third look N-1): adding columns never takes "Where it is" under the 275 px it has beside the thread ----
-/** The room "Where it is" keeps in EVERY room: what it has beside the open thread at 1440 (two chips and the pieces line fit). */
-export const WORK_WHERE_ROOM = 275
-/** What stands beside the set in the grid: the tick box (the grid engine's own) and the sheet's ⋯ column; the card's two edges (the tab measures its own room, the grid is that much narrower). */
-export const WORK_TICK = 43
-export const WORK_MORE = 48
-export const WORK_CARD_EDGES = 2
-/** The px a set takes without "Where it is": the tick box, its columns at their own widths, ⋯. */
-export const workFixedOf = (ids: readonly string[]): number => WORK_TICK + WORK_MORE + ids.filter((id) => id !== 'whereItIs').reduce((sum, id) => sum + (WORK_MIN[id] ?? 0), 0)
+// ---- F-CW-103 (lead settle S11; 13-backend §8, review A1 (b)): the tab measures its OWN room ----
 /**
- * Where each wider room starts: the room in which its set leaves "Where it is" the 275 px — never earlier. Summed, not typed: a
- * column that grows moves its room's start with it (Ordered 104 → 144 had left the widest room at 1700 with 214 px for the chips:
- * two rows lost their pieces line). 1179 · 1283 · 1765 px of the tab's own room (it was 1150 · 1300 · 1700); the measured rooms
- * 1185, 1314 and 1794 land in the same sets as before, and a sheet of about 1700–1764 px keeps the nine columns (306 px or more).
+ * owr-s2-34: the Work set is the same in every room, so the room decides one thing only — F-CW-104's Money set brings back its Picture,
+ * Promised and Paid from the `wide` room (the row fits whole there: from 1179 px of the tab's own width, where the old wide room began).
+ * Measured on the tab's root (lib/order-cells/use-room-width: a ResizeObserver, never the window); until it is measured: `base`.
  */
-export const WORK_ROOMS: Readonly<Record<Exclude<WorkRoom, 'base'>, number>> = Object.freeze({
-  wide: workFixedOf(WORK_SETS.wide) + WORK_WHERE_ROOM + WORK_CARD_EDGES,
-  wider: workFixedOf(WORK_SETS.wider) + WORK_WHERE_ROOM + WORK_CARD_EDGES,
-  widest: workFixedOf(WORK_SETS.widest) + WORK_WHERE_ROOM + WORK_CARD_EDGES,
-})
-// ---- end cw fx7
-
-// ---- cw fx8 (fourth look: "no dead space"): the extra columns join ONE AT A TIME, each as soon as the room holds it ----
-/**
- * The columns that join the base set, in the design's order: Waiting on · Deposit · Shipped · Priority · Pieces · Ordered ·
- * Supervisor. They joined in three SETS (two, one, four at once), so just under a set's start all the spare width sat inside "Where
- * it is": 588 px at a sheet of 1178, 756 px at 1764 for a column of chips that needs about 260. Now each joins alone, by the same
- * sum the three rooms were given: the fixed widths of the set WITH it + the 275 px of "Where it is" + the card's 2 px. So "Where it
- * is" is never under 275 px, and never holds more spare width than the next column would take.
- */
-export const WORK_JOINS: readonly string[] = Object.freeze([...WORK_ADDS.wide, ...WORK_ADDS.wider, ...WORK_ADDS.widest])
-/** The set with the first `joined` of them on screen (0: the base set; all seven: the widest set). */
-export const workSetOf = (joined: number): readonly string[] => [...BASE_SET, ...WORK_JOINS.slice(0, Math.max(0, Math.min(WORK_JOINS.length, Math.floor(joined))))]
-/** The room (the tab's own width, px) from which each column is on screen, in the order they join. */
-export const WORK_JOIN_AT: readonly number[] = Object.freeze(WORK_JOINS.map((_, index) => workFixedOf(workSetOf(index + 1)) + WORK_WHERE_ROOM + WORK_CARD_EDGES))
-/** How many of them a room of this width holds (not measured yet: none). A room only ever adds columns as it grows. */
-export const workJoinedOf = (width: number | null | undefined): number => (typeof width !== 'number' ? 0 : WORK_JOIN_AT.filter((at) => width >= at).length)
-/** The four measured rooms as counts: the base set, + Waiting on · Deposit, + Shipped, all seven. */
-export const WORK_ROOM_JOINED: Readonly<Record<WorkRoom, number>> = Object.freeze({ base: 0, wide: WORK_ADDS.wide.length, wider: WORK_ADDS.wide.length + WORK_ADDS.wider.length, widest: WORK_JOINS.length })
-/** The last of the four measured rooms the joined columns have reached (the sheet's own `wide` flag and the Money columns read it). */
-export const workRoomOfJoined = (joined: number): WorkRoom => (joined >= WORK_ROOM_JOINED.widest ? 'widest' : joined >= WORK_ROOM_JOINED.wider ? 'wider' : joined >= WORK_ROOM_JOINED.wide ? 'wide' : 'base')
-// ---- end cw fx8
-/** Every column of the set keeps its width: the room left goes to Where it is (the chips), never to a stretched date. */
-export const WORK_MAX: Readonly<Record<string, number>> = Object.freeze(Object.fromEntries(Object.entries(WORK_MIN).filter(([id]) => id !== 'whereItIs' && id !== 'status')))
-
-type WorkPreset = NonNullable<OrdersListModel['preset']>
-/**
- * F-CW-103 (S12; 10-design §3.9): the columns of the tab's set that are not on screen in this room — what Customise says of each
- * ("Waiting on · from a wider sheet"): ticked, never cut to fit.
- */
-// cw fx8: one wording — a column that waits says "· from a wider sheet" (the columns join one at a time now: there is no "widest
-// sheet" a group of them waits for).
-export function workLaterOf(shown: readonly string[]): Readonly<Record<string, 'wider'>> {
-  const later: Record<string, 'wider'> = {}
-  for (const id of WORK_SETS.widest) if (!shown.includes(id)) later[id] = 'wider'
-  return Object.freeze(later)
-}
-/** One preset per number of joined columns and kind, kept (the sheet rebuilds its columns only when the preset really changes). */
-const PRESETS = new Map<string, WorkPreset>()
-function presetOf(joined: number, waits: boolean): WorkPreset {
-  const key = `${joined}:${waits ? 'waits' : 'all'}`
-  let preset = PRESETS.get(key)
-  if (!preset) {
-    const shown = waits ? WAITING_SET : Object.freeze(workSetOf(joined))
-    // Chip 3 keeps its head, its tail goes to its tooltip. cw fx5 (walk W-6): in EVERY room — on the widest sheet the tail ("· due
-    // 23/11/2026") is what the Deposit and Waiting on columns beside it already say, and with it the chips took two lines there.
-    preset = Object.freeze({ shown, order: WORK_ORDER, min: WORK_MIN, max: WORK_MAX, dense: true, later: workLaterOf(shown) /* F-CW-103 */, pad: WORK_PAD, plainHeads: WORK_PLAIN_HEADS, wrapHeads: true /* cw fx5 (W-5) */ })
-    PRESETS.set(key, preset)
-  }
-  return preset
-}
-
-// ---- F-CW-103 (lead settle S11; 13-backend §8, review A1 (b)): wide by the ROOM ----
-/**
- * The Work tab measures its OWN room — the width its root really has, with the thread docked a third, a half or hidden, at any
- * screen — and hands the sheet the set for that room: closing the thread ADDS columns, live. Never the window (the old rule: 1800 px
- * of viewport, so a closed thread at 1440 added nothing), and no change in the record frame. Until it is measured: the base set.
- */
-// cw fx8: `joined` — how many of the extra columns this room holds (they join one at a time); `room` — the last of the four measured
-// rooms reached (what the sheet's `wide` flag and the Money columns read, as before).
-// pg-w1: the measuring is the shared room part (lib/order-cells/use-room-width: a ResizeObserver on the root, never the window); the
-// tab keeps its name, its answer and its thresholds (workJoinedOf).
-export function useWorkRoom(): { readonly ref: RefObject<HTMLDivElement | null>; readonly room: WorkRoom; readonly joined: number } {
-  const { ref, value: joined } = useRoomWidth(workJoinedOf, 0)
-  return { ref, room: workRoomOfJoined(joined), joined }
+export type WorkRoom = 'base' | 'wide'
+export const MONEY_WIDE_FROM = 1179
+export const workRoomOf = (width: number | null | undefined): WorkRoom => (typeof width === 'number' && width >= MONEY_WIDE_FROM ? 'wide' : 'base')
+export function useWorkRoom(): { readonly ref: RefObject<HTMLDivElement | null>; readonly room: WorkRoom } {
+  const { ref, value: room } = useRoomWidth(workRoomOf, 'base')
+  return { ref, room }
 }
 // ---- end F-CW-103
 
+type WorkPreset = NonNullable<OrdersListModel['preset']>
+/** The design's preset: ONE object (the sheet rebuilds its columns only when the preset really changes). Nothing waits for a wider sheet. */
+const WORK_PRESET: WorkPreset = Object.freeze({ shown: WORK_SET, order: WORK_ORDER, min: WORK_MIN, max: WORK_MAX, dense: true, pad: WORK_PAD, plainHeads: WORK_PLAIN_HEADS, wrapHeads: true /* cw fx5 (W-5): "New messages" on two lines */, design: true /* owr-s2-34 */ })
+
 /**
- * The columns a view shows at first (10-design §1, §3.5; a person's Customise wins): the room's set — the same on every view of
- * the tab (All orders, a door of the band, In production); Waiting on us and Late beside the open thread show Waiting on in the
- * place of Customer urgency and New messages. Customer and Brand never (the customer is the page's); Status waits (it is the first
- * chip of Where it is). F-CP-141: the money columns (MONEY_PRESET) when `money` — the Not equal view, or the Work · Money toggle
- * (review E5: money never unasked); its wide columns return from the `wide` room (F-CW-104).
+ * The columns a view shows at first (a person's Customise wins): the design's six on EVERY view of the tab (All orders, a door of the
+ * band, In production, Waiting on us, Late — owr-s2-34: Late is the Urgency column's flag; what waits is the card's "What waits:" line,
+ * Waiting on is a tick in Customise). Customer and Brand never (the customer is the page's). F-CP-141: the money columns (MONEY_PRESET)
+ * when `money` — the Not equal view, or the Work · Money toggle (review E5: money never unasked).
  */
-// cw fx8: `room` — one of the four measured rooms by name, or the number of extra columns the room holds (the tab hands that: they
-// join one at a time). Waiting on us / Late swap Waiting on in only while NO column has joined: the first to join IS Waiting on.
-export function workPreset(rows: RowView, waiting: 'us' | null, money = false, room: WorkRoom | number = 'base'): WorkPreset {
-  if (money) return MONEY_PRESET // F-CP-141
-  const joined = typeof room === 'number' ? Math.max(0, Math.min(WORK_JOINS.length, Math.floor(room))) : WORK_ROOM_JOINED[room]
-  return presetOf(joined, joined === 0 && (waiting === 'us' || rows === 'late'))
+export function workPreset(money = false): WorkPreset {
+  return money ? MONEY_PRESET : WORK_PRESET
 }
-// ---- end F-CW-102
+// ---- end owr-s2-34
 
 /** The dock's pick of an order row. */
 export const pickOfRow = (row: Pick<OrderRow, 'id' | 'number' | 'companyId'>): DockPick => ({ type: 'SalesOrder', id: row.id, label: row.number, companyId: row.companyId })
@@ -389,6 +297,12 @@ export interface WorkTabProps {
   /** F-CP-104: the page's ask (the band's New order, ⋯ Import orders for <customer>…), served once the sheet is here; then `onAsked`. */
   readonly ask?: WorkAsk | null
   readonly onAsked?: () => void
+  /**
+   * owr-s2-34 (look round 5, C-O10a; the Owner's D12 rule): the sheet's search, Sort, Views (saved views, Customise), Export and the
+   * Work · Money toggle have no place in the design's bar — the band's ONE More actions menu opens them ("Search, sort and views": `asked`).
+   * A search that is on keeps them open (never a hidden search); the tab tells the page so (`onHeld`) for the menu's line.
+   */
+  readonly tools?: { readonly asked: boolean; readonly onHeld?: (held: boolean) => void }
 }
 
 export function WorkTab(props: WorkTabProps) {
@@ -413,7 +327,7 @@ export function WorkTab(props: WorkTabProps) {
   )
 }
 
-function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow, ask, onAsked, before, urgencyFoot = null, mayPortal = false, mayIncoming = false }: WorkTabProps) {
+function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow, ask, onAsked, before, urgencyFoot = null, mayPortal = false, mayIncoming = false, tools }: WorkTabProps) {
   const t = useT('parties')
   const o = useT('orders')
   const s = useT(SHEET_NS) // F-CW-101
@@ -446,7 +360,7 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
     onRowClick: (row, newTab) => (newTab ? window.open(`${prefix}/sales/orders/${encodeURIComponent(row.id)}`, '_blank', 'noopener') : onPick(pickOfRow(row))),
   }
   const sheet = useOrdersSheet(host)
-  const workRoom = useWorkRoom() // F-CW-103 (S11): the tab's own room decides the columns, never the window
+  const workRoom = useWorkRoom() // F-CW-103 (S11): the tab's own room (owr-s2-34: only the Money set's wide columns read it), never the window
   // ---- F-CP-104: the band's New order (the customer picked and held: no Change) and ⋯ Import orders open here, once each ask; no
   // address term is written for them (fx-12: nothing to loop on; a reload does not reopen the window).
   const latest = useRef(sheet.actions)
@@ -495,6 +409,14 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
   // The In production view = the door of the started orders (S3): ticked while that door is the one shown.
   const startedShown = phase === 'IN_PRODUCTION' && rows === 'all' && !waiting
   // ---- end F-CW-101
+  // ---- owr-s2-34 (look round 5, C-O10a): the design bar's words and its tools (the band's More actions menu opens them; a search keeps them)
+  const viewName = waiting ? t('customers.work.view.waitingUs') : notEqual ? t('customers.work.view.notEqual') /* F-CP-141 */ : phase ? phaseWords(phase) /* F-CW-101 */ : o(`rows.${rows}`)
+  const barTitle = rows === 'all' && !waiting && !notEqual && !phase ? s('title') : viewName
+  const toolsHeld = sheet.model.q.trim() !== ''
+  const toolsOpen = !!tools?.asked || toolsHeld
+  const onHeld = tools?.onHeld
+  useEffect(() => onHeld?.(toolsHeld), [onHeld, toolsHeld])
+  // ---- end owr-s2-34
   const model: OrdersListModel = {
     ...sheet.model,
     views: workViewsOf(sheet.model.can, { priceCheck: true }), // F-CP-101: All orders first; F-CP-141: Not equal (price grain); F-CQ-303: no Drafts view
@@ -503,12 +425,15 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
       { id: IN_PRODUCTION_VIEW, label: o('rows.IN_PRODUCTION'), active: startedShown }, // F-CW-101 (S3): the started orders' door
       ...(price ? [{ id: NOT_EQUAL_VIEW, label: t('customers.work.view.notEqual'), active: notEqual }] : []), // F-CP-141
     ],
-    preset: workPreset(rows, waiting, columnSet === 'money' /* F-CP-141: the Not equal view opens on the money columns; F-CP-105: the toggle on every view */, workRoom.joined /* F-CW-103; cw fx8: the columns join one at a time */),
+    preset: workPreset(columnSet === 'money' /* F-CP-141: the Not equal view opens on the money columns; F-CP-105: the toggle on every view; owr-s2-34: else the design's six */),
     // owr-s2-10c step 3 (O10a; prototype rec.js ordersGrid `tr.strip`): ORDER · WHAT · WORK · TALK over the Work columns (none on Money).
     ...(columnSet === 'money' ? {} : { columnGroups: workGroups }),
     // F-CW-103 (S11): by the tab's own room (the sheet then asks no window). F-CW-104 (10-design §3.8): the Money set's wide columns
     // (Picture · Promised · Paid) return as soon as the row fits whole — from the `wide` room.
-    wide: columnSet === 'money' ? workRoom.room !== 'base' : workRoom.room === 'widest',
+    wide: columnSet === 'money' && workRoom.room === 'wide',
+    // owr-s2-34 (look round 5, C-O10a; prototype rec.js:203 sheetbar "Orders · 4 orders … Most urgent first"): the design bar — the view's
+    // name (a band's group or a view shown; "Orders" for All orders), its count, the order in words; its tools behind the More actions menu.
+    designBar: { title: barTitle, tools: toolsOpen },
     countOf: workViewCounts(work.reads.board)?.all ?? null, // F-CW-104: "2 of 14 orders" under a door, a view or a search
     layoutSwitch: false, // F-CW-202 (S36): no List ⇄ Board switch on this tab — the key `v` is off and leaves the keys list
     urgencyOff: urgencyFoot !== null && !urgencyFoot.on, // F-CW-302 (S35): the customer's switch, as this tab read it
@@ -610,7 +535,6 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
   const sortChoice = sortChoicesOf(true).find((choice) => choice.value === (sheet.model.sort ?? '')) ?? null
   const foot = workFootOf({ sort: sheet.model.sort ?? null, sortWord: sortChoice ? s(`sort.${sortChoice.word}`) : null, customer: party.name, foot: urgencyFoot, portalHref: `${prefix}${basePath}?tab=portal#${LIMITS_ANCHOR}`, mayPortal })
   // ---- end F-CW-302
-  const viewName = waiting ? t('customers.work.view.waitingUs') : notEqual ? t('customers.work.view.notEqual') /* F-CP-141 */ : phase ? phaseWords(phase) /* F-CW-101 */ : o(`rows.${rows}`)
   return (
     <CustomerOverrideProvider onDone={door.refresh}>
       <div className="fw-cw" ref={workRoom.ref /* F-CW-103: the room the tab measures */}>

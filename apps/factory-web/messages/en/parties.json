@@ -272,6 +272,8 @@
       "emptyDrafts_other": "{count} drafts are being written in the portal — never counted as orders.",
       "showDrafts": "Show the drafts",
       "search": "Search number, PO or style",
+      "tools": "Search, sort and views",
+      "toolsHeld": "A search is on: the search, sort and views stay open until it is cleared.",
       "foot": {
         "after": "Orders that left production follow, newest first.",
         "sorted": "Sorted: {sort}.",

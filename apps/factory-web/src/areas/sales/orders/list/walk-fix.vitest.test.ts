@@ -6,7 +6,7 @@ import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import type { BrandRequest } from '../../../home/approvals/requests/api'
 import type { RequestReviewModel } from '../../../home/approvals/requests/model'
 import { requestsDoorOf, reviewNamed, workEntry } from '../../customers/record/use-customer-work'
-import { WAITING_SET, WORK_CARD_EDGES, WORK_JOIN_AT, WORK_JOINS, WORK_MIN, WORK_MORE, WORK_PAD, WORK_PLAIN_HEADS, WORK_ROOM_JOINED, WORK_ROOMS, WORK_SETS, WORK_TICK, WORK_WHERE_ROOM, workEmptyOf, workFixedOf, workJoinedOf, workLaterOf, workPreset, workRoomOf, workRoomOfJoined, workSetOf } from '../../customers/record/view/WorkTab'
+import { MONEY_PRESET, MONEY_WIDE_FROM, WORK_MIN, WORK_MORE, WORK_PAD, WORK_PLAIN_HEADS, WORK_SET, WORK_TICK, workEmptyOf, workPreset, workRoomOf } from '../../customers/record/view/WorkTab' // owr-s2-34: the design's six in every room
 import type { OrderRow, OrderStatus } from '../api'
 import { SORT_CHOICES } from '../model'
 import { manyHeld, noYesAsked, rowStepsOf } from './commands/model'
@@ -204,20 +204,18 @@ describe('walk W-2, W-24: the New shipment window carries its own styles; the do
 
 // ============================================================ C. the row and its columns ============================================================
 
-describe('walk W-5, W-6, W-7, W-16: the row keeps its words in the four rooms (863 / 1183 / 1312 / 1792 px of sheet)', () => {
+// owr-s2-34 (look round 5, C-O10a; prototype rec.js ordersGrid; pins moved to the new truth): the Work tab's row is the design's six in
+// every room — the four rooms (and their joins) went with the design; the row keeps its words beside the thread at 1440 (863 px).
+describe('walk W-5, W-6, W-7, W-16: the row keeps its words beside the thread (863 px of sheet) — owr-s2-34: the design\'s six', () => {
   const TICK = 43 // the grid engine's own select column (the design drew 40)
   const MORE = 48
   const fixed = (ids: readonly string[]) => TICK + MORE + ids.filter((id) => id !== 'whereItIs').reduce((sum, id) => sum + WORK_MIN[id]!, 0)
 
-  it('the narrow fixed columns stand at the design\'s widths and Where it is gets 275 px beside the thread (it had 232)', () => {
-    expect(WORK_MIN).toMatchObject({ picture: 58, promised: 98, newMessages: 44 })
-    expect(863 - fixed(WORK_SETS.base)).toBe(275)
-    // Each wider room leaves Where it is more than the three chips of the walked seed need with the closer chips (about 263 px + the cell's 14).
-    expect(1183 - fixed(WORK_SETS.wide)).toBeGreaterThanOrEqual(281)
-    expect(1312 - fixed(WORK_SETS.wider)).toBeGreaterThanOrEqual(281)
-    expect(1792 - fixed(WORK_SETS.widest)).toBeGreaterThanOrEqual(281)
-    // The Waiting on us / Late set beside the thread fits too.
-    expect(863 - fixed(WAITING_SET)).toBeGreaterThanOrEqual(WORK_MIN.whereItIs!)
+  it('the narrow columns stand at the widths their words need and Where it is gets the 194 px left beside the thread (the chip and its bar)', () => {
+    expect(WORK_MIN).toMatchObject({ number: 172, subject: 112, promised: 98, urgency: 108, newMessages: 88 })
+    expect([WORK_TICK, WORK_MORE]).toEqual([TICK, MORE])
+    expect(863 - fixed(WORK_SET)).toBe(WORK_MIN.whereItIs)
+    expect(WORK_MIN.whereItIs).toBe(194)
   })
   it('the ⋯ column: 48 px for its 44 px button, no padding, its header word not drawn (it stays the column\'s name) — on every host', () => {
     const view = read('./view/OrdersListView.tsx')
@@ -229,14 +227,15 @@ describe('walk W-5, W-6, W-7, W-16: the row keeps its words in the four rooms (8
     expect(rowWidthOf([{ colId: 'number', minWidth: 144 }, { colId: 'more', minWidth: 48 }])).toBe(43 + 144 + 64)
   })
   it('the host\'s own cell padding, plain headers and two-line headers reach the columns (the sheet\'s own css, never the grid\'s)', () => {
-    const preset = workPreset('all', null, false, 'base')
-    expect(preset).toMatchObject({ pad: WORK_PAD, plainHeads: WORK_PLAIN_HEADS, wrapHeads: true, dense: true })
-    expect(WORK_PAD).toEqual({ picture: 'tight', whereItIs: 'snug', promised: 'snug', deposit: 'snug', orderDate: 'snug' })
+    const preset = workPreset()
+    expect(preset).toMatchObject({ pad: WORK_PAD, plainHeads: WORK_PLAIN_HEADS, wrapHeads: true, dense: true, design: true })
+    expect(WORK_PAD).toEqual({ picture: 'tight', whereItIs: 'snug', promised: 'snug', urgency: 'snug', newMessages: 'snug', deposit: 'snug', orderDate: 'snug' }) // owr-s2-34: + the two flags
+    expect([...WORK_PLAIN_HEADS]).toEqual([...WORK_SET]) // owr-s2-34 (prototype rec.js:184 `tr.heads`): the six heads plain
     expect(withPreset({ colId: 'whereItIs', headerName: 'Where it is', minWidth: 150 }, preset, false)).toMatchObject({ cellClass: 'fw-sheet-snug', headerClass: 'fw-sheet-snug fw-sheet-hwrap', wrapHeaderText: true })
     expect(withPreset({ colId: 'promised', headerName: 'Promised', minWidth: 108 }, preset, false)).toMatchObject({ minWidth: 98, maxWidth: 98, cellClass: 'fw-sheet-snug', suppressHeaderMenuButton: true })
     expect(withPreset({ colId: 'picture', headerName: 'Picture', minWidth: 76, maxWidth: 76 }, preset, false)).toMatchObject({ minWidth: 58, maxWidth: 58, cellClass: 'fw-sheet-tight', headerClass: 'fw-sheet-tight fw-sheet-hwrap' })
     // A column with a class of its own keeps it; a column the host gives no padding gets only the header's wrap.
-    expect(withPreset({ colId: 'newMessages', headerName: 'New messages', cellClass: 'fw-sheet-tight', headerClass: 'fw-sheet-tight' }, preset, false)).toMatchObject({ cellClass: 'fw-sheet-tight', headerClass: 'fw-sheet-tight fw-sheet-hwrap', suppressHeaderMenuButton: true })
+    expect(withPreset({ colId: 'newMessages', headerName: 'New messages' }, preset, false)).toMatchObject({ cellClass: 'fw-sheet-snug', headerClass: 'fw-sheet-snug fw-sheet-hwrap', suppressHeaderMenuButton: true }) // owr-s2-34: the flag's padding
     const urgency = withPreset({ colId: 'customerUrgency', headerName: 'Customer urgency', minWidth: 120 }, preset, false)
     expect(urgency).toMatchObject({ headerClass: 'fw-sheet-hwrap', wrapHeaderText: true })
     expect(urgency.cellClass).toBeUndefined()
@@ -440,10 +439,10 @@ describe('walk W-15, W-26, W-32: the foot, the "Waiting for <customer>" window, 
 })
 
 describe('walk W-31: Customise says which ticked columns wait for a wider sheet', () => {
-  it('the dialog\'s own counter counts every ticked column; the host\'s set adds how many of them are not on screen in this room', () => {
-    expect(waitingColumnsOf(workPreset('all', null, false, 'base'))).toBe(7) // Waiting on · Deposit · Shipped · Priority · Pieces · Ordered · Supervisor
-    expect(waitingColumnsOf(workPreset('all', null, false, 'wide'))).toBe(5)
-    expect(waitingColumnsOf(workPreset('all', null, false, 'widest'))).toBe(0)
+  it('the dialog\'s own counter counts every ticked column; a host\'s set adds how many of them are not on screen in this room', () => {
+    // owr-s2-34: the Work set is the design's six in every room — nothing waits for a wider sheet; the Money set's three still do.
+    expect(waitingColumnsOf(workPreset())).toBe(0)
+    expect(waitingColumnsOf(MONEY_PRESET)).toBe(3)
     expect(waitingColumnsOf(null)).toBe(0)
     for (const locale of LOCALES) {
       for (const count of [1, 7]) {
@@ -527,7 +526,7 @@ describe('re-walk W-22: "Confirm N…" is held for every reason the bulk Confirm
 describe('re-walk R-2, R-5: no cell taller than its row, no pill on three lines', () => {
   it('R-2: a Deposit column without the room says the open deposit\'s short word; the whole words stay its tooltip and what a screen reader hears', () => {
     expect(DEPOSIT_FULL_FROM).toBe(130)
-    expect(depositRoomy(workPreset('all', null, false, 'wide'))).toBe(true) // the Work tab gives Deposit 136
+    expect(depositRoomy(workPreset())).toBe(true) // the Work tab gives Deposit 136 (a person who ticks it in Customise)
     expect(depositRoomy(null)).toBe(false) // Sales › Orders, Made to measure (112 px)
     expect(depositRoomy({ shown: [], min: { deposit: 112 } })).toBe(false)
     const view = read('./view/OrdersListView.tsx')
@@ -538,17 +537,12 @@ describe('re-walk R-2, R-5: no cell taller than its row, no pill on three lines'
     // Sales › Orders keeps its own widths (no column pushed off at 1312): the fix is in the words, not in the room.
     expect(view).toMatch(/LIST_MIN: Readonly<Record<string, number>> = \{[^}]*deposit: 112,/)
   })
-  it('R-5: Ordered holds its second line on ONE line (144 px with the closer padding); the set still fits where each room starts', () => {
+  it('R-5: Ordered (in Customise) holds its second line on ONE line (144 px with the closer padding); the six fit beside the thread', () => {
     expect(WORK_MIN.orderDate).toBe(144)
     expect(WORK_PAD.orderDate).toBe('snug')
     const need = (ids: readonly string[]) => 43 + 48 + ids.reduce((sum, id) => sum + WORK_MIN[id]!, 0)
-    // cw fx7 (third look N-1): each set fits with room to spare where its room starts (WORK_ROOMS, summed — the test below).
-    for (const room of ['wide', 'wider', 'widest'] as const) expect(need(WORK_SETS[room]), room).toBeLessThanOrEqual(WORK_ROOMS[room] - 2)
-    expect(need(WORK_SETS.base)).toBeLessThanOrEqual(863)
-    // At 1792 (1920, the thread closed) Where it is keeps more than the three chips of the walked seed need (263 px + the cell's 14).
-    expect(1792 - (need(WORK_SETS.widest) - WORK_MIN.whereItIs!)).toBeGreaterThanOrEqual(281)
-    // Beside the thread nothing moved: Where it is is still 275 px.
-    expect(863 - (need(WORK_SETS.base) - WORK_MIN.whereItIs!)).toBe(275)
+    // owr-s2-34: the design's six fit exactly in the 863 px beside the thread at 1440.
+    expect(need(WORK_SET)).toBe(863)
   })
 })
 
@@ -607,40 +601,19 @@ describe('re-walk R-3, R-4, item 7, follow-up 8', () => {
 
 // ============================================================ cw fx7 — the third look (31-rewalk.md "Third look") ============================================================
 
-describe('third look N-1: adding columns never takes "Where it is" under the 275 px it has beside the thread', () => {
-  const ROOMS = ['wide', 'wider', 'widest'] as const
-  it('each room starts at its set\'s fixed widths + 275 (+ the card\'s two edges): summed from the widths, never typed', () => {
-    expect([WORK_WHERE_ROOM, WORK_TICK, WORK_MORE, WORK_CARD_EDGES]).toEqual([275, 43, 48, 2])
-    // The sums by hand: the tick box + the set's columns without Where it is + ⋯.
-    expect(workFixedOf(WORK_SETS.base)).toBe(43 + 58 + 150 + 98 + 147 + 44 + 48)
-    expect(workFixedOf(WORK_SETS.wide)).toBe(588 + 178 + 136)
-    expect(workFixedOf(WORK_SETS.wider)).toBe(902 + 104)
-    expect(workFixedOf(WORK_SETS.widest)).toBe(1006 + 112 + 96 + 144 + 130)
-    for (const room of ROOMS) expect(WORK_ROOMS[room], room).toBe(workFixedOf(WORK_SETS[room]) + 275 + 2)
-    expect(WORK_ROOMS).toEqual({ wide: 1179, wider: 1283, widest: 1765 })
+// owr-s2-34 (look round 5, C-O10a; prototype rec.js ordersGrid; pins moved to the new truth): cw fx7's rooms ("adding columns never takes
+// Where it is under 275 px") and cw fx8's joins ("one at a time") went with the design — no column joins a wider sheet any more.
+describe('third look N-1 → owr-s2-34: the six columns in every room; Subject and Where it is share what is left (no dead space)', () => {
+  it('the same six at every width; the room the tab measures decides only the Money set\'s wide columns (from 1179 px)', () => {
+    expect([343, 865, 1185, 1314, 1706, 1794].map((width) => workRoomOf(width))).toEqual(['base', 'base', 'wide', 'wide', 'wide', 'wide'])
+    expect(MONEY_WIDE_FROM).toBe(1179)
+    for (const width of [865, 1185, 1314, 1794]) expect(workPreset().shown, String(width)).toEqual([...WORK_SET])
     // The sheet's own ⋯ width is the one summed here.
     expect(read('./view/OrdersListView.tsx')).toContain(`colId: 'more', headerName: t('col.more'), minWidth: ${WORK_MORE}, maxWidth: ${WORK_MORE},`)
-  })
-  it('in every room, at every width, "Where it is" has 275 px or more (the grid is the room less the card\'s edges)', () => {
-    const whereAt = (width: number) => width - WORK_CARD_EDGES - workFixedOf(workSetOf(workJoinedOf(width))) // cw fx8: the columns join one at a time
-    expect(whereAt(865)).toBe(275) // beside the thread at 1440: the measure every room keeps
-    for (let width = 865; width <= 2400; width += 1) if (whereAt(width) < WORK_WHERE_ROOM) throw new Error(`a room of ${width} px leaves Where it is ${whereAt(width)} px`)
-    // Where a room starts it has exactly the 275; one px less and the smaller set stays (with more room than that).
-    for (const room of ROOMS) {
-      expect(whereAt(WORK_ROOMS[room]), room).toBe(275)
-      expect(whereAt(WORK_ROOMS[room] - 1), room).toBeGreaterThan(275)
-    }
-    // The room the third look measured (a sheet of about 1704 px, the thread closed at about 1830): it had 214 px with thirteen
-    // columns. cw fx8: twelve now (all but Supervisor), and 346 px.
-    expect(workRoomOf(1706)).toBe('wider')
-    expect([workJoinedOf(1706), whereAt(1706)]).toEqual([6, 346])
-  })
-  it('the measured rooms land in the same sets as before: 6 · 8 · 9 · 13 columns, and Where it is 275 · 281 · 306 · 304 px', () => {
-    expect([343, 865, 1185, 1314, 1794].map((width) => workRoomOf(width))).toEqual(['base', 'base', 'wide', 'wider', 'widest'])
-    expect([865, 1185, 1314, 1794].map((width) => WORK_SETS[workRoomOf(width)].length)).toEqual([6, 8, 9, 13])
-    expect([865, 1185, 1314, 1794].map((width) => width - WORK_CARD_EDGES - workFixedOf(WORK_SETS[workRoomOf(width)]))).toEqual([275, 281, 306, 304])
-    expect(WORK_MIN.whereItIs).toBe(220) // its floor is back (it had been lowered to make the widest set fit at 1700)
-    expect(WORK_MIN.orderDate).toBe(144) // Ordered keeps its two lines
+    const tab = read('../../customers/record/view/WorkTab.tsx')
+    expect(tab).not.toMatch(/WORK_JOINS|WORK_JOIN_AT|WORK_ROOMS|workJoinedOf|workSetOf|WAITING_SET/)
+    expect(tab).toContain("const { ref, value: room } = useRoomWidth(workRoomOf, 'base')")
+    expect(read('../../../../lib/order-cells/use-room-width.ts')).toContain('const measure = () => setValue(of(node.getBoundingClientRect().width))')
   })
 })
 
@@ -668,100 +641,13 @@ describe('third look R-3, item 3: the Thread door in the card\'s top row; nothin
 
 // ============================================================ cw fx8 — the fourth look: no dead space ============================================================
 
-describe('fourth look: the extra columns join ONE AT A TIME, each as soon as the room holds it', () => {
-  // owr-s2-29 (pin moved; prototype rec.js ordersGrid "WHAT · Subject"): Subject in Customer urgency's place, at its width (147): every sum below stays.
-  const BASE = ['picture', 'number', 'subject', 'whereItIs', 'promised', 'newMessages']
-  const setAt = (width: number) => workSetOf(workJoinedOf(width))
-  const whereAt = (width: number) => width - WORK_CARD_EDGES - workFixedOf(setAt(width))
-
-  it('the order they join in is the design\'s, and each joins at the fixed widths of the set WITH it + 275 + the card\'s 2 px', () => {
-    expect(WORK_JOINS).toEqual(['waitingOn', 'deposit', 'shipped', 'priority', 'units', 'orderDate', 'supervisor'])
-    expect(workSetOf(0)).toEqual(BASE)
-    expect(workSetOf(1)).toEqual([...BASE, 'waitingOn'])
-    expect(workSetOf(7)).toEqual([...WORK_SETS.widest])
-    expect([workSetOf(-1), workSetOf(99)]).toEqual([BASE, [...WORK_SETS.widest]])
-    // The sums by hand: 588 px for the base set's fixed columns, then each column's own width; + 275 + 2.
-    const widths = [178, 136, 104, 112, 96, 144, 130]
-    expect(WORK_JOINS.map((id) => WORK_MIN[id])).toEqual(widths)
-    let fixed = 588
-    const byHand = widths.map((width) => (fixed += width) + 275 + 2)
-    expect(WORK_JOIN_AT).toEqual(byHand)
-    expect(WORK_JOIN_AT).toEqual([1043, 1179, 1283, 1395, 1491, 1635, 1765])
-    WORK_JOINS.forEach((_, index) => expect(WORK_JOIN_AT[index], WORK_JOINS[index]).toBe(workFixedOf(workSetOf(index + 1)) + WORK_WHERE_ROOM + WORK_CARD_EDGES))
-  })
-
-  it('every room from 865 to 2400 px: "Where it is" ≥ 275; its spare width < the next column\'s (≤ 180) until the last has joined; columns only ever join', () => {
-    let before = workJoinedOf(865)
-    let widest = 0
-    for (let width = 865; width <= 2400; width += 1) {
-      const joined = workJoinedOf(width)
-      const where = whereAt(width)
-      if (where < WORK_WHERE_ROOM) throw new Error(`a room of ${width} px leaves Where it is ${where} px`)
-      if (joined < before) throw new Error(`a room of ${width} px drops a column (${before} → ${joined})`)
-      if (joined - before > 1) throw new Error(`a room of ${width} px adds ${joined - before} columns at once`)
-      const next = WORK_JOINS[joined]
-      if (next) {
-        const spare = where - WORK_WHERE_ROOM
-        if (spare >= WORK_MIN[next]!) throw new Error(`a room of ${width} px holds ${spare} px spare while ${next} (${WORK_MIN[next]} px) waits`)
-        widest = Math.max(widest, spare)
-      }
-      before = joined
-    }
-    expect(widest).toBeLessThanOrEqual(180) // the widest column that waits is Waiting on: 178 px
-    expect(widest).toBe(177)
-    expect(before).toBe(7) // all seven have joined by the end
-    // A room only adds: the set of a width is always inside the set of a wider one.
-    for (const [narrow, wide] of [[865, 1043], [1043, 1179], [1283, 1395], [1491, 1635], [1635, 1765]] as const) for (const id of setAt(narrow)) expect(setAt(wide), `${narrow} → ${wide}: ${id}`).toContain(id)
-    expect([workJoinedOf(null), workJoinedOf(undefined), workJoinedOf(343)]).toEqual([0, 0, 0])
-  })
-
-  it('the four measured rooms come out exactly as before: 6 · 8 · 9 · 13 columns and 275 · 281 · 306 · 304 px', () => {
-    expect([865, 1185, 1314, 1794].map((width) => setAt(width).length)).toEqual([6, 8, 9, 13])
-    expect([865, 1185, 1314, 1794].map(whereAt)).toEqual([275, 281, 306, 304])
-    expect([865, 1185, 1314, 1794].map((width) => [...setAt(width)])).toEqual([[...WORK_SETS.base], [...WORK_SETS.wide], [...WORK_SETS.wider], [...WORK_SETS.widest]])
-    // The four rooms by name are four of the steps: where each starts is where its last column joins.
-    expect(WORK_ROOM_JOINED).toEqual({ base: 0, wide: 2, wider: 3, widest: 7 })
-    for (const room of ['wide', 'wider', 'widest'] as const) expect(WORK_ROOMS[room], room).toBe(WORK_JOIN_AT[WORK_ROOM_JOINED[room] - 1])
-    expect([0, 1, 2, 3, 4, 6, 7].map(workRoomOfJoined)).toEqual(['base', 'base', 'wide', 'wider', 'wider', 'wider', 'widest'])
-    expect([343, 865, 1185, 1314, 1794].map((width) => workRoomOf(width))).toEqual(['base', 'base', 'wide', 'wider', 'widest'])
-  })
-
-  it('the rooms between them fill up: a 16-inch laptop (a 1728 px window) no longer leaves hundreds of px inside "Where it is"', () => {
-    // The thread open: a sheet of about 1057 px — Waiting on has joined (it had six columns and 467 px there).
-    expect([...setAt(1057)]).toEqual([...BASE, 'waitingOn'])
-    expect(whereAt(1057)).toBe(289)
-    // The thread closed: about 1602 px — eleven columns (it had nine and about 594 px).
-    expect(setAt(1602).length).toBe(11)
-    expect([...setAt(1602)].slice(-5)).toEqual(['waitingOn', 'deposit', 'shipped', 'priority', 'units'])
-    expect(whereAt(1602)).toBe(386)
-    // Just under a set's old start: 1178 px held 588 px, 1764 px held 756.
-    expect([whereAt(1178), whereAt(1764)]).toEqual([410, 404])
-  })
-
-  it('the tab hands the sheet the number joined; a view\'s preset follows it, and Customise says one thing of a column that waits', () => {
-    const one = workPreset('all', null, false, 1)
-    expect(one.shown).toEqual([...BASE, 'waitingOn'])
-    expect(one.later).toEqual({ deposit: 'wider', shipped: 'wider', priority: 'wider', units: 'wider', orderDate: 'wider', supervisor: 'wider' })
-    expect(workPreset('all', null, false, 7).later).toEqual({})
-    expect(workLaterOf(workSetOf(5))).toEqual({ orderDate: 'wider', supervisor: 'wider' })
-    // A measured room by name is the same preset as its number (one object: the sheet rebuilds its columns only on a real change).
-    expect(workPreset('all', null, false, 'wide')).toBe(workPreset('all', null, false, 2))
-    expect(workPreset('all', null, false, 'widest')).toBe(workPreset('all', null, false, 7))
-    expect(workPreset('all', null, false, 'base')).toBe(workPreset('all', null, false, 0))
-    expect(workPreset('all', null, false, 3.9)).toBe(workPreset('all', null, false, 3))
-    expect(workPreset('all', null, false, 99)).toBe(workPreset('all', null, false, 7))
-    // Waiting on us / Late swap Waiting on in only while NO column has joined: the first to join IS Waiting on.
-    expect(workPreset('open', 'us', false, 0).shown).toEqual([...WAITING_SET])
-    expect(workPreset('late', null, false, 0).shown).toEqual([...WAITING_SET])
-    expect(workPreset('open', 'us', false, 1).shown).toEqual([...BASE, 'waitingOn'])
-    const tab = read('../../customers/record/view/WorkTab.tsx')
-    // pg-w1: the measure moved into the shared lib part; the tab hands it its own thresholds (workJoinedOf).
-    expect(tab).toContain('const { ref, value: joined } = useRoomWidth(workJoinedOf, 0)')
-    expect(read('../../../../lib/order-cells/use-room-width.ts')).toContain('const measure = () => setValue(of(node.getBoundingClientRect().width))')
-    expect(tab).toContain('return { ref, room: workRoomOfJoined(joined), joined }')
-    expect(tab).toContain('workRoom.joined /* F-CW-103; cw fx8: the columns join one at a time */),')
-    // The Money columns and the sheet's own `wide` flag still read the measured room by name (their own rule, left as it is).
-    expect(tab).toContain("wide: columnSet === 'money' ? workRoom.room !== 'base' : workRoom.room === 'widest',")
+// owr-s2-34: with ONE set in every room the spare width goes to the two columns that carry words — Subject and Where it is (no
+// maximum on either); every other column keeps its own width (no stretched date, no wide flag column).
+describe('fourth look → owr-s2-34: no dead space — the room left goes to Subject and Where it is', () => {
+  it('Subject and Where it is have no maximum; every other column of the six is at its own width', () => {
+    const preset = workPreset()
+    for (const id of ['subject', 'whereItIs']) expect(withPreset({ colId: id, minWidth: 100 }, preset, false).maxWidth, id).toBeUndefined()
+    for (const id of ['number', 'promised', 'urgency', 'newMessages']) expect(withPreset({ colId: id, minWidth: 60 }, preset, false), id).toMatchObject({ minWidth: WORK_MIN[id], maxWidth: WORK_MIN[id] })
     for (const locale of LOCALES) expect(words(locale, 'orders-sheet')('customise.wider', { column: 'X' }), locale).toMatch(/^X · /)
   })
 })
