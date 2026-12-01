@@ -19,7 +19,7 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { WithMessages } from '../../../record-panels/i18n'
 import { OfficeRecordThread } from '../record-thread/OfficeRecordThread'
 import { officeChatApi } from './api'
-import { hostOf, openHrefOf } from './host'
+import { chatPrefixOf, hostOf, openHrefOf, rowOf } from './host'
 import { OfficeChatStateContext, type OfficeChatState } from './state'
 
 export { useOfficeChatApi, useOfficeChatCount } from './state'
@@ -67,9 +67,9 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   const pictures = useMemo(() => pictureReader(client), [client])
   // owr-s1-6: the people's host extras of the office (New group: threads.groups.manageOwn / .manage; People by customer for roles.assign;
   // the group photo upload), around the whole office: the panel's New group and chat info, and the band's People faces.
-  // owr-s1-19 (F42, look r23): People by customer is the ADDRESS's company (`prefix`, `/w/<code>`). This host sits above the company
-  // layout's session (BASE's OfficeShellView mounts it; the pages' OfficeSessionProvider is inside): the session read here is the
-  // office layout's, whose company is null in a tenant of several companies (lib/session/session.ts) — so the owner's link was never drawn.
+  // owr-s1-19 (F42, look r23): People by customer is the ADDRESS's company (`prefix`, `/w/<code>`). owr-b-33: the company session now
+  // sits around the whole shell (OfficeShell.tsx), so `company` above is the address's too (and the client sends its x-factory-company);
+  // before, this host read the office layout's session, whose company is null in a tenant of several — the owner's link was never drawn.
   const pageCompany = splitOfficePath(prefix).company ?? company
   const peopleHost = useMemo(() => chatPeopleHostOf({ door: 'office', permissions: session.permissions, companyCode: pageCompany, client }), [session.permissions, pageCompany, client])
   const enabled = true // the host is drawn only for a person with threads.read (OfficeChatPanelHost)
@@ -137,7 +137,9 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   const hosted = useMemo(() => ({ host: showing ? host : null, place }), [showing, host, place])
   // owr-s1-7b (7.2): the @ of the chat the open panel shows, around the whole office (the frame portals the page's own thread into the panel).
   const mentionChat = core.isOpen && core.shown ? chatKeyOf(core.shown) : null
-  const state = useMemo<OfficeChatState>(() => ({ core, api, prefix, panelId, offered, setHost, setPlace, pictures }), [core, api, prefix, panelId, offered, pictures])
+  // owr-b-33: the person's companies ride along — "Open the order" of another company's row opens in ITS company (host.ts chatPrefixOf).
+  const companies = session.companies
+  const state = useMemo<OfficeChatState>(() => ({ core, api, prefix, panelId, offered, setHost, setPlace, pictures, companies }), [core, api, prefix, panelId, offered, pictures, companies])
   return (
     <OfficeChatStateContext.Provider value={state}>
       <ChatPanelContext.Provider value={value}>
@@ -165,20 +167,22 @@ export function OfficeChatPanel(): ReactElement | null {
 }
 
 function Panel({ state }: { state: OfficeChatState }) {
-  const { core, api, prefix, panelId, offered, setHost, setPlace, pictures } = state
+  const { core, api, prefix, panelId, offered, setHost, setPlace, pictures, companies } = state
   const router = useRouter()
   const t = useT('chat-panel')
   const target = core.shown
   const pageRecord = target && offered && sameTarget(target, offered)
-  const row = target && core.list.state === 'ready' ? (core.list.rows.find((one) => sameTarget({ type: one.key.recordType, id: one.key.recordId }, target)) ?? null) : null
+  const rows = core.list.state === 'ready' ? core.list.rows : null
+  const row = target ? rowOf(rows, target) : null
   const title = row ? titleOf(row, 'office', t) : (target?.label ?? '')
   const conversation = !target ? null : pageRecord ? (
     // The page's own record: the frame portals its thread here (RecordFrame, owr-b-3 item 4) — never a second thread.
     <div ref={setHost} className="fw-cp-record" data-record={keyOf(target)} />
   ) : (
-    <OfficeRecordThread key={keyOf(target)} docked {...hostOf(row, target, title, prefix)} />
+    <OfficeRecordThread key={keyOf(target)} docked {...hostOf(row, target, title, prefix, companies)} />
   )
-  const openHref = useCallback((chat: ChatTarget) => openHrefOf(chat, prefix), [prefix])
+  // owr-b-33: "Open the order" of a row of ANOTHER company opens in THAT company (`row.companyId` → its /w/<code>), never the address's.
+  const openHref = useCallback((chat: ChatTarget) => openHrefOf(chat, chatPrefixOf(rowOf(rows, chat), companies, prefix)), [rows, companies, prefix])
   const navigate = useCallback((href: string) => router.push(href), [router])
   return (
     <ChatPanel
