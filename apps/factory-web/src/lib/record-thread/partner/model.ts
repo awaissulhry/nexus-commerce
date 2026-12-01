@@ -35,6 +35,8 @@ export interface PortalThreadFile {
   readonly contentType?: string | undefined
   /** A file that shows prices to a reader who does not see prices: counted "locked", never named, never opened. */
   readonly locked?: boolean | undefined
+  /** owr-s1-25: a voice note's kept length in whole seconds (the portal's read; absent when it kept none). */
+  readonly seconds?: number | undefined
 }
 
 /** The message a portal message answers, as the server sends it for THIS reader (its own link; never an author id, never an audience). */
@@ -195,7 +197,7 @@ export function bytesOf(size: string | undefined): number {
 export function partnerFilesOf(attachments: readonly PortalThreadFile[] | undefined): { readonly files: CardFile[]; readonly locked: number } {
   const open = (attachments ?? []).filter((file) => !file.locked)
   return {
-    files: open.map((file): CardFile => ({ id: file.id, name: file.name, sizeBytes: file.sizeBytes ?? bytesOf(file.size), contentType: file.contentType ?? (PICTURE_TYPE.test(file.name) ? 'image/jpeg' : 'application/octet-stream'), status: 'AVAILABLE' })),
+    files: open.map((file): CardFile => ({ id: file.id, name: file.name, sizeBytes: file.sizeBytes ?? bytesOf(file.size), contentType: file.contentType ?? (PICTURE_TYPE.test(file.name) ? 'image/jpeg' : 'application/octet-stream'), status: 'AVAILABLE', ...(file.seconds !== undefined ? { seconds: file.seconds } : {}) })),
     locked: (attachments ?? []).length - open.length,
   }
 }

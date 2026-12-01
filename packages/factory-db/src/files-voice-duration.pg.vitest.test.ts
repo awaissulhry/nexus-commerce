@@ -15,8 +15,9 @@ import { migratedDatabase, type MigratedDatabase } from './testing/database'
  *   - old rows      a file written without it reads NULL (no default);
  *   - the guards    the office's write after the announce passes factory_stored_file_guard (not a content column); the floor's own
  *                   guard refuses a floor UPDATE of it (factory_stored_file_floor_guard: not in floor_allowed);
- *   - the walls     the floor reads it on its own site's files only (row-level security); the partner role never (not in its column
- *                   grants: ownership/files.json hiddenColumns, "permission denied"), and its other columns read as before.
+ *   - the walls     the floor reads it on its own site's files only (row-level security); owr-s1-25 (the Owner's 2A, 2026-12-01
+ *                   23:19): the partner role READS it (SELECT only, no write) on its own party's rows only, as every column it reads;
+ *                   another party reads no row; its other hidden columns stay hidden ("permission denied").
  * Files are planted by the owner with triggers off (rows only an upload reaches). The refusals are check_violation (SQLSTATE 23514), a
  * grant's "permission denied". Every name is made up. Written, not run (Owner rule: checks at the end).
  */
@@ -157,15 +158,24 @@ describe('StoredFile.durationSeconds — a voice note keeps its length (owr-s5-9
     expect(await lengthOf(voice)).toBe(42)
   })
 
-  it('the partner never reads it (permission denied); its other columns read as before', async () => {
-    await expect(sql(partner(), 'SELECT "durationSeconds" FROM "StoredFile" LIMIT 1')).rejects.toThrow(DENIED)
-    await expect(sql(partner(), 'SELECT * FROM "StoredFile" LIMIT 1')).rejects.toThrow(DENIED)
-    // Its own columns: the grant is as it was (no row of its party here, so none comes back).
-    expect(await sql(partner(), 'SELECT id, kind::text AS kind, "contentType" FROM "StoredFile" LIMIT 1')).toEqual([])
+  it('owr-s1-25 (the Owner\'s 2A): the partner reads it on its own party\'s rows only, never writes it; its other hidden columns stay hidden', async () => {
+    const partyX = randomUUID()
+    const ofX: FactoryScope = { audience: 'partner', tenantId: a.tenantId, actorId: randomUUID(), partyId: partyX }
+    const shared = await plantFile({ partyId: partyX, visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, recordType: 'SalesOrder', durationSeconds: 9 })
+    const ofOthers = await plantFile({ partyId: randomUUID(), visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, recordType: 'SalesOrder', durationSeconds: 11 })
+    const read = 'SELECT id::text AS id, "durationSeconds" FROM "StoredFile" WHERE id = ANY($1::uuid[]) ORDER BY id'
+    expect(await sql(ofX, read, [shared, ofOthers])).toEqual([{ id: shared, durationSeconds: 9 }])
+    expect(await sql(partner(), read, [shared, ofOthers])).toEqual([])
+    // No write: the partner role holds SELECT only.
+    expect(await refusalOf(setLength(ofX, shared, 3))).toMatch(DENIED)
+    expect(await lengthOf(shared)).toBe(9)
+    // Its other hidden columns: as before.
+    await expect(sql(ofX, 'SELECT * FROM "StoredFile" LIMIT 1')).rejects.toThrow(DENIED)
+    for (const column of ['legalHold', 'floorSiteId', 'createdById', 'deleteAfter']) await expect(sql(ofX, `SELECT "${column}" FROM "StoredFile" LIMIT 1`), column).rejects.toThrow(DENIED)
     const grants = await admin(
       `SELECT grantee, privilege_type FROM information_schema.column_privileges WHERE table_name = 'StoredFile' AND column_name = 'durationSeconds' AND grantee IN ('factory_partner_runtime', 'factory_floor_runtime') ORDER BY grantee, privilege_type`,
     )
-    expect(grants.filter((row) => row.grantee === 'factory_partner_runtime')).toEqual([])
+    expect(grants.filter((row) => row.grantee === 'factory_partner_runtime').map((row) => row.privilege_type)).toEqual(['SELECT'])
     expect(grants.filter((row) => row.grantee === 'factory_floor_runtime').map((row) => row.privilege_type)).toEqual(['INSERT', 'SELECT', 'UPDATE'])
   })
 })

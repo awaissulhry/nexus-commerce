@@ -161,6 +161,8 @@ const partnerMessage = z.object({
       contentType: z.string().optional(),
       status: z.string().optional(),
       locked: z.string().optional(),
+      // owr-s1-25 (the Owner's 2A): a voice note's kept length in whole seconds (absent when it kept none).
+      seconds: z.number().int().positive().optional(),
     }),
   ),
   // B-TH-273 (B-TH-079, thread-G09): its writer was erased after a privacy request ("Message removed after a privacy request").
