@@ -13,6 +13,7 @@ import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } fro
 import { useUndoChanges } from '../undo/use-undo'
 import { gotItHere } from '../../tasks/mywork/order-change-seen'
 import { onBasketDevice, useBasketScan, useDepartmentPick, useSeen } from './home-kit'
+import { keepHome, offlineHomeOf } from './kept'
 import { homeReadsAgainOn } from './live'
 import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
 
@@ -32,6 +33,8 @@ import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
  * the site's first chain with a step in the phone's department (none: no Chains part).
  * owr-s5-2 step 1 (plan.md § 1 "Floor": live Do this first · Will be late): it reads its lists again on a live change of a team
  * leader's signal (./live.ts), and everything after a break in the stream (pattern: floor/board/Board.tsx).
+ * owr-s5-26 step 7 (look W-84; P keeps its list with no network): with no network it draws this person's last lists read on this visit
+ * (./kept.ts, page memory only) under the frame's foot line; nothing read yet: "No network: the baskets show when it is back." as before.
  */
 
 type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'ready'; readonly home: HomeRead; readonly at: number }
@@ -57,14 +60,19 @@ export function BasketHome() {
   const lineId = lineOf(me, device)
 
   const read = useCallback(async () => {
-    if (!navigator.onLine) return setLoad({ state: 'offline' })
+    // owr-s5-26 step 7: no network — this person's last lists read on this visit (./kept.ts), else the offline state
+    if (!navigator.onLine) return setLoad(offlineHomeOf(person))
     const answer = await fetchBasketHome(api)
     if (answer.ok) {
-      if (person) phoneHead.noteDepartment(person, answer.value.department)
-      return setLoad({ state: 'ready', home: answer.value, at: Date.now() })
+      const at = Date.now()
+      if (person) {
+        phoneHead.noteDepartment(person, answer.value.department)
+        keepHome(person, answer.value, at)
+      }
+      return setLoad({ state: 'ready', home: answer.value, at })
     }
     if (answer.problem.kind === 'signedOut') return void sessionEnded()
-    setLoad({ state: answer.problem.kind === 'offline' ? 'offline' : 'unavailable' })
+    setLoad(answer.problem.kind === 'offline' ? offlineHomeOf(person) : { state: 'unavailable' })
   }, [api, sessionEnded, person])
 
   // The line after a Done is said once: gone after the first paint.

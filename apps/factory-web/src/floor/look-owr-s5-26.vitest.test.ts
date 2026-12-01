@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
+import { basketHome } from './basket/fixtures'
+import { keepHome, offlineHomeOf } from './basket/home/kept'
 import { atFeedEnd, keptAtEnd, type Drawn } from './chat/view/Conversation'
 import { keptDeptOf, myRecordOf, recordDeptOf, sentStepsOf } from './me/record'
 import { sentEntryOf } from './me/sent-log'
@@ -271,5 +273,40 @@ describe('step 6 — a basket chat opens at its NEWEST message: a photo that loa
     expect(view).toContain('const place = feedPlaceOf(was, { key: model.key, first, last }, element.scrollHeight)')
     // the photo has no size of its own until it loads (why the end moved): its picture's size, at most 260
     expect(src('./chat/chat.css')).toMatch(/\.fw-fchat-photo img \{[^}]*block-size: auto;[^}]*max-block-size: 260px;/)
+  })
+})
+
+describe('step 7 — the home with no network keeps this person\'s last lists read on this visit, under the foot line (W-84; P keeps its list)', () => {
+  it('nothing read yet on this visit: the home\'s own offline state ("No network: the baskets show when it is back.")', () => {
+    expect(offlineHomeOf('w-nobody-yet')).toEqual({ state: 'offline' })
+    expect(offlineHomeOf(null)).toEqual({ state: 'offline' })
+  })
+
+  it('this person\'s last read: the lists and when they were read (its pictures\' age) — never another person\'s', () => {
+    const home = basketHome()
+    keepHome('w-omar', home, 1_000)
+    expect(offlineHomeOf('w-omar')).toEqual({ state: 'ready', home, at: 1_000 })
+    expect(offlineHomeOf('w-tilde')).toEqual({ state: 'offline' })
+    // the next person's read takes the place (ONE kept read on the device): the one before is not shown to anybody else
+    const other = basketHome({ here: [] })
+    keepHome('w-tilde', other, 2_000)
+    expect(offlineHomeOf('w-tilde')).toEqual({ state: 'ready', home: other, at: 2_000 })
+    expect(offlineHomeOf('w-omar')).toEqual({ state: 'offline' })
+  })
+
+  it('page memory only: nothing written to the device\'s storage, nothing sent', () => {
+    const kept = src('./basket/home/kept.ts')
+    expect(kept).not.toMatch(/localStorage|sessionStorage|indexedDB|fetch\(|ApiClient|floorRead/)
+    expect(kept).toContain("import type { BasketHome } from '../api'")
+    expect(kept).toContain('let kept: { readonly person: string; readonly home: BasketHome; readonly at: number } | null = null')
+  })
+
+  it('the home keeps each read of the signed-in person and draws the kept one with no network (before a try, and when the try finds none)', () => {
+    const view = src('./basket/home/BasketHome.tsx')
+    expect(view).toContain('if (!navigator.onLine) return setLoad(offlineHomeOf(person))')
+    expect(view).toContain('keepHome(person, answer.value, at)')
+    expect(view).toContain("setLoad(answer.problem.kind === 'offline' ? offlineHomeOf(person) : { state: 'unavailable' })")
+    // the kept read is the home's own `ready` state: the lists drawn as read, the foot line is the frame's (owr-s5-25 step 7)
+    expect(src('./frame/view/FloorFrameView.tsx')).toContain('<FloorOfflineLine online={frame.online} waiting={frame.pending} />')
   })
 })
