@@ -41,4 +41,11 @@ describe('uploads from outside need the scanner (FV1:02)', () => {
     expect(outsideUploadsRefusal('test', 'fake')).toBeNull()
     expect(outsideUploadsRefusal(undefined, null)).toBeNull()
   })
+
+  it('counts every environment but local and test as live: own-server is closed without ClamAV (GOLIVE), a new name too', () => {
+    expect(outsideUploadsRefusal('own-server', null)).toContain('virus scanner is not running')
+    expect(outsideUploadsRefusal('own-server', 'fake')).toContain('virus scanner is not running')
+    expect(outsideUploadsRefusal('own-server', 'clamav')).toBeNull()
+    expect(outsideUploadsRefusal('some-new-environment', null)).toContain('virus scanner is not running')
+  })
 })

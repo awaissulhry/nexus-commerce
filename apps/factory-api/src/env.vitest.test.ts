@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -27,6 +27,18 @@ const RAILWAY = {
 }
 /** A made-up master key (32 bytes of 0x01), never a real one. */
 const TEST_MASTER_KEY = Buffer.alloc(32, 1).toString('base64')
+/** GOLIVE: a real server on a machine of the Owner's own (the compose network's host names, made-up secrets). */
+const OWN_SERVER = {
+  FACTORY_ENV: 'own-server',
+  FACTORY_DATABASE_URL: 'postgresql://factory_app:made-up@postgres:5432/factory',
+  FACTORY_REDIS_URL: 'redis://redis:6379',
+  FACTORY_WEB_ORIGIN: 'https://factory.example.com',
+  FACTORY_COOKIE_SECRET: 'a-random-secret-of-at-least-thirty-two-chars',
+  FACTORY_PIN_PEPPER: 'a-made-up-pin-pepper-of-at-least-thirty-two-chars',
+  FACTORY_TRUSTED_PROXIES: 'private',
+  FACTORY_SECRETS_MASTER_KEY: TEST_MASTER_KEY,
+  FACTORY_LOCAL_FILES_DIR: '/srv/factory/files',
+}
 
 const folders: string[] = []
 function variablesFile(content: string): string {
@@ -243,6 +255,59 @@ describe('refusals', () => {
       `FACTORY_ENV=production\nFACTORY_DATABASE_URL=${REMOTE_DATABASE}\nFACTORY_REDIS_URL=${REMOTE_REDIS}\nRAILWAY_ENVIRONMENT=production`,
     )
     expect(() => loadFactoryEnv({ file, processEnv: {} })).toThrow(/runs only on Railway/)
+  })
+})
+
+describe('own-server (GOLIVE step 1: a real server off Railway)', () => {
+  const without = (key: keyof typeof OWN_SERVER) => Object.fromEntries(Object.entries(OWN_SERVER).filter(([name]) => name !== key))
+
+  it('starts with remote hosts, the live defaults and its own folder and key', () => {
+    const env = parseFactoryEnv(OWN_SERVER, undefined)
+    expect(env.FACTORY_HOST).toBe('::')
+    expect(env.FACTORY_QUEUE_PREFIX).toBe('factory')
+    expect(env.FACTORY_TRUSTED_PROXIES).toBe('private')
+    expect(env.FACTORY_LOCAL_FILES_DIR).toBe('/srv/factory/files')
+    expect(env.FACTORY_SECRETS_MASTER_KEY).toBe(TEST_MASTER_KEY)
+  })
+
+  it('refuses Railway (staging or production run there)', () => {
+    expect(() => parseFactoryEnv(OWN_SERVER, 'production')).toThrow(/own-server is for a machine of your own, not Railway/)
+  })
+
+  it('needs everything a live server needs: an https origin, real secrets, the proxies named', () => {
+    expect(() => parseFactoryEnv({ ...OWN_SERVER, FACTORY_WEB_ORIGIN: 'http://factory.example.com' }, undefined)).toThrow(/FACTORY_WEB_ORIGIN must be set to the https origin/)
+    expect(() => parseFactoryEnv(without('FACTORY_WEB_ORIGIN'), undefined)).toThrow(/FACTORY_WEB_ORIGIN must be set to the https origin/)
+    for (const secret of [undefined, LOCAL_COOKIE_SECRET, 'too-short-a-secret']) {
+      const variables = secret === undefined ? without('FACTORY_COOKIE_SECRET') : { ...OWN_SERVER, FACTORY_COOKIE_SECRET: secret }
+      expect(() => parseFactoryEnv(variables, undefined), String(secret)).toThrow(/FACTORY_COOKIE_SECRET must be a random secret/)
+    }
+    for (const pepper of [undefined, LOCAL_PIN_PEPPER, 'a-pepper-too-short-for-it']) {
+      const variables = pepper === undefined ? without('FACTORY_PIN_PEPPER') : { ...OWN_SERVER, FACTORY_PIN_PEPPER: pepper }
+      expect(() => parseFactoryEnv(variables, undefined), String(pepper)).toThrow(/FACTORY_PIN_PEPPER must be a random secret/)
+    }
+    expect(() => parseFactoryEnv({ ...OWN_SERVER, FACTORY_PIN_PEPPER_PREVIOUS: LOCAL_PIN_PEPPER }, undefined)).toThrow(/FACTORY_PIN_PEPPER_PREVIOUS must be a random secret/)
+    expect(() => parseFactoryEnv(without('FACTORY_TRUSTED_PROXIES'), undefined)).toThrow(/FACTORY_TRUSTED_PROXIES must be set with FACTORY_ENV=own-server/)
+  })
+
+  it('needs the master key and a files folder outside the temporary folders', () => {
+    expect(() => parseFactoryEnv(without('FACTORY_SECRETS_MASTER_KEY'), undefined)).toThrow(/FACTORY_SECRETS_MASTER_KEY must be set with FACTORY_ENV=own-server/)
+    expect(() => parseFactoryEnv(without('FACTORY_LOCAL_FILES_DIR'), undefined)).toThrow(/FACTORY_LOCAL_FILES_DIR must be set with FACTORY_ENV=own-server/)
+    for (const folder of [join(tmpdir(), 'factory-files'), '/tmp/factory-files', join(realpathSync('/tmp'), 'factory-files'), '/var/tmp/x', '/tmp']) {
+      expect(() => parseFactoryEnv({ ...OWN_SERVER, FACTORY_LOCAL_FILES_DIR: folder }, undefined), folder).toThrow(/must not be inside a temporary folder/)
+    }
+    expect(parseFactoryEnv({ ...OWN_SERVER, FACTORY_LOCAL_FILES_DIR: '/tmpfiles/factory' }, undefined).FACTORY_LOCAL_FILES_DIR).toBe('/tmpfiles/factory')
+  })
+
+  it('refuses KMS and AWS variables and the switch that hides the TEST MODE bar', () => {
+    for (const key of ['FACTORY_KMS_KEY_ID', 'FACTORY_AWS_ACCESS_KEY_ID', 'FACTORY_AWS_SECRET_ACCESS_KEY'] as const) {
+      expect(() => parseFactoryEnv({ ...OWN_SERVER, [key]: RAILWAY[key] }, undefined), key).toThrow(new RegExp(`${key} is refused with FACTORY_ENV=own-server`))
+    }
+    expect(() => parseFactoryEnv({ ...OWN_SERVER, FACTORY_HIDE_TEST_MODE_BANNER: '1' }, undefined)).toThrow(/the TEST MODE bar always shows/)
+  })
+
+  it('reads from the file like every other environment', () => {
+    const file = variablesFile(Object.entries(OWN_SERVER).map(([key, value]) => `${key}=${value}`).join('\n'))
+    expect(loadFactoryEnv({ file, processEnv: {} }).FACTORY_ENV).toBe('own-server')
   })
 })
 
