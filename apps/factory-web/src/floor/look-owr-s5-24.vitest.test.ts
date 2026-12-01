@@ -111,3 +111,19 @@ describe('step 5 — the design window: a plain "Close" with no icon (whole widt
     expect(css).toMatch(/\.fw-fd-table td:last-child \{[^}]*font-weight: 700;/)
   })
 })
+
+describe('step 6 — the Photo window says its title ONCE (F4 (3))', () => {
+  it('the window\'s head says "Photo · B-…"; the camera under it draws no second heading (heading={false})', () => {
+    const window = src('./basket/help/view/MediaWindow.tsx')
+    expect(window).toContain('title={open?.title}')
+    expect(window).toMatch(/<CaptureStep\s+kind=\{open\.kind\}\s+title=\{open\.title\}\s+heading=\{false\}/)
+  })
+
+  it('a screen\'s camera or recorder keeps its heading (the default); the camera\'s label still names it for a screen reader', () => {
+    const parts = src('./tasks/machine/view/MediaParts.tsx')
+    expect(parts).toContain('onCancel, heading = true }')
+    expect(parts.match(/\{heading \? <h2 className="fw-floor-section-title">\{title\}<\/h2> : null\}/g)).toHaveLength(2)
+    expect(parts).toContain('<PhotoCapture label={title}')
+    for (const host of ['./basket/help/view/HelpWindowView.tsx', './leader/view/HandoverWindowView.tsx', './me/view/TellOfficeWindow.tsx', './tasks/incident/view/IncidentView.tsx']) expect(src(host), host).not.toContain('heading={false}')
+  })
+})

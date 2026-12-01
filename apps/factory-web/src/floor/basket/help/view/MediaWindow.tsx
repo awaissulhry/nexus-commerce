@@ -13,6 +13,8 @@ import '../help2.css'
  * the picture", D21) or the floor's voice recorder (FT/machine/view/MediaParts.tsx: imported, never copied; its words are the
  * machine screen's `voice.*`). The host sends what was taken; the window says "Sending…" while it goes and the problem when it
  * failed. Opened only online: the host holds the button with "Needs the network" before.
+ * owr-s5-24 step 6 (look F4 (3); P the Photo window says its title once): the window's head says the title; the camera or the recorder
+ * under it draws no second heading (CaptureStep `heading={false}`).
  */
 
 export interface MediaWindowProps {
@@ -46,6 +48,7 @@ export function MediaWindow({ open, busy, failed, onPhoto, onVoice, onClose }: M
             <CaptureStep
               kind={open.kind}
               title={open.title}
+              heading={false}
               t={machine}
               onPhoto={onPhoto}
               onVoice={(blob) => onVoice(blob, openedAt.current)}
