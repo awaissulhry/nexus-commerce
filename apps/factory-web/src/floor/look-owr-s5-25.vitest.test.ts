@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { catalogueFor, createTranslator } from '../lib/i18n/messages'
+import { CATALOGUE, catalogueFor, createTranslator, URDU } from '../lib/i18n/messages'
 import type { FloorChatFile } from './chat/api'
 import { VoiceBubble } from './chat/view/parts'
+import { topCardShows } from './frame/offline'
+import { FLOOR_NAMESPACES } from './tasks/routes'
 
 /**
  * owr-s5-25 — a photo in the right basket's chat (step 1: the server's, floornotes/basket-link.pg), the floor's last px, the offline
@@ -133,5 +135,36 @@ describe('step 6 — line boxes and lines at the prototype\'s size (W-90 (h2), W
     // The question follows the people tiles inside the window (the rule's `+` reaches it); the Problem window has no question there.
     const view = src('./basket/help/view/HelpWindowView.tsx')
     expect(view).toMatch(/<div className="fw-h2-grid" role="group" aria-label=\{t\('ask\.whom'\)\}>[\s\S]*?<\/div>\s*\) : null\}\s*\{ask \? <p className="fw-h2-q">\{t\('ask\.question'\)\}<\/p> : null\}/)
+  })
+})
+
+describe('step 7 — no network = ONE line in the foot, as the design\'s fNet (W-84 (1); P fplus.js:103, floor.js:122 `fl-foot`; lead\'s pick A)', () => {
+  const view = src('./frame/view/FloorFrameView.tsx')
+
+  it('the frame places BASE\'s FloorOfflineLine FIRST in its foot (phone: above the dock and the bottom bar; tablet: above the dock)', () => {
+    expect(view).toContain("import { FloorOfflineLine } from '../../../lib/floor-offline/FloorOfflineLine'")
+    expect(view).toContain('const offline = frame.operator && !frame.online ? <FloorOfflineLine online={frame.online} waiting={frame.pending} /> : null')
+    expect(view).toMatch(/const foot = phone \? \(\s*<>\s*\{offline\}\s*\{dock \? <div className="fw-fdock">\{dock\}<\/div> : null\}\s*<PhoneBar/)
+    expect(view).toMatch(/\) : offline \|\| dock \? \(\s*<>\s*\{offline\}\s*\{dock\}\s*<\/>\s*\) : null/)
+  })
+
+  it('the DS card at the top: never offline (the foot line says it), never while sending; only refused actions, and the queue page\'s "Everything is recorded"', () => {
+    expect(view).toContain('const banner = frame.operator && topCardShows(frame) ? (')
+    expect(topCardShows({ online: false, pending: 4 })).toBe(false)
+    expect(topCardShows({ online: false, pending: 1, refused: 2 })).toBe(false)
+    expect(topCardShows({ online: true, pending: 3 })).toBe(false)
+    expect(topCardShows({ online: true, pending: 0 })).toBe(false)
+    expect(topCardShows({ online: true, pending: 1, refused: 1 })).toBe(true)
+    expect(topCardShows({ online: true, pending: 0, showSynced: true })).toBe(true)
+    expect(topCardShows({ online: true, pending: 2, showSynced: true })).toBe(false)
+    expect(topCardShows({ online: true, pending: 0, refused: Number.NaN })).toBe(false)
+    // "Open queue" (the refused actions' one door) stays on the card.
+    expect(view).toContain("onOpenQueue={frame.queueButton ? () => send({ type: 'queue' }) : undefined}")
+  })
+
+  it('the words: the catalogue in the floor app\'s namespaces, en + it (BASE\'s) and the Urdu drafts (the floor\'s)', () => {
+    expect(FLOOR_NAMESPACES).toContain('floor-offline')
+    expect(Object.keys(CATALOGUE.en['floor-offline']!).sort()).toEqual(['line', 'wait'])
+    expect(URDU['floor-offline']).toEqual({ line: 'نیٹ ورک نہیں ہے۔ آپ کا کام اس فون میں محفوظ ہے۔', wait: 'انتظار میں' })
   })
 })
