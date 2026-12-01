@@ -197,7 +197,8 @@ export const readyOrderSchema = z.object({
   status: z.string(),
   companyId: z.string(),
   partyId: z.string(),
-  party: z.object({ code: z.string(), legalName: z.string() }),
+  // F1 (owr-f1-a): + the trade name (additive; absent in an older answer) — the customer's short name is `customerNameOf`'s.
+  party: z.object({ code: z.string(), legalName: z.string(), tradeName: z.string().nullable().optional() }),
   /**
    * F-OP-132 (B-OP-070 "ship together"): asked with `together`, may this order ship with the asked one (null: the asked order
    * itself, or not asked). Only ever the same customer's orders.

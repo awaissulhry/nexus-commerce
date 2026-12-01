@@ -151,8 +151,10 @@ describe('owr-s4-6b P6 — the customer\'s Products: TWO cards only', () => {
       const page = mainOf(render('cards', locale))
       expect(page.match(/fw-pcat-group-title/g)?.length, locale).toBe(2)
       expect(page).toContain(words(locale)('list.yours'))
-      // owr-s4-17 (moved pin): the page is HTML — React writes the apostrophe of "The factory's range" as &#x27; (prototype prod.js:151)
-      expect(page).toContain(words(locale)('list.range').replace(/'/g, '&#x27;'))
+      // owr-s4-17 (moved pin) + F1: the design's own apostrophe ’ (prototype prod.js:151) — React writes it as it is; a straight one would
+      // be &#x27; and is not the design's.
+      expect(page).toContain(words(locale)('list.range'))
+      if (locale === 'en') expect(words(locale)('list.range')).toBe('The factory’s range')
       expect(page, locale).not.toContain('type="search"')
       expect(page, locale).not.toContain('aria-pressed')
       expect(page, locale).not.toMatch(/\b(?:list|newDesign)\.[a-zA-Z]+\b/)
@@ -286,12 +288,12 @@ describe('owr-s4-6b P9 — the product page\'s words as the design', () => {
     expect(page).toContain("variant: 'primary', size: 'lg', icon: <Plus size={14} aria-hidden />,")
     expect(page).not.toContain("label: words.t('catalogue.title')")
     expect(words('en')('list.title')).toBe('Products')
-    expect([words('en')('band.own'), words('en')('band.range'), words('en')('band.active')]).toEqual(['Your design', "The factory's range", 'Active'])
+    expect([words('en')('band.own'), words('en')('band.range'), words('en')('band.active')]).toEqual(['Your design', 'The factory’s range', 'Active']) // F1: the design's apostrophe (prototype prod.js:39)
     expect([words('it')('band.own'), words('it')('band.range'), words('it')('band.active')]).toEqual(['Il vostro design', 'La gamma della fabbrica', 'Attivo'])
-    // the answer line in the design's words (prod.js:85): "It is in 2 orders of yours." / "From the factory's range."
+    // the answer line in the design's words (prod.js:85): "It is in 2 orders of yours." / 'From the factory’s range.'
     expect(words('en')('overview.answer.orders', { count: 2 })).toBe('It is in 2 orders of yours.')
     expect(words('en')('overview.answer.orders', { count: 1 })).toBe('It is in 1 order of yours.')
-    expect(words('en')('overview.answer.range')).toBe("From the factory's range.")
+    expect(words('en')('overview.answer.range')).toBe('From the factory’s range.')
     // the Active chip in the design's emerald (DS tokens), the picture 36 px
     const css = read('./catalogue.css')
     expect(css).toMatch(/\.nds-pill\.fw-pprod-active \{\s*color: var\(--nds-grid-tone-emerald-fg\);\s*background: var\(--nds-grid-tone-emerald-bg\);/)
