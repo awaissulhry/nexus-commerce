@@ -135,6 +135,18 @@ body {
   --ag-header-background-color: var(--nds-grid-bg);
 }
 
+/* owr-b-32 (32.10; S1's 2026-12-01 00:51 asks, answered 01:0x): THE PHONE'S BOTTOM BAR — the open page's tab is said by its words and its
+   icon in the primary, with NO accent line over it (prototype css/base.css:211-214: `.bottombar button[aria-current="page"]{color:
+   var(--nds-primary)}`, nothing else; base.css:210 the bar's own line on top). The DS draws a 3 px bar over the open tab (packages/ui
+   components/BottomBar/bottom-bar.css:63-71 `.nds-bottombar-tab::before`, :74 `.nds-bottombar-tab.on::before{background:var(
+   --nds-brand-accent, var(--nds-primary))}`) and already paints the open tab's words and icon in the primary (:73). So the bar over the
+   tab is clear again, nothing else. WEIGHT: the DS sheet comes with its component (BottomBar.tsx imports it), so it may load after
+   this file: the bar's own class makes this rule one step heavier (0,3,1 over the DS's 0,2,1). WHERE: the office AND the portal (their phone bar is the DS BottomBar; the floor draws its own bar,
+   floor/frame/view/PhoneBars.tsx). DS tokens only; packages/ui untouched. */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-bottombar .nds-bottombar-tab.on::before {
+  background: transparent;
+}
+
 /* owr-b-32 (32.1, look S5 W-98 (1), W-6 (4); shared-asks 2026-11-30 12:11 (2)): THE FLOOR'S DONE IN DARK as the design draws it — its dark
    green with white words (prototype css/v2.css:334 `.bigbtn.ok{--t-solid:#047857}` over v2.css:329 `.bigbtn{…border:3px solid
    var(--t-solid);background:var(--t-solid);color:#fff…}`; the prototype never restates it in dark), and the next department's chip on
