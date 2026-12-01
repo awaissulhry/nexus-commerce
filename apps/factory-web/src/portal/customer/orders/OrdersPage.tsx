@@ -27,7 +27,7 @@ import { useOrderWords } from './words'
 // ---- owb-po7.2 + po7.3: the drafts bar, Send… (Review and send), Take it back, Delete the drafts, Withdrawn, the picture window.
 import { Banner } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives' // owb-po7b: the delete question's buttons · owb-po-lm2: Find an order…
-import { ChevronRight, Landmark, Plus, SlidersHorizontal } from 'lucide-react' // owr-s2-3 (P12): + New row · Customise; owr-s2-7: Prices ›
+import { Banknote, ChevronRight, Plus, SlidersHorizontal } from 'lucide-react' // owr-s2-3 (P12): + New row · Customise; owr-s2-7: Prices › (owr-s2-42 item 9: the design's `bank` = Banknote)
 import type { PreferencesValue } from '@nexus/ui/patterns'
 import { PreferencesModal } from '../../../lib/i18n/ds-parts'
 import { pickedColumnsOf, pickedOfPreferences, preferencesOfPicked } from '../../../lib/orders-sheet/columns'
@@ -711,7 +711,7 @@ function ListContainer() {
             sentPrices ? (
               <Button asChild size="sm" variant="ghost">
                 <a href={sentPrices}>
-                  <Landmark size={14} aria-hidden /> {ts('ordersSheet.prices')} <ChevronRight size={14} aria-hidden />
+                  <Banknote size={14} aria-hidden /> {ts('ordersSheet.prices')} <ChevronRight size={14} aria-hidden />
                 </a>
               </Button>
             ) : null

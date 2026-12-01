@@ -332,3 +332,20 @@ describe('owr-s2-42 item 8 — the M-40 cards\' corner 12, C-O10a\'s phone cards
     expect(read('../../../lib/record-thread/files-view/view/AddFileWindow.tsx')).toContain("placeholder={t('add.namePh')} disabled={busy} data-autofocus onChange=")
   })
 })
+
+// ---- item 9: the banknote (the design's `bank` icon = lucide Banknote; sprite i-bank: a note, a circle, two dots) ---------------------------
+describe('owr-s2-42 item 9 — the portal\'s bank icon is lucide Banknote, never Landmark', () => {
+  const FILES = ['../../../portal/customer/orders/OrdersPage.tsx', '../../../portal/customer/orders/view/PriceCheck.tsx', '../../../portal/customer/documents/view/PayDialog.tsx', '../../../portal/customer/orders/sheet/view/SheetParts.tsx', '../../../portal/shell/nav/portal-nav.ts']
+
+  it('each of the five places draws Banknote and imports no Landmark', () => {
+    for (const file of FILES) {
+      const text = read(file)
+      expect(text, file).toMatch(/import \{[^}]*\bBanknote\b[^}]*\} from 'lucide-react'/)
+      expect(text, file).not.toContain('Landmark')
+    }
+  })
+
+  it('the Orders › Prices row of the portal menu (S1\'s yes, owr-s2-42-NAV-OK)', () => {
+    expect(read('../../../portal/shell/nav/portal-nav.ts')).toContain("{ id: 'orders.prices', label: 'nav.prices', href: '/prices', icon: Banknote, permission: 'portal.salesOrders.view', money: true, built: true }")
+  })
+})

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Camera, CircleCheck, Eye, FileText, Landmark, List, Sheet, ShoppingBag, Trash2, Undo2 } from 'lucide-react'
+import { Banknote, Camera, CircleCheck, Eye, FileText, List, Sheet, ShoppingBag, Trash2, Undo2 } from 'lucide-react' // owr-s2-42 item 9: the design's `bank` = Banknote
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -118,7 +118,7 @@ export function SentLine({ model, onTakeBack, onOk }: { model: SentLineModel; on
           {model.prices ? (
             <Button asChild size="sm">
               <a href={model.prices}>
-                <Landmark size={14} aria-hidden /> {t('ordersSheet.openPrices')}
+                <Banknote size={14} aria-hidden /> {t('ordersSheet.openPrices')}
               </a>
             </Button>
           ) : null}
