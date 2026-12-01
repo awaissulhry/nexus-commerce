@@ -92,6 +92,25 @@ export function OverheadHint({ rule }: { rule?: Words | null }) {
   )
 }
 
+/**
+ * owr-s4-29 (F1, named by owr-f1-b; honest UI): the READ-ONLY overhead line (a person without the costing right sees no field) says the
+ * same as the field's hint: the overhead in force, then, on a line of its own, the rule in force on the product in the rates card's words.
+ */
+export function OverheadLine({ overhead, rule }: { overhead: string; rule?: Words | null }) {
+  const t = useT('products-cost')
+  return (
+    <p className="fw-ct-hint">
+      {overhead ? t('rates.overheadIs', { pct: overhead }) : t('rates.noOverhead')}
+      {rule ? (
+        <>
+          <br />
+          {rich(t('rates.overheadRule', { overhead: t(rule.key, rule.params) }))}
+        </>
+      ) : null}
+    </p>
+  )
+}
+
 export function RatesWindow({ model, actions }: { model: RatesWindowModel; actions: RatesWindowActions }) {
   const t = useT('products-cost')
   const say = (words: Words) => t(words.key, words.params)
@@ -181,7 +200,7 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
                   <Input fieldClassName="fw-ct-in140" inputMode="numeric" maxLength={6} value={model.overhead} onChange={(event) => actions.onOverhead(event.target.value)} />
                 </Field>
               ) : (
-                <p className="fw-ct-hint">{model.overhead ? t('rates.overheadIs', { pct: model.overhead }) : t('rates.noOverhead')}</p>
+                <OverheadLine overhead={model.overhead} rule={model.overheadRule} />
               )}
               {/* owr-s4-6 (C10): each leather against the reference, read only — no field to type (plan.md § 2). owr-s4-14c (SP-13; cost.js:109):
                   "<leather>, % more than <reference>" whenever the reference is known (the Cost tab passes the product's main leather).
