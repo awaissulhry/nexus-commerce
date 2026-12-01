@@ -15,7 +15,8 @@ import { newIdempotencyKey } from '../../../lib/api/client'
  *   solve        today's POST /production/calls/:callId/solve (production.calls.answer): "Problem solved"
  *   give         today's POST /production/dispatch/assignments, the bundle only (fl4's seam: the server finds its step)
  *   from floor   GET /production/baskets/from-the-floor?salesOrderId= (workorders.view) · POST /production/baskets/late/:id/answer
- *                (orders.manage) · Share with the customer = today's POST /files/:fileId/use-on (files.upload)
+ *                (orders.manage) · Share with the customer = today's POST /files/:fileId/use-on (files.upload) · owr-s5-29: Keep inside =
+ *                POST /production/baskets/from-the-floor/photos/:fileId/keep (files.upload + files.manage, stored)
  *   team asks    owb-fl-lm4: GET /production/baskets/team-asks?siteId= (production.calls.view) · Done = today's POST
  *                /production/calls/:callId/solve (production.calls.answer)
  */
@@ -184,7 +185,7 @@ export const fromTheFloorSchema = z.object({
       at: z.string(),
       basketCode: z.string().nullable().optional(),
       shared: z.boolean(),
-      /** Kept inside: the office decided the customer does not see it (absent: not decided). */
+      /** owr-s5-29 step 4: kept inside — the office decided the customer does not see it (stored by the server; absent: not decided). */
       kept: z.boolean().optional(),
       what: z.object({ kind: z.string(), words: z.string().nullable().optional() }).nullable().optional(),
     }),
@@ -201,6 +202,13 @@ export const readFromTheFloor = (api: ApiClient, salesOrderId: string, signal?: 
 
 export const answerLate = (api: ApiClient, lateId: string, state: 'KEPT' | 'CHANGED'): Promise<unknown> =>
   api.request('POST', `/production/baskets/late/${encodeURIComponent(lateId)}/answer`, { body: { state }, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })
+
+/**
+ * owr-s5-29 step 4 — Keep inside, STORED (the lead's pick A): POST /production/baskets/from-the-floor/photos/:fileId/keep {salesOrderId}
+ * (office only; files.upload + files.manage, as Share; once — a second keep or a shared photo answers in words, 409).
+ */
+export const keepPhoto = (api: ApiClient, fileId: string, salesOrderId: string): Promise<unknown> =>
+  api.request('POST', `/production/baskets/from-the-floor/photos/${encodeURIComponent(fileId)}/keep`, { body: { salesOrderId }, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })
 
 /** Share with the customer: today's "use on" carries the photo to the order, seen by the office and the customer (sales / owner only). */
 export const sharePhoto = (api: ApiClient, fileId: string, salesOrderId: string): Promise<unknown> =>

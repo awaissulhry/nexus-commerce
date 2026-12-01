@@ -6,7 +6,8 @@ import en from '../../../../../../messages/en/production-baskets.json'
 import it_ from '../../../../../../messages/it/production-baskets.json'
 import { messagesFor } from '../../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../../lib/i18n/provider'
-import { fromTheFloorSchema, type FromTheFloor } from '../../api'
+import type { ApiClient } from '../../../../../lib/api/client'
+import { fromTheFloorSchema, keepPhoto, type FromTheFloor } from '../../api'
 import { FromTheFloorView, type FromTheFloorActions, type FromTheFloorModel } from './FromTheFloorView'
 import { answerOf, oldestFirst, photoStateOf, photoTitleOf, shareAllOf, shareInOrder, toneOf, waitingCount } from './model'
 
@@ -195,5 +196,35 @@ describe('owr-s5-29 step 3 — Share all n with the customer (P fplus.js:192, :2
   it('while something runs every act of the card waits (held, with the busy words)', () => {
     const html = draw(model(three, { busy: 'share-all' }))
     expect(html).not.toMatch(/<button(?![^>]*aria-disabled="true")[^>]*>(?:(?!<\/button>)[\s\S])*Share with the customer/)
+  })
+})
+
+describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A)', () => {
+  it('a photo the server says is kept no longer waits: n, the tone and Share all leave it out; it says "Kept inside"', () => {
+    const value = read({ photos: [photo('f1', 1, { kept: true }), photo('f2', 2)] })
+    expect(waitingCount(value)).toBe(1)
+    expect(shareAllOf(value, true)).toBeNull()
+    expect(toneOf(read({ photos: [photo('f1', 1, { kept: true })] }))).toBe('slate')
+    expect(answerOf(read({ photos: [photo('f1', 1, { kept: true })] })).lead).toEqual({ kind: 'nothingWaits' })
+    const text = textOf(draw(model(read({ photos: [photo('f1', 1, { kept: true })] }))))
+    expect(text).toContain('Kept inside')
+    expect(text).not.toContain('Keep inside')
+    expect(fromTheFloorSchema.parse(read({ photos: [photo('f1', 1, { kept: true })] })).photos[0]!.kept).toBe(true)
+  })
+
+  it('Keep inside calls the server once per tap (POST …/from-the-floor/photos/:fileId/keep with the order, its own key)', async () => {
+    const calls: unknown[][] = []
+    const api = { request: async (...args: unknown[]) => calls.push(args) } as unknown as ApiClient
+    await keepPhoto(api, 'file-1', 'order-1')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]![0]).toBe('POST')
+    expect(calls[0]![1]).toBe('/production/baskets/from-the-floor/photos/file-1/keep')
+    expect(calls[0]![2]).toMatchObject({ body: { salesOrderId: 'order-1' }, idempotencyKey: expect.any(String) })
+  })
+
+  it('no page memory any more: the part sends Keep inside and reads again (a reload shows it as kept)', () => {
+    const part = readFileSync(new URL('../FromTheFloorPart.tsx', import.meta.url), 'utf8')
+    expect(part).toContain('onKeep: (fileId) => void run(fileId, () => keepPhoto(api, fileId, orderId))')
+    expect(part).not.toContain('setKept')
   })
 })

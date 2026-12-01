@@ -7,7 +7,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { changePromise, getOrder } from '../../../sales/orders/api'
-import { answerLate, readFromTheFloor, sharePhoto, type FromTheFloor } from '../api'
+import { answerLate, keepPhoto, readFromTheFloor, sharePhoto, type FromTheFloor } from '../api'
 import { BASKETS_NAMESPACE, BASKETS_NAMESPACES } from '../model'
 import { FromTheFloorView } from './from-the-floor/FromTheFloorView'
 // The base's slot rule (as OrderTeamPart / OrderStructurePart): no office session (a server-drawn page, a test) → draw nothing.
@@ -22,6 +22,7 @@ import { PromiseWindow, type PromiseWindowModel } from './from-the-floor/Promise
  * orders (the baskets). Office only: the customer never reaches it.
  * owr-s5-29 step 2: drawn as the design's card (FromTheFloorView, the shared section kit — whose words are the order page's `orders`
  * catalogue, loaded beside this part's); nothing before the order has started (the read's `started`); "Changed on the floor" left it.
+ * owr-s5-29 step 4: Keep inside calls the server (stored; it was page memory, gone after a reload).
  */
 export interface FromTheFloorPartProps {
   /** The company the page works in (the session's). */
@@ -57,7 +58,6 @@ function Part({ orderId }: FromTheFloorPartProps) {
   const { permissions } = useOfficeSession()
   const [read, setRead] = useState<FromTheFloor | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
-  const [kept, setKept] = useState<readonly string[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [promise, setPromise] = useState<(PromiseWindowModel & { lateId: string; version: number | null }) | null>(null)
@@ -125,17 +125,15 @@ function Part({ orderId }: FromTheFloorPartProps) {
     }
   }
 
-  // Keep inside on this page (until the server keeps it): the photo reads as kept.
-  const shown = read ? { ...read, photos: read.photos.map((photo) => (kept.includes(photo.fileId) ? { ...photo, kept: true } : photo)) } : null
-
   return (
     <>
       <FromTheFloorView
-        model={{ state, read: shown, canShare: mayShare(permissions), canAnswer: mayAnswerLate(permissions), busy, problem }}
+        model={{ state, read, canShare: mayShare(permissions), canAnswer: mayAnswerLate(permissions), busy, problem }}
         actions={{
           onShare: (fileId) => void run(fileId, () => sharePhoto(api, fileId, orderId)),
           onShareAll: (fileIds) => void shareAll(fileIds),
-          onKeep: (fileId) => setKept((now) => (now.includes(fileId) ? now : [...now, fileId])),
+          // owr-s5-29 step 4: Keep inside is stored by the server (no page memory: a reload shows it as kept).
+          onKeep: (fileId) => void run(fileId, () => keepPhoto(api, fileId, orderId)),
           onHolds: (lateId) => void run(lateId, () => answerLate(api, lateId, 'KEPT')),
           onChange: (lateId) => void openPromise(lateId),
           onRetry: () => {
