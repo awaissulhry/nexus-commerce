@@ -4,6 +4,7 @@ import { FILE_ASK_KINDS } from '@nexus/factory-domain/files/asks' // B-OF-034
 import { FLOOR_NOTE_LIMITS, FLOOR_NOTE_TILE_CODES } from '@nexus/factory-domain/production/floornotes/rules'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { fileView, presignedView } from '../../../platform/files/contract'
+import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall2
 // owb-fl3 (S5 server B): Tell the office, the Me page.
 import { SUGGESTION_KINDS, SUGGESTION_LIMITS } from '@nexus/factory-domain/production/baskets/signals'
 import { departmentView } from '../departments/contract'
@@ -39,7 +40,8 @@ export const announceBody = input({
 
 export const announceContract = defineContract({ params: workOrderParams, body: announceBody, response: { 201: output({ file: fileView, upload: presignedView, reminder }) } })
 
-export const completeContract = defineContract({ params: input({ workOrderId: id(), fileId: id() }), response: { 200: output({ file: fileView }) } })
+// owr-f1-wall2: the floor's view of the file (platform/files/floor-view.ts; notes.ts completeFile strips the office's columns).
+export const completeContract = defineContract({ params: input({ workOrderId: id(), fileId: id() }), response: { 200: output({ file: floorFileView }) } })
 
 export const noteBody = input({
   /** The tablet's id for the note (A1 §3.8): one note, once, also from the offline queue. */

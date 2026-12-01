@@ -7,6 +7,7 @@ import { ASK_TO_KINDS } from '@nexus/factory-domain/production/baskets/signals'
 import { OWN_COLUMN_KINDS } from '@nexus/factory-domain/sales/own-columns/rules'
 import { MAX_BASKETS_PER_ACT, MOVE_KINDS, MOVE_NOTE_MAX, MOVE_REASONS, ROUTE_EDIT_KINDS, ROUTE_REASONS } from '@nexus/factory-domain/production/baskets/moves'
 import { fileView, presignedView } from '../../../platform/files/contract'
+import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall2
 
 /**
  * The basket on a phone (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1" is the contract, the web builders write
@@ -269,7 +270,8 @@ export const photoCompleteContract = defineContract({
     clientEventId: z.string().regex(CLIENT_SCAN_ID, 'Expected 8 to 64 letters, digits, dots, colons, underscores or hyphens.'),
     occurredAt: instant().optional(),
   }),
-  response: { 200: output({ file: fileView, tick: output({ id: id(), stepCode: z.string(), outcome: z.string(), fileId: id(), at: instant() }) }) },
+  // owr-f1-wall2: the floor's view of the file (platform/files/floor-view.ts; photo.ts completePhoto strips the office's columns).
+  response: { 200: output({ file: floorFileView, tick: output({ id: id(), stepCode: z.string(), outcome: z.string(), fileId: id(), at: instant() }) }) },
 })
 
 // ---- owb-fl2: moves by hand, undo, route edits -------------------------------------------------------------------------------

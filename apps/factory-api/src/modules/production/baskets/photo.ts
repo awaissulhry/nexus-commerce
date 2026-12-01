@@ -19,6 +19,7 @@ import { refuseIfHeld } from '../scans/scans'
 import { lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor, hasAcknowledgedNotice } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
+import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall2
 
 /**
  * The quality step's photo (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1" QC photo; owb-fl0's
@@ -97,9 +98,12 @@ export async function completePhoto(request: FastifyRequest, params: { readonly 
   const context = floorOf(request)
   const { bundleId, workOrder } = await basketStep(request, context, params.bundleId, body.workOrderOperationId, params.stepCode)
   const uploader = siteUploader(request, context.tenantId, workOrder)
-  const owned = isUuid(params.fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: params.fileId, recordType: 'WorkOrder', recordId: workOrder.id, kind: 'PHOTO' }, select: { id: true } })) : null
+  // owr-f1-wall2: only a file shared with this site's floor (the mark announcePhoto gives every step photo): an office-only file of
+  // the work order — available or still pending — is the same "File not found." as an unknown id: never confirmed, never a tick.
+  const owned = isUuid(params.fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: params.fileId, recordType: 'WorkOrder', recordId: workOrder.id, kind: 'PHOTO', ...sharedWithFloorAt(workOrder.siteId) }, select: { id: true } })) : null
   if (!owned) throw new NotFoundError('File not found.')
-  const file = await completeUpload(processFiles(), uploader, params.fileId, idempotencyKeyFrom(request) ?? `${keyOf(context, body.clientEventId)}.file`)
+  // owr-f1-wall2: the floor's view of the file (the system uploader answers with the office's columns).
+  const file = asFloorFile(await completeUpload(processFiles(), uploader, params.fileId, idempotencyKeyFrom(request) ?? `${keyOf(context, body.clientEventId)}.file`))
   // A resend under the same client event id: the tick recorded first (same step, basket and photo), else CLIENT_ID_REUSED.
   const before = await request.withClient((db) => readTickByClient(db, context.deviceId, body.clientEventId))
   if (before) {

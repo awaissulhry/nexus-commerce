@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
-import { fileView, presignedView } from '../../files/contract'
+import { presignedView } from '../../files/contract'
+import { floorFileView } from '../../files/floor-view' // owr-f1-wall2: moved there (one floor file view)
 import { FLOOR_CHAT_LIMITS, FLOOR_FACES, FLOOR_MENTIONS, FLOOR_MESSAGE_KINDS, FLOOR_SEARCH_KINDS } from './rules'
 
 /**
@@ -162,9 +163,8 @@ export const floorChatPostContract = defineContract({ params: keyParams, body: f
  * owr-f1-wall (the money wall on the floor chat's answers, contract.vitest "no money field anywhere"): the files platform's view without
  * its `priced` lock flag. A floor chat file is the floor's own upload, never priced: a priced file never goes to a floor (files.ts
  * pricedFileProblem; setPriced takes FLOOR off), write.ts asFloorFile strips the key, and complete takes only a FLOOR file — now the
- * floor's answer cannot carry it either.
+ * floor's answer cannot carry it either. (owr-f1-wall2: `floorFileView` lives in platform/files/floor-view.ts, for every floor route.)
  */
-const floorFileView = fileView.omit({ priced: true })
 
 export const floorChatFileContract = defineContract({
   params: keyParams,
