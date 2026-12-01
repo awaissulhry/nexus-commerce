@@ -197,6 +197,16 @@
     "pieces": "{count} pezzi · {closed} chiusi a saldo",
     "piecesOnly": "{count} pezzi"
   },
+  "orderLines": {
+    "title": "Margine per riga",
+    "line": "Riga",
+    "pieces": "Pezzi",
+    "price": "Prezzo",
+    "cost": "Costo",
+    "margin": "Margine",
+    "noCost": "nessun costo",
+    "closed": "{count} chiusi a saldo"
+  },
   "shares": {
     "title": "Ordini di lavoro dietro il costo",
     "none": "Nessun ordine di lavoro lo produce ancora: il costo è quello del preventivo.",
