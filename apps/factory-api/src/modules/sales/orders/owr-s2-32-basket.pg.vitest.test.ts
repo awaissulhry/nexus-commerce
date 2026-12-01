@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { BASKET_ACTIONS, basketCodeOf, movedStepsOf } from './latest-log'
@@ -90,6 +93,27 @@ describe('owr-s2-32 step 2 — Today › Last changes: the basket and where it w
     for (const row of rows.filter((entry) => entry.action === 'CHANGED_ON_FLOOR')) expect(row.who.face).toBe('DEPARTMENT')
     expect(JSON.stringify(rows)).not.toContain(WORKER)
     expect(await latest('onlyP4')).toEqual([])
+  })
+
+  // The lead (2026-12-01): the order history the CUSTOMER reads (the portal's order log and its last news) and any floor read go through
+  // ONE allow-list — a wall. Today's basket context (`rowLabels`, `stepDepartments`: opt-in fields of factory-domain order-log/build) must
+  // never reach another reader: no other caller of buildOrderLog may hand them (the portal's log.ts and last-news.ts, the office's own
+  // order log — SAME above). The floor reads no order log (no caller under modules/production).
+  it('WALL: the customer\'s and the floor\'s reads of the same log carry NO basket context — only Today\'s read hands it', () => {
+    const src = fileURLToPath(new URL('../../../', import.meta.url))
+    const callers: string[] = []
+    const walk = (folder: string): void => {
+      for (const name of readdirSync(folder)) {
+        const path = join(folder, name)
+        if (statSync(path).isDirectory()) walk(path)
+        else if (name.endsWith('.ts') && !name.includes('.vitest.test.') && !name.endsWith('.test.ts') && readFileSync(path, 'utf8').includes('buildOrderLog(')) callers.push(relative(src, path).split('\\').join('/'))
+      }
+    }
+    walk(src)
+    expect(callers.sort()).toEqual(['modules/sales/orders/latest-log.ts', 'modules/sales/orders/log.ts', 'modules/sales/portal-orders/last-news.ts', 'modules/sales/portal-orders/log.ts'])
+    const handing = callers.filter((file) => /\b(rowLabels|stepDepartments)\b/.test(readFileSync(join(src, file), 'utf8')))
+    expect(handing).toEqual(['modules/sales/orders/latest-log.ts'])
+    expect(callers.some((file) => file.startsWith('modules/production/'))).toBe(false)
   })
 
   it('the pure helpers: a code only on an order\'s row of a basket action; the steps a move names', () => {
