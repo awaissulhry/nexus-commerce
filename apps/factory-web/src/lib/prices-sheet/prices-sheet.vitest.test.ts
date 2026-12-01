@@ -1247,7 +1247,8 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(cellOf(ctx('office'), { key: 'totals', kind: 'T', order: null, line: null })).toMatch(/^<span class="fw-prs-id fw-prs-id-total">/)
     expect(css).toMatch(/\n\.fw-prs-id,\n\.fw-prs-fprice,\n\.fw-prs-cardline \{[^}]*gap: var\(--nds-space-6\);/)
     expect(ruleOf(css, '.fw-prs-badge')).toContain('width: 18px;')
-    expect(cells).toContain('<span className="fw-prs-id fw-prs-id-order">')
+    // owr-s4-26 (moved): the P row's class, with `is-act` when the row holds an act ("+" or bin)
+    expect(cells).toContain("<span className={addPiece || onBin ? 'fw-prs-id fw-prs-id-order is-act' : 'fw-prs-id fw-prs-id-order'}>")
   })
 
   // ---- the rule -------------------------------------------------------------------------------------------------------------
@@ -1479,9 +1480,17 @@ describe('owr-s4-25 — the order cell keeps its act whole; the C badge has no f
     const at = css.indexOf(`\n${selector} {`)
     return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
   }
-  it('the dots give way first, then the name ends in "…"; the "+" and the bin never shrink (round 5 part 3: the "+" showed 0.5 of 16 px)', () => {
+  // owr-s4-26 (moved; round 5 part 4: the 0.001 shrink weight drew "…" on shipped rows whose dots still showed): the name never shrinks;
+  // only a row with an act caps it (the cell less 158 px), so its "+" / bin stays whole.
+  it('the dots give way first; the name never shrinks, and only a row with an act caps it at the cell less 158 px; the "+" and bin never shrink', () => {
     const name = ruleOf('.fw-prs-id.fw-prs-id-order > .fw-prs-door')
-    for (const part of ['flex: 0 0.001 auto;', 'min-width: 0;', 'overflow: hidden;', 'text-overflow: ellipsis;']) expect(name, part).toContain(part)
+    expect(name).toContain('flex: none;')
+    expect(name).not.toContain('text-overflow')
+    expect(name).not.toContain('0.001')
+    const capped = ruleOf('.fw-prs-id.fw-prs-id-order.is-act > .fw-prs-door')
+    for (const part of ['max-width: calc(100% - 158px);', 'overflow: hidden;', 'text-overflow: ellipsis;']) expect(capped, part).toContain(part)
+    const cells = readFileSync(new URL('./view/PriceCells.tsx', import.meta.url), 'utf8')
+    expect(cells).toContain("className={addPiece || onBin ? 'fw-prs-id fw-prs-id-order is-act' : 'fw-prs-id fw-prs-id-order'}")
     expect(ruleOf('.fw-prs-id > .fw-osh-dots')).toContain('flex: 0 1 54px;')
     expect(ruleOf('.fw-prs-id > .fw-osh-dots')).toContain('min-width: 0;')
     expect(ruleOf('.fw-prs-id > .nds-btn.sm.icon.fw-prs-add')).toContain('flex: none;')
