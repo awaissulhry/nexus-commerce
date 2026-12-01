@@ -236,15 +236,7 @@
     "addN_other": "Add {count} to the order"
   },
   "filters": {
-    "title": "Find a product",
-    "search": "Search the catalogue",
-    "searchHint": "Code or name",
-    "toggle": "Filters",
-    "toggleN": "Filters ({count})",
-    "clear": "Clear all",
-    "category": "Category",
-    "season": "Season",
-    "ppe": "Certificate class"
+    "title": "Find a product"
   },
   "card": {
     "noPhoto": "No photo yet",
@@ -254,8 +246,7 @@
     "colours_one": "{count} colour",
     "colours_other": "{count} colours",
     "sizes": "Sizes",
-    "from": "from {price}",
-    "add": "Add to order"
+    "from": "from {price}"
   },
   "col": {
     "style": "Product",

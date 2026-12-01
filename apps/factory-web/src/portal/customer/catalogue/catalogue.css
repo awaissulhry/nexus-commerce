@@ -142,14 +142,6 @@ a.fw-pcat-name:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.fw-pcat-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--nds-space-8);
-  margin-top: auto;
-}
-
 /* owr-s4-6b (P8, prototype prod.js:153-158 productModal 'pnew'): the "A new design" window's body — the name, the type chips, one note. */
 .fw-pcat-new {
   display: flex;

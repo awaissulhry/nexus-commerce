@@ -337,7 +337,7 @@ describe('owr-s4-19 — no printable sheet page, no style window: a card opens t
     const view = read('./view/CatalogueView.tsx')
     for (const gone of ['StyleDetailDialog', 'detail']) expect(view, gone).not.toContain(gone)
     const model = read('./model.ts')
-    for (const gone of ["search.set('style'", 'resultIds', 'style?: string']) expect(model, gone).not.toContain(gone)
+    for (const gone of ["search.set('style'", 'resultIds', 'style?: string', 'function catalogueHref', 'NO_FILTERS', 'VIEWS']) expect(model, gone).not.toContain(gone)
     const ids = (designScreen as unknown as DesignScreen<unknown>).cases.map((entry) => entry.id)
     expect(ids.filter((id) => id.startsWith('detail'))).toEqual([])
     expect(ids).toEqual(expect.arrayContaining(['cards', 'no-prices', 'may-not-order']))
@@ -345,7 +345,7 @@ describe('owr-s4-19 — no printable sheet page, no style window: a card opens t
 
   it('the cards draw no sheet link; New order\'s picker card opens the product page in a new tab (S2\'s yes); no sheet case in New order', () => {
     const cards = read('./view/StyleCards.tsx')
-    for (const gone of ['sheetHref', "t('card.sheet')", '/sheet']) expect(cards, gone).not.toContain(gone)
+    for (const gone of ['sheetHref', "t('card.sheet')", '/sheet', 'onOpen?:', 'onClick={onOpen}', 'add?:', "t('card.add')", 'fw-pcat-actions']) expect(cards, gone).not.toContain(gone)
     const picker = read('../neworder/view/Dialogs.tsx')
     expect(picker).toContain('productHref={productHref(model.prefix, style.id)}')
     expect(picker).not.toContain('/sheet`')
@@ -365,12 +365,12 @@ describe('owr-s4-19 — no printable sheet page, no style window: a card opens t
   it('the words, rules and key only they used are gone (it + en); the words the product page and the cards still read stay', () => {
     for (const locale of ['it', 'en'] as const) {
       const ordering = CATALOGUE[locale][NS] ?? {}
-      for (const gone of ['card.sheet', 'sheet.for', 'sheet.print', 'sheet.sizesOffered', 'sheet.title', 'sheet.titleNone', 'keys.nextStyle', 'dialog.close', 'filters.range', 'detail.ask', 'detail.facts', 'detail.colours_one', 'detail.colours_other', 'detail.sizeChart', 'detail.publicDoc', 'detail.missing', 'detail.failed', 'detail.later']) expect(ordering[gone], `${locale} ${gone}`).toBeUndefined()
-      for (const kept of ['detail.reading', 'card.add', 'card.noPhoto', 'keys.openStyle', 'keys.close', 'prices.none', 'ppe.class', 'held.mayNotAsk']) expect(ordering[kept], `${locale} ${kept}`).toBeTruthy()
+      for (const gone of ['card.sheet', 'sheet.for', 'sheet.print', 'sheet.sizesOffered', 'sheet.title', 'sheet.titleNone', 'keys.nextStyle', 'dialog.close', 'filters.range', 'detail.ask', 'detail.facts', 'detail.colours_one', 'detail.colours_other', 'detail.sizeChart', 'detail.publicDoc', 'detail.missing', 'detail.failed', 'detail.later', 'card.add', 'filters.search', 'filters.searchHint', 'filters.toggle', 'filters.toggleN', 'filters.clear', 'filters.category', 'filters.season', 'filters.ppe']) expect(ordering[gone], `${locale} ${gone}`).toBeUndefined()
+      for (const kept of ['detail.reading', 'filters.title', 'card.noPhoto', 'keys.openStyle', 'keys.close', 'prices.none', 'ppe.class', 'held.mayNotAsk']) expect(ordering[kept], `${locale} ${kept}`).toBeTruthy()
       expect((CATALOGUE[locale]['portal-product'] ?? {}).open, `${locale} portal-product open`).toBeUndefined()
     }
     const css = read('./catalogue.css')
-    for (const gone of ['.fw-pcat-sheet', '.fw-pcat-noprint', '@media print', '.fw-pcat-detail', '.fw-pcat-section', '.fw-pcat-h3', '.fw-pcat-links', '.fw-pcat-quiet']) expect(css, gone).not.toContain(gone)
+    for (const gone of ['.fw-pcat-actions', '.fw-pcat-sheet', '.fw-pcat-noprint', '@media print', '.fw-pcat-detail', '.fw-pcat-section', '.fw-pcat-h3', '.fw-pcat-links', '.fw-pcat-quiet']) expect(css, gone).not.toContain(gone)
     expect(css).toMatch(/a\.fw-pcat-name \{\s*color: var\(--nds-text-link\);/)
     const band = catalogueBandOf({ words: orderingWords('en'), start: `${PREFIX}/orders/new`, startHeld: null })
     expect(band.keys?.flatMap((entry) => entry.keys)).not.toContain('J')

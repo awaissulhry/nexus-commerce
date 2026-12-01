@@ -236,15 +236,7 @@
     "addN_other": "Aggiungi {count} all'ordine"
   },
   "filters": {
-    "title": "Trovate un prodotto",
-    "search": "Cerca nel catalogo",
-    "searchHint": "Codice o nome",
-    "toggle": "Filtri",
-    "toggleN": "Filtri ({count})",
-    "clear": "Togli tutti",
-    "category": "Categoria",
-    "season": "Stagione",
-    "ppe": "Classe di certificazione"
+    "title": "Trovate un prodotto"
   },
   "card": {
     "noPhoto": "Ancora nessuna foto",
@@ -254,8 +246,7 @@
     "colours_one": "{count} colore",
     "colours_other": "{count} colori",
     "sizes": "Taglie",
-    "from": "da {price}",
-    "add": "Aggiungi all'ordine"
+    "from": "da {price}"
   },
   "col": {
     "style": "Prodotto",

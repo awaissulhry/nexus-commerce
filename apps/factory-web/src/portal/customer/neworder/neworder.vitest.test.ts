@@ -7,7 +7,7 @@ import { REORDER_NOTICES as DOMAIN_NOTICES } from '@nexus/factory-domain/sales/p
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { catalogueHref, filterCount, filtersOf, NO_FILTERS, orderHeld, ppeKey, sizeMatrix, styleName, typeKey } from '../catalogue/model'
+import { filterCount, filtersOf, orderHeld, ppeKey, sizeMatrix, styleName, typeKey } from '../catalogue/model'
 import { designScreen as catalogueScreen } from '../catalogue/fixtures'
 import { pickerLineCount, pickerStyles } from './view/Dialogs'
 import { LIMITS, NOTICE_CODES, PROBLEM_CODES, SOURCES, STATUSES } from './api'
@@ -216,14 +216,12 @@ describe('the sheet', () => {
 })
 
 describe('the catalogue', () => {
-  it('reads and writes its filters in the address', () => {
+  it('reads its filters from the address', () => {
     const search = new URLSearchParams('q=jkt&category=JACKET&range=OWN_LABEL&ppe=CATEGORY_II&view=list')
     const filters = filtersOf(search)
     expect(filters).toEqual({ q: 'jkt', category: 'JACKET', season: null, ppe: 'CATEGORY_II', range: 'OWN_LABEL' })
     expect(filterCount(filters)).toBe(3)
-    // owr-s4-19 (S4, S2's yes): no `style=` term any more — the style window went (a card opens the product page).
-    expect(catalogueHref('/p/X', filters, { view: 'list' })).toBe('/p/X/catalogue?q=jkt&category=JACKET&ppe=CATEGORY_II&range=OWN_LABEL&view=list')
-    expect(catalogueHref('/p/X', NO_FILTERS)).toBe('/p/X/catalogue')
+    // owr-f1-b: the address writer `catalogueHref` went (no caller); the page only reads its filters.
     expect(filtersOf(new URLSearchParams('range=EVERYTHING')).range).toBe('ALL')
   })
   it('says a PPE category and a type from their codes, in both languages', () => {
