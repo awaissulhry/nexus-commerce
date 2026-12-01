@@ -34,6 +34,7 @@ import {
 } from '@nexus/factory-domain/product/changes/contracts'
 import { approverOptionsView, releasedList, releasedQuery } from '@nexus/factory-domain/product/changes/screens'
 import { fileView, presignedView } from '../../../platform/files/contract'
+import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /** The change requests' and change orders' contracts (B-W2b-226): the bodies and answers are factory-domain's product/changes/contracts. */
 
@@ -49,7 +50,8 @@ export const workOrderChangesContract = defineContract({ params: workOrderParams
 
 export const floorRequestContract = defineContract({ body: floorRequestBody, response: { 201: output({ changeRequest: output({ id: id() }), replayed: z.boolean() }) } })
 export const floorPhotoContract = defineContract({ params: requestParams, body: photoBody, response: { 201: output({ file: fileView, upload: presignedView }) } })
-export const floorPhotoCompleteContract = defineContract({ params: photoParams, response: { 200: output({ file: fileView }) } })
+// owr-f1-wall3: the floor's view of the file (platform/files/floor-view.ts; a floor-only route).
+export const floorPhotoCompleteContract = defineContract({ params: photoParams, response: { 200: output({ file: floorFileView }) } })
 
 export const listOrdersContract = defineContract({ querystring: orderListQuery, response: { 200: orderList } })
 export const readOrderContract = defineContract({ params: orderParams, response: order })
