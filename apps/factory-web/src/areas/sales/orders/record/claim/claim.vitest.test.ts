@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { OFFICE_CHANNELS } from '@nexus/factory-domain/quality/complaints/rules'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
@@ -129,5 +129,24 @@ describe('every word of the office door in en AND it', () => {
     const keys = ['office.held.mayComplaint', 'office.held.mayReturn', 'office.held.nothing', 'office.held.channel', 'office.held.piece', 'office.held.reason', 'office.held.text', 'office.refused', 'office.failed', 'reading', 'size']
     for (const locale of ['en', 'it'] as const) for (const key of keys) expect(CATALOGUE[locale][CLAIM_NS]?.[key], `${locale} ${key}`).toBeTruthy()
     expect(CATALOGUE.en[CLAIM_NS]?.['office.held.channel']).toBe('Choose how it came in first.')
+  })
+})
+
+describe('the order page\'s door: ONE "Log a complaint or a return…" replaces the two doors to the big forms (P/ship.js:168)', () => {
+  const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  it('the Shipments acts mount the ONE window (the row\'s shipment, or the order); the two big-form doors are gone', () => {
+    const acts = source('../use-shipments-acts.ts')
+    expect(acts).toContain('return createElement(OfficeClaimDoor, { key, order, title, shipmentId: after.shipmentId, can: input.can, onDone: done, onClose: close })')
+    expect(acts).toContain("const title = input.subject ? `${order.number} · ${input.subject}` : order.number")
+    expect(acts).not.toMatch(/NewReturnDoor|LogComplaintDoor/)
+    for (const gone of ['../../../returns/NewReturnDoor.tsx', '../../../../quality/complaints/LogComplaintDoor.tsx']) expect(existsSync(new URL(gone, import.meta.url)), gone).toBe(false)
+    expect(source('../OrderRecord.tsx')).toContain('claimSubject.current = flow.model?.subject ?? null')
+  })
+
+  it('the head\'s button wears the design\'s alert icon; its words in en AND it; the old words are gone', () => {
+    expect(source('../shipments/view/AfterSalesSection.tsx')).toContain('<AlertTriangle size={14} aria-hidden /> {say(door.label)}')
+    expect(CATALOGUE.en['order-shipments']?.['after.act.case']).toBe('Log a complaint or a return…')
+    expect(CATALOGUE.it['order-shipments']?.['after.act.case']).toBe('Registra un reclamo o un reso…')
+    for (const key of ['after.act.return', 'after.act.complaint', 'after.held.return', 'ships.act.return', 'ships.act.complaint', 'after.done.complaintPhotos_one']) expect(CATALOGUE.en['order-shipments']?.[key], key).toBeUndefined()
   })
 })
