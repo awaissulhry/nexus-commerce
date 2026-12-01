@@ -205,7 +205,9 @@ describe('what is ready to ship (SCR-066; LOG-001, LOG-002)', () => {
     expect(so2.cells.map((cell: Json) => [cell.colourwayCode, cell.size, cell.released, cell.reversed, cell.onShipments, cell.shippable])).toEqual([['BLK', '52', 2, 1, 0, 1]])
     const so3 = (ready.orders as Json[]).find((order) => order.salesOrderId === orders().so3)!
     expect(so3.cells).toEqual([expect.objectContaining({ workOrderSizeId: cells().jacket, released: 2, reversed: 0, onShipments: 1, shippable: 1, serialTracked: true, pieces: 4 })])
-    expect(so3.party).toEqual({ code: expect.any(String), legalName: expect.any(String) })
+    // F1 (owr-f1-a): + the trade name (null or a name) — the keys stay exact.
+    expect(Object.keys(so3.party).sort()).toEqual(['code', 'legalName', 'tradeName'])
+    expect(so3.party).toEqual({ code: expect.any(String), legalName: expect.any(String), tradeName: so3.party.tradeName === null ? null : expect.any(String) })
     // owb-ss-lm1a (look match "2 of 2 pieces ready"): every garment its goods lines ask for, never below what can ship.
     expect(so3.ordered).toEqual(expect.any(Number))
     expect(so3.ordered).toBeGreaterThanOrEqual(1)
