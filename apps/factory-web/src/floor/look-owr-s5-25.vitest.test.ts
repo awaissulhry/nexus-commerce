@@ -88,3 +88,18 @@ describe('step 4 — Will be late\'s reason tiles 76 px high, 10 px apart, words
     expect(ruleOf(css, '.fw-bk-two')).toContain('gap: var(--nds-space-8);')
   })
 })
+
+describe('step 5 — Handover: the Voice row 28 px under the tiles, Save 88 px high (W-90 (h4); P v2.css:1156 `.fhandin`, :329 `.bigbtn`)', () => {
+  const css = src('./leader/handover.css')
+
+  it('the Voice + "A few words" row: 14 px more room above it (the window\'s gap 14 + 14 = P\'s 28)', () => {
+    expect(ruleOf(css, '.fw-hand-say')).toContain('margin-top: var(--nds-space-14);')
+    expect(ruleOf(css, '.fw-hand')).toContain('gap: var(--nds-space-14);')
+  })
+
+  it('Save the note: 88 px (5.5rem) from 720 px wide, one class above the big button; a phone keeps its 80 (P `@container dev (max-width:719px)`)', () => {
+    expect(css).toMatch(/@media \(min-width: 720px\) \{\s*\.fw-bk-big\.nds-floor-btn\.fw-hand-save \{\s*min-height: 5\.5rem;\s*\}\s*\}/)
+    expect(ruleOf(src('./basket/basket.css'), '.fw-bk-big.nds-floor-btn')).toContain('min-height: 5rem;')
+    expect(src('./leader/view/HandoverWindowView.tsx')).toContain('className={`fw-bk-big fw-bk-dept-fill fw-hand-save ${departmentToneClass(\'purple\')}`}')
+  })
+})
