@@ -11,6 +11,7 @@ import type { ReviewState } from './record/lines-tab-model'
 import { ReviewSave } from './record/view/lines/ReviewSave'
 import { flowMaterialsOf } from './record/production/materials'
 import { madeWorkOrdersOf, printAgainShownOf, printedOnceOf } from './record/print/model'
+import { DesignBarCount, PhoneDesignCard } from './list/view/OrdersListView'
 import { orderPeopleOf, personChipsOf, type MemberFace } from './record/overview/people'
 import { requestHeadOf, requestTitleOf } from './draft/request-title'
 import { addPeopleOf, requestChatOf } from './draft/view/DraftOverview'
@@ -299,5 +300,35 @@ describe('owr-s2-42 item 7 — M-118: the door and its window read the SAME fact
     const window = read('./record/print/PrintAgainWindow.tsx')
     expect(window).toContain('if (!printedOnceOf({ workOrders: madeWorkOrdersOf(preview) })) setNotPrinted(true)')
     expect(window).not.toContain('preview.printedAt === null')
+  })
+})
+
+// ---- item 8: the small ones (M-40 corner, C-O10a phone card, Add a file's first focus) ---------------------------------------------------
+describe('owr-s2-42 item 8 — the M-40 cards\' corner 12, C-O10a\'s phone cards in ONE card, "Its name" focused', () => {
+  it('M-40 (P/v2.css:856 `.choice` border-radius 12): the DS\'s 12 px token, --nds-radius-2xl', () => {
+    const css = read('../../../lib/order-claim/claim-window.css')
+    expect(css).toMatch(/\.fw-pord-choice \{[^}]*border-radius: var\(--nds-radius-2xl\);/)
+    expect(css).not.toMatch(/\.fw-pord-choice \{[^}]*border-radius: var\(--nds-radius-xl\);/)
+  })
+
+  it('C-O10a phone (P/rec.js:181 `.qcards` in the sheet\'s card): ONE card — head "<title> · N orders" + the order, foot "N rows"', () => {
+    const on = textOf(render(createElement(PhoneDesignCard, { on: true, foot: '4 rows', children: createElement(DesignBarCount, { title: 'Orders', count: '4 orders', sort: 'Most urgent first' }) })))
+    expect(on).toContain('Orders · 4 orders')
+    expect(on).toContain('Most urgent first')
+    expect(on).toContain('4 rows')
+    const html = render(createElement(PhoneDesignCard, { on: true, foot: '4 rows', children: 'x' }))
+    expect(html).toContain('class="fw-so-dcard"')
+    expect(html).toContain('class="fw-so-dcard-f"')
+    // off (a table, another host): the frame as it is — no card, no foot
+    expect(render(createElement(PhoneDesignCard, { on: false, foot: '4 rows', children: 'x' }))).toBe('x')
+    // the table's bar keeps the order in its `right`: no sort words inside the count there
+    expect(textOf(render(createElement(DesignBarCount, { title: 'Orders', count: '4 orders' })))).not.toContain('Most urgent first')
+    const view = read('./list/view/OrdersListView.tsx')
+    expect(view).toContain("<PhoneDesignCard on={!!designBar && phone} foot={items ? s('design.rows', { count: items.length }) : null}>")
+    expect(read('./list/sheet/chips.css')).toContain('.fw-so-dcard { display: flex;')
+  })
+
+  it('Add a file: "Its name" takes the focus on open (P/app.js:70, a file input skipped), as W-14f', () => {
+    expect(read('../../../lib/record-thread/files-view/view/AddFileWindow.tsx')).toContain("placeholder={t('add.namePh')} disabled={busy} data-autofocus onChange=")
   })
 })

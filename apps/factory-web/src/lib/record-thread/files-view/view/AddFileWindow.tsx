@@ -93,8 +93,10 @@ export function AddFileWindow({ ask, party, busy, number, subject = null, seesPr
             <p className="fw-of-add-quiet">{t('add.several', { count: ask.files.length })}</p>
           </div>
         ) : (
+          // owr-s2-42 (item 8, look round 8 M-59 Add a file; P/app.js:70: a new window focuses its first `[data-in]`, a file skipped —
+          // P/files.js:58 `fname`): "Its name" takes the focus on open, as W-14f's first box.
           <Field label={t('add.name')}>
-            <Input value={ask.name ?? ''} maxLength={ADD_NAME_MAX} placeholder={t('add.namePh')} disabled={busy} onChange={(event) => actions?.onChange?.({ name: event.target.value })} />
+            <Input value={ask.name ?? ''} maxLength={ADD_NAME_MAX} placeholder={t('add.namePh')} disabled={busy} data-autofocus onChange={(event) => actions?.onChange?.({ name: event.target.value })} />
           </Field>
         )}
         {groups.length > 0 ? (
