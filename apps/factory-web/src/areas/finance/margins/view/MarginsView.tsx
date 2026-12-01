@@ -15,7 +15,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { Margins, OrderMargin, OrderMarginRow } from '../api'
 import { barsOf, changeTone, MARGINS_NAMESPACE, moneyText, orderHref, orderMarginTabHref, pctText, pctTone, stagePhrase, type CsvWords, type MarginsAddress, type MarginsCan } from '../model'
-import { BarList, MarginMeter, MarginStrip, ProfitBridge, Waterfall, WorkOrderShares, MarginLines } from './parts'
+import { BarList, MarginMeter, MarginStrip, ProfitBridge, Waterfall, WorkOrderShares, MarginLinesByStage } from './parts' // owr-s4-27: Finance's own By line (MarginLines is the order page's now)
 // B-W2b-416: the margin floor (tile, flag, the DetailModal's floor) and the order's documents.
 import { DEPTH_NAMESPACE, flagOf, floorTileOf } from '../floor/model'
 import { FloorFlag, FloorSummary } from '../floor/view/FloorParts'
@@ -509,7 +509,7 @@ export function ProfitabilityBody({ detail, can, prefix, documents, onRetryDocum
       </div>
       <section className="fw-fmg-card" aria-label={t('lines.title')}>
         <h3 className="fw-fmg-h3">{t('lines.title')}</h3>
-        <MarginLines detail={detail} can={can} />
+        <MarginLinesByStage detail={detail} can={can} />
       </section>
       <section className="fw-fmg-card" aria-label={t('shares.title')}>
         <h3 className="fw-fmg-h3">{t('shares.title')}</h3>

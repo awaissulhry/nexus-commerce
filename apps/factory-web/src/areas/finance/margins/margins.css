@@ -167,3 +167,68 @@ p.fw-fmg-muted[role='status'] {
   font-weight: 600;
 }
 
+
+/* owr-s4-27 (look round 7 S2-15; prototype css/v2.css:888 table.lt2, css/q-order.css:38-51 table.qstk): the ORDER page's Margin lines
+   (view/parts.tsx MarginLines) as the design — heads 11.5 px bold over the full rule, rows 8 × 10 px, figures in table numbers, the last
+   row without a rule; on a phone each line is a stacked card headed by its name (no label before it). DS SummaryTable, tokens only. */
+.fw-fmg-ol {
+  min-width: 0;
+}
+
+.fw-fmg-ol .nds-summary-table {
+  font-size: var(--nds-font-size-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-fmg-ol .nds-summary-table th {
+  height: auto;
+  padding: var(--nds-space-7) var(--nds-space-10);
+  font-size: var(--nds-font-size-xs-plus);
+  font-weight: var(--nds-font-weight-bold);
+  border-bottom-color: var(--nds-border);
+  white-space: nowrap;
+}
+
+.fw-fmg-ol .nds-summary-table td {
+  height: auto;
+  padding: var(--nds-space-8) var(--nds-space-10);
+  vertical-align: middle;
+}
+
+.fw-fmg-ol .nds-summary-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.fw-fmg-ol-b {
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-fmg-ol-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  white-space: nowrap;
+}
+
+.fw-fmg-ol-none {
+  color: var(--nds-text-muted);
+}
+
+@media (max-width: 760px) {
+  .fw-fmg-ol .nds-summary-table.stack-phone tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .fw-fmg-ol .nds-summary-table.stack-phone td {
+    padding: var(--nds-space-2) 0;
+  }
+
+  .fw-fmg-ol .nds-summary-table.stack-phone td:first-child {
+    display: block;
+    padding-bottom: var(--nds-space-4);
+  }
+
+  .fw-fmg-ol .nds-summary-table.stack-phone td:first-child::before {
+    content: none;
+  }
+}
