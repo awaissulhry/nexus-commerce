@@ -190,3 +190,40 @@ describe('step 4 — Give to: the person\'s name 17 px, the Free / basket chip 1
     expect(ruleOf(css, '.fw-ld-chip')).toContain('font-size: 15px;')
   })
 })
+
+describe('step 5 — Will be late\'s day tiles 77 high, number and word 4 apart; Save the note\'s check 40 px, 14 from the words (W-90 (h5)(h6))', () => {
+  const basket = src('./basket/basket.css')
+  const hand = src('./leader/handover.css')
+
+  it('a day tile starts at its top, 12 px in, 8 px above its end, the sides 4 (four a row); the number and its word 4 px apart', () => {
+    const day = ruleOf(basket, '.fw-bk-day.nds-floor-btn')
+    expect(day).toContain('justify-content: flex-start;')
+    expect(day).toContain('padding: var(--nds-space-12) var(--nds-space-4) var(--nds-space-8);')
+    // owr-s5-25 / -26 stay: at least 76, the words at the floor's label size (16), the big number 30 on a 1 line box
+    expect(day).toContain('min-height: 4.75rem;')
+    expect(day).toContain('font-size: var(--nds-density-font-label);')
+    const label = ruleOf(basket, '.fw-bk-day .nds-floor-btn-label')
+    expect(label).toContain('display: grid;')
+    expect(label).toContain('gap: var(--nds-space-4);')
+    const n = ruleOf(basket, '.fw-bk-day-n')
+    expect(n).toContain('font-size: 1.875rem;')
+    expect(n).toContain('line-height: 1;')
+    // the number and its word are the label's two children (the label's gap stands between them)
+    expect(src('./basket/leader/LateWindow.tsx')).toMatch(/className="fw-bk-tile fw-bk-day"[\s\S]*?>\s*<span className="fw-bk-day-n">\{days\}<\/span>\s*<span>\{fw\('late\.days', \{ count: days \}\)\}<\/span>/)
+  })
+
+  it('Save the note: the check 40 px and 14 px before the words, on PC and phone (outside the ≥720 px block); its 88 / 24 rule stays', () => {
+    // after the ≥720 px block (that block holds the same selector with the 88 / 24)
+    const media = hand.indexOf('@media (min-width: 720px) {')
+    const close = hand.indexOf('\n}\n', media)
+    expect(media).toBeGreaterThan(-1)
+    const after = hand.slice(close)
+    expect(ruleOf(after, '.fw-bk-big.nds-floor-btn.fw-hand-save')).toContain('gap: var(--nds-space-14);')
+    const icon = ruleOf(after, '.fw-hand-save > .nds-floor-icon')
+    expect(icon).toContain('width: 40px;')
+    expect(icon).toContain('height: 40px;')
+    expect(hand).toMatch(/@media \(min-width: 720px\) \{\s*\.fw-bk-big\.nds-floor-btn\.fw-hand-save \{\s*min-height: 5\.5rem;\s*font-size: 1\.5rem;\s*\}\s*\}/)
+    // the button draws the check as its FloorButton icon (packages/ui: span.nds-floor-icon before the words)
+    expect(src('./leader/view/HandoverWindowView.tsx')).toContain('className={`fw-bk-big fw-bk-dept-fill fw-hand-save ${departmentToneClass(\'purple\')}`} icon={<Check />}')
+  })
+})

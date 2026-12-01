@@ -103,6 +103,16 @@
     font-size: 1.5rem;
   }
 }
+/* owr-s5-27 step 5 (look W-90 (h6): Save the note's check 28 / P 40 px, 10 / P 14 px before the words; P v2.css:329-330 `.bigbtn{gap:14px}`
+   `.bigbtn .ic{width:40px;height:40px}` — the window stands outside P's device frame, so a phone draws the same): the check 40 px, 14 px
+   from the words, on PC and phone. One class above the DS floor button's own gap and icon size. */
+.fw-bk-big.nds-floor-btn.fw-hand-save {
+  gap: var(--nds-space-14);
+}
+.fw-hand-save > .nds-floor-icon {
+  width: 40px;
+  height: 40px;
+}
 
 /* The Voice chip of the note on the leader's home (P/fplus.js handCard: `.fstate.t-slate` mic · Voice): it plays the note, so it is a
    48 px button in the chip's look (the floor rule: nothing to tap under 48 px). */
