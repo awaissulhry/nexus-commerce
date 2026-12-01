@@ -352,3 +352,52 @@ describe('a voided label (LOG-027)', () => {
     expect(labels).toMatchObject({ state: 'READY', files: 1, test: true, words: 'TEST labels of test mode: marked TEST LABEL - NOT FOR SHIPPING; nothing was sent to a carrier. Parcel 1 has no carrier label yet.' })
   })
 })
+
+// ---- owr-f1-wall3 (the floor file walls, row 22): a part the office narrowed or priced never goes into a floor-visible pack ------------
+/**
+ * Before: the pack read its parts' files (labels, packing list, the live DDT's PDF) by their record links, asked only AVAILABLE and PDF,
+ * and decided "priced" by the part's KIND alone — so a DDT PDF the office later narrowed to OFFICE, or marked priced, was merged into a
+ * new pack born FLOOR-visible, and the floor read its bytes. Now each part FILE is asked too: priced → the pack is born priced; not
+ * shared with the site's floor → the pack stays the office's; the fingerprint says the sharing, so it is a new pack, never a floor one.
+ */
+describe('owr-f1-wall3 — a part the office narrowed or priced never goes into a floor-visible pack', () => {
+  const url = () => `/shipping/shipments/${sh2()}/pack`
+  const ddtFile = async () =>
+    (await admin<{ id: string; visibility: string[]; floorSiteId: string | null }>(
+      `SELECT f.id::text AS id, f.visibility::text[] AS visibility, f."floorSiteId"::text AS "floorSiteId" FROM "StoredFile" f JOIN "Ddt" d ON d.id = f."recordId" WHERE f."recordType" = 'Ddt' AND f.kind = 'FISCAL_ARCHIVE' AND f.status = 'AVAILABLE' AND d."shipmentId" = $1 ORDER BY f."createdAt" LIMIT 1`,
+      [sh2()],
+    ))[0]!
+  const packFile = async (documentId: string) =>
+    (await admin<{ visibility: string[]; priced: boolean; floorSiteId: string | null }>(`SELECT f.visibility::text[] AS visibility, f.priced, f."floorSiteId"::text AS "floorSiteId" FROM "GeneratedDocument" g JOIN "StoredFile" f ON f.id = g."fileId" WHERE g.id = $1`, [documentId]))[0]!
+
+  it('the DDT PDF narrowed to OFFICE, then also marked priced: the floor\'s pack is the office\'s (no FLOOR, no bytes for the floor); shared again: a floor pack', async () => {
+    const ddt = await ddtFile()
+    expect(ddt.visibility).toContain('FLOOR')
+    try {
+      // Narrowed by the office.
+      await admin(`UPDATE "StoredFile" SET visibility = '{OFFICE}', "floorSiteId" = NULL, version = version + 1 WHERE id = $1`, [ddt.id])
+      const narrowed = await ok('packerA1', 'POST', url(), {})
+      expect(narrowed.pack.made).toBe(true)
+      expect(await packFile(narrowed.pack.documentId)).toEqual({ visibility: ['OFFICE'], priced: false, floorSiteId: null })
+      const held = await call('packerA1', 'GET', `${url()}/pdf?version=${narrowed.pack.version}`)
+      expect(held.statusCode, held.body.slice(0, 200)).toBe(403)
+      expect(held.headers['content-type']).not.toBe('application/pdf')
+      // Marked priced as well (setPriced takes the floor off): a new pack, born priced, still not the floor's.
+      await admin(`UPDATE "StoredFile" SET priced = true, version = version + 1 WHERE id = $1`, [ddt.id])
+      const priced = await ok('packerA1', 'POST', url(), {})
+      expect(priced.pack).toMatchObject({ made: true, version: narrowed.pack.version + 1 })
+      expect(await packFile(priced.pack.documentId)).toEqual({ visibility: ['OFFICE'], priced: true, floorSiteId: null })
+      expect((await call('packerA1', 'GET', `${url()}/pdf?version=${priced.pack.version}`)).statusCode).toBe(403)
+    } finally {
+      await admin(`UPDATE "StoredFile" SET priced = false, visibility = $2::"FileAudience"[], "floorSiteId" = $3, version = version + 1 WHERE id = $1`, [ddt.id, ddt.visibility, ddt.floorSiteId])
+    }
+    // Shared with the floor again: the floor's pack is a floor pack, and its PDF reads.
+    const shared = await ok('packerA1', 'POST', url(), {})
+    expect(shared.pack.made).toBe(true)
+    expect(await packFile(shared.pack.documentId)).toMatchObject({ visibility: expect.arrayContaining(['FLOOR']), priced: false, floorSiteId: A.siteA1 })
+    const pdf = await call('packerA1', 'GET', `${url()}/pdf?version=${shared.pack.version}`)
+    expect(pdf.statusCode).toBe(200)
+    expect(pdf.headers['content-type']).toBe('application/pdf')
+  })
+})
+// ---- end owr-f1-wall3
