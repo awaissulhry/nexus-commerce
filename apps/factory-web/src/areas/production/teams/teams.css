@@ -292,7 +292,6 @@
 .fw-tm-row > .fw-ppic {
   width: 38px;
   height: 38px;
-  font-size: calc(38px * 0.38);
 }
 .fw-tm-row .fw-tm-row-name,
 .fw-tm-cand .fw-tm-row-name {
@@ -418,7 +417,6 @@
 .fw-tm-cand > .fw-ppic {
   width: 34px;
   height: 34px;
-  font-size: calc(34px * 0.38);
 }
 .fw-tm-cand:hover {
   border-color: var(--nds-border-strong);
@@ -500,11 +498,10 @@
 }
 /* owr-s3-17 (look re-shoot 4, R4-2; teams.js:105 `pFace(pid, 44)`, v2.css:67 `.av{…font-size:calc(var(--s) * .38)}`): the person's face
    in "Lend {name}" is the design's 44 px (the picture part's large size is 48; three classes, so this rule stands over it whatever
-   the order of the two sheets) */
+   the order of the two sheets). owr-s3-23: its letters follow the face by the picture part's ONE rule (0.38 of the face). */
 .fw-tm-lend-who > .fw-ppic.is-lg {
   width: 44px;
   height: 44px;
-  font-size: calc(44px * 0.38);
 }
 /* owr-s3-17 (R4-2; teams.js:105 `<p class="muted" style="margin:0">`: the body's 13 px in the second text colour — not the 12 px of a
    `.small` line): Lend's sentence "The home team stays. …" */

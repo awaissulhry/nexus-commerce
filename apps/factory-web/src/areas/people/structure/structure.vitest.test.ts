@@ -850,7 +850,10 @@ describe('owr-s3-15: Edit the profile / A new unit as the design', () => {
 
   it('D8 — base.css:136, q-office.css:61, org.js:221: a pill is 30 high (40 on a phone), a person\'s face in it 20 px', () => {
     expect(css).toMatch(/\.fw-fs-pill\.nds-btn \{\s*height: 30px;/)
-    expect(css).toMatch(/\.fw-fs-pill\.nds-btn > \.fw-ppic\.is-sm \{\s*width: 20px;\s*height: 20px;\s*font-size: calc\(20px \* 0\.38\);/)
+    // owr-s3-23: this pin MOVED — the face's rule names its size only; its letters follow the face by the picture part's ONE rule
+    // (lib/people-picture: 0.38 of the face, the same value the line here said)
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).toMatch(/\.fw-fs-pill\.nds-btn > \.fw-ppic\.is-sm \{\s*width: 20px;\s*height: 20px;\s*\}/)
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/\.fw-ppic[^{}]*\{[^}]*font-size/)
     expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.fw-fs-pill\.nds-btn \{\s*height: 40px;/)
     expect(windows.match(/<PeoplePicture source=\{\{ name: row\.name, who: 'person' \}\} size="sm" nameBeside \/>/g)).toHaveLength(2)
   })

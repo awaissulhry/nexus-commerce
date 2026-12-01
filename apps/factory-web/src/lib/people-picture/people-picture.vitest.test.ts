@@ -115,7 +115,7 @@ describe('owb-b5 w5.4: the people picture — the parts', () => {
   it('owr-s3-23 (v2.css:1066 `.tchip`, teams.js:47 tBadge = uPic(t, 20), v2.css:1083-1084 `.upic`): the pill is the design\'s on every screen — 3 · 10 · 3 · 3, the line `--nds-border`, 12.5 px semibold, a 20 px picture; the small words medium in the second colour', () => {
     const css = source('./people-picture.css').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).toMatch(/\.fw-ppic-chip \{\s*display: inline-flex;\s*align-items: center;\s*gap: var\(--nds-space-6\);\s*min-width: 0;\s*max-width: 100%;\s*padding: var\(--nds-space-3\) var\(--nds-space-10\) var\(--nds-space-3\) var\(--nds-space-3\);\s*border: 1px solid var\(--nds-border\);\s*border-radius: var\(--nds-radius-full\);\s*background: var\(--nds-surface\);\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text\);\s*\}/)
-    expect(css).toMatch(/\.fw-ppic-chip > \.fw-ppic\.is-sm \{\s*width: 20px;\s*height: 20px;\s*border-radius: calc\(20px \* 0\.28\);\s*font-size: calc\(20px \* 0\.38\);\s*\}/)
+    expect(css).toMatch(/\.fw-ppic-chip > \.fw-ppic\.is-sm \{\s*width: 20px;\s*height: 20px;\s*border-radius: calc\(20px \* 0\.28\);\s*\}/)
     expect(css).toMatch(/\.fw-ppic-chip > \.fw-ppic\.is-sm > svg \{\s*width: calc\(20px \* 0\.54\);\s*height: calc\(20px \* 0\.54\);\s*\}/)
     expect(css).toMatch(/\.fw-ppic-sub \{\s*font-size: smaller;\s*font-weight: var\(--nds-font-weight-medium\);\s*color: var\(--nds-text-2\);\s*\}/)
     // three classes: the chip's picture stands over `.fw-ppic.is-sm` (24 px) and `.fw-ppic.is-team` (its corner) whatever the order
@@ -124,6 +124,25 @@ describe('owb-b5 w5.4: the people picture — the parts', () => {
     // the tokens the pill names exist with the design's values (a token that is not there draws nothing, without a word)
     const tokens = source('../../../../../packages/ui/src/styles/tokens.css')
     for (const token of ['--nds-space-3: 3px;', '--nds-space-6: 6px;', '--nds-space-10: 10px;', '--nds-font-size-sm-plus: 12.5px;', '--nds-font-weight-semibold: 600;', '--nds-font-weight-medium: 500;', '--nds-border: var(--nds-grey-200);']) expect(tokens, token).toContain(token)
+  })
+
+  it('owr-s3-23 (S5\'s ask, look W-97 (4); v2.css:67 `.av`, :1083 `.upic`: `font-size:calc(var(--s) * .38)`): ONE rule sizes the letters of EVERY face — 0.38 of the face\'s own width', () => {
+    const css = source('./people-picture.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    // the letters stand in a room as wide as the face; the room is the size container, so 38cqi = 38 % of the face
+    expect(css).toMatch(/\.fw-ppic-fit \{\s*container-type: inline-size;\s*display: flex;\s*align-items: center;\s*justify-content: center;\s*flex: none;\s*width: 100%;\s*\}/)
+    expect(css).toMatch(/\.fw-ppic-l \{\s*font-size: 38cqi;\s*letter-spacing: 0\.02em;\s*white-space: nowrap;\s*\}/)
+    // ONE rule: `font-size` is written once for the picture, on the letters; no face rule (the base, a size, the chip's) names one
+    expect(css.match(/font-size: 38cqi;/g)).toHaveLength(1)
+    expect(css).not.toMatch(/\.fw-ppic(?:\.[a-z-]+)* \{[^}]*font-size/)
+    // the face itself is no container: it keeps its own box (a host may size it by width and height alone)
+    expect(css).not.toMatch(/\.fw-ppic \{[^}]*container-type/)
+    // as drawn: the room and the letters; an icon needs no room
+    const letters = render(createElement(PeoplePicture, { source: { name: 'Dora Campione', colour: 'purple' } }))
+    expect(letters).toBe('<span class="fw-ppic is-md is-person t-purple" role="img" aria-label="Dora Campione"><span class="fw-ppic-fit"><span class="fw-ppic-l">DC</span></span></span>')
+    const icon = render(createElement(PeoplePicture, { source: { name: 'Team Noor', who: 'team', kind: 'ICON', icon: 'scissors', colour: 'orange' }, size: 'sm', nameBeside: true }))
+    expect(icon).not.toContain('fw-ppic-fit')
+    // S3's own sheets: the face rules that named 0.38 of their face are folded into the one rule (their pins moved with them)
+    for (const sheet of ['../../areas/production/teams/teams.css', '../../areas/people/structure/structure.css']) expect(source(sheet).replace(/\/\*[\s\S]*?\*\//g, ''), sheet).not.toMatch(/\.fw-ppic[^{}]*\{[^}]*font-size/)
   })
 
   it('every tone has its rule on the DS grid tokens; no raw colour; lucide only', () => {

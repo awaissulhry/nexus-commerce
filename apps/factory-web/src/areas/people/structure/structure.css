@@ -805,8 +805,7 @@
 .fw-fs-bigface .fw-ppic.is-lg,
 .fw-fs-who > .fw-ppic.is-lg {
   width: 72px; /* owr-s3-10c (W2-9b, R-78b; prototype oe-top / pedit: the picture beside the name is 72) */
-  height: 72px;
-  font-size: var(--nds-font-size-xl);
+  height: 72px; /* owr-s3-23: its letters follow the face by the picture part's ONE rule (org.js:214, :249 uPic / pFace 72 → 27.4 px) */
 }
 /* owb-ss-lm3e: a skill the person can work in (a name only, never a level) */
 .fw-fs-skill {
@@ -1021,9 +1020,8 @@
   height: 30px;
 }
 .fw-fs-pill.nds-btn > .fw-ppic.is-sm {
-  width: 20px;
+  width: 20px; /* owr-s3-23: its letters follow the face by the picture part's ONE rule (0.38 of the face) */
   height: 20px;
-  font-size: calc(20px * 0.38);
 }
 @media (max-width: 719px) {
   .fw-fs-pill.nds-btn {
