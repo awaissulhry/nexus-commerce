@@ -206,3 +206,25 @@ describe('step 4 — Tell the office at the prototype\'s room and px (W-91 (h2);
     expect(ruleOf(me, '.fw-tell-words > input')).toContain('font-size: 17px;')
   })
 })
+
+describe('step 5 — the floor windows\' body: parts 14 px apart (W-19 (h3), W-6; P v2.css:851 `.mbody{gap:14px}`), the Problem window\'s Photo · Voice 24 px under the kinds', () => {
+  const help = src('./basket/help/help2.css')
+  const view = src('./basket/help/view/HelpWindowView.tsx')
+
+  it('the window body: 14 px between its parts (it was the floor density\'s 16)', () => {
+    const body = ruleOf(help, '.fw-h2-window')
+    expect(body).toContain('gap: var(--nds-space-14);')
+    expect(body).not.toContain('--nds-density-gap')
+  })
+
+  it('"What do you need?" keeps P\'s 28 above it (the gap 14 + 14)', () => {
+    expect(ruleOf(help, '.fw-h2-window > .fw-h2-grid + .fw-h2-q')).toContain('margin-top: var(--nds-space-14);')
+  })
+
+  it('the Problem window\'s Photo · Voice row: 10 px more below the five kinds (14 + 10 = 24, P floor.js:137 style="margin-top:10px")', () => {
+    expect(ruleOf(help, '.fw-h2-window > .fw-h2-grid + .fw-h2-grid.fw-h2-media')).toContain('margin-top: var(--nds-space-10);')
+    // the row is the kinds' next sibling inside the window body (the rule's `+` reaches it); the Ask window never draws it
+    expect(view).toMatch(/aria-label=\{t\(ask \? 'ask\.question' : 'problem\.question'\)\}>[\s\S]*?<\/div>\s*\)\}\s*\{damaged \|\| unclear \? \(\s*<div className="fw-h2-grid fw-h2-media"/)
+    expect(view).toContain("const damaged = ask ? null : (model.tiles.find((tile) => tile.code === 'DAMAGED') ?? null)")
+  })
+})
