@@ -368,6 +368,7 @@
   "exportSelected": {
     "label_one": "Export {count}",
     "label_other": "Export {count}",
+    "plain": "Export",
     "as": {
       "CSV": "The selected rows (CSV)",
       "XLSX": "The selected rows (Excel)"

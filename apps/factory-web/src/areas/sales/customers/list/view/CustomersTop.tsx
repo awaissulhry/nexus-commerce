@@ -1,5 +1,6 @@
 'use client'
 
+import { Fragment, type ReactNode } from 'react'
 import { Users, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { Translate } from '../../../../../lib/i18n/messages'
@@ -16,7 +17,7 @@ import { leanAnswerOf, leanTilesOf } from '../lean'
  * with an order in that group, pressed again (or "Show all") everybody. The counts are the band's read (the server's, never summed from
  * the loaded rows); "—" while it reads; a failed read says so in the sentence (its `parties` words). Fetches nothing.
  */
-export function CustomersTop({ band, problem, total, work, onWork, c, p }: { band: PartyWorkBand | null; problem: string | null; total: number | null; work: PartyWorkGroup | null; onWork: (group: PartyWorkGroup | null) => void; c: Translate; p: Translate }) {
+export function CustomersTop({ band, problem, total, work, onWork, c, p, more = null }: { band: PartyWorkBand | null; problem: string | null; total: number | null; work: PartyWorkGroup | null; onWork: (group: PartyWorkGroup | null) => void; c: Translate; p: Translate; /** owr-s2-32 step 1b: the page's ONE More actions menu (the shared list draws it), last in the head. */ more?: ReactNode }) {
   const answer = leanAnswerOf(band)
   const tiles = leanTilesOf(band).map((tile) => {
     const label = c(tile.key)
@@ -45,7 +46,7 @@ export function CustomersTop({ band, problem, total, work, onWork, c, p }: { ban
       title={c(band?.limited ? 'band.label.yours' : 'band.label.all')}
       count={total}
       info={<p>{c('lean.info')}</p>}
-      buttons={showAll ? [showAll] : []}
+      buttons={[...(showAll ? [showAll] : []), ...(more ? [<Fragment key="more">{more}</Fragment>] : [])]}
       answer={
         problem ? (
           p(problem)

@@ -79,7 +79,7 @@ function Customers({ model, actions, headActions, overdue, unread, rights, work 
       ...(work && lean
         ? {
             lean: {
-              top: <CustomersTop band={work.band.band} problem={work.band.problem} total={model.total} work={pressed} onWork={(group) => actions?.onWork?.(group)} c={c} p={p} />,
+              top: (more: ReactNode) => <CustomersTop band={work.band.band} problem={work.band.problem} total={model.total} work={pressed} onWork={(group) => actions?.onWork?.(group)} c={c} p={p} more={more} />, // owr-s2-32 step 1b
               count: c('lean.count', { count: model.total ?? (model.rows.items ?? []).length }),
               foot: c('lean.rows', { count: (model.rows.items ?? []).length }),
               promoted: LEAN_PROMOTED,

@@ -160,7 +160,7 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
     const needsCount = band.band?.groups.find((group) => group.group === 'NEEDS_US')?.customers ?? null
     const leanFace = lean
       ? {
-          top: <CustomersTop band={band.band} problem={band.problem} total={list.total} work={list.work} onWork={list.onWork} c={c} p={p} />,
+          top: (more: ReactNode) => <CustomersTop band={band.band} problem={band.problem} total={list.total} work={list.work} onWork={list.onWork} c={c} p={p} more={more} />, // owr-s2-32 step 1b: + the page's ONE More
           count: c('lean.count', { count: list.total ?? list.rows.length }),
           foot: c('lean.rows', { count: list.rows.length }),
           promoted: LEAN_PROMOTED,

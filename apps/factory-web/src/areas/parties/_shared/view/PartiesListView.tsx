@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Archive, ArrowUpDown, Ban, Building2, ChevronDown, ChevronUp, MoreHorizontal, Search, ShieldCheck, X } from 'lucide-react'
+import { Archive, ArrowUpDown, Ban, Building2, ChevronDown, MoreHorizontal, Search, ShieldCheck, X } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip, type MenuItemDef, type Metric } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton } from '@nexus/ui/primitives'
@@ -125,14 +125,19 @@ export interface ListDepth {
 
 /**
  * owr-s2-10b step 1 (O8; prototype rec.js custList) — a side's design face. `top` stands in place of the head (the "All customers" card
- * with its tiles); the toolbar says `count` ("4 customers") and, at its right, the order in words ("Most urgent first") and ONE closed
- * "More". Open, today's extras show in the toolbar: the search, Filters, Sort ▾, the chips, the side's own `moreTools`, the head's Import
- * and New, Updated, the ⋯ re-check, then the frame's Views ▾ (saved views, Customise) and Export ▾. A filter or a search that is on keeps
- * More open (never hidden). The bar promotes `promoted` acts before Export N, the rest in its More ▾. The columns a side hides at first
- * (the Picture, the row's ⋯ …) stay in Customise. The foot says `foot` ("4 rows").
+ * with its tiles); the toolbar says `count` ("4 customers") and, at its right, the order in words ("Most urgent first"). owr-s2-32 step 1b:
+ * the page's ONE More actions menu sits in `top`'s head — its lines: the ticked rows' acts the strip does not promote, "Search, filters
+ * and views" (opens today's extras in the toolbar: the search, Filters, Sort ▾, the chips, the side's own `moreTools`, the head's Import,
+ * Updated, then the frame's Views ▾ and Export ▾; a filter or a search that is on keeps them open), New, the ⋯ re-check. Ticked rows keep
+ * the bar and draw the strip under it: `promoted` acts, then "Export". The columns a side hides at first (the Picture, the row's ⋯ …) stay
+ * in Customise. The foot says `foot` ("4 rows").
  */
 export interface LeanFace {
-  readonly top: ReactNode
+  /**
+   * owr-s2-32 step 1b (look S2-23a / C-O8): the side's top card, given the page's ONE "More" actions menu to draw in its head (the count bar
+   * holds no "More ▾" any more: the design's "4 customers · Most urgent first").
+   */
+  readonly top: (more: ReactNode) => ReactNode
   readonly count: string
   readonly foot?: string
   readonly promoted: number
@@ -415,14 +420,10 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
     />
   )
   const moreMenu = moreItems.length > 0 ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={moreItems} /> : null
-  const newButton = can.manage ? (
-    <Button size="sm" variant="primary" onClick={() => open({ kind: 'new' })}>
-      {t(`${side}.new.action`)}
-    </Button>
-  ) : null
   // owr-s2-10b step 1 (O8): on the design's face today's extras live in ONE closed "More"; a filter or a search that is on keeps it open.
   const leanHeld = filterCount > 0 || model.query.trim() !== '' || lean?.open === true
   const leanMoreShown = moreOpen || leanHeld
+  // owr-s2-32 step 1b: New customer and the ⋯ re-check moved into the page's ONE More actions menu (leanMenu, below).
   const tools = lean ? (
     leanMoreShown ? (
       <span className="fw-pty-lean-more" id="fw-pty-lean-more">
@@ -432,9 +433,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         {chipsRow}
         {lean.moreTools}
         {headActions}
-        {newButton}
         <Freshness asOf={model.asOf} live={model.live} />
-        {moreMenu}
       </span>
     ) : null
   ) : (
@@ -445,13 +444,12 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
       {chipsRow}
     </>
   )
+  // owr-s2-32 step 1b (look C-O8; prototype rec.js:257 sheetbar "4 customers · Most urgent first"): no "More ▾" in the count bar — the
+  // toggle of today's extras is a line of the page's ONE More actions menu (leanMenu), drawn in the top card's head.
   const leanRight = lean ? (
     <>
       {cappedNote}
       {sort && !leanMoreShown ? <span className="fw-pty-hint">{c(`sort.${sort.value}`)}</span> : null}
-      <Button size="sm" aria-expanded={leanMoreShown} aria-controls="fw-pty-lean-more" heldReason={leanHeld ? c('lean.moreHeld') : null} onClick={() => setMoreOpen(!leanMoreShown)}>
-        {c('lean.more')} {leanMoreShown ? <ChevronUp size={13} aria-hidden /> : <ChevronDown size={13} aria-hidden />}
-      </Button>
     </>
   ) : null
 
@@ -501,6 +499,35 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         items={bar.more.map((act) => ({ id: act.id, label: act.label, icon: act.icon, onSelect: act.run, ...(act.held ? { disabled: true, description: act.held } : {}), ...(act.tone === 'danger' ? { tone: 'danger' as const } : {}) }))}
       />
     ) : null
+  // ---- owr-s2-32 step 1b (look S2-23a / C-O8; the Owner's D12 rule: a working act with no place in the design goes into the page's ONE
+  // More actions menu): on the design's face the strip holds "+ Add a task · Export" only, so the ticked rows' other acts (Set production
+  // supervisor for N…, Check VIES · N, Archive N…), the toggle of today's extras (search, filters, views, Import, Updated), New customer
+  // and the re-check of every EU VAT number are this ONE menu's lines — in the top card's head, never in the count bar or the strip.
+  const leanMenuItems: MenuItemDef[] = lean
+    ? [
+        ...(selectedRows.length > 0
+          ? [
+              ...bar.more.map((act): MenuItemDef => ({ id: act.id, label: act.label, icon: act.icon, onSelect: act.run, ...(act.held ? { disabled: true, description: act.held } : {}), ...(act.tone === 'danger' ? { tone: 'danger' as const } : {}) })),
+              ...(bar.more.length > 0 ? [{ id: 'sep-ticked', separator: true }] : []),
+            ]
+          : []),
+        { id: 'tools', label: c('lean.tools'), checked: leanMoreShown, onSelect: () => setMoreOpen(!leanMoreShown), ...(leanHeld ? { disabled: true, description: c('lean.moreHeld') } : {}) },
+        ...(can.manage ? [{ id: 'new', label: t(`${side}.new.action`), onSelect: () => open({ kind: 'new' }) }] : []),
+        ...moreItems,
+      ]
+    : []
+  const leanMenu = lean ? (
+    <Menu
+      align="right"
+      label={
+        <>
+          {c('lean.more')} <ChevronDown size={13} aria-hidden />
+        </>
+      }
+      triggerProps={{ className: 'nds-btn sm' }}
+      items={leanMenuItems}
+    />
+  ) : null
   /** A selected row a run leaves out, with why in words. */
   const notOnLines = (kind: SharedActId, ids: readonly string[] | undefined): NotOnLine[] =>
     (ids ?? []).flatMap((id) => {
@@ -564,7 +591,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
   return (
     <div className="fw-pty">
       {lean ? (
-        lean.top
+        lean.top(leanMenu /* owr-s2-32 step 1b: the page's ONE More actions menu, in the top card's head */)
       ) : (
       <PageHead
         intro={t(`${side}.intro`)}
@@ -610,7 +637,15 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
             </>
           ) : undefined)
         }
-        selection={{ selected: model.selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulkActions, exportSelected: true /* F-SA-225 */, trailing: moreActs /* F-CL-103 */ }}
+        selection={{
+          selected: model.selected,
+          onChange: (ids) => actions?.onSelect?.(ids),
+          actions: bulkActions,
+          exportSelected: true /* F-SA-225 */,
+          // owr-s2-32 step 1b (prototype ui.js:196 bulkBar under rec.js:257's bar): on the design's face the count bar stays, the strip is a row
+          // under it with "Export" (no count) and no More ▾ (its acts are the page's ONE More actions menu); every other face: as before.
+          ...(lean ? { under: true, exportPlain: true } : { trailing: moreActs /* F-CL-103 */ }),
+        }}
         // F-SA-225: the rest of a row opens its record (⌘ / Ctrl: a new tab), on Customers and Purchasing › Suppliers alike (one list).
         onRowClick={(row, event) => (event.metaKey || event.ctrlKey ? window.open(recordHref(model.prefix, config, row.id), '_blank', 'noopener') : actions?.onOpen?.(row))}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}

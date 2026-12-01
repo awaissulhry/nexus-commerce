@@ -544,5 +544,31 @@ describe('owr-s2-23: ticked rows make the toolbar the design’s selection strip
     expect(rules).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i)
     for (const locale of LOCALES) expect(CATALOGUE[locale].lists?.clearShort, locale).toBeTruthy()
   })
+
+  // ---- owr-s2-32 step 1b (look S2-23a; prototype ui.js:196 bulkBar under rec.js:257's "4 customers · Most urgent first" bar) ----
+  it('opt-in `under`: the list\'s own bar stays (its count, its search) and the strip is a row UNDER it — the same "✓✓ n selected", acts, "× Clear"', () => {
+    const tickedUnder = (selected: readonly string[]) => ({ selection: { ...ticked(selected).selection, under: true } })
+    const html = draw('en', tickedUnder([LAB_ROWS[0]!.id, LAB_ROWS[1]!.id]))
+    expect(html).toContain('3 rows')
+    expect(html).toContain('type="search"')
+    expect(html.indexOf('3 rows')).toBeLessThan(html.indexOf('fw-list-strip'))
+    expect(html.match(/<span class="fw-list-strip">([\s\S]*?)<\/span>/)?.[1] ?? '').toMatch(/<\/svg>2 selected$/)
+    expect(html.match(/<div class="nds-toolbar wrap"/g)).toHaveLength(2)
+    expect((html.match(/<span class="nds-grid-selbar">([\s\S]*?)<\/span>/)?.[1] ?? '')).toContain('Export the list')
+    expect(html.indexOf('aria-label="Clear selection"')).toBeGreaterThan(html.indexOf('fw-list-strip'))
+    // nothing ticked: ONE bar, exactly as without the option
+    expect(draw('en', tickedUnder([]))).toBe(draw('en', ticked([])))
+  })
+  it('absent (every other list): byte for byte today — the bar IS the strip; "Export N" keeps its count unless `exportPlain`', () => {
+    const frame = readFileSync(new URL('./ListFrame.tsx', import.meta.url), 'utf8')
+    expect(frame).toContain("const under = strip && selection?.under === true")
+    expect(frame).toContain('<GridCard toolbar={stripRow ? <>{toolbar}{stripRow}</> : toolbar}')
+    expect(frame).toContain("{...(selection.exportPlain ? { plain: true } : {}) /* owr-s2-32 step 1b */}")
+    const bulk = readFileSync(new URL('./w2b/bulk.tsx', import.meta.url), 'utf8')
+    expect(bulk).toContain("const shown = plain ? t('exportSelected.plain') : label")
+    expect(bulk).toContain('aria-label={label}') // the name keeps "Export N"
+    for (const locale of LOCALES) expect((CATALOGUE[locale].lists as Record<string, string>)['exportSelected.plain'], locale).toBeTruthy()
+    expect((CATALOGUE.en.lists as Record<string, string>)['exportSelected.plain']).toBe('Export')
+  })
 })
 // ---- end owr-s2-23

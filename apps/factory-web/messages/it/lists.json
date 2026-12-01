@@ -368,6 +368,7 @@
   "exportSelected": {
     "label_one": "Esporta {count}",
     "label_other": "Esporta {count}",
+    "plain": "Esporta",
     "as": {
       "CSV": "Le righe selezionate (CSV)",
       "XLSX": "Le righe selezionate (Excel)"

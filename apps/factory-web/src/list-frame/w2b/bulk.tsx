@@ -314,6 +314,8 @@ export interface ExportSelectedProps<T> {
   title: string
   t: Translate
   onReceipt: (message: string, tone?: 'success' | 'danger') => void
+  /** owr-s2-32 step 1b: the design's one word "Export" on the button (its name keeps "Export N"); absent: "Export N", as before. */
+  plain?: boolean
 }
 
 /** "Export N" in the selection row (Z16:02): this view's columns, the selected rows only, through the export engine. */
@@ -322,12 +324,13 @@ export function selectedExportRequest<T>(input: { listKey: string; format: Expor
   return { listKey: input.listKey, format: input.format, query: input.query, columns: exportColumnsOf(input.columns as never), title: input.title, ids: [...input.ids] }
 }
 
-export function ExportSelected<T>({ ids, columns, formats, transport, listKey, title, t, onReceipt }: ExportSelectedProps<T>) {
+export function ExportSelected<T>({ ids, columns, formats, transport, listKey, title, t, onReceipt, plain }: ExportSelectedProps<T>) {
   const [job, setJob] = useState<ExportJob | null>(null)
   const [problem, setProblem] = useState<ToolsProblem | null>(null)
   const polls = useRef(0)
   const held = exportSelectedHeldKey(ids.length)
   const label = t('exportSelected.label', { count: ids.length })
+  const shown = plain ? t('exportSelected.plain') : label // owr-s2-32 step 1b
 
   useEffect(() => {
     if (!job || !isActiveJob(job.status)) return
@@ -359,13 +362,13 @@ export function ExportSelected<T>({ ids, columns, formats, transport, listKey, t
     <>
       {held ? (
         <Button size="sm" aria-label={label} heldReason={t(held.key, held.params)}>
-          <Download size={13} aria-hidden /> <SelectionLabel>{label}</SelectionLabel>
+          <Download size={13} aria-hidden /> <SelectionLabel>{shown}</SelectionLabel>
         </Button>
       ) : (
         <Menu
           label={
             <>
-              <Download size={13} aria-hidden /> <SelectionLabel>{label}</SelectionLabel>
+              <Download size={13} aria-hidden /> <SelectionLabel>{shown}</SelectionLabel>
             </>
           }
           items={usable.map((format) => ({ id: `x-${format}`, label: t(`exportSelected.as.${format}`), onSelect: () => start(format) }))}
