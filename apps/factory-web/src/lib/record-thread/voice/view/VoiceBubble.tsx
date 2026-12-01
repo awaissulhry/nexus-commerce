@@ -14,8 +14,8 @@ let playingNow: HTMLAudioElement | null = null
  * owr-s1-5 step 5.2 (prototype chat.js :56, app.js :121; css v2.css :564-569) — a voice note in a bubble: the round primary play / pause
  * (34; floor 50), the bars that fill while it plays, the time "0:06" (tabular) — the length comes from the file's metadata
  * (`<audio preload="metadata">`, answer 1: no length in any answer); until it loads, the bars without a time. Space / Enter play.
- * owr-s1-23 (look r6 r7 cv-C3): the length the file kept (`seconds`, the office's read) comes first — then the file is not probed; a note
- * without it (the portal's read, a note sent before) still reads its length from the file.
+ * owr-s1-23 (look r6 r7 cv-C3): the length the file kept (`seconds`: the office's read; the portal's since owr-s1-25) comes first — then
+ * the file is not probed; a note without it (sent before owr-s1-23) still reads its length from the file.
  */
 export function VoiceBubble({ fileId, door = 'office', seconds }: { fileId: string; door?: 'office' | 'portal' | 'floor'; seconds?: number | null | undefined }): ReactElement {
   const t = useT('record-thread-card')

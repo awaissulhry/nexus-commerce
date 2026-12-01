@@ -88,8 +88,8 @@ export const attachmentView = output({
   locked: z.enum(['MEASUREMENTS', 'PRICED']).optional(),
   /**
    * owr-s1-23 (look r6 r7 cv-C3, design chat.js:56 "0:08"): a voice note's length in whole seconds (StoredFile.durationSeconds, kept from
-   * the length the upload announced). The OFFICE read only, and only for a voice note that kept one (absent on every other file and on a
-   * voice note sent before it). The portal role does not read the column (ownership/files.json): its read stays without it.
+   * the length the upload announced), only for a voice note that kept one (absent on every other file and on a voice note sent before
+   * it). The office's read since owr-s1-23; the portal's since owr-s1-25 (the Owner's 2A: the partner role reads the column).
    */
   seconds: z.number().int().min(1).max(120).optional(),
 })

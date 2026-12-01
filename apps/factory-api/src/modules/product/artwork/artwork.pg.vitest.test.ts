@@ -122,6 +122,19 @@ describe("a product's logo rows (owr-s4-7s step 2)", () => {
     const wide = await call('maker', 'PATCH', url(jacket, `/${first.id}`), { version: first.version, widthMm: 5000 })
     expect(wide.statusCode, wide.body).toBe(400)
     expect(wide.json().error.message).toBe('Logo A, the width: type a number from 1 to 2000, in millimetres. The old value stays.')
+    // owr-s4-29 (F1): the name and the colour reference over their limits answer in the logo's own words too (the contract caps them no more)
+    const long = await call('maker', 'PATCH', url(jacket, `/${first.id}`), { version: first.version, name: 'N'.repeat(61) })
+    expect(long.statusCode, long.body).toBe(400)
+    expect(long.json().error.message).toBe('Logo A: what it is, in 60 characters at most. The old value stays.')
+    const colour = await call('maker', 'PATCH', url(jacket, `/${first.id}`), { version: first.version, colourRef: 'C'.repeat(41) })
+    expect(colour.statusCode, colour.body).toBe(400)
+    expect(colour.json().error.message).toBe('Logo A: the colour reference, in 40 characters at most. The old value stays.')
+    // the trim comes first: 60 characters with spaces around are taken
+    const trimmed = await ok('maker', 'PATCH', url(jacket, `/${first.id}`), { version: first.version, name: `  ${'N'.repeat(60)}  ` })
+    expect(trimmed.row.name).toBe('N'.repeat(60))
+    first = trimmed.row
+    const back = await ok('maker', 'PATCH', url(jacket, `/${first.id}`), { version: first.version, name: 'Club logo' })
+    first = back.row
     const seat = await call('maker', 'PATCH', url(jacket, `/${first.id}`), { version: first.version, place: 'seat' })
     expect(seat.statusCode, seat.body).toBe(400)
     const stale = await call('maker', 'PATCH', url(jacket, `/${first.id}`), { version: first.version + 3, name: 'Late' })

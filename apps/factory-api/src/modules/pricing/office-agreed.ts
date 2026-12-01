@@ -22,7 +22,7 @@ import {
   yearOf,
   type AgreedState,
 } from '@nexus/factory-domain/pricing/agreed'
-import type { AcceptAsksBody, AddRowBody, AddStepBody, AgreedRef, AgreedSheetView, OfficeAgreedQuery, OfficeAgreedView, PercentBody, SetCellBody, SetStepBody } from '@nexus/factory-domain/pricing/contracts'
+import type { AcceptAsksBody, AddRowBody, AddStepBody, AgreedRef, AgreedSheetView, OfficeAgreedQuery, OfficeAgreedView, PercentBody, SetCellBody, SetStepBody, StepOutQuery } from '@nexus/factory-domain/pricing/contracts'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { raiseByPct } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
@@ -46,7 +46,9 @@ import { defaultStepId, ensureSteps, isChoiceOf, readSheet, readSheets, refKey, 
  *                                              yes), AGREED at once when it is the customer's open wish on that cell; the cell's
  *                                              open asks are answered (DONE). A stored price stays (no price is ever deleted).
  *   POST   /pricing/agreed/steps               a new quantity step after the last one (+50, +100 from 101 pieces on).
- *   PUT    /pricing/agreed/steps/:stepId       where a step ends: the next one starts one piece later.
+ *   PUT    /pricing/agreed/steps/:stepId       where a step ends: the next one starts one piece later. (owr-s4-29: both step routes may
+ *                                              name the sheet the step was read on — `partyId` + `year`, in the body / the query — so
+ *                                              a step not stored yet of any year read is found.)
  *   DELETE /pricing/agreed/steps/:stepId       a step out (more than two, never the open last one, and only while no price or ask
  *                                              names it: prices are never deleted); its quantities go to the step after it.
  *   POST   /pricing/agreed/rows                a product + leather added (no write: it has no price yet — "Then type its prices.").
@@ -286,9 +288,14 @@ export async function addAgreedStep(caller: CommandCaller, body: AddStepBody, id
 }
 
 /** The customer and year of a step (by id: a stored step, or one of the three a year starts with that the screen read). */
-async function stepOwner(caller: CommandCaller, stepId: string): Promise<{ partyId: string; year: number }> {
+async function stepOwner(caller: CommandCaller, stepId: string, sheet: { readonly partyId?: string | undefined; readonly year?: number | undefined }): Promise<{ partyId: string; year: number }> {
   const stored = await caller.withClient((client) => client.agreedPriceStep.findUnique({ where: { id: stepId }, select: { partyId: true, year: true } }))
   if (stored) return stored
+  // owr-s4-29 (F1): the sheet the screen read the step on (any year, `?year=` too) names it first. Only an id of THAT customer's year
+  // matches; whether this person may change that customer is onSheet's check (customerFor: "Customer not found.", the brand wall).
+  if (sheet.partyId !== undefined && sheet.year !== undefined) {
+    for (const fromQty of DEFAULT_STEP_FROMS) if (defaultStepId(sheet.partyId, sheet.year, fromQty) === stepId) return { partyId: sheet.partyId, year: sheet.year }
+  }
   // A step not stored yet: its id is worked out from its customer, year and quantity (./sheet.ts defaultStepId); the route names
   // only the step, so it is looked for among the customers this person reaches, in the year each one's sheet shows.
   const context = officeOf(caller)
@@ -305,7 +312,7 @@ async function stepOwner(caller: CommandCaller, stepId: string): Promise<{ party
 
 /** PUT /pricing/agreed/steps/:stepId (see the module's head). */
 export async function setAgreedStep(caller: CommandCaller, stepId: string, body: SetStepBody, idempotencyKey?: string): Promise<{ sheet: AgreedSheetView }> {
-  const owner = await stepOwner(caller, stepId)
+  const owner = await stepOwner(caller, stepId, body)
   const { sheet } = await onSheet({ caller, name: 'pricing.setStep', partyId: owner.partyId, year: owner.year, input: { stepId, ...body }, idempotencyKey }, async (tools, scope) => {
     const before = await stepsOf(tools.tx, scope.party.id, scope.year)
     const clicked = before.find((step) => step.id === stepId)
@@ -327,8 +334,9 @@ export async function setAgreedStep(caller: CommandCaller, stepId: string, body:
 }
 
 /** DELETE /pricing/agreed/steps/:stepId (see the module's head). */
-export async function takeAgreedStepOut(caller: CommandCaller, stepId: string, version: number, idempotencyKey?: string): Promise<{ sheet: AgreedSheetView }> {
-  const owner = await stepOwner(caller, stepId)
+export async function takeAgreedStepOut(caller: CommandCaller, stepId: string, query: StepOutQuery, idempotencyKey?: string): Promise<{ sheet: AgreedSheetView }> {
+  const version = query.version
+  const owner = await stepOwner(caller, stepId, query)
   const { sheet } = await onSheet({ caller, name: 'pricing.stepOut', partyId: owner.partyId, year: owner.year, input: { stepId, version }, idempotencyKey }, async (tools, scope) => {
     const before = await stepsOf(tools.tx, scope.party.id, scope.year)
     const clicked = before.find((step) => step.id === stepId)

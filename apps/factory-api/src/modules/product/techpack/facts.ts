@@ -482,6 +482,8 @@ export async function loadTechPack(db: Reader, style: TechPackStyleRow, revision
       id: style.id,
       code: style.code,
       name: texts?.name ?? style.name,
+      // owr-s4-29 (F1): the product's own name, the PDF's (paper.ts coverOf); `name` above stays the copy's text name.
+      productName: style.name,
       shortDescription: texts?.shortDescription ?? null,
       longDescription: texts?.longDescription ?? null,
       textLanguage: texts?.from ?? options.language,

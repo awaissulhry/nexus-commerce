@@ -221,7 +221,8 @@ describe('M-40 — one row per ask: the frame’s open tasks of THIS order; no g
   // owr-s2-36 step 6 (pins moved; owr-s3-21 § 4): an approval names its order by the server's `yours`, never by its label read back.
   it('a task of this order: by its own link, or by the server’s own number of it (`yours`) — said in the reader’s words, its verb, its link', () => {
     const yours = (seq: number) => ({ kind: 'ORDER' as const, seq, words: { en: `Your order ${seq}`, it: `Il vostro ordine ${seq}` } })
-    const revised = task({ id: 'r', kind: 'RECONFIRM_ORDER', verb: 'Review', record: 'Revised order · #11 · revision 1', title: 'Re-confirm the changed order Revised order · #11 · revision 1', yours: yours(11), detail: { en: 'revision 1', it: 'revisione 1' } })
+    // owr-s2-43 (pin moved; owr-s3-22 #2514): the approval's kind is the server's `approval` on the row, never read back from the label.
+    const revised = task({ id: 'r', kind: 'RECONFIRM_ORDER', verb: 'Review', record: 'Revised order · #11 · revision 1', title: 'Re-confirm the changed order Revised order · #11 · revision 1', yours: yours(11), detail: { en: 'revision 1', it: 'revisione 1' }, approval: 'REVISED_ORDER' })
     const upload = task({ id: 'u', kind: 'UPLOAD_DOCUMENT', verb: 'Upload', record: '#11', title: 'Upload the document we asked for on #11', href: `${PREFIX}/open/SalesOrder/${ORDER_ID}#task:u` })
     const other = task({ id: 'o', kind: 'RECONFIRM_ORDER', record: 'Revised order · #12 · revision 1', title: 'Re-confirm the changed order Revised order · #12 · revision 1', yours: yours(12), detail: { en: 'revision 1', it: 'revisione 1' } })
     const quote = task({ id: 'q', kind: 'ACCEPT_QUOTE', record: '#11', title: 'Accept quote #11', href: `${PREFIX}/open/Quote/0190f0e2-1830-7000-8000-000000000902` })
@@ -232,6 +233,8 @@ describe('M-40 — one row per ask: the frame’s open tasks of THIS order; no g
       ['u', 'Upload the document we asked for on #11', 'Upload', null],
     ])
     expect(orderTasksOf([{ rows: [revised] }], { id: ORDER_ID, seq: null }, 'en')).toEqual([])
+    // owr-s2-43: no `approval` key (any task that answers no approval, or an older read) = no kind — even when the label starts with a kind's name
+    expect(orderTasksOf([{ rows: [{ ...revised, approval: undefined }] }], { id: ORDER_ID, seq: 11 }, 'en').map((entry) => entry.approval)).toEqual([null])
     // an older read (no `yours`): the approval is no more matched by its label — only a task whose link is the order's own
     expect(orderTasksOf([{ rows: [{ ...revised, yours: undefined, detail: undefined }] }], { id: ORDER_ID, seq: 11 }, 'en')).toEqual([])
   })

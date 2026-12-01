@@ -8,6 +8,16 @@ export const CERTIFICATE = { number: 'GF-CERT-0001', validFrom: '2026-01-15', va
 
 const box = (scope: Pick<Page, 'getByRole'>, name: string) => scope.getByRole('textbox', { name, exact: true })
 const select = (scope: Pick<Page, 'getByRole'>, name: string) => scope.getByRole('combobox', { name, exact: true })
+/**
+ * owr-s4-30 (since owr-s4-11 / owr-s4-14c, the product's Compliance tab as the design: the checks, the certificates, the documents, the
+ * label template and the tracing sit in the closed "More" card — "Closed to keep the page short"): open it before working in it.
+ */
+async function openMore(page: Page): Promise<void> {
+  const details = page.getByRole('region', { name: 'More', exact: true }).locator('details').first()
+  await details.waitFor({ state: 'attached' })
+  if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) await press(details.locator('summary').first())
+  await expect.poll(() => details.evaluate((element) => (element as HTMLDetailsElement).open)).toBe(true)
+}
 
 export default defineStage({
   proves: 'a certificate covers the style; label template (named on the draft revision, which the production manager then releases); the signed DoC and the user information on file',
@@ -79,6 +89,7 @@ export default defineStage({
 
     await flow.step('the label is named on the draft revision (it freezes with the release)', async () => {
       await inspector.go(`/products/styles/${styleId}?tab=compliance`)
+      await openMore(page)
       await select(page, 'Label of the draft revision').selectOption({ label: `LBL-${STYLE.code} · Rev 1 · ${STYLE.name} garment label` })
       await answerOf(page, 'PUT', /\/revisions\/[0-9a-f-]+\/label$/, () => press(page.getByRole('button', { name: 'Name this label' })))
       await expect(page.getByText('The revision names its garment label.').first()).toBeVisible()
@@ -95,6 +106,7 @@ export default defineStage({
 
     await flow.step('the inspector files the signed DoC and the user information, it and en, for the released revision', async () => {
       await inspector.go(`/products/styles/${styleId}?tab=compliance`)
+      await openMore(page)
       for (const table of ['EU declaration of conformity (signed)', 'User information leaflet']) {
         for (const language of ['IT', 'EN']) {
           await press(page.getByRole('table', { name: table }).getByRole('button', { name: `Upload the ${language} file` }))

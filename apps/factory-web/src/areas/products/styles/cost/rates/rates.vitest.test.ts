@@ -10,7 +10,7 @@ import { DEPT_ROWS } from '../../routing/route/fixtures'
 import { deptLooksOf } from '../../routing/route/model'
 import { costingSettings, type CostingSettings, type RateRow } from './api'
 import { deptRatesOf, draftOf, draftProblems, effToday, keeperHeldOf, keeperShown, keeperWrites, leatherPercentsOf, mayChangeRates, percentMore, rateInUse, RATES_RIGHT, ratesHeldOf, ratesPressOf, settingsInForce, writesOf } from './model'
-import { OverheadHint, RatesWindow, type RatesWindowModel } from './view/RatesWindow'
+import { OverheadHint, OverheadLine, RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 import { ApiError } from '../../../../../lib/api/errors'
 import { overheadRuleInForce, overheadWordsOf, problemKeyOf, refusalOf, type OverheadFacts } from '../now/model'
 
@@ -447,5 +447,20 @@ describe('owr-f1-b — the Overhead field says when an overhead rule is in force
     expect(page).toMatch(/<RatesDoor[\s\S]*?overhead=\{overheadNow\}[\s\S]*?\/>/)
     // Settings (no product, no live cost): nothing is said
     expect(readFileSync(join(HERE, '../../../settings/view/CostingCard.tsx'), 'utf8')).toContain('<RatesDoor companyId={model.companyId} />')
+  })
+
+  // owr-s4-29 (F1, named by owr-f1-b): without the costing right the window shows a read-only line, not the field — it says the rule too.
+  it('owr-s4-29: the read-only line says the overhead, then the rule in force on a line of its own (en + it); no rule: the overhead alone', () => {
+    const line = (overhead: string, facts: OverheadFacts | null, locale: 'en' | 'it' = 'en') =>
+      render(createElement(OverheadLine, { overhead, rule: facts && overheadRuleInForce(facts) ? overheadWordsOf(facts, 'card', money) : null }), locale)
+    expect(textOf(line('12', RULE))).toBe('Overhead 12 % A rule is in force on this product, in place of this percent: overhead 25 % on the work.')
+    expect(line('12', RULE)).toContain('Overhead 12 %<br/>A rule is in force')
+    expect(line('12', RULE)).toContain('<b>25 %</b>')
+    expect(textOf(line('12', RULE, 'it'))).toBe('Costi generali 12 % Su questo prodotto vale una regola, al posto di questa percentuale: spese generali 25 % sul lavoro.')
+    expect(textOf(line('', AMOUNT))).toBe('No overhead yet. A rule is in force on this product, in place of this percent: overhead € 1.50 for one piece.')
+    expect(textOf(line('12', SETTINGS_ONLY))).toBe('Overhead 12 %')
+    expect(line('12', null)).not.toContain('<br/>')
+    expect(textOf(line('', null))).toBe('No overhead yet.')
+    expect(view()).toContain('<OverheadLine overhead={model.overhead} rule={model.overheadRule} />')
   })
 })

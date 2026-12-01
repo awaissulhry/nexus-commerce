@@ -278,12 +278,21 @@ describe('order margin from estimate to actual (FIN-047)', () => {
     expect(detail.waterfall).toBeNull()
     expect(keysOf(detail).filter((name) => COST.test(name) || AMOUNT.test(name))).toEqual([])
     expect(detail.estimate.marginPct).toBe('26.5614')
+    // owr-s4-29 (D2, the money wall on the two new fields): the price grain reads one piece's price, never one piece's cost.
+    for (const line of detail.lines as Json[]) {
+      expect(line).toHaveProperty('unitValue')
+      expect(line).not.toHaveProperty('unitEstimateCost')
+    }
     // B-CP-011 (the money wall): Sales holds no grain: the same rows without the value, the margin % or a cost.
     const blind = await ok('sales', 'GET', '/costing/margins')
     const blindSo1 = (blind.rows as Json[]).find((row) => row.order.number === 'SEED-SO-0001')!
     expect(blindSo1).toBeDefined()
     for (const name of ['quotedValue', 'quotedMarginPct', 'estimateMarginPct']) expect(blindSo1).not.toHaveProperty(name)
     expect(keysOf(blind).filter((name) => COST.test(name) || AMOUNT.test(name) || /MarginPct$/.test(name))).toEqual([])
+    // owr-s4-29 (D2): neither new field for a person without prices — the order's detail read, if it is answered at all.
+    const blindDetail = await call('sales', 'GET', `/costing/margins/orders/${await orderOf('SEED-SO-0002')}`)
+    if (blindDetail.statusCode === 200) expect(keysOf(blindDetail.json()).filter((name) => name === 'unitValue' || name === 'unitEstimateCost')).toEqual([])
+    else expect([403, 404]).toContain(blindDetail.statusCode)
   })
 
   it('explains one order: the parts at each stage, its lines and the work orders behind them', async () => {
@@ -293,6 +302,12 @@ describe('order margin from estimate to actual (FIN-047)', () => {
     expect(so1.estimate.parts).toEqual(so1.quoted.parts)
     expect(so1.waterfall.every((step: Json) => step.amount === 0)).toBe(true)
     expect(so1.lines.map((line: Json) => [line.seq, line.quantity, line.inWorkOrders, line.quotedCost, line.estimateCost])).toEqual([[10, 8, 0, 240_400, 240_400], [20, 4, 0, 120_200, 120_200]])
+    // owr-s4-29 (D2; design rec.js:687): one piece's price and cost now — the line's figure over its pieces still to deliver.
+    for (const line of so1.lines as Json[]) {
+      const pieces = line.quantity - line.closedShort
+      expect([line.unitValue, line.unitEstimateCost], `line ${line.seq}`).toEqual([Math.round(line.value / pieces), Math.round(line.estimateCost / pieces)])
+    }
+    expect((so1.lines as Json[]).map((line) => line.unitEstimateCost)).toEqual([30_050, 30_050])
     expect(so1.workOrderShares).toEqual([])
     expect(so1.words).toMatch(/not chosen yet.*No work order makes the order yet/)
     expect(so1.freight).toEqual({ cost: null, words: expect.stringMatching(/No freight cost/) })

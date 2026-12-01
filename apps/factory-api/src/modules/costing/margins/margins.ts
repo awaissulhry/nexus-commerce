@@ -15,6 +15,7 @@ import {
   marginPctOf,
   mixOfSnapshot,
   partsInMix,
+  perPieceOf,
   shareOf,
   shareParts,
   sumParts,
@@ -651,6 +652,9 @@ export async function orderMargin(caller: CommandCaller, orderId: string): Promi
           quotedMarginPct: asMoney('margin', marginPctOf(line.quotedValue, quotedCost)),
           estimateMarginPct: asMoney('margin', marginPctOf(line.value, estimateCost)),
           actualMarginPct: asMoney('margin', actualKnown && line.shares.length > 0 ? marginPctOf(line.value, actualCost) : null),
+          // owr-s4-29 (D2; design rec.js:687): one piece's price and cost now, of the pieces still to deliver (`value`'s pieces).
+          unitValue: asMoney('price', perPieceOf(line.value, line.line.quantity - (line.line.closedShortQuantity ?? 0))),
+          unitEstimateCost: asMoney('cost', perPieceOf(estimateCost, line.line.quantity - (line.line.closedShortQuantity ?? 0))),
         }
       }),
       workOrderShares: figures.map((entry) => {

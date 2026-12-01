@@ -11,7 +11,9 @@ import { processFiles } from '../../../platform/files/service'
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { smallAddresses, type PresignFile } from '../../product/images/small-pictures'
 import { portalReader } from '../portal-orders/access'
+import { LISTED_REQUEST } from '../portal-orders/store'
 import { readCatalogue, type CatalogueStyle } from './catalogue'
+import { LIVE_LINE } from './store'
 
 /**
  * owb-pd-lm18s (LOOK MATCH of the customer's Products, A8 + A9; lead 88's yes, S1's yes in shared-asks 22:21): what the portal's
@@ -131,16 +133,29 @@ export async function hexesOf(db: FactoryClient, colourwayIds: readonly string[]
   return new Map(rows.map((row) => [row.id, row.colour?.hex ?? null]))
 }
 
-/** The customer's OWN orders with each style: its party, the portal's company, goods lines, a cancelled order left out. */
+/**
+ * The customer's OWN orders with each style: its party, the portal's company, goods lines, a cancelled order left out.
+ * owr-s4-29 (F1; S2's yes; design prod.js:36 `prodOrders` — the card :148 and the product page :85 count ONE list): + its requests the
+ * portal's order list shows (portal-orders/store LISTED_REQUEST: the SENT ones; an accepted one is its order, counted once) with a line
+ * still in it (LIVE_LINE) that names the style — so the card's count is the rows the product page lists (its ALL chip, a cancelled
+ * order left out). Read in the tenant's scope: the party and the company are named here, never another customer's request.
+ */
 export async function ordersWith(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly styleIds: readonly string[] }): Promise<Map<string, number>> {
   const out = new Map<string, number>()
   if (input.styleIds.length === 0) return out
+  const styleIds = unique(input.styleIds)
   const lines = await db.salesOrderLine.findMany({
-    where: { styleId: { in: unique(input.styleIds) }, partyId: input.partyId, companyId: input.companyId, kind: { not: 'FEE' }, order: { status: { not: 'CANCELLED' } } },
+    where: { styleId: { in: styleIds }, partyId: input.partyId, companyId: input.companyId, kind: { not: 'FEE' }, order: { status: { not: 'CANCELLED' } } },
     select: { styleId: true, orderId: true },
     distinct: ['styleId', 'orderId'],
   })
+  const asked = await db.portalOrderRequestLine.findMany({
+    where: { styleId: { in: styleIds }, partyId: input.partyId, ...LIVE_LINE, request: { partyId: input.partyId, companyId: input.companyId, ...LISTED_REQUEST } },
+    select: { styleId: true, requestId: true },
+    distinct: ['styleId', 'requestId'],
+  })
   for (const line of lines) out.set(line.styleId, (out.get(line.styleId) ?? 0) + 1)
+  for (const line of asked) if (line.styleId !== null) out.set(line.styleId, (out.get(line.styleId) ?? 0) + 1)
   return out
 }
 

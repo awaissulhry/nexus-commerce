@@ -1,3 +1,4 @@
+import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
 import { z } from 'zod'
 import { partnerSearchAnswer, type PartnerSearchAnswer } from '@nexus/factory-domain/search/partner/contracts'
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
@@ -56,6 +57,9 @@ export const portalTaskSchema = z.object({
   // RQ-; null: none, or none yet) and what the label says after it (null: nothing). Read by nobody yet (S2's Home will).
   yours: z.object({ kind: z.enum(['ORDER', 'QUOTE', 'REQUEST']), seq: z.number(), words }).nullable().optional(),
   detail: words.nullable().optional(),
+  // owr-s2-43 (S1's yes; owr-s3-22 #2514): the approval's kind (its code) when the task answers one of the party's own approvals; ABSENT on
+  // every other task (no key). The order page reads it (order-tasks: its rows); nothing guesses the kind from the label's words any more.
+  approval: z.enum(APPROVAL_KINDS).optional(),
 })
 export type PortalTask = z.infer<typeof portalTaskSchema>
 
@@ -161,6 +165,8 @@ const partnerMessage = z.object({
       contentType: z.string().optional(),
       status: z.string().optional(),
       locked: z.string().optional(),
+      // owr-s1-25 (the Owner's 2A): a voice note's kept length in whole seconds (absent when it kept none).
+      seconds: z.number().int().positive().optional(),
     }),
   ),
   // B-TH-273 (B-TH-079, thread-G09): its writer was erased after a privacy request ("Message removed after a privacy request").

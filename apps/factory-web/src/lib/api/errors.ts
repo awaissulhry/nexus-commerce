@@ -51,9 +51,23 @@ export class ApiError extends Error {
     message: string,
     readonly requestId: string | null = null,
     readonly issues: readonly ApiIssue[] = [],
+    /** owr-s4-29 (F1): the answer's Retry-After in ms (a 429, a busy 503); null: the answer sent none, or none readable. */
+    readonly retryAfterMs: number | null = null,
   ) {
     super(message)
   }
+}
+
+/**
+ * owr-s4-29 (F1, named by owr-f1-b): a Retry-After header in ms — whole seconds (the factory API's form, core/rate-limit.ts) or an HTTP
+ * date (RFC 9110 § 10.2.3); a date already past is 0; anything else is null.
+ */
+export function retryAfterMsOf(value: string | null | undefined, now: number = Date.now()): number | null {
+  const text = value?.trim() ?? ''
+  if (/^\d+$/.test(text)) return Number(text) * 1000
+  if (text === '' || !/[a-z]/i.test(text)) return null
+  const at = Date.parse(text)
+  return Number.isNaN(at) ? null : Math.max(0, at - now)
 }
 
 export function isApiError(error: unknown): error is ApiError {
@@ -73,14 +87,14 @@ export function errorKindFor(status: number, issues: readonly ApiIssue[] = []): 
 }
 
 /** The ApiError for an error answer, from its status and (when it parses) its body. */
-export function apiErrorFrom(status: number, body: unknown): ApiError {
+export function apiErrorFrom(status: number, body: unknown, headers?: Pick<Headers, 'get'> | null): ApiError {
   const error = typeof body === 'object' && body !== null && 'error' in body ? (body as { error: unknown }).error : null
   const fields = typeof error === 'object' && error !== null ? (error as Record<string, unknown>) : {}
   const issues = Array.isArray(fields.issues) ? (fields.issues as ApiIssue[]) : []
   const code = typeof fields.code === 'string' ? fields.code : `http_${status}`
   const message = typeof fields.message === 'string' ? fields.message : `The factory API answered ${status}.`
   const requestId = typeof fields.requestId === 'string' ? fields.requestId : null
-  return new ApiError(errorKindFor(status, issues), status, code, message, requestId, issues)
+  return new ApiError(errorKindFor(status, issues), status, code, message, requestId, issues, retryAfterMsOf(headers?.get('retry-after')))
 }
 
 /** No answer at all: the API is down, or the network is. */

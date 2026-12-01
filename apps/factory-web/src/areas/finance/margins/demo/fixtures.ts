@@ -130,8 +130,8 @@ export const DETAIL_1043: OrderMargin = {
   leather: { quoted: 300000, actual: 205000 },
   freight: { cost: null, words: 'No freight cost is recorded on an order yet.' },
   lines: [
-    { id: uid('1414', 1), seq: 1, style: { id: uid('3333', 1), code: 'DEMO-JKT-01', name: 'Giacca pelle demo' }, colourway: { id: uid('6666', 1), code: 'NERO' }, quantity: 40, closedShort: 0, inWorkOrders: 40, quotedValue: 960000, value: 960000, quotedCost: 547200, estimateCost: 574400, actualCost: 316000, quotedMarginPct: '43.0000', estimateMarginPct: '40.1667', actualMarginPct: '67.0833' },
-    { id: uid('1414', 2), seq: 2, style: { id: uid('3333', 2), code: 'DEMO-PNT-02', name: 'Pantalone pelle demo' }, colourway: { id: uid('6666', 1), code: 'NERO' }, quantity: 12, closedShort: 2, inWorkOrders: 10, quotedValue: 240000, value: 240000, quotedCost: 136800, estimateCost: 143600, actualCost: 79000, quotedMarginPct: '43.0000', estimateMarginPct: '40.1667', actualMarginPct: '67.0833' },
+    { id: uid('1414', 1), seq: 1, style: { id: uid('3333', 1), code: 'DEMO-JKT-01', name: 'Giacca pelle demo' }, colourway: { id: uid('6666', 1), code: 'NERO' }, quantity: 40, closedShort: 0, inWorkOrders: 40, quotedValue: 960000, value: 960000, quotedCost: 547200, estimateCost: 574400, actualCost: 316000, quotedMarginPct: '43.0000', estimateMarginPct: '40.1667', actualMarginPct: '67.0833', unitValue: 24000, unitEstimateCost: 14360 },
+    { id: uid('1414', 2), seq: 2, style: { id: uid('3333', 2), code: 'DEMO-PNT-02', name: 'Pantalone pelle demo' }, colourway: { id: uid('6666', 1), code: 'NERO' }, quantity: 12, closedShort: 2, inWorkOrders: 10, quotedValue: 240000, value: 240000, quotedCost: 136800, estimateCost: 143600, actualCost: 79000, quotedMarginPct: '43.0000', estimateMarginPct: '40.1667', actualMarginPct: '67.0833', unitValue: 24000, unitEstimateCost: 14360 },
   ],
   workOrderShares: [
     { workOrder: { id: uid('7777', 221), number: 'WO-2026-0221', kind: 'SIZE_GRID', status: 'IN_PROGRESS' }, pieces: 40, ofPieces: 40, done: false, plan: 'STANDARD', estimateCost: 574400, actualCost: 316000, method: 'UNDECIDED', provisional: true },
@@ -140,8 +140,8 @@ export const DETAIL_1043: OrderMargin = {
   words: 'Provisional.',
 }
 
-const PRICE = new Set(['quotedValue', 'value'])
-const COST = new Set(['quotedCost', 'estimateCost', 'actualCost', 'cost', 'material', 'labour', 'subcontract', 'overhead', 'adjustment'])
+const PRICE = new Set(['quotedValue', 'value', 'unitValue'])
+const COST = new Set(['quotedCost', 'estimateCost', 'actualCost', 'unitEstimateCost', 'cost', 'material', 'labour', 'subcontract', 'overhead', 'adjustment'])
 const MARGIN_PCT = new Set(['quotedMarginPct', 'estimateMarginPct', 'actualMarginPct', 'marginPct', 'averageMarginPct'])
 const MARGIN_AMOUNT = new Set(['quotedMargin', 'estimateMargin', 'actualMargin', 'marginChange', 'margin', 'marginLostSinceQuote'])
 
