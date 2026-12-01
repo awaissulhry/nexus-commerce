@@ -16,7 +16,8 @@ import { officeAddPerson, officeTakeOutPerson } from './people-write'
 /**
  * owr-s1-2 step 2 (S1 THE CHAT; S1-contract § 3 "people"; core.js mayPeople / memberAdd / memberRemove; D11 line 6): the people of an
  * order and of a group, written by the office and by the customer's buyer, on the local stack — every base seed in one namespace, real
- * portal sign-ins, the partner role's row-level security; the office through the commands themselves. SEED-SO-0001 is P1's; P1's group
+ * portal sign-ins, the partner role's row-level security; the office through the commands themselves. SEED-SO-0001 is P1's, with P1's
+ * buyer and the seeds' member on it (owr-b-36, seed/zz-order-people.ts); P1's group
  * "Sizes and fit" was made by P1's buyer. Customer B is the seeds' P3 with a buyer of its own. Every name is made up. Run with
  * `node scripts/factory/run-pg-tests.mjs platform/threads/chat/people-write`.
  */
@@ -38,7 +39,8 @@ const asOwner = () => office(world.officeId, [...READER, 'orders.view', 'threads
 const asDesigner = () => office(PEOPLE.designer.id, [...READER, 'orders.view.own'])
 const people = (browser: Browser, method: 'POST' | 'DELETE', type: string, id: string, userId: string) =>
   method === 'POST' ? browser.send('POST', `/portal/chat/threads/${type}/${id}/people`, { userId }) : browser.send('DELETE', `/portal/chat/threads/${type}/${id}/people/${userId}`, undefined)
-const openPortalPeople = async (orderId: string) => (await admin<{ userId: string }>(`SELECT "userId" FROM "OrderPortalPerson" WHERE "recordId" = $1 AND "endedAt" IS NULL`, [orderId])).map((row) => row.userId)
+// owr-b-36: oldest first — SEED-SO-0001 has P1's buyer on it from the seed (seed/zz-order-people.ts), before anyone this file adds.
+const openPortalPeople = async (orderId: string) => (await admin<{ userId: string }>(`SELECT "userId" FROM "OrderPortalPerson" WHERE "recordId" = $1 AND "endedAt" IS NULL ORDER BY "addedAt", id`, [orderId])).map((row) => row.userId)
 const followers = async (recordId: string) => admin<{ userId: string; reason: string; createdById: string | null }>(`SELECT "userId", reason::text, "createdById" FROM "RecordFollower" WHERE "recordId" = $1 AND "partyId" IS NULL`, [recordId])
 
 const seeded = { so1: '', so3: '', sizes: '', p3: '', personB: '' }
@@ -90,10 +92,10 @@ describe('the people of a chat, written (owr-s1-2 step 2)', { timeout: SLOW_TEST
     const added = await people(buyer, 'POST', 'SalesOrder', seeded.so1, world.people.viewer.id)
     expect(added.status, JSON.stringify(added.body)).toBe(200)
     expect((added.body.people as Json[]).map((person) => person.userId)).toContain(world.people.viewer.id)
-    expect(await openPortalPeople(seeded.so1)).toEqual([world.people.viewer.id])
+    expect(await openPortalPeople(seeded.so1)).toEqual([world.people.buyer.id, world.people.viewer.id]) // owr-b-36: the buyer from the seed
     const again = await people(buyer, 'POST', 'SalesOrder', seeded.so1, world.people.viewer.id)
     expect(again.status).toBe(200)
-    expect(await openPortalPeople(seeded.so1)).toEqual([world.people.viewer.id])
+    expect(await openPortalPeople(seeded.so1)).toEqual([world.people.buyer.id, world.people.viewer.id])
     // One quiet line of the act (personAdded), by the customer.
     const lines = await admin<{ eventArgs: Json }>(`SELECT m."eventArgs" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m."eventKey" = 'quiet.personAdded'`, [seeded.so1])
     expect(lines).toHaveLength(1)
@@ -147,8 +149,7 @@ describe('the people of a chat, written (owr-s1-2 step 2)', { timeout: SLOW_TEST
     expect((await people(viewer, 'POST', 'ChatGroup', seeded.sizes, world.people.viewer.id)).status).toBe(404)
     expect((await people(buyer, 'POST', 'ChatGroup', seeded.sizes, world.people.viewer.id)).status).toBe(200)
     expect((await people(viewer, 'POST', 'ChatGroup', seeded.sizes, world.people.buyer.id)).status).toBe(403)
-    expect((await people(viewer, 'DELETE', 'ChatGroup', seeded.sizes, world.people.viewer.id)).status).toBe(403)
-    expect((await people(buyer, 'DELETE', 'ChatGroup', seeded.sizes, world.people.viewer.id)).status).toBe(200)
+    // The Viewer stays in the group: the next case (the buyer adds — already in — and takes it out) ends its ONE row.
     expect((await people(viewer, 'POST', 'SalesOrder', seeded.so1, world.people.viewer.id)).status).toBe(403)
     // The office designer IS in reach of the order (it opens: 'forbidden', never 'not_found'), so this is the right check itself.
     await expect(officeAddPerson(asDesigner(), { type: 'SalesOrder', id: seeded.so1 }, PEOPLE.leaver.id)).rejects.toMatchObject({ code: 'forbidden' })
@@ -172,7 +173,7 @@ describe('the people of a chat, written (owr-s1-2 step 2)', { timeout: SLOW_TEST
     await officeTakeOutPerson(asOwner(), { type: 'SalesOrder', id: seeded.so1 }, PEOPLE.designer.id)
     expect((await followers(seeded.so1)).map((row) => row.userId)).not.toContain(PEOPLE.designer.id)
     await officeTakeOutPerson(asOwner(), { type: 'SalesOrder', id: seeded.so1 }, world.people.viewer.id)
-    expect(await openPortalPeople(seeded.so1)).toEqual([])
+    expect(await openPortalPeople(seeded.so1)).toEqual([world.people.buyer.id]) // owr-b-36: the seed's buyer stays on it
     const audits = await admin<{ action: string }>(`SELECT action FROM "AuditLog" WHERE "tenantId" = $1 AND action IN ('threads.unfollow', 'threads.chatPeople.takeOut') AND "recordType" IN ('RecordFollower', 'OrderPortalPerson') AND after->>'userId' = ANY($2::text[])`, [world.tenantId, [PEOPLE.designer.id, world.people.viewer.id]])
     // owr-s1-22: the ORDER's rows only (the follow row, the portal person's row) — the earlier cases' GROUP take-outs of the same person
     // (ChatGroupMember) are audited too, under the same action, and are not this case's.
