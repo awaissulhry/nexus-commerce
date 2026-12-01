@@ -284,7 +284,7 @@ describe('art. 6 c.4: the deposit and the balance paid before the goods leave, e
       grossTotal: 50000,
       paymentTerms: { condition: 'TP03', installments: [{ method: 'MP05', amount: 50000, dueDate: TODAY() }], source: { kind: 'ADVANCE' } },
     })
-    expect(S.td02Balance.lines).toEqual([expect.objectContaining({ kind: 'GOODS', milestoneId: ids.balanceStep, description: expect.stringMatching(/^Acconto su ordine n\. SEED-SO-0003 del /) })])
+    expect(S.td02Balance.lines).toEqual([expect.objectContaining({ kind: 'GOODS', milestoneId: ids.balanceStep, description: expect.stringMatching(/^Acconto sul vostro ordine SEED-PO-91 del /) })]) // F1: owr-s3-11 (deposit.ts:112) — the customer's own reference, never the office's number
     expect(S.td02Balance.causale).toContain('(art. 6 c.4 DPR 633/1972)')
     const xml = await downloaded(S.td02Balance.xmlFileId)
     expect(await xsdErrors(xml)).toEqual([])
