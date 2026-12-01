@@ -270,7 +270,10 @@ describe('owr-b-12 B-1 — the office top bar and head as the design draws them'
   it('the search sits in the middle: both sides grow alike, the field keeps the design\'s 520 px; under 900 px the design stops centring', () => {
     expect(css).toMatch(/\.fw-topbar:not\(\.fw-window-bar\) \.fw-topbar-scope \{\s*flex: 1 1 0;\s*min-width: max-content;/)
     expect(css).toMatch(/\.fw-topbar:not\(\.fw-window-bar\) \.fw-topbar-search \{\s*flex: 0 1 calc\(520px \+ 2 \* var\(--nds-space-12\)\);/)
-    expect(css).toMatch(/\.fw-topbar:not\(\.fw-window-bar\) \.fw-topbar-utility \{\s*flex: 1 1 var\(--nds-topbar-brand-w\);\s*min-width: max-content;\s*justify-content: flex-end;\s*margin-left: 0;/)
+    // owr-b-32 (32.9, pin moved): the right's basis is the brand's width + the scope's two 12 px gutters (the scope's padding stays in its box
+    // at basis 0), so the two sides start equal and the search sits in the middle (design 460–980 at 1440; it was 472–992)
+    expect(css).toMatch(/\.fw-topbar:not\(\.fw-window-bar\) \.fw-topbar-utility \{\s*flex: 1 1 calc\(var\(--nds-topbar-brand-w\) \+ 2 \* var\(--nds-space-12\)\);\s*min-width: max-content;\s*justify-content: flex-end;\s*margin-left: 0;/)
+    expect(css).toMatch(/\.fw-topbar-scope,\s*\.fw-topbar-utility \{[^}]*padding: 0 var\(--nds-space-12\);/)
     const narrow = css.slice(css.indexOf('@media (max-width: 899px)'))
     expect(narrow).toMatch(/\.fw-topbar-scope \{\s*flex: 0 1 auto;/)
     expect(narrow).toMatch(/\.fw-topbar-utility \{\s*flex: 1 1 auto;/)

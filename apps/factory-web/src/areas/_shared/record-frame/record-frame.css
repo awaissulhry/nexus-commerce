@@ -239,4 +239,15 @@
   /* owr-b-26: on a phone every band button is 36 px high (prototype v2.css:893 `.band .acts .btn{min-height:36px}`) */
   .fw-rcf-dband .fw-rcf-dacts .nds-btn, .fw-rcf-dband .fw-rcf-dacts .nds-btn.primary { height: 36px; }
   .fw-rcf-dband.is-thread .fw-rcf-primary, .fw-rcf-dband.is-thread .fw-rcf-people { display: none; }
+  /* owr-b-32 (32.7; S4 look round 4 SP-3 phone, shared-asks 2026-11-30 21:17 (a)): the acts are ONE wrapping row of buttons, side by side
+     at their own width (prototype v2.css:893 `.band .acts{flex-wrap:wrap;justify-content:flex-start;width:100%}`, `.band .acts .btn
+     {min-height:36px}`; js/ui.js:164 bandHTML puts the buttons straight in `.acts`). What made each button a full row: a page's group of
+     band buttons grown to the band's width (areas/products/styles/record/product.css, phone: `.fw-rcf-primary:has(> .fw-pd-bandacts)
+     {flex:1 1 100%}` + `.fw-pd-bandacts > *{flex:1 1 auto}`, so a wrapped button stretched across its line). So on a phone the main slot
+     and a page's plain group of buttons draw no box of their own (their buttons stand in the acts' row, the DS tooltip wrapper of a held
+     button kept as it is), and a band button keeps its own width (the browser's default `flex: 0 1 auto`, as the design's `.btn`).
+     Not while the conversation is open full screen (PL4 above: the main slot waits). */
+  .fw-rcf-dband:not(.is-thread) .fw-rcf-dacts > .fw-rcf-primary,
+  .fw-rcf-dband:not(.is-thread) .fw-rcf-primary > span:not(.nds-tooltip):has(> :is(.nds-btn, .nds-tooltip)) { display: contents; }
+  .fw-rcf-dband .fw-rcf-dacts :is(.nds-btn, .nds-tooltip) { flex: 0 1 auto; }
 }
