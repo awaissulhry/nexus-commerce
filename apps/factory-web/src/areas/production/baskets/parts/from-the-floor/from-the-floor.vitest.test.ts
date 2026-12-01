@@ -8,7 +8,7 @@ import { messagesFor } from '../../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../../lib/i18n/provider'
 import { fromTheFloorSchema, type FromTheFloor } from '../../api'
 import { FromTheFloorView, type FromTheFloorActions, type FromTheFloorModel } from './FromTheFloorView'
-import { answerOf, oldestFirst, photoStateOf, photoTitleOf, toneOf, waitingCount } from './model'
+import { answerOf, oldestFirst, photoStateOf, photoTitleOf, shareAllOf, shareInOrder, toneOf, waitingCount } from './model'
 
 /**
  * owr-s5-29 (build/briefs/owr-s5-29.md; P/fplus.js:183-197 floorSec, rec.js:11 `sec`, rec.js:472; look S2-14 / M-86) — the office order's
@@ -21,7 +21,7 @@ const photo = (fileId: string, minute: number, more: Partial<FromTheFloor['photo
 const late = (id: string, minute: number, more: Partial<FromTheFloor['late'][number]> = {}): FromTheFloor['late'][number] => ({ id, days: 2, reason: 'MATERIAL', state: 'OPEN', at: at(minute), basketCodes: ['B-0402'], by: null, ...more })
 const read = (more: Partial<FromTheFloor> = {}): FromTheFloor => ({ started: true, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: 0 }, ...more })
 
-const NO_ACTS: FromTheFloorActions = { onShare: () => undefined, onKeep: () => undefined, onHolds: () => undefined, onChange: () => undefined, onRetry: () => undefined }
+const NO_ACTS: FromTheFloorActions = { onShare: () => undefined, onShareAll: () => undefined, onKeep: () => undefined, onHolds: () => undefined, onChange: () => undefined, onRetry: () => undefined }
 const model = (value: FromTheFloor | null, more: Partial<FromTheFloorModel> = {}): FromTheFloorModel => ({ state: value ? 'ready' : 'loading', read: value, canShare: true, canAnswer: true, busy: null, problem: null, ...more })
 const draw = (value: FromTheFloorModel, locale: 'en' | 'it' = 'en'): string =>
   renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['production-baskets', 'orders']) }, createElement(FromTheFloorView, { model: value, actions: NO_ACTS })))
@@ -143,7 +143,7 @@ describe('owr-s5-29 step 2 — the card drawn (look S2-14 / M-86)', () => {
   })
 
   it('every word the card uses is in en AND it; the old words are gone', () => {
-    const keys = ['title', 'info', 'waits_one', 'waits_other', 'nothingWaits', 'nothingYet', 'nothingYetMore', 'withCustomer_one', 'withCustomer_other', 'sharedCount_one', 'sharedCount_other', 'late', 'lateSays_one', 'lateSays_other', 'lateSaid_one', 'lateSaid_other', 'basket_one', 'basket_other', 'theFloor', 'notKnown', 'holds', 'changePromise', 'promiseChanged', 'photos', 'quality', 'qualityView', 'photo', 'share', 'keep', 'kept', 'customerSees', 'waitsForSales']
+    const keys = ['title', 'info', 'shareAll', 'waits_one', 'waits_other', 'nothingWaits', 'nothingYet', 'nothingYetMore', 'withCustomer_one', 'withCustomer_other', 'sharedCount_one', 'sharedCount_other', 'late', 'lateSays_one', 'lateSays_other', 'lateSaid_one', 'lateSaid_other', 'basket_one', 'basket_other', 'theFloor', 'notKnown', 'holds', 'changePromise', 'promiseChanged', 'photos', 'quality', 'qualityView', 'photo', 'share', 'keep', 'kept', 'customerSees', 'waitsForSales']
     for (const words of [en, it_] as Record<string, any>[]) {
       for (const key of keys) expect(typeof words.floor[key], key).toBe('string')
       for (const gone of ['empty', 'changed', 'why', 'lateNote', 'inside', 'shared']) expect(words.floor, gone).not.toHaveProperty(gone)
@@ -160,5 +160,40 @@ describe('owr-s5-29 step 2 — the card drawn (look S2-14 / M-86)', () => {
     const view = readFileSync(new URL('./FromTheFloorView.tsx', import.meta.url), 'utf8')
     expect(view).toContain("from '../../../../../lib/record-sections/Kit'")
     expect(view).not.toContain('<h3')
+  })
+})
+
+describe('owr-s5-29 step 3 — Share all n with the customer (P fplus.js:192, :214 fphShareAll)', () => {
+  const three = read({ photos: [photo('f3', 3), photo('f1', 1), photo('f2', 2, { shared: true }), photo('f4', 4)] })
+
+  it('only for who shares, only while more than ONE photo waits; the waiting photos in the card\'s order', () => {
+    expect(shareAllOf(three, true)).toEqual(['f1', 'f3', 'f4'])
+    expect(shareAllOf(three, false)).toBeNull()
+    expect(shareAllOf(read({ photos: [photo('f1', 1), photo('f2', 2, { shared: true })] }), true)).toBeNull()
+    expect(shareAllOf(null, true)).toBeNull()
+  })
+
+  it('one share per photo, in order; the first refusal stops the rest and comes back to be said', async () => {
+    const asked: string[] = []
+    const refusal = new Error('Made-up refusal')
+    const outcome = await shareInOrder(['f1', 'f2', 'f3'], async (fileId) => {
+      asked.push(fileId)
+      if (fileId === 'f2') throw refusal
+    })
+    expect(asked).toEqual(['f1', 'f2'])
+    expect(outcome).toEqual({ shared: 1, stopped: true, error: refusal })
+    expect(await shareInOrder(['f1', 'f2'], async () => undefined)).toEqual({ shared: 2, stopped: false, error: null })
+  })
+
+  it('the head draws "Share all 3 with the customer"; with one photo waiting, or for who may not share, no head button', () => {
+    expect(textOf(draw(model(three)))).toContain('Share all 3 with the customer')
+    expect(textOf(draw(model(three, { canShare: false })))).not.toContain('Share all')
+    expect(textOf(draw(model(read({ photos: [photo('f1', 1)] }))))).not.toContain('Share all')
+    expect(textOf(draw(model(three), 'it'))).toContain('Condividi tutte le 3 con il cliente')
+  })
+
+  it('while something runs every act of the card waits (held, with the busy words)', () => {
+    const html = draw(model(three, { busy: 'share-all' }))
+    expect(html).not.toMatch(/<button(?![^>]*aria-disabled="true")[^>]*>(?:(?!<\/button>)[\s\S])*Share with the customer/)
   })
 })

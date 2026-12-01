@@ -91,6 +91,7 @@
     "qualityView": "Quality check · {view}",
     "photo": "Photo",
     "share": "Share with the customer",
+    "shareAll": "Share all {count} with the customer",
     "keep": "Keep inside",
     "kept": "Kept inside",
     "customerSees": "The customer sees it",

@@ -10,7 +10,7 @@ import { OfficeFlag } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import { PartFailed, PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import type { FloorPhoto, FromTheFloor, LateWarning } from '../../api'
 import { BASKETS_NAMESPACE } from '../../model'
-import { answerOf, answeredLates, openLates, photosOf, photoStateOf, photoTitleOf, toneOf, waitingCount, type FloorAnswer } from './model'
+import { answerOf, answeredLates, openLates, photosOf, photoStateOf, photoTitleOf, shareAllOf, toneOf, waitingCount, type FloorAnswer } from './model'
 import '../../baskets.css'
 
 /**
@@ -19,7 +19,8 @@ import '../../baskets.css'
  * tile, yellow while something waits (else slate), wide (the tab draws it over both columns), the count n (none at 0), ONE ⓘ, the ONE
  * answer line; then the open late warnings (The floor says: about n days late. · Change the promise… · The date holds), the answered ones
  * as quiet lines with their flag, and the photo rows (the picture, what it shows, its basket and time; Share with the customer · Keep
- * inside, or its flag). Not drawn at all before the order has started (P rec.js:472). "Changed on the floor" is not in this card: S4's line
+ * inside, or its flag). owr-s5-29 step 3: the head's "Share all n with the customer" while more than one photo waits (who shares). Not
+ * drawn at all before the order has started (P rec.js:472). "Changed on the floor" is not in this card: S4's line
  * routes show it under each line's route (prod.js:284 floorStepsNote; one path per change). Office only. The view fetches nothing
  * (FromTheFloorPart.tsx reads and sends).
  */
@@ -36,6 +37,8 @@ export interface FromTheFloorModel {
 
 export interface FromTheFloorActions {
   readonly onShare: (fileId: string) => void
+  /** owr-s5-29 step 3: Share all — one share per waiting photo, in order (the container runs them). */
+  readonly onShareAll: (fileIds: readonly string[]) => void
   readonly onKeep: (fileId: string) => void
   readonly onHolds: (lateId: string) => void
   readonly onChange: (lateId: string) => void
@@ -56,6 +59,8 @@ export function FromTheFloorView({ model, actions }: { model: FromTheFloorModel;
   const olds = ready ? answeredLates(ready) : []
   const photos = ready ? photosOf(ready) : []
   const held = model.busy !== null ? t('window.busy') : null
+  // owr-s5-29 step 3 (P fplus.js:192): the head's ONE button, while more than one photo waits, for who shares.
+  const shareAll = shareAllOf(ready, model.canShare)
   return (
     <Section
       id={FROM_THE_FLOOR_ID}
@@ -65,6 +70,15 @@ export function FromTheFloorView({ model, actions }: { model: FromTheFloorModel;
       count={n > 0 ? n : null}
       info={t('floor.info')}
       answer={ready ? <AnswerWords answer={answerOf(ready)} /> : undefined}
+      buttons={
+        shareAll
+          ? [
+              <Button key="share-all" size="sm" variant="secondary" heldReason={held} onClick={() => actions.onShareAll(shareAll)}>
+                <Send size={14} aria-hidden /> {t('floor.shareAll', { count: shareAll.length })}
+              </Button>,
+            ]
+          : undefined
+      }
     >
       {model.state === 'loading' ? <PartReading rows={2} height={34} /> : null}
       {model.state === 'failed' ? <PartFailed part={t('floor.title')} problem="problem.read.unavailable" onRetry={actions.onRetry} /> : null}

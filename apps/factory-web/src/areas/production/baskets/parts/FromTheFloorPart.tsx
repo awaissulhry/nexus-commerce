@@ -12,7 +12,7 @@ import { BASKETS_NAMESPACE, BASKETS_NAMESPACES } from '../model'
 import { FromTheFloorView } from './from-the-floor/FromTheFloorView'
 // The base's slot rule (as OrderTeamPart / OrderStructurePart): no office session (a server-drawn page, a test) → draw nothing.
 import { useOfficeOrNull } from '../../teams/use-office'
-import { mayAnswerLate, mayShare, promiseReasonFor, proposedPromise } from './from-the-floor/model'
+import { mayAnswerLate, mayShare, promiseReasonFor, proposedPromise, shareInOrder } from './from-the-floor/model'
 import { PromiseWindow, type PromiseWindowModel } from './from-the-floor/PromiseWindow'
 
 /**
@@ -38,6 +38,9 @@ export function FromTheFloorPart(props: FromTheFloorPartProps) {
     </WithMessages>
   )
 }
+
+/** owr-s5-29 step 3: the busy key of Share all (every act of the card waits while it runs). */
+const SHARE_ALL = 'share-all'
 
 /** The part's words and the section kit's (lib/record-sections/Kit reads `orders`: its ⓘ label, its failed line). */
 const PART_NAMESPACES = [...BASKETS_NAMESPACES, 'orders'] as const
@@ -84,6 +87,18 @@ function Part({ orderId }: FromTheFloorPartProps) {
     }
   }
 
+  // owr-s5-29 step 3 (P fplus.js:214 fphShareAll): one share per waiting photo, in order; busy while it runs; the first refusal stops the
+  // rest and is said; the card reads again either way (what went shows as shared).
+  const shareAll = async (fileIds: readonly string[]) => {
+    if (busy) return
+    setBusy(SHARE_ALL)
+    setProblem(null)
+    const outcome = await shareInOrder(fileIds, (fileId) => sharePhoto(api, fileId, orderId))
+    if (outcome.stopped) setProblem(problemOf(outcome.error, t('window.failed')))
+    setBusy(null)
+    load()
+  }
+
   const openPromise = async (lateId: string) => {
     const late = read?.late.find((row) => row.id === lateId)
     if (!late) return
@@ -119,6 +134,7 @@ function Part({ orderId }: FromTheFloorPartProps) {
         model={{ state, read: shown, canShare: mayShare(permissions), canAnswer: mayAnswerLate(permissions), busy, problem }}
         actions={{
           onShare: (fileId) => void run(fileId, () => sharePhoto(api, fileId, orderId)),
+          onShareAll: (fileIds) => void shareAll(fileIds),
           onKeep: (fileId) => setKept((now) => (now.includes(fileId) ? now : [...now, fileId])),
           onHolds: (lateId) => void run(lateId, () => answerLate(api, lateId, 'KEPT')),
           onChange: (lateId) => void openPromise(lateId),

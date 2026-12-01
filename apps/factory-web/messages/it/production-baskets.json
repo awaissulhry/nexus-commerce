@@ -91,6 +91,7 @@
     "qualityView": "Controllo qualità · {view}",
     "photo": "Foto",
     "share": "Condividi con il cliente",
+    "shareAll": "Condividi tutte le {count} con il cliente",
     "keep": "Tieni interna",
     "kept": "Tenuta interna",
     "customerSees": "Il cliente la vede",

@@ -76,6 +76,37 @@ export function answerOf(read: FromTheFloor): FloorAnswer {
 }
 
 /**
+ * owr-s5-29 step 3 — "Share all n with the customer" (P fplus.js:192 + :214 fphShareAll): only for who shares, and only while more than ONE
+ * photo waits; the waiting photos in the card's order. Null: no head button.
+ */
+export function shareAllOf(read: FromTheFloor | null, canShare: boolean): string[] | null {
+  if (!read || !canShare) return null
+  const ids = waitingPhotos(read).map((photo) => photo.fileId)
+  return ids.length > 1 ? ids : null
+}
+
+/** What Share all did: how many went, and the refusal that stopped it (`stopped`), if one did. */
+export interface ShareAllOutcome {
+  readonly shared: number
+  readonly stopped: boolean
+  readonly error: unknown
+}
+
+/** Share all: ONE share per photo, in order; the first refusal stops the rest (nothing is shared after it). */
+export async function shareInOrder(fileIds: readonly string[], share: (fileId: string) => Promise<unknown>): Promise<ShareAllOutcome> {
+  let shared = 0
+  for (const fileId of fileIds) {
+    try {
+      await share(fileId)
+    } catch (error) {
+      return { shared, stopped: true, error }
+    }
+    shared += 1
+  }
+  return { shared, stopped: false, error: null }
+}
+
+/**
  * A photo's title (P fplus.js:195): the quality step's photo "Quality check · <its step's words>" ("Quality check" without words), a floor
  * note's step by its name; nothing stored (or a kind this web does not know): "Photo" — never a guess.
  */
