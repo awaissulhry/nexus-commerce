@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { ReaderProvider } from '../../../lib/i18n/provider'
-import { partnerMenuOf, partnerUnreadOf, type PortalThreadMessage } from '../../../lib/record-thread/partner/model'
+import { partnerFilesOf, partnerMenuOf, partnerUnreadOf, type PortalThreadMessage } from '../../../lib/record-thread/partner/model'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
@@ -129,6 +129,15 @@ describe('pt-w2 W2.3 — the portal thread’s host on the partner face', () => 
       expect(textOf(draw(betaThread({ messages: [erased] }), locale)), locale).toContain(words)
     }
     expect(portalMessageOf({ ...read.messages[0]!, erased: false }, 'en')).toMatchObject({ erased: false, body: '' })
+  })
+
+  // owr-s1-25 (the Owner's 2A): a voice note's kept length rides from the portal's read to its bubble; a locked file carries none.
+  it('a voice note keeps its length from the portal read to the card file; a locked file has none', () => {
+    const read = partnerThreadSchema.parse({ record: { type: 'SalesOrder', id: 'o1', theirRef: null, ourRef: null, subtitle: null, status: null }, thread: null, read: null, nextCursor: null, composer: { canPost: true, reason: null, words: null, replyByEmail: false, hint: null }, messages: [{ id: 'm1', side: 'PARTNER', channel: 'PORTAL', author: { name: 'Bea Esempio', mine: true }, body: '', erased: false, at: '2026-12-01T09:00:00.000Z', attachments: [{ id: 'v1', originalName: 'voice.webm', sizeBytes: 2048, kind: 'AUDIO', contentType: 'audio/webm', status: 'AVAILABLE', seconds: 8 }, { id: 'v2', originalName: '', sizeBytes: 2048, kind: 'AUDIO', contentType: 'audio/webm', locked: 'PRICED' }] }] })
+    const message = portalMessageOf(read.messages[0]!, 'en')
+    expect(message.attachments?.[0]).toMatchObject({ id: 'v1', seconds: 8 })
+    expect(message.attachments?.[1]).toEqual({ id: 'v2', name: '', locked: true })
+    expect(partnerFilesOf(message.attachments).files).toEqual([expect.objectContaining({ id: 'v1', contentType: 'audio/webm', seconds: 8 })])
   })
 
   // Moved from record-frame.vitest (B-TH-286), re-pointed to the pinned bar.

@@ -59,7 +59,7 @@ export interface CardFile {
   sizeBytes: number
   contentType: string
   status: CardFileStatus
-  /** owr-s1-23: a voice note's kept length in whole seconds (the office's read; absent when the note kept none). */
+  /** owr-s1-23: a voice note's kept length in whole seconds (the office's and, since owr-s1-25, the portal's read; absent when it kept none). */
   seconds?: number | undefined
 }
 

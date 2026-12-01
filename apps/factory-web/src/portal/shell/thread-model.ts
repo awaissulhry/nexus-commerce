@@ -130,7 +130,7 @@ export function portalMessageOf(message: PartnerMessageRead, locale: string): Po
     attachments: message.attachments.map((file) =>
       file.locked
         ? { id: file.id, name: '', locked: true }
-        : { id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, size: sizeText(file.sizeBytes, locale), contentType: file.contentType, href: `/api/files/${encodeURIComponent(file.id)}/download` },
+        : { id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, size: sizeText(file.sizeBytes, locale), contentType: file.contentType, href: `/api/files/${encodeURIComponent(file.id)}/download`, ...(file.seconds !== undefined ? { seconds: file.seconds } : {}) },
     ),
     at: message.at,
     replyTo: message.replyTo ? portalQuoteOf(message.replyTo) : null,

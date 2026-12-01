@@ -198,7 +198,7 @@ const FILE_COMMON = {
 } as const satisfies Prisma.StoredFileSelect
 /**
  * The partner role cannot read a file's floor site; the office reads it for the audience check. owr-s1-23: + a voice note's length (the
- * partner role cannot read it either: ownership/files.json hides durationSeconds from factory_partner_runtime).
+ * portal's own read selects it in partner/service.ts since owr-s1-25; FILE_COMMON, a link's read, stays without it).
  */
 const FILE_OFFICE = { ...FILE_COMMON, floorSiteId: true, durationSeconds: true } as const satisfies Prisma.StoredFileSelect
 
