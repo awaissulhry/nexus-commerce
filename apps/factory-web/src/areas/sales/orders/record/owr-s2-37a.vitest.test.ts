@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { CATALOGUE } from '../../../../lib/i18n/messages'
+import { LOCALES } from '../../../../lib/i18n/locales'
 import { customerNameOf } from './customer-name'
+import { ORDER_FLOW_NS } from './flow-words'
 
 /**
  * owr-s2-37a — look round 6 on the office ORDER page's parts (LF2/look/S2.md "Real-side round 6", its "Next PR — S2's" items 2 (part),
@@ -50,5 +53,44 @@ describe('owr-s2-37a step 1: the customer\'s short name (the trade name, else th
 
   it('brand wall: the name is the order\'s OWN customer (the order read\'s party), no new read and no other party', () => {
     for (const file of ['./customer-name.ts', './view/overview/FactsCard.tsx', './view/overview/LinkedCard.tsx']) expect(read(file), file).not.toMatch(/fetch\(|api\.(get|post)|parties\//)
+  })
+})
+
+// ---- step 2: S2-13 the CONFIRMED order's Lines (prototype rec.js:368-379 linesTab) -----------------------------------------------------
+describe('owr-s2-37a step 2: the confirmed Lines — Pieces as the field, "€" before the price, "€ 560" totals, plain heads, the second line', () => {
+  const table = read('./view/lines/StyleTable.tsx')
+  const css = read('./view/lines/lines.css')
+  it('Pieces: the design\'s field face for who changes the line (a press opens the ONE Sizes door); anyone else reads the plain number', () => {
+    expect(table).toContain('const field = ctx.model.flow && typeable && onPerSize && line && !mtmOf(line)')
+    expect(table).toContain('{field ? <PiecesField pieces={pieces} name={rowName(row)} onOpen={onPerSize} /> : ctx.model.flow ? <span>{pieces}</span> : <strong>{pieces}</strong>}')
+    // the door is the Sizes cell's own: only while the line draws ONE Sizes cell (not in the per-size editor)
+    expect(table).toContain("onPerSize={columns.some((entry) => entry.key === 'sizes') ? onPerSize : undefined}")
+    expect(table).toContain('<button type="button" className="fw-lt-piecesbtn" aria-label={`${words} · ${pieces}`} title={words} onClick={onOpen}>')
+    expect(css).toMatch(/\.fw-lt-piecesbtn \{[^}]*justify-content: flex-end;[^}]*border: 1px solid var\(--nds-border-subtle\);/)
+  })
+  it('the price: the currency mark before the field; a reader without the box reads "€ 560"; the line total "€ 560" in bold', () => {
+    expect(table).toContain('{box && ctx.model.flow ? (\n                <span className="fw-lt-cur" aria-hidden>\n                  {currencyMarkOf(order.currency, locale)}')
+    expect(table).toContain('ctx.model.flow ? designPrice(price, order.currency, locale)')
+    expect(table).toContain("formatMoney(Number(price), currency, locale, { maximumFractionDigits: 4 })")
+    expect(table).toContain('{ctx.model.flow ? <strong>{money(amount.now, order.currency, locale)}</strong> : amountText(amount.now, locale)}')
+    expect(table).toContain('{ctx.model.flow ? money(sum, ctx.order.currency, locale)')
+    expect(css).toContain('.fw-lt-cur { flex: none; color: var(--nds-text-muted); }')
+  })
+  it('the heads: "Unit price" and "Line total" without "(excl. VAT)" on the design face (the old face keeps its second line)', () => {
+    expect(table).toContain("{vat && !ctx.model.flow /* owr-s2-37a step 2 (prototype rec.js:379: \"Unit price\", no second line) */ && <small>{t('lines.col.exVat')}</small>}")
+    expect(table).toContain("{vat && !ctx.model.flow /* owr-s2-37a step 2 (prototype rec.js:379: \"Line total\") */ && <small>{t('lines.col.exVat')}</small>}")
+  })
+  it('the Line cell\'s second line: "8 pieces", "1 piece · made to measure" (prototype rec.js:371)', () => {
+    expect(table).toContain("quiet.push(<span key=\"sub\">{[t('lines.head.pieces', { count }), mtm ? f('owr.lines.mtm') : null].filter(Boolean).join(' · ')}</span>)")
+    expect(CATALOGUE.en.orders?.['lines.head.pieces_other']).toBe('{count} pieces')
+  })
+  it('the notes: closed at first — the server\'s default description is no note; only a note for the floor opens the row', () => {
+    expect(table).toContain("useState(() => !!ctx.model.flow && notesOf(row, ctx.draft).note.trim() !== '')")
+    expect(read('../../../../../../factory-api/src/modules/sales/quotes/lines.ts')).toContain('export const defaultLineDescription')
+  })
+  it('the words in en and it', () => {
+    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.lines.mtm']).toBe('made to measure')
+    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.lines.piecesOpen']).toBe('The pieces of {line}: counted from the sizes. Change the sizes')
+    for (const locale of LOCALES) for (const key of ['owr.lines.mtm', 'owr.lines.piecesOpen']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })

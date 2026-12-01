@@ -588,3 +588,26 @@
 .fw-lt-matbtn-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* owr-s2-30: the Notes column (the msg icon at the row's end, before the ⋯): its button at the right of its cell; not sticky (the ⋯ is). */
 .fw-lt-table .fw-lt-notecell { text-align: right; }
+
+/* owr-s2-37a step 2 (look round 6 S2-13; prototype rec.js:372 + :378, v2.css:900 `table.ledit .cin.le.num`, :659 `.pin2 .muted`): on the
+   design face the counted Pieces stand in the design's field face (a press opens the sizes, where they are counted), the number at its
+   right edge; the currency mark sits before the price field in the second text colour. Tokens only, light and dark. */
+.fw-lt-piecesbtn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0 var(--nds-space-8);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.fw-lt-piecesbtn:hover { border-color: var(--nds-border-strong); }
+.fw-lt-piecesbtn:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-lt-cur { flex: none; color: var(--nds-text-muted); }

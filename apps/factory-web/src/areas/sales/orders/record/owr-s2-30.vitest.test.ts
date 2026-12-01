@@ -155,9 +155,10 @@ describe('owr-s2-30 step 6: the confirmed Lines — "Line" head, the Material se
     expect(columnsOf(reader, ['50'], false, true, true).map((column) => column.key)).not.toContain('notes')
     expect(table).toContain("!!model.flow /* owr-s2-30: the notes icon at the row's end */")
   })
-  it('the head says "Line" on the design face; the notes open from the icon at the row\'s end (a line with a note shows it at first)', () => {
+  it('the head says "Line" on the design face; the notes open from the icon at the row\'s end (owr-s2-37a: closed at first, but a floor note)', () => {
     expect(table).toContain("{ctx.model.flow ? <LineHead /> : t('lines.col.colour')}")
-    expect(table).toContain('useState(() => !!ctx.model.flow && notesOf(row, ctx.draft).notes > 0)')
+    // owr-s2-37a step 2 (pin moved, look round 6 S2-13): the server's default description is no note — only a floor note opens the row.
+    expect(table).toContain("useState(() => !!ctx.model.flow && notesOf(row, ctx.draft).note.trim() !== '')")
     expect(table).toContain('if (!removed && (hasNotes || ctx.boxes) && !model.flow)')
     expect(table).toContain('<td className="fw-lt-notecell fw-lt-keep">\n          {removed ? null : <NotesIcon name={rowName(row)} open={open} onOpen={onOpen} />}')
     // not sticky: the ⋯ alone holds the right edge while a narrow table scrolls (two sticky cells at right: 0 would lie on each other)

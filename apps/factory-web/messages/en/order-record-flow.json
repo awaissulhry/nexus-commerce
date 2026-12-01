@@ -293,7 +293,9 @@
       "notes": "Notes",
       "notesShow": "Notes of {line}",
       "notesHide": "Hide the notes of {line}",
-      "materialOpen": "The material of {line}: {material}. Change it in the line’s options"
+      "materialOpen": "The material of {line}: {material}. Change it in the line’s options",
+      "mtm": "made to measure",
+      "piecesOpen": "The pieces of {line}: counted from the sizes. Change the sizes"
     },
     "mock": {
       "openBig": "Open the mockup big",

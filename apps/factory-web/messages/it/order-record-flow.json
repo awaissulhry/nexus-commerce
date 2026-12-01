@@ -293,7 +293,9 @@
       "notes": "Note",
       "notesShow": "Note di {line}",
       "notesHide": "Nascondi le note di {line}",
-      "materialOpen": "Il materiale di {line}: {material}. Cambialo nelle opzioni della riga"
+      "materialOpen": "Il materiale di {line}: {material}. Cambialo nelle opzioni della riga",
+      "mtm": "su misura",
+      "piecesOpen": "I capi di {line}: contati dalle taglie. Cambia le taglie"
     },
     "mock": {
       "openBig": "Apri il mockup in grande",
