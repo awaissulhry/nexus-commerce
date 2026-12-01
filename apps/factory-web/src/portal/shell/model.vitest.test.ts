@@ -106,6 +106,13 @@ describe('Still there? (the idle sign-out after 30 minutes)', () => {
     expect(idleEndAfterCall(t0 + PORTAL_IDLE_MS, t0 + 10 * 60_000, absolute)).toBe(t0 + 39 * 60_000)
     expect(idleEndAfterCall(t0 + 50 * 60_000, t0 + 10 * 60_000, absolute)).toBe(t0 + 50 * 60_000)
     expect(idleEndAfterCall(t0, absolute - 60_000, absolute)).toBe(absolute)
+    // owr-s1-19 (look F41): a call less than a slide later keeps the SAME number (no new frame state, no redraw after every answer)
+    const end = idleEndAfterCall(t0 + PORTAL_IDLE_MS, t0 + 10 * 60_000, absolute)
+    expect(idleEndAfterCall(end, t0 + 10 * 60_000 + 10_000, absolute)).toBe(end)
+    expect(idleEndAfterCall(end, t0 + 10 * 60_000 + 59_000, absolute)).toBe(end)
+    expect(idleEndAfterCall(end, t0 + 11 * 60_000, absolute)).toBe(end + 60_000)
+    // onto the absolute end even when it is less than a slide away
+    expect(idleEndAfterCall(absolute - 30_000, absolute - 60_000, absolute)).toBe(absolute)
   })
 
   it('asks two minutes before the end; Stay helps only while the idle end comes first', () => {

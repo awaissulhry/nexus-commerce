@@ -46,17 +46,18 @@ describe('owr-s1-19 F41 — the chat info reads once per chat, not once per rend
     expect(panel).toContain("const chat = shown.kind === 'chat' || shown.kind === 'info' || shown.kind === 'find' ? chatKeyOf(shown.chat) : null")
   })
 
-  it('the chain it broke: from a minute after the last slide, every answer moves the portal frame\'s idle clock (a render per answer)', () => {
+  it('the trigger is gone too: the portal frame\'s idle clock moves only by a whole minute, so answers do not redraw the frame', () => {
     const loaded = Date.parse('2026-12-01T09:00:00.000Z')
     const absoluteEnd = loaded + 12 * 3_600_000
     const slid = loaded + PORTAL_IDLE_MS
     // in the first minute: the clock stays (no render)
     expect(idleEndAfterCall(slid, loaded + 30_000, absoluteEnd)).toBe(slid)
-    // later: each answer, a millisecond apart, is a new idle end — a state change, so the frame and its panel render again
+    // owr-s1-19 (lead 2f): answers a millisecond apart keep the SAME number until a whole slide is due — no state change, no render
     const first = idleEndAfterCall(slid, loaded + 90_000, absoluteEnd)
-    const next = idleEndAfterCall(first, loaded + 90_001, absoluteEnd)
-    expect(first).toBeGreaterThan(slid)
-    expect(next).toBeGreaterThan(first)
+    expect(first).toBe(slid)
+    expect(idleEndAfterCall(first, loaded + 90_001, absoluteEnd)).toBe(slid)
+    // a whole slide later it moves, once
+    expect(idleEndAfterCall(slid, loaded + 120_000, absoluteEnd)).toBe(slid + 60_000)
     const shell = readFileSync(new URL('../../../portal/shell/PortalShell.tsx', import.meta.url), 'utf8')
     expect(shell).toContain('const onCall = useCallback((at: number) => setIdleEnd((current) => idleEndAfterCall(current, at, absoluteEnd)), [absoluteEnd])')
   })

@@ -106,9 +106,15 @@ const SLIDE_MS = 60_000
 /** The dialog asks this long before the idle sign-out (design pop:stay-signed-in). */
 export const STILL_THERE_LEAD_MS = 2 * 60_000
 
-/** The idle end after a request at `at`: the API slides it once a minute, so it is at least `at + 30 min - 1 min`. */
+/**
+ * The idle end after a request at `at`: the API slides it once a minute, so it is at least `at + 30 min - 1 min`.
+ * owr-s1-19 (look F41): it moves only by a whole slide (or onto the absolute end); otherwise the SAME number comes back, so the frame's
+ * state does not change and the frame does not draw again after every answer (that redraw re-sent child reads in a loop until the
+ * API's 300-a-minute limit refused them: "The chat info could not be read."). The idle end is then at most one more minute early.
+ */
 export function idleEndAfterCall(current: number, at: number, absoluteEnd: number): number {
-  return Math.min(absoluteEnd, Math.max(current, at + PORTAL_IDLE_MS - SLIDE_MS))
+  const next = Math.min(absoluteEnd, Math.max(current, at + PORTAL_IDLE_MS - SLIDE_MS))
+  return next - current >= SLIDE_MS || (next === absoluteEnd && next !== current) ? next : current
 }
 
 /** When the dialog opens: two minutes before the session ends (the idle end, or the absolute end when that is first). */
