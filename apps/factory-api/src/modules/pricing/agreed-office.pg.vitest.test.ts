@@ -103,6 +103,9 @@ beforeAll(async () => {
   await seedPricing({ db: database, namespace: NS })
   seeded = await seedAgreedPrices({ db: database, namespace: NS })
   Y = seeded.year
+  // F1 (end run 1): customer B is an ACTIVE customer. Finance › Agreed prices lists (and finds a step not stored yet among) the
+  // ACTIVE customers a person reaches (office-agreed.ts reachedCustomers, #2284); the seed's SEED-C2 is a PROSPECT (parties.ts).
+  await admin(`UPDATE "Party" SET status = 'ACTIVE' WHERE id = $1`, [P3])
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
@@ -223,13 +226,18 @@ describe('Finance › Agreed prices: the commands (owr-s4-2 step 2.1)', () => {
   })
 
   it('a year never started: the first write stores its three steps under the ids the screen read; a step out leaves two', async () => {
-    const sheet = await sheetOf(P3)
-    const { sheet: after } = await ok('owner', 'DELETE', `/pricing/agreed/steps/${sheet.steps[0].id}?version=0`)
+    // F1: the screen reads with no year (AgreedPricesPage readAgreed(api, {})): P3's sheet is its year that holds today, the year
+    // in which a step out finds a step not stored yet (office-agreed.ts stepOwner: "in the year each one's sheet shows").
+    const read = await ok('owner', 'GET', `/pricing/agreed?partyId=${P3}`)
+    const [sheet] = read.sheets as Json[]
+    const year: number = sheet!.year
+    expect(sheet!.steps.map((step: Json) => [step.id, step.version])).toEqual([[defaultStepId(P3, year, 1), 0], [defaultStepId(P3, year, 51), 0], [defaultStepId(P3, year, 101), 0]])
+    const { sheet: after } = await ok('owner', 'DELETE', `/pricing/agreed/steps/${sheet!.steps[0].id}?version=0`)
     expect(after.steps.map((step: Json) => [step.id, step.from, step.upTo])).toEqual([
-      [defaultStepId(P3, Y, 51), 1, 100],
-      [defaultStepId(P3, Y, 101), 101, null],
+      [defaultStepId(P3, year, 51), 1, 100],
+      [defaultStepId(P3, year, 101), 101, null],
     ])
-    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPriceStep" WHERE "partyId" = $1 AND year = $2`, [P3, Y]))[0]!.n).toBe(2)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPriceStep" WHERE "partyId" = $1 AND year = $2`, [P3, year]))[0]!.n).toBe(2)
     expect((await no('owner', 'DELETE', `/pricing/agreed/steps/${after.steps[0].id}?version=${after.steps[0].version}`, undefined, 400)).message).toBe(AGREED_WORDS.twoSteps.en)
   })
 
@@ -246,7 +254,8 @@ describe('Finance › Agreed prices: the commands (owr-s4-2 step 2.1)', () => {
     const audits = await auditCount('pricing.priceChange')
     const { changed, sheet } = await ok('owner', 'POST', '/pricing/agreed/percent', { partyId: P1, year: Y, refs: [cow(seeded.styles.jkt02)], pct: '10' })
     expect(changed).toBe(3)
-    expect(rowOf(sheet, cow(seeded.styles.jkt02))!.cells.map((cell: Json) => [cell.price, cell.state])).toEqual([['396', 'OFFER'], ['379.5', 'OFFER'], ['363', 'OFFER']])
+    // Four steps since the steps case above (a new step from 201, no price in it): its cell stays empty.
+    expect(rowOf(sheet, cow(seeded.styles.jkt02))!.cells.map((cell: Json) => [cell.price, cell.state])).toEqual([['396', 'OFFER'], ['379.5', 'OFFER'], ['363', 'OFFER'], [null, null]])
     expect(await auditCount('pricing.priceChange')).toBe(audits + 3)
     expect((await ok('owner', 'POST', '/pricing/agreed/percent', { partyId: P1, year: Y, refs: [kangaroo(seeded.styles.jkt02)], pct: '5' })).changed).toBe(0)
     expect((await no('owner', 'POST', '/pricing/agreed/percent', { partyId: P1, year: Y, refs: [cow(seeded.styles.jkt02)], pct: '0' }, 400)).message).toBe(AGREED_WORDS.percent.en)
