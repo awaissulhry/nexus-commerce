@@ -79,8 +79,9 @@ async function newTask(changes: Record<string, unknown> = {}): Promise<string> {
   return id
 }
 /** The partner's own columns of a message (its grant leaves out the author id, the mentions and the floor flag; B-TH-038: and the
- * typed amount with its currency). */
-const NOT_THE_PARTNERS = ['authorId', 'mentionedUserIds', 'forFloor', 'amount', 'amountCurrency']
+ * typed amount with its currency). owr-f1-s1: and the floor chat's @ role (Message.floorMention, hidden from the partner since
+ * owr-s5-w1 #2279) — without it the partner's copy named a column it may not write, and every guard case failed before its guard. */
+const NOT_THE_PARTNERS = ['authorId', 'mentionedUserIds', 'forFloor', 'amount', 'amountCurrency', 'floorMention']
 /** A portal post of the buyer, made from the seed's post with `changes`. */
 const post = (changes: Record<string, unknown> = {}, scope: FactoryScope = portal()) =>
   copyAs(scope, 'Message', seeded.postId, { id: randomUUID(), bodyText: 'Test portal post.', ...changes }, NOT_THE_PARTNERS)

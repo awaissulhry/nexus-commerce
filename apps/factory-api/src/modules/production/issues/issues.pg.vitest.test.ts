@@ -691,7 +691,10 @@ describe('B-PR-45 answered: our first shared reply in one order’s thread answe
     expect(row(w.b.salesOrderId).problem.state).toBe('ANSWERED')
     // fix-pr-5 (lead decision): named by B's own number of the order (as the bell), never the office's series.
     const own = (await one<{ seq: number }>('SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [w.b.salesOrderId]))!.seq
-    expect(row(beta2.orderId).problem).toMatchObject({ state: 'ANSWERED_IN', inOrder: { number: 'SEED-SO-B001' }, words: { it: `Risposto nel vostro ordine ${own}`, en: `Answered in your order ${own}` } })
+    // Pin moved (owr-f1-s1, to the truth of owr-s3-11 #2381 "the production portal never carries the office SO- series"): `number`
+    // null, the order named by B's own number (`yourNumber`) — never SEED-SO-B001.
+    expect(row(beta2.orderId).problem).toMatchObject({ state: 'ANSWERED_IN', inOrder: { id: w.b.salesOrderId, number: null, yourNumber: { seq: own } }, words: { it: `Risposto nel vostro ordine ${own}`, en: `Answered in your order ${own}` } })
+    expect(JSON.stringify(row(beta2.orderId).problem)).not.toContain('SEED-SO-B001')
     expect(row(beta4.orderId).problem.state).toBe('WAITING_ON_US')
 
     const answered = await ok('office.all', `/production/issues?partyId=${ids.b}&status=ANSWERED&limit=200`)

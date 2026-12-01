@@ -79,6 +79,10 @@ export const THREAD_VIEW_GATES: Readonly<Record<string, Permission>> = Object.fr
   // owr-s1-1 (S1 THE CHAT, D2 a): a chat group is read as its thread (threads.read over its company and customer, and the group wall
   // in mayOnThread: its people, the customer's buyer, sales, the owner) — no record view of its own; never on a waiting side.
   ChatGroup: 'threads.read',
+  // owr-f1-s1 (B-TH-047 "every thread type has a view gate"; owr-s5-1 made FloorRoom a thread record without one): the floor chat
+  // "Floor · everybody" of one site is read as its thread, as a chat group (threads.read over its company and site, and in mayOnThread
+  // only a person who reaches every customer) — no record view of its own; never on a waiting side, never a project link.
+  FloorRoom: 'threads.read',
 } satisfies Record<string, Permission>)
 
 /** A record type's own view permission, or null: none known (never listed). */

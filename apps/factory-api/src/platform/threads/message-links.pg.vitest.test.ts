@@ -403,7 +403,9 @@ describe('tw-s: a quote carries its own data, through the reader’s own walls',
     const quoteOfFiles = { id: result.withFiles, authorKind: 'USER', authorId: WRITER, audience: 'OFFICE', authorName: 'Made-up writer', excerpt: 'Made-up: the confirmation and the sleeve.', at: expect.any(String), fileCount: 1, firstFile: { id: photo, kind: 'PHOTO', contentType: 'image/jpeg' } }
     expect(onFiles.message.replyTo).toEqual(quoteOfFiles)
     const asWriter = await read('writer', `/threads/${record.type}/${record.id}?limit=200`)
-    expect(byId(asWriter, onFiles.message.id).replyTo).toEqual(quoteOfFiles)
+    // Pin moved (owr-f1-s1, to the truth of owr-s1-2 #2285 "the writer's face key of a message and of what it quotes, for its reader"):
+    // the read's quote also carries its writer's face key — an office reader's `u:<id>`, the id the quote already names.
+    expect(byId(asWriter, onFiles.message.id).replyTo).toEqual({ ...quoteOfFiles, authorFaceKey: `u:${WRITER}` })
     expect(JSON.stringify(byId(asWriter, onFiles.message.id).replyTo)).not.toContain(priced)
     // The card of the quoted note still shows the priced file locked (counted, never named): the quote only leaves it out.
     expect(byId(asWriter, result.withFiles).attachments).toEqual(expect.arrayContaining([expect.objectContaining({ id: priced, originalName: '', locked: 'PRICED' })]))

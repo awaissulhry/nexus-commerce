@@ -65,7 +65,9 @@ beforeAll(async () => {
   seeded.p3 = seedUuid(NS, 'party:P3')
   seeded.so1 = (await admin<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0001'`, [world.tenantId]))[0]!.id
   await inTenant(h, world, async (client) => {
-    for (const [name, id] of Object.entries(PEOPLE)) await client.user.create({ data: { id, email: `${name}.${NS}@example.com`, displayName: `Made-up ${name}`, status: 'ACTIVE', audience: 'OFFICE', locale: 'en' }, select: { id: true } })
+    // owr-f1-s1: an own prefix — the portal Designer below is `designer.<NS>@example.com` (User_tenantId_email_key): with the bare name
+    // the world never set up and every case of this file failed on its first user.
+    for (const [name, id] of Object.entries(PEOPLE)) await client.user.create({ data: { id, email: `office.${name}.${NS}@example.com`, displayName: `Made-up ${name}`, status: 'ACTIVE', audience: 'OFFICE', locale: 'en' }, select: { id: true } })
   })
   // The office designer is ON SEED-SO-0001 (a follow).
   await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'CHOSE')`, [newId(), world.tenantId, seeded.so1, PEOPLE.designer])
