@@ -25,9 +25,9 @@ const mediaRuleOf = (media: string, selector: string): string | null => {
 }
 const RAW = /#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i
 
-describe('owr-b-32 32.1 — the floor’s Done in dark: the design’s dark green with white words', () => {
-  const DONE = ":root.dark[data-density='floor'] .nds-floor-btn.success"
-  const CHIP = ":root.dark[data-density='floor'] .nds-floor-btn.success .fw-bk-nx"
+describe('owr-b-32 32.1 — the floor’s Done: the design’s one green with white words, in light and dark', () => {
+  const DONE = ":root[data-density='floor'] .nds-floor-btn.success"
+  const CHIP = ":root[data-density='floor'] .nds-floor-btn.success .fw-bk-nx"
 
   it('why: the DS success button reads the strong success step and the inverse text — a light mint with dark words in dark', () => {
     expect(ds('floor/floor.css')).toMatch(/\.nds-floor-btn\.success \{\s*background: var\(--nds-success-strong\);\s*border-color: var\(--nds-success-strong\);\s*color: var\(--nds-text-inverse\);/)
@@ -42,7 +42,7 @@ describe('owr-b-32 32.1 — the floor’s Done in dark: the design’s dark gree
     expect(tokens).toContain('--nds-white: #ffffff;')
   })
 
-  it('ONE rule on the floor in dark: the button the emerald solid, its edge too, its words white', () => {
+  it('ONE rule on the floor, light and dark: the button the emerald solid, its edge too, its words white', () => {
     const rule = ruleOf(DONE)
     expect(rule).not.toBeNull()
     expect(rule).toContain('background: var(--nds-grid-tone-emerald-solid);')
@@ -57,9 +57,11 @@ describe('owr-b-32 32.1 — the floor’s Done in dark: the design’s dark gree
     expect(rule).toContain('color: var(--fw-dept-solid, var(--fw-dept-fg));')
   })
 
-  it('the floor in dark only (light keeps the DS green), DS tokens only', () => {
-    expect(DONE.startsWith(":root.dark[data-density='floor'] ")).toBe(true)
-    expect(css).not.toContain(":root[data-density='floor'] .nds-floor-btn.success {")
+  // the base lead (look S5): the design's green is ONE value in both themes (v2.css:334, never restated in dark); the DS light green
+  // (#15803d) differs too — so the rule holds in light and dark, never a dark-only copy
+  it('the floor in light AND dark (one rule, no dark-only copy), DS tokens only', () => {
+    expect(DONE.startsWith(":root[data-density='floor'] ")).toBe(true)
+    expect(css).not.toContain(":root.dark[data-density='floor'] .nds-floor-btn.success")
     expect(ruleOf(DONE)).not.toMatch(RAW)
     expect(ruleOf(CHIP)).not.toMatch(RAW)
   })

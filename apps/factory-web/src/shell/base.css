@@ -164,14 +164,14 @@ body {
    kit's success button reads `--nds-success-strong` / `--nds-text-inverse` (packages/ui floor/floor.css:96-100): in dark a light mint
    (#6ee7a8, tokens.css:566) with dark navy words (#14223a, :519), and the chip on it the dark surface (floor/basket/basket.css:794).
    The DS token that IS the design's green, one value in both themes: `--nds-grid-tone-emerald-solid` (#047857, tokens.css:369 / :680);
-   white = `--nds-white` (#ffffff, :13). WHERE: the floor (FloorApp sets data-density="floor" on <html>) in DARK only — light keeps the
-   DS green (the brief: the dark Done). DS tokens only, no raw colour; packages/ui untouched. */
-:root.dark[data-density='floor'] .nds-floor-btn.success {
+   white = `--nds-white` (#ffffff, :13). WHERE: the floor (FloorApp sets data-density="floor" on <html>) in LIGHT AND DARK — the design's
+   one green (the DS light green #15803d differs too; the base lead, look S5). DS tokens only, no raw colour; packages/ui untouched. */
+:root[data-density='floor'] .nds-floor-btn.success {
   background: var(--nds-grid-tone-emerald-solid);
   border-color: var(--nds-grid-tone-emerald-solid);
   color: var(--nds-white);
 }
-:root.dark[data-density='floor'] .nds-floor-btn.success .fw-bk-nx {
+:root[data-density='floor'] .nds-floor-btn.success .fw-bk-nx {
   background: var(--nds-white);
   color: var(--fw-dept-solid, var(--fw-dept-fg));
 }
