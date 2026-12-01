@@ -148,7 +148,8 @@ describe('F-OL-03: the container — only my changes sent, the ask after a ticke
     expect(container).toContain('linesTab: linesDraft.actions, // F-OL-03')
     const tab = read('./view/LinesTab.tsx')
     expect(tab).toContain('<SaveBar order={order} draft={draft}')
-    expect(tab).toContain('<ReviewSave order={order} draft={draft}')
+    // owr-s2-42 item 4 (pin moved): + the order's subject for the design's head.
+    expect(tab).toContain('<ReviewSave order={order} subject={model.flow?.subject ?? null} draft={draft}')
     // ⌘S is the DS bar's own; the leave-page guard is the bar's too.
     expect(read('./view/lines/SaveBar.tsx')).toContain('saveShortcut')
   })

@@ -70,10 +70,13 @@ describe('F-CP-149 → F-OL-05: the money wall on the Lines tab', () => {
     expect(textOf(drawCase('lines-view'))).toContain('Unit price')
   })
 
-  it('Review and save as Sales: the pieces only and "The amount changes"; a locked change has no fee field — the customer is asked by the rule', () => {
+  // owr-s2-42 item 4 (pin moved; prototype rec.js:397 the money block `money && !portal` only): Sales reads the design's table and no money
+  // block at all — no amount, never which way; the "Pieces … · The amount changes" line went with the old face.
+  it('Review and save as Sales: the table, no money block; a locked change has no fee field — the customer is asked by the rule', () => {
     for (const locale of LOCALES) {
       const text = textOf(drawCase('lines-review-sales', locale))
-      expect(text).toContain(locale === 'en' ? 'The amount changes' : "L'importo cambia")
+      expect(text).toContain(locale === 'en' ? 'Line · what' : 'Riga · cosa')
+      expect(text).not.toContain(locale === 'en' ? 'Total before' : 'Totale prima')
       expect(text).not.toMatch(/€|EUR|goes up|goes down/)
     }
     const locked = textOf(drawCase('lines-review-locked-sales'))
