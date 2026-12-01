@@ -110,7 +110,9 @@
    the prototype puts the two side by side under the lot, as below 720 here): on a tablet or a PC a lot's +n over −n at its right, the
    lots in columns of at least 340 px (auto-fill: three a row at 1440, two lots never stretch over the whole width) */
 @container nds-floor-frame (min-width: 720px) {
-  .fw-fc-lots {
+  /* owr-s5-24 step 4 (look W-8 (6): two lots still filled the row, ≈690 px each at 1440): board.css's `.fw-fc-lots` (auto-fit, the
+     phone's one column) tied this rule and won when board.css loaded later (any board page); one class above it, whatever the order */
+  .fw-fc > .fw-fc-lots {
     grid-template-columns: repeat(auto-fill, minmax(min(21.25rem, 100%), 1fr));
   }
   .fw-fc-lot {

@@ -65,3 +65,26 @@ describe('steps 10 + 10b — the pressed @ in the floor chat: the prototype\'s l
     expect(css).not.toContain('--nds-fchip-on-')
   })
 })
+
+describe('step 4 — the floor chain\'s lots: a DARK size chip in dark too, and the lots in columns of at least 340 px (W-8 (5) (6))', () => {
+  const board = src('./board/board.css')
+  const pictures = src('./chains/chain-pictures.css')
+  const ruleOf = (sheet: string, selector: string): string => sheet.slice(sheet.indexOf(`${selector} {`), sheet.indexOf('}', sheet.indexOf(`${selector} {`)))
+
+  it('(5) the size chip: the chrome\'s dark ground and a white letter (P `.szbig`), never the text colour that turns light in dark', () => {
+    const chip = ruleOf(board, '.fw-fc-size')
+    expect(chip).toContain('background: var(--nds-chrome-bg);')
+    expect(chip).toContain('color: var(--nds-white);')
+    expect(chip).not.toContain('background: var(--nds-text);')
+  })
+
+  it('(6) on a tablet or a PC the lots auto-fill columns of at least 340 px, one class above board.css\'s auto-fit (any load order)', () => {
+    const wide = pictures.slice(pictures.indexOf('@container nds-floor-frame (min-width: 720px) {'))
+    expect(wide).toContain('.fw-fc > .fw-fc-lots {\n    grid-template-columns: repeat(auto-fill, minmax(min(21.25rem, 100%), 1fr));')
+    // the phone's one column stays board.css's, outside the rule; the chain's list sits right under the chain (`.fw-fc`)
+    expect(ruleOf(board, '.fw-fc-lots')).toContain('grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));')
+    const view = src('./chains/view/ChainView.tsx')
+    expect(view).toContain('<div className="fw-floor-stack fw-fb fw-fc">')
+    expect(view.indexOf('<ul className="fw-fc-lots">')).toBeGreaterThan(view.indexOf('<div className="fw-floor-stack fw-fb fw-fc">'))
+  })
+})

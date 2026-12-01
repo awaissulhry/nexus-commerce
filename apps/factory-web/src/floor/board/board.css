@@ -346,6 +346,8 @@
   gap: var(--nds-space-10);
   min-width: 0;
 }
+/* owr-s5-24 step 4 (look W-8 (5); P v2.css:571 `.szbig`: the chrome ground, a white letter): the size chip is DARK with a
+   white letter in light AND dark — the chrome's ground (its own dark step in dark), never the text colour (light in dark) */
 .fw-fc-size {
   display: inline-flex;
   align-items: center;
@@ -354,8 +356,8 @@
   height: 2.75rem;
   padding: 0 var(--nds-space-8);
   border-radius: var(--nds-radius-lg);
-  background: var(--nds-text);
-  color: var(--nds-surface);
+  background: var(--nds-chrome-bg);
+  color: var(--nds-white);
   font-family: var(--nds-font-mono);
   font-size: calc(var(--nds-density-font-body) * 1.2);
   font-weight: var(--nds-font-weight-extrabold);
