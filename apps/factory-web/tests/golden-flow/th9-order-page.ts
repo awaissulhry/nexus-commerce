@@ -1173,10 +1173,11 @@ export default defineStage({
       await press(bar.getByRole('button', { name: OD('save.review'), exact: true }))
       const reviewWindow = dialog(page)
       await seen(reviewWindow, 60_000)
-      const why = reviewWindow.getByRole('textbox', { name: startsWith(OD('review.whyWords')) })
+      // owr-s2-42 (the S2 lead's review; the design's window, prototype rec.js:392-405): "Why (if you want)" — the ONE box — and the ONE tick.
+      const why = reviewWindow.getByRole('textbox', { name: OD('review.whyIf'), exact: true })
       if ((await why.count()) > 0) await why.first().fill(CHANGE_REASON)
       // The tick stays on (the amount changes, as Sales reads it): the customer is asked to accept the new order.
-      await expect(reviewWindow.getByRole('checkbox', { name: startsWith(lead(OD('review.ask'))) })).toBeChecked()
+      await expect(reviewWindow.getByRole('checkbox', { name: startsWith(OD('review.askAll')) })).toBeChecked()
       await expect(reviewWindow).not.toContainText('€')
       const askAnswer = page.waitForResponse((entry) => entry.request().method() === 'POST' && new URL(entry.url()).pathname.replace(/^\/api/, '') === '/approvals-out', { timeout: 60_000 })
       const applied = await answerOf(page, 'POST', /^\/sales\/orders\/[^/]+\/amendments$/, () => press(reviewWindow.getByRole('button', { name: OD('review.save'), exact: true })))
@@ -1832,7 +1833,9 @@ export default defineStage({
       // The answer: ONE line on the tab (the order Money's own answer part), never "Nothing open" for a customer who owes.
       const answer = tab.locator('.fw-om-head').first()
       await seen(answer, 60_000)
-      await expect(answer).not.toContainText(lead(CMW('cm.answer.nothing')))
+      // owr-s2-42 (the S2 lead's static check: the key `cm.answer.nothing` left with the tab's new face, owr-s2-32 M; prototype rec.js:223):
+      // the answer is the design's line "Orders in work: … Delivered: …", never a "nothing" sentence.
+      await expect(answer).toContainText(CMW('cm.answer.inWork'))
       // To collect: the balance's request is its own row (sorted by due day; past the first rows, "Show n more rows" opens them).
       // cm-fx3: the row comes from GET /payments/open-items (an OPEN request of this customer in the page's company) — said first, by
       // the API, so a missing row is told apart from a slow one.
