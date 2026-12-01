@@ -73,7 +73,7 @@ export const designScreen = defineDesignScreen<PopupsCaseModel>({
   view: PopupsCase,
   part: true,
   cases: [
-    { id: 'viewer-photo', label: 'File viewer — a photo (DS Lightbox)', model: { show: 'viewer', files: FILES, index: 0 }, note: '← / → walk the photos; Download is a real link; Go to message; "One file you cannot open" is counted, never named. Esc closes, focus returns.' },
+    { id: 'viewer-photo', label: 'File viewer — a photo (DS Lightbox)', model: { show: 'viewer', files: FILES, index: 0 }, note: '← / → walk the photos; Download is a real link; Show in the chat; "One file you cannot open" is counted, never named. Esc closes, focus returns.' },
     { id: 'viewer-pdf', label: 'File viewer — PDF pages (DS PdfViewer)', model: { show: 'viewer', files: FILES, index: 2 }, note: 'The PDF page by page; ← / → walk every file (photos open in the Lightbox).' },
     { id: 'viewer-card', label: 'File viewer — a file it cannot draw', model: { show: 'viewer', files: FILES, index: 3 }, note: 'An Office file: its kind card and Download.' },
     { id: 'viewer-heic', label: 'File viewer — a HEIC photo', model: { show: 'viewer', files: FILES, index: 4 }, note: '"HEIC photo: … Download it to open it."' },

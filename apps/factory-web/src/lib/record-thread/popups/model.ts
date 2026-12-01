@@ -1,4 +1,5 @@
 import type { FileKind, QuarantineReason } from '../../../record-panels/model'
+import { fileTagOf, type FileTag } from '../card/model'
 
 /**
  * B-TH-211 — the thread's shared pop-ups (threads plan T-POP; features T-POP-F01, F02, F05, F06, F08): the pure part. One
@@ -62,6 +63,18 @@ export function photoRun(items: readonly ViewerFile[], index: number): { readonl
   const photos = items.filter((file) => viewerShow(file) === 'photo')
   const current = items[index]
   return { photos, at: current ? Math.max(0, photos.indexOf(current)) : 0 }
+}
+
+/**
+ * owr-s1-21 (prototype ui.js:244 `fileTagOf`, css v2.css:689 `.fic`): the viewer head's kind tag of a file — the chat's ONE tag (PDF red,
+ * a sheet green, a picture blue: card/model `fileTagOf`), else the name's extension in letters (at most four) on grey, as the design's.
+ */
+export function viewerTagOf(file: Pick<ViewerFile, 'name' | 'contentType'>): { readonly letters: string; readonly tone: FileTag['tone'] | 'neutral' } {
+  const tag = fileTagOf(file)
+  if (tag) return tag
+  const dot = file.name.lastIndexOf('.')
+  const ext = dot > 0 ? file.name.slice(dot + 1).trim() : ''
+  return { letters: ext.toUpperCase().slice(0, 4) || 'FILE', tone: 'neutral' }
 }
 
 /** The next index in the walk, or null at either end (no wrap: the DS's rule). */
