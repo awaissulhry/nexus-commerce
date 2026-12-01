@@ -972,6 +972,9 @@
     "restricted": "Riservato",
     "restrictedHint": "Riservato: in reparto lo vede solo un operaio nominato.",
     "rows_one": "{count} riga",
-    "rows_other": "{count} righe"
+    "rows_other": "{count} righe",
+    "card": {
+      "promised": "promesso il {date}"
+    }
   }
 }

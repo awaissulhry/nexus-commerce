@@ -622,7 +622,8 @@ describe('third look N-1 → owr-s2-34: the six columns in every room; Subject a
 describe('third look R-3, item 3: the Thread door in the card\'s top row; nothing said that cannot be done', () => {
   it('R-3: the door is the list frame\'s own card door again (the top row, beside ⋯) on every host — no line of the card is only for it', () => {
     const view = read('./view/OrdersListView.tsx')
-    expect(view).toContain("cardDoor: model.active.cardDoor && actions?.onCardThread ? { column: 'newMessages', label: model.active.cardDoor, onOpen: (row) => actions?.onCardThread?.(row) } : null,")
+    // owr-s2-39b step 3 (look round 7 C-O10a phone): on every host but the design's qcard (the customer's Work tab), which has no Thread door.
+    expect(view).toContain("cardDoor: model.active.cardDoor && actions?.onCardThread && !qcard ? { column: 'newMessages', label: model.active.cardDoor, onOpen: (row) => actions?.onCardThread?.(row) } : null,")
     expect(view).not.toMatch(/fw-sheet-card-door|cardDoorLabel/)
     for (const css of ['./sheet/chips.css', '../../../../lib/order-cells/order-cells.css']) expect(read(css), css).not.toContain('fw-sheet-card-door')
     // The frame puts that door in the card's top row (its `aside`), and ⋯ in its actions.

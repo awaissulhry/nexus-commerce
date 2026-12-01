@@ -972,6 +972,9 @@
     "restricted": "Restricted",
     "restrictedHint": "Restricted: only a named worker sees it on the floor.",
     "rows_one": "{count} row",
-    "rows_other": "{count} rows"
+    "rows_other": "{count} rows",
+    "card": {
+      "promised": "promised {date}"
+    }
   }
 }
