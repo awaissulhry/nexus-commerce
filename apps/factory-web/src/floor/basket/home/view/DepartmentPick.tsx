@@ -56,7 +56,7 @@ export function DepartmentPickWindow({ model, onAction }: { readonly model: Depa
   return (
     <Modal open={model.open} onClose={() => onAction({ type: 'pickClose' })} title={tb('dept.title')} size="sm" sheet className="fw-floor-dialog">
       <div className="fw-floor-dialog-body">
-        <p className="fw-floor-dialog-line fw-floor-muted">{picking ? tb('dept.chooseStation') : tb(model.leader ? 'dept.note' : 'dept.noteWorker')}</p>
+        <p className="fw-floor-dialog-line fw-floor-muted fw-dpick-note">{picking ? tb('dept.chooseStation') : tb(model.leader ? 'dept.note' : 'dept.noteWorker')}</p>
         {picking ? (
           <div className="fw-bk-picks" role="group" aria-label={tb('dept.chooseStation')}>
             {model.stations!.map((station) => (

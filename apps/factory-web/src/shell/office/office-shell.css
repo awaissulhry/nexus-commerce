@@ -420,3 +420,25 @@ body:has(.fw-office) > .fw-skip {
     display: none;
   }
 }
+
+/* owr-b-33 (33.3; S4 look SP-3 r5f, shared-asks 2026-12-01 02:09; the OWNER 2026-11-28: the office sub-sidebar is ONE button beside the
+   page heading, never a docked column — it beats the prototype): on a phone a RECORD band (the band slot claimed) wraps to several rows,
+   and the DS subheader's toggle cell (patterns.css:1913 `flex: 0 0 var(--nds-secondary-nav-toggle-w)` + its right rule) stood beside ALL
+   of them as a 48 px column — 342 px left for the band, so a product's two buttons could not share a row (5 rows; the design 3). Here the
+   toggle stays the ONE button at the band's start, beside "‹ back · title" in the FIRST row only: it leaves the flex row (absolute at
+   the top left, no rule) and the band's first row starts after it (record-frame.css `.fw-rcf-dband::before`); every other row takes the
+   phone's full width. PC and lists unchanged. packages/ui untouched; tokens only. */
+@media (max-width: 719px) {
+  .fw-office-subheader .nds-workspace-subheader:has(.fw-band-slot) {
+    position: relative;
+  }
+  .fw-office-subheader .nds-workspace-subheader:has(.fw-band-slot) > .nds-workspace-subheader-toggle {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: 1;
+    width: var(--nds-secondary-nav-toggle-w);
+    height: var(--nds-space-48);
+    border-right: 0;
+  }
+}

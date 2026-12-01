@@ -122,44 +122,47 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
   // owr-b-3 (R2 A6, B): on a phone the person menu holds the switcher, the search and the areas the phone bar does not hold.
   const phoneMenu = usePhoneWidth()
 
+  // owr-b-33: the company session around the WHOLE shell, not only the page: the shell's own parts read it too — S1's chat host (its
+  // client's x-factory-company), the top bar's Chat, the panel and its docked threads (their /w/<company>/… links). Above it sits only the
+  // office layout's session, whose company is null in a tenant of several companies (app/(office)/layout.tsx). One provider, one host.
   return (
-    <OfficeShellView
-      model={{
-        nav,
-        path,
-        frame,
-        live,
-        lastPages,
-        switcher: { companies: session.companies, company, sites: session.sites, site: scope.siteId, path, limited: scope.limited },
-        user: { displayName: session.user.displayName, email: session.user.email },
-        tenantTag: tenantTag(session.tenant.id),
-        banners,
-        localMailbox,
-        phoneMenu, // owr-b-3
-        menuPages, // owr-b-9
-        places, // owr-b-9
-        paletteRecords: recordSearch.records,
-        bell,
-        counts, // F-SA-210
-      }}
-      // F-PR-02: a move between two Production pages keeps their one customer filter (`?party=`).
-      onNavigate={(href) => router.push(carryParty(href, path, search))}
-      onSiteChange={setSite}
-      onPaletteQuery={recordSearch.onQuery}
-      onSignOut={() => {
-        void signOut(browserApi())
-          .catch(() => undefined)
-          .finally(() => router.replace('/sign-in'))
-      }}
-    >
-      {/* The pages see the company session (`useOfficeSession`, `useOfficeApi` with its x-factory-company). */}
-      <OfficeSessionProvider session={session}>
+    <OfficeSessionProvider session={session}>
+      <OfficeShellView
+        model={{
+          nav,
+          path,
+          frame,
+          live,
+          lastPages,
+          switcher: { companies: session.companies, company, sites: session.sites, site: scope.siteId, path, limited: scope.limited },
+          user: { displayName: session.user.displayName, email: session.user.email },
+          tenantTag: tenantTag(session.tenant.id),
+          banners,
+          localMailbox,
+          phoneMenu, // owr-b-3
+          menuPages, // owr-b-9
+          places, // owr-b-9
+          paletteRecords: recordSearch.records,
+          bell,
+          counts, // F-SA-210
+        }}
+        // F-PR-02: a move between two Production pages keeps their one customer filter (`?party=`).
+        onNavigate={(href) => router.push(carryParty(href, path, search))}
+        onSiteChange={setSite}
+        onPaletteQuery={recordSearch.onQuery}
+        onSignOut={() => {
+          void signOut(browserApi())
+            .catch(() => undefined)
+            .finally(() => router.replace('/sign-in'))
+        }}
+      >
+        {/* The pages see the company session (`useOfficeSession`, `useOfficeApi` with its x-factory-company): the provider around the shell. */}
         <OfficeScopeProvider value={scope}>
           {/* B-W2a-23: every list frame's saved views and export. */}
           <ListToolsProvider>{children}</ListToolsProvider>
         </OfficeScopeProvider>
-      </OfficeSessionProvider>
-    </OfficeShellView>
+      </OfficeShellView>
+    </OfficeSessionProvider>
   )
 }
 

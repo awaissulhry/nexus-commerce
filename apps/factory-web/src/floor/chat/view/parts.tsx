@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Camera, Image as ImageIcon, MessageSquare, Mic, Pause, Play } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { Marked } from '../../../lib/chat-panel/search/view/HitRow'
+// owr-s5-25 step 2: S1's bars part (the recording strip's and the office bubble's `.fw-rt-bars`) and how far a note has played.
+import { progressOf } from '../../../lib/record-thread/voice/model'
+import '../../../lib/record-thread/voice/voice.css'
 import { ChatPicture } from '../../../lib/chat-panel/view/ChatPicture'
 import { departmentToneClass } from '../../../lib/department/model'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -29,7 +32,9 @@ import '../chat.css'
  *   MentionFlag   "@ Designer" / "@ Team leader" on a bubble, in the ask's colour (designer violet, team leader purple)
  *   PhotoBlock    a photo in a bubble (its short link), or the held tile while the file is checked
  *   VoiceBubble   a voice message: ONE round 56 px play button, the bars, its length (the sound's own once it loads, else the length
- *                 the store kept: owr-s5-9); a stale link is read again, then it plays
+ *                 the store kept: owr-s5-9); a stale link is read again, then it plays. owr-s5-25 step 2 (look S5-3 (7); P v2.css:536
+ *                 `.bars`, :559 `.fl .bars{height:32px}`): the bars are S1's part — thin 2 px bars 3 px apart, faded at both ends, a
+ *                 32 px strip — and the played part fills blue from the LEFT as the sound runs (how far it is of its length)
  *   HitThumb      owr-s5-8: a found photo's own picture, or the voice mark (prototype chat.js:89 hitRow)
  *   HitWords      owr-s5-8: a found message's words with its kind's mark (prototype chat.js:90 hitRow); owr-s5-9: a voice hit's length
  */
@@ -103,6 +108,8 @@ export function VoiceBubble({ file, t, onStale }: { file: FloorChatFile; t: Tran
   // often does — the length the store kept at the upload (owr-s5-9, prototype chat.js:56 `0:${pad2(m.secs)}`); neither: the word.
   const [measured, setMeasured] = useState<number | null>(null)
   const seconds = measured ?? file.seconds
+  // owr-s5-25 step 2: where the sound is now (the bars fill to it; back to the start when it ends).
+  const [at, setAt] = useState(0)
 
   // A link read again after a tap on a stale one: it plays at once (one tap, as the person meant it).
   useEffect(() => {
@@ -136,8 +143,8 @@ export function VoiceBubble({ file, t, onStale }: { file: FloorChatFile; t: Tran
       <button type="button" className="fw-fchat-play" aria-label={t(playing ? 'feed.stop' : 'feed.play')} onClick={toggle}>
         {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
       </button>
-      <span className="fw-fchat-bars" aria-hidden="true">
-        <i />
+      <span className="fw-rt-bars" aria-hidden="true">
+        <i style={{ inlineSize: `${Math.round(progressOf(at, seconds) * 100)}%` }} />
       </span>
       <span className="fw-fchat-sec">{seconds !== null ? voiceLengthOf(seconds) : t('feed.voice')}</span>
       <audio
@@ -146,7 +153,11 @@ export function VoiceBubble({ file, t, onStale }: { file: FloorChatFile; t: Tran
         preload="metadata"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
+        onTimeUpdate={(event) => setAt(event.currentTarget.currentTime)}
+        onEnded={() => {
+          setPlaying(false)
+          setAt(0)
+        }}
         onLoadedMetadata={(event) => {
           const length = event.currentTarget.duration
           if (Number.isFinite(length) && length > 0) setMeasured(Math.round(length))

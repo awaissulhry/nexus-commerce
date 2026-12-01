@@ -1169,11 +1169,13 @@ button.fw-bk-stepbar:focus-visible {
 }
 /* owr-s5-23 step 5 (look W-90 (h); P fplus.js:162 / fsteps.js:67, 88-89 `<div class="b">`, v2.css:35 `.b{font-weight:600}`, v2.css:413
    `#modal-root{font-size:var(--d-body)}` = 18 px on the floor): a floor window's section heading ('How many days late?', 'Why?', 'Which
-   baskets?', the route editor's two) at the floor's body size, 18 px — it was the label size, 16 */
+   baskets?', the route editor's two) at the floor's body size, 18 px — it was the label size, 16.
+   owr-s5-25 step 6 (look W-90 (h2): the line box 21 / P 26 px; P base.css:58 `body{line-height:1.45}`): 18 px × 1.45. */
 .fw-bk-fs-b {
   margin: 0;
   font-size: var(--nds-density-font-body);
   font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.45;
 }
 .fw-bk-srows {
   display: grid;
@@ -1461,10 +1463,13 @@ button.fw-bk-srow[aria-disabled='true'] {
    and the row at 17 px, so the basket's NAME (`fw-bk-code`: mono, bold) is P's size. Why owr-s5-19 step 6 did not show it: it changed
    the row's parts only; the row kept its own box (2 px line, round, filled; the chosen one framed blue on blue) and set no size, so it
    took the window's base size (≈ 13 px). The card's rule is one class above `.fw-bk-card` (whatever the file order or a container
-   rule says). */
+   rule says).
+   owr-s5-25 step 3 (look W-94 (1c); P v2.css:628 `.fcardx{border-radius:18px}`): the card's corner 18 px, not the floor card's 14. The DS
+   has no 18 px radius token (its largest, --nds-radius-3xl, is 14 px), so the length is written as the scan's cards write theirs. */
 .fw-bk-card.fw-bk-who {
   gap: 0;
   padding: var(--nds-space-4) var(--nds-space-14);
+  border-radius: 18px;
 }
 .fw-bk-wrow {
   display: flex;
@@ -1622,6 +1627,16 @@ button.fw-bk-srow[aria-disabled='true'] {
    floor.' 12 px more below the reasons (the window's gap 14 + 12); one class above the note's own `margin: 0` */
 .fw-bk-late > .fw-bk-steps-note {
   margin-top: var(--nds-space-12);
+}
+/* owr-s5-25 step 4 (look W-90 (h3): real 66 / P 76 px high, 8 / P 10 px apart, words 15 / P 16 px; P v2.css:335-336 `.acts2{gap:10px}`,
+   `.fbtn2{min-height:76px;font-size:16px}`): Will be late's four reason tiles as high as its day tiles (76), 10 px apart, their words at
+   the floor's label size (16). Only in this window (the route editor's two-up tiles keep theirs). */
+.fw-bk-late > .fw-bk-two {
+  gap: var(--nds-space-10);
+}
+.fw-bk-late > .fw-bk-two > .fw-bk-tile.nds-floor-btn {
+  min-height: 4.75rem;
+  font-size: var(--nds-density-font-label);
 }
 .fw-bk-days {
   display: grid;
