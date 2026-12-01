@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Mail } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { messagesFor } from '../../../i18n/messages'
@@ -14,6 +14,7 @@ import { PinnedBar } from '../../head/view/PinnedBar'
 import { THREAD_NAMESPACES } from '../../parts/ThreadMessages'
 import { dayOf, timeOf } from '../../parts/time'
 import { tonesFor } from '../../parts/tones'
+import { faceTonesOf, ListTonesSinkContext } from '../../parts/list-tones' // owr-s1-21 (L5)
 import { quietLineOf } from '../quiet' // owb-po6.4
 import { partnerFeedOf, partnerMenuOf, partnerPinsOf, partnerRowOf, partnerUnreadOf, partnerWho, type PartnerFeedMessage, type PartnerKind, type PartnerNames, type PortalPin, type PortalThreadMessage } from '../model'
 import { PartnerComposer, type PartnerComposerActions, type PartnerComposerModel } from './PartnerComposer'
@@ -123,6 +124,12 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
   const feed = useMemo(() => partnerFeedOf(model.messages, names, { quotes }), [model.messages, names, quotes])
   // tw- fx2 (G-7): one colour per person inside this list (side + name: the read has no person id).
   const tones = useMemo(() => tonesFor(feed.map((message) => message.senderKey)), [feed])
+  // owr-s1-21 (L5): in the chat panel the list tells the colours it drew, by face key (the server's `authorFaceKey`) — that chat's
+  // info and profiles take them (the portal's sender keys are side + name: the face key is the only bridge).
+  const sinkTones = useContext(ListTonesSinkContext)
+  useEffect(() => {
+    if (sinkTones) sinkTones(faceTonesOf(feed.map((message) => ({ senderKey: message.senderKey, authorFaceKey: message.source.authorFaceKey })), tones))
+  }, [sinkTones, feed, tones])
   // pt-fx1 F-2: the reader's own messages are never unread — the band above the first new one that is not theirs, counted without them.
   // owb-po6.4: a quiet line is never unread (the server's rule too): the count reads the messages only.
   const unread = useMemo(() => partnerUnreadOf(model.messages.filter((message) => !message.event), model.reading), [model.messages, model.reading])
