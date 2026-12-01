@@ -115,6 +115,15 @@
   --fw-rt-tone-rule: var(--nds-grid-tone-cyan-rule);
 }
 
+/* owr-s1-17 (look F1, "one person, one colour"): the reader's OWN face takes the shell's person tone — the colour of the letters in the
+   top bar. Here the office's (shell/office/office-shell.css `.fw-avatar`: blue); the portal re-points it to its emerald
+   (portal/shell/portal-shell.css), as the design's Bianca (prototype core.js:79 `tone:'emerald'`). */
+.fw-rt-tone-own {
+  --fw-rt-tone-bg: var(--nds-grid-tone-blue-bg);
+  --fw-rt-tone-fg: var(--nds-grid-tone-blue-fg);
+  --fw-rt-tone-rule: var(--nds-grid-tone-blue-rule);
+}
+
 /* Words only a screen reader reads (a live line, a field's name). */
 .fw-rt-sr {
   position: absolute;
