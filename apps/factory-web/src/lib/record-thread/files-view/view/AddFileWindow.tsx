@@ -5,6 +5,7 @@ import { Check, Paperclip, Tag as TagIcon } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
 import { FilterChip, Input, Select } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../window-shell/view/WindowShell'
+import { orderTitleWith } from '../../../order-cells/order-title' // owr-s2-39a step 1: the ONE "<number> · <subject>" rule
 import { useLocale, useT } from '../../../i18n/provider'
 import { sizeWords } from '../../popups/view/FileViewer'
 import type { FileAudience } from '../../../../record-panels/model'
@@ -52,7 +53,8 @@ export function AddFileWindow({ ask, party, busy, number, subject = null, seesPr
   const whichWords: Readonly<Record<AddGroup, string>> = { order: t('add.whichLine'), lines: t('add.whichLine'), production: t('add.whichWorkOrder'), quality: t('add.whichInspection'), shipments: t('add.whichShipment') }
   const audienceWords = (audience: FileAudience) => (audience === 'PARTNER' ? (party?.name ?? '') : t(`add.audience.${audience}`))
   const title = forAsk ? t('add.titleAsk') : t('add.title')
-  const subtitle = forAsk ? (forAsk.words ?? askWords('upload.asksPriced', { name: forAsk.by })) : subject ? `${number} · ${subject}` : number
+  // owr-s2-39a step 1 (look round 7 M-59 "No-subject"; P/files.js fadd `${num} · ${esc(o.subject)}` + rec.js:80): "SEED-SO-W39-02 · New order".
+  const subtitle = forAsk ? (forAsk.words ?? askWords('upload.asksPriced', { name: forAsk.by })) : orderTitleWith(number, subject, t('add.newOrder'))
   return (
     <WindowShell
       open

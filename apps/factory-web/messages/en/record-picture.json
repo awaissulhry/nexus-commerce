@@ -26,7 +26,7 @@
   "retry": "Try again",
   "window": {
     "title": "The picture of the order",
-    "subtitle": "{number} · {subject}",
+    "newOrder": "New order",
     "nowLabel": "The picture now",
     "who": "Everybody who works on this order sees this picture: you, the office and the floor. The customer decides it; you can set it for the customer.",
     "upload": "A picture from your computer or phone",

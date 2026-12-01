@@ -411,6 +411,7 @@
     },
     "band": {
       "newOrder": "New order",
+      "draft": "Draft order",
       "people": "The people of this order",
       "customer": "The customer's person",
       "factory": "The factory"

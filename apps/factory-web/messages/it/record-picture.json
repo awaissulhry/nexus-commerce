@@ -26,7 +26,7 @@
   "retry": "Riprova",
   "window": {
     "title": "L'immagine dell'ordine",
-    "subtitle": "{number} · {subject}",
+    "newOrder": "Nuovo ordine",
     "nowLabel": "L'immagine adesso",
     "who": "Tutti quelli che lavorano a questo ordine vedono questa immagine: tu, l'ufficio e il reparto. La decide il cliente; puoi impostarla tu per il cliente.",
     "upload": "Un'immagine dal tuo computer o telefono",

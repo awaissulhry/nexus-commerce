@@ -13,6 +13,7 @@ import { useSizeCopy } from '../../../../../lib/order-draft/view/RowWindows'
 import { SizeGridEditor } from '@nexus/ui/grid/size-grid/index'
 import type { StyleDetail } from '../../../inquiries/api'
 import { useFlowWords } from '../../record/flow-words'
+import { requestTitleOf } from '../request-title' // owr-s2-39a step 1: the ONE title (no first line's style as the subject)
 import { cellsOf, confirmAsOf, confirmHeldOf, missingOf, openDetailsOf, productHeldOf, promiseProblemOf, sizesTextOf } from '../confirm-model'
 import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
 import { YellowLine } from '../../../../../lib/record-sections/YellowLine' // owb-of7 step 4
@@ -92,7 +93,8 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
             {model.picture ? <RecordPicture source="portalOrder" recordId={record.request.id} number={record.request.number ?? title} size="board" read={model.picture.read} /> : <Shirt size={26} />}
           </span>
           <span className="fw-od-cfcard-said">
-            <strong>{[record.request.number, title].filter(Boolean).join(' · ')}</strong>
+            {/* owr-s2-39a step 1 (look round 7 S2-16 "No-subject"; P/office.js:148): "SEED-RQ-0001 · New order", never the first line's style. */}
+            <strong>{requestTitleOf(record.request, { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') })}</strong>
             <span className="fw-od-quiet">{[model.customer || null, f('lm.confirm.pieces', { count: record.request.summary.pieces })].filter(Boolean).join(' · ')}</span>
           </span>
         </div>

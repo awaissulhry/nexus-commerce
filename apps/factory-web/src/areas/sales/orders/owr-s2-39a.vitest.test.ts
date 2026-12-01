@@ -1,0 +1,82 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
+import { orderTitleWith } from '../../../lib/order-cells/order-title'
+import { requestTitleOf } from './draft/request-title'
+
+/**
+ * owr-s2-39a — look round 7 fixes, part A: the office ORDER page, its windows and the files (LF2/look/S2.md "## Real-side round 7").
+ * Each step's pins: the ONE rules (no-subject titles through lib/order-cells/order-title.ts, the short name through
+ * lib/order-cells/customer-name.ts), never a copy; every word in en AND it.
+ */
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+const json = (path: string) => JSON.parse(read(path)) as Record<string, any>
+const LOCALES = ['en', 'it'] as const
+const flow = (locale: (typeof LOCALES)[number]) => createTranslator(locale, catalogueFor(locale, 'order-record-flow', 'office'))
+
+describe('owr-s2-39a step 1 — no-subject titles through the ONE rule (P/rec.js:80 `${officeNo(o)} · ${o.subject || "New order"}`)', () => {
+  it('the Draft / Sent order\'s title: "<number> · <subject>", no subject "· New order", a draft "Draft order · …" (D7) — never the first line\'s style', () => {
+    const f = flow('en')
+    const words = { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') }
+    expect(requestTitleOf({ number: 'SEED-RQ-0001', subject: null }, words)).toBe('SEED-RQ-0001 · New order')
+    expect(requestTitleOf({ number: 'SEED-RQ-0001', subject: '  ' }, words)).toBe('SEED-RQ-0001 · New order')
+    expect(requestTitleOf({ number: 'SEED-RQ-0001', subject: 'Race suits 2027' }, words)).toBe('SEED-RQ-0001 · Race suits 2027')
+    expect(requestTitleOf({ number: null, subject: 'Race kit' }, words)).toBe('Draft order · Race kit')
+    expect(requestTitleOf({ number: null }, words)).toBe('Draft order · New order')
+    const it_ = flow('it')
+    expect(requestTitleOf({ number: 'SEED-RQ-0001', subject: null }, { draft: it_('owr.band.draft'), newOrder: it_('owr.band.newOrder') })).toBe('SEED-RQ-0001 · Nuovo ordine')
+    // The ONE rule underneath, never a copy.
+    expect(read('./draft/request-title.ts')).toContain("import { orderTitleWith } from '../../../../lib/order-cells/order-title'")
+  })
+
+  it('the Sent page band and the Confirm window\'s card go through it (no `${number} · ${title}`, no first line\'s style)', () => {
+    const band = read('./draft/view/OfficeDraftView.tsx')
+    expect(band).toContain("const bandTitle = requestTitleOf({ number, subject }, { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') })")
+    expect(band).toContain('title: bandTitle,')
+    expect(band).not.toContain("title: number ? `${number} · ${title ?? ''}`")
+    // its picture window: the order's own subject, never the draft title
+    expect(band).toContain("number={number ?? f('owr.band.draft')}")
+    expect(band).not.toContain('subject={title}')
+    const confirm = read('./draft/view/ConfirmOrderWindowView.tsx')
+    expect(confirm).toContain("<strong>{requestTitleOf(record.request, { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') })}</strong>")
+    expect(confirm).not.toContain("[record.request.number, title].filter(Boolean).join(' · ')")
+  })
+
+  it('W-14a\'s order line and the sheet\'s picture window: the ONE rule; a draft (no number) is "Draft", never its subject twice', () => {
+    const asks = read('./list/office-sheet/windows/AsksWindow.tsx')
+    expect(asks).toContain("const named = orderTitleWith(row.number ?? t('part.noNumber'), row.subject, t('office.review.newOrder'))")
+    expect(asks).not.toContain("t('part.noSubject')")
+    const sheetPicture = read('./list/office-sheet/windows/SheetPictureWindow.tsx')
+    expect(sheetPicture).toContain("number={row.number ?? t('part.noNumber')}")
+    expect(sheetPicture).not.toContain('row.number ?? row.subject')
+    const t = createTranslator('en', catalogueFor('en', 'orders-sheet', 'office'))
+    expect(orderTitleWith('SEED-SO-0002', null, t('office.review.newOrder'))).toBe('SEED-SO-0002 · New order')
+  })
+
+  it('the picture window (M-115, both doors: office and the portal\'s draft) and Add a file say the ONE title, never the number alone', () => {
+    const picture = read('../../../lib/record-picture/view/OrderPictureWindowView.tsx')
+    expect(picture).toContain("subtitle={orderTitleWith(model.number, model.subject, t('window.newOrder'))}")
+    expect(picture).not.toContain("t('window.subtitle'")
+    const add = read('../../../lib/record-thread/files-view/view/AddFileWindow.tsx')
+    expect(add).toContain("orderTitleWith(number, subject, t('add.newOrder'))")
+    expect(add).not.toContain('subject ? `${number} · ${subject}` : number')
+    const pictureWords = createTranslator('en', catalogueFor('en', 'record-picture', 'office'))
+    expect(orderTitleWith('SEED-SO-0001', null, pictureWords('window.newOrder'))).toBe('SEED-SO-0001 · New order')
+    const portalWords = createTranslator('en', catalogueFor('en', 'record-picture', 'outside'))
+    expect(orderTitleWith('Your order', null, portalWords('window.newOrder'))).toBe('Your order · New order')
+  })
+
+  it('the words in en AND it; the old picture subtitle key is gone (nothing unused stays)', () => {
+    for (const locale of LOCALES) {
+      const flowWords = json(`../../../../messages/${locale}/order-record-flow.json`)
+      expect(flowWords.owr.band.draft, `${locale} owr.band.draft`).toBeTruthy()
+      expect(flowWords.owr.band.newOrder, `${locale} owr.band.newOrder`).toBeTruthy()
+      const picture = json(`../../../../messages/${locale}/record-picture.json`)
+      expect(picture.window.newOrder, `${locale} window.newOrder`).toBeTruthy()
+      expect(picture.window.subtitle).toBeUndefined()
+      expect(json(`../../../../messages/${locale}/record-thread-files-view.json`).add.newOrder, `${locale} add.newOrder`).toBeTruthy()
+    }
+    expect(json('../../../../messages/it/record-picture.json').window.newOrder).toBe('Nuovo ordine')
+  })
+})

@@ -11,6 +11,7 @@ import { formatDateTime } from '../../../../../../lib/i18n/format'
 import { useCellWords } from '../../../../../../lib/order-cells/words'
 import type { SheetPictures } from '../../../../../../lib/orders-sheet/pictures'
 import { RecordPicture } from '../../../../../../lib/record-picture/view/RecordPicture'
+import { orderTitleWith } from '../../../../../../lib/order-cells/order-title' // owr-s2-39a step 1: the ONE "<number> · <subject>" rule
 import { acceptSales, listOrderRequests, refuseRequest, type BrandRequest } from '../../../../../home/approvals/requests/api'
 import type { SheetRowRead } from '../api'
 import { askAnswerOf, askEntriesOf, type AskEntry } from '../asks'
@@ -74,7 +75,9 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
     }
   }
   const close = () => (answered.size > 0 ? onDone(t('office.asks.done', { count: answered.size })) : onClose())
-  const named = [row.number, row.subject ?? t('part.noSubject')].filter(Boolean).join(' · ')
+  // owr-s2-39a step 1 (look round 7 W-14a "No-subject"; P/sheet.js:277 + rec.js:80 `${officeNo(o)} · ${o.subject || 'New order'}`): the order
+  // line through the ONE rule — "SEED-SO-0002 · New order", never "No subject yet" (the sheet windows' ONE word, `office.review.newOrder`).
+  const named = orderTitleWith(row.number ?? t('part.noNumber'), row.subject, t('office.review.newOrder'))
   // owr-s2-37b (look round 6, C-name; prototype sheet.js:277 `custOf(o).name`): the customer by its short name
   const customer = customerNameOf(row.party)
 

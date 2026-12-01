@@ -331,6 +331,7 @@
   "add": {
     "title": "Aggiungi un file",
     "titleAsk": "Carica per questa richiesta",
+    "newOrder": "Nuovo ordine",
     "file": "Il file",
     "pick": "Scegli un file",
     "name": "Il suo nome",
