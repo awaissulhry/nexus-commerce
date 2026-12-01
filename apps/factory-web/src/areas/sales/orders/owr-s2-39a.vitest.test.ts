@@ -9,6 +9,7 @@ import { designPlanOf } from './record/money/pay-rows'
 import { planOf } from './record/money/plan'
 import { paymentActs, planRowActs, receivedPaymentsOf, type PlanRowCtx } from './record/money/view/PlanRow'
 import type { OrderRecordModel } from './record/record-model'
+import { ddmmOf } from '../../../lib/record-thread/files-view/day'
 import { shipLineOf } from './record/shipments/look'
 import type { ShipmentRow } from './record/shipments/where'
 
@@ -265,5 +266,22 @@ describe('owr-s2-39a step 6 — S2-13 Lines: the answer line without the pencil 
     const table = read('./record/view/lines/StyleTable.tsx')
     expect(table).toContain("{model.flow ? null : pattern.kind === 'none' ? <Tag tone=\"neutral\">{t('lines.pattern.none')}</Tag>")
     expect(read('./record/view/production/MakeToSection.tsx')).toContain("return t('lines.pattern.none')")
+  })
+})
+
+describe('owr-s2-39a step 7 — a file card\'s day as dd/mm on both doors (P/files.js `fmtT(…).slice(0, 5)` "24/11"), not "4 Nov"', () => {
+  it('the ONE dd/mm rule (the Versions window\'s): the year only when it is not this one, the same in every language', () => {
+    const now = new Date('2026-12-01T10:00:00Z')
+    expect(ddmmOf('2026-11-24T09:30:00Z', 'en', now)).toBe('24/11')
+    expect(ddmmOf('2026-11-24T09:30:00Z', 'it', now)).toBe('24/11')
+    expect(ddmmOf('2036-12-31T09:30:00Z', 'en', now)).toBe('31/12/2036')
+  })
+  it('the cards of the ONE files view (the office order\'s Files tab and the portal\'s: OrderFilesBody) write it', () => {
+    const view = read('../../../lib/record-thread/files-view/view/FilesView.tsx')
+    expect(view).toContain('ddmmOf(file.at, locale)].filter(Boolean).join(\' · \')')
+    expect(view).toContain('ddmmOf(held.at, locale)')
+    expect(view).toContain('ddmmOf(sheet.createdAt, locale)')
+    expect(view).not.toContain('dayWords(file.at, locale)')
+    expect(read('../../../portal/customer/orders/view/DocumentsTab.tsx')).toContain("import { OrderFilesBody } from '../../../../lib/record-thread/files-view/view/FilesView'")
   })
 })
