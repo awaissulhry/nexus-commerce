@@ -21,6 +21,7 @@ import { finalWorkOrder, inspectorOf, mayOn } from './access'
 import { inspectionFor, isOwn } from './inspections'
 import { becauseWords, bindingOf, factsReader, finalPlans, identityFacts, measurementRow, measurementsOf, mtmFacts, photosOf, resultRow, resultsOf, stopRule, workOrderFacts } from './plan'
 import { readDefects, readInspection, type Reader } from './store'
+import { sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall4
 // B-W2b-224 (SZ1:01): the approved graded spec of the work order's revision on the chart.
 import { sizeSpecFor } from './size-spec'
 import { readCells } from '../../production/serials/store'
@@ -69,6 +70,9 @@ export async function sheetOf(caller: CommandCaller, inspectionId: string, query
     const language = await languageOf(db, caller, query.language)
     const results = await resultsOf(db, row.id)
     const photos = await facts.withClient((client) => photosOf(client, results.map((result) => result.id)))
+    // owr-f1-wall4 (row 15): the bench's sheet hands it the ids of the photos shared with the floor of the inspection's site only (an
+    // office photo's id and status never); the counts below stay every photo's, as the rule counts them. The office's sheet as before.
+    const listed = context.audience === 'floor' ? await facts.withClient((client) => photosOf(client, results.map((result) => result.id), sharedWithFloorAt(row.siteId))) : photos
     const available = (id: string) => (photos.get(id) ?? []).filter((file) => file.status === 'AVAILABLE').length
     const resultRows = results.map((result) => resultRow(result, available(result.id)))
     const measurements = (await measurementsOf(db, row.id)).map(measurementRow)
@@ -216,7 +220,7 @@ export async function sheetOf(caller: CommandCaller, inspectionId: string, query
               outcome: result.outcome as 'PASS' | 'FAIL' | 'NOT_APPLICABLE',
               value: result.value,
               note: result.note,
-              photos: (photos.get(result.id) ?? []).map((file) => ({ id: file.id, status: file.status })),
+              photos: (listed.get(result.id) ?? []).map((file) => ({ id: file.id, status: file.status })),
               recordedBy: result.recordedByWorkerId || result.deviceId ? ('FLOOR' as const) : ('OFFICE' as const),
               recordedAt: toUtcIso(result.recordedAt),
             })),

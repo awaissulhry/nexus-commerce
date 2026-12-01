@@ -13,6 +13,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { officeOnlyFile } from '../../../platform/files/testing/office-only' // owr-f1-wall4
 
 /**
  * The final inspection by plan (B-W2b-97; QHS-014 measurement charts, QHS-023 live accept/reject counter, QHS-049 final AQL
@@ -466,6 +467,49 @@ describe('owr-f1-wall3 — the bench completes only a photo shared with its floo
   })
 })
 // ---- end owr-f1-wall3
+
+// ---- owr-f1-wall4 (the floor file walls, row 15): the bench's sheet lists only the photos shared with ITS floor; the office's as before ---
+/**
+ * Before: the sheet handed the bench every photo of a result as `{ id, status }`, the office's too (read in the tenant's system view so
+ * that the rule counts every photo): the bench learned an office photo's id and status. Now the bench's sheet lists only the photos
+ * shared with the floor of the inspection's site; the counts (the photo set, the photos waiting, the holds) stay every photo's, as the
+ * rule counts them; the office's sheet lists every photo as before.
+ */
+describe('owr-f1-wall4 — the bench\'s sheet lists only the photos shared with its floor; the office\'s sheet as before', () => {
+  it('an OFFICE-ONLY photo on the bench\'s result: the bench\'s sheet never lists its id; the office\'s sheet does; the counts are the same', async () => {
+    const resultId = (await admin<{ id: string }>('SELECT id::text AS id FROM "InspectionCheckResult" WHERE "inspectionId" = $1 ORDER BY "sampleIndex", id LIMIT 1', [refs.bench]))[0]!.id
+    // Not priced: a photo the office inspector reads (a priced one is a price holder's matter, not this wall's).
+    const office = await officeOnlyFile((sql: string, values: unknown[]) => admin(sql, values), { tenantId: A.tenant, companyId: A.companyA, recordType: 'InspectionCheckResult', recordId: resultId, kind: 'PHOTO', status: 'AVAILABLE', priced: false })
+    // The bench's own photo (the wall3 case above): shared with the floor of A1.
+    const own = (await admin<{ id: string }>(`SELECT id::text AS id FROM "StoredFile" WHERE "recordType" = 'InspectionCheckResult' AND "recordId" = $1 AND status = 'AVAILABLE' AND 'FLOOR' = ANY(visibility) AND "floorSiteId" = $2`, [resultId, A.siteA1])).map((row) => row.id)
+    expect(own.length).toBeGreaterThan(0)
+    const photosIn = (sheet: Json, id: string): Json[] => sheet.checks.flatMap((check: Json) => check.results).find((result: Json) => result.id === id).photos
+    const everyPhoto = (sheet: Json): string[] => sheet.checks.flatMap((check: Json) => check.results.flatMap((result: Json) => result.photos.map((photo: Json) => photo.id)))
+
+    const bench = await sheetOf('bench', refs.bench)
+    expect(photosIn(bench, resultId).map((photo) => photo.id).sort()).toEqual([...own].sort())
+    expect(JSON.stringify(bench)).not.toContain(office.id)
+    // Every photo id the bench is handed is shared with ITS floor (the office-only ones of the wall3 cases above included: none).
+    const marks = await admin<{ id: string; here: boolean }>(`SELECT id::text AS id, ('FLOOR' = ANY(visibility) AND "floorSiteId" = $2) AS here FROM "StoredFile" WHERE id = ANY($1::uuid[])`, [everyPhoto(bench), A.siteA1])
+    expect(marks.length).toBe(everyPhoto(bench).length)
+    for (const mark of marks) expect(mark, mark.id).toMatchObject({ here: true })
+
+    // The office's sheet as before: every photo of the result it reads (not deleted, not pending), the office's own included — at least
+    // every unpriced one, and nothing else (a priced one is the price grain's matter).
+    const desk = await sheetOf('inspector', refs.bench)
+    const deskIds = photosIn(desk, resultId).map((photo) => photo.id)
+    const photosOfResult = async (unpricedOnly: boolean) =>
+      (await admin<{ id: string }>(`SELECT id::text AS id FROM "StoredFile" WHERE "recordType" = 'InspectionCheckResult' AND "recordId" = $1 AND kind = 'PHOTO' AND status NOT IN ('DELETED', 'PENDING_UPLOAD') AND (NOT $2 OR NOT priced)`, [resultId, unpricedOnly])).map((row) => row.id)
+    expect(deskIds).toContain(office.id)
+    expect(deskIds).toEqual(expect.arrayContaining([...own, ...(await photosOfResult(true))]))
+    expect(await photosOfResult(false)).toEqual(expect.arrayContaining(deskIds))
+    expect(photosIn(desk, resultId).find((photo) => photo.id === office.id)).toEqual({ id: office.id, status: 'AVAILABLE' })
+    // The counts are the rule's, every photo's: the same on both sheets.
+    expect(bench.photos).toEqual(desk.photos)
+    expect(bench.counter).toEqual(desk.counter)
+  })
+})
+// ---- end owr-f1-wall4
 
 describe('made to measure (QHS-053), planted', () => {
   it("the rider's profile gives the nominal point by point; the tolerance is typed; never the rider's name", async () => {

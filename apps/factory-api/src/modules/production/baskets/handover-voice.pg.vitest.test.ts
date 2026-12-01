@@ -192,6 +192,27 @@ describe('the handover window: the note, then its voice', () => {
   })
   // ---- end owr-f1-wall3
 
+  // ---- owr-f1-wall4 (the floor file walls, row 17): the team read hands the floor only a voice shared with ITS floor ------------------
+  // Before: the team read (a floor read, in the tenant's system view) took the note's newest AVAILABLE AUDIO file, whoever's, and handed
+  // its id to the leader's phone. Now only a voice shared with the floor of the device's site: an office file of the note, however new,
+  // never gives the floor its id.
+  it('owr-f1-wall4: an OFFICE-ONLY audio file of the note, newer than the leader\'s own voice → the team read still shows the leader\'s voice id, never the office file\'s', async () => {
+    const own = (await admin<{ id: string }>(`SELECT id::text AS id FROM "StoredFile" WHERE "recordType" = $1 AND "recordId" = $2 AND status = 'AVAILABLE' AND 'FLOOR' = ANY(visibility) AND "floorSiteId" = $3 ORDER BY "createdAt" DESC, id LIMIT 1`, [HANDOVER_VOICE_RECORD, noteId, A.siteA1]))[0]!
+    const office = await officeOnlyVoice('AVAILABLE')
+    // The newest file of the note for sure (newer than the leader's voice and every file written before): planted past the guard that
+    // keeps createdAt (a test's fact only, never what the test then proves).
+    await h.db.admin.query(
+      `BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET "createdAt" = (SELECT max("createdAt") FROM "StoredFile" WHERE "recordType" = '${HANDOVER_VOICE_RECORD}' AND "recordId" = '${noteId}') + interval '1 minute' WHERE id = '${office.id}'; COMMIT;`,
+    )
+    const newest = (await admin<{ id: string }>(`SELECT id::text AS id FROM "StoredFile" WHERE "recordType" = $1 AND "recordId" = $2 AND kind = 'AUDIO' AND status = 'AVAILABLE' ORDER BY "createdAt" DESC, id LIMIT 1`, [HANDOVER_VOICE_RECORD, noteId]))[0]!.id
+    expect(newest).toBe(office.id)
+    const read = await ok('lead', 'GET', '/production/baskets/team')
+    expect(read.handover).toMatchObject({ id: noteId, voice: { fileId: own.id } })
+    const body = JSON.stringify(read)
+    for (const secret of [office.id, office.name, office.sha]) expect(body).not.toContain(secret)
+  })
+  // ---- end owr-f1-wall4
+
   it('refused: another line\'s note (404), a worker who leads nothing (403), a picture (400), more than two minutes (400)', async () => {
     expect((await call('lead', 'POST', `/production/baskets/team/handover/${newId()}/voice`, voice)).statusCode).toBe(404)
     expect((await call('worker', 'POST', `/production/baskets/team/handover/${noteId}/voice`, voice)).statusCode).toBe(403)

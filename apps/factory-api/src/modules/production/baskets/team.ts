@@ -111,7 +111,8 @@ export async function teamHome(caller: CommandCaller) {
     // note of 17 November moves on with the seeds' future) never hides the note written today.
     const handoverRow = team.lineId ? await db.handoverNote.findFirst({ where: { lineId: team.lineId, shiftDate: { lte: day } }, orderBy: [{ shiftDate: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }], select: { id: true, shiftDate: true, shiftLabel: true, topics: true, text: true, createdAt: true, updatedAt: true } }) : null
     // owr-s5-6 (F3; P/fplus.js handCard): the note's topics (each its chip) and its newest voice (the Voice chip; played on the phone).
-    const voiceId = handoverRow ? ((await voicesOf(db, [handoverRow.id])).get(handoverRow.id) ?? null) : null
+    // owr-f1-wall4 (row 17): only a voice shared with this site's floor.
+    const voiceId = handoverRow ? ((await voicesOf(db, [handoverRow.id], context.siteId)).get(handoverRow.id) ?? null) : null
     const handover = handoverRow ? { id: handoverRow.id, shiftDate: handoverRow.shiftDate.toISOString().slice(0, 10), shiftLabel: handoverRow.shiftLabel, topics: [...(handoverRow.topics as HandoverTopic[])], text: handoverRow.text, writtenAt: toUtcIso(handoverRow.createdAt), voice: voiceId ? { fileId: voiceId } : null } : null
 
     // The team's people and who of them is signed in now.
