@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { orderTitleWith } from '../../../lib/order-cells/order-title'
 import { requestTitleOf } from './draft/request-title'
+import { order as demoOrder } from './_demo/fixtures'
+import { shipLineOf } from './record/shipments/look'
+import type { ShipmentRow } from './record/shipments/where'
 
 /**
  * owr-s2-39a — look round 7 fixes, part A: the office ORDER page, its windows and the files (LF2/look/S2.md "## Real-side round 7").
@@ -78,5 +81,30 @@ describe('owr-s2-39a step 1 — no-subject titles through the ONE rule (P/rec.js
       expect(json(`../../../../messages/${locale}/record-thread-files-view.json`).add.newOrder, `${locale} add.newOrder`).toBeTruthy()
     }
     expect(json('../../../../messages/it/record-picture.json').window.newOrder).toBe('Nuovo ordine')
+  })
+})
+
+describe('owr-s2-39a step 2 — the customer\'s short name (lib/order-cells/customer-name.ts): Shipments\' "To …" rows, the bulk "Who can see"', () => {
+  const row = { id: 'sh-1', number: 'SEED-SH-0011', status: 'SHIPPED', shippedAt: '2026-11-25T09:00:00.000Z', deliveredAt: null, holds: [] } as unknown as ShipmentRow
+  const base = demoOrder('READY')
+
+  it('a shipment to the customer says its trade name ("To Seed Racing", P/ship.js:148 custOf(o).name); no trade name: the legal name', () => {
+    const named = { ...base, party: { code: 'SEED-C1', legalName: 'Seed Customer One S.r.l.', tradeName: 'Seed Racing' } }
+    expect(shipLineOf(row, named, null).to).toEqual({ kind: 'customer', name: 'Seed Racing' })
+    const legal = { ...base, party: { code: 'SEED-C1', legalName: 'Seed Customer One S.r.l.', tradeName: null } }
+    expect(shipLineOf(row, legal, null).to).toEqual({ kind: 'customer', name: 'Seed Customer One S.r.l.' })
+    const blank = { ...base, party: { code: 'SEED-C1', legalName: 'Seed Customer One S.r.l.', tradeName: '  ' } }
+    expect(shipLineOf(row, blank, null).to).toEqual({ kind: 'customer', name: 'Seed Customer One S.r.l.' })
+    // A leg to our warehouse keeps the warehouse.
+    expect(shipLineOf(row, named, { state: 'AT_OUR_WAREHOUSE', warehouse: { siteId: 'wh', name: 'Milan warehouse', city: 'Milan' }, arrivedAt: null }).to).toEqual({ kind: 'warehouse', name: 'Milan warehouse' })
+  })
+
+  it('the ONE rule, never the legal name by hand: the Shipments rows and the order\'s files acts (the bulk window\'s "Office and <customer>")', () => {
+    const look = read('./record/shipments/look.ts')
+    expect(look).toContain("{ kind: 'customer', name: order.party ? customerNameOf(order.party) : '' }")
+    expect(look).not.toContain('order.party?.legalName')
+    const page = read('./record/OrderRecord.tsx')
+    expect(page).toContain("partyName: order.status === 'ready' && order.value.party ? customerNameOf(order.value.party) : null,")
+    expect(page).not.toContain("partyName: order.status === 'ready' ? (order.value.party?.legalName ?? null) : null")
   })
 })
