@@ -10,6 +10,7 @@ import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import type { Order } from '../../../api'
+import { customerNameOf } from '../../customer-name' // owr-s2-37a step 1: the customer's short name (the design's custOf(o).name)
 import type { FreezeField } from '../../../depth/api'
 import { NAMESPACE as DEPTH } from '../../../depth/model'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
@@ -45,7 +46,7 @@ function Freeze({ order, model, actions }: { order: Order; model: OrderRecordMod
   const changes = depth?.changes ?? null
   const freezePart = depth?.freeze ?? null
   const title = t('changesTab.freeze.title')
-  const customer = order.party?.legalName ?? ''
+  const customer = customerNameOf(order) ?? ''
   const verdict = freezeVerdictOf({ status: order.status, changes: changes?.value ?? null, freeze: freezePart })
   const field = (name: FreezeField) => d(`field.${name}`)
   const sentence = (v: FreezeVerdict): string => {

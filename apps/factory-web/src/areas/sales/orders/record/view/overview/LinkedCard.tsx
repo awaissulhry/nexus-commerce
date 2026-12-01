@@ -19,6 +19,7 @@ import { OverviewCard } from '../../../../../../lib/record-overview/Overview' //
 import { QuietLine, Row, RowList, useOverviewWords } from '../../../../../../lib/record-overview/Overview'
 import { CardInfo } from './FlowParts' // owr-s2-16: the card's ⓘ
 import { useFlowWords } from '../../flow-words' // owb-of5 step 2: the Customer row (design: Linked records › Customer)
+import { customerNameOf } from '../../customer-name' // owr-s2-37a step 1: the customer's short name
 // ---- end F-CO-K2
 
 /**
@@ -74,7 +75,7 @@ export function LinkedCard({ order, model, actions }: { order: Order; model: Ord
         {order.party ? (
           <Row label={f('linked.customer')}>
             <Link className="fw-so-link" href={`${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}`}>
-              {words.door(order.party.legalName)}
+              {words.door(customerNameOf(order) ?? order.party.legalName)}
             </Link>
           </Row>
         ) : null}

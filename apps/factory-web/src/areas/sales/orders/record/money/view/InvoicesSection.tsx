@@ -12,6 +12,7 @@ import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
 import { tabHref } from '../../../../../_shared/record-frame/address' // F-OM-fx5w (N5)
 import { legalMoney } from '../../../../quotes/model'
 import type { ChainInvoice, Order } from '../../../api'
+import { customerNameOf } from '../../customer-name' // owr-s2-37a step 1: "All money of <short name>"
 import { discussAboutOf } from '../../dock/discuss'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { LineMenuButton } from '../../view/LineMenu'
@@ -62,7 +63,7 @@ export function InvoicesSection({ order, model, actions }: { order: Order; model
   const statementHref = `${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}?tab=money#invoices`
   const statement = order.party ? (
     <Link className="fw-pt-link" href={statementHref}>
-      {t('money.allMoney', { customer: order.party.legalName })}
+      {t('money.allMoney', { customer: customerNameOf(order) ?? order.party.legalName })}
     </Link>
   ) : null
   // F-OM-fx3 (W-07, W-08): nothing invoiced is the head's one line, never a box — the statement then lives in the head's ⋯, beside
@@ -70,7 +71,7 @@ export function InvoicesSection({ order, model, actions }: { order: Order; model
   const empty = view.rows.length === 0 && !model.settlement?.problem
   const more: MenuItemDef[] = [
     { id: 'finance', label: t('moneyTab.invoices.finance'), href: `${model.prefix}/finance/invoices` },
-    ...(empty && order.party ? [{ id: 'statement', label: t('money.allMoney', { customer: order.party.legalName }), href: statementHref }] : []),
+    ...(empty && order.party ? [{ id: 'statement', label: t('money.allMoney', { customer: customerNameOf(order) ?? order.party.legalName }), href: statementHref }] : []),
   ]
   // F-CM-k1: each row's ⋯ — this page's own lines; the shared list draws the button.
   const itemsOf = (row: InvoiceRow): MenuItemDef[] => {

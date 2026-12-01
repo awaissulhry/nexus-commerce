@@ -19,6 +19,7 @@ import { factsDoorsOf, incotermOf, languageOf, madeOf, shipToOf } from '../../ov
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts' // owr-s2-4 step 2 (O9)
 import { orderMaterialsOf } from '../../lines-table' // owr-s2-16b: the lines' materials (the read's owr-s2-2 field)
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 2
+import { customerNameOf } from '../../customer-name' // owr-s2-37a step 1: the customer's short name
 import { Banner, Disclosure } from '@nexus/ui/components' // owr-s2-4 step 2: More facts; owr-s2-16: a refused floor setting
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
@@ -167,7 +168,7 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
           </div>
           <div>
             <dt>{f('owr.facts.customer')}</dt>
-            <dd>{order.party ? <>{order.party.legalName} <span className="fw-flow-code">{order.party.code}</span></> : '—'}</dd>
+            <dd>{order.party ? <>{customerNameOf(order)} <span className="fw-flow-code">{order.party.code}</span></> : '—'}</dd>
           </div>
           <div>
             <dt>{f('lm.facts.pieces')}</dt>

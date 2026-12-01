@@ -29,6 +29,7 @@ import type { OrderFlowActions, OrderFlowModel } from '../band/model' // owb-of6
 import { useFlowWords } from '../flow-words'
 import { OrderPictureWindow } from '../../../../../lib/record-picture/OrderPictureWindow' // owr-s2-13 (M-59): the head's picture door
 import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27 (look round 3 M-59): the design's answer line
+import { customerNameOf } from '../customer-name' // owr-s2-37a step 1
 
 /**
  * F-SA-237 (sales page plan N9, picks P14, R7; 10-order-page §2.7) — Files: every file of the order by where it comes from, the SAME
@@ -57,7 +58,7 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
       target?.focus()
     }, 120)
   }
-  const party = order.party ? { name: order.party.legalName } : null
+  const party = order.party ? { name: customerNameOf(order) ?? order.party.legalName } : null // owr-s2-37a step 1 (M-59 chip): the short name
   // F-OF-201: the band only once the read sends `asks` (S2); `?tab=files&ask=<id>` marks its row.
   const askParam = useSearchParams()?.get('ask') ?? null
   const asks = files.read && !files.problem && files.read.asks !== undefined && files.asks ? { read: files.read, state: { ...files.asks, focus: askParam } } : null

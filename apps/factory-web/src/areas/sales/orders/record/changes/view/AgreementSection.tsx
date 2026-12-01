@@ -9,6 +9,7 @@ import { Banner } from '@nexus/ui/components' // owr-s2-16b: the design door's r
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Order } from '../../../api'
+import { customerNameOf } from '../../customer-name' // owr-s2-37a step 1: the customer's short name (the design's custOf(o).name)
 import { ConfirmationCard } from '../../../confirmation/view/ConfirmationCard'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { revisionToAskOf } from '../../revised-order-ask'
@@ -39,7 +40,7 @@ export function AgreementSection({ order, model, actions }: { order: Order; mode
   const f = useFlowWords() // owr-s2-9w G2
   const locale = useLocale()
   const title = t('changesTab.agreement.title')
-  const customer = order.party?.legalName ?? ''
+  const customer = customerNameOf(order) ?? ''
   const changes = model.depth?.changes?.value ?? null
   const state = agreementOf({ status: order.status, changes, confirmation: model.depth?.confirmation?.value ?? null })
   // owr-s2-9w G2: "Ask <customer> to accept" — only when it applies (the server's `may`), held with its words when held.
@@ -108,7 +109,7 @@ export function AgreementSection({ order, model, actions }: { order: Order; mode
 function TheirYes({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
   const locale = useLocale()
-  const customer = order.party?.legalName ?? ''
+  const customer = customerNameOf(order) ?? ''
   const quote = order.chain.quote
   const versions = model.versions ?? null
   const version = quote && versions?.value ? (versions.value.versions.find((entry) => entry.id === quote.versionId) ?? null) : null
