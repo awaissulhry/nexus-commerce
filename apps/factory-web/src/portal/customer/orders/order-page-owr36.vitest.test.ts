@@ -8,7 +8,6 @@ import { CUSTOMER_ORDER_STATUSES } from '@nexus/factory-domain/sales/portal-orde
 import type { OrderRecord } from './api'
 import { mayAskChangeOf, orderBandOf, type OrderBandFacts } from './band'
 import { orderRecord, orderWords, PREFIX } from './design-data'
-import { approvalKindOf } from './order-tasks'
 import { AskChangeBody } from './view/AskChangeWindow'
 
 /**
@@ -89,20 +88,14 @@ describe('owr-s2-36 step 5 — S2-5: the New order window\'s section heads bold 
   })
 })
 
-// ---- step 6: the order page's tasks on the server's own number (owr-s3-21 § 4); the approval's kind from its label's head only ---------
-describe('owr-s2-36 step 6 — the order page\'s approval rows: `yours` names the order; the kind\'s name heads the label', () => {
-  const href = `${PREFIX}/open/ApprovalRequest/0190f0e2-1830-7000-8000-000000000911#task:k`
-  it('approvalKindOf: the domain\'s ONE name of the kind (either language) at the head of an approval\'s label; nothing else', () => {
-    expect(approvalKindOf({ href, record: 'Revised order · #11 · revision 1' })).toBe('REVISED_ORDER')
-    expect(approvalKindOf({ href, record: 'Ordine modificato · #11 · revisione 1' })).toBe('REVISED_ORDER')
-    expect(approvalKindOf({ href, record: '#11 · revision 1' })).toBeNull()
-    expect(approvalKindOf({ href: `${PREFIX}/open/SalesOrder/0190f0e2-1830-7000-8000-000000000912`, record: 'Revised order · #11' })).toBeNull()
-  })
-
-  it('the work-around is not imported any more; the order\'s number comes from Home\'s ONE task words (yours)', () => {
+// ---- step 6: the order page's tasks on the server's own number (owr-s3-21 § 4); owr-s2-43: the approval's kind is the server's own ------
+describe('owr-s2-36 step 6 / owr-s2-43 — the order page\'s approval rows: `yours` names the order; the server says the kind', () => {
+  it('no work-around is left: the kind is the row\'s `approval` (owr-s3-22 #2514), never read back from the label; approvalKindOf is gone', () => {
     const tasks = src('./order-tasks.ts')
     expect(tasks).not.toContain('approvalLabelOf')
-    expect(tasks).toContain('approval: approvalKindOf(task)')
+    expect(tasks).not.toContain('approvalKindOf')
+    expect(tasks).not.toContain('KIND_RULES')
+    expect(tasks).toContain('approval: task.approval ?? null')
   })
 })
 

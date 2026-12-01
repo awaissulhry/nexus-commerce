@@ -1,4 +1,4 @@
-import { KIND_RULES, type ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
+import type { ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
 import type { Locale } from '../../../lib/i18n/locales'
 import { taskWordsOf, type WaitingTask } from '../home/model'
 
@@ -25,30 +25,21 @@ export interface FrameTask {
   /** owr-s2-36: owr-s3-21's fields, passed through by the frame (absent: an older read). */
   readonly yours?: WaitingTask['yours']
   readonly detail?: WaitingTask['detail']
+  /** owr-s2-43 (owr-s3-22 #2514): the approval's kind the task answers, from the party's own approval; absent on every other task. */
+  readonly approval?: ApprovalKind
 }
 
 /** One open task of the order, as its Asks & changes row says it. */
 export interface OrderTask {
   readonly id: string
   readonly kind: string
-  /** The approval's kind when the task answers one (its kind's name heads the label: `approvalKindOf`), else null. */
+  /** The approval's kind when the task answers one (the server's `approval`, owr-s3-22), else null. */
   readonly approval: ApprovalKind | null
   /** What to do, in the reader's words ("Re-confirm the changed order · revision 1"). */
   readonly text: string
   /** Its own verb (the row's door: "Re-confirm", "Approve", "Upload"). */
   readonly verb: string
   readonly href: string
-}
-
-/**
- * owr-s2-36 step 6: the approval's kind of a task that answers one — the server sends no kind field; its label starts with the kind's ONE
- * name (the domain's KIND_RULES, in the language the office asked in: either). Only the order page uses it, so that a row above that
- * says it already ("The designer waits for your approval of the design") is not said twice. null: no approval, or no kind's name.
- */
-export function approvalKindOf(task: Pick<FrameTask, 'href' | 'record'>): ApprovalKind | null {
-  if (!/\/open\/ApprovalRequest\//i.test(task.href)) return null
-  const head = task.record.split(' · ')[0]?.trim() ?? ''
-  return (Object.keys(KIND_RULES) as ApprovalKind[]).find((kind) => KIND_RULES[kind].name.it === head || KIND_RULES[kind].name.en === head) ?? null
 }
 
 const ORDER_LINK = /\/(?:open\/SalesOrder|orders)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i
@@ -61,7 +52,7 @@ export function orderTasksOf(groups: readonly { readonly rows: readonly FrameTas
       const named = taskWordsOf(task, locale)
       const own = ORDER_LINK.exec(task.href)?.[1]?.toLowerCase() === order.id.toLowerCase()
       if (!own && (order.seq === null || named.order?.no !== order.seq)) return []
-      return [{ id: task.id, kind: task.kind, approval: approvalKindOf(task), text: named.record ? `${named.title} · ${named.record}` : named.title, verb: task.verb, href: task.href }]
+      return [{ id: task.id, kind: task.kind, approval: task.approval ?? null /* owr-s2-43: the server's kind, never read back from the label */, text: named.record ? `${named.title} · ${named.record}` : named.title, verb: task.verb, href: task.href }]
     }),
   )
 }
