@@ -188,7 +188,9 @@ jobs:
     needs: setup
     if: inputs.parts == 'all' || inputs.parts == 'fast'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 2026-12-01 (END RUN 1, run 46648494701): unit-web was CANCELLED at 30 minutes — it took 26 min 43 s on 11-29 and the lane
+    # added many web tests since. 60 gives it room; the other three parts end in minutes.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
