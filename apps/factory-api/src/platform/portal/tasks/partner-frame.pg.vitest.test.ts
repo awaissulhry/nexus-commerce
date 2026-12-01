@@ -13,7 +13,7 @@ import { runPartnerDigests } from '../notifications/digest'
 import { partnerFanOut, partnerFanOutEvents } from '../notifications/fan-out'
 import { unsubscribeKeyOf } from '../notifications/mail'
 import { remindPartnerTasks } from './reminders'
-import { openTaskInCommand } from './store'
+import { closeTasksInCommand, openTaskInCommand } from './store'
 
 /**
  * Tasks and notifications for partners on the local stack (B-W2b-167; COL-043, PLT-148, COL-063), through the real app: the
@@ -450,5 +450,65 @@ describe('approval badges per partner kind (B-W2b-F17)', { timeout: SLOW_TEST_TI
     expect(approveBadge(job.body)).toEqual(['home'])
     const customer = await (await signedIn(people.buyer)).get('/portal/tasks')
     expect(approveBadge(customer.body)).toEqual(['quotes'])
+  })
+})
+
+// owr-s3-22 (F1 § S3): the portal's task read says the kind of the approval a task answers (its code; the web words it), so the web
+// no longer reads the kind out of the label's words. WALL: the kind comes from the party's OWN approval rows only — a portal person of
+// party B never gets the kind of party A's task (nor the task), and a task that answers no approval has no kind at all. Its tasks are
+// opened and closed as the system (the office's session of this file has ended by now); it leaves no open task behind.
+describe('owr-s3-22: the portal task read says an approval’s kind — only on the party’s own approvals', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  /** A task opened as the system (approvals-out's way; an office ask's `Ask:` source for a document). */
+  const opened = async (task: { partyId: string; kind: 'APPROVE' | 'UPLOAD_DOCUMENT'; record: { type: string; id: string; label: string }; sourceKey: string }): Promise<string> =>
+    (await command(system(), { name: 'partnerTasks.open', input: { sourceKey: task.sourceKey } }, async (tools) => ({
+      taskId: (await openTaskInCommand(tools, { companyId: world.companyId, ...task, dueAt: null, askedBy: null })).task.id,
+    }))).result.taskId
+  /** An approval asked of a party (a style's colour or leather), and its task. */
+  async function approvalAsked(partyId: string, kind: 'COLOUR' | 'LEATHER', label: string): Promise<{ requestId: string; taskId: string }> {
+    const requestId = newId()
+    await h.db.admin.query(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "createdAt", "updatedAt")
+      VALUES ('${requestId}', '${tenant.id}', '${world.companyId}', 'Style', '${newId()}', '${partyId}', '${kind}', 'Made-up: is it right?', now() + interval '5 days', now(), now());
+    END $$`)
+    return { requestId, taskId: await opened({ partyId, kind: 'APPROVE', record: { type: 'ApprovalRequest', id: requestId, label }, sourceKey: `ApprovalRequest:${requestId}` }) }
+  }
+
+  it('A reads its approval’s kind, a document request has none; B gets its own kind and never A’s (list and Home)', async () => {
+    const ofA = await approvalAsked(world.partyId, 'COLOUR', 'Colour · JKT-RACE Made-up jacket')
+    const ofB = await approvalAsked(other, 'LEATHER', 'Leather · JKT-TOUR Made-up jacket')
+    const uploadKey = `Ask:${newId()}`
+    const uploadId = await opened({ partyId: world.partyId, kind: 'UPLOAD_DOCUMENT', record: { type: 'Party', id: world.partyId, label: 'Made-up registration' }, sourceKey: uploadKey })
+    try {
+      const buyer = await signedIn(people.buyer)
+      const stranger = await signedIn(people.otherBuyer)
+      const itemsOf = async (browser: Browser, url: '/portal/tasks' | '/portal/home') => {
+        const answer = await browser.get(url)
+        expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+        return { body: JSON.stringify(answer.body), items: (url === '/portal/tasks' ? answer.body.items : answer.body.waiting) as { id: string; approval?: string }[] }
+      }
+
+      for (const url of ['/portal/tasks', '/portal/home'] as const) {
+        // A: its approval says its kind; its document request says none (no key at all); nothing of B's.
+        const forA = await itemsOf(buyer, url)
+        expect(forA.items.find((item) => item.id === ofA.taskId), url).toMatchObject({ kind: 'APPROVE', approval: 'COLOUR' })
+        expect(forA.items.find((item) => item.id === uploadId), url).toMatchObject({ kind: 'UPLOAD_DOCUMENT' })
+        expect(forA.items.find((item) => item.id === uploadId), url).not.toHaveProperty('approval')
+        for (const marker of [ofB.taskId, ofB.requestId, '"LEATHER"', 'JKT-TOUR']) expect(forA.body, `${url} ${marker}`).not.toContain(marker)
+
+        // WALL: B reads its own approval's kind, and nothing of A's — neither the task, nor its request, nor its kind.
+        const forB = await itemsOf(stranger, url)
+        expect(forB.items.find((item) => item.id === ofB.taskId), url).toMatchObject({ kind: 'APPROVE', approval: 'LEATHER' })
+        for (const marker of [ofA.taskId, ofA.requestId, uploadId, '"COLOUR"', 'JKT-RACE']) expect(forB.body, `${url} ${marker}`).not.toContain(marker)
+      }
+    } finally {
+      // Nothing of this case stays open (its own three tasks only, by their sources).
+      await command(system(), { name: 'partnerTasks.cancel', input: {} }, async (tools) => {
+        for (const [recordType, recordId, sourceKey] of [['ApprovalRequest', ofA.requestId, `ApprovalRequest:${ofA.requestId}`], ['ApprovalRequest', ofB.requestId, `ApprovalRequest:${ofB.requestId}`], ['Party', world.partyId, uploadKey]] as const) {
+          expect(await closeTasksInCommand(tools, { recordType, recordId, sourceKey, status: 'CANCELLED', doneById: null }), sourceKey).toBe(1)
+        }
+        return {}
+      })
+    }
   })
 })
