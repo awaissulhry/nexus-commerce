@@ -1,5 +1,6 @@
 import { Banknote, FileInput, FileText, FolderArchive, HandCoins, Landmark, PieChart, SlidersHorizontal, Scale, TrendingUp } from 'lucide-react'
-// owr- (order workflow, the rest): Agreed prices (the design's `tag`); Prices by customer takes the design's `bank` (Landmark).
+// owr- (order workflow, the rest): Agreed prices (the design's `tag`); Prices by customer takes the design's `bank` — the sprite's
+// banknote (prototype ui.js:120, _sprite.html i-bank = lucide Banknote), as the Finance area's own icon (F1; it was Landmark).
 import { Tag } from 'lucide-react'
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 
@@ -34,7 +35,7 @@ export const officeArea: OfficeAreaNav = {
           // The money gate: pricelists.view AND the price grain (alsoNeeds below) — Sales holds the first without the second.
           // owr-b-4 (coverage O1; prototype pageCount 'prices'): its number = the "not equal" lines (S4's count; none until owr-s4-2; plain
           // red as the design's pageCount 'prices') — shell/office/use-nav-counts.ts.
-          { id: 'finance-prices-by-customer', label: 'shell:nav.finance.pricesByCustomer', href: '/finance/prices-by-customer', icon: Landmark, permission: 'pricelists.view', badge: 'finance.prices.notEqual', badgeTone: 'red' },
+          { id: 'finance-prices-by-customer', label: 'shell:nav.finance.pricesByCustomer', href: '/finance/prices-by-customer', icon: Banknote, permission: 'pricelists.view', badge: 'finance.prices.notEqual', badgeTone: 'red' },
           { id: 'finance-agreed-prices', label: 'shell:nav.finance.agreedPrices', href: '/finance/agreed-prices', icon: Tag, permission: 'pricelists.view' },
           // SCR-080 / SCR-081: invoices, deposit invoices and credit notes, from shipped goods to SDI (invoices.view).
           { id: 'finance-invoices', label: 'shell:nav.finance.invoices', href: '/finance/invoices', icon: FileText, permission: 'invoices.view' },
