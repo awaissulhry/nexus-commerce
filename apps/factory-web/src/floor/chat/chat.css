@@ -280,9 +280,14 @@
   max-inline-size: 190px;
 }
 
+/* owr-s5-24 step 2 (look S5-3b; P v2.css:694 `.cd-row mark`: a light yellow ground, dark text, round 3 px, 1 px each side, the same in
+   dark): the found word on YELLOW with the dark text in both themes — the DS signal yellow lightened with white (as P's amber 200), the
+   DS darkest grey; never the warning's peach */
 .fw-fchat-hit mark {
-  background: var(--nds-warning-soft);
-  color: inherit;
+  padding: 0 1px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--nds-signal-yellow-dark) 55%, var(--nds-white));
+  color: var(--nds-grey-900);
 }
 
 .fw-fchat-x {
