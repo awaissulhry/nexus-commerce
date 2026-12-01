@@ -50,7 +50,10 @@ describe('B-TH-280 — every record page that takes custom fields shows them aga
     expect(read('areas/parties/_shared/PartyRecord.tsx')).toMatch(/<PartyRecordView [^\n]*fields=\{record\.fields\}/)
     // F-CO-103 (customer page › Overview, 13-backend §3.5): the party hook's section goes to the Overview's container …
     const page = read('areas/sales/customers/record/CustomerRecord.tsx')
-    expect(page).toMatch(/<CustomerOverview [^\n]*fields=\{record\.fields\}/)
+    // F1 (end run 1b, the web unit tests' one red): the tag grew and now has one prop a line (owr-s2-39b), so "the prop on the tag's
+    // own line" no longer fits. The rule stays as strict: the prop sits ON the CustomerOverview tag — its own text, one line or many.
+    const overviewTag = (page.match(/<CustomerOverview [^\n]*\/>/) ?? page.match(/<CustomerOverview\n[\s\S]*?\n\s*\/>/))?.[0] ?? ''
+    expect(overviewTag).toMatch(/\bfields=\{record\.fields\}/)
     expect(page).not.toMatch(/<CustomerRecordView [^\n]*\bfields=\{/)
     // … the customer view hands the frame no fields (they are never drawn twice) …
     expect(read('areas/sales/customers/record/view/CustomerRecordView.tsx')).not.toMatch(/\bfields=\{/)
