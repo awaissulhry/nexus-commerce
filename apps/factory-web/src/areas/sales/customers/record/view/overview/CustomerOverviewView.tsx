@@ -31,6 +31,9 @@ import {
 } from '../../overview/model'
 import type { WorkBandActions, WorkBandModel } from '../WorkBand'
 import { WorkGroupTiles } from '../WorkCard' // owr-s2-10c step 4 (O10b): the design's six tiles inside Where <customer> stands
+// owr-s2-39b step 6 (look round 7 C-O10b; the S2 lead's decision): the design's card bodies, flowing in two columns
+import { OverviewFlow } from '../../../../../../lib/record-overview/Overview'
+import { AsksDesignCard, DatesDesignCard, FactsDesignCard, LinkedDesignCard, PeopleDesignCard, type DesignCardsModel } from '../overview-design/DesignCards'
 
 /**
  * F-CO-103 (customer page › Overview; plan §1; 10-design; picture 20; lead settles S5, S6, S9, S10, S23, S24) — the customer's
@@ -68,6 +71,12 @@ export interface CustomerOverviewViewProps {
   readonly actions?: OverviewActions
   /** The record's custom fields: the last pair's second card. */
   readonly fields?: ReactNode
+  /**
+   * owr-s2-39b step 6 (look round 7 C-O10b; prototype rec.js:215-220): the design's card bodies — Asks & changes per order, People's faces,
+   * Next dates per order, Linked records' three rows, Customer facts' four — flowing in two columns (OverviewFlow); each card keeps what it
+   * held before in ONE closed "More" (D12). Absent (a design case of today's face): the pairs as before.
+   */
+  readonly design?: DesignCardsModel | null
 }
 
 export function CustomerOverviewView(props: CustomerOverviewViewProps) {
@@ -105,7 +114,7 @@ interface Words {
   readonly doorWords: (door: LabelledDoor) => string
 }
 
-function Cards({ model, band, before = [], actions, fields }: CustomerOverviewViewProps) {
+function Cards({ model, band, before = [], actions, fields, design = null }: CustomerOverviewViewProps) {
   const t = useScopedT('parties')
   const locale = useLocale()
   const kit = useOverviewWords()
@@ -129,7 +138,6 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
   const stripsShown = strips.rows.length > 0 || strips.reading || strips.failed !== null
   const peopleTitle = t('customers.overview.people.title')
   const datesTitle = t('customers.overview.dates.title')
-  const requestsTitle = t('customers.overview.requests.title')
   const linkedTitle = t('customers.overview.linked.title')
   const bandTitle = t('customers.work.band.all', { customer })
 
@@ -184,6 +192,85 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
         </OverviewCard>
       )}
 
+      {design ? (
+        // owr-s2-39b step 6 (prototype rec.js:215 secFlow(Asks & changes, People, Next dates, Linked records, Customer facts, Custom fields)):
+        // the design's cards in the design's order, flowing in two columns; today's body of each in its ONE closed More.
+        <OverviewFlow>
+          <AsksDesignCard model={design} more={requests ? <RequestsBody card={requests} problem={t('problem.unavailable')} words={words} ageOfStart={ageOfStart} actions={actions} /> : null} />
+          <PeopleDesignCard
+            model={design}
+            more={
+              people.state === 'failed' ? (
+                <CardState part={peopleTitle} problem={people.problem ? said(people.problem) : t('problem.unavailable')} onRetry={() => actions?.onAct?.('retryPeople')} />
+              ) : people.state === 'reading' ? null : (
+                <RowList>
+                  {people.rows.map((row) => (
+                    <RowView key={row.key} row={row} words={words} unread={kit.unreadMany} actions={actions} />
+                  ))}
+                </RowList>
+              )
+            }
+          />
+          <DatesDesignCard
+            model={design}
+            more={
+              dates && !dates.reading && (dates.rows.length > 0 || dates.failed) ? (
+                <RowList label={datesTitle}>
+                  {dates.rows.map((row) => (
+                    <RowView key={row.key} row={row} words={words} unread={kit.unreadMany} actions={actions} />
+                  ))}
+                  {dates.failed && (
+                    <QuietLine>
+                      {said(dates.failed)}{' '}
+                      <Button size="sm" variant="quiet" onClick={retryGlance}>
+                        {kit.retry}
+                      </Button>
+                    </QuietLine>
+                  )}
+                </RowList>
+              ) : null
+            }
+          />
+          <LinkedDesignCard model={design} more={<LinkedRows linked={linked} label={linkedTitle} words={words} unread={kit.unreadMany} actions={actions} />} />
+          <FactsDesignCard
+            model={design}
+            more={
+              <>
+                <FactCols>
+                  {facts.rows.map((row) => (
+                    <FactView key={row.key} row={row} words={words} unread={kit.unreadOne} actions={actions} />
+                  ))}
+                </FactCols>
+                {facts.edit ? (
+                  <span>
+                    <DoorButton door={facts.edit} words={words} actions={actions} icon={<Pencil size={13} aria-hidden />} />
+                  </span>
+                ) : null}
+              </>
+            }
+          />
+          {fields}
+        </OverviewFlow>
+      ) : (
+        <TodayCards model={model} actions={actions} fields={fields} words={words} ageOfStart={ageOfStart} />
+      )}
+    </>
+  )
+}
+
+/** Today's cards (a design case without the design's model): People · Next dates, Requests & changes · Linked records, Customer facts · Custom fields. */
+function TodayCards({ model, actions, fields, words, ageOfStart }: { model: CustomerOverviewModel; actions?: OverviewActions | undefined; fields?: ReactNode; words: Words; ageOfStart: (since: string | null) => { readonly iso: string; readonly day: string; readonly words: string } | null }) {
+  const t = useScopedT('parties')
+  const kit = useOverviewWords()
+  const { said } = words
+  const { people, dates, requests, linked, facts } = model
+  const peopleTitle = t('customers.overview.people.title')
+  const datesTitle = t('customers.overview.dates.title')
+  const requestsTitle = t('customers.overview.requests.title')
+  const linkedTitle = t('customers.overview.linked.title')
+  const retryGlance = () => actions?.onAct?.('retryGlance')
+  return (
+    <>
       {/* 3 · 4 — People · Next dates. People waits for who looks after (a skeleton), and says it when that read failed (10-design §4). */}
       <OverviewPair>
         {people.state === 'failed' ? (
@@ -240,28 +327,7 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
       <OverviewPair>
         {requests && <RequestsView card={requests} title={requestsTitle} problem={t('problem.unavailable')} words={words} ageOfStart={ageOfStart} actions={actions} />}
         <OverviewCard icon={<Link2 aria-hidden />} tone="violet" title={linkedTitle}>
-          <RowList label={linkedTitle}>
-            {linked.rows.map((row) => (
-              <RowView key={row.key} row={row} words={words} unread={kit.unreadMany} actions={actions} />
-            ))}
-            {linked.none.length > 0 && <QuietLine>{kit.none(linked.none.map(said).join(' · '))}</QuietLine>}
-            {linked.quiet.length > 0 && (
-              <QuietLine>
-                {linked.quiet.map((door, index) => (
-                  <Fragment key={door.key}>
-                    {index > 0 && ' · '}
-                    {door.door.kind === 'href' ? (
-                      <Link className="fw-ro-link" href={door.door.href}>
-                        {words.doorWords(door)}
-                      </Link>
-                    ) : (
-                      words.doorWords(door)
-                    )}
-                  </Fragment>
-                ))}
-              </QuietLine>
-            )}
-          </RowList>
+          <LinkedRows linked={linked} label={linkedTitle} words={words} unread={kit.unreadMany} actions={actions} />
         </OverviewCard>
       </OverviewPair>
 
@@ -419,6 +485,17 @@ function RequestsView({ card, title, problem, words, ageOfStart, actions }: { ca
   if (card.state !== 'ready') return <CardState part={title} problem={card.state === 'failed' ? problem : null} onRetry={actions?.onRetryRequests} />
   return (
     <OverviewCard icon={<ArrowLeftRight aria-hidden />} tone="yellow" title={title}>
+      <RequestsBody card={card} problem={problem} words={words} ageOfStart={ageOfStart} actions={actions} />
+    </OverviewCard>
+  )
+}
+
+/** owr-s2-39b step 6: Requests & changes' groups alone (the design card's ONE More holds them); read or failed: the kit's state. */
+function RequestsBody({ card, problem, words, ageOfStart, actions }: { card: RequestsCard; problem: string; words: Words; ageOfStart: (since: string | null) => { readonly iso: string; readonly day: string; readonly words: string } | null; actions?: OverviewActions | undefined }) {
+  if (card.state === 'reading') return null
+  if (card.state === 'failed') return <CardState part={words.said({ key: 'customers.overview.requests.title' })} problem={problem} onRetry={actions?.onRetryRequests} />
+  return (
+    <>
       <Groups>
         {card.groups.map((group) => (
           <Group key={group.key} title={`${words.said(group.title)} · ${group.count}`}>
@@ -434,7 +511,36 @@ function RequestsView({ card, title, problem, words, ageOfStart, actions }: { ca
           </Group>
         ))}
       </Groups>
-    </OverviewCard>
+    </>
+  )
+}
+
+/** Linked records' rows, its quiet "None yet" and its quiet doors (today's card body; the design card's ONE More). */
+function LinkedRows({ linked, label, words, unread, actions }: { linked: CustomerOverviewModel['linked']; label: string; words: Words; unread: string; actions?: OverviewActions | undefined }) {
+  const kit = useOverviewWords()
+  return (
+    <RowList label={label}>
+      {linked.rows.map((row) => (
+        <RowView key={row.key} row={row} words={words} unread={unread} actions={actions} />
+      ))}
+      {linked.none.length > 0 && <QuietLine>{kit.none(linked.none.map(words.said).join(' · '))}</QuietLine>}
+      {linked.quiet.length > 0 && (
+        <QuietLine>
+          {linked.quiet.map((door, index) => (
+            <Fragment key={door.key}>
+              {index > 0 && ' · '}
+              {door.door.kind === 'href' ? (
+                <Link className="fw-ro-link" href={door.door.href}>
+                  {words.doorWords(door)}
+                </Link>
+              ) : (
+                words.doorWords(door)
+              )}
+            </Fragment>
+          ))}
+        </QuietLine>
+      )}
+    </RowList>
   )
 }
 

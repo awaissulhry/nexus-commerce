@@ -1,20 +1,28 @@
 /*
- * owb-ss-lm2a — ONE basket card as it prints (card/BasketCardPrint.tsx; prototype v2.css `.cardprint`). DS tokens only: on screen the
- * paper follows the theme (light and dark); the print sheet puts it black on white for paper. The scan code left, the words, the
- * picture right; the route as one row of equal tiles under them. A narrow room (the window's `fwroom`, or the page) drops the picture,
- * makes the code smaller and puts the tiles three a row.
+ * owb-ss-lm2a — ONE basket card as it prints (card/BasketCardPrint.tsx; prototype v2.css `.cardprint`). DS tokens only. The scan code
+ * left, the words, the picture right; the route as one row of equal tiles under them. A narrow room (the window's `fwroom`, or the
+ * page) drops the picture, makes the code smaller and puts the tiles three a row.
+ *
+ * owr-s3-23 (look S2 round 7, rows P-3 … P-5; prototype v2.css:247-255) — the card in a window is WHITE PAPER in light AND dark, as
+ * the design draws it (`.cardprint{background:#fff;color:#0b1220;border:1px solid #c2c9d3;border-radius:10px;…box-shadow:0 2px 8px
+ * rgb(20 28 38 / .12)}`): a printed card is white paper. Until now its paper turned with the theme: that was owb-ss-lm2a's own way
+ * to keep to DS tokens — no Owner decision and no plan line asks for it. Its colours are the DS's PRIMITIVE steps, which no theme
+ * restates: white · grey 300 (the edge, the design's #c2c9d3) · grey 200 (the thin lines, #d8dde4) · grey 100 (the picture's ground,
+ * #eef1f5) · grey 700 (the line under the number, #3a4452) · grey 900 (the ink: the DS's darkest step; the design's #0b1220 has no
+ * token). The thin line is `--fw-bcard-line`, so the print sheet's card (`.fw-bcard--paper`, below) keeps its sheet's own line.
  */
 .fw-bcard {
+  --fw-bcard-line: var(--nds-grey-200);
   display: grid;
   grid-template-columns: 104px minmax(0, 1fr) 92px;
   gap: var(--nds-space-12);
   align-items: center;
   padding: var(--nds-space-14);
-  background: var(--nds-surface);
-  color: var(--nds-text);
-  border: 1px solid var(--nds-border-strong);
-  border-radius: var(--nds-radius-lg);
-  box-shadow: var(--nds-shadow-card);
+  background: var(--nds-white);
+  color: var(--nds-grey-900);
+  border: 1px solid var(--nds-grey-300);
+  border-radius: var(--nds-radius-xl);
+  box-shadow: 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.12);
   min-width: 0;
 }
 .fw-bcard-code {
@@ -35,14 +43,17 @@
   letter-spacing: 0.02em;
   overflow-wrap: anywhere;
 }
-.fw-bcard-l { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
+/* owr-s3-23 (P-3; v2.css:250 `.cl{font-size:13px;margin-top:4px;color:#3a4452} .cc{font:700 14px/1.2 var(--nds-font-mono);margin-top:6px}`) */
+.fw-bcard-l { font-size: var(--nds-font-size-base); color: var(--nds-grey-700); overflow-wrap: anywhere; }
 .fw-bcard-c {
   margin-top: var(--nds-space-2);
   font-family: var(--nds-font-mono);
-  font-size: var(--nds-font-size-sm);
+  font-size: var(--nds-font-size-md-minus);
   font-weight: var(--nds-font-weight-bold);
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
+/* owr-s3-23 (v2.css:251 `.cardprint .pic{--s:92px;background:#eef1f5;border-color:#d8dde4}`, :62 `.pic.lg{border-radius:12px}`) */
 .fw-bcard-pic {
   width: 92px;
   height: 92px;
@@ -50,9 +61,9 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: var(--nds-surface-sunken);
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-md);
+  background: var(--nds-grey-100);
+  border: 1px solid var(--fw-bcard-line);
+  border-radius: var(--nds-radius-2xl);
 }
 .fw-bcard-pic > img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 .fw-bcard-route {
@@ -65,26 +76,37 @@
   list-style: none;
   min-width: 0;
 }
+/* owr-s3-23 (P-4; v2.css:253 `.cardprint .route > span{…border-radius:8px;background:#fff;color:#0b1220;border:1px solid #d8dde4;
+   border-bottom:4px solid var(--t-solid);font-size:10.5px;font-weight:700…}`, :254 `.cardprint .route .ic{…color:var(--t-solid)}`): a
+   step tile's foot rule AND its icon in the department's SOLID tone — the same in light and dark (lib/dept-solid, which the card
+   loads; where it is not loaded the tone's text step stands in). */
 .fw-bcard-step {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
   padding: var(--nds-space-6) var(--nds-space-2);
-  border: 1px solid var(--nds-border-subtle);
-  border-bottom: 4px solid var(--fw-dept-rule);
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface);
-  color: var(--nds-text);
-  font-size: var(--nds-font-size-xs);
+  border: 1px solid var(--fw-bcard-line);
+  border-bottom: 4px solid var(--fw-dept-solid, var(--fw-dept-fg));
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-white);
+  color: var(--nds-grey-900);
+  font-size: var(--nds-font-size-micro-plus);
   font-weight: var(--nds-font-weight-bold);
   text-align: center;
   min-width: 0;
 }
-.fw-bcard-icon { width: 16px; height: 16px; color: var(--fw-dept-fg); flex: none; }
-.fw-bcard-dot { width: 8px; height: 8px; border-radius: var(--nds-radius-full); background: var(--fw-dept-rule); }
+.fw-bcard-icon { width: 16px; height: 16px; color: var(--fw-dept-solid, var(--fw-dept-fg)); flex: none; }
+.fw-bcard-dot { width: 8px; height: 8px; border-radius: var(--nds-radius-full); background: var(--fw-dept-solid, var(--fw-dept-fg)); }
 .fw-bcard-name { overflow-wrap: anywhere; }
 .fw-bcard-ur { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); unicode-bidi: isolate; }
+
+/* owr-s3-23 (look S2 round 7, P-6; prototype core.js:178 qrSVG, v2.css:248 `.cardprint .qr svg{width:104px;height:104px}`): the SAMPLE
+   card's code is DRAWN as the design draws one — dark cells and three corner eyes on white (card/SampleCode.tsx). A picture of a code:
+   nothing reads it, and each real card gets its own code at the print. */
+.fw-bcard-sample { color: var(--nds-grey-900); shape-rendering: crispEdges; }
+.fw-bcard-sample-paper { fill: var(--nds-white); }
+.fw-bcard-sample-ink { fill: currentColor; }
 
 @container fwroom (max-width: 480px) {
   .fw-bcard { grid-template-columns: 84px minmax(0, 1fr); }
@@ -96,8 +118,11 @@
 
 /* owb-ss-lm2d — the same card at its paper size on the print sheet (a cell of 2 × 4 on an A4 sheet, 105 × 74.25 mm with 4 mm inside):
    millimetres and points, no frame of its own (the cell's cut line is the sheet's), the colours inherited from the paper (black on
-   white on paper, the theme's on screen) — the department tones stay on the tiles' foot lines and icons. */
+   white on paper, the sheet's own on screen) — the department tones stay on the tiles' foot lines and icons.
+   owr-s3-23: the sheet's card keeps the look it had — its thin lines are the sheet's (`--fw-bcard-line`), its code + due line keeps
+   the sheet's line height; only the tiles' tone is the solid one now, as on the window's card. */
 .fw-bcard--paper {
+  --fw-bcard-line: var(--nds-border-subtle);
   grid-template-columns: 24mm minmax(0, 1fr) 18mm;
   gap: 2mm 3mm;
   align-content: start;
@@ -112,7 +137,7 @@
 .fw-bcard--paper .fw-bcard-code { width: 24mm; height: 24mm; }
 .fw-bcard--paper .fw-bcard-no { font-size: 20pt; }
 .fw-bcard--paper .fw-bcard-l { font-size: 8pt; color: inherit; }
-.fw-bcard--paper .fw-bcard-c { margin-top: 0.5mm; font-size: 8.5pt; }
+.fw-bcard--paper .fw-bcard-c { margin-top: 0.5mm; font-size: 8.5pt; line-height: inherit; }
 .fw-bcard--paper .fw-bcard-pic { width: 18mm; height: 22mm; border-radius: 1.5mm; background: transparent; }
 .fw-bcard--paper .fw-bcard-route { gap: 1mm; margin: 0; }
 .fw-bcard--paper .fw-bcard-step { gap: 0.5mm; padding: 1mm 0.5mm; border-bottom-width: 1mm; border-radius: 1mm; background: transparent; color: inherit; font-size: 6.5pt; }

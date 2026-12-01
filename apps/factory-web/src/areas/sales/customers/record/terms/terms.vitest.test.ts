@@ -600,7 +600,8 @@ describe('the views of the tab (W1.3)', () => {
 
   it('a view fetches nothing (no API client, no session, no fetching hook, never its container) and draws no AG grid', () => {
     // ct-fx (People end check): the floor was miscounted (ct-w1 shipped 9 views, not 10) — the guard is the TRUE list of the tab's views.
-    expect(views.map((view) => view.name).sort()).toEqual(['ChangeTermsDialog.tsx', 'CommercialSection.tsx', 'CompanyTermsDialog.tsx', 'DeliveryDialog.tsx', 'HoldSection.tsx', 'IdentitySection.tsx', 'RequirementsSection.tsx', 'TermsAnswer.tsx', 'TermsNotices.tsx', 'TermsTab.tsx', 'say.ts'])
+    // owr-s2-39b step 5: + terms-more.ts (the Hold / Commercial terms lines of the record's ONE More; pure, fetches nothing).
+    expect(views.map((view) => view.name).sort()).toEqual(['ChangeTermsDialog.tsx', 'CommercialSection.tsx', 'CompanyTermsDialog.tsx', 'DeliveryDialog.tsx', 'HoldSection.tsx', 'IdentitySection.tsx', 'RequirementsSection.tsx', 'TermsAnswer.tsx', 'TermsNotices.tsx', 'TermsTab.tsx', 'say.ts', 'terms-more.ts'])
     for (const { name, source: text } of views) {
       expect(text, name).not.toMatch(/lib\/api\/|lib\/session\/|use-terms-tab|use-depth|fetch\(|useRouter/)
       expect(text, name).not.toMatch(/@nexus\/ui\/grid|ListFrame|ag-grid/)
@@ -670,6 +671,48 @@ describe('the views of the tab (W1.3)', () => {
       expect(html).toContain(`id="${model.hold.one!.anchor}"`)
       expect(html).not.toContain('fw-ctr-row is-h')
     }
+  })
+
+  // ---- owr-s2-39b step 5 (look round 7 C-O10d; prototype rec.js:238-243 Terms: no answer line, Hold's ONE act, Commercial terms no act and
+  // no ⋯; the Owner's D12 rule: the heads' other acts are lines of the record's ONE More actions menu, never dropped) ----
+  it('owr-s2-39b — no "With <company>: …" banner while nothing waits; with a chip the banner stays (its doors have no place)', async () => {
+    const { TermsAnswer } = await import('../view/terms/TermsAnswer')
+    for (const locale of LOCALES) {
+      const held = termsTabModel(reads(locale), { ...TERMS_TAB_START, chip: 'hold' })
+      expect(held.answer.chips.length).toBeGreaterThan(0)
+      expect(draw(createElement(TermsTab, { model: held }), locale)).toContain('fw-ctr-ans')
+      // the same answer with nothing waiting: nothing drawn (the sentence alone is not the design's)
+      expect(draw(createElement(TermsAnswer, { answer: { ...held.answer, chips: [] }, chip: null }), locale), locale).toBe('')
+      expect(draw(createElement(TermsAnswer, { answer: null, chip: null, reading: true }), locale), locale).toBe('')
+    }
+    expect(draw(createElement(TermsTab, { model: null }), 'en')).not.toContain('fw-ctr-ans')
+  })
+  it('owr-s2-39b — Hold and Commercial terms draw no ⋯ and Commercial terms no head button; their items are the ONE More\'s lines', async () => {
+    for (const name of ['HoldSection.tsx', 'CommercialSection.tsx']) expect(source(name), name).not.toContain("more: <LineMenuButton label={say(said('ct.more'")
+    expect(source('CommercialSection.tsx')).not.toMatch(/<Button key="(terms|delivery)"/)
+    const { termsMoreLines } = await import('../view/terms/terms-more')
+    for (const locale of LOCALES) {
+      const model = termsTabModel(reads(locale), TERMS_TAB_START)
+      const say = sayOf(createScopedTranslator(locale, messagesFor(locale, [...TERMS_TAB_NAMESPACES]), CT), locale)
+      const lines = termsMoreLines(model, undefined, say)
+      const heads = lines.filter((line) => line.heading).map((line) => line.label)
+      expect(heads, locale).toEqual([say(said('sales-customers-depth:hold.title')), say(said('terms.title'))])
+      const labels = lines.filter((line) => !line.heading && !line.separator).map((line) => String(line.label))
+      expect(labels, locale).toContain(say(said('ct.com.changeTerms')))
+      expect(labels, locale).toContain(say(said('ct.com.changeDelivery')))
+      expect(labels.filter((label) => label === say(said('ct.copyLink', { params: { section: say(said('terms.title')) } }))), locale).toHaveLength(1)
+      expect(new Set(lines.map((line) => line.id)).size).toBe(lines.length) // every id once (the two groups' own ids prefixed)
+      expect(lines[0]!.separator).not.toBe(true)
+      expect(lines.at(-1)!.separator).not.toBe(true)
+      // a reader without the right gets no Change terms… / Change delivery… line (actItem: the right missing, not drawn)
+      const pm = termsMoreLines(termsTabModel({ ...reads(locale), can: PM }, TERMS_TAB_START), undefined, say).map((line) => String(line.label))
+      expect(pm, locale).not.toContain(say(said('ct.com.changeTerms')))
+    }
+    // the band's ⋯ takes them on the Terms tab only (the container hands them there), in the band's own words catalogue
+    const view = readFileSync(new URL('../view/CustomerRecordView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('termsMore ? termsMoreLines(termsMore.model, termsMore.actions, termsSay) : []')
+    expect(view).toContain('...TERMS_TAB_NAMESPACES /* owr-s2-39b: the Terms lines\' words */')
+    expect(readFileSync(new URL('../CustomerRecord.tsx', import.meta.url), 'utf8')).toContain("termsMore={tab === 'terms' && terms.model ? { model: terms.model, actions: terms.actions } : null")
   })
 
   it('a reader without rights: the facts only — no act button, no minimum, the credit a door — in both languages', () => {

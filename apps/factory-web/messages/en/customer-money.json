@@ -76,7 +76,6 @@
       "giveBack": "{amount} to give back",
       "refundsWords_one": "{count} refund to make",
       "refundsWords_other": "{count} refunds to make",
-      "with": "With {company}",
       "alsoOwes": "{customer} also owes {company}: {invoices}",
       "lateCount_one": "{count} late",
       "lateCount_other": "{count} late",

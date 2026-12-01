@@ -916,3 +916,39 @@ describe('owr-s3-20 R-120 (v2.css:1312 `.rurow`, :1315 `.rchip`, :1318 `.ruse`, 
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
   })
 })
+
+// ---- owr-s3-23 (look S2 round 7, S2R7-1; prototype rules.js:177-182 structSec, rec.js:12 `sec2 … quiet`, v2.css:882) ----
+
+describe('owr-s3-23 S2R7-1: the order\'s structure answer reads in the FIRST text colour — this section is never the kit\'s quiet one', () => {
+  const part = (read: typeof ORDER_ONE, locale: 'en' | 'it' = 'en') => render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part: orderPartOf(read), rules: open, structures: STRUCTURES, pageHref: '/w/demo/production/order-structures' } }), locale)
+
+  it('the normal way with nothing kept (in work before the rules · chosen by hand): the answer is not quiet, and nothing is drawn under it', () => {
+    for (const read of [ORDER_STARTED, ORDER_BY_HAND]) {
+      const html = part(read)
+      expect(html, read.orderId).toContain('<p class="fw-pt-answer is-lead">')
+      expect(html, read.orderId).not.toContain('is-quiet')
+      // the body the part hands the kit draws nothing: no facts row, no lines, no box
+      expect(html, read.orderId).not.toContain('fw-os-facts')
+      expect(html, read.orderId).not.toContain('fw-os-lines')
+      expect(html, read.orderId).toMatch(/<p class="fw-pt-answer is-lead">.*?<\/p><\/div>/)
+    }
+    expect(textOf(part(ORDER_STARTED))).toContain('The normal way — this order started before the rules. Kept since the work started.')
+    expect(part(ORDER_STARTED, 'it')).not.toContain('is-quiet')
+  })
+
+  it('every other state keeps its body and its first colour: a structure\'s facts, what an order kept, a row a line', () => {
+    for (const read of [ORDER_ONE, ORDER_ONE_PRINTED, ORDER_MANY_PRINTED]) {
+      const html = part(read)
+      expect(html, read.orderId).toContain('<p class="fw-pt-answer is-lead">')
+      expect(html, read.orderId).not.toContain('is-quiet')
+    }
+    expect(part(ORDER_ONE)).toContain('fw-os-facts')
+    expect(part(ORDER_ONE_PRINTED)).toContain('fw-os-facts')
+    expect(part(ORDER_MANY_PRINTED)).toContain('fw-os-lines')
+  })
+
+  it('the part hands the kit a body that draws nothing where it has no facts (the kit dims the answer of a section with NO body: the two cases above draw it)', () => {
+    const view = source('./view/Parts.tsx')
+    expect(view).toMatch(/\) : oneRow \? \(\s*<StructureFacts row=\{oneRow\} \/>\s*\) : \(\s*(?:\/\/[^\n]*\s*)+<><\/>\s*\)\s*\) : \(\s*<ul className="fw-os-lines">/)
+  })
+})

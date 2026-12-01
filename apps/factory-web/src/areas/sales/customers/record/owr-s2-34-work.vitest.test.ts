@@ -36,7 +36,8 @@ describe('owr-s2-34 the Work tab hands the sheet the design\'s grid and bar', ()
     expect(page).toContain('workTools={workToolsLine /* owr-s2-34 */}')
     const view = read('./view/CustomerRecordView.tsx')
     expect(view).toContain("...(workTools ? [{ id: 'workTools', label: t('customers.work.tools'), checked: workTools.open, onSelect: workTools.onToggle, ...(workTools.held ? { disabled: true, description: t('customers.work.toolsHeld') } : {}) }] : []),")
-    expect(view).toContain('more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */, workTools /* owr-s2-34 */) })')
+    // owr-s2-39b step 5 (pin moved): + the Terms tab's lines after it.
+    expect(view).toContain('more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */, workTools /* owr-s2-34 */, termsMore ? termsMoreLines(termsMore.model, termsMore.actions, termsSay) : [] /* owr-s2-39b */) })')
   })
 
   it('the line\'s words in en AND it, no "⋯" in them', () => {

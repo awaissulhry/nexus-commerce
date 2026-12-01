@@ -262,10 +262,13 @@ export function LastChangeCell(params: CellParams) {
   const change = params.data?.row.lastChange
   if (!change) return <span className="fw-osh-muted">—</span>
   const { t, locale } = params.context
-  const name = change.by.name ?? (change.by.kind === 'FLOOR' ? t('office.list.byFloor') : t('office.list.bySystem'))
+  // owr-s2-39b step 1 (look round 7 C-name; prototype office.js officeOrders list: `custOf(o).name`): a change the customer made itself
+  // names the customer by its SHORT name — the ONE rule (lib/order-cells/customer-name.ts) over the row's own party (the server names
+  // the row's customer for its PARTNER / LINK changes, sheet.ts lastChangesOf), never the legal name.
+  const name = change.by.kind === 'CUSTOMER' && params.data ? customerNameOf(params.data.row.party) : (change.by.name ?? (change.by.kind === 'FLOOR' ? t('office.list.byFloor') : t('office.list.bySystem')))
   return (
     <span className="fw-osl-who">
-      <Avatar name={change.by.kind === 'OFFICE' || change.by.kind === 'CUSTOMER' ? change.by.name : null} kind={change.by.kind === 'CUSTOMER' ? 'organisation' : 'person'} size="sm" />
+      <Avatar name={change.by.kind === 'OFFICE' || change.by.kind === 'CUSTOMER' ? name : null} kind={change.by.kind === 'CUSTOMER' ? 'organisation' : 'person'} size="sm" />
       <span className="fw-osl-two">
         <span className="fw-osh-strong fw-osh-ell">{name}</span>
         <span className="fw-osl-sub">{formatDayTime(change.at, { locale })}</span>

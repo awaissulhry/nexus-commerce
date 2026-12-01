@@ -2,7 +2,7 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { Clock, Eye, Lock, Pencil, Truck } from 'lucide-react'
+import { Clock, Eye, Lock } from 'lucide-react'
 import { Disclosure, type MenuItemDef } from '@nexus/ui/components' // owr-s2-32 step 6: + Disclosure (the ONE closed More)
 import { Button, Tag } from '@nexus/ui/primitives'
 import { Facts, Fold } from '../../../../orders/record/money/view/parts'
@@ -24,28 +24,16 @@ import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's secti
  * company the reader works in (the ONE helper). A read that failed says so where it is used; the rest still draws. Draws its model.
  */
 
-export function CommercialSection({ model, actions }: { model: TermsTabModel; actions?: TermsTabActions | undefined }) {
-  const say = useTermsSay()
+/**
+ * owr-s2-39b step 5 (the Owner's D12 rule) — what Commercial terms' head held beside the design's plain head: Change terms… and Change
+ * delivery… (its two buttons) first, then every line of its ⋯ (Set terms for each company, the PO act, the ended terms' fold, the library,
+ * the price list, Money, History, the section's link), as lines of the record's ONE More actions menu. The SAME items (never a copy). Pure.
+ */
+export function commercialMoreItems(model: TermsTabModel, actions: TermsTabActions | undefined, say: Say): MenuItemDef[] {
   const com = model.commercial
   const title = say(said('terms.title'))
-  const marked = new Set(model.marked)
-  const buttons = [
-    ...(com.head.change.shown
-      ? [
-          <Button key="terms" size="sm" heldReason={com.head.change.held ? say(com.head.change.held) : null} onClick={() => actions?.onChangeTerms?.()}>
-            <Pencil size={14} aria-hidden /> {say(said('ct.com.changeTerms'))}
-          </Button>,
-        ]
-      : []),
-    ...(com.head.delivery.shown
-      ? [
-          <Button key="delivery" size="sm" heldReason={com.head.delivery.held ? say(com.head.delivery.held) : null} onClick={() => actions?.onChangeDelivery?.()}>
-            <Truck size={14} aria-hidden /> {say(said('ct.com.changeDelivery'))}
-          </Button>,
-        ]
-      : []),
-  ]
-  const more = menuOf([
+  return menuOf([
+    [actItem('terms', said('ct.com.changeTerms'), com.head.change, say, () => actions?.onChangeTerms?.()), actItem('delivery', said('ct.com.changeDelivery'), com.head.delivery, say, () => actions?.onChangeDelivery?.())],
     [...com.menu.setFor.map((item) => actItem(`set-${item.companyId}`, said('ct.com.setTermsFor', { params: { company: item.name } }), item.act, say, () => actions?.onCompanyTerms?.(item.companyId))), com.menu.po ? actItem('po', said('ct.com.poAct'), com.menu.po.act, say, () => actions?.onCompanyTerms?.(com.menu.po!.companyId)) : null],
     [com.ended.length > 0 ? { id: 'ended', label: say(com.endedOpen ? said('ct.com.hideEnded') : said('ct.com.endedFold', { params: { count: com.ended.length } })), onSelect: () => actions?.onFold?.('ended', !com.endedOpen) } : null],
     [
@@ -55,14 +43,25 @@ export function CommercialSection({ model, actions }: { model: TermsTabModel; ac
     ],
     [com.menu.history ? { id: 'history', label: say(said('ct.com.history')), href: com.menu.history } : null, { id: 'link', label: say(said('ct.copyLink', { params: { section: title } })), onSelect: () => actions?.onCopyLink?.('party-commercial') }],
   ])
+}
+
+export function CommercialSection({ model, actions }: { model: TermsTabModel; actions?: TermsTabActions | undefined }) {
+  const say = useTermsSay()
+  const com = model.commercial
+  const title = say(said('terms.title'))
+  const marked = new Set(model.marked)
+  // owr-s2-39b step 5 (look round 7 C-O10d: "an extra ⋯ … on Commercial terms' head, with 'Change terms… · Change delivery…' and the sentence
+  // 'New quotes and orders take these…'"; prototype rec.js:240 Commercial terms: no acts, no answer, its kv; the Owner's D12 rule): the head
+  // is the design's — the title and its ⓘ. The buttons and the ⋯ are lines of the record's ONE More (commercialMoreItems); the sentence is
+  // the ⓘ's first lines (and the answer line only while a chip marks this section, ct-fx3 G-W09).
+  const sentence = com.answer.map(say).join(' ')
   const head = {
     id: termsKitId('party-commercial'),
     ...markOf('party-commercial'),
     title,
-    buttons,
-    more: <LineMenuButton label={say(said('ct.more', { params: { section: title } }))} items={more} />,
     info: (
       <>
+        {sentence ? <p>{sentence}</p> : null}
         <p>{say(said('ct.com.info.what'))}</p>
         <p>{say(said('ct.com.info.companies'))}</p>
         <p>{say(said('ct.com.info.po'))}</p>
@@ -123,7 +122,7 @@ export function CommercialSection({ model, actions }: { model: TermsTabModel; ac
   // each of our companies, what the customer sees) in ONE closed "More" under it — nothing a person uses is lost.
   const kv = commercialKvOf(com)
   return (
-    <Section {...head} answer={<SectionAnswer marked={marked.has('party-commercial')}>{com.answer.map(say).join(' ') /* whole sentences, one after the other (the picture's) */}</SectionAnswer>}>
+    <Section {...head} {...(marked.has('party-commercial') ? { answer: <SectionAnswer marked>{sentence /* whole sentences, one after the other (the picture's) */}</SectionAnswer> } : {})}>
       {kv.length > 0 ? <TermsKvRow kv={kv} say={say} /> : null}
       {/* a chip that marks a row inside (a company's row, a quote that waits for its PO number) opens the More: its rows are seen */}
       <Disclosure className="fw-ctr-more" summary={say(said('ct.com.more'))} {...([...marked].some((id) => id.startsWith('party-company-') || id.startsWith('party-wait-')) ? { open: true } : {})}>

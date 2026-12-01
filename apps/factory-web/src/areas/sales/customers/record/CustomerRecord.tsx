@@ -50,7 +50,7 @@ import { useCustomersWork } from '../list/use-customers-work'
 // notices in the record's ONE notice area, the tab's count from the party read.
 import { usePeopleTab } from './people/use-people-tab'
 import { peopleTabBadgeOf } from './people/answer' // owr-s2-32 step 3: the tab's badge = the people count + the address mark
-import { usePeopleCount } from './people/use-people-count' // owr-s2-32 step 3
+import { peopleCountOfFaces, usePeopleFaces } from './people/use-people-count' // owr-s2-32 step 3; owr-s2-39b step 6: the faces once, the count from them
 import { peopleCan } from './people/model' // owr-s2-32 step 3: the portal right of the count's read
 import { PeopleTab } from './view/people/PeopleTab'
 import { PeopleNotices } from './view/people/PeopleNotices'
@@ -216,13 +216,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
     const address = workAskAddress(`${prefix}/sales/customers/${encodeURIComponent(partyId)}`, tab)
     if (address) router.replace(address, { scroll: false })
   }
-  // The Overview tab, built here like Work and Quotes & incoming (a view fetches nothing): the reads the page already holds, the
-  // custom fields (its last pair's second card). F-CO-201: "Who looks after" is the Overview container's own read (People's rows).
-  const overviewTab =
-    named && record.party && tab === 'overview' ? (
-      <CustomerOverview party={record.party} model={record.model} actions={record.actions} reads={work.reads} counts={pageCounts} before={before} money={money} standing={standing} onWindow={windowOnWork} onRetry={work.reload} fields={record.fields} />
-    ) : null
-  // ---- end F-CO-102
+  // ---- end F-CO-102 (the Overview tab itself is built after the factory's people: owr-s2-39b step 6 reads its People chips from them)
   // ---- F-CM-104 (cm-w1 W1.4; 13-backend §5.3): the Money tab, built here like Work, Quotes and the Overview (a view fetches nothing) —
   // only on `?tab=money`: the page's money reads, the price counts, the glance; a row's "Show in the thread" docks its order.
   const moneyTab = named && record.party && tab === 'money' ? <CustomerMoney party={record.party} prefix={prefix} money={money} priceDiffer={priceDifferOf(work.prices)} priceMissing={work.prices.status === 'ready' ? work.prices.value.priceMissingCount : null /* F-CM-303 */} glance={glance.read} onPick={onPick} /> : null
@@ -257,7 +251,32 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
     ) : null
   const peopleNotice = <PeopleNotices notices={{ ...people.notices, depth: privacy.notice, onDismissDepth: privacy.onDismissNotice } /* F-CA-224: + the personal-data windows' notice */} />
   // owr-s2-32 step 3 (look C-O9 / C-O12; prototype rec.js:187 "People & addresses 7"): the tab counts its people on every tab.
-  const peopleCount = usePeopleCount(api, record.party, peopleCan(session.permissions).portal, factoryPeople?.people ?? null)
+  // owr-s2-39b step 6 (look round 7 C-O10b): the faces of that ONE join — the tab's count AND the Overview's People chips (one read).
+  const peopleFaces = usePeopleFaces(api, record.party, peopleCan(session.permissions).portal, factoryPeople?.people ?? null)
+  const peopleCount = peopleCountOfFaces(peopleFaces)
+  // The Overview tab, built here like Work and Quotes & incoming (a view fetches nothing): the reads the page already holds, the
+  // custom fields (its last pair's second card). F-CO-201: "Who looks after" is the Overview container's own read (People's rows).
+  // owr-s2-39b step 6 (prototype rec.js:216-218): + the People chips (the faces above), People by customer (owner / admin), General chat
+  // (the customer's own conversation docked beside the tab; only for a reader of threads).
+  const overviewTab =
+    named && record.party && tab === 'overview' ? (
+      <CustomerOverview
+        party={record.party}
+        model={record.model}
+        actions={record.actions}
+        reads={work.reads}
+        counts={pageCounts}
+        before={before}
+        money={money}
+        standing={standing}
+        onWindow={windowOnWork}
+        onRetry={work.reload}
+        fields={record.fields}
+        faces={peopleFaces}
+        byCustomerHref={factoryPeople?.door ? `${prefix}/people/by-customer` : null}
+        onChat={readsThreads && record.thread ? () => customerDock.onScope('general') : null}
+      />
+    ) : null
   const peopleBadge = record.party ? peopleTabBadgeOf(record.party, peopleCount) : null
   const recordModel = people.contactDraft ? { ...record.model, contactDraft: people.contactDraft } : record.model
   // F-CA-118: end
@@ -285,7 +304,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
       {windows /* F-SA-278 */}
       {/* F-OF-301 (T): the docked order's Versions… — the page's ONE depth window (as on the order page). */}
       <DepthDialogs depth={customerDock.fileDepth.model} actions={customerDock.fileDepth.actions} />
-      <CustomerRecordView model={recordModel /* F-CA-118 */} actions={record.actions} thread={dock /* F-SA-276 */} threadButton={threadButton /* F-SA-279 */} work={workTab} workCount={work.attention} quotesIncoming={quotesTab /* F-SA-277 */} overviewTab={overviewTab /* F-CO-102 */} termsTab={termsTab /* F-CT-405 */} termsNotice={termsNotice /* F-CT-405 */} portal={record.portal} saysPaid={work.reads.board.status === 'ready' ? (work.reads.board.value.saysPaid ?? null) : null /* owr-s2-32 step 3b: the board's open "I paid" notices */} onAddTask={task.open} taskDialog={task.dialog} peopleTab={peopleTab /* F-CA-118 */} peopleBadge={peopleBadge /* F-CA-118 */} peopleNotice={peopleNotice /* F-CA-118 */} {...doors /* F-CP-104 */} priceDiffer={priceDifferOf(work.prices) /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote && tab === 'work' /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote && tab === 'work' /* F-CM-104 */} onHold={onHold /* owr-b-5a */} needs={needs /* owr-b-5a */} {...(hold.mayPlace ? { onPutOnHold: hold.place } : {}) /* owr-s2-20 */} workTools={workToolsLine /* owr-s2-34 */} />
+      <CustomerRecordView model={recordModel /* F-CA-118 */} actions={record.actions} thread={dock /* F-SA-276 */} threadButton={threadButton /* F-SA-279 */} work={workTab} workCount={work.attention} quotesIncoming={quotesTab /* F-SA-277 */} overviewTab={overviewTab /* F-CO-102 */} termsTab={termsTab /* F-CT-405 */} termsNotice={termsNotice /* F-CT-405 */} portal={record.portal} saysPaid={work.reads.board.status === 'ready' ? (work.reads.board.value.saysPaid ?? null) : null /* owr-s2-32 step 3b: the board's open "I paid" notices */} onAddTask={task.open} taskDialog={task.dialog} peopleTab={peopleTab /* F-CA-118 */} peopleBadge={peopleBadge /* F-CA-118 */} peopleNotice={peopleNotice /* F-CA-118 */} {...doors /* F-CP-104 */} priceDiffer={priceDifferOf(work.prices) /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote && tab === 'work' /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote && tab === 'work' /* F-CM-104 */} onHold={onHold /* owr-b-5a */} needs={needs /* owr-b-5a */} {...(hold.mayPlace ? { onPutOnHold: hold.place } : {}) /* owr-s2-20 */} workTools={workToolsLine /* owr-s2-34 */} termsMore={tab === 'terms' && terms.model ? { model: terms.model, actions: terms.actions } : null /* owr-s2-39b step 5: D12 */} />
       {hold.window /* owr-s2-20: the ONE hold window of the record */}
     </>
   )

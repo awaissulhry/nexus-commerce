@@ -262,7 +262,8 @@ describe('owr-s2-20 — one hold: the band\'s "Put on hold…" opens the Terms t
 
   it('the view passes no Block to the shared band and its ONE hold line; the container hands onPutOnHold only while mayPlace', () => {
     // owr-s2-34 (pin moved): + the Work tab's "Search, sort and views" line (workTools) in the same ONE More actions menu.
-    expect(VIEW).toContain("const { band: shared } = usePartyBand(model, party, actions, { primary, viesInMore: true, block: false, ...(holdLine ? { hold: holdLine } : {}), more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */, workTools /* owr-s2-34 */) })")
+    // owr-s2-39b step 5 (pin moved): + the Terms tab's lines (Hold, Commercial terms) last in the same ONE More actions menu.
+    expect(VIEW).toContain("const { band: shared } = usePartyBand(model, party, actions, { primary, viesInMore: true, block: false, ...(holdLine ? { hold: holdLine } : {}), more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */, workTools /* owr-s2-34 */, termsMore ? termsMoreLines(termsMore.model, termsMore.actions, termsSay) : [] /* owr-s2-39b */) })")
     expect(VIEW).toContain("const holdLine: MenuItemDef | null = onPutOnHold && onHold !== true ? { id: 'hold', label: t('customers.band.putOnHold'), onSelect: onPutOnHold, disabled: archived, description: archived ? t('held.archived') : undefined } : null")
     const shared = readFileSync(new URL('../../../parties/_shared/view/PartyRecordView.tsx', import.meta.url), 'utf8')
     expect(shared).toContain("...(options.hold ? [options.hold] : []), // owr-s2-20: the customer's ONE hold")

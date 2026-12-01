@@ -76,7 +76,6 @@
       "giveBack": "{amount} da restituire",
       "refundsWords_one": "{count} rimborso da fare",
       "refundsWords_other": "{count} rimborsi da fare",
-      "with": "Con {company}",
       "alsoOwes": "{customer} deve anche a {company}: {invoices}",
       "lateCount_one": "{count} scaduto",
       "lateCount_other": "{count} scaduti",

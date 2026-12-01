@@ -64,6 +64,8 @@ import { phasePhrase } from '../sheet/model' // F-CW-101: a phase door's chip
 // ---- F-CW-102: the row's chips — Customer urgency (read-only) and the New messages bubble; Where it is draws its own ----
 import { CustomerUrgencyCell, MessagesHeader, NewMessagesBubble } from '../sheet/parts'
 import { NewMessagesFlag, UrgencyFlagCell, urgencyFlagOf } from '../sheet/parts' // owr-s2-34 (C-O10a): the design's grid
+import { DesignPromised, QCardChips, QCardHead } from '../sheet/parts' // owr-s2-39b step 3 (C-O10a): the plain Promised, the phone qcard
+import { orderSubjectWith } from '../../../../../lib/order-cells/order-title' // owr-s2-39b step 3: the ONE no-subject rule
 import { priorityChipOf, urgencyChipOf } from '../sheet/model'
 // ---- end F-CW-102
 import { SUPERVISOR_NS } from '../../../../_shared/production-supervisor/model'
@@ -431,6 +433,11 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   // cw fx7 (third look R-3): the Thread door is back in the card's TOP row, beside ⋯ (the list frame's own card door, where it
   // stood before this lane): on the block's last line it stood ALONE on a line of its own in 7 of 8 cards (142–186 px a card).
   const workCard = !!model.locked?.party && !!model.preset
+  // owr-s2-39b step 3 (look round 7 C-O10a phone; prototype rec.js ordersGrid `.qcards`): on the design's grid (the customer's Work tab)
+  // the phone card IS the design's qcard — ONE link (the 36 px picture, the number in bold, "<subject> · promised <day>", ›) and under it
+  // its chips (where it is, Late, Restricted). No PO line, no Thread door, no row ⋯ on it: the order page it opens holds the row ⋯'s acts
+  // and the order's chat (the design's card has neither); the table keeps its ⋯ (D12).
+  const qcard = workCard && !!model.preset?.design
   const cardFields = useMemo(
     () => {
       const urgency = (row: OrderRow) => (urgencyChipOf(row) || priorityChipOf(row) ? <CustomerUrgencyCell row={row} s={s} d={d} bare askedHref={askedHrefOf(model.prefix, row, model.doorHref) /* F-CW-302 */} /> : null)
@@ -438,6 +445,26 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       // F-CW-102: the customer's urgency on the card says whose it is ("Urgent (customer) 2"); nothing to say: no line.
       const base = cardFieldsOf(picture, urgency)
       if (!workCard) return base
+      if (qcard) {
+        const hidden = { role: 'hidden' as const }
+        return {
+          ...base,
+          number: {
+            role: 'title' as const,
+            draw: (row: OrderRow) => (
+              <QCardHead
+                href={orderHref(model.prefix, row)}
+                number={row.number}
+                subject={orderSubjectWith(row.subject, s('office.review.newOrder'))}
+                promised={row.promiseDate ? s('design.card.promised', { date: formatDate(dayInstant(row.promiseDate), { locale }) }) : null}
+                picture={<RecordPicture source="order" recordId={row.id} number={row.number} picture={row.picture} styleCount={row.styleCount} size="cell" read={latest.current.actions?.readPictures} demo={latest.current.model.demoPictures?.[row.id]} />}
+              />
+            ),
+          },
+          whereItIs: { role: 'subtitle' as const, draw: (row: OrderRow) => <QCardChips row={row} t={t} s={s} prefix={model.prefix} doorHref={latest.current.model.doorHref} today={model.today} /> },
+          ...Object.fromEntries(['picture', 'customer', 'subject', 'status', 'brand', 'promised', 'urgency', 'customerUrgency', 'madeToMeasure', 'newMessages', 'more'].map((id) => [id, hidden])),
+        }
+      }
       const where = (row: OrderRow, half: 'chips' | 'pieces') => <WhereItIsCell row={row} t={t} s={s} half={half} mark={latest.current.model.marks?.[row.id]} prefix={model.prefix} doorHref={latest.current.model.doorHref} today={model.today} />
       return {
         ...base,
@@ -475,7 +502,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the draws read the latest model and actions through `latest`
-    [s, d, t, locale, workCard, model.prefix, model.today, model.doorHref],
+    [s, d, t, locale, workCard, qcard /* owr-s2-39b */, model.prefix, model.today, model.doorHref],
   )
   const columns = useMemo<ColDef<OrderRow>[]>(
     () => sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer: setViewer, statusShown, phone /* F-CP-107 (cp-fx16) */, priorityShown, whereShown /* F-CW-102 */, waitingShown /* cw fx5 (W-29) */ }),
@@ -756,7 +783,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           // shows fewer — the host's set says so in the dialog's own lines (the frame's option): which ticked ones wait, and for what.
           customiseAbout={waitingColumnsOf(model.preset ?? null) > 0 ? <p>{s('customise.waits', { count: waitingColumnsOf(model.preset ?? null) })}</p> : undefined}
           onRowClick={(row, event) => actions?.onOpenRow?.(row.id, event.metaKey || event.ctrlKey)}
-          cards={{ fields: cardFields, hrefOf: (row) => orderHref(model.prefix, row) }}
+          cards={{ fields: cardFields, ...(qcard ? {} : { hrefOf: (row: OrderRow) => orderHref(model.prefix, row) }) /* owr-s2-39b: the qcard draws its own ONE link */ }}
           selection={{
             selected,
             onChange: setSelected,
@@ -783,7 +810,8 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
                   onFocusRow: (row) => actions?.onFocusRow?.(row),
                   onOpenNewTab: (row) => actions?.onOpenRow?.(row.id, true),
                   // cw fx7 (third look R-3): on every host the door is the frame's own, in the card's top row beside ⋯.
-                  cardDoor: model.active.cardDoor && actions?.onCardThread ? { column: 'newMessages', label: model.active.cardDoor, onOpen: (row) => actions?.onCardThread?.(row) } : null,
+                  // owr-s2-39b step 3: the design's qcard has no Thread door (the order it opens has its chat).
+                  cardDoor: model.active.cardDoor && actions?.onCardThread && !qcard ? { column: 'newMessages', label: model.active.cardDoor, onOpen: (row) => actions?.onCardThread?.(row) } : null,
                 }
               : null
           }
@@ -1340,8 +1368,10 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
   // screen (the same fact never twice in one row; Sales › Orders' own default view keeps the tag).
   // pg-w1: Promised and Shipped are the shared cells (lib/order-cells: the portal's list draws them too), office face — the same DOM.
   // cw fx5 (walk W-14): "No promise" / "Nessuna data promessa" wraps inside the cell (quieter, two lines), never cut (the cell's own).
+  // owr-s2-39b step 3 (look round 7 C-O10a: "Promised dates drawn as blue links · design plain dark text"; prototype rec.js ordersGrid
+  // `o.promised ? fmtDay(o.promised) : '<span class="muted">—</span>'`): on the design's grid the day is plain text (Late is Urgency's).
   const PromiseCell = ({ data }: ICellRendererParams<OrderRow>) =>
-    data ? <SharedPromiseCell cell={{ face: 'office', day: data.promiseDate ? day(data.promiseDate) : null, door: linesDoor(prefix, data, true), lateDays: whereShown ? null : data.daysLate }} t={s} /> : null
+    data ? design ? <DesignPromised day={data.promiseDate ? day(data.promiseDate) : null} /> : <SharedPromiseCell cell={{ face: 'office', day: data.promiseDate ? day(data.promiseDate) : null, door: linesDoor(prefix, data, true), lateDays: whereShown ? null : data.daysLate }} t={s} /> : null
   const ShippedCell = ({ data }: ICellRendererParams<OrderRow>) =>
     data ? <SharedShippedCell cell={{ shipped: data.shippedUnits, units: data.units, record: data.number, door: shippedDoor(prefix, data) }} t={s} /> : null
   const InvoicedCell = ({ data }: ICellRendererParams<OrderRow>) => {

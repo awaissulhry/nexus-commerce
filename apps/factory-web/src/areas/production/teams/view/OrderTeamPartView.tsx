@@ -13,8 +13,8 @@ import '../teams.css'
 
 /**
  * owb-ss7 (7.3; design § 5za "an order has its team"; prototype teams.js teamSec) — the part "Team" of the order's Production tab, drawn
- * with the tab's own section kit: the team(s) as team chips (the leader, "In charge" when several work together, the baskets of each
- * when they split), "Given by its order structure" when a rule gave it, and the ONE button the person may press — Give to a team… /
+ * with the tab's own section kit: the team(s) as team chips (in each pill: the leader, "in charge" when several work together, the
+ * baskets of each when they split), "Given by its order structure" when a rule gave it, and the ONE button the person may press — Give to a team… /
  * Change… (the production manager) or Ask for another team (sales; then "Asked: the production manager answers"). Empty: "No team
  * yet" and that one button. Draws one model; fetches nothing. The customer never reaches it (office only).
  */
@@ -65,6 +65,22 @@ export function OrderTeamPartView({ model, actions }: { model: OrderTeamPartView
       </>
     )
   ) : undefined
+  // owr-s3-23 (look S2 round 7; prototype teams.js:117 teamSec, :48 tChip). S2R7-3: ONE pill a team — its picture, its name and, INSIDE
+  // the pill as small words, the leader · "in charge" (teams that work together) · its baskets (a split). S2R7-2: with no team the
+  // design's body is '' (rec.js:12 `.sec2.quiet`), so the part hands the kit NO body: "No team yet. …" is one quiet line, nothing under it.
+  const teams =
+    part && part.chips.length > 0 ? (
+      <ul className="fw-otm-chips">
+        {part.chips.map((chip) => (
+          <li key={chip.face.id}>
+            <TeamChip
+              team={sourceOfPicture(chip.face.name, chip.face.picture, 'team')}
+              sub={[chip.leaderName ?? t('part.noLeader'), chip.inCharge ? t('part.inCharge') : null, chip.share !== null ? t(part.soon ? 'part.shareSoon' : 'part.share', { count: chip.share }) : null].filter(Boolean).join(' · ')}
+            />
+          </li>
+        ))}
+      </ul>
+    ) : null
   return (
     <Section id="team" title={t('part.title')} icon={<Users size={16} aria-hidden />} tone={part && !part.empty ? 'violet' : 'yellow'} count={part?.chips.length || null} answer={answer} buttons={button ? [button] : []} info={t('part.info')}>
       {model.state === 'reading' ? (
@@ -82,26 +98,7 @@ export function OrderTeamPartView({ model, actions }: { model: OrderTeamPartView
           {t(model.problem ?? 'error.read')}
         </Banner>
       ) : (
-        <div className="fw-otm">
-          {part.chips.length > 0 ? (
-            <ul className="fw-otm-chips">
-              {part.chips.map((chip) => (
-                <li key={chip.face.id} className="fw-otm-chip">
-                  <TeamChip team={sourceOfPicture(chip.face.name, chip.face.picture, 'team')} />
-                  <span className="fw-otm-sub">
-                    {[
-                      chip.leaderName ?? t('part.noLeader'),
-                      chip.share !== null ? t(part.soon ? 'part.shareSoon' : 'part.share', { count: chip.share }) : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                  {chip.inCharge ? <Tag tone="info">{t('part.inCharge')}</Tag> : null}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+        teams
       )}
     </Section>
   )

@@ -965,7 +965,9 @@
       "pieces_one": "{count} pezzo",
       "pieces_other": "{count} pezzi",
       "all": "Tutte le richieste",
-      "allHint": "Ogni richiesta: telefonate, mail, potenziali clienti, richieste di modifica e preventivi"
+      "allHint": "Ogni richiesta: telefonate, mail, potenziali clienti, richieste di modifica e preventivi",
+      "more": "Altro",
+      "moreLabel": "Altro per In arrivo"
     }
   },
   "design": {
@@ -977,6 +979,9 @@
     "restricted": "Riservato",
     "restrictedHint": "Riservato: in reparto lo vede solo un operaio nominato.",
     "rows_one": "{count} riga",
-    "rows_other": "{count} righe"
+    "rows_other": "{count} righe",
+    "card": {
+      "promised": "promesso il {date}"
+    }
   }
 }
