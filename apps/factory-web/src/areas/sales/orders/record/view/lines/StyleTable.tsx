@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ChevronDown, ChevronRight, FileImage, Lock, MessageSquare, Plus, Ruler } from 'lucide-react'
 import { Card, Menu } from '@nexus/ui/components'
@@ -190,7 +190,8 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
         </p>
       )}
       {model.depth?.freeze?.problem && <p className="fw-lt-quiet">{t('lines.freezeUnread')}</p>}
-      <div className="fw-lt-scroll">
+      {/* owr-s2-39a (S1's look L10): the table's box turns its rows into cards when it is narrower than the table needs. */}
+      <StackBox min={tableMinWidth(columns)}>
         <table className={`fw-lt-table${ctx.boxes ? ' has-boxes' : ''}`} style={{ ['--fw-lt-min' as string]: `${tableMinWidth(columns)}px` } as CSSProperties}>
           <caption className="nds-vh">{t('lines.gridCaption', { style: card.code })}</caption>
           <colgroup>
@@ -210,7 +211,7 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
           ))}
           <Foot card={card} columns={columns} ctx={ctx} first={first} />
         </table>
-      </div>
+      </StackBox>
       {ctx.boxes && <CardFoot card={card} ctx={ctx} style={style} />}
     </Card>
   )
@@ -224,6 +225,36 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
 const COL_WIDTH: Readonly<Record<Exclude<Column['key'], 'colour'>, number>> = Object.freeze({ size: 64, sizes: 200, pieces: 64, material: 140 /* owr-s2-16b */, unitPrice: 150 /* owr-s2-16b: room for its "agreed" tag; owr-s2-30: the tag before the box, on its line (prototype rec.js:378) */, lineTotal: 108, readyBy: 92, notes: 44 /* owr-s2-30 */, more: 44 })
 const COLOUR_MIN = 160
 const tableMinWidth = (columns: readonly Column[]): number => columns.reduce((sum, column) => sum + (column.key === 'colour' ? COLOUR_MIN : COL_WIDTH[column.key]), 0)
+
+/** owr-s2-39a (prototype app.js fitTables `w < +t.dataset.stackw`): the rows stand as cards while the box is narrower than the table needs. */
+export const stackOf = (width: number, min: number): boolean => width > 0 && width < min
+const useBoxLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+/**
+ * owr-s2-39a (S1's look L10 / r13: at a 614 px page — the chat docked — the design's lines are cards, the real table was cut at the right):
+ * the table's box, as the design's `fitTables`: it measures its own width (before the paint, and on every resize) and sets `is-stack`
+ * while it is narrower than the table's columns need (`--fw-lt-min`), so lines.css draws each colour row as a small card — on a phone and
+ * in a narrow page alike. Wide enough: the table, as before.
+ */
+function StackBox({ min, children }: { min: number; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [stack, setStack] = useState(false)
+  useBoxLayoutEffect(() => {
+    const box = ref.current
+    if (!box) return undefined
+    const fit = () => setStack(stackOf(box.clientWidth, min))
+    fit()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const watch = new ResizeObserver(fit)
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [min])
+  return (
+    <div ref={ref} className={`fw-lt-scroll${stack ? ' is-stack' : ''}`}>
+      {children}
+    </div>
+  )
+}
 
 /** Under the table, for who changes lines: Add a colour, and Add a size when the style has sizes not on the order yet. */
 function CardFoot({ card, ctx, style }: { card: StyleCardModel; ctx: LinesCtx; style: StyleDetail | null | undefined }) {

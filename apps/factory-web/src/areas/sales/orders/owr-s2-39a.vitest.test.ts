@@ -339,3 +339,33 @@ describe('owr-s2-39a step 8 — W-14f the design\'s claim rows on Shipments (P/s
     }
   })
 })
+
+describe('owr-s2-39a step 9 — S1\'s look asks L9 / L10 on the office ORDER page (LF2/shared-asks.md 2026-12-01 09:19)', () => {
+  it('L9: the design face draws no waiting banner over a tab (P/rec.js orderBody "ONE notice, and only on Overview"); the band chip is the design\'s', () => {
+    const page = read('./record/view/OrderRecordView.tsx')
+    expect(page).toContain('{model.depth && notOverview /* F-OO-111 */ && !model.flow && <WaitingBanner')
+    // The band's flags carry the design's icon and words (office.js:74 DESIGN_WORD).
+    const parts = read('./record/band/view/BandParts.tsx')
+    expect(parts).toContain("'tag.DESIGN_WAITS': Hourglass,")
+    expect(parts).toContain('{Icon ? <Icon size={12} aria-hidden /> : null} {f(tag.key, tag.params)}')
+    const f = flow('en')
+    expect(f('tag.DESIGN_WAITS')).toBe('Waits for the customer’s approval')
+    expect(f('tag.DESIGN_CHANGE')).toBe('The customer asks a change')
+    expect(f('tag.DESIGN_APPROVED')).toBe('Design approved')
+    expect(flow('it')('tag.DESIGN_WAITS')).toBe('Attende l’approvazione del cliente')
+  })
+
+  it('L10: the Lines table turns into cards whenever its box is narrower than the table needs (P/app.js fitTables), not only on a phone', async () => {
+    const { stackOf } = await import('./record/view/lines/StyleTable')
+    expect(stackOf(580, 910)).toBe(true) // a 614 px page with the chat docked: cards
+    expect(stackOf(343, 652)).toBe(true) // a phone: cards
+    expect(stackOf(1100, 910)).toBe(false) // room enough: the table
+    expect(stackOf(0, 910)).toBe(false) // not measured yet: the table
+    const css = read('./record/view/lines/lines.css')
+    expect(css).not.toContain('@media (max-width: 639px) {\n  .fw-lt-scroll')
+    expect(css).toContain('.fw-lt-scroll.is-stack .fw-lt-table colgroup,\n.fw-lt-scroll.is-stack .fw-lt-table thead {')
+    const table = read('./record/view/lines/StyleTable.tsx')
+    expect(table).toContain('<StackBox min={tableMinWidth(columns)}>')
+    expect(table).toContain("<div ref={ref} className={`fw-lt-scroll${stack ? ' is-stack' : ''}`}>")
+  })
+})

@@ -631,7 +631,11 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           {!model.flow || model.tab === 'overview' ? <GateNotices model={model.links} prefix={model.prefix} /> : null}
           {/* B-W2b-323: the yes the order waits for. */}
           {/* F-OP-101: the approver decides it here (the order read's open yes). */}
-          {model.depth && notOverview /* F-OO-111 */ && <WaitingBanner model={model.depth} actions={actions?.depth} prefix={model.prefix} yes={{ approvals: order.openApprovals, busy: model.busy }} onYes={actions?.yes} />}
+          {/* owr-s2-39a (S1's look L9 / r10; prototype rec.js orderBody: "ONE notice, and only on Overview" — every other tab starts with its own
+              answer line): on the real page (the flow's face) the yes the order waits for is not a banner over Lines, Production…; Overview's
+              "Where it is now" strip says it with the same doors (F-OO-111), Changes › Waiting and Agreement say it too ("Waits for the customer
+              to accept"); the design's band chip is the DESIGN's state ("Waits for the customer's approval", BandTags DESIGN_WAITS). */}
+          {model.depth && notOverview /* F-OO-111 */ && !model.flow && <WaitingBanner model={model.depth} actions={actions?.depth} prefix={model.prefix} yes={{ approvals: order.openApprovals, busy: model.busy }} onYes={actions?.yes} />}
           {/* F-SA-243: after an answer the window's own notice; "<Customer> asks: … · Answer…" and "Change of hh:mm: N steps need a
               decision · Open" (only while a row asks this reader) — one banner place, the most serious first. */}
           {model.requestDoor && <RequestDoorNoticeBanner door={model.requestDoor.parts} />}

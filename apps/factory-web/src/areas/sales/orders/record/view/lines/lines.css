@@ -400,116 +400,117 @@
   gap: var(--nds-space-6);
 }
 
-/* ---- 375: each colour row becomes a small card; nothing scrolls sideways ---- */
-@media (max-width: 639px) {
-  .fw-lt-scroll {
-    overflow-x: visible;
-  }
-  .fw-lt-table {
-    min-width: 0;
-  }
-  .fw-lt-table,
-  .fw-lt-table tbody,
-  .fw-lt-table tfoot,
-  .fw-lt-table tr,
-  .fw-lt-table td {
-    display: block;
-    width: 100%;
-  }
-  .fw-lt-table colgroup,
-  .fw-lt-table thead {
-    display: none;
-  }
-  .fw-lt-table tbody.fw-lt-line {
-    border: 1px solid var(--nds-border);
-    border-radius: var(--nds-radius-md);
-    margin-bottom: var(--nds-space-8);
-    padding: var(--nds-space-8);
-  }
-  .fw-lt-table tr.fw-lt-main {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--nds-space-6);
-  }
-  .fw-lt-table td {
-    border-bottom: 0;
-    padding: 0;
-  }
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-colour {
-    position: static;
-    flex: 1 1 calc(100% - 52px);
-  }
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-more,
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-notecell {
-    position: static;
-    flex: 0 0 auto;
-    width: auto;
-  }
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-size {
-    flex: 0 0 calc((100% - 4 * var(--nds-space-6)) / 5);
-    width: auto;
-    min-width: 0;
-  }
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-size::before,
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-fact::before {
-    content: attr(data-label);
-    display: block;
-    color: var(--nds-text-muted);
-    font-size: var(--nds-font-size-xs);
-    text-align: center;
-  }
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-fact {
-    flex: 1 1 auto;
-    width: auto;
-  }
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-fact::before {
-    text-align: left;
-  }
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-span {
-    flex: 1 1 100%;
-  }
-  /* owr-s2-4 step 3 (O10): the ONE Sizes cell takes the whole row of the card, its label above (as a fact). */
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-sizes {
-    flex: 1 1 100%;
-  }
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-sizes::before {
-    content: attr(data-label);
-    display: block;
-    color: var(--nds-text-muted);
-    font-size: var(--nds-font-size-xs);
-  }
-  .fw-lt-table td.fw-lt-empty {
-    display: none;
-  }
-  /* A new row's blue mark: the card's left edge (the colour cell has no padding here). */
-  .fw-lt-line.is-new .fw-lt-colour {
-    box-shadow: none;
-  }
-  .fw-lt-table tbody.fw-lt-line.is-new {
-    border-left: 3px solid var(--nds-info);
-  }
-  .fw-lt-table td.fw-lt-price .fw-lt-cell,
-  .fw-lt-table td.fw-lt-fact .fw-lt-cell {
-    align-items: flex-start;
-  }
-  .fw-lt-table td.fw-lt-fact .fw-lt-cell-value {
-    justify-content: flex-start;
-  }
-  .fw-lt-table.has-boxes td.fw-lt-price .fw-lt-plain,
-  .fw-lt-table.has-boxes td.fw-lt-price .fw-lt-cell > :not(.fw-lt-cell-value) {
-    padding-inline-end: 0;
-  }
-  .fw-lt-table tfoot tr {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--nds-space-6);
-  }
-  .fw-lt-table tfoot td {
-    width: auto;
-  }
-  .fw-lt-table tfoot td.fw-lt-size {
-    display: none;
-  }
+/* ---- 375: each colour row becomes a small card; nothing scrolls sideways ----
+   owr-s2-39a (S1's look L10 / r13; prototype app.js fitTables: `table.classList.toggle('stack', wrapper width < data-stackw)`): the
+   cards come whenever the table's box is narrower than the table needs (StyleTable's StackBox sets `is-stack`) — a phone, and a page
+   made narrow by the docked chat (614 px) alike; never a table cut at the right. */
+.fw-lt-scroll.is-stack {
+  overflow-x: visible;
+}
+.fw-lt-scroll.is-stack .fw-lt-table {
+  min-width: 0;
+}
+.fw-lt-scroll.is-stack .fw-lt-table,
+.fw-lt-scroll.is-stack .fw-lt-table tbody,
+.fw-lt-scroll.is-stack .fw-lt-table tfoot,
+.fw-lt-scroll.is-stack .fw-lt-table tr,
+.fw-lt-scroll.is-stack .fw-lt-table td {
+  display: block;
+  width: 100%;
+}
+.fw-lt-scroll.is-stack .fw-lt-table colgroup,
+.fw-lt-scroll.is-stack .fw-lt-table thead {
+  display: none;
+}
+.fw-lt-scroll.is-stack .fw-lt-table tbody.fw-lt-line {
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  margin-bottom: var(--nds-space-8);
+  padding: var(--nds-space-8);
+}
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+.fw-lt-scroll.is-stack .fw-lt-table td {
+  border-bottom: 0;
+  padding: 0;
+}
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main > td.fw-lt-colour {
+  position: static;
+  flex: 1 1 calc(100% - 52px);
+}
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main > td.fw-lt-more,
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main > td.fw-lt-notecell {
+  position: static;
+  flex: 0 0 auto;
+  width: auto;
+}
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main > td.fw-lt-size {
+  flex: 0 0 calc((100% - 4 * var(--nds-space-6)) / 5);
+  width: auto;
+  min-width: 0;
+}
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main > td.fw-lt-size::before,
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main > td.fw-lt-fact::before {
+  content: attr(data-label);
+  display: block;
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-xs);
+  text-align: center;
+}
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main > td.fw-lt-fact {
+  flex: 1 1 auto;
+  width: auto;
+}
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main > td.fw-lt-fact::before {
+  text-align: left;
+}
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main > td.fw-lt-span {
+  flex: 1 1 100%;
+}
+/* owr-s2-4 step 3 (O10): the ONE Sizes cell takes the whole row of the card, its label above (as a fact). */
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main > td.fw-lt-sizes {
+  flex: 1 1 100%;
+}
+.fw-lt-scroll.is-stack .fw-lt-table tr.fw-lt-main > td.fw-lt-sizes::before {
+  content: attr(data-label);
+  display: block;
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-lt-scroll.is-stack .fw-lt-table td.fw-lt-empty {
+  display: none;
+}
+/* A new row's blue mark: the card's left edge (the colour cell has no padding here). */
+.fw-lt-scroll.is-stack .fw-lt-line.is-new .fw-lt-colour {
+  box-shadow: none;
+}
+.fw-lt-scroll.is-stack .fw-lt-table tbody.fw-lt-line.is-new {
+  border-left: 3px solid var(--nds-info);
+}
+.fw-lt-scroll.is-stack .fw-lt-table td.fw-lt-price .fw-lt-cell,
+.fw-lt-scroll.is-stack .fw-lt-table td.fw-lt-fact .fw-lt-cell {
+  align-items: flex-start;
+}
+.fw-lt-scroll.is-stack .fw-lt-table td.fw-lt-fact .fw-lt-cell-value {
+  justify-content: flex-start;
+}
+.fw-lt-scroll.is-stack .fw-lt-table.has-boxes td.fw-lt-price .fw-lt-plain,
+.fw-lt-scroll.is-stack .fw-lt-table.has-boxes td.fw-lt-price .fw-lt-cell > :not(.fw-lt-cell-value) {
+  padding-inline-end: 0;
+}
+.fw-lt-scroll.is-stack .fw-lt-table tfoot tr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+.fw-lt-scroll.is-stack .fw-lt-table tfoot td {
+  width: auto;
+}
+.fw-lt-scroll.is-stack .fw-lt-table tfoot td.fw-lt-size {
+  display: none;
 }
 
 /* owb-of-lm4 (LOOK MATCH; prototype rec.js linesTab secGrid(charges, totals)): the tab is the room its two last cards read — Charges |

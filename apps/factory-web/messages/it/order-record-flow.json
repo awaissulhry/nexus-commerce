@@ -19,9 +19,9 @@
   },
   "tag": {
     "CUSTOMER_ON_HOLD": "Cliente in sospeso",
-    "DESIGN_WAITS": "Grafica: attende l’approvazione",
+    "DESIGN_WAITS": "Attende l’approvazione del cliente",
     "DESIGN_APPROVED": "Grafica approvata",
-    "DESIGN_CHANGE": "Grafica: chiesta una modifica",
+    "DESIGN_CHANGE": "Il cliente chiede una modifica",
     "RESTRICTED": "Riservato",
     "PROBLEMS_one": "{count} problema",
     "PROBLEMS_other": "{count} problemi",
