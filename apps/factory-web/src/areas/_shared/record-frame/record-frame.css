@@ -245,9 +245,14 @@
 @media (max-width: 719px) {
   .fw-rcf-dref { display: none; }
   .fw-rcf-dacts { width: 100%; margin-left: 0; justify-content: flex-start; }
+  /* owr-b-38 (F1 § S4, the product band on a phone): the design's phone band — sides 12 px, column gap 10 px (prototype css/v2.css:396
+     `.bandrow{padding:8px 12px;gap:6px 10px}` under 720; the row gap stays 6: v2.css:952). Measured on the look copy (refresh 29) at
+     390: the two product buttons (168 + 8 + 173 px) fill the row, the ⋯ (8 + 40) does not fit beside them and takes the next line; it
+     shares their row once the band is wide enough (from a 421 px phone; 429 before). */
+  .fw-rcf-dband { padding-inline: var(--nds-space-12); column-gap: var(--nds-space-10); }
   /* owr-b-33 (33.3): inside the office subheader the sub-sidebar's ONE button sits at the band's start on the FIRST row only
-     (office-shell.css); the band's first row starts after it: padding 16 + this 20 + the 12 px gap = the toggle's 48 px. */
-  .fw-office-subheader .fw-band-slot .fw-rcf-dband::before { content: ''; flex: 0 0 20px; }
+     (office-shell.css); the band's first row starts after it: padding 12 + this 26 + the 10 px gap = the toggle's 48 px (owr-b-38). */
+  .fw-office-subheader .fw-band-slot .fw-rcf-dband::before { content: ''; flex: 0 0 26px; }
   /* owr-b-26: on a phone every band button is 36 px high (prototype v2.css:893 `.band .acts .btn{min-height:36px}`) */
   .fw-rcf-dband .fw-rcf-dacts .nds-btn, .fw-rcf-dband .fw-rcf-dacts .nds-btn.primary { height: 36px; }
   .fw-rcf-dband.is-thread .fw-rcf-primary, .fw-rcf-dband.is-thread .fw-rcf-people { display: none; }

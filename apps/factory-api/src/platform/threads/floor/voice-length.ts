@@ -9,7 +9,8 @@ import { voiceSecondsKept } from './rules'
  * caller that announced the file (the files platform's requestUpload knows no length; the made-to-measure photos' delete date is written
  * the same way). Only for a voice note: the row must be AUDIO (the CHECK StoredFile_durationSeconds_voice holds it too) of the record the
  * upload named, and still without a length (written once; a resent announce leaves it as it is). A length the device did not say keeps
- * none. Never from any other path: the office's and the portal's voice notes keep no length.
+ * none. owr-s1-23: the chat's voice notes keep theirs the same way — the office's (chat/voice.ts announceVoice, as the office person who
+ * announced it) and the portal's (partner/service.ts announcePartnerFile, as the portal's tenant system uploader).
  *
  * The Idempotency-Key is the announce's own: a receipt is kept per command name, so a resent announce replays this write too.
  */

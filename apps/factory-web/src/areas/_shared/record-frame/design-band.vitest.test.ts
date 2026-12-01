@@ -102,10 +102,20 @@ describe('owr-b-33 — the phone record band: the sub-sidebar button in the firs
     expect(phone).toContain('.fw-office-subheader .nds-workspace-subheader:has(.fw-band-slot) > .nds-workspace-subheader-toggle {')
     for (const part of ['position: absolute;', 'inset-block-start: 0;', 'inset-inline-start: 0;', 'width: var(--nds-secondary-nav-toggle-w);', 'border-right: 0;']) expect(phone, part).toContain(part)
   })
-  it('the band\'s first row starts after the button: 16 padding + 20 + the 12 gap = 48', () => {
+  it('the band\'s first row starts after the button: 12 padding + 26 + the 10 gap = 48 (owr-b-38)', () => {
     const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
     const phone = css.slice(css.lastIndexOf('@media (max-width: 719px)'))
-    expect(phone).toContain(".fw-office-subheader .fw-band-slot .fw-rcf-dband::before { content: ''; flex: 0 0 20px; }")
+    expect(phone).toContain(".fw-office-subheader .fw-band-slot .fw-rcf-dband::before { content: ''; flex: 0 0 26px; }")
+  })
+  // owr-b-38 (F1 § S4): the design's phone band (prototype css/v2.css:396 `.bandrow{padding:8px 12px;gap:6px 10px}`): 12 px sides, 10 px
+  // between the parts, after (so over) the band's own 16 px sides and 12 px gap; the rows stay 6 apart.
+  it('on a phone the band has the design\'s 12 px sides and 10 px gap (owr-b-38)', () => {
+    const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
+    const phone = css.slice(css.lastIndexOf('@media (max-width: 719px)'))
+    const rule = '.fw-rcf-dband { padding-inline: var(--nds-space-12); column-gap: var(--nds-space-10); }'
+    expect(phone).toContain(rule)
+    expect(css.indexOf(rule)).toBeGreaterThan(css.indexOf('.fw-rcf-dband { display: flex;'))
+    expect(css.slice(css.indexOf('.fw-rcf-dband { display: flex;')).split('\n')[0]).toContain('row-gap: var(--nds-space-6);')
   })
 })
 

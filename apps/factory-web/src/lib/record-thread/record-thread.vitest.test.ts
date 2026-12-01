@@ -32,6 +32,9 @@ describe('an API message becomes a card by its audience', () => {
     expect(card.bounceTask).toEqual({ href: '/w/demo/home/tasks?open=t1' })
     expect(card.mentions).toEqual(['Alex Demo', null])
     expect(card.files).toEqual([{ id: 'f1', name: 'a.pdf', sizeBytes: 10, contentType: 'application/pdf', status: 'AVAILABLE' }])
+    // owr-s1-23: a voice note's kept length (the office's read) rides on its file; a file without one carries no key.
+    const voice = cardOf(message({ direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'USER', name: 'Bea' }, attachments: [{ id: 'v1', originalName: 'voice.webm', contentType: 'audio/webm', sizeBytes: 2048, status: 'AVAILABLE', seconds: 8 }] }), sources)
+    expect(voice.files).toEqual([{ id: 'v1', name: 'voice.webm', sizeBytes: 2048, contentType: 'audio/webm', status: 'AVAILABLE', seconds: 8 }])
     expect(cardOf(message({ direction: 'OUTBOUND' }), { emails, deliveries: new Map([['m1', { messageId: 'm1', task: { id: 't1', status: 'DONE' as const } }]]), names: sources.names, taskHref: () => 'x' }).bounceTask).toBeNull()
   })
 })

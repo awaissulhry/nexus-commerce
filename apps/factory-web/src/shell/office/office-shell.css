@@ -177,7 +177,9 @@ body:has(.fw-office) > .fw-skip {
 .fw-topbar .fw-topbar-chat {
   position: relative;
   height: var(--nds-topbar-slot-h);
-  gap: var(--nds-space-6);
+  /* owr-b-38 (S1 look r2, refresh 29: real 78 × 36, design 80 × 36): the design's top-bar buttons' 8 px gap — `.otop .tbtn{gap:8px}`
+     (prototype css/base.css:81) outweighs `.chatbtn{gap:6px}` (v2.css:487), so the design draws 8 between the icon and the word. */
+  gap: var(--nds-space-8);
   /* owr-b-35 (S1 look L2: design 80 × 36, 13 px; real 74 × 36, 12.5 px — the DS `sm` button's 11 px sides and 12.5 px words): the design's
      `.chatbtn{padding:0 12px;font-weight:600;border-radius:8px}` (prototype css/v2.css:487) and its 13 px words; phone 42 × 36 follows. */
   padding: 0 var(--nds-space-12);

@@ -14,13 +14,16 @@ let playingNow: HTMLAudioElement | null = null
  * owr-s1-5 step 5.2 (prototype chat.js :56, app.js :121; css v2.css :564-569) — a voice note in a bubble: the round primary play / pause
  * (34; floor 50), the bars that fill while it plays, the time "0:06" (tabular) — the length comes from the file's metadata
  * (`<audio preload="metadata">`, answer 1: no length in any answer); until it loads, the bars without a time. Space / Enter play.
+ * owr-s1-23 (look r6 r7 cv-C3): the length the file kept (`seconds`, the office's read) comes first — then the file is not probed; a note
+ * without it (the portal's read, a note sent before) still reads its length from the file.
  */
-export function VoiceBubble({ fileId, door = 'office' }: { fileId: string; door?: 'office' | 'portal' | 'floor' }): ReactElement {
+export function VoiceBubble({ fileId, door = 'office', seconds }: { fileId: string; door?: 'office' | 'portal' | 'floor'; seconds?: number | null | undefined }): ReactElement {
   const t = useT('record-thread-card')
   const src = useFileLink(fileId)
   const audio = useRef<HTMLAudioElement>(null)
   const [playing, setPlaying] = useState(false)
-  const [length, setLength] = useState<number | null>(null)
+  const kept = typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : null
+  const [length, setLength] = useState<number | null>(kept)
   const [at, setAt] = useState(0)
   useEffect(
     () => () => {
@@ -43,6 +46,7 @@ export function VoiceBubble({ fileId, door = 'office' }: { fileId: string; door?
     }
   }
   const lengthOf = (element: HTMLAudioElement) => {
+    if (kept !== null) return
     const total = element.duration
     if (Number.isFinite(total) && total > 0) return finish(element, total)
     if (probing.current) {

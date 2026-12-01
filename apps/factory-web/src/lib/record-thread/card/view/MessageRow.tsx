@@ -375,8 +375,8 @@ export function MessageRow({
             )}
             {files.others.map((file) =>
               file.contentType.startsWith('audio/') ? (
-                // owr-s1-5 (5.2): a voice note plays in its bubble (its length from the file's metadata).
-                <VoiceBubble key={file.id} fileId={file.id} />
+                // owr-s1-5 (5.2): a voice note plays in its bubble; owr-s1-23: its kept length first, else the file's own.
+                <VoiceBubble key={file.id} fileId={file.id} seconds={file.seconds} />
               ) : (
               <button key={file.id} type="button" className="fw-rt-file" aria-label={t('files.open', { name: file.name })} onClick={() => openFile(file.id)}>
                 <FileTagIcon tag={fileTagOf(file)} />

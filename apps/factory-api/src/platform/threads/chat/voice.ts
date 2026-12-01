@@ -6,6 +6,7 @@ import type { CommandCaller } from '../../../core/command'
 import { requestUpload } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { mayOnThread, mayShare } from '../records'
+import { keepVoiceLength } from '../floor/voice-length'
 import { chatKeyOf, chatReaderOf, openChat } from './chat-reader'
 
 /**
@@ -20,8 +21,9 @@ import { chatKeyOf, chatReaderOf, openChat } from './chat-reader'
  * shared with the chat's own party only (the record's, never a caller's: requestUpload's generic path checks it again), and only on
  * a record that may share (records.ts mayShare). The length: `durationSeconds` > 0 and ≤ 120, else 400 refusal/VOICE_TOO_LONG — the
  * SAME rule as the floor's help-call voice (modules/production/calls/floor.ts announceCallFile with CALL_FILE_LIMITS.voiceSeconds,
- * 120: PORTAL_VOICE_SECONDS here). It is only the announced length for this check: it is never stored, and no read answers it (the
- * web reads a voice note's length from the file itself, `<audio preload="metadata">`; the lead's pick: no schema wave).
+ * 120: PORTAL_VOICE_SECONDS here). owr-s1-23 (look r6 r7 cv-C3): right after the announce the file keeps that length in whole seconds
+ * (StoredFile.durationSeconds, the column owr-s5-9 made for the floor's voice notes: floor/voice-length.ts keepVoiceLength), and the
+ * office's thread read answers it as the attachment's `seconds`; a note without it still reads its length from the file itself.
  */
 
 export interface VoiceBody {
@@ -54,7 +56,7 @@ export async function announceVoice(request: CommandCaller, record: { readonly t
   if (shared && (!mayShare(key.type) || opened.partyId === null)) {
     throw new ValidationError('This chat has no customer to share a voice message with.', [{ path: 'body/audience', message: 'Send it as an office note.' }])
   }
-  // The duration is checked above and dropped here: it never reaches the file's row.
+  // The duration is checked above; the file keeps it right after the announce (owr-s1-23).
   const answer = await requestUpload(
     processFiles(),
     request,
@@ -73,5 +75,6 @@ export async function announceVoice(request: CommandCaller, record: { readonly t
     idempotencyKey,
     { generic: true },
   )
+  await keepVoiceLength(request, answer.file, body.durationSeconds, idempotencyKey)
   return { file: { id: answer.file.id, kind: 'AUDIO' as const, originalName: answer.file.originalName, sizeBytes: answer.file.sizeBytes, status: answer.file.status }, upload: answer.upload }
 }
