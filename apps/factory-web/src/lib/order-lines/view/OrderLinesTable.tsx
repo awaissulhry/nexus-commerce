@@ -101,6 +101,12 @@ export interface OrderLinesModel {
    * the New order window): the grey read-only box, as before.
    */
   readonly countedOpensSizes?: boolean
+  /**
+   * owr-s2-36 (look round 6 M-109; prototype rec.js:68 / :373 linesTab `eur(it.price) <span class="ptag">agreed</span>`) — opt-in: the
+   * design's Lines face of an order page: the Factory price's "agreed" a small grey chip INLINE after the price ("€ 560 agreed"), not a
+   * line of words under it. Absent: today's face (the other hosts).
+   */
+  readonly designFace?: boolean
 }
 
 /** owr-s2-27b: one group of lines (a card of the order page: a kind + material) — its key and its lines' ids. */
@@ -475,7 +481,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
         <>
           <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
             {label(t('col.factory'))}
-            {row ? <FactoryPriceCell prices={model.prices} row={row} words={words} /> : <span className="fw-ol-quiet">—</span>}
+            {row ? <FactoryPriceCell prices={model.prices} row={row} words={words} inline={model.designFace === true} /> : <span className="fw-ol-quiet">—</span>}
           </div>
           <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
             {label(t('col.lineTotal'))}
@@ -882,14 +888,14 @@ export function currencyMarkOf(words: Pick<LinesWords, 'money'>, currency: strin
 
 /** owb-po-lm2 (web B's ask): Factory price — today's list price with its "agreed" tag, else "the factory answers". owr-s2-27b: no tag
  * where the host says its read cannot tell an agreed price from one typed by hand (`agreedTag: false`). */
-function FactoryPriceCell({ prices, row, words }: { prices: LinePrices; row: LineRow; words: LinesWords }) {
+function FactoryPriceCell({ prices, row, words, inline = false }: { prices: LinePrices; row: LineRow; words: LinesWords; /** owr-s2-36 (M-109): "€ 560 agreed" on one line, the chip after. */ inline?: boolean }) {
   const { t } = words
   const list = prices.byLine[row.id]?.list ?? null
   const money = words.money(list, prices.currency)
   return money ? (
-    <span className="fw-ol-price">
+    <span className={inline ? 'fw-ol-price is-inline' : 'fw-ol-price'}>
       <span>{money}</span>
-      {prices.agreedTag === false ? null : <span className="fw-ol-hint is-ok">{t('price.agreedTag')}</span>}
+      {prices.agreedTag === false ? null : <span className={inline ? 'fw-ol-ptag' : 'fw-ol-hint is-ok'}>{t('price.agreedTag')}</span>}
     </span>
   ) : (
     <span className="fw-ol-hint">{t('price.factory')}</span>

@@ -120,7 +120,7 @@ function RequestRow({ row, request, mine, actions }: { row: RequestRowModel; req
       end={
         mine || door ? (
           <>
-            {mine ? <Pill tone="info">{t('look.asks.yourTurn')}</Pill> : null}
+            {mine ? <Pill tone="info" className="fw-pord-flag-blue">{t('look.asks.yourTurn')}</Pill> : null}
             {door}
           </>
         ) : undefined
@@ -157,7 +157,7 @@ export function AsksLook({ requests, items, you, factory, actions, inWindow = fa
       mine={isMine}
       end={
         <>
-          {isMine ? <Pill tone="info">{t('look.asks.yourTurn')}</Pill> : null}
+          {isMine ? <Pill tone="info" className="fw-pord-flag-blue">{t('look.asks.yourTurn')}</Pill> : null}
           <WaitDoor door={row.door} actions={actions} />
         </>
       }

@@ -1,5 +1,9 @@
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import { render } from '../../../lib/record-thread/parts/testing'
+import { designScreen as linesScreen } from '../../../lib/order-lines/fixtures'
+import { OrderLinesTable, type OrderLinesModel } from '../../../lib/order-lines/view/OrderLinesTable'
 import { CUSTOMER_ORDER_STATUSES } from '@nexus/factory-domain/sales/portal-orders/status'
 import type { OrderRecord } from './api'
 import { mayAskChangeOf, orderBandOf, type OrderBandFacts } from './band'
@@ -32,5 +36,53 @@ describe('owr-s2-36 step 4 — C-P3: "Ask for a change…" only once the factory
   it('the All changes window\'s "Ask for a change…" foot follows the SAME rule (never on a Sent order)', () => {
     expect(src('./OrderPage.tsx')).toContain('ask: mayAsk && !preview && record !== null && mayAskChangeOf(record.order.status)')
     expect(src('./band.ts')).toContain('const open = mayAskChangeOf(order.status)')
+  })
+})
+
+// ---- step 5: the portal's small items — "your turn", M-109's "agreed", S2-5's section heads -------------------------------------------
+describe('owr-s2-36 step 5 — "your turn" is the design\'s flag (P/rec.js:531 `flag t-blue`, P/v2.css:78)', () => {
+  it('both rows that wait for you mark it with the bordered blue pill; the CSS draws the rule in DS tokens', () => {
+    const cards = src('./view/overview/LookCards.tsx')
+    expect(cards.match(/<Pill tone="info" className="fw-pord-flag-blue">\{t\('look\.asks\.yourTurn'\)\}<\/Pill>/g)).toHaveLength(2)
+    expect(cards).not.toContain("<Pill tone=\"info\">{t('look.asks.yourTurn')}</Pill>")
+    const css = src('./view/overview/look.css')
+    expect(css).toContain('box-shadow: inset 0 0 0 1px var(--nds-grid-tone-blue-rule);')
+    expect(css).toContain('font-weight: var(--nds-font-weight-bold);')
+  })
+})
+
+describe('owr-s2-36 step 5 — M-109: "€ 560 agreed", the chip inline after the price (P/rec.js:68, :373 `.ptag`)', () => {
+  const base = linesScreen.cases[0]!.model
+  const confirmed: OrderLinesModel = { ...base, mode: 'confirmed', columns: [], layout: 'record', prices: { currency: 'EUR', edit: false, factory: true, byLine: { 'l-1': { list: '560.00', own: null }, 'l-2': { list: null, own: null }, 'l-3': { list: null, own: null } } } }
+  const draw = (model: OrderLinesModel) => render(createElement(OrderLinesTable, { model, actions: {} }))
+
+  it('with the opt-in `designFace` (the portal order page): ONE line — the price, then the small grey chip "agreed"', () => {
+    const html = draw({ ...confirmed, designFace: true })
+    expect(html).toMatch(/<span class="fw-ol-price is-inline"><span>[^<]*560[^<]*<\/span><span class="fw-ol-ptag">agreed<\/span><\/span>/)
+    expect(html).not.toContain('class="fw-ol-hint is-ok">agreed<')
+  })
+
+  it('without it (the other hosts): today\'s face — the words under the price; no tag where the host says it cannot tell', () => {
+    const html = draw(confirmed)
+    expect(html).toContain('class="fw-ol-hint is-ok">agreed<')
+    expect(html).not.toContain('fw-ol-ptag')
+    expect(draw({ ...confirmed, designFace: true, prices: { ...confirmed.prices!, agreedTag: false } })).not.toContain('fw-ol-ptag')
+  })
+
+  it('the portal order page opts in; the CSS keeps the two on one line in the design\'s chip', () => {
+    expect(src('./view/LinesTab.tsx')).toContain('designFace: true,')
+    const css = src('../../../lib/order-lines/order-lines.css')
+    expect(css).toContain('.fw-ol-price.is-inline { flex-direction: row; align-items: center; gap: var(--nds-space-6); }')
+    expect(css).toContain('.fw-ol-ptag { display: inline-flex;')
+  })
+})
+
+describe('owr-s2-36 step 5 — S2-5: the New order window\'s section heads bold and dark (P/v2.css:1256-1257, :882)', () => {
+  it('the heads 15 px bold strong, "No line yet…" in the body\'s size, the cards 12 / 14 px as `.cmp-sec`, no empty files box', () => {
+    const css = src('../../../lib/order-draft/order-draft.css')
+    expect(css).toContain('.fw-odw-body .fw-od-parthead .fw-od-h2 { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }')
+    expect(css).toContain('.fw-odw-body .fw-ol-none { font-size: var(--nds-font-size-md); color: var(--nds-text-2); }')
+    expect(css).toContain('.fw-odw-body .nds-card.pad { padding: var(--nds-space-12) var(--nds-space-14); }')
+    expect(css).toContain('.fw-odw-body .fw-od-files:empty { display: none; }')
   })
 })

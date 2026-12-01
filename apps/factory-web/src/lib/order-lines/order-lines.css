@@ -62,6 +62,9 @@
 .fw-ol-card .fw-ol-cell:nth-child(odd of .fw-ol-cell):not(:first-of-type) { grid-column: 3 / 5; }
 .fw-ol-card .fw-ol-cell > .fw-ol-label { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
 .fw-ol-card .fw-ol-price { align-items: flex-start; }
+/* owr-s2-36 (look round 6 M-109; P/v2.css:580 `.ptag`): the design face's "€ 560 agreed" — the price and a small grey chip on ONE line. */
+.fw-ol-price.is-inline { flex-direction: row; align-items: center; gap: var(--nds-space-6); }
+.fw-ol-ptag { display: inline-flex; flex: none; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-sm); background: var(--nds-pill-neutral-bg); color: var(--nds-pill-neutral-fg); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 17px; }
 .fw-ol-card .fw-ol-cellbtn { box-sizing: border-box; width: 100%; min-height: 2.25rem; padding: var(--nds-space-4) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .fw-ol-label { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
 /* own columns as chips (OwnChips): two, then "+ n" */
