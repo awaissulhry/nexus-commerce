@@ -49,7 +49,13 @@ export default defineStage({
 
     const party = await flow.step('sales makes the customer: tax identity, legal name, roles customer + brand', async () => {
       await sales.go('/sales/customers')
-      await press(page.getByRole('button', { name: 'New customer' }).first())
+      // F1 (browser run 3, 46659673783: this step waited 30 s for a "New customer" button and found none): since owr-s2-32 (#2462)
+      // the customers list has ONE "More" menu in its top card's head, and "New customer" is a line of it (PartiesListView
+      // leanMenuItems) — no button of its own. The words come from the catalogues the page draws them from.
+      await chooseFromMenu(
+        page.locator('.fw-pty').getByRole('button', { name: exactly(words('customers-list')('lean.more')) }).first(),
+        page.getByRole('menuitem', { name: exactly(words('parties')('customers.new.action')) }),
+      )
       const form = dialog(page)
       await expect(form).toBeVisible()
       await form.getByRole('textbox', { name: 'VAT number', exact: true }).fill(CUSTOMER.vatNumber)
