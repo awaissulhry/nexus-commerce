@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FILE_KINDS, type FileKind } from '../../../record-panels/model'
 import { viewerShow, type ViewerFile } from '../popups/model'
 import type { OrderFile } from './model'
+import { isInvoiceFile } from './model' // owr-s2-41 step 2: "Open Money" on an invoice's paper
 import { readFromStore } from '../../../record-panels/store'
 
 /**
@@ -61,6 +62,25 @@ export function viewerFilesOf(files: readonly OrderFile[], sources: ReadonlyMap<
     ...(file.addedBy !== undefined ? { addedBy: file.addedBy } : {}),
     at: file.at,
   }))
+}
+
+/**
+ * owr-s2-41 step 2 (S1's yes, LF2/shared-asks.md 2026-12-01 09:44; prototype dl.js:80 `fileViewer` mfoot) — the design's acts on the file
+ * the ONE viewer shows, in the design's order:
+ *   details   "Versions and details…" — the order's own file whose card menu holds the design's per-file window (FileDetailsWindow,
+ *             owr-s2-13; the design's `e.doc`); `details(file)` is the card's own rule (cardMenuOf over orderFileActsOf), never a second one
+ *   money     "Open Money" — an invoice's paper (the design's `e.inv`): the order's Money tab, where the page has one (`money`)
+ * Not offered: "Zoom and scan code…" / "Open the measurements…" (the design's `e.open`): S2's big mockup window lives inside the Overview
+ * card (MockupPages, on the print read) and the files read marks no file as a line's mockup page — no window to open from here
+ * (named in build/notes/owr-s2-41.md). A file the read does not list (null) gets none.
+ */
+export type OrderViewerAct = 'details' | 'money'
+export function orderViewerActsOf(file: OrderFile | null | undefined, may: { readonly details: (file: OrderFile) => boolean; readonly money: boolean }): OrderViewerAct[] {
+  if (!file) return []
+  const out: OrderViewerAct[] = []
+  if (may.details(file)) out.push('details')
+  if (may.money && isInvoiceFile(file)) out.push('money')
+  return out
 }
 
 /** Whether the viewer fetches a file when it is shown: a photo or a PDF it draws, not locked, not fetched yet. */

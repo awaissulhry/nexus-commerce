@@ -264,7 +264,8 @@
     "people": {
       "supervisor": "Supervisor",
       "backup": "Backup",
-      "answers": "Answers the customer"
+      "answers": "Answers the customer",
+      "failed": "The people of this order could not be read."
     },
     "facts": {
       "order": "Order",

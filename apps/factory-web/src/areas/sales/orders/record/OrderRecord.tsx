@@ -29,6 +29,7 @@ import { isStepUpCancelled, useLive, useStepUp } from '../hooks'
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
 import { abilitiesOf, landingOf, readProblem, romeToday, writeProblem } from '../model'
 import { readOnlyOnPage } from '../model' // F-OO-211: the custom fields' read-only reader (the view's own rule)
+import { recordTabs } from '../model' // owr-s2-41 step 2: "Open Money" only where the page has a Money tab
 // F-SA-239: the page live part by part (the read's own watch list, one coalesce table, stale tabs, typed work kept).
 import { changedBy, EMPTY_QUEUE, enqueue, nextDue, opened, ORDER_PARTS, partsOf, take, watchedIds, type LiveQueue, type OrderPagePart } from './live'
 import { PART_LOADING, type Loaded, type OrderRecordModel, type Part, type RecordActsBase, type RecordDialog } from './record-model'
@@ -628,6 +629,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     // files' acts name the customer by its short name — the ONE rule, as the Files tab's chips (FilesTab.tsx).
     partyName: order.status === 'ready' && order.value.party ? customerNameOf(order.value.party) : null,
     canSeePrices: can.price, // fx5w (W-09): "This file shows prices" only for a reader with the price grain
+    // owr-s2-41 step 2 (prototype dl.js:80 "Open Money"): an invoice's paper in the viewer opens the Money tab — where the reader has one.
+    ...(recordTabs(can).includes('money') ? { onMoney: () => router.replace(tabAddress(pathname, window.location.search, 'money', { narrow: narrowNow() }), { scroll: false }) } : {}),
   })
   // ---- end F-SA-237
   // ---- F-OF-301 (13-backend §7 rows 2-3): the files in depth on the order page — Versions… (Restore inside, two pictures side by side)
@@ -873,7 +876,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         value ? (
           value.party ? (
             <OrderDock
-              order={{ id: value.id, number: value.number, companyId: value.companyId, partyId: value.partyId, partyName: value.party.legalName, partyCode: value.party.code }}
+              order={{ id: value.id, number: value.number, companyId: value.companyId, partyId: value.partyId, partyName: customerNameOf(value.party) /* owr-s2-41 step 5: the short name, the ONE rule */, partyCode: value.party.code }}
               workOrders={dockWorkOrders(readWork, value)}
               prefix={prefix}
               showOnPage={showOnPage /* F-SA-266 */}

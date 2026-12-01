@@ -472,15 +472,14 @@
       "design": {
         "asks": {
           "reading": "Reading what waits…",
-          "waits_one": "{count} thing waits",
-          "waits_other": "{count} things wait",
+          "waitsSome": "Something waits",
           "onOrders_one": "on {count} order.",
           "onOrders_other": "on {count} orders.",
-          "things_one": "{count} thing",
-          "things_other": "{count} things",
-          "onUs": "{count} on us",
-          "onCustomer": "{count} on {customer}",
-          "still": "{count} still to do",
+          "side": {
+            "onUs": "on us",
+            "onCustomer": "on {customer}",
+            "still": "still to do"
+          },
           "more": "More: by who waits"
         },
         "people": {

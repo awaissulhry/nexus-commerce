@@ -114,19 +114,30 @@ export interface PersonChip {
   readonly id: string
   readonly name: string
   readonly roles: readonly PersonRole[]
+  /** owr-s2-41 step 3: a member's own line under the name (prototype chat.js:44 `listFace` sub: "Sales · Factory office"); absent: none. */
+  readonly sub?: string
+}
+
+/** owr-s2-41 step 3: a person on the order as the chips take them — a member of the order's chat, with its line under the name. */
+export interface OrderPerson {
+  readonly id: string
+  readonly name: string
+  readonly sub?: string
 }
 
 /**
- * The faces of the order: the people on it (the read's `people`), and the supervisor, the backup and who answers the customer when the
+ * The faces of the order: the people on it — owr-s2-41 step 3: the order chat's MEMBERS (S1's ONE people read, `membersOf(o)`: the
+ * band's faces read the same), never the order read's name book — and the supervisor, the backup and who answers the customer when the
  * production read names them (each said under the name; one chip a person, the roles of one person together). The supervisor first,
  * then the backup, who answers, then the others in the read's order. Places stay off the chips (Statuto art. 4: never a worker).
  */
-export function personChipsOf(people: readonly { readonly id: string; readonly name: string }[], read: People | null): PersonChip[] {
-  const chips = new Map<string, { id: string; name: string; roles: PersonRole[] }>()
-  const add = (person: { readonly id: string; readonly name: string } | null | undefined, role: PersonRole | null) => {
+export function personChipsOf(people: readonly OrderPerson[], read: People | null): PersonChip[] {
+  const chips = new Map<string, { id: string; name: string; roles: PersonRole[]; sub?: string }>()
+  const add = (person: OrderPerson | null | undefined, role: PersonRole | null) => {
     if (!person) return
     const chip = chips.get(person.id) ?? { id: person.id, name: person.name, roles: [] }
     if (role && !chip.roles.includes(role)) chip.roles.push(role)
+    if (person.sub && !chip.sub) chip.sub = person.sub
     chips.set(person.id, chip)
   }
   add(read?.supervisor ?? null, 'supervisor')
@@ -136,3 +147,32 @@ export function personChipsOf(people: readonly { readonly id: string; readonly n
   return [...chips.values()]
 }
 // ---- end owr-s2-4 step 2
+
+// ---- owr-s2-41 step 3 (lead 04's decision (a); prototype rec.js:74 `peopleRow`, core.js:486 `membersOf`, chat.js:40-44 `listFace`) -----
+/** A member of the order's chat as S1's people read answers it (the face rule's facts; the office reads every name). */
+export interface MemberFace {
+  readonly key: string
+  readonly userId: string | null
+  readonly name: string | null
+  readonly hidden: boolean
+}
+
+/**
+ * The people on the order from S1's ONE people read: each member once (by its user, else its face key), its name (a hidden face — the
+ * portal's "The factory" — is never a person here: the office reads names), and its line under the name (`subOf`: S1's `faceSub`,
+ * "Sales · Factory office", "Buyer · Seed Racing"). In the read's order (S1's: the factory's people, then the customer's).
+ */
+export function orderPeopleOf<F extends MemberFace>(members: readonly F[], subOf: (face: F) => string): OrderPerson[] {
+  const out: OrderPerson[] = []
+  const seen = new Set<string>()
+  for (const face of members) {
+    if (face.hidden || !face.name) continue
+    const id = face.userId ?? face.key
+    if (seen.has(id)) continue
+    seen.add(id)
+    const sub = subOf(face)
+    out.push({ id, name: face.name, ...(sub ? { sub } : {}) })
+  }
+  return out
+}
+// ---- end owr-s2-41 step 3

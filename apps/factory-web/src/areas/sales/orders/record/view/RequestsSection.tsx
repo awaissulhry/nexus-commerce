@@ -28,6 +28,7 @@ import { rowWordsOf, type WaitingDoor, type WaitingRow } from '../overview/model
 import { rowActsOf } from '../../../../../lib/production/work-order-acts/model' // F-OP-116: the row's own Lift rule
 // F-CO-K2: a row of Overview's card and its age are the shared overview kit's (GroupRow, RowAge); the order's RowAge is its words over it
 import { GroupRow, RowAge as KitRowAge } from '../../../../../lib/record-overview/Overview'
+import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-41 step 4: the customer's short name, ONE rule
 
 /** The words the request card's lines are written with (Home › Approvals' own: `approvals` customerRequest.*). */
 const APPROVALS_NS = 'approvals'
@@ -90,13 +91,15 @@ function BandNotices({ order, model }: { order: Order; model: OrderRecordModel }
   const search = useSearchParams()?.toString() ?? '' // F-OP-103: the tab link keeps the dock's scope (F-OP-210)
   const asking = askingOf((model.requests?.value ?? []).filter(waitsForMe) /* F-OC-102: only a reader who may answer it */)
   const decision = decisionBandOf(stillRowsOf(readOf(model.production)))
-  const customer = order.party?.legalName ?? ''
+  // owr-s2-41 step 4 (BASE's answer 2026-12-01 09:36, LF2/shared-asks.md line 296; prototype rec.js `custOf(o).name`): the customer's SHORT
+  // name through the ONE rule (lib/order-cells customerNameOf) — the request's own party name only when the order names no customer.
+  const customer = order.party ? customerNameOf(order.party) : ''
   return (
     <>
       {asking && (
         <Banner
           tone="warning"
-          title={t('band.asks', { customer: asking.first.party.name || customer, what: askWordsOf(asking.first, { kind: w.t(`parts.request.kind.${asking.first.kind}`), say: t, day: w.day }) })}
+          title={t('band.asks', { customer: customer || asking.first.party.name, what: askWordsOf(asking.first, { kind: w.t(`parts.request.kind.${asking.first.kind}`), say: t, day: w.day }) })}
           action={<AnswerDoor request={asking.first} model={model} />}
         >
           {asking.more > 0 ? t('band.moreRequests', { count: asking.more }) : undefined}
@@ -187,7 +190,7 @@ export function WaitingRowItem({ row, order, model, actions, readOnly = false }:
       t,
       kindWords: (kind) => w.t(`parts.request.kind.${kind}`),
       locale,
-      customer: order.party?.legalName ?? '',
+      customer: order.party ? customerNameOf(order.party) : '', // owr-s2-41 step 4: the short name (ONE rule), as the notice
       askWords: (request) => askWordsOf(request, { kind: w.t(`parts.request.kind.${request.kind}`), say: t, day: w.day }), // F-OO-204
     })
   // F-OO-204: Overview's card row (the shared card row's columns). F-CO-K2: the shared overview kit's GroupRow lays them out.

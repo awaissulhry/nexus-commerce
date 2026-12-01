@@ -52,9 +52,13 @@ describe('owr-s2-4 step 2 (O8): People = ONE section of face chips (prototype re
   })
   it('the card draws FlowPeople on the real page: faces, the roles under the name, Add people + the designer in the head', () => {
     const card = read('./PeopleCard.tsx')
-    expect(card).toContain('if (model.flow) return <FlowPeople chips={personChipsOf(order.people, ')
-    expect(card).toContain("{person.roles.length > 0 ? <small>{person.roles.map((role) => f(`owr.people.${role}`)).join(' · ')}</small> : null}")
-    expect(card).toContain("answer={chips.length > 0 ? null : f('lm.people.nobody')}")
+    // owr-s2-41 step 3 (pin moved to the new truth, lead 04's decision (a)): the people on the order are the order chat's MEMBERS (S1's ONE
+    // people read, model.flow.members), never order.people (the name book); a member's own line under the name when no role is said there;
+    // "Nobody is on this order yet." only once the members' read answered with nobody.
+    expect(card).toContain('if (model.flow) return <FlowPeople members={members} chips={personChipsOf(onOrder, ')
+    expect(card).not.toContain('personChipsOf(order.people')
+    expect(card).toContain("{person.roles.length > 0 ? <small>{person.roles.map((role) => f(`owr.people.${role}`)).join(' · ')}</small> : person.sub ? <small>{person.sub}</small> : null}")
+    expect(card).toContain("const answer = chips.length > 0 ? null : members?.state === 'failed' ? f('owr.people.failed') : members === null || members.state === 'ready' ? f('lm.people.nobody') : null")
     // the old rows (Supervisor / Backup / Answers / Where made) are not drawn with the flow's reads
     const flow = card.slice(card.indexOf('function FlowPeople'))
     expect(flow).not.toContain('<RowList>')

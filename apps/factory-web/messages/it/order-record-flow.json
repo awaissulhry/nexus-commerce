@@ -264,7 +264,8 @@
     "people": {
       "supervisor": "Supervisore",
       "backup": "Sostituto",
-      "answers": "Risponde al cliente"
+      "answers": "Risponde al cliente",
+      "failed": "Non è stato possibile leggere le persone di questo ordine."
     },
     "facts": {
       "order": "Ordine",

@@ -472,15 +472,14 @@
       "design": {
         "asks": {
           "reading": "Lettura di ciò che attende…",
-          "waits_one": "{count} cosa attende",
-          "waits_other": "{count} cose attendono",
+          "waitsSome": "Qualcosa attende",
           "onOrders_one": "su {count} ordine.",
           "onOrders_other": "su {count} ordini.",
-          "things_one": "{count} cosa",
-          "things_other": "{count} cose",
-          "onUs": "{count} da noi",
-          "onCustomer": "{count} da {customer}",
-          "still": "{count} ancora da fare",
+          "side": {
+            "onUs": "da noi",
+            "onCustomer": "da {customer}",
+            "still": "ancora da fare"
+          },
           "more": "Altro: per chi attende"
         },
         "people": {

@@ -113,7 +113,10 @@ describe('owb-of-lm2: the Overview in the design\'s order, the band, the tabs', 
     // owr-s2-30 (pin moved; BASE's final look B-4, prototype rec.js:80 `custOf(o).name`): the customer's short name, else its legal name.
     // owr-s2-37a (pin moved): the same short name through the ONE rule customerNameOf (lib/order-cells).
     expect(view).toContain('...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {})')
-    expect(view).toContain('faces={model.flow ? order.people.map((person) => person.name) : undefined')
+    // owr-s2-41 step 3 (pin moved, lead 04's decision (a)): the band's own People faces are the order chat's members once read (S1's ONE
+    // people read, as BandPeopleFaces and the Overview card), the order read's names only before it.
+    expect(view).toContain('faces={model.flow ? bandPeople.map((person) => person.name) : undefined')
+    expect(view).toContain("const bandPeople: readonly { readonly name: string }[] = flowMembers?.state === 'ready' ? flowMembers.people.flatMap((face) => (face.hidden || !face.name ? [] : [{ name: face.name }])) : order.people")
     expect(view).toContain("return flow && count === 0 ? null : count")
     expect(read('../../band/view/BandParts.tsx')).toContain('<Avatar key={`${index}:${name}`} name={name} size="sm" />')
   })
