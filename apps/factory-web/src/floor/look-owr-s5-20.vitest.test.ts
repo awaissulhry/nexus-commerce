@@ -126,8 +126,11 @@ describe('step 4 — the composer: "Write a message" on ONE line at 390; the @ d
     expect(drawComposer({})).toMatch(/fw-fchat-atb"[^>]*aria-pressed="false"/)
   })
 
-  it('the pressed look is the DS\'s pressed look with the prototype\'s ring, one class above S1\'s plain round button', () => {
-    expect(css).toContain(".fw-fchat .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn.fw-fchat-atb[aria-pressed='true'] {\n  border-color: var(--nds-fchip-on-border);\n  background: var(--nds-fchip-on-bg);\n  color: var(--nds-fchip-on-fg);\n  box-shadow: 0 0 0 3px var(--nds-primary-soft);")
+  // Pin moved (owr-s5-24 steps 10 + 10b, to the new truth): the pressed look written straight from P v2.css:802-803 on DS tokens; the DS
+  // chip's `--nds-fchip-on-*` are re-pointed by the portal and the office kit only (BASE's pin portal/shell/pressed-chip.vitest).
+  it('the pressed look is the prototype\'s (primary soft ground, primary line and colour, a 3 px ring), one class above S1\'s plain round button', () => {
+    expect(css).toContain(".fw-fchat .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn.fw-fchat-atb[aria-pressed='true'] {\n  border-color: var(--nds-primary);\n  background: var(--nds-primary-soft);\n  color: var(--nds-primary);\n  box-shadow: 0 0 0 3px var(--nds-primary-soft);\n}")
+    expect(css).not.toContain('--nds-fchip-on-')
     expect(css).not.toContain(".fw-fchat .fw-fchat-atb[aria-pressed='true'] {")
   })
 
@@ -247,9 +250,11 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
     const failed = drawBody({ load: { state: 'failed', words: null } })
     expect(failed).toContain('The design could not be read. Try again.')
     expect(failed).toContain('Try again')
-    expect(designProblemOf({ kind: 'offline' })).toEqual({ state: 'offline' })
-    expect(designProblemOf({ kind: 'forbidden', path: null, message: 'This order is need to know: ask your team leader for its design.' })).toEqual({ state: 'failed', words: 'This order is need to know: ask your team leader for its design.' })
-    expect(designProblemOf({ kind: 'notFound' })).toEqual({ state: 'failed', words: null })
+    // Pin moved (owr-s5-24 step 9 (b), to the new truth): "not for you" in the floor's own words, never the office's English.
+    const tb = createTranslator('en', messagesFor('en', ['floor-basket'])['floor-basket']!)
+    expect(designProblemOf({ kind: 'offline' }, tb)).toEqual({ state: 'offline' })
+    expect(designProblemOf({ kind: 'forbidden', path: null, message: 'This order is need to know: ask your team leader for its design.' }, tb)).toEqual({ state: 'failed', words: 'This is not open to you. Ask your team leader.' })
+    expect(designProblemOf({ kind: 'notFound' }, tb)).toEqual({ state: 'failed', words: null })
   })
 
   it('the read takes the server\'s answer (owr-s5-20 design.ts) and drops anything else; the words in en, it and Urdu', () => {
@@ -269,7 +274,9 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
     expect(src('./basket/design/api.ts')).toContain('`/production/baskets/${seg(code)}/design`')
     const view = src('./basket/design/view/DesignWindowView.tsx')
     expect(view).toContain('size="md" sheet className="fw-floor-dialog fw-fd-window"')
-    expect(view).toContain("variant: 'secondary', onPress: () => onAction({ type: 'close' }), id: 'close' }")
+    // Pin moved (owr-s5-24 step 5, W-82 (3d), to the new truth): ONE plain "Close" with no icon, the floor's small height, in the foot.
+    expect(view).toContain('<FloorButton size="sm" variant="secondary" className="fw-fd-close" onClick={() => onAction({ type: \'close\' })}>')
+    expect(view).toContain('footer={close}>')
   })
 })
 

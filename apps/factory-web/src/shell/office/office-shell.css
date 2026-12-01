@@ -87,8 +87,12 @@
 .fw-topbar:not(.fw-window-bar) .fw-topbar-search {
   flex: 0 1 calc(520px + 2 * var(--nds-space-12));
 }
+/* owr-b-32 (32.9; S1's 2026-12-01 00:51 ask: the search 12 px right of centre, real x 472–992 / design 460–980 at 1440): the scope's two
+   12 px gutters (its padding, above) stay in its box though its basis is 0, so the left started 24 px heavier than the right (66 + 24
+   against 66) and the search sat 12 px right. The right's basis is the brand's width AND those two gutters: equal side parts, as the
+   design's `.tleft{flex:1 1 0}` and `.right{flex:1 1 0}` around `.osearch{flex:0 1 520px}` (v2.css:827-828). */
 .fw-topbar:not(.fw-window-bar) .fw-topbar-utility {
-  flex: 1 1 var(--nds-topbar-brand-w);
+  flex: 1 1 calc(var(--nds-topbar-brand-w) + 2 * var(--nds-space-12));
   min-width: max-content;
   justify-content: flex-end;
   margin-left: 0;

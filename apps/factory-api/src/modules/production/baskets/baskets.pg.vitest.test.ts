@@ -1068,3 +1068,99 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
     }
   })
 })
+
+/**
+ * owr-s5-24 step 9 (a) (look W-93; the lead's pick A; the Owner, 2026-11-30: "After Work again, the step may start again … Moved by mistake
+ * stays blocked") — the read's `can.start` says what the START will do: the read judges the step the basket is at on factory-domain
+ * standingForStart, the START command's own rule (terminal/timing.ts), over the same reads. Each case takes a made-up basket of WO-0001's
+ * first cell (2 garments): reported at cut and sew by the worker a day ago (older than the move back that follows), waiting at QC.
+ */
+describe('owr-s5-24 step 9 (a) — `can.start` says what the START will do (W-93)', () => {
+  const cut = idOf('production:WO-0001:operation:10')
+  let cid = 0
+  const clientId = () => `s524-${run}-${String(++cid).padStart(4, '0')}`
+  let baskets = 0
+  const scan = (code: string, workOrderOperationId: string) => {
+    const clientScanId = clientId()
+    return app.inject({ method: 'POST', url: '/production/scans', headers: { 'x-test-session': 'worker', 'idempotency-key': clientScanId }, payload: { code, good: 2, clientScanId, workOrderOperationId } })
+  }
+  const start = (bundleId: string, workOrderOperationId: string) =>
+    app.inject({ method: 'POST', url: '/production/terminal/start', headers: { 'x-test-session': 'worker' }, payload: { clientScanId: clientId(), bundleId, workOrderOperationId } })
+  const refusalOf = (body: Json): string => String(body.error?.issues?.[0]?.path ?? '')
+
+  /** A made-up basket of WO-0001's first cell; `reported`: reported at cut and sew a day ago (it waits at QC). */
+  async function basket(reported: boolean): Promise<{ readonly id: string; readonly code: string }> {
+    const cell = (await admin<{ cell: string }>('SELECT "workOrderSizeId"::text AS cell FROM "Bundle" WHERE id = $1', [A.bundle1]))[0]!.cell
+    const id = newId()
+    const code = `S524-BN-${++baskets}-${run}`.toUpperCase()
+    await admin(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, 2, now(), now())`, [id, A.tenant, A.siteA1, A.wo1, cell, code])
+    if (reported) {
+      for (const step of [cut, A.sew]) {
+        const sent = await scan(code, step)
+        expect(sent.statusCode, sent.body).toBe(201)
+      }
+      await replica(`UPDATE "OperationScan" SET "serverTime" = now() - interval '1 day' WHERE "bundleId" = $1 AND kind = 'REPORT'`, [id])
+    }
+    return { id, code }
+  }
+  async function back(bundleId: string, reason: 'REDO' | 'MISTAKE' | 'OTHER'): Promise<void> {
+    const sent = await ok('lead', 'POST', '/production/baskets/move', { bundleIds: [bundleId], toOperationId: cut, kind: 'BACK', reason, ...(reason === 'OTHER' ? { note: 'Made-up: the wrong rack' } : {}), clientEventId: clientId() }, 201)
+    expect(sent).toMatchObject({ moved: 1 })
+  }
+
+  beforeAll(async () => {
+    // The phone stands in no department here (earlier cases picked one): its pick never decides these cases.
+    await replica('UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL WHERE id = $1', [A.phoneSession])
+    // A1 names workers: the team leader who moves the baskets back acknowledged the information notice too (the seeds: the operator only).
+    await admin(
+      'INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2 AND NOT EXISTS (SELECT 1 FROM "WorkerNoticeAck" b WHERE b."workerId" = $1)',
+      [A.lead, A.operator],
+    )
+  })
+
+  it('a fresh basket waiting at its first step: can.start true, and the START is accepted', async () => {
+    const fresh = await basket(false)
+    const read = await ok('worker', 'GET', `/production/baskets/${fresh.id}`)
+    expect(read).toMatchObject({ place: { operationId: cut, how: 'SCANS' }, work: { state: 'WAITING' }, restricted: null, hold: null })
+    expect(read.can.start).toBe(true)
+    const started = await start(fresh.id, cut)
+    expect(started.statusCode, started.body).toBe(201)
+    // Done closes the worker's stretch (the next cases start other baskets: never OTHER_RUNNING)
+    const done = await scan(fresh.code, cut)
+    expect(done.statusCode, done.body).toBe(201)
+  })
+
+  it('"Moved by mistake" back to a step already reported: can.start FALSE — and the START is indeed refused (ALREADY_REPORTED)', async () => {
+    const mistake = await basket(true)
+    await back(mistake.id, 'MISTAKE')
+    const read = await ok('worker', 'GET', `/production/baskets/${mistake.id}`)
+    expect(read).toMatchObject({ place: { operationId: cut, how: 'MOVE' }, work: { state: 'WAITING' } })
+    expect(read.can.start).toBe(false)
+    // the way on stays: a move forward (the Steps window) and Done (the second Done)
+    expect(read.can).toMatchObject({ moveForward: true, done: true })
+    const refused = await start(mistake.id, cut)
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(refusalOf(refused.json())).toBe('refusal/ALREADY_REPORTED')
+    // the team leader reads the same (the START refuses everyone)
+    expect((await ok('lead', 'GET', `/production/baskets/${mistake.id}`)).can.start).toBe(false)
+  })
+
+  it('"Other" back to a step already reported: can.start false, as the START', async () => {
+    const other = await basket(true)
+    await back(other.id, 'OTHER')
+    expect((await ok('worker', 'GET', `/production/baskets/${other.id}`)).can.start).toBe(false)
+    expect(refusalOf((await start(other.id, cut)).json())).toBe('refusal/ALREADY_REPORTED')
+  })
+
+  it('"Work again" back to it (the Owner\'s case, 11-30): can.start TRUE, and the START is accepted', async () => {
+    const again = await basket(true)
+    await back(again.id, 'REDO')
+    const read = await ok('worker', 'GET', `/production/baskets/${again.id}`)
+    expect(read).toMatchObject({ place: { operationId: cut, how: 'MOVE' }, work: { state: 'WAITING' } })
+    expect(read.can.start).toBe(true)
+    const started = await start(again.id, cut)
+    expect(started.statusCode, started.body).toBe(201)
+    // working now: no second Start
+    expect((await ok('worker', 'GET', `/production/baskets/${again.id}`)).can.start).toBe(false)
+  })
+})

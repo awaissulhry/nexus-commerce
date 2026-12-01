@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { defaultFrequencyOf, NON_ESSENTIAL_TOPICS } from '@nexus/factory-domain/portal/notifications/topics'
 import { MAX_BODY_LENGTH } from '@nexus/factory-domain/threads/rules'
 import { COMPOSER_REASONS } from '@nexus/factory-domain/threads/partner/rules'
-import type { EmailSettings, PortalTask } from './api'
+import { portalTaskSchema, portalTasksSchema, type EmailSettings, type PortalTask } from './api'
 import {
   addressNamesParty,
   allNonEssentialOff,
-  badgesOf,
   emailChanges,
   emailDraftOf,
   idleEndAfterCall,
@@ -107,6 +106,13 @@ describe('Still there? (the idle sign-out after 30 minutes)', () => {
     expect(idleEndAfterCall(t0 + PORTAL_IDLE_MS, t0 + 10 * 60_000, absolute)).toBe(t0 + 39 * 60_000)
     expect(idleEndAfterCall(t0 + 50 * 60_000, t0 + 10 * 60_000, absolute)).toBe(t0 + 50 * 60_000)
     expect(idleEndAfterCall(t0, absolute - 60_000, absolute)).toBe(absolute)
+    // owr-s1-19 (look F41): a call less than a slide later keeps the SAME number (no new frame state, no redraw after every answer)
+    const end = idleEndAfterCall(t0 + PORTAL_IDLE_MS, t0 + 10 * 60_000, absolute)
+    expect(idleEndAfterCall(end, t0 + 10 * 60_000 + 10_000, absolute)).toBe(end)
+    expect(idleEndAfterCall(end, t0 + 10 * 60_000 + 59_000, absolute)).toBe(end)
+    expect(idleEndAfterCall(end, t0 + 11 * 60_000, absolute)).toBe(end + 60_000)
+    // onto the absolute end even when it is less than a slide away
+    expect(idleEndAfterCall(absolute - 30_000, absolute - 60_000, absolute)).toBe(absolute)
   })
 
   it('asks two minutes before the end; Stay helps only while the idle end comes first', () => {
@@ -157,9 +163,62 @@ describe('the one task list (COL-043) as the DS ActionList takes it', () => {
     expect(groups[1].rows[0]).toMatchObject({ act: 'inline', due: null, askedBy: 'Anna' })
   })
 
-  it('a badge only for what waits (never 0); nothing known: no badges at all', () => {
-    expect(badgesOf(null, 'it')).toBeNull()
-    expect(badgesOf([{ area: 'orders', count: 2, words: { it: '2 da confermare', en: '2 to confirm' } }, { area: 'documents', count: 0, words: { it: '', en: '' } }], 'it')).toEqual({ orders: { count: 2, words: '2 da confermare' } })
+  // owr-s1-19 (moved pin of "a badge only for what waits (never 0)"): the task list's counts by area left the frame — the design's rail
+  // and phone bar draw none (owr-s1-7, owr-s1-17) — so `badgesOf`, `badgeOf` and `BadgeWords` went and the web reads no `badges` of the
+  // answer (the server still sends them; zod drops the field). Home's task list, the bell and the menu counts stay.
+  it('the task list carries no count by area: no badgesOf / badgeOf, no `badges` read or handed to the frame (owr-s1-19)', () => {
+    expect(readFileSync(new URL('./model.ts', import.meta.url), 'utf8')).not.toMatch(/\bbadgesOf\b|\bbadgeOf\b|\bBadgeWords\b/)
+    expect(Object.keys(portalTasksSchema.shape)).not.toContain('badges')
+    const read = portalTasksSchema.parse({ asOf: '2026-12-01T09:00:00.000Z', items: [], badges: [{ area: 'orders', count: 2, words: { it: '2 da confermare', en: '2 to confirm' } }], counts: { open: 0, overdue: 0, dueSoon: 0 }, live: { events: [] } })
+    expect(read).not.toHaveProperty('badges')
+    expect(readFileSync(new URL('./view/PortalShellView.tsx', import.meta.url), 'utf8')).not.toMatch(/\bbadges\??:/)
+    expect(readFileSync(new URL('./PortalShell.tsx', import.meta.url), 'utf8')).not.toMatch(/\bbadges\??:|\.badges\b/)
+  })
+
+  // owr-s1-19 (lead 04's ask 2026-12-01; owr-s3-21, build/notes/owr-s3-21.md § 4, not landed yet): a task may carry `record.words`, `yours`
+  // and `detail`. Optional: the frame parses the answer both before that server lands (absent: undefined) and after it. Nobody reads them yet.
+  it('a task parses WITHOUT record.words / yours / detail (today\'s server) and WITH them (owr-s3-21), nothing else changed', () => {
+    const today = {
+      id: '00000000-0000-7000-8000-000000000301',
+      kind: 'RECONFIRM_ORDER',
+      verb: { it: 'Riconferma', en: 'Re-confirm' },
+      words: { it: "Riconferma l'ordine modificato Ordine modificato · #11 · revisione 1", en: 'Re-confirm the changed order Revised order · #11 · revision 1' },
+      record: { type: 'ApprovalRequest', id: '00000000-0000-7000-8000-000000000302', label: 'Revised order · #11 · revision 1' },
+      dueAt: null,
+      due: 'NONE',
+      askedBy: null,
+      status: 'OPEN',
+      area: 'orders',
+      version: 1,
+      link: '/p/SEED-C1/open/ApprovalRequest/00000000-0000-7000-8000-000000000302#task%3A00000000-0000-7000-8000-000000000301',
+      canMarkDone: false,
+      canUndo: false,
+    }
+    const before = portalTaskSchema.parse(today)
+    expect(before.record.words).toBeUndefined()
+    expect(before.yours).toBeUndefined()
+    expect(before.detail).toBeUndefined()
+    expect(before.record.label).toBe('Revised order · #11 · revision 1')
+
+    const after = portalTaskSchema.parse({
+      ...today,
+      record: { ...today.record, words: { it: 'Ordine modificato · #11 · revisione 1', en: 'Revised order · #11 · revision 1' } },
+      yours: { kind: 'ORDER', seq: 11, words: { it: 'Il vostro ordine 11', en: 'Your order 11' } },
+      detail: { it: 'revisione 1', en: 'revision 1' },
+    })
+    expect(after.record.words).toEqual({ it: 'Ordine modificato · #11 · revisione 1', en: 'Revised order · #11 · revision 1' })
+    expect(after.yours).toEqual({ kind: 'ORDER', seq: 11, words: { it: 'Il vostro ordine 11', en: 'Your order 11' } })
+    expect(after.detail).toEqual({ it: 'revisione 1', en: 'revision 1' })
+    // a concession: no number of the customer's (null), its detail; a sample round: neither
+    const concession = portalTaskSchema.parse({ ...today, yours: null, detail: { it: 'concessione 2', en: 'concession 2' } })
+    expect([concession.yours, concession.detail?.en]).toEqual([null, 'concession 2'])
+    const round = portalTaskSchema.parse({ ...today, yours: null, detail: null })
+    expect([round.yours, round.detail]).toEqual([null, null])
+    // the whole list parses with them too (GET /portal/tasks `items[]`)
+    const list = portalTasksSchema.parse({ asOf: '2026-12-01T09:00:00.000Z', items: [today, { ...today, id: '00000000-0000-7000-8000-000000000303', yours: { kind: 'QUOTE', seq: 4, words: { it: 'Il vostro preventivo 4', en: 'Your quote 4' } }, detail: null }], counts: { open: 2, overdue: 0, dueSoon: 0 }, live: { events: [] } })
+    expect(list.items.map((item) => item.yours?.kind ?? null)).toEqual([null, 'QUOTE'])
+    // nothing reads them yet (S2's Home will): the frame's model does not name them
+    expect(readFileSync(new URL('./model.ts', import.meta.url), 'utf8')).not.toMatch(/\.yours\b|\.detail\b|record\.words/)
   })
 })
 

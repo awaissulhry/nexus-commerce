@@ -2,11 +2,16 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { PARTNER_TASK_KINDS, PARTNER_TASK_STATUSES, PORTAL_AREAS } from '@nexus/factory-domain/portal/tasks/kinds'
 import { ASKABLE_KINDS } from '@nexus/factory-domain/portal/tasks/rules'
+import { CUSTOMER_NUMBER_KINDS } from '@nexus/factory-domain/sales/customer-numbers'
 
 /**
  * The one task list's contracts (B-W2b-167, COL-043; design portal.frame action-needed, portal.*.home "Waiting for you" / "To
  * do", the rail's badges; office: a party's requests). A task's words come in both languages (`words`) with its kind (the
  * web's catalogue may say them itself); never an amount, never an office person's id (`askedBy` is the name the partner sees).
+ *
+ * owr-s3-21: each language of `words` is in its own words — the record's label too (an approval's "Revised order · #12 · revision 2"
+ * / "Ordine modificato · #12 · revisione 2"), whatever language it was asked in. `record.words` is that label in both languages;
+ * `record.label` stays ONE text: on the portal in the person's own language, in the office as it was asked.
  */
 
 const words = output({ it: z.string(), en: z.string() })
@@ -18,9 +23,10 @@ const task = output({
   kind,
   /** The one verb in the row ("Confirm", "Upload"). */
   verb: words,
-  /** The request in words ("Confirm order PO-2026-0101"). */
+  /** The request in words ("Confirm order PO-2026-0101"), each language in its own words. */
   words,
-  record: output({ type: z.string(), id: id(), label: z.string() }),
+  /** owr-s3-21: `words` — the record's label in both languages; `label` — one text (see the head). */
+  record: output({ type: z.string(), id: id(), label: z.string(), words }),
   companyId: id(),
   dueAt: instant().nullable(),
   /** Where the due date stands today (the row's Countdown words are the web's). */
@@ -48,6 +54,14 @@ const partnerTask = task.extend({
   mine: z.boolean(),
   /** B-W2b-F14: open, and not a preview: the person may take it, hand it to a colleague or give it back to everyone. */
   canAssign: z.boolean(),
+  /**
+   * owr-s3-21: the label's parts, for a page that words the row itself ("Your order 11 · revision 1"). `yours`: the party's OWN
+   * number of the order, quote or request the label names, with its words ("Your order 11" / "Il vostro ordine 11") — never the
+   * office's series; null: the label names none, or the record has no number of its own yet.
+   */
+  yours: output({ kind: z.enum(CUSTOMER_NUMBER_KINDS), seq: z.number().int(), words }).nullable(),
+  /** owr-s3-21: what the label says after that number, in both languages ("revision 1" / "revisione 1"); null: nothing. */
+  detail: words.nullable(),
 })
 
 const badge = output({ area: z.enum(PORTAL_AREAS), count: z.number().int(), words: words, kinds: z.record(z.string(), z.number().int()) })

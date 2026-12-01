@@ -1,9 +1,10 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { KIND_RULES as APPROVAL_KINDS, type ApprovalKind, type ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
+import { KIND_RULES as APPROVAL_KINDS, type ApprovalKind, type ApprovalLocale, type Words } from '@nexus/factory-domain/approvals-out/kinds'
 // B-PR-31: a counter-offer's task (its approval is about the customer's request) names the request's order.
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
-import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { customerNumberOf, customerRefOf, type CustomerNumberKind } from '@nexus/factory-domain/sales/customer-numbers'
 import type { CommandTx } from '../../../core/command'
+import { SAMPLE_RECORDS, sampleLabelsOf } from './sample-label'
 import type { TaskRow } from './store'
 
 /**
@@ -17,6 +18,10 @@ import type { TaskRow } from './store'
  * Read in a scope that reaches the records (the fan-out's, or the portal's tenant scope for the party's own tasks), and always
  * only of the task's own party: a row of another party is never read, whatever the task names. A record no longer found reads
  * "—" (an approval: the kind's name alone), never the office's label.
+ *
+ * owr-s3-21: the label is built in BOTH languages from its facts (the approval's kind, the record, the numbers) — the stored
+ * label is ONE sentence in the language the office asked in, and it filled both languages of a task's words: an English reader
+ * read "Ordine modificato · #11 · revisione 1". The language asked in no longer decides what a reader reads.
  */
 
 type Client = FactoryClient | CommandTx
@@ -27,28 +32,54 @@ const APPROVAL_RECORD = 'ApprovalRequest'
 /** The customer's records whose office label a partner never reads as it is. */
 const CUSTOMER_RECORDS = new Set(['SalesOrder', 'Quote', 'Inquiry', 'Shipment', 'SalesOrderLine', 'SalesOrderAmendment', 'NcrConcession'])
 const NO_NUMBER = '—'
-const WORDS = {
+/** The words a record's label says after its number ("#12 · line 30"; the office's: "SO-2026-0042 · line 30", ./office-label.ts). */
+export const RECORD_WORDS = {
   line: { it: 'riga', en: 'line' },
   revision: { it: 'revisione', en: 'revision' },
   concession: { it: 'concessione', en: 'concession' },
 } as const
 
-const ref = (kind: 'ORDER' | 'QUOTE' | 'REQUEST', seq: number | null | undefined): string => customerRefOf(kind, seq) ?? NO_NUMBER
+const ref = (kind: CustomerNumberKind, seq: number | null | undefined): string => customerRefOf(kind, seq) ?? NO_NUMBER
 const idsOf = (pairs: readonly { type: string; id: string }[], type: string): string[] => [...new Set(pairs.filter((pair) => pair.type === type).map((pair) => pair.id))]
+const sameWords = (text: string): Words => ({ it: text, en: text })
+const counted = (word: Words, count: number): Words => ({ it: `${word.it} ${count}`, en: `${word.en} ${count}` })
 
 // ---- F-PR-16 (the browser walk): the customer's own references, read ONCE for the tasks below and for the partner's approval page
 // (platform/approvals-out/page.ts — the portal's and the APPROVAL link's reads), so both follow the same rule.
+/** owr-s3-21: what a customer record's label is made of, in both languages. */
+export interface PartnerParts {
+  /** The party's OWN number the label names ("#12": its order's, quote's or request's); null: none (a concession), or none yet ("—"). */
+  readonly yours: { readonly kind: CustomerNumberKind; readonly seq: number; readonly words: Words } | null
+  /** What the label says after that number ("revision 2" / "revisione 2"); null: nothing. */
+  readonly detail: Words | null
+  /** The whole label ("#12 · revision 2" / "#12 · revisione 2"). */
+  readonly words: Words
+}
+
 /** What a party reads instead of the office's label of its own records (B-TH-303's rule). */
 export interface PartnerRefs {
   /** A customer record's label in a language; null: not one whose label changes (or it is no longer found). */
   readonly labelOf: (type: string, id: string, locale: ApprovalLocale) => string | null
+  /** owr-s3-21: that label's parts, in both languages; null as `labelOf`. */
+  readonly partsOf: (type: string, id: string) => PartnerParts | null
   /** A counter-offer's request (OrderChangeRequest): its order by the customer's own number; null: not found. */
-  readonly counterOrderOf: (requestId: string) => string | null
+  readonly counterPartsOf: (requestId: string) => PartnerParts | null
   /** Words that quote the office's number of one of these records' orders or quotes, with the customer's own number instead. */
   readonly own: (text: string) => string
 }
 
 const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** A record the party reads by its own number, and what follows it. */
+function numbered(kind: CustomerNumberKind, seq: number | null | undefined, detail: Words | null = null): PartnerParts {
+  const own = customerNumberOf(kind, seq)
+  const number = ref(kind, seq)
+  return {
+    yours: own ? { kind, seq: own.seq, words: { it: own.words.it, en: own.words.en } } : null,
+    detail,
+    words: detail ? { it: `${number} · ${detail.it}`, en: `${number} · ${detail.en}` } : sameWords(number),
+  }
+}
 
 /**
  * The references of ONE party's records (`pairs`: customer records, see CUSTOMER_RECORDS; `counterIds`: counter-offers' change
@@ -75,32 +106,44 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
   )
   // ---- end B-PR-31
 
-  const labelOf = (type: string, id: string, locale: ApprovalLocale): string | null => {
+  // owr-s3-21: one rule for both languages — a language's label is these parts' words in it.
+  const partsOf = (type: string, id: string): PartnerParts | null => {
     switch (type) {
-      case 'SalesOrder':
-        return orders.has(id) ? ref('ORDER', orders.get(id)!.customerSeq) : null
-      case 'Quote':
-        return quotes.has(id) ? ref('QUOTE', quotes.get(id)!.customerSeq) : null
-      case 'Inquiry':
-        return requests.has(id) ? ref('REQUEST', requests.get(id)!.customerSeq) : null
-      case 'Shipment':
-        return shipments.has(id) ? ref('ORDER', shipments.get(id)!.salesOrder.customerSeq) : null
+      case 'SalesOrder': {
+        const order = orders.get(id)
+        return order ? numbered('ORDER', order.customerSeq) : null
+      }
+      case 'Quote': {
+        const quote = quotes.get(id)
+        return quote ? numbered('QUOTE', quote.customerSeq) : null
+      }
+      case 'Inquiry': {
+        const request = requests.get(id)
+        return request ? numbered('REQUEST', request.customerSeq) : null
+      }
+      case 'Shipment': {
+        const shipment = shipments.get(id)
+        return shipment ? numbered('ORDER', shipment.salesOrder.customerSeq) : null
+      }
       case 'SalesOrderLine': {
         const line = lines.get(id)
-        return line ? `${ref('ORDER', line.order.customerSeq)} · ${WORDS.line[locale]} ${line.seq}` : null
+        return line ? numbered('ORDER', line.order.customerSeq, counted(RECORD_WORDS.line, line.seq)) : null
       }
       case 'SalesOrderAmendment': {
         const amendment = amendments.get(id)
-        return amendment ? `${ref('ORDER', amendment.order.customerSeq)} · ${WORDS.revision[locale]} ${amendment.revision}` : null
+        return amendment ? numbered('ORDER', amendment.order.customerSeq, counted(RECORD_WORDS.revision, amendment.revision)) : null
       }
       case 'NcrConcession': {
         const concession = concessions.get(id)
-        return concession ? `${WORDS.concession[locale]} ${concession.seq}` : null
+        if (!concession) return null
+        const detail = counted(RECORD_WORDS.concession, concession.seq)
+        return { yours: null, detail, words: detail }
       }
       default:
         return null
     }
   }
+  const labelOf = (type: string, id: string, locale: ApprovalLocale): string | null => partsOf(type, id)?.words[locale] ?? null
 
   // Each office order or quote number these records name → the customer's own ("SO-2026-0042" → "#12"), longest first.
   const numbers = new Map<string, string>()
@@ -112,7 +155,8 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
 
   return {
     labelOf,
-    counterOrderOf: (requestId) => (counters.has(requestId) ? ref('ORDER', counters.get(requestId)!.customerSeq) : null),
+    partsOf,
+    counterPartsOf: (requestId) => (counters.has(requestId) ? numbered('ORDER', counters.get(requestId)!.customerSeq) : null),
     own,
   }
 }
@@ -127,32 +171,79 @@ export function partnerRecordWords(refs: PartnerRefs, record: { readonly type: s
 }
 // ---- end fix-pr-10
 
-/** The partner's label of each task (by task id) of ONE party; a task not listed keeps its own label. */
-export async function partnerLabelsOf(client: Client, partyId: string, tasks: readonly Labelled[]): Promise<Map<string, string>> {
+// ---- owr-s3-21: a task's label in both languages --------------------------------------------------------------------------------
+/** A task's record as its party reads it. */
+export interface PartnerLabel {
+  /** The label in both languages ("Revised order · #12 · revision 2" / "Ordine modificato · #12 · revisione 2"). */
+  readonly words: Words
+  /** The party's own number the label names (a page that words the row itself: "Your order 12"); null: it names none. */
+  readonly yours: PartnerParts['yours']
+  /** What the label says after that number; null: nothing. */
+  readonly detail: Words | null
+}
+
+/**
+ * What follows the kind's name in an approval's stored label — approvals-out writes "<kind's name> · <the record>" in the language
+ * it asks in. '': the name alone; null: not such a label (it stays as it is).
+ */
+export function approvalRestOf(label: string, name: Words): string | null {
+  for (const locale of ['it', 'en'] as const) {
+    if (label === name[locale]) return ''
+    if (label.startsWith(`${name[locale]} · `)) return label.slice(name[locale].length + 3)
+  }
+  return null
+}
+
+/** "<kind's name> · <the record>" in both languages; without a record: the kind's name alone. */
+export const approvalWords = (name: Words, record: Words | null): Words => (record ? { it: `${name.it} · ${record.it}`, en: `${name.en} · ${record.en}` } : { it: name.it, en: name.en })
+
+/**
+ * The partner's label of each task (by task id) of ONE party, in both languages; a task not listed keeps its own label. An approval:
+ * its kind's name and its record's label, each in the language read — a customer's record by its own numbers (as above), a sample
+ * round or a swatch by its own words (./sample-label.ts), any other record (a style, a supplier's order) as the label says it after
+ * the kind's name: a number, a code, a name say the same in both languages.
+ */
+export async function partnerTaskLabelsOf(client: Client, partyId: string, tasks: readonly Labelled[]): Promise<Map<string, PartnerLabel>> {
   const own = tasks.filter((task) => task.partyId === partyId)
   const approvalIds = [...new Set(own.filter((task) => task.recordType === APPROVAL_RECORD).map((task) => task.recordId))]
   const approvals = approvalIds.length === 0 ? [] : await client.approvalRequest.findMany({ where: { id: { in: approvalIds }, partyId }, select: { id: true, kind: true, recordType: true, recordId: true } })
   const pairs = [...own.map((task) => ({ type: task.recordType, id: task.recordId })), ...approvals.map((row) => ({ type: row.recordType, id: row.recordId }))].filter((pair) => CUSTOMER_RECORDS.has(pair.type))
   if (pairs.length === 0 && approvals.length === 0) return new Map()
   const counterIds = approvals.filter((row) => row.recordType === COUNTER_OFFER_RECORD).map((row) => row.recordId) // B-PR-31
-  const { labelOf, counterOrderOf } = await partnerRefsOf(client, partyId, pairs, counterIds) // F-PR-16
+  const { partsOf, counterPartsOf } = await partnerRefsOf(client, partyId, pairs, counterIds) // F-PR-16
+  const sampleOf = await sampleLabelsOf(client, partyId, approvals.filter((row) => SAMPLE_RECORDS.has(row.recordType)).map((row) => ({ type: row.recordType, id: row.recordId })))
 
   const approvalOf = new Map(approvals.map((row) => [row.id, row]))
-  const labels = new Map<string, string>()
+  const labels = new Map<string, PartnerLabel>()
   for (const task of own) {
     if (task.recordType === APPROVAL_RECORD) {
-      // approvals-out wrote "<kind's name> · <the record>" in the language it asked in: the same language, the partner's record.
       const approval = approvalOf.get(task.recordId)
-      // B-PR-31: a counter-offer reads its request's order (or the kind's name alone), never the office's label.
-      const counter = approval?.recordType === COUNTER_OFFER_RECORD
-      if (!approval || (!counter && !CUSTOMER_RECORDS.has(approval.recordType))) continue
+      if (!approval) continue
       const name = APPROVAL_KINDS[approval.kind as ApprovalKind].name
-      const locale: ApprovalLocale = task.recordLabel.startsWith(`${name.it} · `) && !task.recordLabel.startsWith(`${name.en} · `) ? 'it' : 'en'
-      const record = counter ? counterOrderOf(approval.recordId) : labelOf(approval.recordType, approval.recordId, locale)
-      labels.set(task.id, record ? `${name[locale]} · ${record}` : name[locale])
+      // B-PR-31: a counter-offer reads its request's order (or the kind's name alone), never the office's label.
+      const counter = approval.recordType === COUNTER_OFFER_RECORD
+      if (counter || CUSTOMER_RECORDS.has(approval.recordType)) {
+        const parts = counter ? counterPartsOf(approval.recordId) : partsOf(approval.recordType, approval.recordId)
+        labels.set(task.id, { words: approvalWords(name, parts?.words ?? null), yours: parts?.yours ?? null, detail: parts?.detail ?? null })
+        continue
+      }
+      // Any other record keeps the label it was asked with: the kind's name follows the reader's language, and a sample round's or
+      // a swatch's own words too (its own party's row; not found: as the label says it).
+      const rest = approvalRestOf(task.recordLabel, name)
+      if (rest !== null) labels.set(task.id, { words: approvalWords(name, rest === '' ? null : (sampleOf(approval.recordType, approval.recordId) ?? sameWords(rest))), yours: null, detail: null })
     } else if (CUSTOMER_RECORDS.has(task.recordType)) {
-      labels.set(task.id, labelOf(task.recordType, task.recordId, 'en') ?? NO_NUMBER)
+      const parts = partsOf(task.recordType, task.recordId)
+      labels.set(task.id, parts ? { words: parts.words, yours: parts.yours, detail: parts.detail } : { words: sameWords(NO_NUMBER), yours: null, detail: null })
     }
   }
   return labels
+}
+// ---- end owr-s3-21
+
+/**
+ * The partner's label of each task in ONE language (English), for a reader of a record whose label has no words of a language — an
+ * order's own asks read "#12" (modules/sales/portal-orders/files.ts). A reader of any task uses `partnerTaskLabelsOf`.
+ */
+export async function partnerLabelsOf(client: Client, partyId: string, tasks: readonly Labelled[]): Promise<Map<string, string>> {
+  return new Map([...(await partnerTaskLabelsOf(client, partyId, tasks))].map(([id, label]) => [id, label.words.en] as const))
 }

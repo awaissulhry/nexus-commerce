@@ -838,6 +838,22 @@ describe('the two naming fixes', () => {
     expect([en('shell:nav.admin.area'), en('shell:nav.finance.area')]).toEqual(['Admin', 'Finance'])
   })
 
+  // owr-b-33 (the lead, 2026-12-01; inside owr-b-32): a text may also point to a RECORD page's tab › a part of that tab — the design's own
+  // words, e.g. prototype js/rules.js:124 "Production › Order structure ›" (the ORDER page's Production tab, not the Production AREA).
+  // Each tab and each part is named by its word KEY: the guard reads their labels from the catalogue in each language, so a renamed,
+  // removed or false part still fails; a part not declared here fails too. Add a part only with the tab that draws it.
+  const RECORD_TAB_PARTS: readonly { readonly page: string; readonly tab: string; readonly parts: readonly string[] }[] = [
+    // the office order page's Production tab: its "Change the promise…" door (owr-s2, Dialogs) and the order's structure (owr-s3)
+    { page: 'sales/orders/record', tab: 'orders:tab.production', parts: ['order-record-flow:owr.promise.door', 'order-structures:order.title'] },
+  ]
+  const wordOf = (locale: (typeof LOCALES)[number], ref: string): string | undefined => {
+    const [namespace, key] = ref.split(':') as [string, string]
+    return (CATALOGUE[locale] as Record<string, Record<string, string> | undefined>)[namespace]?.[key]
+  }
+  it('owr-b-33: every declared record tab and part exists in both languages', () => {
+    for (const locale of LOCALES) for (const path of RECORD_TAB_PARTS) for (const ref of [path.tab, ...path.parts]) expect(wordOf(locale, ref), `${locale} ${ref}`).toBeTruthy()
+  })
+
   for (const locale of LOCALES) {
     it(`${locale}: every "Area › Page" a text points to names a page or group of that area`, () => {
       const t = shellT(locale)
@@ -851,7 +867,11 @@ describe('the two naming fixes', () => {
             const names = places.get(match[1]!)
             if (!names) continue
             const rest = match[2]!
-            if (!names.some((name) => rest === name || rest.startsWith(`${name} `) || /^[.,;:)»”"]/.test(rest.slice(name.length)) && rest.startsWith(name))) wrong.push(`${namespace}:${key}: ${match[1]} › ${rest}`)
+            const isPage = names.some((name) => rest === name || rest.startsWith(`${name} `) || /^[.,;:)»”"]/.test(rest.slice(name.length)) && rest.startsWith(name))
+            // owr-b-33: else a record tab › a part of it (quotes around the part allowed: “…”, «…», "…")
+            const part = rest.replace(/^[“«"]/, '')
+            const isTabPart = RECORD_TAB_PARTS.some((path) => wordOf(locale, path.tab) === match[1] && path.parts.some((ref) => { const word = wordOf(locale, ref); return word !== undefined && part.startsWith(word) }))
+            if (!isPage && !isTabPart) wrong.push(`${namespace}:${key}: ${match[1]} › ${rest}`)
           }
         }
       }

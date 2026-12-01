@@ -1,7 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
+import { BASKET_NS } from '../parts'
 import { readBasketDesign } from './api'
 import { designProblemOf, type DesignLoad } from './model'
 import { DesignWindowView } from './view/DesignWindowView'
@@ -12,6 +14,7 @@ import { DesignWindowView } from './view/DesignWindowView'
  */
 export function DesignWindow({ code, title, onClose }: { readonly code: string; readonly title: string; readonly onClose: () => void }) {
   const { api, online, sessionEnded, floorLocale } = useFloor()
+  const tb = useT(BASKET_NS)
   const [load, setLoad] = useState<DesignLoad>({ state: 'reading' })
   const alive = useRef(true)
   useEffect(
@@ -28,8 +31,8 @@ export function DesignWindow({ code, title, onClose }: { readonly code: string; 
     if (!alive.current) return
     if (answer.ok) return setLoad({ state: 'ready', design: answer.value })
     if (answer.problem.kind === 'signedOut') return void sessionEnded()
-    setLoad(designProblemOf(answer.problem))
-  }, [api, code, online, sessionEnded])
+    setLoad(designProblemOf(answer.problem, tb))
+  }, [api, code, online, sessionEnded, tb])
 
   useEffect(() => {
     void read()

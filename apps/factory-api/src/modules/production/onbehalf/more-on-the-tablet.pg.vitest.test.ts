@@ -408,7 +408,9 @@ describe('a comment or a photo from the floor (MES-101, COL-017)', () => {
     expect(posted.files).toBe(1)
     const [message] = await admin('SELECT "authorKind"::text AS kind, "authorId", "authorName", "bodyText", "attachmentFileIds", audience::text AS audience, "forFloor" FROM "Message" WHERE id = $1', [posted.messageId])
     expect(message).toMatchObject({ kind: 'WORKER', authorId: operator, authorName: 'Seed Worker A1-1', audience: 'OFFICE', attachmentFileIds: [fileId], forFloor: true })
-    expect(message!.bodyText).toMatch(/^Stitching differs \(W2B47-BN-.* at Op 20 .*\): Left sleeve$/)
+    // Pin moved (owr-s5-24 step 1, look S5-3 (5), to the new truth): the note names the basket by its NAME ("B-<n>" of W2B47-BN-<n>-…).
+    expect(message!.bodyText).toMatch(/^Stitching differs \(B-\d+ at Op 20 .*\): Left sleeve$/)
+    expect(message!.bodyText).not.toContain('W2B47-BN-')
     expect((await ok('op', 'POST', base(), body, 200)).messageId).toBe(posted.messageId)
     const thread = await ok('office', 'GET', `/threads/WorkOrder/${wo}`)
     expect(thread.messages.some((row: Json) => row.id === posted.messageId)).toBe(true)
