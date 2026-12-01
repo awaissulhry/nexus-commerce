@@ -82,7 +82,8 @@ describe('Margin: the design\'s sentence (prototype rec.js:685)', () => {
     expect(margin).toContain('useState<FoldId | null>(null)')
     expect(margin).toContain('answer={design ? <DesignMarginAnswer view={view} detail={detail} /> : lineOf(view.answer.map(say))}')
     expect(margin).toContain("more={design ? undefined : <LineMenuButton label={t('moneyTab.margin.more')} items={items} />}")
-    expect(margin).toContain('{design ? (\n          <div className="fw-om-mg-fold">\n            <WithMessages namespaces={[MARGINS_NAMESPACE]}>\n              <MarginLines detail={detail} can={marginCan} />')
+    // owr-s2-39a (pin moved; the S2 lead after owr-s4-27): the design face's lines have no fold box (no line, no 8 px above the table).
+    expect(margin).toContain('{design ? (\n          <div className="fw-om-mg-lines">\n            <WithMessages namespaces={[MARGINS_NAMESPACE]}>\n              <MarginLines detail={detail} can={marginCan} />')
     expect(margin).not.toContain('owr.money.margin.counted')
   })
 })

@@ -158,6 +158,7 @@
     },
     "openOn": "Open on {record} ›",
     "openOnChanges": "Open on the Changes tab ›",
+    "openMoney": "Open Money",
     "older": {
       "show_one": "Show {count} older",
       "show_other": "Show {count} older",
@@ -331,6 +332,7 @@
   "add": {
     "title": "Add a file",
     "titleAsk": "Upload for this ask",
+    "newOrder": "New order",
     "file": "The file",
     "pick": "Choose a file",
     "name": "Its name",

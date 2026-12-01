@@ -31,6 +31,7 @@ import { ownColumnsOf, type RecordOwnColumns } from '../own-columns/read'
 import { lateWhere } from './orders'
 import { orderProductionColumns, type ProductionColumns } from './production-columns'
 import type { OrderSheetQuery, SheetLineView, SheetRowView } from './sheet-contract'
+import { rowPairOf, sheetPairFiles, sheetPairs, type PairFiles, type PairLine } from './sheet-pairs' // owr-s2-40 (D3 a): the front + back pair
 import { dayOrNull, LEFT } from './store'
 
 /**
@@ -164,13 +165,22 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
     const nextCursor = merged.length > query.limit && last ? encodeSheetCursor({ at: last.row.updatedAt.getTime(), id: last.row.id }) : null
     const tiles = await tilesOf(client, actor, orders, requests, today)
     const counts = await countsOf(client, orders, requests)
-    const built = await rowsOf(client, context, actor, own, page, today)
-    return { built, tiles, counts, nextCursor }
+    const { rows: built, pairFiles } = await rowsOf(client, context, actor, own, page, today)
+    // owr-s2-40 (D3 a): the records with a picture of their own chosen draw it, never their first line's pair.
+    const chosen = new Set(page.flatMap((entry) => (entry.row.pictureFileId ? [entry.row.id] : [])))
+    return { built, pairFiles, chosen, tiles, counts, nextCursor }
   })
   // The new messages per row (each thread checked as the thread page checks it), read after the page.
   const unread = read.built.length > 0 ? (await unreadCounts(caller, read.built.map((row) => ({ type: row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest', id: row.id })))).counts : []
   const unreadOf = new Map(unread.map((count) => [`${count.recordType}:${count.recordId}`, count.newCount]))
-  const rows: SheetRowView[] = read.built.map((row) => ({ ...row, news: { ...row.news, unread: unreadOf.get(`${row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest'}:${row.id}`) ?? 0 } }))
+  // owr-s2-40 (D3 a): the pairs' small addresses, presigned after the read (./sheet-pairs.ts; a store that does not answer: none).
+  const pairs = await sheetPairs(caller, read.pairFiles)
+  const rows: SheetRowView[] = read.built.map((row) => ({
+    ...row,
+    news: { ...row.news, unread: unreadOf.get(`${row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest'}:${row.id}`) ?? 0 },
+    pictures: rowPairOf(read.chosen.has(row.id), row.lines, pairs),
+    lines: row.lines.map((line) => ({ ...line, pictures: pairs.get(line.id) ?? null })),
+  }))
   return { rows, tiles: read.tiles, counts: read.counts, nextCursor: read.nextCursor }
 }
 
@@ -225,8 +235,8 @@ async function tilesOf(client: Reader, actor: Actor, orders: Prisma.SalesOrderWh
 
 type BuiltRow = Omit<SheetRowView, 'news'> & { news: SheetRowView['news'] }
 
-async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own: Awaited<ReturnType<typeof ownOrdersOf>>, page: readonly Picked[], today: BusinessDate): Promise<BuiltRow[]> {
-  if (page.length === 0) return []
+async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own: Awaited<ReturnType<typeof ownOrdersOf>>, page: readonly Picked[], today: BusinessDate): Promise<{ readonly rows: BuiltRow[]; readonly pairFiles: Map<string, PairFiles> }> {
+  if (page.length === 0) return { rows: [], pairFiles: new Map() }
   const orderRows = page.flatMap((entry) => (entry.kind === 'ORDER' ? [entry.row] : []))
   const requestRows = page.flatMap((entry) => (entry.kind === 'REQUEST' ? [entry.row] : []))
   const orderFacts = await orderFactsOf(client, context, actor, own, orderRows, today)
@@ -253,7 +263,9 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
     for (const [id, bar] of bars) requestDepartments.set(id, bar)
   }
   const lastChanges = await lastChangesOf(client, page)
-  return page.map((entry): BuiltRow => {
+  // owr-s2-40 (D3 a): the front + back pairs' files of the page's lines (./sheet-pairs.ts: its walls), read here; addressed after the read.
+  const pairFiles = await sheetPairFiles(client, actor, [...orderFacts.pairLines, ...requestFacts.pairLines])
+  const rows = page.map((entry): BuiltRow => {
     const scope = { companyId: entry.row.companyId, partyId: entry.row.partyId }
     const party = { id: entry.row.partyId, code: entry.row.party.code, name: entry.row.party.legalName, tradeName: entry.row.party.tradeName } // owr-s2-37b: + tradeName
     const customerOnHold = onHold.has(`${entry.row.partyId}|${entry.row.companyId}`)
@@ -343,6 +355,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       lastChange: lastChanges.get(row.id) ?? null,
     }
   })
+  return { rows, pairFiles }
 }
 
 // ---- the own columns (R62) of a page's lines — read ONLY through S1's ONE reader (own-columns/read.ts ownColumnsOf: a column switched
@@ -374,7 +387,8 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const remakeOf = new Map<string, { id: string; number: string }>()
   const notices = new Map<string, number>()
   const printAgain = new Set<string>()
-  if (rows.length === 0) return { of, lines, firstStyle, design, remakeOf, notices, printAgain }
+  const pairLines: PairLine[] = [] // owr-s2-40 (D3 a): the lines that may draw a front + back pair, with their order's customer
+  if (rows.length === 0) return { of, lines, firstStyle, design, remakeOf, notices, printAgain, pairLines }
   const ids = rows.map((row) => row.id)
   const lineRows = await client.salesOrderLine.findMany({
     where: { orderId: { in: ids }, kind: { not: 'FEE' } },
@@ -382,6 +396,8 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     orderBy: [{ orderId: 'asc' }, { seq: 'asc' }],
   })
   for (const line of lineRows) if (!firstStyle.has(line.orderId)) firstStyle.set(line.orderId, line.styleId)
+  const partyOf = new Map(rows.map((row) => [row.id, row.partyId]))
+  for (const line of lineRows) if (sheetLineKindOf(line.kind)) pairLines.push({ id: line.id, partyId: partyOf.get(line.orderId)!, styleId: line.styleId, colourwayId: line.colourwayId })
   // "Printed" = an OrderPrint FIRST row exists (S3 writes it at "Print and start the work").
   const printed = new Set((await client.orderPrint.findMany({ where: { salesOrderId: { in: ids }, kind: 'FIRST' }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
   // The shipments that left (the life word: delivered once every one that left was delivered) and the shipped pieces.
@@ -488,7 +504,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     select: { workOrder: { select: { sizes: { select: { salesOrderLine: { select: { orderId: true } } } } } } },
   })
   for (const call of paper) for (const size of call.workOrder?.sizes ?? []) if (size.salesOrderLine && ids.includes(size.salesOrderLine.orderId)) printAgain.add(size.salesOrderLine.orderId)
-  return { of, lines, firstStyle, design, remakeOf, notices, printAgain }
+  return { of, lines, firstStyle, design, remakeOf, notices, printAgain, pairLines }
 }
 
 // ---- REQUEST rows -----------------------------------------------------------------------------------------------------------
@@ -502,7 +518,8 @@ interface RequestFacts {
 async function requestFactsOf(client: Reader, actor: Actor, rows: readonly RequestRowRead[], today: BusinessDate) {
   const of = new Map<string, RequestFacts & { readonly lines: SheetLineView[] }>()
   const firstStyle = new Map<string, string>()
-  if (rows.length === 0) return { of, firstStyle }
+  const pairLines: PairLine[] = [] // owr-s2-40 (D3 a): the lines that may draw a front + back pair, with their request's customer
+  if (rows.length === 0) return { of, firstStyle, pairLines }
   const ids = rows.map((row) => row.id)
   // The live lines of the drafts (S1's readLines leaves a line taken out — removedAt — out), their people and files.
   const lineRows: LineRow[] = await readLines(client, ids)
@@ -545,8 +562,9 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
       }]
     })
     of.set(row.id, { pieces: lines.reduce((sum, line) => sum + line.pieces, 0), openDetails: open.openCount, sentAsText: mine.some((line) => line.styleId === null), lines })
+    for (const line of mine) if (sheetLineKindOf(line.kind) && line.styleId) pairLines.push({ id: line.id, partyId: row.partyId, styleId: line.styleId, colourwayId: line.colourwayId })
   }
-  return { of, firstStyle }
+  return { of, firstStyle, pairLines }
 }
 
 // ---- owb-of-wf2 (W3): the List's "Last change" — each record's newest audit row that may be named (views.ts lastChangeOf's rule) --

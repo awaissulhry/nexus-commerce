@@ -3,14 +3,15 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { Banknote, Check, CircleAlert, Clock, Factory, Hand, Hourglass, Info, Receipt, Send, Truck } from 'lucide-react'
+import { Banknote, Check, CircleAlert, Clock, Factory, Hand, Hourglass, Info, Receipt, Send, SlidersVertical, Truck, X } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Button, ExpandToggle, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../../shell/nav/office-nav'
-import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
+import { useRecordFrame, type RecordFrameState } from '../../../../../_shared/record-frame/RecordFrame'
+import type { Translate } from '../../../../../../lib/i18n/messages' // owr-s2-39a step 5: the row builder's words
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import { money } from '../../../../quotes/model'
 import type { DepositRequest, Order, PlanPayment } from '../../../api'
@@ -47,26 +48,11 @@ export function PlanRowView({ row, order, model, actions, say, final }: { row: P
   const sdiWaits = model.can.issueInvoices && (sendNext === 'SEND' || sendNext === 'SEND_AGAIN')
   const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? (row.openAtFirst || sdiWaits)
-  const busy = model.busy || model.scheduleSteps?.busy ? t('schedule.verbs.held.busy') : null
-  const heldOf = (act: PlanAct): string | null => (act.held ? say(act.held) : busy)
+  // owr-s2-39a step 5: the row's acts and doors from ONE builder (planRowActs) — the old face's row ⋯ and the design face's ONE More.
+  const ctx: PlanRowCtx = { t, frameWords: f, say, order, model, actions, frame, search }
+  const { heldOf, run, items } = planRowActs(row, ctx)
   const title = say(row.title)
-  const step = row.step
   const request = row.request
-  const run = (act: PlanAct) => {
-    // F-OM-201: a hand act opens its window (mounted once by the page: MoneyDialogs).
-    if (isHandAct(act.id)) return actions?.onDialog?.({ kind: 'moneyPlan', act: act.id, stepId: step?.id ?? null, requestId: request?.id ?? null })
-    if (act.id === 'record' && request) return actions?.onDialog?.({ kind: 'depositPayment', requestId: request.id })
-    if (act.id === 'send' && request) return actions?.onDialog?.({ kind: 'depositLink', requestId: request.id })
-    if (act.id === 'stopPage' && request) return actions?.onDialog?.({ kind: 'stopPage', requestId: request.id }) // F-OM-202 (B-OM-022)
-    if (act.id === 'open' && step) return act.needsDay ? actions?.scheduleSteps?.onOpen?.(step) : actions?.scheduleSteps?.onConfirmOpen?.(step, null)
-    if (act.id === 'invoiceStep' && step) return actions?.scheduleSteps?.onInvoice?.(step)
-    if (act.id === 'waive') {
-      const stepKind = row.kind === 'BEFORE_SHIPPING' ? ('BEFORE_SHIPPING' as const) : ('DEPOSIT' as const)
-      const target = step ? { kind: 'step' as const, id: step.id, version: step.version } : request ? { kind: 'request' as const, id: request.id, version: request.version } : null
-      if (target) actions?.scheduleSteps?.onWaive?.({ target, label: title, stepKind })
-    }
-    return undefined
-  }
   const invoiceHref = (id: string, number: string | null) => `${model.prefix}${recordAddress({ type: 'Invoice', id, label: number ?? undefined, companyId: order.companyId }, OFFICE_PAGES)}`
 
   // ---- the ONE act ----
@@ -89,29 +75,6 @@ export function PlanRowView({ row, order, model, actions, say, final }: { row: P
     )
   ) : null
 
-  // ---- its ⋯: the other acts, the invoice, Discuss (threads.post), Copy link ----
-  const items: MenuItemDef[] = row.more.map((entry) => {
-    const held = heldOf(entry)
-    if (entry.id === 'payInvoice' && row.invoice) return { id: entry.id, label: say(entry.label), href: financePayHref(model.prefix, row.invoice.id) }
-    return { id: entry.id, label: say(entry.label), disabled: !!held, description: held ?? undefined, onSelect: () => void run(entry) }
-  })
-  if (row.invoice && model.can.viewInvoices) items.push({ id: 'invoice', label: t('moneyTab.plan.menu.openInvoice', { number: row.invoice.number }), href: invoiceHref(row.invoice.id, row.invoice.number) })
-  if (model.can.threadsPost && frame?.discuss) {
-    const part = say(row.discuss.part)
-    // F-SA-266: Money's rows are discussed in office notes only (a chip here never goes into a reply).
-    const yourOrder = order.customerSeq ? t('discuss.yourOrderSeq', { seq: order.customerSeq }) : t('discuss.yourOrder')
-    const about = discussAboutOf(order, { yourOrder, firstLine: (words) => t('discuss.firstLine', { thing: words }) }, { part, target: row.discuss.target, officeOnly: true })
-    items.push({ id: 'discuss', label: f('discuss.of', { thing: part }), onSelect: () => frame.discuss?.({ record: { type: 'SalesOrder', id: order.id }, about }) })
-  }
-  // F-OM-fx3 (W-08): Show in the thread — a read door (Read-only keeps it): the feed at this row's newest moment.
-  const showAt = row.showAt
-  if (showAt && frame?.showInThread) items.push({ id: 'show', label: f('discuss.showInThread'), onSelect: () => frame.showInThread?.({ record: { type: 'SalesOrder', id: order.id }, at: showAt }) })
-  items.push({
-    id: 'link',
-    label: t('moneyTab.menu.copyLinkRow'),
-    onSelect: () => void navigator.clipboard?.writeText(new URL(`${tabHref(`${model.prefix}/sales/orders/${order.id}`, 'money', search)}#${row.anchor}`, window.location.href).toString()),
-  })
-
   const noteIcon = (tone: 'warning' | 'neutral', key: string) => (key.includes('production') || key.includes('extraWaits') || key.includes('depositMissing') ? <Factory size={13} aria-hidden /> : key.includes('holdsShipment') ? <Truck size={13} aria-hidden /> : tone === 'neutral' ? <Receipt size={13} aria-hidden /> : null)
   // owr-s2-37a step 4 (look round 6 S2-15; prototype rec.js:664-665 stepRow `.reqrow.payrow`): on the design face ONE row a step — its state
   // mark · "<b>Deposit · 30 %</b> · <b>€ 324</b>" with the due words small under it · the state chip · the ONE act · the row's own menu (the
@@ -119,11 +82,15 @@ export function PlanRowView({ row, order, model, actions, say, final }: { row: P
   if (design) {
     const mine = !final && act?.id === 'record'
     const due = [say(row.due), row.dueSub ? say(row.dueSub) : null, row.left !== null && row.left > 0 ? t('deposit.left', { amount: money(row.left, order.currency, locale) }) : null].filter((part): part is string => !!part)
+    // owr-s2-39a step 5 (look round 7 S2-15; P/rec.js:664 stepRow): no unfold and no row ⋯ — the design's ghost sliders button "Change the
+    // payment step: <label>" (rec.js:664 `ibtn('modal', 'ostep|…', 'sliders', …)`) on a step not paid; every other act and door of the row
+    // (its request's payments, its invoice) lives in the Money tab's ONE More (MoneyMore.tsx, D12) and under "Payments received".
+    const change = final ? null : (row.more.find((entry) => entry.id === 'CHANGE_STEP') ?? (act?.id === 'CHANGE_STEP' ? act : null))
+    const changeWords = w('owr.money.changeStep', { step: title })
     return (
       <div className={`fw-om-pr fw-om-payrow${mine ? ' is-mine' : ''}${row.done ? ' is-done' : ''}`} id={row.anchor} tabIndex={-1}>
         {row.alias ? <span id={row.alias} className="fw-om-alias" tabIndex={-1} /> : null}
         <div className="fw-om-payrow-r">
-          {row.unfolds ? <ExpandToggle expanded={open} label={t(open ? 'moneyTab.plan.fold' : 'moneyTab.plan.unfold')} onClick={() => setToggled(!open)} /> : null}
           <PayMark tone={row.pill.tone} />
           <span className="fw-om-payrow-w">
             <span className="fw-om-payrow-t">
@@ -161,10 +128,13 @@ export function PlanRowView({ row, order, model, actions, say, final }: { row: P
             ) : null}
           </span>
           <Pill tone={row.pill.tone}>{say(row.pill.word)}</Pill>
-          {final ? null : primary}
-          <LineMenuButton label={t('moneyTab.plan.more', { row: title })} items={items} />
+          {final || act === change ? null : primary}
+          {change ? (
+            <Button size="sm" variant="quiet" className="icon" aria-label={changeWords} title={changeWords} heldReason={heldOf(change)} onClick={() => run(change)}>
+              <SlidersVertical size={16} aria-hidden />
+            </Button>
+          ) : null}
         </div>
-        {row.unfolds && open && request ? <RequestBox row={row} request={request} order={order} model={model} actions={actions} invoiceHref={invoiceHref} say={say} /> : null}
       </div>
     )
   }
@@ -224,25 +194,159 @@ export function PlanRowView({ row, order, model, actions, say, final }: { row: P
   )
 }
 
+/** owr-s2-39a step 5: what a plan row's builder reads — the words, the order and its page, the frame's doors (Discuss, Show in the thread). */
+export interface PlanRowCtx {
+  readonly t: Translate
+  /** The record frame's words (`record-frame`: "Discuss …", "Show in the thread"). */
+  readonly frameWords: Translate
+  readonly say: Say
+  readonly order: Order
+  readonly model: OrderRecordModel
+  readonly actions?: OrderRecordActions | undefined
+  readonly frame: RecordFrameState | null
+  readonly search: string
+}
+
 /**
- * F-OM-202 (B-OM-017): one payment's ⋯ — Undo this payment… (the server's verdict: a door when it may; held in its words when the
- * state holds it — a TD02 issued for it: a credit note first, in Finance; hidden without the rights), Open in Finance › Payments ›
- * (payments.view), Copy the bank reference. A closed order: no undo.
+ * F-OM-103 / F-OM-201 → owr-s2-39a step 5 (look round 7 S2-15; the Owner's D12: an act the design has no place for lives in ONE More, never
+ * dropped) — ONE builder of a plan row's acts: why an act is held (its state's words, else the page's busy words), what an act does (a hand
+ * act opens its window, MoneyDialogs; record / send / stop the page; open, invoice, waive a step) and the row's doors — its other acts, its
+ * invoice, Discuss (threads.post), Show in the thread, Copy a link. The old face draws `items` in the row's ⋯; the design face in the
+ * Money tab's ONE More (MoneyMore.tsx). `skip`: acts the row draws itself (the design face's sliders button).
  */
+export function planRowActs(row: PlanRow, ctx: PlanRowCtx, skip: readonly PlanAct['id'][] = []) {
+  const { t, frameWords: f, say, order, model, actions, frame, search } = ctx
+  const busy = model.busy || model.scheduleSteps?.busy ? t('schedule.verbs.held.busy') : null
+  const heldOf = (act: PlanAct): string | null => (act.held ? say(act.held) : busy)
+  const title = say(row.title)
+  const step = row.step
+  const request = row.request
+  const run = (act: PlanAct) => {
+    // F-OM-201: a hand act opens its window (mounted once by the page: MoneyDialogs).
+    if (isHandAct(act.id)) return actions?.onDialog?.({ kind: 'moneyPlan', act: act.id, stepId: step?.id ?? null, requestId: request?.id ?? null })
+    if (act.id === 'record' && request) return actions?.onDialog?.({ kind: 'depositPayment', requestId: request.id })
+    if (act.id === 'send' && request) return actions?.onDialog?.({ kind: 'depositLink', requestId: request.id })
+    if (act.id === 'stopPage' && request) return actions?.onDialog?.({ kind: 'stopPage', requestId: request.id }) // F-OM-202 (B-OM-022)
+    if (act.id === 'open' && step) return act.needsDay ? actions?.scheduleSteps?.onOpen?.(step) : actions?.scheduleSteps?.onConfirmOpen?.(step, null)
+    if (act.id === 'invoiceStep' && step) return actions?.scheduleSteps?.onInvoice?.(step)
+    if (act.id === 'waive') {
+      const stepKind = row.kind === 'BEFORE_SHIPPING' ? ('BEFORE_SHIPPING' as const) : ('DEPOSIT' as const)
+      const target = step ? { kind: 'step' as const, id: step.id, version: step.version } : request ? { kind: 'request' as const, id: request.id, version: request.version } : null
+      if (target) actions?.scheduleSteps?.onWaive?.({ target, label: title, stepKind })
+    }
+    return undefined
+  }
+  const invoiceHref = (id: string, number: string | null) => `${model.prefix}${recordAddress({ type: 'Invoice', id, label: number ?? undefined, companyId: order.companyId }, OFFICE_PAGES)}`
+
+  // ---- its ⋯: the other acts, the invoice, Discuss (threads.post), Copy link ----
+  const items: MenuItemDef[] = row.more
+    .filter((entry) => !skip.includes(entry.id))
+    .map((entry) => {
+      const held = heldOf(entry)
+      if (entry.id === 'payInvoice' && row.invoice) return { id: entry.id, label: say(entry.label), href: financePayHref(model.prefix, row.invoice.id) }
+      return { id: entry.id, label: say(entry.label), disabled: !!held, description: held ?? undefined, onSelect: () => void run(entry) }
+    })
+  if (row.invoice && model.can.viewInvoices) items.push({ id: 'invoice', label: t('moneyTab.plan.menu.openInvoice', { number: row.invoice.number }), href: invoiceHref(row.invoice.id, row.invoice.number) })
+  if (model.can.threadsPost && frame?.discuss) {
+    const part = say(row.discuss.part)
+    // F-SA-266: Money's rows are discussed in office notes only (a chip here never goes into a reply).
+    const yourOrder = order.customerSeq ? t('discuss.yourOrderSeq', { seq: order.customerSeq }) : t('discuss.yourOrder')
+    const about = discussAboutOf(order, { yourOrder, firstLine: (words) => t('discuss.firstLine', { thing: words }) }, { part, target: row.discuss.target, officeOnly: true })
+    items.push({ id: 'discuss', label: f('discuss.of', { thing: part }), onSelect: () => frame.discuss?.({ record: { type: 'SalesOrder', id: order.id }, about }) })
+  }
+  // F-OM-fx3 (W-08): Show in the thread — a read door (Read-only keeps it): the feed at this row's newest moment.
+  const showAt = row.showAt
+  if (showAt && frame?.showInThread) items.push({ id: 'show', label: f('discuss.showInThread'), onSelect: () => frame.showInThread?.({ record: { type: 'SalesOrder', id: order.id }, at: showAt }) })
+  items.push({
+    id: 'link',
+    label: t('moneyTab.menu.copyLinkRow'),
+    onSelect: () => void navigator.clipboard?.writeText(new URL(`${tabHref(`${model.prefix}/sales/orders/${order.id}`, 'money', search)}#${row.anchor}`, window.location.href).toString()),
+  })
+  return { heldOf, run, items }
+}
+
+/**
+ * F-OM-202 (B-OM-017): one payment's doors — Undo this payment… (the server's verdict: a door when it may; held in its words when the
+ * state holds it — a TD02 issued for it: a credit note first, in Finance; hidden without the rights), Open in Finance › Payments ›
+ * (payments.view), Copy the bank reference. A closed order: no undo. owr-s2-39a step 5: ONE builder — the old face's payment ⋯, the
+ * design face's "Payments received" row (its take-out X) and the Money tab's ONE More (the rest).
+ */
+export function paymentActs(payment: PlanPayment, request: DepositRequest, ctx: { readonly t: Translate; readonly locale: string; readonly model: OrderRecordModel; readonly actions?: OrderRecordActions | undefined }) {
+  const { t, locale, model, actions } = ctx
+  const order = model.order.status === 'ready' ? model.order.value : null
+  const final = !order || order.status === 'CLOSED' || order.status === 'CANCELLED'
+  const undo = payment.undo
+  const why = undo?.why ? undo.why[locale === 'it' ? 'it' : 'en'] : null
+  // null: no undo for this reader (no right, a closed order); `held`: shown, held in the server's words.
+  const takeOut = !final && undo && (undo.may || undo.why) ? { held: undo.may ? null : why, run: () => actions?.onDialog?.({ kind: 'undoPayment', requestId: request.id, paymentId: payment.paymentId }) } : null
+  const doors: MenuItemDef[] = []
+  if (model.can.viewPayments) doors.push({ id: 'open', label: t('moneyTab.payment.open'), href: `${model.prefix}${recordAddress({ type: 'Payment', id: payment.paymentId, label: payment.externalRef, companyId: order?.companyId }, OFFICE_PAGES)}` })
+  doors.push({ id: 'ref', label: t('moneyTab.payment.copyRef'), onSelect: () => void navigator.clipboard?.writeText(payment.externalRef) })
+  const undoItem: MenuItemDef[] = takeOut ? [takeOut.held === null ? { id: 'undo', label: t('moneyTab.payment.undo'), onSelect: takeOut.run } : { id: 'undo', label: t('moneyTab.payment.undo'), disabled: true, description: takeOut.held ?? undefined }] : []
+  return { takeOut, doors, items: [...undoItem, ...doors] }
+}
+
+/** F-OM-202: one payment's ⋯ on the old face (paymentActs' items). */
 function PaymentMenu({ payment, request, model, actions }: { payment: PlanPayment; request: DepositRequest; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
   const locale = useLocale()
-  const order = model.order.status === 'ready' ? model.order.value : null
-  const final = !order || order.status === 'CLOSED' || order.status === 'CANCELLED'
-  const items: MenuItemDef[] = []
-  const undo = payment.undo
-  if (!final && undo && (undo.may || undo.why)) {
-    const why = undo.why ? undo.why[locale === 'it' ? 'it' : 'en'] : null
-    items.push(undo.may ? { id: 'undo', label: t('moneyTab.payment.undo'), onSelect: () => actions?.onDialog?.({ kind: 'undoPayment', requestId: request.id, paymentId: payment.paymentId }) } : { id: 'undo', label: t('moneyTab.payment.undo'), disabled: true, description: why ?? undefined })
-  }
-  if (model.can.viewPayments) items.push({ id: 'open', label: t('moneyTab.payment.open'), href: `${model.prefix}${recordAddress({ type: 'Payment', id: payment.paymentId, label: payment.externalRef, companyId: order?.companyId }, OFFICE_PAGES)}` })
-  items.push({ id: 'ref', label: t('moneyTab.payment.copyRef'), onSelect: () => void navigator.clipboard?.writeText(payment.externalRef) })
+  const { items } = paymentActs(payment, request, { t, locale, model, actions })
   return <LineMenuButton label={t('moneyTab.payment.more', { date: formatDate(dayInstant(payment.receivedOn), { locale }) })} items={items} />
+}
+
+/** owr-s2-39a step 5: every payment the plan's rows carry, with its request (the design's ONE list "Payments received"), newest last. */
+export function receivedPaymentsOf(rows: readonly PlanRow[]): { readonly payment: PlanPayment; readonly request: DepositRequest }[] {
+  return rows.flatMap((row) => (row.request && row.payments ? row.payments.map((payment) => ({ payment, request: row.request! })) : [])).sort((a, b) => a.payment.receivedOn.localeCompare(b.payment.receivedOn))
+}
+
+/**
+ * owr-s2-39a step 5 (look round 7 S2-15; P/rec.js:667 payRows + `grp('Payments received', n, rows)`): on the design face the payments that
+ * came in, under the steps — ONE group "PAYMENTS RECEIVED n", a row each: ✓ · <b>€ amount</b> (the price grain) · how · the day · its bank
+ * reference; at its end the ghost ✕ "Take this payment out" (Undo this payment…, the 6-second take-out of O15) where the reader may undo it,
+ * held in the server's words where the state holds it, else the green "Received". Its other doors (Open in Finance ›, Copy the bank
+ * reference) are in the Money tab's ONE More. Payments come with the plan read (payments.view): without it, nothing is drawn.
+ */
+export function PaymentsReceived({ rows, model, actions }: { rows: readonly PlanRow[]; model: OrderRecordModel; actions?: OrderRecordActions }) {
+  const t = useT('orders')
+  const w = useFlowWords()
+  const locale = useLocale()
+  const paid = model.can.viewPayments ? receivedPaymentsOf(rows) : []
+  if (paid.length === 0) return null
+  const busy = model.busy ? t('held.busy') : null
+  return (
+    <div className="fw-om-pgrp" role="group" aria-label={w('owr.money.received')}>
+      <div className="fw-om-pgrp-h">
+        {w('owr.money.received')}
+        <span className="fw-om-pgrp-n">{paid.length}</span>
+      </div>
+      {paid.map(({ payment, request }) => {
+        const method = t(`moneyTab.plan.method.${payment.method}`)
+        const how = method === `moneyTab.plan.method.${payment.method}` ? null : method
+        const { takeOut } = paymentActs(payment, request, { t, locale, model, actions })
+        const takeOutWords = w('owr.money.takeOut')
+        return (
+          <div key={payment.allocationId} className="fw-om-pr fw-om-payrow">
+            <div className="fw-om-payrow-r">
+              <Check size={15} aria-hidden className="fw-om-paymark is-success" />
+              <span className="fw-om-payrow-w">
+                <span className="fw-om-payrow-t">
+                  <b>{model.can.price && payment.amount !== undefined ? money(payment.amount, request.currency, locale) : w('owr.money.aPayment')}</b>
+                  <span>{[how, formatDate(dayInstant(payment.receivedOn), { locale }), t('moneyTab.plan.payments.ref', { ref: payment.externalRef })].filter(Boolean).join(' · ')}</span>
+                </span>
+              </span>
+              {takeOut ? (
+                <Button size="sm" variant="quiet" className="icon" aria-label={takeOutWords} title={takeOutWords} heldReason={takeOut.held ?? busy} onClick={takeOut.run}>
+                  <X size={16} aria-hidden />
+                </Button>
+              ) : (
+                <Pill tone="success">{w('owr.money.receivedOne')}</Pill>
+              )}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 /** owr-s2-37a step 4 (prototype rec.js:618 PAY_STATE icons): the row's state mark — paid ✓, open / part paid ⧗, not due yet a clock. */

@@ -126,3 +126,15 @@
   .fw-os-ar-x { text-align: end; align-items: flex-end; }
 }
 .fw-os-al-foot { padding-top: var(--nds-space-8); display: flex; gap: var(--nds-space-8) var(--nds-space-16); flex-wrap: wrap; align-items: center; font-size: var(--nds-font-size-sm); }
+
+/* owr-s2-39a (look round 7 W-14f; prototype v2.css:884 `.reqrow` + :920 `.wgroup`, ship.js:169): the design's claim rows on the order page —
+   each case a soft raised row (its mark · "Return · <its words>" with who, when and its shipment small under it · the flag); the whole row
+   opens its record. Tokens only, light and dark; it wraps at 375 px. */
+.fw-os-claims { display: grid; gap: var(--nds-space-6); min-width: 0; }
+.fw-os-claim { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); color: var(--nds-text); text-decoration: none; min-width: 0; }
+.fw-os-claim:hover { border-color: var(--nds-border); }
+.fw-os-claim:focus-visible { outline: 2px solid var(--nds-focus-ring); outline-offset: 2px; }
+.fw-os-claim-i { flex: none; color: var(--nds-text-2); }
+.fw-os-claim-w { flex: 1 1 190px; display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; font-size: var(--nds-font-size-sm); }
+.fw-os-claim-w > span > b { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
+.fw-os-claim-w > small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }

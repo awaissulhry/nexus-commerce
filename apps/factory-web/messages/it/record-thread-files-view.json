@@ -158,6 +158,7 @@
     },
     "openOn": "Apri su {record} ›",
     "openOnChanges": "Apri nella scheda Modifiche ›",
+    "openMoney": "Apri Importi",
     "older": {
       "show_one": "Mostra {count} precedente",
       "show_other": "Mostra {count} precedenti",
@@ -331,6 +332,7 @@
   "add": {
     "title": "Aggiungi un file",
     "titleAsk": "Carica per questa richiesta",
+    "newOrder": "Nuovo ordine",
     "file": "Il file",
     "pick": "Scegli un file",
     "name": "Il suo nome",

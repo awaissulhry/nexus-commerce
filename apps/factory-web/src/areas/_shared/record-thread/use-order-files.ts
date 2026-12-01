@@ -78,6 +78,8 @@ export function useOrderFiles(
     /** fx5w (W-09): the reader sees prices (the price grain); false: "Ask for a file…" offers no "This file shows prices". */
     readonly canSeePrices?: boolean
     // ---- end F-OF-301
+    /** owr-s2-41 step 2 (prototype dl.js:80 "Open Money"): the page's Money tab, from an invoice's paper in the viewer; absent: no door. */
+    readonly onMoney?: () => void
   },
 ) {
   const { orderId, enabled, partyId, canShare, keep = false } = input
@@ -237,6 +239,7 @@ export function useOrderFiles(
     onViewerRetry: viewer.onRetry, // F-OF-104 (F7-B1)
     onOrderPreviewFailed: previews.stale, // F-OF-104 (F7-B3)
     onViewerDownload: (fileId) => void download(fileId),
+    ...(input.onMoney ? { onViewerMoney: input.onMoney } : {}), // owr-s2-41 step 2: "Open Money" in the viewer
     // F-OP-125 (B5): a worksheet through the made-to-measure route (it records the opening on the profile), in a new tab.
     onOrderWorksheet: (sheet) => {
       void openWorksheet(api, sheet.profileId, sheet.documentId)

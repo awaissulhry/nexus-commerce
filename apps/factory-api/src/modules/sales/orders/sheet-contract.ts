@@ -20,6 +20,20 @@ const party = output({ id: id(), code: z.string(), name: z.string() })
 const sheetParty = output({ id: id(), code: z.string(), name: z.string(), tradeName: z.string().nullable() })
 const life = z.enum(ORDER_LIFE)
 
+// ---- owr-s2-40 (plan.md § 3 D3 a; prototype ui.js:17-19 pagePic / orderPage, sheet.js:127-128: "a line shows its front + back pair in
+// its colour"): the front + back pair, in the portal's `linePair` shape (portal-orders/contract.ts) — ADDITIVE.
+/** One side: only the small preview's address (60 seconds; null until the preview exists). */
+const pairSide = output({ small: output({ url: z.string(), expiresAt: instant() }).nullable() })
+/**
+ * A line's FRONT and BACK pictures in its colour (BASE's StyleImage.view: the colourway's own first — its main one, then by its place
+ * in the gallery — else one marked so with no colourway; never another colourway's), each null when none is marked so. The walls:
+ * files.read over the file's company (the row's own picture rule), a style of the row's own customer label or of our own collection
+ * only (the brand wall: never another customer's own-label picture on this row), AVAILABLE picture files, never a priced one, only
+ * the SMALL preview's address. A store that does not answer never fails the sheet: no address (the row's one picture as before).
+ */
+const sheetPair = output({ front: pairSide.nullable(), back: pairSide.nullable() })
+// ---- end owr-s2-40
+
 const ownValue = output({
   columnId: id(),
   name: z.string(),
@@ -39,6 +53,8 @@ const sheetLine = output({
   pieces: z.number().int(),
   own: z.array(ownValue),
   asks: z.array(output({ requestId: id(), column: z.enum(SHEET_ASK_COLUMNS), from: z.string(), to: z.string() })),
+  /** owr-s2-40 (D3 a): the line's front + back pair in its colour (`sheetPair`); null: none marked, or a line naming no product. */
+  pictures: sheetPair.nullable().optional(),
 })
 
 const sheetRow = output({
@@ -57,6 +73,12 @@ const sheetRow = output({
   /** ORDER only: the production's stage and health words' keys, and whether a work order is held. */
   where: output({ stage: z.string().nullable(), health: z.string().nullable(), held: z.boolean() }).nullable(),
   picture: picture.nullable(),
+  /**
+   * owr-s2-40 (D3 a; prototype ui.js:19 orderPage: the order's chosen picture, else the FIRST line's page — its front + back — with
+   * "+n"): the pair the row's own picture place draws — the pair of its first line that names a product, only while no picture of the
+   * record's own is chosen (pictureFileId: the chosen one is drawn instead, as before). null: none (the row's one picture as before).
+   */
+  pictures: sheetPair.nullable().optional(),
   news: output({
     unread: z.number().int(),
     openAsks: z.number().int(),

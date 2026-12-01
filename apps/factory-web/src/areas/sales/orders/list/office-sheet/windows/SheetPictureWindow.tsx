@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useOfficeApi, useOfficeSession } from '../../../../../../lib/session/context'
+import { useT } from '../../../../../../lib/i18n/provider' // owr-s2-39a step 1: a draft's name in the window ("Draft", the row's own word)
 import { OrderPictureWindow } from '../../../../../../lib/record-picture/OrderPictureWindow'
 import { isPictureFile, pictureKindOf, type PictureChoice } from '../../../../../../lib/record-picture/order-picture'
 import { orderPicturePath, orderPictureSaver } from '../../../../../../lib/record-picture/api'
@@ -10,6 +11,7 @@ import type { SheetPictures } from '../../../../../../lib/orders-sheet/pictures'
 import { readOrderFiles } from '../../../../../_shared/record-thread/api'
 import { officeDraftPort } from '../../../draft/api'
 import type { SheetRowRead } from '../api'
+import { NS } from '../map'
 
 /** The files that may be an order's picture: an image or a PDF the customer can open (never office only, never a size sheet). */
 export function pictureChoicesOf(files: ReadonlyArray<{ readonly id: string; readonly name: string; readonly contentType: string; readonly audience?: string; readonly locked?: boolean; readonly sheet?: boolean }>): PictureChoice[] {
@@ -28,6 +30,7 @@ export function pictureChoicesOf(files: ReadonlyArray<{ readonly id: string; rea
  */
 export function SheetPictureWindow({ row, pictures, onClose, onDone }: { row: SheetRowRead; pictures: SheetPictures; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
+  const t = useT(NS)
   const [choices, setChoices] = useState<readonly PictureChoice[]>([])
 
   useEffect(() => {
@@ -60,7 +63,9 @@ export function SheetPictureWindow({ row, pictures, onClose, onDone }: { row: Sh
     <OrderPictureWindow
       open
       onClose={onClose}
-      number={row.number ?? row.subject ?? ''}
+      // owr-s2-39a step 1 (look round 7 M-115 "No-subject"; P/rec.js:80): the window names the order by the ONE rule (OrderPictureWindowView):
+      // its number — a draft has none (D7): the row's own word "Draft" — and its subject, else "New order"; never the subject twice.
+      number={row.number ?? t('part.noNumber')}
       subject={row.subject}
       record={{ source: pictures.sourceOf({ kind: row.kind }), recordId: row.id, read: pictures.read }}
       now={{ fileId: row.picture?.fileId ?? null, version: row.version }}

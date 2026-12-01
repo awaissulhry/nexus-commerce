@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
+import { browserAddress } from '../../../../../lib/api/browser-address' // owr-s2-40: a pair's small address through this app's /api
 
 /**
  * owb-of3 — the office Orders sheet's reads and its few own writes, with the web's own zod schemas (unknown keys dropped; a field
@@ -18,6 +19,13 @@ export const isSheetFilter = (value: string | null | undefined): value is SheetF
 const picture = z.object({ fileId: z.string(), contentType: z.string(), small: z.boolean() }).nullable()
 const own = z.object({ columnId: z.string(), name: z.string(), kind: z.enum(['TEXT', 'YES_NO', 'CHOICE', 'NUMBER', 'DATE']), value: z.union([z.string(), z.number(), z.boolean()]).nullable() })
 const ask = z.object({ requestId: z.string(), column: z.enum(['product', 'material', 'sizes', 'pieces', 'cancel']), from: z.string(), to: z.string() })
+/**
+ * owr-s2-40 (plan.md § 3 D3 a; the server's `sheetPair`, additive): a line's — and a row's — FRONT and BACK pictures in its colour, each
+ * side only its small preview's address (60 seconds; null until the preview exists), opened through this app's `/api` when it is a
+ * path; a side null: none marked. Absent (an older answer) or a shape this page does not know: none (the one picture as before).
+ */
+const pairSide = z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable()
+const pair = z.object({ front: pairSide, back: pairSide }).nullable().optional().catch(undefined)
 
 export const sheetLineSchema = z.object({
   id: z.string(),
@@ -31,6 +39,7 @@ export const sheetLineSchema = z.object({
   pieces: z.number(),
   own: z.array(own).default([]),
   asks: z.array(ask).default([]),
+  pictures: pair, // owr-s2-40 (D3 a)
 })
 export type SheetLineRead = z.infer<typeof sheetLineSchema>
 
@@ -64,6 +73,8 @@ export const sheetRowSchema = z.object({
   daysLate: z.number().nullable(),
   where: z.object({ stage: z.string().nullable(), health: z.string().nullable(), held: z.boolean() }).nullable(),
   picture,
+  /** owr-s2-40 (D3 a): the pair the row's picture place draws (its first product line's, while no picture of its own is chosen). */
+  pictures: pair,
   news: sheetNewsSchema,
   restricted: z.boolean(),
   customerOnHold: z.boolean(),

@@ -149,21 +149,45 @@ export function feedPlaceOf(was: Drawn | null, now: Omit<Drawn, 'fromEnd'>, scro
 export const atFeedEnd = (fromEnd: number, clientHeight: number): boolean => fromEnd <= clientHeight + 2
 
 /**
+ * owr-s5-27 step 1 — whether the feed HOLDS its end (`held`: it stood there and nobody moved it up since) and where it stood when it was
+ * last seen (`top`, its scrollTop).
+ */
+export interface FeedHold {
+  readonly held: boolean
+  readonly top: number
+}
+
+/** A feed opens holding its end (the newest in view, as the prototype's feed). */
+export const OPEN_HOLD: FeedHold = { held: true, top: 0 }
+
+/**
  * owr-s5-26 step 6 (look7-A: a basket chat opened at its TOP, the newest photo out of view) — a photo of the feed has no height until it
  * loads (parts.tsx PhotoBlock: its size is the picture's), so the jump to the end ran on a shorter feed and the photos then grew it under
- * the view. When a picture loads: a feed that stood at its end goes to its end again (the newest in view, as the prototype's feed);
- * one the person scrolled up (or a jump to a message moved) stays where it is. The new place is what the feed drew (`fromEnd`).
+ * the view: a feed that stood at its end goes to its end again (the newest in view, as the prototype's feed).
+ * owr-s5-27 step 1 (look8 S5-3 (9b): once in six phone opens B-0001J2's chat stood 324 px above its end, every picture loaded) — the
+ * owr-s5-26 rule judged "at its end" from the place the last scroll event read. That event can come from the feed's own jump AFTER a
+ * second picture already grew the feed (a picture has its size before its `load`), and the phone's sheet can change the room under it:
+ * the place read was then "above the end", and the next picture let the feed stand there. Now the feed HOLDS its end (`FeedHold`): only a
+ * move UP that leaves the end lets go — the person's scroll, or a jump to a message. The feed's own jump, the browser keeping a part in
+ * place (it moves the view down), a picture, a row or the room that changes size never let go: a held feed goes to its end again.
+ * Called on every scroll, picture load, size change and draw. A feed within 2 px of its end is at its end and is not moved (a slow drag
+ * of the person is never pulled back).
  */
-export function keptAtEnd(element: { scrollTop: number; readonly scrollHeight: number; readonly clientHeight: number }, was: Drawn | null): Drawn | null {
-  if (!was || !atFeedEnd(was.fromEnd, element.clientHeight)) return was
+export function keptAtEnd(element: { scrollTop: number; readonly scrollHeight: number; readonly clientHeight: number }, was: FeedHold): FeedHold {
+  const top = element.scrollTop
+  if (atFeedEnd(element.scrollHeight - top, element.clientHeight)) return { held: true, top }
+  if (!was.held || top < was.top) return { held: false, top }
   element.scrollTop = element.scrollHeight
-  return { ...was, fromEnd: element.scrollHeight - element.scrollTop }
+  return { held: true, top: element.scrollTop }
 }
 
 function Feed({ model, words, onAction }: { model: ConversationModel; words: ChatWords; onAction: (action: ConversationAction) => void }) {
   const { t } = words
   const feed = useRef<HTMLDivElement>(null)
   const drawn = useRef<Drawn | null>(null)
+  // owr-s5-27 step 1: the feed holds its end (keptAtEnd); `sizes` hears the feed's room and each of its rows change size
+  const hold = useRef<FeedHold>(OPEN_HOLD)
+  const sizes = useRef<ResizeObserver | null>(null)
   const mine = useMemo(() => new Set(model.mine), [model.mine])
   const items = useMemo(() => feedItemsOf(model.messages, model.waiting, mine, model.since, words), [model.messages, model.waiting, mine, model.since, words])
   const quotedAt = useMemo(() => new Map(model.messages.map((message) => [message.id, message.at])), [model.messages])
@@ -179,6 +203,9 @@ function Feed({ model, words, onAction }: { model: ConversationModel; words: Cha
     const was = drawn.current
     const place = feedPlaceOf(was, { key: model.key, first, last }, element.scrollHeight)
     if (place !== null) element.scrollTop = place
+    // owr-s5-27 step 1: the jump to the end holds the end; a held feed stays at its end (older pages above, a row that changed)
+    hold.current = keptAtEnd(element, hold.current)
+    for (const row of Array.from(element.children)) sizes.current?.observe(row)
     drawn.current = { key: model.key, first, last, fromEnd: element.scrollHeight - element.scrollTop }
     const fresh = !was || was.key !== model.key || was.first !== first
     if (fresh && readsOlder && element.scrollHeight <= element.clientHeight) onAction({ type: 'older' })
@@ -186,19 +213,35 @@ function Feed({ model, words, onAction }: { model: ConversationModel; words: Cha
 
   // owr-s5-26 step 6: a photo that loads after the jump to the end keeps a feed that stood at its end there (keptAtEnd). `load` does not
   // bubble: the feed listens in the capture phase, so every picture under it is heard (the photos, a quote's, a face).
+  // owr-s5-27 step 1: a ResizeObserver also hears the feed's room (the phone's sheet settling) and each row (a picture sized before its
+  // load, a voice, a font) — its first call also catches a picture that loaded before the feed listened.
   useEffect(() => {
     const element = feed.current
     if (!element) return
+    const keep = () => {
+      hold.current = keptAtEnd(element, hold.current)
+      if (drawn.current) drawn.current = { ...drawn.current, fromEnd: element.scrollHeight - element.scrollTop }
+    }
     const onLoad = (event: Event) => {
-      if (event.target instanceof HTMLImageElement) drawn.current = keptAtEnd(element, drawn.current)
+      if (event.target instanceof HTMLImageElement) keep()
     }
     element.addEventListener('load', onLoad, true)
-    return () => element.removeEventListener('load', onLoad, true)
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(keep) : null
+    sizes.current = observer
+    observer?.observe(element)
+    for (const row of Array.from(element.children)) observer?.observe(row)
+    return () => {
+      element.removeEventListener('load', onLoad, true)
+      observer?.disconnect()
+      sizes.current = null
+    }
   }, [])
 
   const onScroll = () => {
     const element = feed.current
     if (!element) return
+    // owr-s5-27 step 1: a scroll the person did not make (the feed's own jump read on a feed a picture grew) keeps a held feed at its end
+    hold.current = keptAtEnd(element, hold.current)
     if (drawn.current) drawn.current = { ...drawn.current, fromEnd: element.scrollHeight - element.scrollTop }
     if (readsOlder && element.scrollTop <= OLDER_AT_PX) onAction({ type: 'older' })
   }

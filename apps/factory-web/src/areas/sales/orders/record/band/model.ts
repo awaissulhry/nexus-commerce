@@ -42,6 +42,8 @@ export interface ActInput {
   readonly may: { readonly confirm?: boolean; readonly print?: boolean; readonly ship?: boolean }
   /** The order's warehouse legs (S3's read); absent or null: none read. */
   readonly legs?: readonly LegFacts[] | null
+  /** owr-s2-39a: the order was printed once (print/model.ts printedOnceOf — it has work orders); absent: not printed. */
+  readonly printed?: boolean
 }
 
 export interface ActAnswer {
@@ -59,7 +61,9 @@ export function orderActOf(input: ActInput): ActAnswer | null {
       // A Sent order that waits for the office's yes (PENDING_APPROVAL) keeps today's yes door: the band's caller decides it.
       return input.may.confirm && input.note?.kind !== 'WAITS_FOR_APPROVAL' ? { act: 'CONFIRM' } : null
     case 'CONFIRMED':
-      return input.may.print ? { act: 'PRINT' } : null
+      // owr-s2-39a (found by lead 04's S3 look): "Print and start the work…" only while nothing is printed yet — after the first print the
+      // band has no main act (the design's officeNext for a printed order, office.js:63-67) and Print again… stays on Production.
+      return input.may.print && !input.printed ? { act: 'PRINT' } : null
     case 'READY_TO_SHIP':
       return input.may.ship ? { act: 'SHIP' } : null
     case 'SHIPPED': {
@@ -136,6 +140,7 @@ export const openProblemsOf = (issues: readonly { readonly status: string }[] | 
 // ---- the order as it was written (owb-of5 step 2; design § 5g "A text order on the factory's side") -------------------------------
 // owr-s2-6 (P3: the customer's order page draws the same card): ONE model for both doors, in lib/order-draft/written.ts.
 import type { TextCard } from '../../../../../lib/order-draft/written'
+import type { ChatPeople } from '../../../../../lib/chat-panel' // owr-s2-41 step 3: the order chat's members (S1's ONE people read)
 export { textCardOf, type TextCard, type WrittenRequest } from '../../../../../lib/order-draft/written'
 
 // ---- Restrict on the floor (owb-of5 step 2; design § 5g R23; of1 step 4) ----------------------------------------------------------
@@ -181,6 +186,11 @@ export interface OrderFlowModel {
    * running, a refusal in words.
    */
   readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }
+  /**
+   * owr-s2-41 step 3 (lead 04's decision (a); prototype rec.js:74 + core.js:486 `membersOf`): the people on the order = the order chat's
+   * members, S1's ONE people read (./use-order-members.ts) — the band's faces read the same. Absent or null: not read (a design case).
+   */
+  readonly members?: OrderMembers | null
 }
 
 export interface OrderFlowActions {
@@ -232,3 +242,13 @@ export function paidTooMuchOf(input: { readonly total: number | null | undefined
   if (input.total == null || input.paid == null) return null
   return input.paid > input.total ? input.paid - input.total : null
 }
+
+/**
+ * owr-s2-41 step 3: what the order chat's people read answered (./use-order-members.ts reads it). `hidden` = out of the reader's reach
+ * (no face, no "Nobody is on this order yet."). Here, not in the hook file: the Overview's People card reads the type (F-OO-100).
+ */
+export type OrderMembers =
+  | { readonly state: 'reading' }
+  | { readonly state: 'ready'; readonly people: ChatPeople['people'] }
+  | { readonly state: 'hidden' }
+  | { readonly state: 'failed' }

@@ -110,7 +110,8 @@ describe('F-OO-131: People — one aligned list, label | value | one door; Follo
     expect(view.indexOf('<FollowersDoor />')).toBeGreaterThan(view.indexOf('<OverviewCard '))
     // owr-s2-4 step 2 (pin moved): the real page draws FlowPeople (faces + Add people in the head); this face keeps Followers, as before.
     expect(view).toContain("aside={<FollowersDoor />}")
-    expect(view).toContain('if (model.flow) return <FlowPeople chips={personChipsOf(order.people, ')
+    // owr-s2-41 step 3 (pin moved): the people on the order = the order chat's members (S1's ONE people read), never order.people.
+    expect(view).toContain('if (model.flow) return <FlowPeople members={members} chips={personChipsOf(onOrder, ')
     expect(view.indexOf('<FollowersDoor />')).toBeLessThan(view.indexOf('<RowList>')) // F-CO-K2: the rows are the kit's ONE list
     expect(view).toContain("import './people.css'")
     expect(view).not.toContain('madeBy')
@@ -230,7 +231,7 @@ describe('F-OO-133: People › Answers the customer — who and why in the threa
     expect(nobody).not.toContain('—')
     // The words come from the thread head's catalogue, which the card brings itself (the design index draws it without the dock).
     const view = source('../view/overview/PeopleCard.tsx')
-    expect(view).toContain('<WithMessages namespaces={[OWNER_WORDS_NS]}>')
+    expect(view).toContain('<WithMessages namespaces={[OWNER_WORDS_NS, CHAT_PROFILE_NS]}>') // owr-s2-41 step 3: + S1's chat-profile words
     expect(view).toContain('{answererWordsOf(view.people.answersCustomer, head)}')
     expect(view).not.toContain("answersCustomer?.name ?? '—'")
   })

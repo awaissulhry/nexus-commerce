@@ -109,7 +109,8 @@ function List(props: PortalListViewProps) {
   const columnDefs = useMemo<ColDef<ListItem>[]>(
     () => [
       // prototype portal.js: `<th></th>` — the picture's column has no head (its name is said to a screen reader only)
-      { colId: 'picture', headerName: '', headerTooltip: words('col.picture'), width: 76, minWidth: 64, resizable: false, cellRenderer: PictureCell, cellClass: 'fw-pol-cell' },
+      // owr-s2-40 (D3 a; prototype portal.js:22 `td.pc` + orderPage(o, 52)): the front + back page 74 px + 10 px in + 2 px = 86
+      { colId: 'picture', headerName: '', headerTooltip: words('col.picture'), width: 86, minWidth: 86, resizable: false, cellRenderer: PictureCell, cellClass: ['fw-pol-cell', 'fw-pol-piccell'] },
       { colId: 'order', headerName: t('part.head.order'), flex: 2, minWidth: 200, cellRenderer: OrderCell, cellClass: 'fw-pol-cell' },
       { colId: 'pieces', headerName: t('part.col.pieces'), width: 110, minWidth: 90, cellRenderer: PiecesCell, cellClass: 'fw-pol-cell' },
       { colId: 'where', headerName: t('part.col.where'), flex: 1.6, minWidth: 220, cellRenderer: WhereCell, cellClass: 'fw-pol-cell' },
