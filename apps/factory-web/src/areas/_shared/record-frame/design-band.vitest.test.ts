@@ -80,6 +80,22 @@ describe('owb-of-lm20: the design band', () => {
   })
 })
 
+// owr-b-33 (33.3; the Owner 2026-11-28: the sub-sidebar is ONE button beside the heading, never a docked column): on a phone the subheader's
+// toggle sits in the record band's FIRST row only, so the other rows take the full width (S4 SP-3: 5 rows → the design's 3).
+describe('owr-b-33 — the phone record band: the sub-sidebar button in the first row only, never a 48 px column', () => {
+  it('the shell takes the toggle out of the flex row on a phone (absolute, top left, no rule) when a record band claims the subheader', () => {
+    const shell = readFileSync(new URL('../../../shell/office/office-shell.css', import.meta.url), 'utf8')
+    const phone = shell.slice(shell.lastIndexOf('@media (max-width: 719px)'))
+    expect(phone).toContain('.fw-office-subheader .nds-workspace-subheader:has(.fw-band-slot) > .nds-workspace-subheader-toggle {')
+    for (const part of ['position: absolute;', 'inset-block-start: 0;', 'inset-inline-start: 0;', 'width: var(--nds-secondary-nav-toggle-w);', 'border-right: 0;']) expect(phone, part).toContain(part)
+  })
+  it('the band\'s first row starts after the button: 16 padding + 20 + the 12 gap = 48', () => {
+    const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
+    const phone = css.slice(css.lastIndexOf('@media (max-width: 719px)'))
+    expect(phone).toContain(".fw-office-subheader .fw-band-slot .fw-rcf-dband::before { content: ''; flex: 0 0 20px; }")
+  })
+})
+
 describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   // owr-s2-25 (pins moved; the Owner 2026-11-30, research owr-b-print-research.md A3, A4, K2): the Order facts head holds no Print and no

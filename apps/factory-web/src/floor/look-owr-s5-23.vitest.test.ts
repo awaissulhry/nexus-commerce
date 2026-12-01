@@ -103,7 +103,8 @@ describe('step 4 — Steps › Choose: the rows in ONE card, the basket\'s name 
   const view = src('./basket/steps/view/StepsWindowView.tsx')
 
   it('the card (P `.fwho{gap:0;padding:4px 14px}`) one class above `.fw-bk-card`, whatever the order of the rules', () => {
-    expect(css).toContain('.fw-bk-card.fw-bk-who {\n  gap: 0;\n  padding: var(--nds-space-4) var(--nds-space-14);\n}')
+    // Pin moved (owr-s5-25 step 3, to the new truth): the card's corner 18 px (P `.fcardx`).
+    expect(css).toContain('.fw-bk-card.fw-bk-who {\n  gap: 0;\n  padding: var(--nds-space-4) var(--nds-space-14);\n  border-radius: 18px;\n}')
     expect(view).toContain('<div className="fw-bk-card fw-bk-who" role="group" aria-label={tb(\'steps.choose\')}>')
   })
 
@@ -132,7 +133,8 @@ describe('step 5 — the section headings of the Will be late and Handover note 
   const hand = src('./leader/handover.css')
 
   it('a floor window\'s section heading is the floor body size (P `.b` in `#modal-root{font-size:var(--d-body)}` = 18 px), semibold', () => {
-    expect(basket).toContain('.fw-bk-fs-b {\n  margin: 0;\n  font-size: var(--nds-density-font-body);\n  font-weight: var(--nds-font-weight-semibold);\n}')
+    // Pin moved (owr-s5-25 step 6, to the new truth): the heading's line box 26 px (18 px × 1.45, P's body line height).
+    expect(basket).toContain('.fw-bk-fs-b {\n  margin: 0;\n  font-size: var(--nds-density-font-body);\n  font-weight: var(--nds-font-weight-semibold);\n  line-height: 1.45;\n}')
     expect(basket).not.toMatch(/\.fw-bk-fs-b \{[^}]*--nds-density-font-label/)
     expect(src('./basket/leader/LateWindow.tsx')).toContain('<p className="fw-bk-fs-b">{tb(\'late.howLate\')}</p>')
     expect(src('./basket/leader/LateWindow.tsx')).toContain('<p className="fw-bk-fs-b">{tb(\'late.why\')}</p>')
@@ -145,7 +147,8 @@ describe('step 5 — the section headings of the Will be late and Handover note 
   })
 
   it('the handover window\'s heading is the same: 18 px, semibold (it was bold)', () => {
-    expect(hand).toContain('.fw-hand-what {\n  margin: 0;\n  font-size: var(--nds-density-font-body);\n  font-weight: var(--nds-font-weight-semibold);\n}')
+    // Pin moved (owr-s5-25 step 6, to the new truth): the heading's line box 26 px (18 px × 1.45).
+    expect(hand).toContain('.fw-hand-what {\n  margin: 0;\n  font-size: var(--nds-density-font-body);\n  font-weight: var(--nds-font-weight-semibold);\n  line-height: 1.45;\n}')
     expect(src('./leader/view/HandoverWindowView.tsx')).toContain('<p className="fw-hand-what">{t(\'what\')}</p>')
   })
 })

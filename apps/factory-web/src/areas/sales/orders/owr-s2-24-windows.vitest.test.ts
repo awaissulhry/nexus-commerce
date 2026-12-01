@@ -134,7 +134,9 @@ describe('owr-s2-24 step 3 — the design’s 860 (`.modal.wide`, modalShell(…
     expect(text).toContain("footer={<Button onClick={close}>{t('office.close')}</Button>}")
     // the order block: the picture at the board size (64, orderPic(o, 64)), "<number> · <subject>", "<customer> · <life>. Nothing changes …"
     expect(text).toContain('<RecordPicture source={pictures.sourceOf(row)} recordId={row.id} number={row.number ?? t(\'part.noNumber\')} size="board" read={pictures.read} />')
-    expect(text).toContain("t('office.asks.orderLine', { customer: row.party.name, life: cells.life(`life.${row.life}`) })")
+    // owr-s2-37b (look round 6, C-name): pin moved — the customer by its short name (the ONE rule customerNameOf: trade name, else legal)
+    expect(text).toContain('const customer = customerNameOf(row.party)')
+    expect(text).toContain("t('office.asks.orderLine', { customer, life: cells.life(`life.${row.life}`) })")
     // each ask: swap (✕ for a cancel); No ✕ · Yes, change it ✓
     expect(text).toContain("{entry.ask.column === 'cancel' ? <X size={16} /> : <ArrowRightLeft size={16} />}")
     expect(text).not.toContain('Repeat')

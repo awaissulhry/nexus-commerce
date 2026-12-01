@@ -338,6 +338,13 @@
   gap: var(--nds-space-10);
   margin: 0;
 }
+/* owr-s5-25 step 6 (look W-4 (h2): 16 / P 18 px, one line here, two in P; P floor.js:128 `<p class="muted">` at the window's 18 px, base.css:58
+   `line-height:1.45`): the Department window's line at the floor's body size. Only there (DepartmentPick.tsx `fw-dpick-note`): the other
+   windows' muted lines keep the label size. */
+.fw-floor-dialog-line.fw-floor-muted.fw-dpick-note {
+  font-size: var(--nds-density-font-body);
+  line-height: 1.45;
+}
 .fw-floor-dialog-actions {
   display: flex;
   flex-wrap: wrap;

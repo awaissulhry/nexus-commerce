@@ -227,3 +227,26 @@ describe('owr-s2-27 step 7: on the real page a tab count that needs you is a chi
     for (const locale of LOCALES) for (const key of ['files', 'floor', 'paid']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[`owr.tabNeed.${key}`], `${locale} ${key}`).toBeTruthy()
   })
 })
+
+// ---- owr-s2-34 (look round 5 r3b: "Money shows a grey 1 on SEED-SO-0001 / W39-02 · design a Money count only for 'the customer says it paid'
+// (yellow, rec.js:59)"; pins of step 7 kept, the money ones moved to the new truth) ----
+describe('owr-s2-34: on the real page Money counts ONLY the customer\'s open "I paid" notices, as the design (prototype rec.js:59 orderTabsOf)', () => {
+  const view = read('./view/OrderRecordView.tsx')
+  it('the yellow need chip with the open notices (the ONE rule openNoticesOf, the order\'s own notices read); no deposit dot, no grey count', () => {
+    expect(view).toContain('const paidNotices = openNoticesOf(model.flow?.notices.rows)')
+    expect(view).toContain("if (tab === 'money' && paidNotices > 0) return { tone: 'yellow', tip: f('owr.tabNeed.paid'), count: paidNotices }")
+    expect(view).not.toContain("if (tab === 'money' && depositWaits) return { tone: 'yellow', tip: t('tab.depositOpen'), count: null }")
+    expect(view).toContain(".map((item) => (model.flow && item.id === 'money' ? { ...item, count: null } : item))")
+    // the order of the chain: the zero rule, then Money's own rule, then the need chip (which brings its own count)
+    const zero = view.indexOf("count: zeroHidden(model.flow ? 'flow' : null, item.count ?? null)")
+    const money = view.indexOf("model.flow && item.id === 'money' ? { ...item, count: null } : item")
+    const need = view.indexOf('const need = needOf(item.id as RecordTab, item.count ?? null)')
+    expect(zero).toBeGreaterThan(0)
+    expect(money).toBeGreaterThan(zero)
+    expect(need).toBeGreaterThan(money)
+    // the older face (a design case without the flow's reads) keeps its own dot
+    expect(view).toContain(") : tab === 'money' && depositWaits ? (")
+    // the same rule as the customer page's Money count (the board's open "I paid" notices): state OPEN
+    expect(read('./band/model.ts')).toContain("export const openNoticesOf = (rows: readonly { readonly state: string }[] | null | undefined): number => (rows ?? []).filter((row) => row.state === 'OPEN').length")
+  })
+})

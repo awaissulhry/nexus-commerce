@@ -62,6 +62,7 @@ export function CustomerRecordView({
   onHold, // owr-b-5a
   needs, // owr-b-5a
   onPutOnHold, // owr-s2-20
+  workTools, // owr-s2-34
 }: {
   model: PartyRecordModel
   actions?: PartyRecordActions
@@ -124,11 +125,17 @@ export function CustomerRecordView({
    * container mounts it once); absent: the reader may not put this customer on hold (no line). Hidden while a hold is in force.
    */
   onPutOnHold?: () => void
+  /**
+   * owr-s2-34 (look round 5, C-O10a; the Owner's D12 rule): on the Work tab the band's More actions line "Search, sort and views" opens the
+   * sheet's search, Sort, Views, Export and Work · Money (no place in the design's bar); ticked while open, held while a search is on.
+   * null or absent: no line (another tab, or no Work tab).
+   */
+  workTools?: { readonly open: boolean; readonly held: boolean; readonly onToggle: () => void } | null
 }) {
   return (
     <WithMessages namespaces={[CUSTOMER_MONEY_NAMESPACE]}>
       <PartiesMessages>
-        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} saysPaid={saysPaid ?? null /* owr-s2-32 step 3b */} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} onPutOnHold={onPutOnHold /* owr-s2-20 */} />
+        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} saysPaid={saysPaid ?? null /* owr-s2-32 step 3b */} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} onPutOnHold={onPutOnHold /* owr-s2-20 */} workTools={workTools ?? null /* owr-s2-34 */} />
       </PartiesMessages>
     </WithMessages>
   )
@@ -162,6 +169,7 @@ interface CustomerProps {
   onHold?: boolean | null // owr-b-5a
   needs?: CustomerNeeds | null // owr-b-5a
   onPutOnHold?: (() => void) | undefined // owr-s2-20
+  workTools?: { readonly open: boolean; readonly held: boolean; readonly onToggle: () => void } | null // owr-s2-34
 }
 
 function Customer(props: CustomerProps) {
@@ -174,7 +182,8 @@ function Customer(props: CustomerProps) {
 
 /** F-SA-271: the band's ⋯ lines of the customer (after Start a project), each held with why. */
 // F-CP-104: + Import orders for <customer>… opens the sheet's import on this page (onImport), held without orders.manage.
-function customerMore(model: PartyRecordModel, party: Party, t: ReturnType<typeof useT>, onAddTask?: () => void, onImport?: () => void): MenuItemDef[] {
+// owr-s2-34 (look round 5, C-O10a): + "Search, sort and views" first among the orders' lines while the Work tab shows (`workTools`).
+function customerMore(model: PartyRecordModel, party: Party, t: ReturnType<typeof useT>, onAddTask?: () => void, onImport?: () => void, workTools?: CustomerProps['workTools']): MenuItemDef[] {
   const can = model.can
   const name = partyName(party)
   const id = encodeURIComponent(party.id)
@@ -185,6 +194,8 @@ function customerMore(model: PartyRecordModel, party: Party, t: ReturnType<typeo
     { id: 'task', label: t('customers.band.addTask', { customer: name }), onSelect: () => onAddTask?.(), disabled: !can.tasks || !onAddTask, description: can.tasks ? undefined : t('held.right', { right: rightRef('tasks.manage') }) },
     ...(can.orders
       ? [
+          // owr-s2-34: the Work sheet's tools (search, Sort, Views, Export, Work · Money) — the design's bar has no place for them.
+          ...(workTools ? [{ id: 'workTools', label: t('customers.work.tools'), checked: workTools.open, onSelect: workTools.onToggle, ...(workTools.held ? { disabled: true, description: t('customers.work.toolsHeld') } : {}) }] : []),
           onImport
             ? { id: 'import', label: t('customers.band.importOrders', { customer: name }), onSelect: onImport, disabled: !can.ordersManage, description: can.ordersManage ? undefined : t('held.right', { right: rightRef('orders.manage') }) } // F-CP-104: in place
             : { id: 'import', label: t('customers.band.importOrders', { customer: name }), href: can.ordersManage ? `${model.prefix}/sales/orders?party=${id}&rows=all&import=1` : undefined, disabled: !can.ordersManage, description: can.ordersManage ? undefined : t('held.right', { right: rightRef('orders.manage') }) },
@@ -233,7 +244,7 @@ function ScrollOnArrival({ id }: { id: string }) {
   return null
 }
 
-function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, saysPaid /* owr-s2-32 step 3b */, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */, onPutOnHold /* owr-s2-20 */ }: CustomerProps & { party: Party }) {
+function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, saysPaid /* owr-s2-32 step 3b */, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */, onPutOnHold /* owr-s2-20 */, workTools /* owr-s2-34 */ }: CustomerProps & { party: Party }) {
   const t = useT('parties')
   const locale = useLocale() // owr-b-5a: the band's country in words
   const side = model.side
@@ -311,7 +322,7 @@ function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 *
   // No Block line for a customer any more (one already blocked keeps Unblock: a way out).
   const archived = party.status === 'ARCHIVED'
   const holdLine: MenuItemDef | null = onPutOnHold && onHold !== true ? { id: 'hold', label: t('customers.band.putOnHold'), onSelect: onPutOnHold, disabled: archived, description: archived ? t('held.archived') : undefined } : null
-  const { band: shared } = usePartyBand(model, party, actions, { primary, viesInMore: true, block: false, ...(holdLine ? { hold: holdLine } : {}), more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */) })
+  const { band: shared } = usePartyBand(model, party, actions, { primary, viesInMore: true, block: false, ...(holdLine ? { hold: holdLine } : {}), more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */, workTools /* owr-s2-34 */) })
   // ---- end owr-s2-20
   // ---- owr-b-5a (plan § 3 D12, sample band 1; R2 § 3 F2; prototype rec.js custBand + ui.js bandHTML): the design band — ‹ Customers ·
   // the customer's letter · its name · "CODE · Country" · ONE status (On hold / Active; the record's other states in their own word) ·

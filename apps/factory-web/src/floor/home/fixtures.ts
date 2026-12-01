@@ -99,19 +99,19 @@ export const designScreen = defineDesignScreen<HomeViewModel>({
       id: 'queue-offline-pending',
       label: 'Offline, 4 actions waiting',
       model: home('cutting', { frame: signedInFrame('home.title', { showHome: false, online: false, pending: 4, lastSentAt: '2026-10-29T09:38:00.000Z' }), offline: { held: null } }),
-      note: 'The waiting count as a big number, the last send, and Open queue (Waiting to send, SCR-023).',
+      note: 'owr-s5-25 (the design\'s fNet): ONE line in the foot — No network, your work is saved on this phone, and the chip "✓ 4 wait"; no card at the top.',
     },
     {
       id: 'queue-sending',
       label: 'Back online: sending',
       model: home('cutting', { frame: signedInFrame('home.title', { showHome: false, pending: 3, lastSentAt: '2026-10-29T09:38:00.000Z' }) }),
-      note: 'Online with actions still on their way: they go in the queue\'s order, one send at a time.',
+      note: 'Online with actions still on their way: they go in the queue\'s order, one send at a time. owr-s5-25: nothing shows (the design shows nothing while the network is there).',
     },
     {
       id: 'queue-refused',
       label: 'An action was refused',
       model: home('sewing', { frame: signedInFrame('home.title', { showHome: false, pending: 1, refused: 1, lastSentAt: '2026-10-29T09:58:00.000Z' }) }),
-      note: 'The banner turns red with the refused count; Open queue shows why in words and the one fix.',
+      note: 'The banner turns red with the refused count; Open queue shows why in words and the one fix. owr-s5-25: the only state the DS card stays for (kept beside the design: the refused actions need a door).',
     },
     {
       id: 'held-network',

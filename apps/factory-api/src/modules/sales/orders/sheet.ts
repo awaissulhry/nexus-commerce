@@ -110,7 +110,7 @@ const ORDER_ROW = {
   updatedAt: true,
   pictureFileId: true,
   floorRestricted: true,
-  party: { select: { code: true, legalName: true } },
+  party: { select: { code: true, legalName: true, tradeName: true } }, // owr-s2-37b: + tradeName (the customer's short name)
   portalOrderRequests: { select: { id: true, subject: true }, orderBy: { createdAt: 'asc' as const }, take: 1 },
 } as const satisfies Prisma.SalesOrderSelect
 
@@ -126,7 +126,7 @@ const REQUEST_ROW = {
   subject: true,
   pictureFileId: true,
   shipToAddressId: true,
-  party: { select: { code: true, legalName: true } },
+  party: { select: { code: true, legalName: true, tradeName: true } }, // owr-s2-37b: + tradeName (the customer's short name)
 } as const satisfies Prisma.PortalOrderRequestSelect
 
 type OrderRowRead = Prisma.SalesOrderGetPayload<{ select: typeof ORDER_ROW }>
@@ -255,7 +255,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const lastChanges = await lastChangesOf(client, page)
   return page.map((entry): BuiltRow => {
     const scope = { companyId: entry.row.companyId, partyId: entry.row.partyId }
-    const party = { id: entry.row.partyId, code: entry.row.party.code, name: entry.row.party.legalName }
+    const party = { id: entry.row.partyId, code: entry.row.party.code, name: entry.row.party.legalName, tradeName: entry.row.party.tradeName } // owr-s2-37b: + tradeName
     const customerOnHold = onHold.has(`${entry.row.partyId}|${entry.row.companyId}`)
     const picture = pictures.get(entry.row.id) ?? null
     const mayManage = mayOn(context, ORDERS_MANAGE, scope)
