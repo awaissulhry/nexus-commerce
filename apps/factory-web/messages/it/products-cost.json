@@ -168,6 +168,7 @@
     "effIs": "efficienza {pct} %",
     "overhead": "Spese generali, % sui materiali e sul lavoro",
     "overheadHint": "Affitto, energia, l'ufficio. Da 0 a 300.",
+    "overheadRule": "Su questo prodotto vale una regola, al posto di questa percentuale: {overhead}.",
     "overheadIs": "Costi generali {pct} %",
     "noOverhead": "Ancora nessun costo generale.",
     "save": "Salva le tariffe",

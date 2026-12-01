@@ -5,14 +5,14 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
-import { render } from '../../../../../lib/record-thread/parts/testing'
+import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { DEPT_ROWS } from '../../routing/route/fixtures'
 import { deptLooksOf } from '../../routing/route/model'
 import { costingSettings, type CostingSettings, type RateRow } from './api'
 import { deptRatesOf, draftOf, draftProblems, effToday, keeperHeldOf, keeperShown, keeperWrites, leatherPercentsOf, mayChangeRates, percentMore, rateInUse, RATES_RIGHT, ratesHeldOf, ratesPressOf, settingsInForce, writesOf } from './model'
-import { RatesWindow, type RatesWindowModel } from './view/RatesWindow'
+import { OverheadHint, RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 import { ApiError } from '../../../../../lib/api/errors'
-import { problemKeyOf, refusalOf } from '../now/model'
+import { overheadRuleInForce, overheadWordsOf, problemKeyOf, refusalOf, type OverheadFacts } from '../now/model'
 
 /**
  * owb-pd5b step 5.4 (S4; design plan § 5zh "The factory's rates") — the rates window: a department's own rate wins over its kind's in the
@@ -324,7 +324,8 @@ describe('owr-s4-15c — the rates window, look round 3', () => {
     // only when the reference itself is not known (a main leather past the window's leather list is not "no main leather")
     expect(door()).toContain('noMainLeather: fromProduct && reference === null,')
     // owr-s4-20b (SP-13 a): moved — no default `null` any more: undefined (not read) is not "no main leather"
-    expect(door()).toContain('export function RatesDoor({ companyId, onSaved, reference, fromProduct = false }: RatesDoorProps)')
+    // owr-f1-b: moved — the door also takes the product's overhead fact (`overhead`, item 3), still no default `null` for `reference`
+    expect(door()).toContain('export function RatesDoor({ companyId, onSaved, reference, fromProduct = false, overhead }: RatesDoorProps)')
     for (const locale of LOCALES) expect(has(locale, 'rates.leatherNoMain'), locale).toBe(true)
     expect(words('en')['rates.leatherNoMain']).toBe('This product has no main leather yet: choose it on its Materials tab, then the % shows here.')
     // the leathers stay read only (plan.md § 2)
@@ -404,5 +405,47 @@ describe('owr-s4-21 — the rates window’s € numbers at the field’s start 
     expect(view()).toContain('prefix="€"')
     expect(view()).toContain('affix="outside"')
     expect(view()).toContain('inputMode="decimal"')
+  })
+})
+
+// owr-f1-b (owr-s4-15c open 2; honest UI): while an overhead RULE is in force on the product, the rates window's "Overhead, %" field says
+// so under the design's hint — from the SAME fact as the rates card (now/model overheadOf on the live cost), handed in by the Cost tab.
+describe('owr-f1-b — the Overhead field says when an overhead rule is in force', () => {
+  const view = () => readFileSync(join(HERE, 'view/RatesWindow.tsx'), 'utf8')
+  const door = () => readFileSync(join(HERE, 'RatesDoor.tsx'), 'utf8')
+  const money = (amount: string) => `€ ${amount}`
+  const RULE: OverheadFacts = { onWork: { low: 25, high: 25 }, onAll: null, fixed: null }
+  const SETTINGS_ONLY: OverheadFacts = { onWork: null, onAll: 12, fixed: null }
+  const AMOUNT: OverheadFacts = { onWork: null, onAll: null, fixed: '1.50' }
+
+  it('a rule is in force: a percent on the work or an amount; the settings\' percent alone, no line or not read: none', () => {
+    expect(overheadRuleInForce(RULE)).toBe(true)
+    expect(overheadRuleInForce(AMOUNT)).toBe(true)
+    expect(overheadRuleInForce({ onWork: { low: 20, high: 30 }, onAll: null, fixed: '0.40' })).toBe(true)
+    expect(overheadRuleInForce(SETTINGS_ONLY)).toBe(false)
+    expect(overheadRuleInForce(null)).toBe(false)
+    expect(overheadRuleInForce(undefined)).toBe(false)
+  })
+
+  it('the hint: the design\'s words, then the rule in the rates card\'s words (en + it); no rule: the design\'s words alone', () => {
+    const hint = (facts: OverheadFacts, locale: 'en' | 'it') => textOf(render(createElement(OverheadHint, { rule: overheadWordsOf(facts, 'card', money) }), locale))
+    expect(hint(RULE, 'en')).toBe('Rent, power, the office. From 0 to 300. A rule is in force on this product, in place of this percent: overhead 25 % on the work.')
+    expect(hint(RULE, 'it')).toBe("Affitto, energia, l'ufficio. Da 0 a 300. Su questo prodotto vale una regola, al posto di questa percentuale: spese generali 25 % sul lavoro.")
+    expect(hint(AMOUNT, 'en')).toBe('Rent, power, the office. From 0 to 300. A rule is in force on this product, in place of this percent: overhead € 1.50 for one piece.')
+    // the rule's figure is bold, as on the card
+    expect(render(createElement(OverheadHint, { rule: overheadWordsOf(RULE, 'card', money) }))).toContain('<b>25 %</b>')
+    for (const rule of [null, undefined]) expect(textOf(render(createElement(OverheadHint, { rule })))).toBe('Rent, power, the office. From 0 to 300.')
+    for (const locale of LOCALES) expect(has(locale, 'rates.overheadRule'), locale).toBe(true)
+  })
+
+  it('the field reads the hint; the door turns the fact into the card\'s words only while a rule is in force; the Cost tab hands in the card\'s own fact', () => {
+    expect(view()).toContain("<Field label={t('rates.overhead')} hint={<OverheadHint rule={model.overheadRule} />} error={problem('overhead')}>")
+    expect(door()).toContain("overheadRule: overheadRuleInForce(overhead) ? overheadWordsOf(overhead ?? null, 'card', (amount) => money(amount)) : null,")
+    const page = readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')
+    expect(page).toContain('const overheadNow = view && size ? overheadOf(view, size) : undefined')
+    expect(page).toContain('rows: deptRatesOf(looks, rateRows), overhead: overheadNow }')
+    expect(page).toMatch(/<RatesDoor[\s\S]*?overhead=\{overheadNow\}[\s\S]*?\/>/)
+    // Settings (no product, no live cost): nothing is said
+    expect(readFileSync(join(HERE, '../../../settings/view/CostingCard.tsx'), 'utf8')).toContain('<RatesDoor companyId={model.companyId} />')
   })
 })

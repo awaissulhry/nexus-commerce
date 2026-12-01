@@ -10,6 +10,8 @@ import { productSheetOf } from '../sheet/sheet-model'
 import { existsSync, readFileSync } from 'node:fs'
 import * as productModel from './product-model'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
+import { ApiError } from '../../../../lib/api/errors'
+import { LIMITED_RETRY_MS, readOnceMore } from '../problems'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { beforeReleaseRows, howItIsMadeOf, howToOf, materialWordsOf, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, summaryRowsOf, whereUsedOf } from './product-model'
 
@@ -485,5 +487,80 @@ describe('owr-s4-20c — the Overview as the design: How it is sized 34 px, Prod
     // no other door saves the identity's own fields (the band has no ⋯ line for it; SizedChips and Compliance save only made-to-measure / PPE)
     expect(source('./view/SizedChips.tsx')).toContain('onSaveIdentity?.({ mtmAllowed })')
     expect(source('./view/StyleRecordView.tsx')).not.toContain('onSaveIdentity')
+  })
+})
+
+// owr-f1-b (owr-s4-20b open): a part read of the product page refused with 429 is asked ONE more time, quietly, after ~2 s (problems
+// readOnceMore; the web's ApiError keeps no Retry-After) — only while the same revision is in view; a second refusal says why as before.
+describe('owr-f1-b — StyleRecord loadParts: one quiet retry of a refused (429) part read', () => {
+  const limited = () => new ApiError('rate_limited', 429, 'rate_limited', 'Too many requests.')
+  const clock = () => {
+    const waits: Array<{ run: () => void; ms: number }> = []
+    return { waits, later: (run: () => void, ms: number) => void waits.push({ run, ms }) }
+  }
+  const reader = <T,>(answers: ReadonlyArray<T | Error>) => {
+    let calls = 0
+    const read = () => {
+      const answer = answers[Math.min(calls, answers.length - 1)]!
+      calls += 1
+      return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer)
+    }
+    return { read, calls: () => calls }
+  }
+  const settled = async (promise: Promise<unknown>) => {
+    const marker = Symbol('pending')
+    return Promise.race([promise.then((value) => ({ value }), (error: unknown) => ({ error })), new Promise((resolve) => setTimeout(() => resolve(marker), 0))]).then((result) => (result === marker ? 'pending' : result))
+  }
+
+  it('a 429, then the answer: asked once more after 2 s, the part gets its answer', async () => {
+    const { waits, later } = clock()
+    const { read, calls } = reader([limited(), 'bom'])
+    const answer = readOnceMore(read, () => true, later)
+    await settled(answer)
+    expect(calls()).toBe(1)
+    expect(waits.map((wait) => wait.ms)).toEqual([LIMITED_RETRY_MS])
+    expect(LIMITED_RETRY_MS).toBe(2000)
+    waits[0]!.run()
+    await expect(answer).resolves.toBe('bom')
+    expect(calls()).toBe(2)
+  })
+
+  it('ONE retry only: a second 429 goes to the part as it is ("Too many requests"); any other error is never asked again', async () => {
+    const twice = clock()
+    const limitedTwice = reader([limited(), limited(), 'never'])
+    const answer = readOnceMore(limitedTwice.read, () => true, twice.later)
+    await settled(answer)
+    twice.waits[0]!.run()
+    await expect(answer).rejects.toMatchObject({ kind: 'rate_limited', status: 429 })
+    expect(limitedTwice.calls()).toBe(2)
+    expect(twice.waits).toHaveLength(1)
+    const other = clock()
+    const down = reader([new ApiError('unavailable', 503, 'not_ready', 'Busy.'), 'never'])
+    await expect(readOnceMore(down.read, () => true, other.later)).rejects.toMatchObject({ kind: 'unavailable' })
+    expect(down.calls()).toBe(1)
+    expect(other.waits).toEqual([])
+  })
+
+  it('another revision chosen during the wait: the old read is not asked again and never settles (the newer read owns the part)', async () => {
+    const { waits, later } = clock()
+    const { read, calls } = reader([limited(), 'old revision'])
+    let inView = true
+    const answer = readOnceMore(read, () => inView, later)
+    await settled(answer)
+    inView = false
+    waits[0]!.run()
+    expect(await settled(answer)).toBe('pending')
+    expect(calls()).toBe(1)
+  })
+
+  it('StyleRecord: every part read of loadParts goes through it, for the revision it was asked for', () => {
+    const container = readFileSync(new URL('./StyleRecord.tsx', import.meta.url), 'utf8')
+    expect(container).toContain("import { readOnceMore, readProblem, writeProblem } from '../problems'")
+    expect(container).toContain('partsOf.current = id')
+    expect(container).toContain('const stillFor = (id: string | null) => () => partsOf.current === id')
+    for (const read of ['getBom(api, styleId, id)', 'getRouting(api, styleId, id)', 'getCostSheet(api, styleId, id, pricedFor)', 'compareCost(api, styleId, released.id, id, pricedFor)', 'getCompliance(api, styleId, id)', 'getTypeChanges(api, styleId, id)']) {
+      expect(container, read).toContain(`readOnceMore(() => ${read}, stillFor(id))`)
+      expect(container.split(read)).toHaveLength(2)
+    }
   })
 })

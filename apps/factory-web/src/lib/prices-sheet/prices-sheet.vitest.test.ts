@@ -383,7 +383,7 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
     const what = textOf(cell(ctx('portal'), second, 'what'))
     expect(what).toContain('Race suit 2')
     expect(what).not.toContain('Race suit 20')
-    expect(csvOf([tens], 'portal', {}).split('\n')[2]).toContain(',Race suit 2,')
+    expect(csvOf([tens], 'portal', {}, en, 'en').split('\n')[2]).toContain(',Race suit 2,')
   })
 
   // owr-s4-16 (pin moved to the new truth): `orderNameOf` takes the reader's language (a SENT order's "Your order 7" words); a SENT order
@@ -448,9 +448,27 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
   })
 
   it('Export: one line per order line, money as the server’s decimal strings', () => {
-    const csv = csvOf([order14], 'office', { order: 'Order', customer: 'Customer' })
+    const csv = csvOf([order14], 'office', { order: 'Order', customer: 'Customer' }, en, 'en')
     expect(csv.split('\n')[0]).toBe('Order,Customer,subject,product,material,pieces,own,ownTotal,equal,factory,factoryTotal')
     expect(csv.split('\n')[2]).toBe('Your order 14,,Team suits 2027,Race suit 2,Kangaroo,1,480.00,480.00,NOT_EQUAL,520.00,520.00')
+  })
+
+  it('owr-f1-b (owr-s4-16): the export names the order as the screen does — a SENT request "Your order 7" (en + it), a draft "Draft"; the office its series', () => {
+    const seven = { seq: 7, words: { en: 'Your order 7', it: 'Il vostro ordine 7' } }
+    const sent7: PriceOrder = { ...DRAFT_21('', null), kind: 'SENT', id: 'req-22', life: 'SENT', yourNumber: seven }
+    const orderCells = (orders: readonly PriceOrder[], door: 'portal' | 'office', t: typeof en, locale: 'en' | 'it') =>
+      csvOf(orders, door, {}, t, locale).trim().split('\n').slice(1).map((line) => line.split(',')[0])
+    // The same words as the sheet's row (`orderNameOf`), on every line of the order — never an empty cell.
+    expect(orderCells([sent7], 'portal', en, 'en')).toEqual(sent7.lines.map(() => orderNameOf(sent7, 'portal', en, 'en')))
+    expect(orderCells([sent7], 'portal', en, 'en')[0]).toBe('Your order 7')
+    expect(orderCells([sent7], 'portal', it_, 'it')[0]).toBe('Il vostro ordine 7')
+    expect(orderCells([{ ...sent7, yourNumber: null }], 'portal', en, 'en')[0]).toBe('Your order')
+    expect(orderCells([draft], 'portal', en, 'en')[0]).toBe('Draft')
+    expect(orderCells([draft], 'portal', it_, 'it')[0]).toBe('Bozza')
+    expect(orderCells([{ ...sent7, number: 'SEED-RQ-0022' }], 'office', en, 'en')[0]).toBe('SEED-RQ-0022')
+    expect(orderCells([order14], 'portal', en, 'en')[0]).toBe('Your order 14')
+    // The view hands the export the sheet's own words and language (no copy of the rule).
+    expect(readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')).toContain('csvOf(base, door, head, t, locale)')
   })
 })
 

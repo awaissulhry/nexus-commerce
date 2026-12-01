@@ -9,12 +9,10 @@ import { newOrderHref } from '../neworder/model'
  * The Catalogue (B-W2b-194; design portal.customer.catalogue, SCR-226), pure: the page's address and its filters, the
  * chips in use, a style's name in the page's language, its PPE category and product type as keys of our catalogue (the
  * API's English words are dropped), why "Add to order" or "Start an order" cannot act. owr-s4-19: no J / K walk (the style window went).
+ * owr-f1-b: no address writer (`catalogueHref` and its view list had no caller; the page only reads its filters).
  */
 
 export const NS = 'portal-ordering'
-
-export const VIEWS = ['cards', 'list'] as const
-export type CatalogueViewMode = (typeof VIEWS)[number]
 
 export interface CatalogueFilters {
   q: string
@@ -24,8 +22,6 @@ export interface CatalogueFilters {
   range: RangeFilter
 }
 
-export const NO_FILTERS: CatalogueFilters = { q: '', category: null, season: null, ppe: null, range: 'ALL' }
-
 /** The filters an address holds (`?q=&category=&season=&ppe=&range=`). */
 export function filtersOf(search: { get: (name: string) => string | null } | null): CatalogueFilters {
   const text = (name: string) => {
@@ -34,19 +30,6 @@ export function filtersOf(search: { get: (name: string) => string | null } | nul
   }
   const range = search?.get('range')
   return { q: text('q') ?? '', category: text('category'), season: text('season'), ppe: text('ppe'), range: isRange(range) ? range : 'ALL' }
-}
-
-/** `/p/<party>/catalogue?…` with the filters and the view. owr-s4-19: no `style=` (the style window went; a card opens the product page). */
-export function catalogueHref(prefix: string, filters: CatalogueFilters, extra: { view?: CatalogueViewMode | null } = {}): string {
-  const search = new URLSearchParams()
-  if (filters.q.trim() !== '') search.set('q', filters.q.trim())
-  if (filters.category) search.set('category', filters.category)
-  if (filters.season) search.set('season', filters.season)
-  if (filters.ppe) search.set('ppe', filters.ppe)
-  if (filters.range !== 'ALL') search.set('range', filters.range)
-  if (extra.view && extra.view !== 'cards') search.set('view', extra.view)
-  const text = search.toString()
-  return `${prefix}/catalogue${text ? `?${text}` : ''}`
 }
 
 /** How many filters are on (the phone's "Filters (n)"; the search is its own field). */

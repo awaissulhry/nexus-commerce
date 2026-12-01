@@ -14,7 +14,7 @@ import { countStyles } from '../../api'
 import { listMaterials, type MaterialRow } from '../../../materials/api'
 import { deptLooksOf } from '../../routing/route/model'
 import { useOfficeReach } from '../../routing/route/office'
-import { problemKeyOf, refusalOf, type Words } from '../now/model'
+import { overheadRuleInForce, overheadWordsOf, problemKeyOf, refusalOf, type OverheadFacts, type Words } from '../now/model'
 import type { ReferenceLeather } from '../now/route-lines'
 import { createRate, readRates, readSettings, saveSettings, updateRate, type CostingSettings, type RateRow } from './api'
 import { deptRatesOf, draftOf, draftProblems, effToday, leatherPercentsOf, mayChangeRates, rateInUse, ratesHeldOf, ratesPressOf, writesOf, type RatesDraft } from './model'
@@ -42,21 +42,26 @@ export interface RatesDoorProps {
   readonly reference?: ReferenceLeather | null
   /** owr-s4-15c (SP-13): opened from a product's Cost tab — a null `reference` then means the product has no main leather yet. */
   readonly fromProduct?: boolean
+  /**
+   * owr-f1-b (owr-s4-15c open 2): the overhead the product's live cost counts (now/model overheadOf — the rates card's own fact). While a
+   * rule is in force the Overhead field says so. Absent (Settings; the live cost not read): nothing is said.
+   */
+  readonly overhead?: OverheadFacts | null
 }
 
-export function RatesDoor({ companyId, onSaved, reference, fromProduct = false }: RatesDoorProps): ReactElement | null {
+export function RatesDoor({ companyId, onSaved, reference, fromProduct = false, overhead }: RatesDoorProps): ReactElement | null {
   const { api, can } = useOfficeReach()
   if (!api) return null
   return (
     <WithMessages namespaces={['products-cost']}>
-      <Door api={api} change={mayChangeRates(can)} companyId={companyId} onSaved={onSaved} reference={reference} fromProduct={fromProduct} />
+      <Door api={api} change={mayChangeRates(can)} companyId={companyId} onSaved={onSaved} reference={reference} fromProduct={fromProduct} overhead={overhead} />
     </WithMessages>
   )
 }
 
 type Loaded = { status: 'reading' } | { status: 'failed'; problem: string } | { status: 'ready'; departments: readonly DepartmentAnswer[]; rates: RateRow[]; settings: CostingSettings; leathers: readonly MaterialRow[]; products: number | null }
 
-function Door({ api, change, companyId, onSaved, reference, fromProduct }: { api: ApiClient; change: boolean; companyId: string | null; onSaved?: () => void; reference: ReferenceLeather | null | undefined; fromProduct: boolean }): ReactElement {
+function Door({ api, change, companyId, onSaved, reference, fromProduct, overhead }: { api: ApiClient; change: boolean; companyId: string | null; onSaved?: () => void; reference: ReferenceLeather | null | undefined; fromProduct: boolean; overhead?: OverheadFacts | null }): ReactElement {
   const t = useT('products-cost')
   const locale = useLocale()
   const { toast } = useToast()
@@ -151,6 +156,8 @@ function Door({ api, change, companyId, onSaved, reference, fromProduct }: { api
     effToday: effToday(rows),
     products: loaded.status === 'ready' ? loaded.products : null,
     overhead: draft.overhead,
+    // owr-f1-b (owr-s4-15c open 2): a rule in force says itself under the field, in the rates card's words (the same fact).
+    overheadRule: overheadRuleInForce(overhead) ? overheadWordsOf(overhead ?? null, 'card', (amount) => money(amount)) : null,
     reference: percents.reference,
     // owr-s4-15c (SP-13): from a product's Cost tab with no main leather known — never from Settings (no product at all). owr-s4-20b:
     // null = the ONE main-material rule says none; not read yet (undefined) = nothing said (`fromProduct` keeps Settings' words away).

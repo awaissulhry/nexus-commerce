@@ -21,6 +21,26 @@ export function readProblem(error: unknown): string {
   }
 }
 
+/** owr-f1-b (owr-s4-20b open): how long a refused (429) part read waits before its one quiet retry (the web keeps no Retry-After). */
+export const LIMITED_RETRY_MS = 2000
+
+/**
+ * owr-f1-b (owr-s4-20b open): a part read the API refused with 429 ("too many requests") is asked ONE more time, quietly, after
+ * ~2 s (`LIMITED_RETRY_MS`; the web's ApiError keeps no Retry-After); a second refusal, or any other error, goes to the caller as it is
+ * (the part says why, with Try again). `still`: whether the same part is still wanted when the wait ends — a revision chosen meanwhile
+ * asks its own parts, so the old read is dropped (it never settles: the newer read owns the part).
+ */
+export function readOnceMore<T>(read: () => Promise<T>, still: () => boolean = () => true, later: (run: () => void, ms: number) => void = (run, ms) => void setTimeout(run, ms)): Promise<T> {
+  return read().catch((error: unknown) => {
+    if (!isApiError(error) || error.kind !== 'rate_limited') throw error
+    return new Promise<T>((resolve, reject) => {
+      later(() => {
+        if (still()) read().then(resolve, reject)
+      }, LIMITED_RETRY_MS)
+    })
+  })
+}
+
 export interface WriteProblem {
   key: string
   /** Read the record again (it changed meanwhile). */

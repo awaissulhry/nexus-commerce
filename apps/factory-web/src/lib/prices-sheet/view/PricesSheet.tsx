@@ -461,7 +461,7 @@ function Sheet(props: PricesSheetProps) {
   const onExport = () => {
     const base = pickedOrders.length > 0 ? pickedOrders : orders
     const head = Object.fromEntries(['order', 'customer', 'subject', 'product', 'material', 'pieces', 'own', 'ownTotal', 'equal', 'factory', 'factoryTotal'].map((key) => [key, t(`csv.${key}.${door}`)]))
-    const blob = new Blob([csvOf(base, door, head)], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob([csvOf(base, door, head, t, locale)], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
