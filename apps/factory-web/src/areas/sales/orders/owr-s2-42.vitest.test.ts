@@ -9,6 +9,7 @@ import type { AmendPreview } from './api'
 import { EMPTY_HISTORY, removeLine, reviewRowsOf, setCell, setText } from './record/lines-draft'
 import type { ReviewState } from './record/lines-tab-model'
 import { ReviewSave } from './record/view/lines/ReviewSave'
+import { flowMaterialsOf } from './record/production/materials'
 import { orderPeopleOf, personChipsOf, type MemberFace } from './record/overview/people'
 import { requestHeadOf, requestTitleOf } from './draft/request-title'
 import { addPeopleOf, requestChatOf } from './draft/view/DraftOverview'
@@ -208,5 +209,51 @@ describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Li
   it('every new word in en AND it', () => {
     const keys = ['heading', 'changes_one', 'changes_other', 'colWhat', 'colBefore', 'colAfter', 'appliesNow', 'piecesN_one', 'piecesN_other', 'totalBefore', 'totalAfter', 'difference', 'whyIf', 'whyHolder', 'askAll', 'askSmall', 'wordsFor', 'wordsHolder', 'cancel', 'discard', ...['sizes', 'price', 'description', 'note', 'added', 'removed'].map((field) => `field.${field}`)]
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale].orders?.[`review.${key}`], `${locale} review.${key}`).toBeTruthy()
+  })
+})
+
+// ---- item 5: S2-14 Production (S2's parts; prototype rec.js:467-471 "What we make it to", "Materials") ----------------------------------
+describe('owr-s2-42 item 5 — Production: "What we make it to" the design chip + the design pages; Materials one row a line', () => {
+  const production = demoOrder('IN_PRODUCTION')
+  const goods = production.lines.filter((line) => !line.feeKind)
+
+  it('Materials: ONE row a line, the missing first ("Missing: material"), else its material · sizes; `undefined` is never called missing', () => {
+    const [first, second] = goods
+    const order = { lines: [{ ...first!, material: { valueId: 'v-1', name: 'Cowhide' } }, { ...second!, material: null }] }
+    const read = flowMaterialsOf(order)
+    expect(read.missing).toBe(1)
+    expect(read.rows.map((row) => [row.id, row.missing, row.material])).toEqual([
+      [second!.id, ['material'], null],
+      [first!.id, [], 'Cowhide'],
+    ])
+    expect(read.rows[1]!.sizes).toMatch(/^\d+: \d+( · \d+: \d+)*$/)
+    // not read (the field absent): no claim, nothing missing
+    expect(flowMaterialsOf({ lines: [{ ...first!, material: undefined }] }).missing).toBe(0)
+    // a fee line is no line of the card
+    expect(flowMaterialsOf({ lines: [{ ...first!, feeKind: 'SHIPPING' }] }).rows).toEqual([])
+  })
+
+  it('Materials on the flow face: the design answer, yellow + the count while something is missing, its working doors in the card\'s More', () => {
+    const view = read('./record/view/production/MaterialsSection.tsx')
+    expect(view).toContain('if (model.flow) {')
+    expect(view).toContain("return { tone: missing > 0 ? 'yellow' : 'emerald', count: missing > 0 ? missing : null }")
+    expect(view).toContain("if (missing === 0) return <b>{f('owr.mat.allHere')}</b>")
+    expect(view).toContain("{ id: 'receive', label: t('productionTab.receipt.open')")
+    // the older face keeps "From the customer" / "What we buy" / "How this is counted"
+    expect(view).toContain("t('productionTab.materials.customerTitle')")
+  })
+
+  it('"What we make it to" on the flow face: no Our pattern list, no Customer\'s tech pack — the design pages (else each line\'s picture)', () => {
+    const view = read('./record/view/production/MakeToSection.tsx')
+    expect(view).toContain('{model.flow ? <MakeToThumbs order={order} model={model} /> : (')
+    expect(view).toContain('<MockupThumbs pagesRead={model.mockupPages ?? null} />')
+    // the same page read as the Overview's, now on Production too (no new read)
+    expect(read('./record/OrderRecord.tsx')).toContain("useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production')")
+    // a press opens the Overview's own "Open big" window
+    expect(read('./record/view/overview/MockupPages.tsx')).toContain('{open !== null ? <BigPage pages={pages} index={open}')
+  })
+
+  it('every new word in en AND it', () => {
+    for (const locale of LOCALES) for (const key of ['owr.mat.allHere', 'owr.mat.missing_one', 'owr.mat.missing_other', 'owr.mat.canStart', 'owr.mat.missingWhat', 'owr.mat.what.material']) expect(CATALOGUE[locale]['order-record-flow']?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })

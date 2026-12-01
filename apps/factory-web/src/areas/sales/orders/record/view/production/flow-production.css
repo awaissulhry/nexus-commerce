@@ -71,3 +71,12 @@
 @container ptcol (min-width: 720px) {
   .fw-pt-cols .fw-pt-step { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 272px; }
 }
+
+/* owr-s2-42 (item 5; prototype v2.css:884 `.reqrow`, rec.js:471 itemPic 28): the design's Materials — ONE row a line: a raised surface, a
+   subtle line, corner 10, padding 8 × 10, gap 10; the line's picture 28; its name, the small second line; its material at the right. */
+.fw-pt-flowmat { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.fw-pt-flowmat-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-xl); background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); min-width: 0; }
+.fw-pt-flowmat-pic { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken); color: var(--nds-text-2); overflow: hidden; }
+.fw-pt-flowmat-pic img { width: 100%; height: 100%; object-fit: contain; }
+.fw-pt-flowmat-said { flex: 1 1 190px; min-width: 0; overflow-wrap: anywhere; }
+.fw-pt-flowmat-said small { display: block; color: var(--nds-text-2); }
