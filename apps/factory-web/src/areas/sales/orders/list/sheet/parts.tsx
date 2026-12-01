@@ -33,6 +33,19 @@ import { Banknote, CirclePause, Hourglass, Lock, MessageSquare } from 'lucide-re
 import { romeToday } from '../../model'
 import { healthChipOf, orderHref, piecesPartsOf, priorityChipOf, stageChipOf, stopChipOf, urgencyChipOf, type PiecesPart, type StopChip } from './model'
 import { PHASE_ICON } from '../../../../../lib/order-groups/groups' // pg-w1: the group marks of both faces
+// ---- owr-s2-34 (look round 5, C-O10a; prototype rec.js ordersGrid): the design's grid on the customer's Work tab — "Where it is" in one
+// line (the department chip, On hold, the department bar: lib/department + the orders sheet's DeptDots), Urgency (Late, else
+// Restricted) and New messages as a flag ("2 new"), in the office cards' flag look (lib/orders-sheet office-cards.css) ----
+import { Clock } from 'lucide-react'
+import { departmentByNo, departmentToneClass, fixedDepartments, unknownDepartment } from '../../../../../lib/department/model'
+import { useDepartmentWords } from '../../../../../lib/department/words'
+import { DeptChip } from '../../../../../lib/department/view/DeptChip'
+import { DeptDots } from '../../../../../lib/orders-sheet/view/DeptDots'
+import type { SheetDepartmentStep } from '../../../../../lib/orders-sheet/model'
+import { dockClick } from '../../../../../lib/last-message-cell/view/LastMessageCell'
+import type { Unread } from '../../../../../lib/last-message-cell/model'
+import '../../../../../lib/orders-sheet/view/office-cards.css'
+// ---- end owr-s2-34
 // ---- end F-CW-102
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
@@ -271,7 +284,7 @@ export function ByHandMark({ old, t }: { old: boolean; t: Translate }) {
  * tail ("· due 25 Nov", "· 3 d") and its mark go to its tooltip. F-CP-107 (cp-fx16) stays: with the Status column on screen a
  * status word is never said twice.
  */
-export function WhereItIsCell({ row, t, s, statusShown = false, waitingShown = false, mark, prefix, doorHref, today, now, dense = false, half }: { row: OrderRow; t: Translate; s: Translate; statusShown?: boolean; /** cw fx5 (walk W-29): the Waiting on column is on screen — chip 3 never repeats it. */ waitingShown?: boolean; mark?: WaitingMark | null; prefix?: string; doorHref?: ((requestId: string) => string) | null; today?: string; now?: number; dense?: boolean; /** cw fx5 (walk W-13): one half for the phone card — its chips (they wrap freely), or its pieces line (it wraps, never cut); nothing to say: nothing drawn. */ half?: 'chips' | 'pieces' }) {
+export function WhereItIsCell({ row, t, s, statusShown = false, waitingShown = false, mark, prefix, doorHref, today, now, dense = false, half, line = false }: { row: OrderRow; t: Translate; s: Translate; statusShown?: boolean; /** cw fx5 (walk W-29): the Waiting on column is on screen — chip 3 never repeats it. */ waitingShown?: boolean; mark?: WaitingMark | null; prefix?: string; doorHref?: ((requestId: string) => string) | null; today?: string; now?: number; dense?: boolean; /** cw fx5 (walk W-13): one half for the phone card — its chips (they wrap freely), or its pieces line (it wraps, never cut); nothing to say: nothing drawn. */ half?: 'chips' | 'pieces'; /** owr-s2-34: the design's ONE line (WhereLine below). */ line?: boolean }) {
   const w = useProductionWords()
   const locale = useLocale()
   const stage = stageChipOf(row)
@@ -304,6 +317,7 @@ export function WhereItIsCell({ row, t, s, statusShown = false, waitingShown = f
       </span>
     ) : null
   if (half === 'pieces') return piecesLine
+  if (line && !half) return <WhereLine row={row} t={t} s={s} first={first} title={piecesText} prefix={prefix} doorHref={doorHref} now={now} />
   if (!first && !health && !stop) return half ? null : (piecesLine ?? <span className="fw-sheet-plain">—</span>)
   const Icon = first ? PHASE_ICON[first.phase] : null
   return (
@@ -324,6 +338,104 @@ export function WhereItIsCell({ row, t, s, statusShown = false, waitingShown = f
     </span>
   )
 }
+
+// ---- owr-s2-34 (look round 5, C-O10a "Where it is on two lines with extra chips"; prototype rec.js ordersGrid `<div class="row wrap">
+// lifeChip(o) + (o.life === 'production' ? deptBar(o) : '')`, ui.js lifeChip / stageChip / deptBar) ----
+/** The server's department states in the orders sheet's words (office-sheet/map.ts, the portal's list: the same three). */
+const STEP_STATE: Readonly<Record<'DONE' | 'NOW' | 'TO_COME', SheetDepartmentStep['state']>> = Object.freeze({ DONE: 'done', NOW: 'now', TO_COME: 'later' })
+
+/** owr-s2-34: the row's department bar as the orders sheet draws it — only for an order in production (the design's rule); none read: []. */
+export function deptStepsOf(row: Pick<OrderRow, 'status' | 'departments'>): SheetDepartmentStep[] {
+  if (row.status !== 'IN_PRODUCTION' || !row.departments) return []
+  return row.departments.map((step) => ({ no: step.no, state: STEP_STATE[step.state] }))
+}
+
+/** owr-s2-34: the department the order's work is in now (prototype lifeChip0: an order in production says its department), else null. */
+export const deptNowOf = (row: Pick<OrderRow, 'status' | 'departments'>): number | null => (row.status === 'IN_PRODUCTION' ? (row.departments?.find((step) => step.state === 'NOW')?.no ?? null) : null)
+
+/**
+ * owr-s2-34 — "Where it is" in the design's ONE line: the chip (an order in production: its department now, the number in its tone, the
+ * short name — DeptChip, as the orders sheet's List; else today's chip 1, the stage or the state), "On hold" when a work order of it is
+ * held (the design's yellow flag after the chip), then the department bar. No health chip (Late is the Urgency column's), no other
+ * chip 3 (what waits is the card's "What waits:" line and the Waiting on column), no pieces line: it stays in the cell's tooltip.
+ */
+function WhereLine({ row, t, s, first, title, prefix, doorHref, now }: { row: OrderRow; t: Translate; s: Translate; first: ReturnType<typeof stageChipOf> | null; title: string; prefix?: string | undefined; doorHref?: ((requestId: string) => string) | null | undefined; now?: number | undefined }) {
+  const w = useProductionWords()
+  const say = useDepartmentWords()
+  const locale = useLocale()
+  const nowNo = deptNowOf(row)
+  const dept = nowNo !== null ? (departmentByNo(fixedDepartments(say), nowNo) ?? unknownDepartment(nowNo, say('unknown', { no: nowNo }))) : null
+  const steps = deptStepsOf(row)
+  const held = row.production?.held === true
+  const Icon = first ? PHASE_ICON[first.phase] : null
+  return (
+    <span className="fw-sheet-wi is-line" title={title || undefined}>
+      {dept ? (
+        <DeptChip dept={dept} />
+      ) : first && Icon && first.kind === 'stage' ? (
+        <Pill tone="info" icon={<Icon size={11} aria-hidden />} className="fw-sheet-st">
+          <b>{w.t(`parts.stage.${first.stage}`)}</b>
+          {first.byHand && <ByHandMark old={first.byHand.old} t={t} />}
+        </Pill>
+      ) : first && Icon && first.kind === 'status' ? (
+        <StateChip chip={{ words: t(`status.${first.status}`), tone: STATUS_TONE[first.status], mark: Icon, ...(first.shipped ? { tail: s('shippedOf', first.shipped) } : {}), ...(first.status === 'CLOSED' ? { line: true } : {}) }} />
+      ) : null}
+      {held && <StopChipPart chip={{ kind: 'held' }} row={row} t={t} s={s} prefix={prefix} doorHref={doorHref} dense now={now ?? Date.now()} date={(day) => formatDate(`${day}T12:00:00Z`, { locale })} />}
+      {steps.length > 0 && <DeptDots steps={steps} />}
+    </span>
+  )
+}
+
+/**
+ * owr-s2-34 (look round 5, C-O10a "design Urgency"; prototype rec.js ordersGrid: `lateFlag(o) || (o.restricted ? Restricted : —)`, ui.js
+ * lateFlag) — the order is late (red clock "Late"; its days late are the hint), else restricted on the floor (red lock "Restricted"),
+ * else a quiet "—". The customer's urgency and our priority keep their own column (Customer urgency, in Customise).
+ */
+export function urgencyFlagOf(row: Pick<OrderRow, 'daysLate' | 'restricted'>): 'late' | 'restricted' | null {
+  if ((row.daysLate ?? 0) > 0) return 'late'
+  return row.restricted === true ? 'restricted' : null
+}
+
+export function UrgencyFlagCell({ row, t, s }: { row: OrderRow; t: Translate; s: Translate }) {
+  const flag = urgencyFlagOf(row)
+  if (!flag) return <span className="fw-sheet-quiet">—</span>
+  const late = flag === 'late'
+  const words = late ? s('office.chip.late') : s('design.restricted')
+  const hint = late ? t('list.daysLate', { count: row.daysLate ?? 0 }) : s('design.restrictedHint')
+  return (
+    <span className={`fw-oc-flag ${departmentToneClass('red')}`} title={hint} data-flag={flag}>
+      {late ? <Clock size={12} aria-hidden /> : <Lock size={12} aria-hidden />}
+      {words}
+    </span>
+  )
+}
+
+/**
+ * owr-s2-34 (look round 5, C-O10a "design New messages"; prototype rec.js ordersGrid: `nm ? flag t-blue flagbtn msg "n new" : —`) — the
+ * reader's own new messages on the order as ONE blue flag ("2 new"), a door to its conversation (on a page with a dock it docks it —
+ * ⌘ / Ctrl keeps the order's thread in a new tab), else a quiet "—". The customers list's design face says it the same way.
+ */
+export function NewMessagesFlag({ unread, href, record, onOpen, s }: { unread: Unread | undefined; href: string; record: string; onOpen?: (() => void) | null; s: Translate }) {
+  const count = unread && unread.readable !== false ? unread.newCount : 0
+  if (count <= 0) return <span className="fw-sheet-quiet">—</span>
+  const words = s('office.chip.new', { count })
+  const hint = `${record} · ${s('office.chip.newHint', { count })}`
+  const look = `fw-oc-flag fw-sheet-flagbtn ${departmentToneClass('blue')}`
+  if (onOpen)
+    return (
+      <button type="button" className={look} title={hint} aria-label={hint} data-door="" onClick={(event) => dockClick(event, href, onOpen)} onAuxClick={(event) => event.button === 1 && window.open(href, '_blank', 'noopener')}>
+        <MessageSquare size={12} aria-hidden />
+        {words}
+      </button>
+    )
+  return (
+    <Link className={look} href={href} title={hint} aria-label={hint} data-door="">
+      <MessageSquare size={12} aria-hidden />
+      {words}
+    </Link>
+  )
+}
+// ---- end owr-s2-34
 
 /** One part of the pieces line in words: the sheet's, the `orders` catalogue's (shipped) or the production parts' (sewing not counted). */
 function piecesWords(part: Extract<PiecesPart, { kind: 'words' }>, t: Translate, s: Translate, production: Translate): string {

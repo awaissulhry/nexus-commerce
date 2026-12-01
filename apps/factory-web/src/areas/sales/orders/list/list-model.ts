@@ -249,7 +249,22 @@ export interface OrdersListModel {
      */
     readonly later?: Readonly<Record<string, 'wider'>>
     // ---- end F-CW-103
+    // ---- owr-s2-34 (look round 5, C-O10a; prototype rec.js ordersGrid) ----
+    /**
+     * The design's grid (the customer's Work tab): Number says "Picture · order" — the order's 30 px picture and its number in ONE line,
+     * no PO line; Where it is in one line (the department chip or the state, On hold, the department bar; the pieces line in its
+     * tooltip); New messages as a blue flag ("2 new") or "—". Absent: every host as before.
+     */
+    readonly design?: boolean
+    // ---- end owr-s2-34
   } | null
+  /**
+   * owr-s2-34 (look round 5, C-O10a; prototype rec.js:203 `sheetbar` + `sheetfoot`): the host's design bar — "<title> · N orders" and, at
+   * its right, the order in words ("Most urgent first"); the search, Sort ▾, Views ▾ (saved views, Customise), Export ▾ and the host's
+   * own tools only while `tools` (the page's ONE More actions menu opens them; the host keeps them open while a search or a view is on).
+   * The foot says "N rows" before the keys' ⓘ. Absent: the sheet's own toolbar, as before.
+   */
+  designBar?: { readonly title: string; readonly tools: boolean } | null
   /**
    * F-CP-105: "Columns: Work · Money" at the toolbar's start — the columns shown now (the host's view preset, or the money columns);
    * the host gives it only with the price grain (absent: no toggle at all). Picked through `actions.onColumnSet`.

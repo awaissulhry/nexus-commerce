@@ -957,5 +957,16 @@
       "all": "Tutte le richieste",
       "allHint": "Ogni richiesta: telefonate, mail, potenziali clienti, richieste di modifica e preventivi"
     }
+  },
+  "design": {
+    "col": {
+      "pictureOrder": "Foto · ordine",
+      "urgency": "Urgenza",
+      "urgencyHint": "In ritardo, altrimenti riservato in reparto"
+    },
+    "restricted": "Riservato",
+    "restrictedHint": "Riservato: in reparto lo vede solo un operaio nominato.",
+    "rows_one": "{count} riga",
+    "rows_other": "{count} righe"
   }
 }
