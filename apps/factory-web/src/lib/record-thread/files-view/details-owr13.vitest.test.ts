@@ -132,7 +132,9 @@ describe('owr-s2-13 step 2 — the same commands as before; one path per job', (
   it('the hook sends each act at once with the commands it had (a new version, who can see, the price mark, the delete)', () => {
     const acts = source('../../../areas/_shared/record-thread/use-file-acts.ts')
     expect(acts).toContain('const detailAct = async (step: DetailStep, picked?: File) => {')
-    for (const command of ['await addVersion(api, item.id, picked,', 'await setVisibility(api, item, visibilityTo(item.visibility, to), customerId)', "await setFilePriced(api, item.id, { priced: step === 'priced', version: item.version })", 'await deleteDocument(api, item.id, { version: item.version, reason: asked.reason.trim() })']) expect(acts, command).toContain(command)
+    // owr-s2-37a step 6 (pin moved, M-59): who can see it is the design's ONE choice of three (Office only · the customer · Floor) — the same
+    // visibility command, with the floor's site when the floor is chosen.
+    for (const command of ['await addVersion(api, item.id, picked,', "await setVisibility(api, item, see, customerId, see.includes('FLOOR') ? floorSiteId : null)", "await setFilePriced(api, item.id, { priced: step === 'priced', version: item.version })", 'await deleteDocument(api, item.id, { version: item.version, reason: asked.reason.trim() })']) expect(acts, command).toContain(command)
     expect(acts).toContain("if (kind === 'details') return setWindow({ kind, fileId: first.id, name: '', reason: '' })")
     // The old New version… and Mark as priced? windows went (their acts are in the window now).
     const windows = source('./view/FileActWindows.tsx')

@@ -21,6 +21,7 @@ import { PartFailed, PartReading, Section } from '../../../../../../lib/record-s
 import { priceCheckOf, type PriceCheckView, type PriceLineRow, type PriceTag } from '../price'
 import { Fold } from './parts' // F-CM-k1: the shared fold
 import { lineOf, useSay, type Say } from './say'
+import type { Translate } from '../../../../../../lib/i18n/messages' // owr-s2-37a step 4
 
 /**
  * F-OM-301 (order MONEY tab, 10-design §7) — section 4, Price check (#price-check), in the kit (moved from view/PriceCheckSection.tsx,
@@ -87,13 +88,17 @@ function Filled({ order, model, actions, check, stale, taking, problem, title, i
       <span>{lineOf(view.answer.map(say))}</span>
     </span>
   )
+  // owr-s2-37a step 4 (look round 6 S2-15; prototype rec.js:681 `acts: sbtn('go', 'office|prices', 'Open Prices', 'tag')`): on the design face
+  // the head holds Open Prices alone (and Show the lines while equal prices are folded); Customer's price… and Change our price › go to the
+  // Money tab's ONE More menu with the rest (never dropped).
+  const design = !!model.flow
   const buttons = [
     view.folded ? (
       <Button key="show" size="sm" variant="quiet" aria-expanded={opened} onClick={() => setOpened((now) => !now)}>
         {opened ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />} {t(opened ? 'moneyTab.price.hide' : 'moneyTab.price.show')}
       </Button>
     ) : null,
-    view.edit ? (
+    view.edit && !design ? (
       <Button key="edit" size="sm" variant={view.edit.primary ? 'primary' : undefined} heldReason={view.edit.held ? say(view.edit.held) : null} onClick={() => actions?.priceCheck?.onEdit?.()}>
         {t('priceCheck.card.edit')}
       </Button>
@@ -105,17 +110,14 @@ function Filled({ order, model, actions, check, stale, taking, problem, title, i
       </Button>
     ) : null,
     // F-OL-04: Change our price › lands on Lines at the FIRST line that differs, its Unit price box focused (one edit path).
-    view.change ? (
+    view.change && !design ? (
       <Button key="change" size="sm" variant="quiet" heldReason={view.change.held ? say(view.change.held) : null} onClick={() => actions?.linesTab?.onLand?.({ lineId: view.change?.lineId ?? null, box: 'price' })}>
         {t('priceCheck.card.changeOurs')}
       </Button>
     ) : null,
   ].filter((button) => button !== null)
-  const items: MenuItemDef[] = []
-  if (view.accept) items.push({ id: 'accept', label: t('moneyTab.price.accept.door'), disabled: !!view.accept.held, description: view.accept.held ? say(view.accept.held) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'priceAccept' }) })
-  if (view.undoAccept) items.push({ id: 'undoAccept', label: t('moneyTab.price.unaccept.door'), disabled: !!view.undoAccept.held, description: view.undoAccept.held ? say(view.undoAccept.held) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'priceUnaccept' }) })
-  if (view.history) items.push({ id: 'history', label: t('priceCheck.card.history'), href: view.history })
-  const more = items.length > 0 ? <LineMenuButton label={t('moneyTab.price.more')} items={items} /> : undefined
+  const items = priceCheckItems(view, { t, say, actions }, false)
+  const more = items.length > 0 && !design ? <LineMenuButton label={t('moneyTab.price.more')} items={items} /> : undefined
 
   const rows = all ? view.rows : view.first
   const body = (!view.folded || opened) && view.state !== 'none'
@@ -296,4 +298,23 @@ function Sources({ view, check }: { view: PriceCheckView; check: PriceCheck }) {
       {total.priceOtherCurrency > 0 ? <p className="fw-om-pc-src-l">{t('priceCheck.otherCurrency', { count: total.priceOtherCurrency })}</p> : null}
     </div>
   )
+}
+
+/**
+ * Price check's other doors: Accept the difference… / Undo the acceptance… / History › (the head's ⋯ on the old face). owr-s2-37a step 4: ONE
+ * builder — with `design` (the Money tab's ONE More menu) it starts with the head's own Customer's price… and Change our price ›, which the
+ * design face no longer draws in the head.
+ */
+export function priceCheckItems(view: PriceCheckView, ctx: { readonly t: Translate; readonly say: Say; readonly actions?: OrderRecordActions }, design: boolean): MenuItemDef[] {
+  const { t, say, actions } = ctx
+  const items: MenuItemDef[] = []
+  if (design && view.edit) items.push({ id: 'edit', label: t('priceCheck.card.edit'), disabled: !!view.edit.held, description: view.edit.held ? say(view.edit.held) : undefined, onSelect: () => actions?.priceCheck?.onEdit?.() })
+  if (design && view.change) {
+    const lineId = view.change.lineId
+    items.push({ id: 'change', label: t('priceCheck.card.changeOurs'), disabled: !!view.change.held, description: view.change.held ? say(view.change.held) : undefined, onSelect: () => actions?.linesTab?.onLand?.({ lineId, box: 'price' }) })
+  }
+  if (view.accept) items.push({ id: 'accept', label: t('moneyTab.price.accept.door'), disabled: !!view.accept.held, description: view.accept.held ? say(view.accept.held) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'priceAccept' }) })
+  if (view.undoAccept) items.push({ id: 'undoAccept', label: t('moneyTab.price.unaccept.door'), disabled: !!view.undoAccept.held, description: view.undoAccept.held ? say(view.undoAccept.held) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'priceUnaccept' }) })
+  if (view.history) items.push({ id: 'history', label: t('priceCheck.card.history'), href: view.history })
+  return items
 }

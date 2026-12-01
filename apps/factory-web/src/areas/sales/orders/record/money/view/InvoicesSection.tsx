@@ -12,6 +12,7 @@ import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
 import { tabHref } from '../../../../../_shared/record-frame/address' // F-OM-fx5w (N5)
 import { legalMoney } from '../../../../quotes/model'
 import type { ChainInvoice, Order } from '../../../api'
+import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a: "All money of <short name>" (the ONE rule)
 import { discussAboutOf } from '../../dock/discuss'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { LineMenuButton } from '../../view/LineMenu'
@@ -19,6 +20,7 @@ import { PartFailed, Section } from '../../../../../../lib/record-sections/Kit' 
 import { invoicesOf, type InvoiceRow } from '../invoices'
 import { InvoiceList, type InvoiceListRow } from './parts' // F-CM-k1: the shared list (its head and rows); this file builds each row's ⋯
 import { useSay } from './say'
+import type { Translate } from '../../../../../../lib/i18n/messages' // owr-s2-37a step 4
 
 /**
  * F-OM-203 (order MONEY tab, 10-design §6) — section 3, Invoices & credit notes (#invoices), in the kit: every bill of this order —
@@ -62,16 +64,13 @@ export function InvoicesSection({ order, model, actions }: { order: Order; model
   const statementHref = `${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}?tab=money#invoices`
   const statement = order.party ? (
     <Link className="fw-pt-link" href={statementHref}>
-      {t('money.allMoney', { customer: order.party.legalName })}
+      {t('money.allMoney', { customer: customerNameOf(order.party) })}
     </Link>
   ) : null
   // F-OM-fx3 (W-07, W-08): nothing invoiced is the head's one line, never a box — the statement then lives in the head's ⋯, beside
   // Open in Finance › Invoices › (Finance's own list; it has no order filter yet).
   const empty = view.rows.length === 0 && !model.settlement?.problem
-  const more: MenuItemDef[] = [
-    { id: 'finance', label: t('moneyTab.invoices.finance'), href: `${model.prefix}/finance/invoices` },
-    ...(empty && order.party ? [{ id: 'statement', label: t('money.allMoney', { customer: order.party.legalName }), href: statementHref }] : []),
-  ]
+  const more = invoicesHeadItems({ t, prefix: model.prefix, statement: empty && order.party ? { customer: customerNameOf(order.party), href: statementHref } : null })
   // F-CM-k1: each row's ⋯ — this page's own lines; the shared list draws the button.
   const itemsOf = (row: InvoiceRow): MenuItemDef[] => {
     const invoice = row.invoice
@@ -117,10 +116,21 @@ export function InvoicesSection({ order, model, actions }: { order: Order; model
     return row ? itemsOf(row) : []
   }
   return (
-    <Section id="invoices" {...sectionMarkOf(model.flow, 'invoices')} title={title} answer={say(view.answer)} buttons={buttons} more={<LineMenuButton label={t('moneyTab.invoices.headMore')} items={more} />} info={info}>
+    <Section id="invoices" {...sectionMarkOf(model.flow, 'invoices')} title={title} answer={say(view.answer)} buttons={buttons} more={model.flow ? undefined /* owr-s2-37a step 4: the tab's ONE More menu */ : <LineMenuButton label={t('moneyTab.invoices.headMore')} items={more} />} info={info}>
       {view.rows.length > 0 ? <InvoiceList rows={rows} price={price} extraHead={t('money.share')} menuOf={menuOf} onRetrySdi={() => actions?.onRetryPart?.('sdi')} /> : null}
       {model.settlement?.problem ? <PartFailed part={t('moneyTab.invoices.part')} problem={model.settlement.problem} onRetry={() => actions?.onRetryPart?.('settlement')} /> : null}
       {statement && !empty ? <p className="fw-om-il-foot">{statement}</p> : null}
     </Section>
   )
+}
+
+/**
+ * The head's doors: Open in Finance › Invoices › (Finance's own list) and, while nothing is invoiced, "All money of <customer> ›" (else the
+ * foot's link). owr-s2-37a step 4: ONE builder — the head's ⋯ on the old face, the Money tab's ONE More menu on the design face.
+ */
+export function invoicesHeadItems(ctx: { readonly t: Translate; readonly prefix: string; readonly statement: { readonly customer: string; readonly href: string } | null }): MenuItemDef[] {
+  return [
+    { id: 'finance', label: ctx.t('moneyTab.invoices.finance'), href: `${ctx.prefix}/finance/invoices` },
+    ...(ctx.statement ? [{ id: 'statement', label: ctx.t('money.allMoney', { customer: ctx.statement.customer }), href: ctx.statement.href }] : []),
+  ]
 }

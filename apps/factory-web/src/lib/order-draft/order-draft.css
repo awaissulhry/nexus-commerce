@@ -104,6 +104,21 @@
   margin-block: var(--nds-space-8);
 }
 
+/* owr-s2-37a step 5 (look round 6 M-2; prototype office.js:149 `.note.warn` + base.css:201 `.note.warn{color:var(--nds-warning-text)}`, v2.css:235
+   `.openlist li{padding:6px 10px;gap:8px}`): in the Confirm window the amber note writes its title, its open details and its sentence in the
+   warn tone's text colour (light and dark: the DS token), and each open detail stands indented as the design's list row. The Confirm window
+   is the only office draft window that draws the yellow line. */
+.fw-od-dialog .fw-yl,
+.fw-od-dialog .fw-yl .fw-od-quiet {
+  color: var(--nds-warning-text);
+}
+.fw-od-dialog .fw-yl .fw-od-notes > li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-6) var(--nds-space-10);
+}
+
 .fw-od-note {
   display: flex;
   align-items: flex-start;

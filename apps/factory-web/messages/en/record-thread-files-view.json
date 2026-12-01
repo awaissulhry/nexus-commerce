@@ -374,6 +374,10 @@
     "delete": "Delete the file",
     "preview": "Preview",
     "earlierRow": "Version {n} · {day}",
-    "restoreHint": "Restore an earlier version"
+    "restoreHint": "Restore an earlier version",
+    "floor": {
+      "sheet": "A measurement sheet never goes to the floor.",
+      "noSite": "The floor gets the order's files once its work orders are made, at one site."
+    }
   }
 }

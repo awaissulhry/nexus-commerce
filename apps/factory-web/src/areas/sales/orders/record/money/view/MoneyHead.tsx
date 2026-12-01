@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import type { Order } from '../../../api'
 import type { OrderRecordModel } from '../../record-model'
 import { moneyHeadOf } from '../head'
@@ -15,7 +16,7 @@ import { ANSWER_TONE } from '../../marks' // owb-of-lm8
  * ONCE for the whole tab, the money wall for this reader ("Amounts are shown to people who see prices.") and a closed order's
  * "its money plan no longer changes". Draws its model (money/head.ts); reads nothing.
  */
-export function MoneyHead({ order, model }: { order: Order; model: OrderRecordModel }) {
+export function MoneyHead({ order, model, doors }: { order: Order; model: OrderRecordModel; /** owr-s2-37a step 4: the tab's ONE More menu (the design face). */ doors?: ReactNode }) {
   const say = useSay(order.currency)
   const head = moneyHeadOf({ order, schedule: model.schedule, settlement: model.settlement?.value ?? null, can: model.can, today: model.today, settlementFailed: model.can.viewInvoices && !!model.settlement?.problem })
   const below = [...head.wall, ...(head.closed ? [head.closed] : [])].map(say)
@@ -25,7 +26,7 @@ export function MoneyHead({ order, model }: { order: Order; model: OrderRecordMo
   if (model.flow) {
     return (
       <>
-        <AnswerLine icon={<Banknote aria-hidden />} tone={ANSWER_TONE[head.reading ? 'neutral' : head.tone] ?? 'slate'}>
+        <AnswerLine icon={<Banknote aria-hidden />} tone={ANSWER_TONE[head.reading ? 'neutral' : head.tone] ?? 'slate'} doors={doors}>
           <b>{title}</b>
         </AnswerLine>
         {below.length > 0 ? (

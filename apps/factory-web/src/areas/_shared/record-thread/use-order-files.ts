@@ -217,6 +217,7 @@ export function useOrderFiles(
     partyId,
     party: partyId && input.partyName ? { name: input.partyName } : null,
     canShare: shareRight,
+    floorSiteId, // owr-s2-37a step 6 (M-59): "Who can see it" › Floor goes to the site of the order's live work orders
     notify: setActNotice,
     reload: load,
     onCleared: () => setSelected([]),

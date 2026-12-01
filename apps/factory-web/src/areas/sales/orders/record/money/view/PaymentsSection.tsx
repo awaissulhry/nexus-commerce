@@ -2,8 +2,10 @@
 
 import { useState } from 'react'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
-import { History } from 'lucide-react'
+import { History, Send } from 'lucide-react'
+import { Button } from '@nexus/ui/primitives' // owr-s2-37a step 4: the head's "Ask <customer> for the payment"
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import type { Translate } from '../../../../../../lib/i18n/messages' // owr-s2-37a step 4
 import { money } from '../../../../quotes/model'
 import type { Order } from '../../../api'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
@@ -11,7 +13,9 @@ import type { MenuItemDef } from '@nexus/ui/components'
 import { LineMenuButton } from '../../view/LineMenu'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OM-101 (L6): the Production kit, in place
 import { PAYMENTS_ALIASES } from '../layout'
-import { planHistoryHref, planOf, type EarlierRow } from '../plan'
+import { planHistoryHref, planOf, type EarlierRow, type PlanModel } from '../plan'
+import { designPlanOf } from '../pay-rows' // owr-s2-37a step 4: the design face's rows and the head's ask
+import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a step 4: "Ask <customer> for the payment" (the ONE rule)
 import { stillToPayOf } from '../totals'
 import { Fold } from './parts' // F-CM-k1: the shared fold
 import { PlanRowView } from './PlanRow'
@@ -28,6 +32,7 @@ import { planLineOf } from '../plan-line' // owr-s2-16b: the design's ONE plan s
  */
 export function PaymentsSection({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
+  const f = useFlowWords() // owr-s2-37a step 4
   const say = useSay(order.currency)
   const title = t('moneyTab.payments.title')
   const aliases = PAYMENTS_ALIASES.map((alias) => <span key={alias} id={alias} className="fw-om-alias" tabIndex={-1} />)
@@ -49,15 +54,26 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
   const settlement = model.can.viewInvoices ? (model.settlement?.value ?? null) : null
   const plan = planOf({ order, schedule: part.value, settlement, can: model.can, stepCan: model.scheduleSteps?.can ?? null, today: model.today, stillToPay: stillToPayOf(order, settlement) })
   // F-OM-201: the head's ⋯ — Change payment terms… · Add a step… (orders.moneyPlan + the price grain; held when the order is closed).
-  const head: MenuItemDef[] = plan.head.map((entry) => ({ id: entry.id, label: say(entry.label), disabled: !!entry.held, description: entry.held ? say(entry.held) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'moneyPlan', act: entry.id, stepId: null, requestId: null }) }))
-  // F-OM-fx3 (W-08): History › — the audit of the plan's hand changes (audit.read), for every reader who holds it.
-  if (model.can.auditRead) head.push({ id: 'history', label: t('moneyTab.payments.history'), href: planHistoryHref(model.prefix, order.id) })
+  // owr-s2-37a step 4 (look round 6 S2-15: no "⋯" on the money cards): on the design face they live in the Money tab's ONE More menu.
+  const head = planHeadItems(plan, { t, say, actions, auditRead: model.can.auditRead === true, historyHref: planHistoryHref(model.prefix, order.id) })
+  // owr-s2-37a step 4 (prototype rec.js:663-673): the design face — the head's "Ask <customer> for the payment" (the first open row's Send
+  // the page) and each row's ONE act "Record a payment…" where the plan offers it.
+  const design = model.flow ? designPlanOf(plan) : null
+  const rows = design ? design.rows : plan.rows
+  const ask = design?.ask ?? null
+  const busy = model.busy || model.scheduleSteps?.busy ? t('schedule.verbs.held.busy') : null
+  const askButton =
+    ask && ask.row.request ? (
+      <Button key="ask" size="sm" heldReason={ask.act.held ? say(ask.act.held) : busy} onClick={() => actions?.onDialog?.({ kind: 'depositLink', requestId: ask.row.request!.id })}>
+        <Send size={13} aria-hidden /> {f('owr.money.askPay', { customer: order.party ? customerNameOf(order.party) : '' })}
+      </Button>
+    ) : null
   return (
-    <Section id="payments" {...sectionMarkOf(model.flow, 'payments')} title={title} answer={model.flow ? <PlanLineWords line={planLineOf(part.value)} /> : lineOf(plan.answer.map(say))} info={info} more={head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}>
+    <Section id="payments" {...sectionMarkOf(model.flow, 'payments')} title={title} answer={model.flow ? <PlanLineWords line={planLineOf(part.value)} /> : lineOf(plan.answer.map(say))} info={info} buttons={askButton ? [askButton] : undefined} more={!model.flow && head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}>
       {aliases}
-      {plan.rows.length > 0 ? (
-        <div className="fw-om-pl">
-          {plan.rows.map((row) => (
+      {rows.length > 0 ? (
+        <div className={design ? 'fw-om-pl is-design' : 'fw-om-pl'}>
+          {rows.map((row) => (
             <PlanRowView key={row.anchor} row={row} order={order} model={model} actions={actions} say={say} final={plan.final} />
           ))}
         </div>
@@ -65,6 +81,17 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
       {plan.earlier.length > 0 ? <EarlierSteps rows={plan.earlier} say={say} currency={order.currency} /> : null}
     </Section>
   )
+}
+
+/**
+ * The plan head's acts: Change payment terms… · Add a step… (orders.moneyPlan + the price grain; held when the order is closed) and History ›
+ * (audit.read). owr-s2-37a step 4: ONE builder — the head's ⋯ on the old face, the Money tab's ONE More menu on the design face.
+ */
+export function planHeadItems(plan: Pick<PlanModel, 'head'>, ctx: { readonly t: Translate; readonly say: Say; readonly actions?: OrderRecordActions; readonly auditRead: boolean; readonly historyHref: string }): MenuItemDef[] {
+  const items: MenuItemDef[] = plan.head.map((entry) => ({ id: entry.id, label: ctx.say(entry.label), disabled: !!entry.held, description: entry.held ? ctx.say(entry.held) : undefined, onSelect: () => ctx.actions?.onDialog?.({ kind: 'moneyPlan', act: entry.id, stepId: null, requestId: null }) }))
+  // F-OM-fx3 (W-08): History › — the audit of the plan's hand changes (audit.read), for every reader who holds it.
+  if (ctx.auditRead) items.push({ id: 'history', label: ctx.t('moneyTab.payments.history'), href: ctx.historyHref })
+  return items
 }
 
 /** "Earlier steps (N)" — replaced or removed; kept with who, when and why (folded). */
