@@ -28,6 +28,8 @@ import { unsubscribeKeyOf } from './mail'
 import { command } from '../../../core/command'
 import { openTaskInCommand, taskById } from '../tasks/store'
 import { taskView } from '../tasks/views'
+// owr-s3-21: the office's label of an approval's task in both languages.
+import { officeTaskLabelsOf } from '../tasks/office-label'
 
 /**
  * T06 (B-TH-006, research.md §8 bug L2-G06; wall surface W06) on the local stack with EVERY factory-db seed and the app's real
@@ -397,5 +399,73 @@ describe('th3b follow-up 5: the customer reads its own order number in shipment 
     expect(theirs).not.toContain(approvalTaskId)
     expect(theirs).not.toContain(taskId)
   })
+
+  // ---- owr-s3-21: the label in the READER's language — an approval's task keeps ONE label, in the language the office asked in.
+  it('a design proof asked in ITALIAN on a line of A’s order: the English reader reads English, both languages of the words differ, "#N" never SO-; the office reads its own number in both; B reads none', async () => {
+    const proofLine = await one<{ id: string; seq: number }>('SELECT id, seq FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1', [order.id])
+    const requestId = newId()
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(
+        `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SalesOrderLine', $4, $5, 'PROOF', 'Made-up: is the proof right?', now() + interval '5 days', now(), now())`,
+        [requestId, T, companyA, proofLine.id, partyA],
+      )
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    // The task as approvals-out opens it: "<kind's name> · <record>" in the language asked in — Italian, the office's own number.
+    const asked = `Bozza del design · ${order.number} · riga ${proofLine.seq}`
+    const opened = await command(system(), { name: 'partnerTasks.open', input: { requestId } }, async (tools) => ({
+      taskId: (await openTaskInCommand(tools, { companyId: companyA, partyId: partyA, kind: 'APPROVE', record: { type: 'ApprovalRequest', id: requestId, label: asked }, sourceKey: `ApprovalRequest:${requestId}`, dueAt: new Date(h.clock.now().getTime() + 5 * 86_400_000), askedBy: { id: PEOPLE.sales, name: 'Made-up sales' } })).task.id,
+    }))
+    const proofTaskId = opened.result.taskId
+    const theirs = { it: `Bozza del design · #${seq} · riga ${proofLine.seq}`, en: `Design proof · #${seq} · line ${proofLine.seq}` }
+    const ours = { it: asked, en: `Design proof · ${order.number} · line ${proofLine.seq}` }
+
+    // The office: its own number, each language in its own words — the Italian is the label the task keeps.
+    const office = await h.database.withScope({ audience: 'office', tenantId: T, actorId: PEOPLE.sales }, async (client) => {
+      const row = (await taskById(client, proofTaskId))!
+      return taskView(row, h.clock.now(), undefined, (await officeTaskLabelsOf(client, [row])).get(row.id))
+    })
+    expect(office.record).toEqual({ type: 'ApprovalRequest', id: requestId, label: asked, words: ours })
+    expect(office.words).toEqual({ it: `Approva ${ours.it}`, en: `Approve ${ours.en}` })
+
+    // Its people are told: the notification keeps one label (the English) and both languages, by A's own number.
+    await fanOutAll()
+    const news = await admin<{ userId: string; partyId: string; recordLabel: string; params: Json }>('SELECT "userId", "partyId", "recordLabel", params FROM "Notification" WHERE "recordType" = \'ApprovalRequest\' AND "recordId" = $1 AND "messageKey" = \'portal.task.opened\'', [requestId])
+    expect(news.map((row) => row.userId)).toContain(uploaderId)
+    expect(news.map((row) => row.userId)).not.toContain(ids.bBuyer)
+    for (const row of news) expect(row).toMatchObject({ partyId: partyA, recordLabel: theirs.en, params: { kind: 'APPROVE', taskId: proofTaskId, label: theirs } })
+
+    // The portal (the uploader reads English): the list, the label's parts, the bell.
+    const portal = await signedIn(uploader)
+    const list = await portal.get('/portal/tasks')
+    expect(list.status, JSON.stringify(list.body)).toBe(200)
+    const item = (list.body.items as Json[]).find((entry) => entry.id === proofTaskId)!
+    expect(item.record).toEqual({ type: 'ApprovalRequest', id: requestId, label: theirs.en, words: theirs })
+    expect(item.words).toEqual({ it: `Approva ${theirs.it}`, en: `Approve ${theirs.en}` })
+    expect(item.words.it).not.toBe(item.words.en)
+    expect(item.words.en).not.toMatch(/Bozza|riga/)
+    expect(item.yours).toEqual({ kind: 'ORDER', seq, words: { it: `Il vostro ordine ${seq}`, en: `Your order ${seq}` } })
+    expect(item.detail).toEqual({ it: `riga ${proofLine.seq}`, en: `line ${proofLine.seq}` })
+    const bell = ((await portal.get('/portal/notifications')).body.items as Json[]).find((entry) => entry.record.id === requestId)!
+    expect(bell.record.label).toBe(theirs.en)
+    expect(bell.sentence.en).toContain(`asks you: Approve ${theirs.en}`)
+    expect(bell.sentence.it).toContain(`vi chiede: Approva ${theirs.it}`)
+    // WALL: never the office's number, in either language, on any of the three reads.
+    for (const url of ['/portal/tasks', '/portal/home', '/portal/notifications']) {
+      const answer = await portal.get(url)
+      expect(answer.status, url).toBe(200)
+      expect(JSON.stringify(answer.body), url).not.toContain(order.number)
+    }
+    // BRAND WALL: customer B reads nothing of it.
+    const other = await signedIn(brandB.buyer)
+    for (const url of ['/portal/tasks', '/portal/home', '/portal/notifications']) {
+      const answer = await other.get(url)
+      expect(answer.status, url).toBe(200)
+      for (const marker of [proofTaskId, requestId]) expect(JSON.stringify(answer.body), url).not.toContain(marker)
+    }
+  })
+  // ---- end owr-s3-21
 })
 // ── end th3b follow-up 5
