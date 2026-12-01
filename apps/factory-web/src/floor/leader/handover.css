@@ -6,11 +6,13 @@
   gap: var(--nds-space-14);
 }
 /* owr-s5-23 step 5 (look W-90 (h); P fplus.js:165 `<div class="b">What must the next shift know?</div>`, v2.css:35 `.b{font-weight:600}`
-   at the window's 18 px): the heading as every floor window's section heading (basket.css `.fw-bk-fs-b`) — 18 px, semibold (it was bold) */
+   at the window's 18 px): the heading as every floor window's section heading (basket.css `.fw-bk-fs-b`) — 18 px, semibold (it was bold).
+   owr-s5-25 step 6 (look W-90 (h2): the line box 21 / P 26 px; P base.css:58 `body{line-height:1.45}`): 18 px × 1.45. */
 .fw-hand-what {
   margin: 0;
   font-size: var(--nds-density-font-body);
   font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.45;
 }
 .fw-hand-tiles {
   display: grid;
@@ -50,12 +52,15 @@
 .fw-hand-voice[aria-pressed='true'] .nds-floor-icon {
   color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
-/* Voice beside one line of words (P `.fhandin`: auto · 1fr, gap 10, the line 56 px, 17 px words). */
+/* Voice beside one line of words (P `.fhandin`: auto · 1fr, gap 10, the line 56 px, 17 px words).
+   owr-s5-25 step 5 (look W-90 (h4): real 14 / P 28 px under the tiles; P v2.css:1156 `.fhandin{margin-top:14px}`): 14 px more room above
+   the row (the window's gap 14 + 14). */
 .fw-hand-say {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: stretch;
   gap: var(--nds-space-10);
+  margin-top: var(--nds-space-14);
 }
 .nds-floor-btn.fw-hand-voice {
   min-height: 56px;
@@ -77,6 +82,15 @@
    gap 14 + 14) */
 .nds-floor-btn.fw-hand-save {
   margin-top: var(--nds-space-14);
+}
+/* owr-s5-25 step 5 (look W-90 (h4): Save real 80 / P 88 px high on a PC; P v2.css:329 `.bigbtn{min-height:88px}`, 80 only in a phone-wide
+   device (v2.css:383 `@container dev (max-width:719px)`)): 88 px from 720 px wide; a phone keeps the big button's 80. The window stands
+   outside the floor frame's container, so the basket page's own 88 (basket.css @container nds-floor-frame) never reaches it; one class
+   above `.fw-bk-big.nds-floor-btn`, whatever the order the two sheets load in. */
+@media (min-width: 720px) {
+  .fw-bk-big.nds-floor-btn.fw-hand-save {
+    min-height: 5.5rem;
+  }
 }
 
 /* The Voice chip of the note on the leader's home (P/fplus.js handCard: `.fstate.t-slate` mic · Voice): it plays the note, so it is a

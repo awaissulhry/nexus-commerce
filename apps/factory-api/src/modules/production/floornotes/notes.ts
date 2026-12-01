@@ -23,6 +23,8 @@ import { serverClock } from '../../../core/time'
 import { isFloorAddressee } from '@nexus/factory-domain/files/asks'
 import { ASK_COLUMNS, auditViewOf, eventIdsOf, eventPlaceOf, writeCheckTask } from '../../sales/file-asks/file-asks'
 import { answerableAsk } from './asks'
+// owr-s5-25 step 1: whether the site's floor chat is on (its FLOOR_CHAT gate), when a note names a basket.
+import { floorChatOn } from '../../../platform/threads/floor/access'
 
 /**
  * A comment or a photo from the floor (B-W2b-47; MES-101 "Comment and photo", COL-017 "Photo and short video from the
@@ -45,6 +47,15 @@ import { answerableAsk } from './asks'
  * note's files, answered by "the floor" (answeredById null: never the worker), the asker's "Check: …" Task, audit
  * files.fileAsk.answer (the note's own audit keeps its worker or station as before), event file_ask.arrived. An ask closed meanwhile
  * (or not this tablet's) is left as it is and the note posts as any note; the answer says so (`ask.answered` false).
+ *
+ * owr-s5-25 step 1 (look S5-2 (6), S5-3 (8), S5-3b (4); prototype fplus.js:212 fphoto `basket: bid`; lead's pick A): a note that names a
+ * basket (`bundleId`) is ABOUT that basket (Message.aboutKind 'Bundle', the basket's id: the floor chat's own link, writeMessage `basket`)
+ * when the site's FLOOR_CHAT gate is OPEN as it is written — it then stands in that basket's chat only (never in another basket's chat
+ * of the same work order: the need-to-know wall of a restricted order holds), Find names that basket, and My work leaves it out (the
+ * basket's chat is its one path, as a basket chat message: dispatch/mywork-messages `aboutKind: null`). With the gate OFF nothing
+ * changes: the note carries no basket and the other stations read it on My work, as before. A note with no basket (the work order's
+ * own) never carries one: it stays in every basket chat of its work order. Notes written before, or while the gate was off, keep no
+ * link (no stored row is rewritten): once the gate opens they stand in every basket chat of their work order, as today.
  */
 
 const keyOf = (deviceId: string, clientEventId: string) => `${deviceId}.${clientEventId}`
@@ -138,6 +149,8 @@ export async function postFloorNote(caller: CommandCaller, workOrderId: string, 
     }
   })
   if (input.bundleId && !place.bundle) throw new NotFoundError('Bundle not found on this work order.')
+  // owr-s5-25 step 1: the basket's chat holds the note only while the site's floor chat is on (else My work, as before).
+  const basket = place.bundle && (await floorChatOn(caller)) ? ({ kind: 'Bundle', id: place.bundle.id } as const) : null
   if (input.workOrderOperationId && !place.operation) throw new NotFoundError('Operation not found on this work order.')
   const notNamed = subjectRefusal({ scanSubject: place.scanSubject, workerId: context.actorId, acknowledged: place.acknowledged, stationId: place.stationId })
   if (notNamed) refuse(notNamed)
@@ -154,7 +167,7 @@ export async function postFloorNote(caller: CommandCaller, workOrderId: string, 
       if (thread.status !== 'OPEN') throw new InvalidStateError("This work order's thread is closed in the office: the note cannot be posted.")
       const issues = await attachmentProblems(tools.tx, tools.context, thread, fileIds, 'OFFICE')
       if (issues.length > 0) throw new ValidationError('The note is not valid.', issues)
-      const message = await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author, bodyText, attachments: fileIds, forFloor: true })
+      const message = await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author, bodyText, attachments: fileIds, forFloor: true, basket })
       tools.audit({ action: 'production.postFloorNote', recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { messageId: message.id, tileCode: input.tileCode, bundleId: place.bundle?.id ?? null, operationId: place.operation?.id ?? null, files: fileIds.length, deviceId: context.deviceId, stationId: place.stationId, workerId: place.scanSubject === 'WORKER' ? context.actorId : null, /* B-OF-034 */ askId } })
       // ---- B-OF-034: the photos answer the ask (OPEN → ARRIVED, by the floor), unless it closed meanwhile.
       let ask: { id: string; answered: boolean } | null = askId ? { id: askId, answered: false } : null

@@ -402,11 +402,14 @@
 }
 
 /* ── owb-fl-lm2b: the Problem and Ask windows (P/floor.js floorModal: `.acts2.c2 .fbtn2`, `.fbtn2.red`) ─────────────────────────── */
+/* owr-s5-25 step 6 (look W-6 (h2), W-19 (h2): 16 / P 18 px; P floor.js:131-137 `.muted` / `.b` at the window's 18 px, base.css:58
+   `line-height:1.45`): the Problem window's lead and the Ask window's two questions at the floor's body size. */
 .fw-h2-lead,
 .fw-h2-q {
   margin: 0;
   min-width: 0;
-  font-size: var(--nds-density-font-label);
+  font-size: var(--nds-density-font-body);
+  line-height: 1.45;
 }
 .fw-h2-lead {
   color: var(--nds-text-2);
@@ -414,6 +417,11 @@
 .fw-h2-q {
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text);
+}
+/* owr-s5-25 step 6 (look W-19 (h2): 16 / P 28 px under the two people tiles; P floor.js:133 `<div class="b" style="margin-top:14px">` + the
+   window's gap 14): "What do you need?" 12 px more room above it (the window's gap 16 + 12 = 28). */
+.fw-h2-window > .fw-h2-grid + .fw-h2-q {
+  margin-top: var(--nds-space-12);
 }
 /* two columns of tiles; a lone last tile takes the whole row */
 .fw-h2-grid {

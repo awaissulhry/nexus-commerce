@@ -445,23 +445,25 @@
   cursor: default;
 }
 
-.fw-fchat-bars {
-  flex: 1 1 auto;
+/* owr-s5-25 step 2 (look S5-3 (7); P v2.css:536 `.bars`, :559 `.fl .bars{height:32px}`): S1's bars part (lib/record-thread/voice
+   `.fw-rt-bars`: 2 px bars 3 px apart in the second text colour, faded at both ends; the played part `> i` blue bars from the left, as
+   wide as the sound has run) — a 32 px strip on the floor, whole while it plays, the fill moving smoothly between the sound's beats. */
+.fw-fchat-voice > .fw-rt-bars {
   block-size: 32px;
-  display: flex;
-  align-items: center;
 }
 
-.fw-fchat-bars i {
-  display: block;
-  inline-size: 100%;
-  block-size: 4px;
-  border-radius: 2px;
-  background: var(--nds-border-strong);
+.fw-fchat-voice.is-playing > .fw-rt-bars {
+  opacity: 1;
 }
 
-.fw-fchat-voice.is-playing .fw-fchat-bars i {
-  background: var(--nds-primary);
+.fw-fchat-voice.is-playing > .fw-rt-bars > i {
+  transition: inline-size 0.25s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-fchat-voice.is-playing > .fw-rt-bars > i {
+    transition: none;
+  }
 }
 
 .fw-fchat-sec {
