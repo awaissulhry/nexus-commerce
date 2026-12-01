@@ -24,7 +24,7 @@ import type { ReadPictures } from '../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../lib/record-picture/view/RecordPicture'
 import type { LiveState } from '../../../shell/live/bus'
 import type { PortalBand } from '../frame'
-import { badgeOf, menuCountOf, type BadgeWords, type MenuCounts, type PortalNotice } from '../model'
+import { menuCountOf, type BadgeWords, type MenuCounts, type PortalNotice } from '../model'
 import { phoneBarOf, portalPlace, translatePortalNav, type PhonePlace } from '../nav/portal-nav'
 import { initialsOf } from '../../../lib/initials/initials' // owr-b-3: ONE initialsOf for both doors (was defined here)
 import { messagesButtonWords } from '../record/model' // pp-w1 (w1.1): the band's thread button words
@@ -40,7 +40,7 @@ import '../portal-shell.css'
  *  - ONE notice under it, the most serious first (an office preview, the connection, the end of access, a read-only record);
  *  - owb-po4.2 (order workflow plan § 5 "the office's sidebar + sub-sidebar"): the rail is the office's DS `AppRail` (66 px,
  *    labels on hover or focus) — owr-s1-7 (P1, prototype `railHTML`): with NO count; the menu (an area's pages) counts what a page
- *    lists (`menuCounts`: Orders, later Prices); the phone's bottom bar keeps the task list's counts (`badgeOf`); an area
+ *    lists (`menuCounts`: Orders, later Prices); owr-s1-17 (cv-P1): the phone's bottom bar draws no count either; an area
  *    with two or more pages opens them from ONE button right before the band's title — the office's part, the DS
  *    `WorkspaceSubheader` NEVER `pinned` (owb-po-lm6c; Owner rule 2026-11-28 22:14: no column at any size, as nexus-commerce): its
  *    toggle at the band's start, its pages over the page from the left, under the top bar and beside the rail;
@@ -68,7 +68,10 @@ export interface PortalShellViewModel {
   path: string
   /** `/p/<party code>`. */
   prefix: string
-  /** The badges by the task list's area; null: unknown (no badge, never 0). The phone's bottom bar draws them. */
+  /**
+   * The badges by the task list's area; null: unknown (no badge, never 0). owr-s1-17 (look cv-P1; prototype ui.js:172 `bottomBar` draws
+   * no count): the phone's bottom bar draws none of them any more — the frame still reads the task list (Home, Waiting for you).
+   */
   badges: Readonly<Record<string, BadgeWords>> | null
   /** owr-s1-7 (P1): the menu's counts (Orders: the orders the reader may see; Prices: S4's "not equal"); absent / null: none. */
   menuCounts?: MenuCounts | null
@@ -149,8 +152,6 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
     onNavigate(href)
   }
   // ── owb-po4.2: the rail and the sub-sidebar ──
-  // The badge of a row, a slot or a sub-sidebar row: one task-list area or several joined (owb-po4.4).
-  const countOf = (key: string): number | undefined => badgeOf(model.badges, key)?.count
   // The rail lights the area the frame places the page in (the band and the bottom bar read the same place): a moved page lights its
   // new area (My production → Orders), a card's page its own (Waiting for you → Home), a page of no area nothing.
   const railPath = place ? toHref(place.area.href) : ''
@@ -210,6 +211,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const threadWords = band.thread ? messagesButtonWords(band.thread.count) : null
   // owb-po6.4: a page without a dock (the order page): the band's Chat opens the panel at its record, with that chat's new messages.
   const bandChatWords = !band.thread && band.chat && model.chat ? messagesButtonWords(model.chat.here ?? 0) : null
+  // owr-s1-17 (look r35): the order's band (its Chat opens the order's chat in the panel) draws its buttons on a second row.
+  const twoRows = bandChatWords !== null
   // owb-po-lm6b + lm6d (look S1 rows 1, 2, 4: the design's Home, Orders and order bands have no ⋯): its "Ask a question" is left out where
   // another door opens the same conversation — the band's own Chat at the same record (the order page), or the top bar's Chat for the
   // account's (the Home and Orders, which ask about no record). The ⋯ is drawn only when it holds a row. owr-s1-14 (look r34; prototype
@@ -339,25 +342,29 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       <header ref={topBar} className="fw-ptop" role="banner">
         {/* owb-po-lm5 (design `portalShell()`): a square logo tile with the company's first letter, the company's name, a thin line,
             the customer's name (the company's own logo, when it has one, stands for tile and name). */}
-        <Link href={model.prefix} className="fw-ptop-brand" aria-label={t('top.home', { name: homeName })} onClick={(event) => follow(event, model.prefix)}>
-          {brand?.logoUrl ? (
-            <>
-              <img className={`fw-ptop-logo${brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl ? ' for-light' : ''}`} src={brand.logoUrl} alt="" />
-              {brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl ? <img className="fw-ptop-logo for-dark" src={brand.logoDarkUrl} alt="" /> : null}
-            </>
-          ) : (
-            <>
-              <span className="fw-ptop-mark" aria-hidden="true">
-                {initialOf(model.companyName)}
-              </span>
-              <span className="fw-ptop-name">{model.companyName}</span>
-            </>
-          )}
-        </Link>
-        <span className="fw-ptop-sep" aria-hidden="true" />
-        <span className="fw-ptop-party" title={model.partyName}>
-          {model.partyName}
-        </span>
+        {/* owr-s1-17 (look r1; prototype v2.css:827-829 `.ptop .plogo{flex:1 1 0}` · `.psearch{flex:0 1 560px}` · `.right{flex:1 1 0}`): the
+            logo, the line and the customer are ONE left part as wide as the right part, so the search stands in the middle of the bar. */}
+        <div className="fw-ptop-left">
+          <Link href={model.prefix} className="fw-ptop-brand" aria-label={t('top.home', { name: homeName })} onClick={(event) => follow(event, model.prefix)}>
+            {brand?.logoUrl ? (
+              <>
+                <img className={`fw-ptop-logo${brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl ? ' for-light' : ''}`} src={brand.logoUrl} alt="" />
+                {brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl ? <img className="fw-ptop-logo for-dark" src={brand.logoDarkUrl} alt="" /> : null}
+              </>
+            ) : (
+              <>
+                <span className="fw-ptop-mark" aria-hidden="true">
+                  {initialOf(model.companyName)}
+                </span>
+                <span className="fw-ptop-name">{model.companyName}</span>
+              </>
+            )}
+          </Link>
+          <span className="fw-ptop-sep" aria-hidden="true" />
+          <span className="fw-ptop-party" title={model.partyName}>
+            {model.partyName}
+          </span>
+        </div>
         {model.canSearch ? (
           // owr-s1-4 (4.4; design: the phone top bar is Chat · bell · person, no search icon): no compact search button — "/" still opens search.
           <div className="fw-ptop-search">
@@ -434,7 +441,10 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         <div className="fw-ppage" onScroll={onScroll}>
           {/* owb-po-lm6c (one part, both doors — the office's owb-of-lm23): an area of two or more pages draws the DS WorkspaceSubheader,
               never pinned — its ONE button right before the band's title opens the pages; no column at any size. */}
-          <div ref={bandRef} className={['fw-pband', DETAIL_HEADER_FOLD.host, folded ? DETAIL_HEADER_FOLD.folded : ''].filter(Boolean).join(' ')}>
+          {/* owr-s1-17 (look r35, r11, r12; prototype ui.js:164-168 `bandHTML` + rec.js:77 `orderBand`, v2.css:951-952 "the title of a page is
+              never cut: … its buttons go to a second row"): an order's band — the one that opens its chat — is TWO rows: the title row
+              (‹ Orders · picture · title · chip) and under it "Chat · n new" · the people · the ONE filled act; every other band keeps one row. */}
+          <div ref={bandRef} className={['fw-pband', twoRows ? 'is-two-rows' : '', DETAIL_HEADER_FOLD.host, folded ? DETAIL_HEADER_FOLD.folded : ''].filter(Boolean).join(' ')}>
             {area && pages.length >= 2 ? (
               <WorkspaceSubheader
                 chrome={chrome}
@@ -494,7 +504,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         pathname={place?.card ? place.area.href : model.path}
         LinkComponent={BarLink}
         href={toHref}
-        count={countOf}
+        /* owr-s1-17 (look cv-P1; prototype ui.js:172 `bottomBar('portal', …)`: four tabs, no count): no task count on a tab. */
         labels={{ navigation: t('bottomBar.navigation'), more: t('bottomBar.more'), count: (n) => t('bottomBar.count', { count: n }), currentInside: t('bottomBar.currentInside') }}
       />
     </div>

@@ -252,7 +252,14 @@ function stepsOf(status: OrderRecord['order']['status'], words: OrderWords): rea
  *                   You asked the factory for a file: what · Open Files — a hold, a problem you reported (the requests: their own rows)
  * The design's "Send us the shipping label" and "N lines still wait for a mockup or the sizes" have no fact on the order page's reads
  * (owr-s2-9c notes): not drawn. Never a worker, a basket, an office note or a series.
+ * owr-s2-31 (look round 5 M-7 / M-47 / M-40; P/rec.js waitingOf `ptext` + its door): the deposit's door is always "Open Money" (the
+ * design's; the online "Pay the deposit" stays in the band's menu); the frame's open tasks of THIS order are rows too, each its own
+ * words and verb (`model.waitingTasks`, order-tasks.ts) — a task one of the rows above says already is not said twice; and the generic
+ * "We are waiting for you on this order" row is gone: a row always names its thing (the design draws no row without one).
  */
+/** owr-s2-31: the approvals of an order a plan approval of the production read never is (a revised order, a proof, a new date, a counter-offer). */
+const ORDER_APPROVAL_TASKS: ReadonlySet<string> = new Set(['REVISED_ORDER', 'ARTWORK', 'PROOF', 'REPROMISE', 'COUNTER_OFFER'])
+
 export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeof overviewOf>['where']['strips'], words: OrderWords): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
   const { t, locale } = words
   const record = model.record ?? null
@@ -273,14 +280,20 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
   if (record?.seesPrices) {
     for (const deposit of openDeposits(record.deposits)) {
       const part = typeof deposit.paidAmount === 'number' && deposit.paidAmount > 0
-      const pay = strips.find((strip) => strip.id === 'deposit' && strip.door?.kind === 'pay' && strip.door.depositId === deposit.id)
-      you.push({ id: `deposit-${deposit.id}`, mark: 'deposit', text: t(part ? 'look.asks.depositPart' : 'look.asks.deposit'), door: pay?.door ?? moneyDoor })
+      you.push({ id: `deposit-${deposit.id}`, mark: 'deposit', text: t(part ? 'look.asks.depositPart' : 'look.asks.deposit'), door: moneyDoor })
     }
   }
   you.push(...approvals.map((answer, index): WaitRow => ({ id: `approval-${answer.kind}-${index}`, mark: 'approval', text: t('look.asks.approval', { what: answer.words[locale] }), door: model.waitingHref ? { kind: 'waiting', href: model.waitingHref } : null })))
-  // The production read says the order waits on the customer, yet no read above says what: its ONE row (never "Nothing waits").
-  const waiting = strips.find((strip) => strip.id === 'waiting')
-  if (waiting && you.length === 0) you.push({ id: 'waiting', mark: 'waiting', text: waiting.title, lines: waiting.lines, door: waiting.door })
+  // owr-s2-31: the frame's open tasks of this order, each its own row — not one a row above says already (the changed order to accept,
+  // the design to approve, the factory's file ask, a plan approval of the production read).
+  const said = (id: string) => you.some((row) => row.id === id || row.id.startsWith(`${id}-`))
+  for (const task of model.waitingTasks ?? []) {
+    if ((task.kind === 'RECONFIRM_ORDER' || task.approval === 'REVISED_ORDER') && said('reconfirm')) continue
+    if ((task.approval === 'ARTWORK' || task.approval === 'PROOF') && said('design')) continue
+    if (task.kind === 'UPLOAD_DOCUMENT' && you.some((row) => row.mark === 'file')) continue
+    if (task.approval !== null && !ORDER_APPROVAL_TASKS.has(task.approval) && approvals.length > 0) continue
+    you.push({ id: `task-${task.id}`, mark: task.kind === 'UPLOAD_DOCUMENT' ? 'file' : 'approval', text: task.text, door: { kind: 'link', words: task.verb, href: task.href } })
+  }
   const factory: WaitRow[] = []
   if (order?.status === 'REQUESTED') factory.push({ id: 'sent', mark: 'sent', text: t('look.asks.reads'), door: null })
   if (order?.design === 'HELP') factory.push({ id: 'designHelp', mark: 'approval', text: t('look.asks.designHelp'), door: null })

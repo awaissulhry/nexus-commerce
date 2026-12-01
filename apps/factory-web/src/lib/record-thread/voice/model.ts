@@ -18,6 +18,18 @@ export function progressOf(current: number, total: number | null | undefined): n
   return Math.min(1, Math.max(0, current / total))
 }
 
+/**
+ * owr-s1-17 (look r6 r7 cv-C3): a recorder's WebM carries no length, so the bubble asks for a time far past the end (`PROBE_AT`); the
+ * browser lands on the note's last moment. The time it landed on is the length — unless it is still (about) the asked time (not landed
+ * yet) or nothing (no data). Pure.
+ */
+export const PROBE_AT = Number.MAX_SAFE_INTEGER
+/** No voice note lasts a day: a time past it is the asked time, not a landing (a float near PROBE_AT included). */
+const LANDED_MAX = 86_400
+export function landedLength(currentTime: number): number | null {
+  return Number.isFinite(currentTime) && currentTime > 0 && currentTime < LANDED_MAX ? currentTime : null
+}
+
 /** The mic stands where Send stands while the box is empty (no words, no files); typing shows Send (prototype v2.css :581). */
 export const showsMic = (box: { readonly body: string; readonly hasFiles?: boolean | undefined; readonly voice: boolean }): boolean => box.voice && box.body.trim() === '' && !box.hasFiles
 

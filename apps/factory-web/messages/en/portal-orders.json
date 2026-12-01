@@ -312,7 +312,8 @@
     "sizesTitle": "Sizes of each line",
     "sizesOf": "Line {seq} · {style} {colour}",
     "reorder": "Reorder this line",
-    "ownFailed": "Your value was not saved. Try again in a moment."
+    "ownFailed": "Your value was not saved. Try again in a moment.",
+    "sizesRefused": "Sizes: type each size and its pieces, like 50 × 2 · 52 × 3."
   },
   "sizes": {
     "size": "Size",

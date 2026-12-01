@@ -71,7 +71,11 @@ function WarehouseBlock({ section, model, actions }: { section: WarehouseSection
   const rows = rowsOf(section)
   return (
     // owb-ss-lm1e (office.js officeWarehouse: the warehouse tile, slate, and how many it holds).
-    <Section id={`warehouse-${section.siteId}`} title={section.name} info={<p>{t('section.info')}</p>} icon={<Warehouse />} tone="slate" count={rows.length}>
+    // owr-s3-20 (look re-shoot 7, R7-2; office.js:56 `cardhead`: the tile, the name, `<span class="s2n">${here.length}</span>`): the
+    // head as the design draws it — the tile, the name and the number, nothing at its right. The number stands ALWAYS: an empty
+    // warehouse says 0. The shared section draws no number at 0, so the number is the head's tag here, in the kit's own chip
+    // (`fw-sec-n`), never a second one beside it.
+    <Section id={`warehouse-${section.siteId}`} title={section.name} icon={<Warehouse />} tone="slate" tags={<span className="fw-sec-n">{rows.length}</span>}>
       {rows.length > 0 ? (
         <div className="fw-ows-stack">
           {rows.map((row) => (
@@ -81,7 +85,7 @@ function WarehouseBlock({ section, model, actions }: { section: WarehouseSection
       ) : (
         <div className="fw-ows-empty">
           <span className="fw-ows-empty-ico">
-            <Warehouse size={24} aria-hidden />
+            <Warehouse size={26} aria-hidden />
           </span>
           <span>{t('section.nothing')}</span>
         </div>

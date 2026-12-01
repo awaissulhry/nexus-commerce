@@ -25,7 +25,8 @@
     "title": "I vostri ordini in lavorazione",
     "newOrder": "Nuovo ordine",
     "yourOrder": "Il vostro ordine",
-    "noSubject": "Senza oggetto",
+    "draft": "Bozza",
+    "noSubject": "Ancora nessun oggetto",
     "late": "In ritardo",
     "empty": "Nessun ordine in lavorazione.",
     "failed": "Non è stato possibile leggere i vostri ordini."

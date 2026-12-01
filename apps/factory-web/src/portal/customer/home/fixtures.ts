@@ -172,7 +172,7 @@ const ORDERS: HomeOrdersRead = {
 // The prototype counts one delivered order: the warehouse one above is Shipped (on its way to the customer, via our warehouse).
 const ORDERS_WITH_DELIVERED: HomeOrdersRead = { ...ORDERS, count: 5, items: [...ORDERS.items, order(6, 'DELIVERED', { subject: 'Gloves 2026', lines: [line(1, 'Gloves', { material: null })] })] }
 
-/** Before Confirm: a draft (not sent) and a sent order — "Your order", no number (lead settle 3). */
+/** Before Confirm: a draft (not sent: "Draft", D7) and a sent order with no number of its own yet ("Your order") — owr-s2-31: the Sheet's rule. */
 const BEFORE_CONFIRM: HomeOrdersRead = {
   ...ORDERS_WITH_DELIVERED,
   count: 6,

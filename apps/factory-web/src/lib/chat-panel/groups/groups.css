@@ -25,6 +25,12 @@
    so the typed name sits in its middle (the inner input taller than its 28 px box sat on the bottom edge). */
 .fw-cpg-form .fw-cpg-row > .nds-field { block-size: auto; min-block-size: 34px; }
 .fw-cpg-form .fw-cpg-row > .nds-field > input { block-size: auto; }
+/* owr-s1-17 (look r14 r15 F12 F34; prototype base.css:59 `input,select{font:inherit}` in the chat's own size, v2.css:493-494 `.chatdock` 13.5 px
+   office / 15 px portal; v2.css:231 `.sel` a native select with its solid arrow): the typed name and the customer select in the panel's
+   own size (not the DS small field's 13 px), the select's arrow drawn bold in the text colour (as the From anybody select, owr-s1-14). */
+.fw-cpg-form .fw-cpg-row > .nds-field > input,
+.fw-cpg-form .nds-select.sm select { font-size: inherit; }
+.fw-cpg-form .nds-select .chev { inline-size: 18px; block-size: 18px; stroke-width: 3; color: var(--nds-text); }
 .fw-cpg-who { margin: 0; font-size: 12px; font-weight: var(--nds-font-weight-bold); }
 .fw-cpg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .fw-cpg-chip {

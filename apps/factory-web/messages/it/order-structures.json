@@ -142,7 +142,7 @@
     "title": "Come funziona",
     "structure": "Una struttura è un modo con un nome di gestire un ordine: il suo percorso, la sua squadra, le sue persone in ufficio.",
     "rule": "Una regola dice «gli ordini così usano quella struttura». Vince la prima regola che va bene. Un'eccezione è una regola più precisa sopra.",
-    "order": "Un ordine a mano: sull'ordine, la scheda Produzione, la parte Struttura d'ordine › «Un'altra struttura per questo ordine…», con un motivo.",
+    "order": "Un ordine a mano: sull'ordine, Produzione › Struttura d'ordine › «Un'altra struttura per questo ordine…», con un motivo.",
     "kept": "Un ordine non iniziato segue le regole. Alla prima stampa tiene ciò che ha.",
     "info": "Tre cose, non di più. Un ordine in lavorazione non si tocca mai.",
     "lead": {

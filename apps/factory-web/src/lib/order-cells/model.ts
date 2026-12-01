@@ -53,14 +53,25 @@ export const customerGroupOf = (status: CustomerOrderStatus): CustomerGroup => g
 // ---- the status chip and the mark chip (Z1: shared; the office's Where it is cell draws them inside) ------------------------------
 
 /**
+ * owr-s3-20 (additive; S2's yes, the lead's decision 2026-12-01; look re-shoot 7, R7-3) — the two tones of the `chip` input that are
+ * the design's and no DS tone: a state only a shipment has (prototype ship.js:20 SH_STATE: Packed violet; :26 whereChip: On a draft
+ * shipment purple; tones v2.css:15 / :11, dark :26 / :22 = the DS grid tones). The chip draws them on the neutral Pill and names the
+ * tone as a class (order-cells.css `is-violet`, `is-purple`). A status and a life keep the five tones above: `Tone`,
+ * ORDER_STATUS_TONE and LIFE_TONE are as they were.
+ */
+export const GRID_CHIP_TONES = ['violet', 'purple'] as const
+export type GridChipTone = (typeof GRID_CHIP_TONES)[number]
+export const isGridChipTone = (tone: Tone | GridChipTone): tone is GridChipTone => tone === 'violet' || tone === 'purple'
+
+/**
  * The status chip (the DS Pill): the status in words, its tone, its group's mark, and — on the phone card — the shipped pieces after
  * a dot ("Partly shipped · 40 of 114"; in the grid Shipped says them). A closed one is outlined and quiet.
  */
 export interface StateChipModel {
   /** The status in words: the office's catalogue words, or the words the customer's read sends (never a code). */
   readonly words: string
-  /** ORDER_STATUS_TONE / customerStatusTone: one tone for one status on every page. */
-  readonly tone: Tone
+  /** ORDER_STATUS_TONE / customerStatusTone: one tone for one status on every page. owr-s3-20: or a grid tone, for a state only a shipment has. */
+  readonly tone: Tone | GridChipTone
   /** The mark of the group the order counts in (lib/order-groups: PHASE_ICON, CUSTOMER_GROUP_ICON). */
   readonly mark: LucideIcon
   /** The shipped pieces in words ("40 of 114"), said after the status; absent: none. */
@@ -72,6 +83,15 @@ export interface StateChipModel {
 /** The customer face's status chip: the read's words, the office's tone for the status, the mark of its group. */
 export function customerStateChipOf(status: CustomerOrderStatus, words: string, tail?: string | null): StateChipModel {
   return { words, tone: customerStatusTone(status), mark: CUSTOMER_GROUP_ICON[customerGroupOf(status)], ...(tail ? { tail } : {}) }
+}
+
+/**
+ * owr-s3-20: how the `chip` input is drawn — the DS Pill's tone and the chip's classes (`fw-sheet-st`, `is-line` when outlined). One of
+ * the five DS tones: itself, and the classes as they always were. A grid tone: the neutral Pill, and the tone as a class after them.
+ */
+export function stateChipLookOf(chip: Pick<StateChipModel, 'tone' | 'line'>): { readonly tone: Tone; readonly className: string } {
+  const base = chip.line ? 'fw-sheet-st is-line' : 'fw-sheet-st'
+  return isGridChipTone(chip.tone) ? { tone: 'neutral', className: `${base} is-${chip.tone}` } : { tone: chip.tone, className: base }
 }
 
 /**

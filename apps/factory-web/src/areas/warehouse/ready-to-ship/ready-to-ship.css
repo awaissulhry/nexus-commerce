@@ -191,15 +191,19 @@
 }
 .fw-rts-mono { font-family: var(--nds-font-mono); }
 
-/* Our warehouses: the empty warehouse (icon in a soft circle + words), as the prototype's `.empty` */
+/* Our warehouses: the empty warehouse (icon in a soft circle + words), as the prototype's `.empty`.
+   owr-s3-20 (look re-shoot 7, W2-2; base.css:191 `.empty{…gap:8px;…color:var(--nds-text-2)}` at the page's 13 px, v2.css:608
+   `.empty{padding:36px 12px} .empty > .ic{width:26px;height:26px;padding:13px;…border-radius:50%;background:var(--nds-primary-soft);
+   color:var(--nds-primary)}`): 36 px over and under it, the words 13 px in the second text colour, the 26 px icon in a 52 px circle
+   of the primary's soft ground. */
 .fw-ows-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--nds-space-8);
-  padding: var(--nds-space-24) var(--nds-space-12);
-  color: var(--nds-text-muted);
-  font-size: var(--nds-font-size-sm);
+  padding: 36px var(--nds-space-12);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
   text-align: center;
 }
 .fw-ows-empty-ico {
@@ -209,8 +213,8 @@
   width: 52px;
   height: 52px;
   border-radius: 999px;
-  background: var(--nds-grid-tone-blue-bg);
-  color: var(--nds-grid-tone-blue-fg);
+  background: var(--nds-primary-soft);
+  color: var(--nds-primary);
 }
 
 @container sec (max-width: 520px) {

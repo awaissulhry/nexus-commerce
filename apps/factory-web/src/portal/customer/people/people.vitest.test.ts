@@ -52,10 +52,13 @@ describe('owb-po4.3 — Your people', () => {
     expect(html).not.toContain('>Paused<')
     expect(html).not.toContain('fw-ppeople-seats')
     expect(html).not.toMatch(/places taken|seats? taken/i)
-    // Change: in the table and in the phone cards, named for the person
+    // Change: in the table, named for the person. owr-s1-17 (look r34; prototype portal.js:148 `.ocards`: no Change on a phone card): the
+    // phone card itself is the button that opens Change (named for the person) — one bordered card per person, the name bold, no link
     expect(html).toContain('aria-label="Change Luca Bianchi"')
-    expect(html.match(/>Change</g)?.length).toBe(10)
+    expect(html.match(/>Change</g)?.length).toBe(5)
     expect(html).toContain('class="fw-ppeople-cards"')
+    expect(html).toMatch(/<button type="button" class="fw-ppeople-card is-bordered is-go" aria-label="Change Luca Bianchi"><span class="fw-cpp-face is-44 /)
+    expect(html).toContain('<span class="fw-ppeople-card-name">Luca Bianchi</span>')
     // the wide columns are in the Change window now: no e-mail, no last sign-in, no ⋯ in the table
     expect(html).not.toContain('luca@brand-alpha.example')
     expect(html).not.toContain('aria-label="Row actions')

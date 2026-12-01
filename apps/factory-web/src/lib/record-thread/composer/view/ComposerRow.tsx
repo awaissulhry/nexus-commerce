@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useLayoutEffect, useState, type DOMAttributes, type ReactNode, type Ref, type RefObject } from 'react'
-import { Mic, SendHorizontal, X } from 'lucide-react'
+import { Mic, Send, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../i18n/provider'
 import { toneClass, type SenderTone } from '../../parts/tones'
@@ -95,7 +95,8 @@ export function ComposerRow({ data, bar, fields, chips, plus, camera, mention, m
           </Button>
         ) : (
           <Button size="sm" variant="primary" className="fw-rt-cx-send" onClick={send.onSend} heldReason={send.held} aria-label={send.label}>
-            <SendHorizontal size={16} aria-hidden />
+            {/* owr-s1-17 (look F20, S5's ask; prototype chat.js:141 `ic('send')`): the tilted paper plane at every door. */}
+            <Send size={16} aria-hidden />
             <span className="fw-rt-sr">{send.label}</span>
           </Button>
         )}

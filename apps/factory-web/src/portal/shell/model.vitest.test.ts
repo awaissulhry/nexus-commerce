@@ -443,12 +443,13 @@ describe('owr-s1-7 — the portal menu counts (P1)', () => {
     expect(menuCountOf({ orders: 4, prices: 2 }, 'returns')).toBeUndefined()
     expect(menuCountOf({ orders: 4, prices: 2 }, 'prices')).toBe(2)
   })
-  it('the rail draws no count, the menu reads the menu counts, the bottom bar keeps the task list’s; the shell reads the Orders count (source pins)', async () => {
+  // owr-s1-17 (look cv-P1; prototype ui.js:172 `bottomBar`: no count): moved — the bottom bar draws no task count any more either.
+  it('the rail draws no count, the menu reads the menu counts, the bottom bar draws none; the shell reads the Orders count (source pins)', async () => {
     const { readFileSync } = await import('node:fs')
     const view = readFileSync(new URL('./view/PortalShellView.tsx', import.meta.url), 'utf8')
     expect(view).toContain('navItems={nav.areas.map((entry) => ({ label: entry.label, href: toHref(entry.href), Icon: entry.icon }))}')
     expect(view).toContain('count: menuCount })}')
-    expect(view).toMatch(/<BottomBar[\s\S]{0,600}count=\{countOf\}/)
+    expect(view).not.toMatch(/<BottomBar[\s\S]{0,600}count=\{/)
     const shell = readFileSync(new URL('./PortalShell.tsx', import.meta.url), 'utf8')
     expect(shell).toContain("const readsOrders = kinds.includes('CUSTOMER') && can.has('portal.salesOrders.view')")
     expect(shell).toContain('menuCounts: { orders: orderCount, prices: null }')

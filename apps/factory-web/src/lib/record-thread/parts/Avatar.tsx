@@ -1,4 +1,4 @@
-import { toneClass, type SenderTone } from './tones'
+import { toneClass, type FaceTone } from './tones'
 import './parts.css'
 
 /**
@@ -16,8 +16,8 @@ export interface AvatarProps {
   name: string | null
   kind?: 'person' | 'organisation'
   size?: 'sm' | 'md' | 'run'
-  /** tw- W1.2: the sender's colour; absent: the neutral tile. */
-  tone?: SenderTone
+  /** tw- W1.2: the sender's colour; absent: the neutral tile. owr-s1-17 (F1): `own` — the reader's own face, the shell's person tone. */
+  tone?: FaceTone
   /**
    * owr-s1-4 (prototype chat.js `avatar(f, n)`): an exact round size beside `size` — 24 (band faces), 26 (the @ list), 36 (owr-s1-10: the
    * delete window's card), 38 (a profile's people), 40 (a list row), 88 (a person's profile). Absent: `size` alone, as before.

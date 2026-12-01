@@ -58,7 +58,9 @@
   gap: var(--nds-space-4);
 }
 
-/* How it works: three numbered rows with a bold lead, two plain rows with an icon. */
+/* How it works: three numbered rows with a bold lead, two plain rows with an icon.
+   owr-s3-20 (look re-shoot 7, R-120; v2.css:1329 `.rh-r{…font-size:13.5px;line-height:1.4}` `.rh-r.plain{color:var(--nds-text-2);
+   font-size:12.5px;padding-left:4px}`): a numbered row reads at 13.5 px, a plain row at 12.5 px, the lines 1.4 high. */
 .fw-os-how {
   display: grid;
   gap: var(--nds-space-10);
@@ -67,8 +69,8 @@
   display: flex;
   align-items: flex-start;
   gap: var(--nds-space-10);
-  font-size: var(--nds-font-size-sm);
-  line-height: 1.45;
+  font-size: var(--nds-font-size-base-plus);
+  line-height: 1.4;
 }
 .fw-os-how-r > span:last-child {
   min-width: 0;
@@ -76,7 +78,7 @@
 .fw-os-how-r.is-plain {
   padding-inline-start: var(--nds-space-4);
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm-plus);
 }
 .fw-os-how-r.is-plain > svg {
   flex: none;
@@ -99,6 +101,7 @@
 .fw-os-rules {
   gap: var(--nds-space-8);
 }
+/* owr-s3-20 (look re-shoot 7, R-120; v2.css:1312 `.rurow{…border-radius:12px…}`): a rule's row has the design's 12 px corner */
 .fw-os-rule {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) 18px minmax(0, 1.5fr) 126px 176px;
@@ -106,8 +109,13 @@
   gap: var(--nds-space-10);
   padding: var(--nds-space-10) var(--nds-space-12);
   border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-lg);
+  border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
+}
+/* owr-s3-22 (look re-shoot 8, R8-1; v2.css:1313 `.rurow{grid-template-columns:34px …}` + :1314 `.rn` as the row's grid item): a rule's
+   round mark fills its 34 px place, as the design — the mark elsewhere (How it works, the windows) keeps its own width */
+.fw-os-rule > .fw-os-no {
+  justify-self: stretch;
 }
 .fw-os-rule.is-dead {
   border-color: var(--nds-warning-border);
@@ -123,6 +131,8 @@
   border-style: dashed;
   background: var(--nds-surface-sunken);
 }
+/* owr-s3-20 (look re-shoot 7, R-120; v2.css:1314 `.rn{…font-weight:800;font-size:12.5px…}`): the number of a rule and of a "How it
+   works" row is the design's 12.5 px / 800 (a rule's line in "Try an order" keeps its smaller 11.5 px, below) */
 .fw-os-no {
   display: inline-flex;
   align-items: center;
@@ -135,8 +145,8 @@
   border-radius: var(--nds-radius-full);
   background: var(--nds-surface-sunken);
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-bold);
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-extrabold);
   flex: none;
 }
 .fw-os-when {
@@ -144,6 +154,11 @@
   flex-wrap: wrap;
   gap: var(--nds-space-6);
   min-width: 0;
+}
+/* owr-s3-20 (look re-shoot 7, R-120; v2.css:1315 `.rchip{…font-size:12.5px;font-weight:700…}`): a rule's two chips (its customer, its
+   category, "Everything else") read at 12.5 px. Only the chips of a rule's "when": the structure window's chips keep their size. */
+.fw-os-when > .fw-os-chip {
+  font-size: var(--nds-font-size-sm-plus);
 }
 .fw-os-chip {
   display: inline-flex;
@@ -197,14 +212,16 @@ button.fw-os-use:focus-visible {
 .fw-os-use.is-plain {
   cursor: default;
 }
+/* owr-s3-20 (look re-shoot 7, R-120; v2.css:1318 `.ruse b{font-size:14px}` `.ruse small{color:var(--nds-text-2);font-size:12px…}`): the
+   structure a rule uses (and "The normal way") reads at 14 px bold, the line under it at 12 px */
 .fw-os-use b {
-  font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-semibold);
+  font-size: var(--nds-font-size-md-minus);
+  font-weight: var(--nds-font-weight-bold);
 }
 .fw-os-use small {
   overflow: hidden;
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -226,6 +243,8 @@ button.fw-os-use:focus-visible {
   justify-content: flex-end;
   gap: var(--nds-space-4);
 }
+/* owr-s3-20 (look re-shoot 7, R-120; v2.css:1320 `.runote{…font-size:12.5px;…border-radius:8px;padding:6px 10px}`): a rule's note
+   reads at 12.5 px; the yellow one has the design's 8 px corner */
 .fw-os-note {
   grid-column: 2 / -1;
   display: flex;
@@ -233,7 +252,7 @@ button.fw-os-use:focus-visible {
   align-items: center;
   gap: var(--nds-space-8);
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm-plus);
 }
 .fw-os-note > svg {
   flex: none;
@@ -244,7 +263,7 @@ button.fw-os-use:focus-visible {
 }
 .fw-os-note.is-warn {
   padding: var(--nds-space-6) var(--nds-space-10);
-  border-radius: var(--nds-radius-md);
+  border-radius: var(--nds-radius-lg);
   background: var(--nds-warning-soft);
   color: var(--nds-text);
 }
@@ -328,13 +347,25 @@ button.fw-os-use:focus-visible {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: var(--nds-space-10);
 }
+/* owr-s3-20 (look re-shoot 7, R7-4; v2.css:854 `.mfield{display:grid;gap:6px;font-size:12.5px;font-weight:600;color:var(--nds-text-2)}
+   .mfield .inp{min-height:40px;font-weight:500;color:var(--nds-text)}`): a choice of "Try an order" is the design's field — its label
+   12.5 px semibold in the second text colour, 6 px over a choice 40 high (not the DS small select, 28). The label's type is on the
+   words only: the choice under them keeps its own (medium, the text colour). */
 .fw-os-field {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-4);
+  gap: var(--nds-space-6);
   min-width: 0;
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-medium);
+}
+.fw-os-field > span:first-child {
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-2);
+}
+.fw-os-field > .nds-select.sm > select {
+  height: 40px;
 }
 .fw-os-res {
   display: flex;
@@ -411,7 +442,10 @@ button.fw-os-use:focus-visible {
   font-weight: var(--nds-font-weight-medium);
 }
 
-/* The structures: one card each (name ›, route, team, people, rules · open orders), then closed and kept. */
+/* The structures: one card each (name ›, route, team, people, rules · open orders), then closed and kept.
+   owr-s3-20 (look re-shoot 7, R7-4; v2.css:1324 `.plcard{…padding:12px;border-radius:12px…}`, :1325 `.pl-h{…font-size:15px} .pl-h b{…}`
+   — a `b`, so 700 — and `.pl-f{font-size:12px;color:var(--nds-text-2)…}`): the card's 12 px corner, its name 15 px bold, its last line
+   12 px. */
 .fw-os-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
@@ -427,7 +461,7 @@ button.fw-os-use:focus-visible {
   min-width: 0;
   padding: var(--nds-space-12);
   border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-lg);
+  border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
   color: var(--nds-text);
   font: inherit;
@@ -451,7 +485,7 @@ button.fw-os-use:focus-visible {
 .fw-os-card-h b {
   flex: 1 1 auto;
   min-width: 0;
-  font-weight: var(--nds-font-weight-semibold);
+  font-weight: var(--nds-font-weight-bold);
 }
 .fw-os-card-h svg {
   flex: none;
@@ -475,7 +509,7 @@ button.fw-os-use:focus-visible {
   padding-top: var(--nds-space-8);
   border-top: 1px solid var(--nds-border-subtle);
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm);
 }
 .fw-os-closed {
   display: flex;

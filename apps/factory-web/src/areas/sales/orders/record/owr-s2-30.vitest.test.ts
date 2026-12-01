@@ -196,16 +196,17 @@ describe('owr-s2-30 step 7: Versions and details — 520 wide, Preview and Downl
 })
 
 // ---- step 8: S2-18 the "with sales" sentence on a SALES ORDER (O16, D4; on-the-order.ts: only while she is on it) ----------------------
-describe('owr-s2-30 step 8: a designer not on a sales order reads when she sees it — never "when it is confirmed" (that opens nothing)', () => {
-  it('the order page says the real rule; the Draft / Sent page keeps the design\'s words', () => {
+describe('owr-s2-30 step 8 → owr-s2-33: a designer not on an order reads when she sees it — never "when it is confirmed" (that opens nothing)', () => {
+  it('the order page AND the Draft / Sent page say the real rule, from ONE word key (D11 / O16)', () => {
     const page = read('./view/OrderRecordView.tsx')
-    expect(page).toContain("<p className=\"fw-so-withsales-s\">{withSalesWords('owr.withSales.bodyOrder')}</p>")
-    expect(page).not.toContain("withSalesWords('owr.withSales.body')")
+    expect(page).toContain("<p className=\"fw-so-withsales-s\">{withSalesWords('owr.withSales.body')}</p>")
     expect(read('../draft/view/OfficeDraftView.tsx')).toContain("body={f('owr.withSales.body')}")
-    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.withSales.bodyOrder']).toBe('You see it when design work is asked, or when someone adds you to the order.')
+    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.withSales.body']).toBe('You see it when design work is asked, or when someone adds you to the order.')
+    expect(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.withSales.body']).toBe('Lo vedi quando è chiesto un lavoro di grafica, o quando qualcuno ti aggiunge all’ordine.')
     for (const locale of LOCALES) {
-      expect(CATALOGUE[locale][ORDER_FLOW_NS]?.['owr.withSales.bodyOrder'], locale).toBeTruthy()
-      expect(String(CATALOGUE[locale][ORDER_FLOW_NS]?.['owr.withSales.bodyOrder']), locale).not.toMatch(/confirmed|confermato/)
+      expect(String(CATALOGUE[locale][ORDER_FLOW_NS]?.['owr.withSales.body']), locale).not.toMatch(/confirmed|confermato/)
+      // ONE key for both pages: the order page's own copy went.
+      expect(CATALOGUE[locale][ORDER_FLOW_NS]?.['owr.withSales.bodyOrder'], locale).toBeUndefined()
     }
   })
 })

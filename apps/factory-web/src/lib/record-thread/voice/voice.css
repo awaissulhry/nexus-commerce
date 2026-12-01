@@ -39,6 +39,8 @@
   outline-offset: 2px;
 }
 
+/* owr-s1-17 (look r33; prototype v2.css:536 `.bars{…mask-image:radial-gradient(ellipse at center,#000 55%,transparent 100%)}`): the bars
+   fade out at both ends — a player's and the recording's (the mask reads only the alpha: an opaque token, no raw colour). */
 .fw-rt-bars {
   flex: 1 1 auto;
   position: relative;
@@ -47,6 +49,8 @@
   overflow: hidden;
   background: repeating-linear-gradient(90deg, var(--nds-text-2) 0 2px, transparent 2px 5px);
   opacity: 0.55;
+  -webkit-mask-image: radial-gradient(ellipse at center, var(--nds-text) 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse at center, var(--nds-text) 55%, transparent 100%);
 }
 
 .fw-rt-bars > i {

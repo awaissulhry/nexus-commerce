@@ -47,6 +47,8 @@ export interface PriceCheckModel {
 export interface PriceCheckActions {
   onOpen?: () => void
   onRetry?: () => void
+  /** owr-s2-31 (look M-109; P/rec.js linesTab `yprice`): a line's own price typed in the Lines tab — ONE save of that line at once. */
+  onLinePrice?: (lineId: string, text: string) => void
   dialog?: { onPrice?: (lineId: string, text: string) => void; onNote?: (text: string) => void; onSave?: () => void; onClose?: () => void }
 }
 

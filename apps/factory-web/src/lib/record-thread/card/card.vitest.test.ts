@@ -1129,15 +1129,18 @@ describe('owr-s1-7b — the @ marks in the bubbles (a note, and a message the cu
     expect(html).not.toContain('is-me')
     expect(readFileSync(new URL('./card.css', import.meta.url), 'utf8')).toContain('.fw-rt-bub .fw-rt-mention {\n  font-weight: 700;')
   })
-  it('the reader named: their "@name" on warning-soft, the bubble with its 3 px start bar (a deleted message: none)', () => {
+  it('the reader named: their "@name" on the design\'s light amber, the bubble with its 3 px start bar (a deleted message: none)', () => {
     const html = render(createElement(MessageRow, { message: { ...base, atMe: 'Bea Esempio' }, context: {}, run }))
     expect(html).toContain('<span class="fw-rt-mention is-me">@Bea Esempio</span>')
     expect(html).toContain('<span class="fw-rt-mention">@Sam Sales</span>')
     expect(html).toContain('class="fw-rt-bub is-others is-tail is-atme"')
     expect(render(createElement(MessageRow, { message: { ...base, atMe: 'Bea Esempio', deleted: true }, context: {}, run }))).not.toContain('is-atme')
     const css = readFileSync(new URL('./card.css', import.meta.url), 'utf8')
-    expect(css).toContain('.fw-rt-bub.is-atme {\n  border-inline-start: 3px solid var(--nds-warning);')
-    expect(css).toMatch(/\.fw-rt-mention\.is-me \{[^}]*background: var\(--nds-warning-soft\);/)
+    // owr-s1-17 (look cv-C1; prototype v2.css:794): the 3 px start bar (logical, RTL too) in the DS yellow; the reader's own @name on the
+    // DS bright yellow with the dark ink, in both themes — one token per colour in this file (no color-mix, no box-shadow: tw- W1.2)
+    expect(css).toContain('.fw-rt-bub.is-atme {\n  border-inline-start: 3px solid var(--nds-signal-yellow);')
+    expect(css).toMatch(/\.fw-rt-mention\.is-me \{[^}]*background: var\(--nds-signal-yellow-dark\);\s*color: var\(--nds-grey-900\);/)
+    expect(css).not.toMatch(/\.fw-rt-mention\.is-me \{[^}]*warning-soft/)
   })
   it('the office: the ids of messageView.mentions become names (a note or a reply in the portal); the reader among them → atMe', () => {
     const sources = { emails: new Map(), names: new Map([['u-bea', 'Bea Esempio'], ['u-lia', 'Lia Modello']]), me: 'u-bea' }

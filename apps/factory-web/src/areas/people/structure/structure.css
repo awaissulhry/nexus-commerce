@@ -402,10 +402,14 @@
   gap: var(--nds-space-12);
 }
 /* owr-s3-19 (look re-shoot 6, R6-3; v2.css:1075 `.fld{font-size:12.5px;font-weight:600}`): a field's label in the unit and person
-   windows, as the design's field label (the same type as the Teams windows' labels) */
+   windows, as the design's field label (the same type as the Teams windows' labels).
+   owr-s3-20 (look re-shoot 7, R7-1; v2.css:1075 `.fld{…color:var(--nds-text-2)}`): and in the design's SECOND text colour, as the
+   DS field labels beside it ("Phone (not needed)") and the Teams windows' labels are. What stands under a label (the name, a
+   choice, a day) keeps its own colour. */
 .fw-fs-label {
   font-size: var(--nds-font-size-sm-plus);
   font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-2);
 }
 /* owr-s3-16 (v2.css:35 `.b{font-weight:600}` at the window body's 13 px; org.js:216, :221-225 the unit window, :252 the person's, :239
    and :241 the Merge window): the windows' small headings — Its picture · Its leader · Who stands in when the leader is away · Works

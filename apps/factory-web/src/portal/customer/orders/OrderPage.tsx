@@ -106,7 +106,8 @@ import { pictureChoicesOf } from './picture'
 // ---- end owb-po5
 // ---- owb-po6.1: the ONE lines table (web A's lib/order-lines) and the asks after Confirm
 import { OwnColumnsWindow, ownColumnsPort, type OwnColumn, type OwnColumnKind, type OwnValue } from '../../../lib/order-lines'
-import { askNoteOf, askTyped, NO_ASKS, orderLineRowsOf, undoAsk, type LineAsks } from './order-lines'
+import { askMaterialPicked, askNoteOf, asksInOrder, askSizesTyped, askTyped, NO_ASKS, orderLineRowsOf, undoAsk, type LineAsks } from './order-lines'
+import { askCellsOf, sizesFromText } from '../../../lib/orders-sheet/rows' // owr-s2-31: a size run asked → the change's cells
 // ---- end owb-po6.1
 // ---- owr-s2-19 step 2 ("Open big"): a line's design file in the ONE file viewer (S1's: called, never copied)
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
@@ -120,10 +121,13 @@ import type { NoticeWindowModel } from './view/MoneyTab'
 import { announceOrderFile, announceShipmentFile, completeOrderFile, completeShipmentFile, sendShipmentLabel } from './api' // owb-po6.3, owb-f1d
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { pageBuilt } from '../../shell/nav/portal-nav'
+import { usePortalTasks } from '../../shell/PortalShell' // owr-s2-31 (look M-40): the frame's ONE task list (read only)
+import { orderTasksOf } from './order-tasks'
 // ---- end owb-po6.3
 // ---- owr-s2-6 (P7): "Report a complaint or a return" — the order's window on the Returns page's commands
 import { fetchReturnable, reportComplaint, requestReturn, type ComplaintBody, type ReturnableItem, type ReturnableRead, type ReturnRequestBody } from '../returns/api'
-import type { ClaimKind, ClaimWindowModel } from './view/ClaimWindow'
+import type { ClaimKind, ClaimWindowModel } from '../../../lib/order-claim/view/ClaimWindow' // owr-s2-33 (W-14f): the ONE window of both doors
+import { useClaimWords } from '../../../lib/order-claim/words' // owr-s2-33: its words ("size 52")
 // ---- end owr-s2-6
 // B-W2b-374: the lines' options and artwork.
 import { PortalLineOptions } from './options/PortalLineOptions'
@@ -948,7 +952,13 @@ function OrderContainer({ id }: { id: string }) {
 
   // ── owb-po6.1: the ONE lines table — asks after Confirm (through today's change request) and own values (at once) ─────────
   const pageT = usePageWords()
-  const lineRows = useMemo(() => (record ? orderLineRowsOf(record) : []), [record])
+  const claimT = useClaimWords() // owr-s2-33 (W-14f): the ONE claim window's words
+  // owr-s2-31 (look M-109): + the change rules' read: a confirmed line's Material choices (the other colourways of its style).
+  const lineRows = useMemo(() => (record ? orderLineRowsOf(record, rules.read) : []), [record, rules.read])
+  // owr-s2-31 (look M-40; P/rec.js waitingOf): the frame's open tasks of THIS order (its own link, or its own number in the label) — one row
+  // each in Asks & changes, in place of the generic "We are waiting for you on this order".
+  const frameTasks = usePortalTasks()
+  const orderTasks = useMemo(() => (record ? orderTasksOf(frameTasks.model.groups, { id: record.order.id, seq: record.order.yourNumber?.seq ?? null }, locale) : []), [record, frameTasks.model.groups, locale])
   const ownPort = useMemo(() => ownColumnsPort(api, 'portal'), [api])
   usePortalUnsaved('order-line-asks', { dirty: lineAsks.order.length > 0, what: pageT('lines.unsaved', { count: lineAsks.order.length }) })
   const reviewAsks = () => {
@@ -962,11 +972,24 @@ function OrderContainer({ id }: { id: string }) {
         return size !== null && pieces !== undefined ? [[lineId, { [size]: pieces }]] : []
       }),
     ) as ChangeDraft['cells']
-    const note = askNoteOf(lineAsks, lineRows, (ask) => pageT('lines.askLine', ask))
+    // owr-s2-31 (look M-109; P/rec.js leReviewModal "Pieces, sizes and material change when the factory says yes"): a size run asked on a
+    // line whose sizes are all named becomes its cells (a size left out at 0: the sheet's ONE rule, askCellsOf); another material its
+    // colourway (F-PR-23b). Every ask is in the note too.
+    const sized: Record<string, Record<string, number>> = {}
+    for (const [lineId, typed] of Object.entries(lineAsks.sizes ?? {})) {
+      const line = record.lines.find((entry) => entry.id === lineId)
+      const run = sizesFromText(typed)
+      const now = line && line.sizes.every((size) => size.size !== null) ? line.sizes.map((size) => `${size.size} × ${size.ordered}`).join(' · ') : null
+      const wanted = run && now !== null ? askCellsOf(now, run) : null
+      if (wanted) sized[lineId] = Object.fromEntries(wanted.map((cell) => [cell.size, cell.quantity]))
+    }
+    const colourways = Object.fromEntries(Object.entries(lineAsks.materials ?? {}).map(([lineId, material]) => [lineId, material.id]))
+    const note = askNoteOf(lineAsks, lineRows, (ask) => pageT('lines.askLine', ask), { sizes: (ask) => pageT('lines.askSizes', ask), material: (ask) => pageT('lines.askMaterial', ask) })
     writeKey.current = null
     // owr-s2-12 step 6 (walk 49; moved on purpose: the Ask window at its change step): ONE window, the same change request; Send still
     // waits for what it means (the impact read below, once the rules are read).
-    setDialog({ kind: 'change', review: true, why: '', draft: { ...EMPTY_CHANGE, cells, note, step: 'review', focusLine: lineAsks.order[0] ?? null }, busy: false, problem: null, discard: false })
+    const first = asksInOrder(lineAsks)[0]?.lineId ?? null
+    setDialog({ kind: 'change', review: true, why: '', draft: { ...EMPTY_CHANGE, cells: { ...cells, ...sized }, ...(Object.keys(colourways).length > 0 ? { colourways } : {}), note, step: 'review', focusLine: first }, busy: false, problem: null, discard: false })
     void loadRules()
   }
   const reviewing = dialog?.kind === 'change' && dialog.review === true
@@ -1156,7 +1179,7 @@ function OrderContainer({ id }: { id: string }) {
           open: true,
           title: record.order.subject ? `${orderNameOf(record.order, locale, t)} · ${record.order.subject}` : orderNameOf(record.order, locale, t),
           kind: claim.kind,
-          pieces: { state: claim.read.state, rows: claimPiecesOf(claim).map((item) => ({ key: item.key, words: [item.description, item.size ? pageT('claim.size', { size: item.size }) : null].filter(Boolean).join(' · ') })) },
+          pieces: { state: claim.read.state, rows: claimPiecesOf(claim).map((item) => ({ key: item.key, words: [item.description, item.size ? claimT('size', { size: item.size }) : null].filter(Boolean).join(' · ') })) },
           pieceKey: claimPieceOf(claim)?.key ?? '',
           reasons: (claim.read.read?.reasons ?? []).map((reason) => ({ code: reason.code, words: reason.words[locale] })),
           reasonCode: claim.reasonCode,
@@ -1225,10 +1248,14 @@ function OrderContainer({ id }: { id: string }) {
           model: {
             open: true,
             subtitle: [orderNameOf(record.order, locale, t), record.order.subject ?? null, pageT('review.changes', { count: lineAsks.order.length })].filter((part): part is string => !!part && part.trim() !== '').join(' · '),
-            rows: lineAsks.order.flatMap((lineId) => {
-              const row = lineRows.find((entry) => entry.id === lineId)
-              const pieces = lineAsks.pieces[lineId]
-              return row && pieces !== undefined ? [{ id: lineId, what: pageT('review.what', { name: row.model.words ?? pageT('review.line', { seq: row.seq }), seq: row.seq }), before: String(row.pieces.count ?? 0), after: String(pieces) }] : []
+            // owr-s2-31 (look M-109): + a size run (Sizes) and another material (Material), each its own row, in the typing order.
+            rows: asksInOrder(lineAsks).flatMap((ask) => {
+              const row = lineRows.find((entry) => entry.id === ask.lineId)
+              if (!row) return []
+              const name = { name: row.model.words ?? pageT('review.line', { seq: row.seq }), seq: row.seq }
+              if (ask.field === 'sizes') return [{ id: `sizes:${ask.lineId}`, what: pageT('review.whatSizes', name), before: row.sizes.run ?? '—', after: ask.sizes }]
+              if (ask.field === 'material') return [{ id: `material:${ask.lineId}`, what: pageT('review.whatMaterial', name), before: row.material.words ?? '—', after: ask.material.words }]
+              return [{ id: ask.lineId, what: pageT('review.what', name), before: String(row.pieces.count ?? 0), after: String(ask.pieces) }]
             }),
             why: dialog.why ?? '',
             held: rules.read
@@ -1379,6 +1406,8 @@ function OrderContainer({ id }: { id: string }) {
         agreedHref: moneyPages ? `${frame.prefix}/agreed-prices` : null, // owr-s2-7 step 2: Linked records "Agreed prices <year>"
         pricesHref: moneyPages ? `${frame.prefix}/prices` : null, // owr-s2-7 step 2: Price check "Open Prices"
         lineAsks, // owb-po6.1
+        lineRules: rules.read, // owr-s2-31 (look M-109): a confirmed line's Material choices
+        waitingTasks: orderTasks, // owr-s2-31 (look M-40): the frame's open tasks of this order, one row each
         money: seesMoney ? money : { state: 'hidden', read: null }, // owb-po6.2
         noticeWindow,
         claimDoor, // owb-po6.3 + owr-s2-6 (P7)
@@ -1432,6 +1461,10 @@ function OrderContainer({ id }: { id: string }) {
         onChanges: () => setChangesOpen(true), // owb-po5.3: Asks & changes › All changes
         // ---- owb-po6.1
         onLineAsk: (lineId, text) => setLineAsks((current) => askTyped(current, lineRows, lineId, text)),
+        // owr-s2-31 (look M-109): a size run typed, another material picked — asks too; the customer's own price — saved at once.
+        onLineSizesAsk: (lineId, text) => setLineAsks((current) => askSizesTyped(current, lineRows, lineId, text)),
+        onLineMaterialAsk: (lineId, value) => setLineAsks((current) => askMaterialPicked(current, lineRows, lineId, value)),
+        onLinePrice: (lineId, text) => priceCheck.actions.onLinePrice?.(lineId, text),
         onUndoAsk: () => setLineAsks((current) => undoAsk(current)),
         onDiscardAsks: () => setLineAsks(NO_ASKS),
         onReviewAsks: reviewAsks,

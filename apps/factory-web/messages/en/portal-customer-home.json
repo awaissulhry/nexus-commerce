@@ -25,7 +25,8 @@
     "title": "Your orders in work",
     "newOrder": "New order",
     "yourOrder": "Your order",
-    "noSubject": "No subject",
+    "draft": "Draft",
+    "noSubject": "No subject yet",
     "late": "Late",
     "empty": "No order in work.",
     "failed": "Your orders could not be read."

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Pause, Play } from 'lucide-react'
 import { useT } from '../../../i18n/provider'
 import { useFileLink } from '../../card/use-thumbnails'
-import { mss, progressOf } from '../model'
+import { landedLength, mss, PROBE_AT, progressOf } from '../model'
 import '../voice.css'
 
 /** One note plays at a time in the whole page (prototype app.js :121): a new play pauses the one before. */
@@ -31,20 +31,28 @@ export function VoiceBubble({ fileId, door = 'office' }: { fileId: string; door?
   // owr-s1-11 (look rows r6 r7: "0:08" missing): a note the browser recorded as WebM carries no length in its head, so the metadata says
   // Infinity. Asking for a time far past the end makes the browser read the file to its end; the length is then known and the time goes
   // back to 0:00. While it looks, the played time is not shown.
+  // owr-s1-17 (look r6 r7 cv-C3: still no "0:08" after the bars): the seek past the end LANDS on the end — when the browser keeps saying
+  // Infinity after it (a recorder's WebM with no index, as every look-copy note), the time it landed on is the note's length; the seek
+  // ends in `seeked` as well as in `timeupdate`, so both finish the look.
   const probing = useRef(false)
+  const finish = (element: HTMLAudioElement, seconds: number) => {
+    setLength(seconds)
+    if (probing.current) {
+      probing.current = false
+      element.currentTime = 0
+    }
+  }
   const lengthOf = (element: HTMLAudioElement) => {
     const total = element.duration
-    if (Number.isFinite(total) && total > 0) {
-      setLength(total)
-      if (probing.current) {
-        probing.current = false
-        element.currentTime = 0
-      }
+    if (Number.isFinite(total) && total > 0) return finish(element, total)
+    if (probing.current) {
+      const landed = landedLength(element.currentTime)
+      if (landed !== null) finish(element, landed)
       return
     }
-    if (total === Number.POSITIVE_INFINITY && !probing.current) {
+    if (total === Number.POSITIVE_INFINITY) {
       probing.current = true
-      element.currentTime = Number.MAX_SAFE_INTEGER
+      element.currentTime = PROBE_AT
     }
   }
   const toggle = () => {
@@ -73,6 +81,9 @@ export function VoiceBubble({ fileId, door = 'office' }: { fileId: string; door?
           hidden
           onLoadedMetadata={(event) => lengthOf(event.currentTarget)}
           onDurationChange={(event) => lengthOf(event.currentTarget)}
+          onSeeked={(event) => {
+            if (probing.current) lengthOf(event.currentTarget)
+          }}
           onTimeUpdate={(event) => {
             if (probing.current) return lengthOf(event.currentTarget)
             setAt(event.currentTarget.currentTime)

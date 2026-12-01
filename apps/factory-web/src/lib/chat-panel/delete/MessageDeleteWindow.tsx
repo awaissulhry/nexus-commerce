@@ -67,7 +67,8 @@ function Window({ door, card, scope, busy = false, problem = null, onCancel, onD
       }
     >
       <div className="fw-cp-delcard">
-        <Avatar name={card.who} px={36} {...(card.tone ? { tone: card.tone } : {})} />
+        {/* owr-s1-17 (look r28, F1): the reader's own message shows the reader's own face in the shell's person tone (the top bar's). */}
+        <Avatar name={card.who} px={36} {...(card.you ? { tone: 'own' as const } : card.tone ? { tone: card.tone } : {})} />
         <div className="fw-cp-delcard-text">
           <span className="fw-cp-delcard-who">{`${card.you ? t('row.you') : (card.who ?? t('row.factory'))} · ${card.time}`}</span>
           <span className="fw-cp-delcard-words">{'text' in card.words ? card.words.text : t(card.words.key)}</span>

@@ -65,5 +65,12 @@ export function tonesFor(senderKeys: ReadonlyArray<string | null | undefined>): 
   return tones
 }
 
-/** The class that sets `--fw-rt-tone-bg` / `--fw-rt-tone-fg` for a tone (parts.css). */
-export const toneClass = (tone: SenderTone): string => `fw-rt-tone-${tone}`
+/**
+ * owr-s1-17 (look F1, the S1 lead's settle: "one person, one colour"): the READER's own face — the shell's person tone, the colour of the
+ * top bar's letters (portal: emerald, as the design's Bianca; office: the office top bar's) — wherever the reader sees their own face (a
+ * chat's people, the band's faces, a delete window's card, Your people). Never a hashed tone: the top bar has one colour per door.
+ */
+export type FaceTone = SenderTone | 'own'
+
+/** The class that sets `--fw-rt-tone-bg` / `--fw-rt-tone-fg` for a tone (parts.css; `own`: the shell's person tone). */
+export const toneClass = (tone: FaceTone): string => `fw-rt-tone-${tone}`

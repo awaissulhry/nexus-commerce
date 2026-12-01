@@ -81,7 +81,7 @@ export function ChangePersonBody({ row, colleagues, onAct }: { readonly row: Col
   return (
     <div className="fw-ppeople-change">
       <div className="fw-ppeople-change-head">
-        <FaceTile face={{ userId: row.id, hidden: false, letters: lettersOf(row.name) }} px={44} />
+        <FaceTile face={{ userId: row.id, hidden: false, letters: lettersOf(row.name), you: row.you === true }} px={44} />
         <span className="fw-ppeople-text">
           <span className={`fw-ppeople-role fw-ppeople-t-${roleToneOf(row.roleKey)}`}>{roleWordsOf(row, (key) => roles(`role.${key}`), t('users.admin'))}</span>
           {what ? <span className="fw-pacc-muted">{what.admin ? t('people.whatAdmin', { what: t(what.key) }) : t(what.key)}</span> : null}

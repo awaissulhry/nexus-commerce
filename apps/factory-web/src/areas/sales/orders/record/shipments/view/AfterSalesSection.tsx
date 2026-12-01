@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Undo2 } from 'lucide-react'
+import { AlertTriangle, Undo2 } from 'lucide-react'
 import Link from 'next/link'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Pill, Tag } from '@nexus/ui/primitives'
@@ -23,8 +23,9 @@ import { sentenceOf, useShipSay } from './say'
  * tab), drawn: titled by what the reader may see; the answer ("2 open · 1 waiting for your yes · 1 closed"); ONE list, newest first —
  * Case (kind + number, a real link to its page) · About (its shipment's row, or the whole order) · What · Status · Next — the closed
  * cases behind "Show N closed", "Showing the latest 50" when the list is cut. Nothing reported: one line. Neither right: no section.
- * F-OS-303: Open a return… and Log a complaint… on the head, Send a claim link… in its ⋯ — their pages' own windows, in place (the
- * container mounts them). Draws its model (shipments/after-sales.ts, doors.ts).
+ * F-OS-303 → owr-s2-33 (W-14f; prototype ship.js:168): ONE "Log a complaint or a return…" on the head (the design's alert icon) once
+ * something left — the design's ONE window, which the container mounts (record/claim); Send a claim link… in its ⋯. Draws its model
+ * (shipments/after-sales.ts, doors.ts).
  */
 export function AfterSalesSection({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('order-shipments')
@@ -47,14 +48,14 @@ export function AfterSalesSection({ order, model, actions }: { order: Order; mod
       </Section>
     )
   const links = model.links?.state === 'ready' ? model.links.links : null
-  // F-OS-303: Open a return… · Log a complaint… (their pages' own windows, in place; hidden without the right, held only while nothing
-  // has left), and Send a claim link… in the ⋯ (the order's link).
+  // owr-s2-33 (W-14f): "Log a complaint or a return…" (the ONE window; hidden without a right or while nothing has left, as the design's
+  // `W.left > 0`), and Send a claim link… in the ⋯ (the order's link).
   const doors = afterSalesDoorsOf(order, model.can)
   // (Drawn by the right and the state alone — the container's act opens the window; the design gallery has none.)
   const onAfter = actions?.shipmentsTab?.onAfterSales
   const buttons = doors.buttons.map((door) => (
     <Button key={door.kind} size="sm" heldReason={door.held ? say(door.held) : null} onClick={() => onAfter?.(door.kind)}>
-      {say(door.label)}
+      <AlertTriangle size={14} aria-hidden /> {say(door.label)}
     </Button>
   ))
   const items: MenuItemDef[] = [

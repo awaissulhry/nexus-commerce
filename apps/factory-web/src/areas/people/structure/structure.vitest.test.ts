@@ -983,7 +983,33 @@ describe('owr-s3-16 (v2.css:35 `.b`): the windows\' small headings are 13 px sem
     for (const key of ['person.name', 'person.role', 'add.unit']) expect(windows, key).toContain(`<span className="fw-fs-label">{t('${key}')}</span>`)
     expect(windows).toContain('<span className="fw-fs-label" aria-hidden>\n                    {t(\'unit.standInUntil\')}')
     // owr-s3-19 (pin moved; look re-shoot 6, R6-3): the field label is the design's 12.5 px / 600 (v2.css:1075)
-    expect(css).toMatch(/\.fw-fs-label \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*\}/)
+    // owr-s3-20 (pin moved; look re-shoot 7, R7-1): and in the design's second text colour (the same line of v2.css)
+    expect(css).toMatch(/\.fw-fs-label \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text-2\);\s*\}/)
+  })
+})
+
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-20 (look re-shoot 7, R7-1; v2.css:1075 `.fld{…font-size:12.5px;font-weight:600;color:var(--nds-text-2)}`): a field\'s label in the unit and person windows is the second text colour', () => {
+  const windows = source('./view/StructureWindows.tsx')
+  const css = source('./structure.css')
+  const rule = /\.fw-fs-label \{([^}]*)\}/.exec(css)?.[1] ?? ''
+
+  it('ONE rule for the label: 12.5 px, semibold, the second text colour — the three declarations of the Teams windows\' label', () => {
+    expect(css.match(/\.fw-fs-label \{/g)).toHaveLength(1)
+    expect(rule.split(';').map((line) => line.trim()).filter(Boolean)).toEqual(['font-size: var(--nds-font-size-sm-plus)', 'font-weight: var(--nds-font-weight-semibold)', 'color: var(--nds-text-2)'])
+    const teams = /\.fw-tm-field > span:first-child \{([^}]*)\}/.exec(source('../../production/teams/teams.css'))?.[1] ?? ''
+    expect(teams.split(';').map((line) => line.trim()).filter(Boolean)).toEqual(rule.split(';').map((line) => line.trim()).filter(Boolean))
+    // no other rule of the sheet gives the label another colour
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '').match(/\.fw-fs-label\b/g)).toHaveLength(1)
+  })
+
+  it('the person window\'s three labels the look named (The name · The role · With us since) carry the class; what stands under a label is not inside it', () => {
+    const person = windows.slice(windows.indexOf('export function PersonWindow('), windows.indexOf('export interface AddPersonWindowModel'))
+    expect(person).toContain("<span className=\"fw-fs-label\">{t('person.name')}</span>\n                <b>{model.name}</b>")
+    expect(person).toContain("<span className=\"fw-fs-label\">{t('person.role')}</span>")
+    expect(person).toContain("<span className=\"fw-fs-label\" aria-hidden>\n              {t('person.sinceOptional')}\n            </span>")
+    // a label holds words only: never a field, a choice or a day
+    expect(windows).not.toMatch(/<span className="fw-fs-label"[^>]*>\s*<(?:Input|Select|DateField|Button)/)
   })
 })
 

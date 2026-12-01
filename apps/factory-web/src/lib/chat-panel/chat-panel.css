@@ -144,6 +144,15 @@ body.fw-cp-resizing {
   padding: 0;
 }
 
+/* owr-s1-17 (look r26; prototype v2.css:802-803 `.ibtn[aria-pressed="true"]` + `.ibtn.ghost[aria-pressed="true"]`): a head button that is
+   pressed (the search while the chat's search shows) is drawn pressed — the primary's soft fill, the primary's 1 px line and icon. */
+.fw-cp-hbtn[aria-pressed='true'],
+.fw-cp-hbtn[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--nds-primary-soft);
+  border: 1px solid var(--nds-primary);
+  color: var(--nds-primary);
+}
+
 .fw-cp-headb {
   display: flex;
   align-items: center;

@@ -119,7 +119,9 @@ export function AsksChangesWindow({ model, actions, onClose, onAsk }: { model: A
   return (
     // owr-s2-28 (look M-7; P/rec.js changesWindow `.modal.wide.sendmodal` = 760 px, its foot `Ask for a change…` + `Close` FILLED): the design's
     // width, and Close given as the window's ONE act with no second way-out button (owr-b-18 18.3: "Close alone, given as the act").
-    <WindowShell open={model.open} onClose={onClose} title={page('changes.title')} subtitle={model.title} icon={ArrowLeftRight} tone="blue" size="xl" width={760} more={ask} act={{ words: t('dialog.close'), onAct: onClose }} leave={false}>
+    // owr-s2-31 (look round 5 M-7; P/rec.js:603 `.mfoot` — no `.grow`: both at the right): "Ask for a change…" right BESIDE Close
+    // (owr-b-23's `before`), never at the foot's left edge.
+    <WindowShell open={model.open} onClose={onClose} title={page('changes.title')} subtitle={model.title} icon={ArrowLeftRight} tone="blue" size="xl" width={760} before={ask} act={{ words: t('dialog.close'), onAct: onClose }} leave={false}>
       {model.open ? <AsksChangesBody model={model} actions={actions} /> : null}
     </WindowShell>
   )

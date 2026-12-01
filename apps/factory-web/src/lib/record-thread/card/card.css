@@ -180,15 +180,19 @@
   font-weight: 700;
 }
 
+/* owr-s1-17 (look cv-C1, r24; prototype v2.css:794 `.at.me` and `.wb.atme .wbx`): the reader's own @name on the DS bright yellow in
+   BOTH themes, with the dark ink, and the bubble's 3 px start bar in the DS yellow. This file keeps one token per colour (the tw- W1.2
+   pin: no mixed colours, no shadows), so these are the nearest single tokens to the design's light amber and amber. Kept, why: tokens
+   only. */
 .fw-rt-mention.is-me {
-  padding: 0 2px;
-  border-radius: 3px;
-  background: var(--nds-warning-soft);
-  color: var(--nds-text-strong);
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--nds-signal-yellow-dark);
+  color: var(--nds-grey-900);
 }
 
 .fw-rt-bub.is-atme {
-  border-inline-start: 3px solid var(--nds-warning);
+  border-inline-start: 3px solid var(--nds-signal-yellow);
 }
 
 .fw-rt-link {

@@ -103,8 +103,8 @@ function WhereChip({ part, order, partWord }: { part: Part; order: Order; partWo
   if (part === 'atWarehouse') return <StateChip life="AT_OUR_WAREHOUSE" />
   if (part === 'ready') return <StateChip life="READY_TO_SHIP" />
   if (part === 'making') return makingWordOf(order) === 'waits' ? <StateChip chip={{ words: partWord(part), tone: 'neutral', mark: Hourglass, line: true }} /> : <StateChip life="IN_PRODUCTION" />
-  if (part === 'packed' || part === 'planned') return <StateChip chip={{ words: partWord(part), tone: 'info', mark: Package, line: true }} />
-  if (part === 'draft') return <StateChip chip={{ words: partWord(part), tone: 'neutral', mark: FileText, line: true }} />
+  if (part === 'packed' || part === 'planned') return <StateChip chip={{ words: partWord(part), tone: 'violet', mark: Package, line: true }} /> // owr-s3-20 (R7-3; ship.js:26 whereChip: packed is violet, as the bar)
+  if (part === 'draft') return <StateChip chip={{ words: partWord(part), tone: 'purple', mark: FileText, line: true }} /> // owr-s3-20 (R7-3; ship.js:26 whereChip: draft is purple, as the bar)
   if (part === 'back') return <StateChip chip={{ words: partWord(part), tone: 'warning', mark: Undo2, line: true }} />
   return <StateChip chip={{ words: partWord(part), tone: 'neutral', mark: CircleSlash, line: true }} />
 }

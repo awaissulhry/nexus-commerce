@@ -412,7 +412,7 @@ export interface OrderRecordModel {
   /** The order's deliveries (the read stays, its card went: each row's Dates cell draws it); absent: not read here (a design case). */
   shipmentDeliveries?: Part<Deliveries> | null
   /** Each row's Parcels (n) fold opened: Warehouse's cartons read of that shipment (loaded on open), by shipment id. */
-  /** F-OS-303: the after-sales window open (Returns' New return, Quality's Log complaint, the claim link; its container); null: none. */
+  /** F-OS-303 → owr-s2-33: the after-sales window open (the ONE "Log a complaint or a return", the claim link; its container); null: none. */
   afterSalesDoor?: ReactNode | null
   /** os-fx7 (W-06, W-07, W-12): what a row says beyond the order read, by shipment id (shipments/facts.ts); absent: not said. */
   shipmentFacts?: Readonly<Record<string, ShipmentFacts>> | null
@@ -515,7 +515,7 @@ export interface OrderRecordActions {
   /** F-OP-123: open "Record a shipment made elsewhere…" (⋯ Next steps, the Shipments card head). */
   onRecordElsewhere?: () => void
   /** F-OS-101: the Shipments tab's reads — the deliveries again; a row's Parcels (n) opened (its cartons read once); the proof's image. */
-  shipmentsTab?: { readonly onRetryDeliveries?: () => void; /* F-OS-202: a row ⋯ item opens its Warehouse window */ readonly onAct?: (shipmentId: string, act: RowActId, holdId?: string) => void; /* F-OS-303: Open a return… · Log a complaint… · Send a claim link… (a row's shipment, or the order) */ readonly onAfterSales?: (kind: AfterSalesKind, shipmentId?: string) => void }
+  shipmentsTab?: { readonly onRetryDeliveries?: () => void; /* F-OS-202: a row ⋯ item opens its Warehouse window */ readonly onAct?: (shipmentId: string, act: RowActId, holdId?: string) => void; /* F-OS-303 → owr-s2-33: Log a complaint or a return… · Send a claim link… (a row's shipment, or the order) */ readonly onAfterSales?: (kind: AfterSalesKind, shipmentId?: string) => void }
   /** F-OP-111: split the parts off into new orders (the dialog's parts as typed, the optional reason). */
   onSplit?: (input: { parts: readonly SplitPartDraft[]; reason: string }) => void
   /** B-W2b-180 (design sales.orders conn "Portal › Orders & tracking"): open the order in the customer's portal, read-only. */

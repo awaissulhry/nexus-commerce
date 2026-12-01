@@ -174,7 +174,8 @@ function Work({ model, pictures, slow, onRetry }: { model: NonNullable<CustomerH
       ) : (
         <ul className="fw-pch-ocards" aria-label={t('work.title')}>
           {model.items.map((card) => {
-            const name = card.number ?? t('work.yourOrder')
+            // owr-s2-31 (look S2-23b): the Sheet's and the List's name — "Your order 12", a draft "Draft", else "Your order".
+            const name = card.number ?? t(card.draft ? 'work.draft' : 'work.yourOrder')
             return (
               <li key={card.key}>
                 <Link className="fw-pch-ocard" href={card.href}>
@@ -279,7 +280,7 @@ function Waiting({ model, pictures, slow, actions }: { model: CustomerHomeViewMo
 const plainPress = (event: MouseEvent<HTMLAnchorElement>): boolean => !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
 
 function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>; pictures: ReadPictures | null; actions?: CustomerHomeActions }) {
-  const { t, day } = useHomeWords()
+  const { t, day, locale } = useHomeWords()
   if (row.kind !== 'task') {
     const name = row.number ?? t('work.yourOrder')
     const what = row.kind === 'detail' ? t(row.open === 'leather' ? 'waiting.leather' : 'waiting.sizes', { what: row.what ? `${row.what} ${row.seq}` : t('waiting.line', { n: row.seq }) }) : t('waiting.label')
@@ -298,7 +299,7 @@ function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>
   }
   const task = row.task
   const due = task.due && task.due.state !== 'none' ? (task.due.state === 'overdue' ? t('waiting.overdue', { date: task.due.text ?? day(task.due.at) }) : task.due.state === 'today' ? t('waiting.today') : t('waiting.due', { date: task.due.text ?? day(task.due.at) })) : null
-  const named = taskWordsOf(task)
+  const named = taskWordsOf(task, locale) // owr-s2-31: an approval's label in the reader's language, its order first
   // owb-po-lm1d: a task of an order says the order first, as the prototype's rows ("Your order 14 · …").
   const order = named.order ? (named.order.no !== null ? t('waiting.order', { n: named.order.no }) : t('work.yourOrder')) : null
   const sub = [order, named.record, due].filter(Boolean).join(' · ')

@@ -245,3 +245,31 @@
   color: var(--nds-white);
   background: var(--nds-grid-tone-emerald-solid);
 }
+/* owr-s3-20 (additive; S2's yes, the lead's decision 2026-12-01; look re-shoot 7, R7-3): the `chip` input's two design tones, for a state
+   only a shipment has — Packed violet, On a draft shipment purple (prototype ship.js:20 SH_STATE, :26 whereChip; tones v2.css:15 and :11,
+   dark :26 and :22 = the DS grid tones). They are no DS tone, so the Pill under them is the neutral one and the class names the tone
+   (model.ts stateChipLookOf). The design's two chip kinds, as the emerald above: filled (`chip t-<tone>`, v2.css:70) is the tone's soft
+   ground and words; outlined (`chip line t-<tone>`, rec.js:30 qline, v2.css:73-74) is the surface with the tone's rule and words, its
+   icon in the tone's solid step. Every other `chip` keeps the plain grey rule. Tokens only: light and dark come from them. */
+.nds-pill.fw-sheet-st.is-violet {
+  color: var(--nds-grid-tone-violet-fg);
+  background: var(--nds-grid-tone-violet-bg);
+}
+.nds-pill.fw-sheet-st.is-purple {
+  color: var(--nds-grid-tone-purple-fg);
+  background: var(--nds-grid-tone-purple-bg);
+}
+.nds-pill.fw-sheet-st.is-line.is-violet {
+  background: var(--nds-surface);
+  box-shadow: inset 0 0 0 1px var(--nds-grid-tone-violet-rule);
+}
+.nds-pill.fw-sheet-st.is-line.is-purple {
+  background: var(--nds-surface);
+  box-shadow: inset 0 0 0 1px var(--nds-grid-tone-purple-rule);
+}
+.nds-pill.fw-sheet-st.is-line.is-violet > svg {
+  color: var(--nds-grid-tone-violet-solid);
+}
+.nds-pill.fw-sheet-st.is-line.is-purple > svg {
+  color: var(--nds-grid-tone-purple-solid);
+}

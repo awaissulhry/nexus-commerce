@@ -1247,7 +1247,8 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(cellOf(ctx('office'), { key: 'totals', kind: 'T', order: null, line: null })).toMatch(/^<span class="fw-prs-id fw-prs-id-total">/)
     expect(css).toMatch(/\n\.fw-prs-id,\n\.fw-prs-fprice,\n\.fw-prs-cardline \{[^}]*gap: var\(--nds-space-6\);/)
     expect(ruleOf(css, '.fw-prs-badge')).toContain('width: 18px;')
-    expect(cells).toContain('<span className="fw-prs-id fw-prs-id-order">')
+    // owr-s4-26 (moved): the P row's class, with `is-act` when the row holds an act ("+" or bin)
+    expect(cells).toContain("<span className={addPiece || onBin ? 'fw-prs-id fw-prs-id-order is-act' : 'fw-prs-id fw-prs-id-order'}>")
   })
 
   // ---- the rule -------------------------------------------------------------------------------------------------------------
@@ -1468,5 +1469,34 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(readFileSync(new URL('./model.ts', import.meta.url), 'utf8')).toContain("return door === 'portal' || (order.number.trim() === '' && order.mayDiscard === true)")
     // a refusal that still comes (a race: the draft changed hands meanwhile) says why in the existing words, as before
     expect(en(draftRefusalOf('forbidden', 'office').key)).toBe(OFFICE_DRAFT_WORDS.DISCARD_HELD.en)
+  })
+})
+
+// ---- owr-s4-25 (look S4 round 5 part 3, P8): the office "+" stays whole in its cell; the C badge without fill ---------------------
+describe('owr-s4-25 — the order cell keeps its act whole; the C badge has no fill', () => {
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+  // a rule that starts its line (`.fw-prs-badge {` is also the end of `… > .fw-prs-badge {`)
+  const ruleOf = (selector: string): string => {
+    const at = css.indexOf(`\n${selector} {`)
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+  }
+  // owr-s4-26 (moved; round 5 part 4: the 0.001 shrink weight drew "…" on shipped rows whose dots still showed): the name never shrinks;
+  // only a row with an act caps it (the cell less 158 px), so its "+" / bin stays whole.
+  it('the dots give way first; the name never shrinks, and only a row with an act caps it at the cell less 158 px; the "+" and bin never shrink', () => {
+    const name = ruleOf('.fw-prs-id.fw-prs-id-order > .fw-prs-door')
+    expect(name).toContain('flex: none;')
+    expect(name).not.toContain('text-overflow')
+    expect(name).not.toContain('0.001')
+    const capped = ruleOf('.fw-prs-id.fw-prs-id-order.is-act > .fw-prs-door')
+    for (const part of ['max-width: calc(100% - 158px);', 'overflow: hidden;', 'text-overflow: ellipsis;']) expect(capped, part).toContain(part)
+    const cells = readFileSync(new URL('./view/PriceCells.tsx', import.meta.url), 'utf8')
+    expect(cells).toContain("className={addPiece || onBin ? 'fw-prs-id fw-prs-id-order is-act' : 'fw-prs-id fw-prs-id-order'}")
+    expect(ruleOf('.fw-prs-id > .fw-osh-dots')).toContain('flex: 0 1 54px;')
+    expect(ruleOf('.fw-prs-id > .fw-osh-dots')).toContain('min-width: 0;')
+    expect(ruleOf('.fw-prs-id > .nds-btn.sm.icon.fw-prs-add')).toContain('flex: none;')
+  })
+  it('the C row\'s badge is transparent (css/v2.css:461 `.rb.c`); the P badge keeps its fill', () => {
+    expect(ruleOf('.fw-prs-badge.is-line')).toContain('background: transparent;')
+    expect(ruleOf('.fw-prs-badge')).toContain('background: var(--nds-surface-sunken);')
   })
 })

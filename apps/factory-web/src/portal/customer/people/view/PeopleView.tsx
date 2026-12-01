@@ -131,7 +131,7 @@ function PeopleBody({ model, actions }: { model: PeopleViewModel; actions?: Peop
         </section>
       ) : null}
       <p className="fw-ppeople-wall" role="note">
-        <Lock size={16} aria-hidden />
+        <Lock size={18} aria-hidden />
         <span>{t('people.wall')}</span>
       </p>
       <ChangePersonWindow

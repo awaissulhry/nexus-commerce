@@ -1,6 +1,6 @@
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { OrderRow, OrdersRead, PortalCell, SheetLine, SheetWaitKind } from '../api'
-import { lifeOf, pageOf, rowTitleOf, waitChipsOf, type RowPage, type WaitChip } from './model'
+import { lifeOf, pageOf, rowNameOf, rowTitleOf, waitChipsOf, type RowPage, type WaitChip } from './model'
 // owb-po7b: S2's ONE sheet part's fixed types (no index.ts: imported from its files), the base's status → life map, the own columns.
 import type { OrdersSheetOrder, SheetAsk, SheetChip, SheetColumnId, SheetDepartmentStep } from '../../../../lib/orders-sheet/model'
 import { lifeOfStatus, type OrderStatusCode } from '../../../../lib/order-cells/model'
@@ -25,7 +25,7 @@ export interface SheetParentRow {
   readonly id: string
   readonly kind: SheetRowKind
   readonly page: RowPage | null
-  /** The subject, else the PO; null: the host says "No subject". */
+  /** The subject, else the PO; null: the host says "No subject yet". */
   readonly subject: string | null
   /** The customer's own number ("Your order 12") — an order's, and owr-s2-22 a sent order's (given at its Send); never an office series. */
   readonly yourNumber: string | null
@@ -173,12 +173,14 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
   const life = lifeOf(order) ?? lifeOfStatus(order.status as OrderStatusCode).life
   // owr-s2-3 (P14): after Confirm and before it leaves, a person who may ask types an ask in a cell and asks to cancel from the "x".
   const askable = order.kind === 'ORDER' && ASKABLE_LIVES.includes(life) && (ctx.mayAsk ?? false)
+  const name = rowNameOf(order, ctx.locale)
   return {
     key,
     record: { kind: order.kind === 'ORDER' ? 'ORDER' : 'REQUEST', id: page?.id ?? order.id, version: order.version ?? 0 },
-    // owb-po-lm2d (settle 3): never titled Draft; a draft has no number. owr-s2-22 (design core.js:352 `portalNo`): a sent order says its
-    // own "Your order 7" (the read's `yourNumber`); one sent before the number existed: "Your order".
-    number: order.yourNumber ? order.yourNumber.words[ctx.locale] : order.kind === 'REQUEST' ? ctx.t('ordersSheet.yourOrder') : null,
+    // owb-po-lm2d (settle 3): a draft has no number (the part says Draft). owr-s2-22 (design core.js:352 `portalNo`): a sent order says its
+    // own "Your order 7" (the read's `yourNumber`); one sent before the number existed: "Your order". owr-s2-31 (look S2-23b): the ONE
+    // rule Home names its cards with too (`rowNameOf`).
+    number: name.kind === 'NUMBER' ? name.words : name.kind === 'YOUR_ORDER' ? ctx.t('ordersSheet.yourOrder') : null,
     subject: rowTitleOf(order),
     customer: null,
     life,
