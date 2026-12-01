@@ -957,5 +957,16 @@
       "all": "All requests",
       "allHint": "Every request: phone calls, mail, prospects, change requests and quotes"
     }
+  },
+  "design": {
+    "col": {
+      "pictureOrder": "Picture · order",
+      "urgency": "Urgency",
+      "urgencyHint": "Late, else restricted on the floor"
+    },
+    "restricted": "Restricted",
+    "restrictedHint": "Restricted: only a named worker sees it on the floor.",
+    "rows_one": "{count} row",
+    "rows_other": "{count} rows"
   }
 }

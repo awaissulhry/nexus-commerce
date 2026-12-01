@@ -63,6 +63,7 @@ import { answerHrefOf, waitingItemsOf, whereTextOf } from '../sheet/model' // F-
 import { phasePhrase } from '../sheet/model' // F-CW-101: a phase door's chip
 // ---- F-CW-102: the row's chips — Customer urgency (read-only) and the New messages bubble; Where it is draws its own ----
 import { CustomerUrgencyCell, MessagesHeader, NewMessagesBubble } from '../sheet/parts'
+import { NewMessagesFlag, UrgencyFlagCell, urgencyFlagOf } from '../sheet/parts' // owr-s2-34 (C-O10a): the design's grid
 import { priorityChipOf, urgencyChipOf } from '../sheet/model'
 // ---- end F-CW-102
 import { SUPERVISOR_NS } from '../../../../_shared/production-supervisor/model'
@@ -397,6 +398,9 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   const sortNow = sortChoices.find((choice) => choice.value === (model.sort ?? '')) ?? null
   const urgentRule = urgentRuleOf(model.locked?.party ? (model.customer?.name ?? null) : null, model.urgencyOff === true /* F-CW-302: no middle part while the customer's switch is off */)
   const sortWords = sortNow ? s(`sort.${sortNow.word}`) : s('sort.label')
+  // owr-s2-34 (look round 5, C-O10a; prototype rec.js:203 sheetbar): a host's design bar — the toolbar's search and tools only while it opens them.
+  const designBar = model.designBar ?? null
+  const toolsOn = !designBar || designBar.tools
   const sortMenu = (
     <Menu
       label={
@@ -710,9 +714,12 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           rowId={(row) => row.id}
           columns={columns}
           {...(model.columnGroups ? { columnGroups: model.columnGroups } : {}) /* owr-s2-10c step 3 (O10a): the host's strip (the customer's Work tab) */}
-          count={items ? countWords(items.length, count, !!model.list.more, model.countOf, t, s) /* F-CW-104 */ : '—'}
-          search={searchField}
+          count={items ? (designBar ? <DesignBarCount title={designBar.title} count={countWords(items.length, count, !!model.list.more, model.countOf, t, s)} /> : countWords(items.length, count, !!model.list.more, model.countOf, t, s)) /* F-CW-104; owr-s2-34: the design's "<title> · N orders" */ : '—'}
+          search={toolsOn ? searchField : undefined}
+          // owr-s2-34 (C-O10a; prototype rec.js:203 sheetbar): the design bar says the order in words at its right; its tools wait for the More actions menu.
+          {...(designBar ? { right: designBar.tools ? undefined : <span className="fw-so-dbar-sort">{sortWords}</span>, toolsShown: designBar.tools, ...(items ? { foot: s('design.rows', { count: items.length }) } : {}) } : {})}
           tools={
+            !toolsOn ? undefined : (
             <>
               {/* F-CP-105: "Columns: Work · Money" at the toolbar's start — the host gives it only with the price grain. */}
               {model.columnSet && <ColumnSetSwitch value={model.columnSet.value} s={s} onPick={(set) => actions?.onColumnSet?.(set)} />}
@@ -727,6 +734,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
                 </Select>
               )}
             </>
+            )
           }
           groups={groups /* B-TH-244 */}
           custom={{ recordType: 'ORDER', companyId: model.company?.id ?? null, partyId: model.customer?.id ?? null, partyOf: (row) => row.partyId, partyFieldsOnPartySheet: true, edit: { held: cellHeld } } /* B-TH-241 / B-TH-242 / B-TH-245: a customer's own columns on its sheet only, edited in their cells */}
@@ -756,6 +764,9 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
             exportSelected: true,
             actions: barActs, // F-CW-202: at most three acts with words
             trailing: barMore, // F-CW-202: More ▾ — after the frame's own Edit N and Export N, last before Clear (as the Customers list's)
+            // owr-s2-34 (prototype rec.js ordersGrid: bulkBar under the sheetbar, its act "Export"): on the design bar the bar stays while
+            // rows are ticked and the strip stands under it, "Export" without its count (ListFrame's own opt-ins, owr-s2-32).
+            ...(designBar ? { under: true, exportPlain: true } : {}),
           }}
           updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
           more={!model.group && model.list.more && items && items.length > 0 ? { label: t('list.more'), onMore: () => actions?.onMore?.() } : null}
@@ -954,6 +965,15 @@ export function hostEmptyOf(model: Pick<OrdersListModel, 'empty' | 'rows'>, narr
 // ── B-TH-243 (threads plan TH-4, ORD-G10; SHEET.brand-view-F01): the Orders' built-in views, on top of Views ▾ ──
 /** The rows views as built-in views (the address terms each stands for), the open orders first; a customer's sheet names them so. */
 // F-SA-221: + "Made-to-measure" after them (`kind=mtm` with the open orders).
+/** owr-s2-34 (look round 5, C-O10a; prototype rec.js:203 `<span class="b">Orders</span><span class="muted">· 4 orders</span>`): the design bar's words. */
+export function DesignBarCount({ title, count }: { title: string; count: string }) {
+  return (
+    <span className="fw-so-dbar">
+      <b>{title}</b> <span className="fw-so-dbar-n">· {count}</span>
+    </span>
+  )
+}
+
 /**
  * F-CW-104 (10-design §3.1): the toolbar's count in words — "14 orders"; "50 of 120 loaded" while rows wait to load; and on a host
  * that names its whole (`countOf`: every order of the customer) "2 of 14 orders" while the sheet shows fewer (a door, a view, a search).
@@ -1047,6 +1067,7 @@ const cardFieldsOf = (picture: (row: OrderRow) => ReactNode, urgency: (row: Orde
   madeToMeasure: { role: 'field' as const }, // F-SA-221: the mark on the phone card (never a rider's name)
   whereItIs: { role: 'field' as const }, // F-SA-275: the stage and the health on the phone card
   customerUrgency: { role: 'field' as const, draw: urgency }, // F-CW-102
+  urgency: { role: 'hidden' as const }, // owr-s2-34: the design's Urgency (Late / Restricted) — the card's chips already say it
   ...Object.fromEntries(['deposit', 'units', 'orderDate', 'shipped', 'invoiced', 'net', 'gross', 'margin', 'priority', 'season', 'quote', 'company', /* B-TH-244 */ 'openUnits', 'progress', 'paid', 'balance', 'site', 'note', 'atRisk', /* F-SA-221 */ 'riders', /* F-SA-275 */ 'waitingOn', 'supervisor', /* F-CP-140 */ ...PRICE_CHECK_IDS].map((id) => [id, { role: 'hidden' as const }])),
 })
 
@@ -1128,33 +1149,55 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
   const NewMessagesCell = ({ data }: ICellRendererParams<OrderRow>) =>
     data && l ? <NewMessagesBubble unread={latest.current.model.unread?.[data.id]} href={`${orderHref(prefix, data)}?thread=new`} record={data.number} onOpen={latest.current.model.active ? () => latest.current.actions?.onOpenRow?.(data.id, false) : null} l={l} /> : null
   const narrowMessages = (model.preset?.max?.newMessages ?? Number.POSITIVE_INFINITY) <= 64
-  const NumberCell = ({ data }: ICellRendererParams<OrderRow>) => {
-    if (!data) return null
+  // ---- owr-s2-34 (look round 5, C-O10a; prototype rec.js ordersGrid): the design's grid on a host that asks for it (preset.design) ----
+  const design = !!model.preset?.design
+  // "Picture · order": the order's picture at the design's 30 px and its number's door in ONE line (no PO line, as the design).
+  const PictureOrderCell = ({ data }: ICellRendererParams<OrderRow>) =>
+    data ? (
+      <span className="fw-sheet-po">
+        <RecordPicture source="order" recordId={data.id} number={data.number} picture={data.picture} styleCount={data.styleCount} size="log" read={latest.current.actions?.readPictures} demo={latest.current.model.demoPictures?.[data.id]} onOpen={() => onViewer(data.id)} />
+        {numberDoor(data)}
+      </span>
+    ) : null
+  // Urgency: Late (the days late its hint), else Restricted, else "—".
+  const UrgencyColumn = ({ data }: ICellRendererParams<OrderRow>) => (data ? <UrgencyFlagCell row={data} t={t} s={s} /> : null)
+  // New messages: ONE blue flag "2 new" — a door to the order's conversation (docked on a page with a dock), else "—".
+  const NewMessagesFlagCell = ({ data }: ICellRendererParams<OrderRow>) =>
+    data ? <NewMessagesFlag unread={latest.current.model.unread?.[data.id]} href={`${orderHref(prefix, data)}?thread=new`} record={data.number} onOpen={latest.current.model.active ? () => latest.current.actions?.onOpenRow?.(data.id, false) : null} s={s} /> : null
+  // ---- end owr-s2-34
+  // owr-s2-34: the number's door (its peek card) — the Number cell's, and the design's "Picture · order" cell's.
+  const numberDoor = (data: OrderRow) => {
     const opened = orderDoor(prefix, data) as { href: string }
     return (
+      <PeekLink
+        href={opened.href}
+        className="fw-sheet-door strong"
+        label={s('peek.order')}
+        card={() => (
+          <PeekCard
+            title={
+              <>
+                {data.number} <Pill tone={STATUS_TONE[data.status]}>{t(`status.${data.status}`)}</Pill>
+              </>
+            }
+            rows={[
+              [s('peek.who'), (lockedNameNow() ?? data.partyName) || '—' /* cw fx6 (re-walk W-8): the peek card too */],
+              [s('peek.promised'), data.promiseDate ? `${day(data.promiseDate)}${data.daysLate ? ` · ${t('list.daysLate', { count: data.daysLate })}` : ''}` : s('peek.noPromise')],
+              [s('peek.pieces'), String(data.units)],
+            ]}
+            open={{ href: opened.href, label: s('peek.openOrder') }}
+          />
+        )}
+      >
+        {data.number}
+      </PeekLink>
+    )
+  }
+  const NumberCell = ({ data }: ICellRendererParams<OrderRow>) => {
+    if (!data) return null
+    return (
       <span className="fw-sheet-cell">
-        <PeekLink
-          href={opened.href}
-          className="fw-sheet-door strong"
-          label={s('peek.order')}
-          card={() => (
-            <PeekCard
-              title={
-                <>
-                  {data.number} <Pill tone={STATUS_TONE[data.status]}>{t(`status.${data.status}`)}</Pill>
-                </>
-              }
-              rows={[
-                [s('peek.who'), (lockedNameNow() ?? data.partyName) || '—' /* cw fx6 (re-walk W-8): the peek card too */],
-                [s('peek.promised'), data.promiseDate ? `${day(data.promiseDate)}${data.daysLate ? ` · ${t('list.daysLate', { count: data.daysLate })}` : ''}` : s('peek.noPromise')],
-                [s('peek.pieces'), String(data.units)],
-              ]}
-              open={{ href: opened.href, label: s('peek.openOrder') }}
-            />
-          )}
-        >
-          {data.number}
-        </PeekLink>
+        {numberDoor(data)}
         {data.madeToMeasure ? (
           // F-SA-221: the made-to-measure mark under the number — a funnel door to the made-to-measure orders (never a rider's name).
           <span className="fw-so-inline">
@@ -1432,7 +1475,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     whereTextOf(row, { status: (status) => t(`status.${status}`), stage: (stage) => pw(`parts.stage.${stage}`), health: (chip) => pw(`parts.health.${chip}`), byHand: (stage) => t('list.byHand.phone', { stage }) })
   // F-CW-102: the chips cell — the host's marks and review door (chip 3), today (a deposit overdue), a dense cell beside the dock.
   const WhereCell = ({ data }: ICellRendererParams<OrderRow>) =>
-    data ? <WhereItIsCell row={data} t={t} s={s} statusShown={statusShown /* F-CP-107 (cp-fx16) */} waitingShown={waitingShown && !phone /* cw fx5 (W-29) */} mark={latest.current.model.marks?.[data.id]} prefix={prefix} doorHref={latest.current.model.doorHref} today={model.today} now={now} dense={!!model.preset?.dense} /> : null
+    data ? <WhereItIsCell row={data} t={t} s={s} statusShown={statusShown /* F-CP-107 (cp-fx16) */} waitingShown={waitingShown && !phone /* cw fx5 (W-29) */} mark={latest.current.model.marks?.[data.id]} prefix={prefix} doorHref={latest.current.model.doorHref} today={model.today} now={now} dense={!!model.preset?.dense} line={design /* owr-s2-34: the design's ONE line */} /> : null
   const WaitingCell = ({ data }: ICellRendererParams<OrderRow>) => (data ? <WaitingOnCell row={lockedNameNow() ? { ...data, partyName: lockedNameNow()! } : data /* cw fx5 (W-8) */} mark={latest.current.model.marks?.[data.id]} prefix={prefix} doorHref={latest.current.model.doorHref} s={s} now={now} /> : null)
   const SupervisorColumn = ({ data }: ICellRendererParams<OrderRow>) => (data && m ? <SupervisorCell row={data} s={s} marks={m} /> : null)
   // ---- end F-SA-275
@@ -1508,7 +1551,8 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     // cw fx6 (follow-up 8): the picture LEADS (the list frame's `context.leading`, F-CL-301) — the row's name in Customise is Number
     // ("Freeze “Number”"), never "Freeze “Picture”".
     { colId: 'picture', headerName: s('col.picture'), minWidth: 76, maxWidth: 76, sortable: false, suppressHeaderMenuButton: true, cellRenderer: PictureColumn, context: { leading: true } },
-    { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 128, flex: 1, cellRenderer: NumberCell, context: also('customerRef', s('col.customerRef')) },
+    // owr-s2-34 (C-O10a): on the design's grid the number column is the design's "Picture · order" (the picture and the number, one line).
+    { colId: 'number', headerName: design ? s('design.col.pictureOrder') : t('col.number'), field: 'number', minWidth: 128, flex: 1, cellRenderer: design ? PictureOrderCell : NumberCell, context: also('customerRef', s('col.customerRef')) },
     // F-CW-102 (A1-B8): on a page the host locks to ONE customer the page names it — no Customer column, no card subtitle, no entry in Customise.
     ...(model.locked?.party ? [] : [{ colId: 'customer', headerName: t('col.customer'), field: 'partyName', minWidth: 112, flex: 1.2, cellRenderer: CustomerCell }]),
     { colId: 'brand', headerName: s('col.brand'), headerTooltip: s('col.brandHint'), minWidth: 100, flex: 1, sortable: false, cellRenderer: BrandCell },
@@ -1519,11 +1563,14 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     // F-SA-275: Where it is — the plain stage + health, this order's own pieces (reads `production` and `progress` while shown).
     later({ colId: 'whereItIs', headerName: s('col.whereItIs'), headerTooltip: s('col.whereItIsHint'), minWidth: 150, flex: 1, cellRenderer: WhereCell, valueGetter: ({ data }: { data?: OrderRow }) => (data ? whereText(data) : '') }),
     // B-TH-230: only for a reader of threads (the API counts only what the reader may open).
-    ...(model.unread && l ? [{ colId: 'newMessages', headerName: l('column'), headerTooltip: l('columnHint'), minWidth: 136, flex: 0.8, sortable: false, valueGetter: ({ data }: { data?: OrderRow }) => unreadValue(data ? latest.current.model.unread?.[data.id] : undefined), cellRenderer: NewMessagesCell, ...(narrowMessages ? { headerComponentParams: { innerHeaderComponent: MessagesHeader }, suppressHeaderMenuButton: true, cellClass: 'fw-sheet-tight', headerClass: 'fw-sheet-tight' } : {}) /* F-CW-102 (S33) */ } as ColDef<OrderRow>] : []),
+    ...(model.unread && l ? [{ colId: 'newMessages', headerName: l('column'), headerTooltip: l('columnHint'), minWidth: 136, flex: 0.8, sortable: false, valueGetter: ({ data }: { data?: OrderRow }) => unreadValue(data ? latest.current.model.unread?.[data.id] : undefined), cellRenderer: design ? NewMessagesFlagCell /* owr-s2-34 */ : NewMessagesCell, ...(narrowMessages ? { headerComponentParams: { innerHeaderComponent: MessagesHeader }, suppressHeaderMenuButton: true, cellClass: 'fw-sheet-tight', headerClass: 'fw-sheet-tight' } : {}) /* F-CW-102 (S33) */ } as ColDef<OrderRow>] : []),
     { colId: 'deposit', headerName: t('col.deposit'), minWidth: 96, flex: 0.8, cellRenderer: DepositCell },
     { colId: 'units', headerName: t('col.units'), field: 'units', minWidth: 72, flex: 0.5, cellRenderer: UnitsCell },
     { colId: 'orderDate', headerName: t('col.orderDate'), field: 'orderDate', minWidth: 104, flex: 0.8, hide: !wide, cellRenderer: OrderedCell, context: also('requested', s('col.requested')) },
     { colId: 'promised', headerName: t('col.promised'), field: 'promiseDate', minWidth: 108, flex: 0.9, cellRenderer: PromiseCell, context: also('daysLate', s('col.daysLate')) },
+    // owr-s2-34 (look round 5, C-O10a; prototype rec.js ordersGrid "Urgency": lateFlag, else Restricted, else —): opt-in here (Customise);
+    // the customer's Work tab shows it (its preset). Its file value: "late", "restricted" or empty.
+    later({ colId: 'urgency', headerName: s('design.col.urgency'), headerTooltip: s('design.col.urgencyHint'), minWidth: 96, flex: 0.6, cellRenderer: UrgencyColumn, valueGetter: ({ data }: { data?: OrderRow }) => (data ? (urgencyFlagOf(data) ?? '') : '') }),
     // F-SA-275: Waiting on — the most urgent of a request to answer, a reply that waits, who acts next ("+1 more").
     later({ colId: 'waitingOn', headerName: s('col.waitingOn'), headerTooltip: s('col.waitingOnHint'), minWidth: 136, flex: 0.9, cellRenderer: WaitingCell, valueGetter: ({ data }: { data?: OrderRow }) => (data ? (waitingItemsOf(data, latest.current.model.marks?.[data.id])[0]?.kind ?? '') : '') }),
     { colId: 'shipped', headerName: t('col.shipped'), minWidth: 84, flex: 0.7, cellRenderer: ShippedCell },

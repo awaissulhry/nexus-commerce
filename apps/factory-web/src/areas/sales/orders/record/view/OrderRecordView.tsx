@@ -296,7 +296,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   // ---- owr-s2-27 (look round 3 r3b; prototype rec.js:54 orderTabsOf + :22 recTabs): on the real page a count that NEEDS you is a chip
   // of the design's tone after the words — the customer tabs' own part (NeedTabLabel, owr-s2-29), one way for both pages: Changes yellow
   // while a waiting row is yours, Files red with a late ask / yellow while a file is asked or still to check, Production red while the
-  // floor asks, Money yellow with the customer's open "I paid" notices (else the deposit's yellow dot), Overview a red dot while late or
+  // floor asks, Money yellow with the customer's open "I paid" notices (owr-s2-34: only those), Overview a red dot while late or
   // at risk. A count that needs nothing stays the DS grey pill; the older face (a design case) keeps its dots.
   const fileTone = model.files?.read && !model.files.problem ? filesAnswerOfDesign(model.files.read).tone : null
   const paidNotices = openNoticesOf(model.flow?.notices.rows)
@@ -308,7 +308,6 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
     if (tab === 'files' && (fileTone === 'red' || fileTone === 'yellow' || fileTone === 'blue')) return { tone: fileTone === 'red' ? 'red' : 'yellow', tip: f('owr.tabNeed.files'), count }
     if (tab === 'production' && floorAsks > 0) return { tone: 'red', tip: f('owr.tabNeed.floor'), count }
     if (tab === 'money' && paidNotices > 0) return { tone: 'yellow', tip: f('owr.tabNeed.paid'), count: paidNotices }
-    if (tab === 'money' && depositWaits) return { tone: 'yellow', tip: t('tab.depositOpen'), count: null }
     return null
   }
   // ---- end owr-s2-27
@@ -338,6 +337,11 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
     count: tab === 'files' ? (model.files?.read?.total ?? null) : tabCountOf(tab, order, { changes: changesCount /* F-OP-117 */, viewInvoices: model.can.viewInvoices /* F-OP-306 */ }), // F-SA-237: the files the reader may open
   }))
     .map((item) => ({ ...item, count: zeroHidden(model.flow ? 'flow' : null, item.count ?? null) })) // owb-of-lm2: no zero on a tab
+    // owr-s2-34 (look round 5 r3b; prototype rec.js:59 orderTabsOf: Money's count is P.notices — "The customer says it paid", yellow — and
+    // nothing else): on the real page Money counts ONLY the customer's open "I paid" notices (needOf above; the one rule openNoticesOf, as
+    // the customer page's board count `saysPaid`); the grey count of invoices and deposit requests and the deposit's dot go. The older face
+    // (a design case, no flow) keeps its own.
+    .map((item) => (model.flow && item.id === 'money' ? { ...item, count: null } : item))
     .map((item) => {
       // owr-s2-27: a count that needs you takes the design's tone (NeedTabLabel); its words stay the tab's own.
       const need = needOf(item.id as RecordTab, item.count ?? null)
