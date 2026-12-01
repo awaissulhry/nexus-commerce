@@ -137,7 +137,9 @@ beforeAll(async () => {
     await client.emailIdentity.create({
       data: { id: newId(), companyId: companyA, kind: 'NOTIFICATION', domain, fromAddress: `noreply@${domain}`, displayName: 'Seed A', displayNamePolicy: 'COMPANY', replyDomain: `reply.${NS}.example.com`, accountId, verificationStatus: 'SUCCESS', dkimStatus: 'SUCCESS', isDefault: true },
     })
-    if (!(await client.portalSettings.findUnique({ where: { id: P1 }, select: { id: true } }))) await client.portalSettings.create({ data: { id: P1, partyId: P1, portalOn: true }, select: { id: true } })
+    // F1 (end run 1): the portal is switched ON whether or not a row is there already — with a row left off, every portal call of this
+    // file answered 403 access/PORTAL_OFF in the setup and no case ran.
+    await client.portalSettings.upsert({ where: { id: P1 }, create: { id: P1, partyId: P1, portalOn: true }, update: { portalOn: true }, select: { id: true } })
   })
   world = await portalWorld(h, TENANT)
   freshGuard(h)
