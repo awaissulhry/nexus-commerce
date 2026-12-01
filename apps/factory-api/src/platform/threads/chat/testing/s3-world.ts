@@ -71,13 +71,19 @@ export async function s3World(h: Harness, namespace: string): Promise<S3World> {
     for (const key of ['customer-buyer', 'partner-comment']) {
       await client.roleAssignment.create({ data: { id: newId(), userId: p3Buyer.id, roleId: roles.get(key)!, allCompanies: true, partyIds: [p3], validFrom: new Date(now.getTime() - 60_000) }, select: { id: true } })
     }
+    // owr-s1-22: the partner world's P1 buyer holds 'customer-buyer' + 'partner-comment' only; a REAL buyer gets every capability by
+    // default (partner-templates.ts MAIN_ROLES.CUSTOMER.buyer byDefault: ALL), so here it also gets "Can upload" (portal.upload) —
+    // without it every portal file and voice case was refused NO_UPLOAD. voice.pg keeps the refusal proven (the right ended → 403).
+    await client.roleAssignment.create({ data: { id: newId(), userId: base.people.buyer.id, roleId: roles.get('partner-upload')!, allCompanies: true, partyIds: [base.p1], validFrom: new Date(now.getTime() - 60_000) }, select: { id: true } })
     await client.user.create({ data: { id: p1Designer.id, email: p1Designer.email, displayName: p1Designer.name, status: 'ACTIVE', audience: 'PARTNER', partyId: base.p1, partnerKind: 'CUSTOMER', locale: 'en' }, select: { id: true } })
     for (const key of ['customer-designer', 'partner-comment']) {
       await client.roleAssignment.create({ data: { id: newId(), userId: p1Designer.id, roleId: roles.get(key)!, allCompanies: true, partyIds: [base.p1], validFrom: new Date(now.getTime() - 60_000) }, select: { id: true } })
     }
     const names: Record<keyof typeof office, string> = { owner: 'Olga Owner', sales: 'Sara Sales', salesB: 'Bruno Sales', designer: 'Dario Designer', nobody: 'Nina Nobody' }
     for (const [key, id] of Object.entries(office) as [keyof typeof office, string][]) {
-      await client.user.create({ data: { id, email: `${key.toLowerCase()}.${namespace}@example.com`, displayName: names[key], status: 'ACTIVE', audience: 'OFFICE', locale: 'en' }, select: { id: true } })
+      // owr-s1-22: an own prefix — the partner world runs every seed file, and seed/auth.ts already makes `owner.<namespace>@example.com`
+      // (User_tenantId_email_key): with the bare key the world never set up and every case of its files was SKIPPED.
+      await client.user.create({ data: { id, email: `s3.${key.toLowerCase()}.${namespace}@example.com`, displayName: names[key], status: 'ACTIVE', audience: 'OFFICE', locale: 'en' }, select: { id: true } })
     }
     // Their roles as the database holds them (the bell and the mention checks read the live roles: personReads): the owner, sales,
     // sales limited to customer B, the Factory designer; Nina Nobody holds none.
@@ -96,6 +102,10 @@ export async function s3World(h: Harness, namespace: string): Promise<S3World> {
      ON CONFLICT (id) DO UPDATE SET "portalOn" = true`,
     [p3, base.tenantId],
   )
+  // owr-s1-22: the harness's file store at test rates, as modules/production/testing/urgency-world.ts does. The seeded R2 account
+  // keeps the production burst of 10; voice.pg stores and presigns more than that in its first minute, so its last ALLOWED small
+  // preview answered 503 "The file store is not available right now" (every refusal before it never reaches the store).
+  await adminOf(h)(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [base.tenantId])
   return { ...base, p3, p3Buyer, p1Designer, office }
 }
 

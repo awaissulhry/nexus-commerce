@@ -144,8 +144,14 @@ describe('the people of a chat, written (owr-s1-2 step 2)', { timeout: SLOW_TEST
   })
 
   it('a Viewer (no portal.chatGroups.manage) → 403; an office designer (no threads.groups.manageOwn) → 403', async () => {
-    expect((await people(viewer, 'POST', 'ChatGroup', seeded.sizes, world.people.viewer.id)).status).toBe(403)
+    // owr-s1-22: a group the Viewer is NOT in is out of its reach (D2 a) → 404 "Chat not found.", never 403 (it must not learn the
+    // group exists; people.ts). The right check itself: once the buyer added the Viewer, it reads the group, and its write is 403.
+    expect((await people(viewer, 'POST', 'ChatGroup', seeded.sizes, world.people.viewer.id)).status).toBe(404)
+    expect((await people(buyer, 'POST', 'ChatGroup', seeded.sizes, world.people.viewer.id)).status).toBe(200)
+    expect((await people(viewer, 'POST', 'ChatGroup', seeded.sizes, world.people.buyer.id)).status).toBe(403)
+    // The Viewer stays in the group: the next case (the buyer adds — already in — and takes it out) ends its ONE row.
     expect((await people(viewer, 'POST', 'SalesOrder', seeded.so1, world.people.viewer.id)).status).toBe(403)
+    // The office designer IS in reach of the order (it opens: 'forbidden', never 'not_found'), so this is the right check itself.
     await expect(officeAddPerson(asDesigner(), { type: 'SalesOrder', id: seeded.so1 }, PEOPLE.leaver.id)).rejects.toMatchObject({ code: 'forbidden' })
   })
 
@@ -168,7 +174,9 @@ describe('the people of a chat, written (owr-s1-2 step 2)', { timeout: SLOW_TEST
     expect((await followers(seeded.so1)).map((row) => row.userId)).not.toContain(PEOPLE.designer.id)
     await officeTakeOutPerson(asOwner(), { type: 'SalesOrder', id: seeded.so1 }, world.people.viewer.id)
     expect(await openPortalPeople(seeded.so1)).toEqual([world.people.buyer.id]) // owr-b-36: the seed's buyer stays on it
-    const audits = await admin<{ action: string }>(`SELECT action FROM "AuditLog" WHERE "tenantId" = $1 AND action IN ('threads.unfollow', 'threads.chatPeople.takeOut') AND after->>'userId' = ANY($2::text[])`, [world.tenantId, [PEOPLE.designer.id, world.people.viewer.id]])
+    const audits = await admin<{ action: string }>(`SELECT action FROM "AuditLog" WHERE "tenantId" = $1 AND action IN ('threads.unfollow', 'threads.chatPeople.takeOut') AND "recordType" IN ('RecordFollower', 'OrderPortalPerson') AND after->>'userId' = ANY($2::text[])`, [world.tenantId, [PEOPLE.designer.id, world.people.viewer.id]])
+    // owr-s1-22: the ORDER's rows only (the follow row, the portal person's row) — the earlier cases' GROUP take-outs of the same person
+    // (ChatGroupMember) are audited too, under the same action, and are not this case's.
     expect(audits.map((row) => row.action).sort()).toEqual(['threads.chatPeople.takeOut', 'threads.unfollow'])
   })
 

@@ -155,9 +155,9 @@ describe('owr-s1-3 s3.4 chat and person profiles', { timeout: SLOW_TEST_TIMEOUT_
   })
 
   it('`problem` true while one basket of the order has an open PROBLEM call, false when none; null for a reader without workorders.view; null on the portal', async () => {
-    // SEED-SO-0002's baskets (WO-0001's bundles). No open PROBLEM call: false.
+    // SEED-SO-0002's baskets (SEED-WO-0001's bundles; owr-s1-22: the seed's number — 'WO-0001' found none). No open PROBLEM call: false.
     expect((await chatInfo(owner(), { type: 'SalesOrder', id: order2 })).problem).toBe(false)
-    const bundle = (await adminOf(h)<{ id: string; workOrderId: string; siteId: string }>(`SELECT b.id, b."workOrderId", b."siteId" FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE b."tenantId" = $1 AND w.number = 'WO-0001' AND b.status = 'ACTIVE' ORDER BY b."createdAt" LIMIT 1`, [world.tenantId]))[0]!
+    const bundle = (await adminOf(h)<{ id: string; workOrderId: string; siteId: string }>(`SELECT b.id, b."workOrderId", b."siteId" FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE b."tenantId" = $1 AND w.number = 'SEED-WO-0001' AND b.status = 'ACTIVE' ORDER BY b."createdAt" LIMIT 1`, [world.tenantId]))[0]!
     // An open call of a floor problem kind (FLOOR_PROBLEM_CODES: material, damaged, unclear, machine, paper) on the basket, at its site.
     const type = (await adminOf(h)<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = ANY($3::text[]) ORDER BY code LIMIT 1`, [world.tenantId, bundle.siteId, [...FLOOR_PROBLEM_CODES]]))[0]
     const station = (await adminOf(h)<{ id: string }>(`SELECT id FROM "Station" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY id LIMIT 1`, [world.tenantId, bundle.siteId]))[0]

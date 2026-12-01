@@ -12,8 +12,8 @@ import { adminOf, everywhere, idOf, keysOf, officeAs, onlyParty, OWNER, planted,
 /**
  * owr-s1-3 s3.5 — "For the floor" in the office order chat (S1-contract § 4): GET /threads/SalesOrder/:id?withFloor=true merges the
  * order's work orders' floor notes into the page (one cursor), each labelled; POST /chat/threads/SalesOrder/:id/floor-notes writes the
- * work order's own note for the floor. The seeds' SEED-SO-0002 (brand P1) has two open work orders: WO-0001 (IN_PROGRESS, with
- * baskets) and WO-0002 (DRAFT). Run with `node scripts/factory/run-pg-tests.mjs platform/threads/chat/floor`. Written, not run.
+ * work order's own note for the floor. The seeds' SEED-SO-0002 (brand P1) has two open work orders: SEED-WO-0001 (IN_PROGRESS, with
+ * baskets) and SEED-WO-0002 (DRAFT). Run with `node scripts/factory/run-pg-tests.mjs platform/threads/chat/floor`. Written, not run.
  */
 
 let h: Harness
@@ -34,10 +34,10 @@ beforeAll(async () => {
   world = await s3World(h, 's3floor')
   buyer = await portalAs(h, world, world.people.buyer)
   order = await idOf(h, world, 'SalesOrder', 'SEED-SO-0002')
-  const workOrders = await adminOf(h)<{ id: string; number: string }>(`SELECT id, number FROM "WorkOrder" WHERE "tenantId" = $1 AND number IN ('WO-0001', 'WO-0002') ORDER BY number`, [world.tenantId])
-  const one = workOrders.find((row) => row.number === 'WO-0001')
-  const two = workOrders.find((row) => row.number === 'WO-0002')
-  if (!one || !two) throw new Error('the seeds hold WO-0001 and WO-0002')
+  const workOrders = await adminOf(h)<{ id: string; number: string }>(`SELECT id, number FROM "WorkOrder" WHERE "tenantId" = $1 AND number IN ('SEED-WO-0001', 'SEED-WO-0002') ORDER BY number`, [world.tenantId])
+  const one = workOrders.find((row) => row.number === 'SEED-WO-0001')
+  const two = workOrders.find((row) => row.number === 'SEED-WO-0002')
+  if (!one || !two) throw new Error('the seeds hold SEED-WO-0001 and SEED-WO-0002') // owr-s1-22: the seed's numbers ('WO-0001' found none: every case SKIPPED)
   wo1 = one.id
   wo2 = two.id
   bundle = (await adminOf(h)<{ id: string; code: string }>(`SELECT id, code FROM "Bundle" WHERE "tenantId" = $1 AND "workOrderId" = $2 ORDER BY "createdAt", id LIMIT 1`, [world.tenantId, wo1]))[0]!
@@ -83,8 +83,8 @@ describe('owr-s1-3 s3.5 the floor notes in the office order chat', { timeout: SL
     const read = await readThread(owner(), { type: 'SalesOrder', id: order }, { limit: 50, withFloor: true })
     const ofBasket = read.messages.find((message) => message.id === basket)
     const ofPlain = read.messages.find((message) => message.id === plain.messageId)
-    expect(ofBasket?.floor).toEqual({ workOrderId: wo1, workOrderNumber: 'WO-0001', basketCode: bundle.code })
-    expect(ofPlain?.floor).toEqual({ workOrderId: wo1, workOrderNumber: 'WO-0001', basketCode: null })
+    expect(ofBasket?.floor).toEqual({ workOrderId: wo1, workOrderNumber: 'SEED-WO-0001', basketCode: bundle.code })
+    expect(ofPlain?.floor).toEqual({ workOrderId: wo1, workOrderNumber: 'SEED-WO-0001', basketCode: null })
   })
 
   it('an office note of the work order that is NOT for the floor never shows', async () => {
@@ -141,7 +141,7 @@ describe('owr-s1-3 s3.5 the floor notes in the office order chat', { timeout: SL
     const refused = caught as { code: string; issues: { path: string; message: string }[] }
     expect(refused.code).toBe('validation_failed')
     expect(refused.issues[0]).toMatchObject({ path: 'refusal/PICK_WORK_ORDER', message: 'This order has several work orders: pick the one for the floor.' })
-    expect(refused.issues.map((issue) => issue.message)).toEqual(expect.arrayContaining(['WO-0001', 'WO-0002']))
+    expect(refused.issues.map((issue) => issue.message)).toEqual(expect.arrayContaining(['SEED-WO-0001', 'SEED-WO-0002']))
   })
 
   it('no work order → 409 NO_WORK_ORDER', async () => {

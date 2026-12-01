@@ -35,9 +35,9 @@ async function manyFiles(recordType: string, recordId: string, count: number, ki
   await planted(h, [
     {
       sql: `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt")
-            SELECT gen_random_uuid(), $1, $2, $3, $4, $5::"FileKind", 'Made-up ' || n, CASE WHEN $5 = 'AUDIO' THEN 'audio/webm' ELSE 'application/pdf' END, 100, md5(n::text || $4) || md5($4 || n::text),
-                   $6, 't/' || $1 || '/c/' || $2 || '/2026/' || gen_random_uuid(), 'AVAILABLE', ARRAY['OFFICE','PARTNER']::"FileAudience"[], $7, now()
-              FROM generate_series(1, $8) AS n`,
+            SELECT gen_random_uuid(), $1::uuid, $2::uuid, $3::text, $4::uuid, $5::text::"FileKind", 'Made-up ' || n, CASE WHEN $5::text = 'AUDIO' THEN 'audio/webm' ELSE 'application/pdf' END, 100, md5(n::text || $4::text) || md5($4::text || n::text),
+                   $6::uuid, 't/' || $1::text || '/c/' || $2::text || '/2026/' || gen_random_uuid(), 'AVAILABLE', ARRAY['OFFICE','PARTNER']::"FileAudience"[], $7::uuid, now()
+              FROM generate_series(1, $8::int) AS n`, // owr-s1-22: each parameter cast once (one type per parameter: "inconsistent types deduced")
       values: [world.tenantId, world.companyA, recordType, recordId, kind, store, world.p1, count],
     },
   ])
@@ -85,6 +85,21 @@ describe('owr-s1-3 s3.3 voice messages', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     const before = (await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "recordId" = $1 AND kind = 'AUDIO'`, [order]))[0]!.n
     await expect(announceVoice(salesB, { type: 'SalesOrder', id: order }, voiceBody(10, 'PARTNER'))).rejects.toMatchObject({ code: 'not_found', message: 'Chat not found.' })
     expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "recordId" = $1 AND kind = 'AUDIO'`, [order]))[0]!.n).toBe(before)
+  })
+
+  it('a portal person without "Can upload" (portal.upload) is refused: 403 NO_UPLOAD, nothing filed', async () => {
+    // owr-s1-22: the wall stays proven — the buyer's upload right ended (read live on each request), then given back.
+    const ended = await adminOf(h)<{ id: string }>(`UPDATE "RoleAssignment" SET "endedAt" = now() WHERE "userId" = $1 AND "roleId" = (SELECT id FROM "Role" WHERE "tenantId" = $2 AND key = 'partner-upload') AND "endedAt" IS NULL RETURNING id`, [world.people.buyer.id, world.tenantId])
+    expect(ended).toHaveLength(1)
+    try {
+      const before = (await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "recordId" = $1`, [order]))[0]!.n
+      const refused = await portalFile(buyer, 'SalesOrder', order, { originalName: 'voice.webm', contentType: 'audio/webm', sizeBytes: 2048, sha256: sha(newId()), durationSeconds: 5 })
+      expect(refused.status).toBe(403)
+      expect(JSON.stringify(refused.body)).toContain('refusal/NO_UPLOAD')
+      expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "recordId" = $1`, [order]))[0]!.n).toBe(before)
+    } finally {
+      await adminOf(h)(`UPDATE "RoleAssignment" SET "endedAt" = NULL WHERE id = $1`, [ended[0]!.id])
+    }
   })
 
   it('portal audio is filed AUDIO and needs its length', async () => {
@@ -158,7 +173,9 @@ describe('owr-s1-3 s3.3 small previews', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     const viewer = await portalAs(h, world, world.people.viewer)
     expect((await viewer.post('/portal/chat/thumbnails', { fileIds: [groupPhoto] })).body.items[0].url).toBeNull()
     // The buyer reads every group of its party (portal.chatGroups.manage, D2 a): the group's photo has its small preview.
-    expect((await buyer.post('/portal/chat/thumbnails', { fileIds: [groupPhoto] })).body.items[0].url).not.toBeNull()
+    const own = await buyer.post('/portal/chat/thumbnails', { fileIds: [groupPhoto] })
+    expect(own.status, JSON.stringify(own.body)).toBe(200) // owr-s1-22: say the answer when it is not one
+    expect(own.body.items[0].url).not.toBeNull()
     expect((await buyerB.post('/portal/chat/thumbnails', { fileIds: [groupPhoto] })).body.items[0].url).toBeNull()
   })
 

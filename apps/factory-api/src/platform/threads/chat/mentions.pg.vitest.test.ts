@@ -128,7 +128,7 @@ describe('owr-s1-3 s3.2 @ mentions in the shared chat', { timeout: SLOW_TEST_TIM
   })
 
   it('a portal post naming an office person: the bell names the poster (authorId), never crashes, and no portal person is belled', async () => {
-    await pooled(h, world, world.p1, world.office.owner)
+    // owr-s1-22: the owner is in P1's pool from the setup (beforeAll); a second open pool row broke PartyOfficePerson_one_open.
     const posted = await portalPost(buyer, 'Olga, one question', [world.office.owner])
     expect(posted.status, JSON.stringify(posted.body)).toBe(201)
     const events = await adminOf(h)<{ payload: { userId: string; authorId: string | null } }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'thread.user_mentioned' AND payload->>'messageId' = $1`, [posted.body.message.id])
