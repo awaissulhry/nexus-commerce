@@ -402,8 +402,19 @@
 .nds-floor-btn.fw-ld-card[data-problem] {
   border-color: var(--nds-danger-strong);
 }
+/* owr-s5-26 step 9 (look W-89 (r): a three-line row 111 / P 115 high, the chips 4–5 px closer under the label; P v2.css:298-299
+   `.fb .fsub{font-size:15px;margin-top:3px}` on P base.css:58 `body{line-height:1.45}`, `.fb .fst{margin-top:8px}`): in Give a basket's
+   card the name, the label 3 px under it on a 22 px line box (15 × 1.45), the chips 8 px under the label — not the row text's even 4. */
 .fw-ld-card .fw-ld-row-text {
   flex: 1 1 auto;
+  gap: 0;
+}
+.fw-ld-card .fw-ld-row-text > .fw-rw-sub {
+  margin-top: var(--nds-space-3);
+  line-height: 1.45;
+}
+.fw-ld-card .fw-ld-row-text > .fw-ld-chips {
+  margin-top: var(--nds-space-8);
 }
 .fw-ld-go {
   display: inline-flex;

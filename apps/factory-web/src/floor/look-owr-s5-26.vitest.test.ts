@@ -333,3 +333,26 @@ describe('step 8 — P\'s shield WITH its check, and Will be late\'s info icon 3
     expect(src('./basket/leader/LateWindow.tsx')).toMatch(/<p className="fw-bk-steps-note is-start">\s*<Info aria-hidden="true" \/>/)
   })
 })
+
+describe('step 9 — Give a basket\'s three-line row as P\'s `.fb` (W-89 (r); P v2.css:298-299 `.fb .fsub{margin-top:3px}`, `.fb .fst{margin-top:8px}`)', () => {
+  const css = src('./leader/leader.css')
+  const parts = src('./leader/view/parts.tsx')
+
+  it('the card\'s text: no even gap; the label 3 px under the name on a 22 px line box; the chips 8 px under the label', () => {
+    const text = ruleOf(css, '.fw-ld-card .fw-ld-row-text')
+    expect(text).toContain('flex: 1 1 auto;')
+    expect(text).toContain('gap: 0;')
+    const sub = ruleOf(css, '.fw-ld-card .fw-ld-row-text > .fw-rw-sub')
+    expect(sub).toContain('margin-top: var(--nds-space-3);')
+    expect(sub).toContain('line-height: 1.45;')
+    expect(ruleOf(css, '.fw-ld-card .fw-ld-row-text > .fw-ld-chips')).toContain('margin-top: var(--nds-space-8);')
+    // every other row text keeps its even 4 px
+    expect(ruleOf(css, '.fw-ld-row-text')).toContain('gap: var(--nds-space-4);')
+  })
+
+  it('the three lines are the row text\'s own children (the `>` rules reach them): the name, the label, the chips', () => {
+    expect(parts).toMatch(/<span className="fw-ld-row-text">\s*<bdi className="fw-ld-code is-big">\{basketNameOf\(look\.code\)\}<\/bdi>\s*<RowSub look=\{look\} \/>\s*<RowChips look=\{look\} \/>/)
+    expect(src('./basket/row-words.tsx')).toContain("<span className={['fw-rw-sub', className ?? ''].filter(Boolean).join(' ')} dir=\"ltr\">")
+    expect(parts).toMatch(/function RowChips[\s\S]*?<span className="fw-ld-chips">/)
+  })
+})
