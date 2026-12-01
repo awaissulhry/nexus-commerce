@@ -215,8 +215,17 @@
 .fw-rcf-dback { display: inline-flex; align-items: center; gap: 4px; color: var(--nds-text-link); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
 .fw-rcf-dback a { color: inherit; text-decoration: none; }
 .fw-rcf-dback a:hover, .fw-rcf-dback a:focus-visible { text-decoration: underline; }
-/* the title keeps its own width (never cut, never padded): its words wrap only on a phone; a short room sends the acts to a second line */
-.fw-rcf-dtitle { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text); min-width: 0; max-width: 100%; }
+/* the title keeps its own width (never cut, never padded): its words wrap only on a phone; a short room sends the acts to a second line.
+   owr-b-35 (35.b1; S2 look round 7 BAND-b, shared-asks 2026-12-01 08:55): the design's rule "the title of a page is never cut: when the
+   title bar has too little room, its buttons go to a second row" (prototype css/v2.css:951-952 `.bandrow{flex-wrap:wrap;row-gap:6px}
+   .band .acts{flex-wrap:wrap}` = the band and the acts above) with the title as the design's LAST rule draws it: v2.css:962-966 (the
+   Owner's alignment round, 26 Nov: "the title of a page takes its own width: its chips stand next to it, with no empty gap; it is still
+   never cut") `.bandrow h1{min-width:0;flex:0 0 auto;max-width:100%}`, which replaced 952's `min-width:min(26ch,100%)` (26ch padded a
+   short title such as "SEED-SO-0002 · New order" with an empty gap). The title never gives way: the acts go to the second row. Every
+   band. The rows of a band stay what they were (a wrapping row breaks its lines at each part's own width, the title's clamped to the
+   row: the same before and after); the order band shows two rows where its parts need more than the row (the design's order at 1440
+   beside its docked sub-sidebar column, which the real office has not: the Owner's 11-28 rule). */
+.fw-rcf-dtitle { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text); flex: 0 0 auto; min-width: 0; max-width: 100%; }
 .fw-rcf-dref { font-size: var(--nds-font-size-base); color: var(--nds-text-2); white-space: nowrap; }
 .fw-rcf-dchips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .fw-rcf-dacts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }

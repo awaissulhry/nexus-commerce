@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { Lock, Pin, WifiOff } from 'lucide-react'
 // B-TH-255: the pills of what the View hides and of the mail that waits for a person.
 import { EyeOff, MailWarning } from 'lucide-react'
@@ -22,6 +22,7 @@ import { stepsWordsOf, stepVerbKey } from '../model' // F-OP-214: other modules'
 import { hiddenNewLine, waitingMailLine, type FeedWaitingMail } from '../model' // B-TH-255
 import '../../parts/parts.css'
 import { tonesFor } from '../../parts/tones' // tw- fx2 (G-7)
+import { faceTonesOf, ListTonesSinkContext } from '../../parts/list-tones' // owr-s1-21 (L5)
 import '../feed.css'
 
 export interface FeedModel {
@@ -84,6 +85,11 @@ export function Feed({ model, actions }: { model: FeedModel; actions?: FeedActio
   const [shownChanges, setShownChanges] = useState<ReadonlySet<string>>(new Set())
   // tw- fx2 (walk G-7): one colour per person inside this list (the host's when it gave them).
   const listContext = useMemo(() => (model.context.tones ? model.context : { ...model.context, tones: tonesFor(model.messages.map((message) => message.senderKey)) }), [model.context, model.messages])
+  // owr-s1-21 (L5): in the chat panel the list tells the colours it drew, by face key — that chat's info and profiles take them.
+  const sinkTones = useContext(ListTonesSinkContext)
+  useEffect(() => {
+    if (sinkTones && listContext.tones) sinkTones(faceTonesOf(model.messages, listContext.tones))
+  }, [sinkTones, listContext.tones, model.messages])
   const rows = useMemo(
     () => (model.state === 'ready' ? feedRows({ messages: model.messages, events: model.events, firstNewId: model.firstNewId ?? null, newCount: model.newSince ?? 0, pins: model.pins ?? [] }) : []),
     [model.state, model.messages, model.events, model.firstNewId, model.newSince, model.pins],

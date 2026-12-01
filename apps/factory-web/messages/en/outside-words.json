@@ -154,6 +154,11 @@
       "label": "Pinned message {n} of {count}: go to it"
     }
   },
+  "record-thread-popups": {
+    "viewer": {
+      "goToMessage": "Show in the chat"
+    }
+  },
   "safety-reports": {
     "held": {
       "offline": "No connection: try again when you are back online."

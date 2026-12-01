@@ -546,7 +546,7 @@ describe('F-OP-127: one viewer — ← / → over every file in display order, a
 })
 // ---- end F-OP-127
 
-// ---- F-OP-310 (order page walk #19): ONE Download in the viewer — the PDF's toolbar has its own, so the footer has none then ---------
+// ---- F-OP-310 (order page walk #19): ONE Download in the viewer — owr-s1-21: the foot's filled one, as the design (was: the PDF toolbar's) --
 describe('F-OP-310: the file viewer offers ONE Download', () => {
   const base = { kind: 'DOCUMENT', category: null, versionNo: 1, at: '2026-11-12T10:00:00Z', from: { type: 'SalesOrder', id: 'so-alpha', label: 'SO-2026-0142' }, line: null, audience: 'OFFICE_ONLY' as const, bodyData: false, alsoOn: [], alsoOnOther: 0, inThread: null, sizeBytes: 10_000 }
   const READ: OrderFilesRead = {
@@ -557,22 +557,35 @@ describe('F-OP-310: the file viewer offers ONE Download', () => {
   }
   const downloads = (html: string) => (html.match(/Download<\/(button|a)>/g) ?? []).length
 
-  it('a PDF shown: only its toolbar\'s Download (through the host\'s download when it asks one); a card or a PDF still loading: the footer\'s', async () => {
+  // owr-s1-21 (moved from F-OP-310's "the PDF toolbar's Download, none in the footer"; S2's ask 2026-12-01 08:55, look M-61 r7): still ONE
+  // Download, but where the design draws it — the window's FOOT, its one filled button (prototype dl.js:80 `kind:'primary'`), for a PDF
+  // too; the DS PdfViewer still draws its own (packages/ui stays as it is: its bar's, its error message's), and popups.css leaves those out.
+  it('a PDF shown, a PDF still loading, a card: the foot\'s Download, once, filled; the PdfViewer\'s own is left out by the CSS', async () => {
     const { FileViewer } = await import('../popups/view/FileViewer')
     const { viewerFilesOf } = await import('./use-order-file-viewer')
     const draw = (sources: Map<string, string>, index: number, onDownload?: (fileId: string) => void) =>
       renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(FileViewer, { walk: 'all', files: viewerFilesOf(orderFilesOf(READ), sources, new Set()), index, onIndex: () => undefined, onClose: () => undefined, ...(onDownload ? { onDownload } : {}), onOpenLocked: () => undefined })))
+    // The Modal is drawn in place here (the mock above: no head actions, the footer after the body): the foot's Download is after its grow.
+    const footOf = (html: string) => html.slice(html.indexOf('grow fw-rtp-grow'))
     const shown = draw(new Map([['spec', 'blob:spec']]), 0, () => undefined)
     expect(shown).toContain('class="nds-pdf"')
-    expect(downloads(shown)).toBe(1)
-    expect(downloads(draw(new Map([['spec', 'blob:spec']]), 0))).toBe(1)
-    // Still loading (no source yet): no toolbar, the footer's Download.
-    expect(downloads(draw(new Map(), 0, () => undefined))).toBe(1)
-    // A kind no browser draws: its card and the footer's Download.
-    expect(downloads(draw(new Map(), 1, () => undefined))).toBe(1)
+    expect(shown).toContain('grow fw-rtp-grow')
+    expect(downloads(footOf(shown))).toBe(1)
+    expect(footOf(shown)).toMatch(/class="nds-btn primary"[^>]*>[\s\S]*?Download<\/button>/)
+    // The PdfViewer's own sits in its bar's end (hidden below): every Download outside the foot is in there.
+    const body = shown.slice(0, shown.indexOf('grow fw-rtp-grow'))
+    expect(downloads(body)).toBe(downloads(body.slice(body.indexOf('nds-pdf-end'))))
+    expect(downloads(footOf(draw(new Map([['spec', 'blob:spec']]), 0)))).toBe(1)
+    // Still loading (no source yet), and a kind no browser draws (its card): the same foot Download.
+    expect(downloads(footOf(draw(new Map(), 0, () => undefined)))).toBe(1)
+    expect(downloads(footOf(draw(new Map(), 1, () => undefined)))).toBe(1)
     const viewer = readFileSync(new URL('../popups/view/FileViewer.tsx', import.meta.url), 'utf8')
-    expect(viewer).toContain("{show !== 'held' && !locked && !pdfShown && download}")
-    expect(viewer).toContain('{...(onDownload ? { onDownload: () => onDownload(current.id) } : {})}')
+    expect(viewer).toContain("const downloadShown = show !== 'held' && !locked")
+    expect(viewer).toContain('{downloadShown && downloadOf(true)}')
+    expect(viewer).not.toContain('pdfShown')
+    expect(viewer).toContain('{...(onDownload ? { onDownload: () => onDownload(current.id) } : {})}') // the PdfViewer makes no object URL then
+    const css = readFileSync(new URL('../popups/popups.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-rtp-viewer .nds-pdf-title,\n.fw-rtp-viewer .nds-pdf-end,\n.fw-rtp-viewer .nds-pdf-msg .nds-btn.primary { display: none; }')
   })
 })
 // ---- end F-OP-310

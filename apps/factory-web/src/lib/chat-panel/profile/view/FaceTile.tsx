@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Factory, Flag, Image as ImageIcon, Layers, MessageSquare, Package, Shirt, Tag, Users, type LucideIcon } from 'lucide-react'
 import type { GroupIcon } from '../../index'
 import type { ChatPicture, Face } from '../../model'
+import { ChatTonesContext } from '../../../record-thread/parts/list-tones'
 import { faceLetters, faceToneClass, generalLetter, type ToneFace } from '../model'
 import '../../../record-thread/parts/parts.css'
 import '../profile.css'
@@ -14,8 +15,10 @@ import '../profile.css'
  * people row), 40 (a search hit, a table's person), 44 (a person card), 88 (a profile).
  */
 export function FaceTile({ face, px }: { readonly face: ToneFace & Pick<Face, 'letters'>; readonly px: 18 | 22 | 24 | 26 | 38 | 40 | 44 | 88 }) {
+  // owr-s1-21 (L5): in the chat panel, the colour the shown chat's bubbles gave this person (none outside the panel: the key's own).
+  const chatTones = useContext(ChatTonesContext)
   return (
-    <span className={`fw-cpp-face is-${px} ${faceToneClass(face)}`} aria-hidden="true">
+    <span className={`fw-cpp-face is-${px} ${faceToneClass(face, chatTones)}`} aria-hidden="true">
       {faceLetters(face)}
     </span>
   )

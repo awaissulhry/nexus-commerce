@@ -49,6 +49,19 @@ describe('owb-of-lm20: the design band', () => {
     expect(css).toMatch(/\.fw-rcf-dacts \{ margin-left: auto;/)
     expect(css).toMatch(/\.fw-rcf-dtitle \{[^}]*max-width: 100%;/)
   })
+  // owr-b-35 (35.b1; S2 look round 7 BAND-b): "the title of a page is never cut: … its buttons go to a second row" (prototype v2.css:951-952)
+  // with the title as the design's last rule draws it (v2.css:966 `.bandrow h1{min-width:0;flex:0 0 auto;max-width:100%}`, the Owner's
+  // 26 Nov alignment: its own width, no empty gap) — never 952's 26ch, which 966 replaced; the band and its acts wrap (row gap 6).
+  it('owr-b-35: the title takes its own width and never gives way (flex 0 0 auto, no 26ch gap); the band and the acts wrap', () => {
+    const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
+    const rule = (name: string): string => css.match(new RegExp(`\\.${name} \\{([^}]*)\\}`))?.[1] ?? ''
+    expect(rule('fw-rcf-dtitle')).toContain('flex: 0 0 auto; min-width: 0; max-width: 100%;')
+    expect(rule('fw-rcf-dtitle')).not.toContain('26ch')
+    expect(rule('fw-rcf-dband')).toContain('flex-wrap: wrap;')
+    expect(rule('fw-rcf-dband')).toContain('row-gap: var(--nds-space-6);')
+    expect(rule('fw-rcf-dacts')).toContain('flex-wrap: wrap;')
+    expect(rule('fw-rcf-dacts')).toContain('margin-left: auto;')
+  })
   it('owr-b-12 (12.1): the office band is 48 px high and its title 15 px, bold, near-black (prototype base.css:115, :118, :58)', () => {
     const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
     const rule = (name: string): string => css.match(new RegExp(`\\.${name} \\{([^}]*)\\}`))?.[1] ?? ''

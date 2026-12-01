@@ -9,7 +9,7 @@ import '../profile.css'
 
 /**
  * owr-s1-6 step 6.4 — the band's PEOPLE button (prototype chat.js:38 `peopleBtn`, css v2.css:711; walk 23; look rows r11 r22 r23): up to
- * four faces 24 overlapping (−7 px, a 2 px surface ring) + "{n} people", or the people icon + "Add people"; title "The people who work on
+ * four faces 24 overlapping (−4 px, a 2 px ring in the button's surface inside the 24: v2.css:711 + :1394, owr-s1-21) + "{n} people", or the people icon + "Add people"; title "The people who work on
  * this order"; a press opens the panel at that chat's info (`app.js:119` `chatPeople`). ONE read — the chat's people read (owr-s1-1),
  * the same answer as the info's people list, so the band and the chat never disagree. Never a floor person; on the portal a factory
  * person not given to the brand is "The factory" (F on slate). Nothing is drawn while the read runs or when it fails (the band stays as
