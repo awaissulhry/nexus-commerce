@@ -8,7 +8,7 @@ import { assertPersonDecides } from '../../people/privacy/decide'
 import { systemView } from '../scans/access'
 import { floorOf, knownSite, refuse } from './access'
 import { emitChange } from './assignments'
-import { assignmentRow, lockDay, type Reader } from './store'
+import { assignmentRow, lockDay } from './store'
 
 /**
  * Undo after a give nobody held (owr- lane, S5 the floor, owr-s5-2 step 2; plan.md § 1 "Floor"; design § 5zg "3. Undo", P/fsteps.js
@@ -79,10 +79,9 @@ export async function takeBackGive(caller: CommandCaller, assignmentId: string, 
   // D.Lgs. 152/1997 art. 1-bis: a person decides, as in every dispatch write (the floor's signed-in person).
   assertPersonDecides(context, 'DISPATCH_ASSIGNMENT')
   const system = systemView(caller)
-  const known = await system.withClient((db: Reader) => assignmentRow(db, assignmentId))
-  // Another site's row is not found (the floor reaches its own site only).
-  if (!known || known.siteId !== context.siteId) throw new NotFoundError('Assignment not found.')
-  const site = await knownSite(caller, context, known.siteId, PRODUCTION_BASKETS_TAKE_BACK_OWN).catch(() => {
+  // The right at the device's OWN site (a row of another site is not found below). owr-f1-s1: the row is read INSIDE the command, so
+  // a second tap after the row went answers from the first one's receipt (read before the command, it answered 404).
+  const site = await knownSite(caller, context, context.siteId, PRODUCTION_BASKETS_TAKE_BACK_OWN).catch(() => {
     throw new NotFoundError('Assignment not found.')
   })
   const { result } = await command(
@@ -90,6 +89,9 @@ export async function takeBackGive(caller: CommandCaller, assignmentId: string, 
     { name: 'production.takeBackGive', idempotencyKey: `${context.deviceId}.take-back.${assignmentId}`, input: { assignmentId, version: body.version, deviceId: context.deviceId } },
     async (tools) => {
       const { tx, now } = tools
+      const known = await assignmentRow(tx, assignmentId)
+      // Another site's row is not found (the floor reaches its own site only).
+      if (!known || known.siteId !== site.id) throw new NotFoundError('Assignment not found.')
       const day = known.workDate.toISOString().slice(0, 10)
       if (isPastDay(day, businessDate(now, site.timezone))) refuse(DISPATCH_REFUSALS.PAST_DAY)
       await lockDay(tx, context.tenantId, site.id, day)
