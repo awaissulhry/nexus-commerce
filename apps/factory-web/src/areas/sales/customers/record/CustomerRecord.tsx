@@ -202,6 +202,13 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   }
   const doors = can.orders ? { onNewOrder: () => askWork('new'), onImport: () => askWork('import') } : {}
   // ---- end F-CP-104
+  // ---- owr-s2-34 (look round 5, C-O10a; the Owner's D12 rule): the Work sheet's search, Sort, Views, Export and Work · Money have no place in
+  // the design's bar — the band's ONE More actions menu opens them ("Search, sort and views", on the Work tab only); a search that is on keeps
+  // them open (the tab says so: its line is then ticked and held).
+  const [workTools, setWorkTools] = useState(false)
+  const [workToolsHeld, setWorkToolsHeld] = useState(false)
+  const workToolsLine = tab === 'work' && can.orders ? { open: workTools || workToolsHeld, held: workToolsHeld, onToggle: () => setWorkTools((open) => !open) } : null
+  // ---- end owr-s2-34
   // ---- F-CO-102 (10-design §5, §6; fixes V3-B9): from the Overview a window of the Work tab opens ON the Work tab — the page goes
   // there first (the ask's own pattern: one replace, nothing in the address), so a row's pick docks its record as on Work.
   const windowOnWork = (which: 'customer' | 'tasks') => {
@@ -222,7 +229,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   // ---- end F-CM-104
   // F-SA-277: Quotes & incoming — a row's click docks its quote's or request's thread.
   const quotesTab = named && tab === 'quotes' ? <QuotesIncomingTab party={named} counts={pageCounts /* F-CQ-302 */} onPick={onPick} onFocus={customerDock.onFocus} shown={customerDock.shown} /> : null
-  const workTab = named && tab === 'work' && can.orders ? <WorkTab party={named} prefix={prefix} work={work} can={workCan} picked={customerDock.shown /* F-SA-279: the row marked = the record docked */} onPick={onPick} onFocus={customerDock.onFocus} onWindow={setWin /* F-SA-278 */} ask={ask} onAsked={() => setAsk(null) /* F-CP-104 */} before={before /* F-CW-101 */} urgencyFoot={urgencyFoot /* F-CW-302 */} mayIncoming={session.permissions.includes('sales.inquiries.view') /* cw fx5 (W-10): may open Sales › Incoming */} /> : null
+  const workTab = named && tab === 'work' && can.orders ? <WorkTab party={named} prefix={prefix} work={work} can={workCan} picked={customerDock.shown /* F-SA-279: the row marked = the record docked */} onPick={onPick} onFocus={customerDock.onFocus} onWindow={setWin /* F-SA-278 */} ask={ask} onAsked={() => setAsk(null) /* F-CP-104 */} tools={{ asked: workTools, onHeld: setWorkToolsHeld } /* owr-s2-34 */} before={before /* F-CW-101 */} urgencyFoot={urgencyFoot /* F-CW-302 */} mayIncoming={session.permissions.includes('sales.inquiries.view') /* cw fx5 (W-10): may open Sales › Incoming */} /> : null
   // ---- end F-SA-276
   // F-CA-118 (customer page › People & addresses, lane ca-; 13-backend §5.3; Z13, Z15): the tab's container, built on every tab (it reads
   // only while People shows), its view only on `?tab=people`; today's riders / profiles and personal-data cards stand under the new
@@ -278,7 +285,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
       {windows /* F-SA-278 */}
       {/* F-OF-301 (T): the docked order's Versions… — the page's ONE depth window (as on the order page). */}
       <DepthDialogs depth={customerDock.fileDepth.model} actions={customerDock.fileDepth.actions} />
-      <CustomerRecordView model={recordModel /* F-CA-118 */} actions={record.actions} thread={dock /* F-SA-276 */} threadButton={threadButton /* F-SA-279 */} work={workTab} workCount={work.attention} quotesIncoming={quotesTab /* F-SA-277 */} overviewTab={overviewTab /* F-CO-102 */} termsTab={termsTab /* F-CT-405 */} termsNotice={termsNotice /* F-CT-405 */} portal={record.portal} saysPaid={work.reads.board.status === 'ready' ? (work.reads.board.value.saysPaid ?? null) : null /* owr-s2-32 step 3b: the board's open "I paid" notices */} onAddTask={task.open} taskDialog={task.dialog} peopleTab={peopleTab /* F-CA-118 */} peopleBadge={peopleBadge /* F-CA-118 */} peopleNotice={peopleNotice /* F-CA-118 */} {...doors /* F-CP-104 */} priceDiffer={priceDifferOf(work.prices) /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote && tab === 'work' /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote && tab === 'work' /* F-CM-104 */} onHold={onHold /* owr-b-5a */} needs={needs /* owr-b-5a */} {...(hold.mayPlace ? { onPutOnHold: hold.place } : {}) /* owr-s2-20 */} />
+      <CustomerRecordView model={recordModel /* F-CA-118 */} actions={record.actions} thread={dock /* F-SA-276 */} threadButton={threadButton /* F-SA-279 */} work={workTab} workCount={work.attention} quotesIncoming={quotesTab /* F-SA-277 */} overviewTab={overviewTab /* F-CO-102 */} termsTab={termsTab /* F-CT-405 */} termsNotice={termsNotice /* F-CT-405 */} portal={record.portal} saysPaid={work.reads.board.status === 'ready' ? (work.reads.board.value.saysPaid ?? null) : null /* owr-s2-32 step 3b: the board's open "I paid" notices */} onAddTask={task.open} taskDialog={task.dialog} peopleTab={peopleTab /* F-CA-118 */} peopleBadge={peopleBadge /* F-CA-118 */} peopleNotice={peopleNotice /* F-CA-118 */} {...doors /* F-CP-104 */} priceDiffer={priceDifferOf(work.prices) /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote && tab === 'work' /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote && tab === 'work' /* F-CM-104 */} onHold={onHold /* owr-b-5a */} needs={needs /* owr-b-5a */} {...(hold.mayPlace ? { onPutOnHold: hold.place } : {}) /* owr-s2-20 */} workTools={workToolsLine /* owr-s2-34 */} />
       {hold.window /* owr-s2-20: the ONE hold window of the record */}
     </>
   )

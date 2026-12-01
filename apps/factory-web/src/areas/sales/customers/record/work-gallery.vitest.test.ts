@@ -25,7 +25,7 @@ describe('cw T.1: the cases the design asks for', () => {
   it('every state of 15-steps T.1 has its case, each one the live Work tab', () => {
     expect(CW.map((item) => item.id)).toEqual([
       'cw-busy',
-      'cw-busy-widest',
+      'cw-busy-wide', // owr-s2-34: the six design columns in every room; only the Money set reads the room
       'cw-switch-off', // owr-s2-32 step 4b: 'cw-two-companies' went with the foot line (it showed only the foot)
       'cw-drafts-only',
       'cw-no-order',

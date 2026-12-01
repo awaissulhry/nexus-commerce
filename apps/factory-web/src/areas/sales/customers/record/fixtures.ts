@@ -690,8 +690,9 @@ function WorkDesign({ work, party }: { work: WorkCase; party: Party }) {
   const live: Partial<OrdersListModel> = work.live
     ? {
         sort,
-        preset: workPreset(view, null, columnSet === 'money', room),
-        wide: columnSet === 'money' ? room !== 'base' : room === 'widest',
+        preset: workPreset(columnSet === 'money'),
+        wide: columnSet === 'money' && room === 'wide', // owr-s2-34: the room decides the Money set's wide columns only
+        designBar: { title: s('title'), tools: false }, // owr-s2-34 (C-O10a): the design bar, its tools closed
         countOf: workViewCounts(work.reads.board)?.all ?? null,
         layoutSwitch: false,
         searchLabel: t('customers.work.search'),
@@ -730,7 +731,7 @@ function WorkDesign({ work, party }: { work: WorkCase; party: Party }) {
     views: workViewsOf({ price: work.price !== false }, work.notEqual ? { priceCheck: true } : {}), // F-CP-101; F-CP-141: Not equal (price grain only)
     viewCounts: { ...(workViewCounts(work.reads.board) ?? {}), ...(notEqual ? { [NOT_EQUAL_VIEW]: 2 } : {}) }, // F-CP-103; F-CP-141: the customer's own count
     defaultRows: WORK_DEFAULT_ROWS,
-    preset: workPreset(view, null, columnSet === 'money'), // F-CP-141: the Not equal view opens on the money columns; F-CP-105: the toggle
+    preset: workPreset(columnSet === 'money'), // F-CP-141: the Not equal view opens on the money columns; F-CP-105: the toggle; owr-s2-34: else the design's six
     columnSet: can.price ? { value: columnSet } : null, // F-CP-105: the toggle, a price holder's only
     // ---- F-CP-141: the Not equal view (its host item ticked, the term's chip) or, without the price grain, the held line ----
     // F-CW-101 (S3): In production = the started orders' door, a view of the host (beside Not equal for a price holder).
@@ -1295,7 +1296,7 @@ export const designScreen = defineDesignScreen<CustomerCase>({
     // ---- cw T.1 (customer Work tab; 10-design §8, §9): the states the seed lacks, on the live tab's own options — made-up orders
     // SEED-SO-0001 … 0014 of a made-up customer. More ▾, a row's ⋯ and Sort ▾ open by a press in any of these cases.
     { id: 'cw-busy', label: 'cw · Work: a busy customer — 14 orders in all seven groups (2 · 1 · 4 · 1 · 2 · 3 · 1), "Most urgent first"; the customer\'s Urgent 1–3, one "Urgent – asked" (a door), one "Set to regular by us" (locked); our Top, High and Low; late, at risk, on hold, a request to answer, "Asked production"; shipped, done and cancelled rows with no stage; the foot line', model: liveCase() },
-    { id: 'cw-busy-widest', label: 'cw · The same in the widest room (from 1765 px of sheet): Priority, Waiting on, Deposit, Pieces, Shipped, Ordered and Supervisor join', model: liveCase({ room: 'widest' }) },
+    { id: 'cw-busy-wide', label: 'cw · The same from 1179 px of sheet: the design\'s six columns stay (owr-s2-34); only the Money columns add Picture, Promised and Paid there', model: liveCase({ room: 'wide' }) },
     { id: 'cw-switch-off', label: 'cw · The customer\'s urgency switch OFF: no customer chip on any row (owr-s2-32 step 4b: no foot line says it)', model: liveCase({ rows: busy().map((row) => ({ ...row, customerUrgency: null, customerUrgencyState: null })), urgencyFoot: { on: false, used: 0, max: 3, companies: [] } }) },
     { id: 'cw-drafts-only', label: 'cw · No order yet, two drafts in the portal: seven zeros in the band, "Before an order: 2 drafts" (F-CQ-303: a door to Quotes & incoming › Customer is writing), the sheet\'s line with the same door', model: liveCase({ rows: [], reads: seedReads([], NO_PHASES), before: { drafts: 2, toAnswer: null, openQuotes: null, orderWaits: null }, urgencyFoot: { on: true, used: 0, max: 3, companies: [] } }) },
     { id: 'cw-no-order', label: 'cw · No order at all: the band keeps its shape with seven zeros, the chips are quiet, "<customer> has no order yet."', model: liveCase({ rows: [], reads: seedReads([], NO_PHASES), before: NO_BEFORE_ORDER, urgencyFoot: null }) },

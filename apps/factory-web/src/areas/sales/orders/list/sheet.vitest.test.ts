@@ -504,7 +504,7 @@ describe('F-CP-105: Columns: Work · Money', () => {
     for (const can of [SALES_WORKER, manager]) {
       expect(columnSetOf('money', false, can.price)).toBe('work')
       expect(columnSetOf('money', true, can.price)).toBe('work')
-      expect(workPreset('all', null, columnSetOf('money', false, can.price) === 'money')).not.toBe(MONEY_PRESET)
+      expect(workPreset(columnSetOf('money', false, can.price) === 'money')).not.toBe(MONEY_PRESET) // owr-s2-34: one Work set for every view
     }
     const tab = readFileSync(new URL('../../customers/record/view/WorkTab.tsx', import.meta.url), 'utf8')
     expect(tab).toContain('columnSet: price ? { value: columnSet } : null')
@@ -523,8 +523,8 @@ describe('F-CP-105: Columns: Work · Money', () => {
     expect([viewColumnSet(false), viewColumnSet(true)]).toEqual(['work', 'money'])
     // The view's own columns write no term (the address stays clean); the other one writes it.
     expect([colsTermOf('work', false), colsTermOf('money', false), colsTermOf('money', true), colsTermOf('work', true)]).toEqual([null, 'money', null, 'work'])
-    for (const rows of ['all', 'IN_PRODUCTION', 'late'] as const) expect(workPreset(rows, null, true), rows).toBe(MONEY_PRESET)
-    expect(workPreset('open', 'us', true)).toBe(MONEY_PRESET)
+    // owr-s2-34: the preset no longer depends on the view (the design's six on every view; the money set on every view that asks it).
+    expect(workPreset(true)).toBe(MONEY_PRESET)
   })
 
   it('cols applied twice = the same address (fx-12): one replace, the lock and the tab kept, nothing written again', async () => {

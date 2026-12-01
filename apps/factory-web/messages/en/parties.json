@@ -273,6 +273,8 @@
       "emptyDrafts_other": "{count} drafts are being written in the portal — never counted as orders.",
       "showDrafts": "Show the drafts",
       "search": "Search number, PO or style",
+      "tools": "Search, sort and views",
+      "toolsHeld": "A search is on: the search, sort and views stay open until it is cleared.",
       "card": {
         "inWork_one": "{count} order in work",
         "inWork_other": "{count} orders in work",

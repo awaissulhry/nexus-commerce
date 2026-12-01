@@ -16,7 +16,7 @@ import type { PriorityLevel } from '@nexus/factory-domain/planning/backlog/rank'
 import { orderUrgentIn } from './customer-urgency'
 import { urgentOrderOf } from './sort'
 import { ORDER_DEPOSIT_ONLY } from '../deposits/deposits'
-import { assertMay, officeContextOf, seenOrdersWhere } from './access'
+import { assertMay, mayOn /* owr-s2-34 */, officeContextOf, seenOrdersWhere } from './access'
 // owb-of1a (R20): a list adds the orders the designer is on (orders.view.own), ids in SQL before paging.
 import { ownOrdersOf } from './on-the-order'
 import { makeOrderInCommand } from './make'
@@ -47,6 +47,9 @@ import type { OrderView } from './views'
 // B-OP-043 (order page N6, lines-derived): the orders a shipment carries.
 import { orderIdsOfShipments, piecesByOrderOf, shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
 import { orderSubjects } from '../portal-orders/store' // owr-s2-29: a row's subject by the portal rows' ONE rule
+// owr-s2-34 (C-O10a): the department bar of "Where it is" — the orders sheet's and the portal's ONE rule, behind the sheet's production wall
+import { orderDepartmentsIn } from '../portal-orders/departments'
+import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 // B-CP-018 (customer page plan C2d): the price check's term and columns (the price grain only).
 import type { PriceMatch } from '@nexus/factory-domain/sales/brand-prices/match'
 import { orderPriceColumns, priceMatchWhere } from '../brand-prices/columns'
@@ -374,7 +377,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
     const viewed = await viewWhere(client, context, query, today) // B-TH-058 / B-TH-059: the view's one filter
     const scoped: Prisma.SalesOrderWhereInput = only ? { AND: [viewed, { id: { in: only } }] } : viewed // B-SA-070: the rows in view
     // B-TH-059: + the office's priority and the order note (the later columns).
-    const select = { id: true, number: true, companyId: true, partyId: true, customerRef: true, customerSeq: true /* B-SA-070b */, status: true, orderDate: true, requestedDate: true, promiseDate: true, currency: true, netAmount: true, grossAmount: true, depositRequired: true, quoteVersionId: true, version: true, updatedAt: true, priority: true, priorityLevel: true, urgentReason: true, internalNote: true, reapprovalNeededAt: true /* B-CW-011 */ } as const
+    const select = { id: true, number: true, companyId: true, partyId: true, customerRef: true, customerSeq: true /* B-SA-070b */, status: true, orderDate: true, requestedDate: true, promiseDate: true, currency: true, netAmount: true, grossAmount: true, depositRequired: true, quoteVersionId: true, version: true, updatedAt: true, priority: true, priorityLevel: true, urgentReason: true, internalNote: true, reapprovalNeededAt: true /* B-CW-011 */, floorRestricted: true /* owr-s2-34 */ } as const
     let page: Prisma.SalesOrderGetPayload<{ select: typeof select }>[]
     let nextCursor: string | null
     if (query.sort) {
@@ -430,6 +433,11 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
     const prices = await orderPriceColumns(client, actorOf(context), ids)
     // owr-s2-29 (C-O10a): each row's subject, from the customer's order it was confirmed from (the page's own ids: one query).
     const subjects = await orderSubjects(client, ids)
+    // owr-s2-34 (look round 5, C-O10a; prototype rec.js ordersGrid "Where it is": the chip, then ui.js deptBar): with the production
+    // columns, each row's department bar — orderDepartmentsIn, the ONE rule of the orders sheet (orders/sheet.ts) and the portal, for the
+    // rows whose production the reader may read (the sheet's wall: orders.view or workorders.view over the row); every other row null.
+    const seesProduction = (row: { readonly companyId: string; readonly partyId: string }) => mayOn(context, ORDERS_VIEW, row) || mayOn(context, WORKORDERS_VIEW, row)
+    const departments = query.production === 'true' ? await orderDepartmentsIn(client, page.filter(seesProduction).map((row) => ({ id: row.id, partyId: row.partyId, status: row.status })), serverClock.now()) : null
     return {
       orders: page.map((row) => {
         const own = deposits.filter((deposit) => deposit.orderId === row.id && deposit.status !== 'CANCELLED')
@@ -473,6 +481,9 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
           ...later.get(row.id)!,
           // B-SA-070
           ...(production ? { production: production.get(row.id)! } : {}),
+          // owr-s2-34 (C-O10a): restricted on the floor (the Urgency column's "Restricted"); the department bar with the production columns.
+          restricted: row.floorRestricted,
+          ...(departments ? { departments: departments.get(row.id) ?? null } : {}),
           // B-CP-018
           ...(prices?.get(row.id) ?? {}),
         }
