@@ -104,7 +104,9 @@ async function draft(browser: Browser, subject: string, line = true): Promise<Js
 const send = async (browser: Browser, request: Json): Promise<Json> => (await ok(browser, 'POST', `/portal/order-requests/${request.id}/send`, { version: request.version })).request
 const listRow = async (browser: Browser, id: string): Promise<Json | undefined> => ((await ok(browser, 'GET', '/portal/order-requests?status=ALL')).requests as Json[]).find((row) => row.id === id)
 const ordersRow = async (browser: Browser, id: string, q = ''): Promise<Json | undefined> => ((await ok(browser, 'GET', `/portal/sales-orders?chip=ALL${q ? `&q=${encodeURIComponent(q)}` : ''}`)).items as Json[]).find((row) => row.id === id)
-const sheetRow = async (browser: Browser, id: string): Promise<Json | undefined> => ((await ok(browser, 'GET', '/portal/sales-orders/sheet?chip=ALL')).items as Json[]).find((row) => row.id === id)
+// owr-f1-s2: the sheet lists the DRAFT rows only when asked with drafts=true (owb- po1.1, sheet.ts: an older web reads no DRAFT kind) —
+// the web asks it so; without it a draft has no row to read.
+const sheetRow = async (browser: Browser, id: string): Promise<Json | undefined> => ((await ok(browser, 'GET', '/portal/sales-orders/sheet?chip=ALL&drafts=true')).items as Json[]).find((row) => row.id === id)
 const seqOf = async (table: 'PortalOrderRequest' | 'SalesOrder', id: string) => (await one<{ seq: number | null }>(`SELECT "customerSeq" AS seq FROM "${table}" WHERE id = $1`, [id])).seq
 
 beforeAll(async () => {

@@ -401,7 +401,9 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     expect(sent.map((event) => event.payload)).toEqual([expect.objectContaining({ requestId: id, number, partyId: partyA, lines: 1, pieces: 4 })])
     expect(await admin(`SELECT 1 FROM "OutboxEvent" WHERE type = 'portal_order_request.accepted' AND subject = $1`, [id])).toHaveLength(1)
     // The customer keeps reading its own note on its request, now accepted.
-    expect((await ok('aBuyer', 'GET', base(id))).request).toMatchObject({ status: 'ACCEPTED', number, note })
+    // owr-f1-s2 (pin moved): the customer never reads the office's RQ- (the portal series wall, owr-s2-9c #2353) — it reads its own
+    // "Your order n", the order's own once confirmed (owr-s2-22 #2391); the office keeps RQ- (above).
+    expect((await ok('aBuyer', 'GET', base(id))).request).toMatchObject({ status: 'ACCEPTED', number: null, yourNumber: { seq: expect.any(Number) }, note })
     G.confirmed = { id, version: confirmed.request.version }
   })
 

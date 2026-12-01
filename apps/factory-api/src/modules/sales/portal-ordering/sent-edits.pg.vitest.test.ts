@@ -123,7 +123,11 @@ async function sentWithTwoLines(subject: string): Promise<{ id: string; number: 
   const catalogue = (sent.lines as Json[])[0]!.id as string
   const answer = (await officeAddCustomLine(h.app, manager(), sent.id, { version: sent.version, line: EXTRA })) as Json
   const extra = (answer.request.customLines as Json[]).find((line) => line.description === EXTRA.description)!.id as string
-  return { id: sent.id, number: sent.number, catalogue, extra, version: answer.request.version }
+  // owr-f1-s2 (pin moved): "its number" is the office's RQ- — the office's answer reads it; the customer's send answer says none
+  // (the portal series wall, owr-s2-9c #2353; its own "Your order n" since owr-s2-22 #2391).
+  expect(sent).toMatchObject({ number: null, yourNumber: { seq: expect.any(Number) } })
+  expect(answer.request.number).toMatch(/^RQ-\d{4,}$/)
+  return { id: sent.id, number: answer.request.number as string, catalogue, extra, version: answer.request.version }
 }
 const versionOf = (requestId: string) => one<{ version: number }>(`SELECT version FROM "PortalOrderRequest" WHERE id = $1`, [requestId]).then((row) => row.version)
 const EXTRA = { description: 'Made-up extra rain jacket', quantity: 2 }
