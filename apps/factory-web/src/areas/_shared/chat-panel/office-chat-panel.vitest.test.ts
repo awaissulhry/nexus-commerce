@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { OFFICE_ROWS } from '../../../lib/chat-panel/fixtures'
 import { chatCountOf } from '../../../lib/chat-panel/model'
+import { peopleByCustomerHref } from '../../../lib/chat-panel/profile/model' // owr-s1-19
+import { splitOfficePath } from '../../../lib/session/session' // owr-s1-19
 import { hostOf, openHrefOf } from './host'
 import { OfficeChatPanel, OfficeChatPanelHost } from './OfficeChatPanel'
 
@@ -66,5 +68,23 @@ describe('the count and no session', () => {
   })
   it('drafts are never listed (the office list is the server\'s: no draft has an office chat) — the panel adds no row of its own', () => {
     expect(source).not.toMatch(/DRAFT/)
+  })
+})
+
+// ---- owr-s1-19 (F42, look r23; prototype chat.js:156 "…the owner gave to this customer." + the owner's link "People by customer") ----
+describe('owr-s1-19 F42 — the owner\'s "People by customer" link names the ADDRESS\'s company', () => {
+  it('the host reads the company of `prefix` (/w/<code>), the session\'s only when the address names none', () => {
+    expect(source).toContain('const pageCompany = splitOfficePath(prefix).company ?? company')
+    expect(source).toContain("chatPeopleHostOf({ door: 'office', permissions: session.permissions, companyCode: pageCompany, client })")
+    expect(source).not.toContain('companyCode: company,')
+  })
+  it('the cause: above the company layout the session has no company in a tenant of several — no link; the address gives it back', () => {
+    // the session the host reads (the office layout's): company null → no link (what look r23 saw)
+    expect(peopleByCustomerHref(null, ['roles.assign'])).toBeNull()
+    // the address's company → the owner's link to /w/<code>/people/by-customer (areas/people/nav.ts, roles.assign)
+    expect(peopleByCustomerHref(splitOfficePath('/w/SCA').company, ['roles.assign'])).toBe('/w/SCA/people/by-customer')
+    expect(peopleByCustomerHref(splitOfficePath('/w/SCA').company, ['threads.groups.manage'])).toBeNull()
+    const shell = readFileSync(new URL('../../../shell/office/OfficeShell.tsx', import.meta.url), 'utf8')
+    expect(shell).toContain('{/* The pages see the company session (`useOfficeSession`, `useOfficeApi` with its x-factory-company). */}')
   })
 })
