@@ -234,9 +234,19 @@
   border-color: transparent;
 }
 
+/* owr-s5-26 step 1 (look S5-3b (3); P v2.css:691 `.cd-q:focus-within{border-color:var(--nds-primary);background:var(--nds-surface)}`,
+   `.cd-q input{outline:0}`): typed in, the box is a white pill with a blue edge and NOTHING else — no ring, no glow. The DS field's own
+   focus (packages/ui primitives.css `.nds-field:focus-within`: a 2 px outline in the text colour + `--nds-focus-ring` glow) is taken off
+   here; BASE's floor ring (shell/base.css) already leaves the chat's own boxes out (`:not(.fw-fchat *)`). The blue edge IS the focus. */
 .fw-fchat .nds-field.fw-fchat-q:focus-within {
   border-color: var(--nds-primary);
   background: var(--nds-surface);
+  outline: none;
+  box-shadow: none;
+}
+
+.fw-fchat .nds-field.fw-fchat-q > input:focus-visible {
+  outline: none;
 }
 
 .fw-fchat .nds-field.fw-fchat-q > input {
