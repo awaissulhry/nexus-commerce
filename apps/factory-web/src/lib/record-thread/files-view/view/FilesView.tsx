@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link' // F-OF-101: a block's door "Open on … ›" is a real link
-import { AudioLines, BadgeCheck, ChevronDown, ChevronUp, Copy, Download, FileText, FolderOpen, Image as ImageIcon, Lock, LockOpen, Paperclip, MoreHorizontal, Plus, Receipt, Share2, ShieldAlert, ShieldOff, Trash2, Users } from 'lucide-react'
+import { AudioLines, BadgeCheck, ChevronDown, ChevronUp, Copy, Download, FileText, FolderOpen, Image as ImageIcon, Landmark, Lock, LockOpen, Paperclip, MoreHorizontal, Plus, Receipt, Share2, ShieldAlert, ShieldOff, SlidersHorizontal, Trash2, Users } from 'lucide-react'
 import { Banner, Disclosure, EmptyState, Field } from '@nexus/ui/components'
 import { BulkActionBar } from '@nexus/ui/patterns'
 import { Button, Checkbox, RadioCard, Select, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -13,6 +13,9 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
 import type { FileAudience, FileKind } from '../../../../record-panels/model'
 import { FileViewer, sizeWords } from '../../popups/view/FileViewer' // F-OP-127: the ONE viewer
+import type { FileViewerAction } from '../../popups/view/FileViewer' // owr-s2-41 step 2: the viewer's acts (S1's yes)
+import type { ViewerFile } from '../../popups/model' // owr-s2-41 step 2
+import { orderViewerActsOf } from '../use-order-file-viewer' // owr-s2-41 step 2: the design's acts on the file shown
 import { audienceMarks, versionMark, type FileSeries, type FilesParty, type ThreadFile } from '../../files/model'
 import { bulkReach, filesGroups, keepLines, rangeOf, type FilesAbilities, type MissingDocument, type UploadAsk } from '../model'
 // B-TH-283: the measurement-sheet tick holds an upload meant for the floor.
@@ -114,6 +117,8 @@ export interface FilesViewActions extends /* F-OF-303: the file windows (use-fil
   onViewerClose?: () => void
   onViewerOpenLocked?: (fileId: string) => void
   onViewerDownload?: (fileId: string) => void
+  /** owr-s2-41 step 2 (prototype dl.js:80 "Open Money"): the order's Money tab, from an invoice's paper in the viewer (absent: no Money tab here). */
+  onViewerMoney?: () => void
   onOrderMessage?: (messageId: string) => void
   onOrderSelect?: (fileIds: readonly string[]) => void
   /** F-OF-303 (L7): Download N · "Who can see N…" (it replaced "Share N own") · Delete N… (D4). */
@@ -725,6 +730,40 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
   }
   const empty = sections.length === 0 && (!counted || (counted.locked === 0 && counted.checking === 0))
   const words = { t, fileWords, locale, askT }
+  // ---- owr-s2-41 step 2 (S1's yes, LF2/shared-asks.md 2026-12-01 09:44; prototype dl.js:80 `fileViewer` mfoot): the design's acts on the
+  // file the viewer shows — "Versions and details…" where the card's menu holds that window (the card's own rule, office only), "Open
+  // Money" on an invoice's paper (after "Show in the chat"). Each closes the viewer first: the design opens ONE window at a time.
+  const byId = new Map(orderFilesOf(read).map((file) => [file.id, file]))
+  const viewerActs = (shown: ViewerFile): FileViewerAction[] => {
+    const file = byId.get(shown.id)
+    const acts = orderViewerActsOf(file, {
+      details: (one) => !customer && !!actions?.onOrderAct && cardMenuOf(orderFileActsOf(one, { orderId: read.order.id, may: model.may, readOnly: !!model.readOnly, now: Date.now(), versions: !!model.versionsHere })).some((act) => act.act === 'details'),
+      money: !!actions?.onViewerMoney,
+    })
+    return acts.map((act): FileViewerAction =>
+      act === 'details'
+        ? {
+            key: 'details',
+            label: t('acts.menu.details'),
+            icon: SlidersHorizontal,
+            onPress: () => {
+              actions?.onViewerClose?.()
+              actions?.onOrderAct?.('details', shown.id)
+            },
+          }
+        : {
+            key: 'money',
+            label: t('order.openMoney'),
+            icon: Landmark,
+            afterChat: true,
+            onPress: () => {
+              actions?.onViewerClose?.()
+              actions?.onViewerMoney?.()
+            },
+          },
+    )
+  }
+  // ---- end owr-s2-41 step 2
   // F-OF-103: "Add files…" — hidden without the right (the read's `may`, else the session's); files dropped on Files go to it too.
   const mayUpload = !customer && !!model.may?.upload && !!actions?.onOrderAdd
   const outcome = customer ? null : (model.uploadOutcome ?? null)
@@ -838,6 +877,7 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
             actions.onOrderMessage?.(messageId)
           } : undefined}
           returnFocusTo={model.viewer.returnTo}
+          actions={viewerActs /* owr-s2-41 step 2 (S1's yes; dl.js:80): Versions and details… · Open Money */}
         />
       )}
       {/* owr-s2-13 (M-59 / M-62; prototype files.js `fadd`): "Add a file" — the design's window over the ONE upload (the order, a line or a

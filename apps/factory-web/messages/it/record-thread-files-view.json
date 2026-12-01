@@ -158,6 +158,7 @@
     },
     "openOn": "Apri su {record} ›",
     "openOnChanges": "Apri nella scheda Modifiche ›",
+    "openMoney": "Apri Importi",
     "older": {
       "show_one": "Mostra {count} precedente",
       "show_other": "Mostra {count} precedenti",
