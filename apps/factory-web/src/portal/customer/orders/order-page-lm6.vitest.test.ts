@@ -63,16 +63,17 @@ describe('items 2, 3 — the band’s primary at the design’s size; the open t
 })
 
 describe('item 4 — Overview in the design’s exact order; Next dates’ six steps; "All lines"', () => {
-  it('two columns: LEFT Asks & changes → Next dates, RIGHT What you pay → Order facts', () => {
+  // owr-s2-36 (pin moved, look round 6 M-47; P/rec.js:120 `secFlow(reqs, dates, pay, photos, facts, linked)`): What you pay under Next dates.
+  it('two columns: LEFT Asks & changes → Next dates → What you pay, RIGHT Order facts', () => {
     const html = draw('ov-early')
     const cols = html.split('class="fw-plk-col"')
     expect(cols.length).toBe(3)
     expect(cols[1]).toContain('Asks &amp; changes')
     expect(cols[1]).toContain('Next dates')
-    expect(cols[1]).not.toContain('What you pay')
-    expect(cols[2]).toContain('What you pay')
+    expect(cols[1]).toContain('What you pay')
+    expect(cols[1]!.indexOf('Next dates')).toBeLessThan(cols[1]!.indexOf('What you pay'))
+    expect(cols[2]).not.toContain('What you pay')
     expect(cols[2]).toContain('Order facts')
-    expect(cols[2]!.indexOf('What you pay')).toBeLessThan(cols[2]!.indexOf('Order facts'))
   })
 
   // owr-s2-28 (pin moved, look M-47; P/rec.js:103 `lvl >= 2 && …stepsLine(o)`): the six steps from + Gates & dates up; the design case

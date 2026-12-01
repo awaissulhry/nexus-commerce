@@ -9,6 +9,7 @@ import type { OrderRecord } from './api'
 import { mayAskChangeOf, orderBandOf, type OrderBandFacts } from './band'
 import { orderRecord, orderWords, PREFIX } from './design-data'
 import { approvalKindOf } from './order-tasks'
+import { AskChangeBody } from './view/AskChangeWindow'
 
 /**
  * owr-s2-36 — look round 6 fixes, part 1, the portal order page (Bianca). Written, not run (Owner rule: checks at the end).
@@ -102,5 +103,36 @@ describe('owr-s2-36 step 6 — the order page\'s approval rows: `yours` names th
     const tasks = src('./order-tasks.ts')
     expect(tasks).not.toContain('approvalLabelOf')
     expect(tasks).toContain('approval: approvalKindOf(task)')
+  })
+})
+
+// ---- the S2 lead's extra (b): M-40 / M-7 / M-47 — the banknote, dd/mm, What you pay under Next dates, facts two by two, the Ask window --
+describe('owr-s2-36 (b) — the portal Overview, All changes and Ask for a change as the design', () => {
+  it('the deposit row and What you pay carry the design\'s `bank` sprite — the banknote, never the bank building', () => {
+    const cards = src('./view/overview/LookCards.tsx')
+    expect(cards).toContain('deposit: <Banknote size={16} aria-hidden />,')
+    expect(cards).toContain("icon={<Banknote size={16} aria-hidden /> /* owr-s2-36: P/rec.js:114 `icon:'bank'` = the banknote sprite */}")
+    expect(cards).not.toContain('Landmark')
+  })
+
+  it('Order facts two by two at every width; What you pay on the LEFT under Next dates (P/rec.js:118, :120)', () => {
+    expect(src('./view/overview/LookCards.tsx')).toContain('<KeyValues rows={rows} two />')
+    const tab = src('./view/OverviewTab.tsx')
+    const left = tab.slice(tab.indexOf('<Flow>'), tab.indexOf('</div>', tab.indexOf('<Flow>')))
+    expect(left).toContain('<DatesLook')
+    expect(left).toContain('<PayLook')
+    expect(left.indexOf('<DatesLook')).toBeLessThan(left.indexOf('<PayLook'))
+  })
+
+  it('the factory\'s confirmation in the design\'s dd/mm (the day only: the read has no time of day)', () => {
+    expect(src('./view/AsksChangesWindow.tsx')).toContain("date: ddmmOf((model.record.milestones.find((step) => step.key === 'CONFIRMED')?.date ?? order.orderDate).slice(0, 10), locale)")
+  })
+
+  it('Ask for a change: "Change a line" with the columns icon; the cards\' titles bold in the body\'s dark text (both windows\' cards)', () => {
+    const html = render(createElement(AskChangeBody, { model: { open: true, subtitle: 'Your order 14 · Race suits 2027', sheetHref: `${PREFIX}/orders`, askHeld: null, cancelHeld: null }, actions: { onClose: () => undefined } }))
+    const line = html.slice(html.indexOf('data-choice="line"'), html.indexOf('data-choice="question"'))
+    expect(line).toContain('lucide-columns3')
+    expect(line).not.toContain('lucide-kanban')
+    expect(src('../../../lib/order-claim/claim-window.css')).toContain('.fw-pord-choice-t > b { font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }')
   })
 })

@@ -6,6 +6,7 @@ import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { OrderFilesBody } from '../../../lib/record-thread/files-view/view/FilesView'
 import { orderSectionsOf, portalFilesRead } from '../../../lib/record-thread/files-view/model'
+import { ddmmOf } from '../../../lib/record-thread/files-view/day' // owr-s2-36
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_BETA } from '../../../lib/testing/two-brands'
 import { orderRecordSchema, type PortalFileAsk } from './api'
@@ -199,7 +200,8 @@ describe('M-7 — the window: the design’s 760, "Close" its ONE filled act, "T
     const record = orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED })
     const confirmedOn = record.milestones.find((step) => step.key === 'CONFIRMED')?.date ?? record.order.orderDate
     const text = textOf(render(createElement(AsksChangesBody, { model: { open: true, title: 'Your order 11', record, you: [], factory: [], requests: null, items: [], log: null, ask: true } })))
-    expect(text).toContain(`The factory’s confirmation The factory · ${orderWords('en').day(confirmedOn.slice(0, 10))}`)
+    // owr-s2-36 (pin moved, look round 6 M-7; P/core.js:343 fmtT): the design's dd/mm — the day only (the read has no time of day).
+    expect(text).toContain(`The factory’s confirmation The factory · ${ddmmOf(confirmedOn.slice(0, 10), 'en')}`)
     expect(CATALOGUE.it['portal-order-page']!['changes.agree.byFactory']).toBe('La fabbrica · {date}')
   })
 })
