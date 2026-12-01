@@ -46,3 +46,24 @@ describe('step 1 — the leader\'s Team card: the team\'s picture 34 px, its fac
     expect(view).toContain('<PeoplePicture key={person.key} source={{ name: person.label }} size="md" nameBeside />')
   })
 })
+
+describe('step 2 — the holder\'s face in a basket row 30 px, the first name 600: the home\'s card and Give a basket\'s card (W-89 (f))', () => {
+  const css = src('./basket/row-words.css')
+
+  it('the two rows P draws at 30 (fbRow, Give a basket): the face 30, letters 0.38 × 30, the name semibold', () => {
+    const face = ruleOf(css, ':is(.fw-bkc, .fw-ld-card) .fw-rw-who > .fw-ppic')
+    expect(face).toContain('width: 30px;')
+    expect(face).toContain('height: 30px;')
+    expect(face).toContain('--fw-ppic-letters: calc(30px * 0.38);')
+    expect(ruleOf(css, ':is(.fw-bkc, .fw-ld-card) .fw-rw-who')).toContain('font-weight: var(--nds-font-weight-semibold);')
+    // the rows that carry the mark wear those classes
+    expect(src('./basket/home/view/BasketCard.tsx')).toContain('className={`fw-bkc ${dept ? departmentToneClass(dept.tone) : \'\'}`}')
+    expect(src('./leader/view/parts.tsx')).toContain('<FloorButton className={`fw-ld-card ${departmentToneClass(rowToneOf(look))}`}')
+  })
+
+  it('the mark\'s own rule stays for its other users (P lbRow 26, the basket page 26 bold, the Undo bar 26 bold, the Board 20)', () => {
+    const own = ruleOf(css, '.fw-rw-who')
+    expect(own).toContain('font-weight: var(--nds-font-weight-bold);')
+    expect(src('./basket/row-words.tsx')).toContain('<PeoplePicture source={{ name }} size="sm" nameBeside />')
+  })
+})
