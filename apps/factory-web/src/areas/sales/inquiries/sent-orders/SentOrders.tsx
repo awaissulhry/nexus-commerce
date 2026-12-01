@@ -15,6 +15,8 @@ import { OfficeCard, OfficeEmpty, OfficeFlag, RowCard, RowCards } from '../../..
 import { readSheet, type SheetRowRead } from '../../orders/list/office-sheet/api'
 import { ConfirmOrderWindow } from '../../orders/draft/ConfirmOrderWindow'
 import { sentFactsOf } from './model'
+import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-39b step 1: the customer's short name (the ONE rule)
+import { orderTitleWith } from '../../../../lib/order-cells/order-title' // owr-s2-39b step 1: the ONE "<number> · <subject>" rule
 
 const NS = 'orders-sheet'
 
@@ -117,8 +119,10 @@ export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, on
                 tone="blue"
                 picture={<RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={number} size="board" read={pictures} />}
                 href={row.kind === 'REQUEST' ? `${prefix}/sales/orders/new?draft=${encodeURIComponent(row.id)}` : `${prefix}/sales/orders/${encodeURIComponent(row.id)}`}
-                title={`${number} · ${row.subject ?? t('part.noSubject')}`}
-                sub={`${row.party.name} · ${t('incoming.face.pieces', { count: row.pieces })} · ${facts.text ? t('incoming.face.textOrder') : facts.open > 0 ? t('incoming.openDetails', { count: facts.open }) : t('incoming.face.allGiven')}`}
+                // owr-s2-39b step 1 (look round 7 M-2, C-name + No-subject; prototype office.js officeIncoming `${officeNo(o)} · ${o.subject}`,
+                // `custOf(o).name`): the title by the ONE rule ("<number> · New order" with no subject), the customer by its SHORT name.
+                title={orderTitleWith(number, row.subject, t('office.review.newOrder'))}
+                sub={`${customerNameOf(row.party)} · ${t('incoming.face.pieces', { count: row.pieces })} · ${facts.text ? t('incoming.face.textOrder') : facts.open > 0 ? t('incoming.openDetails', { count: facts.open }) : t('incoming.face.allGiven')}`}
                 chip={
                   row.customerOnHold ? (
                     <OfficeFlag tone="yellow" icon={PauseCircle}>

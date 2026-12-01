@@ -42,6 +42,18 @@ describe('owb-of-lm1 — Incoming is the prototype’s card of the Sent orders',
     const page = readFileSync(new URL('../InquiriesPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("session.permissions.includes('orders.view') && !showsTodayList(search)")
   })
+  // owr-s2-39b step 1 (look round 7 M-2: the cards' sub line said the legal name; design "Volta Riders · 1 piece · …"): the customer's SHORT
+  // name through the ONE rule (lib/order-cells/customer-name.ts), and the title through the ONE "<number> · <subject>" rule.
+  it('the card says the customer’s short name, never the legal one; no subject: "<number> · New order"', () => {
+    const named = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, party: { id: 'p-1', code: 'C-ALPHA', name: 'Alpha Racing S.r.l.', tradeName: 'Alpha Racing' } })] })
+    expect(named).toContain('Alpha Racing · ')
+    expect(named).not.toContain('S.r.l.')
+    const plain = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, party: { id: 'p-1', code: 'C-ALPHA', name: 'Alpha Racing S.r.l.', tradeName: null } })] })
+    expect(plain).toContain('Alpha Racing S.r.l. · ')
+    const blank = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, number: 'RQ-0042', subject: '  ' })] })
+    expect(blank).toContain('RQ-0042 · New order')
+    expect(blank).not.toContain('No subject yet')
+  })
   it('every new word in English and Italian', () => {
     const en = Object.keys(CATALOGUE.en['orders-sheet'] ?? {}).filter((key) => key.startsWith('incoming.face.'))
     expect(en.length).toBeGreaterThan(5)
