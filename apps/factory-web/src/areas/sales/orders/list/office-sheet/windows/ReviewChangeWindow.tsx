@@ -12,6 +12,8 @@ import { newIdempotencyKey } from '../../../../../../lib/api/client'
 import { applyAmendment, getOrder, previewAmendment, type AmendLineInput, type AmendPreview, type Order } from '../../../api'
 import { EMPTY_HISTORY, baseSizesOf, bodyLinesOf, piecesBeforeAfter, setCell, type DraftHistory } from '../../../record/lines-draft'
 import type { SheetRowRead } from '../api'
+import type { Translate } from '../../../../../../lib/i18n/messages'
+import { orderTitleWith } from '../../../../../../lib/order-cells/order-title' // owr-s2-38 step 3: the ONE "<number> · <subject>" rule
 import { NS, pageOf } from '../map'
 import { refusalWordsOf } from '../use-office-sheet'
 
@@ -30,6 +32,16 @@ export function stagedHistoryOf(order: Pick<Order, 'lines'>, lineId: string, siz
   let history = EMPTY_HISTORY
   for (const size of all) history = setCell(history, order, lineId, size, sizes[size] ?? 0)
   return history
+}
+
+/**
+ * owr-s2-38 step 3 (look round 6 W-14e; prototype rec.js:394 leReviewModal `${officeNo(o)} · ${esc(o.subject)} · ${plural(list.length,
+ * 'change')}`): the subtitle names the order ("<number> · <subject>", else "· New order": the ONE title rule) and how many changes it
+ * reviews — no customer. The sheet stages ONE change here (a line's sizes, owb-of3 L2; the design counts one per line and field).
+ */
+export const SHEET_REVIEW_CHANGES = 1
+export function reviewSubtitleOf(row: Pick<SheetRowRead, 'number' | 'subject'>, changes: number, t: Translate): string {
+  return `${orderTitleWith(row.number ?? t('part.noNumber'), row.subject, t('office.review.newOrder'))} · ${t('office.review.changes', { count: changes })}`
 }
 
 type Phase = { readonly kind: 'reading' } | { readonly kind: 'ready'; readonly order: Order; readonly lines: AmendLineInput[]; readonly preview: AmendPreview } | { readonly kind: 'failed'; readonly words: string }
@@ -86,7 +98,7 @@ export function ReviewChangeWindow({ row, lineId, sizes, prefix, onClose, onDone
       icon={List}
       tone="orange"
       title={t('office.review.title')}
-      subtitle={`${row.number ?? ''} · ${row.subject ?? t('part.noSubject')} · ${row.party.name}`}
+      subtitle={reviewSubtitleOf(row, SHEET_REVIEW_CHANGES, t) /* owr-s2-38 step 3 (W-14e): "<number> · <subject> · 1 change" */}
       footer={
         <>
           <Button variant="link" asChild>

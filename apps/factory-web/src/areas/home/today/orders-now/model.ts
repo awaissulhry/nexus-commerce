@@ -3,6 +3,7 @@ import { TILES } from '../../../sales/orders/list/office-sheet/map'
 import { departmentNoOf } from '../../../../lib/orders-sheet/rows'
 import { shortWhenOf, whoViewOf, type LatestChange } from '../../../../lib/change-log/model'
 import { departmentByNo, type Department } from '../../../../lib/department/model'
+import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-38 step 4: the customer's SHORT name, the ONE rule
 
 /**
  * owb-of4 step 2 — Today re-faced (design § 5zk, § 5zl: "the same counter tile as Orders and Today"), pure: the six tiles of the
@@ -131,9 +132,14 @@ export function needHrefOf(prefix: string, need: Need): string {
   return `${prefix}/production/baskets`
 }
 
-/** The line under a need's title: "SEED-SO-0001 · Seed Racing" (the order's number when known · the customer). */
+/**
+ * The line under a need's title: "SEED-SO-0001 · Seed Racing" (the order's number when known · the customer).
+ * owr-s2-38 step 4 (look round 6 C-name; prototype office.js:46 `custOf(o).name`): the customer by its SHORT name — the trade name, else
+ * the legal name — through the ONE rule `customerNameOf` (the sheet read's additive `party.tradeName`, owr-s2-37b). A basket whose order
+ * is not among the rows keeps the board read's own name (S5's board already sends the trade name, else the legal one).
+ */
 export function needSubOf(need: Need, noNumber: string): string {
-  if (need.row) return `${need.row.number ?? noNumber} · ${need.row.party.name}`
+  if (need.row) return `${need.row.number ?? noNumber} · ${customerNameOf(need.row.party)}`
   return need.basket?.customer ?? ''
 }
 

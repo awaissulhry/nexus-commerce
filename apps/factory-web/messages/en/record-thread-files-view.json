@@ -317,7 +317,8 @@
       "forbidden": "You do not have the right to do this.",
       "notFound": "This file is no longer there: the list is read again.",
       "stale": "Someone changed this file meanwhile: the list is read again. Try again.",
-      "words": "{detail}"
+      "words": "{detail}",
+      "floorSite": "A chosen file is on the floor. The floor needs one site, and this order has none yet, or two. Nothing is changed."
     },
     "done": {
       "saved": "Who can see it is saved.",

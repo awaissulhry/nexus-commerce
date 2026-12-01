@@ -100,6 +100,8 @@ export interface OfficeDraftModel {
   sentAdds?: boolean
   /** owb-of5: the band of a Draft or Sent order (owb-of1's read; null: not read, or before of1 — the band reads the draft itself). */
   band?: RequestBand | null
+  /** owr-s2-38 step 1 (S2-17): this reader puts people on the order (orders.manage): People's "+ Add people" (the thread's Followers). */
+  mayPeople?: boolean
   /** owb-of5: the band's picture — the batch read, the save door (null: this reader may not change it), the draft's files that may be it. */
   picture?: { read: ReadPictures | null; save: SaveOrderPicture | null; choices: readonly PictureChoice[]; /* owr-s2-13 (step 3) */ upload?: PictureUpload | null } | null
 }
@@ -115,6 +117,8 @@ export interface OfficeDraftActions {
   onDismissNotice?: () => void
   /** owb-of5: the band's picture saved (the band reads it again). */
   onPictureSaved?: () => void
+  /** owr-s2-38 step 1: the thread's followers moved (Add people): the band (its people) is read again. */
+  onPeopleChanged?: () => void
   files?: FilesBoxActions
   table?: ProductsTableActions
   pieces?: PiecesWindowActions
@@ -347,6 +351,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             linesHref={linesHref}
             changesHref={(shownTabs as readonly string[]).includes('changes') ? `${pageHref}&tab=changes` : undefined /* owr-s2-16b: Asks & changes › All changes (the reader's own tab) */}
             people={model.band?.people ?? null /* owr-s2-16b (O14): the People card */}
+            mayAddPeople={model.mayPeople === true /* owr-s2-38 step 1 (S2-17): "+ Add people" */}
+            onPeopleChanged={actions?.onPeopleChanged}
             styles={model.office?.request.styles ?? [] /* owr-s2-27b: the style drafts made from this order, in Linked records */}
           />
           <Windows model={model} actions={actions} record={record} />

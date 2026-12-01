@@ -905,6 +905,36 @@ export function floorChoiceHeld(file: Pick<OrderFile, 'priced' | 'bodyData'>, si
 }
 // ── end owr-s2-37a step 6
 
+// ── owr-s2-38 step 5 (S4's find, LF2/shared-asks.md: the bulk "Who can see N…" sent no `floorSiteId` for a file that keeps FLOOR, so the
+// server refused the whole act — `PUT /files/:id/visibility` asks the site whenever FLOOR is in, platform/files/rules.ts sharingProblems) ──
+/**
+ * The floor site a visibility change sends — the ONE rule of "Versions and details…" (one file) and "Who can see N…" (the chosen files):
+ * a new visibility with FLOOR in it (kept or taken) names the order's floor site (`siteId`: the site of the order's live work orders, when
+ * ONE — the read's `floorSiteId`); without FLOOR it names none. `null`: FLOOR is in but there is no ONE site — the change is held, never a
+ * refused send. The floor wall stays the server's: a priced file never goes to a floor (B-CP-014), a sheet never.
+ */
+export function floorSiteFor(visibility: readonly FileAudience[], siteId: string | null | undefined): { readonly site: string | null } | null {
+  if (!visibility.includes('FLOOR')) return { site: null }
+  return siteId ? { site: siteId } : null
+}
+/**
+ * "Who can see N…" (one file or the chosen ones): the files whose visibility the choice changes, each with its new visibility and its
+ * floor site (floorSiteFor) — a file that keeps FLOOR names the order's floor site, as "Versions and details…" does. `'floorSite'`: a
+ * change keeps FLOOR but the order has no ONE site — nothing is sent (the window says why).
+ */
+export function whoCanSeeChangesOf<T extends Pick<ActItem, 'visibility'>>(items: readonly T[], to: 'OFFICE' | 'CUSTOMER', siteId: string | null | undefined): { readonly item: T; readonly next: readonly FileAudience[]; readonly site: string | null }[] | 'floorSite' {
+  const out: { item: T; next: readonly FileAudience[]; site: string | null }[] = []
+  for (const item of items) {
+    if (to === 'CUSTOMER' ? item.visibility.includes('PARTNER') : !item.visibility.includes('PARTNER')) continue
+    const next = visibilityTo(item.visibility, to)
+    const floor = floorSiteFor(next, siteId)
+    if (!floor) return 'floorSite'
+    out.push({ item, next, site: floor.site })
+  }
+  return out
+}
+// ── end owr-s2-38 step 5
+
 /** Who can see: the visibility a file takes — shared with the customer (the floor or link it has stays), or taken back (the rest stays). */
 export function visibilityTo(current: readonly FileAudience[], to: 'OFFICE' | 'CUSTOMER'): readonly FileAudience[] {
   const others = current.filter((one) => one !== 'OFFICE' && one !== 'PARTNER')
