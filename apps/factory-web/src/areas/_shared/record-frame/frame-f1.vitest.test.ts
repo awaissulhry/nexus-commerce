@@ -219,14 +219,28 @@ describe('owr-b-3 F1: the chat target (`dock │ panel`)', () => {
     }
     expect(source).toContain('if (panelRecord) panelRef.current?.open(panelRecord)')
     // The band's Chat (a page that has Chat in its band: `chatInBand`, W12) toggles the panel at the record: "Chat" (n from the thread's
-    // own count), pressed while the panel shows it.
+    // own count). owr-b-32 (32.11, pins moved): a PLAIN button whether or not the panel shows the record — no tonal tint, no pressed
+    // state (the design's band Chat is the plain `.btn`, prototype js/chat.js:36; the top bar's Chat is the one that fills, v2.css:490);
+    // it still names the panel it controls.
     const withChat = { ...baseBand, chatInBand: true }
+    const chatTag = (html: string): string => {
+      const at = html.indexOf('aria-controls="office-chat-panel"')
+      return at < 0 ? '' : html.slice(html.lastIndexOf('<button', at), html.indexOf('>', at) + 1)
+    }
     const closed = frame(withChat, { props: PANEL, chat: chatPanel() })
     expect(textOf(closed)).toContain('Chat')
-    expect(closed).toContain('aria-pressed="false"')
     expect(closed).toContain('aria-controls="office-chat-panel"')
-    expect(frame(withChat, { props: PANEL, chat: chatPanel({ isOpen: true, showing: ORDER_PANEL }) })).toContain('aria-pressed="true"')
-    expect(frame(withChat, { props: PANEL, chat: chatPanel({ isOpen: true, showing: { type: 'SalesOrder', id: 'another', label: 'Another' } }) })).toContain('aria-pressed="false"')
+    const here = frame(withChat, { props: PANEL, chat: chatPanel({ isOpen: true, showing: ORDER_PANEL }) })
+    const elsewhere = frame(withChat, { props: PANEL, chat: chatPanel({ isOpen: true, showing: { type: 'SalesOrder', id: 'another', label: 'Another' } }) })
+    for (const html of [closed, here, elsewhere]) {
+      const tag = chatTag(html)
+      expect(tag).toMatch(/^<button /)
+      expect(tag).toContain('class="nds-btn sm"')
+      expect(tag).not.toContain('tonal')
+      expect(tag).not.toContain('aria-pressed')
+    }
+    expect(source).not.toContain("variant={panelShowsHere ? 'tonal' : 'secondary'}")
+    expect(source).not.toContain('aria-pressed={panelShowsHere}')
     expect(source).toContain('onClick={togglePanel}')
     expect(source).toContain('if (panelRecord) panelRef.current?.toggle(panelRecord)')
     // No conversation for this person here: no Chat door either.

@@ -693,12 +693,14 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   const peoplePart = slots.includes('people') ? <span className="fw-rcf-people">{band.people}</span> : pageRecord ? <BandPeopleFaces record={pageRecord} /> : null
   // owr-b-3 (item 3): the band's Chat when the conversation lives in the office's chat panel — it toggles the panel AT this record;
   // "Chat" / "Chat · 2 new" from the same count as the dock's (the thread, mounted in the panel or in its holder, reports it).
+  // owr-b-32 (32.11; S1's 2026-12-01 00:51 ask): a PLAIN button whether or not the panel shows this record — the design's band Chat is the
+  // plain `.btn` with no pressed state (prototype js/chat.js:36 `chatBtn`); the TOP BAR's Chat is the one that fills while the panel is
+  // open (v2.css:490 `.chatbtn[aria-pressed="true"]`, the office top bar's `fw-topbar-chat`). It still names the panel it controls.
   const panelButton =
     toPanel && hasThread ? (
       <Button
         size="sm"
-        variant={panelShowsHere ? 'tonal' : 'secondary'}
-        aria-pressed={panelShowsHere}
+        variant="secondary"
         aria-controls={panel?.panelId}
         aria-keyshortcuts="Meta+J Control+J"
         aria-label={buttonWords.label ? t(buttonWords.label.key, { count: buttonWords.label.count }) : undefined}
