@@ -81,7 +81,7 @@ import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, rev
 // ---- owb-pd4 (steps 4.2–4.4): the Product sheet (a PDF, owr-s4-6), How it is made, Where it is used, the agreed prices ----
 import { routeSummaryOf, sheetFileName } from './product-model'
 // ---- end owb-pd4
-import { readProblem, writeProblem } from '../problems'
+import { readOnceMore, readProblem, writeProblem } from '../problems'
 import type { BomViewMode, Loaded, Part, SaveState, StyleDialog, StyleNotice, StyleRecordViewModel } from './record-model'
 import { StyleRecordView } from './view/StyleRecordView'
 import { usePieces } from './pieces/use-pieces'
@@ -219,19 +219,26 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     }
   }, [api, styleId, setStyleValue])
 
+  /**
+   * owr-f1-b (owr-s4-20b open): the revision whose parts the page reads now — a part read refused with 429 is asked once more after
+   * ~2 s (problems readOnceMore), only while the same revision is still in view.
+   */
+  const partsOf = useRef<string | null>(null)
+  const stillFor = (id: string | null) => () => partsOf.current === id
+
   /** The cost sheet of a revision, and (for a draft of a style with a released revision) the change against it. */
   const loadCost = (id: string) => {
     const style = styleRef.current
     // A tenant-wide style is priced for the company the page works in; a company's style for its own company.
     const pricedFor = style && style.companyId === null ? companyId : null
     setCost((current) => (current.status === 'ready' && current.value.revision.id === id ? current : { status: 'loading' }))
-    getCostSheet(api, styleId, id, pricedFor)
+    readOnceMore(() => getCostSheet(api, styleId, id, pricedFor), stillFor(id))
       .then((sheet) => setCost({ status: 'ready', value: sheet }))
       .catch((error: unknown) => setCost({ status: 'error', problem: readProblem(error) }))
     const released = style ? releasedOf(style.revisions) : null
     const viewing = style?.revisions.find((entry) => entry.id === id)
     if (released && viewing && viewing.status === 'DRAFT') {
-      compareCost(api, styleId, released.id, id, pricedFor)
+      readOnceMore(() => compareCost(api, styleId, released.id, id, pricedFor), stillFor(id))
         .then(setCostCompare)
         .catch(() => setCostCompare(null))
     } else setCostCompare(null)
@@ -239,6 +246,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
 
   const loadParts = useCallback(
     (id: string | null) => {
+      partsOf.current = id
       if (!id) {
         bomRef.current = null
         setBom({ status: 'idle' })
@@ -246,13 +254,13 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       } else {
         if (can.bomView) {
           setBom((current) => (current.status === 'ready' && current.value.revision.id === id ? current : { status: 'loading' }))
-          getBom(api, styleId, id)
+          readOnceMore(() => getBom(api, styleId, id), stillFor(id))
             .then(setBomValue)
             .catch((error: unknown) => setBom({ status: 'error', problem: readProblem(error) }))
         }
         if (can.routingView) {
           setRouting((current) => (current.status === 'ready' && current.value.revision.id === id ? current : { status: 'loading' }))
-          getRouting(api, styleId, id)
+          readOnceMore(() => getRouting(api, styleId, id), stillFor(id))
             .then(setRoutingValue)
             .catch((error: unknown) => setRouting({ status: 'error', problem: readProblem(error) }))
         }
@@ -260,13 +268,13 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       }
       // owb-b-f1d: the tab's own read takes compliance.certificates.view OR product.compliance.view (Sales).
       if (can.complianceTab)
-        getCompliance(api, styleId, id)
+        readOnceMore(() => getCompliance(api, styleId, id), stillFor(id))
           .then((next) => setCompliance({ status: 'ready', value: next }))
           .catch((error: unknown) => setCompliance({ status: 'error', problem: readProblem(error) }))
       if (can.complianceView) {
         // W2a (B-W2a-66): what the revision changes against the certified type (Changes that may need the notified body) — a
         // Compliance AREA read (/compliance/type-changes), compliance.certificates.view only.
-        getTypeChanges(api, styleId, id)
+        readOnceMore(() => getTypeChanges(api, styleId, id), stillFor(id))
           .then((next) => setTypeChanges({ status: 'ready', value: next }))
           .catch((error: unknown) => setTypeChanges({ status: 'error', problem: readProblem(error) }))
       }
