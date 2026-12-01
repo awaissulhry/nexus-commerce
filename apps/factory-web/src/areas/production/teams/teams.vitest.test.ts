@@ -446,7 +446,10 @@ describe('7.3 the order\'s Team part — per right, and after the print', () => 
     }
     const together = textOf(render(createElement(OrderTeamPartView, { model: partScreen.cases.find((item) => item.id === 'manager-together')!.model })))
     expect(together).toContain('Team Noor')
-    expect(together).toContain('In charge')
+    // owr-s3-23 (look S2 round 7, S2R7-3): this pin MOVED — the mark was a tag beside the chip; the design says it as small words
+    // INSIDE the team's pill, after the leader (prototype teams.js:117 ` · in charge`)
+    expect(together).toContain('Team Noor Noor Nadir · in charge Team Kian Kian Kole')
+    expect(together).not.toContain('In charge')
     expect(together).toContain('Change the team…')
     const asked = textOf(render(createElement(OrderTeamPartView, { model: partScreen.cases.find((item) => item.id === 'sales-asked')!.model })))
     // owb-ss-lm3c (look match, prototype teamSec): an ask already sent is the yellow "asked" flag where the button was.
@@ -906,5 +909,75 @@ describe('owr-s3-17 round 3: The teams of this order — no "Suggested" mark on 
     expect(drawn('en')).toContain('<div class="fw-note is-info" role="note"><span class="fw-note-ic" aria-hidden="true"><svg aria-hidden="true"></svg></span><div class="fw-note-body">Add a team below. With no team, every worker sees the baskets of this order.</div></div>')
     expect(textOf(drawn('it'))).toBe(CATALOGUE.it['order-teams']?.['give.empty'])
     expect(source('./teams.css')).not.toContain('fw-note')
+  })
+})
+
+// ---- owr-s3-23 (look S2 round 7, S2R7-2 + S2R7-3; prototype teams.js:117 teamSec, :48 tChip, rec.js:12, v2.css:32, :882, :1066) ----
+
+describe('owr-s3-23: the order\'s Team part — ONE quiet line with no team; ONE pill a team, the leader inside it', () => {
+  const css = source('./teams.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const view = source('./view/OrderTeamPartView.tsx')
+  const drawn = (model: Parameters<typeof OrderTeamPartView>[0]['model'], locale: 'en' | 'it' = 'en') => render(createElement(OrderTeamPartView, { model }), locale)
+  const caseOf = (id: string) => partScreen.cases.find((item) => item.id === id)!.model
+  const ready = (read: Parameters<typeof partModelOf>[0]) => ({ state: 'ready' as const, problem: null, part: partModelOf(read, false) })
+
+  it('S2R7-2 — no team: the kit\'s quiet answer (the second text colour) and NOTHING under it — no empty box, no list, no chip', () => {
+    const none = drawn(caseOf('manager-none'))
+    expect(none).toContain('<p class="fw-pt-answer is-lead is-quiet"><b>No team yet.</b> Every worker sees its baskets.</p>')
+    expect(none).not.toContain('fw-otm')
+    expect(none).not.toContain('fw-ppic-chip')
+    expect(drawn(caseOf('manager-none'), 'it')).toContain('<p class="fw-pt-answer is-lead is-quiet"><b>Ancora nessuna squadra.</b> Ogni operaio vede i suoi cesti.</p>')
+    // the part has no box of its own any more: with no team it hands the section kit no body at all
+    expect(view).not.toContain('className="fw-otm"')
+    expect(css).not.toMatch(/\.fw-otm \{/)
+  })
+
+  it('S2R7-3 — a team: its picture, its name and the leader in ONE pill; the answer above it is not quiet', () => {
+    const together = drawn(caseOf('manager-together'))
+    expect(together).toContain('<p class="fw-pt-answer is-lead">')
+    expect(together).not.toContain('is-quiet')
+    expect(together).toMatch(/<ul class="fw-otm-chips"><li><span class="fw-ppic-chip"><span class="fw-ppic is-sm is-team t-[a-z]+" aria-hidden="true">.*?<\/span><span class="fw-ppic-name" title="Team Noor">Team Noor<\/span><small class="fw-ppic-sub">Noor Nadir · in charge<\/small><\/span><\/li><li>/)
+    // the second team is not in charge: its leader alone
+    expect(together).toContain('<span class="fw-ppic-name" title="Team Kian">Team Kian</span><small class="fw-ppic-sub">Kian Kole</small></span></li></ul>')
+    expect(together.match(/<small class="fw-ppic-sub">/g)).toHaveLength(2)
+    expect(drawn(caseOf('manager-together'), 'it')).toContain('<small class="fw-ppic-sub">Noor Nadir · responsabile</small>')
+    // ONE team: never "in charge" (only teams that work together say it)
+    expect(drawn(caseOf('sales-ask'))).toContain('<span class="fw-ppic-name" title="Team Kian">Team Kian</span><small class="fw-ppic-sub">Kian Kole</small></span></li></ul>')
+  })
+
+  it('a split says each team\'s baskets after the leader — "to come" before the print; a team with no leader says so', () => {
+    const printed = drawn(caseOf('manager-split-printed'))
+    expect(printed).toContain('<small class="fw-ppic-sub">Noor Nadir · 7 baskets</small>')
+    expect(printed).toContain('<small class="fw-ppic-sub">Kian Kole · 5 baskets</small>')
+    expect(printed).not.toContain('in charge</small>')
+    const soon = drawn(ready({ ...SPLIT_PRINTED, printed: false }))
+    expect(soon).toContain('<small class="fw-ppic-sub">Noor Nadir · 7 baskets to come</small>')
+    expect(drawn(ready({ ...SPLIT_PRINTED, printed: false }), 'it')).toContain('<small class="fw-ppic-sub">Noor Nadir · 7 cesti in arrivo</small>')
+    const noLeader = drawn(ready({ ...BY_RULE_SALES, rows: [{ ...BY_RULE_SALES.rows[0]!, team: LIA }] }))
+    expect(noLeader).toContain('<span class="fw-ppic-name" title="Team Lia">Team Lia</span><small class="fw-ppic-sub">no leader yet</small>')
+  })
+
+  it('the words: "in charge" in small letters inside the pill; the teams window keeps its own button word', () => {
+    expect(CATALOGUE.en['order-teams']?.['part.inCharge']).toBe('in charge')
+    expect(CATALOGUE.it['order-teams']?.['part.inCharge']).toBe('responsabile')
+    expect(CATALOGUE.en['order-teams']?.['part.noLeader']).toBe('no leader yet')
+    expect(CATALOGUE.en['order-teams']?.['give.inCharge']).toBe('In charge')
+    expect(CATALOGUE.it['order-teams']?.['give.inCharge']).toBe('Responsabile')
+  })
+
+  it('v2.css:32 — the pills are ONE row that wraps, 8 px apart; no words and no tag stand outside a pill', () => {
+    expect(css).toMatch(/\.fw-otm-chips \{\s*display: flex;\s*flex-wrap: wrap;\s*align-items: center;\s*gap: var\(--nds-space-8\);\s*min-width: 0;\s*margin: 0;\s*padding: 0;\s*list-style: none;\s*\}/)
+    expect(css).toMatch(/\.fw-otm-chips > li \{\s*display: inline-flex;\s*min-width: 0;\s*max-width: 100%;\s*\}/)
+    expect(css).not.toContain('fw-otm-sub')
+    expect(css).not.toMatch(/\.fw-otm-chip \{/)
+    expect(view).not.toContain('fw-otm-sub')
+    expect(view).not.toContain('<Tag tone="info">')
+    expect(view).toContain("sub={[chip.leaderName ?? t('part.noLeader'), chip.inCharge ? t('part.inCharge') : null, chip.share !== null ? t(part.soon ? 'part.shareSoon' : 'part.share', { count: chip.share }) : null].filter(Boolean).join(' · ')}")
+  })
+
+  it('reading and failed: the part still draws its own state under the head (not quiet)', () => {
+    expect(drawn(caseOf('reading'))).toContain('aria-busy="true"')
+    expect(drawn(caseOf('failed'))).not.toContain('fw-ppic-chip')
+    expect(textOf(drawn(caseOf('failed')))).toContain('The team of this order could not be read.')
   })
 })

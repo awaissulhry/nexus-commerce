@@ -36,7 +36,13 @@
 .fw-ppic.is-lg.is-team {
   border-radius: var(--nds-radius-xl);
 }
+/* owr-s3-23 (S5's ask in shared-asks, look/S5.md W-97 (4); prototype v2.css:67 `.av{…font-size:calc(var(--s) * .38)…}`) — ONE
+   optional property a HOST may set on a face it gives another size: `--fw-ppic-letters`, the size of the face's letters (the
+   design's letters are 0.38 of the face: `--fw-ppic-letters: calc(2.5rem * 0.38)` on a 2.5rem face). The part sets it nowhere.
+   Without it the letters are `1em` — the face's own letter size, to the pixel as before — so a host that sets nothing draws as it
+   did. Read in this ONE place; an icon has no letters. */
 .fw-ppic-l {
+  font-size: var(--fw-ppic-letters, 1em);
   white-space: nowrap;
 }
 
@@ -67,25 +73,49 @@
 .fw-ppic.is-team.t-cyan { background: var(--nds-grid-tone-cyan-solid); color: var(--nds-white); box-shadow: none; }
 .fw-ppic.is-team.t-indigo { background: var(--nds-grid-tone-indigo-solid); color: var(--nds-white); box-shadow: none; }
 
-/* The team chip: the picture and the name on one line; a long name ends in "…" with the whole name on hover. */
+/* The team chip: the picture and the name on one line; a long name ends in "…" with the whole name on hover.
+   owr-s3-23 (look S2 round 7, S2R7-3; prototype v2.css:1066 `.tchip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px
+   3px;border-radius:999px;border:1px solid var(--nds-border);background:var(--nds-surface);font-size:12.5px;font-weight:600;min-width:0;
+   max-width:100%} .tchip small{font-weight:500}`; teams.js:47 tBadge = uPic(t, 20); v2.css:1083 `.upic{…border-radius:calc(var(--s) *
+   .28);…font-size:calc(var(--s) * .38)}`, :1084 `.upic .ic{width:…calc(var(--s) * .54)}`): the design draws ONE pill on every screen
+   that names a team — the order's Team part (teams.js:117), a structure's teams (rules.js:85, :94), the floor (floor.js:52, :98; a
+   basket's fact floor.js:65 takes the same 20 px picture) — so the SHARED chip follows it: 28 high, the name 12.5 px semibold, the
+   line `--nds-border`, the picture 20 × 20. Small words inside the pill (`sub`) read at the browser's `small` size (10.4 px of 12.5),
+   medium, in the second text colour (the design's `<small class="muted">`). */
 .fw-ppic-chip {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
   min-width: 0;
   max-width: 100%;
-  padding: var(--nds-space-2) var(--nds-space-8) var(--nds-space-2) var(--nds-space-2);
-  border: 1px solid var(--nds-border-subtle);
+  padding: var(--nds-space-3) var(--nds-space-10) var(--nds-space-3) var(--nds-space-3);
+  border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-full);
   background: var(--nds-surface);
-  font-size: var(--nds-font-size-sm);
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text);
+}
+.fw-ppic-chip > .fw-ppic.is-sm {
+  width: 20px;
+  height: 20px;
+  border-radius: calc(20px * 0.28);
+  font-size: calc(20px * 0.38);
+}
+.fw-ppic-chip > .fw-ppic.is-sm > svg {
+  width: calc(20px * 0.54);
+  height: calc(20px * 0.54);
 }
 .fw-ppic-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.fw-ppic-sub {
+  font-size: smaller;
+  font-weight: var(--nds-font-weight-medium);
+  color: var(--nds-text-2);
 }
 
 /* The lab (design index only). */
