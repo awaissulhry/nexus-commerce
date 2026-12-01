@@ -94,3 +94,47 @@ describe('owr-s1-19 F42 — the owner\'s "People by customer" link names the ADD
     expect(shell.indexOf('<OfficeSessionProvider session={session}>')).toBeLessThan(shell.indexOf('<OfficeShellView'))
   })
 })
+
+// ---- owr-b-33 (the lead's decision: the list stays ACROSS the companies the person's grants reach): "Open the order" of a row of ANOTHER
+// company opens in THAT company (`row.companyId` → its code among the person's companies), never the address's ----
+describe('owr-b-33 — two companies: a chat row opens in ITS company, never the address\'s', () => {
+  const COMPANY_B = { id: 'c2', code: 'BETA', name: 'Beta works' }
+  const COMPANIES = [COMPANY_A, COMPANY_B]
+  const ORDER = { type: 'SalesOrder', id: 'so-0107', label: 'SEED-SO-0107' } as const
+  const rowOfB = { ...OFFICE_ROWS[1]!, companyId: 'c2' }
+
+  it('a row of company B on a page of company A: Open the order = /w/BETA/…, the docked thread keeps company B', () => {
+    const host = hostOf(rowOfB, ORDER, 'SEED-SO-0107 · Race suits 2027', '/w/DEMO', COMPANIES)
+    expect(host.recordHref).toBe('/w/BETA/sales/orders/so-0107')
+    expect(host.record.companyId).toBe('c2')
+    expect(openHrefOf(ORDER, chatPrefixOf(rowOfB, COMPANIES, '/w/DEMO'))).toBe('/w/BETA/sales/orders/so-0107')
+    expect(openHrefOf(ORDER, chatPrefixOf(rowOfB, COMPANIES, '/w/DEMO'))).not.toContain('/w/DEMO')
+  })
+
+  it('a row of the address\'s company: its own address, as before', () => {
+    expect(chatPrefixOf(OFFICE_ROWS[1]!, COMPANIES, '/w/DEMO')).toBe('/w/DEMO')
+    expect(hostOf(OFFICE_ROWS[1]!, ORDER, 'SEED-SO-0107', '/w/DEMO', COMPANIES).recordHref).toBe('/w/DEMO/sales/orders/so-0107')
+  })
+
+  it('no row, or a row of no company: the page\'s address; a company the person cannot switch to: no link (never the wrong company)', () => {
+    expect(chatPrefixOf(null, COMPANIES, '/w/DEMO')).toBe('/w/DEMO')
+    expect(chatPrefixOf({ companyId: null }, COMPANIES, '/w/DEMO')).toBe('/w/DEMO')
+    const elsewhere = { ...OFFICE_ROWS[1]!, companyId: 'c9' }
+    expect(chatPrefixOf(elsewhere, COMPANIES, '/w/DEMO')).toBeNull()
+    expect(openHrefOf(ORDER, null)).toBeNull()
+    expect(hostOf(elsewhere, ORDER, 'SEED-SO-0107', '/w/DEMO', COMPANIES).recordHref).toBeUndefined()
+  })
+
+  it('the list\'s row of a chat: found by its key; none while the list is not read or for a chat it does not hold', () => {
+    expect(rowOf(OFFICE_ROWS, { type: 'SalesOrder', id: 'so-0107' })).toBe(OFFICE_ROWS[1])
+    expect(rowOf(null, { type: 'SalesOrder', id: 'so-0107' })).toBeNull()
+    expect(rowOf(OFFICE_ROWS, { type: 'SalesOrder', id: 'so-9999' })).toBeNull()
+  })
+
+  it('the panel: Open the order and the docked thread read the row\'s company with the person\'s companies (the session\'s)', () => {
+    expect(source).toContain('const openHref = useCallback((chat: ChatTarget) => openHrefOf(chat, chatPrefixOf(rowOf(rows, chat), companies, prefix)), [rows, companies, prefix])')
+    expect(source).toContain('const companies = session.companies')
+    expect(source).toContain('const row = target ? rowOf(rows, target) : null')
+    expect(source).not.toContain('openHrefOf(chat, prefix)')
+  })
+})
