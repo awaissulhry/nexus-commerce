@@ -1,6 +1,7 @@
 import type { Translate } from '../../../../../lib/i18n/messages'
 import type { GridTone, OrdersSheetOrder, SheetChip, SheetColumnId, SheetDepartmentStep, SheetTabTone } from '../../../../../lib/orders-sheet/model'
-import { sheetPairOf, sizesFromText } from '../../../../../lib/orders-sheet/rows'
+import { sizesFromText } from '../../../../../lib/orders-sheet/rows'
+import { sheetPairOf } from '../../../../../lib/orders-sheet/rows' // owr-s2-40 (D3 a): the read's front + back pair as the part's
 import { SHEET_FILTERS, type SheetCounts, type SheetFilter, type SheetLineRead, type SheetRowRead, type SheetTiles } from './api'
 // owr-s2-37a (S2's yes): the customer's short name is ONE rule for the sheet and the order page — lib/order-cells/customer-name.ts; the
 // sheet's places keep importing it from here (owr-s2-37b's Customer column, phone cards, List, the customer-asks window).

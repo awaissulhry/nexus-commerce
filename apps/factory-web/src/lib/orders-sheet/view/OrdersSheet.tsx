@@ -248,7 +248,7 @@ function Sheet(props: OrdersSheetProps) {
       }
     }
     // owr-s2-40 (BASE's ask 2026-12-01 09:36, #2478; prototype v2.css:436-441 `.sheet thead tr.heads th`): the column names are PLAIN —
-    // no group tint, no step in, no 2 px group edge on a name (was `withGroupHeaderClass(…groupToneHeaderClasses…)`); the strip's bands
+    // no group tint, no step in, no 2 px group edge on a name (was the grid kit's group classes on every name); the strip's bands
     // keep their tone (its 2 px line under each band: shell/base.css).
     return bands
   }, [columns, kind, t, withNew, props.extraColumns])

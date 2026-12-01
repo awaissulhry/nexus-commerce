@@ -305,7 +305,7 @@
 }
 .ag-row.fw-osh-row.is-n {
   background: color-mix(in srgb, var(--nds-primary) 5%, var(--nds-surface));
-  /* owr-s2-40 (BASE's ask 2026-12-01 09:36, #2478; prototype v2.css:445 `.sheet tr.N td` … `border-bottom:2px solid var(--nds-primary-soft)`) */
+  /* owr-s2-40 (BASE's ask 2026-12-01 09:36, PR 2478; prototype v2.css:445 `.sheet tr.N td` … `border-bottom:2px solid var(--nds-primary-soft)`) */
   border-bottom: 2px solid var(--nds-primary-soft);
 }
 .ag-row.fw-osh-row.is-n .fw-osh-cell-id {

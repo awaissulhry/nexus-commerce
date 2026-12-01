@@ -17,7 +17,7 @@
 .fw-pord-choice[aria-disabled='true'] { cursor: not-allowed; opacity: 0.6; }
 .fw-pord-choice-i { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); }
 .fw-pord-choice-i > svg { width: 17px; height: 17px; }
-/* owr-s2-40 (BASE's ask 2026-12-01 09:36, #2478; M-40): the card's words on the design's body line, 1.45 (P/base.css:58, which `.choice` inherits). */
+/* owr-s2-40 (BASE's ask 2026-12-01 09:36, PR 2478; M-40): the card's words on the design's body line, 1.45 (P/base.css:58, which `.choice` inherits). */
 .fw-pord-choice-t { display: grid; gap: 1px; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
 /* owr-s2-36 (look round 6 M-40; P/v2.css:856 `.choice{color:var(--nds-text)}` + a `<b>`): the card's title bold in the body's dark text. */
 .fw-pord-choice-t > b { font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
