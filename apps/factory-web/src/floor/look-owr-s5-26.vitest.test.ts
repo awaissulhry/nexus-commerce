@@ -176,3 +176,33 @@ describe('step 3 — Will be late and Handover at the prototype\'s px (W-90 (h5)
     expect(ruleOf(basket, '.fw-bk-big.nds-floor-btn')).toContain('font-size: 1.3125rem;')
   })
 })
+
+describe('step 4 — Tell the office at the prototype\'s room and px (W-91 (h2); P/fplus.js:171-173, v2.css:1132 `.fbtn2.inl`, :1156 `.fhandin`)', () => {
+  const view = src('./me/view/TellOfficeWindow.tsx')
+  const me = src('./me/me.css')
+  const help = src('./basket/help/help2.css')
+
+  it('"What is it about?" is the floor window\'s ONE question part: semibold 600, 18 px on a 26 px line box (never the bold subtitle)', () => {
+    expect(view).toContain("<p className=\"fw-h2-q\">{t('tell.what')}</p>")
+    expect(view).not.toContain('fw-floor-subtitle')
+    expect(view).toContain("import '../../basket/help/help2.css'")
+    expect(help).toMatch(/\.fw-h2-lead,\n\.fw-h2-q \{[^}]*font-size: var\(--nds-density-font-body\);[^}]*line-height: 1\.45;/)
+    expect(help).toMatch(/\n\.fw-h2-q \{\n {2}font-weight: var\(--nds-font-weight-semibold\);/)
+  })
+
+  it('the Voice row 28 px under the tiles and the two sends 28 px under that (the window\'s gap 14 + 14)', () => {
+    expect(ruleOf(me, '.fw-tell-say')).toContain('margin-top: var(--nds-space-14);')
+    expect(ruleOf(me, '.fw-me-tiles.fw-tell-send')).toContain('margin-top: var(--nds-space-14);')
+    expect(view).toMatch(/<div className="fw-me-tiles fw-tell-kinds"[\s\S]*<div className="fw-tell-say">[\s\S]*<div className="fw-me-tiles fw-tell-send"/)
+    expect(view).toContain('<div className="fw-h2-window">{body}</div>')
+  })
+
+  it('Voice 16 px, 16 px each side, 8 px to its icon (≈114 wide), 56 high; the field\'s words 17 px', () => {
+    const mic = ruleOf(me, '.fw-tell-say > .fw-tell-mic')
+    expect(mic).toContain('font-size: var(--nds-density-font-label);')
+    expect(mic).toContain('padding: 0 var(--nds-space-16);')
+    expect(mic).toContain('gap: var(--nds-space-8);')
+    expect(mic).toContain('min-height: 56px;')
+    expect(ruleOf(me, '.fw-tell-words > input')).toContain('font-size: 17px;')
+  })
+})

@@ -19,6 +19,9 @@ import '../me.css'
  * the two send tiles side by side (dashed until they can go); the window's × closes it (no second Close). Why a send waits is said to
  * a screen reader on the tile. owb-fl-lm6 row 15: no line under the tiles (the prototype has none; the tile says "without my name").
  * owr-s5-16 (look W-91): "A few words" has the focus when the window opens (P: the field is focused; the DS Modal focuses `data-autofocus`).
+ * owr-s5-26 step 4 (look W-91 (h2); P/fplus.js:171-173 `.b` · `.acts2.c3` · `.fhandin` (margin-top 14) · `.acts2.c2` style="margin-top:14px"):
+ * the question semibold on a 26 px line box, the Voice row and the two sends each 28 px under the part above, Voice 16 px (≈114 wide),
+ * the words 17 px (me.css).
  */
 
 export type TellStep =
@@ -65,7 +68,9 @@ export function TellOfficeWindow({ open, step, draft, online, onAction }: { open
   } else {
     body = (
       <>
-        <p className="fw-floor-subtitle">{t('tell.what')}</p>
+        {/* owr-s5-26 step 4 (look W-91 (h2): bold 700 on a 21 px line box / P `.b` semibold 600 at 18 px on body 1.45 = 26): the question as
+            the Ask window's (help2.css `.fw-h2-q`, the ONE floor window question) */}
+        <p className="fw-h2-q">{t('tell.what')}</p>
         <div className="fw-me-tiles fw-tell-kinds" role="group" aria-label={t('tell.what')}>
           {SUGGESTION_KINDS.map((kind) => {
             const Icon = KIND_ICON[kind]
