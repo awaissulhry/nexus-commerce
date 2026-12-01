@@ -11,6 +11,7 @@ import { PeoplePicture } from '../../../../../../lib/people-picture/view/PeopleP
 import { DESIGNER_ORDERS_MAX, giveToDesigner, listDesigners, type DesignerPerson, type SheetRowRead } from '../api'
 import { NS } from '../map'
 import { refusalWordsOf } from '../use-office-sheet'
+import { designerReceiptOf } from '../give-designer' // owr-s2-38 step 2: the ONE receipt line (the at-once give says the same)
 
 /**
  * owb-of4 extra step — "Give to the designer" over the selected orders: pick ONE office person (today's people a task may be given
@@ -21,6 +22,9 @@ import { refusalWordsOf } from '../use-office-sheet'
  * image, pink (lucide ImageIcon).
  * owr-s2-24 (look W-14c): the list holds the DESIGNERS only (`listDesigners`: the office people with the role "designer"), not every
  * office person; nobody with the role yet → one line that says so (the act stays held: nothing is picked).
+ * owr-s2-38 step 2 (look round 6 W-14c): this window opens only when the company has SEVERAL designers (kept beside the design, why:
+ * a pick is needed — the design gives at once, sheet.js:152); ONE designer is given at once by the sheet (`give-designer.ts`). 520 wide
+ * (the brief's window; the design's ask windows `.paymodal`).
  */
 export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: readonly SheetRowRead[]; skipped: number; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
@@ -51,8 +55,7 @@ export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: r
     try {
       const answer = await giveToDesigner(api, { orderIds: rows.map((row) => row.id), userId: picked })
       const name = people?.find((person) => person.id === picked)?.name ?? ''
-      const words = [t('office.designer.done', { count: answer.added, name }), ...(skipped > 0 ? [t('office.designer.skipped', { count: skipped })] : [])].join(' · ')
-      onDone(words)
+      onDone(designerReceiptOf(t, answer.added, name, skipped))
     } catch (error) {
       setProblem(refusalWordsOf(error, t))
       setBusy(false)
@@ -64,6 +67,7 @@ export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: r
       open
       onClose={onClose}
       size="md"
+      width={520} // owr-s2-38 step 2: the brief's 520 (W-14c "keep the 520 window only when there are several")
       icon={ImageIcon}
       tone="pink"
       title={t('office.designer.title', { count: rows.length })}
