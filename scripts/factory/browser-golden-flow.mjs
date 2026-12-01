@@ -196,7 +196,9 @@ async function startEverything() {
   }
   delete stackEnv.FACTORY_DATABASE_URL
   stack = start('stack', process.execPath, ['--import', 'tsx', join(HARNESS, 'stack.ts')], { cwd: API, env: stackEnv })
-  ready = await waitFor('the stack', 240_000, async () => {
+  // 2026-12-01 (end run 1b, run 46656358321): 240 s was too short on a GitHub runner — the stack first builds its template database
+  // from every migration (481 of them took 153.5 s), then seeds and starts. 600 s gives it room; a stack that EXITS still fails at once.
+  ready = await waitFor('the stack', 600_000, async () => {
     if (stack.exitCode !== null) throw new Stopped(`the stack stopped (exit ${stack.exitCode}); see ${join(out, 'stack.log')}; its last lines:\n${lastLines(join(out, 'stack.log'))}`)
     const line = readFileSync(join(out, 'stack.log'), 'utf8').split('\n').find((entry) => entry.startsWith('stack: ready '))
     return line ? JSON.parse(line.slice('stack: ready '.length)) : null
