@@ -327,9 +327,9 @@ describe('owr-b-35 35.2–35.4 — a field in a window: 38 px, its chips 34 px, 
     expect(declarations(rule)).toBe(3)
     expect(rules.filter((each) => each.selector === CHIPS)).toHaveLength(1)
     // the hook is the design's `.mfield > span + .chips`: the S2 file windows draw their chips so (label, then the labelled group)
-    for (const window of ['../record-thread/files-view/view/AddFileWindow.tsx', '../record-thread/files-view/view/FileDetailsWindow.tsx']) {
-      const view = source(window)
-      expect(view, window).toMatch(/<span className="nds-field-lbl" id=\{whoId\}>[\s\S]{0,80}<\/span>\s*<div className="fw-of-add-chips" role="group" aria-labelledby=\{whoId\}>[\s\S]{0,60}?<FilterChip /)
+    for (const file of ['../record-thread/files-view/view/AddFileWindow.tsx', '../record-thread/files-view/view/FileDetailsWindow.tsx']) {
+      const view = source(file)
+      expect(view, file).toMatch(/<span className="nds-field-lbl" id=\{whoId\}>[\s\S]{0,80}<\/span>\s*<div className="fw-of-add-chips" role="group" aria-labelledby=\{whoId\}>[\s\S]{0,60}?<FilterChip /)
     }
     expect(ui('primitives/FilterChip.tsx')).toContain("className={['nds-fchip', size === 'md' ? 'md' : '', className].filter(Boolean).join(' ')}")
   })
