@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import { useOfficeApi, useOfficeSession } from '../../../../../../lib/session/context'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { newIdempotencyKey } from '../../../../../../lib/api/client'
-import { abilitiesOf, writeProblem } from '../../../model'
+import { abilitiesOf, readProblem, writeProblem } from '../../../model'
 import { applyAmendment, getOrder, previewAmendment, type Order } from '../../../api'
 import { applyPricedChange } from '../../../depth/api'
 import { frozenOffer, frozenProblemsOf, PRICED_EMPTY, pricedBodyOf } from '../../../depth/model'
@@ -49,7 +49,6 @@ export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { ro
   const [review, setReview] = useState<ReviewState>(REVIEW_START)
   const [saving, setSaving] = useState(false)
   const [tick, setTick] = useState(0) // Try again: the preview is asked again
-  const idempotency = useRef(newIdempotencyKey()) // a network retry of the same Save sends the same key
   const sizesKey = JSON.stringify(sizes)
 
   useEffect(() => {
@@ -65,7 +64,7 @@ export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { ro
         // Pieces already cut beyond the new figures: "Keep for this customer" pre-picked (the Lines tab's own default).
         setReview((known) => ({ ...known, phase: 'ready', preview, extraOutcome: known.extraOutcome ?? ((preview.workOrders?.extra.length ?? 0) > 0 ? ('LEFTOVER' as ExtraOutcome) : null) }))
       } catch (error) {
-        if (!control.signal.aborted) setReview((known) => ({ ...known, phase: 'failed', preview: null, problem: writeProblem(error) }))
+        if (!control.signal.aborted) setReview((known) => ({ ...known, phase: 'failed', preview: null, problem: { key: readProblem(error) } }))
       }
     })()
     return () => control.abort()
@@ -81,12 +80,13 @@ export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { ro
     const ask = priced ? true : (review.ask ?? askDefaultOf(preview, can.price))
     const lines = bodyLinesOf(draft, order)
     const extra = (preview.workOrders?.extra.length ?? 0) > 0 && review.extraOutcome ? { extraOutcome: review.extraOutcome } : {}
+    const idempotency = newIdempotencyKey() // one Save, one key (the Lines tab's own rule)
     setSaving(true)
     setReview((known) => ({ ...known, problem: null }))
     try {
       const done = priced
-        ? await applyPricedChange(api, row.id, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? review.fee : '' }, { lines }, can.price), version: order.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true }, idempotency.current)
-        : await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask }, idempotency.current)
+        ? await applyPricedChange(api, row.id, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? review.fee : '' }, { lines }, can.price), version: order.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true }, idempotency)
+        : await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask }, idempotency)
       // F-OC-201: the ask on the REVISION the save made (a priced change always); its failure never undoes the save — said, the Changes
       // tab asks again. F-OL-08: the words typed, else the default in the customer's language.
       const target = askTargetOf(done)
@@ -98,7 +98,6 @@ export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { ro
       // Someone saved meanwhile: the order is read again and its preview asked again; the window says so at the top.
       if (words.key === 'problem.write.moved') {
         setReview((known) => ({ ...known, changedMeanwhile: true }))
-        idempotency.current = newIdempotencyKey()
         setTick((n) => n + 1)
       } else setReview((known) => ({ ...known, problem: words }))
       setSaving(false)

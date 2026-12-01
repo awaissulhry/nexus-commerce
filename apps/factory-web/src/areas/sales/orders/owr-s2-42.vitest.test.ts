@@ -199,7 +199,7 @@ describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Li
     const host = read('./list/office-sheet/windows/ReviewChangeWindow.tsx')
     expect(host).toContain("import { ReviewSave } from '../../../record/view/lines/ReviewSave'")
     expect(host).not.toContain('<Modal')
-    expect(host).toContain('await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask }, idempotency.current)')
+    expect(host).toContain('await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask }, idempotency)')
     expect(host).toContain('await applyPricedChange(api, row.id,')
     expect(host).toContain('asked = await askRevisedOrder(api, order, target, customerQuestionOf(order, question), { quotes: can.viewQuotes })')
     expect(host).toContain('onDiscard: () => onDone(null)')
