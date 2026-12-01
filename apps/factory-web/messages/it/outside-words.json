@@ -23,6 +23,18 @@
     },
     "columnHint": "I vostri nuovi messaggi da quando avete letto la conversazione. Un clic apre la conversazione al primo nuovo."
   },
+  "order-claim": {
+    "title": "Segnalate un reclamo o un reso",
+    "what": "Cosa segnalate",
+    "hint": {
+      "COMPLAINT": "Qualcosa non va con un capo o un pacco.",
+      "RETURN": "Rimandate un capo alla fabbrica."
+    },
+    "piecePick": "Scegliete il capo…",
+    "reasonPick": "Scegliete il motivo…",
+    "text": "Cosa non va? Dite quale capo.",
+    "send": "Ditelo alla fabbrica"
+  },
   "order-life": {
     "life": {
       "AT_OUR_WAREHOUSE": "Nel magazzino della fabbrica"

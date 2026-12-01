@@ -1030,11 +1030,13 @@ describe('F-OS T.1 — the Shipments tab\'s design cases (the states the seed la
     for (const locale of ['en', 'it'] as const) expect(shipmentsOf('os-pakistan', locale)).not.toContain(locale === 'en' ? 'cannot be issued' : 'non si può emettere')
   })
 
-  it('the after-sales doors on the head; Read-only reads every cell and finds no act; a failed part says so', () => {
+  it('the after-sales door on the head; Read-only reads every cell and finds no act; a failed part says so', () => {
+    // owr-s2-33 (W-14f; P/ship.js:168): ONE "Log a complaint or a return…" — the old two doors to the big forms are gone.
     const after = shipmentsOf('os-after')
-    for (const words of ['Open a return…', 'Log a complaint…']) expect(after, words).toContain(words)
+    expect(after).toContain('Log a complaint or a return…')
+    for (const words of ['Open a return…', 'Log a complaint…']) expect(after, words).not.toContain(words)
     const reader = shipmentsOf('os-role-readonly')
-    for (const words of ['Tracking numbers…', 'Create shipment…', 'Open a return…']) expect(reader, words).not.toContain(words)
+    for (const words of ['Tracking numbers…', 'Create shipment…', 'Log a complaint or a return…']) expect(reader, words).not.toContain(words)
     expect(reader).toContain('SH-2026-0071')
     expect(shipmentsOf('os-failed')).toContain('the deliveries')
   })

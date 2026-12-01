@@ -176,8 +176,8 @@ function OrderRecord({ model, actions, thread, customFields }: { model: OrderRec
               {/* owr-s2-30 (look round 5 S2-18; O16, D4): the order page is a SALES ORDER's, and a designer sees one only while she is on it
                   (on-the-order.ts: she follows it — "Give the graphics to the designer" or "Add people" — or is its customer's designer);
                   its being confirmed opens nothing, so the design's "…or when it is confirmed" (prototype core.js:433, a wider rule) would
-                  say what is not so. */}
-              <p className="fw-so-withsales-s">{withSalesWords('owr.withSales.bodyOrder')}</p>
+                  say what is not so. owr-s2-33: the Draft / Sent page says the same — ONE word key for both pages. */}
+              <p className="fw-so-withsales-s">{withSalesWords('owr.withSales.body')}</p>
             </div>
           </Card>
         ) : (

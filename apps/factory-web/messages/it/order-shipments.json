@@ -201,8 +201,6 @@
         "proofKept": "Ogni parte della prova è conservata: non cambia mai.",
         "received": "I capi sono già stati ricevuti."
       },
-      "return": "Apri un reso per questa spedizione…",
-      "complaint": "Registra un reclamo su questa spedizione…",
       "claim": "Invia un link di reclamo…"
     },
     "done": {
@@ -268,19 +266,15 @@
     "hideClosed": "Nascondi i chiusi",
     "truncated": "Mostrati gli ultimi 50",
     "act": {
-      "return": "Apri un reso…",
-      "complaint": "Registra un reclamo…",
+      "case": "Registra un reclamo o un reso…",
       "claim": "Invia un link di reclamo…"
     },
     "held": {
-      "return": "Un reso si apre quando qualcosa è stato spedito.",
       "claim": "Il link si invia per una spedizione partita."
     },
     "done": {
       "return": "Il reso {number} è aperto.",
       "complaint": "Il reclamo {number} è registrato.",
-      "complaintPhotos_one": "Il reclamo {number} è registrato; {count} foto non è stata aggiunta.",
-      "complaintPhotos_other": "Il reclamo {number} è registrato; {count} foto non sono state aggiunte.",
       "open": "Aprilo ›"
     }
   },

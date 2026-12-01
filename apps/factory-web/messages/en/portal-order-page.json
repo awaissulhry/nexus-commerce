@@ -499,28 +499,6 @@
     "columnsFailed": "The columns could not be saved. Try again in a moment."
   },
   "claim": {
-    "title": "Report a complaint or a return",
-    "what": "What you report",
-    "kind": {
-      "COMPLAINT": {
-        "title": "A complaint",
-        "hint": "Something is wrong with a piece or a parcel."
-      },
-      "RETURN": {
-        "title": "A return",
-        "hint": "You send a piece back to the factory."
-      }
-    },
-    "piece": "Which piece?",
-    "piecePick": "Choose the piece…",
-    "size": "size {size}",
-    "reason": "Why does it go back?",
-    "reasonPick": "Choose the reason…",
-    "text": "What is wrong? Say which piece.",
-    "textPh": "For example: the left sleeve of suit 2 is too short",
-    "textAria": "What is wrong",
-    "send": "Tell the factory",
-    "piecesFailed": "The pieces of this order could not be read.",
     "held": {
       "mayRequest": "Only colleagues who may ask for returns report one: ask your admin.",
       "reading": "Reading the pieces of this order…",

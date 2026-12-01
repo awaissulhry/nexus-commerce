@@ -28,10 +28,10 @@ import { orderStaysOf, type ShipmentFacts } from './shipments/rows' // os-fx7 (W
 import { ddtBlocksOf, factPlanOf, othersOf, problemsOf } from './shipments/facts' // os-fx7 (W-06, W-07, W-12); os-fx9: the keyed plan
 import { readProblems } from '../../../warehouse/shipments/pod/api' // os-fx7 (W-06): what a tracking problem is
 import { getShipment, previewDdt } from '../../../warehouse/shipments/api' // os-fx7 (W-07, W-12): the DDT refusal, the shared goods
-// ---- F-OS-303: the after-sales doors — the Returns and Quality pages' OWN windows, and the claim link, mounted in place ----
+// ---- F-OS-303 → owr-s2-33 (W-14f): the after-sales doors — the design's ONE "Log a complaint or a return" window, and the claim link ----
 import type { AfterSalesKind } from './shipments/doors'
-import { NewReturnDoor } from '../../returns/NewReturnDoor'
-import { LogComplaintDoor } from '../../../quality/complaints/LogComplaintDoor'
+import { OfficeClaimDoor, type OfficeClaimDone } from './claim/OfficeClaimDoor'
+import { abilitiesOf as orderAbilitiesOf } from '../model'
 import { ClaimLink } from '../../returns/claim-link/ClaimLink'
 import { complaintHref, returnHref } from './links/model'
 // ---- end F-OS-303
@@ -82,6 +82,8 @@ export function useShipmentsActs(input: {
   /* F-OP-121 */ readonly setNotice: (notice: OrderRecordModel['notice']) => void
   /** F-OS-303: a return or a complaint opened from the tab — the order's links (Complaints & returns) are read again. */
   readonly onCaseOpened?: () => void
+  /** owr-s2-33 (W-14f): the subject the customer gave the order (the claim window's "<number> · <subject>"), null when none. */
+  readonly subjectOf?: () => string | null
   /** os-fx9 (N-01): the Shipments tab is the open tab — the rows' own facts (shipments/facts.ts) are read only then. */
   readonly shipmentsOpen: boolean
 }): {
@@ -109,11 +111,11 @@ export function useShipmentsActs(input: {
   const can = useMemo(() => ({ ...depthAbilitiesOf(permissions), pack: false }), [permissions])
   const close = useCallback(() => setOpen(null), [])
   const onShipmentTracking = useCallback((shipmentId: string) => setOpen({ shipmentId, act: 'tracking' }), [])
-  // ---- F-OS-303: Open a return… · Log a complaint… · Send a claim link… (the row's for its shipment, the head's for the order) ----
+  // ---- F-OS-303 → owr-s2-33: Log a complaint or a return… · Send a claim link… (the row's for its shipment, the head's for the order) ----
   const [after, setAfter] = useState<{ readonly kind: AfterSalesKind; readonly shipmentId: string | null } | null>(null)
   const onAfterSales = useCallback((kind: AfterSalesKind, shipmentId?: string) => setAfter({ kind, shipmentId: shipmentId ?? null }), [])
   const onAct = useCallback(
-    (shipmentId: string, act: RowActId, holdId?: string) => (act === 'return' || act === 'complaint' || act === 'claim' ? setAfter({ kind: act, shipmentId }) : setOpen({ shipmentId, act, ...(holdId ? { holdId } : {}) })),
+    (shipmentId: string, act: RowActId, holdId?: string) => (act === 'case' || act === 'claim' ? setAfter({ kind: act, shipmentId }) : setOpen({ shipmentId, act, ...(holdId ? { holdId } : {}) })),
     [],
   )
   const row = open && order ? (order.chain.shipments.find((entry) => entry.id === open.shipmentId) ?? null) : null
@@ -138,14 +140,16 @@ export function useShipmentsActs(input: {
   caseOpened.current = input.onCaseOpened
   // Opened: the list reads itself again and the order says it once, with the door to the case's own page.
   const opened = useCallback(
-    (words: NoticeWords, href: string, tone: 'success' | 'warning' = 'success') => {
+    (words: NoticeWords, href: string) => {
       setAfter(null)
       caseOpened.current?.()
-      setNotice({ tone, words, door: { href, words: os('after.done.open') } })
+      setNotice({ tone: 'success', words, door: { href, words: os('after.done.open') } })
     },
     [setNotice],
   )
-  const afterSalesDoor = after && order ? afterSalesDoorOf({ after, order, prefix, close: closeAfter, opened }) : null
+  // owr-s2-33: who may log a complaint (Quality's log) or open a return (Returns' create) — the order page's own abilities.
+  const claimCan = useMemo(() => orderAbilitiesOf(permissions), [permissions])
+  const afterSalesDoor = after && order ? afterSalesDoorOf({ after, order, prefix, close: closeAfter, opened, can: claimCan, subject: input.subjectOf?.() ?? null }) : null
   // ---- end F-OS-303
 
   // ---- F-OP-121: Create shipment… in place ----
@@ -361,25 +365,32 @@ function doorOf(input: {
 }
 // ── end F-OS-201 … F-OS-204 ──
 
-// ── F-OS-303 (order SHIPMENTS tab, 10-design §5 / §6; 18-lead-settles L8) ─────────────────────────────────────────────────────────────
-/** The after-sales window open: Returns' New return, Quality's Log complaint (this customer, order and shipment), or the claim link. */
+// ── F-OS-303 (order SHIPMENTS tab, 10-design §5 / §6; 18-lead-settles L8) → owr-s2-33 (W-14f) ────────────────────────────────────────
+/**
+ * The after-sales window open: the design's ONE "Log a complaint or a return" (P/ship.js:188-193; its container record/claim saves
+ * through Quality's and Returns' EXISTING commands; from a shipment's row, about that shipment), or the claim link.
+ */
 function afterSalesDoorOf(input: {
   readonly after: { readonly kind: AfterSalesKind; readonly shipmentId: string | null }
   readonly order: Order
   readonly prefix: string
   readonly close: () => void
-  readonly opened: (words: NoticeWords, href: string, tone?: 'success' | 'warning') => void
+  readonly opened: (words: NoticeWords, href: string) => void
+  /** owr-s2-33: the reader's rights on the two commands. */
+  readonly can: Pick<ReturnType<typeof orderAbilitiesOf>, 'complaintsLog' | 'returnsManage'>
+  /** owr-s2-33: the subject the customer gave the order (null: none). */
+  readonly subject: string | null
 }): ReactNode {
   const { after, order, prefix, close, opened } = input
   const key = `${after.kind}:${after.shipmentId ?? order.id}`
-  // The customer is the order's (the only choice in the window); the shipment chosen when it came from a row.
-  const party = { id: order.partyId, code: order.party?.code ?? '—', legalName: order.party?.legalName ?? '—', tradeName: null }
-  const seed = { party, salesOrderId: order.id, ...(after.shipmentId ? { shipmentId: after.shipmentId } : {}) }
   switch (after.kind) {
-    case 'return':
-      return createElement(NewReturnDoor, { key, seed, companyId: order.companyId, onClose: close, onCreated: (made) => opened(os('after.done.return', { number: made.number }), returnHref(prefix, made.id)) })
-    case 'complaint':
-      return createElement(LogComplaintDoor, { key, seed, companyId: order.companyId, prefix, onClose: close, onLogged: (made, failed) => opened(failed > 0 ? os('after.done.complaintPhotos', { number: made.number, count: failed }) : os('after.done.complaint', { number: made.number }), complaintHref(prefix, made.id), failed > 0 ? 'warning' : 'success') })
+    case 'case': {
+      // The design's subtitle: "SEED-SO-0101 · Spring kit 2026" (no subject: the number alone).
+      const title = input.subject ? `${order.number} · ${input.subject}` : order.number
+      const done = (made: OfficeClaimDone) =>
+        made.kind === 'COMPLAINT' ? opened(os('after.done.complaint', { number: made.number }), complaintHref(prefix, made.id)) : opened(os('after.done.return', { number: made.number }), returnHref(prefix, made.id))
+      return createElement(OfficeClaimDoor, { key, order, title, shipmentId: after.shipmentId, can: input.can, onDone: done, onClose: close })
+    }
     case 'claim': {
       const shipment = after.shipmentId ? order.chain.shipments.find((row) => row.id === after.shipmentId) : null
       return createElement(ClaimLink, { key, partyId: order.partyId, record: shipment ? { type: 'Shipment' as const, id: shipment.id, number: shipment.number } : { type: 'SalesOrder' as const, id: order.id, number: order.number }, onClose: close })
