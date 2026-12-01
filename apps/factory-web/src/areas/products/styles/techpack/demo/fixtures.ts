@@ -114,6 +114,7 @@ const BASE: TechPackFacts = {
     id: STYLE_ID,
     code: 'DEMO-JKT-01',
     name: 'Giacca Touring Demo',
+    productName: 'Giacca Touring Demo',
     shortDescription: 'Giacca touring in pelle con protezioni spalla e gomito, membrana impermeabile.',
     longDescription: null,
     textLanguage: 'it',
