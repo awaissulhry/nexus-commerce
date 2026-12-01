@@ -12,7 +12,8 @@ import { pairOf, WhereLook, type WhereLookModel } from './view/overview/LookWher
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab } from './view/OverviewTab'
 import { WrittenLook } from './view/overview/LookCards'
-import { ClaimWindowBody, CLAIM_TEXT_MAX, type ClaimWindowModel } from './view/ClaimWindow'
+import { ClaimWindowBody, CLAIM_TEXT_MAX, type ClaimWindowModel } from '../../../lib/order-claim/view/ClaimWindow' // owr-s2-33: ONE window, both doors
+import { ReaderProvider } from '../../../lib/i18n/provider'
 import { agreementOf, AsksChangesBody, canChangeOf, changeStageOf } from './view/AsksChangesWindow'
 import { textCardOf } from '../../../lib/order-draft/written'
 import { textCardOf as officeTextCardOf } from '../../../areas/sales/orders/record/band/model'
@@ -193,7 +194,9 @@ describe('P7 — "Report a complaint or a return": the order’s window on the R
     failed: null,
     ...over,
   })
-  const drawClaim = (over: Partial<ClaimWindowModel> = {}, locale: 'en' | 'it' = 'en') => textOf(render(createElement(ClaimWindowBody, { model: claimModel(over), actions: { onClose: () => undefined } }), locale))
+  // owr-s2-33: the portal reads the ONE window as a reader outside (its words: "Report…", "Tell the factory", voi)
+  const outside = (over: Partial<ClaimWindowModel> = {}) => createElement(ReaderProvider, { reader: 'outside', children: createElement(ClaimWindowBody, { model: claimModel(over), actions: { onClose: () => undefined } }) })
+  const drawClaim = (over: Partial<ClaimWindowModel> = {}, locale: 'en' | 'it' = 'en') => textOf(render(outside(over), locale))
 
   it('the design’s face: A complaint / A return with their words, "What is wrong? Say which piece." — one piece: no piece question', () => {
     const text = drawClaim()
@@ -226,7 +229,7 @@ describe('P7 — "Report a complaint or a return": the order’s window on the R
   })
 
   it('wall: the window names only this customer’s order (its own number), never an office series or another brand', () => {
-    const html = render(createElement(ClaimWindowBody, { model: claimModel({ title: 'Your order 4' }), actions: { onClose: () => undefined } }))
+    const html = render(outside({ title: 'Your order 4' }))
     expect(html.match(/\b(SO|RQ|SH)-\d{4}-\d+/)).toBeNull()
     expect(scanText(html, BRAND_ALPHA)).toEqual([])
   })
