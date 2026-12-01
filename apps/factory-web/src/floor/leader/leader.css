@@ -610,9 +610,23 @@
   background: var(--nds-primary);
   color: var(--nds-text-inverse);
 }
-.fw-ld-give-q {
-  margin: 0 0 var(--nds-space-8);
-  font-weight: var(--nds-font-weight-bold);
+/* owr-s5-26 step 10 (look W-97 (3): the people card 29 / P 17 px under 'Give it to whom?'; P v2.css:1186 `.fsteps{display:grid;gap:12px}`
+   holds the question and the card): the window's parts 12 px apart (it was the floor body's 16 + the question's own 8 below). The question
+   is help2.css `.fw-h2-q` (18 px, semibold, 1.45). On a screen up to 860 px high (the phone; P q-floor.css:71 `@media (max-height:860px)`)
+   P draws them 10 px apart and the body 12 px from the head and the window's end (`.mbody:has(> .fsteps){padding-top:12px;
+   padding-bottom:12px}`; the floor window's own 18 is BASE's, shell/base.css) — only the window that gives a basket to a person (P's
+   `.fsteps`); the one that gives a person a basket keeps the floor window's 18. */
+.fw-floor-dialog-body.fw-ld-give {
+  gap: var(--nds-space-12);
+}
+@media (max-height: 860px) {
+  .fw-floor-dialog-body.fw-ld-give {
+    gap: var(--nds-space-10);
+  }
+  .nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-b:has(> .fw-ld-give > .fw-ld-who) {
+    padding-top: var(--nds-space-12);
+    padding-bottom: var(--nds-space-12);
+  }
 }
 /* owr-s5-19 step 2 (look row W-97 (1); P q-floor.css:73–74 `.fwrow > .grow.b`, `@media (max-width:379px)`): the held basket's chip says
    its short NAME ("B-0405", give.ts), so the person's name keeps its room; on the narrowest phones the row's gap is 10 px and the name

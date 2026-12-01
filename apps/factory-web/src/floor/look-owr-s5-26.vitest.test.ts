@@ -356,3 +356,27 @@ describe('step 9 — Give a basket\'s three-line row as P\'s `.fb` (W-89 (r); P 
     expect(parts).toMatch(/function RowChips[\s\S]*?<span className="fw-ld-chips">/)
   })
 })
+
+describe('step 10 — Give to: "Give it to whom?" as P\'s `.b`, the people card 12 px under it, the phone\'s body 12 px (W-97 (3); P/fsteps.js:150, v2.css:1186, q-floor.css:71)', () => {
+  const view = src('./leader/view/GiveWindowView.tsx')
+  const css = src('./leader/leader.css')
+
+  it('the question is the floor window\'s ONE question part (18 px, semibold, 1.45), its sheet loaded; the old bold class is gone', () => {
+    expect(view).toContain("<p className=\"fw-h2-q\">{tb('give.whom')}</p>")
+    expect(view).toContain("import '../../basket/help/help2.css'")
+    expect(view).not.toContain('fw-ld-give-q')
+    expect(css).not.toContain('.fw-ld-give-q')
+  })
+
+  it('the window\'s parts 12 px apart (P `.fsteps{gap:12px}`), the card the question\'s next part', () => {
+    expect(ruleOf(css, '.fw-floor-dialog-body.fw-ld-give')).toContain('gap: var(--nds-space-12);')
+    expect(view).toMatch(/<p className="fw-h2-q">\{tb\('give\.whom'\)\}<\/p>\s*<div className="fw-ld-card-box fw-ld-who"/)
+    expect(view).toContain('<div className="fw-floor-dialog-body fw-ld-give">')
+  })
+
+  it('up to 860 px high (the phone): 10 px apart and the body 12 px above and below — only the window that gives to a person', () => {
+    expect(css).toMatch(/@media \(max-height: 860px\) \{\s*\.fw-floor-dialog-body\.fw-ld-give \{\s*gap: var\(--nds-space-10\);\s*\}\s*\.nds-backdrop > \.nds-modal\.fw-floor-dialog > \.nds-modal-b:has\(> \.fw-ld-give > \.fw-ld-who\) \{\s*padding-top: var\(--nds-space-12\);\s*padding-bottom: var\(--nds-space-12\);\s*\}\s*\}/)
+    // one weight above BASE's floor window body (shell/base.css), which keeps its 18 everywhere else
+    expect(src('../shell/base.css')).toContain('.nds-backdrop > .nds-modal.fw-floor-dialog > .nds-modal-b {\n  padding: 18px 20px;\n}')
+  })
+})
