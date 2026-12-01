@@ -221,7 +221,7 @@ describe('B-TH-256 — what points at the order', () => {
     for (const locale of ['en', 'it'] as const) {
       const html = draw('th-256-links', locale)
       const text = textOf(html)
-      expect(text).toContain(locale === 'en' ? 'Complaints and returns' : 'Reclami e resi')
+      expect(text).toContain(locale === 'en' ? 'Complaints & returns' : 'Reclami e resi') // owr-s2-36 step 3: the design's "&" (P/ship.js:168)
       // F-OS-104: one list, newest first, both kinds; the closed complaint folds behind "Show 1 closed".
       for (const number of ['RCL-2026-0012', 'RMA-2026-0031']) expect(text).toContain(number)
       expect(text).not.toContain('RCL-2026-0009')
@@ -242,7 +242,7 @@ describe('B-TH-256 — what points at the order', () => {
     const none = textOf(draw('th-256-links-none'))
     expect(none).toContain('Nothing reported for this order.')
     const manager = textOf(draw('th-256-repromise-manager'))
-    expect(manager).not.toContain('Complaints and returns')
+    expect(manager).not.toContain('Complaints & returns')
     expect(manager).not.toContain('RCL-2026-0012')
   })
 

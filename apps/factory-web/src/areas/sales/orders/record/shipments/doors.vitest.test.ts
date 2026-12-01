@@ -201,13 +201,15 @@ describe('F-OS-303 → owr-s2-33 (W-14f): ONE "Log a complaint or a return…" (
     expect(afterSalesRowActs(row('SHIPPED'), BOTH).map((entry) => entry.label)).toEqual([{ key: 'after.act.case' }, { key: 'ships.act.claim' }])
   })
 
-  it('the head: ONE "Log a complaint or a return…" once something left (P/ship.js:167 `W.left > 0`, else none), the claim link in its ⋯', () => {
+  // owr-s2-36 step 3 (pins moved, look round 6 W-14f; P/ship.js:168): the head is the button + ⓘ only — no ⋯, so no order-level claim link
+  // there (each shipped row's own menu keeps "Send a claim link…", above).
+  it('the head: ONE "Log a complaint or a return…" once something left (P/ship.js:167 `W.left > 0`, else none), and nothing else', () => {
     const none = { chain: { ...ready.chain, shipments: [row('DRAFT')] } }
-    expect(afterSalesDoorsOf(none, BOTH)).toEqual({ buttons: [], claim: { kind: 'claim', label: { key: 'after.act.claim' }, held: { key: 'after.held.claim' } } })
+    expect(afterSalesDoorsOf(none, BOTH)).toEqual({ buttons: [] })
     const left = { chain: { ...ready.chain, shipments: [row('DRAFT'), row('RETURNED', { id: 'sh-2' })] } }
-    expect(afterSalesDoorsOf(left, BOTH)).toEqual({ buttons: [{ kind: 'case', label: { key: 'after.act.case' }, held: null }], claim: { kind: 'claim', label: { key: 'after.act.claim' }, held: null } })
-    expect(afterSalesDoorsOf(left, {})).toEqual({ buttons: [], claim: null })
-    expect(afterSalesDoorsOf(left, { complaintsLog: true })).toEqual({ buttons: [{ kind: 'case', label: { key: 'after.act.case' }, held: null }], claim: null })
+    expect(afterSalesDoorsOf(left, BOTH)).toEqual({ buttons: [{ kind: 'case', label: { key: 'after.act.case' }, held: null }] })
+    expect(afterSalesDoorsOf(left, {})).toEqual({ buttons: [] })
+    expect(afterSalesDoorsOf(left, { complaintsLog: true })).toEqual({ buttons: [{ kind: 'case', label: { key: 'after.act.case' }, held: null }] })
     expect(afterSalesDoorsOf(left, { returnsManage: true }).buttons.map((door) => door.kind)).toEqual(['case'])
   })
 })

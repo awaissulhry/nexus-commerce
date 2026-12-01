@@ -10,7 +10,7 @@ import { word, wordOf, type ShipWord } from './word'
  * says which shipment it is about (a complaint names its shipment; a return line names none, so a return says "this order's
  * garments"), what (its pieces; a complaint's category and severity), its status ("Waiting for your yes" while a return waits to be
  * authorised) and what comes next (what the customer wants, the answer's due day, the replacement order). Closed cases fold behind
- * "Show N closed"; a list cut at its limit says so. Titled by what the reader may see (P0-B8): both rights "Complaints and returns",
+ * "Show N closed"; a list cut at its limit says so. Titled by what the reader may see (P0-B8): both rights "Complaints & returns",
  * returns only "Returns", complaints only "Complaints", neither: no section. The tab only lists a case: each lives on its own page.
  */
 

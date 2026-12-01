@@ -156,13 +156,12 @@ export interface AfterSalesDoor {
   readonly held: ShipWord | null
 }
 
-/** The section head's doors: "Log a complaint or a return…" as its button once something left, Send a claim link… in its ⋯. */
-export function afterSalesDoorsOf(order: Pick<Order, 'chain'>, can: Pick<OrderAbilities, 'returnsManage' | 'complaintsLog'>): { readonly buttons: readonly AfterSalesDoor[]; readonly claim: AfterSalesDoor | null } {
+/** The section head's door: "Log a complaint or a return…" as its button once something left (owr-s2-36: no ⋯ on that head). */
+export function afterSalesDoorsOf(order: Pick<Order, 'chain'>, can: Pick<OrderAbilities, 'returnsManage' | 'complaintsLog'>): { readonly buttons: readonly AfterSalesDoor[] } {
   // Something has left: a shipment shipped, delivered or brought back by the carrier.
   const left = order.chain.shipments.some((row) => LEFT_STATES.has(row.status) || row.status === 'RETURNED')
-  return {
-    buttons: left && mayCase(can) ? [{ kind: 'case', label: word('after.act.case'), held: null }] : [],
-    claim: can.returnsManage ? { kind: 'claim', label: word('after.act.claim'), held: left ? null : word('after.held.claim') } : null,
-  }
+  // owr-s2-36 step 3 (W-14f; P/ship.js:168): the head's button only — the order-level "Send a claim link…" of the section's ⋯ went with
+  // that ⋯ (each shipment row's own menu keeps it: afterSalesRowActs).
+  return { buttons: left && mayCase(can) ? [{ kind: 'case', label: word('after.act.case'), held: null }] : [] }
 }
 // ── end F-OS-303 ──

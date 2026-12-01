@@ -228,9 +228,6 @@
   "after": {
     "part": "i reclami e i resi",
     "info": "Cosa ha segnalato il cliente sulla merce spedita, e a che punto è ogni caso. La scheda elenca soltanto un caso: ognuno vive nella sua pagina.",
-    "more": "Altro per reclami e resi",
-    "openReturns": "Apri Vendite › Resi e riparazioni ›",
-    "openComplaints": "Apri Qualità › Reclami ›",
     "answer": {
       "open_one": "{count} aperto",
       "open_other": "{count} aperti",
@@ -266,11 +263,7 @@
     "hideClosed": "Nascondi i chiusi",
     "truncated": "Mostrati gli ultimi 50",
     "act": {
-      "case": "Registra un reclamo o un reso…",
-      "claim": "Invia un link di reclamo…"
-    },
-    "held": {
-      "claim": "Il link si invia per una spedizione partita."
+      "case": "Registra un reclamo o un reso…"
     },
     "done": {
       "return": "Il reso {number} è aperto.",
