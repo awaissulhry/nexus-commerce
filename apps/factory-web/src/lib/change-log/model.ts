@@ -109,6 +109,22 @@ export const actionWordKeyOf = (action: string): string => `action.${actionKeyOf
  */
 export const whatWordKeyOf = (action: string): string => `what.${actionKeyOf(action)}`
 
+/**
+ * owr-b-35 (35.b5; S2 look round 7 M-48, shared-asks 2026-12-01 08:55; prototype js/rec.js:575 storiesTable `<b>${esc(s.what)}</b>`: the
+ * nouns "Status", "Design", "Promised date"): WHAT changed, in the log's own rows — the design's noun (`what.<KEY>`) when the row says its
+ * before → after; a row the server sends with neither keeps its action's words ("At our warehouse", "Files downloaded", "Changed on the
+ * floor"): a noun alone would say nothing. An action the domain does not name (OTHER) between two states is the order's status
+ * (`kind.status`, "Status"), as the design's rows name it.
+ */
+export function whatKeyOfRow(row: Pick<LogRow, 'action' | 'from' | 'to'>): string {
+  if (!row.from && !row.to) return actionWordKeyOf(row.action)
+  const key = actionKeyOf(row.action)
+  return key === 'OTHER' && (row.from?.kind === 'LIFE' || row.to?.kind === 'LIFE') ? 'kind.status' : `what.${key}`
+}
+
+/** owr-b-35 (35.b5; prototype rec.js:575, the design's rows name no order number): the part a row is about — never the order itself. */
+export const partLabelOf = (subject: LogRow['subject']): string | null => (subject.kind === 'ORDER' ? null : subject.label)
+
 /** The subject's words before its label (`subject.<KIND>`: "Line", "Shipment", "Basket" …), or none for the order itself. */
 export function subjectKeyOf(subject: LogRow['subject']): string | null {
   return ['LINE', 'SHIPMENT', 'FILE', 'BASKET', 'REQUEST'].includes(subject.kind) ? `subject.${subject.kind}` : null
@@ -122,7 +138,7 @@ export const dayValueOf = (value: string): string => (/^\d{4}-\d{2}-\d{2}$/.test
 /** From this room (CSS px of the part's own box) the log is a table; under it a list (change-log.css says the same, in @container). */
 export const CHANGE_LOG_WIDE_PX = 720
 
-/** The form the part takes in a room of `width` px: a table (when · who · what · from → to) or a list (a phone, a narrow page). */
+/** The form the part takes in a room of `width` px: a table (owr-b-35: when · what · before → after · why · who) or a list (a phone, a narrow page). */
 export const changeLogFormOf = (width: number): 'table' | 'list' => (width >= CHANGE_LOG_WIDE_PX ? 'table' : 'list')
 
 // ---- the reads' states ------------------------------------------------------------------------------------------------------------

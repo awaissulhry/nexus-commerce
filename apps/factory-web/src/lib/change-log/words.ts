@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { formatDate, formatDateTime, formatNumber } from '../i18n/format'
+import { formatDate, formatDateTime, formatDayTime, formatNumber } from '../i18n/format'
 import type { Locale } from '../i18n/locales'
 import { catalogueFor, createTranslator, type Reader, type Translate } from '../i18n/messages'
 import { useLocale, useReader } from '../i18n/provider'
@@ -15,8 +15,13 @@ export const CHANGE_LOG_NS = 'change-log'
 
 export interface ChangeLogWords {
   readonly t: Translate
-  /** A time of a row ("28/11/2026, 09:14"). */
+  /** A time of a row ("28/11/2026, 09:14"): the log's hover words (and other lists' titles). */
   readonly when: (at: string) => string
+  /**
+   * owr-b-35 (35.b4; S2 look M-48): a row's time as the design's Changes table writes it — day/month and the 24-hour time, no year, in
+   * the site's zone ("26/11 07:30"; prototype js/rec.js:575 `fmtT(s.t)`, js/core.js:343).
+   */
+  readonly short: (at: string) => string
   /** A DATE value (a calendar day or an instant) as a day. */
   readonly day: (value: string) => string
   readonly count: (n: number) => string
@@ -31,6 +36,7 @@ export function changeLogWordsFor(locale: Locale, reader: Reader = 'office'): Ch
     words = Object.freeze({
       t: createTranslator(locale, catalogueFor(locale, CHANGE_LOG_NS, reader)),
       when: (at: string) => formatDateTime(at, { locale }),
+      short: (at: string) => formatDayTime(at, { locale }), // owr-b-35 (35.b4)
       day: (value: string) => formatDate(dayValueOf(value), { locale }),
       count: (n: number) => formatNumber(n, locale),
     })
