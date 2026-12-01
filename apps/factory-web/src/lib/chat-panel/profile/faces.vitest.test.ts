@@ -175,3 +175,27 @@ describe('owr-s1-14 — the office order band\'s People opens the chat info in t
     expect(readFileSync(new URL('../../../areas/sales/orders/record/view/OverviewTab.tsx', import.meta.url), 'utf8')).toContain('<PeopleCard order={order} model={model} actions={actions} />')
   })
 })
+
+// ---- owr-s1-21 (S2's ask 2026-12-01 08:55 "the portal order band's FACES still differ"; look M-40 r7 + look/S1 r35; prototype
+// chat.js:38 `peopleBtn`, v2.css:711 `.avstack .av{border:2px solid var(--nds-surface)}`, v2.css:1394 `.avstack .av{margin-left:-4px}`) --
+describe('owr-s1-21 — the band faces as the design draws them (both doors: one peopleBtn)', () => {
+  const css = readFileSync(new URL('./profile.css', import.meta.url), 'utf8')
+  const rule = (selector: string) => {
+    const at = css.indexOf(`${selector} {`)
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at) + 1)
+  }
+  it('a face is 24 px in all: a 2 px ring in the button\'s surface INSIDE it (no tone line, no shadow ring outside), overlapping 4 px', () => {
+    // moved from owr-s1-6's −7 px + `box-shadow: 0 0 0 2px` (a 28 px face with the tone's line inside the ring): the design's ring is the border.
+    expect(rule('.fw-cpp-stack > .fw-cpp-face')).toBe('.fw-cpp-stack > .fw-cpp-face { margin-inline-start: -4px; border: 2px solid var(--nds-surface); }')
+    expect(rule('.fw-cpp-stack > .fw-cpp-face:first-child')).toBe('.fw-cpp-stack > .fw-cpp-face:first-child { margin-inline-start: 0; }')
+    expect(css).not.toMatch(/\.fw-cpp-stack[^{]*\{[^}]*box-shadow/)
+    // The face keeps the box the tile's own rule gives it (border-box): the ring takes room from the disc, never adds to the 24.
+    expect(rule('.fw-cpp-face')).toContain('box-sizing: border-box;')
+    expect(rule('.fw-cpp-face.is-24')).toBe('.fw-cpp-face.is-24 { --fw-cpp-face: 24px; }')
+    expect(rule('.fw-cpp-pbtn')).toBe('.fw-cpp-pbtn { gap: 8px; }')
+  })
+  it('the office band and the portal band draw the SAME part (BandPeopleFaces and the portal shell both mount PeopleFaces)', () => {
+    expect(readFileSync(new URL('../../../areas/_shared/record-frame/BandPeopleFaces.tsx', import.meta.url), 'utf8')).toContain('<PeopleFaces\n      door="office"')
+    expect(readFileSync(new URL('../../../portal/shell/PortalShell.tsx', import.meta.url), 'utf8')).toContain('<PeopleFaces door="portal" chat={bandChatKey} api={chats.api} />')
+  })
+})

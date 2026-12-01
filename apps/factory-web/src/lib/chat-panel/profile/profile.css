@@ -408,7 +408,11 @@
 .fw-cpp-more { margin-block-start: 8px; }
 
 /* ── the band's faces (chat.js:38 `peopleBtn`, v2.css:711) ───────────────────────────────────────────────────────────── */
+/* owr-s1-21 (S2's ask 2026-12-01 08:55, look M-40 r7 / r35; prototype v2.css:711 `.avstack .av{border:2px solid var(--nds-surface)}` +
+   v2.css:1394 `.avstack .av{margin-left:-4px}` "the faces of '4 people' overlap less"): a band face is 24 px in ALL — its 2 px ring in
+   the button's surface takes the place of the tone's 1 px line (so the tone's disc is 20 px and no tone line shows), never a ring
+   drawn outside the 24 px; the next face overlaps it by 4 px. The office band and the portal band alike (one `peopleBtn`, rec.js:81). */
 .fw-cpp-pbtn { gap: 8px; }
 .fw-cpp-stack { display: inline-flex; }
-.fw-cpp-stack > .fw-cpp-face { margin-inline-start: -7px; box-shadow: 0 0 0 2px var(--nds-surface); }
+.fw-cpp-stack > .fw-cpp-face { margin-inline-start: -4px; border: 2px solid var(--nds-surface); }
 .fw-cpp-stack > .fw-cpp-face:first-child { margin-inline-start: 0; }
