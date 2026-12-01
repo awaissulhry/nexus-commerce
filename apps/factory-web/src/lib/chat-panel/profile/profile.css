@@ -316,7 +316,10 @@
   border-radius: 12px;
   background: var(--nds-primary-soft);
 }
-.fw-cpp-link { padding: 0; border: 0; background: none; color: var(--nds-text-link); font: inherit; text-decoration: underline; cursor: pointer; }
+/* owr-s1-21 (r5-left L6, look r23; prototype base.css:143-144 `.linkbtn{border:0;background:transparent;padding:0;color:var(--nds-text-link);
+   font-weight:600;text-align:left}` `.linkbtn:hover{text-decoration:underline}`, a button: one piece that goes whole to the next line). */
+.fw-cpp-link { display: inline-block; padding: 0; border: 0; background: none; color: var(--nds-text-link); font: inherit; font-weight: var(--nds-font-weight-semibold); text-align: start; text-decoration: none; cursor: pointer; }
+.fw-cpp-link:hover { text-decoration: underline; }
 
 /* ── the media tabs (v2.css:709-710) ─────────────────────────────────────────────────────────────────────────────────── */
 .fw-cpp-tabs { display: flex; gap: 6px; padding: 2px 0 8px; overflow-x: auto; }

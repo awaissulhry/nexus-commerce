@@ -213,7 +213,9 @@ body:has(.fw-portal) > .fw-skip {
   font-weight: var(--nds-font-weight-semibold);
 }
 
-/* owr-s1-17 (look r1; prototype base.css:92 `.ptop .tbtn.person`: 36 high, the line, 12 px at each side, semibold): the person button. */
+/* owr-s1-17 (look r1; prototype base.css:92 `.ptop .tbtn.person`: 36 high, the line, 12 px at each side, semibold): the person button.
+   owr-s1-21 (r5-left L1; base.css:91 `.ptop .tbtn{color:var(--nds-text)}`, the portal's body size as the top bar's Chat): the name 16 px
+   in the text colour (it was the DS button's 13 px). */
 .fw-pmenu > .nds-btn {
   height: 36px;
   min-height: 36px;
@@ -221,6 +223,8 @@ body:has(.fw-portal) > .fw-skip {
   padding: 0 var(--nds-space-12);
   border-radius: var(--nds-radius-lg);
   font-weight: var(--nds-font-weight-semibold);
+  font-size: var(--nds-density-font-body);
+  color: var(--nds-text);
 }
 
 /* owr-s1-10 (item 4, look r3 r5 r11: "top-bar Chat not filled while the panel is open"; prototype v2.css:490 `.chatbtn[aria-pressed="true"]`
@@ -270,6 +274,9 @@ body:has(.fw-portal) > .fw-skip {
   border-radius: var(--nds-radius-round);
   background: var(--nds-grid-tone-emerald-bg);
   color: var(--nds-grid-tone-emerald-fg);
+  /* owr-s1-21 (r5-left L1; prototype ui.js:181 `avatar(p, 26)`, v2.css:67 `.av{border:1px solid var(--t-rule)}`): the tone's 1 px ring. */
+  border: 1px solid var(--nds-grid-tone-emerald-rule);
+  box-sizing: border-box;
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-bold);
 }
