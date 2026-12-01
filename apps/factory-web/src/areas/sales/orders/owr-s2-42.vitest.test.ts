@@ -10,7 +10,7 @@ import { EMPTY_HISTORY, removeLine, reviewRowsOf, setCell, setText } from './rec
 import type { ReviewState } from './record/lines-tab-model'
 import { ReviewSave } from './record/view/lines/ReviewSave'
 import { flowMaterialsOf } from './record/production/materials'
-import { madeWorkOrdersOf, printAgainShownOf, printedOnceOf } from './record/print/model'
+import { printAgainShownOf } from './record/print/model'
 import { DesignBarCount, PhoneDesignCard } from './list/view/OrdersListView'
 import { orderPeopleOf, personChipsOf, type MemberFace } from './record/overview/people'
 import { requestHeadOf, requestTitleOf } from './draft/request-title'
@@ -146,7 +146,7 @@ describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Li
   const production = demoOrder('IN_PRODUCTION')
   const draft = removeLine(setCell(EMPTY_HISTORY, production, LINE_BLK, '50', 3), production, LINE_RED).draft
   const preview = (over: Partial<AmendPreview> = {}): AmendPreview => ({ ...AMEND_PREVIEW, ok: true, problems: [], amountChanges: true, totalUp: true, ...over })
-  const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, why: null, words: '', ask: null, tell: { words: '', chosen: null }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
+  const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, why: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
   const draw = (over: { subject?: string | null; seesPrices?: boolean; locale?: 'en' | 'it' } = {}) =>
     render(createElement(ReviewSave, { order: production, subject: over.subject ?? null, draft, review: review(), seesPrices: over.seesPrices ?? true, freeze: null, floors: {}, saving: false }), over.locale ?? 'en')
 
@@ -276,30 +276,16 @@ describe('owr-s2-42 item 6 — M-113: the portal List\'s picture window says "<n
   })
 })
 
-// ---- item 7: M-118 — ONE "printed once" fact for the Print again door AND its window -----------------------------------------------------
-describe('owr-s2-42 item 7 — M-118: the door and its window read the SAME fact (printedOnceOf)', () => {
-  const preview = (ids: readonly (string | null)[]) => ({ workOrders: ids.map((workOrderId) => ({ workOrderId })) })
-
-  it('the preview\'s EXISTING work orders (an id) count; one the print would make (no id) does not', () => {
-    expect(madeWorkOrdersOf(preview(['wo-1', null]))).toBe(1)
-    expect(madeWorkOrdersOf(preview([null, null]))).toBe(0)
-    expect(madeWorkOrdersOf(preview([]))).toBe(0)
-  })
-
-  it('the look copy\'s SEED-SO-0002 (its seed work order, no first print): the door offers Print again… AND the window draws its pages', () => {
-    // the door (Production › Baskets): the order's own count
+// ---- item 7: M-118 — KEPT by the S2 lead's review (honest UI): the window says the truth of the print preview ------------------------------
+// The door (Production › Baskets) can only know "the order has work orders" (the order read carries no "printed" fact); the window reads
+// the print preview's own `printedAt`. On an order whose work orders were made without a first print (the look copy's SEED-SO-0002) the
+// door offers Print again… and the window says, honestly, that it was never printed — never a page list the server then refuses. To make
+// them agree the order read needs the printed fact (an additive server field): named for the lead's list, not built here.
+describe('owr-s2-42 item 7 — M-118 kept: the window keeps the print preview\'s own fact (never a dead end)', () => {
+  it('the door counts work orders; the window decides by the preview\'s printedAt', () => {
     expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 1 }, true)).toBe(true)
-    // the window: the same helper on the preview's existing work orders → printed once → not the "never printed" words
-    expect(printedOnceOf({ workOrders: madeWorkOrdersOf(preview(['wo-seed'])) })).toBe(true)
-    // no work order at all: neither the door nor the window
     expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 0 }, true)).toBe(false)
-    expect(printedOnceOf({ workOrders: madeWorkOrdersOf(preview([null])) })).toBe(false)
-  })
-
-  it('the window no longer decides by printedAt', () => {
-    const window = read('./record/print/PrintAgainWindow.tsx')
-    expect(window).toContain('if (!printedOnceOf({ workOrders: madeWorkOrdersOf(preview) })) setNotPrinted(true)')
-    expect(window).not.toContain('preview.printedAt === null')
+    expect(read('./record/print/PrintAgainWindow.tsx')).toContain('if (preview.printedAt === null) setNotPrinted(true)')
   })
 })
 
