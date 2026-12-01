@@ -17,8 +17,9 @@ import { seed as seedAgreedPrices, type AgreedPricesSeed } from '../../../../../
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
-import { LOCAL_COOKIE_SECRET } from '../../env'
+import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../platform/auth/roles/system-roles'
+import { createOfficeAuth } from '../../platform/auth/sessions/office-auth'
 import { planManualOrder, type ManualOrderBody } from '../sales/orders/manual'
 import { readCatalogue } from '../sales/portal-ordering/catalogue'
 
@@ -90,6 +91,10 @@ beforeAll(async () => {
     await module.seed({ db: database, namespace: NS })
   }
   seeded = await seedAgreedPrices({ db: database, namespace: NS })
+  // F1 (end run 1): the office makes SEED-JKT-01 active, as portal-ordering.pg's catalogue case does — the seed keeps it a DRAFT
+  // (product.ts), and a DRAFT style is in no customer's catalogue (rules.ts mayOffer): S2's readers called the SENT request's
+  // jacket lines "no longer sold to you" and the catalogue held no jacket.
+  await admin(`UPDATE "Style" SET status = 'ACTIVE', version = version + 1 WHERE id = $1`, [JKT01])
   await database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: new Date(), actorId: newId() }))
   const roleIds = new Map((await admin<{ id: string; key: string }>(`SELECT id, key FROM "Role" WHERE "tenantId" = $1`, [T])).map((row) => [row.key, row.id]))
   await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [PEOPLE.owner, T, `owr-s4-1-owner-${run}@example.com`, 'Made-up owner'])
@@ -106,9 +111,12 @@ beforeAll(async () => {
     [newId(), T, companyA, P1, thisYear, JKT01, seeded.leather.cow, step1, PEOPLE.owner, newId(), step11],
   )
   sizes = (await admin<{ size: string }>(`SELECT DISTINCT size FROM "Variant" WHERE "styleId" = $1 AND "colourwayId" = ANY($2::uuid[]) AND status = 'ACTIVE' GROUP BY size HAVING count(DISTINCT "colourwayId") = 2 ORDER BY size`, [JKT01, [JKT01_BLK, JKT01_RED]])).map((row) => row.size)
+  // F1 (end run 1): the app carries an office sign-in (the sessions stay the test's): the accept of a request runs on the app's clock
+  // (platform/portal/tasks/clock appClock), which answered 503 "Office sign-in is not configured" without one (as urgency-world.ts).
+  const officeAuth = createOfficeAuth({ database, environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, pinPepper: LOCAL_PIN_PEPPER, webOrigin: 'http://localhost:3200' })
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-    { database, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
+    { database, officeAuth, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
   )
 }, 900_000)
 

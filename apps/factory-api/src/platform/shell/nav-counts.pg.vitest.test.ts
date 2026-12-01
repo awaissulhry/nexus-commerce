@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -75,6 +76,9 @@ const SESSIONS: Record<string, SessionContext> = {
   priceListsOnly: office(newId(), [grant(['pricelists.view'])]),
   priceGrainOnly: office(newId(), [grant(['money.price'])]),
   prices: office(newId(), [grant(['pricelists.view', 'money.price'])]),
+  // The owner as signed in: its template's permissions AND its grains (`money.<grain>`, grains.ts grainPermission; the owner
+  // template holds every grain). `owner` above carries the permissions only, so no money.price.
+  ownerWithGrains: office(PEOPLE.owner, [grant([...permissionsOf('owner'), ...templateOf('owner')!.grains.map(grainPermission)])]),
   nothing: office(newId(), [grant(['home.view'])]),
   ownerB: { audience: 'office', tenantId: TB.tenant, actorId: newId(), grants: [grant(permissionsOf('owner'))] },
   floor: { audience: 'floor', tenantId: T.tenant, actorId: newId(), siteId: T.siteA1, deviceId: newId(), grants: [grant(permissionsOf('floor_supervisor'), { companies: [T.companyA], sites: [T.siteA1] })] },
@@ -284,7 +288,7 @@ describe('NC-6: Finance › Prices only with pricelists.view AND money.price', (
     // A count that is not a whole number ≥ 0 is never sent.
     expect(await shellNavCounts(callerOf('prices'), {}, { pricesNotEqual: async () => -1 })).toEqual({})
     // The owner holds both: S4's number beside the rest.
-    expect((await shellNavCounts(callerOf('owner'), { siteId: T.siteA1 }, { pricesNotEqual: seven })).pricesNotEqual).toBe(7)
+    expect((await shellNavCounts(callerOf('ownerWithGrains'), { siteId: T.siteA1 }, { pricesNotEqual: seven })).pricesNotEqual).toBe(7)
   })
 })
 
