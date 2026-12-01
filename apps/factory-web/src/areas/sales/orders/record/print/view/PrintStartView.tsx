@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, type ReactElement, type ReactNode } from 'react'
-import { AlertTriangle, CircleAlert, Printer, QrCode, ScanLine } from 'lucide-react'
+import { AlertTriangle, CircleAlert, Printer, ScanLine } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -11,6 +11,7 @@ import { PartReading } from '../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
 import type { PrintPreview } from '../api'
 import { BasketCardPrint } from '../card/BasketCardPrint'
+import { SampleCode } from '../card/SampleCode'
 import { A4_UPRIGHT, codeWordsOf, printSumOf, problemGroupsOf, reasonShown, REASON_MAX, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
 import type { PageMm, Place } from '../place/model'
 import { PageThumb } from './PageThumb'
@@ -86,7 +87,7 @@ export function PrintStartView({ model, actions = NO_ACTIONS }: { model: PrintSt
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('start.readFailed')}>{model.readProblem ? s(model.readProblem) : null}</Banner> : null}
-        {model.state === 'ready' && preview ? <Ready preview={preview} model={model} actions={actions} /> : null}
+        {model.state === 'ready' && preview ? <PrintStartReady preview={preview} model={model} actions={actions} /> : null}
         {model.writeProblem ? (
           <Banner tone="danger" title={s(model.writeProblem.key)}>
             {model.writeProblem.detail}
@@ -97,7 +98,11 @@ export function PrintStartView({ model, actions = NO_ACTIONS }: { model: PrintSt
   )
 }
 
-function Ready({ preview, model, actions }: { preview: PrintPreview; model: PrintStartViewModel; actions: PrintStartViewActions }): ReactElement {
+/**
+ * The window's body once the preview is read (owr-s3-23: its own name, so a test draws it without the window frame — the frame is a
+ * portal and draws nothing on the server).
+ */
+export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { preview: PrintPreview; model: PrintStartViewModel; actions?: PrintStartViewActions }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
   const state = startStateOf(preview)
@@ -170,25 +175,30 @@ function Ready({ preview, model, actions }: { preview: PrintPreview; model: Prin
           <b>{t('start.codeRule')}</b> {t('start.codeRuleWhy')} {model.mayPlace ? t('start.codeTap') : null} {placedByPerson > 0 ? t('start.placedByPerson', { count: placedByPerson }) : null}
         </Banner>
       ) : null}
-      <h3 className="fw-print-h3">{t('start.card.title')}</h3>
+      {/* owr-s3-23 (look S2 round 7, P-7, honest UI): "The basket card" and its sample stand only while a card prints. An order whose
+          sentence says "0 basket cards" (work released before, never printed) draws neither: the design has no card for nothing to
+          print, and a sample would say one comes. P-6 (prototype office.js:156, core.js:178 qrSVG): the sample's code is DRAWN as the
+          design draws one; its number stays the word "Basket 1" — the real number is made at the print. */}
       {sum.cards === null ? (
-        <p className="fw-print-mu">{t('start.cardsAtCutting')}</p>
-      ) : (
-        <BasketCardPrint
-          code={
-            <span className="fw-print-sample-code" title={t('start.card.codeLater')}>
-              <QrCode aria-hidden />
-            </span>
-          }
-          basketNo={t('start.card.no')}
-          label={first?.label ?? preview.baskets.lines[0]?.label ?? ''}
-          customerCode={preview.card?.customerCode ?? ''}
-          due={preview.card?.dueDate ? t('start.card.due', { day: formatDate(preview.card.dueDate, { locale }) }) : null}
-          picture={firstPage?.drawn ? <img src={firstPage.drawn.src} alt="" /> : null}
-          steps={model.sampleSteps}
-          routeLabel={t('start.card.route')}
-        />
-      )}
+        <>
+          <h3 className="fw-print-h3">{t('start.card.title')}</h3>
+          <p className="fw-print-mu">{t('start.cardsAtCutting')}</p>
+        </>
+      ) : sum.cards > 0 ? (
+        <>
+          <h3 className="fw-print-h3">{t('start.card.title')}</h3>
+          <BasketCardPrint
+            code={<SampleCode seed={preview.orderId} label={t('start.card.codeLater')} />}
+            basketNo={t('start.card.no')}
+            label={first?.label ?? preview.baskets.lines[0]?.label ?? ''}
+            customerCode={preview.card?.customerCode ?? ''}
+            due={preview.card?.dueDate ? t('start.card.due', { day: formatDate(preview.card.dueDate, { locale }) }) : null}
+            picture={firstPage?.drawn ? <img src={firstPage.drawn.src} alt="" /> : null}
+            steps={model.sampleSteps}
+            routeLabel={t('start.card.route')}
+          />
+        </>
+      ) : null}
     </>
   )
 }

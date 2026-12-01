@@ -1,7 +1,7 @@
 /* owb-b4 w4.4 (design § 8, § 5s, § 5y; prototype v2.css .logt / .loglist / .fromto) — the change log: layout only, DS tokens only. The
    part's OWN room decides its form (a container query, never the window: a narrow page beside an open chat reads as a phone): a table
-   from 720 px (when · who · what · from → to, a smallest width, scrolling in its card), a list under it. 720 = model.ts
-   CHANGE_LOG_WIDE_PX. */
+   from 720 px (owr-b-35: when · what · before → after · why · who, a smallest width, scrolling in its card), a list under it. 720 =
+   model.ts CHANGE_LOG_WIDE_PX. */
 
 .fw-clog {
   container: fw-clog / inline-size;
@@ -20,31 +20,47 @@
   min-width: 640px;
   border-collapse: collapse;
 }
+/* owr-b-35 (35.b4; S2 look round 7 M-48): the design's Changes table — When · What · Before → after · Why · the answer · Who (prototype
+   js/rec.js:575 storiesTable, `table.lt2.stories`): its heads 11.5 px bold, 7 × 10 px; its cells 13 px, 8 × 10 px, from the top (css/v2.css
+   :888 `table.lt2 …`, :920 `table.stories td{vertical-align:top}`). */
+.fw-clog-table {
+  font-size: var(--nds-font-size-base);
+}
 .fw-clog-table th {
-  padding: var(--nds-space-8);
+  padding: 7px 10px;
   border-bottom: 1px solid var(--nds-border);
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-semibold);
+  font-size: 11.5px;
+  font-weight: var(--nds-font-weight-bold);
   text-align: start;
   white-space: nowrap;
 }
 .fw-clog-table td {
-  padding: var(--nds-space-8);
+  padding: var(--nds-space-8) 10px;
   border-bottom: 1px solid var(--nds-border-subtle);
   vertical-align: top;
 }
 .fw-clog-table tr:last-child td {
   border-bottom: 0;
 }
-.fw-clog-table td:nth-child(3) {
+.fw-clog-table td:nth-child(2) {
   min-width: 150px;
 }
+/* owr-b-35 (35.b4): the time as the design writes it — "26/11 07:30" in the page's own letters, 12 px, never cut (rec.js:575
+   `<td class="nw small qwhen">`; base.css:63 `.small{font-size:12px}`): no mono, no grey. */
 .fw-clog-when {
-  color: var(--nds-text-2);
-  font-family: var(--nds-font-mono);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm);
   white-space: nowrap;
+}
+/* owr-b-35 (35.b5; v2.css:920 `table.stories .ic{width:14px;height:14px;color:var(--nds-text-2)}`, rec.js:575 `gap:7px` + `<b>`): the
+   action's icon 14 px and quiet beside the bold noun. */
+.fw-clog-table .fw-clog-action {
+  gap: 7px;
+}
+.fw-clog-table .fw-clog-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--nds-text-2);
 }
 
 /* ---- the list (a phone's room) ---- */
@@ -125,16 +141,62 @@
   gap: var(--nds-space-6);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-clog-subject,
-.fw-clog-reason {
+.fw-clog-action b {
+  font-weight: var(--nds-font-weight-bold); /* owr-b-35 (35.b5): the design's `<b>` noun */
+}
+.fw-clog-subject {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
+  overflow-wrap: anywhere;
+}
+/* owr-b-35 (35.b4; rec.js:575 `<span class="small muted">why</span>`): the reason 12 px, quiet. */
+.fw-clog-reason {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
   overflow-wrap: anywhere;
 }
 .fw-clog-label {
   font-family: var(--nds-font-mono);
 }
+/* owr-b-35 (35.b4): Why · the answer — the ask's answer chip, then the reason. */
+.fw-clog-why {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+/* owr-b-35 (35.b7; rec.js:575 `<span class="row" style="gap:6px">${avatar(f2, 22)}<span class="small">name</span>`; v2.css:67 `.av`
+   font-size = .38 × its size): Who as a 22 px face of letters and the name, 12 px. */
+.fw-clog-face {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  font-size: var(--nds-font-size-sm);
+}
+.fw-clog-face .fw-rt-av.is-sm {
+  width: 22px;
+  height: 22px;
+  font-size: calc(22px * 0.38);
+}
 .fw-clog-who {
+  overflow-wrap: anywhere;
+}
+/* owr-b-35 (35.b6; rec.js:575 `<span class="muted">from</span> → <b>to</b>`): Before → after in plain words, the before quiet. */
+.fw-clog-ba {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-clog-before {
+  color: var(--nds-text-2);
+  overflow-wrap: anywhere;
+}
+.fw-clog-after {
+  font-weight: var(--nds-font-weight-bold);
   overflow-wrap: anywhere;
 }
 .fw-clog-fromto {

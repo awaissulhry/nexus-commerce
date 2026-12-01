@@ -12,8 +12,8 @@ import type { OrderWorth } from './api' // owr-s2-32 (C-O10c): the worth read's 
  *
  * one line per currency (the customer's own first; never added across currencies), the lines not equal only on the first and only when
  * some are. Without the price grain the same sentences in words ("3 orders": never an amount). The read not in: "Reading the money…";
- * a failed read adds the order tab's own line "Part of the money could not be read…". Under it, quiet: "With {company}." when the
- * reader reaches more than one company, and "{customer} also owes {company}: …" with its door (the same customer's rows in the other
+ * a failed read adds the order tab's own line "Part of the money could not be read…". Under it, quiet (owr-s2-39b: no "With
+ * {company}." any more): "{customer} also owes {company}: …" with its door (the same customer's rows in the other
  * companies). The colour (owr-s2-10c: never a green line while money is late or waits): danger = a late invoice, a late deposit, on
  * hold or over the limit · warning = something open · info (the design's emerald) = nothing open. What is open, late or held is said
  * once, in Balance ("What needs you", the figures): the line no longer repeats it (owr-s2-32: the design's words).
@@ -149,8 +149,6 @@ export interface CustomerAnswer {
   readonly reading: boolean
   /** The green line: one per currency (none without the worth read's right). */
   readonly lines: readonly AnswerLine[]
-  /** "With {company}." — the reader reaches more than one company. */
-  readonly company: MoneyWord | null
   /** The same customer owes another company the reader reaches. */
   readonly elsewhere: readonly AlsoOwes[]
   /** A read failed: the order tab's own line (each section says which, with Try again). */
@@ -206,11 +204,12 @@ export function moneyAnswerOf(input: MoneyTabInput): CustomerAnswer {
   const wall = input.can.price ? [] : [word('orders:moneyTab.head.wallPrice')]
   const core = [input.ageing, input.openItems]
   const failed = [...core, input.refunds, input.ageingElsewhere, input.worth ?? null].some((part) => isFailed(part)) || input.glance?.status === 'error' ? word('orders:moneyTab.head.partFailed') : null
-  const company = input.companies > 1 && input.company ? word('cm.answer.with', { params: { company: input.company.name } }) : null
+  // owr-s2-39b step 5 (look round 7 C-O10c: "With Seed A." after the line; prototype rec.js:223 the line ends with its own words): no
+  // "With {company}." any more — the company the page works in is the top bar's switcher's.
   const reading = isReading(input.worth ?? null)
   const lines = worthLinesOf(input)
   // The colour waits for the page's reads (the ageing, the open items): a late invoice or deposit, on hold or over the limit is red.
-  if (core.some((part) => isReading(part))) return { tone: 'info', reading, lines, company: null, elsewhere: [], failed, wall }
+  if (core.some((part) => isReading(part))) return { tone: 'info', reading, lines, elsewhere: [], failed, wall }
   const figures = figuresOf(input)
   const late = figures.some(anyLate)
   const bad = !!standingOf(input)
@@ -219,7 +218,6 @@ export function moneyAnswerOf(input: MoneyTabInput): CustomerAnswer {
     tone: late || bad ? 'danger' : open ? 'warning' : 'info',
     reading,
     lines,
-    company,
     elsewhere: alsoOwesOf(input),
     failed,
     wall,

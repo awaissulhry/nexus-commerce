@@ -558,30 +558,24 @@
 }
 
 /* ── the order's Team part ─────────────────────────────────────────────────────────────────────────────────────────────────── */
-.fw-otm {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
+/* owr-s3-23 (look S2 round 7, S2R7-2 + S2R7-3; prototype teams.js:117 `<div class="row wrap">` of tChip pills, v2.css:32
+   `.row{display:flex;align-items:center;gap:8px;min-width:0}`): the teams are ONE row of pills that wraps, 8 px apart. The pill — with
+   the leader's small words inside it — is the shared team chip (lib/people-picture). With no team the part hands the section kit no
+   body, so there is no box of its own here any more. */
 .fw-otm-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--nds-space-8) var(--nds-space-16);
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.fw-otm-chip {
+.fw-otm-chips > li {
   display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6);
   min-width: 0;
-}
-.fw-otm-sub {
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-2);
+  max-width: 100%;
 }
 
 /* owb-ss-lm3f (prototype v2.css .deptbar): an order's route as thin segments in each department's tone (lib/department tone vars) */

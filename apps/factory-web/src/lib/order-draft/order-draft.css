@@ -596,6 +596,10 @@
 .fw-od-stilldot { flex: none; width: 8px; height: 8px; border-radius: var(--nds-radius-round); background: var(--nds-border-strong); }
 .fw-od-stilldot.is-need { background: var(--nds-warning); }
 .fw-od-stillgo { flex: none; color: var(--nds-text-muted); }
+/* owr-s2-39b step 4 (look round 7 S2-5: the side panel's STILL OPEN rows ~15 px; prototype v2.css:1272 `.cmp-o{min-height:34px;padding:4px 6px;
+   gap:8px;border-radius:8px;font-size:13px}` — measured on the prototype: 13 px, line 18.85 px, rows 34 px high): the rows at the design's
+   size, in the window's side panel only (the page keeps its own). */
+.fw-od-stillwin .fw-od-stillitem { min-height: 34px; padding: var(--nds-space-4) var(--nds-space-6); gap: var(--nds-space-8); border-radius: var(--nds-radius-lg); font-size: var(--nds-font-size-base); line-height: 1.45; }
 /* Made small: a bar at the bottom right (on a phone above the bottom bar, the width of the screen less its gutters). */
 .fw-odw-bar {
   position: fixed;

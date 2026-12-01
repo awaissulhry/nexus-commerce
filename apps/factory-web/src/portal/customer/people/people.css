@@ -140,13 +140,20 @@
   color: var(--nds-text-2);
   text-align: center;
 }
+/* owr-s1-21 (r5-left L7, look r34 phone; prototype portal.js:150 `<div class="small muted" style="margin-top:10px">${ic('lock')} The factory
+   owner…</div>`, the lock measured 13 px on the design's page): the lock is a 13 px icon IN the line of words (vertical-align middle,
+   base.css:62), a space after it, the words wrapping under it — never a flex item the long words squeeze (it shrank to 6 px on a phone). */
 .fw-ppeople-lock {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-6);
+  display: block;
   margin: var(--nds-space-10) 0 0;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
+}
+.fw-ppeople-lock > svg {
+  display: inline-block;
+  inline-size: 13px;
+  block-size: 13px;
+  vertical-align: middle;
 }
 /* owr-s1-17 (look r34; prototype base.css:196-198 + :203 `.note.info` (14 px in the comfortable portal, line 1.4, 10 × 12 inside, the
    18 px icon), v2.css:613 radius 10): the tinted note at the design's size on a PC and a phone; its lock keeps its 18 px (it shrank to

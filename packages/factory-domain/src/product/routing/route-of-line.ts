@@ -131,7 +131,7 @@ export interface LineRouteStep {
 }
 
 /** owb-pd2: where a line's steps come from (the HTTP answer of GET /sales/orders/:orderId/line-routes uses the same words). */
-// owr-s3-4: STRUCTURE (an order structure chosen by hand) and RULE (one a structure rule gives) — the web words both "Order structure".
+// owr-s3-4: STRUCTURE (an order structure chosen by hand) and RULE (one a structure rule gives) — the web words them "Its order structure" and "By a rule".
 export const LINE_ROUTE_SOURCES = ['REVISION', 'MODEL', 'CUSTOMER', 'EXCEPTION', 'STRUCTURE', 'RULE'] as const
 export type LineRouteSource = (typeof LINE_ROUTE_SOURCES)[number]
 

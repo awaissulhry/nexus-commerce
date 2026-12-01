@@ -13,7 +13,7 @@ import { everyCase, render, textOf } from '../record-thread/parts/testing'
 import { LATEST_CHANGES_MAX, orderLogAnswerSchema, orderLogPath, readLatestChanges, readOrderLog } from './api'
 import { FLOOR_ROWS, OFFICE_ROWS, PORTAL_ROWS, designScreen } from './fixtures'
 import { LOG_ICONS, logIconOf } from './icons'
-import { actionKeyOf, actionWordKeyOf, CHANGE_LOG_START, CHANGE_LOG_WIDE_PX, changeLogFormOf, subjectKeyOf, whoViewOf, withPage, type LogRow } from './model'
+import { actionKeyOf, actionWordKeyOf, CHANGE_LOG_START, CHANGE_LOG_WIDE_PX, changeLogFormOf, partLabelOf, subjectKeyOf, whatKeyOfRow, whoViewOf, withPage, type LogRow } from './model'
 import { ChangeLog, type ChangeLogModel } from './view/ChangeLog'
 import { changeLogWordsFor } from './words'
 
@@ -88,39 +88,87 @@ describe('the room: a table on a PC, a list on a phone (the part\'s own room, ne
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
   })
 
-  it('both forms are drawn and the room shows one: a table with its four heads, a list of the same rows', () => {
+  // owr-b-35 (35.b4; S2 look M-48; prototype js/rec.js:575 storiesTable): the design's five heads, in its order.
+  it('both forms are drawn and the room shows one: a table with the design\'s five heads, a list of the same rows', () => {
     const html = draw(model(OFFICE_ROWS))
     expect(html).toContain('<table class="fw-clog-table">')
-    expect(textOf(html)).toContain('When Who What From → to')
+    expect(textOf(html)).toContain('When What Before → after Why · the answer Who')
+    expect(textOf(html)).not.toContain('From → to')
+    const italian = changeLogWordsFor('it')
+    expect(['head.when', 'head.what', 'head.beforeAfter', 'head.why', 'head.who'].map((key) => italian.t(key))).toEqual(['Quando', 'Cosa', 'Prima → dopo', 'Perché · la risposta', 'Chi'])
     expect(html.match(/<tr data-row=/g)?.length).toBe(OFFICE_ROWS.length)
     expect(html.match(/<li class="fw-clog-item" data-row=/g)?.length).toBe(OFFICE_ROWS.length)
   })
 })
 
-describe('each value kind as its chip', () => {
+// owr-b-35 (35.b6; S2 look M-48; prototype js/rec.js:575 `<span class="muted">from</span> → <b>to</b>`): Before → after in plain words.
+describe('each value kind in plain words: the before quiet, the after bold', () => {
   const html = draw(model(OFFICE_ROWS))
-  it('a life → the StateChip; a department → the DeptChip; a day; a text; a count; a picture → a small RecordPicture; "The design" in words', () => {
-    expect(html).toContain('data-life="READY_TO_SHIP"')
-    expect(html).toContain('data-life="SHIPPED"')
-    expect(html).toContain('fw-dept-chip fw-dept-tone-orange')
-    expect(html).toContain('data-dept="4"')
+  it('a life, a department (its short name), a day, a text, a count in words; a picture → a small RecordPicture; "The design" in words', () => {
+    expect(html).not.toContain('data-life=')
+    expect(html).toContain('<span class="fw-clog-before">Ready to ship</span>')
+    expect(html).toContain('<b class="fw-clog-after">Shipped</b>')
+    expect(html).toContain('<span class="fw-clog-before">Cutting</span>')
+    expect(html).toContain('<b class="fw-clog-after">Stitching</b>')
+    expect(html).not.toContain('data-dept="4"') // a department value is words now; a DEPARTMENT face keeps its chip (below)
     expect(textOf(html)).toContain('04/12/2026')
     expect(textOf(html)).toContain('Brand Alpha shop, Rotterdam')
     expect(html).toContain('fw-rpic fw-rpic-log')
     expect(textOf(html)).toContain('The design')
     expect(textOf(html)).toMatch(/from\s+0\s+to\s+3/)
+    // one side missing: "—" (rec.js:575 `s.from ?? '—'`); none at all: "—" once
+    const half = draw(model([one({ id: 'h', action: 'orders.picture.set', icon: 'image', to: { kind: 'TEXT', text: 'Front' } })]))
+    expect(half).toContain('<span class="fw-clog-before">—</span>')
+    expect(half).toContain('<b class="fw-clog-after">Front</b>')
+    expect(draw(model([one({ id: 'n' })]))).toContain('<span class="fw-clog-none">—</span>')
   })
 
-  it('who by name in the office, a reason when the answer has one, the subject\'s label, an unknown action "A change" with a plain dot', () => {
+  it('who by name in the office (a face of letters, 22 px), a reason in its Why cell, the part a row is about, an unknown action "A change" with a plain dot', () => {
     expect(textOf(html)).toContain('Sam Sales')
-    expect(html).toContain('<span class="fw-clog-reason">The leather arrives a week later.</span>')
+    expect(html).toMatch(/<span class="fw-clog-face"><span class="fw-rt-av is-sm" aria-hidden="true">SS<\/span><span class="fw-clog-who">Sam Sales<\/span><\/span>/)
+    expect(html).toContain('data-dept="2"') // r6: the DEPARTMENT face keeps its chip
+    expect(html).toContain('<span class="fw-clog-why"><span class="fw-clog-reason">The leather arrives a week later.</span></span>')
     expect(textOf(html)).toContain('Basket BSK-0042')
-    // owb-b7: the floor's move (r6) has its own words now; an action no list knows is still "A change" with a plain dot.
-    expect(textOf(html)).toContain('Changed on the floor')
+    // owr-b-35 (35.b5): the floor's move WITH its before → after says the design's noun ("Basket"); without them its action's words.
+    expect(html).toContain('<b>Basket</b>')
     const r6 = OFFICE_ROWS.find((entry) => entry.id === 'r6')!
+    expect(textOf(draw(model([{ ...r6, id: 'ry', from: null, to: null }])))).toContain('Changed on the floor')
     const unknown = draw(model([{ ...r6, id: 'rx', action: 'made.up.action' }]))
     expect(textOf(unknown)).toContain('A change')
     expect(unknown).toContain('fw-clog-dot')
+  })
+})
+
+// owr-b-35 (35.b4, 35.b5; S2 look round 7 M-48; prototype js/rec.js:575 storiesTable, js/core.js:343 fmtT): the design's words and times.
+describe('owr-b-35 — the design\'s Changes table: nouns, "26/11 07:30", no order number', () => {
+  it('What: the noun with a before → after; the action\'s words without; an unnamed change between two states is "Status"', () => {
+    expect(whatKeyOfRow({ action: 'orders.changePromise', from: { kind: 'DATE', date: '2026-12-04' }, to: { kind: 'DATE', date: '2026-12-11' } })).toBe('what.PROMISE_MOVED')
+    expect(whatKeyOfRow({ action: 'portalOrdering.confirm', from: { kind: 'LIFE', life: 'SENT' }, to: { kind: 'LIFE', life: 'CONFIRMED' } })).toBe('what.CONFIRMED')
+    expect(whatKeyOfRow({ action: 'made.up.action', from: { kind: 'LIFE', life: 'IN_PRODUCTION' }, to: { kind: 'LIFE', life: 'SHIPPED' } })).toBe('kind.status')
+    expect(whatKeyOfRow({ action: 'made.up.action', from: null, to: { kind: 'TEXT', text: 'x' } })).toBe('what.OTHER')
+    expect(whatKeyOfRow({ action: 'shipping.warehouseLeg.arrived', from: null, to: null })).toBe(actionWordKeyOf('shipping.warehouseLeg.arrived'))
+    expect(['what.PROMISE_MOVED', 'what.CONFIRMED', 'kind.status'].map((key) => en.t(key))).toEqual(['Promised date', 'Status', 'Status'])
+    const html = draw(model(OFFICE_ROWS))
+    expect(html).toContain('<b>Promised date</b>')
+    expect(html).toContain('<b>Status</b>')
+    expect(html).not.toContain('Promised date moved')
+  })
+
+  it('When: day/month and the time, no year, in the site\'s zone; the whole time on hover; no mono in the CSS', () => {
+    const html = draw(model(OFFICE_ROWS))
+    expect(html).toContain('<time dateTime="2026-11-28T08:02:00.000Z" title="28/11/2026, 09:02">28/11 09:02</time>')
+    expect(en.short('2026-11-26T06:30:00Z')).toBe('26/11 07:30')
+    const css = readFileSync(join(HERE, 'change-log.css'), 'utf8')
+    const when = css.match(/\.fw-clog-when \{([^}]*)\}/)?.[1] ?? ''
+    expect(when).not.toContain('--nds-font-mono')
+    expect(when).toContain('font-size: var(--nds-font-size-sm);') // 12 px (base.css:63 `.small`)
+    expect(css).toContain('.fw-clog-face .fw-rt-av.is-sm {\n  width: 22px;\n  height: 22px;') // above the Avatar's own 20 px (parts.css .fw-rt-av.is-sm)
+  })
+
+  it('the order\'s own number is never a row\'s part; a line, a basket, a shipment is', () => {
+    expect(partLabelOf({ kind: 'ORDER', label: 'SO-0099' })).toBeNull()
+    expect(partLabelOf({ kind: 'LINE', label: 'Race suit · 50' })).toBe('Race suit · 50')
+    expect(draw(model([one({ id: 'o', subject: { kind: 'ORDER', label: 'SO-0099' }, from: { kind: 'COUNT', n: 1 }, to: { kind: 'COUNT', n: 2 } })]))).not.toContain('SO-0099')
   })
 })
 

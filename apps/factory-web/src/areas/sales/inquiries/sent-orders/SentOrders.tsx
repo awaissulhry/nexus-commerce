@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, ChevronRight, Mail, PauseCircle } from 'lucide-react'
+import { Check, ChevronDown, Mail, PauseCircle } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
+import { Menu } from '@nexus/ui/components' // owr-s2-39b step 2: the card head's ONE More (D12)
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -14,7 +15,9 @@ import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { OfficeCard, OfficeEmpty, OfficeFlag, RowCard, RowCards } from '../../../../lib/orders-sheet/view/OfficeCards'
 import { readSheet, type SheetRowRead } from '../../orders/list/office-sheet/api'
 import { ConfirmOrderWindow } from '../../orders/draft/ConfirmOrderWindow'
-import { sentFactsOf } from './model'
+import { incomingMoreItems, sentFactsOf } from './model'
+import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-39b step 1: the customer's short name (the ONE rule)
+import { orderTitleWith } from '../../../../lib/order-cells/order-title' // owr-s2-39b step 1: the ONE "<number> · <subject>" rule
 
 const NS = 'orders-sheet'
 
@@ -27,6 +30,9 @@ type Read = { readonly status: 'loading' } | { readonly status: 'ready'; readonl
  * order…** = THE Confirm window (owb-of5 `ConfirmOrderWindow`; a text order picks its product there). Empty: "Nothing waits for you."
  * The read is the office sheet's (`GET /sales/orders/sheet?life=incoming`, owb-of1 Shape). Today's list of every request (phone
  * calls, mail, prospects, change requests, quotes) stays one press away: "All requests ›" at the card's end (`?all=1`).
+ * owr-s2-39b step 2 (look round 7 M-2: "an extra 'All requests ›' in the card head · design none"; prototype office.js officeIncoming
+ * draws no act in the card head; the Owner's D12 rule: an act the design has no place for lives in ONE More actions menu, never dropped):
+ * "All requests" is the one line of the card head's ONE "More ▾" (`incomingMoreItems`), a real link to `?all=1`.
  */
 export function SentOrders({ allHref }: { allHref: string }) {
   return (
@@ -94,10 +100,16 @@ export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, on
       count={read.status === 'ready' ? rows.length : null}
       sub={t('incoming.face.sub')}
       end={
-        <Link className="nds-btn sm ghost" href={allHref} title={t('incoming.face.allHint')}>
-          <span>{t('incoming.face.all')}</span>
-          <ChevronRight size={14} aria-hidden />
-        </Link>
+        <Menu
+          align="right"
+          label={
+            <>
+              {t('incoming.face.more')} <ChevronDown size={14} aria-hidden />
+            </>
+          }
+          items={[...incomingMoreItems(allHref, t)]}
+          triggerProps={{ 'aria-label': t('incoming.face.moreLabel') }}
+        />
       }
     >
       {read.status === 'loading' ? (
@@ -117,8 +129,10 @@ export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, on
                 tone="blue"
                 picture={<RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={number} size="board" read={pictures} />}
                 href={row.kind === 'REQUEST' ? `${prefix}/sales/orders/new?draft=${encodeURIComponent(row.id)}` : `${prefix}/sales/orders/${encodeURIComponent(row.id)}`}
-                title={`${number} · ${row.subject ?? t('part.noSubject')}`}
-                sub={`${row.party.name} · ${t('incoming.face.pieces', { count: row.pieces })} · ${facts.text ? t('incoming.face.textOrder') : facts.open > 0 ? t('incoming.openDetails', { count: facts.open }) : t('incoming.face.allGiven')}`}
+                // owr-s2-39b step 1 (look round 7 M-2, C-name + No-subject; prototype office.js officeIncoming `${officeNo(o)} · ${o.subject}`,
+                // `custOf(o).name`): the title by the ONE rule ("<number> · New order" with no subject), the customer by its SHORT name.
+                title={orderTitleWith(number, row.subject, t('office.review.newOrder'))}
+                sub={`${customerNameOf(row.party)} · ${t('incoming.face.pieces', { count: row.pieces })} · ${facts.text ? t('incoming.face.textOrder') : facts.open > 0 ? t('incoming.openDetails', { count: facts.open }) : t('incoming.face.allGiven')}`}
                 chip={
                   row.customerOnHold ? (
                     <OfficeFlag tone="yellow" icon={PauseCircle}>
