@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { RECORD_MAX, type RecordDept } from './record'
+import { RECORD_MAX, type RecordDept, type SentBasket } from './record'
 
 /**
  * owr-s5-20 step 14 (look F6; P/floor.js:88,106 floorMe `mine` + logRow: the last 12 actions, sent ones too — "✓✓ At the office") — the
@@ -23,6 +23,9 @@ export interface SentEntry {
   /** owr-s5-26 step 2: a Done's / move's departments as the screen named them (from → to); absent: none (or an older entry). */
   readonly fromDept?: RecordDept
   readonly toDept?: RecordDept
+  /** owr-s5-26 step 12: a Start's department, and a Change all move's baskets (code + where each was); absent: none. */
+  readonly atDept?: RecordDept
+  readonly baskets?: readonly SentBasket[]
   readonly occurredAt: string
   readonly workerId: string
 }
@@ -41,6 +44,10 @@ export interface SentNote {
    */
   readonly fromDept?: RecordDept | null
   readonly toDept?: RecordDept | null
+  /** owr-s5-26 step 12 (P/core.js:572 start(): the line is worded by the department): the department a Start was sent at, as shown. */
+  readonly atDept?: RecordDept | null
+  /** owr-s5-26 step 12 (P/fsteps.js:104 fMoveOne: one line per basket): a Change all move's baskets — each one's code and where it was. */
+  readonly baskets?: readonly SentBasket[] | null
 }
 
 const KEY = 'fw-floor-sent-log'
@@ -87,7 +94,8 @@ export function addSent(entry: SentEntry): void {
 
 /**
  * The entry an online action keeps (the payload's basket code and an answer's step; nothing else of it). owr-s5-24 step 7: `note` — the
- * basket's code when the payload names none, and a help call's type code (SentNote). owr-s5-26 step 2: a Done's / move's departments.
+ * basket's code when the payload names none, and a help call's type code (SentNote). owr-s5-26 step 2: a Done's / move's departments;
+ * step 12: a Start's department, a Change all move's baskets.
  */
 export function sentEntryOf(kind: string, payload: Readonly<Record<string, unknown>>, id: string, workerId: string, at: Date, note: SentNote = {}): SentEntry {
   const code = typeof payload.code === 'string' && payload.code.trim() !== '' ? payload.code : note.code?.trim() || null
@@ -101,6 +109,9 @@ export function sentEntryOf(kind: string, payload: Readonly<Record<string, unkno
     // owr-s5-26 step 2: the departments only when the screen gave them (an entry with none keeps its old shape)
     ...(note.fromDept ? { fromDept: note.fromDept } : {}),
     ...(note.toDept ? { toDept: note.toDept } : {}),
+    // owr-s5-26 step 12: a Start's department, a Change all move's baskets — only when the screen gave them
+    ...(note.atDept ? { atDept: note.atDept } : {}),
+    ...(note.baskets && note.baskets.length > 0 ? { baskets: note.baskets } : {}),
     occurredAt: at.toISOString(),
     workerId,
   }

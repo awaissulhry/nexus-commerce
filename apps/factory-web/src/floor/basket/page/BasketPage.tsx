@@ -189,7 +189,10 @@ export function BasketPage({ code }: { readonly code: string }) {
     act(async () => {
       const operationId = view ? hereOperationOf(view) : null
       if (!view || !operationId) return { kind: 'unavailable' }
-      const sent = await timingOrKeep(api, queue, online, route, { code: view.basket.code, workOrderOperationId: operationId })
+      // owr-s5-26 step 12 (look F6 (3); P/core.js:572 start() logs the department as the line's word): a Start / resume keeps, for My
+      // record on this device, the department the page shows the basket at (a pause is "Paused", P: no department)
+      const note = route === 'pause' ? undefined : { atDept: recordDeptOf(stepBarOf(view, locale).now?.dept ?? null) }
+      const sent = await timingOrKeep(api, queue, online, route, { code: view.basket.code, workOrderOperationId: operationId }, note)
       if (sent.kept) {
         feedback('success')
         setLoad((now) => (now.state === 'ready' && now.read.work ? { ...now, read: { ...now.read, work: { ...now.read.work, state: route === 'pause' ? 'PAUSED' : 'WORKING', mine: true } } } : now))

@@ -271,6 +271,8 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
  * when it sent it) and its kind's words where "Told" stood.
  * owr-s5-26 step 2 (look F6 (3); P/core.js:577, :584, P/floor.js:88 logRow `fWord(l.from)` → `fWord(l.to)`): a Done or a step move sent
  * at once says "Basket B-0001J2" and its two departments by their short names, "Cutting → Stitching" (to the last: "Ready to ship").
+ * owr-s5-26 step 12 (P/core.js:572 start(), P/floor.js logWhat: the department's name is the line's word): a Start sent at once says the
+ * department it was started at, "Cutting B-0001J2 · Waiting → Working"; a Change all move draws one such line per basket (me/record.ts).
  */
 function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale: string }) {
   const fw = useFloorWords('floor-help2')
@@ -290,7 +292,7 @@ function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale:
       )}
       <div className="fw-me-logt">
         <div className="fw-me-logw">
-          <span className="fw-me-logwhat">{fw(`me.rec.what.${row.what}`)}</span>
+          <span className="fw-me-logwhat">{row.atDept ? <bdi>{deptWords(row.atDept)}</bdi> : fw(`me.rec.what.${row.what}`)}</span>
           {name ? <bdi className="fw-me-logcode">{name}</bdi> : null}
         </div>
         {row.problemKind ? (

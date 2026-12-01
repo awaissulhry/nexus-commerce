@@ -303,6 +303,8 @@ export type MoveBody = {
  * fails (floor-sync `production.baskets.move`, as the dock's Done). A kept move has no group yet: the sync's answer names it
  * (`QueueItem.result.id`), and the Undo bar reads it there. owr-s5-26 step 2 (look F6 (3)): `note` — one basket's code and the
  * departments it goes from → to, kept on this device for My record when it went at once (never sent: the body is the same).
+ * owr-s5-26 step 12: (or a Change all move's baskets) — kept only when EVERY basket moved: a basket that stays went nowhere, and the answer
+ * does not say which one stayed, so then My record keeps its one "Moved" row, as before (`movedNoteOf`).
  */
 export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote) {
   return onlineFirst(queue, {
@@ -310,9 +312,12 @@ export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean
     kind: 'production.baskets.move',
     payload: body,
     attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/move', { body: { ...body, clientEventId }, schema: moveAnswerSchema, idempotencyKey: clientEventId }),
-    ...(note ? { note } : {}),
+    ...(note ? { note: (answer: TaskOutcome<MoveAnswer>) => movedNoteOf(answer, note) } : {}),
   })
 }
+
+/** owr-s5-26 step 12: a move's note for My record — whole when every basket moved, else nothing (the row says "Moved" only). */
+export const movedNoteOf = (answer: TaskOutcome<MoveAnswer>, note: SentNote): SentNote => (answer.ok && answer.value.moved > 0 && answer.value.stay === 0 ? note : {})
 
 const undoAnswerSchema = z.object({ undone: z.number().int(), stay: z.number().int() })
 export type UndoAnswer = z.infer<typeof undoAnswerSchema>

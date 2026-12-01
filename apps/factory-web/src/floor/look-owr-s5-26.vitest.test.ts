@@ -6,11 +6,13 @@ import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { ShieldCheck } from 'lucide-react'
+import { movedNoteOf } from './basket/api'
 import { qcPointIcon } from './basket/dock/QcCard'
-import { basketHome } from './basket/fixtures'
+import { basketHome, route } from './basket/fixtures'
+import { sentBasketsOfGroup } from './basket/steps/model'
 import { keepHome, offlineHomeOf } from './basket/home/kept'
 import { atFeedEnd, keptAtEnd, type Drawn } from './chat/view/Conversation'
-import { keptDeptOf, myRecordOf, recordDeptOf, sentStepsOf } from './me/record'
+import { keptDeptOf, myRecordOf, recordDeptOf, sentAtOf, sentBasketsOf, sentStepsOf } from './me/record'
 import { sentEntryOf } from './me/sent-log'
 import { MeView, type MeModel } from './me/view/MeView'
 import { onlineFirst } from './queue/online-first'
@@ -128,7 +130,9 @@ describe('step 2 — My record: a sent step move and a sent Done say "Basket B-0
     const api = src('./basket/api.ts')
     expect(api).toContain('export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote) {')
     expect(api).toContain('export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote) {')
-    expect(api.match(/\.\.\.\(note \? \{ note \} : \{\}\),/g)).toHaveLength(2)
+    // the Done's note as it is; a move's once the office answered (owr-s5-26 step 12: only when every basket moved)
+    expect(api.match(/\.\.\.\(note \? \{ note \} : \{\}\),/g)).toHaveLength(1)
+    expect(api).toContain('...(note ? { note: (answer: TaskOutcome<MoveAnswer>) => movedNoteOf(answer, note) } : {}),')
     expect(api).toContain("body: { ...body, clientScanId }")
     expect(api).toContain("body: { ...body, clientEventId }")
     const steps = src('./basket/steps/StepsWindow.tsx')
@@ -392,5 +396,88 @@ describe('step 11 — Ask the office: every row of tiles ONE height, the highest
     expect(ruleOf(css, '.fw-ld-need-grid > :last-child:nth-child(odd)')).toContain('grid-column: 1 / -1;')
     expect(ruleOf(css, '.nds-floor-btn.fw-ld-need-tile')).toContain('min-height: 4.75rem;')
     expect(src('./leader/view/TeamAskWindowView.tsx')).toContain('<div className="fw-ld-need-grid" role="group" aria-label={tl(\'leader.askOffice\')}>')
+  })
+})
+
+describe('step 12 — My record: a Start worded by its department, a Change all move one row per basket, as P (F6 (3); P/core.js:572, P/fsteps.js:104)', () => {
+  const CODE = 'BN-EX-0001J2-2'
+  const OTHER = 'BN-EX-0001J3-1'
+  const at = new Date(Date.parse('2026-12-01T10:00:00.000Z'))
+  const CUT = recordDeptOf({ no: 2, shortName: 'Cutting' })
+  const STITCH = recordDeptOf({ no: 4, shortName: 'Stitching' })
+  const MANY = { bundleIds: ['b-1', 'b-2'], toOperationId: 'op-4', kind: 'FORWARD' }
+  const model = (record: MeModel['record']): MeModel => ({ name: 'Omar Example', role: 'WORKER', profile: null, state: 'ready', departments: [], department: null, languageName: 'English', settings: { large: false, sound: true }, record, locale: 'en', jobs: [] })
+  const draw = (m: MeModel) => renderToString(createElement(FloorWordsProvider, { locale: 'en' }, createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-help2', 'floor-basket']) }, createElement(MeView, { model: m, onAction: () => undefined }))))
+  const recordOf = (html: string) => html.slice(html.indexOf('id="fw-me-record"'))
+  const inOrder = (line: string, words: readonly string[]) => words.reduce<number[]>((found, word) => [...found, line.indexOf(word, (found[found.length - 1] ?? -1) + 1)], []).every((index) => index >= 0)
+
+  it('a sent Start / resume keeps the department it was shown at; the row\'s word is that department (never for a pause or a Done)', () => {
+    const start = sentEntryOf('production.scan.start', { code: CODE, workOrderOperationId: 'op-2' }, 'e-1', 'w-1', at, { atDept: CUT })
+    expect(start).toEqual({ id: 'e-1', kind: 'production.scan.start', code: CODE, step: null, atDept: { no: 2, name: 'Cutting' }, occurredAt: at.toISOString(), workerId: 'w-1' })
+    expect(myRecordOf([], 'w-1', [start])[0]).toMatchObject({ what: 'basket', from: 'waiting', to: 'working', atDept: { no: 2, name: 'Cutting' }, code: CODE })
+    expect(sentAtOf({ kind: 'production.scan.resume', atDept: CUT })).toEqual(CUT)
+    expect(sentAtOf({ kind: 'production.scan.pause', atDept: CUT })).toBeNull()
+    expect(sentAtOf({ kind: 'production.scan.report', atDept: CUT })).toBeNull()
+    expect(sentAtOf({ kind: 'production.scan.start', atDept: { no: 'x' } })).toBeNull()
+    // none noted (an older entry, the Operation screen, the sign-in's resume): "Basket", as before
+    expect(myRecordOf([], 'w-1', [sentEntryOf('production.scan.start', { code: CODE }, 'e-2', 'w-1', at)])[0]).toMatchObject({ what: 'basket', atDept: null })
+  })
+
+  it('Me draws a Start: "Cutting" · "B-0001J2" · Waiting → Working — never "Basket"', () => {
+    const line = recordOf(draw(model(myRecordOf([], 'w-1', [sentEntryOf('production.scan.start', { code: CODE }, 'e-1', 'w-1', at, { atDept: CUT })]))))
+    expect(line).toContain('<span class="fw-me-logwhat"><bdi>Cutting</bdi></span>')
+    expect(line).not.toContain('>Basket<')
+    expect(inOrder(line, ['Cutting', 'B-0001J2', 'Waiting', 'lucide-arrow-right', 'Working', 'At the office'])).toBe(true)
+  })
+
+  it('a Change all group keeps each basket (code + where the window showed it) and where they go; the record draws one row per basket', () => {
+    const baskets = sentBasketsOfGroup([{ bundleId: 'b-1', code: CODE, steps: route(1) }, { bundleId: 'b-2', code: OTHER, steps: route(3) }, { bundleId: 'b-3', code: 'BN-EX-0009-1', steps: route(2) }], ['b-1', 'b-2'], 'en')
+    expect(baskets).toEqual([{ code: CODE, fromDept: { no: 2, name: 'Cutting' } }, { code: OTHER, fromDept: { no: 4, name: 'Stitching' } }])
+    // every step reported: Ready to ship
+    expect(sentBasketsOfGroup([{ bundleId: 'b-1', code: CODE, steps: route(6) }], ['b-1'], 'en')).toEqual([{ code: CODE, fromDept: 'READY' }])
+    const entry = sentEntryOf('production.baskets.move', MANY, 'e-9', 'w-1', at, { baskets, toDept: recordDeptOf({ no: 5, shortName: 'Quality' }) })
+    expect(entry.code).toBeNull()
+    const rows = myRecordOf([], 'w-1', [entry])
+    expect(rows.map((row) => [row.id, row.what, row.code, row.fromDept, row.toDept])).toEqual([
+      ['e-9#1', 'basket', CODE, { no: 2, name: 'Cutting' }, { no: 5, name: 'Quality' }],
+      ['e-9#2', 'basket', OTHER, { no: 4, name: 'Stitching' }, { no: 5, name: 'Quality' }],
+    ])
+    const html = recordOf(draw(model(rows)))
+    expect(html.match(/class="fw-me-logi"/g)).toHaveLength(2)
+    expect(inOrder(html, ['Basket', 'B-0001J2', 'Cutting', 'Quality', 'Basket', 'B-0001J3', 'Stitching', 'Quality'])).toBe(true)
+    expect(html).not.toContain('Moved')
+  })
+
+  it('no baskets or no target noted, junk in storage, or not a move: one row as before', () => {
+    expect(sentBasketsOf({ kind: 'production.baskets.move', baskets: [{ code: '' }, 7, null] })).toBeNull()
+    expect(sentBasketsOf({ kind: 'production.scan.report', baskets: [{ code: CODE, fromDept: CUT }] })).toBeNull()
+    expect(sentBasketsOf({ kind: 'production.baskets.move', baskets: [{ code: CODE, fromDept: 'junk' }] })).toEqual([{ code: CODE, fromDept: null }])
+    const noTarget = sentEntryOf('production.baskets.move', MANY, 'e-8', 'w-1', at, { baskets: [{ code: CODE, fromDept: CUT }] })
+    expect(myRecordOf([], 'w-1', [noTarget]).map((row) => [row.id, row.what])).toEqual([['e-8', 'moved']])
+    expect(myRecordOf([], 'w-1', [sentEntryOf('production.baskets.move', MANY, 'e-7', 'w-1', at)]).map((row) => row.what)).toEqual(['moved'])
+  })
+
+  it('a move\'s note stands only when EVERY basket moved (a basket that stays went nowhere; the answer does not say which)', () => {
+    const note = { baskets: [{ code: CODE, fromDept: CUT }], toDept: STITCH }
+    expect(movedNoteOf({ ok: true, value: { groupId: 'g-1', moved: 2, stay: 0, stayWords: [] } }, note)).toBe(note)
+    expect(movedNoteOf({ ok: true, value: { groupId: 'g-1', moved: 1, stay: 1, stayWords: ['made up'] } }, note)).toEqual({})
+    expect(movedNoteOf({ ok: true, value: { groupId: 'g-1', moved: 0, stay: 1, stayWords: ['made up'] } }, note)).toEqual({})
+    expect(movedNoteOf({ ok: false, problem: { kind: 'offline' } }, note)).toEqual({})
+  })
+
+  it('the online-first path takes a note made from the answer; the screens give theirs (the body sent is the same)', async () => {
+    const kept: unknown[] = []
+    const queue = { enqueue: async () => { throw new Error('not queued') }, remember: (...args: unknown[]) => void kept.push(args) }
+    await onlineFirst(queue as never, { online: true, kind: 'production.baskets.move', payload: MANY, attempt: async () => ({ ok: true as const, moved: 2 }), note: (answer) => (answer.ok ? { toDept: STITCH } : {}) })
+    expect((kept[0] as unknown[])[1]).toEqual(MANY)
+    expect((kept[0] as unknown[])[3]).toEqual({ toDept: STITCH })
+    expect(src('./queue/online-first.ts')).toContain("typeof action.note === 'function' ? action.note(answer) : action.note")
+    expect(src('./tasks/scans/api.ts')).toContain('attempt: (clientScanId) => postTiming(api, route, clientScanId, body), ...(note ? { note } : {}) })')
+    const page = src('./basket/page/BasketPage.tsx')
+    expect(page).toContain("const note = route === 'pause' ? undefined : { atDept: recordDeptOf(stepBarOf(view, locale).now?.dept ?? null) }")
+    expect(page).toContain('timingOrKeep(api, queue, online, route, { code: view.basket.code, workOrderOperationId: operationId }, note)')
+    const steps = src('./basket/steps/StepsWindow.tsx')
+    expect(steps).toContain('const note = { baskets: sentBasketsOfGroup(chosen, group.bundleIds, locale), toDept }')
+    expect(steps).toMatch(/moveBaskets\(api, queue, online, \{ bundleIds: group\.bundleIds[^\n]*\}, note\)/)
   })
 })

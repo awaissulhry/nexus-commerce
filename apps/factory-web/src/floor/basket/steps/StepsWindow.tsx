@@ -14,7 +14,7 @@ import { basketNameOf, deptOf, heldOf, rowPictureOf, viewOf, type BasketView } f
 import { BASKET_NS } from '../parts'
 import { problemWordsOf, stayWordsOf } from '../refusal'
 import { undoStore } from '../undo/store'
-import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, piecesOfBasket, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
+import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, piecesOfBasket, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, sentBasketsOfGroup, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
 import type { RouteEditorAction } from '../route/view/RouteEditorView'
 import { StepsWindowView, type StepsHead, type StepsWindowAction } from './view/StepsWindowView'
 
@@ -208,8 +208,13 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       let moved = 0
       let saved = 0
       let stay = plan.stay
+      const to = key === READY_KEY ? null : deptById(key) ?? deptOf(chosen.flatMap((basket) => basket.steps).find((step) => step.department?.id === key)?.department ?? null, locale)
+      // owr-s5-26 step 12 (look F6 (3); P/fsteps.js:104 fMoveOne: one line per basket): My record keeps each basket of a group — its code and
+      // where it was — and where they go (only when every basket of the group moved: basket/api.ts movedNoteOf)
+      const toDept = recordDeptOf(to, key === READY_KEY)
       for (const group of plan.groups) {
-        const sent = await moveBaskets(api, queue, online, { bundleIds: group.bundleIds, toOperationId: group.toOperationId, kind: group.kind, ...(group.reason ? { reason: group.reason } : {}) })
+        const note = { baskets: sentBasketsOfGroup(chosen, group.bundleIds, locale), toDept }
+        const sent = await moveBaskets(api, queue, online, { bundleIds: group.bundleIds, toOperationId: group.toOperationId, kind: group.kind, ...(group.reason ? { reason: group.reason } : {}) }, note)
         if (sent.kept) {
           kept.push(sent.kept.clientEventId)
           saved += group.bundleIds.length
@@ -223,7 +228,6 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
         moved += sent.answer.value.moved
         stay += sent.answer.value.stay
       }
-      const to = key === READY_KEY ? null : deptById(key) ?? deptOf(chosen.flatMap((basket) => basket.steps).find((step) => step.department?.id === key)?.department ?? null, locale)
       if (groupIds.length > 0 || kept.length > 0) undoStore.put(me.worker.id, { kind: 'move', groupIds, ...(kept.length > 0 ? { kept } : {}), code: null, count: moved + saved, from: null, to, toReady: key === READY_KEY })
       feedback('success')
       if (groupIds.length > 0) onChanged()

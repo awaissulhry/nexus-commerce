@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
+import type { SentNote } from '../../me/sent-log'
 import { onlineFirst, type KeepsActions } from '../../queue/online-first'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../shared/task-api'
 import type { OperationCheck, OperationSteps } from './checks'
@@ -269,9 +270,13 @@ export function postTiming(api: ApiClient, route: TimingRoute, clientScanId: str
   return floorWrite(api, 'POST', `/production/terminal/${TIMING_ROUTES[route]}`, { body: { ...body, clientScanId }, schema: timingAnswer, idempotencyKey: clientScanId })
 }
 
-/** The action, online first: a network failure keeps it on the tablet under the id the try used, so a lost answer never comes back ALREADY_RUNNING. */
-export const timingOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, route: TimingRoute, body: Readonly<Record<string, unknown>>) =>
-  onlineFirst(queue, { online, kind: `production.scan.${route}`, payload: body, attempt: (clientScanId) => postTiming(api, route, clientScanId, body) })
+/**
+ * The action, online first: a network failure keeps it on the tablet under the id the try used, so a lost answer never comes back
+ * ALREADY_RUNNING. owr-s5-26 step 12 (look F6 (3)): `note` — what My record keeps on this device when it went at once (the basket page's
+ * Start: the department it showed); never sent.
+ */
+export const timingOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, route: TimingRoute, body: Readonly<Record<string, unknown>>, note?: SentNote) =>
+  onlineFirst(queue, { online, kind: `production.scan.${route}`, payload: body, attempt: (clientScanId) => postTiming(api, route, clientScanId, body), ...(note ? { note } : {}) })
 
 // ---- the team leader's override: only online, the server checks the PIN ------------------------------------------------------------
 

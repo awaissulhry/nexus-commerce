@@ -26,6 +26,11 @@ import type { QueueItem } from '../queue/model'
  * departments, "Cutting → Stitching" (to the last: "Ready to ship"), not "Moved" / "Done" — from what the screen showed when it sent it
  * (me/sent-log.ts SentNote: each department's number and short name); nothing is read from the server. A move or a Done kept in the
  * queue keeps its old row (its payload holds ids and the code only).
+ * owr-s5-26 step 12 (look F6 (3); P/core.js:572 start() `log({ what:STG(b.stage).en, from:'Waiting'|'Paused', to:'Working' })`, P/fsteps.js:104
+ * fMoveOne: Change all logs ONE line per basket) — a Start (and a resume) that went at once is worded by the department the screen showed
+ * ("Cutting B-0001J2 · Waiting → Working"); a Change all move of many baskets gives one row per basket ("Basket B-0001J2 · Cutting →
+ * Stitching"), each from where the window showed it. Only when every basket moved (basket/api.ts moveBaskets: a basket that stays went
+ * nowhere, and the answer does not say which): else the one "Moved" row, as before.
  */
 
 /** The prototype's "the last 12" (P/floor.js floorMe `.slice(0, 12)`). */
@@ -41,6 +46,12 @@ export type RecordTo = 'waiting' | 'working' | 'paused' | 'done' | 'told' | 'sol
  * (the chip's word); 'READY': Ready to ship (the step after the last).
  */
 export type RecordDept = { readonly no: number; readonly name: string } | 'READY'
+
+/** owr-s5-26 step 12: one basket of a Change all move, as the window showed it — its code and where it was. */
+export interface SentBasket {
+  readonly code: string
+  readonly fromDept: RecordDept | null
+}
 
 /** The note's department of a department the screen drew (`ready`: the step after the last, Ready to ship); null: none known. */
 export const recordDeptOf = (dept: Pick<Department, 'no' | 'shortName'> | null | undefined, ready = false): RecordDept | null =>
@@ -75,6 +86,8 @@ export interface RecordRow {
   /** owr-s5-26 step 2: a sent Done's / move's departments, from → to (they stand where `from` / `to` would); null: none known. */
   readonly fromDept: RecordDept | null
   readonly toDept: RecordDept | null
+  /** owr-s5-26 step 12: a sent Start's department (its name stands where "Basket" would, P's start line); null: none known. */
+  readonly atDept: RecordDept | null
 }
 
 /** What a queued kind was, where it came from and where it went (the floor-sync kinds the phone's screens queue; anything else: "other"). */
@@ -130,6 +143,9 @@ export interface SentAction {
   /** owr-s5-26 step 2: a Done's / move's departments the phone noted when it sent it (absent: none; read back through keptDeptOf). */
   readonly fromDept?: unknown
   readonly toDept?: unknown
+  /** owr-s5-26 step 12: a Start's department and a Change all move's baskets, as noted (absent: none; read back by their shape). */
+  readonly atDept?: unknown
+  readonly baskets?: unknown
   readonly occurredAt: string
   readonly workerId: string
 }
@@ -147,6 +163,26 @@ const STEP_KINDS: ReadonlySet<string> = new Set(['production.scan.report', 'prod
 export function sentStepsOf(entry: Pick<SentAction, 'kind' | 'fromDept' | 'toDept'>): { readonly what: RecordWhat; readonly from: null; readonly to: null; readonly fromDept: RecordDept | null; readonly toDept: RecordDept } | null {
   const toDept = STEP_KINDS.has(entry.kind) ? keptDeptOf(entry.toDept) : null
   return toDept ? { what: 'basket', from: null, to: null, fromDept: keptDeptOf(entry.fromDept), toDept } : null
+}
+
+/** owr-s5-26 step 12: the kinds whose sent row is worded by the department (P's start line: a start and a resume). */
+const START_KINDS: ReadonlySet<string> = new Set(['production.scan.start', 'production.scan.resume'])
+
+/** owr-s5-26 step 12: a sent Start's department, as noted; anything else: null. */
+export const sentAtOf = (entry: Pick<SentAction, 'kind' | 'atDept'>): RecordDept | null => (START_KINDS.has(entry.kind) ? keptDeptOf(entry.atDept) : null)
+
+/**
+ * owr-s5-26 step 12 (P/fsteps.js:104 fMoveOne, one line per basket): a sent move's baskets as noted, each with its code and where it was
+ * (read back by their shape); none, or not a move: null.
+ */
+export function sentBasketsOf(entry: Pick<SentAction, 'kind' | 'baskets'>): SentBasket[] | null {
+  if (entry.kind !== 'production.baskets.move' || !Array.isArray(entry.baskets)) return null
+  const list = entry.baskets.flatMap((basket: unknown): SentBasket[] => {
+    if (!basket || typeof basket !== 'object') return []
+    const { code, fromDept } = basket as { readonly code?: unknown; readonly fromDept?: unknown }
+    return typeof code === 'string' && code.trim() !== '' ? [{ code, fromDept: keptDeptOf(fromDept) }] : []
+  })
+  return list.length > 0 ? list : null
 }
 
 /**
@@ -169,22 +205,30 @@ export function myRecordOf(items: readonly Pick<QueueItem, 'clientEventId' | 'ki
       problemKind: null,
       fromDept: null,
       toDept: null,
+      atDept: null,
     })),
     ...sent
       .filter((entry) => entry.workerId === workerId && !held.has(entry.id))
-      .map((entry) => ({
-        id: entry.id,
-        ...recordWhatOf(entry.kind, entry.step ? { step: entry.step } : {}),
-        fromDept: null,
-        toDept: null,
-        // owr-s5-26 step 2: a Done / move the phone noted the departments of: "Basket" · from → to
-        ...sentStepsOf(entry),
-        code: entry.code,
-        at: entry.occurredAt,
-        ticks: 'office' as const,
-        refusal: null,
-        problemKind: problemKindOf(entry),
-      })),
+      .flatMap((entry): RecordRow[] => {
+        const row: RecordRow = {
+          id: entry.id,
+          ...recordWhatOf(entry.kind, entry.step ? { step: entry.step } : {}),
+          fromDept: null,
+          toDept: null,
+          // owr-s5-26 step 2: a Done / move the phone noted the departments of: "Basket" · from → to
+          ...sentStepsOf(entry),
+          // owr-s5-26 step 12: a Start worded by its department
+          atDept: sentAtOf(entry),
+          code: entry.code,
+          at: entry.occurredAt,
+          ticks: 'office' as const,
+          refusal: null,
+          problemKind: problemKindOf(entry),
+        }
+        // owr-s5-26 step 12: a Change all move — one row per basket (its own id on this phone: the action's, numbered), as P's log
+        const baskets = row.toDept ? sentBasketsOf(entry) : null
+        return baskets ? baskets.map((basket, n) => ({ ...row, id: `${entry.id}#${n + 1}`, code: basket.code, fromDept: basket.fromDept })) : [row]
+      }),
   ]
   return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, RECORD_MAX)
 }
