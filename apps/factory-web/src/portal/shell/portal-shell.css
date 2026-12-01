@@ -322,6 +322,15 @@ body:has(.fw-portal) > .fw-skip {
   flex-wrap: wrap;
 }
 
+/* owr-s1-19 (S2's ask 2026-11-30 20:45, M-114; look r35 F39; prototype v2.css:98 `.portal .band h1{font-size:17px}`, at every width): the
+   PORTAL band's title is 17 px / 700 — the DS dense band's own is 15 px (BASE's DetailHeader, frozen; BASE's YES 2026-12-01 01:02: the
+   portal band's sizes are set here, portal-scoped, as owr-s1-17 did its buttons). A band folded while the page scrolls keeps the DS
+   fold's smaller title (the fold is the DS's, not the design's). */
+.fw-pband:not(.is-folded) .nds-detailhdr.dense .nds-detailhdr-title h1 {
+  font-size: 17px;
+  font-weight: var(--nds-font-weight-bold);
+}
+
 /* owb-po5.1: the order's picture in the band — its own button with the camera mark in its corner (design § 5zj A: "the picture is a
    button"); a plain picture for a person who may not change it. */
 .fw-pband-pic {
@@ -393,7 +402,7 @@ span.fw-pband-pic {
 
 /* owr-s1-17 (look r35 F38; prototype v2.css:971 `.portal .band .acts .btn{min-height:44px}`, base.css:131 `.btn` in the portal: 14 px words,
    16 px at each side): the portal band's buttons — Chat, the people (web B's faces button), Messages — are the design's 44 px ones, ONE
-   height with the big primary. (The title, the chip and the back link are the DS band's sizes: BASE's, F39.) */
+   height with the big primary. (The chip and the back link are the DS band's sizes, F39; the title is the design's 17 px: owr-s1-19.) */
 .fw-pband-actions .nds-btn {
   min-height: 44px;
 }
@@ -1048,6 +1057,23 @@ span.fw-pband-pic {
   .fw-pband .nds-detailhdr-right {
     flex: 1 0 100%;
     min-width: 0;
+  }
+
+  /* owr-s1-19 (S2's ask 2026-11-30 20:45, M-114; prototype v2.css:893 `@container dev (max-width:719px){ .bandrow{flex-wrap:wrap;
+     row-gap:8px} .band .acts{flex-wrap:wrap;justify-content:flex-start;width:100%} }`): on a phone EVERY portal band's acts stand under
+     the title from its START. In an area of two or more pages (Orders, …) the DS WorkspaceSubheader ends a phone band's right side
+     (`.nds-workspace-subheader .nds-detailhdr-right{justify-content:flex-end}`, packages/ui patterns.css) and the DS actions box is only
+     as wide as its buttons — "+ New order" stood at the RIGHT under the title. Here the right side starts at the left and the actions box
+     takes the line (the ⋯ keeps its end). The portal's buttons stay 44 px (v2.css:971 `.portal .band .acts .btn{min-height:44px}` wins
+     over :893's 36). The order band's two rows (owr-s1-17) are these rows on a phone. */
+  .fw-pband .nds-detailhdr.dense .nds-detailhdr-right {
+    justify-content: flex-start;
+  }
+
+  .fw-pband .nds-detailhdr.dense .nds-detailhdr-right > .nds-pagehdr-actions {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-start;
   }
 
   .fw-pband-actions,
