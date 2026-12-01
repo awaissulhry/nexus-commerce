@@ -55,9 +55,13 @@
   font-weight: 700;
 }
 
+/* owr-s5-24 step 5 (look W-82 (3e); P v2.css:259 `.meas{font-size:.94em}` in the floor's window of 18 px, the page's line height
+   1.45, `.meas td{padding:5px 8px}`): the tables at ≈17 px, a row ≈35 px high */
 .fw-fd-table {
   inline-size: 100%;
   border-collapse: collapse;
+  font-size: calc(var(--nds-density-font-body) * 0.94);
+  line-height: 1.45;
 }
 
 .fw-fd-table td {
@@ -95,4 +99,17 @@
   justify-items: start;
   gap: 12px;
   margin: 0;
+}
+
+/* owr-s5-24 step 5 (look W-82 (3d); P/office.js:172, P v2.css:851 `.mfoot .btn{padding:0 16px}`, :860 a phone's `.mfoot .btn{width:100%}`):
+   the foot's ONE plain Close — the DS foot keeps it at the end on a tablet or a PC; on a phone it takes the whole width */
+.nds-modal-f > .nds-floor-btn.fw-fd-close {
+  padding-inline: var(--nds-space-16);
+}
+
+@media (max-width: 719px) {
+  .nds-backdrop.sheet > .nds-modal > .nds-modal-f > .nds-floor-btn.fw-fd-close {
+    flex: 1 1 auto;
+    inline-size: 100%;
+  }
 }

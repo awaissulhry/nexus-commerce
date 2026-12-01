@@ -272,7 +272,9 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
     expect(src('./basket/design/api.ts')).toContain('`/production/baskets/${seg(code)}/design`')
     const view = src('./basket/design/view/DesignWindowView.tsx')
     expect(view).toContain('size="md" sheet className="fw-floor-dialog fw-fd-window"')
-    expect(view).toContain("variant: 'secondary', onPress: () => onAction({ type: 'close' }), id: 'close' }")
+    // Pin moved (owr-s5-24 step 5, W-82 (3d), to the new truth): ONE plain "Close" with no icon, the floor's small height, in the foot.
+    expect(view).toContain('<FloorButton size="sm" variant="secondary" className="fw-fd-close" onClick={() => onAction({ type: \'close\' })}>')
+    expect(view).toContain('footer={close}>')
   })
 })
 

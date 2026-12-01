@@ -1,7 +1,7 @@
 'use client'
 
-import { Hourglass, Shirt, X } from 'lucide-react'
-import { FloorActionBar, FloorButton, type FloorAction } from '@nexus/ui/floor'
+import { Hourglass, Shirt } from 'lucide-react'
+import { FloorButton } from '@nexus/ui/floor'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { BASKET_NS } from '../../parts'
@@ -20,6 +20,9 @@ import '../design.css'
  *   Details            a table: Product · Material · Size · Pieces; a value not decided: "Not decided yet" (the basket page's words)
  *   reading / no network / failed (with Try again): one line in the window, its Close stays
  * View only: the container (../DesignWindow) reads it.
+ * owr-s5-24 step 5 (look W-82 (3d); P/office.js:172 the floor's foot `<button class="btn">Close</button>`, P v2.css:851 `.mfoot .btn`,
+ * :860 a phone's `.mfoot .btn{width:100%}`): the foot is ONE plain "Close" — no icon, the floor's small height (48), at the end on a
+ * tablet or a PC and the whole width on a phone (design.css).
  */
 
 export interface DesignWindowModel {
@@ -33,9 +36,13 @@ export type DesignWindowAction = { readonly type: 'close' } | { readonly type: '
 
 export function DesignWindowView({ model, onAction }: { model: DesignWindowModel; onAction: (action: DesignWindowAction) => void }) {
   const tb = useT(BASKET_NS)
-  const close: FloorAction = { label: tb('steps.close'), icon: <X />, variant: 'secondary', onPress: () => onAction({ type: 'close' }), id: 'close' }
+  const close = (
+    <FloorButton size="sm" variant="secondary" className="fw-fd-close" onClick={() => onAction({ type: 'close' })}>
+      {tb('steps.close')}
+    </FloorButton>
+  )
   return (
-    <Modal open onClose={() => onAction({ type: 'close' })} title={model.title} size="md" sheet className="fw-floor-dialog fw-fd-window" footer={<FloorActionBar label={model.title} actions={[close]} />}>
+    <Modal open onClose={() => onAction({ type: 'close' })} title={model.title} size="md" sheet className="fw-floor-dialog fw-fd-window" footer={close}>
       <DesignBody model={model} onAction={onAction} />
     </Modal>
   )
