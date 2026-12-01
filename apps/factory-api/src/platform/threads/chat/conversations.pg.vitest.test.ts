@@ -38,7 +38,8 @@ const tenant = id('tenant')
 const P1 = id('party:P1')
 const P3 = id('party:P3')
 
-const PEOPLE = { outsider: newId(), designer: newId(), admin: newId(), salesOfB: newId() }
+// owr-f1-cap: + lina (threads over P3 only, in three P3 groups of her own) and many (every P3 group: threads.groups.manage over P3).
+const PEOPLE = { outsider: newId(), designer: newId(), admin: newId(), salesOfB: newId(), lina: newId(), many: newId() }
 const grant = (permissions: readonly string[], parties: Grant['parties'] = 'all'): Grant => ({ permissions: permissions as Permission[], companies: 'all', sites: 'all', parties })
 const office = (actorId: string, ...grants: Grant[]) => (): SessionContext => ({ audience: 'office', tenantId: tenant, actorId, grants })
 let SESSIONS: Record<string, () => SessionContext> = {}
@@ -119,6 +120,9 @@ beforeAll(async () => {
     designer: office(PEOPLE.designer, grant([...READER, 'orders.view.own'])),
     admin: office(PEOPLE.admin, grant(['home.view', 'threads.read', 'files.read'])),
     salesOfB: office(PEOPLE.salesOfB, grant([...READER, 'orders.view', 'threads.groups.manageOwn'], [P3])),
+    // owr-f1-cap
+    lina: office(PEOPLE.lina, grant(READER, [P3])),
+    many: office(PEOPLE.many, grant([...READER, 'threads.groups.manage'], [P3])),
   }
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
@@ -279,3 +283,75 @@ describe('the top-bar count', () => {
     expect((await get('outsider', '/chat/count')).json().capped).toBe(false)
   })
 })
+
+// ---- owr-f1-cap (OWNER-YES.md, addendum 2026-12-01 16:21 "the chat count at the top": the Owner picked A) ---------------------
+/**
+ * "500+" (`capped`) only when the reader's OWN readable chats are more than 500: the walls before the cap. 502 groups of customer P3
+ * with a note each (a minute ago) — lina (threads over P3, in none of them, no group right) may read none; many (threads.groups.manage
+ * over P3) reads every one — and lina's three own P3 groups with a note each, an hour OLDER than all 502.
+ */
+describe('owr-f1-cap — the count walls before its cap', () => {
+  const linaGroups: string[] = []
+
+  beforeAll(async () => {
+    const group = (name: string, ago: string) => `WITH g AS (
+          INSERT INTO "ChatGroup" (id, "tenantId", "companyId", "partyId", name, tone, icon, "createdById", "createdAt", "updatedAt")
+          SELECT gen_random_uuid(), $1, NULL, $2, ${name}, 'blue', 'users', $3, now(), now() FROM generate_series(1, $5::int) n
+          RETURNING id
+        ), t AS (
+          INSERT INTO "Thread" (id, "tenantId", "companyId", "siteId", "partyId", "recordType", "recordId", "replyToken", status, "createdAt", "updatedAt", "lastMessageAt")
+          SELECT gen_random_uuid(), $1, NULL, NULL, $2, 'ChatGroup', g.id, md5(random()::text || g.id::text), 'OPEN', now(), now(), now() - interval '${ago}' FROM g
+          RETURNING id, "recordId"
+        ), m AS (
+          INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorId", "authorName", "bodyText", "attachmentFileIds", "mentionedUserIds", at, "createdAt")
+          SELECT gen_random_uuid(), $1, t.id, 'INTERNAL_NOTE', 'OFFICE', 'APP', 'USER', $4, 'Made-up outsider', 'Made-up note.', '{}', '{}', now() - interval '${ago}', now() FROM t
+        )
+        SELECT "recordId"::text AS id FROM t`
+    await planted([{ sql: group(`'Made-up P3 group ' || n`, '1 minute'), values: [tenant, P3, seeded.owner, PEOPLE.outsider, 502] }])
+    await db.admin.query('BEGIN')
+    try {
+      await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      const own = await db.admin.query(group(`'Made-up Lina group ' || n`, '1 hour'), [tenant, P3, seeded.owner, PEOPLE.outsider, 3])
+      linaGroups.push(...own.rows.map((row: { id: string }) => row.id))
+      for (const groupId of linaGroups) {
+        await db.admin.query(`INSERT INTO "ChatGroupMember" (id, "tenantId", "groupId", "partyId", "userId", "addedById", "addedAt") VALUES ($1, $2, $3, $4, $5, $6, now())`, [newId(), tenant, groupId, P3, PEOPLE.lina, seeded.owner])
+      }
+      await db.admin.query('COMMIT')
+    } catch (error) {
+      await db.admin.query('ROLLBACK')
+      throw error
+    }
+    expect(linaGroups).toHaveLength(3)
+  })
+
+  it('a reader with a few own chats OLDER than 502 chats he may not read: his count is exactly his own chats, never "500+"', async () => {
+    const count = await get('lina', '/chat/count')
+    expect(count.statusCode, count.body).toBe(200)
+    // Three own groups, one note each by another person: 3 unread, no mention; the 502 newer groups neither cap nor count.
+    expect(count.json()).toEqual({ unread: 3, mentions: 0, capped: false })
+    // The list (not changed by owr-f1-cap) lists her three groups and none of the 502.
+    const groups = (await allPages('lina', 'GROUPS', 50)).filter((row) => row.key.recordType === 'ChatGroup').map((row) => row.key.recordId as string)
+    expect(groups.sort()).toEqual([...linaGroups].sort())
+  })
+
+  it('a reader who may read more than 500 chats: "500+" (capped) and the count stops at 500 chats (one unread note each)', async () => {
+    const count = await get('many', '/chat/count')
+    expect(count.statusCode, count.body).toBe(200)
+    // many reads 505 P3 groups (the 502 and lina's 3), each with one unread note: the 500 newest are counted, no more.
+    expect(count.json()).toEqual({ unread: 500, mentions: 0, capped: true })
+  })
+
+  it('the wall holds: a reader of P1 only (the outsider: no group right) is neither capped nor counted by any of P3\'s groups', async () => {
+    const before = (await get('outsider', '/chat/count')).json()
+    expect(before.capped).toBe(false)
+    // Lina's groups get one more note, by salesOfB (not the outsider: his own words never count for him): his answer does not move; lina's does.
+    await planted(linaGroups.map((groupId) => ({
+      sql: `INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorId", "authorName", "bodyText", "attachmentFileIds", "mentionedUserIds", at, "createdAt")
+            SELECT gen_random_uuid(), $1, t.id, 'INTERNAL_NOTE', 'OFFICE', 'APP', 'USER', $3, 'Made-up sales of B', 'Made-up second note.', '{}', '{}', now(), now() FROM "Thread" t WHERE t."recordType" = 'ChatGroup' AND t."recordId" = $2`,
+      values: [tenant, groupId, PEOPLE.salesOfB],
+    })))
+    expect((await get('outsider', '/chat/count')).json()).toEqual(before)
+    expect((await get('lina', '/chat/count')).json()).toEqual({ unread: 6, mentions: 0, capped: false })
+  })
+})
+// ---- end owr-f1-cap
