@@ -91,3 +91,11 @@ describe('L11 (look cv-C1, r5 r6 r7 r8) — another person\'s bubble IN THE PANE
     expect(ruleOf(card, '.fw-rt-bub')).toContain('--fw-rt-bub-bg: var(--nds-surface-raised);')
   })
 })
+
+// ---- owr-s1-22 (look r6, r1 light; prototype base.css:91 `.ptop .tbtn{color:var(--nds-text)}`) ----------------------------------------------
+describe('owr-s1-22 — the top bar\'s Chat words in the text colour (not pressed)', () => {
+  it('the rule names the text colour and leaves the pressed look alone', () => {
+    const css = readFileSync(new URL('./portal-shell.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-ptop \.fw-ptop-chat\.nds-btn:not\(\[aria-pressed='true'\]\) \{\s*color: var\(--nds-text\);\s*\}/)
+  })
+})

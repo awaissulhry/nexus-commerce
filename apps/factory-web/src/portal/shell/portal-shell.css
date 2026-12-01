@@ -213,6 +213,12 @@ body:has(.fw-portal) > .fw-skip {
   font-weight: var(--nds-font-weight-semibold);
 }
 
+/* owr-s1-22 (look r6, r1 light: the word was the DS secondary button's grey; prototype base.css:91 `.ptop .tbtn{color:var(--nds-text)}`):
+   the Chat words in the text colour while not pressed (pressed keeps the primary's ink, below). */
+.fw-ptop .fw-ptop-chat.nds-btn:not([aria-pressed='true']) {
+  color: var(--nds-text);
+}
+
 /* owr-s1-17 (look r1; prototype base.css:92 `.ptop .tbtn.person`: 36 high, the line, 12 px at each side, semibold): the person button.
    owr-s1-21 (r5-left L1; base.css:91 `.ptop .tbtn{color:var(--nds-text)}`, the portal's body size as the top bar's Chat): the name 16 px
    in the text colour (it was the DS button's 13 px). */
