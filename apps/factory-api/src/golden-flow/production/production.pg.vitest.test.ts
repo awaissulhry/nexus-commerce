@@ -742,8 +742,10 @@ describe('B-PR-36 golden flow production: two customers', { timeout: LONG }, () 
     const list = await listOfA()
     expect(rowIn(list, A.q1.orderId).problem.state).toBe('ANSWERED')
     const own = (await one<{ seq: number }>('SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [A.q1.orderId])).seq
-    expect(rowIn(list, A.q2.orderId).problem).toMatchObject({ state: 'ANSWERED_IN', inOrder: { id: A.q1.orderId, number: A.q1.number }, words: { it: `Risposto nel vostro ordine ${own}`, en: `Answered in your order ${own}` } })
-    expect(JSON.stringify(rowIn(list, A.q2.orderId).problem.words)).not.toContain(A.q1.number)
+    // Pin moved (owr-f1-s1, to the truth of owr-s3-11 #2381 "the production portal never carries the office SO- series"): `number`
+    // null, the order named by its own number (`yourNumber`); our series nowhere in the problem, not only in its words.
+    expect(rowIn(list, A.q2.orderId).problem).toMatchObject({ state: 'ANSWERED_IN', inOrder: { id: A.q1.orderId, number: null, yourNumber: { seq: own } }, words: { it: `Risposto nel vostro ordine ${own}`, en: `Answered in your order ${own}` } })
+    expect(JSON.stringify(rowIn(list, A.q2.orderId).problem)).not.toContain(A.q1.number)
     // Its bell: one group, by its own numbers ("in the conversation of your order N"), never our series.
     const told = (await fresh(buyerA)).filter((notice) => notice.eventType === 'production_issue.answered')
     expect(told.map((notice) => `${notice.messageKey} ${notice.recordId}`).sort()).toEqual([`portal.production.problem_answered ${A.q1.orderId}`, `portal.production.problem_answered_in ${A.q2.orderId}`].sort())
