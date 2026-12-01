@@ -15,6 +15,8 @@ import { seed as seedPortalSales } from '../../../../../../packages/factory-db/s
 import { seed as seedProduct } from '../../../../../../packages/factory-db/seed/product'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
+import { createFilesRuntime, useFiles } from '../../files/service'
+import type { Gateway } from '../../gateway/gateway'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 
@@ -116,6 +118,11 @@ beforeAll(async () => {
     viewerA: portal(seeded.viewer, P1),
     buyerB: portal(PEOPLE.outsideBuyerB, P3, ['portal.chatGroups.manage'] as Permission[]),
   }
+  // F1 (end run 1, GW-2 / GW-4: 500 where 404 is due): the download route asks for the process's file store before it reads the file.
+  // This app has none (no environment), so a refused download answered 500 before the wall could refuse. A store that NO case
+  // reaches (every download here is a refusal): the wall answers first; a call would throw and say so.
+  const unreached = new Proxy({}, { get: () => () => { throw new Error('group-wall: no case reaches the file store') } }) as unknown as Gateway
+  useFiles(createFilesRuntime({ gateway: unreached, local: null }))
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
@@ -134,6 +141,7 @@ beforeAll(async () => {
 }, 900_000)
 
 afterAll(async () => {
+  useFiles(undefined)
   await app?.close()
   await database?.close()
   await db?.close()
@@ -170,8 +178,10 @@ describe('GW-2: the group\'s files keep the wall (GET /files, by id, download)',
     expect(list.body).not.toContain('size chart')
     const listed = await get('member', `/files?recordType=ChatGroup&recordId=${seeded.sizes}`)
     expect(listed.json().files.map((file: Json) => file.id)).toContain(seeded.file)
-    expect((await get('outsider', `/files/${seeded.file}`)).statusCode).toBe(404)
-    expect((await get('outsider', `/files/${seeded.file}/download`)).statusCode).toBe(404)
+    const refused = await get('outsider', `/files/${seeded.file}`)
+    expect(refused.statusCode, refused.body).toBe(404) // F1: say the answer when it is not the refusal
+    const noDownload = await get('outsider', `/files/${seeded.file}/download`)
+    expect(noDownload.statusCode, noDownload.body).toBe(404) // F1: say the answer when it is not the refusal
     const open = await get('member', `/files/${seeded.file}`)
     expect(open.statusCode, open.body).toBe(200)
     expect(open.body).toContain('Made-up size chart.pdf')
