@@ -233,8 +233,9 @@ describe('the container’s calls', () => {
 
   it('sharing a file with the customer keeps its audiences, adds the portal and names the record’s customer', async () => {
     const share = recording({ file: { id: 'f', version: 4, visibility: ['OFFICE', 'PARTNER'] } })
-    await shareWithParty(share.api, { id: 'f', version: 3, visibility: ['OFFICE', 'FLOOR'] }, 'p1')
-    expect(share.calls[0]).toMatchObject({ method: 'PUT', path: '/files/f/visibility', body: { visibility: ['OFFICE', 'FLOOR', 'PARTNER'], partyId: 'p1', version: 3 } })
+    // owr-s1-20 (S2's find): a file that keeps FLOOR names the order's floor site (the server asks it whenever FLOOR is in)
+    await shareWithParty(share.api, { id: 'f', version: 3, visibility: ['OFFICE', 'FLOOR'] }, 'p1', 's1')
+    expect(share.calls[0]).toMatchObject({ method: 'PUT', path: '/files/f/visibility', body: { visibility: ['OFFICE', 'FLOOR', 'PARTNER'], partyId: 'p1', floorSiteId: 's1', version: 3 } })
   })
 
   it('the office container never runs in the portal (check-view-boundaries: areas is the Office view)', () => {
@@ -283,7 +284,7 @@ describe('B-TH-300 — the docked thread’s container', () => {
     const docked = readFileSync(new URL('./DockedOfficeThread.tsx', import.meta.url), 'utf8')
     expect(docked).toContain('recordFiles(base.files.map((file) => fromApiFile(file)), key)')
     // F-OF-301: the bulk bar's Share moved into the ONE acts hook, as it was (still THIS record's party only).
-    expect(readFileSync(new URL('./use-file-acts.ts', import.meta.url), 'utf8')).toContain('shareWithParty(api, file, partyId)')
+    expect(readFileSync(new URL('./use-file-acts.ts', import.meta.url), 'utf8')).toContain('shareWithParty(api, file, partyId, site)') // owr-s1-20: + the floor site
     expect(docked).toContain('partyId: partyId ?? null,')
     expect(docked).not.toMatch(/from '[^']*\/portal\//)
   })
