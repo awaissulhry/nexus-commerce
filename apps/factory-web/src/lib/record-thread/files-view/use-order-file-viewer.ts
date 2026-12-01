@@ -15,8 +15,15 @@ import { readFromStore } from '../../../record-panels/store'
  * back to the card that opened it. The container (use-order-files) gives it the files and the route; the body draws `viewer`.
  */
 
+/**
+ * owr-s2-39a (S1's ask 2026-12-01 09:19, owr-s1-21; prototype dl.js:22 "File n of m · <who> · <day>"): an order's file as the viewer opens
+ * it, with what the files read ALREADY says of it — who added it (`addedBy`: a person or the customer by name, the floor never by a
+ * worker's name; office only — absent on the portal's read) and when (`at`). Additive: the viewer's own ViewerFile stays as it is (S1's).
+ */
+export type OrderViewerFile = ViewerFile & { readonly addedBy?: OrderFile['addedBy']; readonly at?: string }
+
 export interface OrderViewerModel {
-  readonly files: readonly ViewerFile[]
+  readonly files: readonly OrderViewerFile[]
   readonly index: number
   readonly returnTo: HTMLElement | null
 }
@@ -34,7 +41,7 @@ const NONE_FAILED: ReadonlySet<string> = new Set()
  * source once fetched; body data locked until opened here. F-OF-104: `failed` — the files whose open failed (the viewer says so with
  * Try again; nothing is asked again by itself).
  */
-export function viewerFilesOf(files: readonly OrderFile[], sources: ReadonlyMap<string, string | Uint8Array>, opened: ReadonlySet<string>, failed: ReadonlySet<string> = NONE_FAILED): ViewerFile[] {
+export function viewerFilesOf(files: readonly OrderFile[], sources: ReadonlyMap<string, string | Uint8Array>, opened: ReadonlySet<string>, failed: ReadonlySet<string> = NONE_FAILED): OrderViewerFile[] {
   return files.map((file) => ({
     id: file.id,
     name: file.name,
@@ -50,6 +57,9 @@ export function viewerFilesOf(files: readonly OrderFile[], sources: ReadonlyMap<
     versionNo: file.versionNo,
     locked: file.bodyData && !opened.has(file.id),
     ...(failed.has(file.id) ? { failed: true } : {}), // F-OF-104
+    // owr-s2-39a (S1's ask): who added it and when — the read's own facts, nothing new is read.
+    ...(file.addedBy !== undefined ? { addedBy: file.addedBy } : {}),
+    at: file.at,
   }))
 }
 

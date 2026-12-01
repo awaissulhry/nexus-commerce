@@ -395,3 +395,15 @@ describe('owr-s2-39a step 10 — BUG found by lead 04\'s S3 look: a PRINTED orde
     expect(read('./model.ts')).toContain('printed: printedOnceOf({ workOrders: order.chain.workOrders.length })')
   })
 })
+
+describe('owr-s2-39a step 11 — S1\'s ask (owr-s1-21; P/dl.js:22 "File n of m · <who> · <day>"): the order viewer\'s files carry who and when', () => {
+  it('the files read\'s own facts (addedBy, at), additive — nothing new is read; ViewerFile stays S1\'s', async () => {
+    const { viewerFilesOf } = await import('../../../lib/record-thread/files-view/use-order-file-viewer')
+    const file = { id: 'f-1', name: 'spec.pdf', contentType: 'application/pdf', kind: 'ATTACHMENT', sizeBytes: 10, at: '2026-11-24T09:30:00.000Z', addedBy: { kind: 'PERSON', name: 'Sam Sales' }, versionNo: 1 }
+    const [one] = viewerFilesOf([file] as unknown as Parameters<typeof viewerFilesOf>[0], new Map(), new Set())
+    expect(one).toMatchObject({ id: 'f-1', at: '2026-11-24T09:30:00.000Z', addedBy: { kind: 'PERSON', name: 'Sam Sales' } })
+    const [portal] = viewerFilesOf([{ ...file, addedBy: undefined }] as unknown as Parameters<typeof viewerFilesOf>[0], new Map(), new Set())
+    expect(portal).not.toHaveProperty('addedBy') // the portal's read has no who: none is made up
+    expect(read('../../../lib/record-thread/files-view/use-order-file-viewer.ts')).toContain("export type OrderViewerFile = ViewerFile & { readonly addedBy?: OrderFile['addedBy']; readonly at?: string }")
+  })
+})
