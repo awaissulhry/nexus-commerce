@@ -281,7 +281,9 @@ describe('B-CP-075: every kind of draft line and the people on it', { timeout: S
     expect(customOf(gone, draft.lineId)).toMatchObject({ people: [], peopleInSheet: true })
     // Sent with the sheet alone (the database's rule too); the event counts one piece (at least one person).
     const sent = await ok('aBuyer', 'POST', `${base(draft.id)}/send`, { version: gone.request.version })
-    expect(sent.request).toMatchObject({ status: 'SENT', number: expect.any(String), madeToMeasure: null })
+    // owr-f1-s2 (pin moved, as owr-s2-9c moved this file's other send): the portal reads no RQ- (the portal series wall, #2353); a sent
+    // order says its own "Your order n" (owr-s2-22, #2391).
+    expect(sent.request).toMatchObject({ status: 'SENT', number: null, yourNumber: { seq: expect.any(Number) }, madeToMeasure: null })
     const [event] = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'portal_order_request.sent' AND subject = $2`, [T, draft.id])
     expect(event!.payload).toMatchObject({ lines: 1, pieces: 1 })
     expect(again.status).toBe('AVAILABLE')
