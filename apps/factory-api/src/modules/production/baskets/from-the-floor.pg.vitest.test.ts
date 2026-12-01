@@ -1,0 +1,313 @@
+import { randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
+import { seed as seedProduct } from '../../../../../../packages/factory-db/seed/product'
+import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { buildApp } from '../../../core/app'
+import { SYSTEM_ACTOR_ID, testAuthenticator, type SessionContext } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+
+/**
+ * owr-s5-29 (lane owr-, S5; build/briefs/owr-s5-29.md; design P/fplus.js:183-197 floorSec) — the office order's Production tab ›
+ * "From the floor", on the local stack with the app's real routes (a throwaway PostgreSQL 17 database from the migrations: the runtime
+ * logins, row-level security and every guard are real) and the factory-db seeds up to the line's signals (plant A1, WO-0001 of customer
+ * P1 made for SEED-SO-0002, its bundles, its steps 10 cut / 20 sew / 30 QC / 40 pack). Written, not run (Owner rule: checks at the end).
+ * Every name is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/production/baskets/from-the-floor`.
+ *
+ *   step 1   the read's new fields: `started` (the order's own status), each photo's `what` and basket as STORED (the quality step's
+ *            tick → QUALITY + its step's words; a floor note's audit row → STEP + the operation's name; nothing stored → null), each
+ *            warning's `by` (behind the site's worker gate: closed → null, open → the leader's name) and `customerPhotos` (the floor's
+ *            shared photos; the order chat's photos the customer sees — not held, not erased, shared with the party; null for a
+ *            reader who may not read that chat)
+ *
+ * Rows only an upload, a note or the floor reaches are planted by the owner with every trigger off (as the files PG tests do).
+ */
+
+let h: Harness
+let app: FastifyInstance
+
+const ns = 'from-the-floor'
+const idOf = (key: string) => seedUuid(ns, key)
+const A = {
+  tenant: idOf('tenant'),
+  companyA: idOf('company:A'),
+  siteA1: idOf('site:A1'),
+  p1: idOf('party:P1'),
+  p2: idOf('party:P2'),
+  lead: idOf('worker:A1:lead'),
+  order: idOf('production:sales-order:SO-0002'),
+  wo1: idOf('production:work-order:WO-0001'),
+  bundle1: idOf('production:bundle:WO-0001:1'),
+  bundle2: idOf('production:bundle:WO-0001:2'),
+  sew: idOf('production:WO-0001:operation:20'),
+  qc: idOf('production:WO-0001:operation:30'),
+}
+
+const office = (permissions: Permission[], parties: Grant['parties'] = 'all'): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties }] })
+const SESSIONS: Record<string, SessionContext> = {
+  // Sales: reads the order, its chat, shares and keeps (files.upload + files.manage, as the web's mayShare).
+  sales: office(['workorders.view', 'orders.view', 'orders.manage', 'threads.read', 'files.read', 'files.upload', 'files.manage']),
+  // A reader of the work orders who may not read the order's chat (no threads.read, no orders.view): fromChat null.
+  noChat: office(['workorders.view']),
+  // The brand wall: every right, limited to another customer.
+  onlyP2: office(['workorders.view', 'orders.view', 'orders.manage', 'threads.read', 'files.read', 'files.upload', 'files.manage'], [idOf('party:P2')]),
+}
+
+type Json = Record<string, any>
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+/** The owner, with every trigger (and so every reference check) off for one statement: a row only an upload, a note or the floor reaches. */
+async function replica(sql: string, values: unknown[] = []): Promise<void> {
+  await h.db.admin.query('BEGIN')
+  try {
+    await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+    await h.db.admin.query(sql, values)
+    await h.db.admin.query('COMMIT')
+  } catch (error) {
+    await h.db.admin.query('ROLLBACK')
+    throw error
+  }
+}
+const run = randomBytes(4).toString('hex')
+let keys = 0
+const freshKey = () => `ftf-${run}-${++keys}`
+const call = (session: string, method: 'GET' | 'POST', url: string, payload?: unknown) =>
+  app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': freshKey() }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
+async function ok(session: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = 200): Promise<Json> {
+  const response = await call(session, method, url, payload)
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json()
+}
+const readAs = (session: string) => ok(session, 'GET', `/production/baskets/from-the-floor?salesOrderId=${A.order}`)
+const photoOf = (read: Json, fileId: string): Json | undefined => (read.photos as Json[]).find((photo) => photo.fileId === fileId)
+const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [bundleId]))[0]!.code
+const PRICE_KEYS = /price|amount|cost|money|currency/i
+/** Every key of a JSON value with its path (array places left out). */
+const pathsOf = (value: unknown, at = ''): string[] =>
+  Array.isArray(value) ? value.flatMap((item) => pathsOf(item, at)) : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, item]) => [`${at}${key}`, ...pathsOf(item, `${at}${key}.`)]) : []
+
+let minutes = 0
+/** A moment a minute after the last one (the files' order is their creation's). */
+const nextMoment = (): string => new Date(Date.UTC(2026, 10, 30, 8, ++minutes)).toISOString()
+
+/**
+ * A file planted by the owner, every NOT NULL column named: by default an AVAILABLE floor photo of WO-0001 the system made for A1's floor
+ * (a floor note's picture or the quality step's photo: OFFICE + FLOOR, created by the system). `changes` override any column.
+ */
+async function plantFile(changes: Record<string, unknown> = {}): Promise<string> {
+  const id = newId()
+  const row: Record<string, unknown> = {
+    id,
+    tenantId: A.tenant,
+    companyId: A.companyA,
+    recordType: 'WorkOrder',
+    recordId: A.wo1,
+    kind: 'PHOTO',
+    originalName: `made-up-floor-photo-${run}.jpg`,
+    contentType: 'image/jpeg',
+    sizeBytes: 2048,
+    sha256: 'c'.repeat(64),
+    storeAccountId: newId(),
+    storageKey: `t/${A.tenant}/c/${A.companyA}/2026/${newId()}`,
+    status: 'AVAILABLE',
+    availableAt: new Date().toISOString(),
+    visibility: ['OFFICE', 'FLOOR'],
+    floorSiteId: A.siteA1,
+    priced: false,
+    createdById: SYSTEM_ACTOR_ID,
+    createdAt: nextMoment(),
+    ...changes,
+  }
+  const columns = Object.keys(row).map((column) => `"${column}"`).join(', ')
+  await replica(`INSERT INTO "StoredFile" (${columns}) SELECT ${columns} FROM jsonb_populate_record(NULL::"StoredFile", $1::jsonb)`, [JSON.stringify(row)])
+  return id
+}
+
+/** The record's thread (the one a seed or an earlier step made, else a new one). */
+async function threadOf(recordType: string, recordId: string, partyId: string | null): Promise<string> {
+  const known = await admin<{ id: string }>('SELECT id FROM "Thread" WHERE "tenantId" = $1 AND "recordType" = $2 AND "recordId" = $3', [A.tenant, recordType, recordId])
+  if (known[0]) return known[0].id
+  const id = newId()
+  await replica(`INSERT INTO "Thread" (id, "tenantId", "companyId", "partyId", "recordType", "recordId", "replyToken") VALUES ($1, $2, $3, $4, $5, $6, $7)`, [id, A.tenant, A.companyA, partyId, recordType, recordId, randomBytes(16).toString('hex')])
+  return id
+}
+
+/** A message planted by the owner: an office note for the floor, or a message shared with the order's party. */
+async function plantMessage(threadId: string, files: readonly string[], shape: { readonly shared: boolean; readonly held?: boolean }): Promise<string> {
+  const id = newId()
+  await replica(
+    `INSERT INTO "Message" (id, "tenantId", "threadId", "partyId", direction, audience, channel, "authorKind", "authorId", "bodyText", "attachmentFileIds", "forFloor", held, at)
+     VALUES ($1, $2, $3, $4, $5::"MessageDirection", $6::"MessageAudience", 'APP', $7::"MessageAuthorKind", $8, $9, $10::uuid[], $11, $12, now())`,
+    [id, A.tenant, threadId, shape.shared ? A.p1 : null, shape.shared ? 'OUTBOUND' : 'INTERNAL_NOTE', shape.shared ? 'PARTNER' : 'OFFICE', shape.shared ? 'USER' : 'SYSTEM', shape.shared ? newId() : null, 'Made-up words.', [...files], !shape.shared, shape.held === true],
+  )
+  return id
+}
+
+/** A floor note's audit row as floornotes/notes.ts postFloorNote writes it (its message, its basket, its operation). */
+async function plantNoteAudit(after: { readonly messageId: string; readonly bundleId: string | null; readonly operationId: string | null }): Promise<void> {
+  await replica(
+    `INSERT INTO "AuditLog" (id, "tenantId", "companyId", "siteId", audience, "actorId", action, "recordType", "recordId", after, "requestId") VALUES ($1, $2, $3, $4, 'SYSTEM', $5, 'production.postFloorNote', 'WorkOrder', $6, $7::jsonb, $8)`,
+    [newId(), A.tenant, A.companyA, A.siteA1, SYSTEM_ACTOR_ID, A.wo1, JSON.stringify({ ...after, tileCode: 'OTHER', files: 1 }), `ftf-${run}`],
+  )
+}
+
+beforeAll(async () => {
+  h = await startHarness('from_the_floor')
+  await seedCore({ db: h.database, namespace: ns })
+  await seedReasons({ db: h.database, namespace: ns })
+  await seedProduct({ db: h.database, namespace: ns })
+  await seedAndon({ db: h.database, namespace: ns })
+  await seedNumbering({ db: h.database, namespace: ns })
+  await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) =>
+    applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId: newId() }),
+  )
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
+  )
+}, 600_000)
+
+afterAll(async () => {
+  await app?.close()
+  await h?.close()
+}, 60_000)
+
+describe('owr-s5-29 step 1 — what each photo shows, as stored (P fplus.js:195 "Quality check · front" / the step\'s name)', () => {
+  const ids = { quality: '', note: '', noteNoStep: '', plain: '' }
+
+  beforeAll(async () => {
+    // The quality step's checklist, typed in its routing step (as baskets.pg.vitest.test.ts sets it): a photo step on the QC operation.
+    await replica(
+      `UPDATE "RoutingOperation" r SET instructions = $2 FROM "WorkOrderOperation" o WHERE o.id = $1 AND r."revisionId" = o."styleRevisionId" AND r.seq = o."routingSeq"`,
+      [A.qc, 'Check the jacket.\n[ ] SEAMS Check the seams\n[p] PHOTO_FRONT Photo of the front'],
+    )
+    // The quality step's photo: the file and its tick (OperationChecklistResult.fileId), on basket 2.
+    ids.quality = await plantFile()
+    await replica(
+      `INSERT INTO "OperationChecklistResult" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", "stepCode", outcome, "serverTime", "fileId") VALUES ($1, $2, $3, $4, $5, $6, 'PHOTO_FRONT', 'DONE', now(), $7)`,
+      [newId(), A.tenant, A.siteA1, A.wo1, A.qc, A.bundle2, ids.quality],
+    )
+    // A floor note's picture at Op 20 on basket 1: the note's message lists the file, its audit row names the basket and the operation.
+    const thread = await threadOf('WorkOrder', A.wo1, null)
+    ids.note = await plantFile()
+    await plantNoteAudit({ messageId: await plantMessage(thread, [ids.note], { shared: false }), bundleId: A.bundle1, operationId: A.sew })
+    // A note that named the basket and no operation (the basket's Photo tile sends none).
+    ids.noteNoStep = await plantFile()
+    await plantNoteAudit({ messageId: await plantMessage(thread, [ids.noteNoStep], { shared: false }), bundleId: A.bundle2, operationId: null })
+    // A floor photo nothing names (no tick, no note).
+    ids.plain = await plantFile()
+  })
+
+  it('the quality step\'s photo: QUALITY with its step\'s words ("Photo of the front"), and its basket', async () => {
+    const read = await readAs('sales')
+    expect(read.started).toBe(true)
+    expect(photoOf(read, ids.quality)).toMatchObject({ what: { kind: 'QUALITY', words: 'Photo of the front' }, basketCode: await codeOf(A.bundle2), shared: false })
+  })
+
+  it('a floor note\'s picture: STEP with the operation the note named, and the note\'s basket; a note with no operation: null and its basket', async () => {
+    const read = await readAs('sales')
+    const sewName = (await admin<{ name: string }>('SELECT name FROM "WorkOrderOperation" WHERE id = $1', [A.sew]))[0]!.name
+    expect(photoOf(read, ids.note)).toMatchObject({ what: { kind: 'STEP', words: sewName }, basketCode: await codeOf(A.bundle1) })
+    expect(photoOf(read, ids.noteNoStep)).toMatchObject({ what: null, basketCode: await codeOf(A.bundle2) })
+  })
+
+  it('a floor photo nothing names: `what` null and no basket — never a guess', async () => {
+    expect(photoOf(await readAs('sales'), ids.plain)).toMatchObject({ what: null, basketCode: null })
+  })
+
+  it('the answer carries no price key and no customer name', async () => {
+    const read = await readAs('sales')
+    expect(pathsOf(read).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!))).toEqual([])
+    expect(JSON.stringify(read)).not.toMatch(/Seed Customer One|Seed Racing/)
+  })
+})
+
+describe('owr-s5-29 step 1 — who told the floor will be late (`by`), only behind the site\'s worker gate', () => {
+  const lateId = newId()
+
+  beforeAll(async () => {
+    await replica(
+      `INSERT INTO "FloorLateWarning" (id, "tenantId", "siteId", "workOrderId", "bundleId", days, reason, state, "workerId", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, 2, 'MATERIAL', 'OPEN', $6, now(), now())`,
+      [lateId, A.tenant, A.siteA1, A.wo1, A.bundle1, A.lead],
+    )
+  })
+
+  it('the PERFORMANCE gate closed (the default): `by` null — the card says "The floor"; the leader\'s name is nowhere', async () => {
+    const read = await readAs('sales')
+    const late = (read.late as Json[]).find((row) => row.id === lateId)
+    expect(late).toMatchObject({ days: 2, reason: 'MATERIAL', state: 'OPEN', by: null, basketCodes: [await codeOf(A.bundle1)] })
+    const name = (await admin<{ displayName: string }>('SELECT "displayName" FROM "Worker" WHERE id = $1', [A.lead]))[0]!.displayName
+    expect(JSON.stringify(read)).not.toContain(name)
+  })
+
+  it('the gate open: `by` is the team leader who told; closed again: null again', async () => {
+    const gateId = newId()
+    await replica(
+      `INSERT INTO "PeopleLegalGate" (id, "tenantId", "companyId", "siteId", purpose, basis, "basisReference", "noticeId", "dpiaId", "switchedOnAt", "switchedOnById", "updatedAt")
+       VALUES ($1, $2, $3, $4, 'PERFORMANCE', 'UNION_AGREEMENT', 'SAMPLE - made-up agreement for the test', $5, $6, now() - interval '1 minute', $7, now())`,
+      [gateId, A.tenant, A.companyA, A.siteA1, newId(), newId(), newId()],
+    )
+    const name = (await admin<{ displayName: string }>('SELECT "displayName" FROM "Worker" WHERE id = $1', [A.lead]))[0]!.displayName
+    expect(((await readAs('sales')).late as Json[]).find((row) => row.id === lateId)!.by).toBe(name)
+    await replica(`UPDATE "PeopleLegalGate" SET "switchedOffAt" = now(), "switchedOffById" = $2, "switchOffReason" = 'Made-up test' WHERE id = $1`, [gateId, newId()])
+    expect(((await readAs('sales')).late as Json[]).find((row) => row.id === lateId)!.by).toBeNull()
+  })
+})
+
+describe('owr-s5-29 step 1 — the photos the customer has (P round 36 W3-26: "x photos with the customer: a from the floor, b from the chat.")', () => {
+  it('fromFloor: the floor photos shared with the customer (a PARTNER copy names its source); fromChat: the order chat\'s photos the customer sees', async () => {
+    const before = await readAs('sales')
+    expect(typeof before.customerPhotos.fromChat).toBe('number')
+    // A floor photo shared with the customer: the PARTNER copy on the order (today's use-on writes it).
+    const floorPhoto = await plantFile()
+    await plantFile({ recordType: 'SalesOrder', recordId: A.order, visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, partyId: A.p1, sourceFileId: floorPhoto, createdById: newId() })
+    // The order's chat: two photos shared with the customer count; a held message, an erased one, an office note and an office-only
+    // file of a shared message do not.
+    const thread = await threadOf('SalesOrder', A.order, A.p1)
+    const customerPhoto = () => plantFile({ recordType: 'SalesOrder', recordId: A.order, visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, partyId: A.p1, createdById: newId() })
+    await plantMessage(thread, [await customerPhoto(), await customerPhoto()], { shared: true })
+    await plantMessage(thread, [await customerPhoto()], { shared: true, held: true })
+    const erased = await plantMessage(thread, [await customerPhoto()], { shared: true })
+    await replica(`INSERT INTO "MessageErasure" (id, "tenantId", "threadId", "messageId", "partyId", "byId", at) VALUES ($1, $2, $3, $4, $5, $6, now())`, [newId(), A.tenant, thread, erased, A.p1, newId()])
+    await plantMessage(thread, [await customerPhoto()], { shared: false })
+    await plantMessage(thread, [await plantFile({ recordType: 'SalesOrder', recordId: A.order, visibility: ['OFFICE'], floorSiteId: null, createdById: newId() })], { shared: true })
+
+    const after = await readAs('sales')
+    expect(photoOf(after, floorPhoto)).toMatchObject({ shared: true })
+    expect(after.customerPhotos.fromFloor).toBe((after.photos as Json[]).filter((photo) => photo.shared).length)
+    expect(after.customerPhotos.fromFloor).toBe(before.customerPhotos.fromFloor + 1)
+    expect(after.customerPhotos.fromChat).toBe(before.customerPhotos.fromChat + 2)
+  })
+
+  it('a reader who may not read the order\'s chat (no threads.read, no orders.view — S2\'s order wall): fromChat null, the floor\'s count as before', async () => {
+    const read = await readAs('noChat')
+    expect(read.customerPhotos.fromChat).toBeNull()
+    expect(read.customerPhotos.fromFloor).toBe((await readAs('sales')).customerPhotos.fromFloor)
+  })
+
+  it('the brand wall: a person limited to another customer reads nothing of the order (404)', async () => {
+    expect((await call('onlyP2', 'GET', `/production/baskets/from-the-floor?salesOrderId=${A.order}`)).statusCode).toBe(404)
+  })
+})
+
+describe('owr-s5-29 step 1 — `started` (P rec.js:472: the card only once the order is past the factory\'s yes)', () => {
+  it('an order waiting for its yes (PENDING_APPROVAL): started false, no photo, no warning, nothing of the chat', async () => {
+    await replica(`UPDATE "SalesOrder" SET status = 'PENDING_APPROVAL' WHERE id = $1`, [A.order])
+    try {
+      const read = await readAs('sales')
+      expect(read).toMatchObject({ started: false, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: null } })
+    } finally {
+      await replica(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [A.order])
+    }
+    expect((await readAs('sales')).started).toBe(true)
+  })
+})
