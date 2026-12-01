@@ -1,4 +1,4 @@
-import type { OrdersSheetLine, OrdersSheetOrder, SheetAsk, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetKind, SheetOwnValue } from './model'
+import type { OrdersSheetLine, OrdersSheetOrder, SheetAsk, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetKind, SheetOwnValue, SheetPair } from './model'
 
 /**
  * owb-of3 — the ONE orders sheet's rules, pure (no React, no fetch): which rows it draws, which cell a person may type in, what a
@@ -287,8 +287,11 @@ export const COLUMN_GROUP: Readonly<Record<SheetColumnId, SheetGroup>> = Object.
   act: 'act',
 })
 
-/** The strip's tone of each group (the grid's group tones: slate, blue, orange, pink); the act column wears none. */
-export const GROUP_TONE: Readonly<Record<SheetGroup, string | null>> = Object.freeze({ order: 'slate', product: 'blue', production: 'orange', news: 'pink', act: null })
+/**
+ * The strip's tone of each group (the grid's group tones: slate, blue, orange, pink). owr-s2-40 (BASE's ask 2026-12-01 09:36, #2478;
+ * prototype sheet.js:56 `sheetGroups … act:['slate', '', '']`): the act column's band wears slate too (its 2 px slate line, no words).
+ */
+export const GROUP_TONE: Readonly<Record<SheetGroup, string | null>> = Object.freeze({ order: 'slate', product: 'blue', production: 'orange', news: 'pink', act: 'slate' })
 
 /** The coloured strip: each run of neighbouring columns of one group is one band. */
 export function groupsOf(columns: readonly SheetColumnId[]): Array<{ readonly group: SheetGroup; readonly columns: SheetColumnId[] }> {
@@ -484,4 +487,18 @@ export function askCellsOf(now: string | null, typed: readonly SizeCell[]): Size
 export function onePieceCellOf(now: string | null, pieces: number): SizeCell | null {
   const before = sizesFromText(now ?? '')
   return before !== null && before.length === 1 ? { size: before[0]!.size, quantity: pieces } : null
+}
+
+// ---- owr-s2-40 (plan.md § 3 D3 a): a read's front + back pair as the part's -------------------------------------------------------
+/** One side as both doors' reads answer it (the server's `{ small }`; its address already through `browserAddress`); null: none. */
+type ReadPairSide = { readonly small: { readonly url: string } | null } | null | undefined
+
+/**
+ * A read's pair (office GET /sales/orders/sheet `pictures`, portal GET /portal/sales-orders/sheet `pictures` — a line's and a row's) as
+ * the part's: each side's small address (a side with no preview yet: null). Neither side: null — the one picture as before.
+ */
+export function sheetPairOf(pictures: { readonly front?: ReadPairSide; readonly back?: ReadPairSide } | null | undefined): SheetPair | null {
+  const front = pictures?.front?.small?.url ?? null
+  const back = pictures?.back?.small?.url ?? null
+  return front || back ? { front, back } : null
 }

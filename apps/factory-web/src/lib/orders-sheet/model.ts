@@ -69,6 +69,21 @@ export interface OrdersSheetLine {
    * Absent or null: the row as before (the C and "Piece n of m"); a file that does not answer draws nothing either.
    */
   picture?: { url: string } | null
+  /**
+   * owr-s2-40 (plan.md § 3 D3 a; prototype sheet.js:128 each piece's page, ui.js:17-18 pagePic): the line's FRONT and BACK pictures in
+   * its colour, drawn side by side on one page tile after the C (a front with no back: the front alone). Absent or null, or no front:
+   * the row's one `picture` as before.
+   */
+  pair?: SheetPair | null
+}
+
+/**
+ * owr-s2-40 (D3 a): a front + back pair — each side an address the browser opens as it is (the door passes it through
+ * `browserAddress`); null: that side is not there.
+ */
+export interface SheetPair {
+  readonly front: string | null
+  readonly back: string | null
 }
 
 /** owb-of-lm24 (S1's ask, additive): one department of the order's route and where its work stands (prototype ui.js deptBar). */
@@ -91,6 +106,12 @@ export interface OrdersSheetOrder {
   daysLate: number | null
   where: { stage: string | null; health: string | null; held: boolean } | null
   picture: { fileId: string; contentType: string; small: boolean } | null
+  /**
+   * owr-s2-40 (D3 a; prototype ui.js:19 orderPage: the order's chosen picture, else its first line's page with "+n"): the pair the row's
+   * picture place draws — the door's server sends it only while no picture of the order's own is chosen. Absent or null, or no front:
+   * the order's one picture as before (lib/record-picture).
+   */
+  pair?: SheetPair | null
   chips: SheetChip[]
   pieces: number
   may: {
