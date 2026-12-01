@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, Check, CheckCheck, CircleCheck, Hand, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, CircleCheck, Hand, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, User, UserCheck, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
@@ -11,6 +11,8 @@ import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../lib/people-picture/view/TeamChip'
 import { RecordPicture } from '../../../lib/record-picture/view/RecordPicture'
 import { basketNameOf } from '../../basket/model'
+import { BASKET_NS } from '../../basket/parts'
+import { refusalWordsOf } from '../../basket/refusal'
 import { HomeSection } from '../../basket/home/view/HomeSection'
 import { floorDayTime } from '../../format'
 import { FloorState } from '../../frame/view/FloorState'
@@ -149,7 +151,8 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
             </h2>
             <div className="fw-me-chips">
               <span className="fw-me-chip">
-                {model.role === 'LEADER' ? <UserCheck aria-hidden /> : <UserRound aria-hidden />}
+                {/* owr-s5-24 step 8 (look F7 (2); P/floor.js:97 `ic('user')` for both roles): the person mark, never a tick on it */}
+                <User aria-hidden />
                 {t(model.role === 'LEADER' ? 'me.leaderRole' : 'me.workerRole')}
               </span>
               {model.department ? <MeDeptChip dept={model.department} /> : null}
@@ -264,9 +267,12 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
  * wears the basket's picture part at 48 px — the phone's queue keeps no picture, so its shirt mark (the no-picture face); a line of no
  * basket the history mark (a team's ask: a hand) — the basket by its NAME ("B-0001J2"), never its card code, and where it came from →
  * where it went when the kind says both (P: a line from nothing shows only where it went).
+ * owr-s5-24 step 7 (look F6 (2)): a Problem sent at once wears its basket's picture part and "Problem B-0001J2" (the code the phone noted
+ * when it sent it) and its kind's words where "Told" stood.
  */
 function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale: string }) {
   const fw = useFloorWords('floor-help2')
+  const tb = useT(BASKET_NS)
   const name = row.code ? basketNameOf(row.code) : null
   return (
     <li className="fw-me-logi">
@@ -284,7 +290,12 @@ function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale:
           <span className="fw-me-logwhat">{fw(`me.rec.what.${row.what}`)}</span>
           {name ? <bdi className="fw-me-logcode">{name}</bdi> : null}
         </div>
-        {row.to ? (
+        {row.problemKind ? (
+          // owr-s5-24 step 7 (look F6 (2); P/core.js:588 a problem's line goes from nothing to its kind): "Damaged piece", not "Told"
+          <div className="fw-me-logto">
+            <span>{fw(`problem.code.${row.problemKind}`)}</span>
+          </div>
+        ) : row.to ? (
           <div className="fw-me-logto">
             {row.from ? (
               <>
@@ -298,7 +309,8 @@ function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale:
         {row.refusal ? (
           <div className="fw-me-logwarn">
             <TriangleAlert aria-hidden />
-            <bdi>{row.refusal}</bdi>
+            {/* owr-s5-24 step 9 (b): the office's refusal in the floor's own words, never its English */}
+            <bdi>{refusalWordsOf(row.refusal, tb)}</bdi>
           </div>
         ) : null}
         <div className="fw-me-logtime">

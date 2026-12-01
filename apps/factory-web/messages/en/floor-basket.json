@@ -301,5 +301,38 @@
     "reading": "Reading the design…",
     "offline": "No network: the design shows when it is back.",
     "failed": "The design could not be read. Try again."
+  },
+  "refused": {
+    "ALREADY_REPORTED": "This step is done already. Tap Change to move the basket on, or ask your team leader.",
+    "OPEN_BY_OTHER": "Someone else is working on this basket. Ask your team leader.",
+    "ALREADY_RUNNING": "You are working on this basket already.",
+    "OTHER_RUNNING": "You are working on another basket. Pause it or finish it first.",
+    "ALREADY_PAUSED": "This basket is paused already.",
+    "NOT_STARTED": "Tap Start first.",
+    "PAUSED_RESUME": "This basket is paused. Tap Start to go on.",
+    "BUNDLE_RUNNING": "Someone is working on this basket at another step. Ask your team leader.",
+    "ON_HOLD": "This basket is on hold. Keep it aside and ask your team leader.",
+    "PREVIOUS_NOT_REPORTED": "The step before is not done yet. Ask your team leader.",
+    "WORK_ORDER_NOT_OPEN": "The office has closed or held the work of this basket. Ask your team leader.",
+    "VOIDED": "The card of this basket is no longer used. Ask your team leader.",
+    "REPLACED": "This basket has a new card. Scan the new card.",
+    "FLOOR_NOT_READY": "Work waits at this site until the floor is ready. Ask your team leader.",
+    "NOTICE_NOT_ACKNOWLEDGED": "Read the worker notice first.",
+    "FIRST_PIECE": "The first piece waits for its check. Ask your team leader.",
+    "NOT_QUALIFIED": "You are not set up for this step yet. Ask your team leader.",
+    "MACHINE_UNSAFE": "The machine here is marked do not use. Ask your team leader.",
+    "NO_STATION": "Pick your department first.",
+    "ACCESS_ASKED": "Someone of your department asked for this basket already. The team leader answers that ask first.",
+    "stay": {
+      "NOT_ON_ROUTE": "This step is not on the basket’s route.",
+      "ALREADY_THERE": "The basket is at this step already.",
+      "NOT_LATER": "The basket is past this step already.",
+      "NOT_EARLIER": "The basket has not reached this step yet.",
+      "PACK_FIRST": "Pack it first: Packed makes it ready to ship.",
+      "NOT_A_BASKET": "This is not a basket of this site.",
+      "HELD": "The basket is on hold. Ask your team leader."
+    },
+    "forbidden": "This is not open to you. Ask your team leader.",
+    "other": "This cannot be done now. Ask your team leader."
   }
 }

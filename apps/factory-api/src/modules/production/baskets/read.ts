@@ -3,7 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
-import { basketPlace, effectiveMoves, type BasketPlace } from '@nexus/factory-domain/production/baskets/place'
+import { basketPlace, effectiveMoves, standingForStart, type BasketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
 import { ACCESS_ASK_CODE, floorGroupOf } from '@nexus/factory-domain/production/baskets/signals'
@@ -11,7 +11,7 @@ import { hereOf, nextOfPlace, stepStates, type DepartmentLook } from '@nexus/fac
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
 import { standingTicks, stepMet } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
-import { standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
+import { standingKey, standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
@@ -37,6 +37,8 @@ import { HELP_TAKE_NOTE } from './help-take-contract'
 // owr-s5-14 (walk 19): the ask the page shows — the open one, else the newest answered one.
 import { askOf, flagOf } from './ask-flag'
 import { basketPhotoCount } from './photo-count'
+// owr-s5-24 step 1: the name's rule lives in ./name (the floor note and the photo count read it too).
+import { refOfCode } from './name'
 import { addableDepartments } from './route-edits'
 import { asUnknownBasket, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, type OrderFacts, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
 
@@ -107,9 +109,6 @@ export const BASKET_NAME = /^B-([0-9A-Z]{1,8})$/
 
 /** The running part a basket's name names ("B-0001J2" → "0001J2"), or null: no name (a code, an id, anything else). */
 export const nameRefOf = (value: string): string | null => BASKET_NAME.exec(value.trim().toUpperCase())?.[1] ?? null
-
-/** The code the name of a card code is (the print's rule): its third part, as basketNameOf reads it. */
-const refOfCode = (code: string): string | null => code.split('-')[2] || null
 
 /**
  * The code the request names: a basket's id (read at the caller's site) or its ticket's code. owr-s5-19 step 7: or the basket's NAME
@@ -312,6 +311,12 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const work: BasketView['work'] = { state: waiting ? 'WAITING' : facts.timing!.state === 'PAUSED' ? 'PAUSED' : 'WORKING', mine: facts.timing?.mine ?? false }
   const open = card.refusal === null && hold === null && facts.place.operationId !== null && restricted === null
   const canScan = floor !== null && holds(actor, PRODUCTION_SCAN)
+  // owr-s5-24 step 9 (a) (look W-93; the lead's pick A): `can.start` says what the START will do. The START (terminal/timing.ts) judges
+  // the step on factory-domain standingForStart over the same reads (the work order's operations, the bundle's standing reports, its hand
+  // moves): a report it still counts at the step the basket is at refuses the START (ALREADY_REPORTED) — after "Moved by mistake",
+  // "Other" or a REDO's Undo; a "Work again" move takes it out (the Owner, 2026-11-30). The rule is the domain's, called here unchanged.
+  const startStanding = facts.place.operationId !== null ? standingForStart(facts.operations, facts.flow.standing, bundleId, facts.moves) : null
+  const reportedForStart = facts.place.operationId !== null && startStanding !== null && startStanding.has(standingKey(bundleId, facts.place.operationId))
   const answer = facts.calls.find((row) => row.status === 'SOLVED' && floorGroupOf(row.typeCode) === 'ASK' && (row.resolutionNote ?? '').trim() !== '' && row.solvedAt !== null) ?? null
 
   return {
@@ -379,7 +384,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     }),
     designPageHref: floor && !hidden ? DESIGN_PAGE : null,
     can: {
-      start: canScan && open && work.state !== 'WORKING' && (here.departmentId === null || here.sameDepartment),
+      start: canScan && open && work.state !== 'WORKING' && (here.departmentId === null || here.sameDepartment) && !reportedForStart,
       done: canScan && open,
       moveForward: holds(actor, PRODUCTION_BASKETS_MOVE) && hold === null && facts.place.operationId !== null && restricted === null,
       moveBack: holds(actor, PRODUCTION_BASKETS_ROUTE) && hold === null && restricted === null && stepStates(facts.route, facts.place).some((step) => step.state === 'DONE'),

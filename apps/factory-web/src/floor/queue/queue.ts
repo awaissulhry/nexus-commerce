@@ -5,7 +5,7 @@ import { isApiError } from '../../lib/api/errors'
 import { discardRefused, fetchMine, sendQueue, type MineAnswer } from './api'
 import { applyAnswers, applyClosed, isLow, nextSend, pruned, remainingOf, takeNumber, withBlocks, type ClockCheck, type Numbers, type QueueItem, type StorageState } from './model'
 import { EMPTY_META, type Meta, type QueueStorage } from './storage'
-import { addSent, sentEntryOf } from '../me/sent-log' // owr-s5-20 step 14: My record keeps what went at once, on the device
+import { addSent, sentEntryOf, type SentNote } from '../me/sent-log' // owr-s5-20 step 14: My record keeps what went at once, on the device
 
 /**
  * The tablet's offline queue at run time (B-W0-30; PLT-237, PLT-239, PLT-240, PLT-242; design floor.sync): every floor
@@ -138,10 +138,11 @@ export class FloorQueue {
    * owr-s5-20 step 14 (look F6; P/floor.js:88,106): an action the office took at once (online first) — kept on THIS device only for the
    * signed-in person's My record (me/sent-log.ts: its kind, the basket's code, an answer's step; the newest 12 per person), never sent.
    */
-  remember(kind: FloorSyncKind, payload: Readonly<Record<string, unknown>>, clientEventId: string): void {
+  remember(kind: FloorSyncKind, payload: Readonly<Record<string, unknown>>, clientEventId: string, note?: SentNote): void {
     const { workerId } = this.context
     if (!workerId) return
-    addSent(sentEntryOf(kind, payload, clientEventId, workerId, this.now()))
+    // owr-s5-24 step 7: what the screen knew and the payload does not say (a help call's basket code and type code), for My record only.
+    addSent(sentEntryOf(kind, payload, clientEventId, workerId, this.now(), note))
   }
 
   async enqueue(kind: FloorSyncKind, payload: Readonly<Record<string, unknown>>, clientEventId?: string): Promise<QueueItem> {

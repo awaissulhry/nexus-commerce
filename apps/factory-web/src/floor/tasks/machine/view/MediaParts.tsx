@@ -39,29 +39,33 @@ export interface Peek {
 // ---- taking one ------------------------------------------------------------------------------------------------------------
 
 /** The DS camera with its words (photo-kit), the faces hint and the marks drawn in. */
-function PhotoStep({ title, onPhoto, onCancel }: { title: string; onPhoto: (photo: CapturedPhoto) => void; onCancel: () => void }) {
+function PhotoStep({ title, heading, onPhoto, onCancel }: { title: string; heading: boolean; onPhoto: (photo: CapturedPhoto) => void; onCancel: () => void }) {
   const words = usePhotoWords()
   return (
     <div className="fw-floor-stack">
-      <h2 className="fw-floor-section-title">{title}</h2>
+      {heading ? <h2 className="fw-floor-section-title">{title}</h2> : null}
       <PhotoCapture label={title} words={words} facesHint onCapture={onPhoto} onCancel={onCancel} />
     </div>
   )
 }
 
-/** The camera or the recorder in place of the screen's body, for one photo or one voice note. */
-export function CaptureStep({ kind, title, t, onPhoto, onVoice, onCancel }: { kind: MediaKind; title: string; t: Translate; onPhoto: (blob: Blob) => void; onVoice: (blob: Blob) => void; onCancel: () => void }) {
+/**
+ * The camera or the recorder in place of the screen's body, for one photo or one voice note. owr-s5-24 step 6 (look F4 (3); P says a
+ * window's title once): `heading` false in a window whose head already says the title (the floor's MediaWindow) — the title then only
+ * names the camera for a screen reader; a screen's body keeps its heading (the default).
+ */
+export function CaptureStep({ kind, title, t, onPhoto, onVoice, onCancel, heading = true }: { kind: MediaKind; title: string; t: Translate; onPhoto: (blob: Blob) => void; onVoice: (blob: Blob) => void; onCancel: () => void; heading?: boolean }) {
   if (kind === 'PHOTO') {
     return (
       <WithMessages namespaces={[PHOTO_KIT_NAMESPACE]}>
         {/* The photo with its marks drawn in when there are marks: what the technician needs to see. */}
-        <PhotoStep title={title} onPhoto={(photo) => onPhoto(photo.marked ?? photo.photo)} onCancel={onCancel} />
+        <PhotoStep title={title} heading={heading} onPhoto={(photo) => onPhoto(photo.marked ?? photo.photo)} onCancel={onCancel} />
       </WithMessages>
     )
   }
   return (
     <div className="fw-floor-stack">
-      <h2 className="fw-floor-section-title">{title}</h2>
+      {heading ? <h2 className="fw-floor-section-title">{title}</h2> : null}
       <VoiceCapture t={t} onVoice={onVoice} onCancel={onCancel} />
     </div>
   )

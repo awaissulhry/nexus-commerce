@@ -433,11 +433,12 @@ describe('step 13 — the design window: "Design page · <what the basket is>", 
   })
 
   // Pin moved (owr-s5-20 steps 7 + 15, to the new truth): the design window is the basket's design sheet (basket/design), its ONE
-  // Close the plain (secondary) button; the instructions screen's window foot is gone.
+  // Close the plain (secondary) button; the instructions screen's window foot is gone. owr-s5-24 step 5 (W-82 (3d)): that Close has
+  // no icon and is no action bar any more — the DS foot holds the one plain button.
   it('(b) Close alone is the plain (secondary) button', () => {
     const design = src('./basket/design/view/DesignWindowView.tsx')
-    expect(design).toContain("variant: 'secondary', onPress: () => onAction({ type: 'close' }), id: 'close' }")
-    expect(design).toContain('actions={[close]}')
+    expect(design).toContain('<FloorButton size="sm" variant="secondary" className="fw-fd-close" onClick={() => onAction({ type: \'close\' })}>')
+    expect(design).not.toContain('FloorActionBar')
     expect(src('./tasks/instructions/view/InstructionsView.tsx')).not.toContain('windowActions')
   })
 })

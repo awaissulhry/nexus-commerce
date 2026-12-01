@@ -8,11 +8,10 @@ import { PanelPlaceContext, type PanelPlace } from '../../../lib/record-thread/h
 import { PanelHead } from '../../../lib/record-thread/head/view/PanelHead'
 import { PinnedBar } from '../../../lib/record-thread/head/view/PinnedBar'
 import { Avatar } from '../../../lib/record-thread/parts/Avatar'
-import { senderTone } from '../../../lib/record-thread/parts/tones'
 import { MediaWindow } from '../../basket/help/view/MediaWindow'
 import { basketPath } from '../../board/model'
 import { EVERYBODY, type FloorMessage, type FloorPinned } from '../api'
-import { feedItemsOf, NO_FIND, rowModelOf, senderKeyOf, type ChatWords, type FindQuery, type FloorListRow, type SeenMark, type WaitingText } from '../model'
+import { feedItemsOf, FLOOR_TONES, floorToneOf, NO_FIND, rowModelOf, type ChatWords, type FindQuery, type FloorListRow, type SeenMark, type WaitingText } from '../model'
 import { asksServer, listHitsOf, pinOf, searchWritersOf, type ListSearch } from '../search'
 import { Composer, type ComposerAction, type ComposerModel } from './Composer'
 import { FindBar, SearchTold } from './FindBar'
@@ -67,6 +66,9 @@ export type ConversationAction =
  * on the screen stays where it was.
  * `row`: the chat's row of the list (title, sub, the basket); null while the list is not read or does not hold it.
  */
+/** owr-s5-24 step 3 (look S5-4 (2)): the shared row's quote of the Office's words wears the Office's blue too (rt QuoteBlock `tones`). */
+const FEED_CONTEXT = { tones: FLOOR_TONES }
+
 export function Conversation({ model, row, words, onAction }: { model: ConversationModel; row: FloorListRow | null; words: ChatWords; onAction: (action: ConversationAction) => void }) {
   const { t } = words
   const basket = row?.basket ?? null
@@ -214,7 +216,7 @@ function Feed({ model, words, onAction }: { model: ConversationModel; words: Cha
             <MessageRow
               key={item.key}
               message={rowModelOf(message, item.mine, words, { waiting: item.waiting, quotedAt: message.quote ? (quotedAt.get(message.quote.id) ?? null) : null })}
-              context={{}}
+              context={FEED_CONTEXT}
               run={item.place}
               actions={{ onJump: (id) => onAction({ type: 'jump', id }) }}
               top={
@@ -279,7 +281,7 @@ function FindView({ query, model, words, onAction }: { query: FindQuery; model: 
                 {hit.kind !== 'TEXT' ? (
                   <HitThumb kind={hit.kind} file={hit.file} />
                 ) : (
-                  <Avatar name={!hit.own && hit.face === 'FLOOR' ? null : hit.who} px={40} tone={senderTone(senderKeyOf(hit.face, hit.name, hit.own))} />
+                  <Avatar name={!hit.own && hit.face === 'FLOOR' ? null : hit.who} px={40} tone={floorToneOf(hit.face, hit.name, hit.own)} />
                 )}
                 <span className="fw-cp-rt">
                   <span className="fw-cp-r1">
