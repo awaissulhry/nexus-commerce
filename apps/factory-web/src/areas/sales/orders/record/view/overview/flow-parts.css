@@ -213,6 +213,9 @@
 .fw-flow-kv dt { font-size: 11.5px; font-weight: var(--nds-font-weight-bold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--nds-text-2); }
 .fw-flow-kv dd { margin: var(--nds-space-2) 0 0; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); overflow-wrap: anywhere; }
 @container fw-so-ov-card (max-width: 400px) { .fw-flow-kv { grid-template-columns: 1fr 1fr; } }
+/* owr-s2-37a step 3 (look round 6 S2-12; prototype rec.js:118 Order facts' kv at the design's 1440 and 390): the order's six facts two by two at
+   every width — Order | Customer, Pieces | Material, Delivery | On the floor (the real page has the room of three without the sub-sidebar). */
+.fw-flow-kv.fw-flow-kv2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fw-flow-steps2 { display: grid; grid-template-columns: repeat(3, max-content); justify-content: start; justify-items: start; gap: var(--nds-space-6) var(--nds-space-4); margin: var(--nds-space-6) 0 0; padding: 0; list-style: none; }
 .fw-flow-steps2 > li { display: inline-flex; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-4) var(--nds-space-10) var(--nds-space-4) 5px; border-radius: 14px; border: 1px solid var(--nds-border-subtle); background: var(--nds-surface-raised); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }
 .fw-flow-steps2-d { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--nds-border-strong); }

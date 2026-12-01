@@ -19,6 +19,7 @@ import { factsDoorsOf, incotermOf, languageOf, madeOf, shipToOf } from '../../ov
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts' // owr-s2-4 step 2 (O9)
 import { orderMaterialsOf } from '../../lines-table' // owr-s2-16b: the lines' materials (the read's owr-s2-2 field)
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 2
+import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a: the customer's short name (the ONE rule)
 import { Banner, Disclosure } from '@nexus/ui/components' // owr-s2-4 step 2: More facts; owr-s2-16: a refused floor setting
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
@@ -160,14 +161,16 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
           </>
         }
       >
-        <dl className="fw-flow-kv">
+        {/* owr-s2-37a step 3 (look round 6 S2-12 / M-3: three columns at 1440 · the design two; prototype rec.js:118 kv(), v2.css:883 — the
+            half card of the design's 1440 and 390 fits two): the six facts two by two at every width. */}
+        <dl className="fw-flow-kv fw-flow-kv2">
           <div>
             <dt>{f('owr.facts.order')}</dt>
             <dd>{order.number}</dd>
           </div>
           <div>
             <dt>{f('owr.facts.customer')}</dt>
-            <dd>{order.party ? <>{order.party.legalName} <span className="fw-flow-code">{order.party.code}</span></> : '—'}</dd>
+            <dd>{order.party ? <>{customerNameOf(order.party)} <span className="fw-flow-code">{order.party.code}</span></> : '—'}</dd>
           </div>
           <div>
             <dt>{f('lm.facts.pieces')}</dt>

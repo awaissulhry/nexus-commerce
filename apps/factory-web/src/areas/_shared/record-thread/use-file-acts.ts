@@ -11,6 +11,7 @@ import { carriable, offeredTargets, openRefusal, queryReady, targetLabel, useOnR
 import type { UseOnModel } from '../../../lib/record-thread/files/view/UseOnDialog'
 import { actHeld, visibilityTo, type ActItem, type FileActWindow } from '../../../lib/record-thread/files-view/model'
 import { detailWhyHeld, type DetailStep } from '../../../lib/record-thread/files-view/model' // owr-s2-13: Versions and details…
+import { detailSeeTo, sameAudiences } from '../../../lib/record-thread/files-view/model' // owr-s2-37a step 6: the design's ONE choice (+ Floor)
 import { officeOnly, readUseOnTargets, shareWithParty, useFileOn } from './api'
 import { addVersion, deleteDocument, renameFile, setVisibility } from './file-acts-api'
 import { refusalCode } from './state'
@@ -71,6 +72,8 @@ export function useFileActs(
     readonly partyId: string | null
     readonly party: { readonly name: string } | null
     readonly canShare: boolean
+    /** owr-s2-37a step 6: the floor a file goes to from "Versions and details…" (the site of the order's live work orders, when ONE). */
+    readonly floorSiteId?: string | null
     readonly notify: (notice: ActNotice) => void
     /** Read the files again after an act. */
     readonly reload: () => void
@@ -271,8 +274,11 @@ export function useFileActs(
     if (!item) return
     if (step === 'version' && !picked) return
     if (step === 'delete' && detailWhyHeld(asked.reason)) return
-    const to = step === 'share' ? 'CUSTOMER' : 'OFFICE'
-    if ((step === 'share' || step === 'office') && (to === 'CUSTOMER') === item.visibility.includes('PARTNER')) return
+    // owr-s2-37a step 6 (M-59; prototype files.js:67): Office only · the customer · Floor — ONE choice; pressing what is pressed sends nothing.
+    const see = step === 'share' ? detailSeeTo(item.visibility, 'CUSTOMER') : step === 'floor' ? detailSeeTo(item.visibility, 'FLOOR') : step === 'office' ? detailSeeTo(item.visibility, 'OFFICE') : null
+    if (see && sameAudiences(see, item.visibility)) return
+    const floorSiteId = latest.current.floorSiteId ?? null
+    if (see && see.includes('FLOOR') && !floorSiteId) return // the window holds Floor in words without the site; never a refused send
     const { notify, partyId: customerId } = latest.current
     setBusy(true)
     setProblem(null)
@@ -281,8 +287,8 @@ export function useFileActs(
         const made = await addVersion(api, item.id, picked, asked.name.trim().slice(0, 120) || item.name)
         notify(made.status === 'AVAILABLE' ? { ns: 'record-thread-files-view', key: 'acts.done.version', tone: 'success' } : { ns: 'record-thread-files-view', key: 'upload.heldTitle', params: { count: 1 }, tone: 'warning' })
         setWindow((now) => (now?.kind === 'details' && now.fileId === item.id ? { ...now, fileId: made.id, name: '' } : now))
-      } else if (step === 'share' || step === 'office') {
-        await setVisibility(api, item, visibilityTo(item.visibility, to), customerId)
+      } else if (see) {
+        await setVisibility(api, item, see, customerId, see.includes('FLOOR') ? floorSiteId : null)
         notify({ ns: 'record-thread-files-view', key: 'acts.done.saved', tone: 'success' })
       } else if (step === 'priced' || step === 'unpriced') {
         await setFilePriced(api, item.id, { priced: step === 'priced', version: item.version })

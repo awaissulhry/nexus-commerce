@@ -168,7 +168,9 @@ describe('F-OM-fx3: the rows say more — payment words for every reader, what i
     const view = readFileSync(new URL('./view/InvoicesSection.tsx', import.meta.url), 'utf8')
     expect(view).toContain('const empty = view.rows.length === 0 && !model.settlement?.problem')
     expect(view).toContain("{statement && !empty ? <p className=\"fw-om-il-foot\">{statement}</p> : null}")
-    expect(view).toContain("{ id: 'finance', label: t('moneyTab.invoices.finance'), href: `${model.prefix}/finance/invoices` }")
+    // owr-s2-37a step 4 (pin moved): ONE builder of the head's doors — the head's ⋯ on the old face, the Money tab's ONE More menu on the design face.
+    expect(view).toContain("{ id: 'finance', label: ctx.t('moneyTab.invoices.finance'), href: `${ctx.prefix}/finance/invoices` }")
+    expect(view).toContain('const more = invoicesHeadItems({ t, prefix: model.prefix, statement: empty && order.party ?')
   })
 })
 
