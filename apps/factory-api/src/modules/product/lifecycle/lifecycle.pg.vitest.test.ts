@@ -225,7 +225,9 @@ describe('product types (PRD-008)', () => {
   it('lists the types with what they inherit; a style of the child type misses its required attributes', async () => {
     const { types } = await ok('viewer', 'GET', '/product/types?status=ALL')
     const touring = types.find((type: Json) => type.id === seeded.profileIds.touring)
-    expect(touring).toMatchObject({ code: 'SEED-PT-JKT-TOUR', parent: { id: seeded.profileIds.jacket }, own: { requiredAttributes: ['ppeClass'], defaultSizeScaleId: null, defaultPpeClass: 'AA' } })
+    expect(touring).toMatchObject({ code: 'SEED-PT-JKT-TOUR', parent: { id: seeded.profileIds.jacket }, own: { requiredAttributes: ['ppeClass'], defaultSizeScaleId: null, defaultPpeStandard: 'EN 17092-3:2020', defaultPpeClass: 'AA' } })
+    // owr-s4-29 (F1, D1): the seed's touring type is coherent — its own EN 17092-3 (a class AA part) over the parent's EN 17092-4.
+    expect(touring.effective.defaults.defaultPpeStandard).toEqual({ value: 'EN 17092-3:2020', fromTypeId: seeded.profileIds.touring })
     expect(touring.effective.requiredAttributes.map((entry: Json) => entry.name)).toEqual(['gender', 'hsCode', 'originCountry', 'ppeClass'])
     expect(touring.effective.defaults.defaultSizeScaleId.fromTypeId).toBe(seeded.profileIds.jacket)
     expect(touring.effective.defaults.defaultPpeClass).toEqual({ value: 'AA', fromTypeId: seeded.profileIds.touring })
@@ -238,8 +240,9 @@ describe('product types (PRD-008)', () => {
   })
 
   it('a new style of a type takes what it leaves out from the type; a type of another kind is refused in words', async () => {
-    // The seed's touring type pairs class AA with its parent's EN 17092-4 (a class A part): the style names its own standard.
-    const created = await ok('manager', 'POST', '/product/styles', { code: 'TEST-TOUR-01', name: 'Test touring jacket', productType: 'JACKET', productTypeProfileId: seeded.profileIds.touring, ppeStandard: 'EN 17092-3:2020', sizes: ['50', '52'] }, 201)
+    // owr-s4-29 (F1, D1): the seed's touring type names its own EN 17092-3 with class AA (was: its parent's EN 17092-4, a class A part, so
+    // a style had to name its own standard) — the style takes both from the type.
+    const created = await ok('manager', 'POST', '/product/styles', { code: 'TEST-TOUR-01', name: 'Test touring jacket', productType: 'JACKET', productTypeProfileId: seeded.profileIds.touring, sizes: ['50', '52'] }, 201)
     const jacket = (await ok('viewer', 'GET', `/product/types/${seeded.profileIds.jacket}`)).type
     expect(created.style).toMatchObject({ code: 'TEST-TOUR-01', ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA', sizes: ['50', '52'], sizeScale: { id: jacket.own.defaultSizeScaleId } })
     const view = await lifecycleOf(created.style.id)
@@ -247,7 +250,7 @@ describe('product types (PRD-008)', () => {
     expect(view.editRule).toMatchObject({ rule: 'FREE', source: 'TENANT' })
     expect((await ok('viewer', 'GET', `/product/styles/${created.style.id}/type`)).styleType).toMatchObject({
       type: { id: seeded.profileIds.touring },
-      differs: [{ field: 'ppeStandard', style: 'EN 17092-3:2020', type: 'EN 17092-4:2020' }],
+      differs: [],
     })
     const kind = await refused('manager', 'POST', '/product/styles', { code: 'TEST-TRS-01', name: 'Test trousers', productType: 'TROUSERS', productTypeProfileId: seeded.profileIds.jacket }, 400)
     expect(kind.issues).toEqual([{ path: 'body/productTypeProfileId', message: 'Product type SEED-PT-JKT is a type of jacket, not trousers.' }])
@@ -283,8 +286,7 @@ describe('product types (PRD-008)', () => {
 
   it('owr-s4-5 step 2: keeps a type\'s rough standard cost of one piece — cost grain + the costing settings right; empty = the parent\'s', async () => {
     const jacketUrl = `/product/types/${seeded.profileIds.jacket}`
-    // A child type of its own: the seed's touring type pairs class AA with its parent's EN 17092-4 (see above), and a type's every
-    // write asks W1's PPE rules of what it inherits (types.ts draftProblems, since #1259), so no PATCH of it passes.
+    // A child type of its own (owr-f1-s4; since owr-s4-29 a cost-only write of an incoherent type passes too: the D1 case below).
     const child = (await ok('manager', 'POST', '/product/types', { code: 'TEST-PT-JKT-COST', name: 'Test costed jacket', productType: 'JACKET', parentId: seeded.profileIds.jacket }, 201)).type
     const childUrl = `/product/types/${child.id}`
     const jacket = (await ok('costed', 'GET', jacketUrl)).type
@@ -311,13 +313,41 @@ describe('product types (PRD-008)', () => {
     expect(row).toMatchObject({ before: { roughStandardCost: { $money: 'cost', value: 20999 } }, after: { roughStandardCost: { $money: 'cost', value: null } } })
   })
 
+  // owr-s4-29 (F1; the lead's D1 = option 2): W1's PPE rules on the inherited defaults are asked when a PPE field, the parent or the kind
+  // is set or changed — no more on a write of the name or the rough cost alone of a type whose stored pair breaks them.
+  it('owr-s4-29 D1: an incoherent type takes a name or a cost; a write that touches its PPE fields or its parent is refused; a style cannot take its pair', async () => {
+    const broken = newId()
+    // Put in as the seed's touring type once was (SQL: the API never makes it): class AA under the parent's EN 17092-4 (a class A part).
+    await admin(`INSERT INTO "ProductTypeProfile" (id, "tenantId", code, name, "productType", "parentId", "defaultPpeClass") VALUES ($1, $2, 'TEST-PT-BROKEN', 'Test broken jacket', 'JACKET', $3, 'AA')`, [broken, tenant, seeded.profileIds.jacket])
+    const url = `/product/types/${broken}`
+    let type = (await ok('viewer', 'GET', url)).type
+    const renamed = (await ok('manager', 'PATCH', url, { version: type.version, name: 'Test broken jacket, renamed' })).type
+    expect(renamed.name).toBe('Test broken jacket, renamed')
+    const costed = (await ok('costed', 'GET', url)).type
+    type = (await ok('costed', 'PATCH', url, { version: costed.version, roughStandardCost: 19900 })).type
+    expect(type.roughStandardCost).toBe(19900)
+    // A write that touches what the PPE rules read is refused in W1's words — the class, the parent — and nothing changes.
+    const classed = await refused('manager', 'PATCH', url, { version: type.version, defaultPpeClass: 'AAA' }, 400)
+    expect(classed.issues).toEqual([{ path: 'body/defaultPpeClass', message: expect.stringContaining('EN 17092-4:2020') }])
+    const orphan = await refused('manager', 'PATCH', url, { version: type.version, parentId: null }, 400)
+    expect(orphan.issues.map((issue: Json) => issue.path)).toContain('body/defaultPpeCategory')
+    expect((await ok('viewer', 'GET', url)).type).toMatchObject({ version: type.version, own: { defaultPpeClass: 'AA' }, parent: { id: seeded.profileIds.jacket } })
+    // A style cannot take the broken pair: its own rule (W1 styleProblems) is asked on every style write.
+    const style = await refused('manager', 'POST', '/product/styles', { code: 'TEST-BRK-01', name: 'Test broken style', productType: 'JACKET', productTypeProfileId: broken, sizes: ['50', '52'] }, 400)
+    expect(style.issues.map((issue: Json) => issue.path)).toContain('body/ppeClass')
+    // The fix that touches the pair is taken: its own EN 17092-3 (a class AA part).
+    const fixed = (await ok('manager', 'PATCH', url, { version: type.version, defaultPpeStandard: 'EN 17092-3:2020' })).type
+    expect(fixed.effective.defaults.defaultPpeStandard).toEqual({ value: 'EN 17092-3:2020', fromTypeId: broken })
+  })
+
   it('a style\'s type is its spec: set under its edit rule, of its kind', async () => {
     const style = seeded.styleIds.jkt01 // APPROVED (new revision), its draft revision 1 open
     const wrong = await refused('manager', 'PUT', `/product/styles/${style}/type`, { version: await versionOf(style), typeId: seeded.profileIds.vest }, 400)
     expect(wrong.issues[0].message).toBe('Product type SEED-PT-VEST is archived.')
     const set = (await ok('styles', 'PUT', `/product/styles/${style}/type`, { version: await versionOf(style), typeId: seeded.profileIds.touring })).styleType
     expect(set.type).toMatchObject({ id: seeded.profileIds.touring })
-    expect(set.differs).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'ppeStandard', type: 'EN 17092-4:2020' })]))
+    // owr-s4-29 (F1, D1): SEED-JKT-01 (EN 17092-3, AA) and the coherent touring type (EN 17092-3, AA) agree on the PPE fields.
+    expect(set.differs.filter((entry: Json) => String(entry.field).startsWith('ppe'))).toEqual([])
     // Discontinued: blocked.
     await move(style, { to: 'DISCONTINUED' })
     const blocked = await refused('manager', 'PUT', `/product/styles/${style}/type`, { version: await versionOf(style), typeId: seeded.profileIds.jacket }, 409)

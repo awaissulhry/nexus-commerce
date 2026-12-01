@@ -199,6 +199,9 @@ interface TypeDraft {
   readonly defaultPpeClass: string | null
 }
 
+/** owr-s4-29: what the inherited PPE rules read — the type's own PPE fields, its parent (what it inherits) and its kind. */
+const PPE_INPUTS = ['defaultPpeCategory', 'defaultPpeStandard', 'defaultPpeClass', 'parentId', 'productType'] as const
+
 /** Every rule of the database's ProductTypeProfile_check, in words, for the fields set or changed (`changed`). */
 async function draftProblems(tx: CommandTx, draft: TypeDraft, changed: ReadonlySet<string>): Promise<Issue[]> {
   const issues: Issue[] = typeProblems(draft).map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
@@ -242,9 +245,14 @@ async function draftProblems(tx: CommandTx, draft: TypeDraft, changed: ReadonlyS
     else if (template.productType !== draft.productType) issues.push({ path: at, message: `Measurement template ${template.code} is for ${template.productType.toLowerCase()}, not ${draft.productType.toLowerCase()}.` })
     else if (!fits(template.companyId, owner)) issues.push({ path: at, message: `Measurement template ${template.code} is not of ${whose}.` })
   }
-  // The PPE defaults a style of the type would take, after inheritance, against W1's rules.
-  const self: TypeRow = { ...draft }
-  issues.push(...inheritedPpeProblems(draft.productType, effectiveType([self, ...parentChain.map(asTypeRow)])).map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+  // The PPE defaults a style of the type would take, after inheritance, against W1's rules. owr-s4-29 (F1; the lead's D1 = option 2):
+  // asked only when a PPE field, the parent or the kind is set or changed (as every check above): a write of the name or the rough
+  // cost alone of a type whose stored pair breaks the rule goes through; a write that touches the pair is still refused (and a
+  // style is still checked by its own rules at release).
+  if (PPE_INPUTS.some((field) => changed.has(field))) {
+    const self: TypeRow = { ...draft }
+    issues.push(...inheritedPpeProblems(draft.productType, effectiveType([self, ...parentChain.map(asTypeRow)])).map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+  }
   return issues
 }
 
