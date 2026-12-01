@@ -399,9 +399,11 @@
         "target": "l’obiettivo è {pct}",
         "floor": "il minimo è {pct}",
         "underTarget": "sotto l’obiettivo",
-        "underFloor": "sotto il minimo",
-        "counted": "Come si calcola"
-      }
+        "underFloor": "sotto il minimo"
+      },
+      "more": "Altro per gli importi di questo ordine",
+      "askPay": "Chiedi il pagamento a {customer}",
+      "recordPay": "Registra un pagamento…"
     },
     "confirm": {
       "promiseNoteHead": "Prometti questo giorno. Il cliente lo vede.",

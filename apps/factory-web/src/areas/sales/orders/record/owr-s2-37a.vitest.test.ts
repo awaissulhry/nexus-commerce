@@ -4,6 +4,9 @@ import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { customerNameOf } from './customer-name'
 import { ORDER_FLOW_NS } from './flow-words'
+import { designPlanOf } from './money/pay-rows'
+import type { PlanAct, PlanRow } from './money/plan'
+import { moneyMoreEntries } from './money/view/MoneyMore'
 
 /**
  * owr-s2-37a — look round 6 on the office ORDER page's parts (LF2/look/S2.md "Real-side round 6", its "Next PR — S2's" items 2 (part),
@@ -106,5 +109,92 @@ describe('owr-s2-37a step 3: Order facts in the design\'s two columns; "Give the
     const people = read('./view/overview/PeopleCard.tsx')
     expect(people).toContain("designer={(order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL') && !model.flow.design.state")
     expect(people).toContain('frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors')
+  })
+})
+
+// ---- step 4: S2-15 Money — Open Prices alone, no "⋯" on the money cards (the tab's ONE More menu), the design's payment rows, Margin plain --
+describe('owr-s2-37a step 4: the Money tab as the design — the cards\' acts in ONE More menu, the payment rows, Price check and Margin heads', () => {
+  const word = (key: string) => ({ key }) as unknown as PlanAct['label']
+  const act = (id: PlanAct['id'], held: PlanAct['held'] = null): PlanAct => ({ id, label: word(id), held }) as PlanAct
+  const row = (anchor: string, a: PlanAct | null, more: PlanAct[], over: Partial<PlanRow> = {}): PlanRow => ({ anchor, act: a, more, done: false, ...over }) as unknown as PlanRow
+  it('the plan\'s design face: the first open row\'s "Send the page" becomes the head\'s ask; the row\'s ONE act is "Record a payment"', () => {
+    const deposit = row('dep', act('send'), [act('record'), act('waive')])
+    const rest = row('rest', act('open'), [act('MOVE_DUE')])
+    const out = designPlanOf({ rows: [deposit, rest], final: false })
+    expect(out.ask?.row.anchor).toBe('dep')
+    expect(out.ask?.act.id).toBe('send')
+    expect(out.rows[0]!.act?.id).toBe('record')
+    expect(out.rows[0]!.more.map((entry) => entry.id)).toEqual(['waive']) // the ask is not repeated on its row
+    expect(out.rows[1]!.act?.id).toBe('open') // no Record a payment on a step not asked yet: the plan's own pick stays
+    expect(out.rows[1]!.more.map((entry) => entry.id)).toEqual(['MOVE_DUE'])
+  })
+  it('Accept short stays the ONE act where the plan made it so; a paid row asks nothing; a closed order: no ask, the rows as they are', () => {
+    const short = row('dep', act('ACCEPT_SHORT'), [act('record'), act('send')])
+    expect(designPlanOf({ rows: [short], final: false }).rows[0]!.act?.id).toBe('ACCEPT_SHORT')
+    const paid = row('dep', null, [act('send')], { done: true })
+    expect(designPlanOf({ rows: [paid], final: false }).ask).toBeNull()
+    const rows = [row('dep', act('send'), [act('record')])]
+    expect(designPlanOf({ rows, final: true })).toEqual({ ask: null, rows })
+  })
+  it('the head\'s ask: "Ask <customer> for the payment" runs the row\'s Send the page (the deposit link window), held in its words', () => {
+    const payments = read('./money/view/PaymentsSection.tsx')
+    expect(payments).toContain("actions?.onDialog?.({ kind: 'depositLink', requestId: ask.row.request!.id })")
+    expect(payments).toContain("{f('owr.money.askPay', { customer: customerNameOf(order) ?? '' })}")
+    expect(payments).toContain("more={!model.flow && head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}")
+  })
+  it('the rows: ONE raised row a step — the mark, "<b>step</b> · <b>amount</b>", the due words small, the chip, the ONE act, the row\'s menu', () => {
+    const view = read('./money/view/PlanRow.tsx')
+    expect(view).toContain("<div className={`fw-om-pr fw-om-payrow${mine ? ' is-mine' : ''}${row.done ? ' is-done' : ''}`} id={row.anchor} tabIndex={-1}>")
+    expect(view).toContain("const actWords = (entry: PlanAct): string => (design && entry.id === 'record' ? w('owr.money.recordPay') : say(entry.label))")
+    expect(view).toContain("variant={!design && (act.id === 'record' || act.id === 'send' || act.id === 'ACCEPT_SHORT')")
+    const css = read('./money/view/money.css')
+    expect(css).toContain('.fw-om-pr.fw-om-payrow.is-mine { border-color: var(--nds-primary); background: var(--nds-primary-soft); }')
+  })
+  it('no "⋯" on Totals, Payments, Invoices, Price check, Margin on the design face; ONE "More ▾" in the tab\'s answer line holds their acts', () => {
+    expect(read('./money/view/TotalsSection.tsx')).toContain("more={!design ? <LineMenuButton label={t('moneyTab.totals.more')} items={items} /> : undefined}")
+    expect(read('./money/view/InvoicesSection.tsx')).toContain('more={model.flow ? undefined /* owr-s2-37a step 4: the tab\'s ONE More menu */')
+    expect(read('./money/view/PriceCheckSection.tsx')).toContain('const more = items.length > 0 && !design ?')
+    const margin = read('./money/view/MarginSection.tsx')
+    expect(margin).toContain('more={model.flow ? undefined : finance}')
+    expect(read('./money/view/MoneyTab.tsx')).toContain('<MoneyHead order={order} model={model} doors={model.flow ? <MoneyMore order={order} model={model} actions={actions} /> : undefined} />')
+    const more = read('./money/view/MoneyMore.tsx')
+    for (const builder of ['planHeadItems(', 'invoicesHeadItems(', 'priceCheckItems(view, words, true)', 'marginItems(', 'totalsCloseItems(']) expect(more, builder).toContain(builder)
+    expect(more).toContain("triggerProps={{ 'aria-label': f('owr.money.more') }}")
+  })
+  it('the ONE menu: each card\'s title over its items, a rule between cards, a card with nothing says nothing; ids stay unique', () => {
+    const entries = moneyMoreEntries([
+      { id: 'payments', title: 'Payments', items: [{ id: 'CHANGE_TERMS', label: 'Change payment terms…' }, { id: 'history', label: 'History ›' }] },
+      { id: 'invoices', title: 'Invoices & credit notes', items: [] },
+      { id: 'price', title: 'Price check', items: [{ id: 'history', label: 'History ›' }] },
+    ])
+    expect(entries.map((entry) => entry.id)).toEqual(['head-payments', 'payments-CHANGE_TERMS', 'payments-history', 'sep-price', 'head-price', 'price-history'])
+    expect(entries[0]).toMatchObject({ heading: true, label: 'Payments' })
+    expect(moneyMoreEntries([{ id: 'totals', title: 'Totals', items: [] }])).toEqual([])
+  })
+  it('Price check: Open Prices alone in the head; Customer\'s price… and Change our price › open from the ONE menu (same acts)', () => {
+    const price = read('./money/view/PriceCheckSection.tsx')
+    expect(price).toContain('view.edit && !design ? (')
+    expect(price).toContain('view.change && !design ? (')
+    expect(price).toContain("if (design && view.edit) items.push({ id: 'edit', label: t('priceCheck.card.edit')")
+    expect(price).toContain("onSelect: () => actions?.linesTab?.onLand?.({ lineId, box: 'price' })")
+  })
+  it('Margin: Set a cost by hand… alone in the head; no extra line, no folds — the lines open; Set target… and Finance in the ONE menu', () => {
+    const margin = read('./money/view/MarginSection.tsx')
+    expect(margin).toContain('view.setTarget && !design ? (')
+    expect(margin).toContain('{view.meter.words.length > 0 && !design ? <p className="fw-om-mg-ml">')
+    expect(margin).toContain('{design ? null : (\n        <div className="fw-om-mg-folds">')
+    expect(margin).toContain("...(design && view.setTarget ? [{ id: 'target', label: t('moneyTab.margin.target.door')")
+  })
+  it('the money grain: the ONE menu draws a card\'s items only where its card would (price, margin, invoices.view)', () => {
+    const more = read('./money/view/MoneyMore.tsx')
+    expect(more).toContain("const read = model.can.price ? model.priceCheck?.read : undefined")
+    expect(more).toContain('if (model.can.margin && margin?.can.view && margin.can.margin) {')
+    expect(more).toContain('if (model.can.viewInvoices) {')
+  })
+  it('the words in en and it', () => {
+    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.money.askPay']).toBe('Ask {customer} for the payment')
+    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.money.recordPay']).toBe('Record a payment…')
+    for (const locale of LOCALES) for (const key of ['owr.money.more', 'owr.money.askPay', 'owr.money.recordPay']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+    for (const locale of LOCALES) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.['owr.money.margin.counted'], locale).toBeUndefined()
   })
 })
