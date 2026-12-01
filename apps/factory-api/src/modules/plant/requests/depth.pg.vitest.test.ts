@@ -22,6 +22,8 @@ import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type T
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { runEscalation } from './escalation'
+import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
+import { fileStateOf, officeOnlyFile, uploadBody } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
 /**
  * The requests and jobs in depth (B-W2b-96; QHS-179, QHS-180, QHS-181, QHS-183, QHS-189, QHS-190; Owner answer H1) on the
@@ -302,6 +304,39 @@ describe('the unsafe lock from the office (QHS-183) and photos and voice notes (
     expect(closed.status).toBe('CLOSED')
     expect(refusalOf(await no('technician', 'POST', `/plant/jobs/${job.id}/files`, { kind: 'AUDIO', originalName: 'y.webm', contentType: 'audio/webm', sizeBytes: 3, sha256 }, 409))).toBe('refusal/FILES_CLOSED')
   })
+
+  // ---- owr-f1-wall3 (the floor file walls, row 11): the station completes only a file shared with ITS floor; the office as before -------
+  // Before: the complete asked id, the request or job and PHOTO/AUDIO only, through the site's SYSTEM caller, and answered the office view.
+  it('owr-f1-wall3: the station and an OFFICE-ONLY file of the request (available or pending) → 404 as an unknown id, unnamed, unchanged; the office completes it as before', async () => {
+    const companyId = (await admin<{ companyId: string }>('SELECT "companyId"::text AS "companyId" FROM "MaintenanceRequest" WHERE id = $1', [lockRequest.id]))[0]!.companyId
+    const url = `/plant/requests/${lockRequest.id}/files`
+    const query = (sql: string, values: unknown[]) => admin(sql, values)
+    const spec = { tenantId: A.tenant, companyId, recordType: 'MaintenanceRequest', recordId: lockRequest.id, kind: 'PHOTO' } as const
+    const unknown = await call('station', 'POST', `${url}/${newId()}/complete`)
+    expect(unknown.statusCode).toBe(404)
+    for (const status of ['AVAILABLE', 'PENDING_UPLOAD'] as const) {
+      const office = await officeOnlyFile(query, { ...spec, status })
+      const before = await fileStateOf(query, office.id)
+      const refusedNow = await call('station', 'POST', `${url}/${office.id}/complete`)
+      expect(refusedNow.statusCode, `${status}: ${refusedNow.body}`).toBe(404)
+      expect(refusedNow.json().error.message, status).toBe(unknown.json().error.message)
+      for (const secret of [office.name, office.sha]) expect(refusedNow.body, status).not.toContain(secret)
+      expect(await fileStateOf(query, office.id), status).toEqual(before)
+    }
+    // The station's own photo answers the floor's view.
+    const { bytes, body } = uploadBody('guard-2.jpg', 'image/jpeg', { kind: 'PHOTO' })
+    const announced = await ok('station', 'POST', url, body, 201)
+    expect((await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })).statusCode).toBe(200)
+    const own = (await ok('station', 'POST', `${url}/${announced.file.id}/complete`)).file
+    expect(own).toMatchObject({ status: 'AVAILABLE', visibility: ['OFFICE', 'FLOOR'] })
+    for (const column of NOT_FOR_THE_FLOOR) expect(own, column).not.toHaveProperty(column)
+    // The office completes an office-only file of the request as before, with the office's view.
+    const officeOnly = await officeOnlyFile(query, { ...spec, status: 'AVAILABLE', priced: false })
+    const done = (await ok('manager', 'POST', `${url}/${officeOnly.id}/complete`)).file
+    expect(done).toMatchObject({ id: officeOnly.id, originalName: officeOnly.name, visibility: ['OFFICE'] })
+    expect(done).toHaveProperty('legalHold')
+  })
+  // ---- end owr-f1-wall3
 })
 
 describe('a site\'s plant settings: routing and the unsafe lock (QHS-179, QHS-183)', () => {
