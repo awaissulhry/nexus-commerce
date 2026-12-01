@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
+import { atFeedEnd, keptAtEnd, type Drawn } from './chat/view/Conversation'
 import { keptDeptOf, myRecordOf, recordDeptOf, sentStepsOf } from './me/record'
 import { sentEntryOf } from './me/sent-log'
 import { MeView, type MeModel } from './me/view/MeView'
@@ -226,5 +227,49 @@ describe('step 5 — the floor windows\' body: parts 14 px apart (W-19 (h3), W-6
     // the row is the kinds' next sibling inside the window body (the rule's `+` reaches it); the Ask window never draws it
     expect(view).toMatch(/aria-label=\{t\(ask \? 'ask\.question' : 'problem\.question'\)\}>[\s\S]*?<\/div>\s*\)\}\s*\{damaged \|\| unclear \? \(\s*<div className="fw-h2-grid fw-h2-media"/)
     expect(view).toContain("const damaged = ask ? null : (model.tiles.find((tile) => tile.code === 'DAMAGED') ?? null)")
+  })
+})
+
+describe('step 6 — a basket chat opens at its NEWEST message: a photo that loads after the jump to the end keeps the feed at its end (look7-A)', () => {
+  const was = (fromEnd: number): Drawn => ({ key: 'basket:b-1', first: 'm-1', last: 'm-9', fromEnd })
+
+  it('at its end: what lies below the top of the view fits in the view (2 px of slack)', () => {
+    expect(atFeedEnd(400, 400)).toBe(true)
+    expect(atFeedEnd(402, 400)).toBe(true)
+    expect(atFeedEnd(403, 400)).toBe(false)
+    // a feed shorter than its room (nothing to scroll) stands at its end too
+    expect(atFeedEnd(250, 400)).toBe(true)
+  })
+
+  it('a photo loaded under a feed that stood at its end: the feed goes to its end again, and keeps that place', () => {
+    // the jump to the end ran on 600 px of words (the photos had no height): scrollTop 200, 400 high → 400 from the end
+    const feed = { scrollTop: 200, scrollHeight: 1200, clientHeight: 400 }
+    const kept = keptAtEnd(feed, was(400))
+    expect(feed.scrollTop).toBe(1200)
+    expect(kept).toEqual({ key: 'basket:b-1', first: 'm-1', last: 'm-9', fromEnd: 0 })
+    // a feed shorter than its room when it opened (it stood at the TOP = its end): the grown feed goes to its end
+    const short = { scrollTop: 0, scrollHeight: 900, clientHeight: 400 }
+    keptAtEnd(short, was(300))
+    expect(short.scrollTop).toBe(900)
+  })
+
+  it('a feed the person scrolled up (or a jump to a message moved) stays where it is; nothing drawn yet: nothing moves', () => {
+    const feed = { scrollTop: 100, scrollHeight: 1200, clientHeight: 400 }
+    const up = was(1100)
+    expect(keptAtEnd(feed, up)).toBe(up)
+    expect(feed.scrollTop).toBe(100)
+    expect(keptAtEnd(feed, null)).toBeNull()
+    expect(feed.scrollTop).toBe(100)
+  })
+
+  it('the feed hears every picture that loads under it (load does not bubble: the capture phase), and lets go when it goes', () => {
+    const view = src('./chat/view/Conversation.tsx')
+    expect(view).toContain("element.addEventListener('load', onLoad, true)")
+    expect(view).toContain("return () => element.removeEventListener('load', onLoad, true)")
+    expect(view).toContain('if (event.target instanceof HTMLImageElement) drawn.current = keptAtEnd(element, drawn.current)')
+    // the jump to the end on opening stays as it was (owr-s5-8)
+    expect(view).toContain('const place = feedPlaceOf(was, { key: model.key, first, last }, element.scrollHeight)')
+    // the photo has no size of its own until it loads (why the end moved): its picture's size, at most 260
+    expect(src('./chat/chat.css')).toMatch(/\.fw-fchat-photo img \{[^}]*block-size: auto;[^}]*max-block-size: 260px;/)
   })
 })
