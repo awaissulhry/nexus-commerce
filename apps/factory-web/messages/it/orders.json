@@ -663,8 +663,6 @@
       "waits": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina.",
       "both": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina."
     },
-    "notTold": "Salvato; le parole non sono arrivate nella conversazione dell'ordine: scrivile lì.",
-    "notReached": "Salvato; non c'è modo di raggiungere {customer}: aggiungi un contatto.",
     "askFailed": "Salvato, ma la richiesta a {customer} non è stata inviata.",
     "askAgain": "Chiedi di nuovo",
     "moved": "{name} ha salvato una modifica alle {time}: cambiano {lines}. Le tue modifiche restano.",

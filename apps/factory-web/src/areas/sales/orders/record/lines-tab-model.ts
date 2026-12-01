@@ -25,7 +25,8 @@ export interface ReviewState {
   /** The ONE tick "Ask {customer} to accept the new order"; null: as the preview suggests. */
   readonly ask: boolean | null
   /** Words for the customer and "Also write it in the order's conversation" (null: not touched). */
-  readonly tell: { readonly words: string; readonly chosen: boolean | null }
+  /** The words for the customer: they go with the ask only (owr-s2-42; the design has no conversation tick). */
+  readonly tell: { readonly words: string }
   /** Pieces already cut beyond the new figures: pre-picked "Keep for this customer". */
   readonly extraOutcome: ExtraOutcome | null
   /** A priced (frozen) change's optional fee (price readers; 0 allowed). */
@@ -74,8 +75,6 @@ export interface LinesTabModel {
   readonly addColour: AddColourState | null
   /** The ask "accept the new order" failed after a save (the save stands): "Ask again". */
   readonly askFailed: boolean
-  /** The portal said nobody of the customer reads this order there: the conversation tick is held. */
-  readonly portalGone: boolean
   /** The options window of one saved line (today's OrderLineOptions, its own container), while open. */
   readonly options: ReactNode | null
   /** A save is running. */
@@ -104,7 +103,7 @@ export interface LinesTabActions {
   readonly onReviewWhy?: (pick: WhyPick | null) => void
   readonly onReviewWords?: (text: string) => void
   readonly onReviewAsk?: (on: boolean) => void
-  readonly onReviewTell?: (next: { readonly words?: string; readonly chosen?: boolean }) => void
+  readonly onReviewTell?: (next: { readonly words?: string }) => void
   readonly onReviewOutcome?: (outcome: ExtraOutcome) => void
   readonly onReviewFee?: (text: string) => void
   /** Save changes: the reason in words (none: the server's automatic words) and the words typed for the customer (none: the default

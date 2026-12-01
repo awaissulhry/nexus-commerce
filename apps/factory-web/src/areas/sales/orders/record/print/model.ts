@@ -275,10 +275,3 @@ export function printAgainShownOf(order: { readonly status: string; readonly wor
  * (record/band/model.ts orderActOf). Never a second rule.
  */
 export const printedOnceOf = (order: { readonly workOrders: number }): boolean => order.workOrders > 0
-
-/**
- * owr-s2-42 (item 7, look round 8 M-118: the door offered "Print again…" and its window said "never printed" — 39a's rule here, the
- * preview's printedAt there) — the work orders the print preview names that EXIST (a null id: one the print would make): the window
- * hands this to `printedOnceOf`, the door hands the order's own count — ONE fact, ONE helper, both sides.
- */
-export const madeWorkOrdersOf = (preview: { readonly workOrders: readonly { readonly workOrderId: string | null }[] }): number => preview.workOrders.filter((row) => row.workOrderId !== null).length

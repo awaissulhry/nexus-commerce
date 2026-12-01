@@ -284,8 +284,6 @@ export interface OrderRecordModel {
   split?: SplitState | null
   /** B-W2b-180: ⋯ "See it in the customer's portal" (held: why); null/absent: not offered. */
   portal?: { held: Phrase | null; opening: boolean } | null
-  /** F-SA-242: the portal said nobody of the customer reads this order there (NO_PORTAL): the conversation tick is held. */
-  portalGone?: boolean
   prefix: string
   can: OrderAbilities
   /** Today in the site's zone (YYYY-MM-DD). */

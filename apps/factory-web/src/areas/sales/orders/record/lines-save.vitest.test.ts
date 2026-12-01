@@ -29,7 +29,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const production = order('IN_PRODUCTION')
 const draft = removeLine(setCell(EMPTY_HISTORY, production, LINE_BLK, '50', 3), production, LINE_RED).draft
 const preview = (over: Partial<AmendPreview> = {}): AmendPreview => ({ ...AMEND_PREVIEW, ok: true, problems: [], amountChanges: true, totalUp: true, ...over })
-const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, why: null, words: '', ask: null, tell: { words: '', chosen: null }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
+const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, why: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
 
 describe('F-OL-03: the notice after a save and the fee of a priced change', () => {
   it('"Saved · WO changed · waiting for production" and "the customer is asked" — never an amendment number or an amount', () => {
@@ -174,6 +174,12 @@ describe('F-OL-08: the REVISED_ORDER question — the words typed, else the defa
     expect(review).not.toContain("t('review.question'")
     const hook = read('./use-lines-draft.ts')
     expect(hook).toContain('customerQuestionOf(value, question)')
+    // owr-s2-42 (the S2 lead's review; prototype rec.js leSave `say(id, words || …)` only when the tick is on): the words go with the ask
+    // ONLY — no second message in the order's conversation (the window has no conversation tick), so nothing of that path is left.
+    expect(hook).not.toMatch(/tellCustomer|postPortalReplyKeyed|portalGone|tickOn|tellHeld/)
+    expect(read('./lines-tab-model.ts')).not.toMatch(/portalGone|chosen: boolean/)
+    // the words box takes words only while the ask is on (nothing else would carry them)
+    expect(review).toContain('disabled={!ask}')
     // F-OC-201 (W2): the ask moved to the ONE helper on the revision — it sends the order's language.
     expect(read('./revised-order-ask.ts')).toContain('language: customerLocaleOf(order),')
   })

@@ -10,9 +10,6 @@ import { applyPricedChange, type Freeze } from '../depth/api'
 import { frozenOffer, frozenProblemsOf, PRICED_EMPTY, pricedBodyOf } from '../depth/model'
 import { readProblem, writeProblem, type OrderAbilities } from '../model'
 import { askRevisedOrder, askTargetOf, type AskReach } from './revised-order-ask' // F-OC-201: the customer's new yes, asked on the revision
-import { postPortalReplyKeyed } from '../../../_shared/record-thread/api'
-import { portalRefusal } from '../../../_shared/record-thread/state'
-import { tellHeld, tickOn } from '../../../home/approvals/requests/model'
 import { rowAnchor } from './dock/discuss'
 import { changedBy } from './live'
 import {
@@ -74,7 +71,7 @@ export interface LinesDraftInput extends RecordActsBase {
   readonly go: (href: string) => void
 }
 
-const REVIEW_EMPTY = { phase: 'reading', preview: null, problem: null, why: null, words: '', ask: null, tell: { words: '', chosen: null }, extraOutcome: null, fee: '', changedMeanwhile: false } as const
+const REVIEW_EMPTY = { phase: 'reading', preview: null, problem: null, why: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false } as const
 const ADD_EMPTY: AddStyleState = Object.freeze({ query: '', results: null, searching: false, problem: null, row: null, chosen: null, picked: [] }) as AddStyleState
 /** F-OL-09: the server's figures of the draft are asked this long after the last edit (one call at a time; a stale answer dropped). */
 const FIGURES_AFTER_MS = 600
@@ -103,7 +100,6 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
   const [addColour, setAddColour] = useState<{ styleId: string } | null>(null)
   // F-OC-201: the ask that could not be sent — its revision and the question, for "Ask again".
   const [askFailed, setAskFailed] = useState<{ readonly amendmentId: string; readonly question: string } | null>(null)
-  const [portalGone, setPortalGone] = useState(false)
   const [optionsFor, setOptionsFor] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   // F-OL-09: the last preview of a draft (its key): the table's server figures while it is THIS draft's.
@@ -269,8 +265,6 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
     const frozen = open.preview.ok ? [] : frozenProblemsOf(open.preview.problems)
     const priced = frozen.length > 0 && frozenOffer(frozen, freeze) === 'priced'
     const ask = priced ? true : (open.ask ?? askDefaultOf(open.preview, can.price))
-    const tick = { chosen: open.tell.chosen, reach: portalGone ? ('none' as const) : ('portal' as const) }
-    const tell = tickOn(tick, open.tell.words) && tellHeld(tick, open.tell.words) === null ? open.tell.words.trim() : null
     const idempotency = newIdempotencyKey()
     void write(
       async () => {
@@ -294,7 +288,8 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
           const target = askTargetOf(done)
           const reach = ask && target ? await askCustomer(target, customerQuestionOf(value, question), value) : null
           if (reach !== 'waits') setNotice({ tone: 'success', words: savedNotice(done.workOrders, reach?.reach ?? null, value.party?.legalName ?? '') })
-          if (tell) void tellCustomer(tell, value)
+          // owr-s2-42 (item 4, the S2 lead's review; prototype rec.js leSave: the words go with the ask ONLY — `say(id, words || …)` when
+          // the tick is on): no second message in the order's conversation; the window has no conversation tick.
           return done.order
         } catch (error) {
           const words = writeProblem(error)
@@ -334,16 +329,6 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
     }
   }
 
-  const tellCustomer = async (words: string, value: Order) => {
-    try {
-      await postPortalReplyKeyed(api, { type: 'SalesOrder', id: value.id }, { body: words, attachments: [] }, newIdempotencyKey())
-    } catch (error) {
-      const refusal = portalRefusal(error)
-      const gone = refusal === 'notice.portal.NO_PORTAL' || refusal === 'notice.portal.NO_PARTY'
-      if (gone) setPortalGone(true)
-      setNotice({ tone: 'warning', words: gone ? { key: 'save.notReached', params: { customer: value.party?.legalName ?? '' } } : { key: 'save.notTold' } })
-    }
-  }
 
   const order0 = () => current.current
   const actions: LinesTabActions = {
@@ -473,7 +458,7 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
   }
 
   return {
-    model: { draft: history.draft, canUndo: history.undo.length > 0, clashes, moved, styles, unlisted, review, addStyle, addColour, askFailed: askFailed !== null, portalGone, options: optionsNode, saving, leaving: leaving !== null, figures },
+    model: { draft: history.draft, canUndo: history.undo.length > 0, clashes, moved, styles, unlisted, review, addStyle, addColour, askFailed: askFailed !== null, options: optionsNode, saving, leaving: leaving !== null, figures },
     actions,
     hasDraft: () => !isEmptyDraft(historyRef.current.draft),
   }

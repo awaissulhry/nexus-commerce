@@ -663,8 +663,6 @@
       "waits": "Saved · waiting for production: {waits} — decide on this page.",
       "both": "Saved · {changed} changed · waiting for production: {waits} — decide on this page."
     },
-    "notTold": "Saved; the words did not reach the order's conversation: write them there.",
-    "notReached": "Saved; there is no way to reach {customer}: add a contact.",
     "askFailed": "Saved, but the ask could not be sent to {customer}.",
     "askAgain": "Ask again",
     "moved": "{name} saved a change at {time}: {lines} moved. Your changes are kept.",

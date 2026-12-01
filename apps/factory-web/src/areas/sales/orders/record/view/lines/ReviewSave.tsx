@@ -205,9 +205,11 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
           ) : (
             <CheckboxCard checked={ask} selected={ask} onChange={(event) => actions?.onReviewAsk?.(event.target.checked)} title={t('review.askAll')} description={t('review.askSmall')} />
           ))}
+        {/* owr-s2-42 (the S2 lead's review; prototype rec.js leSave: the words go with the ask only, `say(id, words || …)`): with the ask off
+            the box takes no words — nothing would carry them (honest UI); the words typed stay for when the tick is on again. */}
         {order.party && (
           <Field label={t('review.wordsFor')}>
-            <Input value={review.tell.words} maxLength={2000} autoComplete="off" placeholder={t('review.wordsHolder')} onChange={(event) => actions?.onReviewTell?.({ words: event.target.value })} />
+            <Input value={review.tell.words} maxLength={2000} autoComplete="off" placeholder={t('review.wordsHolder')} disabled={!ask} onChange={(event) => actions?.onReviewTell?.({ words: event.target.value })} />
           </Field>
         )}
       </div>

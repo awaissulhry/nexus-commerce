@@ -597,7 +597,10 @@ describe('F-OP-134 — one acts hook per tab, mounted by the container, never by
     for (const call of ['applyAmendment(', 'closeLines(', 'reopenLines(', 'cancelOrder(', 'getCancelCheck(']) expect(lines, call).toContain(call)
     // F-OL-03: the Lines tab's draft — its preview, its save, the ask and the words to the customer — is use-lines-draft's.
     const draft = source('./use-lines-draft.ts')
-    for (const call of ['previewAmendment(', 'applyAmendment(', 'applyPricedChange(', 'askRevisedOrder(', 'postPortalReplyKeyed(', 'findStylesForOrder(']) expect(draft, call).toContain(call)
+    for (const call of ['previewAmendment(', 'applyAmendment(', 'applyPricedChange(', 'askRevisedOrder(', 'findStylesForOrder(']) expect(draft, call).toContain(call)
+    // owr-s2-42 (pin moved; the S2 lead's review, prototype rec.js leSave): the words for the customer go with the ask only — the draft's
+    // save posts no second message in the order's conversation any more.
+    expect(draft).not.toContain('postPortalReplyKeyed(')
     // F-OC-201 (W2): the customer's new yes is asked by the ONE helper on the revision (never on the order).
     expect(source('./revised-order-ask.ts')).toContain('askApproval(')
     const money = source('./use-money-acts.ts')

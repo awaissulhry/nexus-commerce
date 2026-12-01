@@ -37,7 +37,7 @@ export function stagedHistoryOf(order: Pick<Order, 'lines'>, lineId: string, siz
   return history
 }
 
-const REVIEW_START: ReviewState = { key: 'sheet', phase: 'reading', preview: null, problem: null, why: null, words: '', ask: null, tell: { words: '', chosen: null }, extraOutcome: null, fee: '', changedMeanwhile: false }
+const REVIEW_START: ReviewState = { key: 'sheet', phase: 'reading', preview: null, problem: null, why: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false }
 
 export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { row: SheetRowRead; lineId: string; sizes: Readonly<Record<string, number>>; onClose: () => void; onDone: (words: string | null, tone?: 'success' | 'warning') => void }) {
   const api = useOfficeApi()
