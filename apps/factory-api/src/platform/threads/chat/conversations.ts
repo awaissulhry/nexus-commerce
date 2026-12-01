@@ -3,7 +3,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { anyOf, can, scopeWhere, type Actor, type ScopeColumns, type WhereClause } from '@nexus/factory-domain/core/permissions'
+import { anyOf, can, grantsFor, holds, scopeWhere, type Actor, type Permission, type ScopeColumns, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
@@ -36,8 +36,9 @@ import { actorOf, type OfficeContext, type RequestContext } from '../../../core/
 import { serverClock } from '../../../core/time'
 import { seenOrdersWhere, seenRequestsWhere } from '../../../modules/sales/orders/access'
 import { ownOrdersOf } from '../../../modules/sales/orders/on-the-order'
-import { orderWallFilter } from '../order-wall'
-import { groupFactsOf, mayOnThread, wallScopesOf } from '../records'
+import { orderWallFilter, orderWallOf } from '../order-wall' // owr-f1-cap: orderWallOf
+import { groupFactsOf, mayOnThread, THREAD_GATES, wallScopesOf } from '../records' // owr-f1-cap: THREAD_GATES
+import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions' // owr-f1-cap
 import { contextOf } from '../threads'
 // ---- owr-s1-1 step 3: the portal's list — each record through its partner view, the person's tenant reads after the partner read.
 import type { PartnerKind } from '@nexus/factory-domain/auth/partners/kinds'
@@ -61,7 +62,8 @@ import { deletionsOf } from './deleted' // owr-s1-2 (R18)
  *                                   it reaches (parties.view); every group of the group wall (D2 a), never a deleted one; never a
  *                                   draft (a draft has no office chat)
  *   GET /chat/count                 office: unread messages and unread mentions over the reader's chats with a message in the last
- *                                   COUNT_DAYS days, at most COUNT_THREAD_MAX threads (`capped`)
+ *                                   COUNT_DAYS days, at most COUNT_THREAD_MAX threads (`capped`: the reader's OWN readable chats are
+ *                                   more — owr-f1-cap, countableChatThreads: the walls before the cap)
  *
  * The order (one opaque cursor carries the part it is in): (1) chats WITH a message, newest last message first — ONE statement with
  * a lateral top-1 message per thread (never a quiet line, never a message hidden for the reader), the walls IN MEMORY before the
@@ -229,11 +231,11 @@ const toThread = (row: CandidateRow): ChatThread | null =>
  * on), a request only while it is SENT with no order yet (a draft has no office chat), a General only of a CUSTOMER or BRAND party
  * the reader may view (parties.view), a group never once deleted.
  */
-async function officeWalled(client: Reader, context: OfficeContext, threads: readonly ChatThread[]): Promise<ChatThread[]> {
+async function officeWalled(client: Reader, context: OfficeContext, threads: readonly ChatThread[], /* owr-f1-cap */ ordersWall?: Awaited<ReturnType<typeof orderWallFilter>>): Promise<ChatThread[]> {
   if (threads.length === 0) return []
   const actor = actorOf(context)
   const scopeOf = await wallScopesOf(client, threads)
-  const wall = await orderWallFilter(client, context)
+  const wall = ordersWall ?? (await orderWallFilter(client, context))
   const partyIds = unique(threads.filter((thread) => thread.recordType === 'Party').map((thread) => thread.recordId))
   const customers = new Set(partyIds.length === 0 ? [] : (await client.party.findMany({ where: { id: { in: partyIds }, roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, select: { id: true } })).map((party) => party.id))
   const requestIds = unique(threads.filter((thread) => thread.recordType === 'PortalOrderRequest').map((thread) => thread.recordId))
@@ -267,6 +269,101 @@ export async function readableChatThreads(client: Reader, context: RequestContex
   const threads = found.slice(0, options.max).flatMap((row) => toThread(row) ?? [])
   return { threads: await officeWalled(client, context, threads), capped }
 }
+
+// ---- owr-f1-cap (OWNER-YES.md, addendum 2026-12-01 16:21 "the chat count at the top": the Owner picked A) ------------------------
+/**
+ * The top-bar count's scope: the chat threads with a message THE READER MAY READ, newest first, walled BEFORE the cap — "500+"
+ * (`capped`) only when the reader's OWN readable chats are more than `max`; a chat the reader may not read never says capped and never
+ * pushes the reader's own older chats out. ONE statement: every wall of officeWalled is said in its WHERE (threads.read over the
+ * thread's company, site and party; a record type's THREAD_GATES gate; the order wall — orders.view, or orders.view.own on an order or
+ * request the reader is on; a request SENT with no order yet; a General of a CUSTOMER or BRAND party with parties.view; a group never
+ * deleted, of its people or of sales and the owner), so the database walks only readable chats and stops at `max` + 1. officeWalled
+ * then judges those rows once more IN MEMORY, the ONE authority: `capped` is read from what passes it, so nothing of a chat the reader
+ * may not read — no row, no number, no flag — reaches the answer even if the two ever drift apart.
+ */
+export async function countableChatThreads(client: Reader, context: RequestContext, options: { readonly max: number; readonly since: Date | null }): Promise<{ threads: ChatThread[]; capped: boolean }> {
+  if (context.audience !== 'office') return { threads: [], capped: false }
+  const own = await ownOrdersOf(client, context)
+  const found = await officeReadableCandidates(client, context, own, options.max, options.since)
+  const walled = await officeWalled(client, context, found.flatMap((row) => toThread(row) ?? []), orderWallOf(context, own))
+  return { threads: walled.slice(0, options.max), capped: walled.length > options.max }
+}
+
+/** Bound values as `$n` placeholders (platform/search's way); a list of ids as a text array. */
+class SqlValues {
+  readonly list: unknown[] = []
+  add(value: unknown): string {
+    this.list.push(value)
+    return `$${this.list.length}`
+  }
+  ids(values: readonly string[]): string {
+    return `string_to_array(${this.add(values.join(','))}::text, ',')`
+  }
+}
+
+/**
+ * can(actor, permission, a row's scope) in SQL over these columns (platform/search visibleSql's way): OR over the grants that hold
+ * it of every scope they limit — a null column passes, as can() lets a record without it through. FALSE without such a grant.
+ */
+function canSql(actor: Actor, permission: Permission, columns: { readonly company?: string; readonly site?: string; readonly party?: string }, values: SqlValues): string {
+  if (!holds(actor, permission)) return 'FALSE'
+  const each = grantsFor(actor, permission).map((grant) => {
+    const parts: string[] = []
+    for (const [column, set] of [[columns.company, grant.companies], [columns.site, grant.sites], [columns.party, grant.parties]] as const) {
+      if (column === undefined || set === 'all') continue
+      parts.push(`(${column} IS NULL OR ${column}::text = ANY(${values.ids(set)}))`)
+    }
+    return parts.length === 0 ? 'TRUE' : `(${parts.join(' AND ')})`
+  })
+  return `(${each.join(' OR ')})`
+}
+
+/** officeCandidates with every office wall in its WHERE (countableChatThreads): at most `max` + 1 READABLE threads, newest first. */
+async function officeReadableCandidates(client: Reader, context: OfficeContext, own: Awaited<ReturnType<typeof ownOrdersOf>>, max: number, since: Date | null): Promise<CandidateRow[]> {
+  const actor = actorOf(context)
+  const values = new SqlValues()
+  const thread = { company: 't."companyId"', site: 't."siteId"', party: 't."partyId"' }
+  const order = { company: 't."companyId"', party: 't."partyId"' }
+  // The order wall (order-wall.ts): over the order's company and customer (both named), orders.view — or orders.view.own on its own.
+  const mine = [...(own?.salesOrderIds ?? []), ...(own?.requestIds ?? [])]
+  const ownSql = own === null ? 'FALSE' : `(${canSql(actor, ORDERS_VIEW_OWN, order, values)} AND t."recordId"::text = ANY(${values.ids(mine)}))`
+  const orderWall = `(t."companyId" IS NOT NULL AND t."partyId" IS NOT NULL AND (${canSql(actor, ORDERS_VIEW, order, values)} OR ${ownSql}))`
+  const gate = (type: string) => (Object.hasOwn(THREAD_GATES, type) ? ` AND ${canSql(actor, THREAD_GATES[type]!, thread, values)}` : '')
+  const member = `EXISTS (SELECT 1 FROM "ChatGroupMember" gm WHERE gm."groupId" = t."recordId" AND gm."userId" = ${values.add(context.actorId)}::uuid AND gm."endedAt" IS NULL)`
+  const walls = `${canSql(actor, THREADS_READ, thread, values)} AND CASE t."recordType"
+      WHEN 'SalesOrder' THEN ${orderWall}${gate('SalesOrder')}
+      WHEN 'PortalOrderRequest' THEN EXISTS (SELECT 1 FROM "PortalOrderRequest" r WHERE r."id" = t."recordId" AND r."status"::text = 'SENT' AND r."salesOrderId" IS NULL) AND ${orderWall}${gate('PortalOrderRequest')}
+      WHEN 'Party' THEN EXISTS (SELECT 1 FROM "Party" p WHERE p."id" = t."recordId" AND p."roles"::text[] && ARRAY['CUSTOMER', 'BRAND']) AND ${canSql(actor, PARTIES_VIEW, thread, values)}${gate('Party')}
+      WHEN 'ChatGroup' THEN EXISTS (SELECT 1 FROM "ChatGroup" g WHERE g."id" = t."recordId" AND g."deletedAt" IS NULL)
+        AND (${canSql(actor, THREADS_GROUPS_MANAGE_OWN, thread, values)} OR ${canSql(actor, THREADS_GROUPS_MANAGE, thread, values)} OR ${member})${gate('ChatGroup')}
+      ELSE FALSE END`
+  const userId = values.add(context.actorId)
+  const sinceAt = values.add(since)
+  const types = values.ids([...CHAT_TYPES])
+  const limit = values.add(max + 1)
+  return (client as Prisma.TransactionClient).$queryRawUnsafe<CandidateRow[]>(
+    `SELECT t."id"::text AS "threadId", t."recordType", t."recordId"::text AS "recordId", t."companyId"::text AS "companyId",
+            t."siteId"::text AS "siteId", t."partyId"::text AS "partyId", last."id"::text AS "messageId", last."at"
+       FROM "Thread" t
+       CROSS JOIN LATERAL (
+         SELECT m."id", m."at"
+           FROM "Message" m
+          WHERE m."tenantId" = t."tenantId" AND m."threadId" = t."id"
+            AND m."eventKey" IS NULL
+            AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."tenantId" = m."tenantId" AND h."messageId" = m."id" AND h."userId" = ${userId}::uuid)
+          ORDER BY m."at" DESC, m."id" DESC
+          LIMIT 1
+       ) last
+      WHERE t."recordType" = ANY(${types})
+        AND t."lastMessageAt" IS NOT NULL
+        AND (${walls})
+        AND (${sinceAt}::timestamptz IS NULL OR last."at" >= ${sinceAt}::timestamptz)
+      ORDER BY last."at" DESC, t."id" DESC
+      LIMIT ${limit}::int`,
+    ...values.list,
+  )
+}
+// ---- end owr-f1-cap
 
 // ---- unread: the reader's own marks ---------------------------------------------------------------------------------------------
 
@@ -606,7 +703,8 @@ export async function officeChatCount(caller: CommandCaller): Promise<ChatCountA
   const context = officeOf(caller)
   const since = new Date(serverClock.now().getTime() - COUNT_DAYS * 24 * 60 * 60_000)
   return caller.withClient(async (client) => {
-    const { threads, capped } = await readableChatThreads(client, context, { max: COUNT_THREAD_MAX, since })
+    // owr-f1-cap (OWNER-YES.md, the Owner picked A): the reader's walls BEFORE the cap of COUNT_THREAD_MAX.
+    const { threads, capped } = await countableChatThreads(client, context, { max: COUNT_THREAD_MAX, since })
     const counts = await unreadOf(client, { userId: context.actorId, office: true }, threads.map((thread) => thread.threadId))
     let unread = 0
     let mentions = 0

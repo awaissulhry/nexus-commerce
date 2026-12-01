@@ -38,8 +38,11 @@ export async function orderWallHolds(client: FactoryClient | CommandTx, context:
  */
 export async function orderWallFilter(client: FactoryClient | CommandTx, context: RequestContext): Promise<(record: RecordRef, scope: WallScope) => boolean> {
   if (context.audience !== 'office') return () => true
-  const office = context as OfficeContext
-  const own = await ownOrdersOf(client, office)
+  return orderWallOf(context as OfficeContext, await ownOrdersOf(client, context as OfficeContext))
+}
+
+/** owr-f1-cap: the same wall over the orders the person is on, already read (`ownOrdersOf`): a caller that needs them twice reads them once. */
+export function orderWallOf(office: OfficeContext, own: Awaited<ReturnType<typeof ownOrdersOf>>): (record: RecordRef, scope: WallScope) => boolean {
   const mine = new Set([...(own?.salesOrderIds ?? []), ...(own?.requestIds ?? [])])
   return (record, scope) => {
     if (!ORDER_THREAD_TYPES.has(record.type)) return true
