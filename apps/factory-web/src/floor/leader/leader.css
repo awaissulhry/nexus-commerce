@@ -575,9 +575,12 @@
   gap: var(--nds-space-12);
   min-width: 0;
 }
+/* owr-s5-27 step 6 (look W-97 (4): the face's letters 11 / P 15.2 px — P v2.css:67 `.av`, 0.38 × the face): the shared face reads ONE
+   optional size, `--fw-ppic-letters` (lib/people-picture, S3's owr-s3-23 #2482); S5 sets it for the Give to / Who has what face. */
 .fw-ld-who .fw-ppic {
   width: 2.5rem;
   height: 2.5rem;
+  --fw-ppic-letters: calc(2.5rem * 0.38);
 }
 /* owr-s5-27 step 4 (look W-97 (5): the person's name 18 / P 17 px semibold; P v2.css:1154 `.fwrow{font-size:17px}` + `.grow.b` 600 — Give
    to and Who has what are both P's `.fwrow`): 17 px words; the narrowest phones keep 16 (below, owr-s5-19). */

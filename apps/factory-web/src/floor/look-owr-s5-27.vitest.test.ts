@@ -227,3 +227,12 @@ describe('step 5 — Will be late\'s day tiles 77 high, number and word 4 apart;
     expect(src('./leader/view/HandoverWindowView.tsx')).toContain('className={`fw-bk-big fw-bk-dept-fill fw-hand-save ${departmentToneClass(\'purple\')}`} icon={<Check />}')
   })
 })
+
+describe('owr-s5-27 step 6 — the Give to face draws its letters at 0.38 × the face (look W-97 (4); P v2.css:67 `.av`)', () => {
+  it('leader.css sets the shared face\'s one optional size, --fw-ppic-letters, on the 40 px Give to / Who has what face', () => {
+    const face = ruleOf(src('./leader/leader.css'), '.fw-ld-who .fw-ppic')
+    expect(face).toContain('width: 2.5rem;')
+    expect(face).toContain('height: 2.5rem;')
+    expect(face).toContain('--fw-ppic-letters: calc(2.5rem * 0.38);')
+  })
+})
