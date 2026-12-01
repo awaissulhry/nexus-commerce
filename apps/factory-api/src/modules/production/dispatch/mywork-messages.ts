@@ -49,6 +49,9 @@ import { dispatchWorld } from './world'
  *
  * owr-s5-1 (lane owr-, the floor chat): a basket chat's message is an office note for the floor on the same thread, about its
  * basket. It is never listed here: the floor chat is its one path, and it stays shut while the site's FLOOR_CHAT gate is off.
+ * owr-s5-25 step 1: a floor note that names a basket, written while the site's FLOOR_CHAT gate is open, is about its basket too
+ * (floornotes/notes.ts): it stands in that basket's chat, so it is not listed here either. Written while the gate is off it carries
+ * no basket and is listed here, as before.
  */
 
 export const FLOOR_MESSAGES = Object.freeze({
@@ -136,9 +139,10 @@ export async function myWorkMessages(caller: CommandCaller, query: MyMessagesQue
         direction: 'INTERNAL_NOTE',
         channel: 'APP',
         forFloor: true,
-        // owr-s5-1 (the floor chat): never a message of the floor chat. On a work order's thread only the floor chat writes an
-        // about (its basket, aboutKind 'Bundle': the database's factory_message_about_check allows no other kind there), so a note
-        // with no about is a floor note or an office note for the floor. `aboutKind: null`, never NOT 'Bundle' (NULL in SQL: fx-3).
+        // owr-s5-1 (the floor chat): never a message of the floor chat. On a work order's thread only a basket's chat writes an
+        // about (its basket, aboutKind 'Bundle': the database's factory_message_about_check allows no other kind there; owr-s5-25: a
+        // floor note naming a basket while the gate is open is in that basket's chat too), so a note with no about is a floor note
+        // or an office note for the floor. `aboutKind: null`, never NOT 'Bundle' (NULL in SQL: fx-3).
         aboutKind: null,
         at: { gte: new Date(now.getTime() - FLOOR_MESSAGES.days * DAY_MS) },
         bodyText: { not: '' },

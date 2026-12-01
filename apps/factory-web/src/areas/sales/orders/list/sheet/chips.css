@@ -135,3 +135,67 @@
   overflow: visible;
   white-space: normal;
 }
+
+/* ---- owr-s2-34 (look round 5, C-O10a; prototype rec.js ordersGrid "Where it is" `row wrap` gap 6px 8px, v2.css:134 `.deptbar` at least
+   96 px): the customer's Work tab draws Where it is in ONE line — the department chip (or the state), On hold, the department bar ---- */
+.fw-sheet-wi.is-line {
+  gap: var(--nds-space-6) var(--nds-space-8);
+}
+.fw-sheet-wi.is-line > .fw-dept-chip,
+.fw-sheet-wi.is-line > .fw-osh-dots {
+  flex: none;
+}
+.fw-sheet-wi.is-line > .fw-osh-dots {
+  width: 96px;
+}
+/* The New messages flag is a door (prototype v2.css:789 `.flagbtn`, :462 `button.flag`): the flag's own look, a pointer, a focus ring. */
+.fw-sheet-flagbtn {
+  cursor: pointer;
+  font-family: inherit;
+  text-decoration: none;
+}
+button.fw-sheet-flagbtn {
+  appearance: none;
+}
+.fw-sheet-flagbtn:hover {
+  filter: brightness(0.96);
+}
+.fw-sheet-flagbtn:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+/* owr-s2-34 (prototype rec.js:203 sheetbar, v2.css `.sheetbar .b`): the design bar — "Orders" bold, "· 4 orders" muted; the order in words
+   at its right, small and muted. */
+.fw-so-dbar {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-so-dbar > b {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-so-dbar-n {
+  color: var(--nds-text-muted);
+}
+.fw-so-dbar-sort {
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
+}
+/* owr-s2-34 (prototype rec.js ordersGrid `.idc`: the 30 px picture and the number in one line, gap 8 px; the number never cut). */
+.fw-sheet-po {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-sheet-po > .fw-rpic {
+  flex: none;
+}
+.fw-sheet-po > a,
+.fw-sheet-po > span {
+  white-space: nowrap;
+}

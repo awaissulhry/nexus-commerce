@@ -12,6 +12,12 @@ import { SHEET_ASK_COLUMNS, SHEET_LINE_KINDS, SHEET_LIVES } from '@nexus/factory
 
 const picture = output({ fileId: id(), contentType: z.string(), small: z.boolean() })
 const party = output({ id: id(), code: z.string(), name: z.string() })
+/**
+ * owr-s2-37b (look round 6, C-name; prototype sheet.js:79 / :277 `custOf(o).name`, additive): a sheet row's customer says its SHORT
+ * name too — `tradeName`, as the customer's record holds it (null: none; the web then writes `name`, the legal name). The row's own
+ * party only, read in the same join as `name`: no new reach, the brand wall is the row's.
+ */
+const sheetParty = output({ id: id(), code: z.string(), name: z.string(), tradeName: z.string().nullable() })
 const life = z.enum(ORDER_LIFE)
 
 const ownValue = output({
@@ -42,7 +48,7 @@ const sheetRow = output({
   /** ORDER: its number (SO-…); REQUEST: its own number (RQ-…, null while never sent) — an office number never on a REQUEST row. */
   number: z.string().nullable(),
   subject: z.string().nullable(),
-  party,
+  party: sheetParty,
   /** The base's key (factory-domain sales/order-life): the web draws it with StateChip only. */
   life,
   wantedFor: businessDate().nullable(),

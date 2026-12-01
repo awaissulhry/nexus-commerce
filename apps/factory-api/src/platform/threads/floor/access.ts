@@ -150,6 +150,9 @@ export async function threadOfPlace(db: Pick<Reader, 'thread'>, place: ChatPlace
  * Which messages of a thread belong to a chat (Prisma where): the room's every office note in the app; a basket's — its work order's
  * notes for the floor that are about this basket or about no basket (the work order's own floor notes; the prototype's floorMsgs
  * `!m.basket || m.basket === b.id`). Never a note with a typed amount (the price grain stays in the office), never a mail.
+ * owr-s5-25 step 1: a floor note that names a basket (its Photo tile, the operation screen's "Photo or comment") is about that basket
+ * when it was written while the gate was open (floornotes/notes.ts), so it stands in that basket's chat only; one written before, or
+ * while the gate was off, carries no basket and stands in every basket chat of its work order.
  */
 export const roomMessagesWhere = (threadId: string): Prisma.MessageWhereInput => ({ threadId, direction: 'INTERNAL_NOTE', channel: 'APP', amount: null })
 

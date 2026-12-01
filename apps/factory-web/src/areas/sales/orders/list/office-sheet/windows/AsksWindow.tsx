@@ -14,7 +14,7 @@ import { RecordPicture } from '../../../../../../lib/record-picture/view/RecordP
 import { acceptSales, listOrderRequests, refuseRequest, type BrandRequest } from '../../../../../home/approvals/requests/api'
 import type { SheetRowRead } from '../api'
 import { askAnswerOf, askEntriesOf, type AskEntry } from '../asks'
-import { NS } from '../map'
+import { customerNameOf, NS } from '../map'
 import { refusalWordsOf } from '../use-office-sheet'
 
 /**
@@ -75,6 +75,8 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
   }
   const close = () => (answered.size > 0 ? onDone(t('office.asks.done', { count: answered.size })) : onClose())
   const named = [row.number, row.subject ?? t('part.noSubject')].filter(Boolean).join(' · ')
+  // owr-s2-37b (look round 6, C-name; prototype sheet.js:277 `custOf(o).name`): the customer by its short name
+  const customer = customerNameOf(row.party)
 
   return (
     <Modal
@@ -91,7 +93,7 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
         <RecordPicture source={pictures.sourceOf(row)} recordId={row.id} number={row.number ?? t('part.noNumber')} size="board" read={pictures.read} />
         <div className="fw-osp-asks-order-txt">
           <p className="fw-osp-strong fw-osp-big">{named}</p>
-          <p className="fw-osp-muted">{t('office.asks.orderLine', { customer: row.party.name, life: cells.life(`life.${row.life}`) })}</p>
+          <p className="fw-osp-muted">{t('office.asks.orderLine', { customer, life: cells.life(`life.${row.life}`) })}</p>
         </div>
       </div>
       {problem && <Banner tone="danger" title={problem} />}
@@ -115,7 +117,7 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
                   <ArrowRight size={14} aria-label={t('office.asks.to')} />
                   <span className="fw-osp-to">{entry.ask.to}</span>
                 </p>
-                {entry.request && <p className="fw-osp-muted">{t('office.asks.by', { who: entry.request.askedBy ?? row.party.name, when: formatDateTime(entry.request.askedAt, { locale }) })}</p>}
+                {entry.request && <p className="fw-osp-muted">{t('office.asks.by', { who: entry.request.askedBy ?? customer, when: formatDateTime(entry.request.askedAt, { locale }) })}</p>}
                 {saying === entry.ask.requestId && (
                   <Textarea value={words} onChange={(event) => setWords(event.target.value)} rows={2} aria-label={t('office.asks.noWords')} placeholder={t('office.asks.noWords')} />
                 )}

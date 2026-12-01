@@ -249,6 +249,15 @@ export const orderRowSchema = z.object({
   // F-OM-305 (B-OM-020, S3 #1857): a "Not equal" accepted by hand (in force) — the server's "Not equal" filter and counts leave it out.
   priceAccepted: z.boolean().optional(),
   // ── end F-CP-140 ──
+  // ── owr-s2-34 (the API's owr-s2-34, additive; look round 5 C-O10a: the customer's Work tab as the design) ──
+  /** Restricted on the floor (only named workers make it): the design's Urgency says "Restricted" when not late. Absent from an older answer. */
+  restricted: z.boolean().optional(),
+  /**
+   * With `production=true`: the departments of the order's route in order, each DONE, here NOW or TO_COME (the orders sheet's ONE rule) —
+   * "Where it is" draws them as the department bar after the chip. null: no route or the production wall; absent: not asked.
+   */
+  departments: z.array(z.object({ no: z.number(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(),
+  // ── end owr-s2-34 ──
 })
 export type OrderRow = z.infer<typeof orderRowSchema>
 

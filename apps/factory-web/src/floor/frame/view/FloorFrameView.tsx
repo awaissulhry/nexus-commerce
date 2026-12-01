@@ -12,6 +12,9 @@ import { useFloorDeviceSettings } from '../../me/settings'
 import { CrewStrip } from '../../sign-in/view/CrewStrip'
 import { UndoBar, type UndoBarModel } from '../../basket/undo/view/UndoBar'
 import { departmentToneClass } from '../../../lib/department/model'
+// owr-s5-25 step 7: the no-network line in the foot (BASE's part, owr-b-32) and where the DS card still stands.
+import { FloorOfflineLine } from '../../../lib/floor-offline/FloorOfflineLine'
+import { topCardShows } from '../offline'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../phone-head'
 import type { PhoneNav, PhonePage } from '../phone-nav'
 import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
@@ -21,7 +24,9 @@ import '../../floor.css'
  * SCR-022 — the floor frame of every floor screen (design 02-sections-floor "The floor frame"; anatomy 2.7): the
  * header (Home on every screen but Home · the operator chip, which opens the operator menu · the screen's title and
  * the station · language before a sign-in · Help), the offline banner (online or offline, the person's actions waiting on
- * this tablet as a big number, the refused ones in red, the last send's time, "Open queue": the offline queue, B-W0-30),
+ * this tablet as a big number, the refused ones in red, the last send's time, "Open queue": the offline queue, B-W0-30) —
+ * owr-s5-25 step 7: no network is ONE line in the foot (lib/floor-offline, as the design's fNet); the DS card stays only for refused
+ * actions and the queue page's "Everything is recorded" (frame/offline.ts),
  * the one job, the big action bar, and the idle overlay above all. No rail, no
  * Pages button, no palette. Pop-ups: the operator menu, Help, and the language before a sign-in (frame.operator-menu,
  * frame.help, signin.language); nothing else covers the job.
@@ -128,15 +133,21 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       {actions}
     </>
   ) : null
+  // owr-s5-25 step 7 (P floor.js:122 `fl-foot`: fNet() first): no network → ONE line first in the foot, the queue's count in its chip.
+  const offline = frame.operator && !frame.online ? <FloorOfflineLine online={frame.online} waiting={frame.pending} /> : null
   // owb-fl-lm1: on a phone the bottom bar stands under the dock (the screen's actions), in the same sticky foot.
   const foot = phone ? (
     <>
+      {offline}
       {dock ? <div className="fw-fdock">{dock}</div> : null}
       <PhoneBar nav={phone.nav} problems={head.problems} onPage={(to) => send({ type: 'nav', page: to })} />
     </>
-  ) : (
-    dock
-  )
+  ) : offline || dock ? (
+    <>
+      {offline}
+      {dock}
+    </>
+  ) : null
   const where = frame.station ? (frame.station.name ? t('frame.where', { station: frame.station.name, site: frame.station.site }) : frame.station.site) : null
   // owr-s5-16 (look W-4): the page's "Skip to content" (the root layout's first link, drawn in the request's language) speaks the floor's
   // language, as every word of the page; the words it had come back when the floor frame leaves.
@@ -187,7 +198,8 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     </>
   )
 
-  const banner = frame.operator ? (
+  // owr-s5-25 step 7: the DS card only for refused actions (their one door, "Open queue") and the queue page's "Everything is recorded".
+  const banner = frame.operator && topCardShows(frame) ? (
     <OfflineBanner
       online={frame.online}
       pending={frame.pending}

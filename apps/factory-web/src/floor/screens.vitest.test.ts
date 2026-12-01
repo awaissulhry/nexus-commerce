@@ -118,7 +118,7 @@ const LEFT_KEY = new RegExp(`(?:^|[\\s>"])(?:${PREFIXES.filter((prefix) => prefi
 
 function render(screen: DesignScreen<unknown>, model: unknown, locale: (typeof LOCALES)[number]): string {
   const View = screen.view as ComponentType<{ model: unknown }>
-  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', /* B-W2b-387: the carton card */ 'floor-pack', 'floor-pack-depth']) }, createElement(View, { model })))
+  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', /* B-W2b-387: the carton card */ 'floor-pack', 'floor-pack-depth', /* owr-s5-25: the no-network foot line */ 'floor-offline']) }, createElement(View, { model })))
 }
 
 describe('every floor design case draws in both languages', () => {
@@ -176,7 +176,15 @@ describe('every floor design case draws in both languages', () => {
     expect(detail).toContain('Needs the network')
     const offline = render(homeScreen as DesignScreen<unknown>, homeScreen.cases.find((item) => item.id === 'held-network')!.model, 'en')
     expect(offline).toContain('inspections and releases wait for the network')
+    // Pin moved (owr-s5-25 step 7, to the new truth — the design's fNet): offline, the ONE foot line with the count in its chip; no card
+    // at the top, so no "Open queue" (the card stays only for refused actions: the refused case below).
     const waiting = render(homeScreen as DesignScreen<unknown>, homeScreen.cases.find((item) => item.id === 'queue-offline-pending')!.model, 'en')
-    expect(waiting).toContain('Open queue')
+    expect(waiting).toContain('No network. Your work is saved on this phone.')
+    expect(waiting).toMatch(/<b>4<\/b>[\s\S]*?wait/)
+    expect(waiting).not.toContain('Open queue')
+    expect(waiting).not.toContain('nds-floor-offline')
+    const refusedHome = render(homeScreen as DesignScreen<unknown>, homeScreen.cases.find((item) => item.id === 'queue-refused')!.model, 'en')
+    expect(refusedHome).toContain('Open queue')
+    expect(refusedHome).not.toContain('fw-fnet')
   })
 })

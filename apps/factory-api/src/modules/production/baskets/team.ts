@@ -51,7 +51,8 @@ import { voicesOf } from './handover-voice-read'
  *               "The office is told" until the office says Done
  *   doneToday   the team's baskets reported at their route's last step today
  *   handover    the line's newest handover note (today's GET /production/dispatch/handover reads the same rows); owr-s5-6 (F3): with
- *               its topics and its newest voice (an AUDIO file of the note: ./handover-voice-read.ts), never who wrote it
+ *               its topics and its newest voice (an AUDIO file of the note: ./handover-voice-read.ts), never who wrote it; owr-s5-25: of a
+ *               shift that has begun (never a row dated ahead of today)
  *
  * Read in the tenant's system view after the floor's checks (the floor role reads no People, OrderTeam or Party).
  *
@@ -105,7 +106,10 @@ export async function teamHome(caller: CommandCaller) {
     const dayStart = businessDayStart(today, site?.timezone)
     const day = new Date(`${today}T00:00:00.000Z`)
 
-    const handoverRow = team.lineId ? await db.handoverNote.findFirst({ where: { lineId: team.lineId }, orderBy: [{ shiftDate: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }], select: { id: true, shiftDate: true, shiftLabel: true, topics: true, text: true, createdAt: true, updatedAt: true } }) : null
+    // owr-s5-25 step 8: the newest note of a shift that has begun (shiftDate up to today at the site) — the write's own rule (dispatch/
+    // handover.ts: "A note is written in its shift, not ahead of it."). A row dated later (only the seeds' calendar makes one: seed/andon's
+    // note of 17 November moves on with the seeds' future) never hides the note written today.
+    const handoverRow = team.lineId ? await db.handoverNote.findFirst({ where: { lineId: team.lineId, shiftDate: { lte: day } }, orderBy: [{ shiftDate: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }], select: { id: true, shiftDate: true, shiftLabel: true, topics: true, text: true, createdAt: true, updatedAt: true } }) : null
     // owr-s5-6 (F3; P/fplus.js handCard): the note's topics (each its chip) and its newest voice (the Voice chip; played on the phone).
     const voiceId = handoverRow ? ((await voicesOf(db, [handoverRow.id])).get(handoverRow.id) ?? null) : null
     const handover = handoverRow ? { id: handoverRow.id, shiftDate: handoverRow.shiftDate.toISOString().slice(0, 10), shiftLabel: handoverRow.shiftLabel, topics: [...(handoverRow.topics as HandoverTopic[])], text: handoverRow.text, writtenAt: toUtcIso(handoverRow.createdAt), voice: voiceId ? { fileId: voiceId } : null } : null
