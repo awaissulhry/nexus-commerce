@@ -71,6 +71,10 @@ export async function s3World(h: Harness, namespace: string): Promise<S3World> {
     for (const key of ['customer-buyer', 'partner-comment']) {
       await client.roleAssignment.create({ data: { id: newId(), userId: p3Buyer.id, roleId: roles.get(key)!, allCompanies: true, partyIds: [p3], validFrom: new Date(now.getTime() - 60_000) }, select: { id: true } })
     }
+    // owr-s1-22: the partner world's P1 buyer holds 'customer-buyer' + 'partner-comment' only; a REAL buyer gets every capability by
+    // default (partner-templates.ts MAIN_ROLES.CUSTOMER.buyer byDefault: ALL), so here it also gets "Can upload" (portal.upload) —
+    // without it every portal file and voice case was refused NO_UPLOAD. voice.pg keeps the refusal proven (the right ended → 403).
+    await client.roleAssignment.create({ data: { id: newId(), userId: base.people.buyer.id, roleId: roles.get('partner-upload')!, allCompanies: true, partyIds: [base.p1], validFrom: new Date(now.getTime() - 60_000) }, select: { id: true } })
     await client.user.create({ data: { id: p1Designer.id, email: p1Designer.email, displayName: p1Designer.name, status: 'ACTIVE', audience: 'PARTNER', partyId: base.p1, partnerKind: 'CUSTOMER', locale: 'en' }, select: { id: true } })
     for (const key of ['customer-designer', 'partner-comment']) {
       await client.roleAssignment.create({ data: { id: newId(), userId: p1Designer.id, roleId: roles.get(key)!, allCompanies: true, partyIds: [base.p1], validFrom: new Date(now.getTime() - 60_000) }, select: { id: true } })
@@ -98,6 +102,10 @@ export async function s3World(h: Harness, namespace: string): Promise<S3World> {
      ON CONFLICT (id) DO UPDATE SET "portalOn" = true`,
     [p3, base.tenantId],
   )
+  // owr-s1-22: the harness's file store at test rates, as modules/production/testing/urgency-world.ts does. The seeded R2 account
+  // keeps the production burst of 10; voice.pg stores and presigns more than that in its first minute, so its last ALLOWED small
+  // preview answered 503 "The file store is not available right now" (every refusal before it never reaches the store).
+  await adminOf(h)(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [base.tenantId])
   return { ...base, p3, p3Buyer, p1Designer, office }
 }
 
