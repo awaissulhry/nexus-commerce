@@ -495,6 +495,8 @@ describe('owb-po-lm2d: the New order window', () => {
     expect(textOf(html({}, 'it'))).toContain('Niente qui vi blocca. Potete inviare ora e completare il resto più tardi.')
     // In the side card the list is ONE column (the page's 300 px tracks ran off it).
     expect(source('./order-draft.css')).toContain('.fw-odw-side .fw-od-still { grid-template-columns: minmax(0, 1fr);')
+    // owr-s2-39b step 4 (look round 7 S2-5; prototype v2.css:1272 `.cmp-o`, measured 13 px / 34 px rows): the window's rows at the design's size.
+    expect(source('./order-draft.css')).toContain('.fw-od-stillwin .fw-od-stillitem { min-height: 34px; padding: var(--nds-space-4) var(--nds-space-6); gap: var(--nds-space-8); border-radius: var(--nds-radius-lg); font-size: var(--nds-font-size-base); line-height: 1.45; }')
     // The host takes "A subject…" to the Subject field itself.
     expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toContain("document.getElementById(id === 'subject' ? 'od-subject' : rowId ? `line-${rowId}` : 'od-date')")
   })

@@ -3,7 +3,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import { Ban, CircleAlert, Clock, Hourglass, Info } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import { FilterChip, Skeleton } from '@nexus/ui/primitives'
+import { FilterChip } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import type { TermsAnswer as Answer, TermsChipId } from '../../terms/answer'
 import { said, sentenceOf, TERMS_ANSWER_ID } from '../../terms/model'
@@ -28,15 +28,16 @@ const ICON: Readonly<Record<TermsChipId, ReactElement>> = {
   viesUnchecked: <CircleAlert size={13} aria-hidden />,
 }
 
+/*
+ * owr-s2-39b step 5 (look round 7 C-O10d: "the blue banner 'With Seed A: …' above Hold"; prototype rec.js:238-243 Terms: the Hold card
+ * first, no answer line): the banner is drawn ONLY while something waits on us (a chip: a hold, a quote that waits, a missing identity or
+ * SDI code, VIES) — those doors have no place in the design, and they are never dropped (D12). Nothing waits: no banner, as the design
+ * (its sentence is in the sections below: Hold, Commercial terms, Requirements, Tax identity). Still read: nothing.
+ */
 export function TermsAnswer({ answer, chip, reading, onChip }: { answer: Answer | null; chip: TermsChipId | null; reading?: boolean; onChip?: (chip: TermsChipId | null) => void }) {
   const say = useTermsSay()
   const locale = useLocale()
-  if (reading || !answer)
-    return (
-      <div id={TERMS_ANSWER_ID} className="fw-ctr-ans">
-        <Banner tone="info" title={<Skeleton height={16} width="60%" />} />
-      </div>
-    )
+  if (reading || !answer || answer.chips.length === 0) return null
   const icon = answer.tone === 'danger' ? <Ban size={18} aria-hidden /> : answer.tone === 'warning' ? <Clock size={18} aria-hidden /> : <Info size={18} aria-hidden />
   const words = sentenceOf(answer.words.map(say), locale)
   return (

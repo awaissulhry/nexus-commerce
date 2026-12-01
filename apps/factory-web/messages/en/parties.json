@@ -468,6 +468,37 @@
         "vat": "VAT {number}",
         "sdi": "SDI {code}",
         "pec": "PEC {pec}"
+      },
+      "design": {
+        "asks": {
+          "reading": "Reading what waits…",
+          "waits_one": "{count} thing waits",
+          "waits_other": "{count} things wait",
+          "onOrders_one": "on {count} order.",
+          "onOrders_other": "on {count} orders.",
+          "things_one": "{count} thing",
+          "things_other": "{count} things",
+          "onUs": "{count} on us",
+          "onCustomer": "{count} on {customer}",
+          "still": "{count} still to do",
+          "more": "More: by who waits"
+        },
+        "people": {
+          "more": "More: who looks after this customer"
+        },
+        "dates": {
+          "reading": "Reading the dates…",
+          "none": "No promised date is open.",
+          "lines_one": "{count} line",
+          "lines_other": "{count} lines",
+          "more": "More: other dates"
+        },
+        "linked": {
+          "chat": "General chat",
+          "orders_one": "{count} order",
+          "orders_other": "{count} orders",
+          "more": "More links"
+        }
       }
     }
   },

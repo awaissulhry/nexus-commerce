@@ -40,9 +40,17 @@ export function facesOf(rows: readonly PersonRow[], factory: readonly { readonly
  * none: null (a zero is not shown). The same join as the tab (peopleRows: a contact and a portal person with one e-mail are one).
  */
 export function peopleCountOf(input: { readonly contacts: PeopleInput['contacts']; readonly portal: PeopleInput['portal']; readonly factory: readonly { readonly userId: string; readonly name: string }[] | null }): number | null {
-  const rows = peopleRows({ contacts: input.contacts, portal: input.portal, privacy: null, mails: NO_MAILS, usage: null, approverId: null, now: COUNT_NOW })
-  const count = facesOf(rows, input.factory).length
+  const count = peopleFacesOf(input).length
   return count > 0 ? count : null
+}
+
+/**
+ * owr-s2-39b step 6 (look round 7 C-O10b; prototype rec.js:216 Overview › People `pickList(c)` — the same faces as People & addresses): the
+ * faces the tab's count counts, from the same join (ONE rule for the count and the Overview's chips).
+ */
+export function peopleFacesOf(input: { readonly contacts: PeopleInput['contacts']; readonly portal: PeopleInput['portal']; readonly factory: readonly { readonly userId: string; readonly name: string }[] | null }): PersonFace[] {
+  const rows = peopleRows({ contacts: input.contacts, portal: input.portal, privacy: null, mails: NO_MAILS, usage: null, approverId: null, now: COUNT_NOW })
+  return facesOf(rows, input.factory)
 }
 const NO_MAILS: PeopleInput['mails'] = new Map()
 /** The count reads no time-bound fact (the end of access, an expired invitation): any instant joins the rows the same. */

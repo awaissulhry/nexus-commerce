@@ -254,7 +254,7 @@
   },
   "line": {
     "section": "Route of each line",
-    "info": "Which departments each line goes through, and where that route comes from: the product, a model, the customer, the order structure, or only this order. Only people of the factory see it; the customer never sees a route.",
+    "info": "Which departments each line goes through, and where that route comes from: the product, a model, the customer, or only this order.",
     "answer": {
       "open": "Sales picks the model of a line. The route comes with it. Another route is an exception of the production manager.",
       "frozen": "The pages and the cards are printed. From now on a team leader can change the route of a basket on the floor, with a reason. It shows here."
@@ -263,13 +263,14 @@
       "REVISION": "From the product",
       "MODEL": "Model",
       "CUSTOMER": "For this customer",
-      "STRUCTURE": "Order structure",
+      "STRUCTURE": "Its order structure",
+      "RULE": "By a rule",
       "EXCEPTION": "Only this order",
       "other": "Its route"
     },
     "title": "{seq} · {product}",
     "titleNoProduct": "{seq} · No product yet",
-    "why": "Why: {reason}",
+    "why": "why: {reason}",
     "whenBy": "{by}, {date}",
     "when": "{date}",
     "pickOf": "The model of {line}",

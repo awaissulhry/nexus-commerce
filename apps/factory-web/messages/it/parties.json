@@ -468,6 +468,37 @@
         "vat": "P. IVA {number}",
         "sdi": "SDI {code}",
         "pec": "PEC {pec}"
+      },
+      "design": {
+        "asks": {
+          "reading": "Lettura di ciò che attende…",
+          "waits_one": "{count} cosa attende",
+          "waits_other": "{count} cose attendono",
+          "onOrders_one": "su {count} ordine.",
+          "onOrders_other": "su {count} ordini.",
+          "things_one": "{count} cosa",
+          "things_other": "{count} cose",
+          "onUs": "{count} da noi",
+          "onCustomer": "{count} da {customer}",
+          "still": "{count} ancora da fare",
+          "more": "Altro: per chi attende"
+        },
+        "people": {
+          "more": "Altro: chi segue questo cliente"
+        },
+        "dates": {
+          "reading": "Lettura delle date…",
+          "none": "Nessuna data promessa aperta.",
+          "lines_one": "{count} riga",
+          "lines_other": "{count} righe",
+          "more": "Altro: altre date"
+        },
+        "linked": {
+          "chat": "Chat generale",
+          "orders_one": "{count} ordine",
+          "orders_other": "{count} ordini",
+          "more": "Altri collegamenti"
+        }
       }
     }
   },
