@@ -31,6 +31,18 @@ const tickRows = async (scope: Page | Locator, count: number, said: Locator): Pr
   }).toPass({ timeout: 60_000 })
 }
 
+/**
+ * owr-s2-10 / owr-s2-18 (look C-O12; prototype rec.js custBody people): the People & addresses tab shows the design's faces; the full
+ * People table (each person's e-mail, what they get, portal, personal data, Add contact) lives in ONE closed "More: every person with
+ * e-mail, portal and personal data" (the DS Disclosure, a <details>). Opens it when it is closed; a second call leaves it open.
+ */
+const openPeopleMore = async (page: Page): Promise<void> => {
+  const fold = page.locator('details.fw-ca-more').filter({ has: page.getByText(words('customer-people')('faces.more'), { exact: true }) }).first()
+  await seen(fold, 60_000)
+  if ((await fold.getAttribute('open')) === null) await fold.locator('summary').first().click()
+  await expect(fold).toHaveAttribute('open', '')
+}
+
 /** The customer of the first order (made up): an Italian brand that sells under its own label. */
 export const CUSTOMER = {
   code: 'GF-BRAND',
@@ -42,7 +54,7 @@ export const CUSTOMER = {
 }
 
 export default defineStage({
-  proves: 'Italian B2B customer with tax identity; VIES proof (fake): an Italian VAT number is not a VIES question, and the screen says so; the customer page opens on All orders (rows=all, one document, no loop), New order and its lines open in place, Clear all goes back to All orders, a docked order shows its own files line (F-CP-112); on the Work tab a band door shows exactly its count, the order says Most urgent first, ticked rows show the bar with words and Ask production opens with Needs an answer ticked, nothing written (cw T.2); on Quotes & incoming the band shows, a door opens exactly its count, Sort ▾ says Most urgent first, one ticked row shows at most 3 acts and More ▾ with words, nothing written (cq T.2); the Overview shows its sentence and a group of its band opens Work on exactly the orders it counts, nothing written (co T.3); People & addresses opened at #addresses shows its section, and People lists the two contacts with what each gets by e-mail, nothing written (ca T.3); the payment terms set with Change terms… on Terms & requirements, #party-hold in view and the answer line naming them, nothing written (ct T.3)',
+  proves: 'Italian B2B customer with tax identity; VIES proof (fake): an Italian VAT number is not a VIES question, and the screen says so; the customer page opens on All orders (rows=all, one document, no loop), New order and its lines open in place, Clear all goes back to All orders, a docked order shows its own Files (N) in the chat head’s ⋮ (F-CP-112); the customers list’s six tiles count the orders by group and a pressed tile shows exactly the customers the band counts (owr-s2-10b); on the Work tab a tile shows exactly its count, the design bar says Most urgent first, ticked rows show the bar with words and Ask production opens with Needs an answer ticked, nothing written (cw T.2); on Quotes & incoming the band shows, a door opens exactly its count, Sort ▾ says Most urgent first, one ticked row shows at most 3 acts and More ▾ with words, nothing written (cq T.2); the Overview shows its sentence and a tile of its orders by group opens Work on exactly the orders it counts, nothing written (co T.3); People & addresses opened at #addresses shows its section, and People (in the tab’s More) lists the two contacts with what each gets by e-mail, nothing written (ca T.3); the payment terms set with Change terms… (the band’s More actions) on Terms & requirements, #party-hold in view and Commercial terms naming them, nothing written (ct T.3)',
   async run(flow) {
     const sales = await flow.desk('sales')
     const { page } = sales
@@ -72,30 +84,44 @@ export default defineStage({
     flow.state.party = { id: party.id, code: party.code }
     expect(party.roles).toEqual(expect.arrayContaining(['CUSTOMER', 'BRAND']))
 
-    // ---- T.2 (customers list, cl lane): the list's band and its order — a step that writes nothing (one navigation, two address
-    // writes). Most urgent first is the order; the band counts customers; a pressed door shows exactly the customers it counted.
-    await flow.step('the customers list: Most urgent first, the band of customers by phase, a pressed door shows the customers it counts, then leaves', async () => {
+    // ---- T.2 (customers list, cl lane) → owr-s2-10b / owr-s2-32 (the design's face, prototype rec.js custList): the "All customers"
+    // card on top holds six tiles of the customers' orders by group. A tile COUNTS ORDERS (the band read's `orders`); pressed, it shows
+    // the customers with an order in that group — exactly the band read's `customers` for it. The count bar says the order in plain
+    // words ("Most urgent first"; Sort ▾ lives in More › Search, filters and views). A step that writes nothing (one navigation, two
+    // address writes). F1 (browser run 4, 46671614175): it waited for the old Sort button and the old band of 7 doors.
+    await flow.step('the customers list: Most urgent first, the six tiles of the customers’ orders by group, a pressed tile shows the customers the band counts, then leaves', async () => {
       const CL = words('customers-list')
-      const P = words('parties')
+      const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      // The page's band read (GET /parties?…&band=true): the server's own counts per group, never summed from the rows.
+      const bandRead = page.waitForResponse((entry) => {
+        const url = new URL(entry.url())
+        return entry.request().method() === 'GET' && url.pathname.replace(/^\/api/, '') === '/parties' && url.searchParams.get('band') === 'true' && entry.ok()
+      }, { timeout: 60_000 })
       await sales.go('/sales/customers')
-      await expect(page.getByRole('button', { name: CL('sort.aria', { order: CL('sort.needs') }), exact: true })).toBeVisible()
-      const band = page.getByRole('group', { name: new RegExp(`^(${CL('band.label.all')}|${CL('band.label.yours')})$`) })
-      await expect(band).toBeVisible()
-      const doors = band.locator('button[aria-pressed]')
-      await expect(doors).toHaveCount(7)
-      const counts = await doors.evaluateAll((nodes) => nodes.map((node) => Number(node.querySelector('.c')?.textContent ?? '0')))
-      const first = counts.findIndex((count) => count > 0)
-      const at = first >= 0 ? first : counts.length - 1
-      const said = counts[at] ?? 0
-      await press(doors.nth(at))
-      await expect(page).toHaveURL(/[?&]work=[A-Z_]+(&|$)/)
-      await expect(doors.nth(at)).toHaveAttribute('aria-pressed', 'true')
-      // The count it said = the rows its press shows (the toolbar's "{shown} of {total}").
-      await expect(page.getByText(P('list.count', { shown: Math.min(said, 50), total: said }), { exact: true }).first()).toBeVisible()
+      const { band } = (await (await bandRead).json()) as { band: { groups: ReadonlyArray<{ group: string; customers: number; orders: number | null }> } }
+      const groupOf = (group: string) => band.groups.find((entry) => entry.group === group) ?? { group, customers: 0, orders: 0 }
+      await expect(page.getByText(CL('sort.needs'), { exact: true }).first()).toBeVisible()
+      const top = page.getByRole('region', { name: new RegExp(`^(${escape(CL('band.label.all'))}|${escape(CL('band.label.yours'))})$`) })
+      const tiles = top.getByRole('group', { name: CL('lean.tiles'), exact: true }).locator('button[aria-pressed]')
+      const GROUPS = ['NOT_SENT', 'NOT_STARTED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DONE'] as const
+      await expect(tiles).toHaveCount(GROUPS.length)
+      const tileOf = (group: string) => tiles.filter({ has: page.locator('.fw-oc-tile-l', { hasText: exactly(CL(`lean.group.${group}`)) }) })
+      // Each tile says its group's orders, as the band read counts them.
+      for (const group of GROUPS) await expect(tileOf(group).locator('.fw-oc-tile-n')).toHaveText(String(groupOf(group).orders ?? 0))
+      const picked = GROUPS.find((group) => groupOf(group).customers > 0) ?? GROUPS[GROUPS.length - 1]
+      const customers = groupOf(picked).customers
+      await press(tileOf(picked))
+      await expect(page).toHaveURL(new RegExp(`[?&]work=${picked}(&|$)`))
+      await expect(tileOf(picked)).toHaveAttribute('aria-pressed', 'true')
+      await expect(top.getByRole('button', { name: exactly(CL('lean.showAll')) })).toBeVisible()
+      // The customers the band counted = the count bar's words = the rows the press shows (the grid passes through 0 rows first: polled).
+      await expect(page.getByText(CL('lean.count', { count: customers }), { exact: true }).first()).toBeVisible({ timeout: 30_000 })
+      await expect.poll(() => shownRows(page), { timeout: 60_000 }).toBe(Math.min(customers, 50))
       await flow.shot(page, 'customers-band-door')
       // A second press leaves: the list as it was.
-      await press(doors.nth(at))
+      await press(tileOf(picked))
       await expect(page).not.toHaveURL(/[?&]work=/)
+      await expect(tileOf(picked)).toHaveAttribute('aria-pressed', 'false')
     })
 
     // fx-12 (the Owner's test server, 2026-11-19: the customer page asked its tabs ~480 times each): the page opens and rests —
@@ -117,20 +143,23 @@ export default defineStage({
 
     // F-OP-218 (order page plan N4; 11-dock §0, §3.4; D11): the customer page's dock is the same ONE card as the order page's — the pick
     // band inside it; All of <customer> read only, with its Head and the foot "Read only. Write in: [<customer> (general)]".
-    // tw- T.3 (W2.1, Z4): the pick is the head's title — ONE menu, one label per thread.
-    await flow.step('the customer page’s dock: the pick in the head’s title; All of <customer> with its Head and its read-only foot', async () => {
+    // tw- T.3 (W2.1, Z4) → owr-s1-4 (4.2) / owr-s1-13 (the ONE chat panel; prototype chat.js chatConversation): the page's chat is the
+    // panel's card, its head back · title · Search · ⋮; the pick's threads are the "Chat of" group at the top of the head's ⋮ (Thread
+    // tools), one row per thread. F1 (local run r1, 2026-12-01): it looked for the old pick title in the head and found none.
+    await flow.step('the customer page’s chat: the pick in the head’s ⋮ (Chat of); All of <customer> with its Head and its read-only foot', async () => {
       const P = words('parties')
       const OD = words('orders')
+      const HEAD = words('record-thread-head')
       const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      // The step opens its own page (it no longer leans on the step before it having left the page there).
+      await sales.go(`/sales/customers/${party.id}?tab=work`)
       await openRecordChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16); a person opens it with the band's Chat
       const card = recordChatCard(page) /* owr-s1-4: the panel's card */
       await expect(card).toHaveCount(1, { timeout: 60_000 })
-      const pick = card.locator('.fw-rth-title button.fw-thread-pick-title')
-      await expect(pick).toBeVisible()
-      await expect(pick).toHaveAttribute('aria-label', new RegExp(`^${escape(P('customers.work.dock.label'))}: `))
+      const tools = card.getByRole('button', { name: HEAD('more.label'), exact: true }).first()
+      await seen(tools, 60_000)
       const allWords = P('customers.work.dock.all', { customer: CUSTOMER.legalName })
-      await chooseFromMenu(pick, page.getByRole('menuitemcheckbox', { name: new RegExp(`^(?:✓\\s*)?${escape(allWords)}`) })) // the row in use starts with the DS's "✓"
-      await expect(pick).toHaveAttribute('aria-label', `${P('customers.work.dock.label')}: ${allWords}`)
+      await chooseFromMenu(tools, page.getByRole('menuitemcheckbox', { name: new RegExp(`^(?:✓\\s*)?${escape(allWords)}`) })) // the row in use starts with the DS's "✓"
       await expect(page).toHaveURL(/[?&]dock=all/)
       await expect(card.locator('.fw-rth.fw-aoc-head')).toBeVisible()
       await expect(card.locator('.fw-rt-foot')).toContainText(`${P('customers.work.dock.readOnly')}. ${OD('record.dock.writeIn')}`)
@@ -142,7 +171,12 @@ export default defineStage({
     // requirements (the Edit window no longer carries them): a term of the library (the base seed's BB30FM), PATCH …/commercial-terms.
     await flow.step('payment terms on Terms & requirements: Change terms… picks a term of the library', async () => {
       await sales.go(`/sales/customers/${party.id}?tab=terms#party-commercial`)
-      await press(page.getByRole('button', { name: 'Change terms…', exact: true }).first())
+      // owr-s2-39b step 5 (look round 7 C-O10d; the Owner's D12 rule): Commercial terms draws no act of its own in the design, so
+      // Change terms… is a line of the band's ONE More actions menu on the Terms tab (under its heading "Commercial terms").
+      await chooseFromMenu(
+        page.getByRole('button', { name: words('parties')('record.more'), exact: true }).first(),
+        page.getByRole('menuitem', { name: 'Change terms…', exact: true }),
+      )
       await dialog(page).getByRole('combobox', { name: 'Payment terms', exact: true }).selectOption({ label: 'BB30FM · Bank transfer 30 days end of month' })
       // ct-fx2: BB30FM asks no share on the order, so a new quote would carry NO deposit (quoteDefaultsOf: terms with no order
       // share → none) — the later stages (06a accept, 06b TD02, 07 order, 10 release) read the deposit the sales settings gave
@@ -152,55 +186,48 @@ export default defineStage({
       await expect(page.getByText('Commercial terms saved.', { exact: false }).first()).toBeVisible()
     })
 
-    // ---- co T.3 (customer page › Overview, co-w1 / co-w2; 15-steps T.3): the Overview on the seeded customer, WRITING NOTHING — its
-    // sentence (the kit's `.fw-so-headline`, as on the order page); the Work tab's own band inside its card: a group (found by its
-    // word) opens Work on exactly its orders (`phase=`), the sheet shows the count the group said; back to the Overview; what stops the
-    // customer is a list by its name when something does. Selectors verified look-only on the test server (the lead, 2026-11-24).
-    await flow.step('the Overview: its sentence; a group of the band opens Work on exactly its orders (phase=, the count it says); back; what stops the customer is a named list (nothing written)', async () => {
+    // ---- co T.3 (customer page › Overview, co-w1 / co-w2; 15-steps T.3) → owr-s2-32 step 7 (look C-O10b; prototype rec.js:214): the
+    // Overview on the seeded customer, WRITING NOTHING — its ONE sentence in the lead card's answer line ("Where <customer> stands",
+    // `.fw-so-where`); the six tiles of its orders by group inside that card ("The orders of <customer>, by group", the same tiles as
+    // the Work tab's card): a tile (found by its group word) opens Work on exactly its orders (`phase=`), the sheet shows the count the
+    // tile said; back to the Overview; what stops the customer is a list by its name when something does.
+    await flow.step('the Overview: its sentence; a tile of the orders by group opens Work on exactly its orders (phase=, the count it says); back; what stops the customer is a named list (nothing written)', async () => {
       const P = words('parties')
-      const S = words('orders-sheet')
-      const O = words('orders')
+      const CL = words('customers-list')
       const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       const P1 = await flow.seedId('party:P1')
       await sales.go(`/sales/customers/${P1}?tab=overview`)
-      // The sentence: the kit's own class, ONE on the tab (th9 reads the same class on the order page).
-      await seen(page.locator('.fw-so-headline'), 60_000)
-      await expect(page.locator('.fw-so-headline')).toHaveCount(1)
-      // The band: the Work tab's own group "Orders by where they are" inside its card — found by the GROUP (the card's title says the
-      // region's words too). Cancelled is not in the group.
-      const group = page.getByRole('group', { name: P('customers.work.band.pipeline'), exact: true })
+      // The sentence: the lead card's ONE answer line (the record kit's `.fw-pt-answer.is-lead` inside `.fw-so-where`).
+      const sentence = page.locator('.fw-so-where .fw-pt-answer.is-lead')
+      await seen(sentence, 60_000)
+      await expect(sentence).toHaveCount(1)
+      // The tiles: a group named by its catalogue words; a tile with orders is a button (aria-pressed) whose label is its group word.
+      const tilesOf = () => page.getByRole('group', { name: exactly(P('customers.work.card.tiles')) })
+      const group = tilesOf()
       await seen(group, 60_000)
-      const PHASES: ReadonlyArray<readonly [string, string]> = [
-        ['NOT_SENT', S('phase.NOT_SENT')],
-        ['NOT_STARTED', S('phase.NOT_STARTED')],
-        ['IN_PRODUCTION', O('rows.IN_PRODUCTION')],
-        ['READY', O('rows.READY')],
-        ['SHIPPED', O('rows.SHIPPED')],
-        ['DONE', S('phase.DONE')],
-      ]
-      const named = (word: string) => new RegExp(`^${escape(word)}\\b`)
-      let picked: { readonly phase: string; readonly word: string; readonly count: number } | null = null
-      for (const [phase, word] of PHASES) {
-        const button = group.getByRole('button', { name: named(word) })
-        await expect(button, word).toHaveCount(1)
-        // Its name is the word, a space, the count.
-        const count = Number((await button.innerText()).match(/(\d+)\s*$/)?.[1] ?? '0')
-        if (count > 0 && picked === null) picked = { phase, word, count }
+      const PHASES = ['NOT_SENT', 'NOT_STARTED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DONE'] as const
+      const tileOf = (within: Locator, phase: string) => within.locator('.fw-oc-tile').filter({ has: page.locator('.fw-oc-tile-l', { hasText: exactly(CL(`lean.group.${phase}`)) }) })
+      let picked: { readonly phase: string; readonly count: number } | null = null
+      for (const phase of PHASES) {
+        const tile = tileOf(group, phase)
+        await expect(tile, phase).toHaveCount(1)
+        const count = Number(((await tile.locator('.fw-oc-tile-n').innerText()) || '0').replace(/\D/g, '') || '0')
+        if (count > 0 && picked === null) picked = { phase, count }
       }
-      expect(picked, 'the seeded customer has an order in a group of the band').not.toBeNull()
-      const { phase, word, count } = picked!
-      await press(group.getByRole('button', { name: named(word) }))
-      // The door: the Work tab on exactly that group's orders (its entry adds the lock and every order, once); the group pressed there.
+      expect(picked, 'the seeded customer has an order in a group of the tiles').not.toBeNull()
+      const { phase, count } = picked!
+      await press(tileOf(group, phase))
+      // The door: the Work tab on exactly that group's orders (its entry adds the lock and every order, once); the tile pressed there.
       await expect(page).toHaveURL(new RegExp(`[?&]phase=${phase}(&|$)`), { timeout: 30_000 })
       await expect(page).toHaveURL(/[?&]tab=work(&|$)/)
-      await expect(page.getByRole('group', { name: P('customers.work.band.pipeline'), exact: true }).getByRole('button', { name: named(word) })).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 })
+      await expect(tileOf(tilesOf(), phase)).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 })
       // The sheet passes through 0 rows first: polled, never one read.
       await expect.poll(() => shownRows(page), { timeout: 60_000 }).toBe(count)
       await flow.shot(page, 'customer-overview-group-door')
       // Back: the Overview again, with its sentence.
       await page.goBack()
       await expect(page).toHaveURL(/[?&]tab=overview(&|$)/, { timeout: 30_000 })
-      await seen(page.locator('.fw-so-headline'), 60_000)
+      await seen(page.locator('.fw-so-where .fw-pt-answer.is-lead'), 60_000)
       // What stops the customer: a list by its name (its role and its catalogue word) — drawn only when something stops it.
       const stops = page.getByRole('list', { name: new RegExp(`^${escape(P('customers.overview.strip.label', { customer: '@@' })).replace('@@', '.+')}$`) })
       if ((await stops.count()) > 0) await expect(stops.getByRole('listitem').first()).toBeVisible()
@@ -234,6 +261,8 @@ export default defineStage({
     })
 
     await flow.step('contacts: orders (Anna) and invoices (Bruno)', async () => {
+      await sales.go(`/sales/customers/${party.id}?tab=people`) // the step opens its own page (never leans on the step before it)
+      await openPeopleMore(page) // F1 (local run r1-a3): Add contact is in the People table, inside the tab's closed "More"
       await press(page.getByRole('button', { name: 'Add contact' }).first())
       let form = dialog(page)
       await form.getByRole('textbox', { name: 'Name', exact: true }).fill(CUSTOMER.orders.name)
@@ -241,6 +270,7 @@ export default defineStage({
       await answerOf(page, 'POST', /^\/parties\/[0-9a-f-]+\/contacts$/, () => press(form.getByRole('button', { name: 'Add contact' })))
       await expect(page.getByText('Contact added.').first()).toBeVisible()
 
+      await openPeopleMore(page)
       await press(page.getByRole('button', { name: 'Add contact' }).first())
       form = dialog(page)
       await form.getByRole('textbox', { name: 'Name', exact: true }).fill(CUSTOMER.invoices.name)
@@ -270,6 +300,8 @@ export default defineStage({
       await seen(addresses, 60_000)
       await expect(addresses).toHaveCount(1)
       await expect(addresses).toBeInViewport({ timeout: 30_000 })
+      // The People table is in the tab's closed "More" (owr-s2-10): opened after the Addresses check (it pushes Addresses down).
+      await openPeopleMore(page)
       const people = page.getByRole('list', { name: exactly(C('people.listLabel')) })
       await seen(people, 60_000)
       const anna = people.getByRole('listitem').filter({ hasText: CUSTOMER.orders.name })
@@ -296,8 +328,8 @@ export default defineStage({
 
     // ---- ct T.3 (customer page › Terms & requirements, ct-t; 15-steps T.3): the Hold door lands on the Hold section in view, and the
     // answer line names the payment terms the "Change terms…" step above set (the base seed's BB30FM, its English name). A step that
-    // writes nothing. Its parts are found by the ids the tab draws (`#party-hold`, the answer line `#answer`); selectors from the code.
-    await flow.step('Terms & requirements: #party-hold shows the Hold section in view; the answer line names the payment terms (nothing written)', async () => {
+    // writes nothing. Its parts are found by the id the tab draws (`#party-hold`) and the Commercial terms region; selectors from the code.
+    await flow.step('Terms & requirements: #party-hold shows the Hold section in view; Commercial terms names the payment terms (nothing written)', async () => {
       // Nothing is written: no change reaches the customer, its terms, holds, requirements or carrier account.
       const written: string[] = []
       const onRequest = (request: import('@playwright/test').Request) => {
@@ -310,7 +342,11 @@ export default defineStage({
       await seen(hold, 60_000)
       await expect(hold).toHaveCount(1)
       await expect(hold).toBeInViewport({ timeout: 30_000 })
-      await expect(page.locator('#answer')).toContainText('Bank transfer 30 days end of month', { timeout: 30_000 })
+      // owr-s2-32 W / owr-s2-39b (look C-O10d; prototype rec.js:238-243): no answer line on the tab any more — Commercial terms says
+      // the terms in its row of facts, "How it pays" first (F1, local run r1-a4: it looked for the old `#answer`).
+      const commercial = page.getByRole('region', { name: 'Commercial terms', exact: true })
+      await seen(commercial, 30_000)
+      await expect(commercial.getByRole('definition').filter({ hasText: 'Bank transfer 30 days end of month' })).toHaveCount(1, { timeout: 30_000 })
       await flow.shot(page, 'terms-hold')
       page.off('request', onRequest)
       expect(written, 'nothing was written').toEqual([])
@@ -375,16 +411,26 @@ export default defineStage({
       // Promised is in every set of the Work tab's columns; the click lands on the cell's own padding (top left), off the date's
       // link, so it is the row's click: it docks the order and navigates nowhere.
       await row.locator('.ag-cell[col-id="promised"]').first().click({ position: { x: 6, y: 6 } })
+      // The dock is that order's (the address keeps what the dock shows: `dock=SalesOrder.<id>`), never the customer's general thread.
+      await expect(page).toHaveURL(new RegExp(`[?&]dock=SalesOrder\\.${SO1}(&|$)`), { timeout: 30_000 })
       await openRecordChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       const card = recordChatCard(page) /* owr-s1-4: the panel's card */
       await expect(card).toHaveCount(1, { timeout: 60_000 })
-      const files = card.locator('.fw-rth-tools button.fw-rth-files').first()
-      await seen(files, 60_000)
-      // "Files (N)" — the order's own set (a priced file is counted apart, never named): look only, nothing opened.
+      // owr-s1-13 (look r8; prototype chat.js chatConversation): in the chat panel Files is a row of the head's ⋮ (Thread tools), no
+      // icon of its own (F1, local run r1-a5: it waited for the old `.fw-rth-files` button). "Files (N)" — the order's own set (a priced
+      // file is counted apart, never named): look only, nothing opened; the menu is closed with Escape.
       const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      await expect(files).toHaveAttribute('aria-label', new RegExp(`^${escape(HEAD('files.label', { count: 7 })).replace('7', '\\d+')}$`))
-      await expect(card.locator('.fw-rtf-chip, .fw-rtf-line')).toHaveCount(0)
+      const tools = card.getByRole('button', { name: HEAD('more.label'), exact: true }).first()
+      await seen(tools, 60_000)
+      const files = page.getByRole('menuitem', { name: new RegExp(`^${escape(HEAD('files.label', { count: 7 })).replace('7', '\\d+')}$`) })
+      await expect(async () => {
+        if (!(await files.isVisible())) await tools.click()
+        await expect(files).toBeVisible({ timeout: 3_000 })
+      }).toPass({ timeout: 60_000 })
       await flow.shot(page, 'customer-dock-order-files')
+      await page.keyboard.press('Escape')
+      await expect(files).toHaveCount(0, { timeout: 15_000 })
+      await expect(card.locator('.fw-rtf-chip, .fw-rtf-line')).toHaveCount(0)
     })
     // ---- end F-CP-112
 
@@ -398,21 +444,23 @@ export default defineStage({
       const L = words('lists')
       const P1 = await flow.seedId('party:P1')
       await sales.go(`/sales/customers/${P1}?tab=work`)
-      // The entry writes the tab's own order beside its default view, and the Sort menu says it.
+      // The entry writes the tab's own order beside its default view, and the design bar says it in words (owr-s2-34, look C-O10a:
+      // "Orders · N orders … Most urgent first"; Sort ▾ lives behind the band's More actions › Search, sort and views).
       await expect(page).toHaveURL(/[?&]sort=urgent(&|$)/, { timeout: 30_000 })
-      await seen(page.getByRole('button', { name: S('sort.now', { sort: S('sort.urgent') }), exact: true }), 60_000)
+      await seen(page.locator('.fw-so-dbar-sort').filter({ hasText: exactly(S('sort.urgent')) }), 60_000)
       // cw fx4: the rows by their own ids (shownRows above) — never through a container class of the grid.
       await seen(page.locator('.ag-row[row-id]'), 60_000)
       const all = await shownRows(page)
       expect(all, 'the seeded customer has an order').toBeGreaterThan(0)
-      // A door of the band (the first group that holds an order) shows exactly its count of orders; pressed again: all orders.
-      // F-CQ-B: the groups are the design system's filter tiles in a named group (they were a list); each number keeps `.fw-cwb-num`.
-      const doors = page.getByRole('group', { name: P('customers.work.band.pipeline'), exact: true }).getByRole('button')
+      // A tile of the card (the first group that holds an order) shows exactly its count of orders; pressed again: all orders.
+      // owr-s2-10c / -34 (prototype rec.js ordersGrid): the card's six tiles "The orders of <customer>, by group" (lib/orders-sheet
+      // OfficeTiles), each number in `.fw-oc-tile-n`; a tile with orders is a button (aria-pressed).
+      const doors = page.getByRole('group', { name: exactly(P('customers.work.card.tiles')) }).locator('button[aria-pressed]')
       await seen(doors, 30_000)
       let door = doors.first()
       let count = 0
       for (let index = 0; index < (await doors.count()); index += 1) {
-        const held = Number((await doors.nth(index).locator('.fw-cwb-num').first().innerText()).replace(/\D/g, ''))
+        const held = Number((await doors.nth(index).locator('.fw-oc-tile-n').first().innerText()).replace(/\D/g, ''))
         if (held > 0) {
           door = doors.nth(index)
           count = held
