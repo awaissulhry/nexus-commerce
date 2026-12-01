@@ -52,8 +52,16 @@
 .fw-wsh-act-i { display: inline-flex; align-items: center; margin-inline-end: var(--nds-space-6); }
 .fw-wsh-act-i > svg { width: 15px; height: 15px; }
 
-/* size `full`: the whole screen less 60 px at each edge — a window, not the DS media surface: its body keeps its padding and scrolls. */
-.nds-modal.full.fw-wsh-full { width: calc(100vw - 120px); max-width: none; height: calc(100vh - 120px); max-height: calc(100vh - 120px); }
+/* size `full`: a window, not the DS media surface — its body keeps its padding and scrolls. owr-b-35 (35.5, look S2 round 7 S2-5;
+   shared-asks 2026-12-01 08:55): the design's New order window (the one `full` window, lib/order-draft DraftWindow) — 18 px from the
+   top and the bottom of the screen, at most 1320 px wide, 18 px from the sides below that (prototype css/v2.css:1250 `.cmp.open{…top:
+   calc(var(--demo-h,46px) + 18px);bottom:18px;…}` under the demo bar, v2.css:1291 `.cmp.open{width:min(1320px,calc(100vw - 36px))}`):
+   1320 × 864 at 18 px on a 1440 × 900 screen (was 1320 × 780 at 60, 60 px at each edge). The DS backdrop pads 20 px: from 720 px it
+   pads this window 18 px, so the window fills its room and sits centred, 18 px from each edge. A phone: the whole screen (below). */
+.nds-modal.full.fw-wsh-full { width: min(1320px, calc(100vw - 36px)); max-width: none; height: calc(100vh - 36px); max-height: calc(100vh - 36px); }
+@media (min-width: 720px) {
+  .nds-backdrop:has(> .nds-modal.fw-wsh-full) { padding: 18px; }
+}
 .nds-modal.full.fw-wsh-full .nds-modal-b { display: block; overflow-y: auto; padding: 18px 20px; }
 /* owr-b-11 (11.1; prototype v2.css:849 `.mhead{padding:16px 20px}`): its head as every window's (the DS media size pads it 14 20 12) */
 .nds-modal.full.fw-wsh-full > .nds-modal-h { padding: 16px 20px; }
