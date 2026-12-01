@@ -23,6 +23,7 @@ import { bundlesSentOf } from './receive-back'
 import { receiveBackAs, type ReceiveInput } from './receive'
 import { ORDER_COLUMNS, readOrder, type OrderRow } from './store'
 import { orderDetailOf, storedReceipts } from './views'
+import { sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * Subcontract kits on the floor (B-W2a-76; SCM-140, SCM-142; design floor.kits SCR-181): the warehouse tablet sends a
@@ -375,7 +376,10 @@ export async function floorKitDdtPdf(request: FastifyRequest, orderId: string, d
   const { context, system, order } = await floorOrder(request, orderId, [PURCHASING_SUBCONTRACT_KIT, PURCHASING_SUBCONTRACT_RECEIVE])
   const fileId = await system.withClient(async (client) => {
     const ddt = await client.ddt.findFirst({ where: { id: ddtId, sourceType: 'SubcontractOrder', sourceId: order.id }, select: { id: true } })
-    return ddt ? ((await pdfFileIdsOf(client, [ddt.id])).get(ddt.id) ?? null) : null
+    const pdf = ddt ? ((await pdfFileIdsOf(client, [ddt.id])).get(ddt.id) ?? null) : null
+    // owr-f1-wall3: the PDF itself is asked again — shared with this site's floor and not priced (it is born so; the office may narrow
+    // it or mark it priced later). Otherwise the floor reads the same words as a DDT with no PDF: nothing new is told.
+    return pdf && (await client.storedFile.findFirst({ where: { id: pdf, priced: false, ...sharedWithFloorAt(order.siteId) }, select: { id: true } })) ? pdf : null
   })
   if (!fileId) throw new NotFoundError("This DDT's PDF is not stored yet: the office prints it again.")
   return { download: await downloadFile(processFiles(), { caller: siteFiles(request, context, order), system: systemCallerOf(request) }, fileId) }

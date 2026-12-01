@@ -11,6 +11,7 @@ import { processFiles } from '../../../platform/files/service'
 import { floorOf } from './cut'
 import { maySite } from '../scans/access' // B-PR-04b
 import { readHideById } from './store'
+import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * The photo of a hide on the cutting table before the cut (B-W2b-103; MES-060; design floor.hidecut "Photo of the hide": "A
@@ -85,7 +86,9 @@ export async function announceHidePhoto(request: FastifyRequest, hideId: string,
 export async function completeHidePhoto(request: FastifyRequest, hideId: string, fileId: string, idempotencyKey?: string) {
   const hide = await hideOf(request, hideId)
   const uploader = siteCaller(request, hide)
-  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'Hide', recordId: hide.id, kind: 'PHOTO' }, select: { id: true } })) : null
+  // owr-f1-wall3: the table completes only a file shared with this site's floor (the mark this flow's floor uploads are born with): an office-only file of
+  // the record — available or pending — is the same not-found as an unknown id, never confirmed. (cut.ts asks the same site.)
+  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'Hide', recordId: hide.id, kind: 'PHOTO', ...sharedWithFloorAt(hide.siteId) }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
-  return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey) }
+  return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }

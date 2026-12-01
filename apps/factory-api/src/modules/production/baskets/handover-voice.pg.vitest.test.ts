@@ -146,6 +146,52 @@ describe('the handover window: the note, then its voice', () => {
     expect(played.download.url).toEqual(expect.any(String))
   })
 
+  // ---- owr-f1-wall3 (the floor file walls, row 8): the leader completes only a voice shared with ITS floor ----------------------
+  // Before: the complete looked the file up by id, note and AUDIO only, through the site's SYSTEM uploader, and answered its OFFICE view
+  // (the team read hands out the note's newest voice id, whoever's). Now an office-only file of the note is "File not found."
+  const officeOnlyVoice = async (status: 'AVAILABLE' | 'PENDING_UPLOAD'): Promise<{ id: string; name: string; sha: string }> => {
+    const id = newId()
+    const name = `Made-up office voice ${run} ${status}.webm`
+    const sha = createHash('sha256').update(`office-only ${id}`).digest('hex')
+    const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
+    const company = (await admin<{ companyId: string }>('SELECT "companyId"::text AS "companyId" FROM "StoredFile" WHERE "recordType" = $1 AND "recordId" = $2 LIMIT 1', [HANDOVER_VOICE_RECORD, noteId]))[0]!.companyId
+    await admin(
+      `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "floorSiteId", "availableAt", priced)
+       VALUES ($1, $2, $3, $4, $5, 'AUDIO', $6, 'audio/webm', 100, $7, $8, $9, $10::"FileStatus", '{OFFICE}'::"FileAudience"[], NULL, CASE WHEN $10 = 'AVAILABLE' THEN now() END, true)`,
+      [id, A.tenant, company, HANDOVER_VOICE_RECORD, noteId, name, sha, store, `t/${A.tenant}/c/${company}/2026/${newId()}`, status],
+    )
+    return { id, name, sha }
+  }
+  const voiceRow = async (fileId: string) => (await admin<{ status: string; version: number; visibility: string[] }>('SELECT status::text AS status, version, visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1', [fileId]))[0]!
+  const completeVoice = (fileId: string) => call('lead', 'POST', `/production/baskets/team/handover/${noteId}/voice/${fileId}/complete`)
+
+  it('owr-f1-wall3: the leader\'s own voice answers the floor\'s view; an OFFICE-ONLY (priced) file of the note, AVAILABLE → 404 "File not found." as an unknown id, unnamed, unchanged', async () => {
+    const own = (await admin<{ id: string }>(`SELECT id::text AS id FROM "StoredFile" WHERE "recordType" = $1 AND "recordId" = $2 AND 'FLOOR' = ANY(visibility) LIMIT 1`, [HANDOVER_VOICE_RECORD, noteId]))[0]!.id
+    const again = await ok('lead', 'POST', `/production/baskets/team/handover/${noteId}/voice/${own}/complete`)
+    expect(again.file).toMatchObject({ id: own, status: 'AVAILABLE', visibility: ['OFFICE', 'FLOOR'] })
+    for (const column of ['partyId', 'legalHold', 'scanEngine', 'scanFinding', 'seriesId', 'sourceFileId', 'priced']) expect(again.file, column).not.toHaveProperty(column)
+    const office = await officeOnlyVoice('AVAILABLE')
+    const before = await voiceRow(office.id)
+    const refused = await completeVoice(office.id)
+    expect(refused.statusCode, refused.body).toBe(404)
+    expect(refused.json().error.message).toBe('File not found.')
+    const unknown = await completeVoice(newId())
+    expect(unknown.statusCode).toBe(404)
+    expect(unknown.json().error.message).toBe('File not found.')
+    for (const secret of [office.name, office.sha]) expect(refused.body).not.toContain(secret)
+    expect(await voiceRow(office.id)).toEqual(before)
+  })
+
+  it('owr-f1-wall3: a PENDING office-only upload of the note → the same 404; still pending', async () => {
+    const pending = await officeOnlyVoice('PENDING_UPLOAD')
+    const refused = await completeVoice(pending.id)
+    expect(refused.statusCode, refused.body).toBe(404)
+    expect(refused.json().error.message).toBe('File not found.')
+    for (const secret of [pending.name, pending.sha]) expect(refused.body).not.toContain(secret)
+    expect(await voiceRow(pending.id)).toEqual({ status: 'PENDING_UPLOAD', version: 1, visibility: ['OFFICE'] })
+  })
+  // ---- end owr-f1-wall3
+
   it('refused: another line\'s note (404), a worker who leads nothing (403), a picture (400), more than two minutes (400)', async () => {
     expect((await call('lead', 'POST', `/production/baskets/team/handover/${newId()}/voice`, voice)).statusCode).toBe(404)
     expect((await call('worker', 'POST', `/production/baskets/team/handover/${noteId}/voice`, voice)).statusCode).toBe(403)

@@ -13,6 +13,7 @@ import { processFiles } from '../../../platform/files/service'
 import { floorOf, scanWorkOrder, systemView } from '../../production/scans/access'
 import { readOperations } from '../../production/scans/store'
 import { databaseRefusal } from './store'
+import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * "Report a spec problem" from the floor (B-W2b-226; PRD-259; design floor.instructions problem: "Type tiles (wrong
@@ -115,7 +116,9 @@ export async function announceFloorPhoto(request: FastifyRequest, changeRequestI
 export async function completeFloorPhoto(request: FastifyRequest, changeRequestId: string, fileId: string, idempotencyKey?: string) {
   const { context, companyId } = await floorRequestOf(request, changeRequestId)
   const uploader = siteCaller(request, context, companyId, [FILES_UPLOAD, FILES_MANAGE])
-  const file = isUuid(fileId) ? await uploader.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'ChangeRequest', recordId: changeRequestId, kind: 'PHOTO' }, select: { id: true } })) : null
+  // owr-f1-wall3: the tablet completes only a file shared with this site's floor (the mark this flow's floor uploads are born with): an office-only file of
+  // the record — available or pending — is the same not-found as an unknown id, never confirmed.
+  const file = isUuid(fileId) ? await uploader.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'ChangeRequest', recordId: changeRequestId, kind: 'PHOTO', ...sharedWithFloorAt(context.siteId) }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
-  return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey) }
+  return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }

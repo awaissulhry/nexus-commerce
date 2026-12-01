@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto' // owr-f1-wall3
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_DOCUMENTS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -56,7 +57,8 @@ import { mergePdfs, PdfMergeError } from './pdf-merge'
  * commercial invoice, a proforma) is kept for the office only; the floor's never has one.
  */
 
-const FILE = { id: true, sha256: true, sizeBytes: true, storeAccountId: true, storageKey: true, status: true, visibility: true } as const satisfies Prisma.StoredFileSelect
+// owr-f1-wall3: + floorSiteId and priced (a part's own sharing decides whether the pack may be the floor's).
+const FILE = { id: true, sha256: true, sizeBytes: true, storeAccountId: true, storageKey: true, status: true, visibility: true, floorSiteId: true, priced: true } as const satisfies Prisma.StoredFileSelect
 type FileRow = Prisma.StoredFileGetPayload<{ select: typeof FILE }>
 
 interface Part extends PackPartFacts {
@@ -182,6 +184,23 @@ async function documentPrinterOf(db: CommandTx, siteId: string) {
   return settings?.documentPrinterId ? db.printer.findUnique({ where: { id: settings.documentPrinterId }, select: { id: true, companyId: true, siteId: true, code: true, name: true, kind: true, mode: true, status: true } }) : null
 }
 
+/**
+ * owr-f1-wall3 (the floor file walls, row 22): what the ready parts' FILES say beside their kinds. A part file the office marked priced
+ * makes the pack priced; a part file not shared with this site's floor (the office narrowed it) keeps the pack the office's — its bytes
+ * never go into a floor-visible PDF (as a priced pack: the same branch). The fingerprint says both, so the same papers under another
+ * sharing are another pack, never answered by a floor pack made before.
+ */
+function sharingOf(parts: readonly Part[], siteId: string): { readonly fingerprint: string; readonly priced: boolean; readonly floorShared: boolean } {
+  const ready = parts.filter((part) => part.state === 'READY')
+  const files = ready.flatMap((part) => part.rows)
+  const priced = ready.some((part) => !mayHave(part.kind, false)) || files.some((row) => row.priced)
+  const floorShared = files.every((row) => row.visibility.includes('FLOOR') && row.floorSiteId === siteId)
+  const papers = packFingerprint(parts)
+  // A SHA-256 still (the database's rule); a floor-shared, unpriced pack keeps the papers' own fingerprint.
+  const sharing = `${priced ? ':priced' : ''}${floorShared ? '' : ':office'}`
+  return { fingerprint: sharing === '' ? papers : createHash('sha256').update(`${papers}${sharing}`).digest('hex'), priced, floorShared }
+}
+
 /** GET /shipping/shipments/:shipmentId/pack. */
 export async function packState(callers: Callers, shipmentId: string) {
   const { context, shipment } = await packerShipment(callers.caller, shipmentId)
@@ -196,7 +215,7 @@ export async function packState(callers: Callers, shipmentId: string) {
       status: shipment.status,
       parts: parts.map(partView),
       test: testOf(parts),
-      latest: newest ? { documentId: newest.id, version: newest.version, pages: await pagesOf(db, shipment.id, newest.id), createdAt: toUtcIso(newest.createdAt), current: newest.fingerprint === packFingerprint(parts) } : null,
+      latest: newest ? { documentId: newest.id, version: newest.version, pages: await pagesOf(db, shipment.id, newest.id), createdAt: toUtcIso(newest.createdAt), current: newest.fingerprint === sharingOf(parts, shipment.siteId).fingerprint /* owr-f1-wall3 */ } : null,
       printer: printer ? { id: printer.id, code: printer.code, name: printer.name } : null,
     }
   })
@@ -244,8 +263,7 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
   parts = parts.map((part) => (part.state === 'READY' && part.rows.some((row) => !bytesOf.has(row.id)) ? notReady(part.kind, 'MISSING', 'Its file is missing from the file store: print it again in the office.') : part))
   const problems = packProblems(shipment.status, parts)
   if (problems.length > 0) throw refused(problems.join(' '))
-  const fingerprint = packFingerprint(parts)
-  const priced = parts.some((part) => part.state === 'READY' && !mayHave(part.kind, false))
+  const { fingerprint, priced, floorShared } = sharingOf(parts, shipment.siteId) // owr-f1-wall3
   const language = await store.withClient(async (db) => {
     const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { language: true } })
     return order?.language === 'en' ? 'en' : 'it'
@@ -306,7 +324,7 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
       contentType: 'application/pdf',
       body: merged.pdf,
       // A pack with prices stays the office's; without, the packing station's floor may print it too.
-      ...(priced ? {} : { visibility: ['FLOOR'] as const, floorSiteId: shipment.siteId }),
+      ...(priced || !floorShared ? {} : { visibility: ['FLOOR'] as const, floorSiteId: shipment.siteId }), // owr-f1-wall3: + floorShared
       priced, // B-CP-015 (customer page lane): a pack with a priced part is born priced
     })
   }
