@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import type { Prisma } from '@nexus/factory-db'
 import { FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -6,6 +7,7 @@ import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW
 import { floorPhotoRefusal, refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
 import type { CommandTx } from '../../../core/command'
 import { completeUpload, downloadFile, requestUpload, systemCallerOf } from '../../../platform/files/files'
+import { asFloorFile } from '../../../platform/files/floor-view' // owr-f1-wall5
 import { processFiles } from '../../../platform/files/service'
 import { asTenantSystem } from '../../production/serials/facts'
 import { anonymousKey, assertMay, assertMayWrite, floorOf, officeOf, placeCaller, refuse, type Placed } from './access'
@@ -28,7 +30,16 @@ import { anonymousKey, assertMay, assertMayWrite, floorOf, officeOf, placeCaller
  *   POST /safety/incidents/:id/filings/:filingId/receipt (+ complete)  office, safety.incidents.people: INAIL's receipt
  *                                                                       (never the medical certificate); its opening is
  *                                                                       ./protected.ts (a COPY view recorded)
+ *
+ * owr-f1-wall5 (the floor file walls, row 10): a tablet's photo is born with the category INCIDENT_FLOOR_PHOTO (still the office's
+ * only, as the database keeps every incident file); the office's photos have none. The tablet confirms only a photo with that mark:
+ * an office photo of the same incident, available or pending, is "File not found." as an unknown id, and the answer is the floor's
+ * view. Every office read and count of the photos (the record, the list's count, the download, the tablet's limit of 4) asks no
+ * category: the mark changes nothing the office sees or counts.
  */
+
+/** owr-f1-wall5: the mark of a photo the reporting tablet sent (StoredFile.category). */
+export const FLOOR_PHOTO_CATEGORY = 'INCIDENT_FLOOR_PHOTO' as const
 
 export interface AnnounceBody {
   readonly originalName: string
@@ -50,11 +61,12 @@ async function officeIncident(request: FastifyRequest, incidentId: string) {
   return row
 }
 
-const photoUpload = (request: FastifyRequest, tenantId: string, place: Placed, incidentId: string, body: AnnounceBody, key: string | undefined, requestId?: string) =>
+const photoUpload = (request: FastifyRequest, tenantId: string, place: Placed, incidentId: string, body: AnnounceBody, key: string | undefined, requestId?: string, fromTablet = false) =>
   requestUpload(
     processFiles(),
     placeCaller(request, tenantId, place, [FILES_UPLOAD], requestId),
-    { companyId: place.companyId, recordType: 'Incident', recordId: incidentId, kind: 'PHOTO', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE'] },
+    // owr-f1-wall5: a tablet's photo carries the floor's mark; the visibility stays the office's (the database's rule).
+    { companyId: place.companyId, recordType: 'Incident', recordId: incidentId, kind: 'PHOTO', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE'], ...(fromTablet ? { category: FLOOR_PHOTO_CATEGORY } : {}) },
     key,
     { viaModule: true },
   )
@@ -79,9 +91,9 @@ export async function completePhoto(request: FastifyRequest, incidentId: string,
   return completeOne(request, context.tenantId, row, 'Incident', row.id, fileId, 'PHOTO', idempotencyKey)
 }
 
-async function completeOne(request: FastifyRequest, tenantId: string, place: Placed, recordType: 'Incident' | 'InailFiling', recordId: string, fileId: string, kind: 'PHOTO' | 'DOCUMENT', idempotencyKey: string | undefined, requestId?: string) {
+async function completeOne(request: FastifyRequest, tenantId: string, place: Placed, recordType: 'Incident' | 'InailFiling', recordId: string, fileId: string, kind: 'PHOTO' | 'DOCUMENT', idempotencyKey: string | undefined, requestId?: string, only: Prisma.StoredFileWhereInput = {}) {
   const uploader = placeCaller(request, tenantId, place, [FILES_UPLOAD], requestId)
-  const file = isUuid(fileId) ? await uploader.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType, recordId, kind }, select: { id: true } })) : null
+  const file = isUuid(fileId) ? await uploader.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType, recordId, kind, ...only }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
   return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true }) }
 }
@@ -119,7 +131,7 @@ export async function announceFloorPhoto(request: FastifyRequest, incidentId: st
   if (row.status === 'CANCELLED') refuse(refusalOf('NOT_OPEN'))
   // A report without a name: its photo's rows name no tablet (a fresh request id, the key hashed as the report's).
   const key = idempotencyKey && row.reporterAnonymous ? anonymousKey(context, idempotencyKey) : idempotencyKey
-  return photoUpload(request, context.tenantId, row, row.id, body, key, row.reporterAnonymous ? newId() : undefined)
+  return photoUpload(request, context.tenantId, row, row.id, body, key, row.reporterAnonymous ? newId() : undefined, true)
 }
 
 /** POST /safety/floor/incidents/:id/photos/:fileId/complete. */
@@ -128,7 +140,10 @@ export async function completeFloorPhoto(request: FastifyRequest, incidentId: st
   // Within the window (a little longer: the bytes were going up), never later.
   if (now.getTime() - row.reportedAt.getTime() > 2 * 30 * 60_000) refuse(refusalOf('PHOTO_WINDOW'))
   const key = idempotencyKey && row.reporterAnonymous ? anonymousKey(context, idempotencyKey) : idempotencyKey
-  return completeOne(request, context.tenantId, row, 'Incident', row.id, fileId, 'PHOTO', key, row.reporterAnonymous ? newId() : undefined)
+  // owr-f1-wall5: only a photo a tablet sent (its mark); an office photo of the incident, available or pending, is "File not found."
+  // as an unknown id, never confirmed. The answer is the floor's view (the system uploader answers with the office's columns).
+  const { file } = await completeOne(request, context.tenantId, row, 'Incident', row.id, fileId, 'PHOTO', key, row.reporterAnonymous ? newId() : undefined, { category: FLOOR_PHOTO_CATEGORY })
+  return { file: asFloorFile(file) }
 }
 
 async function filingPlace(request: FastifyRequest, incidentId: string, filingId: string) {
