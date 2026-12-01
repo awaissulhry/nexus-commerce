@@ -315,7 +315,8 @@ describe('owr-s2-4 step 5 (O16, D11): a designer not on the order reads "This or
     const branch = draft.slice(draft.indexOf("if (model.load === 'withSales') {"), draft.indexOf("if (model.load === 'missing'"))
     expect(branch).toContain("title={f('owr.withSales.title')}")
     expect(branch).not.toMatch(/record\.request|model\.customer|\bnumber\b/)
-    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain("setLoad(withSalesOf(error) ? 'withSales' : kindOf(error) === 'not_found' ? 'missing' : 'error')")
+    // owr-s2-36 step 1 (S2-18): pin moved — a 404 of the draft read asks the band (the page read) before it says "missing".
+    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('setLoad(await draftLoadOf(error, () => readRequestBand(api, draftId)))')
     for (const key of ['owr.withSales.title', 'owr.withSales.body', 'owr.withSales.head']) has(key)
   })
 })
