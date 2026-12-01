@@ -198,9 +198,11 @@ body:has(.fw-portal) > .fw-skip {
 /* owb-po-lm5: Chat WITH its word and a red count badge on its corner. owr-s1-17 (look r1; prototype base.css:91 `.ptop .tbtn` 36 high,
    v2.css:487 `.chatbtn` 12 px at each side, semibold, radius 8): as tall as the person button, the portal's 16 px words (on a phone the
    icon alone, 42 × 36). */
+/* owr-s1-23 (look r7 r1, BASE's find): the design's top-bar buttons keep 8 px between icon and word (base.css:81 `.ptop .tbtn{gap:8px}`
+   outweighs v2.css:487 `.chatbtn{gap:6px}`; measured on the prototype: 8 px, 85.9 px wide). */
 .fw-ptop-chat {
   position: relative;
-  gap: var(--nds-space-6);
+  gap: var(--nds-space-8);
 }
 
 /* Over the DS small button's own height, sides and words (`.nds-btn.sm`, 0,2,0). */
