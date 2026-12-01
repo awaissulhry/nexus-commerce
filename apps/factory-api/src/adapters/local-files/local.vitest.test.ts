@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AdapterAccount } from '@nexus/factory-domain/ports/provider'
 import { ProviderError, type GatewayCall } from '../../platform/gateway/gateway'
@@ -37,10 +37,12 @@ const tokenOf = (url: string): string => url.slice(`${LOCAL_FILES_PATH}?token=`.
 const upload = { key: KEY, contentType: 'application/pdf', sizeBytes: BODY.length, sha256: SHA, expiresInSeconds: 300, now: NOW }
 
 describe('the local file store', () => {
-  it('is refused outside local and test runs', () => {
+  it('is refused outside local and test runs and an own server', () => {
     for (const environment of ['staging', 'production'] as const) {
-      expect(() => localFileStore({ root: tmpdir(), environment })).toThrow(/local and test runs only/)
+      expect(() => localFileStore({ root: tmpdir(), environment })).toThrow(/local and test runs and an own server only/)
     }
+    // GOLIVE: the Owner's own machine keeps the files in its folder (env.ts requires FACTORY_LOCAL_FILES_DIR there).
+    expect(localFileStore({ root: tmpdir(), environment: 'own-server' }).root).toBe(resolve(tmpdir()))
   })
 
   it('round-trips an upload: presign, put, head, download, remove', async () => {
