@@ -97,5 +97,7 @@ describe('owr-s1-22 — the top bar\'s Chat words in the text colour (not presse
   it('the rule names the text colour and leaves the pressed look alone', () => {
     const css = readFileSync(new URL('./portal-shell.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-ptop \.fw-ptop-chat\.nds-btn:not\(\[aria-pressed='true'\]\) \{\s*color: var\(--nds-text\);\s*\}/)
+    // owr-s1-23 (look r7 r1): 8 px between the icon and the word, as the design's top-bar buttons (base.css:81).
+    expect(css).toMatch(/\.fw-ptop-chat \{\s*position: relative;\s*gap: var\(--nds-space-8\);\s*\}/)
   })
 })
