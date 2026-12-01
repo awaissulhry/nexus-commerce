@@ -39,7 +39,7 @@ import {
   type PaymentIntent,
   type ShipmentsRead,
 } from './api'
-import { bandProductionOf, orderBandOf } from './band'
+import { bandProductionOf, mayAskChangeOf, orderBandOf } from './band'
 import { saveBytes, useOffline, usePortalOrderFiles } from './hooks'
 import { useFilesTabActs } from './files-tab' // owb-po-lm4
 import { downloadLink } from '../../../record-panels/api' // F-SA-238: a shared order file opens through the files route (the content wall)
@@ -1418,7 +1418,7 @@ function OrderContainer({ id }: { id: string }) {
             ? { open: true, subtitle: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */, sheetHref: `${frame.prefix}/orders`, askHeld: mayAsk ? null : t('held.mayAsk'), cancelHeld: null }
             : null,
         // owr-s2-6 (walks 7 + 119): "Asks & changes" (was "All changes": the log alone) — its foot asks while the order may be asked.
-        changes: changesOpen ? { open: true, log: changeLog, ask: mayAsk && !preview && record !== null && record.order.status !== 'CANCELLED' && record.order.status !== 'DELIVERED' && record.order.status !== 'SHIPPED' } : null,
+        changes: changesOpen ? { open: true, log: changeLog, ask: mayAsk && !preview && record !== null && mayAskChangeOf(record.order.status) /* owr-s2-36 step 4: P/rec.js:603, never on a Sent order */ } : null,
         labelBusy,
         labelHeld,
       }}
