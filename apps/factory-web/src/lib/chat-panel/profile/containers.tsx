@@ -102,7 +102,14 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
   const [tick, setTick] = useState(0)
   const addedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Keyed by the chat (`ChatInfo`): the chat never changes inside. A new port object alone reads nothing again.
+  // owr-s1-19 (F41, look r32): and a new chat OBJECT alone reads nothing again either — the panel hands a fresh `{ recordType, recordId }`
+  // on every render (ChatPanel `chatKeyOf(shown.chat)`), and the portal frame renders after EVERY answer once the idle clock slides
+  // (PortalShell `onCall` → `setIdleEnd`, from a minute after the page's last slide). With `chat` in the reads' deps each answer aborted
+  // and re-sent the info, people and media reads: a storm that spent the person's 300 requests a minute (factory-api core/rate-limit.ts)
+  // in seconds — 429, "The chat info could not be read.", Try again refused while the storm went on; a fresh browser read it at once.
+  // The reads take the chat from this ref, so they run at mount, on Try again and on the panel's refresh only (as PeopleFaces).
   const apiRef = useLatest<ChatPanelApi>(api)
+  const chatRef = useLatest(chat)
   const groupId = chat.recordType === 'ChatGroup' ? chat.recordId : null
 
   // The panel's re-read (a live thread change, a reconnect, a change made here): read everything again.
@@ -117,7 +124,7 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
   const readInfo = useCallback(
     (signal?: AbortSignal) =>
       apiRef.current
-        .info(chat, signal)
+        .info(chatRef.current, signal)
         .then((answer) => {
           setInfo({ state: 'ready', answer, errorKey: null })
           const known = versionIn(answer)
@@ -129,17 +136,17 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
         .catch((error: unknown) => {
           if (!isAbort(error)) setInfo({ state: 'error', answer: null, errorKey: errorKeyOf(error, 'info.failed') })
         }),
-    [apiRef, chat, groupId],
+    [apiRef, chatRef, groupId],
   )
   const readPeople = useCallback(
     (signal?: AbortSignal) =>
       apiRef.current
-        .people(chat, signal)
+        .people(chatRef.current, signal)
         .then((answer) => setPeople({ state: 'ready', answer, errorKey: null }))
         .catch((error: unknown) => {
           if (!isAbort(error)) setPeople({ state: 'error', answer: null, errorKey: errorKeyOf(error, 'info.peopleFailed') })
         }),
-    [apiRef, chat],
+    [apiRef, chatRef],
   )
   useEffect(() => {
     const control = new AbortController()
@@ -195,7 +202,7 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
     // Another tab: "Reading…"; the same tab read again (a refresh): its rows stay until the answer.
     setMedia((was) => (was.tab === tab && was.state === 'ready' ? was : { tab, state: 'loading', items: [], cursor: null, loadingMore: false }))
     apiRef.current
-      .media(chat, { kind: tab }, control.signal)
+      .media(chatRef.current, { kind: tab }, control.signal)
       .then((page) => {
         setMedia({ tab, state: 'ready', items: [...page.items], cursor: page.nextCursor, loadingMore: false })
         if (tab === 'PHOTO') readThumbs(page.items, control.signal)
@@ -204,7 +211,7 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
         if (!isAbort(error)) setMedia((was) => (was.tab === tab && was.state === 'ready' ? was : { tab, state: 'error', items: [], cursor: null, loadingMore: false }))
       })
     return () => control.abort()
-  }, [apiRef, chat, tab, tick, readThumbs])
+  }, [apiRef, chatRef, tab, tick, readThumbs])
 
   const say = useCallback((key: string) => toast(t(key), 'success'), [toast, t])
 
