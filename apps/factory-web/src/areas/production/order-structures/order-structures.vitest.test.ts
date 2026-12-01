@@ -870,6 +870,9 @@ describe('owr-s3-20 R7-4 (rules.js:124, v2.css:1329 `.rh-r`, :1314 `.rn`): "How 
 
   it('the number of a row (and of a rule) is 12.5 px / 800; a rule\'s line in "Try an order" keeps its 11.5 px', () => {
     expect(css).toMatch(/\.fw-os-no \{[^}]*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-extrabold\);\s*flex: none;\s*\}/)
+    // owr-s3-22 (look re-shoot 8, R8-1): in a rule's row the round mark fills the row's 34 px first place (v2.css:1313-1314)
+    expect(css).toMatch(/\.fw-os-rule \{[^}]*grid-template-columns: 34px /)
+    expect(css).toMatch(/\.fw-os-rule > \.fw-os-no \{\s*justify-self: stretch;\s*\}/)
     expect(css).toMatch(/\.fw-os-trace \.fw-os-no \{[^}]*font-size: var\(--nds-font-size-xs-plus\);/)
   })
 })
