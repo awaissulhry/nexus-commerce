@@ -1,3 +1,4 @@
+import { isProblemCode, type ProblemCode } from '../basket/help/model'
 import type { QueueItem } from '../queue/model'
 
 /**
@@ -15,6 +16,10 @@ import type { QueueItem } from '../queue/model'
  * came FROM too when its kind says it — a start Waiting → Working, a resume Paused → Working, a pause "Paused" Working → Paused (P's
  * pause line is "Paused B-0405 · Working → Paused"). The phone's queue keeps no department of a Done (P: "Cutting → Stitching"), so a
  * Done says only where it went ("Done"); a start says "Basket" (P names the department there: not on the phone).
+ * owr-s5-24 step 7 (look F6 (2); P/floor.js:88 logRow, P/core.js:588 `log({ what:'Problem', from:'—', to:<the kind> })`): a Problem that
+ * went at once names its basket (the picture part and "Problem B-0001J2") and its KIND ("Damaged piece") — from what the phone noted
+ * when it sent it (me/sent-log.ts SentNote: the basket's code, the call type's code); nothing is read from the server. A problem kept
+ * in the queue names neither (its payload holds ids only): "Problem · Told", as before.
  */
 
 /** The prototype's "the last 12" (P/floor.js floorMe `.slice(0, 12)`). */
@@ -39,8 +44,10 @@ export interface RecordRow {
   readonly at: string
   /** One tick: saved on this phone (waiting, or refused and kept); two ticks: the office has it. */
   readonly ticks: 'phone' | 'office'
-  /** The office's reason of a refusal (its own words); null: none. */
+  /** The office's refusal, by its code (owr-s5-24 step 9 (b): Me says it in the floor's own words, basket/refusal.ts); null: none. */
   readonly refusal: string | null
+  /** owr-s5-24 step 7: a sent Problem's kind (the call type's code: its words "Damaged piece" stand where "Told" would); null: none known. */
+  readonly problemKind: ProblemCode | null
 }
 
 /** What a queued kind was, where it came from and where it went (the floor-sync kinds the phone's screens queue; anything else: "other"). */
@@ -91,9 +98,14 @@ export interface SentAction {
   readonly kind: string
   readonly code: string | null
   readonly step: string | null
+  /** owr-s5-24 step 7: a help call's type code the phone noted when it sent it (absent: none). */
+  readonly typeCode?: string
   readonly occurredAt: string
   readonly workerId: string
 }
+
+/** owr-s5-24 step 7: the Problem's kind of a sent help call (a problem's type code only; an ask, or a code of no known kind: none). */
+const problemKindOf = (entry: SentAction): ProblemCode | null => (entry.kind === 'andon.call.send' && entry.typeCode !== undefined && isProblemCode(entry.typeCode) ? entry.typeCode : null)
 
 /**
  * This person's last 12 actions on this phone, newest first; never another person's, never a discarded one. owr-s5-20 step 14 (look F6;
@@ -111,11 +123,12 @@ export function myRecordOf(items: readonly Pick<QueueItem, 'clientEventId' | 'ki
       code: codeOf(item.payload),
       at: item.occurredAt,
       ticks: item.state === 'recorded' ? ('office' as const) : ('phone' as const),
-      refusal: item.state === 'refused' ? (item.refusal?.message ?? null) : null,
+      refusal: item.state === 'refused' ? (item.refusal?.code ?? null) : null,
+      problemKind: null,
     })),
     ...sent
       .filter((entry) => entry.workerId === workerId && !held.has(entry.id))
-      .map((entry) => ({ id: entry.id, ...recordWhatOf(entry.kind, entry.step ? { step: entry.step } : {}), code: entry.code, at: entry.occurredAt, ticks: 'office' as const, refusal: null })),
+      .map((entry) => ({ id: entry.id, ...recordWhatOf(entry.kind, entry.step ? { step: entry.step } : {}), code: entry.code, at: entry.occurredAt, ticks: 'office' as const, refusal: null, problemKind: problemKindOf(entry) })),
   ]
   return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, RECORD_MAX)
 }

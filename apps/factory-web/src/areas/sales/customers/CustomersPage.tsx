@@ -7,6 +7,7 @@ import { CustomersImport } from './import/CustomersImport'
 import { CUSTOMERS_LIST_NS, WORK_WORDS } from './list/model'
 import { useCustomersDepth } from './list/use-customers-depth'
 import { CUSTOMER_MONEY_NAMESPACE } from './money/model'
+import './list/list.css' // owr-s2-32 step 1: the page's wrapper `.fw-cul` (square row ticks)
 
 /**
  * `/w/<company>/sales/customers` (SCR-032): the shared parties list seen from Sales, with the band's Import (B-W2a-49;
@@ -29,7 +30,10 @@ function Customers() {
   const { depth, windows, sort, workTerm } = useCustomersDepth()
   return (
     <>
-      <PartiesList side="customers" depth={depth} sort={sort} workTerm={workTerm} headActions={(reload) => <CustomersImport onApplied={reload} />} />
+      {/* owr-s2-32 step 1 (look C-O8): the rows' tick boxes square as the design's (list.css `.fw-cul`, a wrapper that draws no box) */}
+      <div className="fw-cul">
+        <PartiesList side="customers" depth={depth} sort={sort} workTerm={workTerm} headActions={(reload) => <CustomersImport onApplied={reload} />} />
+      </div>
       {windows}
     </>
   )

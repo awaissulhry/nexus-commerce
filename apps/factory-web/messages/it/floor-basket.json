@@ -301,5 +301,38 @@
     "reading": "Lettura del disegno…",
     "offline": "Niente rete: il disegno si vede quando torna.",
     "failed": "Il disegno non si è letto. Riprova."
+  },
+  "refused": {
+    "ALREADY_REPORTED": "Questa fase è già fatta. Tocca Cambia per mandare avanti il cesto, o chiedi al capo squadra.",
+    "OPEN_BY_OTHER": "Un’altra persona sta lavorando su questo cesto. Chiedi al capo squadra.",
+    "ALREADY_RUNNING": "Stai già lavorando su questo cesto.",
+    "OTHER_RUNNING": "Stai lavorando su un altro cesto. Prima mettilo in pausa o finiscilo.",
+    "ALREADY_PAUSED": "Questo cesto è già in pausa.",
+    "NOT_STARTED": "Prima tocca Inizia.",
+    "PAUSED_RESUME": "Questo cesto è in pausa. Tocca Inizia per continuare.",
+    "BUNDLE_RUNNING": "Qualcuno sta lavorando su questo cesto in un’altra fase. Chiedi al capo squadra.",
+    "ON_HOLD": "Questo cesto è in sospeso. Mettilo da parte e chiedi al capo squadra.",
+    "PREVIOUS_NOT_REPORTED": "La fase prima non è ancora fatta. Chiedi al capo squadra.",
+    "WORK_ORDER_NOT_OPEN": "L’ufficio ha chiuso o sospeso il lavoro di questo cesto. Chiedi al capo squadra.",
+    "VOIDED": "Il cartellino di questo cesto non vale più. Chiedi al capo squadra.",
+    "REPLACED": "Questo cesto ha un nuovo cartellino. Scansiona il nuovo cartellino.",
+    "FLOOR_NOT_READY": "Il lavoro in questo sito aspetta che il reparto sia pronto. Chiedi al capo squadra.",
+    "NOTICE_NOT_ACKNOWLEDGED": "Prima leggi l’avviso per chi lavora.",
+    "FIRST_PIECE": "Il primo pezzo aspetta il suo controllo. Chiedi al capo squadra.",
+    "NOT_QUALIFIED": "Non sei ancora abilitato per questa fase. Chiedi al capo squadra.",
+    "MACHINE_UNSAFE": "La macchina qui è segnata da non usare. Chiedi al capo squadra.",
+    "NO_STATION": "Scegli prima il tuo reparto.",
+    "ACCESS_ASKED": "Qualcuno del tuo reparto ha già chiesto questo cesto. Il capo squadra risponde prima a quella richiesta.",
+    "stay": {
+      "NOT_ON_ROUTE": "Questa fase non è nel percorso del cesto.",
+      "ALREADY_THERE": "Il cesto è già in questa fase.",
+      "NOT_LATER": "Il cesto ha già passato questa fase.",
+      "NOT_EARLIER": "Il cesto non è ancora arrivato a questa fase.",
+      "PACK_FIRST": "Prima imballalo: Imballato lo rende pronto da spedire.",
+      "NOT_A_BASKET": "Questo non è un cesto di questo sito.",
+      "HELD": "Il cesto è in sospeso. Chiedi al capo squadra."
+    },
+    "forbidden": "Questo non è aperto per te. Chiedi al capo squadra.",
+    "other": "Ora non si può fare. Chiedi al capo squadra."
   }
 }

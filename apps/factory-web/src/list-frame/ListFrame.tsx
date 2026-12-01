@@ -79,6 +79,12 @@ export interface ListFrameSelection {
   /** After Export N, before Clear (and in the phone card list's bar). */
   trailing?: ReactNode
   // F-CL-103 end
+  // owr-s2-32 step 1b (look S2-23a; prototype ui.js:196 `bulkBar`, rec.js:256-258 custList: the "4 customers · Most urgent first" bar
+  // stays ABOVE the strip) — two additive options; absent: every list exactly as before (the bar IS the strip, "Export N").
+  /** true: while rows are ticked the list's own bar stays (count, tools, right) and the strip is a row UNDER it. */
+  under?: boolean
+  /** true: the frame's Export says the design's one word "Export" (the count stays in its name for a screen reader). */
+  exportPlain?: boolean
 }
 
 export interface ListFrameProps<T> {
@@ -674,7 +680,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           />
         )}
         {selection.exportSelected && exportsOn && listTools.transport && listTools.listKey && (
-          <ExportSelected ids={selected} columns={listTools.columns} formats={listTools.answer!.exports!.formats} transport={listTools.transport} listKey={listTools.listKey} title={listTools.title} t={t} onReceipt={receipt} />
+          <ExportSelected ids={selected} columns={listTools.columns} formats={listTools.answer!.exports!.formats} transport={listTools.transport} listKey={listTools.listKey} title={listTools.title} t={t} onReceipt={receipt} {...(selection.exportPlain ? { plain: true } : {}) /* owr-s2-32 step 1b */} />
         )}
         {selection.trailing /* F-CL-103 */}
       </>
@@ -696,22 +702,27 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   // while rows are ticked the toolbar IS the design's selection strip, on every list: tinted (list-frame.css `.fw-list-strip`), "✓✓ n
   // selected" in bold primary, the acts, then "× Clear" at the right end (its name keeps the whole words "Clear selection").
   const strip = picked > 0 && !!selection
+  // owr-s2-32 step 1b: a list that asks for it keeps its bar while rows are ticked, the strip a row under it (`selection.under`).
+  const under = strip && selection?.under === true
+  const barIsStrip = strip && !under
+  const stripCount = (
+    <span className="fw-list-strip">
+      <CheckCheck size={15} aria-hidden />
+      {t('selected', { count: picked })}
+    </span>
+  )
+  const stripClear = (
+    <Button size="sm" variant="link" onClick={() => selection?.onChange([])} aria-label={t('clear')}>
+      <X size={13} aria-hidden /> {t('clearShort')}
+    </Button>
+  )
   const barSays = picked > 0 || (!!updates && updates.count > 0) || saveStatus !== null || right != null
   // Straight into the card (no wrapper): the DS toolbar's wrap rules match only `.nds-grid-card > .nds-toolbar`, so a
   // phone's card takes a second line instead of pushing tools past its clipped edge.
   const toolbar = bare && !barSays ? undefined : (
     <GridToolbar
       wrap
-      count={
-        strip ? (
-          <span className="fw-list-strip">
-            <CheckCheck size={15} aria-hidden />
-            {t('selected', { count: picked })}
-          </span>
-        ) : bare ? null : (
-          count
-        )
-      }
+      count={barIsStrip ? stripCount : bare ? null : count}
       right={
         <>
           {saveStatus}
@@ -721,15 +732,11 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
             </Button>
           )}
           {right}
-          {strip && (
-            <Button size="sm" variant="link" onClick={() => selection?.onChange([])} aria-label={t('clear')}>
-              <X size={13} aria-hidden /> {t('clearShort')}
-            </Button>
-          )}
+          {barIsStrip && stripClear}
         </>
       }
     >
-      {strip ? (
+      {barIsStrip ? (
         <GridSelectionActions>{frameActions}</GridSelectionActions>
       ) : bare ? null : (
         <>
@@ -740,6 +747,12 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
       )}
     </GridToolbar>
   )
+  // owr-s2-32 step 1b: the strip as its own row under the kept bar — "✓✓ n selected", the acts, "× Clear" (the same parts as above).
+  const stripRow = under ? (
+    <GridToolbar wrap count={stripCount} right={stripClear}>
+      <GridSelectionActions>{frameActions}</GridSelectionActions>
+    </GridToolbar>
+  ) : null
   const footer = bare ? (
     more || foot ? (
       <GridFooterStrip>
@@ -967,7 +980,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           />
         </div>
       )}
-      <GridCard toolbar={toolbar} footer={footer} {...(bare ? { className: 'fw-list-incard' } : {}) /* owb-pd-wf1 */}>
+      <GridCard toolbar={stripRow ? <>{toolbar}{stripRow}</> : toolbar} footer={footer} {...(bare ? { className: 'fw-list-incard' } : {}) /* owb-pd-wf1 */}>
         {chips}
         {body}
         {/* B-TH-241: the grand total, pinned under the grid (the list's own figures, from the server). */}

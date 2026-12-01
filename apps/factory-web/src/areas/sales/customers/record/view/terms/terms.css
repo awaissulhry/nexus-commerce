@@ -199,3 +199,14 @@
 .fw-ctr-lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--nds-space-6); }
 .fw-ctr-lines > li { padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); line-height: 1.5; }
 .fw-ctr-lines > li.is-warning { border-left: 3px solid var(--nds-warning); background: var(--nds-warning-soft); color: var(--nds-warning-text); }
+
+/* owr-s2-32 step 6 (look C-O10d; prototype v2.css:883 `.kv`): Commercial terms' ONE row — How it pays · Deposit · Ordering rules · Delivery ·
+   Prices: the key in small capitals over its value, as many columns as the section's room holds (170 px each), two in a narrow room; then
+   today's facts in ONE closed "More" (the DS Disclosure) under it. DS tokens only. */
+.fw-ctr-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--nds-space-10) var(--nds-space-18); margin: 0; min-width: 0; }
+.fw-ctr-kv > div { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.fw-ctr-kv dt { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.fw-ctr-kv dd { margin: 0; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); overflow-wrap: anywhere; }
+.fw-ctr-kv dd.fw-ctr-none { font-weight: var(--nds-font-weight-normal); color: var(--nds-text-2); }
+.fw-ctr-more { margin-top: var(--nds-space-12); min-width: 0; }
+.fw-ctr-moreb { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }

@@ -12,13 +12,15 @@ import { money } from '../../../quotes/model'
 import { sentenceOf } from '../../../orders/record/money/view/say'
 import { amountsOf, type MoneyWord } from '../../../orders/record/money/word'
 import type { CompanyTerms, Glance } from '../../depth/api'
-import { balanceOf, moneyBadgeOf } from './balance'
-import { collectOf, COLLECT_SHOWN, IN_PLACE_ACTS } from './collect'
+import { balanceOf } from './balance' // owr-s2-32 step 3b: moneyBadgeOf went (Money counts only "says it paid")
+import { collectOf, COLLECT_SHOWN } from './collect'
 import { documentQueryOf, documentsOf, DOCUMENTS_SHOWN, paymentWordOf } from './documents' // F-CM-202
 import type { InvoiceRow } from '../../../../finance/_shared/api'
 import type { PaymentRow } from '../../../../finance/_shared/api' // F-CM-203
 import { PAYMENTS_SHOWN, receivedOf, refundsMadeOf } from './received' // F-CM-203
 import { moneyAnswerOf, type CustomerAnswer } from './head'
+import type { OrderWorth } from './api' // owr-s2-32 (C-O10c)
+import { worthFactsOf } from './balance' // owr-s2-32 (C-O10c)
 import { CM, MONEY_TAB_NAMESPACES, moneyChangeIsOurs, moneyTabCanOf, partFailed, partReady, READING, type MoneyTabInput } from './model'
 import { sayOf } from './say'
 import { CUSTOMER_MONEY_ANCHORS, CUSTOMER_MONEY_SECTIONS } from './sections'
@@ -110,6 +112,26 @@ const glanceOf = (over: { onHold?: boolean; over?: boolean } = {}): Glance => ({
   readAt: '2026-11-24T09:44:00Z',
 })
 
+/** owr-s2-32 (C-O10c): the orders' worth as the API answers it — 3 in work, 2 delivered, 1 line not equal; no amount without the grain. */
+const WORTH: OrderWorth = {
+  orders: 5,
+  currencies: [{ currency: 'EUR', inWork: { orders: 3, amount: 272000 }, delivered: { orders: 2, amount: 104000 } }],
+  linesNotEqual: 1,
+  // owr-s2-32 step 5c: To collect — each order in work and its payment steps (SEED-SO-0002 bills inv-1…3; SEED-SO-0011 asks rq-11).
+  collect: [
+    { orderId: 'o-2', number: 'SEED-SO-0002', currency: 'EUR', steps: [{ kind: 'DEPOSIT', state: 'PAID', amount: 16800 }, { kind: 'ON_INVOICE', state: 'PART', amount: 39200 }] },
+    { orderId: 'o-rq-11', number: 'SEED-SO-0011', currency: 'EUR', steps: [{ kind: 'DEPOSIT', state: 'OVERDUE', amount: 300000 }, { kind: 'ON_INVOICE', state: 'NOT_DUE', amount: 700000 }] },
+  ],
+}
+const worthAs = (price: boolean, value: OrderWorth = WORTH): OrderWorth =>
+  price
+    ? value
+    : {
+        orders: value.orders,
+        currencies: value.currencies.map((row) => ({ currency: row.currency, inWork: { orders: row.inWork.orders }, delivered: { orders: row.delivered.orders } })),
+        collect: value.collect.map((order) => ({ ...order, steps: order.steps.map((step) => ({ kind: step.kind, state: step.state })) })),
+      }
+
 /** The busy customer as each role reads it: the server drops every amount without the price grain (the tests do the same). */
 function input(role: Role = 'owner', over: Partial<MoneyTabInput> = {}): MoneyTabInput {
   const can = moneyTabCanOf(ROLES[role])
@@ -131,74 +153,97 @@ function input(role: Role = 'owner', over: Partial<MoneyTabInput> = {}): MoneyTa
     glance: { status: 'ready', value: glanceOf() },
     openOrders: null,
     priceDiffer: null,
+    worth: partReady(worthAs(can.price)), // owr-s2-32 (C-O10c)
     ...over,
   }
 }
 
 const sayIn = (locale: Locale, currency = 'EUR') => sayOf(createScopedTranslator(locale, messagesFor(locale, MONEY_TAB_NAMESPACES), CM), locale, currency)
-const lineOf = (answer: CustomerAnswer, locale: Locale, at = 0) => sentenceOf(answer.lines[at]!.parts.map(sayIn(locale, answer.lines[at]!.currency ?? 'EUR')))
+/** owr-s2-32: the green line as the view says it — each sentence its lead, its bold part, its tail and a full stop. */
+const lineOf = (answer: CustomerAnswer, locale: Locale, at = 0) => {
+  const line = answer.lines[at]!
+  const say = sayIn(locale, line.currency ?? 'EUR')
+  return line.parts.map((part) => `${part.lead ? `${say(part.lead)} ` : ''}${say(part.strong)}${part.tail ? ` ${say(part.tail)}` : ''}.`).join(' ')
+}
 const m = (minor: number, locale: Locale, currency = 'EUR') => money(minor, currency, locale)
 const d = (day: string, locale: Locale) => formatDate(dayInstant(day), { locale })
-const everyWord = (answer: CustomerAnswer): MoneyWord[] => [...answer.lines.flatMap((line) => line.parts), ...answer.elsewhere.flatMap((also) => [also.words, also.door]), ...(answer.nothing ? [answer.nothing] : [])]
+const everyWord = (answer: CustomerAnswer): MoneyWord[] => [...answer.lines.flatMap((line) => line.parts.flatMap((part) => [part.lead, part.strong, part.tail].filter((said): said is MoneyWord => said !== null))), ...answer.elsewhere.flatMap((also) => [also.words, also.door])]
 
-describe('F-CM-102: the answer line (10-design §4; Z3, Z20)', () => {
-  it('the busy customer, with the price grain: four parts — on account steps back; the late deposit is said inside the deposits part (EN + IT)', () => {
+describe('F-CM-102 → owr-s2-32: the answer is the design\'s green line (C-O10c; prototype rec.js:223)', () => {
+  // MOVED to the new truth (owr-s2-32): the line no longer says owes / late / deposits / on account / to give back / the standing (Balance
+  // says them once, in its figures and "What needs you"); it says what the orders are worth, the design's words.
+  it('with the price grain: "Orders in work: € …. Delivered: € …. 1 line not equal to the customer’s own price." (EN + IT)', () => {
     const answer = moneyAnswerOf(input('owner'))
     expect(answer.reading).toBe(false)
-    expect(answer.tone).toBe('danger')
     expect(answer.lines).toHaveLength(1)
-    expect(answer.lines[0]!.parts.map((part) => part.key)).toEqual(['cm.answer.owes', 'cm.answer.late', 'cm.answer.pair', 'cm.answer.giveBack'])
-    expect(lineOf(answer, 'en')).toBe(`Owes ${m(842000, 'en')} on 3 invoices · ${m(244000, 'en')} late, oldest 12 days · ${m(922320, 'en')} in deposits asked, 1 late since ${d('2026-11-20', 'en')} · ${m(61000, 'en')} to give back.`)
-    expect(lineOf(answer, 'it')).toBe(`Deve ${m(842000, 'it')} su 3 fatture · ${m(244000, 'it')} scaduti, la più vecchia da 12 giorni · ${m(922320, 'it')} di acconti richiesti, 1 scaduto dal ${d('2026-11-20', 'it')} · ${m(61000, 'it')} da restituire.`)
+    expect(answer.lines[0]!.currency).toBeNull()
+    expect(answer.lines[0]!.parts.map((part) => part.strong.key)).toEqual(['cm.amount', 'cm.amount', 'cm.answer.notEqual'])
+    expect(lineOf(answer, 'en')).toBe(`Orders in work: ${m(272000, 'en')}. Delivered: ${m(104000, 'en')}. 1 line not equal to the customer’s own price.`)
+    expect(lineOf(answer, 'it')).toBe(`Ordini in lavorazione: ${m(272000, 'it')}. Consegnati: ${m(104000, 'it')}. 1 riga non uguale al prezzo del cliente.`)
     expect(answer.wall).toEqual([])
   })
 
-  it('the busy customer without the price grain (Sales, Read-only): the same parts in words, no amount, the wall said once (EN + IT)', () => {
+  it('without the price grain (Sales, Read-only): the same sentences in words — how many orders, never an amount, no lines not equal (EN + IT)', () => {
     for (const role of ['sales', 'readonly'] as const) {
       const answer = moneyAnswerOf(input(role))
-      expect(lineOf(answer, 'en'), role).toBe(`Owes on 3 invoices · 1 invoice late, oldest 12 days · 3 deposits asked, 1 late since ${d('2026-11-20', 'en')} · 1 refund to make.`)
-      expect(lineOf(answer, 'it'), role).toBe(`Ha 3 fatture da pagare · 1 fattura scaduta, la più vecchia da 12 giorni · 3 acconti richiesti, 1 scaduto dal ${d('2026-11-20', 'it')} · 1 rimborso da fare.`)
+      expect(lineOf(answer, 'en'), role).toBe('Orders in work: 3 orders. Delivered: 2 orders.')
+      expect(lineOf(answer, 'it'), role).toBe('Ordini in lavorazione: 3 ordini. Consegnati: 2 ordini.')
       expect(answer.wall.map((part) => part.key)).toEqual(['orders:moneyTab.head.wallPrice'])
       for (const said of everyWord(answer)) expect(amountsOf(said), `${role} ${said.key}`).toEqual([])
     }
   })
 
-  it('the drop order: on account, then to give back, then deposits with none late — never owes, late, a late deposit or the standing', () => {
-    const held = { status: 'ready' as const, value: glanceOf({ onHold: true, over: true }) }
-    const keys = moneyAnswerOf(input('owner', { glance: held })).lines[0]!.parts.map((part) => part.key)
-    // Six true: owes · late · deposits (one late) · on account · give back · standing → on account and give back step back.
-    expect(keys).toEqual(['cm.answer.owes', 'cm.answer.late', 'cm.answer.pair', 'cm.answer.pair'])
-    expect(lineOf(moneyAnswerOf(input('owner', { glance: held })), 'en')).toContain(`on hold (Credit), over the credit limit by ${m(420000, 'en')}.`)
-    // No deposit late: on account and to give back step back first; the calm deposits part then fits (four of six).
-    const calm = ITEMS.map((item) => (item.target === 'DEPOSIT_REQUEST' ? { ...item, dueDate: '2026-12-15' } : item))
-    const five = moneyAnswerOf(input('owner', { glance: held, openItems: partReady({ items: calm, creditBalance: [{ currency: 'EUR', amount: 120000 }] }) }))
-    expect(five.lines[0]!.parts.map((part) => part.key)).toEqual(['cm.answer.owes', 'cm.answer.late', 'cm.answer.deposits', 'cm.answer.pair'])
-  })
-
-  it('left out, never 0: no payments.view → no deposits and no on-account part; a read not in → reading; a failed read → the order tab\'s line', () => {
-    const noPayments = moneyAnswerOf(input('owner', { can: { ...moneyTabCanOf(ROLES.owner), payments: false }, openItems: null, refunds: null }))
-    expect(noPayments.lines[0]!.parts.map((part) => part.key)).toEqual(['cm.answer.owes', 'cm.answer.late'])
-    expect(moneyAnswerOf(input('owner', { ageing: READING })).reading).toBe(true)
-    expect(moneyAnswerOf(input('owner', { openItems: READING })).reading).toBe(true)
-    const failed = moneyAnswerOf(input('owner', { refunds: partFailed('problem.read.unavailable') }))
-    expect(failed.failed?.key).toBe('orders:moneyTab.head.partFailed')
-    expect(failed.lines[0]!.parts.map((part) => part.key)).not.toContain('cm.answer.giveBack')
-  })
-
-  it('nothing true: "Nothing open with {customer}." (info); two currencies: one sentence each, never added; the company line and another company', () => {
+  it('the colour stays the money\'s state (owr-s2-10c: never a green line while money is late or waits): late → danger, open → warning, nothing → info', () => {
+    expect(moneyAnswerOf(input('owner')).tone).toBe('danger')
+    const calm = ITEMS.map((item) => ({ ...item, dueDate: '2026-12-15' }))
+    expect(moneyAnswerOf(input('owner', { ageing: partReady([ageingRow({ overdue: 0, daysLate: null })]), openItems: partReady({ items: calm, creditBalance: [] }) })).tone).toBe('warning')
     const nothing = moneyAnswerOf(input('owner', { ageing: partReady([]), openItems: partReady({ items: [], creditBalance: [] }), refunds: partReady({ ...REFUNDS, refundsDue: [] }) }))
     expect(nothing.tone).toBe('info')
-    // A name that ends with its own full stop never gets a second one (the view ends the line with sentenceOf).
-    expect(sentenceOf([sayIn('en')(nothing.nothing!)])).toBe('Nothing open with Seed Customer One S.r.l.')
-    expect(sentenceOf([sayIn('it')(nothing.nothing!)])).toBe('Niente di aperto con Seed Customer One S.r.l.')
-    const two = moneyAnswerOf(input('owner', { ageing: partReady([ageingRow({ invoices: 2, open: 610000, overdue: 122000, daysLate: 6 }), ageingRow({ currency: 'CHF', invoices: 1, open: 435000, overdue: 0, daysLate: null })]), openItems: partReady({ items: [], creditBalance: [] }), refunds: partReady({ ...REFUNDS, refundsDue: [] }) }))
+    expect(lineOf(nothing, 'en')).toBe(`Orders in work: ${m(272000, 'en')}. Delivered: ${m(104000, 'en')}. 1 line not equal to the customer’s own price.`)
+    const held = { status: 'ready' as const, value: glanceOf({ onHold: true }) }
+    expect(moneyAnswerOf(input('owner', { ageing: partReady([]), openItems: partReady({ items: [], creditBalance: [] }), refunds: partReady({ ...REFUNDS, refundsDue: [] }), glance: held })).tone).toBe('danger')
+  })
+
+  it('left out, never 0: the read not in → reading; failed → the order tab\'s line; no right → no line; the page\'s reads not in → the colour waits', () => {
+    const reading = moneyAnswerOf(input('owner', { worth: READING }))
+    expect(reading.reading).toBe(true)
+    expect(reading.lines).toEqual([])
+    const failed = moneyAnswerOf(input('owner', { worth: partFailed('problem.read.unavailable') }))
+    expect(failed.failed?.key).toBe('orders:moneyTab.head.partFailed')
+    expect(failed.lines).toEqual([])
+    expect(moneyAnswerOf(input('owner', { worth: null })).lines).toEqual([])
+    const waits = moneyAnswerOf(input('owner', { ageing: READING }))
+    expect(waits.tone).toBe('info')
+    expect(waits.lines).toHaveLength(1)
+    expect(moneyAnswerOf(input('owner', { worth: partReady({ ...WORTH, linesNotEqual: 0 }) })).lines[0]!.parts).toHaveLength(2)
+  })
+
+  it('two currencies: one line each, the customer\'s own first, never added; no order yet: its own currency at zero; the company line and another company', () => {
+    const two = moneyAnswerOf(input('owner', { worth: partReady({ ...WORTH, currencies: [{ currency: 'CHF', inWork: { orders: 0, amount: 0 }, delivered: { orders: 1, amount: 435000 } }, ...WORTH.currencies] }) }))
     expect(two.lines.map((line) => line.currency)).toEqual(['EUR', 'CHF'])
-    expect(lineOf(two, 'en', 1)).toBe(`Owes ${m(435000, 'en', 'CHF')} on 1 invoice.`)
+    expect(lineOf(two, 'en', 1)).toBe(`Orders in work: ${m(0, 'en', 'CHF')}. Delivered: ${m(435000, 'en', 'CHF')}.`)
+    const none = moneyAnswerOf(input('owner', { worth: partReady({ orders: 0, currencies: [], linesNotEqual: 0, collect: [] }) }))
+    expect(lineOf(none, 'en')).toBe(`Orders in work: ${m(0, 'en')}. Delivered: ${m(0, 'en')}.`)
     const elsewhere = moneyAnswerOf(input('owner', { companies: 2, ageingElsewhere: partReady([ageingRow({ company: COMPANY_B, invoices: 2, daysLate: 19 })]) }))
     expect(sentenceOf([sayIn('en')(elsewhere.company!)])).toBe('With Seed Company A.')
     expect(elsewhere.elsewhere).toHaveLength(1)
     expect(sayIn('en')(elsewhere.elsewhere[0]!.words)).toBe('Seed Customer One S.r.l. also owes Seed Company B: 2 invoices, some late')
     expect(sayIn('it')(elsewhere.elsewhere[0]!.door)).toBe('Apri con Seed Company B ›')
+  })
+
+  it('Balance\'s In work · Delivered · Orders (prototype rec.js:224 kv): amounts with the grain, counts without; reading, failed, no right', () => {
+    const say = sayIn('en')
+    const owner = worthFactsOf(input('owner'))!
+    expect(owner.rows.map((row) => `${say(row.label)}: ${sayIn('en', row.currency)(row.value)}`)).toEqual([`In work: ${m(272000, 'en')}`, `Delivered: ${m(104000, 'en')}`, 'Orders: 5'])
+    const sales = worthFactsOf(input('sales'))!
+    expect(sales.rows.map((row) => `${say(row.label)}: ${say(row.value)}`)).toEqual(['In work: 3 orders', 'Delivered: 2 orders', 'Orders: 5'])
+    for (const row of sales.rows) expect(amountsOf(row.value)).toEqual([])
+    const it_ = worthFactsOf(input('owner'))!
+    expect(it_.rows.map((row) => sayIn('it')(row.label))).toEqual(['In lavorazione', 'Consegnati', 'Ordini'])
+    expect(worthFactsOf(input('owner', { worth: READING }))).toEqual({ reading: true, problem: null, rows: [] })
+    expect(worthFactsOf(input('owner', { worth: partFailed('problem.read.unavailable') }))?.problem).toBe('problem.read.unavailable')
+    expect(worthFactsOf(input('owner', { worth: null }))).toBeNull()
+    expect(balanceOf(input('owner'), PREFIX).worth?.rows).toHaveLength(3)
   })
 })
 
@@ -236,80 +281,53 @@ describe('F-CM-104: Balance (10-design §5.1; Z4, Z11, Z24)', () => {
     expect(calm.calm?.key).toBe('cm.balance.calm')
   })
 
-  it('the tab\'s count (Z11): late invoices + late deposit requests; null while read; never "0"', () => {
-    const base = { can: { receivables: true, payments: true, price: true }, today: TODAY, currency: 'EUR' }
-    const busy = input('owner')
-    expect(moneyBadgeOf({ ...base, ageing: busy.ageing, openItems: busy.openItems })).toBe(2)
-    expect(moneyBadgeOf({ ...base, ageing: READING, openItems: busy.openItems })).toBeNull()
-    expect(moneyBadgeOf({ ...base, ageing: partReady([]), openItems: partReady({ items: [], creditBalance: [] }) })).toBeUndefined()
-    // The server's count (S7) wins over the open items' due days when every row has it.
-    expect(moneyBadgeOf({ ...base, ageing: partReady([ageingRow({ lateInvoices: 2 })]), openItems: busy.openItems })).toBe(3)
+  // owr-s2-32 step 3b (pin moved; look r3b / C-O9; prototype rec.js:59): the late count left the tab — the tab counts only "the customer
+  // says it paid", the board's open "I paid" notices (customers/record/view/tab-needs.vitest.test.ts).
+  it('the tab\'s late count is gone from the rules (balance.ts holds no badge)', () => {
+    expect(readFileSync(new URL('./balance.ts', import.meta.url), 'utf8')).not.toMatch(/moneyBadgeOf|BADGE_CAN/)
   })
 })
 
-describe('F-CM-105: To collect (10-design §5.2; Z5, Z21, Z25, Z26)', () => {
-  it('oldest due first; ten rows at first; the head answers what is open, what is late and the next due day', () => {
+describe('F-CM-105 → owr-s2-32 step 5c: To collect in the design\'s face (prototype rec.js:225; S2\'s answer b)', () => {
+  // MOVED to the new truth: one row per order in work (the order-worth read), no longer one row per open request or invoice with its acts.
+  it('one row per order in work, oldest first; the design\'s line of its steps (EN + IT); the row opens THAT order\'s Money tab', () => {
     const model = collectOf(input('owner'), PREFIX)!
-    expect(model.rows.map((row) => row.id)).toEqual(['inv-1', 'rq-11', 'rq-12', 'rq-13', 'inv-2', 'inv-3'])
+    expect(model.rows.map((row) => row.order.number)).toEqual(['SEED-SO-0002', 'SEED-SO-0011'])
+    expect(model.rows[0]!.anchor).toBe('cm-Order-o-2')
+    expect(model.rows[0]!.order.href).toBe(`${PREFIX}/sales/orders/o-2?tab=money#payments`)
+    const line = (at: number, locale: Locale) => model.rows[at]!.steps.map((step) => sayIn(locale)(step.words)).join(' · ')
+    expect(line(0, 'en')).toBe(`Deposit ${m(16800, 'en')}: paid · On the invoice ${m(39200, 'en')}: part paid`)
+    expect(line(0, 'it')).toBe(`Acconto ${m(16800, 'it')}: pagato · Alla fattura ${m(39200, 'it')}: pagato in parte`)
+    expect(line(1, 'en')).toBe(`Deposit ${m(300000, 'en')}: overdue · On the invoice ${m(700000, 'en')}: not due yet`)
+    expect(line(1, 'it')).toBe(`Acconto ${m(300000, 'it')}: scaduto · Alla fattura ${m(700000, 'it')}: non ancora dovuto`)
     expect(COLLECT_SHOWN).toBe(10)
-    expect(model.answer.map(sayIn('en'))).toEqual(['6 open: 3 invoices and 3 deposit and before-shipping requests', '2 late', `next due ${d('2026-11-26', 'en')}`])
-    expect(model.rows[1]!.order?.href).toBe(`${PREFIX}/sales/orders/o-rq-11?tab=money#about-DepositRequest-rq-11`)
-    expect(model.rows[0]!.order?.href).toBe(`${PREFIX}/sales/orders/o-2?tab=money#invoices`)
   })
 
-  it('what the step holds comes from its kind (Z26 b); an extra deposit only when the order read says so (Z26 a)', () => {
-    const rows = collectOf(input('owner'), PREFIX)!.rows
-    expect(rows.find((row) => row.id === 'rq-11')!.notes.map((note) => note.word.key)).toEqual(['orders:moneyTab.plan.note.productionWaits'])
-    expect(rows.find((row) => row.id === 'rq-12')!.notes.map((note) => note.word.key)).toEqual(['orders:moneyTab.plan.note.holdsShipment'])
-    const extra = requestItem('rq-14', '2026-11-30', 100000, { stepKind: null })
-    const openOrders = [{ id: 'o-rq-14', number: 'SEED-SO-0014', currency: 'EUR', deposit: { state: 'NOT_NEEDED' as const, dueDate: '2026-11-30', extraOpenDue: '2026-11-30' } }]
-    const model = collectOf(input('owner', { openItems: partReady({ items: [extra], creditBalance: [] }), openOrders }), PREFIX)!
-    expect(model.rows[0]!.kind).toBe('EXTRA')
-    expect(model.rows[0]!.notes).toEqual([])
-    expect(collectOf(input('owner', { openItems: partReady({ items: [extra], creditBalance: [] }) }), PREFIX)!.rows[0]!.kind).toBe('DEPOSIT')
-  })
-
-  it('the acts per role: ONE act per row; Waive only for the Owner; Sales and Read-only: no act, only doors; never Open for payment, Ask again, Undo or Stop the page', () => {
-    const owner = collectOf(input('owner'), PREFIX)!.rows.find((row) => row.id === 'rq-11')!
-    expect(owner.act?.id).toBe('record')
-    expect(owner.more.map((item) => item.id)).toEqual(['send', 'MOVE_DUE', 'REPLACE_DEPOSIT', 'waive', 'openOrder', 'show', 'link'])
-    const finance = collectOf(input('finance'), PREFIX)!.rows.find((row) => row.id === 'rq-12')!
-    expect(finance.more.map((item) => item.id)).toEqual(['send', 'MOVE_DUE', 'openOrder', 'show', 'link'])
+  it('without the price grain (Sales, Read-only): the same line in words, never an amount', () => {
     for (const role of ['sales', 'readonly'] as const) {
-      for (const row of collectOf(input(role), PREFIX)!.rows) {
-        expect(row.act, `${role} ${row.id}`).toBeNull()
-        expect(row.amount, `${role} ${row.id}`).toBeNull()
-        expect(row.more.filter((item) => (IN_PLACE_ACTS as readonly string[]).includes(item.id)).map((item) => item.id), `${role} ${row.id}`).toEqual([])
-        for (const note of row.notes) expect(amountsOf(note.word), `${role} ${row.id}`).toEqual([])
-      }
+      const rows = collectOf(input(role), PREFIX)!.rows
+      expect(rows[0]!.steps.map((step) => sayIn('en')(step.words)).join(' · '), role).toBe('Deposit: paid · On the invoice: part paid')
+      for (const row of rows) for (const step of row.steps) expect(amountsOf(step.words), `${role} ${row.order.number}`).toEqual([])
     }
-    for (const role of ['owner', 'finance', 'sales', 'readonly'] as const)
-      for (const row of collectOf(input(role), PREFIX)!.rows) expect(row.more.map((item) => item.id).join(' '), role).not.toMatch(/open\b|ASK_AGAIN|undo|stopPage/)
-    // Accept short only on a row the server's figures call short (part paid: Z26 f).
-    const short = requestItem('rq-15', '2026-11-30', 99000, { amount: 100000, openAmount: 1000 })
-    const part = collectOf(input('owner', { openItems: partReady({ items: [short], creditBalance: [] }) }), PREFIX)!.rows[0]!
-    expect(part.more.map((item) => item.id)).toContain('ACCEPT_SHORT')
-    expect(part.of).toBe(100000)
   })
 
-  it('an invoice: Record payment… is Finance\'s door (euro only — Z21: a CHF row has no act, its ⋯ says why); its stop or reminder said on the row (Z26 c)', () => {
-    const rows = collectOf(input('owner'), PREFIX)!.rows
-    expect(rows[0]!.act).toMatchObject({ id: 'payInvoice', href: `${PREFIX}/finance/payments?new=1&invoice=inv-1` })
-    const chf = invoiceItem('inv-9', '2026-12-01', 435000, { currency: 'CHF' })
-    const row = collectOf(input('owner', { openItems: partReady({ items: [chf], creditBalance: [] }) }), PREFIX)!.rows[0]!
-    expect(row.act).toBeNull()
-    expect(row.more[0]).toMatchObject({ id: 'payInvoice', held: { key: 'cm.collect.euroOnly', params: { currency: 'CHF' } } })
-    const stop: ReminderStop = { id: 's-1', company: COMPANY_A, customer: CUSTOMER, invoice: { id: 'inv-1', number: 'FT-2026-00001' }, reason: 'PROMISE_TO_PAY', until: '2026-11-30', note: null, state: 'holding', holdsReminders: [], createdAt: '2026-11-20T09:00:00Z', createdBy: null, liftedAt: null, liftedBy: null, liftReason: null, can: { change: true, lift: true }, version: 1 }
-    const reminder = { id: 'r-1', level: 2, status: 'SENT', sentAt: '2026-11-18T09:00:00Z', preparedAt: '2026-11-17T09:00:00Z', invoices: [{ id: 'inv-2', number: 'FT-2026-00002', issueDate: null, dueDate: null }] } as unknown as Reminder
-    const joined = collectOf(input('owner', { stops: partReady([stop]), reminders: partReady([reminder]) }), PREFIX)!.rows
-    expect(sayIn('en')(joined.find((entry) => entry.id === 'inv-1')!.notes[0]!.word)).toBe(`Promise to pay until ${d('2026-11-30', 'en')}: reminders are stopped`)
-    expect(sayIn('en')(joined.find((entry) => entry.id === 'inv-2')!.notes[0]!.word)).toBe(`Reminder level 2 sent ${formatDate('2026-11-18T09:00:00Z', { locale: 'en' })}`)
+  it('no payment act on a row (they are on the order\'s Money tab); its More actions menu keeps Promise to pay / dispute… (per open invoice of the order), Show in the thread, Copy link', () => {
+    for (const role of ['owner', 'finance'] as const) {
+      const rows = collectOf(input(role), PREFIX)!.rows
+      expect(rows[0]!.more.map((item) => item.id), role).toEqual(['stop', 'stop', 'stop', 'show', 'link'])
+      expect(rows[0]!.more.flatMap((item) => (item.invoice ? [item.invoice.id] : [])), role).toEqual(['inv-1', 'inv-2', 'inv-3'])
+      expect(sayIn('en')(rows[0]!.more[0]!.label)).toBe('Promise to pay / dispute… · FT-2026-00001')
+      expect(rows[1]!.more.map((item) => item.id), role).toEqual(['show', 'link'])
+    }
+    for (const role of ['sales', 'readonly'] as const) for (const row of collectOf(input(role), PREFIX)!.rows) expect(row.more.map((item) => item.id), `${role} ${row.order.number}`).toEqual(['show', 'link'])
   })
 
-  it('left out without payments.view; reading; failed with its own problem', () => {
-    expect(collectOf(input('owner', { can: { ...moneyTabCanOf(ROLES.owner), payments: false }, openItems: null }), PREFIX)).toBeNull()
-    expect(collectOf(input('owner', { openItems: READING }), PREFIX)?.reading).toBe(true)
-    expect(collectOf(input('owner', { openItems: partFailed('problem.read.unavailable') }), PREFIX)?.problem).toBe('problem.read.unavailable')
+  it('left out without payments.view or without the read (never 0); reading; failed with its own problem; no order in work: no row', () => {
+    expect(collectOf(input('owner', { can: { ...moneyTabCanOf(ROLES.owner), payments: false } }), PREFIX)).toBeNull()
+    expect(collectOf(input('owner', { worth: null }), PREFIX)).toBeNull()
+    expect(collectOf(input('owner', { worth: READING }), PREFIX)?.reading).toBe(true)
+    expect(collectOf(input('owner', { worth: partFailed('problem.read.unavailable') }), PREFIX)?.problem).toBe('problem.read.unavailable')
+    expect(collectOf(input('owner', { worth: partReady({ ...WORTH, collect: [] }) }), PREFIX)?.rows).toEqual([])
   })
 })
 
@@ -340,7 +358,7 @@ describe('F-CM-103: the reads (cm-w1 W1.2; 13-backend §1.3, §1.4, §5.2)', () 
   it('every read names THIS customer, and no hook filters a list by customer (the ageing is split by COMPANY only)', () => {
     const tab = source('./use-customer-money-tab.ts')
     const page = source('../../money/hooks.ts')
-    for (const call of ['openRefunds(api', 'listStops(api', 'listReminders(api', 'getOrderSummary(api', 'shippedOfCustomer(api']) {
+    for (const call of ['openRefunds(api', 'listStops(api', 'listReminders(api', 'getOrderSummary(api', 'shippedOfCustomer(api', 'orderWorthOf(api' /* owr-s2-32 */]) {
       const line = tab.split('\n').find((text) => text.includes(call))
       expect(line, call).toBeDefined()
       expect(line, call).toContain('partyId')
@@ -426,33 +444,30 @@ describe('F-CM-101: the views (cm-w1 W1.3; 10-design §1, §2; 18-lead-settles L
   })
 })
 
-describe('F-CM-201: To collect\'s acts in place (cm-w2 W2.1; 13-backend §4.1, §4.2; Z5)', () => {
+describe('F-CM-201 → owr-s2-32 step 5c: each act of today\'s To-collect rows, checked on the office order\'s Money tab', () => {
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-  it('a request row\'s acts are the money door\'s ONE rule (cm-k2 rowActsOf), hidden without the right; Finance\'s stopsCanOf decides the stop', () => {
-    expect(source('./collect.ts')).toContain('rowActsOf({ stepKind: item.stepKind ?? null')
-    expect(source('./model.ts')).toContain('door: doorCanOf(permissions)')
-    expect(source('./model.ts')).toContain('remindersManage: stopsCanOf(permissions).manage')
-    const invoice = (role: Role) => collectOf(input(role), PREFIX)!.rows.find((row) => row.id === 'inv-1')!.more.map((item) => item.id)
-    expect(invoice('owner')).toContain('stop')
-    expect(invoice('finance')).toContain('stop')
-    for (const role of ['sales', 'readonly'] as const) expect(invoice(role), role).not.toContain('stop')
+  it('moved: Record a payment, Send the page, Move due day, Change the deposit, Accept short, Waive, Record payment on an invoice, Credit note — each on the order\'s Money tab', () => {
+    const plan = source('../../../orders/record/money/plan.ts')
+    for (const id of ['record', 'send', 'MOVE_DUE', 'REPLACE_DEPOSIT', 'ACCEPT_SHORT', 'waive', 'payInvoice']) expect(plan, id).toContain(`acts.push({ id: '${id}'`)
+    expect(source('../../../orders/record/money/invoices.ts')).toContain("id: 'credit', label: word('moneyTab.invoices.door.credit')")
+    // The tab opens no order window any more: the money door went (the row opens the order's Money tab).
+    expect(source('./CustomerMoney.tsx')).not.toContain('OrderMoneyWindow')
+    expect(source('./use-money-windows.ts')).not.toContain('useOrderMoneyDoor')
+    expect(source('./model.ts')).not.toContain('doorCanOf')
   })
 
-  it('the windows are the owners\' own, mounted in place, never copied: the order\'s through the door, Finance\'s stop container in ONE centred window', () => {
+  it('kept (the Owner\'s D12 rule): Promise to pay / dispute… — the order\'s Money tab has none — opens Finance\'s stop container in ONE centred window', () => {
+    for (const file of ['plan.ts', 'invoices.ts']) expect(source(`../../../orders/record/money/${file}`), file).not.toMatch(/Promise to pay|reminders\.manage|reminder-stops|stopsCanOf/)
+    expect(source('./model.ts')).toContain('remindersManage: stopsCanOf(permissions).manage')
     const container = source('./CustomerMoney.tsx')
-    expect(container).toContain('<OrderMoneyWindow model={windows.door.model} actions={windows.door.actions} />')
+    expect(container).toContain('onStop={windows.onStop}')
     expect(container).toContain('<StopWindow partyId={party.id} ask={windows.stop}')
     const stop = source('./StopWindow.tsx')
     expect(stop).toContain('<ReminderDepth reminder={{ customer: { id: partyId }')
     expect(stop).not.toMatch(/<form|<Field|<Select|<DateInput/)
-    expect(source('./use-money-windows.ts')).toContain('useOrderMoneyDoor(api, {')
     // Finance's container: ONE type line (the fields it reads), nothing else.
     expect(source('../../../../finance/receivables/reminder-stops/ReminderDepth.tsx')).toContain("reminder: Pick<Reminder, 'status' | 'invoices' | 'trusted'> & { readonly customer: { readonly id: string } }")
-    // The door is opened only for a request row with its order; the stop only for an invoice row.
-    const windows = source('./use-money-windows.ts')
-    expect(windows).toContain("if (row.target === 'INVOICE') setStop(")
-    expect(windows).toContain("if (row.target === 'DEPOSIT_REQUEST' && row.order) open(")
   })
 })
 
@@ -523,7 +538,9 @@ describe('F-CM-104: the page (cm-w1 W1.4; 13-backend §5.3–§5.6; Z11, Z27, D2
     const view = page('../view/CustomerRecordView.tsx')
     expect(view).toContain("{tab === 'money' && moneyTab}")
     expect(view).toContain("{tab === 'work' && moneyTabNote && <MoneyTabNote />}")
-    expect(view).toContain('moneyBadgeOf({ can: { receivables: moneyModel.can.receivables, payments: !!moneyModel.can.payments, price: moneyModel.can.price }')
+    // owr-s2-32 step 3b (pin moved): the count is the customer's open "I paid" notices only, never what is late.
+    expect(view).toContain('const moneyCount = saysPaid !== null && saysPaid > 0 ? saysPaid : undefined')
+    expect(view).not.toContain('moneyBadgeOf')
     expect(view).toContain("id === 'money' ? moneyCount : undefined")
     // The old tab is no longer mounted (it goes in cm-w3 W3.4, after a grep on main).
     expect(view).not.toContain('<MoneyTab ')
@@ -814,7 +831,7 @@ describe('the wall tests, by name (15-steps; cm-t T.2)', () => {
   it('customer B sees nothing of customer A', () => {
     // Every read of the tab names THIS customer (the reminders' switch is the company's: no customer in it).
     const hook = source('./use-customer-money-tab.ts')
-    for (const call of ['openRefunds(api', 'listStops(api', 'listReminders(api', 'getOrderSummary(api', 'shippedOfCustomer(api', 'listInvoices(api', 'listPayments(api', 'creditBalanceOf(api', 'listRefunds(api', 'getCreditLimits(api', 'getCommercialTerms(api', 'customerTrust(api', 'listOrders(api', 'getMargins(api']) {
+    for (const call of ['openRefunds(api', 'listStops(api', 'listReminders(api', 'getOrderSummary(api', 'shippedOfCustomer(api', 'orderWorthOf(api' /* owr-s2-32 */, 'listInvoices(api', 'listPayments(api', 'creditBalanceOf(api', 'listRefunds(api', 'getCreditLimits(api', 'getCommercialTerms(api', 'customerTrust(api', 'listOrders(api', 'getMargins(api']) {
       const line = hook.split('\n').find((text) => text.includes(call))
       expect(line, call).toBeDefined()
       expect(line, call).toContain('partyId')
@@ -1033,7 +1050,8 @@ describe('cm-fx4: the walk\'s gaps', () => {
     expect(chase).not.toContain('[...menu, { id: \'link\', label: say(word(\'orders:moneyTab.menu.copyLinkRow\'))')
     expect(chase).toContain('<ReminderRowView key={row.anchor} row={row} say={sayIn(row.currency)} />')
     expect(view('ReceivedSection.tsx')).toContain('· ${row.reference}')
-    expect(view('CollectSection.tsx')).toContain('`${what} · ${row.order.number}`')
+    // owr-s2-32 step 5c — MOVED: one row per order; its More actions menu says the order's number.
+    expect(view('CollectSection.tsx')).toContain("label={say(word('cm.collect.rowMore', { params: { row: row.order.number } }))}")
   })
 
   it('M-6: without prices the refund is said once, with its day', () => {
@@ -1085,10 +1103,10 @@ describe('cm-fx4: the walk\'s gaps', () => {
   })
 
   // ---- cm-fx5: the re-walk's gaps R-2, R-3 (30-walk.md §6)
-  it('R-2: an invoice row of To collect is named by its kind and number — never the same ⋯ name as its row in Invoices', () => {
+  it('R-2 → owr-s2-32 step 5c: a To-collect row is ONE order — named by its number, never an invoice row (the invoices are in Invoices & credit notes)', () => {
     const collect = view('CollectSection.tsx')
-    expect(collect).toContain('const name = row.invoice?.number ? `${what} · ${row.invoice.number}` : row.order?.number ? `${what} · ${row.order.number}` : what')
-    expect(collect).not.toContain('const name = row.invoice?.number ??')
+    expect(collect).toContain("label={say(word('cm.collect.rowMore', { params: { row: row.order.number } }))}")
+    expect(collect).not.toContain('row.invoice')
   })
 
   it('R-3, S-1: a list where no row has words gives the words column back, and "when" keeps the 214px column of the lists beside it', () => {

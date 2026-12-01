@@ -11,6 +11,7 @@ import { measureVoice } from './media'
 import { answersCalls, mediaName } from './model'
 // owr-s5-19 step 2 (look rows W-14 (t), W-6, W-97 (1)): a floor window names the basket by its NAME ("B-0001J2"), never its card code.
 import { basketNameOf } from '../model'
+import { BASKET_NS } from '../parts'
 import { problemWords } from './view/HelpWindowView'
 import { MediaWindow } from './view/MediaWindow'
 import { ProblemCardView, type CardAction } from './view/ProblemCardView'
@@ -64,6 +65,7 @@ export function ProblemCard({ read, onChanged }: CardProps) {
 function OpenProblemCard({ read, flag, onChanged }: CardProps & { readonly flag: CallFlag }) {
   const { api, online, me, sessionEnded } = useFloor()
   const t = useT('floor-help2')
+  const tb = useT(BASKET_NS)
   const feedback = useConfirmFeedback()
   const { pending, answer } = usePendingAnswer(onChanged)
   const [media, setMedia] = useState<'PHOTO' | 'AUDIO' | null>(null)
@@ -94,7 +96,7 @@ function OpenProblemCard({ read, flag, onChanged }: CardProps & { readonly flag:
     if (!answer.ok) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
-      return setFailed(problemWords(t, answer.problem))
+      return setFailed(problemWords(t, answer.problem, tb))
     }
     feedback('success')
     setMedia(null)
@@ -110,7 +112,7 @@ function OpenProblemCard({ read, flag, onChanged }: CardProps & { readonly flag:
     if (!answer.ok) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
-      return setFailed(problemWords(t, answer.problem))
+      return setFailed(problemWords(t, answer.problem, tb))
     }
     feedback('success')
     setSpotOpen(false)

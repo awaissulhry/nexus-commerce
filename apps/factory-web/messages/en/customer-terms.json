@@ -146,8 +146,19 @@
       "viesInvalid": "VIES: not valid — Italian VAT applies",
       "viesUnchecked": "VAT number not checked with VIES"
     },
+    "kv": {
+      "deposit": "Deposit",
+      "prices": "Prices",
+      "deliveryWith": "{terms} · {carrier}"
+    },
     "hold": {
       "none": "No hold. Orders start as usual.",
+      "design": {
+        "lead": "On hold.",
+        "rest": "The office starts no new order for this customer: “New order” is off here, and an incoming order says “Customer on hold” before you confirm it. Running orders go on. The customer reads nothing of it.",
+        "by": "{name} · {date}",
+        "byCheck": "A credit check · {date}"
+      },
       "answer": {
         "every": "On hold since {date}, for every company ({reason}).",
         "with": "On hold since {date} with {company} ({reason}).",
@@ -244,6 +255,7 @@
       "moneyDoor": "Credit & terms in Money ›",
       "history": "History of the terms ›",
       "pays": "How it pays",
+      "more": "More: every term with each of our companies",
       "order": "Ordering rules",
       "delivery": "Delivery",
       "companies": "With each of our companies",

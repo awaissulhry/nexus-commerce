@@ -8,6 +8,7 @@ import { FLOOR_LOCALE_NAMES } from '../../lib/i18n/locales'
 import { useT } from '../../lib/i18n/provider'
 import { phoneJobsOf, tabletMeJobsOf } from '../basket/home/home-kit'
 import { mediaName } from '../basket/help/model'
+import { BASKET_NS } from '../basket/parts'
 import { measureVoice } from '../basket/help/media'
 import { problemWords } from '../basket/help/view/HelpWindowView'
 import { headDepartmentOf, usePhoneHead } from '../frame/phone-head'
@@ -41,6 +42,7 @@ export function FloorMe() {
   const router = useFloorRouter()
   const feedback = useConfirmFeedback()
   const t = useT('floor-help2')
+  const tb = useT(BASKET_NS)
   const { frame, onFrame } = store.frame('tile.me', { showHome: true })
   // owb-fl7: the floor's own language (Urdu where offered): the department names and the language buttons.
   const { api, me, online, floorLocale: locale, queue, queueSnapshot, sessionEnded } = store
@@ -112,7 +114,7 @@ export function FloorMe() {
       if (!up.ok) {
         if (up.problem.kind === 'signedOut') return void sessionEnded()
         feedback('error')
-        return setTell({ kind: 'draft', failed: problemWords(t, up.problem) })
+        return setTell({ kind: 'draft', failed: problemWords(t, up.problem, tb) })
       }
       voiceFileId = up.value.fileId
     }
@@ -127,7 +129,7 @@ export function FloorMe() {
       if (!result.answer.ok) {
         if (result.answer.problem.kind === 'signedOut') return void sessionEnded()
         feedback('error')
-        return setTell({ kind: 'draft', failed: problemWords(t, result.answer.problem) })
+        return setTell({ kind: 'draft', failed: problemWords(t, result.answer.problem, tb) })
       }
     } else {
       // Without the name: one try, online only; it never waits on the phone (the queue keeps who and which phone).
@@ -135,7 +137,7 @@ export function FloorMe() {
       if (!answer.ok) {
         if (answer.problem.kind === 'signedOut') return void sessionEnded()
         feedback('error')
-        return setTell({ kind: 'draft', failed: answer.problem.kind === 'offline' ? t('tell.held.anonOffline') : problemWords(t, answer.problem) })
+        return setTell({ kind: 'draft', failed: answer.problem.kind === 'offline' ? t('tell.held.anonOffline') : problemWords(t, answer.problem, tb) })
       }
     }
     feedback('success')

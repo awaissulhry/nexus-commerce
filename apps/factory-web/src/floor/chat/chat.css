@@ -280,9 +280,14 @@
   max-inline-size: 190px;
 }
 
+/* owr-s5-24 step 2 (look S5-3b; P v2.css:694 `.cd-row mark`: a light yellow ground, dark text, round 3 px, 1 px each side, the same in
+   dark): the found word on YELLOW with the dark text in both themes — the DS signal yellow lightened with white (as P's amber 200), the
+   DS darkest grey; never the warning's peach */
 .fw-fchat-hit mark {
-  background: var(--nds-warning-soft);
-  color: inherit;
+  padding: 0 1px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--nds-signal-yellow-dark) 55%, var(--nds-white));
+  color: var(--nds-grey-900);
 }
 
 .fw-fchat-x {
@@ -498,13 +503,15 @@
   font-size: 17px;
 }
 
-/* owr-s5-20 step 4 (look S5-5 (1); P v2.css:802-803 `.rbtn[aria-pressed="true"]`: the pressed ground, line and colour, a 3 px ring): the
-   @ is drawn PRESSED while its choice is open or one is picked — the DS's pressed look (FilterChip's on: --nds-fchip-on-*) and the
-   prototype's ring. One class above S1's round-button rule (`.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn`), which drew it plain. */
+/* owr-s5-20 step 4 (look S5-5 (1)): the @ is drawn PRESSED while its choice is open or one is picked, one class above S1's round-button
+   rule (`.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn`), which drew it plain. owr-s5-24 steps 10 + 10b (BASE's pin portal/shell/
+   pressed-chip.vitest: no floor sheet re-points the DS chip's pressed colours; they never reach a plain DS button anyway): the pressed
+   look written straight from the prototype, P v2.css:802-803 `.rbtn[aria-pressed="true"]` — the primary's soft ground, the primary's
+   line and colour, a 3 px ring of the soft step — on the DS tokens of the same names */
 .fw-fchat .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn.fw-fchat-atb[aria-pressed='true'] {
-  border-color: var(--nds-fchip-on-border);
-  background: var(--nds-fchip-on-bg);
-  color: var(--nds-fchip-on-fg);
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+  color: var(--nds-primary);
   box-shadow: 0 0 0 3px var(--nds-primary-soft);
 }
 

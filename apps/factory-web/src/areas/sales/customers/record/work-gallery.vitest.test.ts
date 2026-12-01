@@ -26,8 +26,7 @@ describe('cw T.1: the cases the design asks for', () => {
     expect(CW.map((item) => item.id)).toEqual([
       'cw-busy',
       'cw-busy-widest',
-      'cw-switch-off',
-      'cw-two-companies',
+      'cw-switch-off', // owr-s2-32 step 4b: 'cw-two-companies' went with the foot line (it showed only the foot)
       'cw-drafts-only',
       'cw-no-order',
       'cw-all-done',
@@ -88,19 +87,15 @@ describe('cw T.1: the cases the design asks for', () => {
 })
 
 describe('cw T.1: what each case shows (the parts that draw on the server)', () => {
-  it('the foot line: the order the rows stand in and the customer\'s urgency — on, off (with the door), two companies', () => {
-    expect(html('cw-busy')).toContain('Customer urgency: 3 of at most 3 urgent now.')
-    expect(html('cw-busy', 'it')).toContain('Urgenza cliente: 3 di al massimo 3 urgenti ora.')
-    const off = html('cw-switch-off')
-    expect(off).toContain('Customer urgency is off for ')
-    expect(off).toContain('(our priority, then promise date)')
-    expect(off).toContain('?tab=portal#production-limits')
-    expect(off).not.toContain('urgent now.')
-    expect(html('cw-two-companies')).toContain('Customer urgency: Seed A 2 of at most 3 · Seed B 1 of at most 3 urgent now.')
-    // Not read (no order at all): the sort only — never "0 of …", never "off".
-    const none = html('cw-no-order')
-    expect(none).not.toContain('urgent now.')
-    expect(none).not.toContain('Customer urgency is off')
+  // owr-s2-32 step 4b (pin moved; S2's answer, the Owner 11-29: words with no place in the design are left out): no foot line under the
+  // sheet — the design's card ends with its rows (prototype rec.js:203 sheetfoot "n rows · ⓘ").
+  it('no foot line: neither the order the rows stand in nor the customer\'s urgency is said under the sheet', () => {
+    for (const id of ['cw-busy', 'cw-switch-off', 'cw-no-order'])
+      for (const locale of LOCALES) {
+        const page = html(id, locale)
+        expect(page, `${id} ${locale}`).not.toMatch(/urgent now\.|urgenti ora\.|Customer urgency is off|our priority, then promise date/)
+        expect(page, `${id} ${locale}`).not.toContain('fw-cw-foot')
+      }
   })
 
   it('the switch off: no row carries a customer chip', () => {
@@ -169,7 +164,7 @@ describe('cw T.1: the made-up windows say what their labels say (the rules, on t
 
   it('the fixtures mount the real parts: the sheet, the band, the foot, the thread — never a drawing of their own', () => {
     const source = readFileSync(new URL('./fixtures.ts', import.meta.url), 'utf8')
-    expect(source).toContain('createElement(WithMessages, { namespaces: [SHEET_NS] }, createElement(WorkFoot, { line: foot }))')
+    expect(source).not.toContain('WorkFoot') // owr-s2-32 step 4b: the foot line went (no place in the design)
     expect(source).toContain('actions: work.live ? liveDoors(work, can.price) /* cw T.1 */ : workDoors(work, can.price)')
     expect(source).toContain('...live, // cw T.1: the live tab\'s own options, over the earlier cases\' ones')
     expect(source).toContain('return createElement(ThreadCase, {')

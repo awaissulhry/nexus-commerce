@@ -83,11 +83,12 @@ describe('O8: the design’s columns first, the rest in Customise; the face only
 
 describe('O8: the shared list and frame change only the customers’ face', () => {
   const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
-  it('PartiesListView: the side’s top card in place of the head, ONE More toggle, the frame’s tools only while More is open', () => {
+  // owr-s2-32 step 1b (pin moved; look S2-23a / C-O8): no "More ▾" toggle in the count bar — the page's ONE More actions menu, in the top card.
+  it('PartiesListView: the side’s top card in place of the head, given the page’s ONE More menu; the frame’s tools only while it says so', () => {
     const view = read('../../../parties/_shared/view/PartiesListView.tsx')
-    expect(view).toContain('lean.top')
+    expect(view).toContain('lean.top(leanMenu')
     expect(view).toContain("toolsShown={lean ? leanMoreShown : undefined")
-    expect(view).toContain("aria-controls=\"fw-pty-lean-more\"")
+    expect(view).not.toContain('aria-controls="fw-pty-lean-more"')
     expect(view).toContain("c('lean.more')")
     expect(view).toContain('barOf([...(depth?.acts ?? []), ...sharedActs], exportShown, lean?.promoted)')
   })
@@ -117,5 +118,55 @@ describe('O8: every word of the face in en and it, the same placeholders, no "�
     }
     expect((CATALOGUE.en['customers-list'] as Record<string, string>)['lean.group.NOT_SENT']).toBe('Waiting for the print')
     expect((CATALOGUE.en['customers-list'] as Record<string, string>)['lean.group.DONE']).toBe('Delivered')
+  })
+})
+
+describe('owr-s2-32 step 1 (look S2-23a / C-O8; prototype rec.js:258 bulkBar, v2.css:443 `.sheet .ck`) — the strip’s Add a task and square row ticks', () => {
+  const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
+  it('Add a task in the design’s words: no "…", no count, in en and it', () => {
+    expect((CATALOGUE.en['customers-list'] as Record<string, string>)['lean.task']).toBe('Add a task')
+    expect((CATALOGUE.it['customers-list'] as Record<string, string>)['lean.task']).toBe('Aggiungi un’attività')
+  })
+  it('the design face relabels ONLY Add task, with the design’s plus (the page and the design view share leanBarActs)', () => {
+    const columns = read('./columns.tsx')
+    expect(columns).toContain("act.id === 'task' ? { ...act, label: c('lean.task'), icon: <Plus size={13} aria-hidden /> } : act")
+    expect(read('./use-customers-depth.tsx')).toContain('acts: lean ? leanBarActs(acts, c) : acts')
+    expect(read('../view/CustomersView.tsx')).toContain('lean ? leanBarActs(')
+  })
+  it('the rows’ tick boxes square: the page’s wrapper names the DS’s smallest radius, draws no box of its own; never packages/ui', () => {
+    const css = read('./list.css')
+    expect(css).toMatch(/\.fw-cul \{\s*display: contents;\s*--nds-grid-checkbox-radius: var\(--nds-radius-xs\);\s*\}/)
+    expect(read('../CustomersPage.tsx')).toContain('<div className="fw-cul">')
+    expect(read('../view/CustomersView.tsx')).toContain('<div className="fw-cul">')
+  })
+})
+
+describe('owr-s2-32 step 1b (look S2-23a / C-O8; prototype rec.js:256-258 custList, ui.js:196 bulkBar) — the strip under the kept bar, ONE More', () => {
+  const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
+  const view = read('../../../parties/_shared/view/PartiesListView.tsx')
+  it('the design face only: the count bar stays above the strip, "Export" without a count, no More ▾ in the strip; every other face as before', () => {
+    expect(view).toContain('...(lean ? { under: true, exportPlain: true } : { trailing: moreActs /* F-CL-103 */ })')
+  })
+  it('the count bar holds the order in words only ("5 customers · Most urgent first"): no button in it', () => {
+    const right = view.slice(view.indexOf('const leanRight = lean ? ('), view.indexOf(') : null', view.indexOf('const leanRight = lean ? (')))
+    expect(right).toContain("c(`sort.${sort.value}`)")
+    expect(right).not.toMatch(/<Button|<Menu/)
+  })
+  it('the ONE More actions menu names every working act the design has no place for: the ticked rows\' other acts, the extras\' toggle, New, the re-check', () => {
+    const menu = view.slice(view.indexOf('const leanMenuItems: MenuItemDef[] = lean'), view.indexOf('const leanMenu = lean ? ('))
+    expect(menu).toContain('...bar.more.map(')
+    expect(menu).toContain("{ id: 'tools', label: c('lean.tools'), checked: leanMoreShown")
+    expect(menu).toContain("{ id: 'new', label: t(`${side}.new.action`)")
+    expect(menu).toContain('...moreItems')
+    // the extras' row lost New and the ⋯ (now menu lines); Import, the Needs us door and Updated stay in it
+    const tools = view.slice(view.indexOf('<span className="fw-pty-lean-more" id="fw-pty-lean-more">'), view.indexOf('</span>', view.indexOf('<span className="fw-pty-lean-more"')))
+    expect(tools).not.toMatch(/newButton|moreMenu/)
+    expect(tools).toContain('{headActions}')
+    for (const locale of LOCALES) expect((CATALOGUE[locale]['customers-list'] as Record<string, string>)['lean.tools'], locale).toBeTruthy()
+  })
+  it('the top card draws the menu last in its head; the design view and the page pass it alike', () => {
+    expect(read('./view/CustomersTop.tsx')).toContain('...(more ? [<Fragment key="more">{more}</Fragment>] : [])')
+    expect(read('./use-customers-depth.tsx')).toContain('top: (more: ReactNode) => <CustomersTop ')
+    expect(read('../view/CustomersView.tsx')).toContain('top: (more: ReactNode) => <CustomersTop ')
   })
 })

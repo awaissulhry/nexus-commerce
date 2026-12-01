@@ -11,6 +11,8 @@ import { GiveWindow } from '../../leader/GiveWindow'
 import { setFirst, tellLate, type LATE_DAYS, type LateReason } from '../api'
 import { basketNameOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
+import { problemWordsOf } from '../refusal'
+import type { TaskProblem } from '../../tasks/shared/task-api'
 import { LateWindow } from './LateWindow'
 import '../basket.css'
 
@@ -34,7 +36,8 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
   const { can, basket, flags } = view
   if (!can.give && !can.flag && !can.late) return null
 
-  const failed = (kind: string, message?: string) => (kind === 'refused' ? message || tb('dock.failed') : kind === 'offline' ? tb('dock.needsNetwork') : tb('dock.failed'))
+  // owr-s5-24 step 9 (b): a refusal in the floor's own words (../refusal.ts), never the office's English
+  const failed = (problem: TaskProblem) => problemWordsOf(problem, tb)
 
   const toggleFirst = async () => {
     if (busy) return
@@ -53,7 +56,7 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
     if (!answer.ok) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
-      return setSaid(failed(answer.problem.kind, answer.problem.kind === 'refused' ? answer.problem.message : undefined))
+      return setSaid(failed(answer.problem))
     }
     feedback('success')
     setSaid(tb(flags.first ? 'leader.firstOff' : 'leader.firstOn'))
@@ -78,7 +81,7 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
     if (!answer.ok) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
-      return setLate({ ...late, said: failed(answer.problem.kind, answer.problem.kind === 'refused' ? answer.problem.message : undefined) })
+      return setLate({ ...late, said: failed(answer.problem) })
     }
     feedback('success')
     setLate(null)

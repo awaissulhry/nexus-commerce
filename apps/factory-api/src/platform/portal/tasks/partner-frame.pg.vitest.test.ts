@@ -196,6 +196,108 @@ describe('the one task list (COL-043)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
   })
 })
 
+// owr-s3-21: an approval's task keeps ONE label, written in the language the office asked in; it filled both languages of the
+// task's words, so an English reader read Italian. Each reader now reads its own language: the task list and Home are built when
+// read and follow the person's own language (POST /portal/me/locale); a notice keeps ONE label — its reader's, as the fan-out
+// writes it (an English reader's row English, an Italian reader's row Italian; no label in a notice's params); the office reads
+// both — and customer B reads nothing of it. The request is made up (written past its guards: test data only) on a record that
+// keeps its label (a style); the customer's own numbers are order-news.pg's and task-labels.vitest's cases. It runs before the
+// mail tests, leaves no open request behind and both people in English again.
+describe('owr-s3-21: an approval asked in Italian reads in each reader’s own language', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const IT = 'Campione · JKT-RACE Made-up jacket'
+  const EN = 'Sample · JKT-RACE Made-up jacket'
+  const words = { it: `Approva ${IT}`, en: `Approve ${EN}` }
+
+  it('the list and Home in the person’s language, a notice in its reader’s; the office in both; nothing for another party', async () => {
+    const english = await signedIn(people.buyer)
+    const italian = await signedIn(people.admin)
+    // The admin reads Italian (the person's own language, by the portal's own route); the buyer stays English.
+    expect((await italian.post('/portal/me/locale', { locale: 'it' })).status).toBe(200)
+    try {
+      const requestId = newId()
+      await h.db.admin.query(`DO $$ BEGIN
+        SET LOCAL session_replication_role = replica;
+        INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "createdAt", "updatedAt")
+        VALUES ('${requestId}', '${tenant.id}', '${world.companyId}', 'Style', '${newId()}', '${world.partyId}', 'SAMPLE', 'Made-up: is the sample right?', now() + interval '5 days', now(), now());
+      END $$`)
+      // The task as approvals-out opens it: "<kind's name> · <record>" in the language asked in (Italian); no due date (no reminder).
+      const opened = await command(system(), { name: 'partnerTasks.open', input: { requestId } }, async (tools) => ({
+        taskId: (await openTaskInCommand(tools, { companyId: world.companyId, partyId: world.partyId, kind: 'APPROVE', record: { type: 'ApprovalRequest', id: requestId, label: IT }, sourceKey: `ApprovalRequest:${requestId}`, dueAt: null, askedBy: null })).task.id,
+      }))
+      const taskId = opened.result.taskId
+      expect(await fanOutAll()).toBeGreaterThanOrEqual(2)
+      // ONE label on each reader's notice, in that reader's own language — never the language asked in; no label in its params.
+      const stored = (await h.db.admin.query('SELECT "userId", "partyId", "recordLabel", params FROM "Notification" WHERE "recordType" = \'ApprovalRequest\' AND "recordId" = $1', [requestId])).rows as { userId: string; partyId: string; recordLabel: string; params: Record<string, unknown> }[]
+      expect(stored.map((row) => `${row.userId} ${row.recordLabel}`).sort()).toEqual([`${ids.buyer} ${EN}`, `${ids.admin} ${IT}`].sort())
+      for (const row of stored) {
+        expect(row.partyId).toBe(world.partyId)
+        expect(Object.keys(row.params).sort()).toEqual(['dueAt', 'kind', 'taskId'])
+      }
+
+      const mine = async (browser: Browser) => {
+        const list = await browser.get('/portal/tasks')
+        expect(list.status, JSON.stringify(list.body)).toBe(200)
+        return list.body.items.find((item: { id: string }) => item.id === taskId)
+      }
+      const told = async (browser: Browser) => (await browser.get('/portal/notifications')).body.items.find((item: { record: { id: string } }) => item.record.id === requestId)
+
+      // The ENGLISH reader: English, although it was asked in Italian; both languages of the words differ.
+      const forEnglish = await mine(english)
+      expect(forEnglish.record).toEqual({ type: 'ApprovalRequest', id: requestId, label: EN, words: { it: IT, en: EN } })
+      expect(forEnglish.words).toEqual(words)
+      expect(forEnglish.words.en).not.toContain('Campione')
+      expect(forEnglish).toMatchObject({ yours: null, detail: null })
+      const home = await english.get('/portal/home')
+      expect(home.body.waiting.find((item: { id: string }) => item.id === taskId)).toMatchObject({ record: { label: EN, words: { it: IT, en: EN } }, words })
+      const bell = await told(english)
+      expect(bell).toMatchObject({ messageKey: 'portal.task.opened', record: { type: 'ApprovalRequest', id: requestId, label: EN } })
+      expect(bell.sentence.en).toContain(`asks you: Approve ${EN}`)
+
+      // The ITALIAN reader of the same task: Italian — the list, and the notice as it was told.
+      const forItalian = await mine(italian)
+      expect(forItalian.record).toEqual({ type: 'ApprovalRequest', id: requestId, label: IT, words: { it: IT, en: EN } })
+      expect(forItalian.words).toEqual(words)
+      const theirBell = await told(italian)
+      expect(theirBell).toMatchObject({ messageKey: 'portal.task.opened', record: { type: 'ApprovalRequest', id: requestId, label: IT } })
+      expect(theirBell.sentence.it).toContain(`vi chiede: Approva ${IT}`)
+
+      // The task list is built when read: it follows a person's language at once (the buyer reads Italian, then English again).
+      try {
+        expect((await english.post('/portal/me/locale', { locale: 'it' })).status).toBe(200)
+        expect((await mine(english)).record.label).toBe(IT)
+      } finally {
+        await english.post('/portal/me/locale', { locale: 'en' })
+      }
+      expect((await mine(english)).record.label).toBe(EN)
+
+      // The office: each language in its own words; the label the task keeps (as asked) stays its one text.
+      const office = await sales.get(`/partners/${world.partyId}/tasks`)
+      expect(office.status, JSON.stringify(office.body)).toBe(200)
+      const asked = office.body.items.find((item: { id: string }) => item.id === taskId)
+      expect(asked.record).toEqual({ type: 'ApprovalRequest', id: requestId, label: IT, words: { it: IT, en: EN } })
+      expect(asked.words).toEqual(words)
+
+      // WALL: customer B reads nothing of A's request (list, Home, bell).
+      const stranger = await signedIn(people.otherBuyer)
+      for (const url of ['/portal/tasks', '/portal/home', '/portal/notifications']) {
+        const answer = await stranger.get(url)
+        expect(answer.status, url).toBe(200)
+        for (const marker of [taskId, requestId, 'JKT-RACE']) expect(JSON.stringify(answer.body), url).not.toContain(marker)
+      }
+      expect(await notificationsOf(ids.otherBuyer)).toEqual([])
+
+      // The office withdraws it (its answer reads the same words): nothing waits for the tests below.
+      const cancelled = await sales.post(`/partner-tasks/${taskId}/cancel`, { version: 1 })
+      expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200)
+      expect(cancelled.body.task).toMatchObject({ status: 'CANCELLED', words, record: { label: IT, words: { it: IT, en: EN } } })
+      expect((await english.get('/portal/tasks')).body.items).toEqual([])
+    } finally {
+      // The tests below read these people's mails and summaries in English.
+      await italian.post('/portal/me/locale', { locale: 'en' })
+    }
+  })
+})
+
 describe('notifications, e-mail settings and summaries (PLT-148, COL-063)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   let buyer: Browser
   let taskId: string
