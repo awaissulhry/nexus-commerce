@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
+import { ShieldCheck } from 'lucide-react'
+import { qcPointIcon } from './basket/dock/QcCard'
 import { basketHome } from './basket/fixtures'
 import { keepHome, offlineHomeOf } from './basket/home/kept'
 import { atFeedEnd, keptAtEnd, type Drawn } from './chat/view/Conversation'
@@ -308,5 +310,26 @@ describe('step 7 — the home with no network keeps this person\'s last lists re
     expect(view).toContain("setLoad(answer.problem.kind === 'offline' ? offlineHomeOf(person) : { state: 'unavailable' })")
     // the kept read is the home's own `ready` state: the lists drawn as read, the foot line is the frame's (owr-s5-25 step 7)
     expect(src('./frame/view/FloorFrameView.tsx')).toContain('<FloorOfflineLine online={frame.online} waiting={frame.pending} />')
+  })
+})
+
+describe('step 8 — P\'s shield WITH its check, and Will be late\'s info icon 3 px lower (W-90 (h5) (h6); P sprite `i-shield`, v2.css:1149 `.fq-n .ic`)', () => {
+  // The prototype's `shield` (its sprite `i-shield`) draws the shield AND the check path `m9 12 2 2 4-4`: lucide ShieldCheck.
+  it('each place P draws it: the handover\'s Quality tile, the handover note\'s Quality chip, the quality card\'s "Clean and complete"', () => {
+    for (const [file, map] of [['./leader/view/HandoverWindowView.tsx', 'const ICONS'], ['./leader/view/LeaderHomeView.tsx', 'const HAND_ICONS']] as const) {
+      const view = src(file)
+      expect(view, file).toContain(`${map}: Readonly<Record<HandIcon, typeof TriangleAlert>> = { alert: TriangleAlert, hourglass: Hourglass, sliders: SlidersVertical, layers: Layers, shield: ShieldCheck, more: Ellipsis }`)
+      expect(view, file).not.toMatch(/[ {]Shield[,} ]/)
+    }
+    expect(src('./leader/handover.ts')).toContain("QUALITY: 'shield',")
+    expect(qcPointIcon({ code: 'CLEAN', icon: null, photo: false })).toBe(ShieldCheck)
+    expect(src('./basket/dock/QcCard.tsx')).not.toMatch(/[ {]Shield[,} ]/)
+  })
+
+  it('Will be late\'s note: its info icon 3 px down, beside the first line of the 22 px line box', () => {
+    const basket = src('./basket/basket.css')
+    expect(ruleOf(basket, '.fw-bk-late > .fw-bk-steps-note > svg')).toContain('margin-top: var(--nds-space-3);')
+    expect(ruleOf(basket, '.fw-bk-steps-note > svg')).toContain('height: 1.125rem;')
+    expect(src('./basket/leader/LateWindow.tsx')).toMatch(/<p className="fw-bk-steps-note is-start">\s*<Info aria-hidden="true" \/>/)
   })
 })

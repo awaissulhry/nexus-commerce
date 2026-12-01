@@ -1631,6 +1631,11 @@ button.fw-bk-srow[aria-disabled='true'] {
   margin-top: var(--nds-space-12);
   line-height: 1.45;
 }
+/* owr-s5-26 step 8 (P v2.css:1149 `.fq-n .ic{width:18px;height:18px;margin-top:3px}`): the note's info icon 3 px lower, beside the words'
+   first line (the note stands from its top: `.is-start`). */
+.fw-bk-late > .fw-bk-steps-note > svg {
+  margin-top: var(--nds-space-3);
+}
 /* owr-s5-25 step 4 (look W-90 (h3): real 66 / P 76 px high, 8 / P 10 px apart, words 15 / P 16 px; P v2.css:335-336 `.acts2{gap:10px}`,
    `.fbtn2{min-height:76px;font-size:16px}`): Will be late's four reason tiles as high as its day tiles (76), 10 px apart, their words at
    the floor's label size (16). Only in this window (the route editor's two-up tiles keep theirs). */
