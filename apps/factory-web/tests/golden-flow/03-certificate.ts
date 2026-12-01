@@ -64,8 +64,12 @@ export default defineStage({
       await expect(form.getByText(STYLE.code).first()).toBeVisible()
       await answerOf(page, 'POST', /^\/compliance\/labels$/, () => press(form.getByRole('button', { name: 'Create draft label' })))
       await page.waitForURL(/\/compliance\/labels\/[0-9a-f-]{36}/)
-      await press(page.getByRole('button', { name: 'Add a part' }))
-      await press(page.getByRole('button', { name: 'Add a part' }))
+      // owr-s4-31: each "Add a part" is seen on the page before the next (a lost click says so here, not at the next field).
+      const partBoxes = page.getByRole('textbox', { name: 'Part', exact: true })
+      for (const count of [1, 2]) {
+        await press(page.getByRole('button', { name: 'Add a part' }))
+        await expect(partBoxes, `"Add a part" number ${count} added a part`).toHaveCount(count)
+      }
       const parts = [
         ['shell', 'leather (not a textile)'],
         ['lining', 'polyester'],
