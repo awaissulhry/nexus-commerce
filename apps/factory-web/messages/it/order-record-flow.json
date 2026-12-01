@@ -413,8 +413,7 @@
     },
     "withSales": {
       "title": "Questo ordine è con le vendite.",
-      "body": "Lo vedi quando è chiesto un lavoro di grafica, o quando è confermato.",
-      "bodyOrder": "Lo vedi quando è chiesto un lavoro di grafica, o quando qualcuno ti aggiunge all’ordine.",
+      "body": "Lo vedi quando è chiesto un lavoro di grafica, o quando qualcuno ti aggiunge all’ordine.",
       "head": "Presso le vendite"
     },
     "draftTabs": {

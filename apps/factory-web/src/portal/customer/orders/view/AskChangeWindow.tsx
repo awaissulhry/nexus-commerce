@@ -5,6 +5,7 @@ import { ArrowLeftRight, ChevronRight, Kanban, MessageSquare, X } from 'lucide-r
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { usePageWords } from '../page-words'
 import './order-tabs.css'
+import '../../../../lib/order-claim/claim-window.css' // owr-s2-33: the choice cards live with the ONE claim window
 
 /**
  * owr-s2-17 (look S2-6, walk 40; prototype app.js `askchg` window: `micon t-blue` swap, "Ask for a change", "Your order 14 · <subject>")

@@ -201,8 +201,6 @@
         "proofKept": "Every part of the proof is kept: it never changes.",
         "received": "The garments were received back already."
       },
-      "return": "Open a return for this shipment…",
-      "complaint": "Log a complaint about this shipment…",
       "claim": "Send a claim link…"
     },
     "done": {
@@ -268,19 +266,15 @@
     "hideClosed": "Hide closed",
     "truncated": "Showing the latest 50",
     "act": {
-      "return": "Open a return…",
-      "complaint": "Log a complaint…",
+      "case": "Log a complaint or a return…",
       "claim": "Send a claim link…"
     },
     "held": {
-      "return": "A return opens once something has shipped.",
       "claim": "A claim link is sent for a shipment that left."
     },
     "done": {
       "return": "Return {number} is open.",
       "complaint": "Complaint {number} is logged.",
-      "complaintPhotos_one": "Complaint {number} is logged; {count} photo could not be added.",
-      "complaintPhotos_other": "Complaint {number} is logged; {count} photos could not be added.",
       "open": "Open it ›"
     }
   },
