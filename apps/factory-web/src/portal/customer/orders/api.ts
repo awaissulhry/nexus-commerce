@@ -75,6 +75,13 @@ export type SheetWaitKind = (typeof SHEET_WAITS)[number]
 /** owr-s2-3 (P14): the columns an ask names (factory-domain orders-sheet SHEET_ASK_COLUMNS, as the server sends them). */
 export const SHEET_ASK_COLUMNS = ['product', 'material', 'sizes', 'pieces', 'cancel'] as const
 export type SheetAskColumn = (typeof SHEET_ASK_COLUMNS)[number]
+/**
+ * owr-s2-40 (plan.md § 3 D3 a; owr-s2-1's contract `linePair`): a sheet line's — and, owr-s2-40, a row's — FRONT and BACK pictures in its
+ * colour, each side only its small preview's address (null until it exists), opened through this app's `/api` when it is a path; a side
+ * null: none marked. Absent (an older answer) or a shape this page does not know: none (the one picture as before).
+ */
+const sheetPairSide = z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable()
+const sheetPair = z.object({ front: sheetPairSide, back: sheetPairSide }).nullable().optional().catch(undefined)
 const sheetLineSchema = z.object({
   id: z.string(),
   seq: z.number(),
@@ -85,6 +92,8 @@ const sheetLineSchema = z.object({
   ownValues: z.record(z.string(), ownValueSchema).default({}),
   /** owb-po-lm7 (S2's C-row picture, #2229): the line's small picture, the draft read's shape; absent: the server does not send it yet. */
   picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
+  /** owr-s2-40 (D3 a): the line's front + back pair (`sheetPair`). */
+  pictures: sheetPair,
   /**
    * owr-s2-3 (P14; owr-s2-1's contract `lineAsk`): an ORDER line's open asks — the column, the value now and the one asked ("⌛ to"),
    * COUNTERED while it waits for the customer's yes, and who asked (YOU · a COLLEAGUE by name · the FACTORY, never a name). A Draft or
@@ -128,6 +137,8 @@ const sheetFacts = {
    * line of the ONE order log in the customer's face (an ORDER_LOG_ACTIONS key, its time); null: none. Absent (today): "—".
    */
   lastNews: z.object({ action: z.string(), at: z.string() }).nullable().optional().catch(undefined),
+  /** owr-s2-40 (D3 a): the pair the row's picture place draws — its first product line's, while no picture of its own is chosen. */
+  pictures: sheetPair,
 }
 // ---- end owb-po7
 export const orderRowSchema = z.object({

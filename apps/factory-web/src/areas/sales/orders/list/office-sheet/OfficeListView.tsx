@@ -68,7 +68,8 @@ export const LIST_COLUMNS = Object.freeze([
 ] as const)
 
 const COLUMN_LOOK: Readonly<Record<(typeof LIST_COLUMNS)[number]['id'], Omit<ColDef<ListRow>, 'colId' | 'headerName'>>> = Object.freeze({
-  picture: { width: 76, minWidth: 64, resizable: false, cellRenderer: PictureCell, cellClass: 'fw-osl-cell' },
+  // owr-s2-40 (D3 a; prototype office.js:28 `td.pc` + orderPage(o, 46)): the front + back page 65 px + 10 px in + 2 px = 78
+  picture: { width: 78, minWidth: 78, resizable: false, cellRenderer: PictureCell, cellClass: ['fw-osl-cell', 'fw-osl-piccell'] },
   order: { flex: 2, minWidth: 200, cellRenderer: OrderCell, cellClass: 'fw-osl-cell' },
   customer: { flex: 1.4, minWidth: 160, cellRenderer: CustomerCell, cellClass: 'fw-osl-cell' },
   pieces: { width: 96, minWidth: 72, type: 'rightAligned', cellRenderer: PiecesCell, cellClass: 'fw-osl-cell' },

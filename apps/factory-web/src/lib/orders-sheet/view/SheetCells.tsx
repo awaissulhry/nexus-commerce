@@ -14,6 +14,7 @@ import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { DeptChip } from '../../department/view/DeptChip'
 import { useSheetPictures } from '../pictures'
 import { DeptDots } from './DeptDots'
+import { PairPicture } from './PairPicture' // owr-s2-40 (D3 a): the front + back pair
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
 import { addLineOf, askOf, detailsOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, pieceShowsWhere, sideActOf, targetOf, workNowOf, type SheetAct, type SheetRow } from '../rows'
@@ -75,7 +76,12 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         </span>
         {/* owr-s2-15 (look round 2, S2-4; prototype sheet.js:128): C · the piece's picture · "Piece n of m" — every piece row has its
             picture place (no picture yet: the calm mark), and no product code (the code is the Subject · product cell's) */}
-        <LinePicture url={line?.picture?.url ?? null} alt={t('part.line.picture', { seq: row.index + 1 })} none={t('part.line.noPicture', { seq: row.index + 1 })} />
+        {/* owr-s2-40 (D3 a; prototype sheet.js:128 the piece's page: its front + back): the line's pair; none: its one picture as before */}
+        <PairPicture
+          pair={line?.pair}
+          words={{ both: t('part.pair.line', { seq: row.index + 1 }), front: t('part.pair.lineFront', { seq: row.index + 1 }) }}
+          fallback={<LinePicture url={line?.picture?.url ?? null} alt={t('part.line.picture', { seq: row.index + 1 })} none={t('part.line.noPicture', { seq: row.index + 1 })} />}
+        />
         <span className="fw-osh-muted">{t('part.line.of', { seq: row.index + 1, count: order.lines.length })}</span>
       </span>
     )
@@ -129,7 +135,18 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
 export function OrderPictureButton({ order, number, onOpen, t, size = 'cell' }: { order: OrdersSheetOrder; number: string; onOpen: () => void; t: Translate; size?: 'cell' | 'phone' }) {
   const pictures = useSheetPictures()
   const mayChoose = order.may.picture !== false
-  const picture = <RecordPicture source={pictures.sourceOf(order.record)} recordId={order.record.id} number={number} size={size} read={pictures.read} />
+  const record = <RecordPicture source={pictures.sourceOf(order.record)} recordId={order.record.id} number={number} size={size} read={pictures.read} />
+  // owr-s2-40 (D3 a; prototype ui.js:19 orderPage): the first line's front + back with "+n" (its other lines), while the order has no
+  // picture of its own chosen (the door's read sends no pair then); none: the order's one picture as before.
+  const others = Math.max(0, order.lines.length - 1)
+  const picture = (
+    <PairPicture
+      pair={order.pair}
+      words={{ both: t('part.pair.order', { number }), front: t('part.pair.orderFront', { number }) }}
+      more={others > 0 ? { count: others, words: t('part.pair.more', { count: others }) } : null}
+      fallback={record}
+    />
+  )
   if (!mayChoose) return <span className="fw-osh-pic">{picture}</span>
   return (
     <button type="button" className={size === 'phone' ? 'fw-osh-pic fw-osh-picbtn is-big' : 'fw-osh-pic fw-osh-picbtn'} onClick={onOpen} aria-label={t('part.picture.choose', { number })} title={t('part.picture.tip')}>

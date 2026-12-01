@@ -211,3 +211,13 @@
 .fw-osl .fw-rpic-cell {
   --fw-rpic-size: 46px;
 }
+/* owr-s2-40 (plan.md § 3 D3 a; prototype office.js:28 `<td class="pc">${coverBtn(o, orderPage(o, 46))}`, v2.css:127 `.ogrid td.pc{width:1%;
+   padding-right:2px}` over :122 `.ogrid td{padding:8px 10px}`): the front + back pair's page at 46 px (65 x 46), its cell 10 px in on the
+   left and 2 px on the right (the column 78 px: OfficeListView.tsx) */
+.fw-osl .fw-pair {
+  --fw-pair-h: 46px;
+}
+.fw-osl .ag-cell.fw-osl-piccell {
+  padding-left: var(--nds-space-10);
+  padding-right: var(--nds-space-2);
+}

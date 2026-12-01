@@ -1,6 +1,7 @@
 import type { Translate } from '../../../../../lib/i18n/messages'
 import type { GridTone, OrdersSheetOrder, SheetChip, SheetColumnId, SheetDepartmentStep, SheetTabTone } from '../../../../../lib/orders-sheet/model'
 import { sizesFromText } from '../../../../../lib/orders-sheet/rows'
+import { sheetPairOf } from '../../../../../lib/orders-sheet/rows' // owr-s2-40 (D3 a): the read's front + back pair as the part's
 import { SHEET_FILTERS, type SheetCounts, type SheetFilter, type SheetLineRead, type SheetRowRead, type SheetTiles } from './api'
 // owr-s2-37a (S2's yes): the customer's short name is ONE rule for the sheet and the order page — lib/order-cells/customer-name.ts; the
 // sheet's places keep importing it from here (owr-s2-37b's Customer column, phone cards, List, the customer-asks window).
@@ -87,10 +88,11 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate): O
     daysLate: row.daysLate,
     where: row.where,
     picture: row.picture,
+    pair: sheetPairOf(row.pictures), // owr-s2-40 (D3 a): the first line's front + back, while no picture of its own is chosen
     chips: newsChipsOf(row, prefix, t),
     pieces: row.pieces,
     may: { open: true, confirm: row.may.confirm, deleteDraft: row.may.deleteDraft, editLines: row.may.editLines },
-    lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks })),
+    lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks, pair: sheetPairOf(line.pictures) })), // owr-s2-40: + pair
     // owb-of-wf2 (W5): the dots after the number — an order's route as the read says it (none: no strip); a request has none yet.
     departments: (row.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })),
   }

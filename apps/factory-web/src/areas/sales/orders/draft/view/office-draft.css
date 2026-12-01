@@ -9,7 +9,10 @@
 .fw-od-cfcard { display: flex; align-items: center; gap: var(--nds-space-12); min-width: 0; }
 .fw-od-cfcard-pic { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: var(--nds-radius-xl); background: var(--nds-surface-sunken); border: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); }
 .fw-od-cfcard-said { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
-.fw-od-cfwanted { display: flex; align-items: center; min-height: var(--nds-control-h-md, 36px); padding: 0 var(--nds-space-12); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-weight: var(--nds-font-weight-semibold); }
+.fw-od-cfwanted { display: flex; align-items: center; min-height: 40px; padding: 0 var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text); font-size: var(--nds-font-size-md-minus); font-weight: var(--nds-font-weight-bold); }
+/* owr-s2-40 (BASE's ask 2026-12-01 09:36, PR 2478; M-2, prototype q-office.css:117-118 `.qo-cfwant{min-height:40px;…border:1px solid var(--nds-border-subtle);border-radius:8px;…font-size:14px}` + its `<b>`, `.qo-cfday .inp{min-height:40px}` — after v2.css:1359's 38 by order — and a phone 44): the two days 40 px, 44 on a phone. */
+.fw-od-fields.fw-od-two .nds-field-w > .nds-field:not(.sm, .xs) { min-height: 40px; }
+@media (max-width: 719px) { .fw-od-cfwanted, .fw-od-fields.fw-od-two .nds-field-w > .nds-field:not(.sm, .xs) { min-height: 44px; } }
 
 /* owr-s2-4 step 5 (M-2; prototype office.js officeModal confirm): the promised day and the day the customer wants side by side. */
 .fw-od-fields.fw-od-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
