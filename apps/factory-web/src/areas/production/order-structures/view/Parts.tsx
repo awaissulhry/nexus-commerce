@@ -157,7 +157,13 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
           <StructureFacts row={oneKept} />
         ) : oneRow ? (
           <StructureFacts row={oneRow} />
-        ) : null
+        ) : (
+          // owr-s3-23 (look S2 round 7, S2R7-1; prototype rules.js:177-182 structSec → rec.js:12): in the design this section ALWAYS has a
+          // body, also when the body draws nothing (the normal way with nothing kept), so its answer stays in the first text colour. The
+          // section kit dims the answer of a section it is handed no body node for; an empty fragment is a body that draws nothing (no
+          // box, no gap).
+          <></>
+        )
       ) : (
         <ul className="fw-os-lines">
           {part.lines.map((line) => (

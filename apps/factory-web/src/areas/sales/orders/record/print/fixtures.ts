@@ -8,7 +8,7 @@ import { PrintStartView, type PrintStartViewModel, type StartPieceView } from '.
 /**
  * owb-ss4 step 4.1, owb-ss-lm2a (look match) — the window "Print and start the work" in the design index (`/design/SCR-owb-print-start`):
  * ready (two pieces, a design page placed by a person, a measurement page, the sample card), the design still waits for the customer, a
- * material warning that asks for a reason, refused (the deposit), the switch off at this site, printed already, reading. The pages are
+ * material warning that asks for a reason, refused (the deposit), the switch off at this site, nothing to print, printed already, reading. The pages are
  * made-up drawings (the index reads no file). Made-up data only (example numbers, style codes, the customer CODE).
  */
 
@@ -80,6 +80,8 @@ export const designScreen = defineDesignScreen<PrintStartViewModel>({
     { id: 'warn', label: 'A material warning asks for a reason', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }), note: 'The act waits until 3 characters are typed.' },
     { id: 'refused', label: 'Refused: must be fixed first', model: model({ ...PREVIEW, problems: [DEPOSIT, MATERIAL], refused: true }), note: 'Must be fixed first · Warnings, in words.' },
     { id: 'at-cutting', label: 'Basket cards print at cutting on this site', model: model({ ...PREVIEW, basketsAtPrint: false, baskets: { count: 0, lines: [] } }) },
+    // owr-s3-23 (look S2 round 7, P-7): work released before and never printed — no page, no basket to make.
+    { id: 'no-cards', label: 'Nothing to print: 0 pages and 0 basket cards', model: model({ ...PREVIEW, pages: [], placed: { done: 0, of: 0 }, baskets: { count: 0, lines: [] } }, '', { pieces: [], sampleSteps: [] }), note: 'The sentence says 0 basket cards, so no sample card is drawn.' },
     { id: 'printed', label: 'Printed already', model: model({ ...PREVIEW, state: 'PRINTED', printedAt: '2026-11-27T09:00:00.000Z' }) },
     { id: 'reading', label: 'Reading', model: { ...model(PREVIEW), state: 'reading', preview: null, pieces: [] } },
   ],

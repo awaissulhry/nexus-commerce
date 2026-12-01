@@ -100,6 +100,59 @@ describe('owb-b5 w5.4: the people picture — the parts', () => {
     expect(html).toContain('class="fw-ppic-chip"')
     expect(html).toContain('class="fw-ppic is-sm is-team t-cyan" aria-hidden="true"')
     expect(html).toContain('<span class="fw-ppic-name" title="Team Noor">Team Noor</span>')
+    // owr-s3-23: with no small words the pill ends after the name, as before
+    expect(html).toMatch(/<span class="fw-ppic-name" title="Team Noor">Team Noor<\/span><\/span>$/)
+    expect(html).not.toContain('<small')
+  })
+
+  it('owr-s3-23 (look S2 round 7, S2R7-3; prototype teams.js:48 tChip(t, extra)): small words go INSIDE the pill, after the name', () => {
+    const html = render(createElement(TeamChip, { team: { name: 'Team Noor', kind: 'LETTERS', colour: 'cyan' }, sub: 'Noor Nadir · in charge' }))
+    expect(html).toMatch(/^<span class="fw-ppic-chip"><span class="fw-ppic is-sm is-team t-cyan" aria-hidden="true">.*<\/span><span class="fw-ppic-name" title="Team Noor">Team Noor<\/span><small class="fw-ppic-sub">Noor Nadir · in charge<\/small><\/span>$/)
+    // empty words draw no empty tag
+    expect(render(createElement(TeamChip, { team: { name: 'Team Noor' }, sub: '' }))).not.toContain('<small')
+  })
+
+  it('owr-s3-23 (v2.css:1066 `.tchip`, teams.js:47 tBadge = uPic(t, 20), v2.css:1083-1084 `.upic`): the pill is the design\'s on every screen — 3 · 10 · 3 · 3, the line `--nds-border`, 12.5 px semibold, a 20 px picture; the small words medium in the second colour', () => {
+    const css = source('./people-picture.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toMatch(/\.fw-ppic-chip \{\s*display: inline-flex;\s*align-items: center;\s*gap: var\(--nds-space-6\);\s*min-width: 0;\s*max-width: 100%;\s*padding: var\(--nds-space-3\) var\(--nds-space-10\) var\(--nds-space-3\) var\(--nds-space-3\);\s*border: 1px solid var\(--nds-border\);\s*border-radius: var\(--nds-radius-full\);\s*background: var\(--nds-surface\);\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text\);\s*\}/)
+    expect(css).toMatch(/\.fw-ppic-chip > \.fw-ppic\.is-sm \{\s*width: 20px;\s*height: 20px;\s*border-radius: calc\(20px \* 0\.28\);\s*font-size: calc\(20px \* 0\.38\);\s*\}/)
+    expect(css).toMatch(/\.fw-ppic-chip > \.fw-ppic\.is-sm > svg \{\s*width: calc\(20px \* 0\.54\);\s*height: calc\(20px \* 0\.54\);\s*\}/)
+    expect(css).toMatch(/\.fw-ppic-sub \{\s*font-size: smaller;\s*font-weight: var\(--nds-font-weight-medium\);\s*color: var\(--nds-text-2\);\s*\}/)
+    // three classes: the chip's picture stands over `.fw-ppic.is-sm` (24 px) and `.fw-ppic.is-team` (its corner) whatever the order
+    expect(css.indexOf('.fw-ppic-chip > .fw-ppic.is-sm {')).toBeGreaterThan(css.indexOf('.fw-ppic.is-sm {'))
+    expect(css).toMatch(/\.fw-ppic\.is-sm \{\s*width: var\(--nds-space-24\);\s*height: var\(--nds-space-24\);/)
+    // the tokens the pill names exist with the design's values (a token that is not there draws nothing, without a word)
+    const tokens = source('../../../../../packages/ui/src/styles/tokens.css')
+    for (const token of ['--nds-space-3: 3px;', '--nds-space-6: 6px;', '--nds-space-10: 10px;', '--nds-font-size-sm-plus: 12.5px;', '--nds-font-weight-semibold: 600;', '--nds-font-weight-medium: 500;', '--nds-border: var(--nds-grey-200);']) expect(tokens, token).toContain(token)
+  })
+
+  it('owr-s3-23 (S5\'s ask, look/S5.md W-97 (4); v2.css:67 `.av`: letters = 0.38 of the face): a HOST may name a face\'s letter size with ONE optional property; a face without it draws as before, to the letter', () => {
+    const css = source('./people-picture.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    // ONE place reads the property: the letters. Its other choice is 1em = the face's own letter size (what the letters took before).
+    expect(css).toContain('.fw-ppic-l {\n  font-size: var(--fw-ppic-letters, 1em);\n  white-space: nowrap;\n}')
+    expect(css.match(/--fw-ppic-letters/g)).toHaveLength(1)
+    // the rule's two answers, read off the sheet: a host that names a size gets it; a host that names none gets 1em
+    const read = /\.fw-ppic-l \{\s*font-size: var\((--[a-z-]+), ([^)]+)\);/.exec(css)!
+    const letterSizeOf = (host: Readonly<Record<string, string>>): string => host[read[1]!] ?? read[2]!
+    expect(letterSizeOf({ '--fw-ppic-letters': 'calc(2.5rem * 0.38)' })).toBe('calc(2.5rem * 0.38)')
+    expect(letterSizeOf({})).toBe('1em')
+    // the part sets the property NOWHERE (only a host does), and does not stop it reaching the letters from the face
+    expect(css).not.toMatch(/--fw-ppic-letters\s*:/)
+    expect(css).not.toContain('@property')
+    // every face rule of the part is as it was: its own three letter sizes, on the face
+    expect(css).toMatch(/\.fw-ppic \{[^}]*border-radius: var\(--nds-radius-full\);\s*font-size: var\(--nds-font-size-xs\);\s*font-weight: var\(--nds-font-weight-bold\);\s*line-height: 1;\s*letter-spacing: 0\.02em;/)
+    expect(css).toMatch(/\.fw-ppic\.is-sm \{\s*width: var\(--nds-space-24\);\s*height: var\(--nds-space-24\);\s*font-size: var\(--nds-font-size-micro\);\s*\}/)
+    expect(css).toMatch(/\.fw-ppic\.is-lg \{\s*width: var\(--nds-space-48\);\s*height: var\(--nds-space-48\);\s*font-size: var\(--nds-font-size-md\);\s*\}/)
+    // no size container and no unit of one; no new markup — a face is drawn to the letter as before (letters, and an icon)
+    expect(css).not.toMatch(/container-type|\dcq[a-z]+\b/)
+    expect(render(createElement(PeoplePicture, { source: { name: 'Dora Campione', colour: 'purple' } }))).toBe('<span class="fw-ppic is-md is-person t-purple" role="img" aria-label="Dora Campione"><span class="fw-ppic-l">DC</span></span>')
+    expect(render(createElement(PeoplePicture, { source: { name: 'Team Noor', who: 'team', colour: 'cyan' }, size: 'sm', nameBeside: true }))).toBe('<span class="fw-ppic is-sm is-team t-cyan" aria-hidden="true"><span class="fw-ppic-l">TN</span></span>')
+    const icon = render(createElement(PeoplePicture, { source: { name: 'Team Noor', who: 'team', kind: 'ICON', icon: 'scissors', colour: 'orange' }, size: 'sm', nameBeside: true }))
+    expect(icon).toMatch(/^<span class="fw-ppic is-sm is-team t-orange" aria-hidden="true"><svg [^>]*>.*<\/svg><\/span>$/)
+    expect(icon).not.toContain('fw-ppic-l')
+    // S3's own hosts keep their own lines (a face's letter size on the face): nothing of them moved
+    expect(source('../../areas/production/teams/teams.css')).toContain('.fw-tm-lend-who > .fw-ppic.is-lg {\n  width: 44px;\n  height: 44px;\n  font-size: calc(44px * 0.38);\n}')
+    expect(source('../../areas/people/structure/structure.css')).toContain('.fw-fs-pill.nds-btn > .fw-ppic.is-sm {\n  width: 20px;\n  height: 20px;\n  font-size: calc(20px * 0.38);\n}')
   })
 
   it('every tone has its rule on the DS grid tokens; no raw colour; lucide only', () => {
