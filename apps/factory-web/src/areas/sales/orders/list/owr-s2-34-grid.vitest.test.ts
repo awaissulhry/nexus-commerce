@@ -100,6 +100,7 @@ describe('owr-s2-34 the sheet draws the design\'s grid only for a host that asks
     expect(view).toContain("right: designBar.tools ? undefined : <span className=\"fw-so-dbar-sort\">{sortWords}</span>, toolsShown: designBar.tools")
     expect(view).toContain("foot: s('design.rows', { count: items.length })")
     expect(view).toContain('const toolsOn = !designBar || designBar.tools')
+    expect(view).toContain('...(designBar ? { under: true, exportPlain: true } : {}),') // the bar stays above the strip, "Export" plain
   })
   it('the flags: the office cards\' flag look in a DS group tone, never a raw colour; the New messages flag is a door with a focus ring', () => {
     const parts = read('./sheet/parts.tsx')

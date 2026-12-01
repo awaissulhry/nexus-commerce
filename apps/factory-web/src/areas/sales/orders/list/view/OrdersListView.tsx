@@ -764,6 +764,9 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
             exportSelected: true,
             actions: barActs, // F-CW-202: at most three acts with words
             trailing: barMore, // F-CW-202: More ▾ — after the frame's own Edit N and Export N, last before Clear (as the Customers list's)
+            // owr-s2-34 (prototype rec.js ordersGrid: bulkBar under the sheetbar, its act "Export"): on the design bar the bar stays while
+            // rows are ticked and the strip stands under it, "Export" without its count (ListFrame's own opt-ins, owr-s2-32).
+            ...(designBar ? { under: true, exportPlain: true } : {}),
           }}
           updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
           more={!model.group && model.list.more && items && items.length > 0 ? { label: t('list.more'), onMore: () => actions?.onMore?.() } : null}
