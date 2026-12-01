@@ -85,7 +85,7 @@ export const designScreen = defineDesignScreen<SupplierCaseBuilder>({
       model: (locale) => {
         const t = words(locale)
         return {
-          shell: shellOf(locale, { partyName: 'Laboratorio Esempio', nav: portalNavFor({ can: ALL, kinds: ['SUBCONTRACTOR'] }), badges: null, band: homeBandOf({ t, locale, asOf: HOME.asOf, prefix: PREFIX, firstToConfirm: null, preview: false }) }),
+          shell: shellOf(locale, { partyName: 'Laboratorio Esempio', nav: portalNavFor({ can: ALL, kinds: ['SUBCONTRACTOR'] }), band: homeBandOf({ t, locale, asOf: HOME.asOf, prefix: PREFIX, firstToConfirm: null, preview: false }) }),
           body: { kind: 'home', model: homeModel(locale, { tiles: { state: 'ready', items: tilesOf(tilesFor('SUBCONTRACTOR', BUILT), HOME, ALL) }, upcoming: null }), tasks: tasksOf(locale, []) },
         }
       },

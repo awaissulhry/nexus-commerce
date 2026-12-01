@@ -9,7 +9,6 @@ import { formatDateTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import type { PortalBand } from '../../shell/frame'
-import { badgesOf } from '../../shell/model'
 import { portalNavFor } from '../../shell/nav/portal-nav'
 import type { PortalShellViewModel } from '../../shell/view/PortalShellView'
 import type { ThreadViewModel } from '../../shell/view/ThreadView'
@@ -70,7 +69,6 @@ export function shellOf(locale: Locale, band: PortalBand, over: Partial<PortalSh
     nav: portalNavFor({ can: ALL, kinds: ['CUSTOMER'], everyPage: true }),
     path: '/orders',
     prefix: PREFIX,
-    badges: badgesOf([{ area: 'orders', count: 1, words: { it: '1 da riconfermare', en: '1 to re-confirm' } }], locale),
     bell: { unread: 2, complete: true },
     notice: null,
     band,
