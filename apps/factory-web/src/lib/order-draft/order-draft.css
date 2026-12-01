@@ -517,6 +517,13 @@
 .fw-odw-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--nds-space-12); align-items: start; }
 .fw-odw-pic { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--nds-space-4); width: 6rem; height: 6rem; border: 1px dashed var(--nds-border-subtle); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); }
 .fw-odw-id { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
+/* owr-s2-40 (BASE's ask 2026-12-01 09:36, #2478; S2-5, prototype q-portal.css:24 `.cmp.open .cmp-in,.cmp-m .inp{min-height:40px;…}` — after
+   v2.css:1359's 38 by order, at every width): the New order window's head fields 40 px — Subject, Wanted for, Your reference, For your customer. */
+.fw-odw-top .nds-field-w > .nds-field:not(.sm, .xs),
+.fw-odw-top .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs),
+.fw-odw-top .nds-field-w > .nds-select:not(.sm, .xs) > select,
+.fw-odw-top .nds-field-w > .nds-datefield > .nds-listbox-btn,
+.fw-odw-top .fw-odw-shipto .nds-select:not(.sm, .xs) > select { min-height: 40px; }
 .fw-odw-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-8); }
 .fw-odw-shipto { display: flex; flex-wrap: wrap; gap: var(--nds-space-4); align-items: center; min-width: 0; }
 .fw-odw-sec { display: flex; flex-direction: column; gap: var(--nds-space-8); padding-top: var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); min-width: 0; }
