@@ -283,7 +283,10 @@ describe('product types (PRD-008)', () => {
 
   it('owr-s4-5 step 2: keeps a type\'s rough standard cost of one piece — cost grain + the costing settings right; empty = the parent\'s', async () => {
     const jacketUrl = `/product/types/${seeded.profileIds.jacket}`
-    const touringUrl = `/product/types/${seeded.profileIds.touring}`
+    // A child type of its own: the seed's touring type pairs class AA with its parent's EN 17092-4 (see above), and a type's every
+    // write asks W1's PPE rules of what it inherits (types.ts draftProblems, since #1259), so no PATCH of it passes.
+    const child = (await ok('manager', 'POST', '/product/types', { code: 'TEST-PT-JKT-COST', name: 'Test costed jacket', productType: 'JACKET', parentId: seeded.profileIds.jacket }, 201)).type
+    const childUrl = `/product/types/${child.id}`
     const jacket = (await ok('costed', 'GET', jacketUrl)).type
     // Without the cost grain the fields are not there at all.
     const plain = (await ok('viewer', 'GET', jacketUrl)).type
@@ -297,14 +300,14 @@ describe('product types (PRD-008)', () => {
     const set = (await ok('costed', 'PATCH', jacketUrl, { version: jacket.version, roughStandardCost: 18500 })).type
     expect(set).toMatchObject({ roughStandardCost: 18500, roughStandardCostInUse: { value: 18500, fromTypeId: seeded.profileIds.jacket }, version: jacket.version + 1 })
     // Its child types none: the parent's is in use; its own wins; null clears it (the parent's again).
-    const touring = (await ok('costed', 'GET', touringUrl)).type
-    expect(touring).toMatchObject({ roughStandardCost: null, roughStandardCostInUse: { value: 18500, fromTypeId: seeded.profileIds.jacket } })
-    const own = (await ok('costed', 'PATCH', touringUrl, { version: touring.version, roughStandardCost: 20999 })).type
-    expect(own.roughStandardCostInUse).toEqual({ value: 20999, fromTypeId: seeded.profileIds.touring })
-    const cleared = (await ok('costed', 'PATCH', touringUrl, { version: own.version, roughStandardCost: null })).type
+    const kid = (await ok('costed', 'GET', childUrl)).type
+    expect(kid).toMatchObject({ roughStandardCost: null, roughStandardCostInUse: { value: 18500, fromTypeId: seeded.profileIds.jacket } })
+    const own = (await ok('costed', 'PATCH', childUrl, { version: kid.version, roughStandardCost: 20999 })).type
+    expect(own.roughStandardCostInUse).toEqual({ value: 20999, fromTypeId: child.id })
+    const cleared = (await ok('costed', 'PATCH', childUrl, { version: own.version, roughStandardCost: null })).type
     expect(cleared).toMatchObject({ roughStandardCost: null, roughStandardCostInUse: { value: 18500, fromTypeId: seeded.profileIds.jacket } })
     // The audit row keeps the figure marked with the cost grain.
-    const [row] = await admin<{ before: Json; after: Json }>(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'product.types.update' ORDER BY at DESC, id DESC LIMIT 1`, [seeded.profileIds.touring])
+    const [row] = await admin<{ before: Json; after: Json }>(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'product.types.update' ORDER BY at DESC, id DESC LIMIT 1`, [child.id])
     expect(row).toMatchObject({ before: { roughStandardCost: { $money: 'cost', value: 20999 } }, after: { roughStandardCost: { $money: 'cost', value: null } } })
   })
 

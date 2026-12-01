@@ -252,8 +252,9 @@ describe('who a copy is for', () => {
     expect(copyPartyProblem('BRAND', own, { ...brand, id: '01900000-0000-7000-8000-000000000399', code: 'SEED-C2' }, true)?.message).toMatch(/another brand/)
   })
   it('refuses a section asked twice or not the caller’s, at its place', () => {
+    // The part's ONE name since round 38 (#2282, owr-s4-7s: SECTION_WORDS.BOM = 'Materials').
     expect(sectionProblems(['BOM', 'BOM', 'CONSTRUCTION'], new Set(['BOM']), { CONSTRUCTION: 'Needs the routing.' })).toEqual([
-      { path: 'body/sections/1', message: 'BOM is asked twice.' },
+      { path: 'body/sections/1', message: 'Materials is asked twice.' },
       { path: 'body/sections/2', message: 'Needs the routing.' },
     ])
   })

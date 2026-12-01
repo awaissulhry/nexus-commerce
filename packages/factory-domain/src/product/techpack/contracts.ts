@@ -403,7 +403,9 @@ export const artworkParams = input({ styleId: id() })
 export const artworkRowParams = input({ styleId: id(), artworkId: id() })
 
 const typed = (max: number) => z.string().max(max)
-const mm = () => z.number().int().min(ARTWORK_LIMITS.mmMin).max(ARTWORK_LIMITS.mmMax).nullable()
+// A number only: whole and 1 to 2000 is the command's own check, in the logo's words (./artwork.ts artworkChangeProblems); a bound
+// here would answer "The request is not valid." first (owr-f1-s4).
+const mm = () => z.number().nullable()
 
 /** A change of one row: only the fields sent change; '' or null clears a text (name, colour reference); null clears a place or a size. */
 export const artworkPatchBody = input({
