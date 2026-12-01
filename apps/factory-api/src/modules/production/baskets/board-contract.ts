@@ -167,6 +167,7 @@ export const teamContract = defineContract({
  * stored: the quality step's photo with its step's words, a floor note's step; null: nothing stored), each warning's `by` (who told,
  * behind the site's worker gate; null: "The floor") and `customerPhotos` (the photos the customer has: the floor's shared ones and the
  * order chat's; `fromChat` null where the reader may not read that chat). No money, no customer name.
+ * owr-s5-29 step 2: `changes` ("Changed on the floor") left the answer — the design draws it under each line's route (S4's line routes).
  */
 export const fromTheFloorContract = defineContract({
   querystring: input({ salesOrderId: id() }),
@@ -184,7 +185,6 @@ export const fromTheFloorContract = defineContract({
           what: output({ kind: z.enum(['QUALITY', 'STEP']), words: z.string().nullable() }).nullable(),
         }),
       ),
-      changes: z.array(output({ at: instant(), kind: z.enum(['BACK', 'ROUTE']), basketCodes: z.array(z.string()), words: z.string(), reason: z.string().nullable(), who: z.string() })),
       late: z.array(output({ id: id(), days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES), at: instant(), basketCodes: z.array(z.string()), version: z.number().int(), by: z.string().nullable() })),
       customerPhotos: output({ fromFloor: z.number().int().min(0), fromChat: z.number().int().min(0).nullable() }),
     }),

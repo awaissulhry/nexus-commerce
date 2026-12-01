@@ -21,7 +21,7 @@ import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope'
 
 /**
  * From the floor (owb- order workflow, S5 fl4 step 4; `_owb-fl-common.md` § 3 "fl4"; design P/fplus.js floorSec "From the
- * floor": Share with the customer / Keep inside; "Changed on the floor"; Will be late with its answer). The base's slot
+ * floor": Share with the customer / Keep inside; Will be late with its answer). The base's slot
  * `W/areas/production/baskets/parts/FromTheFloorPart.tsx`, mounted in S2's order Production tab, reads it:
  *
  *   GET  /production/baskets/from-the-floor?salesOrderId=   workorders.view, the brand wall (an order of a customer the reader
@@ -40,11 +40,12 @@ import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope'
  *               named (the note's audit row production.postFloorNote: its messageId, bundleId, operationId — the note's message
  *               lists the file); a problem's photo, or a note that named no operation → null (the card says "Photo"). The
  *               basket: the tick's, the note's (same audit row) or the help call's
- *     changes   "Changed on the floor": baskets moved BACK and route edits, one line per act (its groupId), who did it as the
- *               office reads people (an office user by name; a worker only through the site's worker gate, else "The floor")
  *     late      the Will be late warnings of the order's work orders and their state. owr-s5-29 step 1 (P fplus.js:193
- *               `tPerson(l.by).name`): `by` — the team leader who told, through the site's worker gate exactly as the changes'
- *               who; null (gate closed, or nobody named) → the card says "The floor"
+ *               `tPerson(l.by).name`): `by` — the team leader who told, only through the site's worker gate (the people
+ *               worker gate, as every office read of a floor act); null (gate closed, or nobody named) → the card says "The floor"
+ *     (owr-s5-29 step 2: "Changed on the floor" — the BACK moves and route edits — left this read: the design draws it under each
+ *     line's route (P prod.js:284 floorStepsNote), which S4's line routes show (product/line-routes extras.ts reads BasketRouteEdit
+ *     itself); nothing else read `changes` — one path per change)
  *     customerPhotos  owr-s5-29 step 1 (P round 36 W3-26: the photos the customer really has): `fromFloor` — the floor photos
  *               shared (above); `fromChat` — the PHOTOS the customer sees in the order's own chat (the SalesOrder's thread:
  *               messages shared with the party, not held, not erased; their AVAILABLE PHOTO files shared with the PARTNER), read
@@ -143,7 +144,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
   if (!order || !can(actor, WORKORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId })) throw new NotFoundError('Order not found.')
   // owr-s5-29 step 1: before the factory's yes the card is not drawn (P rec.js:472): nothing more is read.
   const started = !BEFORE_THE_YES.includes(order.status)
-  if (!started) return { started, photos: [], changes: [], late: [], customerPhotos: { fromFloor: 0, fromChat: null } }
+  if (!started) return { started, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: null } }
   const fromChat = await caller.withClient(async (db) => ((await mayReadOrderChat(db, context, actor, order)) ? chatPhotosOf(db, order.id) : null))
   const read = await caller.withClient(async (db) => {
     const workOrders = await db.workOrder.findMany({
@@ -177,39 +178,18 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
     // owr-s5-29 step 1: what each photo shows and its basket, as stored.
     const facts = await photoFacts(db, photos.filter((photo) => photo.recordType === 'WorkOrder').map((photo) => photo.id), workOrderIds)
 
-    // Changed on the floor: BACK moves and route edits, one line per act.
-    const moves = await db.basketMove.findMany({ where: { workOrderId: { in: workOrderIds }, kind: 'BACK' }, orderBy: [{ serverTime: 'desc' }, { id: 'asc' }], take: MAX_ROWS, select: { groupId: true, bundleId: true, reason: true, note: true, serverTime: true, workerId: true, userId: true, siteId: true, toOperation: { select: { name: true } } } })
-    const edits = await db.basketRouteEdit.findMany({ where: { workOrderId: { in: workOrderIds } }, orderBy: [{ serverTime: 'desc' }, { id: 'asc' }], take: MAX_ROWS, select: { groupId: true, bundleId: true, kind: true, reason: true, note: true, serverTime: true, workerId: true, userId: true, siteId: true, operation: { select: { name: true } } } })
-
     // Will be late: each warning, about its basket or the whole work order (then the work order's live baskets).
     const lates = await db.floorLateWarning.findMany({ where: { workOrderId: { in: workOrderIds } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: MAX_ROWS, select: { id: true, siteId: true, workOrderId: true, bundleId: true, days: true, reason: true, state: true, createdAt: true, version: true, workerId: true } })
 
-    // Who: the worker only through the site's worker gate (the changes' who and owr-s5-29's late `by`), an office user by name.
-    const gates = await workerGatesFor(db, [...moves, ...edits, ...lates].map((row) => row.siteId))
-    const workerIds = [...moves, ...edits, ...lates].filter((row) => gates.at(row.siteId).open).map((row) => row.workerId)
-    const names = await workerNames(db, workerIds)
-    const userIds = [...new Set([...moves, ...edits].flatMap((row) => (row.userId ? [row.userId] : [])))]
-    const users = new Map((userIds.length === 0 ? [] : await db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
-    const whoOf = (row: { readonly workerId: string | null; readonly userId: string | null; readonly siteId: string }) => (row.userId ? (users.get(row.userId) ?? 'The office') : (gates.at(row.siteId).name(row.workerId, names) ?? 'The floor'))
-    const EDIT_WORDS: Record<string, string> = { SKIP: 'Skipped', PUT_BACK: 'Put back', ADD: 'Added', NORMAL: 'Back to the normal route' }
-    const groups = new Map<string, { at: Date; kind: 'BACK' | 'ROUTE'; codes: string[]; words: string; reason: string | null; who: string }>()
-    for (const move of moves) {
-      const group = groups.get(move.groupId) ?? { at: move.serverTime, kind: 'BACK' as const, codes: [], words: `Back to ${move.toOperation?.name ?? 'an earlier step'}${move.note ? `: ${move.note}` : ''}`, reason: move.reason ?? null, who: whoOf(move) }
-      group.codes.push(codeOf.get(move.bundleId) ?? move.bundleId)
-      groups.set(move.groupId, group)
-    }
-    for (const edit of edits) {
-      const group = groups.get(edit.groupId) ?? { at: edit.serverTime, kind: 'ROUTE' as const, codes: [], words: edit.kind === 'NORMAL' ? EDIT_WORDS.NORMAL! : `${EDIT_WORDS[edit.kind] ?? edit.kind} ${edit.operation.name}${edit.note ? `: ${edit.note}` : ''}`, reason: edit.reason, who: whoOf(edit) }
-      if (!group.codes.includes(codeOf.get(edit.bundleId) ?? edit.bundleId)) group.codes.push(codeOf.get(edit.bundleId) ?? edit.bundleId)
-      groups.set(edit.groupId, group)
-    }
+    // Who told: the worker only through the site's worker gate (owr-s5-29's late `by`); closed or nobody named: null.
+    const gates = await workerGatesFor(db, lates.map((row) => row.siteId))
+    const names = await workerNames(db, lates.filter((row) => gates.at(row.siteId).open).map((row) => row.workerId))
 
     return {
       photos,
       sharedIds,
       callOf,
       facts,
-      changes: [...groups.values()].sort((a, b) => b.at.getTime() - a.at.getTime()),
       late: lates.map((late) => ({
         id: late.id,
         days: late.days,
@@ -224,7 +204,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
       codeOf,
     }
   })
-  if (!read) return { started, photos: [], changes: [], late: [], customerPhotos: { fromFloor: 0, fromChat } }
+  if (!read) return { started, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat } }
   const addresses = await smallAddresses(caller, read.photos)
   const photos = read.photos.map((photo) => {
     const call = photo.recordType === 'HelpCall' ? read.callOf.get(photo.recordId) : undefined
@@ -243,7 +223,6 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
   return {
     started,
     photos,
-    changes: read.changes.map((change) => ({ at: toUtcIso(change.at), kind: change.kind, basketCodes: basketsOfWords(change.codes), words: change.words, reason: change.reason, who: change.who })),
     late: read.late,
     customerPhotos: { fromFloor: photos.filter((photo) => photo.shared).length, fromChat },
   }

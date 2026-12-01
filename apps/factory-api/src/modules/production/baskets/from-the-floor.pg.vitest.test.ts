@@ -29,6 +29,7 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *            warning's `by` (behind the site's worker gate: closed → null, open → the leader's name) and `customerPhotos` (the floor's
  *            shared photos; the order chat's photos the customer sees — not held, not erased, shared with the party; null for a
  *            reader who may not read that chat)
+ *   step 2   "Changed on the floor" (`changes`) left the answer: its keys are exactly the card's
  *
  * Rows only an upload, a note or the floor reaches are planted by the owner with every trigger off (as the files PG tests do).
  */
@@ -224,8 +225,10 @@ describe('owr-s5-29 step 1 — what each photo shows, as stored (P fplus.js:195 
     expect(photoOf(await readAs('sales'), ids.plain)).toMatchObject({ what: null, basketCode: null })
   })
 
-  it('the answer carries no price key and no customer name', async () => {
+  it('the answer carries no price key and no customer name; step 2: "Changed on the floor" (`changes`) left it', async () => {
     const read = await readAs('sales')
+    expect(Object.keys(read).sort()).toEqual(['customerPhotos', 'late', 'photos', 'started'])
+    for (const photo of read.photos as Json[]) expect(Object.keys(photo).sort()).toEqual(['at', 'basketCode', 'fileId', 'shared', 'src', 'what', 'workOrderId'])
     expect(pathsOf(read).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!))).toEqual([])
     expect(JSON.stringify(read)).not.toMatch(/Seed Customer One|Seed Racing/)
   })
