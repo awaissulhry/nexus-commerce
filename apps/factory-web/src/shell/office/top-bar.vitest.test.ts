@@ -151,6 +151,9 @@ describe('A6 — the phone top bar: F · Chat · bell · letters; the switcher a
     // owr-b-35 (S1 L2): the top-bar Chat at the design's size — 12 px sides, 8 px corners, 13 px words (v2.css:487)
     const chatRule = css.slice(css.indexOf('.fw-topbar .fw-topbar-chat {'), css.indexOf('\n}', css.indexOf('.fw-topbar .fw-topbar-chat {')))
     for (const part of ['padding: 0 var(--nds-space-12);', 'border-radius: var(--nds-radius-lg);', 'font-size: var(--nds-font-size-base);']) expect(chatRule, part).toContain(part)
+    // owr-b-38 (S1 look r2, refresh 29): the design's 8 px gap (base.css:81 `.otop .tbtn{gap:8px}` over v2.css:487's 6) → 80 × 36
+    expect(chatRule).toContain('gap: var(--nds-space-8);')
+    expect(chatRule).not.toContain('gap: var(--nds-space-6);')
     expect(phoneCss).not.toMatch(/\.fw-avatar \{\s*display: none/)
     expect(view).not.toContain('fw-topbar-search-compact')
     expect(css).not.toContain('fw-topbar-search-compact')
