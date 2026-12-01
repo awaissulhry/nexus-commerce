@@ -184,3 +184,25 @@ describe('step 7 — My record: a sent Problem names its basket and its kind, as
     expect(src('./basket/help/api.ts')).toContain("body: { ...payload, clientEventId }")
   })
 })
+
+describe('step 8 — the role chip\'s icon is lucide `user` for the team leader too (F7 (2); P/floor.js:97 `ic(\'user\')` for both roles)', () => {
+  const me = (role: MeModel['role']): MeModel => ({ name: 'Tilde Example', role, profile: null, state: 'ready', departments: [], department: null, languageName: 'English', settings: { large: false, sound: true }, record: [], locale: 'en', jobs: [] })
+  const roleChip = (role: MeModel['role']) => {
+    const html = renderToString(createElement(FloorWordsProvider, { locale: 'en' }, createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-help2']) }, createElement(MeView, { model: me(role), onAction: () => undefined }))))
+    const at = html.indexOf('class="fw-me-chips"')
+    return html.slice(at, html.indexOf('</span>', at))
+  }
+
+  it('the team leader\'s chip: the person mark (`lucide-user`), no tick on it; the worker\'s the same mark', () => {
+    for (const role of ['LEADER', 'WORKER'] as const) {
+      const chip = roleChip(role)
+      expect(chip, role).toMatch(/lucide-user(?![\w-])/)
+      expect(chip, role).not.toContain('lucide-user-check')
+      expect(chip, role).not.toContain('lucide-user-round')
+    }
+  })
+
+  it('"Team leader: <name>" keeps its user-check (P `ic(\'usercheck\')` there)', () => {
+    expect(src('./me/view/MeView.tsx')).toMatch(/<UserCheck aria-hidden \/>\s*\{t\('me\.leaderIs', \{ name: leaderName \}\)\}/)
+  })
+})

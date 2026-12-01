@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, Check, CheckCheck, CircleCheck, Hand, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, CircleCheck, Hand, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, User, UserCheck, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
@@ -149,7 +149,8 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
             </h2>
             <div className="fw-me-chips">
               <span className="fw-me-chip">
-                {model.role === 'LEADER' ? <UserCheck aria-hidden /> : <UserRound aria-hidden />}
+                {/* owr-s5-24 step 8 (look F7 (2); P/floor.js:97 `ic('user')` for both roles): the person mark, never a tick on it */}
+                <User aria-hidden />
                 {t(model.role === 'LEADER' ? 'me.leaderRole' : 'me.workerRole')}
               </span>
               {model.department ? <MeDeptChip dept={model.department} /> : null}
