@@ -19,19 +19,23 @@
 }
 
 /* owb-of-lm1 (LOOK MATCH, prototype .tabrow): the filters as underline tabs at the top of the sheet's card, the view switch at their
-   right; on a phone the tabs scroll sideways (the DS Tabs) and the switch goes under them. */
+   right. owr-s2-37b (look round 6, S2-23a; prototype v2.css:426-427 `.tabrow{display:flex;gap:12px}` `.tabrow .tabs{flex:1;min-width:0}`
+   `.viewsw{flex:none}`, base.css:177 `.tabs{overflow-x:auto;scrollbar-width:thin}`): ONE row at every width — on a phone the tabs
+   scroll sideways in their own room and "Sheet · List" stays at their right, never on a row of its own (a door that hides the switch
+   on a phone — the Sheet, the portal — draws the tabs alone). */
 .fw-osh-tabrow {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-8) var(--nds-space-12);
+  gap: var(--nds-space-12);
   min-width: 0;
   padding: var(--nds-space-6) var(--nds-space-12) 0;
   border-bottom: 1px solid var(--nds-border-subtle);
 }
 .fw-osh-tabrow > .nds-tabs {
-  flex: 1 1 20rem;
+  flex: 1 1 0;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
   border-bottom: 0;
 }
 /* a tab's count in a chip tinted with its tone; the open tab's chip filled (prototype .tabrow .cnt) */
@@ -63,6 +67,7 @@
   white-space: nowrap;
 }
 .fw-osh-switch {
+  flex: none;
   margin-left: auto;
   padding-bottom: var(--nds-space-6);
 }

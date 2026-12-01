@@ -21,7 +21,7 @@ import { dayWords, OrderPictureButton, WhereChip } from '../../../../../lib/orde
 import { SheetFilterTabs } from '../../../../../lib/orders-sheet/view/OrdersSheet'
 import { BulkBand } from '../../../../../lib/orders-sheet/view/BulkBand'
 import type { SheetRowRead } from './api'
-import { NS, orderKeyOf } from './map'
+import { customerNameOf, NS, orderKeyOf } from './map'
 
 /**
  * owb-of-wf2 (walk fix W3; prototype office.js officeOrders, its List): Sales › Orders, the List — the design's ONE plain table over the
@@ -209,7 +209,7 @@ export function CustomerCell(params: CellParams) {
   if (!item) return null
   return (
     <span className="fw-osl-two">
-      <span className="fw-osh-strong fw-osh-ell">{item.row.party.name}</span>
+      <span className="fw-osh-strong fw-osh-ell">{customerNameOf(item.row.party) /* owr-s2-37b: the short name (C-name) */}</span>
       <span className="fw-osh-code">{item.row.party.code}</span>
     </span>
   )
