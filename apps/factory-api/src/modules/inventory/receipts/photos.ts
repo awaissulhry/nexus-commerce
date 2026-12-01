@@ -13,6 +13,7 @@ import { processFiles } from '../../../platform/files/service'
 import { DISCREPANCY_RECORD } from './discrepancies'
 import { visibleReceipt } from './read'
 import { DDT_PHOTO_WHERE, RECEIPT_COLUMNS, type Reader, type ReceiptRow } from './store'
+import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * Photos at receiving (B-W2a-31): the supplier's delivery note (SCM-115; design floor.receive sec "ddt" and
@@ -97,10 +98,14 @@ export async function announceDdtPhoto(request: FastifyRequest, receiptId: strin
 
 /** POST /inventory/receipts/:receiptId/ddt-photos/:fileId/complete */
 export async function completeDdtPhoto(request: FastifyRequest, receiptId: string, fileId: string, idempotencyKey?: string) {
-  const { receipt, uploader } = await ddtReceipt(request, receiptId)
-  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: RECEIPT_RECORD, recordId: receipt.id, kind: 'PHOTO', category: 'DDT_PHOTO' }, select: { id: true } })) : null
+  const { receipt, uploader, floor } = await ddtReceipt(request, receiptId)
+  // owr-f1-wall3: a floor device completes only a file shared with this site's floor (the mark this flow's floor uploads are born with): an office-only file of
+  // the record — available or pending — is the same not-found as an unknown id, never confirmed. The office as before (its own DDT photos are
+  // born OFFICE only, with the same category: the category is no mark).
+  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: RECEIPT_RECORD, recordId: receipt.id, kind: 'PHOTO', category: 'DDT_PHOTO', ...(floor ? sharedWithFloorAt(receipt.siteId) : {}) }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('Photo not found.')
-  return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true }) }
+  const stored = await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true })
+  return { file: floor ? asFloorFile(stored) : stored }
 }
 
 /** The discrepancy a photo goes on (office: inventory.discrepancies.manage at the receipt, files.upload), not CLOSED. */
