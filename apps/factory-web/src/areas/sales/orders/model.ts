@@ -102,8 +102,8 @@ export interface OrderAbilities {
   costLedger?: boolean
   /** F-OM-fx3 (W-08): read the audit (audit.read) — Money's Payments head offers History ›. */
   auditRead?: boolean
-  // ---- F-OS-303 (order SHIPMENTS tab): the after-sales doors — Open a return… and Send a claim link… (sales.returns.manage), Log a
-  // complaint… (quality.complaints.log); absent: hidden (D2), never held for a right.
+  // ---- F-OS-303 → owr-s2-33 (order SHIPMENTS tab): the after-sales doors — "Log a complaint or a return…" (a complaint: quality.complaints.log;
+  // a return: sales.returns.manage) and Send a claim link… (sales.returns.manage); absent: hidden (D2), never held for a right.
   returnsManage?: boolean
   complaintsLog?: boolean
   // ---- end F-OS-303
@@ -152,8 +152,8 @@ export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
     links: held.has('links.manage'), // F-OM-202 (B-OM-022): Stop the page
     costLedger: held.has('costing.ledger.manage'), // F-OM-302 (B-OM-021): Set a cost by hand…, Set target…
     auditRead: held.has('audit.read'), // F-OM-fx3 (W-08): Payments' History ›
-    returnsManage: held.has('sales.returns.manage'), // F-OS-303: Open a return…, Send a claim link…
-    complaintsLog: held.has('quality.complaints.log'), // F-OS-303: Log a complaint…
+    returnsManage: held.has('sales.returns.manage'), // F-OS-303 → owr-s2-33: a return in the claim window, Send a claim link…
+    complaintsLog: held.has('quality.complaints.log'), // F-OS-303 → owr-s2-33: a complaint in the claim window
     printStart: held.has('production.print.start'), // owb-of5: Print and start the work… (S3's window)
     planShipping: held.has('shipping.plan'), // owb-of5: Ship… (S3's window)
     viewOwn: held.has('orders.view.own') && !held.has('orders.view'), // owb-of6: the designer's scope (R20)

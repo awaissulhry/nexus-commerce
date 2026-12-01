@@ -65,6 +65,11 @@ export type FloorChatAction =
  *   the layout   a tablet / PC (900 px and wider): the list and the chat side by side, the chat open marked in the list, "Pick a chat"
  *                while none is; a phone: the list, then the chat with its back arrow (prototype `chatpage.has-thread`)
  * Right to left in Urdu: the page's direction (FloorApp sets it on <html>); logical CSS properties only; the back chevron flips.
+ * owr-s5-23 step 3 (look S5-2 (5), S5-3; P chat.js:187 floorInfo `title: <span class="mono">B-0405</span>`, drawn by the list row, the
+ * chat head and a found message's row — the chats found by name use `info.plain`): a basket's NAME is in the MONO face as the floor names
+ * a basket elsewhere (`fw-bk-code`). The list row and the head are S1's parts (their title is words), so chat.css sets the face on them —
+ * the row by its chat key (`data-chat`, never "everybody"), the head by `data-basket` on the chat's section; a found message's row here
+ * by `fw-fchat-bname`. "Floor · everybody" stays in the sans face.
  */
 export function FloorChatView({ model, onAction }: { model: FloorChatViewModel; onAction: (action: FloorChatAction) => void }) {
   return (
@@ -134,7 +139,7 @@ function ChatPage({ model, onAction }: { model: FloorChatViewModel; onAction: (a
           )}
         </div>
       </section>
-      <section className="fw-fchat-conv" aria-label={open?.title ?? t('pick')}>
+      <section className="fw-fchat-conv" data-basket={open?.kind === 'BASKET' ? 'true' : undefined} aria-label={open?.title ?? t('pick')}>
         {model.chat ? (
           <Conversation model={model.chat} row={open} words={words} onAction={onAction} />
         ) : (
@@ -218,7 +223,7 @@ function HitLine({ hit, q, t, onOpen }: { hit: ListHit; q: string; t: ChatWords[
       )}
       <span className="fw-cp-rt">
         <span className="fw-cp-r1">
-          <b className="fw-cp-ell">{hit.row?.title ?? t('head.chat')}</b>
+          <b className={hit.row?.kind === 'BASKET' ? 'fw-cp-ell fw-fchat-bname' : 'fw-cp-ell'}>{hit.row?.title ?? t('head.chat')}</b>
           {hit.time ? <span className="fw-cp-time">{hit.time}</span> : null}
         </span>
         <span className="fw-cp-r2">

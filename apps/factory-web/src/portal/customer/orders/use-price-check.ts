@@ -104,6 +104,25 @@ export function usePortalPriceCheck(input: {
     }
   }
 
+  /**
+   * owr-s2-31 (look M-109; P/rec.js linesTab `yprice` + leReviewModal "Your own price … saved now"): a line's own price typed in the
+   * Lines tab — the same ONE command as "Save your prices", for that line alone, at the version read (a factory row replaced, an emptied
+   * own price taken away); a 409 reads the check again (the cell shows it as it is now); nothing typed differently: no call.
+   */
+  const saveLine = async (lineId: string, typed: string) => {
+    if (!check || heldKey) return
+    const body = priceBodyOf(check, { prices: { [lineId]: typed }, note: '' })
+    if (!body) return
+    setNotice(null)
+    try {
+      setCheck(await saveBrandPrices(api, orderId, body, keyFor({ orderId, body })))
+      setNotice('priceCheck.saved')
+    } catch (error) {
+      if (isApiError(error) && error.kind === 'conflict') await load()
+      setNotice(isApiError(error) && error.kind === 'conflict' ? 'priceCheck.stale' : 'priceCheck.notSaved')
+    }
+  }
+
   const model: PriceCheckModel | null =
     access === 'none'
       ? null
@@ -128,6 +147,7 @@ export function usePortalPriceCheck(input: {
         setState('loading')
         void load()
       },
+      onLinePrice: (lineId, text) => void saveLine(lineId, text), // owr-s2-31
       dialog: {
         onPrice: (lineId, text) => setDialog((now) => (now ? { ...now, draft: { ...now.draft, prices: { ...now.draft.prices, [lineId]: text } }, failed: null } : now)),
         onNote: (text) => setDialog((now) => (now ? { ...now, draft: { ...now.draft, note: text }, failed: null } : now)),

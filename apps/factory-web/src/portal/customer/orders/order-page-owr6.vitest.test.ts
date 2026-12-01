@@ -12,7 +12,8 @@ import { pairOf, WhereLook, type WhereLookModel } from './view/overview/LookWher
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab } from './view/OverviewTab'
 import { WrittenLook } from './view/overview/LookCards'
-import { ClaimWindowBody, CLAIM_TEXT_MAX, type ClaimWindowModel } from './view/ClaimWindow'
+import { ClaimWindowBody, CLAIM_TEXT_MAX, type ClaimWindowModel } from '../../../lib/order-claim/view/ClaimWindow' // owr-s2-33: ONE window, both doors
+import { ReaderProvider } from '../../../lib/i18n/provider'
 import { agreementOf, AsksChangesBody, canChangeOf, changeStageOf } from './view/AsksChangesWindow'
 import { textCardOf } from '../../../lib/order-draft/written'
 import { textCardOf as officeTextCardOf } from '../../../areas/sales/orders/record/band/model'
@@ -193,7 +194,9 @@ describe('P7 — "Report a complaint or a return": the order’s window on the R
     failed: null,
     ...over,
   })
-  const drawClaim = (over: Partial<ClaimWindowModel> = {}, locale: 'en' | 'it' = 'en') => textOf(render(createElement(ClaimWindowBody, { model: claimModel(over), actions: { onClose: () => undefined } }), locale))
+  // owr-s2-33: the portal reads the ONE window as a reader outside (its words: "Report…", "Tell the factory", voi)
+  const outside = (over: Partial<ClaimWindowModel> = {}) => createElement(ReaderProvider, { reader: 'outside', children: createElement(ClaimWindowBody, { model: claimModel(over), actions: { onClose: () => undefined } }) })
+  const drawClaim = (over: Partial<ClaimWindowModel> = {}, locale: 'en' | 'it' = 'en') => textOf(render(outside(over), locale))
 
   it('the design’s face: A complaint / A return with their words, "What is wrong? Say which piece." — one piece: no piece question', () => {
     const text = drawClaim()
@@ -226,7 +229,7 @@ describe('P7 — "Report a complaint or a return": the order’s window on the R
   })
 
   it('wall: the window names only this customer’s order (its own number), never an office series or another brand', () => {
-    const html = render(createElement(ClaimWindowBody, { model: claimModel({ title: 'Your order 4' }), actions: { onClose: () => undefined } }))
+    const html = render(outside({ title: 'Your order 4' }))
     expect(html.match(/\b(SO|RQ|SH)-\d{4}-\d+/)).toBeNull()
     expect(scanText(html, BRAND_ALPHA)).toEqual([])
   })
@@ -237,9 +240,11 @@ describe('walk 53 — "I paid: tell the factory": three figures, this step or an
   it('the window’s face in the design’s order (moved on purpose: it was Amount · Paid on · How free text · Note)', () => {
     const view = readFileSync(new URL('./view/MoneyTab.tsx', import.meta.url), 'utf8')
     const at = (words: string) => view.indexOf(words)
-    for (const words of ['<MetricStrip metrics={figures} minTileWidth={120} />', "name=\"notice-mode\"", "page('money.mode.partTitle')", "ariaLabel={page('money.field.method')}", "page('money.field.notePh')", "page('money.windowNote')"]) expect(view, words).toContain(words)
-    expect(at('<MetricStrip metrics={figures}')).toBeLessThan(at('name="notice-mode"'))
-    expect(at("ariaLabel={page('money.field.method')}")).toBeLessThan(at("page('money.field.notePh')"))
+    // owr-s2-31 (look M-53, moved on purpose; P/rec.js moneyModal 'opaid'): ONE grey box of three figures (was three tiles), the design's
+    // choice cards, five separate "How" pills (was a segmented bar) — the same order: figures · choices · How · Date + reference · notice.
+    for (const words of ['<div className="fw-pord-money"', 'name="notice-mode"', "page('money.mode.partTitle')", 'aria-labelledby="fw-pord-how"', "page('money.field.notePh')", "page('money.windowNote')"]) expect(view, words).toContain(words)
+    expect(at('<div className="fw-pord-money"')).toBeLessThan(at("{choice('step', Check,"))
+    expect(at('aria-labelledby="fw-pord-how"')).toBeLessThan(at("page('money.field.notePh')"))
     expect(view).not.toContain("page('money.windowLine')")
     const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("method: pageT('money.how.BANK')")

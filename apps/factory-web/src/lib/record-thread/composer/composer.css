@@ -246,6 +246,16 @@
   border-color: var(--nds-primary);
 }
 
+/* owr-s1-17 (look r8 r9 F30 F32; prototype v2.css:546 `.cd-in{…font-size:inherit…min-height:40px}`, :493-494 the chat's words 13.5 px
+   office / 15 px portal): in the chat panel the field writes in the chat's own size (not a fixed 15 px), and it keeps ONE 40 px line on a
+   phone — the field shares its line with the saved replies' button (its 160 px start pushed it to a second line in the narrow box). */
+.fw-cp .fw-rt-composer .fw-rt-cx-box textarea.fw-rt-cx-text {
+  font-size: inherit;
+}
+.fw-cp .fw-rt-cx-box > .fw-rtm {
+  flex-basis: 0;
+}
+
 /* owr-s1-14 (look r6; prototype v2.css:541 `.cd-reply{background:var(--nds-surface-raised);border-radius:6px;padding:4px 8px;font-size:.9em}`,
    `.cd-reply b{color:var(--t-solid)}`; the portal chat's words 15 px, v2.css:494): the reply bar in the panel — 0.9 of the chat's words
    (portal 13.5 px; the office's 0.9 × 13.5 is the 12 px it has), the words in the text colour, the name bold in the writer's colour. */
@@ -516,7 +526,10 @@
   cursor: pointer;
 }
 
-.fw-rt-cx-audp[aria-pressed='true'] {
+/* owr-s1-17 (look r8 r10 r13 F26; prototype v2.css:572-574 the chosen chip tinted): the customer chip inside its small menu (two ways
+   offered) is drawn chosen too — the menu's own button rule above (0,2,1) outweighed the plain pressed rule. */
+.fw-rt-cx-audp[aria-pressed='true'],
+.fw-rt-cx-audmenu > button.fw-rt-cx-audp[aria-pressed='true'] {
   background: var(--fw-aud-bg);
   border-color: var(--fw-aud-rule);
   color: var(--fw-aud-fg);

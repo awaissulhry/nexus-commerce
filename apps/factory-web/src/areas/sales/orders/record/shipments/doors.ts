@@ -133,22 +133,21 @@ export function rowActsOf(row: ShipmentRow, orderId: string, delivery: Pick<Deli
 
 // ── F-OS-303 (order SHIPMENTS tab, 10-design §5 "SHIPPED, DELIVERED" and §6 head; 18-lead-settles L8) ────────────────────────────────
 /**
- * The after-sales doors, each the owning page's OWN window in place: Open a return… (Sales › Returns' New return; from a row, that
- * shipment's lines — L8), Log a complaint… (Quality's Log complaint; from a row, about that shipment), Send a claim link… (a link for
- * the customer). Hidden without the right (D2); held with words only when nothing has left yet (the head; a row has left).
+ * The after-sales doors. owr-s2-33 (W-14f; prototype ship.js:167-168, 188-193): ONE "Log a complaint or a return…" — the design's ONE
+ * window (lib/order-claim, the portal's part), saved through the EXISTING commands (record/claim): it replaces the order page's two doors
+ * to Quality's and Returns' big forms (their own pages keep them). Drawn once something has left (the design's `W.left > 0`) for who may
+ * log a complaint or open a return (D2: hidden without a right, never held for one); "Send a claim link…" (a link for the customer)
+ * stays, held with words until something has left.
  */
-export type AfterSalesKind = 'return' | 'complaint' | 'claim'
+export type AfterSalesKind = 'case' | 'claim'
 
 const LEFT_STATES = new Set(['SHIPPED', 'DELIVERED'])
+const mayCase = (can: Pick<OrderAbilities, 'returnsManage' | 'complaintsLog'>): boolean => can.returnsManage === true || can.complaintsLog === true
 
-/** A shipped (or delivered) row's after-sales doors, by the reader's rights. */
+/** A shipped (or delivered) row's after-sales doors, by the reader's rights (that shipment's complaint or return). */
 export function afterSalesRowActs(row: Pick<ShipmentRow, 'status'>, can: Pick<OrderAbilities, 'returnsManage' | 'complaintsLog'>): RowAct[] {
   if (!LEFT_STATES.has(row.status)) return []
-  return [
-    ...(can.returnsManage ? [act('return', 'after', word('ships.act.return'))] : []),
-    ...(can.complaintsLog ? [act('complaint', 'after', word('ships.act.complaint'))] : []),
-    ...(can.returnsManage ? [act('claim', 'after', word('ships.act.claim'))] : []),
-  ]
+  return [...(mayCase(can) ? [act('case', 'after', word('after.act.case'))] : []), ...(can.returnsManage ? [act('claim', 'after', word('ships.act.claim'))] : [])]
 }
 
 export interface AfterSalesDoor {
@@ -157,15 +156,12 @@ export interface AfterSalesDoor {
   readonly held: ShipWord | null
 }
 
-/** The section head's doors: Open a return… and Log a complaint… as buttons, Send a claim link… in its ⋯ (the order's link). */
+/** The section head's doors: "Log a complaint or a return…" as its button once something left, Send a claim link… in its ⋯. */
 export function afterSalesDoorsOf(order: Pick<Order, 'chain'>, can: Pick<OrderAbilities, 'returnsManage' | 'complaintsLog'>): { readonly buttons: readonly AfterSalesDoor[]; readonly claim: AfterSalesDoor | null } {
   // Something has left: a shipment shipped, delivered or brought back by the carrier.
   const left = order.chain.shipments.some((row) => LEFT_STATES.has(row.status) || row.status === 'RETURNED')
   return {
-    buttons: [
-      ...(can.returnsManage ? [{ kind: 'return' as const, label: word('after.act.return'), held: left ? null : word('after.held.return') }] : []),
-      ...(can.complaintsLog ? [{ kind: 'complaint' as const, label: word('after.act.complaint'), held: null }] : []),
-    ],
+    buttons: left && mayCase(can) ? [{ kind: 'case', label: word('after.act.case'), held: null }] : [],
     claim: can.returnsManage ? { kind: 'claim', label: word('after.act.claim'), held: left ? null : word('after.held.claim') } : null,
   }
 }

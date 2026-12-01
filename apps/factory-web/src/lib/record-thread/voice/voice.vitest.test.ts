@@ -58,8 +58,11 @@ describe('voice notes in the chat', () => {
   // fill what the time leaves; the recording bar is the whole row wide (the moving bars fill it, × and send at its end).
   it('the time shows for a WebM note too (no length in its head: the browser reads to the end once, then back to 0:00)', () => {
     const bubble = readFileSync(new URL('./view/VoiceBubble.tsx', import.meta.url), 'utf8')
-    expect(bubble).toContain('if (total === Number.POSITIVE_INFINITY && !probing.current) {')
-    expect(bubble).toContain('element.currentTime = Number.MAX_SAFE_INTEGER')
+    // owr-s1-17 (look r6 r7 cv-C3): a probe already running finishes on the time it landed on (`landedLength`), from `seeked` too.
+    expect(bubble).toContain('if (total === Number.POSITIVE_INFINITY) {')
+    expect(bubble).toContain('element.currentTime = PROBE_AT')
+    expect(bubble).toContain('const landed = landedLength(element.currentTime)')
+    expect(bubble).toContain('if (probing.current) lengthOf(event.currentTarget)')
     expect(bubble).toContain('onDurationChange={(event) => lengthOf(event.currentTarget)}')
     expect(bubble).toContain('if (probing.current) return lengthOf(event.currentTarget)')
     const css = readFileSync(new URL('./voice.css', import.meta.url), 'utf8')

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } from 'lucide-react'
 import { Banner, Field, KeyValue, MetricStrip, SummaryTable, type KeyValueItem, type Metric } from '@nexus/ui/components'
-import { Button, Input, Pill, RadioCard, SegmentedControl } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { formatLegalMoney } from '../../../../lib/i18n/format'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OrderRecord } from '../api'
@@ -16,6 +16,7 @@ import { Loading } from './parts'
 import { PriceCheckDialog, PriceCheckSection } from './PriceCheck'
 import { AnswerLine, capital, Flow, rich, Row, RowGroup, Section, type SectionTone } from './sections'
 import './order-tabs.css'
+import '../../../../lib/order-claim/claim-window.css' // owr-s2-33: the choice cards ("I paid") live with the ONE claim window
 
 /**
  * owb-po6.2 / owb-po-lm4 (plan § 5m "Money (price holders)"; prototype rec.js `moneyTab('portal', …)`, LOOK MATCH) — Order › Money, for a
@@ -323,6 +324,11 @@ function Invoices({ read, money, day, wide }: { read: MoneyRead; money: (minor: 
  * "How was it paid?" (Bank transfer · Cash · Card · PayPal · Other), Date + "Your reference (if you want)", the foot line "This is a
  * notice…", Cancel · Tell the factory. A notice changes nothing owed: the factory records the payment. owr-s2-17 (look M-53): no file
  * block — the design's window has none.
+ * owr-s2-31 (look round 5 M-53; P/rec.js moneyModal 'opaid' `figs` + `choice` + `fields`, v2.css:822/856-859/854): the three figures in
+ * ONE grey box of three columns (`.cc-money.three`, Still to pay in red) — not three tiles; the two choices as the design's choice cards
+ * (the icon tile at the left, filled when picked; the title and its line; the round mark at the right — the claim window's card); "How
+ * was it paid?" five separate pills (`.mfield .pchip`, 34 high) — not a segmented bar; the amount after its currency mark; the date
+ * 170 wide beside the reference (`.mgrid2`).
  */
 function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { window: NoticeWindowModel; money: (minor: number) => string; stepLabel: (step: PlanStep) => string; totals: MoneyRead['totals']; order: string; actions?: OrderRecordActions }) {
   const page = usePageWords()
@@ -330,11 +336,24 @@ function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { wi
   const set = (patch: Partial<NoticeDraft>) => actions?.onNoticeDraft?.({ ...draft, ...patch })
   const problem = window.tried && window.problem ? page(window.problem) : null
   const mode = window.step ? (window.mode ?? 'step') : 'part'
-  const figures: Metric[] = [
-    { label: page('money.order'), value: money(totals.order) },
-    { label: page('money.paid'), value: money(totals.paid) },
-    { label: page('money.stillToPay'), value: <span className="fw-pord-fig is-owed">{money(totals.stillToPay)}</span> },
-  ]
+  // The currency's mark before the amount (the design's muted "€"), from the page's own money words.
+  const mark = money(0).replace(/[\d.,\s\u00a0\u202f-]/g, '')
+  const choice = (value: 'step' | 'part', icon: typeof Check, title: ReactNode, line: string) => {
+    const Icon = icon
+    const on = mode === value
+    return (
+      <label className={`fw-pord-choice${on ? ' is-on' : ''}`} data-mode={value}>
+        <span className="fw-pord-choice-i" aria-hidden="true">
+          <Icon size={17} />
+        </span>
+        <span className="fw-pord-choice-t">
+          <b>{title}</b>
+          <span>{line}</span>
+        </span>
+        <input type="radio" className="fw-pord-choice-r" name="notice-mode" value={value} checked={on} onChange={() => actions?.onNoticeMode?.(value)} />
+      </label>
+    )
+  }
   return (
     <WindowShell
       open
@@ -347,56 +366,50 @@ function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { wi
       size="md"
       width={520} // owr-s2-28 (look M-53): P/rec.js moneyModal 'opaid' `.modal.paymodal` = 520 px
     >
-      <MetricStrip metrics={figures} minTileWidth={120} />
+      <div className="fw-pord-money" role="group" aria-label={page('money.window')}>
+        <div>
+          <span className="fw-pord-money-k">{page('money.order')}</span>
+          <span className="fw-pord-money-v">{money(totals.order)}</span>
+        </div>
+        <div>
+          <span className="fw-pord-money-k">{page('money.paid')}</span>
+          <span className="fw-pord-money-v">{money(totals.paid)}</span>
+        </div>
+        <div className="is-owe">
+          <span className="fw-pord-money-k">{page('money.stillToPay')}</span>
+          <span className="fw-pord-money-v">{money(totals.stillToPay)}</span>
+        </div>
+      </div>
       {window.failed ? <Banner tone="danger" title={window.failed} /> : null}
       {window.step ? (
-        <div className="fw-pord-stack" role="radiogroup" aria-label={page('money.mode.label')}>
-          <RadioCard
-            name="notice-mode"
-            value="step"
-            checked={mode === 'step'}
-            selected={mode === 'step'}
-            onChange={() => actions?.onNoticeMode?.('step')}
-            title={
-              <>
-                <Check size={16} aria-hidden /> {stepLabel(window.step)} · {money(stepOpen(window.step))}
-              </>
-            }
-            description={page('money.mode.step')}
-          />
-          <RadioCard
-            name="notice-mode"
-            value="part"
-            checked={mode === 'part'}
-            selected={mode === 'part'}
-            onChange={() => actions?.onNoticeMode?.('part')}
-            title={
-              <>
-                <Hourglass size={16} aria-hidden /> {page('money.mode.partTitle')}
-              </>
-            }
-            description={page('money.mode.part')}
-          />
+        <div className="fw-pord-choices" role="radiogroup" aria-label={page('money.mode.label')}>
+          {choice('step', Check, `${stepLabel(window.step)} · ${money(stepOpen(window.step))}`, page('money.mode.step'))}
+          {choice('part', Hourglass, page('money.mode.partTitle'), page('money.mode.part'))}
         </div>
       ) : null}
       {mode === 'part' ? (
         <Field label={page('money.field.amount')} error={problem && window.problem !== 'money.problem.day' ? problem : undefined}>
-          <Input inputMode="decimal" value={draft.amount} placeholder="0" onChange={(event) => set({ amount: event.target.value })} />
+          <Input inputMode="decimal" value={draft.amount} placeholder="0" prefix={mark || undefined} affix="outside" fieldClassName="fw-pord-amt" onChange={(event) => set({ amount: event.target.value })} />
         </Field>
       ) : problem && window.problem !== 'money.problem.day' ? (
         <Banner tone="warning" title={problem} />
       ) : null}
-      <Field label={page('money.field.method')}>
-        <SegmentedControl
-          ariaLabel={page('money.field.method')}
-          size="sm"
-          wrap
-          value={PAY_HOW.find((how) => page(`money.how.${how}`) === draft.method) ?? ''}
-          options={PAY_HOW.map((how) => ({ value: how, label: page(`money.how.${how}`) }))}
-          onChange={(value) => set({ method: page(`money.how.${value}`) })}
-        />
-      </Field>
-      <div className="fw-pord-two">
+      <div className="fw-pord-mfield">
+        <span className="fw-pord-mfield-k" id="fw-pord-how">
+          {page('money.field.method')}
+        </span>
+        <span className="fw-pord-pchips" role="group" aria-labelledby="fw-pord-how">
+          {PAY_HOW.map((how) => {
+            const words = page(`money.how.${how}`)
+            return (
+              <FilterChip key={how} pressed={draft.method === words} onClick={() => set({ method: words })}>
+                {words}
+              </FilterChip>
+            )
+          })}
+        </span>
+      </div>
+      <div className="fw-pord-two is-date">
         <Field label={page('money.field.paidOn')} error={problem && window.problem === 'money.problem.day' ? problem : undefined}>
           <Input type="date" value={draft.paidOn} onChange={(event) => set({ paidOn: event.target.value })} />
         </Field>

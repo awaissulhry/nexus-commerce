@@ -33,6 +33,7 @@ import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4
 import { basketsAnswerOf } from '../../production/flow-now' // owr-s2-4 step 4
 import { BasketRows, PrintAgainButton } from './FlowProduction' // owb-of6 step 1: the Baskets rows (S5's read), Print again…
 import { PrintAgainWindow } from '../../print/PrintAgainWindow' // owb-of6 step 1: S3's window, through the base's stub (L10)
+import { printAgainShownOf } from '../../print/model' // owr-s2-30 (M-118): only after the first print
 import { PriorityRushDialog, WorkOrderDetail, type DetailEntry } from './WorkOrderDetail'
 
 const WORK_ORDERS_NS = 'production-work-orders'
@@ -69,7 +70,10 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
     </Button>
   ) : null
   // owb-of6 step 1 (design § 5zj B): Print again… — after the first print (the order in production or later), for production.print.start.
-  const printAgain = model.can.printStart && (order.status === 'IN_PRODUCTION' || order.status === 'READY' || order.status === 'PARTLY_SHIPPED') ? <PrintAgainButton key="printAgain" onOpen={() => setAgain(true)} /> : null
+  // owr-s2-30 (M-118; prototype reprint.js rpMay + app.js:229 "You print again after the work started"): only once the order HAS work
+  // orders (the first print makes them) — an order in production with none was never printed (its print sheet answers 404 "Nothing was
+  // printed yet"); the window itself says so too when the preview has no first print.
+  const printAgain = model.can.printStart && printAgainShownOf({ status: order.status, workOrders: order.chain.workOrders.length }, !!model.can.printStart) ? <PrintAgainButton key="printAgain" onOpen={() => setAgain(true)} /> : null
   const summary = work ? workSummaryOf(work) : null
   const answer = summary
     ? [t('productionTab.wo.summary', { count: summary.count }), t('productionTab.wo.pieces', { count: summary.pieces }), summary.onHold > 0 ? t('productionTab.wo.onHoldCount', { count: summary.onHold }) : null, summary.afterDue > 0 ? t('productionTab.wo.afterDueCount', { count: summary.afterDue }) : null].filter(Boolean).join(' · ')

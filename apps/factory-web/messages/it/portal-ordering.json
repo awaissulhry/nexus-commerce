@@ -428,7 +428,7 @@
     }
   },
   "ordersSheet": {
-    "noSubject": "Senza oggetto",
+    "noSubject": "Ancora nessun oggetto",
     "deleteOne": "Eliminate la bozza «{title}»? Non è stata inviata. La fabbrica non l’ha mai vista.",
     "deleteAll_one": "Eliminate {count} bozza? Non è stata inviata. La fabbrica non l’ha mai vista.",
     "deleteAll_other": "Eliminate {count} bozze? Non sono state inviate. La fabbrica non le ha mai viste.",

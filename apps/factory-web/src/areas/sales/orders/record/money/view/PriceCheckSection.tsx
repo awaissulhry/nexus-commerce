@@ -14,6 +14,7 @@ import { sourceWords } from '../../../price-check/model'
 import { PriceCheckDialog } from '../../../price-check/PriceCheckDialog'
 import type { Phrase } from '../../../model'
 import { seqList } from '../../price-check-card'
+import { sectionMarkOf } from '../../marks' // owr-s2-30 (S2-15): the design's icon tile on the head
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { LineMenuButton } from '../../view/LineMenu'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OM-101 (L6): the Production kit, in place
@@ -45,14 +46,14 @@ export function PriceCheckSection({ order, model, actions }: { order: Order; mod
   const dialog = model.priceCheckDialog ? <PriceCheckDialog model={model.priceCheckDialog} actions={actions?.priceCheckDialog ?? {}} /> : null
   if (read.state === 'loading') {
     return (
-      <Section id="price-check" title={title} answer={t('priceCheck.reading')} info={info}>
+      <Section id="price-check" {...sectionMarkOf(model.flow, 'price-check')} title={title} answer={t('priceCheck.reading')} info={info}>
         <PartReading rows={3} />
       </Section>
     )
   }
   if (read.state === 'failed') {
     return (
-      <Section id="price-check" title={title} info={info}>
+      <Section id="price-check" {...sectionMarkOf(model.flow, 'price-check')} title={title} info={info}>
         <PartFailed part={t('moneyTab.price.part')} problem={read.problem} onRetry={() => actions?.priceCheck?.onRetry?.()} />
       </Section>
     )
@@ -118,8 +119,11 @@ function Filled({ order, model, actions, check, stale, taking, problem, title, i
 
   const rows = all ? view.rows : view.first
   const body = (!view.folded || opened) && view.state !== 'none'
+  // owr-s2-30 (S2-15; prototype rec.js:680): the head's tile — yellow with the count of the lines that differ, else emerald.
+  const differ = view.rows.filter((row) => row.differs).length
+  const mark = model.flow ? { ...sectionMarkOf(model.flow, 'price-check'), ...(differ > 0 ? { tone: 'yellow' as const, count: differ } : {}) } : {}
   return (
-    <Section id="price-check" title={title} answer={answer} buttons={buttons} more={more} info={info}>
+    <Section id="price-check" {...mark} title={title} answer={answer} buttons={buttons} more={more} info={info}>
       {/* ONE line of the section's own state: a refusal of the take-over, or "Here they are now" after one. */}
       {stale ? <Banner tone="warning" icon={<RefreshCw size={18} aria-hidden />} title={t('priceCheck.stale')} /> : problem ? <Banner tone="danger" title={t(problem.key, problem.params)} /> : null}
       {check.fromRequest && model.can.manage ? (

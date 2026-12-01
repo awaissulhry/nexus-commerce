@@ -34,7 +34,7 @@ export const linesReaderOf = (can: OrderAbilities): LinesReader => ({ writes: ca
 /** Ready by is a column only when some goods line has its own date (adaptive: no "As the order" noise). */
 export const ownDatesOf = (order: Pick<Order, 'lines' | 'promiseDate'>): boolean => goodsLines(order).some((line) => line.promiseDate !== null && line.promiseDate !== order.promiseDate)
 
-export type ColumnKey = 'colour' | 'size' | 'sizes' | 'pieces' | 'material' | 'unitPrice' | 'lineTotal' | 'readyBy' | 'more'
+export type ColumnKey = 'colour' | 'size' | 'sizes' | 'pieces' | 'material' | 'unitPrice' | 'lineTotal' | 'readyBy' | 'notes' | 'more'
 export interface Column {
   readonly key: ColumnKey
   /** A size column's size. */
@@ -42,7 +42,7 @@ export interface Column {
 }
 
 /** The columns of a style's table, in order (Colour | sizes | Pieces | Unit price | Line total | Ready by | ⋯). "Add a size" sits under the table (OL fix 3). */
-export function columnsOf(reader: LinesReader, sizes: readonly string[], readyBy: boolean, /** owr-s2-4 step 3 (O10): ONE Sizes cell instead of a column per size. */ oneSizes = false, /** owr-s2-16b (prototype rec.js:378): the line's Material after Pieces. */ material = false): Column[] {
+export function columnsOf(reader: LinesReader, sizes: readonly string[], readyBy: boolean, /** owr-s2-4 step 3 (O10): ONE Sizes cell instead of a column per size. */ oneSizes = false, /** owr-s2-16b (prototype rec.js:378): the line's Material after Pieces. */ material = false, /** owr-s2-30 (prototype rec.js:375 `lacts`: the msg icon "Notes of this line"): the line's notes icon at the row's end. */ notes = false): Column[] {
   return [
     { key: 'colour' },
     ...(oneSizes ? [{ key: 'sizes' as const }] : sizes.map((size) => ({ key: 'size' as const, size }))),
@@ -50,6 +50,7 @@ export function columnsOf(reader: LinesReader, sizes: readonly string[], readyBy
     ...(material ? [{ key: 'material' as const }] : []),
     ...(reader.prices ? [{ key: 'unitPrice' as const }, { key: 'lineTotal' as const }] : []),
     ...(readyBy ? [{ key: 'readyBy' as const }] : []),
+    ...(notes ? [{ key: 'notes' as const }] : []),
     ...(reader.moves ? [{ key: 'more' as const }] : []),
   ]
 }

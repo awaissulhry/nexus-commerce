@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { LOCALES } from '../../i18n/locales'
 import { createTranslator, messagesFor } from '../../i18n/messages'
 import { render, textOf } from '../parts/testing'
-import { dayWords } from './day'
+import { ddmmOf } from './day'
 import { uploadChoices } from '../../../record-panels/model'
 import { orderFilesSchema } from '../../../areas/_shared/record-thread/api'
 import { addGroupOf, addGroupsOf, detailsOf, orderFileActsOf, placeForGroup, type OrderFile, type OrderFilesMay, type UploadAsk, type UploadPlace } from './model'
@@ -103,8 +103,9 @@ describe('Versions and details…: each earlier version by name and day', () => 
       const t = words(locale)
       const text = textOf(draw(file(), locale))
       for (const shown of ['Spec v3.pdf', t('details.now', { n: 3 }), 'Spec v2.pdf', 'Spec v1.pdf', t('details.restoreHint')]) expect(text, `${locale}: ${shown}`).toContain(shown)
-      expect(text).toContain(t('details.earlierRow', { n: 2, day: dayWords('2026-11-20T09:00:00Z', locale) }))
-      expect(text).toContain(t('details.earlierRow', { n: 1, day: dayWords('2026-11-10T09:00:00Z', locale) }))
+      // owr-s2-30 (look round 5 M-59, the pin moved): the earlier rows' day as the design writes it, "20/11" (prototype files.js:65).
+      expect(text).toContain(t('details.earlierRow', { n: 2, day: ddmmOf('2026-11-20T09:00:00Z', locale) }))
+      expect(text).toContain(t('details.earlierRow', { n: 1, day: ddmmOf('2026-11-10T09:00:00Z', locale) }))
     }
   })
   it('an older answer without `earlier`: the counted line as before', () => {

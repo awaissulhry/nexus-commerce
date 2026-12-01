@@ -312,7 +312,8 @@
     "sizesTitle": "Taglie di ogni riga",
     "sizesOf": "Riga {seq} · {style} {colour}",
     "reorder": "Riordina questa riga",
-    "ownFailed": "Il vostro valore non è stato salvato. Riprovate tra un momento."
+    "ownFailed": "Il vostro valore non è stato salvato. Riprovate tra un momento.",
+    "sizesRefused": "Taglie: scrivete ogni taglia e i suoi pezzi, come 50 × 2 · 52 × 3."
   },
   "sizes": {
     "size": "Taglia",

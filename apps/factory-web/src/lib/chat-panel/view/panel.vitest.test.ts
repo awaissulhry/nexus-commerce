@@ -96,15 +96,49 @@ describe('the floor door', () => {
 })
 
 // ---- owr-s1-14 (look r5; prototype app.js:76: a chat on screen, the focus nowhere → the field `.cd-in` takes it; never on the floor) -------
-describe('owr-s1-14 — a chat that comes on screen puts the writing field in focus', () => {
-  it('each chat shown (not only the panel\'s open); never on the floor or a phone; never while the focus is elsewhere', async () => {
+// owr-s1-17 (look r5, r7, r29): moved to the new truth — no phone exception (the design has none), the field is waited for up to
+// FIELD_WAIT_MS (not 40 frames), and a focus that falls to nowhere while the chat is on screen comes back to the field (cp/focus.ts).
+describe('owr-s1-14 + owr-s1-17 — a chat on screen puts the writing field in focus', () => {
+  it('each chat shown (not only the panel\'s open); never on the floor; on a phone too; never while the focus is elsewhere', async () => {
     const { readFileSync } = await import('node:fs')
     const source = readFileSync(new URL('./ChatPanel.tsx', import.meta.url), 'utf8')
     expect(source).toContain("const chatOnScreen = view.kind === 'chat' ? `${view.chat.type}:${view.chat.id}` : null")
-    expect(source).toContain("if (!chatOnScreen || floor || layout === 'phone') return")
-    expect(source).toContain("}, [chatOnScreen, floor, layout])")
-    expect(source).toContain(".closest('input, textarea, select, [contenteditable=\"true\"], [role=\"dialog\"], [role=\"menu\"], [role=\"listbox\"]')")
-    // The open's own focus: the box on a PC, never on a phone.
-    expect(source).toContain("if (box && layout !== 'phone') return box.focus()")
+    expect(source).toContain('if (!chatOnScreen || floor || !element) return')
+    expect(source).toContain('}, [chatOnScreen, floor])')
+    expect(source).not.toContain("layout === 'phone') return")
+    expect(source).not.toContain("layout !== 'phone') return box.focus()")
+    // the field is watched while the thread reads (a change in the panel looks again), at most FIELD_WAIT_MS
+    expect(source).toContain('const changes = new MutationObserver(soon)')
+    expect(source).toContain('changes.observe(element, { childList: true, subtree: true })')
+    expect(source).toContain('}, FIELD_WAIT_MS)')
+    // the open's own focus: the box when it is there, on a PC and a phone
+    expect(source).toContain('if (box) return box.focus()')
+  })
+})
+
+describe('owr-s1-17 — cp/focus.ts: when the writing field takes the focus (prototype app.js:76)', () => {
+  const at = { opening: false, nowhere: false, inPanelFree: false, windowOpen: false, userLeft: false }
+  it('a chat that comes on screen: the field takes the focus from nowhere or from a plain part of the panel, never from elsewhere', async () => {
+    const { fieldTakesFocus } = await import('../focus')
+    expect(fieldTakesFocus({ ...at, opening: true, nowhere: true })).toBe(true)
+    expect(fieldTakesFocus({ ...at, opening: true, inPanelFree: true })).toBe(true)
+    // a field, a menu, a window or a part outside the panel holds the focus on purpose
+    expect(fieldTakesFocus({ ...at, opening: true })).toBe(false)
+    // a press outside a window does not stop the opening (the row that opened the chat was pressed)
+    expect(fieldTakesFocus({ ...at, opening: true, nowhere: true, userLeft: true })).toBe(true)
+  })
+  it('later: a focus that fell to nowhere comes back (look r29: the bin of a message deleted for everyone went away)', async () => {
+    const { fieldTakesFocus } = await import('../focus')
+    expect(fieldTakesFocus({ ...at, nowhere: true })).toBe(true)
+    // never from a plain part of the panel once the chat is open (the person moved there), never after a press outside a window
+    expect(fieldTakesFocus({ ...at, inPanelFree: true })).toBe(false)
+    expect(fieldTakesFocus({ ...at, nowhere: true, userLeft: true })).toBe(false)
+  })
+  it('never while a window is open', async () => {
+    const { fieldTakesFocus, BUSY_FOCUS, FIELD_WAIT_MS } = await import('../focus')
+    expect(fieldTakesFocus({ ...at, opening: true, nowhere: true, windowOpen: true })).toBe(false)
+    expect(fieldTakesFocus({ ...at, nowhere: true, windowOpen: true })).toBe(false)
+    expect(BUSY_FOCUS).toBe('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]')
+    expect(FIELD_WAIT_MS).toBe(10_000)
   })
 })

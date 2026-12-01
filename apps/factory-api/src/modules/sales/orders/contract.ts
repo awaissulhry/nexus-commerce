@@ -222,7 +222,8 @@ export const orderView = output({
   number: z.string(),
   companyId: id(),
   partyId: id(),
-  party: output({ code: z.string(), legalName: z.string() }).nullable(),
+  /** owr-s2-30: + tradeName — the customer's short name (null: none; the band then says the legal name). */
+  party: output({ code: z.string(), legalName: z.string(), tradeName: z.string().nullable() }).nullable(),
   customerRef: z.string().nullable(),
   /** B-SA-070b: the customer's own number of the order ("Your order 12", the portal's own count; null: none given yet). Office only. */
   customerSeq: z.number().int().nullable(),

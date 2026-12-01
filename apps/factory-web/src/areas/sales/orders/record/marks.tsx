@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Banknote, Box, CalendarDays, Camera, ChartColumn, Check, Clock, Factory, FileText, Hourglass, Image as ImageIcon, Layers, Lock, TriangleAlert } from 'lucide-react'
+import { ArrowLeftRight, Banknote, Box, CalendarDays, Camera, ChartColumn, Check, Clock, Factory, FileText, Hourglass, Image as ImageIcon, Layers, Lock, TriangleAlert } from 'lucide-react'
 import type { SectionTone } from '../../../../lib/record-sections/Kit'
 
 /**
@@ -27,6 +27,11 @@ export const SECTION_MARKS = {
   payments: { icon: Banknote, tone: 'yellow' },
   'payment-notices': { icon: Banknote, tone: 'yellow' },
   invoices: { icon: FileText, tone: 'slate' },
+  // owr-s2-30 (look round 5 S2-15; prototype rec.js:680 `sec({ title:'Price check', icon:'swap', tone:un.length ? 'yellow' : 'emerald' })`,
+  // :685 `sec({ title:'Margin', icon:'chart', tone:low ? 'yellow' : 'emerald' })`): the tone here is the calm one; the section says yellow
+  // itself while a line differs / the margin is under the target.
+  'price-check': { icon: ArrowLeftRight, tone: 'emerald' },
+  margin: { icon: ChartColumn, tone: 'emerald' },
   // Files
   asks: { icon: Hourglass, tone: 'yellow' },
   files: { icon: FileText, tone: 'blue' },

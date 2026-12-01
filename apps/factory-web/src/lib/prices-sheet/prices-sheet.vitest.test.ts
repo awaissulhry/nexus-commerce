@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import { OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { ApiError } from '../api/errors'
 import { CATALOGUE, catalogueFor, createTranslator } from '../i18n/messages'
 import { render, textOf } from '../record-thread/parts/testing'
@@ -24,6 +25,7 @@ import {
   changedKeysOf,
   columnsOf,
   csvOf,
+  draftRefusalOf,
   equalOf,
   factoryTagOf,
   groupsOf,
@@ -36,6 +38,7 @@ import {
   mainActOf,
   mayAddPiece,
   mayBack,
+  mayDeleteDraft,
   mayTypeOurs,
   mayTypeOwn,
   orderEqualOf,
@@ -274,7 +277,8 @@ describe('owr-s4-4 4.1 — Take the factory price and every toast (prototype app
     expect(Object.keys(CATALOGUE.it[NS] ?? {}).sort()).toEqual(enKeys)
     const has = (key: string) => enKeys.includes(key) || enKeys.includes(`${key}_other`)
     for (const key of TOAST_KEYS) expect(has(key), key).toBe(true)
-    const files = ['./view/PricesSheet.tsx', './view/PriceCells.tsx', './view/EqualWindow.tsx', './view/PriceCards.tsx', './view/CustomiseWindow.tsx', './view/PricesNote.tsx', './view/PriceKpis.tsx', '../../areas/finance/prices-by-customer/PricesByCustomerPage.tsx', '../../portal/customer/prices/sheet/PricesPage.tsx']
+    // owr-s4-23: + the "Delete this draft?" window (its `del.go.${door}` and literal keys)
+    const files = ['./view/PricesSheet.tsx', './view/PriceCells.tsx', './view/EqualWindow.tsx', './view/DeleteDraftWindow.tsx', './view/PriceCards.tsx', './view/CustomiseWindow.tsx', './view/PricesNote.tsx', './view/PriceKpis.tsx', '../../areas/finance/prices-by-customer/PricesByCustomerPage.tsx', '../../portal/customer/prices/sheet/PricesPage.tsx']
     for (const file of files) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8')
       for (const match of source.matchAll(/\bt\('([a-zA-Z.]+)'/g)) expect(has(match[1]!), `${file}: ${match[1]}`).toBe(true)
@@ -954,6 +958,8 @@ describe('owr-s4-20d — K17 the order’s department bar on the P row', () => {
 
   // owr-s4-21: every row here is a request or an IN_PRODUCTION order — no "+" either (core.js:496 canEditOrder: of the orders, only a
   // CONFIRMED one), so no grow; the CONFIRMED order's grow before its "+" is pinned in the owr-s4-21 describe
+  // owr-s4-23: this context holds no delete right (`acts.deleteDraft` absent) and no `onDeleteDraft` — so no bin on the Draft row either;
+  // a draft's grow before its bin is pinned in the owr-s4-23 describe
   it('none on a request row (Sent, Draft), on an order the read sends none for, on a line row; no grow either (the row as before), no "+" (owr-s4-21)', () => {
     for (const door of ['portal', 'office'] as const) {
       for (const order of [sent, { ...draft, departments: route() }, order14, { ...inWork, departments: null }, { ...inWork, departments: [] }]) {
@@ -1165,5 +1171,332 @@ describe('owr-s4-21 — the office’s "+", the C-row department chip, the ≠ w
     expect(label).not.toContain('justify-content')
     expect(ruleOf(css, '.fw-prs-cmp-tile.is-neq')).toContain('text-align: center;')
     expect(win).toContain("<div className=\"fw-prs-cmp-k\">{t('win.notEqual')}</div>")
+  })
+})
+
+// owr-s4-23 — look S4 round 5 part 2 (design/order-workflow-rest-2026-11-29/look/S4-prices.md § "Real side — round 5 part 2"): K22 the P row's
+// identity cell at the design's sizes (prototype css/v2.css:458 `.idc{gap:8px}`, :460 `.rb{width:20px;height:20px}`, js/sheet.js:127
+// `orderPage(o, 30)` + :765 `.pic.page{width:calc(var(--s) * 1.414)}` = 42 x 30; measured `build/scratch/owr-s4/look-s4/r5b-prices/
+// proto-r5b-2.log`: chev@10/22 rb@40/20 covbtn@68/42 linkbtn@118) and the draft row's bin (js/sheet.js:127 `o.life === 'draft' && (door ===
+// 'portal' || maySell()) ? ibtn('modal', 'bindraft|' + o.id, 'trash', 'Delete this draft (it was never sent)', 'ghost')`; the window
+// js/app.js:65 `bindraft` → js/ui.js:280 askModal; the toast app.js:217 binDraft) — through each door's EXISTING delete only.
+describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s bin that asks first', () => {
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+  const rpicCss = readFileSync(new URL('../record-picture/record-picture.css', import.meta.url), 'utf8')
+  const cells = readFileSync(new URL('./view/PriceCells.tsx', import.meta.url), 'utf8')
+  const cards = readFileSync(new URL('./view/PriceCards.tsx', import.meta.url), 'utf8')
+  const sheet = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+  const win = readFileSync(new URL('./view/DeleteDraftWindow.tsx', import.meta.url), 'utf8')
+  /** The declarations of the rule whose selector is exactly `selector`, written at the start of a line. */
+  const ruleOf = (text: string, selector: string): string => {
+    const at = text.indexOf(`\n${selector} {`)
+    return at < 0 ? '' : text.slice(at, text.indexOf('}', at))
+  }
+  const ctx = (door: PricesDoor, over: Partial<PricesContext> = {}): PricesContext => ({
+    door,
+    t: en,
+    locale: 'en',
+    shut: new Set(),
+    totals: totalsOf(OFFICE_PRICES.orders, new Set()),
+    mayPrice: door === 'office',
+    acts: { send: door === 'portal', confirm: door === 'office', withdraw: door === 'portal', askCancel: door === 'portal', deleteDraft: true },
+    department: () => null,
+    hrefOf: (order) => `/x/${order.id}`,
+    onToggle: () => undefined,
+    onEqual: () => undefined,
+    onBack: () => undefined,
+    onDeleteDraft: () => undefined,
+    ...over,
+  })
+  const cellOf = (context: PricesContext, row: GridRow) => render(createElement(IdentityCell, { data: row, context } as unknown as Parameters<typeof IdentityCell>[0]))
+  const pRow = (context: PricesContext, order: PriceOrder) => cellOf(context, sheetRowsOf([order], new Set()).find((row) => row.kind === 'P')! as GridRow)
+  const portalDraft = DRAFT_21('', null) // the portal reads no number on a draft (owr-s4-10)
+  // the office: the read's `mayDiscard` (S2's office discard rule, S2's yes 2026-12-01) — true on a draft the office started
+  const officeDraft: PriceOrder = { ...DRAFT_21('', SEED), mayDiscard: true } // never sent: no number (D7); started in the office
+  const customerDraft: PriceOrder = { ...DRAFT_21('', SEED), id: 'req-23', mayDiscard: false } // the customer started it: the customer's to delete
+  const unsaidDraft: PriceOrder = DRAFT_21('', SEED) // an older answer: no `mayDiscard`
+  const takenBack: PriceOrder = { ...DRAFT_21('SEED-REQ-0021', SEED), mayDiscard: true } // taken back keeps its number: withdrawn by the server, never deleted
+  const sent: PriceOrder = { ...DRAFT_21('', SEED), kind: 'SENT', id: 'req-22', life: 'SENT' }
+  const BIN = /<button [^>]*class="nds-btn quiet sm icon fw-prs-bin"[^>]*>/
+
+  // ---- K22 ------------------------------------------------------------------------------------------------------------------
+  it('K22: the P row is 8 px apart, its "P" 20 px, its picture 42 × 30 — the name starts at 118 px as the design’s (proto linkbtn@118)', () => {
+    expect(ruleOf(css, '.fw-prs-id.fw-prs-id-order')).toContain('gap: var(--nds-space-8);')
+    const badge = ruleOf(css, '.fw-prs-id.fw-prs-id-order > .fw-prs-badge')
+    expect(badge).toContain('width: 20px;')
+    expect(badge).toContain('height: 20px;')
+    const picture = ruleOf(css, '.fw-prs-id.fw-prs-id-order > .fw-rpic.fw-rpic-log')
+    expect(picture).toContain('width: 42px;')
+    expect(picture).not.toContain('height') // the picture part's `log` keeps its 30 px height, its corner and its "+n"
+    expect(ruleOf(rpicCss, '.fw-rpic-log')).toContain('--fw-rpic-size: 30px;')
+    // the cell's 10 px + chevron 22 + 8 + "P" 20 + 8 + picture 42 + 8 = 118 (was 10 + 22 + 6 + 18 + 6 + 30 + 6 = 98)
+    expect(ruleOf(css, '.fw-prs-chev')).toContain('width: 22px;')
+    expect(10 + 22 + 8 + 20 + 8 + 42 + 8).toBe(118)
+  })
+
+  // lead af step 1 (moved pin): the C row is at the design's sizes too (its own rules, next test); only the totals row keeps the shared ones
+  it('K22: the P row carries `fw-prs-id-order` at both doors, the C row `fw-prs-id-line`; the totals row keeps the shared 6 px and the 18 px badge', () => {
+    for (const door of ['portal', 'office'] as const) {
+      const html = pRow(ctx(door), ORDER_14(door === 'portal' ? 'Your order 14' : 'SEED-SO-0107', door === 'portal' ? null : SEED))
+      expect(html, door).toMatch(/^<span class="fw-prs-id fw-prs-id-order">/)
+      expect(html, door).toContain('class="fw-rpic fw-rpic-log"')
+      const line = cellOf(ctx(door), sheetRowsOf([order14], new Set()).find((row) => row.kind === 'C')! as GridRow)
+      expect(line, door).toMatch(/^<span class="fw-prs-id fw-prs-id-line">/)
+      expect(line, door).not.toContain('fw-prs-id-order')
+    }
+    expect(cellOf(ctx('office'), { key: 'totals', kind: 'T', order: null, line: null })).toMatch(/^<span class="fw-prs-id fw-prs-id-total">/)
+    expect(css).toMatch(/\n\.fw-prs-id,\n\.fw-prs-fprice,\n\.fw-prs-cardline \{[^}]*gap: var\(--nds-space-6\);/)
+    expect(ruleOf(css, '.fw-prs-badge')).toContain('width: 18px;')
+    // owr-s4-26 (moved): the P row's class, with `is-act` when the row holds an act ("+" or bin)
+    expect(cells).toContain("<span className={addPiece || onBin ? 'fw-prs-id fw-prs-id-order is-act' : 'fw-prs-id fw-prs-id-order'}>")
+  })
+
+  // ---- the rule -------------------------------------------------------------------------------------------------------------
+  it('the bin’s rule: a DRAFT row only, for who may delete it at the door; the office only a draft never sent that the read says it may delete', () => {
+    expect(mayDeleteDraft(portalDraft, 'portal', { deleteDraft: true })).toBe(true)
+    expect(mayDeleteDraft(officeDraft, 'office', { deleteDraft: true })).toBe(true)
+    expect(mayDeleteDraft({ kind: 'DRAFT', number: '  ', mayDiscard: true }, 'office', { deleteDraft: true })).toBe(true)
+    // S2's yes 2026-12-01 (moved pin: was true on any unnumbered office draft): the customer's own draft, or a read that does not say — no
+    // office bin; the portal never asks the field (its own drafts)
+    expect(mayDeleteDraft(customerDraft, 'office', { deleteDraft: true })).toBe(false)
+    expect(mayDeleteDraft(unsaidDraft, 'office', { deleteDraft: true })).toBe(false)
+    expect(mayDeleteDraft({ kind: 'DRAFT', number: '' }, 'office', { deleteDraft: true })).toBe(false)
+    expect(mayDeleteDraft({ ...portalDraft, mayDiscard: false }, 'portal', { deleteDraft: true })).toBe(true)
+    // a draft taken back (it keeps its first Send's number): the server withdraws it, it is never deleted — no office bin
+    expect(mayDeleteDraft(takenBack, 'office', { deleteDraft: true })).toBe(false)
+    // never a sent request, never an order (whatever its status)
+    for (const door of ['portal', 'office'] as const) {
+      expect(mayDeleteDraft(sent, door, { deleteDraft: true }), door).toBe(false)
+      expect(mayDeleteDraft(order14, door, { deleteDraft: true }), door).toBe(false)
+      expect(mayDeleteDraft(byHand, door, { deleteDraft: true }), door).toBe(false)
+      // never without the right (false or absent)
+      expect(mayDeleteDraft(officeDraft, door, { deleteDraft: false }), door).toBe(false)
+      expect(mayDeleteDraft(officeDraft, door, {}), door).toBe(false)
+    }
+  })
+
+  // ---- the bin on the row ---------------------------------------------------------------------------------------------------
+  it('a DRAFT row draws the bin after the "+" place — a DS quiet icon button, lucide Trash2, its words its name and its tip, at both doors', () => {
+    for (const [door, order] of [['portal', portalDraft], ['office', officeDraft]] as const) {
+      const html = pRow(ctx(door), order)
+      expect(html.match(/fw-prs-bin/g), door).toHaveLength(1)
+      expect(html, door).toMatch(BIN)
+      expect(html, door).toContain('title="Delete this draft (it was never sent)"')
+      expect(html, door).toContain('aria-label="Delete this draft (it was never sent)"')
+      expect(html, door).toContain('lucide-trash2')
+      // S2's yes 2026-12-01 (moved pin: the office's was held): a working bin at both doors, never held
+      expect(html, door).not.toContain('aria-disabled')
+      expect(html, door).not.toContain('nds-tooltip')
+      // the design's order: the name · the grow · (no bar, no "+" on a draft) · the bin
+      const name = html.indexOf('fw-prs-door')
+      const grow = html.indexOf('<span class="fw-prs-grow" aria-hidden="true"></span>')
+      const bin = html.indexOf('fw-prs-bin')
+      expect(name, door).toBeGreaterThan(-1)
+      expect(grow, door).toBeGreaterThan(name)
+      expect(bin, door).toBeGreaterThan(grow)
+      expect(html.match(/class="fw-prs-grow"/g), door).toHaveLength(1)
+      expect(html, door).not.toContain('fw-prs-add')
+      expect(html, door).not.toContain('fw-osh-dots')
+      expect(textOf(html), door).toContain('Draft')
+    }
+    // after the "+" (prototype: deptBar · "+" · bin): the "+" first in the source, then the bin
+    expect(cells.indexOf('className="icon fw-prs-bin"')).toBeGreaterThan(cells.indexOf('className="icon fw-prs-add"'))
+    expect(cells).toContain('<Button size="sm" variant="quiet" className="icon fw-prs-bin" title={t(`del.bin.${ctx.door}`)} aria-label={t(`del.bin.${ctx.door}`)} onClick={() => onBin(order)}>')
+    expect(cells).toContain('<Trash2 size={16} aria-hidden />')
+  })
+
+  it('the bin’s words in Italian: the office "Elimina …", the portal (voi) "Eliminate …"', () => {
+    expect(pRow(ctx('office', { t: it_, locale: 'it' }), officeDraft)).toContain('title="Elimina questa bozza (non è mai stata inviata)"')
+    expect(pRow(ctx('portal', { t: it_, locale: 'it' }), portalDraft)).toContain('aria-label="Eliminate questa bozza (non è mai stata inviata)"')
+    expect(en('del.bin.office')).toBe('Delete this draft (it was never sent)')
+    expect(en('del.bin.portal')).toBe('Delete this draft (it was never sent)')
+  })
+
+  it('keyboard: the bin is a button at both doors (Tab reaches it, Enter and Space press it); the grid leaves a door’s keys to it', () => {
+    expect(pRow(ctx('portal'), portalDraft)).toMatch(/<button [^>]*class="nds-btn quiet sm icon fw-prs-bin"/)
+    expect(pRow(ctx('office'), officeDraft)).toMatch(/<button [^>]*class="nds-btn quiet sm icon fw-prs-bin"/)
+    expect(sheet).toContain('suppressKeyboardEvent: (params: { readonly editing: boolean; readonly event: KeyboardEvent }) => !params.editing && rendererOwnsKeyboard(params),')
+  })
+
+  it('no bin: on a Sent row, an order, a draft taken back (office), without the right, without the window’s door, on a line row, on a phone card', () => {
+    for (const door of ['portal', 'office'] as const) {
+      for (const order of [sent, order14, byHand]) expect(pRow(ctx(door), order), `${door} ${order.id}`).not.toContain('fw-prs-bin')
+      const draftHere = door === 'portal' ? portalDraft : officeDraft
+      expect(pRow(ctx(door, { acts: { send: true, confirm: true, withdraw: true, askCancel: true, deleteDraft: false } }), draftHere), door).not.toContain('fw-prs-bin')
+      expect(pRow(ctx(door, { acts: { send: true, confirm: true, withdraw: true, askCancel: true } }), draftHere), door).not.toContain('fw-prs-bin')
+      expect(pRow(ctx(door, { onDeleteDraft: undefined }), draftHere), door).not.toContain('fw-prs-bin')
+      // no bin, no grow: the row as before
+      expect(pRow(ctx(door, { onDeleteDraft: undefined }), draftHere), door).not.toContain('fw-prs-grow')
+      const line = sheetRowsOf([draftHere], new Set()).find((row) => row.kind === 'C')! as GridRow
+      expect(cellOf(ctx(door), line), door).not.toContain('fw-prs-bin')
+      const phone = render(createElement(PriceCards, { orders: [draftHere], door, t: en, locale: 'en', hrefOf: (order: { id: string }) => `/x/${order.id}` }))
+      expect(phone, door).not.toContain('fw-prs-bin')
+    }
+    expect(pRow(ctx('office'), takenBack)).not.toContain('fw-prs-bin')
+    // the office: the customer's own draft, and a read that does not say — no bin, no grow (never one that fails, never a held one)
+    for (const order of [customerDraft, unsaidDraft]) {
+      const html = pRow(ctx('office'), order)
+      expect(html, order.id).not.toContain('fw-prs-bin')
+      expect(html, order.id).not.toContain('fw-prs-grow')
+      expect(html, order.id).not.toContain('aria-disabled')
+    }
+    expect(cards).not.toContain('mayDeleteDraft')
+    expect(cards).not.toContain('Trash2')
+  })
+
+  it('the design’s size: 26 px square, never giving way (v2.css:458 `.idc .ibtn{width:26px;height:26px}`, :1353 `flex:none`), as the "+"', () => {
+    const rule = ruleOf(css, '.fw-prs-id > .nds-btn.sm.icon.fw-prs-bin')
+    expect(rule).toContain('flex: none;')
+    expect(rule).toContain('width: 26px;')
+    expect(rule).toContain('height: 26px;')
+    // the held bin is gone (S2's yes): no tooltip anchor rule in the cell
+    expect(css).not.toContain('.fw-prs-id > .nds-tooltip')
+  })
+
+  // ---- it asks first --------------------------------------------------------------------------------------------------------
+  it('the bin ASKS first: a press opens "Delete this draft?" for that draft — never a delete on its own', () => {
+    expect(sheet).toContain('const onDeleteDraft = useCallback((order: PriceOrder) => setDeleting(orderKey(order)), [])')
+    expect(sheet).toContain('onBack, onDeleteDraft }),')
+    // the window stands while the draft is a DRAFT in the read; the delete is its act only
+    expect(sheet).toContain("orders.find((entry) => orderKey(entry) === deleting && entry.kind === 'DRAFT')")
+    expect(sheet).toContain('<DeleteDraftWindow')
+    expect(sheet).toContain("onDelete={() => void run({ kind: 'deleteDraft', order: deletingOrder }).then(() => setDeleting(null))}")
+    expect(sheet).toContain('onClose={() => setDeleting(null)}')
+    expect(sheet.match(/kind: 'deleteDraft'/g)).toHaveLength(1)
+    expect(cells).not.toContain("kind: 'deleteDraft'")
+    // a delete is no typed value: the toolbar's autosave words do not move
+    expect(sheet).toContain("const typing = act.kind !== 'deleteDraft'")
+    expect(sheet).toContain("if (typing) setSave('saving')")
+  })
+
+  it('the window as the design’s `bindraft`: 520 wide, the red trash tile, "Delete this draft?", name · subject, the sentence, Cancel + the red "Delete the draft"', () => {
+    expect(win).toContain('<WindowShell')
+    expect(win).toContain("import { WindowShell } from '../../window-shell/view/WindowShell'")
+    expect(win).toMatch(/\n\s+width=\{520\}/)
+    expect(win).toContain('icon={Trash2}')
+    expect(win).toContain('tone="red"')
+    expect(win).toContain("title={t('del.title')}")
+    expect(win).toContain('subtitle={subject ? `${name} · ${subject}` : name}')
+    expect(win).toContain("act={{ words: t(`del.go.${door}`), onAct: onDelete, danger: true, busy, icon: <Trash2 size={14} aria-hidden /> }}")
+    expect(win).toContain("<p className=\"fw-prs-muted fw-prs-del-text\">{t('del.body')}</p>")
+    // it fetches nothing: no API, no call of its own
+    expect(win).not.toMatch(/from '[^']*\/api[/']/)
+    expect(win).not.toContain('discardDraft')
+    expect(ruleOf(css, '.fw-prs-del-text')).toContain('margin: 0;')
+    expect(en('del.title')).toBe('Delete this draft?')
+    expect(en('del.body')).toBe('The draft was never sent. The factory has no record of it. You cannot get it back.')
+    expect(en('del.go.office')).toBe('Delete the draft')
+    expect(en('del.go.portal')).toBe('Delete the draft')
+    expect(it_('del.title')).toBe('Eliminare questa bozza?')
+    expect(it_('del.go.office')).toBe('Elimina la bozza')
+    expect(it_('del.go.portal')).toBe('Eliminate la bozza')
+  })
+
+  // ---- after the delete -----------------------------------------------------------------------------------------------------
+  it('done: "The draft is deleted. It was never sent." (app.js:217 binDraft); a held delete says why in the door’s EXISTING words', () => {
+    const say = (toast: ReturnType<typeof toastOf>) => (toast ? en(toast.key, toast.params) : null)
+    const sayIt = (toast: ReturnType<typeof toastOf>) => (toast ? it_(toast.key, toast.params) : null)
+    for (const door of ['portal', 'office'] as const) {
+      const order = door === 'portal' ? portalDraft : officeDraft
+      expect(say(toastOf({ kind: 'deleteDraft', order }, { ok: true, count: 1 }, door)), door).toBe('The draft is deleted. It was never sent.')
+      expect(toastOf({ kind: 'deleteDraft', order }, { ok: true, count: 1 }, door)?.tone, door).toBe('success')
+      // a 400 / 422 is no typed price here; a stale, a gone, an offline delete: the sheet's own words (the door reads again)
+      expect(say(toastOf({ kind: 'deleteDraft', order }, { ok: false, why: 'price' }, door)), door).toBe('It did not work. Try again.')
+      expect(say(toastOf({ kind: 'deleteDraft', order }, { ok: false, why: 'stale' }, door)), door).toBe('Somebody changed these prices just now. They are read again.')
+      expect(say(toastOf({ kind: 'deleteDraft', order }, { ok: false, why: 'offline' }, door)), door).toBe('No connection. Try again in a moment.')
+    }
+    // held (403): the office — the domain's office words (a draft the customer started is the customer's to delete)
+    expect(draftRefusalOf('forbidden', 'office')).toEqual({ key: 'refused.draftHeld.office', tone: 'danger' })
+    expect(say(toastOf({ kind: 'deleteDraft', order: officeDraft }, { ok: false, why: 'forbidden' }, 'office'))).toBe(OFFICE_DRAFT_WORDS.DISCARD_HELD.en)
+    expect(sayIt(toastOf({ kind: 'deleteDraft', order: officeDraft }, { ok: false, why: 'forbidden' }, 'office'))).toBe(OFFICE_DRAFT_WORDS.DISCARD_HELD.it)
+    // the portal — the draft page's words (portal-ordering `draftPage.discardHeld`), never "Prices are not part of your access."
+    const portalWords = (locale: 'en' | 'it') => catalogueFor(locale, 'portal-ordering', 'outside')['draftPage.discardHeld']
+    expect(say(toastOf({ kind: 'deleteDraft', order: portalDraft }, { ok: false, why: 'forbidden' }, 'portal'))).toBe(portalWords('en'))
+    expect(sayIt(toastOf({ kind: 'deleteDraft', order: portalDraft }, { ok: false, why: 'forbidden' }, 'portal'))).toBe(portalWords('it'))
+    expect(portalWords('en')).toBe('Only the colleague who started this draft, or one who may send orders, discards it.')
+    expect(say(toastOf({ kind: 'deleteDraft', order: portalDraft }, { ok: false, why: 'forbidden' }, 'portal'))).not.toBe('Prices are not part of your access.')
+    for (const key of ['toast.draftDeleted', 'refused.draftHeld.office', 'refused.draftHeld.portal']) expect(TOAST_KEYS, key).toContain(key)
+    // the other acts' words do not move
+    expect(say(toastOf({ kind: 'own', order: order14, line: unequalLine!, price: '500.00' }, { ok: false, why: 'forbidden' }, 'portal'))).toBe('Prices are not part of your access.')
+  })
+
+  it('the portal’s Italian words of the bin and its window never say "tu"', () => {
+    const TU = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|sei|vuoi|devi)\b/i
+    for (const key of ['del.bin.portal', 'del.title', 'del.body', 'del.go.portal', 'toast.draftDeleted', 'refused.draftHeld.portal']) expect(it_(key), key).not.toMatch(TU)
+    expect(it_('toast.draftDeleted')).toBe('La bozza è eliminata. Non è mai stata inviata.')
+  })
+
+  // ---- lead af step 1: the C row lines up with the P row ----------------------------------------------------------------------
+  it('the C row at the design’s sizes (v2.css:458 `.idc.child{padding-left:30px}` + `.idc{gap:8px}`, :460 `.rb` 20 px, js/sheet.js:128 `pic page` `--s:30px` → :765 × 1.414 = 42 × 30): its words start at 118 px, as the P row’s name', () => {
+    expect(ruleOf(css, '.fw-prs-id-line')).toContain('padding-left: var(--nds-space-30);')
+    expect(css).not.toContain('padding-left: var(--nds-space-22, 22px);')
+    expect(ruleOf(css, '.fw-prs-id.fw-prs-id-line')).toContain('gap: var(--nds-space-8);')
+    const badge = ruleOf(css, '.fw-prs-id.fw-prs-id-line > .fw-prs-badge')
+    expect(badge).toContain('width: 20px;')
+    expect(badge).toContain('height: 20px;')
+    // the DS Thumbnail sizes its box inline (by density): the sheet's own rule outruns it, 42 × 30, the photo whole
+    const thumb = ruleOf(css, '.fw-prs-id.fw-prs-id-line > .nds-thumb > :is(.nds-thumb-img, .nds-thumb-skel, .nds-thumb-empty)')
+    expect(thumb).toContain('width: 42px !important;')
+    expect(thumb).toContain('height: 30px !important;')
+    expect(ruleOf(css, '.fw-prs-id.fw-prs-id-line > .nds-thumb > .nds-thumb-img')).toContain('object-fit: contain;')
+    // the C row: cell 10 + padding 30 + "C" 20 + 8 + picture 42 + 8 = 118 = the P row: 10 + chevron 22 + 8 + "P" 20 + 8 + picture 42 + 8
+    expect(10 + 30 + 20 + 8 + 42 + 8).toBe(10 + 22 + 8 + 20 + 8 + 42 + 8)
+    // the C row's parts in the design's order: "C", its picture (the DS thumb), "Piece n of m"
+    const line = cellOf(ctx('portal'), sheetRowsOf([order14], new Set()).find((row) => row.kind === 'C')! as GridRow)
+    expect(line).toMatch(/^<span class="fw-prs-id fw-prs-id-line"><span class="fw-prs-badge is-line">C<\/span><div class="nds-thumb"/)
+    expect(textOf(line)).toContain('Piece 1 of 3')
+    // the totals row keeps its look: the design's totals cell is no `.idc` (js/sheet.js:170 `td.ci`)
+    expect(css).not.toMatch(/\.fw-prs-id-total[^{]*\{[^}]*gap/)
+  })
+
+  // ---- honest UI (lead af; S2's yes 2026-12-01): the office's bin only where the read says the office may delete the draft ---------------
+  it('the office: a working bin only on a draft the read says it may delete (`mayDiscard`, S2’s office discard rule); none on the customer’s own; never a held bin', () => {
+    // the read's field: kept, an older (or broken) answer still parses — then no office bin
+    expect(priceOrderSchema.parse(officeDraft).mayDiscard).toBe(true)
+    expect(priceOrderSchema.parse(customerDraft).mayDiscard).toBe(false)
+    expect(priceOrderSchema.parse(unsaidDraft).mayDiscard).toBeUndefined()
+    expect(priceOrderSchema.parse({ ...officeDraft, mayDiscard: 'yes' }).mayDiscard).toBeUndefined()
+    expect(priceOrderSchema.parse({ ...officeDraft, mayDiscard: 'yes' }).lines).toHaveLength(1)
+    // the office's own draft: the working bin (a press opens the window, as at the portal)
+    expect(pRow(ctx('office'), officeDraft)).toMatch(BIN)
+    expect(pRow(ctx('office'), officeDraft)).not.toContain('aria-disabled')
+    // the customer's own draft: no bin at all (the office never deletes it: Owner yes 1a)
+    expect(pRow(ctx('office'), customerDraft)).not.toContain('fw-prs-bin')
+    // the held state is gone: no held reason in the cell, no held-rule left in the model
+    expect(cells).not.toContain('heldReason')
+    expect(cells).not.toContain('draftBinHeldOf')
+    expect(readFileSync(new URL('./model.ts', import.meta.url), 'utf8')).not.toContain('draftBinHeldOf')
+    expect(readFileSync(new URL('./model.ts', import.meta.url), 'utf8')).toContain("return door === 'portal' || (order.number.trim() === '' && order.mayDiscard === true)")
+    // a refusal that still comes (a race: the draft changed hands meanwhile) says why in the existing words, as before
+    expect(en(draftRefusalOf('forbidden', 'office').key)).toBe(OFFICE_DRAFT_WORDS.DISCARD_HELD.en)
+  })
+})
+
+// ---- owr-s4-25 (look S4 round 5 part 3, P8): the office "+" stays whole in its cell; the C badge without fill ---------------------
+describe('owr-s4-25 — the order cell keeps its act whole; the C badge has no fill', () => {
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+  // a rule that starts its line (`.fw-prs-badge {` is also the end of `… > .fw-prs-badge {`)
+  const ruleOf = (selector: string): string => {
+    const at = css.indexOf(`\n${selector} {`)
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+  }
+  // owr-s4-26 (moved; round 5 part 4: the 0.001 shrink weight drew "…" on shipped rows whose dots still showed): the name never shrinks;
+  // only a row with an act caps it (the cell less 158 px), so its "+" / bin stays whole.
+  it('the dots give way first; the name never shrinks, and only a row with an act caps it at the cell less 158 px; the "+" and bin never shrink', () => {
+    const name = ruleOf('.fw-prs-id.fw-prs-id-order > .fw-prs-door')
+    expect(name).toContain('flex: none;')
+    expect(name).not.toContain('text-overflow')
+    expect(name).not.toContain('0.001')
+    const capped = ruleOf('.fw-prs-id.fw-prs-id-order.is-act > .fw-prs-door')
+    for (const part of ['max-width: calc(100% - 158px);', 'overflow: hidden;', 'text-overflow: ellipsis;']) expect(capped, part).toContain(part)
+    const cells = readFileSync(new URL('./view/PriceCells.tsx', import.meta.url), 'utf8')
+    expect(cells).toContain("className={addPiece || onBin ? 'fw-prs-id fw-prs-id-order is-act' : 'fw-prs-id fw-prs-id-order'}")
+    expect(ruleOf('.fw-prs-id > .fw-osh-dots')).toContain('flex: 0 1 54px;')
+    expect(ruleOf('.fw-prs-id > .fw-osh-dots')).toContain('min-width: 0;')
+    expect(ruleOf('.fw-prs-id > .nds-btn.sm.icon.fw-prs-add')).toContain('flex: none;')
+  })
+  it('the C row\'s badge is transparent (css/v2.css:461 `.rb.c`); the P badge keeps its fill', () => {
+    expect(ruleOf('.fw-prs-badge.is-line')).toContain('background: transparent;')
+    expect(ruleOf('.fw-prs-badge')).toContain('background: var(--nds-surface-sunken);')
   })
 })

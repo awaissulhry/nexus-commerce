@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { HANDOVER_LIMITS, HANDOVER_TOPICS, type HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
+import { browserAddress } from '../../lib/api/browser-address' // owr-s5-23 step 6: a stored file's address as the browser opens it
 import type { ApiClient } from '../../lib/api/client'
 import { uploadTo } from '../basket/help/api'
 import { onlineFirst, type KeepsActions } from '../queue/online-first'
@@ -80,9 +81,10 @@ export function writeHandoverNote(api: ApiClient, queue: KeepsActions, online: b
 /** The voice of a saved note (announce, PUT, complete), online. */
 export const sendHandoverVoice = (api: ApiClient, noteId: string, voice: NonNullable<HandDraft['voice']>) => uploadTo(api, `/production/baskets/team/handover/${seg(noteId)}/voice`, voice.blob, 'handover-voice', voice.seconds)
 
-const downloadAnswer = z.object({ download: z.object({ url: z.string() }).passthrough() })
+/** owr-s5-23 step 6: the voice's short link as the browser opens it (`browserAddress`: the local store's API path through this app's `/api`). */
+const downloadAnswer = z.object({ download: z.object({ url: z.string().transform(browserAddress) }).passthrough() })
 
-/** A short address to play a note's voice (the leader taps the Voice chip). */
+/** A short address to play a note's voice (the leader taps the Voice chip): `new Audio(…)` opens it as it is. */
 export async function handoverVoiceUrl(api: ApiClient, noteId: string, fileId: string): Promise<TaskOutcome<string>> {
   const answer = await floorRead(api, `/production/baskets/team/handover/${seg(noteId)}/voice/${seg(fileId)}/download`, { schema: downloadAnswer })
   return answer.ok ? { ok: true, value: answer.value.download.url } : answer

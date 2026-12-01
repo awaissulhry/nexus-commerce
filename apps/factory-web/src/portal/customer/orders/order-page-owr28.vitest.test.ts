@@ -126,12 +126,13 @@ describe('S2-7 / M-7 — Waiting: the design’s rows per thing, never ONE gener
     const { you } = rowsOf(modelOf(record))
     expect(you.map((row) => row.text)).toEqual(['The deposit is open'])
     expect(you[0]!.door).toEqual({ kind: 'link', words: 'Open Money', href: `${PREFIX}/orders/${record.order.id}?tab=money` })
-    // Part paid: its own words; the page can take the payment: its door stays "Pay the deposit".
+    // Part paid: its own words. owr-s2-31 (look round 5 M-47, moved on purpose; P/rec.js waitingOf): its door is "Open Money" too, also where
+    // the page can take the payment (the online "Pay the deposit" stays in the band's menu).
     const part = rowsOf(modelOf(orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER_STATUS_WORDS.IN_PRODUCTION }, { deposits: [{ ...OPEN_DEPOSIT, paidAmount: 10000 }] }), { pay: { [OPEN_DEPOSIT.id]: { held: null } } as unknown as OrderRecordViewModel['pay'] }))
     expect(part.you[0]!.text).toBe('The deposit is part paid')
-    expect(part.you[0]!.door).toEqual({ kind: 'pay', depositId: OPEN_DEPOSIT.id, held: null })
-    // No price right: no money row at all (the design's `seesMoney() ? … : null`).
-    expect(rowsOf(modelOf(withoutPrices(record))).you.map((row) => row.id)).toEqual(['waiting'])
+    expect(part.you[0]!.door).toMatchObject({ kind: 'link', words: 'Open Money' })
+    // No price right: no money row at all (the design's `seesMoney() ? … : null`); owr-s2-31: and no generic row in its place.
+    expect(rowsOf(modelOf(withoutPrices(record))).you.map((row) => row.id)).toEqual([])
   })
 
   it('the files: the factory’s open ask (you), your own ask that arrived (you), your own open ask (the factory) — each "Open Files"', () => {
@@ -152,8 +153,10 @@ describe('S2-7 / M-7 — Waiting: the design’s rows per thing, never ONE gener
     expect(help.you).toEqual([])
   })
 
-  it('the production read waits on you and no read says what: its ONE row stays (never "Nothing waits"); an approval says what', () => {
-    expect(rowsOf(modelOf()).you.map((row) => row.text)).toEqual(['We are waiting for you on this order'])
+  // owr-s2-31 (look round 5 M-40, moved on purpose; P/rec.js waitingOf: a row always names its thing): the generic row goes — the frame's
+  // open tasks of the order say what (order-page-owr31's tests); with none, no row.
+  it('the production read waits on you and no read says what: no generic row; an approval says what', () => {
+    expect(rowsOf(modelOf()).you.map((row) => row.text)).toEqual([])
     const approval = rowsOf(modelOf(undefined, { production: { state: 'ready', read: productionReadOf() } }))
     expect(approval.you.map((row) => row.text)).toEqual(['Black leather swatch waits for your answer'])
   })
@@ -188,7 +191,8 @@ describe('S2-7 / M-7 — Waiting: the design’s rows per thing, never ONE gener
 describe('M-7 — the window: the design’s 760, "Close" its ONE filled act, "The factory’s confirmation · The factory · <day>"', () => {
   it('the window names the design width and gives Close as the act with no second way out (owr-b-18 18.3)', () => {
     const view = read('./view/AsksChangesWindow.tsx')
-    expect(view).toContain('size="xl" width={760} more={ask} act={{ words: t(\'dialog.close\'), onAct: onClose }} leave={false}>')
+    // owr-s2-31 (look round 5 M-7, moved on purpose): "Ask for a change…" right beside Close (`before`), never at the foot's left edge.
+    expect(view).toContain('size="xl" width={760} before={ask} act={{ words: t(\'dialog.close\'), onAct: onClose }} leave={false}>')
   })
 
   it('the confirmation row says the factory and the day it confirmed', () => {
@@ -204,7 +208,7 @@ describe('M-7 — the window: the design’s 760, "Close" its ONE filled act, "T
 describe('S2-6 · S2-8 · C-P7 · M-53 — the portal order page’s small windows at 520; an empty date says "dd/mm/yyyy"', () => {
   it('Ask for a change, Report a complaint, I paid, Add a file, Ask the factory for a file, Ask again: width 520', () => {
     expect(read('./view/AskChangeWindow.tsx')).toContain('size="md" width={520')
-    expect(read('./view/ClaimWindow.tsx')).toContain('width={520}')
+    expect(read('../../../lib/order-claim/view/ClaimWindow.tsx')).toContain('width={520}') // owr-s2-33: the ONE window of both doors
     expect(read('./view/MoneyTab.tsx')).toContain('width={520}')
     expect(read('./view/DocumentsTab.tsx').match(/size="md" width=\{520\}>/g)).toHaveLength(3)
   })

@@ -602,7 +602,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const riders = await ridersOf(db, facts.lines, viewer) // B-SA-035b
   const materials = await lineMaterialsOf(db, facts.lines.map((line) => line.id)) // owr-s2-2
   const priceSources = await linePriceSourcesOf(db, facts.lines.map((line) => line.id)) // owr-s2-16b
-  const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true } })
+  const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true, tradeName: true } }) // owr-s2-30: + tradeName
   const styleIds = [...new Set(facts.lines.map((line) => line.styleId))]
   const styles = new Map((styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true } }) : []).map((row) => [row.id, row]))
   const colourwayIds = [...new Set(facts.lines.map((line) => line.colourwayId))]
@@ -653,7 +653,9 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     number: order.number,
     companyId: order.companyId,
     partyId: order.partyId,
-    party: party ? { code: party.code, legalName: party.legalName } : null,
+    // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `ref: custOf(o).name`): + the customer's short name (its trade name; null: none,
+    // the band says the legal name) — the office's band names the customer as the office reads (portal-ordering/office.ts nameOfParty).
+    party: party ? { code: party.code, legalName: party.legalName, tradeName: party.tradeName } : null,
     customerRef: order.customerRef,
     customerSeq: order.customerSeq ?? null, // B-SA-070b
     status: order.status,

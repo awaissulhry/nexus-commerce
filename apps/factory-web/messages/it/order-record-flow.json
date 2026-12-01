@@ -288,7 +288,12 @@
       "notDecided": "Non ancora deciso",
       "notDecidedFlag": "Materiale: non deciso",
       "agreed": "concordato",
-      "byHand": "a mano"
+      "byHand": "a mano",
+      "line": "Riga",
+      "notes": "Note",
+      "notesShow": "Note di {line}",
+      "notesHide": "Nascondi le note di {line}",
+      "materialOpen": "Il materiale di {line}: {material}. Cambialo nelle opzioni della riga"
     },
     "mock": {
       "openBig": "Apri il mockup in grande",
@@ -401,13 +406,14 @@
       "promiseNote": "Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull’ordine: Produzione › “Cambia la promessa…”."
     },
     "band": {
+      "newOrder": "Nuovo ordine",
       "people": "Le persone di questo ordine",
       "customer": "Persona del cliente",
       "factory": "La fabbrica"
     },
     "withSales": {
       "title": "Questo ordine è con le vendite.",
-      "body": "Lo vedi quando è chiesto un lavoro di grafica, o quando è confermato.",
+      "body": "Lo vedi quando è chiesto un lavoro di grafica, o quando qualcuno ti aggiunge all’ordine.",
       "head": "Presso le vendite"
     },
     "draftTabs": {

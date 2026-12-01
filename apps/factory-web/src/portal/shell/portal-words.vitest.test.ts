@@ -58,9 +58,10 @@ describe('SCR-027 design cases', () => {
     const entry = designScreen.cases.find((item) => item.id === 'customer')!
     const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'it', messages: messagesFor('it', ['shell', 'portal']) }, createElement(designScreen.view, { model: entry.model })))
     expect(html).toContain('Cosa vi aspetta')
-    // owr-s1-7 (P1, prototype `railHTML`): the rail carries no count; the phone's bottom bar says the task list's count in Italian.
+    // owr-s1-7 (P1, prototype `railHTML`): the rail carries no count; owr-s1-17 (look cv-P1, prototype ui.js:172 `bottomBar`): the
+    // phone's bottom bar carries none either.
     expect(html).not.toContain('Ordini, 2 da confermare')
-    expect(html).toContain('2 in attesa per voi')
+    expect(html).not.toContain('2 in attesa per voi')
     expect(html).not.toContain('waiting for you')
     expect(html).not.toContain('What waits for you')
     expect(html).not.toContain('Ask a question')

@@ -104,7 +104,8 @@ describe('owr-s2-4 step 3 (O10): ONE Sizes cell per line (prototype rec.js lines
     const table = read('../lines/StyleTable.tsx')
     expect(table).toContain('const oneSizes = !!model.flow && perSize === null && !cardChangedOf(card, ctx.draft)')
     // owr-s2-16b (pin moved): + the design's Material column on the real page (prototype rec.js:378).
-    expect(table).toContain('const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow /* owr-s2-16b: the design\'s Material column */)')
+    // owr-s2-30 (pin moved): + the design face's Notes column (the msg icon at the row's end).
+    expect(table).toContain('const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow /* owr-s2-16b: the design\'s Material column */, !!model.flow /* owr-s2-30: the notes icon at the row\'s end */)')
     expect(table).toContain("if (column.key === 'sizes') return <SizesCell key=\"sizes\" row={row} card={card} ctx={ctx} mtm={mtm} onOpen={onPerSize} />")
     expect(table).toContain('onPerSize={() => setPerSize(row.key)}')
     for (const key of ['owr.lines.sizes', 'owr.lines.sizesOpen']) has(key)
@@ -259,9 +260,10 @@ describe('owr-s2-4 step 5 (O13, M-2): the Confirm window (prototype office.js of
   it('560 wide; the two days side by side; the note said once; no "Decided" block; the draft parts\' look comes with the window', () => {
     expect(view).toContain('size="md"')
     expect(view).toContain('<div className="fw-od-fields fw-od-two">')
-    // owr-s2-27 (look round 3 S2-16, the pin moved): its first sentence bold (the title), the rest plain, a plain box (fw-od-promise).
-    expect(view).toContain("<Banner className=\"fw-od-promise\" tone=\"info\" icon={<CalendarDays size={18} aria-hidden />} title={f('owr.confirm.promiseNoteHead')}>")
-    expect(view).toContain("{f('owr.confirm.promiseNote')}")
+    // owr-s2-27 (look round 3 S2-16, the pin moved): its first sentence bold, the rest plain, a plain box (fw-od-promise).
+    // owr-s2-30 (look round 5, the pin moved again): ONE paragraph — the bold sentence inline before the rest, no title line.
+    expect(view).toContain("<Banner className=\"fw-od-promise\" tone=\"info\" icon={<CalendarDays size={18} aria-hidden />}>")
+    expect(view).toContain("<b>{f('owr.confirm.promiseNoteHead')}</b> {f('owr.confirm.promiseNote')}")
     expect(view).not.toContain("t('state.DECIDED')")
     expect(view).not.toContain("t('cf.fromDraft')")
     expect(view).toContain("import '../../../../../lib/order-draft/order-draft.css'")

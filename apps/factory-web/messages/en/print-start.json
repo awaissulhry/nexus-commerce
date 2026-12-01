@@ -80,6 +80,7 @@
     "allCards": "All",
     "noCards": "None",
     "cardsMissing": "The basket cards could not be read. The pages still print.",
+    "notPrinted": "You print again after the work started. Before that, print and start the work.",
     "noCardsOnFloor": "No basket of this order is on the floor.",
     "printedTimes_one": "printed {count} time",
     "printedTimes_other": "printed {count} times",
