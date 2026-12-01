@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -45,6 +46,7 @@ import {
   valuesOf,
   viewOf,
   viewRows,
+  draftAfterRead,
 } from './model'
 import { designScreen as recordScreen } from './record/fixtures'
 
@@ -276,5 +278,31 @@ describe('every design case draws in both languages with no key left on screen',
     expect(html).toContain('You can view this draft, not change it.')
     expect(html).not.toMatch(/<input[^>]*value="Giacca/)
     for (const screen of [listScreen, recordScreen] as DesignScreen<unknown>[]) for (const item of screen.cases) expect(render(screen, item.model, 'en'), item.id).not.toMatch(/€|EUR\b/)
+  })
+})
+
+// owr-s4-31 (honest UI; the browser flow's stage 03 on GitHub, run 46767739608: a re-read of the label started 2 ms before "Add a part"
+// answered after it, and the new part was wiped): a late answer never wipes a change typed while it was on its way.
+describe('owr-s4-31 — a late read keeps what the person typed meanwhile', () => {
+  it('nothing typed meanwhile: the answer\'s draft; typed meanwhile: the person\'s draft; nothing left to edit: none', () => {
+    const asked = draftOf(JACKET_R1)
+    const fresh = draftOf(JACKET_R1)
+    const typed = { ...asked, composition: [...asked.composition, { part: '', fibres: [{ fibre: '', percent: '' }] }] }
+    expect(draftAfterRead(asked, asked, fresh)).toBe(fresh)
+    expect(draftAfterRead(typed, asked, fresh)).toBe(typed)
+    expect(draftAfterRead(typed, asked, null)).toBeNull()
+    // the first read: no draft yet, nothing was typed
+    expect(draftAfterRead(null, null, fresh)).toBe(fresh)
+    expect(draftAfterRead(null, asked, fresh)).toBe(fresh)
+  })
+
+  it('the page reads with it: the draft when the read was asked, then the rule on the answer', () => {
+    const page = readFileSync(new URL('./record/LabelRecord.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('const asked = draftNow.current')
+    expect(page).toContain('setDraft((now) => draftAfterRead(now, asked, fresh))')
+    expect(page).not.toContain("setDraft(value.status === 'DRAFT' && can.manage ? draftOf(value) : null)")
+    // a reconnect of the live stream reads again only when nothing is unsaved (as an event does)
+    expect(page).not.toContain('() => void load(),\n  )')
+    expect(page.match(/if \(current && \(isDirty\(current, draft\) \|\| depthPart\.dirty\)\) setChanged/g)).toHaveLength(1)
   })
 })

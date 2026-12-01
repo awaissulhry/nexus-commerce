@@ -174,6 +174,17 @@ export interface LabelDraft {
   heightMm: string
 }
 
+/**
+ * owr-s4-31 (honest UI; found by the browser flow's stage 03 on GitHub, run 46767739608: a re-read started 2 ms before "Add a part"
+ * answered after it and the new part was gone): the draft after a read of the label answers. `asked` = the draft when the read was asked,
+ * `now` = the draft as it is when the answer comes, `fresh` = the answer's own (null: not a draft, or no right to change it). A change the
+ * person made while the read was on its way is their newest word: it stays (the band says what is not saved). Else — nothing typed
+ * meanwhile, or nothing left to edit — the answer's draft, as before.
+ */
+export function draftAfterRead(now: LabelDraft | null, asked: LabelDraft | null, fresh: LabelDraft | null): LabelDraft | null {
+  return now !== null && fresh !== null && now !== asked ? now : fresh
+}
+
 export function draftOf(template: LabelTemplate): LabelDraft {
   return {
     name: template.name,

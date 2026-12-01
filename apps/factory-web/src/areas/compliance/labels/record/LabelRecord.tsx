@@ -27,7 +27,7 @@ import {
   type PrintJob,
   type Printer,
 } from '../api'
-import { draftOf, isDirty, jobSettled, LABEL_EVENTS, labelHref, labelsCan, patchOf, type LabelDraft } from '../model'
+import { draftAfterRead, draftOf, isDirty, jobSettled, LABEL_EVENTS, labelHref, labelsCan, patchOf, type LabelDraft } from '../model'
 import { LabelsMessages } from '../view/parts'
 import type { CellChoices, LabelRecordModel, RecordDialog, RecordTab, TestPrintState } from '../view-model'
 import { LabelRecordView } from './view/LabelRecordView'
@@ -83,11 +83,17 @@ function LabelContainer({ templateId }: { templateId: string }) {
   const today = useMemo(todayInRome, [])
   const current = detail.value
 
+  // owr-s4-31: the draft as the person left it, for a read that answers later (the first read, a live echo, a reconnect, a retry).
+  const draftNow = useRef<LabelDraft | null>(null)
+  draftNow.current = draft
   const load = useCallback(async () => {
+    const asked = draftNow.current
     try {
       const value = await getTemplate(api, templateId)
       setDetail(ready(value))
-      setDraft(value.status === 'DRAFT' && can.manage ? draftOf(value) : null)
+      // owr-s4-31 (model draftAfterRead): a late answer never wipes a change typed while it was on its way.
+      const fresh = value.status === 'DRAFT' && can.manage ? draftOf(value) : null
+      setDraft((now) => draftAfterRead(now, asked, fresh))
       setChanged(null)
     } catch (error) {
       setDetail(failedRead(problemKey(error)))
@@ -196,7 +202,12 @@ function LabelContainer({ templateId }: { templateId: string }) {
       if (isDirty(current, draft) || depthPart.dirty) setChanged({ at: new Date().toISOString() })
       else void load()
     },
-    () => void load(),
+    // owr-s4-31: back on the live stream (a reconnect) the label is read again — but never over an unsaved change: the same rule as an
+    // event above (the band offers the reload).
+    () => {
+      if (current && (isDirty(current, draft) || depthPart.dirty)) setChanged({ at: new Date().toISOString() })
+      else void load()
+    },
   )
 
   // A test print's job is asked about every 2 s until it is printed or failed (at most a minute).
