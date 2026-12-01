@@ -94,6 +94,7 @@ import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27: the Files ta
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../band/view/BandParts'
 import { OrderActWindows } from '../band/ActWindows'
 import { useFlowWords } from '../flow-words'
+import { orderTitleWith } from '../../../../../lib/order-cells/order-title' // owr-s2-36 step 2: the ONE "<number> · <subject>" rule
 import { PeopleCard } from './overview/PeopleCard'
 // ---- end owb-of5
 
@@ -496,11 +497,9 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           title: (
             <span className="fw-so-title">
               {model.flow ? (
-                <>
-                  {order.number}
-                  {/* owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `officeNo(o) · (o.subject || 'New order')`): no subject → "New order". */}
-                  <span className="fw-so-title-sub"> · {subject ?? f('owr.band.newOrder')}</span>
-                </>
+                // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `officeNo(o) · (o.subject || 'New order')`): no subject → "New order".
+                // owr-s2-36 step 2 (look round 6 B-4): the whole title is ONE bold run, as the design's band title (no lighter "· New order").
+                orderTitleWith(order.number, subject, f('owr.band.newOrder'))
               ) : (
                 <>
                   {order.number} <span className="fw-so-title-sub">· {subject ?? order.party?.legalName ?? '—'}</span>

@@ -77,7 +77,7 @@ import { OrderRecordView, type OrderDialog, type OrderRecordViewModel } from './
 import { fetchProductionOrder } from '../production/api'
 import { waitingHrefOf } from '../production/model'
 import { productionOwnsProgress } from '../production/model' // F-PR-12b
-import { orderNameOf } from './model'
+import { orderNameOf, orderTitleOf } from './model'
 // ---- end F-PR-12a
 // ---- F-PR-12c: + Quality & photos (B-PR-19): the order's quality read, its inspection report PDF, its shared photos
 import { fetchProductionQuality, fetchQualityReport, qualityPhotoBytes, type QualityPhoto } from '../production/api'
@@ -1177,7 +1177,7 @@ function OrderContainer({ id }: { id: string }) {
     claim && record
       ? {
           open: true,
-          title: record.order.subject ? `${orderNameOf(record.order, locale, t)} · ${record.order.subject}` : orderNameOf(record.order, locale, t),
+          title: orderTitleOf(record.order, locale, t), // owr-s2-36 step 2: "<number> · <subject>", else "· New order" (P/rec.js:80)
           kind: claim.kind,
           pieces: { state: claim.read.state, rows: claimPiecesOf(claim).map((item) => ({ key: item.key, words: [item.description, item.size ? claimT('size', { size: item.size }) : null].filter(Boolean).join(' · ') })) },
           pieceKey: claimPieceOf(claim)?.key ?? '',
@@ -1247,7 +1247,7 @@ function OrderContainer({ id }: { id: string }) {
           kind: 'review',
           model: {
             open: true,
-            subtitle: [orderNameOf(record.order, locale, t), record.order.subject ?? null, pageT('review.changes', { count: lineAsks.order.length })].filter((part): part is string => !!part && part.trim() !== '').join(' · '),
+            subtitle: `${orderTitleOf(record.order, locale, t)} · ${pageT('review.changes', { count: lineAsks.order.length })}`, // owr-s2-36 step 2
             // owr-s2-31 (look M-109): + a size run (Sizes) and another material (Material), each its own row, in the typing order.
             rows: asksInOrder(lineAsks).flatMap((ask) => {
               const row = lineRows.find((entry) => entry.id === ask.lineId)
@@ -1415,7 +1415,7 @@ function OrderContainer({ id }: { id: string }) {
         // owr-s2-17 (look S2-6): the band's "Ask for a change…" window — Change a line (the sheet) · Ask a question · Ask to cancel
         askChange:
           askChangeOpen && record
-            ? { open: true, subtitle: [orderNameOf(record.order, locale, t), record.order.subject ?? ''].filter(Boolean).join(' · '), sheetHref: `${frame.prefix}/orders`, askHeld: mayAsk ? null : t('held.mayAsk'), cancelHeld: null }
+            ? { open: true, subtitle: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */, sheetHref: `${frame.prefix}/orders`, askHeld: mayAsk ? null : t('held.mayAsk'), cancelHeld: null }
             : null,
         // owr-s2-6 (walks 7 + 119): "Asks & changes" (was "All changes": the log alone) — its foot asks while the order may be asked.
         changes: changesOpen ? { open: true, log: changeLog, ask: mayAsk && !preview && record !== null && record.order.status !== 'CANCELLED' && record.order.status !== 'DELIVERED' && record.order.status !== 'SHIPPED' } : null,

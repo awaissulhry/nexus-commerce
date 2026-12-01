@@ -8,7 +8,7 @@ import type { OrderRecord } from './api'
 import { customerStatusTone, lifeOfStatus } from '../../../lib/order-cells/model' // pp-w1 (L4); owb-po5.1: the nine life words
 import { openDeposits, recordHref, shownLinesOf, type RecordTab } from './model'
 // B-TH-275: the order named by the customer's own number (plan §0.5).
-import { orderNameOf } from './model'
+import { orderNameOf, orderTitleOf } from './model'
 import type { OrderWords } from './words'
 
 /**
@@ -142,9 +142,9 @@ export function orderBandOf(input: {
   // ---- B-TH-275 (P-CUS-ORD.band; plan §0.5, B-TH-303): "Your order 12" — the customer's own number, never the office's SO- series;
   // their PO first in the band's references. The conversation docks beside the body (no Messages tab, no Ask modal).
   const name = orderNameOf(order, locale, t)
-  // owb-po5.1 (settle 3): "Your order 12 · <subject>" — the customer's own number, never an office series; the subject when the read
-  // names one (the request it was made from).
-  const title = order.subject ? `${name} · ${order.subject}` : name
+  // owb-po5.1 (settle 3): "Your order 12 · <subject>" — the customer's own number, never an office series. owr-s2-36 step 2 (look
+  // round 6 "No-subject"; P/rec.js:80 `portalNo(o) · (o.subject || 'New order')`): no subject → "Your order 12 · New order".
+  const title = orderTitleOf(order, locale, t)
   const life = lifeOfStatus(order.status, { shipped: record.pieces.shipped, total: record.pieces.ordered })
   return {
     title,

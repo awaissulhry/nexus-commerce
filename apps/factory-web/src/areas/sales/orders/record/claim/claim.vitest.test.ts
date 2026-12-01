@@ -136,8 +136,9 @@ describe('the order page\'s door: ONE "Log a complaint or a return…" replaces 
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   it('the Shipments acts mount the ONE window (the row\'s shipment, or the order); the two big-form doors are gone', () => {
     const acts = source('../use-shipments-acts.ts')
-    expect(acts).toContain('return createElement(OfficeClaimDoor, { key, order, title, shipmentId: after.shipmentId, can: input.can, onDone: done, onClose: close })')
-    expect(acts).toContain("const title = input.subject ? `${order.number} · ${input.subject}` : order.number")
+    // owr-s2-36 step 2 (pins moved, look round 6 "No-subject"): the door gets the subject and composes "<number> · <subject>", else "· New order".
+    expect(acts).toContain('return createElement(OfficeClaimDoor, { key, order, subject: input.subject, shipmentId: after.shipmentId, can: input.can, onDone: done, onClose: close })')
+    expect(source('./OfficeClaimDoor.tsx')).toContain("title: orderTitleWith(order.number, subject, f('owr.band.newOrder')),")
     expect(acts).not.toMatch(/NewReturnDoor|LogComplaintDoor/)
     for (const gone of ['../../../returns/NewReturnDoor.tsx', '../../../../quality/complaints/LogComplaintDoor.tsx']) expect(existsSync(new URL(gone, import.meta.url)), gone).toBe(false)
     expect(source('../OrderRecord.tsx')).toContain('claimSubject.current = flow.model?.subject ?? null')

@@ -34,11 +34,14 @@ describe('owb-po5.1 — the band: picture · "Your order 12 · subject" · the l
     for (const status of ['SHIPPED', 'DELIVERED', 'CANCELLED'] as const) expect(bandOf(status).actions, status).toEqual([])
   })
 
-  it('the title is the customer\'s own number and the subject (never an office series); without a subject, the number alone', () => {
+  // owr-s2-36 step 2 (pin moved, look round 6 "No-subject"; P/rec.js:80): without a subject, "Your order n · New order".
+  it('the title is the customer\'s own number and the subject (never an office series); without a subject, "· New order"', () => {
     const band = bandOf('IN_PRODUCTION', { subject: 'Race suits for the spring team' })
     expect(band.title).toMatch(/· Race suits for the spring team$/)
     expect(band.title).not.toMatch(/SO-|RQ-|SH-/)
-    expect(bandOf('IN_PRODUCTION', { subject: null }).title).not.toContain('·')
+    expect(bandOf('IN_PRODUCTION', { subject: null }).title).toMatch(/ · New order$/)
+    expect(bandOf('IN_PRODUCTION', { subject: '  ' }).title).toMatch(/ · New order$/)
+    expect(bandOf('IN_PRODUCTION', { subject: null }, 'it').title).toMatch(/ · Nuovo ordine$/)
   })
 
   it('the status names the life (`{ life, note }`, the nine words) for the shared StateChip; the picture names the order', () => {
