@@ -10,7 +10,7 @@ import { taskWordsOf, type WaitingTask } from '../home/model'
  * "#11 · line 30", a new date, a counter-offer; a shipment's or a line's task "#11 · …"). Each says what to do in the reader's words
  * (Home's rule, taskWordsOf) with its own verb and link. Pure: the list is the frame's (this party's own tasks), nothing is read here.
  * owr-s2-36 step 6 (owr-s3-21 § 4): the order an approval names is the server's `yours` (ORDER + its number), no more read back from the
- * label (Home's work-around `approvalLabelOf` is gone); an older read without `yours` matches by its link only.
+ * label (Home's label read-back work-around is gone); an older read without `yours` matches by its link only.
  */
 
 /** A row of the frame's task list (shell/view/TasksView's TaskRowState fits). */
