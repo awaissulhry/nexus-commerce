@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { KIND_RULES as APPROVAL_KINDS, type ApprovalKind, type Words } from '@nexus/factory-domain/approvals-out/kinds'
 import type { CommandTx } from '../../../core/command'
 import { approvalRestOf, approvalWords, RECORD_WORDS } from './partner-label'
+import { sampleLabelsOf } from './sample-label'
 import type { TaskRow } from './store'
 
 /**
@@ -10,8 +11,8 @@ import type { TaskRow } from './store'
  * words: an office person reading English read the Italian label. Built from its facts instead: the approval's kind in each
  * language and the record with the office's own numbers — a revised order by its order and revision, a proof by its order and line,
  * a concession by its NCR and number (the labels their adapters write: sales/orders/reacceptance, approvals-out/proof,
- * quality/ncr/concession-answer). Any other record says the same in both languages (a number, a code, a name): it keeps what the
- * label says after the kind's name.
+ * quality/ncr/concession-answer), a sample round and a swatch by their own words (./sample-label.ts). Any other record says the same
+ * in both languages (a number, a code, a name): it keeps what the label says after the kind's name.
  *
  * For the office only, read in the office's scope: these are the office's numbers (SO-…, NCR-…). A partner reads ./partner-label.ts,
  * never this. A task that is no approval, or a label that is not "<kind's name> · <record>", is not listed: it stays as it is.
@@ -35,6 +36,7 @@ export async function officeTaskLabelsOf(client: Client, tasks: readonly Labelle
   const lines = await found('SalesOrderLine', (ids) => client.salesOrderLine.findMany({ where: { id: { in: ids } }, select: { id: true, seq: true, order: { select: { number: true } } } }))
   const amendments = await found('SalesOrderAmendment', (ids) => client.salesOrderAmendment.findMany({ where: { id: { in: ids } }, select: { id: true, revision: true, order: { select: { number: true } } } }))
   const concessions = await found('NcrConcession', (ids) => client.ncrConcession.findMany({ where: { id: { in: ids } }, select: { id: true, seq: true, ncr: { select: { number: true } } } }))
+  const sampleOf = await sampleLabelsOf(client, null, [...approvals.values()].map((row) => ({ type: row.recordType, id: row.recordId })))
 
   /** The records whose label has a word of a language after the number; null: any other record (or it is no longer found). */
   const recordOf = (type: string, id: string): Words | null => {
@@ -63,7 +65,7 @@ export async function officeTaskLabelsOf(client: Client, tasks: readonly Labelle
     const name = APPROVAL_KINDS[approval.kind as ApprovalKind].name
     const rest = approvalRestOf(task.recordLabel, name)
     if (rest === null) continue
-    labels.set(task.id, approvalWords(name, rest === '' ? null : (recordOf(approval.recordType, approval.recordId) ?? sameWords(rest))))
+    labels.set(task.id, approvalWords(name, rest === '' ? null : (recordOf(approval.recordType, approval.recordId) ?? sampleOf(approval.recordType, approval.recordId) ?? sameWords(rest))))
   }
   return labels
 }

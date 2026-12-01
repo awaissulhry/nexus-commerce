@@ -37,6 +37,11 @@ const CR1 = id(8)
 const STYLE = id(9)
 const GONE = id(10)
 const PO = id(11)
+const ROUND = id(12)
+const ROUND_B = id(13)
+const SWATCH = id(14)
+const ITEM = id(15)
+const COLOUR = id(16)
 
 type Row = { readonly id: string; readonly partyId?: string } & Record<string, unknown>
 interface Read {
@@ -59,6 +64,16 @@ const TABLES: Readonly<Record<string, readonly Row[]>> = {
   ],
   ncrConcession: [{ id: CO2, partyId: A, seq: 2, ncr: { number: 'NCR-2026-0031' } }],
   orderChangeRequest: [{ id: CR1, partyId: A, order: ORDER }],
+  // A sample round and a swatch (./sample-label.ts), and the codes a swatch's label says.
+  sampleRound: [
+    { id: ROUND, partyId: A, number: 'SR-2026-0012', kind: 'PRE_PRODUCTION', roundNo: 2 },
+    { id: ROUND_B, partyId: B, number: 'SR-2026-0020', kind: 'PROTO', roundNo: 1 },
+  ],
+  sampleSwatch: [{ id: SWATCH, partyId: A, kind: 'FABRIC', styleId: STYLE, itemId: ITEM, itemColourId: COLOUR, lotId: null }],
+  style: [{ id: STYLE, code: 'JKT-RACE' }],
+  item: [{ id: ITEM, code: 'LIN-200' }],
+  itemColour: [{ id: COLOUR, code: 'GRY' }],
+  lot: [],
 }
 
 const approval = (n: number, kind: string, recordType: string, recordId: string, partyId = A): Row => ({ id: id(100 + n), partyId, kind, recordType, recordId })
@@ -75,6 +90,10 @@ const AP = {
   // A's request that names B's amendment (it cannot be made; the read must still never follow it).
   namesTheirs: approval(10, 'REVISED_ORDER', 'SalesOrderAmendment', AM_B),
   ofB: approval(11, 'REVISED_ORDER', 'SalesOrderAmendment', AM_B, B),
+  round: approval(12, 'SAMPLE', 'SampleRound', ROUND),
+  swatch: approval(13, 'FABRIC', 'SampleSwatch', SWATCH),
+  // A's request that names B's sample round (it cannot be made; the read must still never follow it).
+  roundOfB: approval(14, 'SAMPLE', 'SampleRound', ROUND_B),
 } as const
 
 /** A client that answers `findMany({ where: { id: { in }, partyId? } })` from the rows above and records each read. */
@@ -162,6 +181,28 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
     expect(approvalRestOf('Concession · NCR-1', { it: 'Concessione', en: 'Concession' })).toBe('NCR-1')
     expect(approvalRestOf('Concession', { it: 'Concessione', en: 'Concession' })).toBe('')
     expect(approvalRestOf('Concessions · NCR-1', { it: 'Concessione', en: 'Concession' })).toBeNull()
+  })
+
+  it('a sample round and a swatch asked in ITALIAN: their own words in each language too ("giro" / "round", "tessuto" / "fabric")', async () => {
+    const round = asked(AP.round, 'Campione · SR-2026-0012 · Pre-produzione · giro 2')
+    const swatch = asked(AP.swatch, 'Tessuto · JKT-RACE · tessuto LIN-200 GRY')
+    const roundOfB = asked(AP.roundOfB, 'Campione · SR-2026-0020 · Prototipo · giro 1')
+    const { client, reads } = fake()
+    const labels = await partnerTaskLabelsOf(client, A, [round, swatch, roundOfB])
+    expect(labels.get(round.id)).toEqual({ words: { it: 'Campione · SR-2026-0012 · Pre-produzione · giro 2', en: 'Sample · SR-2026-0012 · Pre-production · round 2' }, yours: null, detail: null })
+    expect(labels.get(swatch.id)).toEqual({ words: { it: 'Tessuto · JKT-RACE · tessuto LIN-200 GRY', en: 'Fabric · JKT-RACE · fabric LIN-200 GRY' }, yours: null, detail: null })
+    // The Italian reads as the task keeps it (the adapters' own words); the English has no Italian word.
+    expect(labels.get(round.id)!.words.it).toBe(round.recordLabel)
+    expect(labels.get(swatch.id)!.words.it).toBe(swatch.recordLabel)
+    expect(`${labels.get(round.id)!.words.en} ${labels.get(swatch.id)!.words.en}`).not.toMatch(/Campione|giro|Pre-produzione|Tessuto|tessuto/)
+    // BRAND WALL: B's round is never read for A (the round and the swatch are asked for by A's party only): A's request that names
+    // it keeps the words it was asked with, the kind's name in each language.
+    expect(labels.get(roundOfB.id)).toEqual({ words: { it: 'Campione · SR-2026-0020 · Prototipo · giro 1', en: 'Sample · SR-2026-0020 · Prototipo · giro 1' }, yours: null, detail: null })
+    for (const table of ['approvalRequest', 'sampleRound', 'sampleSwatch']) expect(reads.find((read) => read.table === table)!.where.partyId, table).toBe(A)
+    // The office reads the same words (these records keep one label for every reader), with no party to keep to.
+    const office = await officeTaskLabelsOf(fake().client, [round, swatch])
+    expect(office.get(round.id)).toEqual(labels.get(round.id)!.words)
+    expect(office.get(swatch.id)).toEqual(labels.get(swatch.id)!.words)
   })
 
   it('WALL: never the office’s series; a number not given yet reads "—"; a record no longer found reads the kind’s name alone', async () => {

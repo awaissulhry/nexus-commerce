@@ -4,6 +4,7 @@ import { KIND_RULES as APPROVAL_KINDS, type ApprovalKind, type ApprovalLocale, t
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
 import { customerNumberOf, customerRefOf, type CustomerNumberKind } from '@nexus/factory-domain/sales/customer-numbers'
 import type { CommandTx } from '../../../core/command'
+import { SAMPLE_RECORDS, sampleLabelsOf } from './sample-label'
 import type { TaskRow } from './store'
 
 /**
@@ -198,8 +199,9 @@ export const approvalWords = (name: Words, record: Words | null): Words => (reco
 
 /**
  * The partner's label of each task (by task id) of ONE party, in both languages; a task not listed keeps its own label. An approval:
- * its kind's name and its record's label, each in the language read — a customer's record by its own numbers (as above), any other
- * record (a style, a supplier's order, a sample round) as the label says it after the kind's name.
+ * its kind's name and its record's label, each in the language read — a customer's record by its own numbers (as above), a sample
+ * round or a swatch by its own words (./sample-label.ts), any other record (a style, a supplier's order) as the label says it after
+ * the kind's name: a number, a code, a name say the same in both languages.
  */
 export async function partnerTaskLabelsOf(client: Client, partyId: string, tasks: readonly Labelled[]): Promise<Map<string, PartnerLabel>> {
   const own = tasks.filter((task) => task.partyId === partyId)
@@ -209,6 +211,7 @@ export async function partnerTaskLabelsOf(client: Client, partyId: string, tasks
   if (pairs.length === 0 && approvals.length === 0) return new Map()
   const counterIds = approvals.filter((row) => row.recordType === COUNTER_OFFER_RECORD).map((row) => row.recordId) // B-PR-31
   const { partsOf, counterPartsOf } = await partnerRefsOf(client, partyId, pairs, counterIds) // F-PR-16
+  const sampleOf = await sampleLabelsOf(client, partyId, approvals.filter((row) => SAMPLE_RECORDS.has(row.recordType)).map((row) => ({ type: row.recordType, id: row.recordId })))
 
   const approvalOf = new Map(approvals.map((row) => [row.id, row]))
   const labels = new Map<string, PartnerLabel>()
@@ -224,9 +227,10 @@ export async function partnerTaskLabelsOf(client: Client, partyId: string, tasks
         labels.set(task.id, { words: approvalWords(name, parts?.words ?? null), yours: parts?.yours ?? null, detail: parts?.detail ?? null })
         continue
       }
-      // Any other record keeps the label it was asked with; only the kind's name follows the reader's language.
+      // Any other record keeps the label it was asked with: the kind's name follows the reader's language, and a sample round's or
+      // a swatch's own words too (its own party's row; not found: as the label says it).
       const rest = approvalRestOf(task.recordLabel, name)
-      if (rest !== null) labels.set(task.id, { words: approvalWords(name, rest === '' ? null : sameWords(rest)), yours: null, detail: null })
+      if (rest !== null) labels.set(task.id, { words: approvalWords(name, rest === '' ? null : (sampleOf(approval.recordType, approval.recordId) ?? sameWords(rest))), yours: null, detail: null })
     } else if (CUSTOMER_RECORDS.has(task.recordType)) {
       const parts = partsOf(task.recordType, task.recordId)
       labels.set(task.id, parts ? { words: parts.words, yours: parts.yours, detail: parts.detail } : { words: sameWords(NO_NUMBER), yours: null, detail: null })
