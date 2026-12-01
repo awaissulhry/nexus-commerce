@@ -267,6 +267,11 @@ describe('owr-s5-6 step 4 (F4, F5) — the chips the reads carry: Photos n, Rest
     const after = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
     expect(after.basket.photos).toBe(before + 1)
     expect(JSON.stringify(after.basket)).not.toContain(announced.file.id)
+    // owr-s5-24 step 1 (look S5-3 (5)): the note's words name the basket by its NAME ("Other (B-…)"), never its card code; it still counts.
+    const code = after.basket.code as string
+    const [message] = await admin<{ bodyText: string }>('SELECT "bodyText" FROM "Message" WHERE id = $1', [JSON.parse(note.body).messageId])
+    expect(message!.bodyText).toBe(`Other (B-${code.split('-')[2]})`)
+    expect(message!.bodyText).not.toContain(code)
   })
 
   it('Restricted: the head\'s chip for who may see it (the team leader, the worker it was given to); the rows carry it', async () => {

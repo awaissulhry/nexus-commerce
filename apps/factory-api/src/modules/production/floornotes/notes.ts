@@ -13,6 +13,7 @@ import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { attachmentProblems, ensureThread, writeMessage, type MessageInput } from '../../../platform/threads/threads'
+import { basketNameOfCode } from '../baskets/name'
 import { asTenantSystem } from '../bundles/codes'
 import { floorOf, refuse, scanWorkOrder } from '../scans/access'
 import { deviceStationOf, readOperations, readStations, workerNames, type ScanHeader } from '../scans/store'
@@ -141,7 +142,9 @@ export async function postFloorNote(caller: CommandCaller, workOrderId: string, 
   const notNamed = subjectRefusal({ scanSubject: place.scanSubject, workerId: context.actorId, acknowledged: place.acknowledged, stationId: place.stationId })
   if (notNamed) refuse(notNamed)
   const author: MessageInput['author'] = place.scanSubject === 'WORKER' ? { kind: 'WORKER', id: context.actorId, name: place.name } : { kind: 'SYSTEM', id: null, name: place.stationCode }
-  const bodyText = cleanBody(noteText({ tileCode: input.tileCode, note, bundleCode: place.bundle?.code ?? null, operation: place.operation }))
+  // owr-s5-24 step 1 (look S5-3 (5); P names "B-0405"): the note's words name the basket by its NAME ("Other (B-0001J2)"), never its
+  // card code; the audit keeps the bundle's id. The photo count (../baskets/photo-count.ts) reads notes by the name, and by the code before.
+  const bodyText = cleanBody(noteText({ tileCode: input.tileCode, note, bundleCode: place.bundle ? basketNameOfCode(place.bundle.code) : null, operation: place.operation }))
   const deviceTime = input.occurredAt ? parseInstant(input.occurredAt) : null
   const { result, replayed } = await command(
     asTenantSystem(caller, context),

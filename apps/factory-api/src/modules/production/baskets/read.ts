@@ -37,6 +37,8 @@ import { HELP_TAKE_NOTE } from './help-take-contract'
 // owr-s5-14 (walk 19): the ask the page shows — the open one, else the newest answered one.
 import { askOf, flagOf } from './ask-flag'
 import { basketPhotoCount } from './photo-count'
+// owr-s5-24 step 1: the name's rule lives in ./name (the floor note and the photo count read it too).
+import { refOfCode } from './name'
 import { addableDepartments } from './route-edits'
 import { asUnknownBasket, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, type OrderFacts, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
 
@@ -107,9 +109,6 @@ export const BASKET_NAME = /^B-([0-9A-Z]{1,8})$/
 
 /** The running part a basket's name names ("B-0001J2" → "0001J2"), or null: no name (a code, an id, anything else). */
 export const nameRefOf = (value: string): string | null => BASKET_NAME.exec(value.trim().toUpperCase())?.[1] ?? null
-
-/** The code the name of a card code is (the print's rule): its third part, as basketNameOf reads it. */
-const refOfCode = (code: string): string | null => code.split('-')[2] || null
 
 /**
  * The code the request names: a basket's id (read at the caller's site) or its ticket's code. owr-s5-19 step 7: or the basket's NAME
