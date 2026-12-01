@@ -89,6 +89,16 @@
 .fw-pol .fw-rpic-cell {
   --fw-rpic-size: 52px;
 }
+/* owr-s2-40 (plan.md § 3 D3 a; prototype portal.js:22 `<td class="pc">${coverBtn(o, orderPage(o, 52))}`, v2.css:127 `.ogrid td.pc{width:1%;
+   padding-right:2px}` over :122 `.ogrid td{padding:8px 10px}`): the front + back pair's page at 52 px (74 x 52), its cell 10 px in on the
+   left and 2 px on the right (the column 86 px: view/PortalListView.tsx) */
+.fw-pol .fw-pair {
+  --fw-pair-h: 52px;
+}
+.fw-pol .ag-cell.fw-pol-piccell {
+  padding-left: var(--nds-space-10);
+  padding-right: var(--nds-space-2);
+}
 .fw-pol-two {
   display: flex;
   flex-direction: column;

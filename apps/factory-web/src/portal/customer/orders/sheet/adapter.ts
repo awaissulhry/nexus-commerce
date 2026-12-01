@@ -4,6 +4,7 @@ import { lifeOf, pageOf, rowNameOf, rowTitleOf, waitChipsOf, type RowPage, type 
 // owb-po7b: S2's ONE sheet part's fixed types (no index.ts: imported from its files), the base's status → life map, the own columns.
 import type { OrdersSheetOrder, SheetAsk, SheetChip, SheetColumnId, SheetDepartmentStep } from '../../../../lib/orders-sheet/model'
 import { lifeOfStatus, type OrderStatusCode } from '../../../../lib/order-cells/model'
+import { sheetPairOf } from '../../../../lib/orders-sheet/rows' // owr-s2-40 (D3 a): the read's front + back pair as the part's
 import type { OwnColumn } from '../../../../lib/order-lines/schema'
 import type { RequestRow, RequestStateCode } from '../../requests/api' // owb-po-f4b: a request written like an e-mail, a row of the Sheet
 import { matchesSearch, requestOrder, stateTone } from '../../requests/model'
@@ -189,6 +190,7 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
     daysLate: null,
     where: null,
     picture: null,
+    pair: sheetPairOf(order.pictures), // owr-s2-40 (D3 a): the first product line's front + back, while no picture of its own is chosen
     // owb-po-lm7 (S2's dot strip, #2229): an order's departments; owr-s2-3 (P8, owr-s2-1): a draft's and a sent order's too (every
     // department still to come: the route of its lines' products).
     departments: (order.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })),
@@ -221,6 +223,7 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
       }),
       asks: sheetAsksOf(line),
       picture: line.picture?.small ? { url: line.picture.small.url } : null, // owb-po-lm7: the C row's picture (null: the kind mark)
+      pair: sheetPairOf(line.pictures), // owr-s2-40 (D3 a): the piece's front + back in its colour
     })),
   }
 }
