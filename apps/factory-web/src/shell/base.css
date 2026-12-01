@@ -112,3 +112,22 @@ body {
 :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-ag-wrap .ag-header-cell {
   --ag-header-column-border: none;
 }
+
+/* owr-b-32 (32.1, look S5 W-98 (1), W-6 (4); shared-asks 2026-11-30 12:11 (2)): THE FLOOR'S DONE IN DARK as the design draws it — its dark
+   green with white words (prototype css/v2.css:334 `.bigbtn.ok{--t-solid:#047857}` over v2.css:329 `.bigbtn{…border:3px solid
+   var(--t-solid);background:var(--t-solid);color:#fff…}`; the prototype never restates it in dark), and the next department's chip on
+   it white with the department's solid words (v2.css:331 `.bigbtn .nx{…background:#fff;color:var(--t2-solid,#111)…}`). The DS floor
+   kit's success button reads `--nds-success-strong` / `--nds-text-inverse` (packages/ui floor/floor.css:96-100): in dark a light mint
+   (#6ee7a8, tokens.css:566) with dark navy words (#14223a, :519), and the chip on it the dark surface (floor/basket/basket.css:794).
+   The DS token that IS the design's green, one value in both themes: `--nds-grid-tone-emerald-solid` (#047857, tokens.css:369 / :680);
+   white = `--nds-white` (#ffffff, :13). WHERE: the floor (FloorApp sets data-density="floor" on <html>) in DARK only — light keeps the
+   DS green (the brief: the dark Done). DS tokens only, no raw colour; packages/ui untouched. */
+:root.dark[data-density='floor'] .nds-floor-btn.success {
+  background: var(--nds-grid-tone-emerald-solid);
+  border-color: var(--nds-grid-tone-emerald-solid);
+  color: var(--nds-white);
+}
+:root.dark[data-density='floor'] .nds-floor-btn.success .fw-bk-nx {
+  background: var(--nds-white);
+  color: var(--fw-dept-solid, var(--fw-dept-fg));
+}
