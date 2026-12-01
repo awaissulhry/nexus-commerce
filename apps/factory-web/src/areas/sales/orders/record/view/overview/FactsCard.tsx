@@ -161,7 +161,9 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
           </>
         }
       >
-        <dl className="fw-flow-kv">
+        {/* owr-s2-37a step 3 (look round 6 S2-12 / M-3: three columns at 1440 · the design two; prototype rec.js:118 kv(), v2.css:883 — the
+            half card of the design's 1440 and 390 fits two): the six facts two by two at every width. */}
+        <dl className="fw-flow-kv fw-flow-kv2">
           <div>
             <dt>{f('owr.facts.order')}</dt>
             <dd>{order.number}</dd>

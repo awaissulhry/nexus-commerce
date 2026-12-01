@@ -94,3 +94,17 @@ describe('owr-s2-37a step 2: the confirmed Lines — Pieces as the field, "€" 
     for (const locale of LOCALES) for (const key of ['owr.lines.mtm', 'owr.lines.piecesOpen']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })
+
+// ---- step 3: S2-12 the Overview — Order facts two by two; People's head checked against the design's own rule ---------------------
+describe('owr-s2-37a step 3: Order facts in the design\'s two columns; "Give the graphics to the designer" by the design\'s rule', () => {
+  it('Order facts: the kv grid two by two at every width (prototype rec.js:118 at the design\'s 1440 and 390)', () => {
+    expect(read('./view/overview/FactsCard.tsx')).toContain('<dl className="fw-flow-kv fw-flow-kv2">')
+    expect(read('./view/overview/flow-parts.css')).toContain('.fw-flow-kv.fw-flow-kv2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }')
+  })
+  it('People: the head keeps "Give the graphics to the designer" only where the design draws it (rec.js:106: sales, before the print, no design work yet)', () => {
+    // The look's prototype order (0107) has its design waiting for the customer (o.design), so the design hides the button there: data.
+    const people = read('./view/overview/PeopleCard.tsx')
+    expect(people).toContain("designer={(order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL') && !model.flow.design.state")
+    expect(people).toContain('frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors')
+  })
+})

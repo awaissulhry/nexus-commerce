@@ -77,7 +77,8 @@ describe('owr-s2-4 step 2 (O9): the six facts first, today\'s rows under "More f
     const card = read('./FactsCard.tsx')
     const flow = card.slice(card.indexOf('if (model.flow) {'))
     // owr-s2-16 (pin moved): On the floor is the sixth fact of the design's kv grid (its door is the head's Restrict on the floor).
-    const order = ['<dl className="fw-flow-kv">', "f('owr.facts.order')", "f('owr.facts.customer')", "f('lm.facts.pieces')", "f('owr.facts.material')", "f('owr.facts.delivery')", "f('floor.label')", "<Disclosure className=\"fw-flow-morefacts\" summary={f('owr.facts.more')}>"].map((part) => flow.indexOf(part))
+    // owr-s2-37a step 3 (pin moved, look round 6 S2-12): the kv grid two by two at every width (fw-flow-kv2).
+    const order = ['<dl className="fw-flow-kv fw-flow-kv2">', "f('owr.facts.order')", "f('owr.facts.customer')", "f('lm.facts.pieces')", "f('owr.facts.material')", "f('owr.facts.delivery')", "f('floor.label')", "<Disclosure className=\"fw-flow-morefacts\" summary={f('owr.facts.more')}>"].map((part) => flow.indexOf(part))
     expect(order.every((at) => at > -1)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(flow).toContain('{today}')
