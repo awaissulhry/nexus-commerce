@@ -1247,7 +1247,8 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(cellOf(ctx('office'), { key: 'totals', kind: 'T', order: null, line: null })).toMatch(/^<span class="fw-prs-id fw-prs-id-total">/)
     expect(css).toMatch(/\n\.fw-prs-id,\n\.fw-prs-fprice,\n\.fw-prs-cardline \{[^}]*gap: var\(--nds-space-6\);/)
     expect(ruleOf(css, '.fw-prs-badge')).toContain('width: 18px;')
-    expect(cells).toContain('<span className="fw-prs-id fw-prs-id-order">')
+    // owr-s4-26 (moved): the P row's class, with `is-act` when the row holds an act ("+" or bin)
+    expect(cells).toContain("<span className={addPiece || onBin ? 'fw-prs-id fw-prs-id-order is-act' : 'fw-prs-id fw-prs-id-order'}>")
   })
 
   // ---- the rule -------------------------------------------------------------------------------------------------------------
