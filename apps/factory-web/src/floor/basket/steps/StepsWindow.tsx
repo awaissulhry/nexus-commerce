@@ -6,6 +6,7 @@ import type { Department } from '../../../lib/department/model'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
+import { recordDeptOf } from '../../me/record'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import { changeRoute, fetchBasket, fetchTeam, moveBaskets, normalRoute, type BasketPicture, type RouteTarget } from '../api'
 import { orderScopes, teamOrderCountOf } from '../../leader/model'
@@ -169,15 +170,17 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
         setMode({ kind: 'why', key })
         return null
       }
-      // owb-fl-f1c: online first, kept on the phone with no network (floor-sync production.baskets.move).
-      const sent = await moveBaskets(api, queue, online, { bundleIds: [one.basket.id], toOperationId: plan.move.toOperationId, kind: plan.move.kind, ...(plan.move.reason ? { reason: plan.move.reason } : {}) })
+      const from = rows.find((candidate) => candidate.state === 'here')
+      // owb-fl-f1c: online first, kept on the phone with no network (floor-sync production.baskets.move). owr-s5-26 step 2 (look F6 (3);
+      // P/core.js:584 move() logs 'Basket' from → to): My record keeps the basket's code and the two departments the window showed.
+      const note = { code: one.basket.code, fromDept: recordDeptOf(from?.dept ?? null), toDept: recordDeptOf(row.dept, row.key === READY_KEY) }
+      const sent = await moveBaskets(api, queue, online, { bundleIds: [one.basket.id], toOperationId: plan.move.toOperationId, kind: plan.move.kind, ...(plan.move.reason ? { reason: plan.move.reason } : {}) }, note)
       let groupId: string | null = null
       if (!sent.kept) {
         if (!sent.answer.ok) return sent.answer.problem
         if (sent.answer.value.moved === 0) return { kind: 'refused', code: 'STAY', message: stayWordsOf(sent.answer.value.stayWords[0], tb), fix: null }
         groupId = sent.answer.value.groupId
       }
-      const from = rows.find((candidate) => candidate.state === 'here')
       undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: one.basket.code, count: 1, from: from?.dept ?? null, to: row.dept, toReady: row.key === READY_KEY, pic: { id: one.basket.id, label: one.basket.words.label, picture: one.picture, at: Date.now() } })
       feedback('success')
       // Kept: nothing changed at the office yet (nothing to read again); the window says it is saved on this phone.

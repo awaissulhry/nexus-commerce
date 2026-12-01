@@ -1,3 +1,4 @@
+import type { Department } from '../../lib/department/model'
 import { isProblemCode, type ProblemCode } from '../basket/help/model'
 import type { QueueItem } from '../queue/model'
 
@@ -20,6 +21,11 @@ import type { QueueItem } from '../queue/model'
  * went at once names its basket (the picture part and "Problem B-0001J2") and its KIND ("Damaged piece") — from what the phone noted
  * when it sent it (me/sent-log.ts SentNote: the basket's code, the call type's code); nothing is read from the server. A problem kept
  * in the queue names neither (its payload holds ids only): "Problem · Told", as before.
+ * owr-s5-26 step 2 (look F6 (3); P/core.js:577 done() and :584 move() `log({ basket, what:'Basket', from:<department>, to:<department> })`,
+ * P/floor.js:88 logRow) — a Done and a step MOVE that went at once say "Basket B-0001J2" with the basket's picture part and the two
+ * departments, "Cutting → Stitching" (to the last: "Ready to ship"), not "Moved" / "Done" — from what the screen showed when it sent it
+ * (me/sent-log.ts SentNote: each department's number and short name); nothing is read from the server. A move or a Done kept in the
+ * queue keeps its old row (its payload holds ids and the code only).
  */
 
 /** The prototype's "the last 12" (P/floor.js floorMe `.slice(0, 12)`). */
@@ -29,6 +35,24 @@ export const RECORD_WHATS = ['basket', 'paused', 'problem', 'photo', 'quality', 
 export type RecordWhat = (typeof RECORD_WHATS)[number]
 
 export type RecordTo = 'waiting' | 'working' | 'paused' | 'done' | 'told' | 'solved'
+
+/**
+ * owr-s5-26 step 2: a department of a sent Done or move, as the screen named it when the action went — its number and its ONE short name
+ * (the chip's word); 'READY': Ready to ship (the step after the last).
+ */
+export type RecordDept = { readonly no: number; readonly name: string } | 'READY'
+
+/** The note's department of a department the screen drew (`ready`: the step after the last, Ready to ship); null: none known. */
+export const recordDeptOf = (dept: Pick<Department, 'no' | 'shortName'> | null | undefined, ready = false): RecordDept | null =>
+  ready ? 'READY' : dept && Number.isInteger(dept.no) && dept.shortName.trim() !== '' ? { no: dept.no, name: dept.shortName.trim() } : null
+
+/** A kept department read back from the device (its storage may hold anything): the shape, or null. */
+export const keptDeptOf = (value: unknown): RecordDept | null => {
+  if (value === 'READY') return 'READY'
+  if (!value || typeof value !== 'object') return null
+  const { no, name } = value as { readonly no?: unknown; readonly name?: unknown }
+  return typeof no === 'number' && Number.isInteger(no) && typeof name === 'string' && name.trim() !== '' ? { no, name } : null
+}
 
 export interface RecordRow {
   /** The action's own id on this phone (the queue's client id). */
@@ -48,6 +72,9 @@ export interface RecordRow {
   readonly refusal: string | null
   /** owr-s5-24 step 7: a sent Problem's kind (the call type's code: its words "Damaged piece" stand where "Told" would); null: none known. */
   readonly problemKind: ProblemCode | null
+  /** owr-s5-26 step 2: a sent Done's / move's departments, from → to (they stand where `from` / `to` would); null: none known. */
+  readonly fromDept: RecordDept | null
+  readonly toDept: RecordDept | null
 }
 
 /** What a queued kind was, where it came from and where it went (the floor-sync kinds the phone's screens queue; anything else: "other"). */
@@ -100,12 +127,27 @@ export interface SentAction {
   readonly step: string | null
   /** owr-s5-24 step 7: a help call's type code the phone noted when it sent it (absent: none). */
   readonly typeCode?: string
+  /** owr-s5-26 step 2: a Done's / move's departments the phone noted when it sent it (absent: none; read back through keptDeptOf). */
+  readonly fromDept?: unknown
+  readonly toDept?: unknown
   readonly occurredAt: string
   readonly workerId: string
 }
 
 /** owr-s5-24 step 7: the Problem's kind of a sent help call (a problem's type code only; an ask, or a code of no known kind: none). */
 const problemKindOf = (entry: SentAction): ProblemCode | null => (entry.kind === 'andon.call.send' && entry.typeCode !== undefined && isProblemCode(entry.typeCode) ? entry.typeCode : null)
+
+/** owr-s5-26 step 2: the kinds whose sent row says its departments (P's 'Basket' line: a Done and a move). */
+const STEP_KINDS: ReadonlySet<string> = new Set(['production.scan.report', 'production.baskets.move'])
+
+/**
+ * owr-s5-26 step 2 (P/core.js:577, :584): a sent Done or move whose departments the phone noted — "Basket" with its from → to (where it
+ * went known; where it came from when known); anything else: null (the row stays as recordWhatOf says).
+ */
+export function sentStepsOf(entry: Pick<SentAction, 'kind' | 'fromDept' | 'toDept'>): { readonly what: RecordWhat; readonly from: null; readonly to: null; readonly fromDept: RecordDept | null; readonly toDept: RecordDept } | null {
+  const toDept = STEP_KINDS.has(entry.kind) ? keptDeptOf(entry.toDept) : null
+  return toDept ? { what: 'basket', from: null, to: null, fromDept: keptDeptOf(entry.fromDept), toDept } : null
+}
 
 /**
  * This person's last 12 actions on this phone, newest first; never another person's, never a discarded one. owr-s5-20 step 14 (look F6;
@@ -125,10 +167,24 @@ export function myRecordOf(items: readonly Pick<QueueItem, 'clientEventId' | 'ki
       ticks: item.state === 'recorded' ? ('office' as const) : ('phone' as const),
       refusal: item.state === 'refused' ? (item.refusal?.code ?? null) : null,
       problemKind: null,
+      fromDept: null,
+      toDept: null,
     })),
     ...sent
       .filter((entry) => entry.workerId === workerId && !held.has(entry.id))
-      .map((entry) => ({ id: entry.id, ...recordWhatOf(entry.kind, entry.step ? { step: entry.step } : {}), code: entry.code, at: entry.occurredAt, ticks: 'office' as const, refusal: null, problemKind: problemKindOf(entry) })),
+      .map((entry) => ({
+        id: entry.id,
+        ...recordWhatOf(entry.kind, entry.step ? { step: entry.step } : {}),
+        fromDept: null,
+        toDept: null,
+        // owr-s5-26 step 2: a Done / move the phone noted the departments of: "Basket" · from → to
+        ...sentStepsOf(entry),
+        code: entry.code,
+        at: entry.occurredAt,
+        ticks: 'office' as const,
+        refusal: null,
+        problemKind: problemKindOf(entry),
+      })),
   ]
   return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, RECORD_MAX)
 }

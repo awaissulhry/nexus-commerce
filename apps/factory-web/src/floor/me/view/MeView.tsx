@@ -20,7 +20,7 @@ import { TILE_ICON } from '../../home/view/HomeView'
 import type { TileKey } from '../../model'
 import type { FloorProfile, MyDayCounts } from '../api'
 import { DAY_TILES, dayToneOf, leaderShownOf, type DayTile } from '../model'
-import type { RecordRow } from '../record'
+import type { RecordDept, RecordRow } from '../record'
 import type { FloorDeviceSettings } from '../settings'
 import '../../basket/help/help2.css'
 import '../me.css'
@@ -269,11 +269,14 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
  * where it went when the kind says both (P: a line from nothing shows only where it went).
  * owr-s5-24 step 7 (look F6 (2)): a Problem sent at once wears its basket's picture part and "Problem B-0001J2" (the code the phone noted
  * when it sent it) and its kind's words where "Told" stood.
+ * owr-s5-26 step 2 (look F6 (3); P/core.js:577, :584, P/floor.js:88 logRow `fWord(l.from)` → `fWord(l.to)`): a Done or a step move sent
+ * at once says "Basket B-0001J2" and its two departments by their short names, "Cutting → Stitching" (to the last: "Ready to ship").
  */
 function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale: string }) {
   const fw = useFloorWords('floor-help2')
   const tb = useT(BASKET_NS)
   const name = row.code ? basketNameOf(row.code) : null
+  const deptWords = (dept: RecordDept): string => (dept === 'READY' ? tb('state.READY') : dept.name)
   return (
     <li className="fw-me-logi">
       {row.code && name ? (
@@ -294,6 +297,21 @@ function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale:
           // owr-s5-24 step 7 (look F6 (2); P/core.js:588 a problem's line goes from nothing to its kind): "Damaged piece", not "Told"
           <div className="fw-me-logto">
             <span>{fw(`problem.code.${row.problemKind}`)}</span>
+          </div>
+        ) : row.toDept ? (
+          // owr-s5-26 step 2: the departments the phone noted when it sent it — where it was → where it went
+          <div className="fw-me-logto">
+            {row.fromDept ? (
+              <>
+                <span className="fw-me-logfrom">
+                  <bdi>{deptWords(row.fromDept)}</bdi>
+                </span>
+                <ArrowRight aria-hidden="true" />
+              </>
+            ) : null}
+            <span>
+              <bdi>{deptWords(row.toDept)}</bdi>
+            </span>
           </div>
         ) : row.to ? (
           <div className="fw-me-logto">
