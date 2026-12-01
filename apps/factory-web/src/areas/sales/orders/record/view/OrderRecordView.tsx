@@ -70,6 +70,7 @@ import { bandHealthOf, healthInputOf, readOf } from '../overview/model'
 import { changesBadgeOf, changesDotOf, orderWaitingOf } from '../overview/model' // F-OP-117: the Changes count, R-22 (F-OP-301: the ONE call)
 import { createShipmentDoor } from '../shipments/model' // F-OP-121
 import { answerHeldOf, OWNER_WORDS_NS } from '../overview/people' // F-OO-111 (BC-2): "Who answers the customer…" held in the card's words
+import { orderPeopleOf } from '../overview/people' // owr-s2-42 (item 2): the people on the order — ONE rule for the band's faces and the People card
 // ---- F-PT-202: Planning's gate dialogs and a step's window, mounted once for the page ----
 import { GateDialogs } from '../../../../planning/milestones/view/GateDialogs'
 import { MilestoneDialog } from '../../../../planning/milestones/view/MilestoneDialog'
@@ -211,7 +212,9 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   // its faces are the order chat's members too — S1's ONE people read, as BandPeopleFaces and the Overview card — once read; before it
   // (or with no flow read), the order read's names as before.
   const flowMembers = model.flow?.members ?? null
-  const bandPeople: readonly { readonly name: string }[] = flowMembers?.state === 'ready' ? flowMembers.people.flatMap((face) => (face.hidden || !face.name ? [] : [{ name: face.name }])) : order.people
+  // owr-s2-42 (item 2, look round 8 S2-41 ONE count; prototype rec.js:104 `membersOf`): the members through the card's own rule
+  // (`orderPeopleOf`: each named, not hidden member once), so the band's number and the People card's count are ONE number.
+  const bandPeople: readonly { readonly name: string }[] = flowMembers?.state === 'ready' ? orderPeopleOf(flowMembers.people, () => '') : order.people
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   // F-OP-210 (11-dock §4; RC4): every tab link keeps the dock's scope (`thread=`): a pick in the dock survives a change of tab.
   const search = useSearchParams()?.toString() ?? ''

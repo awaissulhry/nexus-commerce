@@ -55,7 +55,8 @@ describe('owr-s2-4 step 2 (O8): People = ONE section of face chips (prototype re
     // owr-s2-41 step 3 (pin moved to the new truth, lead 04's decision (a)): the people on the order are the order chat's MEMBERS (S1's ONE
     // people read, model.flow.members), never order.people (the name book); a member's own line under the name when no role is said there;
     // "Nobody is on this order yet." only once the members' read answered with nobody.
-    expect(card).toContain('if (model.flow) return <FlowPeople members={members} chips={personChipsOf(onOrder, ')
+    // owr-s2-42 item 2 (pin moved; prototype rec.js:104 `n: membersOf(o.id).length || null`): the count is the members, not the chips.
+    expect(card).toContain('if (model.flow) return <FlowPeople members={members} count={onOrder.length} chips={personChipsOf(onOrder, ')
     expect(card).not.toContain('personChipsOf(order.people')
     expect(card).toContain("{person.roles.length > 0 ? <small>{person.roles.map((role) => f(`owr.people.${role}`)).join(' · ')}</small> : person.sub ? <small>{person.sub}</small> : null}")
     expect(card).toContain("const answer = chips.length > 0 ? null : members?.state === 'failed' ? f('owr.people.failed') : members === null || members.state === 'ready' ? f('lm.people.nobody') : null")
