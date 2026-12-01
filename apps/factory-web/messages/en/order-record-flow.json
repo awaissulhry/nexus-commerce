@@ -403,7 +403,13 @@
       },
       "more": "More for the money of this order",
       "askPay": "Ask {customer} for the payment",
-      "recordPay": "Record a payment…"
+      "recordPay": "Record a payment…",
+      "changeStep": "Change the payment step: {step}",
+      "received": "Payments received",
+      "receivedOne": "Received",
+      "takeOut": "Take this payment out",
+      "aPayment": "A payment",
+      "paymentOf": "The payment {what}"
     },
     "confirm": {
       "promiseNoteHead": "You promise this day. The customer sees it.",

@@ -8,7 +8,7 @@ import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../../shell/nav/office-nav'
-import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
+import { useRecordFrame, type RecordFrameState } from '../../../../../_shared/record-frame/RecordFrame'
 import { tabHref } from '../../../../../_shared/record-frame/address' // F-OM-fx5w (N5)
 import { legalMoney } from '../../../../quotes/model'
 import type { ChainInvoice, Order } from '../../../api'
@@ -19,7 +19,7 @@ import { LineMenuButton } from '../../view/LineMenu'
 import { PartFailed, Section } from '../../../../../../lib/record-sections/Kit' // F-OM-101 (L6): the Production kit, in place
 import { invoicesOf, type InvoiceRow } from '../invoices'
 import { InvoiceList, type InvoiceListRow } from './parts' // F-CM-k1: the shared list (its head and rows); this file builds each row's ⋯
-import { useSay } from './say'
+import { useSay, type Say } from './say'
 import type { Translate } from '../../../../../../lib/i18n/messages' // owr-s2-37a step 4
 
 /**
@@ -71,27 +71,8 @@ export function InvoicesSection({ order, model, actions }: { order: Order; model
   // Open in Finance › Invoices › (Finance's own list; it has no order filter yet).
   const empty = view.rows.length === 0 && !model.settlement?.problem
   const more = invoicesHeadItems({ t, prefix: model.prefix, statement: empty && order.party ? { customer: customerNameOf(order.party), href: statementHref } : null })
-  // F-CM-k1: each row's ⋯ — this page's own lines; the shared list draws the button.
-  const itemsOf = (row: InvoiceRow): MenuItemDef[] => {
-    const invoice = row.invoice
-    const number = invoice.number ?? t('money.draft')
-    const items: MenuItemDef[] = row.doors.map((door) => (door.href ? { id: door.id, label: say(door.label), href: door.href } : { id: door.id, label: say(door.label), disabled: true, description: door.held ? say(door.held) : undefined }))
-    if (model.can.threadsPost && frame?.discuss) {
-      // F-SA-266: an invoice is discussed in an office note only (the stricter money rule).
-      const part = t('discuss.invoice', { number })
-      const yourOrder = order.customerSeq ? t('discuss.yourOrderSeq', { seq: order.customerSeq }) : t('discuss.yourOrder')
-      const about = discussAboutOf(order, { yourOrder, firstLine: (words) => t('discuss.firstLine', { thing: words }) }, { part, target: { kind: 'Invoice', id: invoice.id }, officeOnly: true })
-      items.push({ id: 'discuss', label: f('discuss.of', { thing: part }), onSelect: () => frame.discuss?.({ record: { type: 'SalesOrder', id: order.id }, about }) })
-    }
-    if (invoice.number) items.push({ id: 'copy', label: t('moneyTab.invoices.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(invoice.number ?? '') })
-    // F-OM-fx5w (N5): every row's ⋯ copies a link to it (the plan's rows do too) — a draft's row ends with its ⋯ like every other.
-    items.push({
-      id: 'link',
-      label: t('moneyTab.menu.copyLinkRow'),
-      onSelect: () => void navigator.clipboard?.writeText(new URL(`${tabHref(`${model.prefix}/sales/orders/${order.id}`, 'money', search)}#${row.anchor}`, window.location.href).toString()),
-    })
-    return items
-  }
+  // F-CM-k1: each row's ⋯ — this page's own lines; the shared list draws the button. owr-s2-39a step 5: ONE builder (invoiceRowItems).
+  const itemsOf = (row: InvoiceRow): MenuItemDef[] => invoiceRowItems(row, { t, frameWords: f, say, order, model, frame, search })
   const orderHref = (id: string) => `${model.prefix}/sales/orders/${encodeURIComponent(id)}`
   // F-CM-k1: the rows in the shared list's plain shape; the sixth column's cell = this order's share of the invoice (price grain).
   const rows: InvoiceListRow[] = view.rows.map((row) => ({
@@ -117,11 +98,40 @@ export function InvoicesSection({ order, model, actions }: { order: Order; model
   }
   return (
     <Section id="invoices" {...sectionMarkOf(model.flow, 'invoices')} title={title} answer={say(view.answer)} buttons={buttons} more={model.flow ? undefined /* owr-s2-37a step 4: the tab's ONE More menu */ : <LineMenuButton label={t('moneyTab.invoices.headMore')} items={more} />} info={info}>
-      {view.rows.length > 0 ? <InvoiceList rows={rows} price={price} extraHead={t('money.share')} menuOf={menuOf} onRetrySdi={() => actions?.onRetryPart?.('sdi')} /> : null}
+      {/* owr-s2-39a step 5 (look round 7 S2-15: "every row a ⋯ (and the invoice row)"; P/rec.js:675 the invoices table has none): on the
+          design face no row ⋯ — each row's doors are in the Money tab's ONE More (MoneyMore.tsx, D12). */}
+      {view.rows.length > 0 ? <InvoiceList rows={rows} price={price} extraHead={t('money.share')} menuOf={model.flow ? undefined : menuOf} onRetrySdi={() => actions?.onRetryPart?.('sdi')} /> : null}
       {model.settlement?.problem ? <PartFailed part={t('moneyTab.invoices.part')} problem={model.settlement.problem} onRetry={() => actions?.onRetryPart?.('settlement')} /> : null}
       {statement && !empty ? <p className="fw-om-il-foot">{statement}</p> : null}
     </Section>
   )
+}
+
+/**
+ * F-CM-k1 → owr-s2-39a step 5: ONE builder of an invoice row's doors — its doors into Finance (record a payment, a credit note, SDI, its
+ * payments, its PDF), Discuss (an office note, threads.post), Copy the number, Copy a link. The old face draws them in the row's ⋯, the
+ * design face in the Money tab's ONE More (MoneyMore.tsx).
+ */
+export function invoiceRowItems(row: InvoiceRow, ctx: { readonly t: Translate; readonly frameWords: Translate; readonly say: Say; readonly order: Order; readonly model: OrderRecordModel; readonly frame: RecordFrameState | null; readonly search: string }): MenuItemDef[] {
+  const { t, frameWords: f, say, order, model, frame, search } = ctx
+  const invoice = row.invoice
+  const number = invoice.number ?? t('money.draft')
+  const items: MenuItemDef[] = row.doors.map((door) => (door.href ? { id: door.id, label: say(door.label), href: door.href } : { id: door.id, label: say(door.label), disabled: true, description: door.held ? say(door.held) : undefined }))
+  if (model.can.threadsPost && frame?.discuss) {
+    // F-SA-266: an invoice is discussed in an office note only (the stricter money rule).
+    const part = t('discuss.invoice', { number })
+    const yourOrder = order.customerSeq ? t('discuss.yourOrderSeq', { seq: order.customerSeq }) : t('discuss.yourOrder')
+    const about = discussAboutOf(order, { yourOrder, firstLine: (words) => t('discuss.firstLine', { thing: words }) }, { part, target: { kind: 'Invoice', id: invoice.id }, officeOnly: true })
+    items.push({ id: 'discuss', label: f('discuss.of', { thing: part }), onSelect: () => frame.discuss?.({ record: { type: 'SalesOrder', id: order.id }, about }) })
+  }
+  if (invoice.number) items.push({ id: 'copy', label: t('moneyTab.invoices.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(invoice.number ?? '') })
+  // F-OM-fx5w (N5): every row's ⋯ copies a link to it (the plan's rows do too) — a draft's row ends with its ⋯ like every other.
+  items.push({
+    id: 'link',
+    label: t('moneyTab.menu.copyLinkRow'),
+    onSelect: () => void navigator.clipboard?.writeText(new URL(`${tabHref(`${model.prefix}/sales/orders/${order.id}`, 'money', search)}#${row.anchor}`, window.location.href).toString()),
+  })
+  return items
 }
 
 /**

@@ -18,7 +18,7 @@ import { designPlanOf } from '../pay-rows' // owr-s2-37a step 4: the design face
 import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a step 4: "Ask <customer> for the payment" (the ONE rule)
 import { stillToPayOf } from '../totals'
 import { Fold } from './parts' // F-CM-k1: the shared fold
-import { PlanRowView } from './PlanRow'
+import { PaymentsReceived, PlanRowView } from './PlanRow' // owr-s2-39a step 5: "Payments received" on the design face
 import { lineOf, useSay, type Say } from './say'
 import { formatNumber } from '../../../../../../lib/i18n/format' // owr-s2-16b
 import { useFlowWords } from '../../flow-words' // owr-s2-16b
@@ -78,6 +78,7 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
           ))}
         </div>
       ) : null}
+      {design ? <PaymentsReceived rows={rows} order={order} model={model} actions={actions} /> : null}
       {plan.earlier.length > 0 ? <EarlierSteps rows={plan.earlier} say={say} currency={order.currency} /> : null}
     </Section>
   )

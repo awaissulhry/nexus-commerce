@@ -403,7 +403,13 @@
       },
       "more": "Altro per gli importi di questo ordine",
       "askPay": "Chiedi il pagamento a {customer}",
-      "recordPay": "Registra un pagamento…"
+      "recordPay": "Registra un pagamento…",
+      "changeStep": "Cambia la scadenza di pagamento: {step}",
+      "received": "Pagamenti ricevuti",
+      "receivedOne": "Ricevuto",
+      "takeOut": "Togli questo pagamento",
+      "aPayment": "Un pagamento",
+      "paymentOf": "Il pagamento {what}"
     },
     "confirm": {
       "promiseNoteHead": "Prometti questo giorno. Il cliente lo vede.",

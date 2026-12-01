@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { orderTitleWith } from '../../../lib/order-cells/order-title'
 import { requestTitleOf } from './draft/request-title'
-import { order as demoOrder } from './_demo/fixtures'
+import { canOf, order as demoOrder, SCHEDULE_OPEN, TODAY } from './_demo/fixtures'
+import type { PlanPayment } from './api'
+import { designPlanOf } from './record/money/pay-rows'
+import { planOf } from './record/money/plan'
+import { paymentActs, planRowActs, receivedPaymentsOf, type PlanRowCtx } from './record/money/view/PlanRow'
+import type { OrderRecordModel } from './record/record-model'
 import { shipLineOf } from './record/shipments/look'
 import type { ShipmentRow } from './record/shipments/where'
 
@@ -150,5 +155,80 @@ describe('owr-s2-39a step 4 — S2-18 the Sent page of an order a designer is no
     expect(branch).toContain('<WithSalesPage prefix={model.prefix} recordType="PortalOrderRequest"')
     // No info glyph (EndState), no "Sales" head, no "Orders" button; nothing of the order (existence only, D11 / O16).
     expect(branch).not.toMatch(/EndState|record\.back|record\.request|model\.customer/)
+  })
+})
+
+describe('owr-s2-39a step 5 — S2-15 Payments as the design (P/rec.js:664-673): rows without unfold or ⋯, "Payments received", the acts in the ONE More (D12)', () => {
+  const t = createTranslator('en', catalogueFor('en', 'orders', 'office'))
+  const frameWords = createTranslator('en', catalogueFor('en', 'record-frame', 'office'))
+  const say = ((word: { key: string }) => word.key) as unknown as PlanRowCtx['say']
+  const confirmed = demoOrder('CONFIRMED')
+  const can = { ...canOf('owner'), moneyPlan: true, links: false }
+  const model = { order: { status: 'ready', value: confirmed }, can, prefix: '/office', busy: false, scheduleSteps: null } as unknown as OrderRecordModel
+  const ctx: PlanRowCtx = { t, frameWords, say, order: confirmed, model, frame: null, search: '' }
+  const plan = planOf({ order: confirmed, schedule: SCHEDULE_OPEN, settlement: null, can, stepCan: { manageOrders: true, manageInvoices: true, waive: true }, today: TODAY, stillToPay: null })
+
+  it('a DUE step (an open deposit request): its ONE act is "Record a payment…", the head asks "<customer> for the payment"; a step not due keeps "Open for payment"', () => {
+    const design = designPlanOf(plan)
+    const [due, rest] = design.rows
+    expect(due!.act?.id).toBe('record')
+    expect(design.ask?.act.id).toBe('send')
+    expect(design.ask?.row.anchor).toBe(due!.anchor)
+    // The step before shipping is not asked yet: a payment needs its request first (the plan opens a step before it takes money) — kept.
+    expect(rest!.act?.id ?? null).not.toBe('record')
+    expect(flow('en')('owr.money.recordPay')).toBe('Record a payment…')
+    expect(flow('en')('owr.money.askPay', { customer: 'Seed Racing' })).toBe('Ask Seed Racing for the payment')
+  })
+
+  it('ONE builder of a row\'s acts and doors: the sliders "Change the payment step" stays the row\'s own button, the rest goes to the ONE More', () => {
+    const due = designPlanOf(plan).rows[0]!
+    expect(due.more.map((entry) => entry.id)).toContain('CHANGE_STEP')
+    const inMore = planRowActs(due, ctx, ['CHANGE_STEP']).items.map((item) => item.id)
+    expect(inMore).not.toContain('CHANGE_STEP')
+    expect(inMore).toEqual(expect.arrayContaining(['REPLACE_DEPOSIT', 'MOVE_DUE', 'RENAME_STEP', 'REMOVE_STEP', 'waive', 'link']))
+    // the old face's row ⋯ keeps every act (the same builder, nothing skipped)
+    expect(planRowActs(due, ctx).items.map((item) => item.id)).toContain('CHANGE_STEP')
+    expect(flow('en')('owr.money.changeStep', { step: 'Deposit · 30 %' })).toBe('Change the payment step: Deposit · 30 %')
+  })
+
+  it('a payment received: its ✕ "Take this payment out" where the reader may undo it, held in the server\'s words, none on a closed order', () => {
+    const request = confirmed.chain.depositRequests[0]!
+    const payment = (undo: PlanPayment['undo']): PlanPayment => ({ paymentId: 'pay-1', allocationId: 'al-1', receivedOn: '2026-10-29', externalRef: 'REF-1', method: 'BANK_TRANSFER', amount: 32400, undo, td02: null }) as PlanPayment
+    const may = paymentActs(payment({ may: true, why: null }), request, { t, locale: 'en', model })
+    expect(may.takeOut?.held).toBeNull()
+    expect(may.doors.map((door) => door.id)).toEqual(expect.arrayContaining(['ref']))
+    expect(may.items[0]!.id).toBe('undo')
+    const held = paymentActs(payment({ may: false, why: { en: 'A deposit invoice was issued for it: a credit note first.', it: 'Prima una nota di credito.' } }), request, { t, locale: 'en', model })
+    expect(held.takeOut?.held).toBe('A deposit invoice was issued for it: a credit note first.')
+    const closed = { ...model, order: { status: 'ready', value: { ...confirmed, status: 'CLOSED' } } } as unknown as OrderRecordModel
+    expect(paymentActs(payment({ may: true, why: null }), request, { t, locale: 'en', model: closed }).takeOut).toBeNull()
+  })
+
+  it('"Payments received" lists every payment of the plan\'s rows, oldest first', () => {
+    const request = confirmed.chain.depositRequests[0]!
+    const pay = (id: string, receivedOn: string) => ({ paymentId: id, allocationId: id, receivedOn, externalRef: id, method: 'CARD', td02: null }) as unknown as PlanPayment
+    const rows = [{ request, payments: [pay('b', '2026-11-02'), pay('a', '2026-10-30')] }, { request: null, payments: null }] as unknown as Parameters<typeof receivedPaymentsOf>[0]
+    expect(receivedPaymentsOf(rows).map((entry) => entry.payment.paymentId)).toEqual(['a', 'b'])
+  })
+
+  it('the design face draws no unfold and no row ⋯ (payment rows and invoice rows); their doors are in the Money tab\'s ONE More', () => {
+    const row = read('./record/money/view/PlanRow.tsx')
+    const design = row.slice(row.indexOf('  if (design) {'), row.indexOf('  return (\n    <div className={`fw-om-pr${row.done'))
+    expect(design).not.toMatch(/ExpandToggle|LineMenuButton|RequestBox/)
+    expect(design).toContain('<SlidersVertical size={16} aria-hidden />')
+    expect(read('./record/money/view/PaymentsSection.tsx')).toContain('{design ? <PaymentsReceived rows={rows} order={order} model={model} actions={actions} /> : null}')
+    expect(read('./record/money/view/InvoicesSection.tsx')).toContain('menuOf={model.flow ? undefined : menuOf}')
+    expect(read('./record/money/view/parts.tsx')).toContain("{items ? <LineMenuButton label={t('moneyTab.invoices.more', { number: row.name ?? number })} items={[...items]} /> : null}")
+    const more = read('./record/money/view/MoneyMore.tsx')
+    expect(more).toContain("planRowActs(row, rowCtx, ['CHANGE_STEP']).items")
+    expect(more).toContain('paymentActs(payment, request, { t, locale, model, actions }).doors')
+    expect(more).toContain('invoiceRowItems(row, { t, frameWords, say, order, model, frame, search })')
+  })
+
+  it('the words in en AND it', () => {
+    for (const locale of LOCALES) {
+      const money = json(`../../../../messages/${locale}/order-record-flow.json`).owr.money
+      for (const key of ['changeStep', 'received', 'receivedOne', 'takeOut', 'aPayment', 'paymentOf']) expect(money[key], `${locale} ${key}`).toBeTruthy()
+    }
   })
 })
