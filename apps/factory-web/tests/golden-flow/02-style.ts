@@ -29,7 +29,9 @@ export default defineStage({
       await press(page.getByRole('button', { name: 'New product…' }).first())
       const form = dialog(page)
       await expect(form.getByRole('textbox', { name: 'Code', exact: true })).toHaveCount(0)
-      await form.getByRole('textbox', { name: /^Its name/ }).fill(STYLE.name)
+      // owr-s4-30 (since #2348 owr-s4-11, the New product window as the design): the field reads "Its name"; its accessible name is the
+      // whole question, "The name of the product" (aria-label, products newStyle.nameAria).
+      await form.getByRole('textbox', { name: 'The name of the product', exact: true }).fill(STYLE.name)
       await form.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Jacket', exact: true }).click()
       const made = await answerOf(page, 'POST', /^\/product\/styles$/, () => press(form.getByRole('button', { name: 'Make the draft' })))
       expect(made.style).toMatchObject({ code: STYLE.autoCode, name: STYLE.name, productType: 'JACKET' })
@@ -92,7 +94,9 @@ export default defineStage({
       // The list's own section (the check card above it may offer an "Add the first material" of its own).
       const section = page.locator('#pd-mat-list')
       const list = section.getByRole('table', { name: 'Material list' })
-      const add = async (code: string, fill: (form: ReturnType<typeof dialog>) => Promise<void>) => {
+      // owr-s4-30 (since owr-s4-15b / owr-s4-20c, the Materials tab as the design): a row of the list says the material's NAME, never
+      // its code — the line is found by its name; the window still finds the material by its code.
+      const add = async (code: string, name: string, fill: (form: ReturnType<typeof dialog>) => Promise<void>) => {
         // owb-pd-f3 (owb-pd-lm7, the Materials tab as the prototype): an empty list offers "Add the first material"; with lines, the
         // list's foot is a quick row (name · quantity · unit) and the whole window (placement, wastage, by size, by colourway) opens with
         // the tab's key "n" (its ⓘ names it) — the same window as before.
@@ -109,21 +113,21 @@ export default defineStage({
         await fill(form)
         await answerOf(page, 'POST', /\/bom\/lines$/, () => press(form.getByRole('button', { name: 'Add to the BOM' })))
         await expect(page.getByText('Material added to the BOM.').first()).toBeVisible()
-        await expect(list.locator('tr[data-line]').filter({ hasText: code })).toBeVisible()
+        await expect(list.locator('tr[data-line]').filter({ hasText: name })).toBeVisible()
       }
-      await add('SEED-LEA-100', async (form) => {
+      await add('SEED-LEA-100', 'Seed cowhide 1.2 mm', async (form) => {
         await box(form, 'Placement').fill('Outer shell')
         await form.getByRole('switch', { name: 'Varies by size' }).click()
         await box(form, 'Wastage').fill('5')
         await form.getByRole('switch', { name: 'Varies by colourway' }).click()
       })
-      await add('SEED-LIN-200', async (form) => {
+      await add('SEED-LIN-200', 'Seed mesh lining', async (form) => {
         await box(form, 'Placement').fill('Body lining')
         await box(form, 'Quantity per garment').fill('1.8')
         await box(form, 'Wastage').fill('5')
         await select(form, 'Colour').selectOption({ label: 'GRY · Grey' })
       })
-      await add('SEED-PRO-300', async (form) => {
+      await add('SEED-PRO-300', 'Seed shoulder protector level 2', async (form) => {
         await box(form, 'Placement').fill('Shoulder pockets')
         await box(form, 'Quantity per garment').fill('2')
       })
