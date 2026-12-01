@@ -134,6 +134,13 @@ export function overheadOf(view: Pick<ComponentsView, 'lines'>, size: string): O
   }
 }
 
+/**
+ * owr-f1-b (owr-s4-15c open 2; honest UI): an overhead RULE is in force in the live cost — an overhead line with a percent on the work, or
+ * one with an amount (overheadOf's `onWork` / `fixed`); the costing settings' percent then is not what this product counts. The same facts
+ * the rates card reads (null / undefined: no overhead line, or the live cost not read — nothing to say).
+ */
+export const overheadRuleInForce = (facts: OverheadFacts | null | undefined): boolean => !!facts && (facts.onWork !== null || facts.fixed !== null)
+
 const OVERHEAD_KEYS = {
   how: { all: 'now.how.overheadPct', work: 'now.how.overheadWork', plus: 'now.how.overheadWorkPlus', fixed: 'now.how.overheadFixed', none: 'now.how.overhead' },
   card: { all: 'ratesCard.overhead', work: 'ratesCard.overheadWork', plus: 'ratesCard.overheadWorkPlus', fixed: 'ratesCard.overheadFixed', none: 'ratesCard.noOverhead' },

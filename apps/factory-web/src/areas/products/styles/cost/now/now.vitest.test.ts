@@ -642,7 +642,9 @@ describe('owr-s4-15c — the Cost tab, look round 3 (bugs first)', () => {
     expect(routeRatesWordsOf({ routeDepartments: ['dept-1'], rows, overhead: facts }, (amount) => `€${amount}`)).toEqual([{ key: 'ratesCard.cpmNone' }, { key: 'ratesCard.overheadWorkPlus', params: { pct: 25, amount: '€5.95' } }])
     expect(routeRatesWordsOf({ routeDepartments: ['dept-1'], rows, overhead: undefined }, (amount) => amount)).toEqual([{ key: 'ratesCard.cpmNone' }])
     const page = read('../page/CostPage.tsx')
-    expect(page).toContain('overhead: view && size ? overheadOf(view, size) : undefined')
+    // owr-f1-b (item 3): moved — the same fact, held once for the card and the rates window's Overhead field
+    expect(page).toContain('const overheadNow = view && size ? overheadOf(view, size) : undefined')
+    expect(page).toContain('rows: deptRatesOf(looks, rateRows), overhead: overheadNow }')
     expect(page).toContain('how: howOf(view, size, part.part, (amount) => money(amount))')
     expect(page).not.toMatch(/setSettings|rows: deptRatesOf\(looks, rateRows\), settings \}/)
     for (const locale of LOCALES) for (const key of ['now.how.overheadWork', 'now.how.overheadWorkPlus', 'now.how.overheadFixed', 'ratesCard.overheadWork', 'ratesCard.overheadWorkPlus', 'ratesCard.overheadFixed']) expect(has(locale, key), `${locale} ${key}`).toBe(true)

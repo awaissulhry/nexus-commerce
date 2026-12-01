@@ -168,6 +168,7 @@
     "effIs": "{pct} % efficiency",
     "overhead": "Overhead, % on the materials and the work",
     "overheadHint": "Rent, power, the office. From 0 to 300.",
+    "overheadRule": "A rule is in force on this product, in place of this percent: {overhead}.",
     "overheadIs": "Overhead {pct} %",
     "noOverhead": "No overhead yet.",
     "save": "Save the rates",

@@ -226,6 +226,8 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   const view = components?.status === 'ready' ? components.value : null
   const size = view ? costSizeOf(view, model.costCell?.size ?? null, style.baseSize) : null
   const cost = view && size ? costOfOne(view, size) : null
+  // owr-s4-15c (SP-15 b): the overhead the live cost counts — ONE fact for the rates card and (owr-f1-b) the rates window's Overhead field.
+  const overheadNow = view && size ? overheadOf(view, size) : undefined
   const costNow = inLeather ? inLeather.costNow : (pacMain?.costNow ?? cost?.total ?? null)
   // The standard the answer line names: the leather pressed's own (C9), else the kept version, else the rough standard (C11).
   const shownStandard = inLeather && leatherRead.status === 'ready' ? leatherStandardOf(inLeather, leatherRead.value, kind) : { kept: pacMain ? pacMain.kept : null, rough }
@@ -407,7 +409,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     sheets: sheets.model,
     // owr-s4-14c (SP-15; cost.js:90): "One minute costs € a to € b on this route · efficiency x % · overhead y % on the work." owr-s4-15c
     // (SP-15 b): the overhead from the live cost's own lines — ONE read with the sheet's Overhead line (not read: no overhead words).
-    rates: rateRows && routeSteps ? routeRatesWordsOf({ routeDepartments: [...new Set(routeSteps.flatMap((step) => (step.department ? [step.department.id] : [])))], rows: deptRatesOf(looks, rateRows), overhead: view && size ? overheadOf(view, size) : undefined }, (amount) => money(amount)) : null,
+    rates: rateRows && routeSteps ? routeRatesWordsOf({ routeDepartments: [...new Set(routeSteps.flatMap((step) => (step.department ? [step.department.id] : [])))], rows: deptRatesOf(looks, rateRows), overhead: overheadNow }, (amount) => money(amount)) : null,
     kept: {
       state: !versionList || versionList.status === 'idle' || versionList.status === 'loading' ? 'reading' : versionList.status === 'error' ? 'failed' : 'ready',
       answer: keptAnswerOf(keptNow, money, day, rough, keptCount), // owr-s4-11 (bug); owr-s4-20b: the line on top reads the same count
@@ -455,6 +457,8 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
           reference={referenceLeatherOf(leathersView, bomItems ?? [])}
           // owr-s4-15c (SP-13): from a product — no reference here means the product has no main leather yet (its own words).
           fromProduct
+          // owr-f1-b (owr-s4-15c open 2): the same overhead fact as the rates card — the Overhead field says when a rule is in force.
+          overhead={overheadNow}
           onSaved={() => {
             again()
             actions?.onReload?.()
