@@ -168,6 +168,15 @@ export function marginPctOf(value: number, cost: number | null): string | null {
   return pct.abs().gte(100_000) ? null : decimalText(pct)
 }
 
+/**
+ * owr-s4-29 (F1, the lead's D2; design rec.js:687 — the order's Margin lines say ONE piece's price and cost): an amount of the pieces
+ * still to deliver for one piece (Decimal, rounded half up once, in minor units); null: no amount, or no piece left.
+ */
+export function perPieceOf(amount: number | null, pieces: number): number | null {
+  if (amount === null || pieces <= 0) return null
+  return Number.parseInt(new Dec(amount).dividedBy(pieces).toDecimalPlaces(0, Dec.ROUND_HALF_UP).toFixed(0), 10)
+}
+
 /** The value of the pieces still to deliver: the net less the closed-short pieces' share, pro rata, rounded once. */
 export function valueNowOf(net: number, quantity: number, closedShort: number): number {
   if (closedShort <= 0 || quantity <= 0) return net
