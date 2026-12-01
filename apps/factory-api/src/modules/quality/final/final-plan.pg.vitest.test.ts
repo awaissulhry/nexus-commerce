@@ -382,6 +382,91 @@ describe('the bench (the floor)', () => {
   })
 })
 
+// ---- owr-f1-wall3 (the floor file walls, row 7): the bench completes only a photo shared with ITS floor; the office as before ---------
+/**
+ * Before: POST /quality/inspections/:id/results/:resultId/photos/:fileId/complete looked the photo up by id, result and PHOTO only —
+ * for a bench through the site's SYSTEM uploader — then answered its OFFICE view, wrote an audit row and emitted
+ * final_inspection.recorded. The sheet hands the bench the ids of every photo of a result, the office's too. Now a bench is answered
+ * "Photo not found." (as an unknown id) for a photo not shared with its floor, nothing written; the office's own office-only photos
+ * complete as before, with the office's view.
+ */
+describe('owr-f1-wall3 — the bench completes only a photo shared with its floor; the office as before', () => {
+  const resultOf = async (inspectionId: string) => (await admin<{ id: string }>('SELECT id::text AS id FROM "InspectionCheckResult" WHERE "inspectionId" = $1 ORDER BY "sampleIndex", id LIMIT 1', [inspectionId]))[0]!.id
+  /** An OFFICE-ONLY photo of the result (no FLOOR, no floor site), priced, with a name and checksum of its own. */
+  async function officeOnlyPhoto(resultId: string, status: 'AVAILABLE' | 'PENDING_UPLOAD', priced = true): Promise<{ id: string; name: string; sha: string }> {
+    const id = newId()
+    const name = `Made-up office price sheet ${id.slice(0, 8)} ${status}.jpg`
+    const digest = sha(Buffer.from(`office-only ${id}`))
+    const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
+    await admin(
+      `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "floorSiteId", "availableAt", priced)
+       VALUES ($1, $2, $3, 'InspectionCheckResult', $4, 'PHOTO', $5, 'image/jpeg', 100, $6, $7, $8, $9::"FileStatus", '{OFFICE}'::"FileAudience"[], NULL, CASE WHEN $9 = 'AVAILABLE' THEN now() END, $10)`,
+      [id, A.tenant, A.companyA, resultId, name, digest, store, `t/${A.tenant}/c/${A.companyA}/2026/${newId()}`, status, priced],
+    )
+    return { id, name, sha: digest }
+  }
+  const rowOf = async (fileId: string) => (await admin<{ status: string; version: number; visibility: string[] }>('SELECT status::text AS status, version, visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1', [fileId]))[0]!
+  const auditsOf = async (fileId: string) => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordType" = 'Inspection' AND after->>'photo' = $1`, [fileId]))[0]!.n
+  const photoEvents = async (inspectionId: string) => (await events('final_inspection.recorded')).filter((event) => event.inspectionId === inspectionId && event.what === 'PHOTO').length
+  const complete = (session: string, inspectionId: string, resultId: string, fileId: string) => call(session, 'POST', `/quality/inspections/${inspectionId}/results/${resultId}/photos/${fileId}/complete`)
+  const NOT_FOR_THE_FLOOR_KEYS = ['partyId', 'legalHold', 'scanEngine', 'scanFinding', 'seriesId', 'sourceFileId', 'priced']
+
+  it('the bench\'s own photo: announced, sent, completed (200), OFFICE + FLOOR; its answer is the floor\'s view; the event as before', async () => {
+    const resultId = await resultOf(refs.bench)
+    const body = Buffer.from(`made-up bench photo ${newId()}`)
+    const url = `/quality/inspections/${refs.bench}/results/${resultId}/photos`
+    const announced = await ok('bench', 'POST', url, { originalName: 'bench.jpg', contentType: 'image/jpeg', sizeBytes: body.length, sha256: sha(body) }, 201)
+    expect(announced.file).toMatchObject({ status: 'PENDING_UPLOAD', visibility: ['OFFICE', 'FLOOR'], floorSiteId: A.siteA1 })
+    const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })
+    expect(sent.statusCode, sent.body).toBe(200)
+    const before = await photoEvents(refs.bench)
+    const done = await ok('bench', 'POST', `${url}/${announced.file.id}/complete`)
+    expect(done.file).toMatchObject({ id: announced.file.id, status: 'AVAILABLE', visibility: ['OFFICE', 'FLOOR'] })
+    for (const column of NOT_FOR_THE_FLOOR_KEYS) expect(done.file, column).not.toHaveProperty(column)
+    expect(await photoEvents(refs.bench)).toBe(before + 1)
+    expect(await auditsOf(announced.file.id)).toBe(1)
+  })
+
+  it('the bench and an OFFICE-ONLY (priced) photo of its result, AVAILABLE → 404 "Photo not found." as an unknown id; unnamed, unchanged, no audit row, no event', async () => {
+    const resultId = await resultOf(refs.bench)
+    const office = await officeOnlyPhoto(resultId, 'AVAILABLE')
+    const before = { row: await rowOf(office.id), events: await photoEvents(refs.bench) }
+    const refused = await complete('bench', refs.bench, resultId, office.id)
+    expect(refused.statusCode, refused.body).toBe(404)
+    const unknown = await complete('bench', refs.bench, resultId, newId())
+    expect(unknown.statusCode).toBe(404)
+    expect(refused.json().error.message).toBe(unknown.json().error.message)
+    for (const secret of [office.name, office.sha, 'price sheet']) expect(refused.body).not.toContain(secret)
+    expect(await rowOf(office.id)).toEqual(before.row)
+    expect(await auditsOf(office.id)).toBe(0)
+    expect(await photoEvents(refs.bench)).toBe(before.events)
+  })
+
+  it('the bench and a PENDING office-only upload of its result → the same 404; still pending, no audit row, no event', async () => {
+    const resultId = await resultOf(refs.bench)
+    const pending = await officeOnlyPhoto(resultId, 'PENDING_UPLOAD')
+    const events0 = await photoEvents(refs.bench)
+    const refused = await complete('bench', refs.bench, resultId, pending.id)
+    expect(refused.statusCode, refused.body).toBe(404)
+    expect(refused.json().error.message).toBe('Photo not found.')
+    for (const secret of [pending.name, pending.sha]) expect(refused.body).not.toContain(secret)
+    expect(await rowOf(pending.id)).toEqual({ status: 'PENDING_UPLOAD', version: 1, visibility: ['OFFICE'] })
+    expect(await auditsOf(pending.id)).toBe(0)
+    expect(await photoEvents(refs.bench)).toBe(events0)
+  })
+
+  it('the office side unchanged: the inspector completes an OFFICE-ONLY photo of its own inspection (200) and reads the office\'s view', async () => {
+    const resultId = await resultOf(refs.photoPlan)
+    // Not priced: the office's own photo (a priced one is a price holder's matter, not this wall's).
+    const office = await officeOnlyPhoto(resultId, 'AVAILABLE', false)
+    const done = await complete('inspector', refs.photoPlan, resultId, office.id)
+    expect(done.statusCode, done.body).toBe(200)
+    expect(done.json().file).toMatchObject({ id: office.id, status: 'AVAILABLE', visibility: ['OFFICE'], originalName: office.name, sha256: office.sha })
+    expect(done.json().file).toHaveProperty('legalHold')
+  })
+})
+// ---- end owr-f1-wall3
+
 describe('made to measure (QHS-053), planted', () => {
   it("the rider's profile gives the nominal point by point; the tolerance is typed; never the rider's name", async () => {
     const profile = (await admin<{ id: string; measurements: Json }>(`SELECT p.id, p.measurements FROM "MeasurementProfile" p JOIN "WorkOrderSize" c ON c."partyId" = p."partyId" WHERE c."workOrderId" = $1 ORDER BY p.revision DESC LIMIT 1`, [A.wo2]))[0]!
