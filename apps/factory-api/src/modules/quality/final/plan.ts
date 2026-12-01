@@ -97,10 +97,14 @@ export const resultsOf = (db: Reader, inspectionId: string): Promise<ResultDbRow
 export const measurementsOf = (db: Reader, inspectionId: string): Promise<MeasurementDbRow[]> =>
   db.inspectionMeasurement.findMany({ where: { inspectionId }, select: MEASUREMENT_COLUMNS, orderBy: [{ pointCode: 'asc' }, { size: 'asc' }, { sampleIndex: 'asc' }] })
 
-/** The photos of results (not deleted; available or waiting for the upload to finish), by result id. */
-export async function photosOf(db: Reader, resultIds: readonly string[]): Promise<Map<string, { id: string; status: string; createdAt: Date }[]>> {
+/**
+ * The photos of results (not deleted; available or waiting for the upload to finish), by result id. owr-f1-wall4 (row 15): `only`
+ * narrows them — the bench's sheet lists only the photos shared with the floor of the inspection's site (`sharedWithFloorAt`); the
+ * counts the rules read stay every photo's (no `only`).
+ */
+export async function photosOf(db: Reader, resultIds: readonly string[], only: Prisma.StoredFileWhereInput = {}): Promise<Map<string, { id: string; status: string; createdAt: Date }[]>> {
   if (resultIds.length === 0) return new Map()
-  const files = await db.storedFile.findMany({ where: { recordType: RESULT_RECORD, recordId: { in: [...resultIds] }, kind: 'PHOTO', status: { notIn: ['DELETED', 'PENDING_UPLOAD'] } }, select: { id: true, recordId: true, status: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const files = await db.storedFile.findMany({ where: { recordType: RESULT_RECORD, recordId: { in: [...resultIds] }, kind: 'PHOTO', status: { notIn: ['DELETED', 'PENDING_UPLOAD'] }, ...only }, select: { id: true, recordId: true, status: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const out = new Map<string, { id: string; status: string; createdAt: Date }[]>()
   for (const file of files) out.set(file.recordId, [...(out.get(file.recordId) ?? []), { id: file.id, status: file.status, createdAt: file.createdAt }])
   return out

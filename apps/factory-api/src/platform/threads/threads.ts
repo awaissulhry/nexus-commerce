@@ -196,8 +196,11 @@ const FILE_COMMON = {
   // B-CP-023: a priced file is locked for a reader who does not see prices (any audience).
   priced: true,
 } as const satisfies Prisma.StoredFileSelect
-/** The partner role cannot read a file's floor site; the office reads it for the audience check. */
-const FILE_OFFICE = { ...FILE_COMMON, floorSiteId: true } as const satisfies Prisma.StoredFileSelect
+/**
+ * The partner role cannot read a file's floor site; the office reads it for the audience check. owr-s1-23: + a voice note's length (the
+ * partner role cannot read it either: ownership/files.json hides durationSeconds from factory_partner_runtime).
+ */
+const FILE_OFFICE = { ...FILE_COMMON, floorSiteId: true, durationSeconds: true } as const satisfies Prisma.StoredFileSelect
 
 export function contextOf(caller: CommandCaller): RequestContext {
   if (!caller.factoryContext) throw new ApiError('unauthenticated')
@@ -602,7 +605,9 @@ async function visibleAttachments(client: FactoryClient | CommandTx, context: Re
       seen.set(row.id, { id: row.id, kind: row.kind, originalName: '', contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, locked: 'MEASUREMENTS' })
       continue
     }
-    seen.set(row.id, { id: row.id, kind: row.kind, originalName: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status })
+    // owr-s1-23: a voice note's kept length, for the office only (the row carries the column only under FILE_OFFICE).
+    const seconds = row.kind === 'AUDIO' && 'durationSeconds' in row && typeof row.durationSeconds === 'number' ? row.durationSeconds : null
+    seen.set(row.id, { id: row.id, kind: row.kind, originalName: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, ...(seconds !== null ? { seconds } : {}) })
   }
   return seen
 }

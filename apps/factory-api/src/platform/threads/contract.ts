@@ -86,6 +86,12 @@ export const attachmentView = output({
    * B-CP-023: PRICED — a file that shows prices, for a reader who does not see prices — no name ("Priced document — you cannot open it").
    */
   locked: z.enum(['MEASUREMENTS', 'PRICED']).optional(),
+  /**
+   * owr-s1-23 (look r6 r7 cv-C3, design chat.js:56 "0:08"): a voice note's length in whole seconds (StoredFile.durationSeconds, kept from
+   * the length the upload announced). The OFFICE read only, and only for a voice note that kept one (absent on every other file and on a
+   * voice note sent before it). The portal role does not read the column (ownership/files.json): its read stays without it.
+   */
+  seconds: z.number().int().min(1).max(120).optional(),
 })
 export type AttachmentView = z.infer<typeof attachmentView>
 

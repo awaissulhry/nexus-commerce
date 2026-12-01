@@ -24,6 +24,7 @@ import {
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { putGeneratedFile, recordGeneratedFile, type Callers } from '../../../platform/files/files'
+import { sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall4
 import type { FilesRuntime } from '../../../platform/files/service'
 import { assertMay, shippingContextOf, type ShippingContext } from '../access'
 import { tenantOf } from '../cells'
@@ -50,7 +51,9 @@ import { mergePdfs, PdfMergeError } from './pdf-merge'
  *                                                   `print: false`. The office makes the packing list first when none
  *                                                   matches the parcels (B-W1-46's packing list, its own version).
  *   GET  /shipping/shipments/:shipmentId/pack/pdf   the newest (or a named) version's PDF itself: the floor holds no
- *                                                   files.read, so the tablet's PdfViewer prints it from here (B-W2b-387)
+ *                                                   files.read, so the tablet's PdfViewer prints it from here (B-W2b-387);
+ *                                                   owr-f1-wall4: the floor reads the newest of its site's floor only,
+ *                                                   while it is current
  *
  * The floor neither reads nor stores files: after the checks (its own site, shipping.pack), its reads and its write run as
  * its tenant's system caller, naming the device and the worker on the shipment's audit row. A pack with a priced part (a
@@ -413,14 +416,37 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
   }
 }
 
+/**
+ * owr-f1-wall4 (the floor file walls): the version a floor device reads — the NEWEST one shared with the floor of the shipment's site
+ * (`sharedWithFloorAt`: FLOOR and `floorSiteId` the site; the office's and the priced versions are skipped, as before), and only while
+ * it is current (packState's `current`: its fingerprint is the parts' as the floor reads them now, sharing included). A pack made before
+ * the office narrowed or priced one of its parts is no longer current; a pack the office moved to another site's floor is not this
+ * floor's. A version named is read only when it IS that version; a named version of the office's (no FLOOR) keeps its 403 (wall3). Else
+ * null: the words of no pack, or of an unknown version — nothing new is told.
+ */
+async function floorVersion(db: CommandTx, shipment: ShipmentHeader, named: number | undefined) {
+  const versions = await versionsOf(db, shipment.id)
+  const shared = new Map((await db.storedFile.findMany({ where: { id: { in: versions.map((entry) => entry.fileId) }, status: 'AVAILABLE', ...sharedWithFloorAt(shipment.siteId) }, select: FILE })).map((file) => [file.id, file]))
+  const newest = versions.find((entry) => shared.has(entry.fileId))
+  if (named !== undefined && newest?.version !== named) {
+    const asked = versions.find((entry) => entry.version === named)
+    const file = asked ? await db.storedFile.findFirst({ where: { id: asked.fileId, status: 'AVAILABLE' }, select: { visibility: true } }) : null
+    if (file && !file.visibility.includes('FLOOR')) throw new ForbiddenError('This pack shows prices.')
+    return null
+  }
+  if (!newest || newest.fingerprint !== sharingOf(await readParts(db, shipment, false), shipment.siteId).fingerprint) return null
+  return { version: newest, file: shared.get(newest.fileId)! }
+}
+
 /** GET /shipping/shipments/:shipmentId/pack/pdf: the version's bytes (a priced pack only for the office that sees prices). */
 export async function packPdf(files: FilesRuntime, callers: Callers, shipmentId: string, query: { version?: number | undefined }): Promise<{ pdf: Buffer; fileName: string }> {
   const { context, shipment } = await packerShipment(callers.caller, shipmentId)
   const store = storeCallerOf(callers, context)
   const seesPrices = seesPricesOf(context)
   // A pack shared with the floor has no price; one kept for the office only is read by one who sees prices. Without a version
-  // named, the newest the caller may read.
+  // named, the newest the caller may read. owr-f1-wall4: a floor device reads only the newest of its site's floor, while current.
   const found = await store.withClient(async (db) => {
+    if (context.audience === 'floor') return floorVersion(db, shipment, query.version)
     const versions = (await versionsOf(db, shipment.id)).filter((entry) => query.version === undefined || entry.version === query.version)
     for (const version of versions) {
       const file = await db.storedFile.findFirst({ where: { id: version.fileId, status: 'AVAILABLE' }, select: FILE })
