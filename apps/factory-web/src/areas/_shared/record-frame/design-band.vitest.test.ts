@@ -191,3 +191,38 @@ describe('owr-b-32 32.7 — the band’s buttons on a phone wrap side by side', 
     expect(phone.indexOf('.fw-rcf-dband.is-thread .fw-rcf-primary')).toBeLessThan(phone.indexOf('.fw-rcf-dband:not(.is-thread) .fw-rcf-dacts > .fw-rcf-primary'))
   })
 })
+
+// owr-b-39 (S2 look round 8 BAND-b; lead d3's GO): the design's band follows the page column's OWN room as well as the window — each
+// narrow-band rule has a twin `@container main (max-width:653px)` (prototype css/v2.css:893, :399; `.app-main{container:main}`
+// base.css:98). Ours: `fw-band` on the band's slot (and the page's band row without one), its twin block = the phone block's band rules.
+describe('owr-b-39 — the band goes narrow by its own room too (the design\'s container twin)', () => {
+  const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
+  const phone = css.slice(css.lastIndexOf('@media (max-width: 719px) {'), css.indexOf('\n}', css.lastIndexOf('@media (max-width: 719px) {')))
+  const twin = css.slice(css.indexOf('@container fw-band (max-width: 653px) {'), css.indexOf('\n}', css.indexOf('@container fw-band (max-width: 653px) {')))
+  const rulesOf = (block: string) => block.split('\n').slice(1).filter((line) => line.trim() && !line.trim().startsWith('/*') && !line.startsWith('     ')).map((line) => line.trim())
+  it('the container sits on what HOLDS the band (a container never styles itself): the shell\'s slot and the page\'s band row', () => {
+    expect(css).toContain('.fw-band-slot, .fw-rcf-band { container: fw-band / inline-size; }')
+    // the band is drawn into one of the two (RecordFrame.tsx: the slot's portal, else `<div className="fw-rcf-band">`)
+    const frame = readFileSync(new URL('./RecordFrame.tsx', import.meta.url), 'utf8')
+    expect(frame).toContain('{slot.element ? createPortal(header, slot.element) : <div className="fw-rcf-band">{header}</div>}')
+  })
+  it('the twin holds the phone block\'s band rules, line for line, at 653 px; the window-only parts stay out of it', () => {
+    expect(twin).not.toBe('')
+    const narrow = rulesOf(twin)
+    expect(narrow).toEqual([
+      '.fw-rcf-dref { display: none; }',
+      '.fw-rcf-dacts { width: 100%; margin-left: 0; justify-content: flex-start; }',
+      '.fw-rcf-dband { padding-inline: var(--nds-space-12); column-gap: var(--nds-space-10); }',
+      '.fw-rcf-dband .fw-rcf-dacts .nds-btn, .fw-rcf-dband .fw-rcf-dacts .nds-btn.primary { height: 36px; }',
+      '.fw-rcf-dband:not(.is-thread) .fw-rcf-dacts > .fw-rcf-primary,',
+      '.fw-rcf-dband:not(.is-thread) .fw-rcf-primary > span:not(.nds-tooltip):has(> :is(.nds-btn, .nds-tooltip)) { display: contents; }',
+      '.fw-rcf-dband .fw-rcf-dacts :is(.nds-btn, .nds-tooltip) { flex: 0 1 auto; }',
+    ])
+    const windowRules = rulesOf(phone)
+    for (const rule of narrow) expect(windowRules, rule).toContain(rule)
+    // the shell moves the sub-sidebar button by the WINDOW (office-shell.css), and PL4's full-screen conversation is a window state
+    expect(twin).not.toContain('::before')
+    expect(twin).not.toContain('.fw-rcf-dband.is-thread .fw-rcf-primary')
+    expect(windowRules).toContain(".fw-office-subheader .fw-band-slot .fw-rcf-dband::before { content: ''; flex: 0 0 26px; }")
+  })
+})
