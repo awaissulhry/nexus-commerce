@@ -154,6 +154,8 @@ export interface TaskRow {
    */
   yours?: PortalTask['yours']
   detail?: PortalTask['detail']
+  /** owr-s2-43 (owr-s3-22): the approval's kind the task answers — absent on every other task (and on an older read). */
+  approval?: PortalTask['approval']
 }
 
 export interface TaskGroup {
@@ -179,6 +181,7 @@ export function taskGroupsOf(tasks: readonly PortalTask[], locale: Locale, prefi
       href: portalLink(task.link, prefix),
       ...(task.yours !== undefined ? { yours: task.yours } : {}), // owr-s2-36 (S2's ask): passed through, absent on an older read
       ...(task.detail !== undefined ? { detail: task.detail } : {}),
+      ...(task.approval !== undefined ? { approval: task.approval } : {}), // owr-s2-43: passed through, absent stays absent
     })
     groups.set(task.kind, rows)
   }
