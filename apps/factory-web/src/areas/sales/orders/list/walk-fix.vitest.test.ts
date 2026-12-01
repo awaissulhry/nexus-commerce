@@ -263,7 +263,8 @@ describe('walk W-5, W-6, W-7, W-16: the row keeps its words beside the thread (8
     // "No promise" / "Nessuna data promessa", the PO line ("Senza ordine del cliente") and "nothing requested".
     const promise = read('../../../../lib/order-cells/view/PromiseCell.tsx')
     expect(promise).toMatch(/<span className="fw-sheet-wraps is-quiet">\s*<DoorCell door=\{cell\.door\} t=\{t\}>\s*\{words\.orders\('list\.noPromise'\)\}\s*<\/DoorCell>\s*<\/span>/)
-    expect(view).toContain("data ? <SharedPromiseCell cell={{ face: 'office', day: data.promiseDate ? day(data.promiseDate) : null, door: linesDoor(prefix, data, true), lateDays: whereShown ? null : data.daysLate }} t={s} /> : null")
+    // owr-s2-39b step 3 (pin moved): the design grid's Promised is plain text (DesignPromised); every other host keeps the shared cell.
+    expect(view).toContain("data ? design ? <DesignPromised day={data.promiseDate ? day(data.promiseDate) : null} /> : <SharedPromiseCell cell={{ face: 'office', day: data.promiseDate ? day(data.promiseDate) : null, door: linesDoor(prefix, data, true), lateDays: whereShown ? null : data.daysLate }} t={s} /> : null")
     expect(view.match(/<span className="fw-sheet-sub fw-sheet-wraps">\{data\.customerRef \? t\('list\.customerRef'/g)?.length).toBe(2)
     expect(view).toMatch(/<span className="fw-sheet-sub fw-sheet-wraps">\{data\.requestedDate \?/)
     expect(read('./sheet/parts.tsx').match(/<span className="fw-sheet-wraps">/g)?.length).toBe(3) // the three Waiting on forms that end with a time
@@ -622,7 +623,8 @@ describe('third look N-1 → owr-s2-34: the six columns in every room; Subject a
 describe('third look R-3, item 3: the Thread door in the card\'s top row; nothing said that cannot be done', () => {
   it('R-3: the door is the list frame\'s own card door again (the top row, beside ⋯) on every host — no line of the card is only for it', () => {
     const view = read('./view/OrdersListView.tsx')
-    expect(view).toContain("cardDoor: model.active.cardDoor && actions?.onCardThread ? { column: 'newMessages', label: model.active.cardDoor, onOpen: (row) => actions?.onCardThread?.(row) } : null,")
+    // owr-s2-39b step 3 (look round 7 C-O10a phone): on every host but the design's qcard (the customer's Work tab), which has no Thread door.
+    expect(view).toContain("cardDoor: model.active.cardDoor && actions?.onCardThread && !qcard ? { column: 'newMessages', label: model.active.cardDoor, onOpen: (row) => actions?.onCardThread?.(row) } : null,")
     expect(view).not.toMatch(/fw-sheet-card-door|cardDoorLabel/)
     for (const css of ['./sheet/chips.css', '../../../../lib/order-cells/order-cells.css']) expect(read(css), css).not.toContain('fw-sheet-card-door')
     // The frame puts that door in the card's top row (its `aside`), and ⋯ in its actions.

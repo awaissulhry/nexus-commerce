@@ -33,7 +33,9 @@ import type { Read, WorkReads } from '../use-customer-work'
 // ---- words: a key with its figures (the view says them; the tests say them in both languages) --------------------------------
 
 /** The catalogues the Overview's words live in (the page's own `parties`, and the ones whose existing words it reuses). */
-export const OVERVIEW_NAMESPACES: readonly string[] = Object.freeze(['parties', 'sales-customers-depth', 'customers-list', 'customer-money', 'before-order', 'orders-sheet', 'portal-access', 'production', 'production-supervisor' /* F-CO-201: a person no longer active */])
+// owr-s2-39b step 6: + the words the design cards reuse (one word per thing): orders (Asks & changes, Nothing waits.), order-record-flow (your
+// turn, Agreed prices {year}, Delivery, More facts), customer-people (the faces), customer-terms (the Incoterm in words).
+export const OVERVIEW_NAMESPACES: readonly string[] = Object.freeze(['parties', 'sales-customers-depth', 'customers-list', 'customer-money', 'before-order', 'orders-sheet', 'portal-access', 'production', 'production-supervisor' /* F-CO-201: a person no longer active */, 'orders', 'order-record-flow', 'customer-people', 'customer-terms'])
 
 /** A calendar day (`YYYY-MM-DD`) or an instant, said as the page writes a day. */
 export interface DayParam {

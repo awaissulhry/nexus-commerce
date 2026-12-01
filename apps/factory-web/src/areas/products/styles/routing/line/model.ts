@@ -4,25 +4,31 @@ import type { LineRoute, LineRoutes } from './api'
 
 /**
  * owb-pd6 step 6.4 (S4; design plan § 5v, § 5z; prototype prod.js lineRoutesSec, lineRouteV, lineRouteBack) — the order's "Route of
- * each line", its pure side: where each line's route comes from in words (From the product · Model · For this customer · Order
- * structure · Only this order), what each person may do on a line (sales picks a model; the production manager makes or takes back
+ * each line", its pure side: where each line's route comes from in words (From the product · Model · For this customer · Its order
+ * structure · By a rule · Only this order), what each person may do on a line (sales picks a model; the production manager makes or takes back
  * an exception; once the basket cards are printed every route is read only), and each line's steps as departments. No React, no API.
  */
 
-export type SourceTone = 'neutral' | 'info' | 'warning'
+/** owr-s4-28 RL-5: the design's flag tones (prototype css/v2.css:6-26 `.t-<tone>`; line.css draws them from the DS grid's tones). */
+export type SourceTone = 'slate' | 'blue' | 'violet' | 'orange'
 
-/** The source words and the tag's tone (never colour alone: the words say it). STRUCTURE and RULE are both "Order structure". */
+/**
+ * The source words and the flag's tone (never colour alone: the words say it). owr-s4-28 RL-5 (look S3.md "S2 round 7" RL-5; prototype
+ * js/prod.js:279 FROM = { product slate "From the product", brand violet "For this customer", model blue "Model", order orange "Only this
+ * order", rule violet "By a rule", struct orange "Its order structure" }): STRUCTURE (an order structure by hand, design `struct`) and
+ * RULE (one a structure rule gives, design `rule`) each say their own words.
+ */
 export const SOURCE_WORDS: Readonly<Record<string, { readonly key: string; readonly tone: SourceTone }>> = Object.freeze({
-  REVISION: { key: 'line.source.REVISION', tone: 'neutral' },
-  MODEL: { key: 'line.source.MODEL', tone: 'info' },
-  CUSTOMER: { key: 'line.source.CUSTOMER', tone: 'info' },
-  STRUCTURE: { key: 'line.source.STRUCTURE', tone: 'neutral' },
-  RULE: { key: 'line.source.STRUCTURE', tone: 'neutral' },
-  EXCEPTION: { key: 'line.source.EXCEPTION', tone: 'warning' },
+  REVISION: { key: 'line.source.REVISION', tone: 'slate' },
+  MODEL: { key: 'line.source.MODEL', tone: 'blue' },
+  CUSTOMER: { key: 'line.source.CUSTOMER', tone: 'violet' },
+  STRUCTURE: { key: 'line.source.STRUCTURE', tone: 'orange' },
+  RULE: { key: 'line.source.RULE', tone: 'violet' },
+  EXCEPTION: { key: 'line.source.EXCEPTION', tone: 'orange' },
 })
 
 /** Where a line's route comes from, in words; a source this web does not know yet says "Its route". */
-export const sourceOf = (source: string): { readonly key: string; readonly tone: SourceTone } => (Object.hasOwn(SOURCE_WORDS, source) ? SOURCE_WORDS[source]! : { key: 'line.source.other', tone: 'neutral' })
+export const sourceOf = (source: string): { readonly key: string; readonly tone: SourceTone } => (Object.hasOwn(SOURCE_WORDS, source) ? SOURCE_WORDS[source]! : { key: 'line.source.other', tone: 'slate' })
 
 /** The route's own name is shown beside the source for a model, a customer's route and an order structure (not for the product's). */
 export const showsRouteName = (line: Pick<LineRoute, 'source' | 'routeName'>): boolean => !!line.routeName && ['MODEL', 'CUSTOMER', 'STRUCTURE', 'RULE'].includes(line.source)

@@ -10,6 +10,8 @@ import '../people-picture.css'
  * the 10 grid tones; a person round, a team a rounded square. No photo (the schema's no-photo rule). Draws what the host read;
  * fetches nothing. With the name in words beside it (`nameBeside`), the picture is hidden from screen readers; alone, it is an image
  * named by the name. Owner after the base: S3 (Factory structure, Teams); S2 and S5 draw it.
+ * owr-s3-23 (S5's ask, look/S5.md W-97 (4)): a host that gives the face another size in its own sheet may name the letters' size
+ * there too, with the ONE optional property `--fw-ppic-letters` (people-picture.css); without it the face draws as before.
  */
 
 const ICONS: Readonly<Record<PictureIcon, typeof Factory>> = {

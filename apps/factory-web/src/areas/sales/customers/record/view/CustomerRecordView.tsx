@@ -16,6 +16,12 @@ import { PartiesMessages } from '../../../../parties/_shared/view/parts'
 import { RecordFrame, type RecordBand } from '../../../../_shared/record-frame/RecordFrame'
 import { rightRef } from '../../../../../lib/i18n/rights' // F-SA-271
 import { CUSTOMER_MONEY_NAMESPACE } from '../../money/model'
+// ---- owr-s2-39b step 5 (look round 7 C-O10d; the Owner's D12 rule): the Terms tab's head acts as lines of the band's ONE More
+import { TERMS_TAB_NAMESPACES } from '../terms/model'
+import type { TermsTabActions, TermsTabModel } from '../terms/tab'
+import { useTermsSay } from './terms/say'
+import { termsMoreLines } from './terms/terms-more'
+// ---- end owr-s2-39b
 import { OverviewNotices } from './overview/Notices' // F-CO-103: the Overview's notices (no Blocked / Archived banner on that tab)
 // ---- owr-b-5a (plan § 3 D12, sample band 1; R2 § 3 F2; prototype rec.js custBand): the design band's picture and ONE status
 import { CustomerLetter, CustomerNeedChips, CustomerStatus, NeedTabLabel, type TabNeedTone } from './CustomerBandParts'
@@ -63,6 +69,7 @@ export function CustomerRecordView({
   needs, // owr-b-5a
   onPutOnHold, // owr-s2-20
   workTools, // owr-s2-34
+  termsMore, // owr-s2-39b
 }: {
   model: PartyRecordModel
   actions?: PartyRecordActions
@@ -131,11 +138,16 @@ export function CustomerRecordView({
    * null or absent: no line (another tab, or no Work tab).
    */
   workTools?: { readonly open: boolean; readonly held: boolean; readonly onToggle: () => void } | null
+  /**
+   * owr-s2-39b step 5 (look round 7 C-O10d; the Owner's D12 rule): on the Terms tab, its model and acts — what Hold's and Commercial terms'
+   * heads held (their ⋯, Change terms…, Change delivery…) are lines of the band's ONE More actions menu. null or absent: no lines.
+   */
+  termsMore?: { readonly model: TermsTabModel; readonly actions?: TermsTabActions | undefined } | null
 }) {
   return (
-    <WithMessages namespaces={[CUSTOMER_MONEY_NAMESPACE]}>
+    <WithMessages namespaces={[CUSTOMER_MONEY_NAMESPACE, ...TERMS_TAB_NAMESPACES /* owr-s2-39b: the Terms lines' words */]}>
       <PartiesMessages>
-        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} saysPaid={saysPaid ?? null /* owr-s2-32 step 3b */} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} onPutOnHold={onPutOnHold /* owr-s2-20 */} workTools={workTools ?? null /* owr-s2-34 */} />
+        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} saysPaid={saysPaid ?? null /* owr-s2-32 step 3b */} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} onPutOnHold={onPutOnHold /* owr-s2-20 */} workTools={workTools ?? null /* owr-s2-34 */} termsMore={termsMore ?? null /* owr-s2-39b */} />
       </PartiesMessages>
     </WithMessages>
   )
@@ -170,6 +182,7 @@ interface CustomerProps {
   needs?: CustomerNeeds | null // owr-b-5a
   onPutOnHold?: (() => void) | undefined // owr-s2-20
   workTools?: { readonly open: boolean; readonly held: boolean; readonly onToggle: () => void } | null // owr-s2-34
+  termsMore?: { readonly model: TermsTabModel; readonly actions?: TermsTabActions | undefined } | null // owr-s2-39b
 }
 
 function Customer(props: CustomerProps) {
@@ -183,7 +196,8 @@ function Customer(props: CustomerProps) {
 /** F-SA-271: the band's ⋯ lines of the customer (after Start a project), each held with why. */
 // F-CP-104: + Import orders for <customer>… opens the sheet's import on this page (onImport), held without orders.manage.
 // owr-s2-34 (look round 5, C-O10a): + "Search, sort and views" first among the orders' lines while the Work tab shows (`workTools`).
-function customerMore(model: PartyRecordModel, party: Party, t: ReturnType<typeof useT>, onAddTask?: () => void, onImport?: () => void, workTools?: CustomerProps['workTools']): MenuItemDef[] {
+// owr-s2-39b step 5 (look round 7 C-O10d; D12): + the Terms tab's lines last, under a rule, while the Terms tab shows (`terms`).
+function customerMore(model: PartyRecordModel, party: Party, t: ReturnType<typeof useT>, onAddTask?: () => void, onImport?: () => void, workTools?: CustomerProps['workTools'], terms: readonly MenuItemDef[] = []): MenuItemDef[] {
   const can = model.can
   const name = partyName(party)
   const id = encodeURIComponent(party.id)
@@ -203,6 +217,7 @@ function customerMore(model: PartyRecordModel, party: Party, t: ReturnType<typeo
         ]
       : []),
     ...(can.workorders ? [{ id: 'workorders', label: t('customers.band.workOrders', { customer: name }), href: `${model.prefix}/production/work-orders?party=${id}` }] : []),
+    ...(terms.length > 0 ? [{ id: 'terms-sep', separator: true }, ...terms] : []),
   ]
 }
 
@@ -244,8 +259,9 @@ function ScrollOnArrival({ id }: { id: string }) {
   return null
 }
 
-function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, saysPaid /* owr-s2-32 step 3b */, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */, onPutOnHold /* owr-s2-20 */, workTools /* owr-s2-34 */ }: CustomerProps & { party: Party }) {
+function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, saysPaid /* owr-s2-32 step 3b */, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */, onPutOnHold /* owr-s2-20 */, workTools /* owr-s2-34 */, termsMore /* owr-s2-39b */ }: CustomerProps & { party: Party }) {
   const t = useT('parties')
+  const termsSay = useTermsSay() // owr-s2-39b step 5: the Terms lines' words (the tab's own sayer)
   const locale = useLocale() // owr-b-5a: the band's country in words
   const side = model.side
   const config = SIDES[side]
@@ -322,7 +338,7 @@ function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 *
   // No Block line for a customer any more (one already blocked keeps Unblock: a way out).
   const archived = party.status === 'ARCHIVED'
   const holdLine: MenuItemDef | null = onPutOnHold && onHold !== true ? { id: 'hold', label: t('customers.band.putOnHold'), onSelect: onPutOnHold, disabled: archived, description: archived ? t('held.archived') : undefined } : null
-  const { band: shared } = usePartyBand(model, party, actions, { primary, viesInMore: true, block: false, ...(holdLine ? { hold: holdLine } : {}), more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */, workTools /* owr-s2-34 */) })
+  const { band: shared } = usePartyBand(model, party, actions, { primary, viesInMore: true, block: false, ...(holdLine ? { hold: holdLine } : {}), more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */, workTools /* owr-s2-34 */, termsMore ? termsMoreLines(termsMore.model, termsMore.actions, termsSay) : [] /* owr-s2-39b */) })
   // ---- end owr-s2-20
   // ---- owr-b-5a (plan § 3 D12, sample band 1; R2 § 3 F2; prototype rec.js custBand + ui.js bandHTML): the design band — ‹ Customers ·
   // the customer's letter · its name · "CODE · Country" · ONE status (On hold / Active; the record's other states in their own word) ·

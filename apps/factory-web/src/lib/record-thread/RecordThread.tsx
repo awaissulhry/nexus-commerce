@@ -24,6 +24,7 @@ import { HeadPickProvider } from './head/view/HeadPick'
 // and its bubbles; the head draws the panel's ONE row, a face opens the writer's profile.
 import { PanelPlaceContext, useHostedPanelPlace } from './head/panel-place'
 import { PanelHead, PanelPickMenu } from './head/view/PanelHead'
+import { faceKeyOf } from './parts/list-tones' // owr-s1-21 (L5)
 import type { VoiceTake } from '../voice' // owr-s1-5 (5.2)
 import { PinnedBar } from './head/view/PinnedBar'
 import type { BarPin } from './head/pins-bar'
@@ -319,18 +320,8 @@ export function emailWindowOf(message: CardMessage | undefined, card: (key: stri
   }
 }
 
-/**
- * owr-s1-4: a writer's profile key (a Face.key, S1-contract § 1: `u:<userId>`) from the card's sender key (card/model.ts senderKeyOf);
- * none for the system, a hidden writer or a name-only sender.
- * owr-s1-6 (aligned with the server's face keys, th/chat/faces + the person route): only an office person's `USER:<id>` is a user id.
- * A `PARTY:<id>` carries a party CONTACT's id (a mail sender; privacy erasure reads `authorKind PARTY, authorId = contact.id`), never a
- * user: the server keys that writer `c:<hash>` (no account, no profile: the person route answers 404), so it opens no profile. A portal
- * post carries no author id (`PARTY~<name>`): its poster's `u:<id>` is the server's alone — no door until the thread read names it.
- */
-export function faceKeyOf(senderKey: string | null | undefined): string | null {
-  const id = senderKey ? /^USER:(.+)$/.exec(senderKey)?.[1] : undefined
-  return id ? `u:${id}` : null
-}
+/** A writer's profile key from the card's sender key — owr-s1-21: it lives in parts/list-tones.ts (the list keys its colours by it). */
+export { faceKeyOf }
 
 /** tw- W2.1 (P19): a head of its title alone — the dock's pick — when the thread may not be read (no tools, no count). */
 function TitleOnly({ pick }: { pick: ReactNode }) {
