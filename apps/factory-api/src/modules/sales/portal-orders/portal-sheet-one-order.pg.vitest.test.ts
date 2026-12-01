@@ -140,8 +140,10 @@ describe('the sheet as ONE order (owb- po1.1)', { timeout: SLOW_TEST_TIMEOUT_MS 
     const sheet = await ok(browsers.buyer, 'GET', '/portal/sales-orders/sheet?chip=ALL&drafts=true')
     const draftRow = sheet.items.find((row: Json) => row.id === A.draftId)
     expect(draftRow).toMatchObject({ kind: 'DRAFT', status: null, number: null, subject: 'Made-up A draft', page: { kind: 'request', id: A.draftId }, life: 'DRAFT', ownColumnIds: [A.columnId] })
-    // owb-po-lms4: + picture (a custom line naming no style has none).
-    expect(draftRow.lines).toEqual([{ id: A.lineId, seq: 1, model: { kind: 'TEXT', words: 'Made-up suit', garmentType: null }, material: 'Kangaroo', sizes: null, pieces: 2, picture: null, ownValues: { [A.columnId]: expect.objectContaining({ columnId: A.columnId, value: 'Made-up 46' }) } }])
+    // owb-po-lms4: + picture (a custom line naming no style has none). owr-f1-s2 (pin moved): the two additive keys of owr-s2-1 (#2283) —
+    // `pictures` (P11 c, the front + back pair: none for a line naming no style) and `asks` (P14, an ORDER line's open asks: a Draft
+    // line none); neither carries a price.
+    expect(draftRow.lines).toEqual([{ id: A.lineId, seq: 1, model: { kind: 'TEXT', words: 'Made-up suit', garmentType: null }, material: 'Kangaroo', sizes: null, pieces: 2, picture: null, pictures: null, asks: [], ownValues: { [A.columnId]: expect.objectContaining({ columnId: A.columnId, value: 'Made-up 46' }) } }])
     expect(draftRow.may).toMatchObject({ edit: true, send: true, delete: true, takeBack: false, picture: true })
     const sentRow = sheet.items.find((row: Json) => row.id === A.sentId)
     expect(sentRow).toMatchObject({ kind: 'REQUEST', status: 'REQUESTED', page: { kind: 'request', id: A.sentId }, life: 'SENT' })
