@@ -16,6 +16,7 @@ import { FloatLine, useFloatShown } from '../../frame/view/FloatLine'
 import { PHOTO_NOTE_KIND, photoHeld, photoNotePayload } from './model'
 // owr-s5-19 step 2 (look rows W-14 (t), W-6, W-97 (1)): a floor window names the basket by its NAME ("B-0001J2"), never its card code.
 import { basketNameOf } from '../model'
+import { BASKET_NS } from '../parts'
 import '../help/help2.css'
 
 /**
@@ -58,6 +59,7 @@ export interface PhotoWindowProps extends PhotoProps {
 
 export function PhotoWindow({ open, onClose, read, onChanged }: PhotoWindowProps) {
   const t = useT('floor-help2')
+  const tb = useT(BASKET_NS)
   const { api, queue, online, sessionEnded } = useFloor()
   const feedback = useConfirmFeedback()
   const [busy, setBusy] = useState(false)
@@ -82,7 +84,7 @@ export function PhotoWindow({ open, onClose, read, onChanged }: PhotoWindowProps
       setBusy(false)
       if (up.problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
-      return setFailed(problemWords(t, up.problem))
+      return setFailed(problemWords(t, up.problem, tb))
     }
     try {
       await queue.enqueue(PHOTO_NOTE_KIND, photoNotePayload(read, up.value.fileId))

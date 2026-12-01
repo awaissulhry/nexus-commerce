@@ -6,6 +6,8 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import { newIdempotencyKey } from '../../lib/api/client'
 import { useT } from '../../lib/i18n/provider'
 import { measureVoice } from '../basket/help/media'
+import { BASKET_NS } from '../basket/parts'
+import { problemWordsOf } from '../basket/refusal'
 import { useFloor } from '../FloorApp'
 import type { TaskProblem } from '../tasks/shared/task-api'
 import { HAND_NS, handHeld, handPayload, NEW_HAND, postHandoverNote, sendHandoverVoice, toggleHandTopic, writeHandoverNote, type HandDraft } from './handover'
@@ -27,6 +29,7 @@ export function HandoverWindow({ open, lineId, onClose, onSaved }: { readonly op
   const { api, queue, online, sessionEnded } = useFloor()
   const feedback = useConfirmFeedback()
   const t = useT(HAND_NS)
+  const tb = useT(BASKET_NS)
   const [draft, setDraft] = useState<HandDraft>(NEW_HAND)
   const [step, setStep] = useState<HandStep>(EMPTY_STEP)
   const recorderOpened = useRef(0)
@@ -38,7 +41,8 @@ export function HandoverWindow({ open, lineId, onClose, onSaved }: { readonly op
     setStep(EMPTY_STEP)
   }, [open])
 
-  const wordsOf = (problem: TaskProblem): string => (problem.kind === 'refused' && problem.message ? problem.message : t('failed'))
+  // owr-s5-24 step 9 (b): a refusal in the floor's own words (basket/refusal.ts), never the office's English
+  const wordsOf = (problem: TaskProblem): string => (problem.kind === 'refused' ? problemWordsOf(problem, tb) : t('failed'))
 
   const save = async () => {
     if (step.busy) return

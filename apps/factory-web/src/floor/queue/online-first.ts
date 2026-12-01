@@ -1,5 +1,6 @@
 import type { FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
 import { newIdempotencyKey } from '../../lib/api/client'
+import type { SentNote } from '../me/sent-log'
 import type { QueueItem } from './model'
 import type { FloorQueue } from './queue'
 
@@ -26,6 +27,8 @@ export interface OnlineFirstAction<Answer> {
   readonly payload: Readonly<Record<string, unknown>>
   /** The try, under the action's client id. */
   readonly attempt: (clientEventId: string) => Promise<Answer>
+  /** owr-s5-24 step 7: what My record keeps beside the payload when it went at once (a help call's basket code and type code); never sent. */
+  readonly note?: SentNote
 }
 
 /** The office's answer to the try, or the item kept on the tablet under the same id. */
@@ -34,7 +37,7 @@ export async function onlineFirst<Answer extends Outcome>(queue: KeepsActions, a
   if (action.online) {
     const answer = await action.attempt(clientEventId)
     // owr-s5-20 step 14 (look F6): an action the office took at once stays in this person's My record on this device ("✓✓ At the office").
-    if (answer.ok) queue.remember?.(action.kind, action.payload, clientEventId)
+    if (answer.ok) queue.remember?.(action.kind, action.payload, clientEventId, action.note)
     if (answer.ok || answer.problem.kind !== 'offline') return { kept: null, answer }
   }
   return { kept: await queue.enqueue(action.kind, action.payload, clientEventId), answer: null }
