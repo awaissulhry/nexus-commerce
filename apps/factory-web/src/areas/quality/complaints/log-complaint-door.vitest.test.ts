@@ -1,22 +1,21 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { blankLogDraft } from './model'
-import { logDraftOf } from './use-log-complaint'
 
 /**
  * F-OS-303 (order SHIPMENTS tab; 13-backend §7 "Log a complaint…") — Log complaint, extracted from ComplaintsPage: blank on the
  * Complaints page (`?new=1`); a seed gives one customer, order and shipment (the create takes `shipmentId`). owr-s2-33 (W-14f): the
  * order's Shipments tab no longer opens this big form — it opens the design's ONE "Log a complaint or a return" window (record/claim,
- * through the same POST /quality/complaints); Quality's own page keeps this form. Made-up data only.
+ * through the same POST /quality/complaints); Quality's own page keeps this form. owr-s2-34 (pins moved: nothing unused may stay): no
+ * opener passes a seed, so the seed (customer, order, shipment) went — the page's blank `open()` stays. Made-up data only.
  */
 
-const party = { id: 'party-a', code: 'SEED-C1', legalName: 'Seed Customer One', tradeName: null }
-
-describe('the window\'s first draft', () => {
-  it('blank on the page; the seed\'s customer, order and shipment from the tab', () => {
-    expect(logDraftOf('2026-11-22')).toEqual(blankLogDraft('2026-11-22'))
-    expect(logDraftOf('2026-11-22', { party, salesOrderId: 'so-2', shipmentId: 'sh-11' })).toEqual({ ...blankLogDraft('2026-11-22'), partyId: 'party-a', salesOrderId: 'so-2', shipmentId: 'sh-11' })
-    expect(logDraftOf('2026-11-22', { party, salesOrderId: 'so-2' })).toMatchObject({ partyId: 'party-a', salesOrderId: 'so-2', shipmentId: '' })
+describe('owr-s2-34: the window starts blank — no seed (no opener passes one since owr-s2-33)', () => {
+  it('open() takes nothing; the first draft is the blank one; the customers this person may read', () => {
+    const hook = readFileSync(new URL('./use-log-complaint.ts', import.meta.url), 'utf8')
+    expect(hook).toContain('open: () => void')
+    expect(hook).toContain('draft: blankLogDraft(today),')
+    expect(hook).toContain("customers: { items: null, problem: can.partiesView ? null : 'log.customerNoRight' },")
+    expect(hook).not.toMatch(/LogComplaintSeed|logDraftOf|seed\?|PartyOption/)
   })
 })
 
