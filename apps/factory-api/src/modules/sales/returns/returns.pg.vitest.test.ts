@@ -22,6 +22,8 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
+import { fileStateOf, officeOnlyFile } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
 /**
  * Customer returns (B-W2a-43; SAL-333, SAL-335, SAL-340, SAL-341, SAL-352, SAL-362, LOG-114, QHS-117) on the local stack:
@@ -247,6 +249,37 @@ describe('the dock: find, receive with photos, grade (LOG-114, QHS-117)', () => 
     await photo('dock', `/sales/returns/${rma1.id}/lines/${rma1.lines[0].id}/photos`, 'zip.jpg')
     await refused('dockReceiveOnly', 'POST', `/sales/returns/${rma1.id}/lines/${rma1.lines[0].id}/photos`, { originalName: 'x.jpg', contentType: 'image/jpeg', sizeBytes: 3, sha256: 'a'.repeat(64) }, 403)
   })
+
+  // ---- owr-f1-wall3 (the floor file walls, row 6): the dock completes only a photo shared with ITS floor; the office as before -----------
+  // Before: the complete asked id, the receipt or line and PHOTO only — for the dock through the site's SYSTEM uploader — and answered the
+  // office view. On the RECEIPT (its line's photos are counted by the grade below).
+  it('owr-f1-wall3: the dock and an OFFICE-ONLY photo of the receipt (available or pending) → 404 as an unknown id, unnamed, unchanged; its own the floor view; the office as before', async () => {
+    const receiptId = (await admin<{ id: string }>('SELECT id::text AS id FROM "ReturnReceipt" WHERE "returnId" = $1 ORDER BY "createdAt" LIMIT 1', [rma1.id]))[0]!.id
+    const url = `/sales/returns/${rma1.id}/receipts/${receiptId}/photos`
+    const query = (sql: string, values: unknown[]) => admin(sql, values)
+    const spec = { tenantId: T, companyId: companyA, recordType: 'ReturnReceipt', recordId: receiptId, kind: 'PHOTO' } as const
+    const unknown = await call('dock', 'POST', `${url}/${newId()}/complete`)
+    expect(unknown.status).toBe(404)
+    for (const status of ['AVAILABLE', 'PENDING_UPLOAD'] as const) {
+      const office = await officeOnlyFile(query, { ...spec, status })
+      const before = await fileStateOf(query, office.id)
+      const refusedNow = await call('dock', 'POST', `${url}/${office.id}/complete`)
+      expect(refusedNow.status, `${status}: ${JSON.stringify(refusedNow.body)}`).toBe(404)
+      expect(refusedNow.body.error.message, status).toBe(unknown.body.error.message)
+      for (const secret of [office.name, office.sha]) expect(JSON.stringify(refusedNow.body), status).not.toContain(secret)
+      expect(await fileStateOf(query, office.id), status).toEqual(before)
+    }
+    const own = await photo('dock', url, 'parcel-2.jpg')
+    expect(own).toMatchObject({ status: 'AVAILABLE', visibility: ['OFFICE', 'FLOOR'] })
+    for (const column of NOT_FOR_THE_FLOOR) expect(own, column).not.toHaveProperty(column)
+    // The office: its own photo and an office-only one of the receipt complete as before, with the office's view.
+    const officeOwn = await photo('sales', url, 'parcel-office.jpg')
+    expect(officeOwn).toMatchObject({ status: 'AVAILABLE', visibility: ['OFFICE'] })
+    expect(officeOwn).toHaveProperty('legalHold')
+    const officeOnly = await officeOnlyFile(query, { ...spec, status: 'AVAILABLE', priced: false })
+    expect((await ok('sales', 'POST', `${url}/${officeOnly.id}/complete`)).file).toMatchObject({ id: officeOnly.id, originalName: officeOnly.name, visibility: ['OFFICE'] })
+  })
+  // ---- end owr-f1-wall3
 
   it('grades the garment: the suggested outcome and why it is held from restock', async () => {
     const current = (await ok('dock', 'GET', `/sales/returns/${rma1.id}/dock`)).return

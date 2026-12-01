@@ -11,6 +11,7 @@ import { completeUpload, requestUpload } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { dockReturn } from './access'
 import { LINE_RECORD, RECEIPT_RECORD, type FloorRmaRow } from './store'
+import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
 
 /**
  * Photos at the dock (B-W2a-43; LOG-114 "Condition with photos at the dock", QHS-117 "Return inspection with photos";
@@ -83,10 +84,13 @@ async function announce(request: FastifyRequest, returnId: string, permission: P
 }
 
 async function complete(request: FastifyRequest, returnId: string, permission: Permission, record: { readonly type: string; readonly id: string }, fileId: string, idempotencyKey?: string) {
-  const { uploader } = await photoTarget(request, returnId, permission, record)
-  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: record.type, recordId: record.id, kind: 'PHOTO' }, select: { id: true } })) : null
+  const { rma, uploader, floor } = await photoTarget(request, returnId, permission, record)
+  // owr-f1-wall3: a floor device completes only a file shared with this site's floor (the mark this flow's floor uploads are born with): an office-only file of
+  // the record — available or pending — is the same not-found as an unknown id, never confirmed. The office as before.
+  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: record.type, recordId: record.id, kind: 'PHOTO', ...(floor ? sharedWithFloorAt(rma.siteId) : {}) }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('Photo not found.')
-  return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true }) }
+  const stored = await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true })
+  return { file: floor ? asFloorFile(stored) : stored }
 }
 
 export const announceReceiptPhoto = (request: FastifyRequest, returnId: string, receiptId: string, body: PhotoUpload, key?: string) => announce(request, returnId, SALES_RETURNS_RECEIVE, { type: RECEIPT_RECORD, id: receiptId }, body, key)
