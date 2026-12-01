@@ -644,7 +644,10 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           {/* F-SA-243: after an answer the window's own notice; "<Customer> asks: … · Answer…" and "Change of hh:mm: N steps need a
               decision · Open" (only while a row asks this reader) — one banner place, the most serious first. */}
           {model.requestDoor && <RequestDoorNoticeBanner door={model.requestDoor.parts} />}
-          <RequestBandNotices order={order} model={model} />
+          {/* owr-s2-41 step 4 (BASE's answer 2026-12-01 09:36; prototype rec.js:86-87 orderBody "ONE notice, and only on Overview"): on the
+              real page (the flow's face) "<Customer> asks: … · Answer…" stands on Overview only — Changes › Waiting lists the same
+              request with its Answer… door (the amber strip over the Waiting card went); the older face keeps it on every tab. */}
+          {!model.flow || model.tab === 'overview' ? <RequestBandNotices order={order} model={model} /> : null}
           {/* B-W2b-368: the made-to-measure units the order waits for, each with its factory review. */}
           {model.reviewBanner}
           {order.reapprovalNeededAt && !isFinal(order) && (

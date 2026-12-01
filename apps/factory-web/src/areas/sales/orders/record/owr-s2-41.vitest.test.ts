@@ -77,3 +77,17 @@ describe('owr-s2-41 step 3 — the people on the order are the order chat\'s mem
     expect(read('./overview/facts.ts')).toContain('order.people.find((person) => person.id === order.createdById)')
   })
 })
+
+describe('owr-s2-41 step 4 — RequestsSection: the customer\'s short name, the notice on Overview only (BASE 09:36; rec.js:86-87)', () => {
+  it('"<Customer> asks: …" names the short name through the ONE rule; the request\'s party name only when the order names none', () => {
+    const section = read('./view/RequestsSection.tsx')
+    expect(section).toContain("const customer = order.party ? customerNameOf(order.party) : ''")
+    expect(section).toContain("customer: customer || asking.first.party.name,")
+    expect(section).toContain("customer: order.party ? customerNameOf(order.party) : '', // owr-s2-41 step 4")
+    expect(section).not.toContain('legalName')
+  })
+  it('on the real page (the flow\'s face) the band notice stands on Overview only; the older face keeps it on every tab', () => {
+    const view = read('./view/OrderRecordView.tsx')
+    expect(view).toContain("{!model.flow || model.tab === 'overview' ? <RequestBandNotices order={order} model={model} /> : null}")
+  })
+})
