@@ -61,3 +61,12 @@ describe('step 2 — the voice bubble\'s bars: a 32 px strip of thin bars that f
     expect(css).not.toContain('.fw-fchat-bars')
   })
 })
+
+describe('step 3 — the Choose card\'s corner 18 px (W-94 (1c); P v2.css:628 `.fcardx{border-radius:18px}`)', () => {
+  const css = src('./basket/basket.css')
+
+  it('the card one class above `.fw-bk-card`: 18 px round (the floor card\'s 14 stays for every other card)', () => {
+    expect(ruleOf(css, '.fw-bk-card.fw-bk-who')).toContain('border-radius: 18px;')
+    expect(css).toMatch(/\.fw-bk-card,\n\.fw-bk-head \{[^}]*border-radius: var\(--nds-radius-3xl\);/)
+  })
+})

@@ -1461,10 +1461,13 @@ button.fw-bk-srow[aria-disabled='true'] {
    and the row at 17 px, so the basket's NAME (`fw-bk-code`: mono, bold) is P's size. Why owr-s5-19 step 6 did not show it: it changed
    the row's parts only; the row kept its own box (2 px line, round, filled; the chosen one framed blue on blue) and set no size, so it
    took the window's base size (≈ 13 px). The card's rule is one class above `.fw-bk-card` (whatever the file order or a container
-   rule says). */
+   rule says).
+   owr-s5-25 step 3 (look W-94 (1c); P v2.css:628 `.fcardx{border-radius:18px}`): the card's corner 18 px, not the floor card's 14. The DS
+   has no 18 px radius token (its largest, --nds-radius-3xl, is 14 px), so the length is written as the scan's cards write theirs. */
 .fw-bk-card.fw-bk-who {
   gap: 0;
   padding: var(--nds-space-4) var(--nds-space-14);
+  border-radius: 18px;
 }
 .fw-bk-wrow {
   display: flex;
