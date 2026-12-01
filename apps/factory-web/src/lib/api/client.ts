@@ -145,7 +145,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         if (response.ok) throw new ApiError('contract', response.status, 'contract', 'The factory API answered something that is not JSON.')
       }
     }
-    if (!response.ok) throw apiErrorFrom(response.status, body)
+    if (!response.ok) throw apiErrorFrom(response.status, body, response.headers)
     if (!request.schema) return body as T
     const parsed = request.schema.safeParse(body)
     if (!parsed.success) throw new ApiError('contract', response.status, 'contract', 'The factory API answered in a shape this web does not know.')
@@ -184,7 +184,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       } catch {
         body = undefined
       }
-      throw apiErrorFrom(response.status, body)
+      throw apiErrorFrom(response.status, body, response.headers)
     }
     read.onHeaders?.(response.headers)
     return new Uint8Array(await response.arrayBuffer())
