@@ -208,7 +208,7 @@ describe('M-7 — the window: the design’s 760, "Close" its ONE filled act, "T
 describe('S2-6 · S2-8 · C-P7 · M-53 — the portal order page’s small windows at 520; an empty date says "dd/mm/yyyy"', () => {
   it('Ask for a change, Report a complaint, I paid, Add a file, Ask the factory for a file, Ask again: width 520', () => {
     expect(read('./view/AskChangeWindow.tsx')).toContain('size="md" width={520')
-    expect(read('./view/ClaimWindow.tsx')).toContain('width={520}')
+    expect(read('../../../lib/order-claim/view/ClaimWindow.tsx')).toContain('width={520}') // owr-s2-33: the ONE window of both doors
     expect(read('./view/MoneyTab.tsx')).toContain('width={520}')
     expect(read('./view/DocumentsTab.tsx').match(/size="md" width=\{520\}>/g)).toHaveLength(3)
   })

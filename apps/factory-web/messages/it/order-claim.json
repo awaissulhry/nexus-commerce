@@ -1,0 +1,39 @@
+{
+  "title": "Registra un reclamo o un reso",
+  "what": "Cosa registri",
+  "kind": {
+    "COMPLAINT": "Un reclamo",
+    "RETURN": "Un reso"
+  },
+  "hint": {
+    "COMPLAINT": "Il cliente dice che qualcosa non va.",
+    "RETURN": "Il cliente rimanda un capo."
+  },
+  "channelPick": "Scegli come è arrivato…",
+  "piece": "Quale capo?",
+  "piecePick": "Scegli il capo…",
+  "size": "taglia {size}",
+  "reason": "Perché torna indietro?",
+  "reasonPick": "Scegli il motivo…",
+  "text": "Cosa non va? Di’ quale capo.",
+  "textPh": "Per esempio: la manica sinistra della tuta 2 è troppo corta",
+  "textAria": "Cosa non va",
+  "reading": "Lettura dei capi di questo ordine…",
+  "piecesFailed": "Non è stato possibile leggere i capi di questo ordine.",
+  "retry": "Riprova",
+  "send": "Salva",
+  "busy": "Ci stiamo lavorando…",
+  "office": {
+    "held": {
+      "mayComplaint": "Solo i colleghi che possono registrare i reclami ne registrano uno.",
+      "mayReturn": "Solo i colleghi che possono aprire i resi ne aprono uno.",
+      "nothing": "Nessun capo di questo ordine può ancora tornare indietro.",
+      "channel": "Prima scegli come è arrivato.",
+      "piece": "Prima scegli il capo.",
+      "reason": "Prima scegli perché torna indietro.",
+      "text": "Prima scrivi qualche parola."
+    },
+    "refused": "Non si può salvare così: controlla il capo e riprova.",
+    "failed": "Non è stato salvato. Riprova tra un momento."
+  }
+}

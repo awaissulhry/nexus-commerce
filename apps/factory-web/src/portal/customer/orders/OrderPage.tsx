@@ -126,7 +126,8 @@ import { orderTasksOf } from './order-tasks'
 // ---- end owb-po6.3
 // ---- owr-s2-6 (P7): "Report a complaint or a return" — the order's window on the Returns page's commands
 import { fetchReturnable, reportComplaint, requestReturn, type ComplaintBody, type ReturnableItem, type ReturnableRead, type ReturnRequestBody } from '../returns/api'
-import type { ClaimKind, ClaimWindowModel } from './view/ClaimWindow'
+import type { ClaimKind, ClaimWindowModel } from '../../../lib/order-claim/view/ClaimWindow' // owr-s2-33 (W-14f): the ONE window of both doors
+import { useClaimWords } from '../../../lib/order-claim/words' // owr-s2-33: its words ("size 52")
 // ---- end owr-s2-6
 // B-W2b-374: the lines' options and artwork.
 import { PortalLineOptions } from './options/PortalLineOptions'
@@ -951,6 +952,7 @@ function OrderContainer({ id }: { id: string }) {
 
   // ── owb-po6.1: the ONE lines table — asks after Confirm (through today's change request) and own values (at once) ─────────
   const pageT = usePageWords()
+  const claimT = useClaimWords() // owr-s2-33 (W-14f): the ONE claim window's words
   // owr-s2-31 (look M-109): + the change rules' read: a confirmed line's Material choices (the other colourways of its style).
   const lineRows = useMemo(() => (record ? orderLineRowsOf(record, rules.read) : []), [record, rules.read])
   // owr-s2-31 (look M-40; P/rec.js waitingOf): the frame's open tasks of THIS order (its own link, or its own number in the label) — one row
@@ -1177,7 +1179,7 @@ function OrderContainer({ id }: { id: string }) {
           open: true,
           title: record.order.subject ? `${orderNameOf(record.order, locale, t)} · ${record.order.subject}` : orderNameOf(record.order, locale, t),
           kind: claim.kind,
-          pieces: { state: claim.read.state, rows: claimPiecesOf(claim).map((item) => ({ key: item.key, words: [item.description, item.size ? pageT('claim.size', { size: item.size }) : null].filter(Boolean).join(' · ') })) },
+          pieces: { state: claim.read.state, rows: claimPiecesOf(claim).map((item) => ({ key: item.key, words: [item.description, item.size ? claimT('size', { size: item.size }) : null].filter(Boolean).join(' · ') })) },
           pieceKey: claimPieceOf(claim)?.key ?? '',
           reasons: (claim.read.read?.reasons ?? []).map((reason) => ({ code: reason.code, words: reason.words[locale] })),
           reasonCode: claim.reasonCode,

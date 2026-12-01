@@ -246,7 +246,8 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
     const css = readFileSync(new URL('../../shell/portal-shell.css', import.meta.url), 'utf8')
     const phone = css.slice(css.indexOf('@media (max-width: 719px)'))
     expect(phone).not.toContain('.fw-pband .nds-detailhdr.dense .back {')
-    expect(phone).not.toContain('color: transparent')
+    // The text colour is never made invisible (a border or background may be transparent: owr-s1-17's phone person button).
+    expect(phone).not.toMatch(/(^|[^-])color:\s*transparent/m)
     expect(phone).not.toMatch(/\.fw-pband-buttons \{\s*display: none;/)
     expect(phone).not.toMatch(/\.fw-pband-thread-words \{\s*display: none;/)
     expect(phone).toContain('.fw-pbody > .h10-rail {\n    display: none;')
@@ -318,7 +319,12 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
     const at = css.indexOf('.fw-pband.nds-detailhdr-fold.is-folded .nds-detailhdr.dense .nds-detailhdr-meta > *,')
     expect(at).toBeGreaterThan(css.indexOf('@media (max-width: 719px)'))
     expect(css.slice(at, at + 260)).toMatch(/\.nds-detailhdr-meta \.nds-pill \{\s*opacity: 1;\s*transform: none;\s*pointer-events: auto;\s*\}/)
-    expect(css.slice(0, css.indexOf('@media (max-width: 719px)'))).not.toContain('is-folded')
+    // Wider bands fold as the DS does; the ONE rule above the phone media that names the fold is owr-s1-17's two-row ORDER band, which keeps
+    // its height (the design: the title is never cut) — it fades nothing.
+    const wide = css.slice(0, css.indexOf('@media (max-width: 719px)'))
+    expect(wide.match(/is-folded/g)).toHaveLength(1)
+    expect(wide).toContain('.fw-pband.is-two-rows.nds-detailhdr-fold.is-folded .nds-detailhdr.dense {\n    height: auto;')
+    expect(wide).not.toMatch(/is-folded[^{]*\{[^}]*opacity/)
   })
 
   // pp-fx5 (walk W-15; old shell code, 0 sideways at 375 is an Owner rule): a supplier order scrolled 280 px sideways at 375 — the foot, a

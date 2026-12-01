@@ -3,12 +3,12 @@
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
 import { Clock, Eye, Lock, Pencil, Truck } from 'lucide-react'
-import type { MenuItemDef } from '@nexus/ui/components'
+import { Disclosure, type MenuItemDef } from '@nexus/ui/components' // owr-s2-32 step 6: + Disclosure (the ONE closed More)
 import { Button, Tag } from '@nexus/ui/primitives'
 import { Facts, Fold } from '../../../../orders/record/money/view/parts'
 import { LineMenuButton } from '../../../../orders/record/view/LineMenu'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit'
-import { sourceWords, type CompanyRow, type EndedCompanyRow, type Fact } from '../../terms/commercial'
+import { commercialKvOf, sourceWords, type CompanyRow, type EndedCompanyRow, type Fact, type TermsKv } from '../../terms/commercial' // owr-s2-32 step 6: + commercialKvOf, TermsKv
 import { said, termsKitId, type Say } from '../../terms/model'
 import type { TermsTabActions, TermsTabModel } from '../../terms/tab'
 import { actItem, menuOf, useTermsSay } from './say'
@@ -118,8 +118,16 @@ export function CommercialSection({ model, actions }: { model: TermsTabModel; ac
       ) : null}
     </>
   )
+  // owr-s2-32 step 6 (look C-O10d; prototype rec.js:240 `kv([['How it pays', …], ['Deposit', …], ['Ordering rules', …], ['Delivery', …],
+  // ['Prices', …]])`, v2.css:883 `.kv`): the design's ONE row of capital keys over their values; every fact of today (the three groups,
+  // each of our companies, what the customer sees) in ONE closed "More" under it — nothing a person uses is lost.
+  const kv = commercialKvOf(com)
   return (
     <Section {...head} answer={<SectionAnswer marked={marked.has('party-commercial')}>{com.answer.map(say).join(' ') /* whole sentences, one after the other (the picture's) */}</SectionAnswer>}>
+      {kv.length > 0 ? <TermsKvRow kv={kv} say={say} /> : null}
+      {/* a chip that marks a row inside (a company's row, a quote that waits for its PO number) opens the More: its rows are seen */}
+      <Disclosure className="fw-ctr-more" summary={say(said('ct.com.more'))} {...([...marked].some((id) => id.startsWith('party-company-') || id.startsWith('party-wait-')) ? { open: true } : {})}>
+      <div className="fw-ctr-moreb">
       <div className="fw-ctr-gw">
         <div className="fw-ctr-grp">
           <div className="fw-ctr-g is-pays">
@@ -160,7 +168,31 @@ export function CommercialSection({ model, actions }: { model: TermsTabModel; ac
         <Eye size={13} aria-hidden />
         <span>{say(com.foot)}</span>
       </p>
+      </div>
+      </Disclosure>
     </Section>
+  )
+}
+
+/** owr-s2-32 step 6 (prototype v2.css:883 `.kv`): the design's key–value row — each key in small capitals over its value (a door stays one). */
+export function TermsKvRow({ kv, say }: { kv: readonly TermsKv[]; say: Say }) {
+  return (
+    <dl className="fw-ctr-kv">
+      {kv.map((entry) => (
+        <div key={entry.key}>
+          <dt>{say(entry.label)}</dt>
+          <dd className={entry.none ? 'fw-ctr-none' : undefined}>
+            {entry.href ? (
+              <Link className="fw-pt-link" href={entry.href}>
+                {say(entry.value)}
+              </Link>
+            ) : (
+              say(entry.value)
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 

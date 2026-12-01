@@ -1,0 +1,39 @@
+{
+  "title": "Log a complaint or a return",
+  "what": "What you log",
+  "kind": {
+    "COMPLAINT": "A complaint",
+    "RETURN": "A return"
+  },
+  "hint": {
+    "COMPLAINT": "The customer says something is wrong.",
+    "RETURN": "The customer sends a piece back."
+  },
+  "channelPick": "Choose how it came in…",
+  "piece": "Which piece?",
+  "piecePick": "Choose the piece…",
+  "size": "size {size}",
+  "reason": "Why does it go back?",
+  "reasonPick": "Choose the reason…",
+  "text": "What is wrong? Say which piece.",
+  "textPh": "For example: the left sleeve of suit 2 is too short",
+  "textAria": "What is wrong",
+  "reading": "Reading the pieces of this order…",
+  "piecesFailed": "The pieces of this order could not be read.",
+  "retry": "Try again",
+  "send": "Save",
+  "busy": "Working on it…",
+  "office": {
+    "held": {
+      "mayComplaint": "Only colleagues who may log complaints log one.",
+      "mayReturn": "Only colleagues who may open returns open one.",
+      "nothing": "No piece of this order can come back yet.",
+      "channel": "Choose how it came in first.",
+      "piece": "Choose the piece first.",
+      "reason": "Choose why it goes back first.",
+      "text": "Write a few words first."
+    },
+    "refused": "It could not be saved like this: check the piece and try again.",
+    "failed": "It was not saved. Try again in a moment."
+  }
+}

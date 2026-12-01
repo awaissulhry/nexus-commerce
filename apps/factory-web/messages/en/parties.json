@@ -132,7 +132,8 @@
       "late": "Late or a problem",
       "yourTurn": "Your turn",
       "check": "It needs you",
-      "onHold": "On hold"
+      "onHold": "On hold",
+      "saysPaid": "The customer says it paid"
     },
     "side": {
       "contacts": "Main contacts",
@@ -272,14 +273,6 @@
       "emptyDrafts_other": "{count} drafts are being written in the portal — never counted as orders.",
       "showDrafts": "Show the drafts",
       "search": "Search number, PO or style",
-      "foot": {
-        "after": "Orders that left production follow, newest first.",
-        "sorted": "Sorted: {sort}.",
-        "use": "Customer urgency: {used} of at most {max} urgent now.",
-        "off": "Customer urgency is off for {customer}",
-        "useEach": "Customer urgency: {companies} urgent now.",
-        "useCompany": "{company} {used} of at most {max}"
-      },
       "card": {
         "inWork_one": "{count} order in work",
         "inWork_other": "{count} orders in work",
@@ -389,19 +382,11 @@
     "overview": {
       "where": "Where {customer} stands",
       "headline": {
-        "onHold": "On hold ({reason})",
-        "onHoldMany": "On hold ({count} holds)",
-        "openOrders_one": "{count} open order",
-        "openOrders_other": "{count} open orders",
-        "waitYes_one": "{count} order waits for a yes",
-        "waitYes_other": "{count} orders wait for a yes",
-        "nextPromise": "next promise {date}"
-      },
-      "quiet": {
-        "archived": "Read only until it is reactivated (More actions › Reactivate).",
-        "blocked": "No new quotes, orders or shipments.",
-        "prospect": "Activate it to take orders.",
-        "lastOrder": "Last order {date}"
+        "toConfirm_one": "{count} order to confirm",
+        "toConfirm_other": "{count} orders to confirm",
+        "holds_one": "{count} hold",
+        "holds_other": "{count} holds",
+        "since": "Customer since {year}."
       },
       "strip": {
         "label": "What stops {customer}",

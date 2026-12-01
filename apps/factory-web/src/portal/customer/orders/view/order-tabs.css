@@ -66,24 +66,10 @@
 .fw-pord-add-f { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; }
 .fw-pord-add-chips { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); min-width: 0; }
 
-/* owr-s2-17 (look S2-6 + C-P7; prototype v2.css:856-858 `.choices` `.choice` `.ch-i` `.ch-t` `.ch-r`): a window's choice cards — the icon
-   tile on the left (filled with the primary when picked), the title and its small line, then a chevron (a door) or the radio on the
-   RIGHT (a pick). "Ask for a change" (three doors) and "Report a complaint or a return" (two picks). DS tokens only. */
-.fw-pord-choices { display: grid; gap: var(--nds-space-8); min-width: 0; }
-.fw-pord-choice { display: flex; align-items: center; gap: var(--nds-space-12); width: 100%; padding: var(--nds-space-12) var(--nds-space-14); border: 1.5px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface); color: var(--nds-text); text-align: left; font: inherit; cursor: pointer; min-width: 0; }
-.fw-pord-choice:hover { border-color: var(--nds-border-strong); }
-.fw-pord-choice:focus-visible, .fw-pord-choice:has(.fw-pord-choice-r:focus-visible) { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
-.fw-pord-choice[aria-disabled='true'] { cursor: not-allowed; opacity: 0.6; }
-.fw-pord-choice-i { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); }
-.fw-pord-choice-i > svg { width: 17px; height: 17px; }
-.fw-pord-choice-t { display: grid; gap: 1px; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.fw-pord-choice-t > b { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
-.fw-pord-choice-t > span { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+/* owr-s2-17 (look S2-6 + C-P7; prototype v2.css:856-858 `.choices` `.choice` `.ch-i` `.ch-t` `.ch-r`): "Ask for a change" — its doors
+   are the window's choice cards, whose rules live with the ONE claim window since owr-s2-33 (lib/order-claim/claim-window.css; this
+   window and "I paid" import them too). Here only the door's chevron and the sentence above the cards. DS tokens only. */
 .fw-pord-choice-go { flex: none; color: var(--nds-text-muted); }
-.fw-pord-choice-r { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: var(--nds-radius-full); border: 2px solid var(--nds-border-strong); background: var(--nds-surface); }
-.fw-pord-choice.is-on { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
-.fw-pord-choice.is-on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }
-.fw-pord-choice.is-on .fw-pord-choice-r { border-color: var(--nds-primary); background: radial-gradient(var(--nds-primary) 45%, transparent 50%); }
 .fw-pord-choice-lead { margin: 0; color: var(--nds-text-muted); line-height: 1.45; }
 /* owr-s2-31 (look round 5 M-40; P/app.js askchg `.choice` is a button: no underline): a door that is a link ("Change a line" → the sheet)
    draws as the other two cards — no underline at rest, on hover or on focus. */

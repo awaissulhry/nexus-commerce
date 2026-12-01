@@ -1,0 +1,26 @@
+/*
+ * owr-s2-33 (W-14f; prototype ship.js:188-193 `claimModal`, v2.css:856-858 `.choices` `.choice` `.ch-i` `.ch-t` `.ch-r`) — the ONE
+ * "complaint or return" window's own layout (lib/order-claim/view/ClaimWindow.tsx), for the office and the portal alike: the body's
+ * stack, and the window's choice cards — the icon tile on the left (filled with the primary when picked), the title and its small line,
+ * then the radio on the RIGHT (a pick). The card rules moved here from the portal's order-tabs.css (owr-s2-17); the portal's "Ask for a
+ * change" (three doors) and "I paid" (owr-s2-31, two picks) draw the same cards and import this file. DS tokens only (light and dark
+ * from the tokens).
+ */
+
+.fw-claim { display: flex; flex-direction: column; justify-content: center; gap: var(--nds-space-8); min-width: 0; line-height: 1.3; }
+.fw-claim-reading { display: flex; flex-direction: column; min-width: 0; }
+
+.fw-pord-choices { display: grid; gap: var(--nds-space-8); min-width: 0; }
+.fw-pord-choice { display: flex; align-items: center; gap: var(--nds-space-12); width: 100%; padding: var(--nds-space-12) var(--nds-space-14); border: 1.5px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface); color: var(--nds-text); text-align: left; font: inherit; cursor: pointer; min-width: 0; }
+.fw-pord-choice:hover { border-color: var(--nds-border-strong); }
+.fw-pord-choice:focus-visible, .fw-pord-choice:has(.fw-pord-choice-r:focus-visible) { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-pord-choice[aria-disabled='true'] { cursor: not-allowed; opacity: 0.6; }
+.fw-pord-choice-i { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); }
+.fw-pord-choice-i > svg { width: 17px; height: 17px; }
+.fw-pord-choice-t { display: grid; gap: 1px; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.fw-pord-choice-t > b { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
+.fw-pord-choice-t > span { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.fw-pord-choice-r { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: var(--nds-radius-full); border: 2px solid var(--nds-border-strong); background: var(--nds-surface); }
+.fw-pord-choice.is-on { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
+.fw-pord-choice.is-on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }
+.fw-pord-choice.is-on .fw-pord-choice-r { border-color: var(--nds-primary); background: radial-gradient(var(--nds-primary) 45%, transparent 50%); }

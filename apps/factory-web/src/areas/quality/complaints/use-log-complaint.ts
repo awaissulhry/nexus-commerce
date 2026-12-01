@@ -13,7 +13,8 @@ import type { LogActions, LogModel } from './view-model'
  * row, that shipment (the create takes `shipmentId`). Reads the customers (parties.view; a seeded one is the only choice), the styles,
  * then the customer's contacts, orders, shipments and returns (each with its own right); a look-up of what a serial or the customer
  * finds; ONE create with its Idempotency-Key, then the customer's photos. `onLogged` says where it went (the page opens it; the tab reads
- * its list again).
+ * its list again). owr-s2-33 (W-14f): the order's tab opens the design's ONE "Log a complaint or a return" window instead
+ * (sales/orders/record/claim, the same POST /quality/complaints); no opener passes a seed today.
  */
 
 /** What an opener knows already: the customer (fixed), its order, and the shipment it is about. */

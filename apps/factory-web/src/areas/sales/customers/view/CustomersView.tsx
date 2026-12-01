@@ -8,13 +8,14 @@ import type { PartyWorkBand } from '../../../parties/_shared/api'
 import type { PartiesListModel } from '../../../parties/_shared/model'
 import { PartiesListView, type ListDepth, type PartiesListActions } from '../../../parties/_shared/view/PartiesListView'
 import { useT } from '../../../../lib/i18n/provider'
-import { customerBarActs, customerRowItems, customiseAboutOf, useCustomerColumns } from '../list/columns' // F-CL-301: + customiseAboutOf
+import { customerBarActs, customerRowItems, customiseAboutOf, leanBarActs, useCustomerColumns } from '../list/columns' // F-CL-301: + customiseAboutOf; owr-s2-32: + leanBarActs
 import { CUSTOMERS_LIST_NS, WORK_WORDS, type CustomerRights, type CustomersWorkModel } from '../list/model'
 import { bandHintOf, CustomersBand, groupName } from '../list/view/CustomersBand'
 import { CustomersTop } from '../list/view/CustomersTop' // owr-s2-10b step 1 (O8)
 import { LEAN_HIDDEN_COLUMNS, LEAN_PROMOTED, leanColumnGroupsOf } from '../list/lean' // owr-s2-10b step 1 (O8); owr-s2-10c: + leanColumnGroupsOf
 import { useOverdueColumns, type OverdueListModel } from '../money/columns'
 import { CUSTOMER_MONEY_NAMESPACE } from '../money/model'
+import '../list/list.css' // owr-s2-32 step 1: `.fw-cul`
 
 /**
  * SCR-032 Customers (design sales.customers): the parties list seen from Sales — the roles we sell to (Customer, Brand). The
@@ -73,12 +74,12 @@ function Customers({ model, actions, headActions, overdue, unread, rights, work 
       hiddenColumns: lean ? LEAN_HIDDEN_COLUMNS : columns.hiddenColumns,
       card: columns.card,
       rowItems: (row) => customerRowItems(rights, model.prefix, row, c, nothing),
-      acts: customerBarActs(rights, ticked, c, { onTask: nothing, onSupervisor: nothing }).map((act) => (lean && act.id === 'task' ? { ...act, label: c('lean.task') } : act)),
+      acts: lean ? leanBarActs(customerBarActs(rights, ticked, c, { onTask: nothing, onSupervisor: nothing }), c) : customerBarActs(rights, ticked, c, { onTask: nothing, onSupervisor: nothing }), // owr-s2-32 step 1: the design's "+ Add a task"
       ...(work && !lean ? { band: <CustomersBand band={work.band.band} problem={work.band.problem} work={pressed} onWork={(group) => actions?.onWork?.(group)} wide={work.wide === true} about={p('customers.intro')} words={bandWords} /> } : {}),
       ...(work && lean
         ? {
             lean: {
-              top: <CustomersTop band={work.band.band} problem={work.band.problem} total={model.total} work={pressed} onWork={(group) => actions?.onWork?.(group)} c={c} p={p} />,
+              top: (more: ReactNode) => <CustomersTop band={work.band.band} problem={work.band.problem} total={model.total} work={pressed} onWork={(group) => actions?.onWork?.(group)} c={c} p={p} more={more} />, // owr-s2-32 step 1b
               count: c('lean.count', { count: model.total ?? (model.rows.items ?? []).length }),
               foot: c('lean.rows', { count: (model.rows.items ?? []).length }),
               promoted: LEAN_PROMOTED,
@@ -93,5 +94,10 @@ function Customers({ model, actions, headActions, overdue, unread, rights, work 
     }),
     [columns, rights, model.prefix, model.total, model.rows.items, c, p, ticked, work, lean, leanGroups, pressed, bandWords, actions, overdue],
   )
-  return <PartiesListView model={{ ...model, side: 'customers' }} actions={actions} headActions={headActions} depth={depth} />
+  // owr-s2-32 step 1 (look C-O8): the same wrapper as the page (square row ticks, list.css `.fw-cul`).
+  return (
+    <div className="fw-cul">
+      <PartiesListView model={{ ...model, side: 'customers' }} actions={actions} headActions={headActions} depth={depth} />
+    </div>
+  )
 }

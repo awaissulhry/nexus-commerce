@@ -14,6 +14,8 @@ import type { NewReturnActions, NewReturnModel } from './view-model'
  * offers that shipment's lines only (the returnable read's `shipmentId`, B-OS-005 — a return line names no shipment, so the return
  * itself records none). Reads the customers (parties.view; a seeded one is the only choice), the reasons, what may come back, a preview
  * while typing; ONE create with its Idempotency-Key. `onCreated` says where it went (Returns opens it; the tab reads its list again).
+ * owr-s2-33 (W-14f): the order's tab opens the design's ONE "Log a complaint or a return" window instead (sales/orders/record/claim,
+ * the same POST /sales/returns); no opener passes a seed today.
  */
 
 /** What an opener knows already: the customer (fixed), its order, and the shipment whose lines it offers. */
