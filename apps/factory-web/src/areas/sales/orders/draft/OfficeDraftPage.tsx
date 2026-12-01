@@ -35,7 +35,7 @@ import { readRequestBand, type RequestBand } from '../record/band/api'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../../lib/record-picture/order-picture'
 import { draftPictureUpload } from '../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
-import { withSalesOf } from '../record/with-sales' // owr-s2-4 step 5 (O16)
+import { draftLoadOf } from '../record/with-sales' // owr-s2-4 step 5 (O16) · owr-s2-36 step 1 (S2-18): the page read decides
 import { abilitiesOf, recordTabs } from '../model' // owr-s2-4 (C-O7)
 // ---- end owb-of5
 
@@ -215,9 +215,10 @@ function OfficeDraftContainer() {
       setLoad('ready')
       readOffice(draftId)
     } catch (error) {
-      setLoad(withSalesOf(error) ? 'withSales' : kindOf(error) === 'not_found' ? 'missing' : 'error')
+      // owr-s2-36 step 1 (S2-18): a 404 asks the page read (the band, assertSeesPage) — a designer not on it reads "with sales".
+      setLoad(await draftLoadOf(error, () => readRequestBand(api, draftId)))
     }
-  }, [port, draftId, apply, startFrom, readOffice])
+  }, [api, port, draftId, apply, startFrom, readOffice])
   useEffect(() => {
     if (!draftId) return
     if (recordRef.current?.request.id === draftId) {

@@ -7,6 +7,7 @@ import { OrderChangeLog } from '../../../../lib/change-log/OrderChangeLog'
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
 import type { LogRow } from '../../../../lib/change-log/model' // owr-s2-28 step 7
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
+import { ddmmOf } from '../../../../lib/record-thread/files-view/day' // owr-s2-36: the design's dd/mm
 import type { ChangeRequest, OrderRecord } from '../api'
 import type { RequestsModel } from '../overview/model'
 import { usePageWords } from '../page-words'
@@ -130,7 +131,7 @@ export function AsksChangesWindow({ model, actions, onClose, onAsk }: { model: A
 /** The window's body (exported for the tests: a server render draws no dialog). */
 export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; actions?: OrderRecordActions }): ReactNode {
   const page = usePageWords()
-  const { day, locale } = useOrderWords()
+  const { locale } = useOrderWords()
   const order = model.record.order
   const stories = useMemo(() => askStoriesOf(model.items, locale), [model.items, locale]) // owr-s2-28 step 7
   const can = canChangeOf(changeStageOf(order.status), model.record.seesPrices)
@@ -177,7 +178,9 @@ export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; a
       >
         {/* owr-s2-28 (look M-7; P/rec.js agreementOf portal: "The factory’s confirmation · The factory · <when>"): the factory is ONE name, the day
             the order was confirmed (its Confirmed step's day; the order's day before the read had one). */}
-        {confirmed ? <KeyValues rows={[[page('changes.agree.confirmed'), page('changes.agree.byFactory', { date: day((model.record.milestones.find((step) => step.key === 'CONFIRMED')?.date ?? order.orderDate).slice(0, 10)) })]]} /> : null}
+        {/* owr-s2-36 (look round 6 M-7; P/core.js:343 `fmtT` "18/11 03:20"): the design's dd/mm — the read gives the confirmed DAY only (no time
+            of day: none is made up), another year adds it ("04/11/2025"), as the Versions window (ddmmOf). */}
+        {confirmed ? <KeyValues rows={[[page('changes.agree.confirmed'), page('changes.agree.byFactory', { date: ddmmOf((model.record.milestones.find((step) => step.key === 'CONFIRMED')?.date ?? order.orderDate).slice(0, 10), locale) })]]} /> : null}
       </Section>
       <Section id="changes-log" title={page('changes.log.title')} icon={<Clock size={16} aria-hidden />} tone="blue" info={page('changes.log.info')}>
         {/* owr-s2-28 step 7 (look M-7): + the customer's asks as stories — the chips count them under "Asks". */}

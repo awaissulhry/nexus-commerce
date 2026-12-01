@@ -20,7 +20,7 @@ import { ReportProblemDialog, type ReportProblemActions, type ReportProblemModel
 import { PortalRecordFrame } from '../../../shell/record/PortalRecordFrame'
 import type { PortalFrameMode } from '../../../shell/record/model'
 import type { PortalDockWidth } from '../../../shell/record/model' // F-SA-264
-import { orderNameOf } from '../model'
+import { orderNameOf, orderTitleOf } from '../model'
 // ---- end B-TH-275
 // ---- pp-w1 (w1.3, D6 a): the order's tabs in the body under the band, as the office's (the factory's TabLink: no prefetch)
 import { TabLink } from '../../../../lib/tab-link/TabLink'
@@ -351,7 +351,7 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
         {/* owr-s2-6 (walks 7 + 119): "Asks & changes" — the Overview's Waiting, Can it still change?, Your agreement, What changed */}
         {model.changes?.open ? (
           <AsksChangesWindow
-            model={{ open: true, title: [orderNameOf(record.order, locale, t), record.order.subject ?? ''].filter(Boolean).join(' · '), record, ...asksOf(model, record, words), items: model.requests.items, log: model.changes.log, ask: model.changes.ask }}
+            model={{ open: true, title: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */, record, ...asksOf(model, record, words), items: model.requests.items, log: model.changes.log, ask: model.changes.ask }}
             actions={actions}
             onClose={() => actions?.onChangesClose?.()}
             {...(actions?.onAskChange ? { onAsk: actions.onAskChange } : {})}

@@ -29,16 +29,20 @@ const bandOf = (status: OrderRecord['order']['status'], over: Partial<OrderRecor
 const drawRequest = (id: string, locale: Locale = 'en') => render(createElement(requestScreen.view, { model: requestScreen.cases.find((item) => item.id === id)!.model }), locale)
 
 describe('owb-po5.1 — the band: picture · "Your order 12 · subject" · the life chip · ONE primary', () => {
-  it('Confirmed…Ready: ONE "Ask for a change…"; shipped, delivered or cancelled: none', () => {
-    for (const status of ['REQUESTED', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const) expect(bandOf(status).actions?.map((action) => action.id), status).toEqual(['ask'])
-    for (const status of ['SHIPPED', 'DELIVERED', 'CANCELLED'] as const) expect(bandOf(status).actions, status).toEqual([])
+  // owr-s2-36 step 4 (pin moved, look round 6 C-P3; P/rec.js:79): a Sent order (REQUESTED: the office's yes still waits) has no "Ask for a change…".
+  it('Confirmed…Ready: ONE "Ask for a change…"; Sent, shipped, delivered or cancelled: none', () => {
+    for (const status of ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const) expect(bandOf(status).actions?.map((action) => action.id), status).toEqual(['ask'])
+    for (const status of ['REQUESTED', 'SHIPPED', 'DELIVERED', 'CANCELLED'] as const) expect(bandOf(status).actions, status).toEqual([])
   })
 
-  it('the title is the customer\'s own number and the subject (never an office series); without a subject, the number alone', () => {
+  // owr-s2-36 step 2 (pin moved, look round 6 "No-subject"; P/rec.js:80): without a subject, "Your order n · New order".
+  it('the title is the customer\'s own number and the subject (never an office series); without a subject, "· New order"', () => {
     const band = bandOf('IN_PRODUCTION', { subject: 'Race suits for the spring team' })
     expect(band.title).toMatch(/· Race suits for the spring team$/)
     expect(band.title).not.toMatch(/SO-|RQ-|SH-/)
-    expect(bandOf('IN_PRODUCTION', { subject: null }).title).not.toContain('·')
+    expect(bandOf('IN_PRODUCTION', { subject: null }).title).toMatch(/ · New order$/)
+    expect(bandOf('IN_PRODUCTION', { subject: '  ' }).title).toMatch(/ · New order$/)
+    expect(bandOf('IN_PRODUCTION', { subject: null }, 'it').title).toMatch(/ · Nuovo ordine$/)
   })
 
   it('the status names the life (`{ life, note }`, the nine words) for the shared StateChip; the picture names the order', () => {

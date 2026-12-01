@@ -8,3 +8,22 @@ import { isApiError, issuePath } from '../../../../lib/api/errors'
 export const NOT_ON_ORDER_ISSUE = 'order/notOnIt'
 
 export const withSalesOf = (error: unknown): boolean => isApiError(error) && error.kind === 'forbidden' && error.issues.some((issue) => issuePath(issue) === NOT_ON_ORDER_ISSUE)
+
+/**
+ * owr-s2-36 step 1 (look round 6, S2-18 BUG; D11 / O16) — the Draft / Sent page's answer when its draft read fails. The draft read
+ * (GET /sales/order-requests/:id/draft, `officeDraftReader`) keeps assertSees' 404 for every caller out of reach, so the page cannot
+ * tell "not yours" from "does not exist" by it. The sales ORDER page decides by its own page read (GET /sales/orders/:id →
+ * assertSeesPage: 403 `order/notOnIt`); the Draft / Sent page asks the SAME way: its band read (GET /sales/orders/requests/:id/band
+ * → assertSeesPage) — the server's ONE page answer, existence only, no field of the order. Its 403 `order/notOnIt` draws "This order
+ * is with sales."; any other answer keeps "missing". No server change: a customer out of reach still reads 404 on both.
+ */
+export async function draftLoadOf(error: unknown, askPage: () => Promise<unknown>): Promise<'withSales' | 'missing' | 'error'> {
+  if (withSalesOf(error)) return 'withSales'
+  if (!(isApiError(error) && error.kind === 'not_found')) return 'error'
+  try {
+    await askPage()
+    return 'missing'
+  } catch (pageError) {
+    return withSalesOf(pageError) ? 'withSales' : 'missing'
+  }
+}

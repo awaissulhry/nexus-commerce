@@ -1,6 +1,6 @@
 'use client'
 
-import { AlertTriangle, Check, Undo2 } from 'lucide-react'
+import { AlertTriangle, Check, RotateCcw } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { WindowShell } from '../../window-shell/view/WindowShell'
@@ -104,7 +104,8 @@ export function ClaimWindowBody({ model, actions }: { model: ClaimWindowModel; a
     <div className="fw-claim">
       <div className="fw-pord-choices" role="radiogroup" aria-label={t('what')}>
         {choice('COMPLAINT', AlertTriangle)}
-        {choice('RETURN', Undo2)}
+        {/* owr-s2-36 step 3 (look round 6 W-14f): the design's `undo` sprite — the round arrow (RotateCcw), not the bent one. */}
+        {choice('RETURN', RotateCcw)}
       </div>
       {model.channel ? <ChannelField channel={model.channel} onChannel={actions.onChannel} /> : null}
       {model.pieces.state === 'loading' ? (
@@ -150,7 +151,8 @@ export function ClaimWindowBody({ model, actions }: { model: ClaimWindowModel; a
         </Field>
       ) : null}
       <Field label={t('text')}>
-        <Input value={model.text} maxLength={CLAIM_TEXT_MAX} placeholder={t('textPh')} aria-label={t('textAria')} onChange={(event) => actions.onText?.(event.target.value)} />
+        {/* owr-s2-36 step 3 (W-14f; the prototype focuses the field on open): the DS window's `[data-autofocus]` takes the first focus. */}
+        <Input value={model.text} maxLength={CLAIM_TEXT_MAX} placeholder={t('textPh')} aria-label={t('textAria')} onChange={(event) => actions.onText?.(event.target.value)} data-autofocus="true" />
       </Field>
       {model.failed ? <Banner tone="danger" title={model.failed} /> : null}
     </div>

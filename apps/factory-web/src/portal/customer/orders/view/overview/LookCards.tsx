@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileText, History, Hourglass, ImageIcon, KanbanSquare, Landmark, List, Mail, MapPin, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Tag, Undo2, User } from 'lucide-react'
+import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileText, History, Hourglass, ImageIcon, KanbanSquare, List, Mail, MapPin, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Tag, Undo2, User } from 'lucide-react'
 import { Banner, DetailPopover } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { CardState } from '../../../../../lib/record-overview/Overview'
@@ -52,10 +52,11 @@ export interface WaitRow {
   readonly door: WhereStrip['door'] | { readonly kind: 'link'; readonly words: string; readonly href: string }
 }
 
-// owr-s2-28: the design's icons per thing (P/rec.js waitingOf: image · swap · file · bank · check · hourglass).
+// owr-s2-28: the design's icons per thing (P/rec.js waitingOf: image · swap · file · bank · check · hourglass). owr-s2-36 (look round 6
+// M-7): the design's `bank` sprite is the banknote (a note with its round middle), never the bank building.
 const MARK: Readonly<Record<WaitRow['mark'], ReactNode>> = {
   waiting: <Hourglass size={16} aria-hidden />,
-  deposit: <Landmark size={16} aria-hidden />,
+  deposit: <Banknote size={16} aria-hidden />,
   hold: <PauseCircle size={16} aria-hidden />,
   problem: <MessageSquareWarning size={16} aria-hidden />,
   approval: <ImageIcon size={16} aria-hidden />,
@@ -120,7 +121,7 @@ function RequestRow({ row, request, mine, actions }: { row: RequestRowModel; req
       end={
         mine || door ? (
           <>
-            {mine ? <Pill tone="info">{t('look.asks.yourTurn')}</Pill> : null}
+            {mine ? <Pill tone="info" className="fw-pord-flag-blue">{t('look.asks.yourTurn')}</Pill> : null}
             {door}
           </>
         ) : undefined
@@ -157,7 +158,7 @@ export function AsksLook({ requests, items, you, factory, actions, inWindow = fa
       mine={isMine}
       end={
         <>
-          {isMine ? <Pill tone="info">{t('look.asks.yourTurn')}</Pill> : null}
+          {isMine ? <Pill tone="info" className="fw-pord-flag-blue">{t('look.asks.yourTurn')}</Pill> : null}
           <WaitDoor door={row.door} actions={actions} />
         </>
       }
@@ -362,7 +363,7 @@ export function PayLook({ sentence, moneyHref, match = null }: { sentence: { rea
       id="pay"
       wide={false}
       title={t('look.pay.title')}
-      icon={<Landmark size={16} aria-hidden />}
+      icon={<Banknote size={16} aria-hidden /> /* owr-s2-36: P/rec.js:114 `icon:'bank'` = the banknote sprite */}
       tone="emerald"
       info={t('look.pay.info')}
       buttons={
@@ -394,7 +395,8 @@ export function FactsLook({ rows, after = null }: { rows: readonly (readonly [st
   const { t } = useOrderWords()
   return (
     <Section id="facts" wide={false} title={t('look.facts.title')} icon={<FileText size={16} aria-hidden />} tone="slate" info={t('look.facts.info')}>
-      <KeyValues rows={rows} />
+      {/* owr-s2-36 (look round 6 M-40 / M-47; P/rec.js:118 `kv` in a half-width card): the facts two by two at every width. */}
+      <KeyValues rows={rows} two />
       {after}
     </Section>
   )

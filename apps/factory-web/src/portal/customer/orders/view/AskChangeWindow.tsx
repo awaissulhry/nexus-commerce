@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, ChevronRight, Kanban, MessageSquare, X } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, Columns3, MessageSquare, X } from 'lucide-react'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { usePageWords } from '../page-words'
 import './order-tabs.css'
@@ -81,7 +81,8 @@ export function AskChangeBody({ model, actions }: { model: AskChangeWindowModel;
     <div className="fw-pord-stack">
       <p className="fw-pord-choice-lead">{t('askChange.lead')}</p>
       <div className="fw-pord-choices">
-        {door('line', <Kanban size={17} />, model.askHeld, actions.onSheet, model.sheetHref)}
+        {/* owr-s2-36 (look round 6 M-40; P/app.js askchg `ic('kanban')`: a box with two lines down) — the columns icon. */}
+        {door('line', <Columns3 size={17} />, model.askHeld, actions.onSheet, model.sheetHref)}
         {door('question', <MessageSquare size={17} />, null, actions.onChat)}
         {door('cancel', <X size={17} />, model.askHeld ?? model.cancelHeld, actions.onCancel)}
       </div>

@@ -385,11 +385,10 @@ function afterSalesDoorOf(input: {
   const key = `${after.kind}:${after.shipmentId ?? order.id}`
   switch (after.kind) {
     case 'case': {
-      // The design's subtitle: "SEED-SO-0101 · Spring kit 2026" (no subject: the number alone).
-      const title = input.subject ? `${order.number} · ${input.subject}` : order.number
+      // The design's subtitle: "SEED-SO-0101 · Spring kit 2026" — owr-s2-36 step 2: no subject → "· New order" (the door composes it).
       const done = (made: OfficeClaimDone) =>
         made.kind === 'COMPLAINT' ? opened(os('after.done.complaint', { number: made.number }), complaintHref(prefix, made.id)) : opened(os('after.done.return', { number: made.number }), returnHref(prefix, made.id))
-      return createElement(OfficeClaimDoor, { key, order, title, shipmentId: after.shipmentId, can: input.can, onDone: done, onClose: close })
+      return createElement(OfficeClaimDoor, { key, order, subject: input.subject, shipmentId: after.shipmentId, can: input.can, onDone: done, onClose: close })
     }
     case 'claim': {
       const shipment = after.shipmentId ? order.chain.shipments.find((row) => row.id === after.shipmentId) : null

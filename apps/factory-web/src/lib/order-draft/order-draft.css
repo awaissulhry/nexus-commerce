@@ -551,6 +551,12 @@
 /* owb-po-lm2 — the New order window as the prototype draws it (the head's icon tile is S2's WindowShell): white section cards on the grey body, the
    "To:" chip, the side summary with its picture, the foot's "Only a subject is needed.", Still open rows that never run off the card. */
 .fw-odw-body .fw-odw-sec { padding-top: 0; border-top: 0; }
+/* owr-s2-36 step 5 (look round 6 S2-5; P/v2.css:1256-1257 `.cmp-sec` 12 px 14 px, `.cmp-h h3` 14.5 px bold, :882 `.s2e`): the window's
+   section cards, their heads ("Lines", "Files") bold and dark, "ⓘ No line yet. …" in the body's size; an empty files box takes no room. */
+.fw-odw-body .nds-card.pad { padding: var(--nds-space-12) var(--nds-space-14); }
+.fw-odw-body .fw-od-parthead .fw-od-h2 { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
+.fw-odw-body .fw-ol-none { font-size: var(--nds-font-size-md); color: var(--nds-text-2); }
+.fw-odw-body .fw-od-files:empty { display: none; }
 .fw-odw-to { display: inline-flex; }
 .fw-odw-av { display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; border-radius: var(--nds-radius-full); background: var(--nds-primary); color: var(--nds-surface); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
 .fw-odw-sum { display: flex; gap: var(--nds-space-8); align-items: flex-start; min-width: 0; }

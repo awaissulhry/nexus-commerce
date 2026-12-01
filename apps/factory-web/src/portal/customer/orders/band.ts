@@ -8,7 +8,7 @@ import type { OrderRecord } from './api'
 import { customerStatusTone, lifeOfStatus } from '../../../lib/order-cells/model' // pp-w1 (L4); owb-po5.1: the nine life words
 import { openDeposits, recordHref, shownLinesOf, type RecordTab } from './model'
 // B-TH-275: the order named by the customer's own number (plan §0.5).
-import { orderNameOf } from './model'
+import { orderNameOf, orderTitleOf } from './model'
 import type { OrderWords } from './words'
 
 /**
@@ -114,6 +114,17 @@ const dot = (tone: 'yellow' | 'red' | 'pink', words: string) => createElement('i
 /** A tab's count tinted because it needs you. */
 const tinted = (count: number, tone: 'yellow', words: string) => createElement('span', { className: `fw-ptab-n t-${tone}`, title: words }, count)
 
+/**
+ * owr-s2-36 step 4 (look round 6 C-P3; P/rec.js:79 `['confirmed', 'production', 'ready'].includes(o.life)`, :603 the All changes foot):
+ * "Ask for a change…" only once the factory CONFIRMED the order — confirmed, in production, ready to ship — and, as owb-po5.1 settled,
+ * while a partly shipped order still has pieces at the factory (the design has no partly shipped order). Never on a Sent order (the
+ * customer's REQUESTED: the office's yes still waits — its window would say "The factory confirmed this order…", which is not so); none
+ * once it all left, delivered or cancelled. What the design draws instead for a Sent order — "Take it back" — exists only for the
+ * customer's own request (its own page, RequestOrderPage); an order the office typed has no take-back: the band holds no primary.
+ */
+const ASKS_CHANGE: ReadonlySet<OrderRecord['order']['status']> = new Set(['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'])
+export const mayAskChangeOf = (status: OrderRecord['order']['status']): boolean => ASKS_CHANGE.has(status)
+
 export function orderBandOf(input: {
   words: OrderWords
   record: OrderRecord
@@ -129,8 +140,8 @@ export function orderBandOf(input: {
   const order = record.order
   // pp-w1 (w1.2; O1-B1, O1-B2): ONE "Ask for a change…" — the Ask dialog at its first step (the line ⋯ opens the same dialog at its
   // line). owb-po5.1 (settle 2: Confirmed…Ready "Ask for a change…"): only while pieces are still at the factory — none once it all
-  // left (shipped, delivered) or when cancelled. The promise's history is the tracker's own popover.
-  const open = order.status !== 'CANCELLED' && order.status !== 'DELIVERED' && order.status !== 'SHIPPED'
+  // left (shipped, delivered) or when cancelled. owr-s2-36 step 4 (C-P3): and never on a Sent order (mayAskChangeOf).
+  const open = mayAskChangeOf(order.status)
   // owb-po-lm5 (design `orderBand('portal')`): the swap icon before "Ask for a change…"; owb-po-lm6b: big (DS `lg`) and in the band on a
   // phone (the design's phone band).
   const actions: PortalBandAction[] = open ? [{ id: 'ask', label: t('band.change'), variant: 'primary', size: 'lg', phone: 'band', icon: createElement(ArrowLeftRight, { size: 16, 'aria-hidden': true }), heldReason: facts.ask.held, onClick: () => input.onAsk?.() }] : []
@@ -142,9 +153,9 @@ export function orderBandOf(input: {
   // ---- B-TH-275 (P-CUS-ORD.band; plan §0.5, B-TH-303): "Your order 12" — the customer's own number, never the office's SO- series;
   // their PO first in the band's references. The conversation docks beside the body (no Messages tab, no Ask modal).
   const name = orderNameOf(order, locale, t)
-  // owb-po5.1 (settle 3): "Your order 12 · <subject>" — the customer's own number, never an office series; the subject when the read
-  // names one (the request it was made from).
-  const title = order.subject ? `${name} · ${order.subject}` : name
+  // owb-po5.1 (settle 3): "Your order 12 · <subject>" — the customer's own number, never an office series. owr-s2-36 step 2 (look
+  // round 6 "No-subject"; P/rec.js:80 `portalNo(o) · (o.subject || 'New order')`): no subject → "Your order 12 · New order".
+  const title = orderTitleOf(order, locale, t)
   const life = lifeOfStatus(order.status, { shipped: record.pieces.shipped, total: record.pieces.ordered })
   return {
     title,
