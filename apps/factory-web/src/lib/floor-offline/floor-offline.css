@@ -47,3 +47,12 @@
   width: 18px;
   height: 18px;
 }
+
+/* owr-b-34 (S5 look7, shared-asks 2026-12-01 08:02): the foot line's top edge in DARK — the prototype's dark yellow rule #6a5222
+   (v2.css:23 html.dark .t-yellow); the DS has no dark `--nds-warning-border` (light #f0d9a8 stays in dark, a pale line). The nearest DS
+   token in the design's tone: the grid's yellow rule (dark #a16207, tokens.css ~:655) — the same line the band's yellow flags draw in
+   dark. Named difference: #a16207 vs the design's #6a5222 (no DS token holds it; tokens only). Light unchanged. */
+:root.dark .fw-fnet {
+  border-top-color: var(--nds-grid-tone-yellow-rule);
+}
+

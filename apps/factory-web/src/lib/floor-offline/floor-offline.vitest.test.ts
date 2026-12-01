@@ -58,3 +58,14 @@ describe('owr-b-32 32.5 — the floor’s no-network foot line', () => {
     expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i)
   })
 })
+
+// owr-b-34 (S5 look7): in dark the top edge is the design's dark yellow rule — the nearest DS token (the grid's yellow rule), never the
+// light warning border the DS keeps in dark
+describe('owr-b-34 — the foot line\'s top edge in dark', () => {
+  it('dark: the grid\'s yellow rule; light unchanged; tokens only', () => {
+    const css = readFileSync(new URL('./floor-offline.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/:root\.dark \.fw-fnet \{\s*border-top-color: var\(--nds-grid-tone-yellow-rule\);\s*\}/)
+    expect(css).toContain('border-top: 2px solid var(--nds-warning-border);')
+  })
+})
+
