@@ -805,9 +805,12 @@
 .fw-ld-need-grid > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
+/* owr-s5-27 step 2 (look W-76 (h-phone2): on the phone the one-line tiles' icon + words stood 10 px under the two-line tile's beside them;
+   P q-floor.css:72 `#modal-root.d-floor .acts2 > .fbtn2:not(.inl){justify-content:flex-start;padding-top:12px}` "in a window the icons
+   of a row of tiles stand on ONE line"): each tile's icon + words start at its top, 12 px in (+ the 2 px edge = P's 14). */
 .nds-floor-btn.fw-ld-need-tile {
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--nds-space-4);
   min-width: 0;
   min-height: 4.75rem;

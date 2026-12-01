@@ -8,6 +8,12 @@ import { atFeedEnd, keptAtEnd, OPEN_HOLD, type FeedHold } from './chat/view/Conv
  */
 
 const src = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+/** A rule's body as written in a sheet (the text between `selector {` and its `}`). */
+const ruleOf = (css: string, selector: string): string => {
+  const at = css.indexOf(`${selector} {`)
+  expect(at, selector).toBeGreaterThan(-1)
+  return css.slice(at + selector.length + 2, css.indexOf('}', at))
+}
 
 describe('step 1 — a basket chat HOLDS its end: once in six phone opens J2 stood 324 px above it (S5-3 (9b))', () => {
   const feedOf = (scrollTop: number, scrollHeight: number, clientHeight: number) => ({ scrollTop, scrollHeight, clientHeight })
@@ -97,5 +103,31 @@ describe('step 1 — a basket chat HOLDS its end: once in six phone opens J2 sto
     expect(view).toContain('observer?.disconnect()')
     // owr-s5-26's rule is gone: the place a scroll read no longer decides the end
     expect(view).not.toContain('atFeedEnd(was.fromEnd')
+  })
+})
+
+describe('step 2 — in a window a row of tiles keeps its icons on ONE line: each tile starts at its top (W-76 (h-phone2), W-91 (h3); P q-floor.css:72)', () => {
+  it('Ask the office: the tiles start at their top, 12 px in (+ the 2 px edge = P\'s 14), the rows one height as before', () => {
+    const css = src('./leader/leader.css')
+    const tile = ruleOf(css, '.nds-floor-btn.fw-ld-need-tile')
+    expect(tile).toContain('justify-content: flex-start;')
+    expect(tile).not.toContain('justify-content: center;')
+    expect(tile).toContain('padding: var(--nds-space-12) var(--nds-space-8) var(--nds-space-8);')
+    expect(tile).toContain('border: 2px solid')
+    // owr-s5-26 step 11 stays: every row as high as its highest tile
+    expect(ruleOf(css, '.fw-ld-need-grid')).toContain('grid-auto-rows: 1fr;')
+  })
+
+  it('Tell the office: the kinds and the two sends start at their top, 12 px in; the Me page\'s tiles (not a window) stay centred, as P', () => {
+    const css = src('./me/me.css')
+    const tile = ruleOf(css, '.fw-me-tiles:is(.fw-tell-kinds, .fw-tell-send) > .nds-floor-btn.fw-me-tile')
+    expect(tile).toContain('justify-content: flex-start;')
+    expect(tile).toContain('padding-top: var(--nds-space-12);')
+    // the page's own tile rule sets no start: the DS floor button centres it (packages/ui floor.css `.nds-floor-btn`)
+    expect(ruleOf(css, '.nds-floor-btn.fw-me-tile')).not.toContain('justify-content')
+    expect(ruleOf(css, '.fw-me-tiles')).toContain('grid-auto-rows: 1fr;')
+    const view = src('./me/view/TellOfficeWindow.tsx')
+    expect(view).toContain('<div className="fw-me-tiles fw-tell-kinds"')
+    expect(view).toContain('<div className="fw-me-tiles fw-tell-send"')
   })
 })

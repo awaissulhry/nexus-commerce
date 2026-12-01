@@ -345,6 +345,14 @@
 .fw-me-tiles.fw-tell-kinds {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+/* owr-s5-27 step 2 (look W-91 (h3): on the phone the one-line tiles' icon + words stood 10 px under the two-line 'Something is wrong' /
+   'Send without my name' beside them; P q-floor.css:72 `#modal-root.d-floor .acts2 > .fbtn2:not(.inl){justify-content:flex-start;
+   padding-top:12px}` "in a window the icons of a row of tiles stand on ONE line"): the window's tiles start at their top, 12 px in. The
+   Me page's tiles are not in a window: they stay centred, as P's. */
+.fw-me-tiles:is(.fw-tell-kinds, .fw-tell-send) > .nds-floor-btn.fw-me-tile {
+  justify-content: flex-start;
+  padding-top: var(--nds-space-12);
+}
 /* owr-s5-26 step 4 (look W-91 (h2): 16 / P 28 px under the tiles; P v2.css:1156 `.fhandin{margin-top:14px}` + the window's gap 14):
    14 px more room above the Voice row (the window's gap, help2.css `.fw-h2-window`, 14 + 14). */
 .fw-tell-say {
