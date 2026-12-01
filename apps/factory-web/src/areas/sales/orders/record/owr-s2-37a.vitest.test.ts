@@ -198,3 +198,16 @@ describe('owr-s2-37a step 4: the Money tab as the design — the cards\' acts in
     for (const locale of LOCALES) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.['owr.money.margin.counted'], locale).toBeUndefined()
   })
 })
+
+// ---- step 5: M-2 the Confirm window's amber note (prototype office.js:149 `.note.warn` + `.openlist`) -------------------------------------
+describe('owr-s2-37a step 5: the Confirm window — the amber note in the warn tone\'s text colour, each open detail indented', () => {
+  const css = read('../../../../lib/order-draft/order-draft.css')
+  it('title, open details and sentence in --nds-warning-text (base.css:201); the detail rows padded as the design\'s list (v2.css:235)', () => {
+    expect(css).toContain('.fw-od-dialog .fw-yl,\n.fw-od-dialog .fw-yl .fw-od-quiet {\n  color: var(--nds-warning-text);\n}')
+    expect(css).toContain('.fw-od-dialog .fw-yl .fw-od-notes > li {\n  display: flex;\n  align-items: center;\n  gap: var(--nds-space-8);\n  padding: var(--nds-space-6) var(--nds-space-10);\n}')
+  })
+  it('the Confirm window is the only office draft window that draws the yellow line (the rule reaches nothing else)', () => {
+    expect(read('../draft/view/ConfirmOrderWindowView.tsx')).toContain('<YellowLine>')
+    for (const file of ['../../../../lib/order-draft/view/RowWindows.tsx', '../../../../lib/order-draft/view/PeopleRoster.tsx']) expect(read(file), file).not.toContain('YellowLine')
+  })
+})
