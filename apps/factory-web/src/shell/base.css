@@ -113,6 +113,28 @@ body {
   --ag-header-column-border: none;
 }
 
+/* owr-b-32 (32.8, look S4 SP-1; shared-asks 2026-11-30 21:17 (b)): A LIST'S HEADER ROW IS WHITE, as the design's lists draw it — the grid's
+   own ground, no grey band (prototype css/v2.css:888 `table.lt2 th{…}`: no background of its own, on the white card — the products list
+   js/prod.js:57, the record tables js/rec.js `lt2 qstk`, cost, materials, tech pack, shipping, the structure; css/base.css:183 `.tbl th`
+   the same). The DS grid paints its header row on `--nds-grid-header-bg` = `--nds-surface-raised` (#f7f9fb; packages/ui grid/theme/
+   theme.ts:67 `headerBackgroundColor`, tokens.css:263) → AG's `--ag-header-background-color`, which AG paints on the header row's cells
+   and its filler (ag-grid-community 36.1.0: `.ag-header-row .ag-grid-scrolling-cells`, `.ag-grid-container-wrapper`, `.ag-header-row:after`).
+   The column-header row (`.ag-header-row-column`) takes the grid's own ground, `--nds-grid-bg` (= `--nds-surface`, tokens.css:262/:594:
+   white in light, the surface in dark); the variable is set on the row, so only that row reads it.
+   KEPT on the DS's raised head: (1) the grids the design draws as a SHEET or an ORDER GRID, whose head IS the raised surface (v2.css:437
+   `.sheet thead th{…background:var(--nds-surface-raised)…}`, v2.css:121 `.ogrid th{…background:var(--nds-surface-raised)}`), named by
+   their roots: the orders sheet `.fw-osh` (js/sheet.js:167), the office orders list `.fw-osl` (js/office.js:34 `ogrid`), a customer's
+   orders `.fw-so > .fw-list` (js/rec.js:182 ordersGrid; the list frame right under the orders list's root — the customer record's own
+   root is `.fw-so` too), the portal orders list `.fw-pol` (js/portal.js:29 `ogrid`), the price sheets `.fw-prs`
+   (js/sheet.js:256; S4's K13 b) and the agreed prices `.fw-agr` (S4's K8), the customers list `.fw-pty > .fw-list`
+   (js/rec.js:254 custList; the list frame right under the list's root — a party record's root is `.fw-pty` too), the
+   brand's book `.fw-bk-room` (js/crm.js:114, :141), the people by customer `.fw-pbc` (js/chat.js:239); (2) the column-group strip
+   (`.ag-header-row-group`, the DS's own sunken strip, grid.css:261) and the filter row. WHERE: every DS grid while the office or the
+   portal is the page (as 17.2 above); the floor keeps its kit. DS tokens only; packages/ui untouched. */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-ag-wrap:not(:is(.fw-osh, .fw-osl, .fw-so > .fw-list, .fw-pol, .fw-prs, .fw-agr, .fw-pty > .fw-list, .fw-bk-room, .fw-pbc) .nds-ag-wrap) .ag-header-row-column {
+  --ag-header-background-color: var(--nds-grid-bg);
+}
+
 /* owr-b-32 (32.1, look S5 W-98 (1), W-6 (4); shared-asks 2026-11-30 12:11 (2)): THE FLOOR'S DONE IN DARK as the design draws it — its dark
    green with white words (prototype css/v2.css:334 `.bigbtn.ok{--t-solid:#047857}` over v2.css:329 `.bigbtn{…border:3px solid
    var(--t-solid);background:var(--t-solid);color:#fff…}`; the prototype never restates it in dark), and the next department's chip on
