@@ -108,3 +108,30 @@ describe('owr-s2-39a step 2 — the customer\'s short name (lib/order-cells/cust
     expect(page).not.toContain("partyName: order.status === 'ready' ? (order.value.party?.legalName ?? null) : null")
   })
 })
+
+describe('owr-s2-39a step 3 — first focus (P/app.js:70: a new window focuses its first field, a date or a file skipped; the DS Modal takes `[data-autofocus]`)', () => {
+  it('M-46 the promise window: "Why" (the date is skipped)', () => {
+    const dialogs = read('./record/view/Dialogs.tsx')
+    expect(dialogs).toContain("placeholder={f('owr.promise.whyPh')} onChange={(event) => setNote(event.target.value)} data-autofocus=\"true\" />")
+  })
+
+  it('S2-8 the portal\'s "Ask the factory for a file": "Which file?"', () => {
+    expect(read('../../../portal/customer/orders/view/DocumentsTab.tsx')).toContain("onChange={(event) => actions?.onAskWhat?.(event.target.value)} data-autofocus=\"true\" />")
+  })
+
+  it('M-53 "I paid": "Your reference" for a step (the window has no amount field then), the amount for "Another amount"', () => {
+    const money = read('../../../portal/customer/orders/view/MoneyTab.tsx')
+    expect(money).toContain("onChange={(event) => set({ note: event.target.value })} data-autofocus={mode === 'part' ? undefined : 'true'} />")
+    expect(money).toContain("onChange={(event) => set({ amount: event.target.value })} data-autofocus=\"true\" />")
+  })
+
+  it('M-59 Versions and details: "A new version: its name"; without that right, "Delete this file: why?"', () => {
+    const details = read('../../../lib/record-thread/files-view/view/FileDetailsWindow.tsx')
+    expect(details).toContain("onChange={(event) => set({ name: event.target.value })} data-autofocus=\"true\" />")
+    expect(details).toContain("onChange={(event) => set({ reason: event.target.value })} data-autofocus={details.version ? undefined : 'true'} />")
+  })
+
+  it('the DS window takes the marked field first (packages/ui Modal: `[data-autofocus]` wins over the first control)', () => {
+    expect(read('../../../../../../packages/ui/src/components/Modal.tsx')).toContain("elements.find(element => element.matches('[data-autofocus], [autofocus]'))")
+  })
+})
