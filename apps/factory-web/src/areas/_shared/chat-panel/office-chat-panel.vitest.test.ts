@@ -84,7 +84,9 @@ describe('owr-s1-19 F42 — the owner\'s "People by customer" link names the ADD
     // the address's company → the owner's link to /w/<code>/people/by-customer (areas/people/nav.ts, roles.assign)
     expect(peopleByCustomerHref(splitOfficePath('/w/SCA').company, ['roles.assign'])).toBe('/w/SCA/people/by-customer')
     expect(peopleByCustomerHref(splitOfficePath('/w/SCA').company, ['threads.groups.manage'])).toBeNull()
+    // owr-b-33 (moved pin): the pages still see the company session — now from the provider around the whole shell (host included).
     const shell = readFileSync(new URL('../../../shell/office/OfficeShell.tsx', import.meta.url), 'utf8')
-    expect(shell).toContain('{/* The pages see the company session (`useOfficeSession`, `useOfficeApi` with its x-factory-company). */}')
+    expect(shell).toContain('{/* The pages see the company session (`useOfficeSession`, `useOfficeApi` with its x-factory-company): the provider around the shell. */}')
+    expect(shell.indexOf('<OfficeSessionProvider session={session}>')).toBeLessThan(shell.indexOf('<OfficeShellView'))
   })
 })

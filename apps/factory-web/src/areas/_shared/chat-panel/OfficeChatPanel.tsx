@@ -67,9 +67,9 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   const pictures = useMemo(() => pictureReader(client), [client])
   // owr-s1-6: the people's host extras of the office (New group: threads.groups.manageOwn / .manage; People by customer for roles.assign;
   // the group photo upload), around the whole office: the panel's New group and chat info, and the band's People faces.
-  // owr-s1-19 (F42, look r23): People by customer is the ADDRESS's company (`prefix`, `/w/<code>`). This host sits above the company
-  // layout's session (BASE's OfficeShellView mounts it; the pages' OfficeSessionProvider is inside): the session read here is the
-  // office layout's, whose company is null in a tenant of several companies (lib/session/session.ts) — so the owner's link was never drawn.
+  // owr-s1-19 (F42, look r23): People by customer is the ADDRESS's company (`prefix`, `/w/<code>`). owr-b-33: the company session now
+  // sits around the whole shell (OfficeShell.tsx), so `company` above is the address's too (and the client sends its x-factory-company);
+  // before, this host read the office layout's session, whose company is null in a tenant of several — the owner's link was never drawn.
   const pageCompany = splitOfficePath(prefix).company ?? company
   const peopleHost = useMemo(() => chatPeopleHostOf({ door: 'office', permissions: session.permissions, companyCode: pageCompany, client }), [session.permissions, pageCompany, client])
   const enabled = true // the host is drawn only for a person with threads.read (OfficeChatPanelHost)
