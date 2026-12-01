@@ -9,7 +9,6 @@ import { LOCALES, type Locale } from '../../../../../lib/i18n/locales'
 import { createScopedTranslator, messagesFor } from '../../../../../lib/i18n/messages'
 import { dayInstant } from '../../../orders/model'
 import { money } from '../../../quotes/model'
-import { sentenceOf } from '../../../orders/record/money/view/say'
 import { amountsOf, type MoneyWord } from '../../../orders/record/money/word'
 import type { CompanyTerms, Glance } from '../../depth/api'
 import { balanceOf } from './balance' // owr-s2-32 step 3b: moneyBadgeOf went (Money counts only "says it paid")

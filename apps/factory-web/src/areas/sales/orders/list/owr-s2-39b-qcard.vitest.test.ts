@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { createElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../../lib/i18n/locales'
@@ -20,7 +20,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const view = read('./view/OrdersListView.tsx')
 const t = createTranslator('en', messagesFor('en', ['orders']).orders!)
 const s = createTranslator('en', messagesFor('en', [NAMESPACE])[NAMESPACE]!)
-const html = (node: Parameters<typeof createElement>[0], props: Record<string, unknown>) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: {} }, createElement(node as never, props as never)))
+const html = (node: ReactElement) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: {} }, node))
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const row = (over: Partial<OrderRow> = {}): OrderRow => ({ ...LIST_ROWS[0]!, production: undefined, daysLate: null, restricted: false, ...over })
 
@@ -36,12 +36,12 @@ describe('owr-s2-39b step 3 — Promised on the design grid is plain text', () =
 
 describe('owr-s2-39b step 3 — the phone qcard as the design', () => {
   it('ONE link: the picture, the number in bold over "<subject> · promised <day>", the arrow', () => {
-    const head = html(QCardHead, { href: '/w/demo/sales/orders/o-1', number: 'SEED-SO-0107', subject: 'Race suits 2027', promised: s('design.card.promised', { date: '18/12/2026' }), picture: createElement('span', { className: 'fw-rpic', children: 'pic' }) })
+    const head = html(createElement(QCardHead, { href: '/w/demo/sales/orders/o-1', number: 'SEED-SO-0107', subject: 'Race suits 2027', promised: s('design.card.promised', { date: '18/12/2026' }), picture: createElement('span', { className: 'fw-rpic', children: 'pic' }) }))
     expect(head).toMatch(/^<a class="fw-sheet-qcard" href="\/w\/demo\/sales\/orders\/o-1">/)
     expect(head).toContain('<b>SEED-SO-0107</b><small>Race suits 2027 · promised 18/12/2026</small>')
     expect(head).toContain('lucide-chevron-right')
     expect(head.match(/<a /g)).toHaveLength(1)
-    const none = html(QCardHead, { href: '/x', number: 'SEED-SO-0108', subject: 'New order', promised: null, picture: null })
+    const none = html(createElement(QCardHead, { href: '/x', number: 'SEED-SO-0108', subject: 'New order', promised: null, picture: null }))
     expect(none).toContain('<small>New order</small>')
   })
   it('the subject by the ONE no-subject rule: none or spaces → "New order" (the title rule says the same)', () => {
@@ -51,8 +51,8 @@ describe('owr-s2-39b step 3 — the phone qcard as the design', () => {
     expect(orderTitleWith('SO-1', '  ', 'New order')).toBe(`SO-1 · ${orderSubjectWith('  ', 'New order')}`)
   })
   it('the chips under the head: Late and Restricted (both, as the design’s qcard-c); nothing to say: nothing drawn', () => {
-    expect(html(QCardChips, { row: row(), t, s })).toBe('')
-    const both = html(QCardChips, { row: row({ daysLate: 3, restricted: true }), t, s })
+    expect(html(createElement(QCardChips, { row: row(), t, s }))).toBe('')
+    const both = html(createElement(QCardChips, { row: row({ daysLate: 3, restricted: true }), t, s }))
     expect(both).toContain('class="fw-sheet-qcard-c"')
     expect(text(both)).toBe('Late Restricted')
     expect(both).toContain('data-flag="late"')
