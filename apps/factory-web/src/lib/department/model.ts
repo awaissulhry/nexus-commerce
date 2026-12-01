@@ -56,6 +56,7 @@ export interface FixedDepartment {
 /**
  * The nine of the seed, in their order: drawn until the read answers (the server's names then replace the catalogue's). owr-s4-6b (D3,
  * design css/v2.css round 36 "the three new departments have their own colours"): 7 Design indigo · 8 Molding brown · 9 Assembly lime.
+ * owr-b-32 (32.6; prototype js/prod.js:240 DEPTS): their icons are the design's — 7 pencil, 8 droplet, 9 boxes (as the seed).
  */
 export const FIXED_DEPARTMENTS: readonly FixedDepartment[] = Object.freeze([
   { no: 1, tone: 'blue', icon: 'ruler' },
@@ -64,9 +65,9 @@ export const FIXED_DEPARTMENTS: readonly FixedDepartment[] = Object.freeze([
   { no: 4, tone: 'cyan', icon: 'shirt' },
   { no: 5, tone: 'purple', icon: 'shield-check' },
   { no: 6, tone: 'yellow', icon: 'package' },
-  { no: 7, tone: 'indigo', icon: 'pen-tool' },
-  { no: 8, tone: 'brown', icon: 'cylinder' },
-  { no: 9, tone: 'lime', icon: 'puzzle' },
+  { no: 7, tone: 'indigo', icon: 'pencil' },
+  { no: 8, tone: 'brown', icon: 'droplet' },
+  { no: 9, tone: 'lime', icon: 'boxes' },
 ])
 
 /** The fixed table as departments, its names from the catalogue (`say` = the department catalogue's translator). */

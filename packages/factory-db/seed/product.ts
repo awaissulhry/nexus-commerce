@@ -65,6 +65,9 @@ export interface ProductSeed {
  * every chip, the long name its hint; the tone is one of the 10 grid tones, the icon a lucide id in kebab case (the web chip
  * maps it). The Urdu names are the prototype's DRAFT words: a native reader checks them before a site switches Urdu on.
  */
+// owr-b-32 (32.6, look S5 W-4 (3); prototype js/prod.js:240 DEPTS): 7 Design `pencil`, 8 Molding `droplet` (the design's 'drop'), 9 Assembly
+// `boxes` — the design's icons (they were pen-tool, cylinder, puzzle). Stitching keeps `shirt`: the design's 'needle' has no lucide icon.
+// A database seeded before keeps its icons until it is seeded again or the office changes them in Manage departments.
 export const SEED_DEPARTMENTS = [
   { number: 1, name: 'Pattern', shortName: 'Pattern', it: 'Cartamodello', ur: 'پیٹرن', kind: WorkCentreKind.CUTTING, tone: 'blue', icon: 'ruler', floorReady: true },
   { number: 2, name: 'Cutting', shortName: 'Cutting', it: 'Taglio', ur: 'کٹنگ', kind: WorkCentreKind.CUTTING, tone: 'orange', icon: 'scissors', floorReady: true },
@@ -72,9 +75,9 @@ export const SEED_DEPARTMENTS = [
   { number: 4, name: 'Stitching', shortName: 'Stitching', it: 'Cucitura', ur: 'سلائی', kind: WorkCentreKind.SEWING, tone: 'cyan', icon: 'shirt', floorReady: true },
   { number: 5, name: 'Quality check', shortName: 'Quality', it: 'Controllo qualità', ur: 'کوالٹی چیک', kind: WorkCentreKind.INSPECTION, tone: 'purple', icon: 'shield-check', floorReady: true },
   { number: 6, name: 'Packing', shortName: 'Packing', it: 'Imballaggio', ur: 'پیکنگ', kind: WorkCentreKind.PACKING, tone: 'yellow', icon: 'package', floorReady: true },
-  { number: 7, name: 'Product design', shortName: 'Design', it: 'Progettazione prodotto', ur: 'پروڈکٹ ڈیزائن', kind: WorkCentreKind.FINISHING, tone: 'indigo', icon: 'pen-tool', floorReady: false },
-  { number: 8, name: 'Injection molding', shortName: 'Molding', it: 'Stampaggio a iniezione', ur: 'انجیکشن مولڈنگ', kind: WorkCentreKind.ASSEMBLY, tone: 'brown', icon: 'cylinder', floorReady: false },
-  { number: 9, name: 'Assembly', shortName: 'Assembly', it: 'Assemblaggio', ur: 'اسمبلی', kind: WorkCentreKind.ASSEMBLY, tone: 'lime', icon: 'puzzle', floorReady: false },
+  { number: 7, name: 'Product design', shortName: 'Design', it: 'Progettazione prodotto', ur: 'پروڈکٹ ڈیزائن', kind: WorkCentreKind.FINISHING, tone: 'indigo', icon: 'pencil', floorReady: false },
+  { number: 8, name: 'Injection molding', shortName: 'Molding', it: 'Stampaggio a iniezione', ur: 'انجیکشن مولڈنگ', kind: WorkCentreKind.ASSEMBLY, tone: 'brown', icon: 'droplet', floorReady: false },
+  { number: 9, name: 'Assembly', shortName: 'Assembly', it: 'Assemblaggio', ur: 'اسمبلی', kind: WorkCentreKind.ASSEMBLY, tone: 'lime', icon: 'boxes', floorReady: false },
 ] as const
 
 /**
