@@ -9,7 +9,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../../lib/testing/two-brands'
-import { backOnFrequency, emailTopicNoteKey } from '../../shell/model'
+import { backOnFrequency, emailTopicNoteKey, taskGroupsOf } from '../../shell/model'
 import { fetchHomeOrders, homeOrdersSchema, type ApprovalRead, type HomeOrder, type HomeOrdersRead } from './api'
 import { greetingKeyOf, homeBandOf, hourIn } from './band'
 import { designScreen } from './fixtures'
@@ -17,7 +17,6 @@ import { CustomerHomeView } from './view/CustomerHomeView'
 import { rowNameOf } from '../orders/sheet/model'
 import {
   answerProblem,
-  approvalLabelOf,
   answerRefusal,
   approvalIds,
   approvalOfTask,
@@ -30,7 +29,6 @@ import {
   referenceOf,
   requestHeld,
   taskWaitsOf,
-  labelPartIn,
   taskWordsOf,
   tilesOf,
   waitingCountOf,
@@ -269,49 +267,68 @@ describe('a task row (owb-po-lm1c)', () => {
   })
 })
 
-// owr-s2-31 (look S2-23b): "Re-confirm the changed order Ordine modificato · #11 · revisione 1" on an English page, beside a shirt mark.
-describe('an approval task in the reader’s language (owr-s2-31)', () => {
+// owr-s2-31 (look S2-23b) → owr-s2-36 step 6 (owr-s3-21 § 4; pins moved): an approval row on the server's OWN words — `yours` ("Your order
+// 11", the picture) and `detail` ("revision 1"); the work-around that read the label back (approvalLabelOf, labelPartIn) is gone.
+describe('an approval task on the server\'s own words (owr-s2-36)', () => {
   const href = `${PREFIX}/open/ApprovalRequest/${UUID(11)}#task:r`
-  it('a revised order: what to do in the reader’s words, then its order first and the rest of the label in the reader’s words', () => {
-    const it = 'Ordine modificato · #11 · revisione 1'
-    expect(taskWordsOf({ title: `Re-confirm the changed order ${it}`, record: it, href }, 'en')).toEqual({ title: 'Re-confirm the changed order', record: 'revision 1', order: { no: 11 } })
-    expect(taskWordsOf({ title: `Riconferma l’ordine modificato ${it}`, record: it, href }, 'it')).toEqual({ title: 'Riconferma l’ordine modificato', record: 'revisione 1', order: { no: 11 } })
+  const yours = (seq: number, kind: 'ORDER' | 'QUOTE' | 'REQUEST' = 'ORDER') => ({ kind, seq, words: { en: `Your order ${seq}`, it: `Il vostro ordine ${seq}` } })
+  it('a revised order: the title without the label that ends it, then the server\'s "Your order 11" and its detail, in the reader\'s language', () => {
     const en = 'Revised order · #11 · revision 1'
-    expect(taskWordsOf({ title: `Riconferma l’ordine modificato ${en}`, record: en, href }, 'it')).toEqual({ title: 'Riconferma l’ordine modificato', record: 'revisione 1', order: { no: 11 } })
-    // a design proof of a line: "#12 · riga 30" → "line 30"; a counter-offer "#7" alone: no rest
-    expect(taskWordsOf({ title: 'Approve Bozza del design · #12 · riga 30', record: 'Bozza del design · #12 · riga 30', href }, 'en')).toEqual({ title: 'Approve', record: 'line 30', order: { no: 12 } })
-    expect(taskWordsOf({ title: 'Approve Controproposta · #7', record: 'Controproposta · #7', href }, 'en')).toEqual({ title: 'Approve', record: null, order: { no: 7 } })
+    const detail = { en: 'revision 1', it: 'revisione 1' }
+    expect(taskWordsOf({ title: `Re-confirm the changed order ${en}`, record: en, href, yours: yours(11), detail }, 'en')).toEqual({ title: 'Re-confirm the changed order', record: 'revision 1', order: { no: 11 }, name: 'Your order 11' })
+    const it = 'Ordine modificato · #11 · revisione 1'
+    expect(taskWordsOf({ title: `Riconferma l’ordine modificato ${it}`, record: it, href, yours: yours(11), detail }, 'it')).toEqual({ title: 'Riconferma l’ordine modificato', record: 'revisione 1', order: { no: 11 }, name: 'Il vostro ordine 11' })
+    // a design proof of a line: detail "line 30"; a counter-offer: no detail
+    expect(taskWordsOf({ title: 'Approve Design proof · #12 · line 30', record: 'Design proof · #12 · line 30', href, yours: yours(12), detail: { en: 'line 30', it: 'riga 30' } }, 'en')).toEqual({ title: 'Approve', record: 'line 30', order: { no: 12 }, name: 'Your order 12' })
+    expect(taskWordsOf({ title: 'Approve Counter-offer · #7', record: 'Counter-offer · #7', href, yours: yours(7), detail: null }, 'en')).toEqual({ title: 'Approve', record: null, order: { no: 7 }, name: 'Your order 7' })
+    // a sample on a quote: the customer's own quote — named, never an order (no picture of an order)
+    expect(taskWordsOf({ title: 'Approve Sample · Q#3', record: 'Sample · Q#3', href, yours: { kind: 'QUOTE', seq: 3, words: { en: 'Your quote 3', it: 'La vostra offerta 3' } }, detail: null }, 'en')).toEqual({ title: 'Approve', record: null, order: null, name: 'Your quote 3' })
   })
 
-  it('an approval of no order keeps its label in the title, the kind’s name in the reader’s words; another task as before; no locale: as before', () => {
-    expect(taskWordsOf({ title: 'Approve Campione · JKT-01', record: 'Campione · JKT-01', href }, 'en')).toEqual({ title: 'Approve Sample · JKT-01', record: null, order: null })
-    expect(taskWordsOf({ title: 'Approve Campione JKT-01', record: 'Campione JKT-01', href }, 'en')).toEqual({ title: 'Approve Campione JKT-01', record: null, order: null })
-    expect(taskWordsOf({ title: 'Upload the document we asked for on #40', record: '#40', href: `${PREFIX}/open/SalesOrder/${UUID(40)}` }, 'en')).toEqual({ title: 'Upload the document we asked for on #40', record: null, order: { no: 40 } })
-    expect(taskWordsOf({ title: 'Re-confirm Ordine modificato · #11', record: 'Ordine modificato · #11', href })).toEqual({ title: 'Re-confirm Ordine modificato · #11', record: null, order: null })
-    // a sample's "#3" may be a quote: never read as an order
-    expect(approvalLabelOf('Campione · #3')).toEqual({ kind: 'SAMPLE', order: null, rest: ['#3'] })
-    expect(approvalLabelOf('Revised order · #11 · revision 1')).toEqual({ kind: 'REVISED_ORDER', order: 11, rest: ['revision 1'] })
-    expect(approvalLabelOf('#11 · revision 1')).toBeNull()
-    expect([labelPartIn('revisione 2', 'en'), labelPartIn('line 30', 'it'), labelPartIn('concession 2', 'it'), labelPartIn('JKT-01', 'en')]).toEqual(['revision 2', 'riga 30', 'concessione 2', 'JKT-01'])
+  it('no number of the customer\'s (yours: null), an older read (absent) or another kind of task: the task\'s own words, nothing read back', () => {
+    expect(taskWordsOf({ title: 'Approve Concession · concession 2', record: 'Concession · concession 2', href, yours: null, detail: { en: 'concession 2', it: 'concessione 2' } }, 'en')).toEqual({ title: 'Approve Concession · concession 2', record: null, order: null })
+    // an older read: no yours — the words as the API sends them (since owr-s3-21 in the reader's language), never parsed into an order
+    expect(taskWordsOf({ title: 'Re-confirm the changed order Revised order · #11 · revision 1', record: 'Revised order · #11 · revision 1', href }, 'en')).toEqual({ title: 'Re-confirm the changed order Revised order · #11 · revision 1', record: null, order: null })
+    // another kind keeps its sentence whole ("…on #40": the label is part of it); its order still comes from its own link
+    expect(taskWordsOf({ title: 'Upload the document we asked for on #40', record: '#40', href: `${PREFIX}/open/SalesOrder/${UUID(40)}`, yours: yours(40), detail: null }, 'en')).toEqual({ title: 'Upload the document we asked for on #40', record: null, order: { no: 40 } })
+    // no locale: as before
+    expect(taskWordsOf({ title: 'Re-confirm Revised order · #11', record: 'Revised order · #11', href, yours: yours(11) })).toEqual({ title: 'Re-confirm Revised order · #11', record: null, order: null })
   })
 
-  it('the order’s picture: found by the customer’s own number among Home’s own orders (never another order, never read anew)', () => {
+  it('the work-around is gone: no label read back, none of its words', () => {
+    const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
+    for (const gone of ['approvalLabelOf', 'labelPartIn', 'LABEL_WORDS', 'ORDER_APPROVALS', "it: 'revisione'", "it: 'riga'", "it: 'concessione'"]) expect(model, gone).not.toContain(gone)
+  })
+
+  it('the order\'s picture: the customer\'s own ORDER the server names, found among Home\'s own orders (never another order, never read anew)', () => {
     const read = readOf([row(11, { subject: 'Club jackets' }), row(12, { kind: 'REQUEST', life: 'SENT', status: 'REQUESTED', page: { kind: 'request', id: UUID(312) } })])
     const groups = [{ rows: [
-      { id: 'r', kind: 'RECONFIRM_ORDER', href, record: 'Ordine modificato · #11 · revisione 1' },
-      { id: 's', kind: 'RECONFIRM_ORDER', href, record: 'Revised order · #12 · revision 1' }, // #12 is a sent order here: no order 12 to show
-      { id: 'q', kind: 'APPROVE', href, record: 'Campione · #11' }, // a sample's number is no order's
-      { id: 'x', kind: 'RECONFIRM_ORDER', href, record: 'Revised order · #99' }, // not among Home's orders
+      { id: 'r', kind: 'RECONFIRM_ORDER', href, yours: yours(11) },
+      { id: 's', kind: 'RECONFIRM_ORDER', href, yours: yours(12) }, // 12 is a sent order here: no order 12 to show
+      { id: 'q', kind: 'APPROVE', href, yours: yours(11, 'QUOTE') }, // a quote's number is no order's
+      { id: 'n', kind: 'APPROVE', href, yours: null }, // no number of the customer's
+      { id: 'o', kind: 'RECONFIRM_ORDER', href }, // an older read: none
+      { id: 'x', kind: 'RECONFIRM_ORDER', href, yours: yours(99) }, // not among Home's orders
     ] }]
-    expect(taskWaitsOf(groups, true, read).map((entry) => (entry.kind === 'task' ? entry.picture : 'x'))).toEqual([{ source: 'customerOrder', id: UUID(211) }, null, null, null])
+    expect(taskWaitsOf(groups, true, read).map((entry) => (entry.kind === 'task' ? entry.picture : 'x'))).toEqual([{ source: 'customerOrder', id: UUID(211) }, null, null, null, null, null])
     expect(taskWaitsOf(groups, true, null).every((entry) => entry.kind === 'task' && entry.picture === null)).toBe(true)
     const home = readFileSync(new URL('./CustomerHome.tsx', import.meta.url), 'utf8')
     expect(home).toContain('taskWaitsOf(tasks.model.groups, seesApprovals, seesOrders ? orders.value : null)')
     const view = readFileSync(new URL('./view/CustomerHomeView.tsx', import.meta.url), 'utf8')
     expect(view).toContain('const named = taskWordsOf(task, locale)')
+    expect(view).toContain("const order = named.name ?? (named.order ? (named.order.no !== null ? t('waiting.order', { n: named.order.no }) : t('work.yourOrder')) : null)")
   })
 
-  it('the design case: the revised order’s row says what to do in English, its order first, no Italian word on the English page', () => {
+  it('the frame passes the two fields through to its rows (absent on an older read: not set)', () => {
+    const base = { id: 'a', kind: 'RECONFIRM_ORDER', verb: { it: 'Riconferma', en: 'Re-confirm' }, words: { it: 'Riconferma', en: 'Re-confirm' }, record: { type: 'ApprovalRequest', id: UUID(11), label: 'Revised order · #11 · revision 1' }, dueAt: null, due: 'NONE' as const, askedBy: null, status: 'OPEN', area: 'orders', version: 1, link: `/open/ApprovalRequest/${UUID(11)}`, canMarkDone: false, canUndo: false }
+    const [withFields] = taskGroupsOf([{ ...base, yours: yours(11), detail: { en: 'revision 1', it: 'revisione 1' } }], 'en', PREFIX)[0]!.rows
+    expect(withFields).toMatchObject({ yours: yours(11), detail: { en: 'revision 1', it: 'revisione 1' } })
+    const [older] = taskGroupsOf([base], 'en', PREFIX)[0]!.rows
+    expect(older).not.toHaveProperty('yours')
+    expect(older).not.toHaveProperty('detail')
+  })
+
+  it('the design case: the revised order\'s row says what to do in English, its order first, no Italian word on the English page', () => {
     const en = textOf(caseHtml('lm-tasks', 'en'))
     expect(en).toContain('Re-confirm the changed order Your order 42 · revision 2 · Due today')
     expect(en).not.toMatch(/Ordine modificato|revisione/)

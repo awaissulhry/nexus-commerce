@@ -8,6 +8,7 @@ import { CUSTOMER_ORDER_STATUSES } from '@nexus/factory-domain/sales/portal-orde
 import type { OrderRecord } from './api'
 import { mayAskChangeOf, orderBandOf, type OrderBandFacts } from './band'
 import { orderRecord, orderWords, PREFIX } from './design-data'
+import { approvalKindOf } from './order-tasks'
 
 /**
  * owr-s2-36 — look round 6 fixes, part 1, the portal order page (Bianca). Written, not run (Owner rule: checks at the end).
@@ -84,5 +85,22 @@ describe('owr-s2-36 step 5 — S2-5: the New order window\'s section heads bold 
     expect(css).toContain('.fw-odw-body .fw-ol-none { font-size: var(--nds-font-size-md); color: var(--nds-text-2); }')
     expect(css).toContain('.fw-odw-body .nds-card.pad { padding: var(--nds-space-12) var(--nds-space-14); }')
     expect(css).toContain('.fw-odw-body .fw-od-files:empty { display: none; }')
+  })
+})
+
+// ---- step 6: the order page's tasks on the server's own number (owr-s3-21 § 4); the approval's kind from its label's head only ---------
+describe('owr-s2-36 step 6 — the order page\'s approval rows: `yours` names the order; the kind\'s name heads the label', () => {
+  const href = `${PREFIX}/open/ApprovalRequest/0190f0e2-1830-7000-8000-000000000911#task:k`
+  it('approvalKindOf: the domain\'s ONE name of the kind (either language) at the head of an approval\'s label; nothing else', () => {
+    expect(approvalKindOf({ href, record: 'Revised order · #11 · revision 1' })).toBe('REVISED_ORDER')
+    expect(approvalKindOf({ href, record: 'Ordine modificato · #11 · revisione 1' })).toBe('REVISED_ORDER')
+    expect(approvalKindOf({ href, record: '#11 · revision 1' })).toBeNull()
+    expect(approvalKindOf({ href: `${PREFIX}/open/SalesOrder/0190f0e2-1830-7000-8000-000000000912`, record: 'Revised order · #11' })).toBeNull()
+  })
+
+  it('the work-around is not imported any more; the order\'s number comes from Home\'s ONE task words (yours)', () => {
+    const tasks = src('./order-tasks.ts')
+    expect(tasks).not.toContain('approvalLabelOf')
+    expect(tasks).toContain('approval: approvalKindOf(task)')
   })
 })
