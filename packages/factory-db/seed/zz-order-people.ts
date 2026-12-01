@@ -1,9 +1,5 @@
 import type { Prisma } from '../src/generated/prisma/client'
 import { seedUuid, type SeedContext } from '../src/seeding'
-import { seed as seedCore } from './_core'
-import { seed as seedAuth } from './auth'
-import { seed as seedPortalAuth } from './portal-auth'
-import { seed as seedSales } from './sales'
 
 /**
  * owr-b-36 (lane owr- "the order workflow, the rest", BASE; the lead's decision in LF2 log.md 2026-12-01 09:37): the people of the
@@ -27,9 +23,12 @@ import { seed as seedSales } from './sales'
  *
  * A file of its own, never seed/owr-chat-rest.ts: the test fixture src/testing/owr-chat-rest.ts runs that CLI seed and then puts the
  * same buyer on SEED-SO-0001 itself (one open row per order and person: OrderPortalPerson_one_open), so its world stays as it is.
- * The CLI runs the seeds in name order and this file sorts before the seeds it builds on, so it runs them first (each idempotent).
- * Idempotent: a second run adds nothing (createMany … skipDuplicates). On a used database a row the app made already (the same
- * person on the order) is kept and the seed's is skipped; a follow the app removed comes back at the next seed (as any seeded row).
+ *
+ * It ADDS NOTHING ELSE TO A WORLD (the lead, 2026-12-01): it runs no other seed. Its name sorts LAST (`zz-`), so in the CLI (seed/*.ts in
+ * name order) and in every test world that runs all the seeds (e.g. apps/factory-api platform/search/partner/testing/world.ts) the
+ * order, the owner, the buyer and the member are there already; it writes its two rows ONLY when all four exist in the tenant, and
+ * writes nothing otherwise. Idempotent: createMany … skipDuplicates; on a used database a row the app made already (the same person on
+ * the order) is kept and the seed's is skipped.
  */
 
 /** After the order was made (seed/sales.ts T.ordered, 2026-10-30 08:00), before SEED_DAY: the seed never depends on the clock. */
@@ -44,32 +43,34 @@ export interface OwrOrderPeopleSeed {
 
 export async function seed(context: SeedContext): Promise<OwrOrderPeopleSeed> {
   const { db, namespace } = context
-  const core = await seedCore(context)
-  const { memberId } = await seedAuth(context)
-  const portal = await seedPortalAuth(context)
-  const sales = await seedSales(context)
   const id = (key: string): string => seedUuid(namespace, key)
-  const tenantId = core.tenantId
-  const ownerId = core.actorId
+  // the ids the other seeds give (seed/_core.ts tenant + actor, seed/auth.ts user:member, seed/portal-auth.ts portal:user:P1:buyer,
+  // seed/sales.ts sales:SO1, party:P1) — read, never made here
+  const tenantId = id('tenant')
+  const ownerId = id('actor')
+  const memberId = id('user:member')
+  const buyerId = id('portal:user:P1:buyer')
+  const orderId = id('sales:SO1')
   const p1 = id('party:P1')
+  const made: OwrOrderPeopleSeed = { tenantId, salesOrderId: orderId, portalPersonIds: [id('owr:order-people:SO1:buyer')], followerIds: [id('owr:order-people:SO1:member')] }
+  const none: OwrOrderPeopleSeed = { ...made, portalPersonIds: [], followerIds: [] }
 
-  const made: OwrOrderPeopleSeed = {
-    tenantId,
-    salesOrderId: sales.orderId,
-    portalPersonIds: [id('owr:order-people:SO1:buyer')],
-    followerIds: [id('owr:order-people:SO1:member')],
-  }
-
-  const portalPeople: Prisma.OrderPortalPersonCreateManyInput[] = [
-    { id: made.portalPersonIds[0] as string, recordType: 'SalesOrder', recordId: sales.orderId, partyId: p1, userId: portal.userIds.p1Buyer, addedById: ownerId, addedAt: AT },
-  ]
-  const followers: Prisma.RecordFollowerCreateManyInput[] = [
-    { id: made.followerIds[0] as string, recordType: 'SalesOrder', recordId: sales.orderId, userId: memberId, reason: 'ADDED', createdAt: AT, updatedAt: AT, createdById: ownerId },
-  ]
-
-  await db.withScope({ audience: 'office', tenantId, actorId: ownerId }, async (client) => {
+  const tenant = await db.withScope({ audience: 'platform' }, (client) => client.tenant.findUnique({ where: { id: tenantId }, select: { id: true } })).catch(() => null)
+  if (!tenant) return none
+  return db.withScope({ audience: 'office', tenantId, actorId: ownerId }, async (client) => {
+    const [order, users] = await Promise.all([
+      client.salesOrder.findUnique({ where: { id: orderId }, select: { id: true } }),
+      client.user.findMany({ where: { id: { in: [ownerId, memberId, buyerId] } }, select: { id: true } }),
+    ])
+    if (!order || users.length !== 3) return none
+    const portalPeople: Prisma.OrderPortalPersonCreateManyInput[] = [
+      { id: made.portalPersonIds[0] as string, recordType: 'SalesOrder', recordId: orderId, partyId: p1, userId: buyerId, addedById: ownerId, addedAt: AT },
+    ]
+    const followers: Prisma.RecordFollowerCreateManyInput[] = [
+      { id: made.followerIds[0] as string, recordType: 'SalesOrder', recordId: orderId, userId: memberId, reason: 'ADDED', createdAt: AT, updatedAt: AT, createdById: ownerId },
+    ]
     await client.recordFollower.createMany({ data: followers, skipDuplicates: true })
     await client.orderPortalPerson.createMany({ data: portalPeople, skipDuplicates: true })
+    return made
   })
-  return made
 }
