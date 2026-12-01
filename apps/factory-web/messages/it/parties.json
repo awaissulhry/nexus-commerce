@@ -272,14 +272,6 @@
       "emptyDrafts_other": "{count} bozze sono in scrittura nel portale — mai contate come ordini.",
       "showDrafts": "Mostra le bozze",
       "search": "Cerca numero, PO o modello",
-      "foot": {
-        "after": "Seguono gli ordini usciti dalla produzione, dal più recente.",
-        "sorted": "Ordinati: {sort}.",
-        "use": "Urgenza cliente: {used} di al massimo {max} urgenti ora.",
-        "off": "L'urgenza cliente è spenta per {customer}",
-        "useEach": "Urgenza cliente: {companies} urgenti ora.",
-        "useCompany": "{company} {used} di al massimo {max}"
-      },
       "card": {
         "inWork_one": "{count} ordine in lavoro",
         "inWork_other": "{count} ordini in lavoro",
@@ -389,8 +381,6 @@
     "overview": {
       "where": "La situazione di {customer}",
       "headline": {
-        "inWork_one": "{count} ordine in lavoro",
-        "inWork_other": "{count} ordini in lavoro",
         "toConfirm_one": "{count} ordine da confermare",
         "toConfirm_other": "{count} ordini da confermare",
         "holds_one": "{count} blocco",

@@ -129,14 +129,13 @@ import type { ReadyOrder } from '../../../warehouse/shipments/api'
 import type { NewShipmentModel } from '../../../warehouse/shipments/list/list-model'
 import { abilitiesOf as shippingAbilitiesOf } from '../../../warehouse/shipments/model'
 import type { OrderPhase, OrderSort } from '../../orders/api'
-import { abilitiesOf as orderAbilitiesOf, sortChoicesOf } from '../../orders/model'
+import { abilitiesOf as orderAbilitiesOf } from '../../orders/model'
 import { replyComposerContext, replyTargetsOf, type ReplyManyModel } from '../../orders/list/reply-many'
 import { NAMESPACE as SHEET_NS, noteTargetsOf } from '../../orders/list/sheet/model'
 import type { ShipTogetherModel } from '../../orders/list/sheet/ship'
 import { urgencyDialogOf, urgencyLeftOf, type SheetUrgencyModel } from '../../orders/list/sheet/urgency'
 import type { BeforeOrderCounts } from './before-order'
-import { workFootOf, type UrgencyFoot } from './urgency-foot'
-import { WorkFoot } from './view/WorkFoot'
+import type { UrgencyFoot } from './urgency-foot'
 import type { WorkRoom } from './view/WorkTab'
 // ---- end cw T.1
 // ---- F-CO-103 (customer page › Overview): the tab's rules over each case's own models, drawn by the shared overview kit's parts ----
@@ -709,8 +708,6 @@ function WorkDesign({ work, party }: { work: WorkCase; party: Party }) {
         empty: workEmptyOf(view, null, name, t, `${recordHref}?tab=work&rows=all`, { phase: work.phase ?? null, plain: true, drafts }),
       }
     : {}
-  const sortChoice = sortChoicesOf(true).find((choice) => choice.value === (sort ?? '')) ?? null
-  const foot = workFootOf({ sort, sortWord: sortChoice ? s(`sort.${sortChoice.word}`) : null, customer: name, foot: work.urgencyFoot ?? null, portalHref: `${recordHref}?tab=portal#production-limits`, mayPortal: reader === 'owner' })
   // ---- end cw T.1
   const list: OrdersListModel = {
     prefix: '/w/DEMO',
@@ -779,8 +776,7 @@ function WorkDesign({ work, party }: { work: WorkCase; party: Party }) {
       { tools: work.customise ? { ...workTools, design: { dialog: 'customise' } } : workTools },
       createElement(OrdersListView, { model: work.priceWindow && work.price !== false ? { ...list, priceCheck: priceWindowOf(work.priceWindow) } : list /* F-CP-114 */, actions: work.live ? liveDoors(work, can.price) /* cw T.1 */ : workDoors(work, can.price) }),
     ),
-    // cw T.1 (10-design §3.6): the foot line under the sheet — the order the rows stand in, the customer's urgency state.
-    work.live ? createElement(WithMessages, { namespaces: [SHEET_NS] }, createElement(WorkFoot, { line: foot })) : null,
+    // owr-s2-32 step 4b: no foot line under the sheet (no place in the design).
     work.linesWindow ? createElement(NewOrderWindow, { model: linesWindowOf(work.linesWindow, work.price !== false, party) }) : null, // F-CP-113
   )
 }
@@ -1300,8 +1296,7 @@ export const designScreen = defineDesignScreen<CustomerCase>({
     // SEED-SO-0001 … 0014 of a made-up customer. More ▾, a row's ⋯ and Sort ▾ open by a press in any of these cases.
     { id: 'cw-busy', label: 'cw · Work: a busy customer — 14 orders in all seven groups (2 · 1 · 4 · 1 · 2 · 3 · 1), "Most urgent first"; the customer\'s Urgent 1–3, one "Urgent – asked" (a door), one "Set to regular by us" (locked); our Top, High and Low; late, at risk, on hold, a request to answer, "Asked production"; shipped, done and cancelled rows with no stage; the foot line', model: liveCase() },
     { id: 'cw-busy-widest', label: 'cw · The same in the widest room (from 1765 px of sheet): Priority, Waiting on, Deposit, Pieces, Shipped, Ordered and Supervisor join', model: liveCase({ room: 'widest' }) },
-    { id: 'cw-switch-off', label: 'cw · The customer\'s urgency switch OFF: no customer chip on any row; the foot says "Customer urgency is off for <customer> · Portal settings ›"; "Most urgent first" has no middle part', model: liveCase({ rows: busy().map((row) => ({ ...row, customerUrgency: null, customerUrgencyState: null })), urgencyFoot: { on: false, used: 0, max: 3, companies: [] } }) },
-    { id: 'cw-two-companies', label: 'cw T.0 · Orders at two of our companies: the foot names each with its own numbers ("Seed A 2 of at most 3 · Seed B 1 of at most 3")', model: liveCase({ urgencyFoot: { on: true, used: 3, max: 6, companies: [{ name: 'Seed A', used: 2, max: 3 }, { name: 'Seed B', used: 1, max: 3 }] } }) },
+    { id: 'cw-switch-off', label: 'cw · The customer\'s urgency switch OFF: no customer chip on any row (owr-s2-32 step 4b: no foot line says it)', model: liveCase({ rows: busy().map((row) => ({ ...row, customerUrgency: null, customerUrgencyState: null })), urgencyFoot: { on: false, used: 0, max: 3, companies: [] } }) },
     { id: 'cw-drafts-only', label: 'cw · No order yet, two drafts in the portal: seven zeros in the band, "Before an order: 2 drafts" (F-CQ-303: a door to Quotes & incoming › Customer is writing), the sheet\'s line with the same door', model: liveCase({ rows: [], reads: seedReads([], NO_PHASES), before: { drafts: 2, toAnswer: null, openQuotes: null, orderWaits: null }, urgencyFoot: { on: true, used: 0, max: 3, companies: [] } }) },
     { id: 'cw-no-order', label: 'cw · No order at all: the band keeps its shape with seven zeros, the chips are quiet, "<customer> has no order yet."', model: liveCase({ rows: [], reads: seedReads([], NO_PHASES), before: NO_BEFORE_ORDER, urgencyFoot: null }) },
     { id: 'cw-all-done', label: 'cw · Everything done: three orders delivered or closed and one cancelled — no stage, no chip, nothing waits', model: liveCase({ rows: busy().slice(10), reads: seedReads(busy().slice(10), { ...NO_PHASES, DONE: 3, CANCELLED: 1 }), before: NO_BEFORE_ORDER, urgencyFoot: { on: true, used: 0, max: 3, companies: [] } }) },

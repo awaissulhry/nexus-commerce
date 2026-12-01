@@ -192,7 +192,8 @@ describe('walk W-2, W-24: the New shipment window carries its own styles; the do
     for (const name of ['fw-sh-fields', 'fw-sh-dialog']) expect(dialog, name).toContain(name)
   })
   it('"Portal settings ›" and the existing-draft door: link colour, no underline until hover, a focus ring (tokens only)', () => {
-    for (const [file, selector] of [['../../customers/record/view/work-foot.css', '.fw-cw-foot a'], ['./view/ship-together.css', '.fw-sst-hint a']] as const) {
+    // owr-s2-32 step 4b (pin moved): the customer Work tab's foot line went (no place in the design) — its door with it; the draft door stays.
+    for (const [file, selector] of [['./view/ship-together.css', '.fw-sst-hint a']] as const) {
       const css = read(file)
       expect(css, file).toMatch(new RegExp(`${selector.replace('.', '\\.')}[^{]*\\{[^}]*color: var\\(--nds-text-link\\);[^}]*text-decoration: none;`))
       expect(css, file).toMatch(/a:hover[^{]*\{\s*text-decoration: underline;/)
@@ -416,9 +417,10 @@ describe('walk W-3, W-20, W-22, W-23: the menus and the windows of the bar', () 
 // ============================================================ E. the phone, the foot, the windows ============================================================
 
 describe('walk W-15, W-26, W-32: the foot, the "Waiting for <customer>" window, the phone\'s door to the work orders', () => {
-  it('W-15: the foot line is the quiet foot look (small, muted, set in like the card\'s own foot strip)', () => {
-    const css = read('../../customers/record/view/work-foot.css')
-    expect(css).toMatch(/\.fw-cw-foot \{[^}]*padding: 0 var\(--nds-space-12\);[^}]*font-size: var\(--nds-font-size-xs\);[^}]*color: var\(--nds-text-muted\);/)
+  // owr-s2-32 step 4b (pin moved; S2's answer, the Owner 11-29): the foot line under the customer's Work sheet went — no place in the design.
+  it('W-15: no foot line under the customer\'s Work sheet (the design\'s card ends with its rows)', () => {
+    expect(() => read('../../customers/record/view/work-foot.css')).toThrow()
+    expect(read('../../customers/record/view/WorkTab.tsx')).not.toContain('WorkFoot')
   })
   it('W-26: the window is the wide one — the portal\'s requests card fits with "Asked by" on screen and the date whole', () => {
     expect(read('../../customers/record/view/WaitingForCustomerDialog.tsx')).toContain(`<Modal open onClose={onClose} size="xl" title={t('customers.work.window.customerTitle', { customer: party.name })}>`)

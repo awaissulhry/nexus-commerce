@@ -89,7 +89,7 @@ export function headlineOf(input: OverviewInput): OverviewHeadline {
   const toConfirm = input.counts.counts?.byKind.portalOrders?.TO_ANSWER ?? null
   const counts: Say[] = []
   if (work) {
-    counts.push(ov('headline.inWork', { count: work.inWork }))
+    counts.push(say('customers.work.card.inWork', { count: work.inWork })) // the Work card's own words for its own number (one word per thing)
     if (toConfirm !== null) counts.push(ov('headline.toConfirm', { count: toConfirm }))
   }
   const late = numbers && numbers.late > 0 ? depth('promises.late', { count: numbers.late }) : null

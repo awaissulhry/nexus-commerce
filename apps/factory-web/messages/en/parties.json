@@ -272,14 +272,6 @@
       "emptyDrafts_other": "{count} drafts are being written in the portal — never counted as orders.",
       "showDrafts": "Show the drafts",
       "search": "Search number, PO or style",
-      "foot": {
-        "after": "Orders that left production follow, newest first.",
-        "sorted": "Sorted: {sort}.",
-        "use": "Customer urgency: {used} of at most {max} urgent now.",
-        "off": "Customer urgency is off for {customer}",
-        "useEach": "Customer urgency: {companies} urgent now.",
-        "useCompany": "{company} {used} of at most {max}"
-      },
       "card": {
         "inWork_one": "{count} order in work",
         "inWork_other": "{count} orders in work",
@@ -389,8 +381,6 @@
     "overview": {
       "where": "Where {customer} stands",
       "headline": {
-        "inWork_one": "{count} order in work",
-        "inWork_other": "{count} orders in work",
         "toConfirm_one": "{count} order to confirm",
         "toConfirm_other": "{count} orders to confirm",
         "holds_one": "{count} hold",

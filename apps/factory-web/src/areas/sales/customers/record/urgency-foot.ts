@@ -7,8 +7,9 @@ import { getCustomerUrgency, type CustomerUrgency } from '../../../_shared/custo
 import { useCoalesced } from '../../orders/hooks'
 
 /**
- * F-CW-302 (10-design §3.6; lead settle S35) — the Work tab's foot line, the part about the customer's urgency: "Customer urgency: 3
- * of at most 3 urgent now." or, while the customer's switch is off, "Customer urgency is off for Seed Racing · Portal settings ›".
+ * F-CW-302 (10-design §3.6; lead settle S35) — the customer's urgency as the Work tab reads it: whether the customer's switch is on (the
+ * sheet's urgency acts), how many of its orders are urgent of at most how many. owr-s2-32 step 4b (S2's answer; the Owner 11-29: words
+ * with no place in the design are left out): the foot LINE that said it under the sheet went — the read stays for the switch.
  *
  * Host-only: ONE read, GET /production/brands/:partyId/urgency (the read the work order's Customer card makes), made ONLY on the
  * customer's Work tab and ONLY with workorders.view — never on Sales › Orders or Made to measure (several customers: no one switch).
@@ -78,51 +79,4 @@ export function useUrgencyFoot(partyId: string, enabled: boolean): UrgencyFoot |
   const again = useCoalesced(() => read.current(), 800)
   useLiveBus({ onChange: (change) => urgencyFootTouched(change.type) && again(), onReconnect: again }, enabled)
   return foot
-}
-
-// ---- the foot line as the tab draws it ------------------------------------------------------------------------------------------------
-
-/** One word of the foot, with the catalogue that says it: the sheet's (`orders-sheet`) or the customer page's (`parties`). */
-export interface FootWords {
-  readonly ns: 'sheet' | 'parties'
-  readonly key: string
-  readonly params?: Readonly<Record<string, string | number>>
-}
-
-export interface WorkFootLine {
-  /** The sort in bold: "Most urgent first" (with its rule) — or null when another sort is on (then `sorted` says it). */
-  readonly urgent: { readonly rule: FootWords; readonly after: FootWords } | null
-  /** "Sorted: Newest first." under any other sort. */
-  readonly sorted: FootWords | null
-  /** "Customer urgency: 3 of at most 3 urgent now." or "Customer urgency is off for Seed Racing" — null: not read (no right, or it failed). */
-  readonly urgency: FootWords | null
-  /**
-   * T.0: orders at more than one company — one part per company ("Seed A 2 of at most 3"), joined with " · " into `urgency`'s
-   * `{companies}` ("Customer urgency: Seed A 2 of at most 3 · Seed B 1 of at most 3 urgent now."). Empty: `urgency` says it whole.
-   */
-  readonly each: readonly FootWords[]
-  /** The ONE quiet door of a switch that is off, only for a reader who may change it: the customer's Portal settings. */
-  readonly portalHref: string | null
-}
-
-/**
- * The Work tab's foot line (10-design §3.6): the order the rows stand in, said in the reader's words — never "the planning order" —
- * and the customer's urgency state. While the switch is off the rule has no middle part and the line says so, with the door to the
- * customer's Portal settings when the reader may change it there (`mayPortal`).
- */
-export function workFootOf(input: { readonly sort: string | null; readonly sortWord: string | null; readonly customer: string; readonly foot: UrgencyFoot | null; readonly portalHref: string; readonly mayPortal: boolean }): WorkFootLine {
-  const off = input.foot !== null && !input.foot.on
-  const urgent = input.sort === 'urgent' ? { rule: off ? ({ ns: 'sheet', key: 'sort.urgentRuleOff' } as const) : ({ ns: 'sheet', key: 'sort.urgentRule', params: { customer: input.customer } } as const), after: { ns: 'parties', key: 'customers.work.foot.after' } as const } : null
-  const sorted = urgent || !input.sortWord ? null : ({ ns: 'parties', key: 'customers.work.foot.sorted', params: { sort: input.sortWord } } as const)
-  // T.0: while the switch is on and the customer has orders at more than one company, each company is named with its own numbers.
-  const each: FootWords[] = input.foot !== null && !off ? input.foot.companies.map((entry) => ({ ns: 'parties', key: 'customers.work.foot.useCompany', params: { company: entry.name, used: entry.used, max: entry.max } })) : []
-  const urgency: FootWords | null =
-    input.foot === null
-      ? null
-      : off
-        ? { ns: 'parties', key: 'customers.work.foot.off', params: { customer: input.customer } }
-        : each.length > 0
-          ? { ns: 'parties', key: 'customers.work.foot.useEach' }
-          : { ns: 'parties', key: 'customers.work.foot.use', params: { used: input.foot.used, max: input.foot.max } }
-  return { urgent, sorted, urgency, each, portalHref: off && input.mayPortal ? input.portalHref : null }
 }
