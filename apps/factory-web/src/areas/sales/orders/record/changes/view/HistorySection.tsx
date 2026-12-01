@@ -15,7 +15,7 @@ import { said } from '../../../../../home/approvals/requests/model'
 import type { WorkOrderChange } from '../../../../../home/approvals/work-order-changes/api'
 import { money } from '../../../../quotes/model'
 import type { Order } from '../../../api'
-import { customerNameOf } from '../../customer-name' // owr-s2-37a step 1: the customer's short name (the design's custOf(o).name)
+import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a: the customer's short name (the design's custOf(o).name; the ONE rule)
 import type { Change } from '../../../depth/api'
 import { NAMESPACE as DEPTH } from '../../../depth/model'
 import type { DiscussPart } from '../../dock/discuss'
@@ -165,7 +165,7 @@ function ChangeRowView({ row, order, model, actions }: { row: ChangeRow; order: 
     const day = dayTimeOf(at, asOf, locale)
     return day.today ? t('changesTab.today', { time: day.time }) : t('changesTab.dayTime', { date: day.date, time: day.time })
   }
-  const customer = customerNameOf(order) ?? ''
+  const customer = (order.party ? customerNameOf(order.party) : '')
   const tags: { key: string; tone: 'success' | 'warning' | 'danger' | 'info' | 'neutral'; words: string }[] = []
   const lines: { key: string; text: ReactNode; quote?: boolean }[] = []
   const meta: string[] = []

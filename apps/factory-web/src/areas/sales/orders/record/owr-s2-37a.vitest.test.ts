@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { LOCALES } from '../../../../lib/i18n/locales'
-import { customerNameOf } from './customer-name'
+import { customerNameOf } from '../../../../lib/order-cells/customer-name'
 import { ORDER_FLOW_NS } from './flow-words'
 import { designPlanOf } from './money/pay-rows'
 import type { PlanAct, PlanRow } from './money/plan'
@@ -14,48 +14,68 @@ import { moneyMoreEntries } from './money/view/MoneyMore'
  */
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+const HELPER = '../../../../lib/order-cells/customer-name.ts'
+/** The order page's parts that write the customer's short name (owr-s2-37a step 1, step 4). */
+const PARTS = ['./view/overview/FactsCard.tsx', './view/overview/LinkedCard.tsx', './view/overview/RequestsCard.tsx', './changes/view/WaitingSection.tsx', './changes/view/AgreementSection.tsx', './changes/view/HistorySection.tsx', './changes/view/FreezeSection.tsx', './view/FilesTab.tsx', './money/view/InvoicesSection.tsx', './money/view/PaymentsSection.tsx', './money/view/MoneyMore.tsx']
 
 // ---- step 1: C-name — the customer's SHORT name wherever the design writes `custOf(o).name` ("Seed Racing") -----------------------
-describe('owr-s2-37a step 1: the customer\'s short name (the trade name, else the legal name) on the order page', () => {
+// owr-s2-37a (S2's yes): ONE rule for the sheet (owr-s2-37b) and the order page — lib/order-cells/customer-name.ts.
+describe('owr-s2-37a step 1: the customer\'s short name (the trade name, else the legal name) — ONE rule, lib/order-cells', () => {
   const party = { code: 'SEED-C1', legalName: 'Seed Customer One S.r.l.', tradeName: 'Seed Racing' }
-  it('ONE rule: the trade name, else the legal name; a blank trade name is no name; no customer: null', () => {
-    expect(customerNameOf({ party })).toBe('Seed Racing')
-    expect(customerNameOf({ party: { ...party, tradeName: null } })).toBe('Seed Customer One S.r.l.')
-    expect(customerNameOf({ party: { code: party.code, legalName: party.legalName } })).toBe('Seed Customer One S.r.l.') // an older read: no tradeName
-    expect(customerNameOf({ party: { ...party, tradeName: '   ' } })).toBe('Seed Customer One S.r.l.')
-    expect(customerNameOf({ party: null })).toBeNull()
+  it('ONE rule: the trade name, else the legal name; a blank trade name is no name — for the order read and the sheet row alike', () => {
+    expect(customerNameOf(party)).toBe('Seed Racing')
+    expect(customerNameOf({ ...party, tradeName: null })).toBe('Seed Customer One S.r.l.')
+    expect(customerNameOf({ legalName: party.legalName })).toBe('Seed Customer One S.r.l.') // an older read: no tradeName
+    expect(customerNameOf({ ...party, tradeName: '   ' })).toBe('Seed Customer One S.r.l.')
+    // the orders sheet's row names the legal name `name` (owr-s2-37b's read)
+    const row = { id: 'p1', code: 'C-ALPHA', name: 'Alpha Racing S.r.l.', tradeName: 'Alpha Racing' as string | null }
+    expect(customerNameOf(row)).toBe('Alpha Racing')
+    expect(customerNameOf({ name: row.name })).toBe('Alpha Racing S.r.l.')
   })
 
-  it('the rule is the domain\'s (never a copy): the helper delegates to partyNameOf', () => {
-    const helper = read('./customer-name.ts')
+  it('the rule is the domain\'s (never a copy): the helper delegates to partyNameOf; lib/order-cells imports no office code', () => {
+    const helper = read(HELPER)
     expect(helper).toContain("import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'")
-    expect(helper).toContain('partyNameOf({ legalName: order.party.legalName, tradeName: order.party.tradeName ?? null })')
+    expect(helper).toContain("partyNameOf({ legalName: 'legalName' in party ? party.legalName : party.name, tradeName: party.tradeName ?? null })")
+    expect(helper).not.toMatch(/from '\.\.\/\.\.\/(areas|portal|app|shell)/)
+  })
+
+  it('the three places import the ONE helper: the orders sheet (map.ts), the order band (OrderRecordView), the order page\'s parts', () => {
+    const one = /import \{ customerNameOf \} from '(?:\.\.\/)+lib\/order-cells\/customer-name'/
+    expect(read('../list/office-sheet/map.ts')).toMatch(one)
+    expect(read('../list/office-sheet/map.ts')).not.toContain('export const customerNameOf')
+    expect(read('./view/OrderRecordView.tsx')).toMatch(one)
+    expect(read('./view/OrderRecordView.tsx')).toContain('ref: order.party ? customerNameOf(order.party) : undefined')
+    expect(read('./view/OrderRecordView.tsx')).not.toContain('order.party?.tradeName ?? order.party?.legalName')
+    for (const file of PARTS) expect(read(file), file).toMatch(one)
+    // no second rule left anywhere on the order page
+    expect(() => read('./customer-name.ts')).toThrow()
   })
 
   it('Order facts CUSTOMER and Linked records\' Customer › say the short name (prototype rec.js:110, :118)', () => {
-    expect(read('./view/overview/FactsCard.tsx')).toContain('<dd>{order.party ? <>{customerNameOf(order)} <span className="fw-flow-code">{order.party.code}</span></> : \'—\'}</dd>')
-    expect(read('./view/overview/LinkedCard.tsx')).toContain('{words.door(customerNameOf(order) ?? order.party.legalName)}')
+    expect(read('./view/overview/FactsCard.tsx')).toContain('<dd>{order.party ? <>{customerNameOf(order.party)} <span className="fw-flow-code">{order.party.code}</span></> : \'—\'}</dd>')
+    expect(read('./view/overview/LinkedCard.tsx')).toContain('{words.door(customerNameOf(order.party))}')
     // "Waiting on <customer>" on the Overview's Asks & changes too (prototype rec.js:528 waitingGroups, both tabs).
-    expect(read('./view/overview/RequestsCard.tsx')).toContain("const customer = customerNameOf(order) ?? ''")
+    expect(read('./view/overview/RequestsCard.tsx')).toContain("const customer = order.party ? customerNameOf(order.party) : ''")
   })
 
   it('the Changes tab: Waiting, the agreement, the history and the freeze name the short name (prototype rec.js:528, :590, :592)', () => {
     for (const file of ['WaitingSection', 'AgreementSection', 'HistorySection', 'FreezeSection']) {
       const source = read(`./changes/view/${file}.tsx`)
-      expect(source, file).toContain("customerNameOf(order) ?? ''")
+      expect(source, file).toContain("(order.party ? customerNameOf(order.party) : '')")
       expect(source, file).not.toContain("order.party?.legalName ?? ''")
     }
   })
 
   it('M-59 "Who can see it" (the Files tab hands the window its party) and Money\'s "All money of …" say the short name', () => {
-    expect(read('./view/FilesTab.tsx')).toContain('const party = order.party ? { name: customerNameOf(order) ?? order.party.legalName } : null')
+    expect(read('./view/FilesTab.tsx')).toContain('const party = order.party ? { name: customerNameOf(order.party) } : null')
     const invoices = read('./money/view/InvoicesSection.tsx')
-    expect(invoices).toContain("t('money.allMoney', { customer: customerNameOf(order) ?? order.party.legalName })")
+    expect(invoices).toContain("t('money.allMoney', { customer: customerNameOf(order.party) })")
     expect(invoices).not.toContain("t('money.allMoney', { customer: order.party.legalName })")
   })
 
-  it('brand wall: the name is the order\'s OWN customer (the order read\'s party), no new read and no other party', () => {
-    for (const file of ['./customer-name.ts', './view/overview/FactsCard.tsx', './view/overview/LinkedCard.tsx']) expect(read(file), file).not.toMatch(/fetch\(|api\.(get|post)|parties\//)
+  it('brand wall: the name is the order\'s OWN customer (the read\'s party), no new read and no other party', () => {
+    for (const file of [HELPER, './view/overview/FactsCard.tsx', './view/overview/LinkedCard.tsx']) expect(read(file), file).not.toMatch(/fetch\(|api\.(get|post)|parties\//)
   })
 })
 
@@ -139,7 +159,7 @@ describe('owr-s2-37a step 4: the Money tab as the design — the cards\' acts in
   it('the head\'s ask: "Ask <customer> for the payment" runs the row\'s Send the page (the deposit link window), held in its words', () => {
     const payments = read('./money/view/PaymentsSection.tsx')
     expect(payments).toContain("actions?.onDialog?.({ kind: 'depositLink', requestId: ask.row.request!.id })")
-    expect(payments).toContain("{f('owr.money.askPay', { customer: customerNameOf(order) ?? '' })}")
+    expect(payments).toContain("{f('owr.money.askPay', { customer: order.party ? customerNameOf(order.party) : '' })}")
     expect(payments).toContain("more={!model.flow && head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}")
   })
   it('the rows: ONE raised row a step — the mark, "<b>step</b> · <b>amount</b>", the due words small, the chip, the ONE act, the row\'s menu', () => {

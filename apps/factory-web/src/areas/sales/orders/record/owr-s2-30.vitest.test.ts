@@ -221,7 +221,8 @@ describe('owr-s2-30 step 9: the order band — "<number> · New order" with no s
     expect(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBe('Nuovo ordine')
   })
   it('the ref: the trade name (the server\'s additive party.tradeName), else the legal name', () => {
-    expect(view).toContain('ref: order.party?.tradeName ?? order.party?.legalName')
+    // owr-s2-37a (pin moved): the band's ref through the ONE rule (lib/order-cells/customer-name.ts customerNameOf).
+    expect(view).toContain('ref: order.party ? customerNameOf(order.party) : undefined')
     expect(read('../api.ts')).toContain('party: z.object({ code: z.string(), legalName: z.string(), tradeName: z.string().nullable().optional() }).nullable(),')
   })
 })

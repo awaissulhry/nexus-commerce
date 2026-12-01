@@ -15,7 +15,7 @@ import { PartFailed, PartReading, Section } from '../../../../../../lib/record-s
 import { PAYMENTS_ALIASES } from '../layout'
 import { planHistoryHref, planOf, type EarlierRow, type PlanModel } from '../plan'
 import { designPlanOf } from '../pay-rows' // owr-s2-37a step 4: the design face's rows and the head's ask
-import { customerNameOf } from '../../customer-name' // owr-s2-37a step 4: "Ask <customer> for the payment"
+import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a step 4: "Ask <customer> for the payment" (the ONE rule)
 import { stillToPayOf } from '../totals'
 import { Fold } from './parts' // F-CM-k1: the shared fold
 import { PlanRowView } from './PlanRow'
@@ -65,7 +65,7 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
   const askButton =
     ask && ask.row.request ? (
       <Button key="ask" size="sm" heldReason={ask.act.held ? say(ask.act.held) : busy} onClick={() => actions?.onDialog?.({ kind: 'depositLink', requestId: ask.row.request!.id })}>
-        <Send size={13} aria-hidden /> {f('owr.money.askPay', { customer: customerNameOf(order) ?? '' })}
+        <Send size={13} aria-hidden /> {f('owr.money.askPay', { customer: order.party ? customerNameOf(order.party) : '' })}
       </Button>
     ) : null
   return (

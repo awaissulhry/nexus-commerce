@@ -95,6 +95,7 @@ import { BandPeople, BandPicture, BandTags, useBackWords } from '../band/view/Ba
 import { OrderActWindows } from '../band/ActWindows'
 import { useFlowWords } from '../flow-words'
 import { PeopleCard } from './overview/PeopleCard'
+import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-37a (S2's yes): the band's ref, the ONE rule of the customer's short name
 // ---- end owb-of5
 
 export type { OrderRecordActions, OrderRecordModel } from '../record-model'
@@ -591,7 +592,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           // owr-b-3 (F1, D12, W12): `doorsOnPage` — those doors live on the Overview, so the design band draws no ⋯, no Print, no Live;
           // `chatInBand` — the design draws Chat in the order's band.
           // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `ref: custOf(o).name`): the customer's SHORT name (its trade name), else its legal name.
-          ...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party?.tradeName ?? order.party?.legalName } : {}),
+          ...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {}),
         }}
       >
         <BandDoorsContext.Provider value={model.flow ? { live: shellSlot.status, more, moreLabel: t('record.more') } : null}>

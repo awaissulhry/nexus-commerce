@@ -49,7 +49,7 @@ describe('F-OP-118: Money = this order\'s share', () => {
     expect(invoices).toContain("extraHead={t('money.share')}")
     expect(readFileSync(new URL('./money/view/parts.tsx', import.meta.url), 'utf8')).toContain('<div className="fw-om-ir-am fw-om-ir-share">{extraHead}</div>')
     // owr-s2-37a step 1 (C-name): "All money of <customer> ›" names the customer's SHORT name (the design's custOf(o).name).
-    expect(invoices).toContain("t('money.allMoney', { customer: customerNameOf(order) ?? order.party.legalName })") // F-CM-104 (W1.4)
+    expect(invoices).toContain("t('money.allMoney', { customer: customerNameOf(order.party) })") // F-CM-104 (W1.4)
     expect(invoices).toContain('?tab=money#invoices`') // F-CM-104: it lands on the customer's Invoices & credit notes
     const totals = readFileSync(new URL('./money/view/TotalsSection.tsx', import.meta.url), 'utf8')
     expect(totals).toContain('const totals = totalsOf({ order, settlement: settlementPart?.value ?? null, can: model.can,')

@@ -7,7 +7,7 @@ import { recordAddress } from '../../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../../shell/nav/office-nav'
 import { orderProfitabilityHref } from '../../../../../finance/margins/model'
 import type { ChainInvoice, Order } from '../../../api'
-import { customerNameOf } from '../../customer-name'
+import { customerNameOf } from '../../../../../../lib/order-cells/customer-name'
 import { useFlowWords } from '../../flow-words'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { invoicesOf } from '../invoices'
@@ -52,7 +52,7 @@ export function MoneyMore({ order, model, actions }: { order: Order; model: Orde
     const invoiceHref = (invoice: ChainInvoice) => `${model.prefix}${recordAddress({ type: 'Invoice', id: invoice.id, label: invoice.number ?? undefined, companyId: order.companyId }, OFFICE_PAGES)}`
     const empty = invoicesOf({ order, settlement: model.settlement?.value ?? null, sdi: model.sdi, can: model.can, invoiceHref, prefix: model.prefix }).rows.length === 0 && !model.settlement?.problem
     const statementHref = `${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}?tab=money#invoices`
-    groups.push({ id: 'invoices', title: t('moneyTab.invoices.title'), items: invoicesHeadItems({ t, prefix: model.prefix, statement: empty && order.party ? { customer: customerNameOf(order) ?? order.party.legalName, href: statementHref } : null }) })
+    groups.push({ id: 'invoices', title: t('moneyTab.invoices.title'), items: invoicesHeadItems({ t, prefix: model.prefix, statement: empty && order.party ? { customer: customerNameOf(order.party), href: statementHref } : null }) })
   }
   // Price check (the price grain, its read in): Customer's price… and Change our price › first, then the card's own ⋯.
   const read = model.can.price ? model.priceCheck?.read : undefined

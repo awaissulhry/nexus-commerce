@@ -111,7 +111,8 @@ describe('owb-of-lm2: the Overview in the design\'s order, the band, the tabs', 
     // owr-b-3 (pin moved): the order page keeps its band's doors on the Overview (`doorsOnPage`: no ⋯, Print or Live in the band) and
     // its Chat in the band (`chatInBand`, W12: the design draws Chat on the order band only).
     // owr-s2-30 (pin moved; BASE's final look B-4, prototype rec.js:80 `custOf(o).name`): the customer's short name, else its legal name.
-    expect(view).toContain('...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party?.tradeName ?? order.party?.legalName } : {})')
+    // owr-s2-37a (pin moved): the same short name through the ONE rule customerNameOf (lib/order-cells).
+    expect(view).toContain('...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {})')
     expect(view).toContain('faces={model.flow ? order.people.map((person) => person.name) : undefined')
     expect(view).toContain("return flow && count === 0 ? null : count")
     expect(read('../../band/view/BandParts.tsx')).toContain('<Avatar key={`${index}:${name}`} name={name} size="sm" />')

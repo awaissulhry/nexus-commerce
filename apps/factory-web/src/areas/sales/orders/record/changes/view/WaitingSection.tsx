@@ -13,7 +13,7 @@ import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import { said } from '../../../../../home/approvals/requests/model'
 import type { Order } from '../../../api'
-import { customerNameOf } from '../../customer-name' // owr-s2-37a step 1: the customer's short name (the design's custOf(o).name)
+import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a: the customer's short name (the design's custOf(o).name; the ONE rule)
 import { CHANGE_YES_KIND, NAMESPACE as DEPTH, yesDoorOf } from '../../../depth/model'
 import { YesDoorView } from '../../../depth/view/DepthBand'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
@@ -60,7 +60,7 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
   const search = useSearchParams()?.toString() ?? ''
   const waiting = orderWaitingOf(order, model, locale)
   const title = t('changesTab.waiting.title')
-  const customer = customerNameOf(order) ?? ''
+  const customer = (order.party ? customerNameOf(order.party) : '')
   const asOf = readOf(model.production)?.asOf ?? null
   const when = (at: string) => {
     const day = dayTimeOf(at, asOf, locale)
@@ -246,7 +246,7 @@ function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: Wai
         ? t('changesTab.row.approvalChange')
         : t('changesTab.row.approval', { kind: locale === 'en' ? door.task.kindLabel.en : door.task.kindLabel.it })
       : approval?.question ??
-        rowWordsOf(row, { t, kindWords: (kind) => w.t(`parts.request.kind.${kind}`), locale, customer: customerNameOf(order) ?? '', askWords: (asked) => askWordsOf(asked, { kind: w.t(`parts.request.kind.${asked.kind}`), say: t, day: w.day }) })
+        rowWordsOf(row, { t, kindWords: (kind) => w.t(`parts.request.kind.${kind}`), locale, customer: (order.party ? customerNameOf(order.party) : ''), askWords: (asked) => askWordsOf(asked, { kind: w.t(`parts.request.kind.${asked.kind}`), say: t, day: w.day }) })
   // The detail lines: who asked and when, their words, what it meant when they asked, what the customer reads of it.
   const detail: { key: string; text: string; quote?: boolean }[] = []
   if (request) {
