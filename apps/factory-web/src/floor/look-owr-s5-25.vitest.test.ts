@@ -103,3 +103,35 @@ describe('step 5 — Handover: the Voice row 28 px under the tiles, Save 88 px h
     expect(src('./leader/view/HandoverWindowView.tsx')).toContain('className={`fw-bk-big fw-bk-dept-fill fw-hand-save ${departmentToneClass(\'purple\')}`}')
   })
 })
+
+describe('step 6 — line boxes and lines at the prototype\'s size (W-90 (h2), W-4 (h2), W-6 (h2), W-19 (h2); P base.css:58 `line-height:1.45`)', () => {
+  const basket = src('./basket/basket.css')
+  const hand = src('./leader/handover.css')
+  const floor = src('./floor.css')
+  const help = src('./basket/help/help2.css')
+
+  it('a section heading\'s line box 26 px: 18 px × 1.45 (Will be late, Which baskets?, the route editor; Handover\'s heading)', () => {
+    expect(ruleOf(basket, '.fw-bk-fs-b')).toContain('line-height: 1.45;')
+    expect(ruleOf(hand, '.fw-hand-what')).toContain('line-height: 1.45;')
+  })
+
+  it('the Department window\'s line at 18 px (P `<p class="muted">` at the window\'s 18), only there; the other windows\' muted lines stay', () => {
+    const rule = ruleOf(floor, '.fw-floor-dialog-line.fw-floor-muted.fw-dpick-note')
+    expect(rule).toContain('font-size: var(--nds-density-font-body);')
+    expect(rule).toContain('line-height: 1.45;')
+    expect(ruleOf(floor, '.fw-floor-muted')).toContain('font-size: var(--nds-density-font-label);')
+    expect(src('./basket/home/view/DepartmentPick.tsx')).toContain('<p className="fw-floor-dialog-line fw-floor-muted fw-dpick-note">')
+    expect(src('./tasks/scans/view/OperationView.tsx')).not.toContain('fw-dpick-note')
+  })
+
+  it('the Problem window\'s lead and the Ask window\'s two questions at 18 px; "What do you need?" 28 px under the people tiles (16 + 12)', () => {
+    const both = ruleOf(help, '.fw-h2-lead,\n.fw-h2-q')
+    expect(both).toContain('font-size: var(--nds-density-font-body);')
+    expect(both).toContain('line-height: 1.45;')
+    expect(ruleOf(help, '.fw-h2-window > .fw-h2-grid + .fw-h2-q')).toContain('margin-top: var(--nds-space-12);')
+    expect(ruleOf(help, '.fw-h2-window')).toContain('gap: var(--nds-density-gap);')
+    // The question follows the people tiles inside the window (the rule's `+` reaches it); the Problem window has no question there.
+    const view = src('./basket/help/view/HelpWindowView.tsx')
+    expect(view).toMatch(/<div className="fw-h2-grid" role="group" aria-label=\{t\('ask\.whom'\)\}>[\s\S]*?<\/div>\s*\) : null\}\s*\{ask \? <p className="fw-h2-q">\{t\('ask\.question'\)\}<\/p> : null\}/)
+  })
+})

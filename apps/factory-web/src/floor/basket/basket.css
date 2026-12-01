@@ -1169,11 +1169,13 @@ button.fw-bk-stepbar:focus-visible {
 }
 /* owr-s5-23 step 5 (look W-90 (h); P fplus.js:162 / fsteps.js:67, 88-89 `<div class="b">`, v2.css:35 `.b{font-weight:600}`, v2.css:413
    `#modal-root{font-size:var(--d-body)}` = 18 px on the floor): a floor window's section heading ('How many days late?', 'Why?', 'Which
-   baskets?', the route editor's two) at the floor's body size, 18 px — it was the label size, 16 */
+   baskets?', the route editor's two) at the floor's body size, 18 px — it was the label size, 16.
+   owr-s5-25 step 6 (look W-90 (h2): the line box 21 / P 26 px; P base.css:58 `body{line-height:1.45}`): 18 px × 1.45. */
 .fw-bk-fs-b {
   margin: 0;
   font-size: var(--nds-density-font-body);
   font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.45;
 }
 .fw-bk-srows {
   display: grid;

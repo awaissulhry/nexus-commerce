@@ -6,11 +6,13 @@
   gap: var(--nds-space-14);
 }
 /* owr-s5-23 step 5 (look W-90 (h); P fplus.js:165 `<div class="b">What must the next shift know?</div>`, v2.css:35 `.b{font-weight:600}`
-   at the window's 18 px): the heading as every floor window's section heading (basket.css `.fw-bk-fs-b`) — 18 px, semibold (it was bold) */
+   at the window's 18 px): the heading as every floor window's section heading (basket.css `.fw-bk-fs-b`) — 18 px, semibold (it was bold).
+   owr-s5-25 step 6 (look W-90 (h2): the line box 21 / P 26 px; P base.css:58 `body{line-height:1.45}`): 18 px × 1.45. */
 .fw-hand-what {
   margin: 0;
   font-size: var(--nds-density-font-body);
   font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.45;
 }
 .fw-hand-tiles {
   display: grid;
