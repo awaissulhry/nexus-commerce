@@ -6,7 +6,8 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { AskChangeBody, type AskChangeWindowModel } from './view/AskChangeWindow'
-import { ClaimWindowBody, type ClaimWindowModel } from './view/ClaimWindow'
+import { ClaimWindowBody, type ClaimWindowModel } from '../../../lib/order-claim/view/ClaimWindow' // owr-s2-33: ONE window, both doors
+import { ReaderProvider } from '../../../lib/i18n/provider'
 import { WrittenLook } from './view/overview/LookCards'
 import { textCardOf } from '../../../lib/order-draft/written'
 import { ChangeLog } from '../../../lib/change-log/view/ChangeLog'
@@ -102,7 +103,8 @@ describe('C-P7 — "Report a complaint or a return": the design’s choice cards
     failed: null,
     ...over,
   })
-  const draw = (over: Partial<ClaimWindowModel> = {}) => render(createElement(ClaimWindowBody, { model: claimModel(over), actions: { onClose: () => undefined } }))
+  // owr-s2-33: the portal reads the window as a reader outside (its words: "Report…", "Tell the factory")
+  const draw = (over: Partial<ClaimWindowModel> = {}) => render(createElement(ReaderProvider, { reader: 'outside', children: createElement(ClaimWindowBody, { model: claimModel(over), actions: { onClose: () => undefined } }) }))
 
   it('each card: the icon tile first, then the words, then the radio at the RIGHT; the picked card is filled', () => {
     const html = draw()
@@ -112,7 +114,7 @@ describe('C-P7 — "Report a complaint or a return": the design’s choice cards
     expect(html).toContain('class="fw-pord-choice is-on" data-kind="COMPLAINT"')
     expect(html).toContain('class="fw-pord-choice" data-kind="RETURN"')
     expect(html).not.toContain('nds-radiocard')
-    const css = read('./view/order-tabs.css')
+    const css = read('../../../lib/order-claim/claim-window.css') // owr-s2-33: the cards' rules live with the ONE window
     expect(css).toContain('.fw-pord-choice.is-on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }')
   })
 

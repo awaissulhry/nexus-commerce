@@ -4,9 +4,10 @@ import { blankLogDraft } from './model'
 import { logDraftOf } from './use-log-complaint'
 
 /**
- * F-OS-303 (order SHIPMENTS tab; 13-backend §7 "Log a complaint…") — Log complaint, extracted from ComplaintsPage so the order's
- * Shipments tab opens the SAME window in place: blank on the Complaints page (`?new=1`); from the tab, this customer and order and,
- * from a shipment's row, that shipment (the create takes `shipmentId`). Made-up data only.
+ * F-OS-303 (order SHIPMENTS tab; 13-backend §7 "Log a complaint…") — Log complaint, extracted from ComplaintsPage: blank on the
+ * Complaints page (`?new=1`); a seed gives one customer, order and shipment (the create takes `shipmentId`). owr-s2-33 (W-14f): the
+ * order's Shipments tab no longer opens this big form — it opens the design's ONE "Log a complaint or a return" window (record/claim,
+ * through the same POST /quality/complaints); Quality's own page keeps this form. Made-up data only.
  */
 
 const party = { id: 'party-a', code: 'SEED-C1', legalName: 'Seed Customer One', tradeName: null }
@@ -19,14 +20,15 @@ describe('the window\'s first draft', () => {
   })
 })
 
-describe('one window, one state: ComplaintsPage and the tab both use the hook (extracted, never copied)', () => {
+describe('one window, one state: ComplaintsPage uses the hook (extracted, never copied); the order page opens the ONE claim window', () => {
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-  it('ComplaintsPage keeps no Log complaint state of its own; the door draws the same LogComplaintModal', () => {
+  it('ComplaintsPage keeps no Log complaint state of its own; the order\'s tab no longer mounts this form (owr-s2-33)', () => {
     const page = source('./ComplaintsPage.tsx')
     expect(page).toContain('useLogComplaint({')
     expect(page).not.toMatch(/setLog\(|logComplaint\(|previewComplaint\(/)
-    expect(source('./LogComplaintDoor.tsx')).toContain('<LogComplaintModal model={door.model} prefix={prefix} actions={{ ...door.actions, onLogClose: onClose }} />')
-    expect(source('../../sales/orders/record/use-shipments-acts.ts')).toContain('createElement(LogComplaintDoor, {')
+    const tab = source('../../sales/orders/record/use-shipments-acts.ts')
+    expect(tab).not.toContain('LogComplaintDoor')
+    expect(tab).toContain('createElement(OfficeClaimDoor, {')
   })
   // owr-b-30 (look B-33): at the design's 520 the three-column row cut the file box's words — the photos take their own row
   it('the photos field stands on its own full-width row, after the three-column row (never inside it)', () => {

@@ -499,28 +499,6 @@
     "columnsFailed": "Le colonne non sono state salvate. Riprovate tra un momento."
   },
   "claim": {
-    "title": "Segnalate un reclamo o un reso",
-    "what": "Cosa segnalate",
-    "kind": {
-      "COMPLAINT": {
-        "title": "Un reclamo",
-        "hint": "Qualcosa non va con un capo o un pacco."
-      },
-      "RETURN": {
-        "title": "Un reso",
-        "hint": "Rimandate un capo alla fabbrica."
-      }
-    },
-    "piece": "Quale capo?",
-    "piecePick": "Scegliete il capo…",
-    "size": "taglia {size}",
-    "reason": "Perché torna indietro?",
-    "reasonPick": "Scegliete il motivo…",
-    "text": "Cosa non va? Dite quale capo.",
-    "textPh": "Per esempio: la manica sinistra della tuta 2 è troppo corta",
-    "textAria": "Cosa non va",
-    "send": "Ditelo alla fabbrica",
-    "piecesFailed": "Non è stato possibile leggere i capi di questo ordine.",
     "held": {
       "mayRequest": "Solo i colleghi che possono chiedere resi li segnalano: chiedete al vostro amministratore.",
       "reading": "Stiamo leggendo i capi di questo ordine…",

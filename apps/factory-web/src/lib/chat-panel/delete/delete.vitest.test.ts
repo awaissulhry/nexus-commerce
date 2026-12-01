@@ -139,13 +139,24 @@ describe('owr-s1-10 — the windows as the design (look r28, r32; prototype chat
     expect(html).toMatch(/<span class="fw-rt-av is-px is-px-36 fw-rt-tone-emerald" aria-hidden="true">BB<\/span>/)
     expect(html).toContain('class="fw-cp-delcard"')
   })
-  it('the card is the design\'s .bcard: white, a subtle line, the 4 px grey bar on its start side, radius 10, padding 12, gap 12', () => {
+  // owr-s1-17 (look r30, r31; prototype v2.css:603 `.bcard{border-radius:12px;box-shadow:var(--lift)}`): the card is lifted — radius 12
+  // (moved from 10) and the design's faint lift, light and dark — in both windows (a message, a group)
+  it('the card is the design\'s .bcard: white, a subtle line, the 4 px grey bar on its start side, radius 12, the lift, padding 12, gap 12', () => {
     const css = readFileSync(new URL('./delete.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     const at = css.indexOf('.fw-cp-delcard {')
     const rule = css.slice(at, css.indexOf('}', at))
-    for (const bit of ['background: var(--nds-surface);', 'border: 1px solid var(--nds-border-subtle);', 'border-inline-start: 4px solid var(--nds-border-strong);', 'border-radius: 10px;', 'padding: 12px;', 'gap: 12px;', 'grid-template-columns: auto minmax(0, 1fr);']) expect(rule).toContain(bit)
+    for (const bit of ['background: var(--nds-surface);', 'border: 1px solid var(--nds-border-subtle);', 'border-inline-start: 4px solid var(--nds-border-strong);', 'border-radius: var(--nds-radius-2xl);', 'box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);', 'padding: 12px;', 'gap: 12px;', 'grid-template-columns: auto minmax(0, 1fr);']) expect(rule).toContain(bit)
     expect(rule).not.toContain('surface-raised')
+    expect(rule).not.toContain('border-radius: 10px;')
+    expect(css).toContain('.dark .fw-cp-delcard {\n  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.25);')
     expect(css).toContain('.fw-cp-delcard + .fw-cp-delline {\n  margin-block-start: 14px;')
+  })
+  // owr-s1-17 (look r28, F1 "one person, one colour"): the reader's own message shows the reader's face in the shell's person tone (the
+  // top bar's letters), never the bubble's hashed tone
+  it('the reader\'s own message: the card\'s face is the own tone (the top bar\'s), whatever tone the host passed', () => {
+    const own = render(createElement(MessageDeleteWindow, { open: true, door: 'portal', card: { ...card, you: true }, scope: { forAll: true, forMe: true }, onCancel: () => undefined, onDelete: () => undefined }))
+    expect(own).toMatch(/<span class="fw-rt-av is-px is-px-36 fw-rt-tone-own" aria-hidden="true">BB<\/span>/)
+    expect(own).not.toContain('fw-rt-tone-emerald')
   })
 })
 
