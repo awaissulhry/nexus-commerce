@@ -168,3 +168,15 @@ describe('owr-b-32 32.4 — the floor window’s head and paddings: the design�
     for (const selector of ['.nds-modal.fw-floor-dialog', `${WINDOW} > .nds-modal-h`, `${WINDOW} > .nds-modal-b`]) expect(ruleOf(selector), selector).not.toMatch(RAW)
   })
 })
+
+// owr-b-34 (S5 look7): the floor windows' scrim blurred 3 px, as every window of the design (v2.css:609); the office / portal rule stays theirs
+describe('owr-b-34 — the floor windows\' scrim: blurred 3 px', () => {
+  it('ONE floor-scoped rule on the backdrop of a floor window; no colour', () => {
+    const rule = ruleOf(":root[data-density='floor'] .nds-backdrop:has(> .nds-modal.fw-floor-dialog)")
+    expect(rule).not.toBeNull()
+    expect(rule).toContain('backdrop-filter: blur(3px);')
+    expect(rule).toContain('-webkit-backdrop-filter: blur(3px);')
+    expect(rule).not.toMatch(RAW)
+  })
+})
+

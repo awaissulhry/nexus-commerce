@@ -213,6 +213,14 @@ body {
   }
 }
 
+/* owr-b-34 (S5 look7, shared-asks 2026-12-01 08:02): THE FLOOR WINDOWS' SCRIM BLURRED 3 px, as every window of the design (prototype
+   css/v2.css:609 `.scrim{backdrop-filter:blur(3px)}`); owr-b-11 gave the blur to the office and portal windows only
+   (lib/window-shell/window-frame.css:26-30 leaves `.fw-floor-dialog` out). The floor keeps its own dim; only the blur is added. */
+:root[data-density='floor'] .nds-backdrop:has(> .nds-modal.fw-floor-dialog) {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
 /* owr-b-32 (32.4, look S5 W-4 (h), W-6 (h), W-19, W-76 (h), W-90 (h), W-91 (h)): THE FLOOR WINDOW'S HEAD AND PADDINGS as the design draws
    them (prototype css/v2.css:848 `.modal{…border:1px solid var(--nds-border-subtle)…}`; :849 `.mhead{padding:16px 20px;gap:12px}` over
    css/base.css:220 `.mhead{display:flex;align-items:center;…border-bottom:1px solid var(--nds-border-subtle)}`; :851 `.mbody{padding:18px
