@@ -11,6 +11,7 @@ import { ourWarehouses } from './legs/api'
 import { shipRightsOf } from './legs/model'
 import { shipmentHref } from './view/hrefs'
 import { pictureReader } from '../../../../../lib/record-picture/api'
+import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // F1 (owr-f1-a): the customer's SHORT name (ONE rule)
 import { defaultSiteOf, joinableIds, piecesOf, SHIP_WAYS, shipBodyOf, titleOf, togetherRowsOf, wayHeld, waysOf, type ShipWay, type WarehouseChoice, type WaysChoice } from './ways/model'
 import { ShipWaysView, type ShipWaysViewModel } from './ways/view/ShipWaysView'
 
@@ -119,7 +120,7 @@ function Container({ open, onClose, companyId, orderId }: ShipWholeOrderWindowPr
     state: made ? 'made' : readFailed ? 'failed' : orders === null ? 'reading' : 'ready',
     readProblem: readFailed,
     // An order with nothing released on no shipment is not in the read: the window says so (the act stays held with its words).
-    order: order ? { id: order.salesOrderId, number: order.number, title: titleOf(order), customer: order.party.legalName, pieces: piecesOf(order) } : orders !== null ? { number: '', customer: '', pieces: 0 } : null,
+    order: order ? { id: order.salesOrderId, number: order.number, title: titleOf(order), customer: customerNameOf(order.party), pieces: piecesOf(order) } : orders !== null ? { number: '', customer: '', pieces: 0 } : null,
     ways,
     rows,
     warehouses,

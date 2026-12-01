@@ -63,7 +63,8 @@ export const readyContract = defineContract({
           status: z.string(),
           companyId: id(),
           partyId: id(),
-          party: output({ code: z.string(), legalName: z.string() }),
+          // F1 (owr-f1-a): + the trade name (additive) — the ship window says the customer's SHORT name, as every order screen does.
+          party: output({ code: z.string(), legalName: z.string(), tradeName: z.string().nullable() }),
           /** owb-ss-lm1a (look match, ship.js "2 of 2 pieces ready"): every garment the order asks for (its goods lines; a fee is none). */
           ordered: z.number().int(),
           /** B-OP-070: with together=1, may this order ship with the asked one (joinProblems against it); null: the asked order itself, or no together. */
