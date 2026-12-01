@@ -67,3 +67,14 @@ describe('step 2 — the holder\'s face in a basket row 30 px, the first name 60
     expect(src('./basket/row-words.tsx')).toContain('<PeoplePicture source={{ name }} size="sm" nameBeside />')
   })
 })
+
+describe('step 3 — Me\'s face: 56 px, its letters 0.38 × 56 = 21.3 px (W-84 (f), F7 (f))', () => {
+  it('me.css sets the shared face\'s one letter size on the 56 px face, and no font-size of its own', () => {
+    const face = ruleOf(src('./me/me.css'), '.fw-me-face > .fw-ppic')
+    expect(face).toContain('width: 56px;')
+    expect(face).toContain('height: 56px;')
+    expect(face).toContain('--fw-ppic-letters: calc(56px * 0.38);')
+    expect(face).not.toContain('font-size')
+    expect(src('./me/view/MeView.tsx')).toContain("<PeoplePicture source={{ name: model.name, who: 'person' }} size=\"lg\" />")
+  })
+})
