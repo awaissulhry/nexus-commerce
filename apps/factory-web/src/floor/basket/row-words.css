@@ -30,6 +30,19 @@
   gap: var(--nds-space-6);
   font-weight: var(--nds-font-weight-bold);
 }
+/* owr-s5-28 step 2 (look W-89 (f): the holder's face 24 / P 30 px, letters 10 / P 11.4, the first name 700 / P 600; P floor.js:18 fbRow
+   and fplus.js:169 Give a basket `pFace(b.worker, 30)` + `<span class="b">` (v2.css:35 `.b{font-weight:600}`), measured on :8765 30 × 30,
+   letters 11.4, the name 600): ONLY the two rows P draws at 30 — the home's basket card (BasketCard `.fw-bkc`) and Give a basket's card
+   (BasketCardRow `.fw-ld-card`). The other users of the mark keep this rule: P draws them otherwise (the leader's row lbRow 26, the
+   basket page's fact 26 bold, the Undo bar 26 bold, the Board's card 20) — named in the notes. */
+:is(.fw-bkc, .fw-ld-card) .fw-rw-who {
+  font-weight: var(--nds-font-weight-semibold);
+}
+:is(.fw-bkc, .fw-ld-card) .fw-rw-who > .fw-ppic {
+  width: 30px;
+  height: 30px;
+  --fw-ppic-letters: calc(30px * 0.38);
+}
 /* The PC Board's card (P/ui.js basketCard `.bt`; v2.css `.fl .board .bb .bcard{font-size:15px}`): what the basket is, in the text's
    colour, semibold at the card's 15 px (owb-fl-lm10 row 26: it was 12 px, smaller than the customer's line). */
 .fw-rw-sub.fw-fb-bcard-what {

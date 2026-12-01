@@ -268,3 +268,22 @@
   .fw-rcf-dband:not(.is-thread) .fw-rcf-primary > span:not(.nds-tooltip):has(> :is(.nds-btn, .nds-tooltip)) { display: contents; }
   .fw-rcf-dband .fw-rcf-dacts :is(.nds-btn, .nds-tooltip) { flex: 0 1 auto; }
 }
+
+/* ── owr-b-39 (S2 look round 8 BAND-b; lead d3's GO 2026-12-01): the design's band follows the page column's OWN room as well as the
+   window — each narrow-band rule has a twin `@container main (max-width:653px)` beside its `@container dev (max-width:719px)` (prototype
+   css/v2.css:893 and :396/:399, "twin: the page follows its OWN room (the chat can take room away)"; `.app-main{container:main /
+   inline-size}` base.css:98). Ours: the window rules stay in the phone block above; their twins below apply at 653 px of the BAND's own
+   room — the shell's band slot, or the page's band row without one (a container never styles itself: both hold the band). So a docked
+   chat that leaves the page column 653 px or less narrows the band as a phone's: the ref leaves, the acts take a full row from the left,
+   the design's 12 px sides and 10 px gap, 36 px buttons, the buttons straight in the acts' row. Window-only parts stay in the phone
+   block: the sub-sidebar button's spacer (the shell moves that button by the window) and the conversation full screen (PL4). ── */
+.fw-band-slot, .fw-rcf-band { container: fw-band / inline-size; }
+@container fw-band (max-width: 653px) {
+  .fw-rcf-dref { display: none; }
+  .fw-rcf-dacts { width: 100%; margin-left: 0; justify-content: flex-start; }
+  .fw-rcf-dband { padding-inline: var(--nds-space-12); column-gap: var(--nds-space-10); }
+  .fw-rcf-dband .fw-rcf-dacts .nds-btn, .fw-rcf-dband .fw-rcf-dacts .nds-btn.primary { height: 36px; }
+  .fw-rcf-dband:not(.is-thread) .fw-rcf-dacts > .fw-rcf-primary,
+  .fw-rcf-dband:not(.is-thread) .fw-rcf-primary > span:not(.nds-tooltip):has(> :is(.nds-btn, .nds-tooltip)) { display: contents; }
+  .fw-rcf-dband .fw-rcf-dacts :is(.nds-btn, .nds-tooltip) { flex: 0 1 auto; }
+}
