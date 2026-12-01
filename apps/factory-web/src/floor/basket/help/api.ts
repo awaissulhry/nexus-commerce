@@ -3,6 +3,7 @@ import type { FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
 import type { ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
+import type { SentNote } from '../../me/sent-log'
 import { onlineFirst, type KeepsActions, type OnlineFirst } from '../../queue/online-first'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../../tasks/shared/task-api'
 import { CALL_ANSWER, CALL_SEND } from '../../tasks/help/model'
@@ -92,13 +93,17 @@ export function raisePayload(typeId: string, read: Pick<HelpRead, 'basket'>, ask
   return { typeId, bundleId: read.basket.id, workOrderId: read.basket.workOrderId, ...(askTo ? { askTo } : {}) }
 }
 
-/** One tap tells it: the office's answer at once, or the same action kept on the phone under the same id. */
-export function raiseCall(api: ApiClient, queue: KeepsActions, online: boolean, payload: Readonly<Record<string, unknown>>): Promise<OnlineFirst<TaskOutcome<Raised>>> {
+/**
+ * One tap tells it: the office's answer at once, or the same action kept on the phone under the same id. owr-s5-24 step 7 (look F6 (2)):
+ * `note` — the basket's code and the call type's code, kept on this device for My record when it went at once (never sent).
+ */
+export function raiseCall(api: ApiClient, queue: KeepsActions, online: boolean, payload: Readonly<Record<string, unknown>>, note?: SentNote): Promise<OnlineFirst<TaskOutcome<Raised>>> {
   return onlineFirst(queue, {
     online,
     kind: CALL_SEND,
     payload,
     attempt: (clientEventId) => floorWrite(api, 'POST', '/production/calls/station', { body: { ...payload, clientEventId }, schema: raisedSchema, idempotencyKey: clientEventId }),
+    ...(note ? { note } : {}),
   })
 }
 

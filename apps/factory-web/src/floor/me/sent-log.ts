@@ -17,8 +17,20 @@ export interface SentEntry {
   readonly code: string | null
   /** A call answer's step (SOLVED …); null: none. */
   readonly step: string | null
+  /** owr-s5-24 step 7: a help call's type code (its kind: "Damaged piece"), when the device knew it; absent: none (or an older entry). */
+  readonly typeCode?: string
   readonly occurredAt: string
   readonly workerId: string
+}
+
+/**
+ * owr-s5-24 step 7 (look F6 (2); P/floor.js:88 logRow, P/core.js:588 a problem's line "Problem B-0405 · Damaged piece") — what the
+ * screen knew when it sent the action and its payload does not say (a help call names its basket and type by id only): the basket's
+ * code and the call type's code. Kept on this device for My record only — never sent, never read by the office.
+ */
+export interface SentNote {
+  readonly code?: string | null
+  readonly typeCode?: string | null
 }
 
 const KEY = 'fw-floor-sent-log'
@@ -52,7 +64,7 @@ export function keptSentOf(entries: readonly SentEntry[]): SentEntry[] {
     })
 }
 
-/** An action that went at once: kept on this device for My record (its words only: kind, basket code, step). */
+/** An action that went at once: kept on this device for My record (its words only: kind, basket code, step, a call's type code). */
 export function addSent(entry: SentEntry): void {
   memory = keptSentOf([entry, ...stored()])
   try {
@@ -63,9 +75,14 @@ export function addSent(entry: SentEntry): void {
   for (const listener of listeners) listener()
 }
 
-/** The entry an online action keeps (the payload's basket code and an answer's step; nothing else of it). */
-export function sentEntryOf(kind: string, payload: Readonly<Record<string, unknown>>, id: string, workerId: string, at: Date): SentEntry {
-  return { id, kind, code: typeof payload.code === 'string' && payload.code.trim() !== '' ? payload.code : null, step: typeof payload.step === 'string' ? payload.step : null, occurredAt: at.toISOString(), workerId }
+/**
+ * The entry an online action keeps (the payload's basket code and an answer's step; nothing else of it). owr-s5-24 step 7: `note` — the
+ * basket's code when the payload names none, and a help call's type code (SentNote).
+ */
+export function sentEntryOf(kind: string, payload: Readonly<Record<string, unknown>>, id: string, workerId: string, at: Date, note: SentNote = {}): SentEntry {
+  const code = typeof payload.code === 'string' && payload.code.trim() !== '' ? payload.code : note.code?.trim() || null
+  const typeCode = note.typeCode?.trim() || null
+  return { id, kind, code, step: typeof payload.step === 'string' ? payload.step : null, ...(typeCode ? { typeCode } : {}), occurredAt: at.toISOString(), workerId }
 }
 
 const subscribe = (listener: () => void) => {

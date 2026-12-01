@@ -264,6 +264,8 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
  * wears the basket's picture part at 48 px — the phone's queue keeps no picture, so its shirt mark (the no-picture face); a line of no
  * basket the history mark (a team's ask: a hand) — the basket by its NAME ("B-0001J2"), never its card code, and where it came from →
  * where it went when the kind says both (P: a line from nothing shows only where it went).
+ * owr-s5-24 step 7 (look F6 (2)): a Problem sent at once wears its basket's picture part and "Problem B-0001J2" (the code the phone noted
+ * when it sent it) and its kind's words where "Told" stood.
  */
 function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale: string }) {
   const fw = useFloorWords('floor-help2')
@@ -284,7 +286,12 @@ function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale:
           <span className="fw-me-logwhat">{fw(`me.rec.what.${row.what}`)}</span>
           {name ? <bdi className="fw-me-logcode">{name}</bdi> : null}
         </div>
-        {row.to ? (
+        {row.problemKind ? (
+          // owr-s5-24 step 7 (look F6 (2); P/core.js:588 a problem's line goes from nothing to its kind): "Damaged piece", not "Told"
+          <div className="fw-me-logto">
+            <span>{fw(`problem.code.${row.problemKind}`)}</span>
+          </div>
+        ) : row.to ? (
           <div className="fw-me-logto">
             {row.from ? (
               <>

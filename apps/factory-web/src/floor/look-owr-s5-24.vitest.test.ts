@@ -1,10 +1,18 @@
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { catalogueFor, createTranslator } from '../lib/i18n/messages'
+import { FloorWordsProvider } from '../lib/floor-words/provider'
+import { catalogueFor, createTranslator, messagesFor } from '../lib/i18n/messages'
+import { I18nProvider } from '../lib/i18n/provider'
 import { dayOf } from '../lib/record-thread/parts/time'
 import { senderTone } from '../lib/record-thread/parts/tones'
 import { message, NOW } from './chat/fixtures'
 import { FLOOR_TONES, floorToneOf, quoteLinkOf, rowModelOf, senderKeyOf, type ChatWords } from './chat/model'
+import { myRecordOf } from './me/record'
+import { sentEntryOf } from './me/sent-log'
+import { MeView, type MeModel } from './me/view/MeView'
+import { onlineFirst } from './queue/online-first'
 
 /**
  * owr-s5-24 — the floor's look round 4 rest (look/S5.md rows named per block). Written, run at the end (Owner rule "checks only at the
@@ -125,5 +133,54 @@ describe('step 6 — the Photo window says its title ONCE (F4 (3))', () => {
     expect(parts.match(/\{heading \? <h2 className="fw-floor-section-title">\{title\}<\/h2> : null\}/g)).toHaveLength(2)
     expect(parts).toContain('<PhotoCapture label={title}')
     for (const host of ['./basket/help/view/HelpWindowView.tsx', './leader/view/HandoverWindowView.tsx', './me/view/TellOfficeWindow.tsx', './tasks/incident/view/IncidentView.tsx']) expect(src(host), host).not.toContain('heading={false}')
+  })
+})
+
+describe('step 7 — My record: a sent Problem names its basket and its kind, as the prototype (F6 (2); P/core.js:588, P/floor.js:88)', () => {
+  const CODE = 'BN-EX-0001J2-2'
+  const at = new Date(Date.parse('2026-11-30T10:00:00.000Z'))
+  const payload = { typeId: 't-damaged', bundleId: 'b-1', workOrderId: 'wo-1' }
+  const model = (record: MeModel['record']): MeModel => ({ name: 'Omar Example', role: 'WORKER', profile: null, state: 'ready', departments: [], department: null, languageName: 'English', settings: { large: false, sound: true }, record, locale: 'en', jobs: [] })
+  const draw = (m: MeModel) => renderToString(createElement(FloorWordsProvider, { locale: 'en' }, createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-help2']) }, createElement(MeView, { model: m, onAction: () => undefined }))))
+
+  it('the device keeps what the help window knew: the basket\'s code and the call type\'s code (never sent); none: as before', () => {
+    expect(sentEntryOf('andon.call.send', payload, 'e-1', 'w-1', at, { code: CODE, typeCode: 'DAMAGED' })).toEqual({ id: 'e-1', kind: 'andon.call.send', code: CODE, step: null, typeCode: 'DAMAGED', occurredAt: at.toISOString(), workerId: 'w-1' })
+    expect(sentEntryOf('andon.call.send', payload, 'e-1', 'w-1', at)).toEqual({ id: 'e-1', kind: 'andon.call.send', code: null, step: null, occurredAt: at.toISOString(), workerId: 'w-1' })
+    // the payload's own code wins (a scan names its basket itself)
+    expect(sentEntryOf('production.scan.report', { code: 'BN-EX-0002-1' }, 'e-2', 'w-1', at, { code: CODE }).code).toBe('BN-EX-0002-1')
+  })
+
+  it('the row: "Problem", the basket, its kind (not "Told"); an ask or an unknown code keeps "Told"; a queued problem names none', () => {
+    const sent = [sentEntryOf('andon.call.send', payload, 'e-1', 'w-1', at, { code: CODE, typeCode: 'DAMAGED' })]
+    expect(myRecordOf([], 'w-1', sent)[0]).toMatchObject({ what: 'problem', code: CODE, to: 'told', problemKind: 'DAMAGED' })
+    expect(myRecordOf([], 'w-1', [sentEntryOf('andon.call.send', payload, 'e-2', 'w-1', at, { code: CODE, typeCode: 'ASK_LOGO' })])[0]!.problemKind).toBeNull()
+    expect(myRecordOf([], 'w-1', [sentEntryOf('andon.call.send', payload, 'e-3', 'w-1', at, { code: CODE, typeCode: 'SITE_OWN' })])[0]!.problemKind).toBeNull()
+    const queued = { clientEventId: 'q-1', kind: 'andon.call.send' as const, payload, occurredAt: at.toISOString(), workerId: 'w-1', state: 'waiting' as const, refusal: null }
+    expect(myRecordOf([queued], 'w-1')[0]).toMatchObject({ what: 'problem', code: null, to: 'told', problemKind: null })
+  })
+
+  it('Me draws it: the basket\'s picture part (no history mark), "Problem" and "B-0001J2", "Damaged piece" — never "Told", never the card code', () => {
+    const html = draw(model(myRecordOf([], 'w-1', [sentEntryOf('andon.call.send', payload, 'e-1', 'w-1', at, { code: CODE, typeCode: 'DAMAGED' })])))
+    const record = html.slice(html.indexOf('id="fw-me-record"'))
+    expect(record).toContain('class="fw-me-logpic"')
+    expect(record).not.toContain('class="fw-me-logic"')
+    expect(record).toContain('Problem')
+    expect(record).toContain('<bdi class="fw-me-logcode">B-0001J2</bdi>')
+    expect(record).toContain('Damaged piece')
+    expect(record).not.toContain('Told')
+    expect(record).not.toContain(CODE)
+  })
+
+  it('the note rides the online-first path to remember (only what went at once); the help window gives the basket and the tile\'s code', async () => {
+    const kept: unknown[] = []
+    const queue = { enqueue: async () => { throw new Error('not queued') }, remember: (...args: unknown[]) => void kept.push(args) }
+    const note = { code: CODE, typeCode: 'DAMAGED' }
+    await onlineFirst(queue as never, { online: true, kind: 'andon.call.send', payload, attempt: async () => ({ ok: true as const }), note })
+    expect(kept).toHaveLength(1)
+    expect((kept[0] as unknown[])[3]).toEqual(note)
+    expect(src('./basket/help/HelpWindow.tsx')).toContain("raisePayload(typeId, read, group === 'ASK' ? whom : undefined), { code: read.basket.code, typeCode: code })")
+    expect(src('./basket/help/api.ts')).toContain('...(note ? { note } : {}),')
+    // never sent: the payload the office gets is the same
+    expect(src('./basket/help/api.ts')).toContain("body: { ...payload, clientEventId }")
   })
 })
