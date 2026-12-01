@@ -56,7 +56,8 @@ export const sheetRowSchema = z.object({
   version: z.number(),
   number: z.string().nullable(),
   subject: z.string().nullable(),
-  party: z.object({ id: z.string(), code: z.string(), name: z.string() }),
+  /** owr-s2-37b (look round 6, C-name): + tradeName — the customer's short name (additive; null or absent: none, the legal `name` then). */
+  party: z.object({ id: z.string(), code: z.string(), name: z.string(), tradeName: z.string().nullable().optional() }),
   life: z.enum(ORDER_LIFE),
   wantedFor: z.string().nullable(),
   promised: z.string().nullable(),

@@ -65,6 +65,13 @@ export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate): Sh
   return out
 }
 
+/**
+ * owr-s2-37b (look round 6, C-name; prototype sheet.js:79 / :277, office.js `custOf(o).name`): the customer's SHORT name — its trade name,
+ * else its legal name. The ONE rule owr-s2-30 set for the order band (B-4: `tradeName ?? legalName`), for every place of the sheet that
+ * names the customer: the Customer column and the phone cards (through `sheetOrderOf`), the List's Customer cell, the customer-asks window.
+ */
+export const customerNameOf = (party: Pick<SheetRowRead['party'], 'name' | 'tradeName'>): string => party.tradeName ?? party.name
+
 /** The read's department state as the part's (owb-of-wf2 W5; the portal's adapter maps it the same way). */
 const DEPARTMENT_STATE: Readonly<Record<NonNullable<SheetRowRead['departments']>[number]['state'], SheetDepartmentStep['state']>> = Object.freeze({ DONE: 'done', NOW: 'now', TO_COME: 'later' })
 
@@ -76,7 +83,7 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate): O
     record: { kind: row.kind, id: row.id, version: row.version },
     number: row.number,
     subject: row.subject,
-    customer: row.party,
+    customer: { id: row.party.id, code: row.party.code, name: customerNameOf(row.party) }, // owr-s2-37b: the short name (C-name)
     life: row.life,
     wantedFor: row.wantedFor,
     promised: row.promised,
