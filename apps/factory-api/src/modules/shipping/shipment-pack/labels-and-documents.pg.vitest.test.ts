@@ -311,13 +311,19 @@ describe('the proforma invoice (LOG-058)', () => {
     ])
   })
 
-  it('puts the proforma in the pack of someone who sees prices; the floor still reads its own pack', async () => {
+  it('puts the proforma in the pack of someone who sees prices; the floor reads no pack of the office\'s, and reads the one it makes again', async () => {
     const priced = await ok('priced', 'POST', `/shipping/shipments/${sh2()}/pack`, { print: false })
     expect(priced).toMatchObject({ pack: { version: 3, made: true }, job: null })
     expect(priced.parts.find((part: Json) => part.kind === 'PROFORMA')).toMatchObject({ state: 'READY', number: `PF-${YEAR}-0001` })
     expect((await ok('warehouse', 'GET', `/shipping/shipments/${sh2()}/pack`)).parts.find((part: Json) => part.kind === 'PROFORMA')).toMatchObject({ state: 'NOT_SHOWN' })
-    expect((await call('packerA1', 'GET', `/shipping/shipments/${sh2()}/pack/pdf`)).statusCode).toBe(200)
     expect((await refused('packerA1', 'GET', `/shipping/shipments/${sh2()}/pack/pdf?version=3`, undefined, 403)).message).toBe('This pack shows prices.')
+    // owr-f1-wall4 (c): the floor reads only the newest version, while it is current. The newest is the office's priced pack, so the
+    // floor reads no pack (before: it fell back to version 2); it makes its own again (the same papers: a new version) and reads that.
+    expect((await refused('packerA1', 'GET', `/shipping/shipments/${sh2()}/pack/pdf`, undefined, 404)).message).toBe('The shipment has no pack yet: make it first.')
+    expect((await ok('packerA1', 'POST', `/shipping/shipments/${sh2()}/pack`, {})).pack).toMatchObject({ version: 4, made: true })
+    const own = await call('packerA1', 'GET', `/shipping/shipments/${sh2()}/pack/pdf`)
+    expect(own.statusCode, own.body.slice(0, 200)).toBe(200)
+    expect(own.headers['content-disposition']).toContain('documents v4.pdf')
   })
 
   it("makes a deposit request's proforma (prepayment) with the next number; a paid one is refused in words", async () => {
@@ -360,15 +366,17 @@ describe('a voided label (LOG-027)', () => {
  * new pack born FLOOR-visible, and the floor read its bytes. Now each part FILE is asked too: priced → the pack is born priced; not
  * shared with the site's floor → the pack stays the office's; the fingerprint says the sharing, so it is a new pack, never a floor one.
  */
+// The live DDT's stored PDF (a part of the pack) and a pack version's file, as the walls compare them (owr-f1-wall3; shared with wall4).
+const ddtFile = async () =>
+  (await admin<{ id: string; visibility: string[]; floorSiteId: string | null }>(
+    `SELECT f.id::text AS id, f.visibility::text[] AS visibility, f."floorSiteId"::text AS "floorSiteId" FROM "StoredFile" f JOIN "Ddt" d ON d.id = f."recordId" WHERE f."recordType" = 'Ddt' AND f.kind = 'FISCAL_ARCHIVE' AND f.status = 'AVAILABLE' AND d."shipmentId" = $1 ORDER BY f."createdAt" LIMIT 1`,
+    [sh2()],
+  ))[0]!
+const packFile = async (documentId: string) =>
+  (await admin<{ visibility: string[]; priced: boolean; floorSiteId: string | null }>(`SELECT f.visibility::text[] AS visibility, f.priced, f."floorSiteId"::text AS "floorSiteId" FROM "GeneratedDocument" g JOIN "StoredFile" f ON f.id = g."fileId" WHERE g.id = $1`, [documentId]))[0]!
+
 describe('owr-f1-wall3 — a part the office narrowed or priced never goes into a floor-visible pack', () => {
   const url = () => `/shipping/shipments/${sh2()}/pack`
-  const ddtFile = async () =>
-    (await admin<{ id: string; visibility: string[]; floorSiteId: string | null }>(
-      `SELECT f.id::text AS id, f.visibility::text[] AS visibility, f."floorSiteId"::text AS "floorSiteId" FROM "StoredFile" f JOIN "Ddt" d ON d.id = f."recordId" WHERE f."recordType" = 'Ddt' AND f.kind = 'FISCAL_ARCHIVE' AND f.status = 'AVAILABLE' AND d."shipmentId" = $1 ORDER BY f."createdAt" LIMIT 1`,
-      [sh2()],
-    ))[0]!
-  const packFile = async (documentId: string) =>
-    (await admin<{ visibility: string[]; priced: boolean; floorSiteId: string | null }>(`SELECT f.visibility::text[] AS visibility, f.priced, f."floorSiteId"::text AS "floorSiteId" FROM "GeneratedDocument" g JOIN "StoredFile" f ON f.id = g."fileId" WHERE g.id = $1`, [documentId]))[0]!
 
   it('the DDT PDF narrowed to OFFICE, then also marked priced: the floor\'s pack is the office\'s (no FLOOR, no bytes for the floor); shared again: a floor pack', async () => {
     const ddt = await ddtFile()
@@ -401,3 +409,81 @@ describe('owr-f1-wall3 — a part the office narrowed or priced never goes into 
   })
 })
 // ---- end owr-f1-wall3
+
+// ---- owr-f1-wall4 (the floor file walls, (c) older packs): the floor reads only the NEWEST pack version, and only while it is current ----
+/**
+ * Before: GET …/pack/pdf gave a floor device "the newest version IT may read" — a floor pack made BEFORE the office narrowed (or priced)
+ * one of its parts stayed readable: the pack is a file of its own and stays FLOOR. Now a floor device reads the newest version only, and
+ * only while its fingerprint is the parts' as they stand now (packState's `current`): else the words of no pack (no version named) or of
+ * an unknown version (one named), no bytes. The office reads every version as before.
+ */
+describe('owr-f1-wall4 — the floor reads only the newest pack, while it is current; the office as before', () => {
+  const url = () => `/shipping/shipments/${sh2()}/pack`
+  const NO_PACK = 'The shipment has no pack yet: make it first.'
+  const notAPdf = (response: { headers: Record<string, unknown>; rawPayload: Buffer }) => {
+    expect(response.headers['content-type']).not.toBe('application/pdf')
+    expect(response.rawPayload.subarray(0, 5).toString('latin1')).not.toBe('%PDF-')
+  }
+
+  it('a floor pack, then the office narrows its DDT PDF: the floor reads it no more (as no pack, as an unknown version); the office still does; shared again, the floor reads only the pack made after', async () => {
+    // The floor's pack of the papers as they stand: current, FLOOR, read by the floor.
+    const made = (await ok('packerA1', 'POST', url(), {})).pack
+    const old = made.version as number
+    expect(await packFile(made.documentId)).toMatchObject({ visibility: expect.arrayContaining(['FLOOR']), priced: false, floorSiteId: A.siteA1 })
+    expect((await ok('packerA1', 'GET', url())).latest).toMatchObject({ version: old, current: true })
+    for (const asked of [`${url()}/pdf`, `${url()}/pdf?version=${old}`]) {
+      const read = await call('packerA1', 'GET', asked)
+      expect(read.statusCode, read.body.slice(0, 200)).toBe(200)
+      expect(read.headers['content-disposition']).toContain(`documents v${old}.pdf`)
+    }
+    const unknown = await refused('packerA1', 'GET', `${url()}/pdf?version=${old + 1000}`, undefined, 404)
+    expect(unknown.message).toBe('Pack version not found.')
+
+    const ddt = await ddtFile()
+    expect(ddt.visibility).toContain('FLOOR')
+    try {
+      // Narrowed by the office: the floor's pack is no longer current.
+      await admin(`UPDATE "StoredFile" SET visibility = '{OFFICE}', "floorSiteId" = NULL, version = version + 1 WHERE id = $1`, [ddt.id])
+      expect((await ok('packerA1', 'GET', url())).latest).toMatchObject({ version: old, current: false })
+      const plain = await call('packerA1', 'GET', `${url()}/pdf`)
+      expect(plain.statusCode, plain.body.slice(0, 200)).toBe(404)
+      expect(plain.json().error.message).toBe(NO_PACK)
+      notAPdf(plain)
+      const named = await call('packerA1', 'GET', `${url()}/pdf?version=${old}`)
+      expect(named.statusCode, named.body.slice(0, 200)).toBe(404)
+      expect(named.json().error).toEqual(expect.objectContaining({ message: unknown.message, code: unknown.code }))
+      notAPdf(named)
+      // The office as before: the old version named, and the newest it may read (the same one).
+      for (const asked of [`${url()}/pdf?version=${old}`, `${url()}/pdf`]) {
+        const office = await call('warehouse', 'GET', asked)
+        expect(office.statusCode, office.body.slice(0, 200)).toBe(200)
+        expect(office.headers['content-type']).toBe('application/pdf')
+        expect(office.headers['content-disposition']).toContain(`documents v${old}.pdf`)
+      }
+      // The office makes the pack while the DDT is narrowed: the office's (no FLOOR), the newest now.
+      const narrowed = (await ok('warehouse', 'POST', url(), { print: false })).pack
+      expect(narrowed).toMatchObject({ version: old + 1, made: true })
+      expect(await packFile(narrowed.documentId)).toEqual({ visibility: ['OFFICE'], priced: false, floorSiteId: null })
+    } finally {
+      await admin(`UPDATE "StoredFile" SET priced = false, visibility = $2::"FileAudience"[], "floorSiteId" = $3, version = version + 1 WHERE id = $1`, [ddt.id, ddt.visibility, ddt.floorSiteId])
+    }
+    // Shared again: the old version's papers are the parts again, yet it is not the newest: the floor reads neither it nor the office's.
+    expect((await refused('packerA1', 'GET', `${url()}/pdf`, undefined, 404)).message).toBe(NO_PACK)
+    expect((await refused('packerA1', 'GET', `${url()}/pdf?version=${old}`, undefined, 404)).message).toBe(unknown.message)
+    // The floor makes the pack again: a new floor version, and the floor reads it.
+    const again = (await ok('packerA1', 'POST', url(), {})).pack
+    expect(again).toMatchObject({ version: old + 2, made: true })
+    expect(await packFile(again.documentId)).toMatchObject({ visibility: expect.arrayContaining(['FLOOR']), priced: false, floorSiteId: A.siteA1 })
+    for (const asked of [`${url()}/pdf`, `${url()}/pdf?version=${old + 2}`]) {
+      const read = await call('packerA1', 'GET', asked)
+      expect(read.statusCode, read.body.slice(0, 200)).toBe(200)
+      expect(read.headers['content-disposition']).toContain(`documents v${old + 2}.pdf`)
+      expect(pdfPages(read.rawPayload)).toBe(again.pages)
+    }
+    // The office still reads the old version.
+    const office = await call('warehouse', 'GET', `${url()}/pdf?version=${old}`)
+    expect(office.statusCode, office.body.slice(0, 200)).toBe(200)
+    expect(office.headers['content-disposition']).toContain(`documents v${old}.pdf`)
+  })
+})
+// ---- end owr-f1-wall4

@@ -50,7 +50,8 @@ import { mergePdfs, PdfMergeError } from './pdf-merge'
  *                                                   `print: false`. The office makes the packing list first when none
  *                                                   matches the parcels (B-W1-46's packing list, its own version).
  *   GET  /shipping/shipments/:shipmentId/pack/pdf   the newest (or a named) version's PDF itself: the floor holds no
- *                                                   files.read, so the tablet's PdfViewer prints it from here (B-W2b-387)
+ *                                                   files.read, so the tablet's PdfViewer prints it from here (B-W2b-387);
+ *                                                   owr-f1-wall4: the floor reads the newest only, while it is current
  *
  * The floor neither reads nor stores files: after the checks (its own site, shipping.pack), its reads and its write run as
  * its tenant's system caller, naming the device and the worker on the shipment's audit row. A pack with a priced part (a
@@ -418,13 +419,22 @@ export async function packPdf(files: FilesRuntime, callers: Callers, shipmentId:
   const { context, shipment } = await packerShipment(callers.caller, shipmentId)
   const store = storeCallerOf(callers, context)
   const seesPrices = seesPricesOf(context)
+  // owr-f1-wall4 (c): a floor device reads only the NEWEST version, and only while it is current (packState's `current`: its
+  // fingerprint is the parts' as they stand now, sharing included). A pack made before the office narrowed or priced one of its parts
+  // is no longer current; a named older version is never read. Either gets the words of no pack (no version named) or of an unknown
+  // version: nothing new is told. The office (every other caller) reads as before.
+  const floor = context.audience === 'floor'
   // A pack shared with the floor has no price; one kept for the office only is read by one who sees prices. Without a version
   // named, the newest the caller may read.
   const found = await store.withClient(async (db) => {
-    const versions = (await versionsOf(db, shipment.id)).filter((entry) => query.version === undefined || entry.version === query.version)
+    const all = await versionsOf(db, shipment.id)
+    const versions = (floor ? all.slice(0, 1) : all).filter((entry) => query.version === undefined || entry.version === query.version)
     for (const version of versions) {
       const file = await db.storedFile.findFirst({ where: { id: version.fileId, status: 'AVAILABLE' }, select: FILE })
-      if (file && (seesPrices || file.visibility.includes('FLOOR'))) return { version, file }
+      if (file && (seesPrices || file.visibility.includes('FLOOR'))) {
+        if (floor && version.fingerprint !== sharingOf(await readParts(db, shipment, seesPrices), shipment.siteId).fingerprint) return null
+        return { version, file }
+      }
       if (file && query.version !== undefined) throw new ForbiddenError('This pack shows prices.')
     }
     return null
