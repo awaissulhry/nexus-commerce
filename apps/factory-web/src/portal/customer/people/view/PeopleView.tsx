@@ -124,7 +124,7 @@ function PeopleBody({ model, actions }: { model: PeopleViewModel; actions?: Peop
               </div>
             )}
             <p className="fw-ppeople-lock">
-              <Lock size={16} aria-hidden /> <span>{t('people.factory.lock')}</span>
+              <Lock size={13} aria-hidden /> <span>{t('people.factory.lock')}</span>
             </p>
           </Card>
         </section>
