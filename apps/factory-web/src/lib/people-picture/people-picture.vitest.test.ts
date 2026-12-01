@@ -100,6 +100,30 @@ describe('owb-b5 w5.4: the people picture — the parts', () => {
     expect(html).toContain('class="fw-ppic-chip"')
     expect(html).toContain('class="fw-ppic is-sm is-team t-cyan" aria-hidden="true"')
     expect(html).toContain('<span class="fw-ppic-name" title="Team Noor">Team Noor</span>')
+    // owr-s3-23: with no small words the pill ends after the name, as before
+    expect(html).toMatch(/<span class="fw-ppic-name" title="Team Noor">Team Noor<\/span><\/span>$/)
+    expect(html).not.toContain('<small')
+  })
+
+  it('owr-s3-23 (look S2 round 7, S2R7-3; prototype teams.js:48 tChip(t, extra)): small words go INSIDE the pill, after the name', () => {
+    const html = render(createElement(TeamChip, { team: { name: 'Team Noor', kind: 'LETTERS', colour: 'cyan' }, sub: 'Noor Nadir · in charge' }))
+    expect(html).toMatch(/^<span class="fw-ppic-chip"><span class="fw-ppic is-sm is-team t-cyan" aria-hidden="true">.*<\/span><span class="fw-ppic-name" title="Team Noor">Team Noor<\/span><small class="fw-ppic-sub">Noor Nadir · in charge<\/small><\/span>$/)
+    // empty words draw no empty tag
+    expect(render(createElement(TeamChip, { team: { name: 'Team Noor' }, sub: '' }))).not.toContain('<small')
+  })
+
+  it('owr-s3-23 (v2.css:1066 `.tchip`, teams.js:47 tBadge = uPic(t, 20), v2.css:1083-1084 `.upic`): the pill is the design\'s on every screen — 3 · 10 · 3 · 3, the line `--nds-border`, 12.5 px semibold, a 20 px picture; the small words medium in the second colour', () => {
+    const css = source('./people-picture.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toMatch(/\.fw-ppic-chip \{\s*display: inline-flex;\s*align-items: center;\s*gap: var\(--nds-space-6\);\s*min-width: 0;\s*max-width: 100%;\s*padding: var\(--nds-space-3\) var\(--nds-space-10\) var\(--nds-space-3\) var\(--nds-space-3\);\s*border: 1px solid var\(--nds-border\);\s*border-radius: var\(--nds-radius-full\);\s*background: var\(--nds-surface\);\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text\);\s*\}/)
+    expect(css).toMatch(/\.fw-ppic-chip > \.fw-ppic\.is-sm \{\s*width: 20px;\s*height: 20px;\s*border-radius: calc\(20px \* 0\.28\);\s*font-size: calc\(20px \* 0\.38\);\s*\}/)
+    expect(css).toMatch(/\.fw-ppic-chip > \.fw-ppic\.is-sm > svg \{\s*width: calc\(20px \* 0\.54\);\s*height: calc\(20px \* 0\.54\);\s*\}/)
+    expect(css).toMatch(/\.fw-ppic-sub \{\s*font-size: smaller;\s*font-weight: var\(--nds-font-weight-medium\);\s*color: var\(--nds-text-2\);\s*\}/)
+    // three classes: the chip's picture stands over `.fw-ppic.is-sm` (24 px) and `.fw-ppic.is-team` (its corner) whatever the order
+    expect(css.indexOf('.fw-ppic-chip > .fw-ppic.is-sm {')).toBeGreaterThan(css.indexOf('.fw-ppic.is-sm {'))
+    expect(css).toMatch(/\.fw-ppic\.is-sm \{\s*width: var\(--nds-space-24\);\s*height: var\(--nds-space-24\);/)
+    // the tokens the pill names exist with the design's values (a token that is not there draws nothing, without a word)
+    const tokens = source('../../../../../packages/ui/src/styles/tokens.css')
+    for (const token of ['--nds-space-3: 3px;', '--nds-space-6: 6px;', '--nds-space-10: 10px;', '--nds-font-size-sm-plus: 12.5px;', '--nds-font-weight-semibold: 600;', '--nds-font-weight-medium: 500;', '--nds-border: var(--nds-grey-200);']) expect(tokens, token).toContain(token)
   })
 
   it('every tone has its rule on the DS grid tokens; no raw colour; lucide only', () => {
