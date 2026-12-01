@@ -16,6 +16,7 @@ import type { ProductionPart } from './overview/api' // F-OO-142: the production
 import { approveTask, listRejectReasons, rejectTask, type RejectReason } from '../../../home/approvals/api'
 import { decidedNoticeOf } from '../depth/model'
 import type { useStepUp } from '../hooks'
+import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-41 step 5: the customer's short name, the ONE rule
 
 export type BandActsModel = Pick<OrderRecordModel, 'portal' | 'people' | 'copied' | 'refuseReasons'>
 export type BandActsActions = Pick<OrderRecordActions, 'onPortal' | 'people' | 'onPromise' | 'onReady' | 'onClose' | 'onCopyAsQuote' | 'yes'>
@@ -122,14 +123,14 @@ export function useBandActs(
       onAssign: () => {
         const value = current.current
         if (!value || !people.mayAssign) return
-        assign.open([{ orderId: value.id, number: value.number, customerRef: value.customerRef, partyId: value.partyId, partyName: value.party?.legalName ?? value.party?.code ?? '—', companyId: value.companyId }])
+        assign.open([{ orderId: value.id, number: value.number, customerRef: value.customerRef, partyId: value.partyId, partyName: value.party ? customerNameOf(value.party) : '—' /* owr-s2-41 step 5 */, companyId: value.companyId }])
       },
       // F-PT-103: "Ask for an update…" (the band ⋯, Production now, a work order's row) — the same note on THIS order, opened as a
       // ready ask (its title, the starter question, Needs an answer ticked) when the door hands one.
       onAsk: (preset) => {
         const value = current.current
         if (!value || !mayNote) return
-        note.open({ workOrders: [], salesOrders: [{ type: 'SalesOrder', id: value.id, label: value.number, partyId: value.partyId, partyName: value.party?.legalName ?? value.party?.code ?? null, companyId: value.companyId }], withoutOrder: 0 }, 'band', 'salesOrders', preset ?? null)
+        note.open({ workOrders: [], salesOrders: [{ type: 'SalesOrder', id: value.id, label: value.number, partyId: value.partyId, partyName: value.party ? customerNameOf(value.party) : null /* owr-s2-41 step 5 */, companyId: value.companyId }], withoutOrder: 0 }, 'band', 'salesOrders', preset ?? null)
       },
       assign: assign.actions,
       note: note.actions,

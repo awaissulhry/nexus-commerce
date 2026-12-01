@@ -876,7 +876,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         value ? (
           value.party ? (
             <OrderDock
-              order={{ id: value.id, number: value.number, companyId: value.companyId, partyId: value.partyId, partyName: value.party.legalName, partyCode: value.party.code }}
+              order={{ id: value.id, number: value.number, companyId: value.companyId, partyId: value.partyId, partyName: customerNameOf(value.party) /* owr-s2-41 step 5: the short name, the ONE rule */, partyCode: value.party.code }}
               workOrders={dockWorkOrders(readWork, value)}
               prefix={prefix}
               showOnPage={showOnPage /* F-SA-266 */}

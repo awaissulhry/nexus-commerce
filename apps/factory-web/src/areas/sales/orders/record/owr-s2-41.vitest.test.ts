@@ -91,3 +91,26 @@ describe('owr-s2-41 step 4 — RequestsSection: the customer\'s short name, the 
     expect(view).toContain("{!model.flow || model.tab === 'overview' ? <RequestBandNotices order={order} model={model} /> : null}")
   })
 })
+
+describe('owr-s2-41 step 5 — the last legal names → the short name, ONE rule (owr-s2-39a\'s list; prototype `custOf(o).name`)', () => {
+  it('the promise window\'s follow-up banner, Record a shipment made elsewhere, the dock, the band\'s supervisor / ask windows, Make work orders', () => {
+    expect(read('./view/Dialogs.tsx').match(/'dates\.refusedDialog', \{ customer: order\.party \? customerNameOf\(order\.party\) : '', current: promised \}/g)).toHaveLength(2)
+    expect(read('./view/Dialogs.tsx')).not.toContain("customer: order.party?.legalName ?? ''")
+    expect(read('./shipments/elsewhere/RecordElsewhere.tsx')).toContain("const customer = order.party ? customerNameOf(order.party) : '—'")
+    expect(read('./OrderRecord.tsx')).toContain('partyName: customerNameOf(value.party) /* owr-s2-41 step 5')
+    const acts = read('./use-band-acts.ts')
+    expect(acts).toContain("partyName: value.party ? customerNameOf(value.party) : '—' /* owr-s2-41 step 5 */,")
+    expect(acts).toContain('partyName: value.party ? customerNameOf(value.party) : null /* owr-s2-41 step 5 */,')
+    expect(acts).not.toContain('legalName')
+    expect(read('./production.ts')).toContain("partyName: order.party ? customerNameOf(order.party) : '—',")
+    expect(read('./view/overview/PeopleCard.tsx')).toContain("const customer = order.party ? customerNameOf(order.party) : ''")
+  })
+  it('Make work orders… names the customer by its trade name when it has one, else its legal name', async () => {
+    const { orderOptionOf } = await import('./production')
+    const { order } = await import('../_demo/fixtures')
+    const named = order('CONFIRMED', { party: { code: 'MOTO-DEMO', legalName: 'Moto Demo S.r.l.', tradeName: 'Moto Demo' } })
+    expect(orderOptionOf(named).partyName).toBe('Moto Demo')
+    expect(orderOptionOf(order('CONFIRMED')).partyName).toBe('Moto Demo S.r.l.')
+    expect(orderOptionOf(order('CONFIRMED', { party: null })).partyName).toBe('—')
+  })
+})

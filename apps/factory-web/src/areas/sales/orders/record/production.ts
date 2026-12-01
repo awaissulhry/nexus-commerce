@@ -74,10 +74,11 @@ export function artworkOfGroup(lines: readonly { readonly artwork?: readonly Art
 import type { OrderOption } from '../../../production/_shared/api'
 import type { Order } from '../api'
 import { nextStep, type OrderAbilities, type Phrase } from '../model'
+import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-41 step 5: the customer's short name, the ONE rule
 
 /** The order as the New work order dialog's one choice (its number, customer, PO, state and pieces; the order fixed, no search). */
 export function orderOptionOf(order: Pick<Order, 'id' | 'number' | 'party' | 'customerRef' | 'status' | 'lines'>): OrderOption {
-  return { id: order.id, number: order.number, partyName: order.party?.legalName ?? order.party?.code ?? '—', customerRef: order.customerRef, status: order.status, units: order.lines.reduce((sum, line) => sum + line.quantity, 0) }
+  return { id: order.id, number: order.number, partyName: order.party ? customerNameOf(order.party) : '—', /* owr-s2-41 step 5: the short name */ customerRef: order.customerRef, status: order.status, units: order.lines.reduce((sum, line) => sum + line.quantity, 0) }
 }
 
 /**

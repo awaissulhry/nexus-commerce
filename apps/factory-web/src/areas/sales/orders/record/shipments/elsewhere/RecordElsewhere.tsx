@@ -9,6 +9,7 @@ import { previewElsewhere, recordElsewhere, type ElsewherePreview, type Elsewher
 import { changed, elsewhereBody, emptyForm, garmentsOf, liveProblems, recordableCells, refusalOf, waitingForQuality, type ElsewhereForm } from './model'
 import { afterLeaving, afterTry, NOTHING_SEEN, type ElsewhereSeen } from './model' // F-OP-307
 import { ElsewhereDialog, type ElsewhereDialogModel } from './view/ElsewhereDialog'
+import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-41 step 5: the customer's short name, the ONE rule
 
 /**
  * F-OP-123 (order page N5; 10-order-page §8.5): "Record a shipment made elsewhere…" for ONE order, mounted only while its dialog is
@@ -27,7 +28,7 @@ export function RecordElsewhere({ order, prefix, onDone, onClose }: { order: Ord
   const [done, setDone] = useState<ElsewhereRecorded | null>(null)
   const [seen, setSeen] = useState<ElsewhereSeen>(NOTHING_SEEN) // F-OP-307: a problem shows after a try or a blur
   const key = useRef(newIdempotencyKey())
-  const customer = order.party?.legalName ?? order.party?.code ?? '—'
+  const customer = order.party ? customerNameOf(order.party) : '—' // owr-s2-41 step 5 (look round 7 C-name): the short name, the ONE rule
 
   const readCells = useCallback(() => {
     setCells('loading')

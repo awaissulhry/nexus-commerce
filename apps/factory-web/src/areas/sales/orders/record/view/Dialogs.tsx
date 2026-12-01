@@ -22,6 +22,7 @@ import { OrderNoteDialog } from './OrderNoteDialog' // F-OO-210
 import { CustomerRefDialog, ShipToDialog } from './OrderFactsDialogs' // F-OL-04: Order facts' Customer PO and Ship to windows
 import { StageHandDialogs } from './overview/StageByHandDialog' // F-SC-W2: the stage set by hand — one dialog for Overview and Production
 import { followUpOf } from '../overview/dates' // F-OO-143: the promise dialog opened by Decide… names the customer's refusal
+import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-41 step 5: the customer's short name, the ONE rule
 // F-OO-142 (order overview §4.3; B-OO-009): the reason list — what the customer reads, in Italian and English; the office's own note.
 import { isPromiseReasonCode, promiseReasonChoices, promiseReasonPreview } from '../../model'
 import { languageName } from '../../../../_shared/reasons/model'
@@ -235,7 +236,7 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
           onKeyDown={confirmKeys(model.busy ? t('held.busy') : null, flowGo)}
         >
           <DialogProblem model={model} />
-          {followUp && <Banner tone="warning" title={t(scope === 'lines' ? 'dates.refusedDialogLines' : 'dates.refusedDialog', { customer: order.party?.legalName ?? '', current: promised })} />}
+          {followUp && <Banner tone="warning" title={t(scope === 'lines' ? 'dates.refusedDialogLines' : 'dates.refusedDialog', { customer: order.party ? customerNameOf(order.party) : '', current: promised })} />}
           {scope === 'lines' && (
             <fieldset className="fw-so-choices">
               <legend className="fw-so-legend">{t('promise.lines')}</legend>
@@ -266,7 +267,7 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
   }
   return (
     <Frame title={t('promise.title', { number: order.number })} held={held} go={go} goLabel={model.busy ? t('common.working') : t('promise.go')} onClose={() => actions?.onDialog?.(null)} problem={<DialogProblem model={model} />}>
-      {followUp && <Banner tone="warning" title={t(scope === 'lines' ? 'dates.refusedDialogLines' : 'dates.refusedDialog', { customer: order.party?.legalName ?? '', current: promised })} />}
+      {followUp && <Banner tone="warning" title={t(scope === 'lines' ? 'dates.refusedDialogLines' : 'dates.refusedDialog', { customer: order.party ? customerNameOf(order.party) : '', current: promised })} />}
       <KeyValue
         dense
         labelCase="sentence"
