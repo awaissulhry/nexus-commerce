@@ -9,6 +9,7 @@ import { freshGuard } from '../../auth/portal/testing/portal'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
 import { chatThumbnails } from './thumbnails'
 import { announceVoice } from './voice'
+import { postNote, readThread } from '../threads'
 import { adminOf, everywhere, fileOf, idOf, keysOf, officeAs, onlyParty, OWNER, planted, portalAs, SALES, s3World, type S3World } from './testing/s3-world'
 
 /**
@@ -28,6 +29,7 @@ let order2 = ''
 const sha = (text: string) => createHash('sha256').update(text).digest('hex')
 const voiceBody = (seconds: number, audience: 'OFFICE' | 'PARTNER' = 'OFFICE') => ({ originalName: 'voice.webm', contentType: 'audio/webm' as const, sizeBytes: 2048, sha256: sha(newId()), durationSeconds: seconds, audience })
 const portalFile = (browser: Browser, type: string, id: string, body: Record<string, unknown>) => browser.post(`/portal/threads/${type}/${id}/files`, body, { headers: { 'idempotency-key': `s3v-${newId()}` } })
+const portalPost = (browser: Browser, type: string, id: string, body: Record<string, unknown>, key: string) => browser.send('POST', `/portal/threads/${type}/${id}/messages`, body, { headers: { 'idempotency-key': key } })
 
 /** Many of the party's own uploads on a record at once (made by the system for the portal: createdById null). */
 async function manyFiles(recordType: string, recordId: string, count: number, kind: 'DOCUMENT' | 'AUDIO'): Promise<void> {
@@ -133,21 +135,39 @@ describe('owr-s1-3 s3.3 voice messages', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     expect(JSON.stringify(answer.body)).toContain('200')
   })
 
-  it('no length is stored: the StoredFile row of a voice holds none, and no answer has a durationSeconds key', async () => {
+  // owr-s1-23 (look r6 r7 cv-C3; the lead's yes 2026-12-01): a chat voice note keeps the length its upload announced, in whole seconds,
+  // in StoredFile.durationSeconds (the column of owr-s5-9). It replaces owr-s1-3's 'no length is stored'. The office's thread read
+  // answers it as the attachment's `seconds`; the portal's read does not (factory_partner_runtime cannot read the column: it waits for
+  // the Owner's word on that grant).
+  it('owr-s1-23: an office and a portal voice keep their length; the office read answers `seconds`, the portal read none', async () => {
     const owner = officeAs(h, world, world.office.owner, everywhere(OWNER))
     const office = await announceVoice(owner, { type: 'SalesOrder', id: order }, voiceBody(77))
-    const portal = await portalFile(buyer, 'SalesOrder', order, { originalName: 'voice.webm', contentType: 'audio/webm', sizeBytes: 2048, sha256: sha(newId()), durationSeconds: 77 })
-    expect(keysOf(office).has('durationSeconds')).toBe(false)
-    expect(keysOf(portal.body).has('durationSeconds')).toBe(false)
-    for (const fileId of [office.file.id, portal.body.file.id]) {
-      const row = (await adminOf(h)(`SELECT * FROM "StoredFile" WHERE id = $1`, [fileId]))[0]!
-      // owr-s5-9 (S1's yes, shared-asks 2026-11-30 08:46): the column exists for the floor's voice only; an office or portal voice keeps none.
-      expect(row.durationSeconds).toBeNull()
-      expect(JSON.stringify(row)).not.toContain('"77"')
+    const portal = await portalFile(buyer, 'SalesOrder', order, { originalName: 'voice.webm', contentType: 'audio/webm', sizeBytes: 2048, sha256: sha(newId()), durationSeconds: 7.6 })
+    expect(portal.status, JSON.stringify(portal.body)).toBe(201)
+    // The announce answers say no length (only the file keeps it).
+    for (const answer of [office, portal.body]) {
+      expect(keysOf(answer).has('durationSeconds')).toBe(false)
+      expect(keysOf(answer).has('seconds')).toBe(false)
     }
-    // Nor in the idempotency receipts or audit rows of the announce.
-    const audits = await adminOf(h)<{ after: unknown }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'StoredFile' AND "recordId" = ANY($1::uuid[])`, [[office.file.id, portal.body.file.id]])
-    expect(JSON.stringify(audits)).not.toContain('duration')
+    const rows = await adminOf(h)<{ id: string; durationSeconds: number | null }>(`SELECT id, "durationSeconds" FROM "StoredFile" WHERE id = ANY($1::uuid[])`, [[office.file.id, portal.body.file.id]])
+    expect(Object.fromEntries(rows.map((row) => [row.id, row.durationSeconds]))).toEqual({ [office.file.id]: 77, [portal.body.file.id]: 8 })
+    // The uploads arrived (the store's complete step is not this test's): both files AVAILABLE.
+    await adminOf(h)(`UPDATE "StoredFile" SET status = 'AVAILABLE', "availableAt" = now() WHERE id = ANY($1::uuid[])`, [[office.file.id, portal.body.file.id]])
+    const theirs = await portalPost(buyer, 'SalesOrder', order, { body: 'Made-up: a voice note.', attachments: [portal.body.file.id] }, `s1-23-${newId()}`)
+    expect(theirs.status, JSON.stringify(theirs.body)).toBe(201)
+    const ours = await postNote(owner, { type: 'SalesOrder', id: order }, { body: 'Made-up: a voice note.', attachments: [office.file.id] }, `s1-23-${newId()}`)
+    // The office reads both lengths.
+    const page = await readThread(owner, { type: 'SalesOrder', id: order }, { limit: 50 })
+    const fileIn = (messageId: string, fileId: string) => page.messages.find((message) => message.id === messageId)?.attachments.find((file) => file.id === fileId)
+    expect(fileIn(ours.message.id, office.file.id)).toMatchObject({ id: office.file.id, kind: 'AUDIO', seconds: 77 })
+    expect(fileIn(theirs.body.message.id, portal.body.file.id)).toMatchObject({ id: portal.body.file.id, kind: 'AUDIO', seconds: 8 })
+    // The portal reads its own voice note without a length key.
+    const read = await buyer.get(`/portal/threads/SalesOrder/${order}`)
+    expect(read.status).toBe(200)
+    const mine = read.body.messages.find((message: { id: string }) => message.id === theirs.body.message.id)
+    expect(mine?.attachments.map((file: { id: string }) => file.id)).toEqual([portal.body.file.id])
+    expect(keysOf(read.body).has('seconds')).toBe(false)
+    expect(keysOf(read.body).has('durationSeconds')).toBe(false)
   })
 })
 

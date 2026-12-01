@@ -31,6 +31,7 @@ import { isMeasurementSheet } from '@nexus/factory-domain/files/measurements'
 import { PORTAL_FILES_PER_RECORD, portalFileKindOf, portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads'
 import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { completeUpload, requestUpload } from '../../files/files'
+import { keepVoiceLength } from '../floor/voice-length'
 import { assertOutsideUploadsOpen, outsideUploadsWords } from '../../files/multipart/outside'
 import { normaliseContentType } from '../../files/rules'
 import type { FilesRuntime } from '../../files/service'
@@ -687,7 +688,7 @@ export interface PartnerFileBody {
   readonly sizeBytes: number
   readonly sha256: string
   readonly measurementSheet?: boolean | undefined
-  /** owr-s1-3 s3.3: a voice message's announced length (required for a sound, at most 120 s); checked, never stored. */
+  /** owr-s1-3 s3.3: a voice message's announced length (required for a sound, at most 120 s); checked, and kept on the file (owr-s1-23). */
   readonly durationSeconds?: number | undefined
 }
 
@@ -746,7 +747,8 @@ export async function announcePartnerFile(files: FilesRuntime, request: FastifyR
   const place = await uploadPlace(request, caller, ref, options)
   const tenantId = caller.context.tenantId
   const uploader = partnerUploader(request, tenantId, place.companyId, place.partyId)
-  // ---- owr-s1-3 s3.3: a sound from the composer is a VOICE message (AUDIO): its length announced (≤ 120 s, never stored) and its own
+  // ---- owr-s1-3 s3.3: a sound from the composer is a VOICE message (AUDIO): its length announced (≤ 120 s; kept on the file right after
+  // the announce, owr-s1-23 — the portal's own read does not answer it: the partner role cannot read the column) and its own
   // cap (PORTAL_VOICE_PER_RECORD), counted apart from the 50 files — a voice never fills the files' room, nor a file the voices'.
   const contentType = normaliseContentType(body.contentType)
   const kind = portalFileKindOf(contentType, { voice: true })
@@ -780,6 +782,8 @@ export async function announcePartnerFile(files: FilesRuntime, request: FastifyR
     },
     idempotencyKey,
   )
+  // owr-s1-23: a voice message keeps its length (the same tenant system uploader that announced it; floor/voice-length.ts).
+  if (kind === 'AUDIO') await keepVoiceLength(uploader, answer.file, body.durationSeconds, idempotencyKey)
   return { file: fileViewOf({ ...answer.file, category: body.measurementSheet === true ? 'MEASUREMENTS' : null }), upload: answer.upload }
 }
 

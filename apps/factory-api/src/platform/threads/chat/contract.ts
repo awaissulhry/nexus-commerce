@@ -238,7 +238,7 @@ export const voiceContract = defineContract({
     contentType: z.enum(VOICE_CONTENT_TYPES),
     sizeBytes: z.number().int().min(1).max(VOICE_MAX_BYTES),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
-    /** The announced length, for the 120 s check only: never stored, never answered (400 refusal/VOICE_TOO_LONG over 120). */
+    /** The announced length: the 120 s check (400 refusal/VOICE_TOO_LONG over 120), then kept on the file (owr-s1-23; the office's read answers it). */
     durationSeconds: z.number().positive(),
     /** OFFICE: an office note's voice; PARTNER: a voice for the customer (shared with the chat's party only). */
     audience: z.enum(['OFFICE', 'PARTNER']),
