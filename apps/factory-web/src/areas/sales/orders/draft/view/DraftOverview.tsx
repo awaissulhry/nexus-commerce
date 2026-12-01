@@ -270,7 +270,9 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             </>
           }
         >
-          <dl className="fw-flow-kv">
+          {/* owr-s2-38 step 1b (look round 6 S2-17 "Order facts in three columns"; prototype rec.js:118 kv): two by two, as the confirmed page
+              (owr-s2-37a's `fw-flow-kv2`, flow-parts.css). */}
+          <dl className="fw-flow-kv fw-flow-kv2">
             <div>
               <dt>{f('lm.draft.order')}</dt>
               <dd>{number ?? cells.life('life.DRAFT')}</dd>

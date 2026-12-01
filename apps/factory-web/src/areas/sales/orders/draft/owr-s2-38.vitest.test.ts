@@ -91,3 +91,11 @@ describe('owr-s2-38 step 1 — no "Restrict on the floor" on a Sent request (no 
     expect(read('./api.ts')).not.toMatch(/restrict/i)
   })
 })
+
+describe('owr-s2-38 step 1b — Order facts two by two on the Draft / Sent page (prototype rec.js:118 kv; look round 6 S2-17)', () => {
+  it('the confirmed page\'s class (owr-s2-37a fw-flow-kv2), the six facts and their PO in it', () => {
+    const out = html(createElement(DraftOverview, { ...base, people: [] }))
+    expect(out).toContain('<dl class="fw-flow-kv fw-flow-kv2">')
+    expect(read('../record/view/overview/flow-parts.css')).toContain('.fw-flow-kv.fw-flow-kv2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }')
+  })
+})

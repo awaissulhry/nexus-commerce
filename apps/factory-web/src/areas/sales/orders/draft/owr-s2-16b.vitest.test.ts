@@ -50,7 +50,7 @@ describe('the cards in the design\'s order, each with ONE ⓘ', () => {
   it('Order facts: the six facts in the design\'s two columns, their PO kept; no Restrict (owr-s2-38: a request has no restrict command); no amount', () => {
     const out = html(createElement(DraftOverview, base))
     for (const label of ['Order', 'Customer', 'Pieces', 'Material', 'Delivery', 'On the floor', 'Their PO']) expect(out, label).toContain(`<dt>${label}</dt>`)
-    expect(out).toContain('class="fw-flow-kv"')
+    expect(out).toContain('class="fw-flow-kv fw-flow-kv2"') // owr-s2-38 step 1b (pin moved): two by two, as the design (rec.js:118)
     expect(out).toContain('Not chosen yet')
     expect(out).toContain('The department sees it')
     expect(out).toContain('PO-ESEMPIO-1')
