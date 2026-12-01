@@ -140,6 +140,7 @@ export const openProblemsOf = (issues: readonly { readonly status: string }[] | 
 // ---- the order as it was written (owb-of5 step 2; design § 5g "A text order on the factory's side") -------------------------------
 // owr-s2-6 (P3: the customer's order page draws the same card): ONE model for both doors, in lib/order-draft/written.ts.
 import type { TextCard } from '../../../../../lib/order-draft/written'
+import type { OrderMembers } from './use-order-members' // owr-s2-41 step 3: the order chat's members (S1's ONE people read)
 export { textCardOf, type TextCard, type WrittenRequest } from '../../../../../lib/order-draft/written'
 
 // ---- Restrict on the floor (owb-of5 step 2; design § 5g R23; of1 step 4) ----------------------------------------------------------
@@ -185,6 +186,11 @@ export interface OrderFlowModel {
    * running, a refusal in words.
    */
   readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }
+  /**
+   * owr-s2-41 step 3 (lead 04's decision (a); prototype rec.js:74 + core.js:486 `membersOf`): the people on the order = the order chat's
+   * members, S1's ONE people read (./use-order-members.ts) — the band's faces read the same. Absent or null: not read (a design case).
+   */
+  readonly members?: OrderMembers | null
 }
 
 export interface OrderFlowActions {

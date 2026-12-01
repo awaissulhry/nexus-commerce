@@ -19,6 +19,7 @@ import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
 import { designDueOf, designStateOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 
 /** The statuses whose orders may have a leg at our warehouse (S3's warehouse way): the legs are read only then. */
 const LEG_STATUSES = new Set<string>(['SHIPPED', 'PARTLY_SHIPPED', 'CLOSED'])
@@ -177,6 +178,9 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   }, [api, orderId, pictureFileId, design.busy, mayDesign, language, number, readDesign])
   // ---- end owb-of7
 
+  // owr-s2-41 step 3 (lead 04's decision (a)): the Overview's People card reads the order chat's members — the band's faces' own read.
+  const members = useOrderMembers(api, orderId)
+
   const manages = permissions.includes('orders.manage')
   const read = useMemo(() => pictureReader(api), [api])
   const save = useMemo(() => (orderId && manages ? orderPictureSaver(api, orderPicturePath('office', 'order', orderId)) : null), [api, orderId, manages])
@@ -217,6 +221,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       notices: { rows: notices, busy: noticeAct.busy, problem: noticeAct.problem, may: permissions.includes('payments.record') },
       zip,
       design: { state: design.state, may: mayDesign, held: !pictureFileId ? 'design.noPicture' : design.state === 'WAITS' ? 'design.waits' : null, busy: design.busy, problem: design.problem },
+      members, // owr-s2-41 step 3
     },
     actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign },
   }

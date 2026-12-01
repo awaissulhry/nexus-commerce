@@ -207,6 +207,11 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   // People is the frame's faces slot (S1's BandPeopleFaces: the ONE people read, a press opens the ORDER CHAT INFO in the panel), never
   // a window; the People card stays on Overview. Without the panel (a window page, a design case) the band keeps its People window.
   const chatPanel = useChatPanel()
+  // owr-s2-41 step 3 (lead 04's decision (a)): where the page draws its own People button (no chat panel: a window page, a design case),
+  // its faces are the order chat's members too — S1's ONE people read, as BandPeopleFaces and the Overview card — once read; before it
+  // (or with no flow read), the order read's names as before.
+  const flowMembers = model.flow?.members ?? null
+  const bandPeople: readonly { readonly name: string }[] = flowMembers?.state === 'ready' ? flowMembers.people.flatMap((face) => (face.hidden || !face.name ? [] : [{ name: face.name }])) : order.people
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   // F-OP-210 (11-dock §4; RC4): every tab link keeps the dock's scope (`thread=`): a pick in the dock survives a change of tab.
   const search = useSearchParams()?.toString() ?? ''
@@ -526,7 +531,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
             ? {}
             : {
                 people: (
-                  <BandPeople count={order.people.length} number={order.number} faces={model.flow ? order.people.map((person) => person.name) : undefined /* owb-of-lm2: the faces, "4 people" */}>
+                  <BandPeople count={bandPeople.length} number={order.number} faces={model.flow ? bandPeople.map((person) => person.name) : undefined /* owb-of-lm2: the faces, "4 people" */}>
                     <PeopleCard order={order} model={model} actions={actions} />
                   </BandPeople>
                 ),
