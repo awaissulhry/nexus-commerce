@@ -958,7 +958,9 @@
       "pieces_one": "{count} piece",
       "pieces_other": "{count} pieces",
       "all": "All requests",
-      "allHint": "Every request: phone calls, mail, prospects, change requests and quotes"
+      "allHint": "Every request: phone calls, mail, prospects, change requests and quotes",
+      "more": "More",
+      "moreLabel": "More for Incoming"
     }
   },
   "design": {
@@ -970,6 +972,9 @@
     "restricted": "Restricted",
     "restrictedHint": "Restricted: only a named worker sees it on the floor.",
     "rows_one": "{count} row",
-    "rows_other": "{count} rows"
+    "rows_other": "{count} rows",
+    "card": {
+      "promised": "promised {date}"
+    }
   }
 }

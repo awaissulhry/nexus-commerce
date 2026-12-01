@@ -1,0 +1,26 @@
+/* owr-s2-39b step 6 (look round 7 C-O10b; prototype v2.css:884 `.linkrow{display:flex;align-items:center;gap:10px;padding:8px 10px;
+   border-radius:10px;background:var(--nds-surface-raised);border:1px solid var(--nds-border-subtle)} .linkrow small{display:block;
+   color:var(--nds-text-2)} button.linkrow:hover{border-color:var(--nds-primary);background:var(--nds-primary-soft)}`, :886 `.pplrow{gap:8px}
+   .ppl{padding:5px 12px 5px 5px;border-radius:20px}`, :883 `.kv`) — the customer Overview's design cards. Tokens only (light and dark). */
+.fw-cov-rows { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.fw-cov-row { display: flex; align-items: center; gap: var(--nds-space-10); width: 100%; min-width: 0; min-height: 44px; padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); color: var(--nds-text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.fw-cov-row:hover { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
+.fw-cov-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-cov-row > .fw-rpic { flex: none; }
+.fw-cov-grow { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
+.fw-cov-grow b { font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
+.fw-cov-grow small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.fw-cov-ic, .fw-cov-go { flex: none; color: var(--nds-text-2); }
+.fw-cov-row > .fw-oc-flag { flex: none; white-space: nowrap; }
+.fw-cov-ppl { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
+.fw-cov-face { display: inline-flex; align-items: center; gap: var(--nds-space-8); min-width: 0; padding: 5px var(--nds-space-12) 5px 5px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-pill); background: var(--nds-surface-raised); }
+.fw-cov-face-words { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.fw-cov-face-words b { font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); overflow-wrap: anywhere; }
+.fw-cov-face-words small { color: var(--nds-text-2); font-size: 11.5px; }
+.fw-cov-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-10) var(--nds-space-18); margin: 0; }
+.fw-cov-kv > div { min-width: 0; }
+.fw-cov-kv dt { font-size: 11.5px; font-weight: var(--nds-font-weight-bold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--nds-text-2); }
+.fw-cov-kv dd { margin: var(--nds-space-2) 0 0; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); overflow-wrap: anywhere; }
+.fw-cov-mono { font-family: var(--nds-font-mono); }
+.fw-cov-more { margin-top: var(--nds-space-10); }
+.fw-cov-moreb { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding-top: var(--nds-space-8); }

@@ -4,9 +4,9 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { LOCALES } from '../../../../lib/i18n/locales'
-import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
+import { CATALOGUE, catalogueFor, createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { SENT_ROW, TEXT_ROW, readRow } from '../../orders/list/office-sheet/fixtures'
-import { showsTodayList, sentFactsOf } from './model'
+import { incomingMoreItems, showsTodayList, sentFactsOf } from './model'
 import { SentOrdersView } from './SentOrders'
 
 /**
@@ -25,7 +25,16 @@ describe('owb-of-lm1 — Incoming is the prototype’s card of the Sent orders',
     expect(drawn).toContain('sent as text · the product is not picked yet')
     expect(drawn.match(/Confirm the order…/g)?.length).toBe(2)
     expect(drawn).toContain('/w/demo/sales/orders/new?draft=req-sent')
-    expect(drawn).toContain('All requests')
+    // owr-s2-39b step 2 (look round 7 M-2; the design draws no act in the card head; D12): "All requests" left the head for its ONE More.
+    expect(drawn).toContain('aria-label="More for Incoming"')
+    expect(drawn).not.toContain('>All requests<')
+  })
+  it('owr-s2-39b step 2 — the card head’s ONE More holds "All requests", a real link to today’s list (?all=1) with its hint', () => {
+    const t = createTranslator('en', catalogueFor('en', 'orders-sheet', 'office'))
+    expect(incomingMoreItems('/w/demo/sales/incoming?all=1', t)).toEqual([{ id: 'all', label: 'All requests', description: 'Every request: phone calls, mail, prospects, change requests and quotes', href: '/w/demo/sales/incoming?all=1' }])
+    const source = readFileSync(new URL('./SentOrders.tsx', import.meta.url), 'utf8')
+    expect(source).not.toContain('nds-btn sm ghost')
+    for (const locale of LOCALES) for (const key of ['incoming.face.more', 'incoming.face.moreLabel']) expect(CATALOGUE[locale]['orders-sheet']?.[key], `${locale} ${key}`).toBeTruthy()
   })
   it('no door without orders.manage; all details given; empty says it calmly', () => {
     expect(view({ status: 'ready', rows: [SENT_ROW] }, false)).not.toContain('Confirm the order…')
@@ -41,6 +50,18 @@ describe('owb-of-lm1 — Incoming is the prototype’s card of the Sent orders',
     expect(at('new=1')).toBe(true)
     const page = readFileSync(new URL('../InquiriesPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("session.permissions.includes('orders.view') && !showsTodayList(search)")
+  })
+  // owr-s2-39b step 1 (look round 7 M-2: the cards' sub line said the legal name; design "Volta Riders · 1 piece · …"): the customer's SHORT
+  // name through the ONE rule (lib/order-cells/customer-name.ts), and the title through the ONE "<number> · <subject>" rule.
+  it('the card says the customer’s short name, never the legal one; no subject: "<number> · New order"', () => {
+    const named = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, party: { id: 'p-1', code: 'C-ALPHA', name: 'Alpha Racing S.r.l.', tradeName: 'Alpha Racing' } })] })
+    expect(named).toContain('Alpha Racing · ')
+    expect(named).not.toContain('S.r.l.')
+    const plain = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, party: { id: 'p-1', code: 'C-ALPHA', name: 'Alpha Racing S.r.l.', tradeName: null } })] })
+    expect(plain).toContain('Alpha Racing S.r.l. · ')
+    const blank = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, number: 'RQ-0042', subject: '  ' })] })
+    expect(blank).toContain('RQ-0042 · New order')
+    expect(blank).not.toContain('No subject yet')
   })
   it('every new word in English and Italian', () => {
     const en = Object.keys(CATALOGUE.en['orders-sheet'] ?? {}).filter((key) => key.startsWith('incoming.face.'))

@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { withheldParts } from '@nexus/factory-domain/sales/customer-360/glance'
 import { useOfficeSession } from '../../../../../lib/session/context'
@@ -23,6 +23,19 @@ import { bandOf, whysOf } from '../work-band'
 import { customerHref, groupDoor, tabDoor, workOrdersDoor } from './doors'
 import { standingOf, urgencyOf, type LooksAfter, type OverviewAct, type OverviewCan, type OverviewInput } from './model'
 import { overviewOf } from './rows'
+// ---- owr-s2-39b step 6 (look round 7 C-O10b; the S2 lead's decision): the design's card bodies, on reads that exist
+import { useOfficeApi } from '../../../../../lib/session/context'
+import { pictureReader } from '../../../../../lib/record-picture/api'
+import { todayIn } from '../../../../../lib/order-draft/model' // the agreed prices' year (the order page's Linked records say it alike)
+import { countryName } from '../../../../parties/_shared/model'
+import { listOrders, type OrderRow } from '../../../orders/api'
+import { getCommercialTerms } from '../../terms/api'
+import { readCustomerWaits, type CustomerWaitOrder } from '../../portal/waits'
+import type { PersonFace } from '../people/faces'
+import type { Read } from '../use-customer-work'
+import type { DesignCardsModel } from '../view/overview-design/DesignCards'
+import { asksCardOf, nextDatesOf, sinceYearOf } from './design'
+// ---- end owr-s2-39b
 
 /**
  * F-CO-102 (customer page › Overview; 13-backend §3.1–§3.3; lead settles S6, S10, S11) — the Overview tab's container: it builds
@@ -57,9 +70,38 @@ export interface CustomerOverviewProps {
   /** The work reads again (a failed band, a failed Requests & changes). */
   readonly onRetry: () => void
   readonly fields?: ReactNode
+  /**
+   * owr-s2-39b step 6 (prototype rec.js:216 People `pickList(c)`): the faces of People & addresses (the page's ONE join of the customer's
+   * people and the factory's given to it); undefined while read. People by customer's door (owner / admin), null: not drawn.
+   */
+  readonly faces?: readonly PersonFace[] | undefined
+  readonly byCustomerHref?: string | null
+  /** owr-s2-39b step 6 (prototype rec.js:218 Linked records "General chat"): docks the customer's own conversation; null: no thread to read. */
+  readonly onChat?: (() => void) | null
 }
 
-export function CustomerOverview({ party, model, actions, reads, counts, before, money, standing, onWindow, onRetry, fields }: CustomerOverviewProps) {
+/** One read of the design cards, for THIS customer, only while `on` (its right): its state as the Work reads say theirs. */
+function useOneRead<T>(on: boolean, key: string, read: (signal: AbortSignal) => Promise<T>): Read<T> {
+  const [state, setState] = useState<Read<T>>(on ? { status: 'reading' } : { status: 'off' })
+  useEffect(() => {
+    if (!on) {
+      setState({ status: 'off' })
+      return
+    }
+    const control = new AbortController()
+    setState({ status: 'reading' })
+    read(control.signal).then(
+      (value) => !control.signal.aborted && setState({ status: 'ready', value }),
+      () => !control.signal.aborted && setState({ status: 'failed' }),
+    )
+    return () => control.abort()
+    // The read is THIS customer's (its id is the key); the function is the caller's own, built each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, key])
+  return state
+}
+
+export function CustomerOverview({ party, model, actions, reads, counts, before, money, standing, onWindow, onRetry, fields, faces, byCustomerHref = null, onChat = null }: CustomerOverviewProps) {
   const router = useRouter()
   const glance = useCustomerGlance()
   const companyTerms = useCustomerCompanyTerms() // F-CT-524 (ct-w2 W2.3; Z32): the Payment fact's terms per company
@@ -113,6 +155,33 @@ export function CustomerOverview({ party, model, actions, reads, counts, before,
   }
   const overview = overviewOf(input)
 
+  // ---- owr-s2-39b step 6 (look round 7 C-O10b; prototype rec.js:215-219): the design cards' reads — each an existing read of THIS customer,
+  // walled by the API, each only with its own right: what waits on the customer per order (owr-s2-9c), the open orders by their promise
+  // (the orders list's own read and sort, four kept), the commercial terms (the Delivery fact's Incoterm). The rest is the page's.
+  const api = useOfficeApi()
+  const pictures = useMemo(() => pictureReader(api), [api])
+  const waitsRead = useOneRead<readonly CustomerWaitOrder[]>(can.orders, `waits:${id}`, (signal) => readCustomerWaits(api, id, signal).then((answer) => answer.orders))
+  const ordersRead = useOneRead<readonly OrderRow[]>(can.orders, `orders:${id}`, (signal) => listOrders(api, { partyId: id, open: true, sort: 'promise', production: true, limit: 12 }, signal).then((page) => page.orders))
+  const termsRead = useOneRead(true, `terms:${id}`, (signal) => getCommercialTerms(api, id, signal))
+  const picture = bandOf(reads.board)
+  const design: DesignCardsModel = {
+    customer: overview.customer,
+    prefix,
+    asks: asksCardOf(reads, waitsRead.status === 'off' ? null : waitsRead),
+    faces: faces === undefined ? null : faces,
+    byCustomerHref,
+    dates: !can.orders ? [] : ordersRead.status === 'ready' ? (nextDatesOf(ordersRead.value) ?? []) : ordersRead.status === 'failed' ? [] : null,
+    linked: {
+      agreed: can.price ? { href: `${prefix}/finance/agreed-prices`, year: todayIn().slice(0, 4) } : null,
+      onChat,
+      orders: can.orders && reads.board.status === 'ready' ? picture.total : null,
+      workHref: tabDoor(prefix, id, 'work'),
+    },
+    facts: { code: party.code, country: countryName(party.country, locale), since: sinceYearOf(party.createdAt), incoterm: termsRead.status === 'ready' ? termsRead.value.incoterm : null },
+    pictures,
+  }
+  // ---- end owr-s2-39b
+
   // Card 2: the Work tab's band, as the Work tab builds it — no chips, no group pressed; a press is a door into Work.
   const recordHref = customerHref(prefix, id)
   const beforeLine = beforeLineOf(before, recordHref)
@@ -147,7 +216,7 @@ export function CustomerOverview({ party, model, actions, reads, counts, before,
   }
   return (
     <>
-      <CustomerOverviewView model={overview} band={can.orders ? { model: band, actions: bandActions } : null} before={beforeLine} actions={overviewActions} fields={fields} />
+      <CustomerOverviewView model={overview} band={can.orders ? { model: band, actions: bandActions } : null} before={beforeLine} actions={overviewActions} fields={fields} design={design /* owr-s2-39b step 6 */} />
       {/* F-CO-201: People's two Change… windows — the page's own, mounted while open. */}
       {supervisorOpen && looksAfter.supervisor && <SupervisorWindow model={looksAfter.supervisor.model} actions={looksAfter.supervisor.actions} name={overview.customer} onClose={() => setSupervisorOpen(false)} />}
       {looksAfter.designer && <DesignerWindow model={looksAfter.designer.model} actions={looksAfter.designer.actions} name={overview.customer} />}

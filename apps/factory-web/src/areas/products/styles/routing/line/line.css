@@ -1,26 +1,32 @@
 /* owb-pd6 step 6.4 (S4; design plan § 5v, § 5y) — "Route of each line" on the order's Production tab: layout only, DS tokens only, no
    raw colour. Each line wraps in a narrow room (the bar of department chips wraps by itself: lib/department); nothing scrolls sideways. */
 
+/* owr-s4-28 RL-1 (look S3.md "S2 round 7" RL-1; prototype css/v2.css:882 `.s2b{…gap:8px}`): 8 px between the rows. */
 .fw-lr-list {
   display: grid;
-  gap: var(--nds-space-4);
+  gap: var(--nds-space-8);
   margin: 0;
   padding: 0;
   list-style: none;
   min-width: 0;
 }
+/* owr-s4-28 RL-1 (prototype css/v2.css:884 `.reqrow{…gap:10px;padding:8px 10px;border-radius:10px;background:var(--nds-surface-raised);
+   border:1px solid var(--nds-border-subtle)}`, :929 `.reqrow{flex-wrap:wrap}`): the row in the design's raised fill, so the chip "From the
+   product" stands out of it again; corner 10, padding 8 10, 10 between its parts. */
 .fw-lr-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-8) var(--nds-space-10);
+  gap: var(--nds-space-10);
   min-width: 0;
-  padding: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-8) var(--nds-space-10);
   border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface-sunken);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface-raised);
 }
-/* owb-pd-lm12 (prototype itemPic 28): the line's picture, or a quiet tile. */
+/* owb-pd-lm12 (prototype itemPic 28): the line's picture, or a quiet tile.
+   owr-s4-28 RL-4 (look RL-4; prototype css/v2.css:60 `.pic{…border-radius:8px;…border:1px solid var(--nds-border-subtle)}`, itemPic 28):
+   corner 8 and no fill of its own (the look measured none: the design paints only a soft gradient, :597), the row shows through. */
 .fw-lr-pic {
   flex: none;
   display: inline-grid;
@@ -29,8 +35,8 @@
   height: 1.75rem;
   overflow: hidden;
   border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-sm);
-  background: var(--nds-surface);
+  border-radius: var(--nds-radius-lg);
+  background: none;
   color: var(--nds-text-muted);
 }
 .fw-lr-pic img {
@@ -38,31 +44,53 @@
   height: 100%;
   object-fit: cover;
 }
-/* owb-pd-lm10 (prototype `reqrow payrow`): the line and its steps take the room; the flag, the chips and the doors follow. */
+/* owb-pd-lm10 (prototype `reqrow payrow`): the line and its steps take the room; the flag, the chips and the doors follow.
+   owr-s4-28 RL-1 (prototype base.css:58 body `line-height:1.45`; the `<b>` and the block `<small>` touch): the row 54 high as the design. */
 .fw-lr-main {
   display: grid;
-  gap: var(--nds-space-2);
+  gap: 0;
   flex: 1 1 16rem;
   min-width: 0;
+  line-height: 1.45;
 }
+/* owr-s4-28 RL-2 (prototype js/prod.js:284 `<span class="grow"><b>…</b> · name`, v2.css:884 `.reqrow{color:var(--nds-text)}`): the line's
+   name and its route's name in the row's first text colour. */
 .fw-lr-name {
   min-width: 0;
   overflow-wrap: anywhere;
-  color: var(--nds-text-strong);
+  color: var(--nds-text);
 }
+/* owr-s4-28 RL-3 (prototype css/v2.css:926 `.payrow small{display:block;font-size:11.5px;font-weight:500;color:var(--nds-text-2)}`). */
 .fw-lr-steps {
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-xs-plus);
+  font-weight: var(--nds-font-weight-medium);
 }
+/* owr-s4-28 RL-1 + RL-5 (prototype css/v2.css:78 `.flag{…padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;
+   background:var(--t-bg);color:var(--t-fg);border:1px solid var(--t-rule)}`, js/prod.js:279 FROM, :284 "Changed on the floor"): where
+   the route comes from, and "Changed on the floor", as the design's flag — the DS Tag in the DS grid's tone (light and dark from the
+   tokens, as css/v2.css:6-26 `.t-<tone>`). Inside the row, so it outranks the DS `.nds-tag.neutral` whatever the order of the sheets. */
+.fw-lr-row .nds-tag.fw-lr-flag {
+  padding: 1px var(--nds-space-8);
+  border: 1px solid var(--fw-lr-flag-rule);
+  background: var(--fw-lr-flag-bg);
+  color: var(--fw-lr-flag-fg);
+  font-size: var(--nds-font-size-xs-plus);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.45;
+}
+.fw-lr-flag.is-slate { --fw-lr-flag-bg: var(--nds-grid-tone-slate-bg); --fw-lr-flag-fg: var(--nds-grid-tone-slate-fg); --fw-lr-flag-rule: var(--nds-grid-tone-slate-rule); }
+.fw-lr-flag.is-blue { --fw-lr-flag-bg: var(--nds-grid-tone-blue-bg); --fw-lr-flag-fg: var(--nds-grid-tone-blue-fg); --fw-lr-flag-rule: var(--nds-grid-tone-blue-rule); }
+.fw-lr-flag.is-violet { --fw-lr-flag-bg: var(--nds-grid-tone-violet-bg); --fw-lr-flag-fg: var(--nds-grid-tone-violet-fg); --fw-lr-flag-rule: var(--nds-grid-tone-violet-rule); }
+.fw-lr-flag.is-orange { --fw-lr-flag-bg: var(--nds-grid-tone-orange-bg); --fw-lr-flag-fg: var(--nds-grid-tone-orange-fg); --fw-lr-flag-rule: var(--nds-grid-tone-orange-rule); }
 .fw-lr-pick {
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--nds-space-4);
   min-width: 0;
 }
-.fw-lr-route,
 .fw-lr-when {
   color: var(--nds-text-muted);
 }

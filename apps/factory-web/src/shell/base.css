@@ -145,6 +145,65 @@ body {
   --ag-header-background-color: var(--nds-grid-bg);
 }
 
+/* owr-b-35 (35.1, look S2 round 7 S2-4 + S2-1; shared-asks 2026-12-01 08:55): THE ORDERS SHEET'S LINES as the design's sheet — the
+   office Sales › Orders sheet and the portal Orders sheet, ONE part (lib/orders-sheet, root `.fw-osh`, js/sheet.js:167). The design's
+   table (prototype css/v2.css:436-441, light and dark through the tokens):
+   - a 1 px line after EVERY cell — body, totals, the heads and the strip: v2.css:436 `.sheet th,.sheet td{…border-bottom:1px solid
+     var(--nds-border-subtle);border-right:1px solid var(--nds-border-subtle)…}`. The DS grid draws no column line (packages/ui grid/theme/
+     theme.ts `columnBorder: false`), the header's 2 px marks are gone kit-wide (17.2 above: `--ag-header-column-border: none`) and the
+     strip's partitions are 2 px (theme.ts HEADER_COLUMN_PARTITION, full height there: grid/theme/grid.css:265-266). AG reads
+     `--ag-column-border` for a cell (`.ag-cell{border-right:…}`) and `--ag-header-column-border` for a head and a band (their `::after`,
+     here the full height); the row lines stay the DS's (`--ag-row-border`, the same subtle 1 px).
+   - the order column's edge ONE 1 px `--nds-border` line through every row, the strip and the heads too (v2.css:441 `.sheet .ci{…
+     border-right:1px solid var(--nds-border)}`, a `th` as well as a `td`): AG's pinned edge for the body, the order column's last head
+     and its band in the header (AG's own header edge lies under the heads' grounds); and its 4 px lift (v2.css:441 `box-shadow:4px 0 6px
+     -3px rgb(20 28 38 / .10)`, the DS's shadow colour) on the pinned part of every row.
+   - the strip: a 2 px line in the band's SOLID tone under each band (v2.css:438 `.sheet thead tr.strip th{…border-bottom:2px solid
+     var(--t-solid,var(--nds-border))}`; the band's tone js/sheet.js:56 `sheetGroups`), never the DS's 2 px left edge of a group
+     (`.nds-ag-head-tone--start`, grid.css) — `--nds-grid-tone-<tone>-solid` IS the design's `--t-solid` (v2.css:6-9, one value in light
+     and dark, tokens.css). A band with no tone draws the design's fallback, `--nds-border`.
+   - the heads' words in the text colour (v2.css:437 `.sheet thead th{…font-weight:700;…color:var(--nds-text)}`; the DS head reads
+     `--nds-grid-header-fg` = `--nds-text-strong`, grey-700 in light: tokens.css:280): re-pointed for this sheet only. The heads row's
+     ground stays the raised surface (32.8 above keeps `.fw-osh`), its line under it the DS's `--nds-grid-header-rule` = `--nds-border`
+     (v2.css:440).
+   KEPT (S2's, named in build/notes/owr-b-35-a.md): the tint, the tone words and the 2 px left edge on the column NAMES come from the
+   sheet's own `withGroupHeaderClass(…groupToneHeaderClasses…)` (lib/orders-sheet/view/OrdersSheet.tsx:258) — the design's heads row
+   is plain (v2.css:437); the strip height 28 px (the DS tier, look S2-4 kept). DS tokens only; packages/ui untouched. */
+.fw-osh .nds-ag-wrap {
+  --nds-grid-header-fg: var(--nds-text);
+}
+.fw-osh .nds-ag-wrap .ag-root-wrapper {
+  --ag-column-border: 1px solid var(--nds-border-subtle);
+  --ag-pinned-column-border: 1px solid var(--nds-border);
+}
+.fw-osh .nds-ag-wrap .ag-header-cell,
+.fw-osh .nds-ag-wrap .ag-header-group-cell {
+  --ag-header-column-border: 1px solid var(--nds-border-subtle);
+  --ag-header-column-border-height: 100%;
+}
+.fw-osh .nds-ag-wrap .ag-header-cell.ag-header-cell-last-left-pinned,
+.fw-osh .nds-ag-wrap .ag-grid-pinned-left-cells .ag-header-group-cell {
+  --ag-header-column-border: 1px solid var(--nds-border);
+}
+.fw-osh .nds-ag-wrap .ag-grid-pinned-left-cells {
+  box-shadow: 4px 0 6px -3px rgb(var(--nds-shadow-rgb) / 0.1);
+}
+.fw-osh .nds-ag-wrap .ag-header-row-group .ag-header-group-cell {
+  box-shadow: inset 0 -2px 0 var(--fw-osh-band-solid, var(--nds-border));
+}
+.fw-osh .nds-ag-head-tone--slate {
+  --fw-osh-band-solid: var(--nds-grid-tone-slate-solid);
+}
+.fw-osh .nds-ag-head-tone--blue {
+  --fw-osh-band-solid: var(--nds-grid-tone-blue-solid);
+}
+.fw-osh .nds-ag-head-tone--orange {
+  --fw-osh-band-solid: var(--nds-grid-tone-orange-solid);
+}
+.fw-osh .nds-ag-head-tone--pink {
+  --fw-osh-band-solid: var(--nds-grid-tone-pink-solid);
+}
+
 /* owr-b-32 (32.10; S1's 2026-12-01 00:51 asks, answered 01:0x): THE PHONE'S BOTTOM BAR — the open page's tab is said by its words and its
    icon in the primary, with NO accent line over it (prototype css/base.css:211-214: `.bottombar button[aria-current="page"]{color:
    var(--nds-primary)}`, nothing else; base.css:210 the bar's own line on top). The DS draws a 3 px bar over the open tab (packages/ui

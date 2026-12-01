@@ -42,7 +42,7 @@ export const designScreen = defineDesignScreen<ChangeLogLabModel>({
   title: 'The change log — office, customer and floor faces (owb-)',
   view: ChangeLogLab,
   cases: [
-    { id: 'office', label: 'Office: names, every value kind, a reason; a PC’s table', model: ready(OFFICE_ROWS), note: 'When · who · what · from → to. A life is the StateChip, a department the DeptChip, a picture a small RecordPicture, “Use the design” as words. An action the domain does not name reads “A change”; an icon it does not know draws a plain dot.' },
+    { id: 'office', label: 'Office: names, every value kind, a reason; a PC’s table', model: ready(OFFICE_ROWS), note: 'owr-b-35: the design’s Changes table (rec.js:575) — When (“26/11 07:30”) · What (icon + noun) · Before → after (plain words, the after bold) · Why · the answer · Who (a face and the name). A picture stays a small RecordPicture, “The design” in words. A row with no before and no after keeps its action’s words; an icon the log does not know draws a plain dot.' },
     { id: 'office-phone', label: 'Office in a phone’s room: the list (the part’s own room, 375 px)', model: ready(OFFICE_ROWS, { narrow: true }) },
     { id: 'portal', label: 'Customer: “The factory”, its own colleague by name, no reason (the server sent none)', model: ready(PORTAL_ROWS) },
     { id: 'floor', label: 'Floor: “You”, “Office”, a department — in a phone’s room', model: ready(FLOOR_ROWS, { narrow: true }) },

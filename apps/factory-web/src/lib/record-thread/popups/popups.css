@@ -6,13 +6,64 @@
 
 /* The viewer */
 .fw-rtp-viewer { min-height: 240px; }
-.fw-rtp-viewer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); width: 100%; }
-.fw-rtp-walk { display: inline-flex; gap: var(--nds-space-4); }
 .fw-rtp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
-.fw-rtp-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--nds-space-8); min-height: 240px; padding: var(--nds-space-24); text-align: center; border: 1px dashed var(--nds-border-strong); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
-.fw-rtp-card-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: var(--nds-radius-round); background: var(--nds-surface); color: var(--nds-text-2); }
+/* owr-s1-21 (prototype dl.js:77 `.empty`, css v2.css:608 `.empty{padding:36px 12px}` `.empty > .ic{width:26px;height:26px;padding:13px;
+   border-radius:50%;background:var(--nds-primary-soft);color:var(--nds-primary)}`): a file the window cannot draw is the design's empty
+   state on the window's sunken ground — no box of its own; its icon 26 px in a 52 px primary-soft circle. */
+.fw-rtp-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--nds-space-8); min-height: 240px; padding: 36px 12px; text-align: center; color: var(--nds-text-2); }
+.fw-rtp-card-icon { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: var(--nds-radius-round); background: var(--nds-primary-soft); color: var(--nds-primary); }
 .fw-rtp-card-icon.is-held { color: var(--nds-warning-text); background: var(--nds-warning-soft); }
 .fw-rtp-card-title { margin: 0; font-weight: 600; color: var(--nds-text-strong); overflow-wrap: anywhere; }
+
+/* owr-s1-21 (S2's ask 2026-12-01 08:55, look M-61 r7; prototype dl.js:73-81 `fileViewer`, css v2.css:945-946, q-order.css:15-22, the
+   window frame's head / foot as every window's) — the ONE large viewer window (`fw-rtp-viewer-win`, 760 through the frame's `width`):
+   HEAD — the file's picture, 58 × 42 left of its name and "File n of m · …" (as the frame's icon tile is placed, window-tile.css), the
+   name block taking the room; then ‹ › and ×, at the ×'s size (34 px, corner 9, from 720 px; the DS's own on a phone). */
+.nds-modal-hl:has(> .t > .fw-rtp-vthumb) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 42px;
+  padding-inline-start: calc(58px + 12px);
+}
+.fw-rtp-vthumb {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 58px;
+  block-size: 42px;
+}
+.fw-rtp-vthumb > img { inline-size: 40px; block-size: 40px; object-fit: cover; border-radius: 8px; }
+/* the kind tag (v2.css:689 `.fic`, q-order.css:17 `.fthumb > .fic{width:30px;height:36px;font-size:9px}`): white heavy letters on the
+   kind's colour — PDF the DS signal red, a sheet green, a picture blue (the chat's tags, card.css / search.css), else grey; light and dark. */
+.fw-rtp-vtag { display: inline-flex; align-items: center; justify-content: center; inline-size: 30px; block-size: 36px; border-radius: 6px; font-size: 9px; font-weight: var(--nds-font-weight-extrabold); letter-spacing: 0.02em; line-height: 1; color: var(--nds-white); background: var(--nds-grey-600); }
+.fw-rtp-vtag.is-danger { background: var(--nds-signal-red); }
+.fw-rtp-vtag.is-success { background: var(--nds-green-700); }
+.fw-rtp-vtag.is-info { background: var(--nds-blue-600); }
+.fw-rtp-step.nds-btn { inline-size: var(--nds-control-h-sm); block-size: var(--nds-control-h-sm); min-height: 0; padding: 0; justify-content: center; }
+@media (min-width: 720px) {
+  .fw-rtp-step.nds-btn { inline-size: 34px; block-size: 34px; border-radius: 9px; }
+}
+/* the head's parts 12 px apart, ‹ › as the × (v2.css:849 `.mhead{gap:12px}`: each button is the head's own child there) */
+.nds-modal.fw-rtp-viewer-win .nds-modal-h-actions { gap: 12px; }
+/* BODY — the sunken ground (v2.css:945 `.viewer .mbody{background:var(--nds-surface-sunken)}`); a PDF in a frame 68 % of the screen high
+   in all, with no line and a 4 px corner (v2.css:946 `.pdfframe{width:100%;height:68vh;border:0;border-radius:4px}`): the DS PdfViewer's
+   bar keeps its page and zoom controls (the design's frame is the browser's PDF view, which brings its own), not its name (the head
+   says it) nor any Download of its own (its bar's, its error message's: the foot's is the ONE); a bar with nothing left (the PDF still
+   opening) is not drawn. A photo of the walk: at most 68 % of the screen high, corner 4 (v2.css:946 `.imgframe`), below. */
+.nds-modal.fw-rtp-viewer-win > .nds-modal-b { background: var(--nds-surface-sunken); }
+.fw-rtp-viewer .nds-pdf { block-size: 68vh; border: 0; border-radius: 4px; }
+.fw-rtp-viewer .nds-pdf > .nds-pdf-stage { flex: 1 1 auto; block-size: auto; min-block-size: 0; }
+.fw-rtp-viewer .nds-pdf-bar { justify-content: center; }
+.fw-rtp-viewer .nds-pdf-title,
+.fw-rtp-viewer .nds-pdf-end,
+.fw-rtp-viewer .nds-pdf-msg .nds-btn.primary { display: none; }
+.fw-rtp-viewer .nds-pdf-bar:not(:has(.nds-pdf-group)) { display: none; }
 
 /* The original e-mail */
 .fw-rtp-original, .fw-rtp-send { display: flex; flex-direction: column; gap: var(--nds-space-12); }
@@ -38,5 +89,5 @@
 .fw-rtp-stage { display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-16); }
 
 /* F-OP-127: a photo of a walk of every file, drawn whole in the viewer's window. */
-.fw-rtp-photo { display: block; max-width: 100%; max-height: min(68vh, 760px); margin: 0 auto; object-fit: contain; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); }
+.fw-rtp-photo { display: block; max-width: 100%; max-height: 68vh; margin: 0 auto; object-fit: contain; border-radius: 4px; }
 .fw-rtp-astitle { margin: var(--nds-space-4) 0 0; font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text-2); }

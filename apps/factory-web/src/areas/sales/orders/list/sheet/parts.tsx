@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { Filter, Hand, X } from 'lucide-react' // F-MS-104: + Hand
+import { ChevronRight, Filter, Hand, X } from 'lucide-react' // F-MS-104: + Hand; owr-s2-39b: + ChevronRight (the qcard's arrow)
 import { Button, FilterChip, Pill, Tag, Tooltip } from '@nexus/ui/primitives' // F-SA-275: + Pill; F-MS-104: + Tooltip
 import { STAGE_SET_CHECK_DAYS } from '@nexus/factory-domain/production-brand/stage-set' // F-MS-104
 import './sheet.css'
@@ -284,12 +284,12 @@ export function ByHandMark({ old, t }: { old: boolean; t: Translate }) {
  * tail ("· due 25 Nov", "· 3 d") and its mark go to its tooltip. F-CP-107 (cp-fx16) stays: with the Status column on screen a
  * status word is never said twice.
  */
-export function WhereItIsCell({ row, t, s, statusShown = false, waitingShown = false, mark, prefix, doorHref, today, now, dense = false, half, line = false }: { row: OrderRow; t: Translate; s: Translate; statusShown?: boolean; /** cw fx5 (walk W-29): the Waiting on column is on screen — chip 3 never repeats it. */ waitingShown?: boolean; mark?: WaitingMark | null; prefix?: string; doorHref?: ((requestId: string) => string) | null; today?: string; now?: number; dense?: boolean; /** cw fx5 (walk W-13): one half for the phone card — its chips (they wrap freely), or its pieces line (it wraps, never cut); nothing to say: nothing drawn. */ half?: 'chips' | 'pieces'; /** owr-s2-34: the design's ONE line (WhereLine below). */ line?: boolean }) {
+export function WhereItIsCell({ row, t, s, statusShown = false, waitingShown = false, mark, prefix, doorHref, today, now, dense = false, half, line = false, qcard = false }: { row: OrderRow; t: Translate; s: Translate; statusShown?: boolean; /** cw fx5 (walk W-29): the Waiting on column is on screen — chip 3 never repeats it. */ waitingShown?: boolean; mark?: WaitingMark | null; prefix?: string; doorHref?: ((requestId: string) => string) | null; today?: string; now?: number; dense?: boolean; /** cw fx5 (walk W-13): one half for the phone card — its chips (they wrap freely), or its pieces line (it wraps, never cut); nothing to say: nothing drawn. */ half?: 'chips' | 'pieces'; /** owr-s2-34: the design's ONE line (WhereLine below). */ line?: boolean; /** owr-s2-39b step 3: the design's phone qcard — the ONE line's chip without the department bar (prototype `lifeChip(o)` alone); nothing to say: nothing drawn. */ qcard?: boolean }) {
   const w = useProductionWords()
   const locale = useLocale()
   const stage = stageChipOf(row)
   // Not read (the production part comes with the column): nothing is guessed.
-  if (!stage) return half ? null : <span className="fw-sheet-plain">—</span>
+  if (!stage) return half || qcard ? null : <span className="fw-sheet-plain">—</span>
   const health = healthChipOf(row)
   const stop = stopChipOf(row, mark, today ?? romeToday(), waitingShown)
   const pieces = piecesPartsOf(row)
@@ -317,7 +317,7 @@ export function WhereItIsCell({ row, t, s, statusShown = false, waitingShown = f
       </span>
     ) : null
   if (half === 'pieces') return piecesLine
-  if (line && !half) return <WhereLine row={row} t={t} s={s} first={first} title={piecesText} prefix={prefix} doorHref={doorHref} now={now} />
+  if ((line || qcard) && !half) return <WhereLine row={row} t={t} s={s} first={first} title={piecesText} prefix={prefix} doorHref={doorHref} now={now} dots={!qcard} />
   if (!first && !health && !stop) return half ? null : (piecesLine ?? <span className="fw-sheet-plain">—</span>)
   const Icon = first ? PHASE_ICON[first.phase] : null
   return (
@@ -359,7 +359,7 @@ export const deptNowOf = (row: Pick<OrderRow, 'status' | 'departments'>): number
  * held (the design's yellow flag after the chip), then the department bar. No health chip (Late is the Urgency column's), no other
  * chip 3 (what waits is the card's "What waits:" line and the Waiting on column), no pieces line: it stays in the cell's tooltip.
  */
-function WhereLine({ row, t, s, first, title, prefix, doorHref, now }: { row: OrderRow; t: Translate; s: Translate; first: ReturnType<typeof stageChipOf> | null; title: string; prefix?: string | undefined; doorHref?: ((requestId: string) => string) | null | undefined; now?: number | undefined }) {
+function WhereLine({ row, t, s, first, title, prefix, doorHref, now, dots = true }: { row: OrderRow; t: Translate; s: Translate; first: ReturnType<typeof stageChipOf> | null; title: string; prefix?: string | undefined; doorHref?: ((requestId: string) => string) | null | undefined; now?: number | undefined; /** owr-s2-39b: false on the phone qcard (the design's `lifeChip` alone). */ dots?: boolean }) {
   const w = useProductionWords()
   const say = useDepartmentWords()
   const locale = useLocale()
@@ -381,7 +381,7 @@ function WhereLine({ row, t, s, first, title, prefix, doorHref, now }: { row: Or
         <StateChip chip={{ words: t(`status.${first.status}`), tone: STATUS_TONE[first.status], mark: Icon, ...(first.shipped ? { tail: s('shippedOf', first.shipped) } : {}), ...(first.status === 'CLOSED' ? { line: true } : {}) }} />
       ) : null}
       {held && <StopChipPart chip={{ kind: 'held' }} row={row} t={t} s={s} prefix={prefix} doorHref={doorHref} dense now={now ?? Date.now()} date={(day) => formatDate(`${day}T12:00:00Z`, { locale })} />}
-      {steps.length > 0 && <DeptDots steps={steps} />}
+      {dots && steps.length > 0 && <DeptDots steps={steps} />}
     </span>
   )
 }
@@ -409,6 +409,62 @@ export function UrgencyFlagCell({ row, t, s }: { row: OrderRow; t: Translate; s:
     </span>
   )
 }
+
+// ---- owr-s2-39b step 3 (look round 7 C-O10a: "Promised dates drawn as blue links · design plain dark text"; "phone: the old order card
+// (underlined number, 'Thread' + ⋯, PO line, several chips, 'Subject —') · design the qcard (picture · number · subject · promised · chip
+// · ›)"; prototype rec.js ordersGrid `.qcards` + `td` Promised, q-order.css:88 `.qcard{flex-wrap:wrap} .qcard-c{flex:0 0 100%;padding-left:46px}`)
+
+/** The design grid's Promised: the day as plain text; none: a quiet "—" (Late is the Urgency column's). */
+export function DesignPromised({ day }: { day: string | null }) {
+  return day ? <span className="fw-sheet-plainday">{day}</span> : <span className="fw-sheet-quiet">—</span>
+}
+
+/**
+ * The phone qcard's head — ONE link to the order: its picture (36 px, the ONE picture part; no picture window inside a link), the number
+ * in bold over one small line "<subject, else New order> · promised <day>", the arrow. `subject` is said by the host through the ONE
+ * no-subject rule (lib/order-cells/order-title.ts orderSubjectWith).
+ */
+export function QCardHead({ href, number, subject, promised, picture }: { href: string; number: string; subject: string; promised: string | null; picture: ReactNode }) {
+  return (
+    <Link className="fw-sheet-qcard" href={href}>
+      {picture}
+      <span className="fw-sheet-qcard-words">
+        <b>{number}</b>
+        <small>{promised ? `${subject} · ${promised}` : subject}</small>
+      </span>
+      <ChevronRight size={16} aria-hidden className="fw-sheet-qcard-go" />
+    </Link>
+  )
+}
+
+/**
+ * The qcard's chips under its head (the design's `qcard-c`: `lifeChip(o)` + `lateFlag(o)` + Restricted): where it is (the ONE line's chip
+ * and On hold, without the department bar), Late, Restricted. Nothing to say: nothing drawn (no empty line).
+ */
+export function QCardChips({ row, t, s, prefix, doorHref, today }: { row: OrderRow; t: Translate; s: Translate; prefix?: string; doorHref?: ((requestId: string) => string) | null; today?: string }) {
+  const late = (row.daysLate ?? 0) > 0
+  const restricted = row.restricted === true
+  const where = stageChipOf(row) ? <WhereItIsCell row={row} t={t} s={s} qcard prefix={prefix} doorHref={doorHref ?? null} today={today} /> : null
+  if (!where && !late && !restricted) return null
+  return (
+    <span className="fw-sheet-qcard-c">
+      {where}
+      {late && (
+        <span className={`fw-oc-flag ${departmentToneClass('red')}`} title={t('list.daysLate', { count: row.daysLate ?? 0 })} data-flag="late">
+          <Clock size={12} aria-hidden />
+          {s('office.chip.late')}
+        </span>
+      )}
+      {restricted && (
+        <span className={`fw-oc-flag ${departmentToneClass('red')}`} title={s('design.restrictedHint')} data-flag="restricted">
+          <Lock size={12} aria-hidden />
+          {s('design.restricted')}
+        </span>
+      )}
+    </span>
+  )
+}
+// ---- end owr-s2-39b step 3
 
 /**
  * owr-s2-34 (look round 5, C-O10a "design New messages"; prototype rec.js ordersGrid: `nm ? flag t-blue flagbtn msg "n new" : —`) — the

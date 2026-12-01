@@ -112,6 +112,17 @@ describe('W3 — the views "Sheet | List" only; the List is the design’s plain
       expect(floor).toContain('>?</span>')
       expect(draw(LastChangeCell as never, item(readRow({ lastChange: null })))).toContain('—')
     })
+
+    // owr-s2-39b step 1 (look round 7 C-name; prototype office.js officeOrders list `custOf(o).name`): the customer's own change names it by
+    // its SHORT name — the ONE rule (lib/order-cells/customer-name.ts) over the row's party — never the legal name the read carries.
+    it('Last change of the customer itself: its short name (the trade name), the legal name only without one', () => {
+      const party = { id: 'party-1', code: 'C-ALPHA', name: 'Alpha Racing S.r.l.', tradeName: 'Alpha Racing' }
+      const own = draw(LastChangeCell as never, item(readRow({ party, lastChange: { at: '2026-11-16T15:20:00Z', by: { kind: 'CUSTOMER', name: 'Alpha Racing S.r.l.' } } })))
+      expect(own).toContain('Alpha Racing')
+      expect(own).not.toContain('S.r.l.')
+      const plain = draw(LastChangeCell as never, item(readRow({ party: { ...party, tradeName: null }, lastChange: { at: '2026-11-16T15:20:00Z', by: { kind: 'CUSTOMER', name: 'Alpha Racing S.r.l.' } } })))
+      expect(plain).toContain('Alpha Racing S.r.l.')
+    })
   })
 })
 
