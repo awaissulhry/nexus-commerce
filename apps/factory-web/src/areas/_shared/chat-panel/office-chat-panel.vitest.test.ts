@@ -6,7 +6,7 @@ import { OFFICE_ROWS } from '../../../lib/chat-panel/fixtures'
 import { chatCountOf } from '../../../lib/chat-panel/model'
 import { peopleByCustomerHref } from '../../../lib/chat-panel/profile/model' // owr-s1-19
 import { splitOfficePath } from '../../../lib/session/session' // owr-s1-19
-import { hostOf, openHrefOf } from './host'
+import { chatPrefixOf, hostOf, openHrefOf, rowOf } from './host' // owr-b-33: chatPrefixOf, rowOf
 import { OfficeChatPanel, OfficeChatPanelHost } from './OfficeChatPanel'
 
 /**
@@ -16,10 +16,13 @@ import { OfficeChatPanel, OfficeChatPanelHost } from './OfficeChatPanel'
  */
 const source = readFileSync(new URL('./OfficeChatPanel.tsx', import.meta.url), 'utf8')
 
+// owr-b-33: hostOf takes the person's companies (a row opens in ITS company); the address's company here, so every case reads as before.
+const COMPANY_A = { id: 'c1', code: 'DEMO', name: 'Demo company' }
+
 describe('a row → its thread host', () => {
   it('an order: SalesOrder + id + company; recordLabel = title.ref; its customer; Open the order = the order page', () => {
     const row = OFFICE_ROWS[1]!
-    const host = hostOf(row, { type: 'SalesOrder', id: 'so-0107', label: 'SEED-SO-0107' }, 'SEED-SO-0107 · Race suits 2027', '/w/DEMO')
+    const host = hostOf(row, { type: 'SalesOrder', id: 'so-0107', label: 'SEED-SO-0107' }, 'SEED-SO-0107 · Race suits 2027', '/w/DEMO', [COMPANY_A])
     expect(host.record).toEqual({ type: 'SalesOrder', id: 'so-0107', companyId: 'c1' })
     expect(host.recordLabel).toBe('SEED-SO-0107')
     expect(host.party).toEqual({ id: 'p1', name: 'Seed Racing' })
@@ -27,14 +30,14 @@ describe('a row → its thread host', () => {
   })
   it('General = the customer\'s own thread (Party + its party id); no Open the order', () => {
     const row = OFFICE_ROWS[3]!
-    const host = hostOf(row, { type: 'Party', id: 'p1', label: 'Seed Racing · General' }, 'Seed Racing · General', '/w/DEMO')
+    const host = hostOf(row, { type: 'Party', id: 'p1', label: 'Seed Racing · General' }, 'Seed Racing · General', '/w/DEMO', [COMPANY_A])
     expect(host.record.type).toBe('Party')
     expect(host.record.id).toBe(row.party!.id)
     expect(host.recordHref).toBeUndefined()
     expect(openHrefOf({ type: 'ChatGroup', id: 'g1' }, '/w/DEMO')).toBeNull()
   })
   it('a chat the list does not hold: its key and words only (no company, no customer)', () => {
-    const host = hostOf(null, { type: 'ChatGroup', id: 'g9', label: 'Samples 2028' }, 'Samples 2028', '/w/DEMO')
+    const host = hostOf(null, { type: 'ChatGroup', id: 'g9', label: 'Samples 2028' }, 'Samples 2028', '/w/DEMO', [COMPANY_A])
     expect(host).toMatchObject({ record: { type: 'ChatGroup', id: 'g9', companyId: null }, title: 'Samples 2028', recordLabel: 'Samples 2028', party: null })
   })
 })
@@ -42,7 +45,8 @@ describe('a row → its thread host', () => {
 describe('the page\'s record goes to the record host — never a second thread', () => {
   it('the shown chat that is the offered record draws the host element; any other chat a docked thread', () => {
     expect(source).toContain('<div ref={setHost} className="fw-cp-record" data-record={keyOf(target)} />')
-    expect(source).toContain('<OfficeRecordThread key={keyOf(target)} docked {...hostOf(row, target, title, prefix)} />')
+    // owr-b-33 (moved pin): the docked thread's host also gets the person's companies (its Open the order: the row's company).
+    expect(source).toContain('<OfficeRecordThread key={keyOf(target)} docked {...hostOf(row, target, title, prefix, companies)} />')
     expect(source).toContain('const pageRecord = target && offered && sameTarget(target, offered)')
     // the frame portals only while `showing` is its record, into `recordHost`
     expect(source).toContain('recordHost: showing ? host : null')

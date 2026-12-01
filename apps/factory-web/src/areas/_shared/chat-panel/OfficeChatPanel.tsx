@@ -19,7 +19,7 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { WithMessages } from '../../../record-panels/i18n'
 import { OfficeRecordThread } from '../record-thread/OfficeRecordThread'
 import { officeChatApi } from './api'
-import { hostOf, openHrefOf } from './host'
+import { chatPrefixOf, hostOf, openHrefOf, rowOf } from './host'
 import { OfficeChatStateContext, type OfficeChatState } from './state'
 
 export { useOfficeChatApi, useOfficeChatCount } from './state'
@@ -137,7 +137,9 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   const hosted = useMemo(() => ({ host: showing ? host : null, place }), [showing, host, place])
   // owr-s1-7b (7.2): the @ of the chat the open panel shows, around the whole office (the frame portals the page's own thread into the panel).
   const mentionChat = core.isOpen && core.shown ? chatKeyOf(core.shown) : null
-  const state = useMemo<OfficeChatState>(() => ({ core, api, prefix, panelId, offered, setHost, setPlace, pictures }), [core, api, prefix, panelId, offered, pictures])
+  // owr-b-33: the person's companies ride along — "Open the order" of another company's row opens in ITS company (host.ts chatPrefixOf).
+  const companies = session.companies
+  const state = useMemo<OfficeChatState>(() => ({ core, api, prefix, panelId, offered, setHost, setPlace, pictures, companies }), [core, api, prefix, panelId, offered, pictures, companies])
   return (
     <OfficeChatStateContext.Provider value={state}>
       <ChatPanelContext.Provider value={value}>
@@ -165,20 +167,22 @@ export function OfficeChatPanel(): ReactElement | null {
 }
 
 function Panel({ state }: { state: OfficeChatState }) {
-  const { core, api, prefix, panelId, offered, setHost, setPlace, pictures } = state
+  const { core, api, prefix, panelId, offered, setHost, setPlace, pictures, companies } = state
   const router = useRouter()
   const t = useT('chat-panel')
   const target = core.shown
   const pageRecord = target && offered && sameTarget(target, offered)
-  const row = target && core.list.state === 'ready' ? (core.list.rows.find((one) => sameTarget({ type: one.key.recordType, id: one.key.recordId }, target)) ?? null) : null
+  const rows = core.list.state === 'ready' ? core.list.rows : null
+  const row = target ? rowOf(rows, target) : null
   const title = row ? titleOf(row, 'office', t) : (target?.label ?? '')
   const conversation = !target ? null : pageRecord ? (
     // The page's own record: the frame portals its thread here (RecordFrame, owr-b-3 item 4) — never a second thread.
     <div ref={setHost} className="fw-cp-record" data-record={keyOf(target)} />
   ) : (
-    <OfficeRecordThread key={keyOf(target)} docked {...hostOf(row, target, title, prefix)} />
+    <OfficeRecordThread key={keyOf(target)} docked {...hostOf(row, target, title, prefix, companies)} />
   )
-  const openHref = useCallback((chat: ChatTarget) => openHrefOf(chat, prefix), [prefix])
+  // owr-b-33: "Open the order" of a row of ANOTHER company opens in THAT company (`row.companyId` → its /w/<code>), never the address's.
+  const openHref = useCallback((chat: ChatTarget) => openHrefOf(chat, chatPrefixOf(rowOf(rows, chat), companies, prefix)), [rows, companies, prefix])
   const navigate = useCallback((href: string) => router.push(href), [router])
   return (
     <ChatPanel
