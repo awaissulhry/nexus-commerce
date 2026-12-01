@@ -43,11 +43,12 @@ describe('ONE part, both doors (never a copy)', () => {
     expect(CLAIM_TEXT_MAX).toBe(300)
   })
 
-  it('the choice cards\' rules live with the window; the portal\'s "Ask for a change" imports them too', () => {
+  it('the choice cards\' rules live with the window; the portal\'s "Ask for a change" and "I paid" import them too', () => {
     const css = read('./claim-window.css')
     expect(css).toContain('.fw-pord-choice.is-on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }')
     expect(read('../../portal/customer/orders/view/order-tabs.css')).not.toContain('.fw-pord-choice.is-on')
     expect(read('../../portal/customer/orders/view/AskChangeWindow.tsx')).toContain("import '../../../../lib/order-claim/claim-window.css'")
+    expect(read('../../portal/customer/orders/view/MoneyTab.tsx')).toContain("import '../../../../lib/order-claim/claim-window.css'") // "I paid"
   })
 })
 

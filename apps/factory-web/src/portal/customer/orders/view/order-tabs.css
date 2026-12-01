@@ -68,7 +68,7 @@
 
 /* owr-s2-17 (look S2-6 + C-P7; prototype v2.css:856-858 `.choices` `.choice` `.ch-i` `.ch-t` `.ch-r`): "Ask for a change" — its doors
    are the window's choice cards, whose rules live with the ONE claim window since owr-s2-33 (lib/order-claim/claim-window.css; this
-   window imports them too). Here only the door's chevron and the sentence above the cards. DS tokens only. */
+   window and "I paid" import them too). Here only the door's chevron and the sentence above the cards. DS tokens only. */
 .fw-pord-choice-go { flex: none; color: var(--nds-text-muted); }
 .fw-pord-choice-lead { margin: 0; color: var(--nds-text-muted); line-height: 1.45; }
 /* owr-s2-31 (look round 5 M-40; P/app.js askchg `.choice` is a button: no underline): a door that is a link ("Change a line" → the sheet)

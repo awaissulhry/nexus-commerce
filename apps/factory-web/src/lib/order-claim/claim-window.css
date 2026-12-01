@@ -3,7 +3,8 @@
  * "complaint or return" window's own layout (lib/order-claim/view/ClaimWindow.tsx), for the office and the portal alike: the body's
  * stack, and the window's choice cards — the icon tile on the left (filled with the primary when picked), the title and its small line,
  * then the radio on the RIGHT (a pick). The card rules moved here from the portal's order-tabs.css (owr-s2-17); the portal's "Ask for a
- * change" draws its three doors with the same cards and imports this file. DS tokens only (light and dark from the tokens).
+ * change" (three doors) and "I paid" (owr-s2-31, two picks) draw the same cards and import this file. DS tokens only (light and dark
+ * from the tokens).
  */
 
 .fw-claim { display: flex; flex-direction: column; justify-content: center; gap: var(--nds-space-8); min-width: 0; line-height: 1.3; }
