@@ -241,6 +241,44 @@ describe('Finance › Agreed prices: the commands (owr-s4-2 step 2.1)', () => {
     expect((await no('owner', 'DELETE', `/pricing/agreed/steps/${after.steps[0].id}?version=${after.steps[0].version}`, undefined, 400)).message).toBe(AGREED_WORDS.twoSteps.en)
   })
 
+  it('owr-s4-29: a step of a year read with ?year= (never started) is found when the step names its sheet; without it, "gone" as before', async () => {
+    const later = Y + 7
+    const read = await ok('owner', 'GET', `/pricing/agreed?year=${later}&partyId=${P3}`)
+    const [sheet] = read.sheets as Json[]
+    expect(sheet!.year).toBe(later)
+    const [s1, s51] = sheet!.steps as Json[]
+    expect([s1!.id, s1!.version, s51!.id]).toEqual([defaultStepId(P3, later, 1), 0, defaultStepId(P3, later, 51)])
+    // No sheet named: the step is looked for only in the year each customer's sheet shows → "gone", nothing stored.
+    expect((await no('owner', 'PUT', `/pricing/agreed/steps/${s51!.id}`, { upTo: 80, version: 0 }, 404)).message).toBe(AGREED_WORDS.gone.en)
+    const count = async (year: number) => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPriceStep" WHERE "partyId" = $1 AND year = $2`, [P3, year]))[0]!.n
+    expect(await count(later)).toBe(0)
+    // The sheet named: the year's three steps are stored under the ids the screen read, and the step ends where asked.
+    const { sheet: moved } = await ok('owner', 'PUT', `/pricing/agreed/steps/${s51!.id}`, { upTo: 80, version: 0, partyId: P3, year: later })
+    expect(moved.year).toBe(later)
+    expect(moved.steps.map((step: Json) => [step.id, step.from, step.upTo])).toEqual([
+      [defaultStepId(P3, later, 1), 1, 50],
+      [defaultStepId(P3, later, 51), 51, 80],
+      [defaultStepId(P3, later, 101), 81, null],
+    ])
+    expect(await count(later)).toBe(3)
+    // A step out, by the query, in another year never started.
+    const other = later + 1
+    const { sheet: out } = await ok('owner', 'DELETE', `/pricing/agreed/steps/${defaultStepId(P3, other, 1)}?version=0&partyId=${P3}&year=${other}`)
+    expect(out.steps.map((step: Json) => [step.id, step.from])).toEqual([[defaultStepId(P3, other, 51), 1], [defaultStepId(P3, other, 101), 101]])
+    // A sheet named that is not the step's: the step is not found ("gone"), nothing stored.
+    expect((await no('owner', 'PUT', `/pricing/agreed/steps/${defaultStepId(P3, later + 2, 51)}`, { upTo: 80, version: 0, partyId: P3, year: later + 3 }, 404)).message).toBe(AGREED_WORDS.gone.en)
+    expect(await count(later + 2) + await count(later + 3)).toBe(0)
+  })
+
+  it('owr-s4-29 WALL: a step of P1 named with P1\'s sheet by a person limited to P3: "Customer not found.", nothing stored', async () => {
+    const later = Y + 9
+    const walled = await no('onlyP3', 'PUT', `/pricing/agreed/steps/${defaultStepId(P1, later, 51)}`, { upTo: 80, version: 0, partyId: P1, year: later }, 404)
+    expect(walled.message).toBe('Customer not found.')
+    const out = await no('onlyP3', 'DELETE', `/pricing/agreed/steps/${defaultStepId(P1, later, 1)}?version=0&partyId=${P1}&year=${later}`, undefined, 404)
+    expect(out.message).toBe('Customer not found.')
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPriceStep" WHERE "partyId" = $1 AND year = $2`, [P1, later]))[0]!.n).toBe(0)
+  })
+
   it('a row: checked, never stored (it lives by its prices); a duplicate 409; no leather, or another customer\'s private label, refused', async () => {
     const { sheet } = await ok('owner', 'POST', '/pricing/agreed/rows', { partyId: P1, year: Y, ref: kangaroo(seeded.styles.jkt02) })
     expect(sheet.rows.at(-1)).toMatchObject({ ...kangaroo(seeded.styles.jkt02), material: 'Kangaroo', linesUsing: 0 })

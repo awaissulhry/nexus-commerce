@@ -126,6 +126,8 @@ const WORDS = {
       COMPLIANCE: 'Conformità',
       REVISION_LOG: 'Modifiche',
     } as Record<TechPackSection, string>,
+    // owr-s4-29 (F1): a type with no name of its own is said by its kind, as the tab (factory-web products productType.*).
+    kinds: { JACKET: 'Giacca', TROUSERS: 'Pantaloni', SUIT: 'Tuta', GLOVES: 'Guanti', VEST: 'Gilet', OTHER: 'Altro' } as Record<string, string>,
     bomSections: { SHELL: 'Esterno', LINING: 'Fodera', INSULATION: 'Imbottitura e membrane', PROTECTION: 'Protezioni', TRIMS: 'Accessori', THREAD: 'Filati', LABELS: 'Etichette', PACKAGING: 'Imballo', OTHER: 'Altro' } as Record<string, string>,
     f: {
       style: 'Modello',
@@ -281,6 +283,7 @@ const WORDS = {
       COMPLIANCE: 'Compliance',
       REVISION_LOG: 'What changed',
     } as Record<TechPackSection, string>,
+    kinds: { JACKET: 'Jacket', TROUSERS: 'Trousers', SUIT: 'Race suit', GLOVES: 'Gloves', VEST: 'Vest', OTHER: 'Other' } as Record<string, string>,
     bomSections: { SHELL: 'Shell', LINING: 'Lining', INSULATION: 'Insulation and membranes', PROTECTION: 'Protection', TRIMS: 'Trims', THREAD: 'Thread', LABELS: 'Labels', PACKAGING: 'Packaging', OTHER: 'Other' } as Record<string, string>,
     f: {
       style: 'Style',
@@ -493,14 +496,21 @@ export const ZONES_PROPOSAL = 'A proposal: there is no known standard page for a
 
 // ---- sections --------------------------------------------------------------------------------------------------------------------
 
+/** owr-s4-29 (F1): the type's own name, else its kind in the paper's words (factory-domain sheet/paper typeWordOf, the tab's rule). */
+function typeWordOf(style: Pick<TechPackView['style'], 'productType' | 'productTypeName'>, w: Words): string {
+  return style.productTypeName?.trim() || w.kinds[style.productType] || style.productType
+}
+
 function coverOf(view: TechPackView, meta: PaperMeta, w: Words, language: TechPackLanguage): PaperBlock[] {
   const { style, revision } = view
   const facts: PaperFact[] = [
     // owr-s4-7s: the factory's code never on the customer's copy.
     ...(style.code !== undefined ? [{ label: w.f.style, value: style.code }] : []),
-    { label: w.f.name, value: style.name },
+    // owr-s4-29 (F1; the tab's cover, owr-s4-14c TP-1 d / owr-s4-15b C4; prototype techpack.js:80 `['Name', p.name]`): the product's own
+    // name (never the copy's text name of a language), and the type word of every place — the type's name, else its kind in words.
+    { label: w.f.name, value: style.productName },
     { label: w.f.season, value: orDash(style.season, w) },
-    { label: w.f.productType, value: style.productTypeName ?? style.productType },
+    { label: w.f.productType, value: typeWordOf(style, w) },
     { label: w.f.brand, value: refText(style.brand, w) },
     { label: w.f.sizes, value: style.sizes.map((size) => size.label).join(', ') || w.no },
     { label: w.f.baseSize, value: orDash(style.baseSize, w) },
@@ -858,8 +868,9 @@ export function techPackPaper(source: TechPackView, meta: PaperMeta): TechPackPa
   // owr-s4-7s (round 38): "Revision N (draft)" · "Version N.x" · "For: <reader>"; the name, then the code (never the customer's).
   const versionLine = `${w.revision} ${view.revision.revision}${view.revision.status === 'DRAFT' ? ` (${w.head.draft})` : view.revision.status === 'OBSOLETE' ? ` (${status})` : ''} · ${w.head.version} ${meta.label}`
   const audienceLine = `${w.head.for}: ${w.readers[view.audience]}${meta.party ? ` · ${refText(meta.party, w)}` : ''}`
-  const named = view.style.code !== undefined ? `${view.style.name} · ${view.style.code}` : view.style.name
-  const title = `${w.title} ${view.style.code ?? view.style.name} ${meta.label}`
+  // owr-s4-29 (F1): ONE name for the product on every page, the cover's (its own name, as the tab).
+  const named = view.style.code !== undefined ? `${view.style.productName} · ${view.style.code}` : view.style.productName
+  const title = `${w.title} ${view.style.code ?? view.style.productName} ${meta.label}`
   return {
     language,
     title: w.title,

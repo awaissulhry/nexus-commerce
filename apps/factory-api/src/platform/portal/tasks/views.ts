@@ -67,6 +67,8 @@ export function partnerTaskView(
     ...taskView({ ...row, recordLabel: words[facts.locale] }, now, facts.names, words),
     yours: label?.yours ? { kind: label.yours.kind, seq: label.yours.seq, words: { it: label.yours.words.it, en: label.yours.words.en } } : null,
     detail: label?.detail ? { it: label.detail.it, en: label.detail.en } : null,
+    // owr-s3-22: the approval's kind of a task that answers one of this party's approvals (partnerTaskLabelsOf); absent otherwise.
+    ...(label?.approval ? { approval: label.approval } : {}),
     // B-W2b-F17: the area as the person's partner kind has it (a supplier's approvals on Home), as the badges count it.
     area: taskArea(row.kind, facts.partnerKind),
     mine: row.assigneeId === facts.personId,

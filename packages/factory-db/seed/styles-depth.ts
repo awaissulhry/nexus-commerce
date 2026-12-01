@@ -225,6 +225,9 @@ export async function seed(context: SeedContext): Promise<StylesDepthSeed> {
           productType: ProductType.JACKET,
           parentId: profileIds.jacket,
           requiredAttributes: ['ppeClass'],
+          // owr-s4-29 (F1, D1): class AA goes with EN 17092-3 (its parent's EN 17092-4 is a class A part) — the type names its own
+          // standard, as the seed's touring styles do (product.ts SEED-JKT-01: EN 17092-3:2020, AA).
+          defaultPpeStandard: 'EN 17092-3:2020',
           defaultPpeClass: 'AA',
           ...stamp,
         },

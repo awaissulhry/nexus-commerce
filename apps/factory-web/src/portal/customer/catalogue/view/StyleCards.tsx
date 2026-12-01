@@ -1,6 +1,6 @@
 'use client'
 
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent } from 'react'
 import { Shirt } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Checkbox, Pill } from '@nexus/ui/primitives'
@@ -17,6 +17,7 @@ import '../catalogue.css'
  * owr-s4-19 (A13; prototype prod.js:146-150 — a card opens the product page, no sheet door): no sheet link any more; with `productHref`
  * the name opens the product's page (a new tab: the picker stays as it is).
  * owr-f1-b: no `onOpen` / `add` (no caller: the Products page draws its own ProductGroups cards; the picker selects with the box).
+ * owr-s4-29: no `extra` either (no caller passes it).
  */
 
 export interface StyleCardProps {
@@ -27,10 +28,9 @@ export interface StyleCardProps {
   select?: { selected: boolean; onToggle: () => void } | null
   /** owr-s4-19: the product's page (design prod.js:146-150: the card's name opens it), in a new tab. */
   productHref?: string | null
-  extra?: ReactNode
 }
 
-export function StyleCardView({ style, currency, seesPrices, select, productHref, extra }: StyleCardProps) {
+export function StyleCardView({ style, currency, seesPrices, select, productHref }: StyleCardProps) {
   const words = useOrderingWords()
   const { t, locale } = words
   const name = styleName(style, locale)
@@ -81,7 +81,6 @@ export function StyleCardView({ style, currency, seesPrices, select, productHref
           </div>
         </dl>
         {price ? <p className="fw-pcat-price">{t('card.from', { price })}</p> : null}
-        {extra}
       </div>
     </Card>
   )

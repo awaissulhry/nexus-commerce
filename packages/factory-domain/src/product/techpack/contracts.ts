@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { id, input, instant, output } from '../../core/contracts'
-import { ARTWORK_LIMITS, ARTWORK_METHODS, ARTWORK_VIEWS } from './artwork'
+import { ARTWORK_METHODS, ARTWORK_VIEWS } from './artwork'
 import { LEFT_OUT_KINDS, TECH_PACK_AUDIENCES, TECH_PACK_LANGUAGES, TECH_PACK_SECTIONS } from './rules'
 import { SCAN_STATES } from './scan'
 
@@ -266,7 +266,13 @@ export const techPackView = output({
     id: id(),
     /** The factory's code; absent on the customer's copy (round 38: "no factory code"). */
     code: z.string().optional(),
+    /** The copy's text name in its language (style texts), else the product's own name. */
     name: z.string(),
+    /**
+     * owr-s4-29 (F1): the product's own name — the band's, the tab's cover (prototype techpack.js:80 `['Name', p.name]`) — which the PDF
+     * prints on its cover and on every page (never the copy's text name of a language).
+     */
+    productName: z.string(),
     shortDescription: z.string().nullable(),
     longDescription: z.string().nullable(),
     textLanguage: z.string(),
@@ -402,7 +408,11 @@ export type StylePdfsView = z.output<typeof stylePdfsView>
 export const artworkParams = input({ styleId: id() })
 export const artworkRowParams = input({ styleId: id(), artworkId: id() })
 
-const typed = (max: number) => z.string().max(max)
+// owr-s4-29 (F1, named by owr-f1-s4): a text's own limit (the name 60, the colour reference 40) is the command's check too, in the
+// logo's words (./artwork.ts artworkChangeProblems, after the trim), as the width's below; a bound at the limit here answered "The
+// request is not valid." first. The contract keeps only a wall against a huge body.
+const TEXT_WALL = 2000
+const typed = () => z.string().max(TEXT_WALL)
 // A number only: whole and 1 to 2000 is the command's own check, in the logo's words (./artwork.ts artworkChangeProblems); a bound
 // here would answer "The request is not valid." first (owr-f1-s4).
 const mm = () => z.number().nullable()
@@ -410,12 +420,12 @@ const mm = () => z.number().nullable()
 /** A change of one row: only the fields sent change; '' or null clears a text (name, colour reference); null clears a place or a size. */
 export const artworkPatchBody = input({
   version: z.number().int().min(1),
-  name: typed(ARTWORK_LIMITS.name).nullable().optional(),
+  name: typed().nullable().optional(),
   place: z.string().max(20).nullable().optional(),
   widthMm: mm().optional(),
   heightMm: mm().optional(),
   method: z.enum(ARTWORK_METHODS).optional(),
-  colourRef: typed(ARTWORK_LIMITS.colour).nullable().optional(),
+  colourRef: typed().nullable().optional(),
 })
 export type ArtworkPatchBody = z.output<typeof artworkPatchBody>
 

@@ -130,6 +130,9 @@ export const orderMarginSchema = orderMarginRowSchema.extend({
       quotedMarginPct: grain(z.string().nullable()),
       estimateMarginPct: grain(z.string().nullable()),
       actualMarginPct: grain(z.string().nullable()),
+      // owr-s4-29 (D2; design rec.js:687): one piece's price and cost now (the server's division; each behind its grain).
+      unitValue: grain(z.number().nullable()),
+      unitEstimateCost: grain(z.number().nullable()),
     }),
   ),
   workOrderShares: z.array(

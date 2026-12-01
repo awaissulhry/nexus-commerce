@@ -206,6 +206,75 @@ describe("owr-s4-15b — the customer's order count with a product (SP-5 / W67)"
   })
 })
 
+// owr-s4-29 (F1; S2's yes, its conditions a–c; design prod.js:36 `prodOrders` — the card :148 and the page :85 count ONE list): the card's
+// count = the rows the product page lists (GET /portal/sales-orders ALL): the orders (a cancelled one left out) AND the SENT requests
+// (portal-orders/store LISTED_REQUEST) with a line still in it (portal-ordering/store LIVE_LINE) naming the style.
+describe("owr-s4-29 — the card counts the customer's SENT requests too, by the list's own rule", () => {
+  const countFor = (partyId: string, companyId = companyA) =>
+    database.withScope({ audience: 'office', tenantId: tenant, actorId: user }, async (client) => (await ordersWith(client, { companyId, partyId, styleIds: [jkt01] })).get(jkt01) ?? 0)
+  const made: string[] = []
+  const lines: string[] = []
+  let n = 0
+  const requestOf = async (partyId: string, status: string, companyId = companyA, salesOrderId: string | null = null): Promise<string> => {
+    const id = newId()
+    n += 1
+    await replica(
+      `INSERT INTO "PortalOrderRequest" (id, "tenantId", "companyId", "partyId", number, currency, status, "sentAt", "decidedAt", "salesOrderId", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, 'EUR', $6::"PortalOrderRequestStatus", now(), $7, $8, now(), now())`,
+      [id, tenant, companyId, partyId, `RQ-S429-${n}`, status, status === 'ACCEPTED' || status === 'WITHDRAWN' ? new Date() : null, salesOrderId],
+    )
+    made.push(id)
+    return id
+  }
+  const lineOf = async (requestId: string, partyId: string, styleId: string, removed = false): Promise<void> => {
+    const id = newId()
+    n += 1
+    const [colourway] = await admin<{ id: string }>(`SELECT id FROM "Colourway" WHERE "styleId" = $1 ORDER BY code LIMIT 1`, [styleId])
+    await replica(
+      `INSERT INTO "PortalOrderRequestLine" (id, "tenantId", "partyId", "requestId", seq, "styleId", "colourwayId", "removedAt", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), now())`,
+      [id, tenant, partyId, requestId, n, styleId, colourway?.id ?? null, removed ? new Date() : null],
+    )
+    lines.push(id)
+  }
+
+  afterAll(async () => {
+    if (lines.length > 0) await replica(`DELETE FROM "PortalOrderRequestLine" WHERE id = ANY($1::uuid[])`, [lines])
+    if (made.length > 0) await replica(`DELETE FROM "PortalOrderRequest" WHERE id = ANY($1::uuid[])`, [made])
+  })
+
+  it('a SENT request of the customer naming the style counts once (two lines of it too); its orders as before', async () => {
+    const before = await countFor(P1)
+    const sent = await requestOf(P1, 'SENT')
+    await lineOf(sent, P1, jkt01)
+    await lineOf(sent, P1, jkt01)
+    expect(await countFor(P1)).toBe(before + 1)
+  })
+
+  it('not counted: a draft, a withdrawn or refused one, an accepted one (its order is the row), a request whose lines of the style were all taken out', async () => {
+    const before = await countFor(P1)
+    const [order] = await admin<{ id: string }>(`SELECT "orderId" AS id FROM "SalesOrderLine" WHERE "styleId" = $1 AND "partyId" = $2 AND "companyId" = $3 LIMIT 1`, [jkt01, P1, companyA])
+    for (const status of ['DRAFT', 'WITHDRAWN', 'REFUSED']) await lineOf(await requestOf(P1, status), P1, jkt01)
+    await lineOf(await requestOf(P1, 'ACCEPTED', companyA, order?.id ?? null), P1, jkt01)
+    const out = await requestOf(P1, 'SENT')
+    await lineOf(out, P1, jkt01, true)
+    expect(await countFor(P1)).toBe(before)
+  })
+
+  it('WALLS: another customer\'s SENT request of the same style is not counted for P1; P1\'s SENT request in another company is not counted in company A', async () => {
+    const p1 = await countFor(P1)
+    const p3 = await countFor(P3)
+    const theirs = await requestOf(P3, 'SENT')
+    await lineOf(theirs, P3, jkt01)
+    expect(await countFor(P1)).toBe(p1)
+    expect(await countFor(P3)).toBe(p3 + 1)
+    const companyB = (await admin<{ id: string }>(`SELECT id FROM "Company" WHERE id <> $1 ORDER BY id LIMIT 1`, [companyA]))[0]?.id ?? newId()
+    const inB = await countFor(P1, companyB)
+    const elsewhere = await requestOf(P1, 'SENT', companyB)
+    await lineOf(elsewhere, P1, jkt01)
+    expect(await countFor(P1)).toBe(p1)
+    expect(await countFor(P1, companyB)).toBe(inB + 1)
+  })
+})
+
 // owr-s4-20c (look round 4 SP-5 / W67 d: the customer's product page drew a sheet of its own — another name, TYPE "Jacket" against the PDF's
 // "Seed touring jacket", Front only, "This sheet never shows a price." — while "Download the sheet" gave the PDF; design prod.js:142-143 ONE
 // paper): the Sizes read sends the PDF's OWN facts and its Front / Back files; the page says them by the ONE facts function.

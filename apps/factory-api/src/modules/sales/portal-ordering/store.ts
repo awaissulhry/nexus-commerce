@@ -112,9 +112,12 @@ export async function readRequest(db: Reader, requestId: string): Promise<Reques
  * accept. It keeps its sizes, choices, people, files and own values until it is put back (`readRemovedLines`) or its draft is
  * discarded (`readAllLines`).
  */
+/** owr-s4-29 (F1; S2's yes): a line still in its request (not taken out) — the ONE rule of readLines and of the catalogue card's count. */
+export const LIVE_LINE = { removedAt: null } as const
+
 export async function readLines(db: Reader, requestIds: readonly string[]): Promise<LineRow[]> {
   if (requestIds.length === 0) return []
-  return db.portalOrderRequestLine.findMany({ where: { requestId: { in: [...requestIds] }, removedAt: null }, select: LINE_COLUMNS, orderBy: [{ requestId: 'asc' }, { seq: 'asc' }] })
+  return db.portalOrderRequestLine.findMany({ where: { requestId: { in: [...requestIds] }, ...LIVE_LINE }, select: LINE_COLUMNS, orderBy: [{ requestId: 'asc' }, { seq: 'asc' }] })
 }
 
 // ---- owb- po1.3 (order workflow): lines taken out -----------------------------------------------------------------------------------
