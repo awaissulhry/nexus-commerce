@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
-import { FONT, printableText, useFonts } from './fonts'
+import { FONT, oneLine, printableText, useFonts } from './fonts'
 import { imageSizeOf } from '@nexus/factory-domain/branding/rules'
 import { pageLabel, type ComposedBlock, type ComposedDocument, type ComposedFact } from '@nexus/factory-domain/documents/compose'
 
@@ -127,7 +127,12 @@ function paint(pdf: Pdf, document: ComposedDocument, logo: Buffer | null = null)
   for (const line of document.issuer.lines) y = text(line, left, y + 0.5, { size: 7.5, color: MUTED, width: companyWidth })
   const identityLeft = left + companyWidth + 12
   const identityWidth = right - identityLeft
-  let identityY = text(document.title, identityLeft, MARGIN.top, { font: BOLD, size: 14, width: identityWidth, align: 'right' })
+  // F1 (end run 1; owr-s3-7's one-line rule, fonts.ts): the title is ONE line. Inter is wider than the face before it, and
+  // "Documento di trasporto (DDT)" at 14 pt no longer fits this box — it wrapped before "(DDT)". Condensed to fit when it must
+  // be, never wrapped; a title that fits is drawn as before (the next row starts one line + the 1 pt gap lower, as text() gave).
+  pdf.font(BOLD).fontSize(14).fillColor(TEXT)
+  oneLine(pdf, document.title, identityLeft, MARGIN.top, identityWidth, 'right')
+  let identityY = MARGIN.top + pdf.currentLineHeight(true) + 1
   for (const fact of document.identity) identityY = text(`${fact.label}: ${fact.value}`, identityLeft, identityY + 2, { size: 10, width: identityWidth, align: 'right' })
   y = Math.max(y, identityY) + 10
 
