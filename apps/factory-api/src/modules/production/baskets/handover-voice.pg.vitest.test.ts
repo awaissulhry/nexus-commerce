@@ -30,6 +30,11 @@ import { HANDOVER_VOICE_RECORD } from './handover-voice-contract'
  *   refused      a note not on the leader's team's line (404), a worker who leads nothing (403), a picture as a voice (400), more than
  *                two minutes (400)
  *   walls        the team read carries no price, no customer name, never who wrote the note; the voice file names no worker or device
+ *
+ * owr-s5-25 step 8 (first run; red on plain main too): the team read showed the SEEDS' note of line L1, not the one written here — seed/
+ * andon writes it on 17 November, the seeds' future, so the seeds' calendar moves it on by whole weeks (8 December on 1 December) and
+ * "the line's newest note" by its day was that one. The read now takes the newest note of a shift that has begun (team.ts, the
+ * write's own rule "a note is written in its shift, not ahead of it"); the first case pins that the seeded note still stands ahead.
  */
 
 let h: Harness
@@ -113,6 +118,9 @@ describe('the handover window: the note, then its voice', () => {
     const written = await ok('lead', 'POST', '/production/dispatch/handover', { lineId: A.lineL1, topics: ['PROBLEMS', 'MACHINES'], text: 'Made-up: needle 3 is broken.' })
     noteId = written.note.id
     expect(written.note.topics.map((topic: Json) => topic.topic)).toEqual(['PROBLEMS', 'MACHINES'])
+    // owr-s5-25 step 8: the seeds' own note of this line stands AHEAD of today (seed/andon's 17 November, moved on with the seeds'
+    // future); the team read shows the note of a shift that has begun — the one written here — never that one.
+    expect((await admin<{ n: number }>('SELECT count(*)::int AS n FROM "HandoverNote" WHERE "lineId" = $1 AND "shiftDate" > current_date', [A.lineL1]))[0]!.n).toBeGreaterThan(0)
     const read = await ok('lead', 'GET', '/production/baskets/team')
     expect(read.handover).toMatchObject({ id: noteId, topics: ['PROBLEMS', 'MACHINES'], text: 'Made-up: needle 3 is broken.', voice: null })
     // Walls: no price, no customer name, never who wrote it.
