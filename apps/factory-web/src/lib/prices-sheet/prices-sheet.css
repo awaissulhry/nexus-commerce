@@ -327,14 +327,16 @@
 .fw-prs-id.fw-prs-id-order {
   gap: var(--nds-space-8);
 }
-/* owr-s4-25 (look S4 round 5 part 3, P8: the office "+" showed 0.5 to 10.7 of its 16 px, cut by the cell, and a click fell on the
-   cell): the order's "+" and bin never leave the cell. When the cell is too narrow, the department dots give way first (they shrink to
-   nothing), then the order's name ends in "…" (a weight of 0.001 against the dots' 1) — the act stays whole and pressable. The design's
-   name never shrinks (css/v2.css:459 `.idc .idt` nowrap) but its "+" also runs past its 256 px cell (js/sheet.js:127); a cut button is
-   no button, so the name gives way here. */
+/* owr-s4-25 + owr-s4-26 (look S4 round 5 parts 3 + 4, P8): the order's name never shrinks (prototype css/v2.css:459 `.idc .idt` nowrap);
+   the department dots give way first (`.fw-prs-id > .fw-osh-dots`, min-width 0). Only a row that holds an act (the office "+" or the
+   draft's bin, `is-act`) caps its name so the act stays whole and pressable inside the cell (round 5 part 3: the "+" showed 0.5 of
+   16 px; part 4: a 0.001 shrink weight drew "…" on rows whose dots still showed). The cap = the cell less the fixed parts: chevron 22 ·
+   P 20 · picture 42 · act 26 (= 110) and six 8 px gaps (= 48) → 158 px; a longer name ends in "…" with its dots already gone. */
 .fw-prs-id.fw-prs-id-order > .fw-prs-door {
-  flex: 0 0.001 auto;
-  min-width: 0;
+  flex: none;
+}
+.fw-prs-id.fw-prs-id-order.is-act > .fw-prs-door {
+  max-width: calc(100% - 158px);
   overflow: hidden;
   text-overflow: ellipsis;
 }

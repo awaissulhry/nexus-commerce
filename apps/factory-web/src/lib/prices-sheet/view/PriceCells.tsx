@@ -143,7 +143,8 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
     const onBin = ctx.onDeleteDraft && mayDeleteDraft(order, ctx.door, ctx.acts) ? ctx.onDeleteDraft : null // owr-s4-23: the draft's bin
     // owr-s4-23 (look S4 K22): the P row's own sizes (prices-sheet.css `.fw-prs-id.fw-prs-id-order`) — the C and totals rows keep theirs
     return (
-      <span className="fw-prs-id fw-prs-id-order">
+      {/* owr-s4-26 (look round 5 part 4): `is-act` — the row holds an act ("+" or bin), so its name keeps the act's room (prices-sheet.css) */}
+      <span className={addPiece || onBin ? 'fw-prs-id fw-prs-id-order is-act' : 'fw-prs-id fw-prs-id-order'}>
         <button type="button" className="fw-prs-chev" onClick={() => ctx.onToggle(key)} aria-expanded={!shut} aria-label={t(shut ? 'id.show' : 'id.hide')}>
           {shut ? <ChevronRight size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
         </button>
