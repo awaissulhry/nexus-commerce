@@ -14,6 +14,8 @@ import type { CallGroup } from '../api'
 import { askIcon, askToIcon, problemIcon } from '../icons'
 // owr-s5-19 step 2 (look row W-6; P/floor.js floorModal 'problem' "Problem · B-0405"): the window names the basket by its NAME.
 import { basketNameOf } from '../../model'
+import { BASKET_NS } from '../../parts'
+import { problemWordsOf } from '../../refusal'
 import { ASK_TO_TONE, askTilesFor, isAskCode, mediaHeld, VOICE_ASK, type AskTo, type HelpTile } from '../model'
 import '../help2.css'
 
@@ -69,13 +71,16 @@ export interface HelpWindowModel {
   readonly online: boolean
 }
 
-/** The words of a refusal or failure, in this screen's words for the codes it knows. */
-export function problemWords(t: Translate, problem: TaskProblem): string {
+/**
+ * The words of a refusal or failure, in this screen's words for the codes it knows. owr-s5-24 step 9 (b): any other refusal in the floor's
+ * own words (`tb` = floor-basket; ../../refusal.ts), never the office's English.
+ */
+export function problemWords(t: Translate, problem: TaskProblem, tb: Translate): string {
   switch (problem.kind) {
     case 'offline':
       return t('window.offline')
     case 'refused':
-      return problem.code === 'NO_STATION' ? t('window.noStation') : problem.message || t('window.failed')
+      return problem.code === 'NO_STATION' ? t('window.noStation') : problemWordsOf(problem, tb)
     case 'notFound':
       return t('window.notFound')
     case 'forbidden':
@@ -87,6 +92,7 @@ export function problemWords(t: Translate, problem: TaskProblem): string {
 
 export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; onAction: (action: WindowAction) => void }) {
   const t = useT('floor-help2')
+  const tb = useT(BASKET_NS)
   const machine = useT('floor-machine')
   const { group, step } = model
   const ask = group === 'ASK'
@@ -129,7 +135,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
           {model.departments.every((dept) => !dept.id) ? <p className="fw-floor-muted">{t('department.loading')}</p> : null}
           {step.problem ? (
             <TaskLine tone="danger" icon={<CircleAlert />} alert>
-              {problemWords(t, step.problem)}
+              {problemWords(t, step.problem, tb)}
             </TaskLine>
           ) : null}
         </>
@@ -148,7 +154,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
           </div>
           {step.problem ? (
             <TaskLine tone="danger" icon={<CircleAlert />} alert>
-              {problemWords(t, step.problem)}
+              {problemWords(t, step.problem, tb)}
             </TaskLine>
           ) : null}
         </>
@@ -238,7 +244,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
     case 'problem':
       body = (
         <TaskLine tone="danger" icon={<CircleAlert />} alert>
-          {step.afterVoice ? t('ask.voiceFailed') : problemWords(t, step.problem)}
+          {step.afterVoice ? t('ask.voiceFailed') : problemWords(t, step.problem, tb)}
         </TaskLine>
       )
       break

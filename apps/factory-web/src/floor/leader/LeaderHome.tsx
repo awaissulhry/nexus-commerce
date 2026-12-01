@@ -9,6 +9,8 @@ import { fetchTeam, type BasketTeam } from '../basket/api'
 import { onBasketDevice, useDepartmentPick, useSeen } from '../basket/home/home-kit'
 import { basketPath } from '../basket/model'
 import { BASKET_NS } from '../basket/parts'
+import { problemWordsOf, refusalWordsOf } from '../basket/refusal'
+import type { TaskProblem } from '../tasks/shared/task-api'
 import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
 // owr-s5-14 (W-83, W-19): For you's buttons send today's call steps through the phone's queue, as the basket's own cards.
 import { usePendingAnswer } from '../basket/help/ProblemCard'
@@ -135,7 +137,8 @@ export function LeaderHome() {
         setTap(NO_TAP)
         return void read()
       }
-      return setTap({ ...NO_TAP, ticks: 'refused', said: view.refusal?.message ?? tb('dock.failed') })
+      // owr-s5-24 step 9 (b): the office's refusal in the floor's own words (basket/refusal.ts)
+      return setTap({ ...NO_TAP, ticks: 'refused', said: view.refusal ? refusalWordsOf(view.refusal.code, tb) : tb('dock.failed') })
     }
     setTap((current) => ({ ...current, ticks: view.ticks }))
   }, [queueSnapshot, tap.clientEventId, tap.ticks, read, tb])
@@ -194,9 +197,8 @@ export function LeaderHome() {
   }
   const teamCard = team?.team ? teamCardOf(team, tap) : null
 
-  /** A refusal or a failure of a team card tap, in words. */
-  const wordsOf = (problem: { readonly kind: string; readonly message?: string | null }): string =>
-    problem.kind === 'refused' && problem.message ? problem.message : problem.kind === 'offline' ? tb('dock.needsNetwork') : tb('dock.failed')
+  /** A refusal or a failure of a team card tap, in the floor's own words (owr-s5-24 step 9 (b): never the office's English). */
+  const wordsOf = (problem: TaskProblem): string => problemWordsOf(problem, tb)
 
   // owb-fl-lm4: − / + — the number shown, one tap at a time (the last tap stands).
   const stepMissing = async (step: -1 | 1) => {

@@ -7,6 +7,8 @@ import { useT } from '../../lib/i18n/provider'
 import { CHAT_VOICE_SECONDS } from '../../lib/record-thread/voice/model'
 import { measureVoice } from '../../lib/voice'
 import { mediaName } from '../basket/help/model'
+import { BASKET_NS } from '../basket/parts'
+import { refusalWordsOf } from '../basket/refusal'
 import { basketPath } from '../board/model'
 import { FloorFrameView } from '../frame/view/FloorFrameView'
 import { useFloor, useFloorRouter } from '../FloorApp'
@@ -44,6 +46,7 @@ export function FloorChatPage() {
   const { frame, onFrame } = store.frame('nav.chat', { showHome: true })
   const { api, me, online, sessionEnded } = store
   const t = useT('floor-chat')
+  const tb = useT(BASKET_NS)
   const chat = useFloorChat()
   const key = chatKeyFrom(params.get('key'))
 
@@ -209,9 +212,10 @@ export function FloorChatPage() {
   const { search: listFound, retry: retryListSearch } = useFloorSearch({ api, query: listFind, chatKey: null, live: chat.on === true, online, onSignedOut: signedOut, onGateClosed: gateClosed })
   const { search: chatFound, retry: retryChatSearch } = useFloorSearch({ api, query: find ?? NO_FIND, chatKey: key, live: chat.on === true && key !== null && find !== null, online, onSignedOut: signedOut, onGateClosed: gateClosed })
 
+  // owr-s5-24 step 9 (b): a refusal the chat has no words for says the floor's own words (basket/refusal.ts), never the office's English.
   const said = useCallback(
-    (found: TaskProblem): string => (found.kind === 'refused' ? (refusalKey(found.code) ? t(refusalKey(found.code)!) : found.message) : found.kind === 'notFound' ? t('feed.gone') : t('composer.failed')),
-    [t],
+    (found: TaskProblem): string => (found.kind === 'refused' ? (refusalKey(found.code) ? t(refusalKey(found.code)!) : refusalWordsOf(found.code, tb)) : found.kind === 'notFound' ? t('feed.gone') : t('composer.failed')),
+    [t, tb],
   )
 
   const afterSend = useCallback(

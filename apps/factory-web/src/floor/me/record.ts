@@ -44,7 +44,7 @@ export interface RecordRow {
   readonly at: string
   /** One tick: saved on this phone (waiting, or refused and kept); two ticks: the office has it. */
   readonly ticks: 'phone' | 'office'
-  /** The office's reason of a refusal (its own words); null: none. */
+  /** The office's refusal, by its code (owr-s5-24 step 9 (b): Me says it in the floor's own words, basket/refusal.ts); null: none. */
   readonly refusal: string | null
   /** owr-s5-24 step 7: a sent Problem's kind (the call type's code: its words "Damaged piece" stand where "Told" would); null: none known. */
   readonly problemKind: ProblemCode | null
@@ -123,7 +123,7 @@ export function myRecordOf(items: readonly Pick<QueueItem, 'clientEventId' | 'ki
       code: codeOf(item.payload),
       at: item.occurredAt,
       ticks: item.state === 'recorded' ? ('office' as const) : ('phone' as const),
-      refusal: item.state === 'refused' ? (item.refusal?.message ?? null) : null,
+      refusal: item.state === 'refused' ? (item.refusal?.code ?? null) : null,
       problemKind: null,
     })),
     ...sent

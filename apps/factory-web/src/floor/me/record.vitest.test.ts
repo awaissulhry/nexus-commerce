@@ -46,8 +46,9 @@ describe('the rows: this person\'s last 12 on this phone', () => {
 
   it('ONE tick on this phone (waiting, refused and kept), TWO at the office (recorded); a refused one carries the office\'s reason', () => {
     const rows = myRecordOf([item(1, { state: 'waiting' }), item(2, { state: 'recorded' }), item(3, { state: 'refused', refusal: { id: 'r-1', code: 'STAY', message: 'The basket moved on.', fix: 'Scan it again.', final: false } })], 'w-1')
+    // Pin moved (owr-s5-24 step 9 (b), to the new truth): the row keeps the refusal's CODE; Me says it in the floor's own words.
     expect(rows.map((row) => [row.id, row.ticks, row.refusal])).toEqual([
-      ['e-3', 'phone', 'The basket moved on.'],
+      ['e-3', 'phone', 'STAY'],
       ['e-2', 'office', null],
       ['e-1', 'phone', null],
     ])

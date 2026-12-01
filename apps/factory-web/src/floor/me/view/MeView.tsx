@@ -11,6 +11,8 @@ import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../lib/people-picture/view/TeamChip'
 import { RecordPicture } from '../../../lib/record-picture/view/RecordPicture'
 import { basketNameOf } from '../../basket/model'
+import { BASKET_NS } from '../../basket/parts'
+import { refusalWordsOf } from '../../basket/refusal'
 import { HomeSection } from '../../basket/home/view/HomeSection'
 import { floorDayTime } from '../../format'
 import { FloorState } from '../../frame/view/FloorState'
@@ -270,6 +272,7 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
  */
 function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale: string }) {
   const fw = useFloorWords('floor-help2')
+  const tb = useT(BASKET_NS)
   const name = row.code ? basketNameOf(row.code) : null
   return (
     <li className="fw-me-logi">
@@ -306,7 +309,8 @@ function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale:
         {row.refusal ? (
           <div className="fw-me-logwarn">
             <TriangleAlert aria-hidden />
-            <bdi>{row.refusal}</bdi>
+            {/* owr-s5-24 step 9 (b): the office's refusal in the floor's own words, never its English */}
+            <bdi>{refusalWordsOf(row.refusal, tb)}</bdi>
           </div>
         ) : null}
         <div className="fw-me-logtime">

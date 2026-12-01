@@ -32,6 +32,7 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { accessOutcomeOf, accessReadsAgainOn, lockFootOf } from '../access'
 import { raiseCall, raisePayload } from '../help/api'
 import { raiseOutcome } from '../help/model'
+import { problemWordsOf, refusalWordsOf, stayWordsOf } from '../refusal'
 
 /**
  * owb-fl5 steps 2–4 — the basket page's container (`/floor/basket/<code>`). It reads `GET /production/baskets/:code` (with `via=scan`
@@ -101,7 +102,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (!navigator.onLine) return setLoad({ state: 'offline' })
       const answer = await fetchBasket(api, code, asScan)
       if (answer.ok) {
-        if (answer.value.refusal) return setLoad({ state: 'refused', words: answer.value.refusal.message })
+        // owr-s5-24 step 9 (b): every refusal in the floor's own words (../refusal.ts), never the office's English or a card code.
+        if (answer.value.refusal) return setLoad({ state: 'refused', words: refusalWordsOf(answer.value.refusal.code, tb) })
         setSteps(answer.value.quality?.steps ?? [])
         // owr-s5-15: the read says whether the ask waits (`access.asked`) from here on.
         setAccessAsked(false)
@@ -109,7 +111,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       }
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       if (answer.problem.kind === 'notFound') return setLoad({ state: 'refused', words: tb('page.notFound') })
-      if (answer.problem.kind === 'refused') return setLoad({ state: 'refused', words: answer.problem.message })
+      if (answer.problem.kind === 'refused') return setLoad({ state: 'refused', words: problemWordsOf(answer.problem, tb) })
       setLoad({ state: answer.problem.kind === 'offline' ? 'offline' : 'unavailable' })
     },
     [api, code, sessionEnded, tb],
@@ -157,11 +159,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   const hereDept = view && view.here.departmentId ? (departments.find((dept) => dept.id === view.here.departmentId) ?? null) : null
   const back = dock.kind === 'working' ? dock.back : null
 
-  const said = (found: TaskProblem): string => {
-    if (found.kind === 'refused') return found.message || tb('dock.failed')
-    if (found.kind === 'offline') return tb('dock.needsNetwork')
-    return tb('dock.failed')
-  }
+  // owr-s5-24 step 9 (b) (look W-93: "You reported bundle BN-… already at Op 10 at 21:16."): the dock says a refusal in the floor's words.
+  const said = (found: TaskProblem): string => problemWordsOf(found, tb)
 
   /** One action at a time; a refusal is said in the dock, a session that ended goes to sign-in. */
   const act = async (run: () => Promise<TaskProblem | null>) => {
@@ -240,7 +239,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       let groupId: string | null = null
       if (!sent.kept) {
         if (!sent.answer.ok) return sent.answer.problem
-        if (sent.answer.value.moved === 0) return { kind: 'refused', code: 'STAY', message: sent.answer.value.stayWords[0] ?? tb('dock.failed'), fix: null }
+        // owr-s5-24 step 9 (b): why it stays, in the floor's words (the answer's words name the card code)
+        if (sent.answer.value.moved === 0) return { kind: 'refused', code: 'STAY', message: stayWordsOf(sent.answer.value.stayWords[0], tb), fix: null }
         groupId = sent.answer.value.groupId
       }
       feedback('success')

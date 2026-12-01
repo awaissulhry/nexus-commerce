@@ -1,12 +1,16 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { STAY_CODES, STAY_WORDS } from '@nexus/factory-domain/production/baskets/moves'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
-import { catalogueFor, createTranslator, messagesFor } from '../lib/i18n/messages'
+import { catalogueFor, CATALOGUE, createTranslator, messagesFor, URDU } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { dayOf } from '../lib/record-thread/parts/time'
 import { senderTone } from '../lib/record-thread/parts/tones'
+import { FLOOR_REFUSALS, PHONE_REFUSALS, problemWordsOf, refusalWordsOf, stayCodeOf, stayWordsOf } from './basket/refusal'
 import { message, NOW } from './chat/fixtures'
 import { FLOOR_TONES, floorToneOf, quoteLinkOf, rowModelOf, senderKeyOf, type ChatWords } from './chat/model'
 import { myRecordOf } from './me/record'
@@ -204,5 +208,86 @@ describe('step 8 — the role chip\'s icon is lucide `user` for the team leader 
 
   it('"Team leader: <name>" keeps its user-check (P `ic(\'usercheck\')` there)', () => {
     expect(src('./me/view/MeView.tsx')).toMatch(/<UserCheck aria-hidden \/>\s*\{t\('me\.leaderIs', \{ name: leaderName \}\)\}/)
+  })
+})
+
+describe('step 9 (b) — EVERY refusal of the floor\'s basket screens in the floor\'s own words, en · it · ur (W-93: ALREADY_REPORTED)', () => {
+  const tb = createTranslator('en', messagesFor('en', ['floor-basket'])['floor-basket']!)
+  const tbIt = createTranslator('it', messagesFor('it', ['floor-basket'])['floor-basket']!)
+  const RAW = 'You reported bundle BN-EX-0001J2-2 already at Op 10 at 21:16.'
+
+  it('W-93: the Start refused after "Moved by mistake" says the floor\'s words and the way on (Change → Steps) — no card code, no Op, no code', () => {
+    const words = problemWordsOf({ kind: 'refused', code: 'ALREADY_REPORTED', message: RAW, fix: 'Discard this one.' }, tb)
+    expect(words).toBe('This step is done already. Tap Change to move the basket on, or ask your team leader.')
+    for (const bad of ['BN-', 'Op 10', 'ALREADY_REPORTED', 'bundle', '21:16']) expect(words).not.toContain(bad)
+    expect(problemWordsOf({ kind: 'refused', code: 'ALREADY_REPORTED', message: RAW, fix: null }, tbIt)).toBe('Questa fase è già fatta. Tocca Cambia per mandare avanti il cesto, o chiedi al capo squadra.')
+  })
+
+  it('a code the floor does not know: one sentence, never the office\'s words; no network, not allowed, anything else: the floor\'s own', () => {
+    expect(problemWordsOf({ kind: 'refused', code: 'SOMETHING_NEW', message: 'Raw office English BN-EX-1-1.', fix: null }, tb)).toBe('This cannot be done now. Ask your team leader.')
+    expect(refusalWordsOf('SOMETHING_NEW', tb)).toBe('This cannot be done now. Ask your team leader.')
+    expect(problemWordsOf({ kind: 'offline' }, tb)).toBe(tb('dock.needsNetwork'))
+    expect(problemWordsOf({ kind: 'forbidden', path: null, message: 'This order is need to know.' }, tb)).toBe('This is not open to you. Ask your team leader.')
+    expect(problemWordsOf({ kind: 'conflict', message: 'Changed meanwhile.' }, tb)).toBe(tb('dock.failed'))
+  })
+
+  it('the phone\'s own refusals keep their words (already the floor\'s): the Steps plan, a basket that stays, a quality photo', () => {
+    expect(PHONE_REFUSALS).toEqual(['leaderBack', 'packFirst', 'STAY', 'PHOTO'])
+    for (const code of PHONE_REFUSALS) expect(problemWordsOf({ kind: 'refused', code, message: 'Floor words.', fix: null }, tb)).toBe('Floor words.')
+    // a server code is never kept as it came
+    for (const code of FLOOR_REFUSALS) expect(problemWordsOf({ kind: 'refused', code, message: RAW, fix: null }, tb), code).not.toBe(RAW)
+  })
+
+  it('a basket that stays: its stay code read back from the answer\'s words (STAY_WORDS), said in the floor\'s words; unknown: the one sentence', () => {
+    for (const code of STAY_CODES) {
+      const said = STAY_WORDS[code].replace('{code}', 'BN-EX-0001J2-2')
+      expect(stayCodeOf(said), code).toBe(code)
+      expect(stayWordsOf(said, tb), code).toBe(tb(`refused.stay.${code}`))
+      expect(stayWordsOf(said, tb), code).not.toContain('BN-')
+    }
+    expect(stayWordsOf('Something else.', tb)).toBe('This cannot be done now. Ask your team leader.')
+    expect(stayWordsOf(undefined, tb)).toBe('This cannot be done now. Ask your team leader.')
+  })
+
+  it('every word in English, Italian (basket = "cesto") and Urdu; none says a code, a card code or an Op number', () => {
+    const keys = [...FLOOR_REFUSALS.map((code) => `refused.${code}`), ...STAY_CODES.map((code) => `refused.stay.${code}`), 'refused.other', 'refused.forbidden']
+    for (const key of keys) {
+      const en = CATALOGUE.en['floor-basket']![key]
+      const it = CATALOGUE.it['floor-basket']![key]
+      const ur = URDU['floor-basket']![key]
+      for (const [locale, words] of [['en', en], ['it', it], ['ur', ur]] as const) {
+        expect(words, `${locale} ${key}`).toBeTruthy()
+        expect(words, `${locale} ${key}`).not.toMatch(/BN-|Op \d|[A-Z]{3,}_[A-Z]/)
+      }
+      expect(it, key).not.toMatch(/\bbasket\b|\bbundle\b/i)
+    }
+    expect(CATALOGUE.it['floor-basket']!['refused.ON_HOLD']).toContain('cesto')
+  })
+
+  it('a sweep: no basket, leader, chain, Me or chat screen shows a refusal\'s raw message any more; each says it through basket/refusal.ts', () => {
+    const FLOOR = fileURLToPath(new URL('./', import.meta.url))
+    const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) return files(path)
+      return /\.tsx?$/.test(name) && !name.includes('.test.') && !name.endsWith('fixtures.ts') ? [path] : []
+    })
+    const raw = /problem\.message\s*(?:\|\||\?\?|:)|found\.message\s*(?:\|\||\)|:)|refusal\??\.message|refusal\.message\b|stayWords\[0\] \?\?/
+    const found = ['basket', 'leader', 'chains', 'me', 'chat']
+      .flatMap((folder) => files(join(FLOOR, folder)))
+      .filter((file) => !file.endsWith('refusal.ts') && raw.test(readFileSync(file, 'utf8')))
+      .map((file) => file.slice(FLOOR.length))
+    expect(found).toEqual([])
+    for (const [file, call] of [
+      ['./basket/page/BasketPage.tsx', 'const said = (found: TaskProblem): string => problemWordsOf(found, tb)'],
+      ['./basket/page/BasketPage.tsx', "words: refusalWordsOf(answer.value.refusal.code, tb)"],
+      ['./basket/steps/StepsWindow.tsx', 'const said$ = (found: TaskProblem): string => problemWordsOf(found, tb)'],
+      ['./leader/GiveWindow.tsx', 'setSaid(problemWordsOf(answer.problem, tb))'],
+      ['./basket/leader/LeaderRow.tsx', 'const failed = (problem: TaskProblem) => problemWordsOf(problem, tb)'],
+      ['./leader/LeaderHome.tsx', 'const wordsOf = (problem: TaskProblem): string => problemWordsOf(problem, tb)'],
+      ['./basket/help/view/HelpWindowView.tsx', "problem.code === 'NO_STATION' ? t('window.noStation') : problemWordsOf(problem, tb)"],
+      ['./me/view/MeView.tsx', '<bdi>{refusalWordsOf(row.refusal, tb)}</bdi>'],
+      ['./chains/Chain.tsx', 'problemWordsOf(answer.problem, tb)'],
+      ['./chat/FloorChat.tsx', 'refusalWordsOf(found.code, tb)'],
+    ] as const) expect(src(file), file).toContain(call)
   })
 })

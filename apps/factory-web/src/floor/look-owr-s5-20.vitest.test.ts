@@ -250,9 +250,11 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
     const failed = drawBody({ load: { state: 'failed', words: null } })
     expect(failed).toContain('The design could not be read. Try again.')
     expect(failed).toContain('Try again')
-    expect(designProblemOf({ kind: 'offline' })).toEqual({ state: 'offline' })
-    expect(designProblemOf({ kind: 'forbidden', path: null, message: 'This order is need to know: ask your team leader for its design.' })).toEqual({ state: 'failed', words: 'This order is need to know: ask your team leader for its design.' })
-    expect(designProblemOf({ kind: 'notFound' })).toEqual({ state: 'failed', words: null })
+    // Pin moved (owr-s5-24 step 9 (b), to the new truth): "not for you" in the floor's own words, never the office's English.
+    const tb = createTranslator('en', messagesFor('en', ['floor-basket'])['floor-basket']!)
+    expect(designProblemOf({ kind: 'offline' }, tb)).toEqual({ state: 'offline' })
+    expect(designProblemOf({ kind: 'forbidden', path: null, message: 'This order is need to know: ask your team leader for its design.' }, tb)).toEqual({ state: 'failed', words: 'This is not open to you. Ask your team leader.' })
+    expect(designProblemOf({ kind: 'notFound' }, tb)).toEqual({ state: 'failed', words: null })
   })
 
   it('the read takes the server\'s answer (owr-s5-20 design.ts) and drops anything else; the words in en, it and Urdu', () => {

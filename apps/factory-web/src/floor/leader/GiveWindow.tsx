@@ -7,6 +7,7 @@ import { useFloor } from '../FloorApp'
 import { fetchTeam, giveBasket, type BasketTeam } from '../basket/api'
 import { basketNameOf } from '../basket/model' // owr-s5-17 (W-82 (4)): the window names the basket "B-0001J1"
 import { BASKET_NS } from '../basket/parts'
+import { problemWordsOf } from '../basket/refusal'
 import { undoStore } from '../basket/undo/store'
 import { giveBasketsOf, givePeopleOf, holderOf, holdsToneOf, namesNoWorkers, personLabel } from './give'
 import { GiveWindowView, type GiveAction } from './view/GiveWindowView'
@@ -73,7 +74,8 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged }: { re
     if (!answer.ok) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
-      return setSaid(answer.problem.kind === 'refused' ? answer.problem.message || tb('dock.failed') : answer.problem.kind === 'offline' ? tb('dock.needsNetwork') : tb('dock.failed'))
+      // owr-s5-24 step 9 (b): a refusal in the floor's own words (basket/refusal.ts), never the office's English
+      return setSaid(problemWordsOf(answer.problem, tb))
     }
     feedback('success')
     undoStore.put(me.worker.id, {

@@ -1,4 +1,6 @@
+import type { Translate } from '../../../lib/i18n/messages'
 import type { TaskProblem } from '../../tasks/shared/task-api'
+import { problemWordsOf } from '../refusal'
 import type { BasketDesign, DesignPicture } from './api'
 
 /**
@@ -49,8 +51,11 @@ export function designSheetOf(design: BasketDesign, locale: string): DesignSheet
   }
 }
 
-/** A read's problem as the window says it: no network, else failed (with the server's words for a refusal: need to know). */
-export function designProblemOf(problem: TaskProblem): DesignLoad {
+/**
+ * A read's problem as the window says it: no network, else failed. owr-s5-24 step 9 (b): a refusal or "not for you" (need to know) in the
+ * floor's own words (`tb` = floor-basket; ../refusal.ts), never the office's English; anything else the window's own "could not be read".
+ */
+export function designProblemOf(problem: TaskProblem, tb: Translate): DesignLoad {
   if (problem.kind === 'offline') return { state: 'offline' }
-  return { state: 'failed', words: problem.kind === 'forbidden' || problem.kind === 'refused' ? problem.message : null }
+  return { state: 'failed', words: problem.kind === 'forbidden' || problem.kind === 'refused' ? problemWordsOf(problem, tb) : null }
 }

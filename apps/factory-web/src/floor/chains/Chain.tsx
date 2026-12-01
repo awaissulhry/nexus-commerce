@@ -7,6 +7,8 @@ import { useT } from '../../lib/i18n/provider'
 import { useLiveChanges } from '../../record-panels/live'
 import { FloorFrameView } from '../frame/view/FloorFrameView'
 import { usePhoneHead } from '../frame/phone-head'
+import { BASKET_NS } from '../basket/parts'
+import { problemWordsOf } from '../basket/refusal'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { readFloorChain, readPhoneChain, reportNext, type FloorChain } from './api'
@@ -29,6 +31,7 @@ export function FloorChainPage() {
   const store = useFloor()
   const router = useFloorRouter()
   const t = useT('floor-board')
+  const tb = useT(BASKET_NS)
   const feedback = useConfirmFeedback()
   const { frame, onFrame } = store.frame('tile.chains', { showHome: true })
   const { api, me, device, online, queue, sessionEnded } = store
@@ -110,7 +113,8 @@ export function FloorChainPage() {
     if (!answer.ok) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
-      return setProblem(answer.problem.kind === 'refused' ? answer.problem.message || t('chain.failed') : answer.problem.kind === 'offline' ? t('chain.offline') : t('chain.failed'))
+      // owr-s5-24 step 9 (b): a refusal in the floor's own words (basket/refusal.ts), never the office's English
+      return setProblem(answer.problem.kind === 'refused' ? problemWordsOf(answer.problem, tb) : answer.problem.kind === 'offline' ? t('chain.offline') : t('chain.failed'))
     }
     feedback('success')
     setLast(answer.value.scan ? { workOrderSizeId, operationId: open, scanId: answer.value.scan.id, quantity: answer.value.bundle.quantity, bundleCode: answer.value.bundle.code, at: Date.now() } : null)

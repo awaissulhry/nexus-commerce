@@ -1,0 +1,82 @@
+import { STAY_CODES, STAY_WORDS, type StayCode } from '@nexus/factory-domain/production/baskets/moves'
+import type { Translate } from '../../lib/i18n/messages'
+import type { TaskProblem } from '../tasks/shared/task-api'
+
+/**
+ * owr-s5-24 step 9 (b) (look W-93: after "Moved by mistake" a Start said the server's "You reported bundle BN-… already at Op 10 at
+ * 21:16." — a card code, an Op number, the office's English) — EVERY refusal the floor's basket screens show, in the floor's OWN words
+ * (floor-basket `refused.*`, en · it · ur): a code the floor knows says what it means for the basket and what the person can do; any other
+ * code says one sentence, "This cannot be done now. Ask your team leader." Never the server's words, a card code, an Op number or a code.
+ * A refusal the phone made itself (the Steps window's plan: its words are the floor's already) keeps its words. Pure.
+ */
+
+/** The refusal codes the floor says in its own words (the start, pause, Done, give and move of a basket, and their checks). */
+export const FLOOR_REFUSALS = [
+  'ALREADY_REPORTED',
+  'OPEN_BY_OTHER',
+  'ALREADY_RUNNING',
+  'OTHER_RUNNING',
+  'ALREADY_PAUSED',
+  'NOT_STARTED',
+  'PAUSED_RESUME',
+  'BUNDLE_RUNNING',
+  'ON_HOLD',
+  'PREVIOUS_NOT_REPORTED',
+  'WORK_ORDER_NOT_OPEN',
+  'VOIDED',
+  'REPLACED',
+  'FLOOR_NOT_READY',
+  'NOTICE_NOT_ACKNOWLEDGED',
+  'FIRST_PIECE',
+  'NOT_QUALIFIED',
+  'MACHINE_UNSAFE',
+  // a help call or the locked basket's one-tap ask (the phone's own "pick your department" says the same words)
+  'NO_STATION',
+  'ACCESS_ASKED',
+] as const
+export type FloorRefusal = (typeof FLOOR_REFUSALS)[number]
+
+const KNOWN: ReadonlySet<string> = new Set(FLOOR_REFUSALS)
+
+/**
+ * The refusals the phone makes itself, in the floor's words already: the Steps window's plan (only the leader moves back, pack first), a
+ * basket that stays (STAY: the words stayWordsOf or `steps.stay` made from the move's answer) and a quality photo that did not go (PHOTO).
+ */
+export const PHONE_REFUSALS = ['leaderBack', 'packFirst', 'STAY', 'PHOTO'] as const
+const PHONE: ReadonlySet<string> = new Set(PHONE_REFUSALS)
+
+/** A refusal's code in the floor's words; a code it does not know: "This cannot be done now. Ask your team leader." */
+export function refusalWordsOf(code: string, tb: Translate): string {
+  return KNOWN.has(code) ? tb(`refused.${code}`) : tb('refused.other')
+}
+
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const STAY_PATTERNS: readonly (readonly [StayCode, RegExp])[] = STAY_CODES.map((code) => [code, new RegExp(`^${escaped(STAY_WORDS[code]).replace(escaped('{code}'), '.+')}$`)] as const)
+
+/**
+ * Why a basket stays where it is, read back from the move's answer (the API answers the domain's STAY_WORDS with the card code in them,
+ * `stayWords`; the floor says its own words for the same code); null: words of no stay code.
+ */
+export function stayCodeOf(words: string): StayCode | null {
+  return STAY_PATTERNS.find(([, pattern]) => pattern.test(words.trim()))?.[0] ?? null
+}
+
+/** A basket that stays, in the floor's words ("The basket is at this step already."); unknown words: the one sentence. */
+export function stayWordsOf(words: string | null | undefined, tb: Translate): string {
+  const code = words ? stayCodeOf(words) : null
+  return code ? tb(`refused.stay.${code}`) : tb('refused.other')
+}
+
+/** A failed action of a basket screen, in the floor's words: a refusal by its code, no network, not allowed, anything else "try again". */
+export function problemWordsOf(problem: TaskProblem, tb: Translate): string {
+  switch (problem.kind) {
+    case 'refused':
+      return PHONE.has(problem.code) && problem.message ? problem.message : refusalWordsOf(problem.code, tb)
+    case 'offline':
+      return tb('dock.needsNetwork')
+    case 'forbidden':
+      return tb('refused.forbidden')
+    default:
+      return tb('dock.failed')
+  }
+}

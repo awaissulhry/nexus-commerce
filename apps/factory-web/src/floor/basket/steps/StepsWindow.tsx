@@ -11,6 +11,7 @@ import { changeRoute, fetchBasket, fetchTeam, moveBaskets, normalRoute, type Bas
 import { orderScopes, teamOrderCountOf } from '../../leader/model'
 import { basketNameOf, deptOf, heldOf, rowPictureOf, viewOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
+import { problemWordsOf, stayWordsOf } from '../refusal'
 import { undoStore } from '../undo/store'
 import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, piecesOfBasket, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
 import type { RouteEditorAction } from '../route/view/RouteEditorView'
@@ -133,7 +134,8 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
   }, [one, many, target])
   if (!me || !target) return null
 
-  const said$ = (found: TaskProblem): string => (found.kind === 'refused' ? found.message || tb('dock.failed') : found.kind === 'offline' ? tb('dock.needsNetwork') : tb('dock.failed'))
+  // owr-s5-24 step 9 (b): a refusal in the floor's own words (../refusal.ts), never the office's English or a card code.
+  const said$ = (found: TaskProblem): string => problemWordsOf(found, tb)
   const deptById = (id: string): Department | null => departments.find((dept) => dept.id === id) ?? null
 
   const act = async (run: () => Promise<TaskProblem | null>) => {
@@ -172,7 +174,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       let groupId: string | null = null
       if (!sent.kept) {
         if (!sent.answer.ok) return sent.answer.problem
-        if (sent.answer.value.moved === 0) return { kind: 'refused', code: 'STAY', message: sent.answer.value.stayWords[0] ?? tb('dock.failed'), fix: null }
+        if (sent.answer.value.moved === 0) return { kind: 'refused', code: 'STAY', message: stayWordsOf(sent.answer.value.stayWords[0], tb), fix: null }
         groupId = sent.answer.value.groupId
       }
       const from = rows.find((candidate) => candidate.state === 'here')
