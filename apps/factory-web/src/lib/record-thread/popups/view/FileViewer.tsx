@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { AlertTriangle, ChevronLeft, ChevronRight, Download, FileText, Lock, MessageSquare } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, Download, FileText, Lock, MessageSquare, type LucideIcon } from 'lucide-react'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { Lightbox, Modal } from '../../../i18n/ds-parts'
@@ -9,7 +9,7 @@ import { formatNumber } from '../../../i18n/format'
 import { useLocale, useT } from '../../../i18n/provider'
 import { pdfViewerLabels } from '../../../pdf/labels'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { cardWordKey, heldWordKey, photoRun, viewerList, viewerShow, walk, type ViewerFile } from '../model'
+import { cardWordKey, heldWordKey, photoRun, viewerList, viewerShow, viewerTagOf, walk, type ViewerFile, type ViewerShow } from '../model'
 import '../popups.css'
 
 export const POPUPS_NS = 'record-thread-popups'
@@ -21,7 +21,7 @@ export interface FileViewerProps {
   index: number
   onIndex: (index: number) => void
   onClose: () => void
-  /** "Go to message" (the file came with a message of the thread). */
+  /** "Show in the chat" (the file came with a message of the thread; prototype dl.js:80 `chatFind`). */
   onGoToMessage?: (messageId: string) => void
   /** Where the focus goes on close (the picture that opened it); default what had it when it opened. */
   returnFocusTo?: HTMLElement | null
@@ -39,7 +39,7 @@ export interface FileViewerProps {
 /**
  * The thread's ONE file viewer (B-TH-211, T-POP-F01): centred, ← / → walk the files, photos through the DS Lightbox, PDF
  * pages through the DS PdfViewer, a card with a real Download link for a file it cannot draw (HEIC, an Office file, a voice
- * note), a held file with its lock and reason and no download, "Go to message". Files the reader may not open are counted,
+ * note), a held file with its lock and reason and no download, "Show in the chat" (owr-s1-21: the design's word). Files the reader may not open are counted,
  * never listed. A factory wrapper over the DS Lightbox until the Owner's word on the Lightbox change (DS gate 2): the
  * Lightbox walks the photos; a PDF or a card opens in the DS Modal with the same keys. Esc closes; focus returns. F-OP-127: `walk="all"`
  * draws photos in the Modal as well, so ← / → walk every file ("3 of 7"); a body-data file shows a lock card and loads only when asked;
@@ -94,14 +94,16 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
   const size = sizeWords(current.sizeBytes, locale)
   const kind = t(`kind.${current.kind}`)
   const goToMessage = current.messageId && onGoToMessage ? () => onGoToMessage(current.messageId!) : null
-  const download = onDownload ? (
-    // F-OP-127: asked at the click (mode download), never fetched before.
-    <Button size="sm" onClick={() => onDownload(current.id)}>
-      <Download size={14} aria-hidden /> {t('viewer.download')}
-    </Button>
-  ) : (
-    <DownloadLink file={current} t={t} />
-  )
+  // owr-s1-21: in the window's foot Download is the design's ONE filled button (dl.js:80 `kind:'primary'`); the Lightbox keeps its small one.
+  const downloadOf = (primary: boolean) =>
+    onDownload ? (
+      // F-OP-127: asked at the click (mode download), never fetched before.
+      <Button {...downloadLook(primary)} onClick={() => onDownload(current.id)}>
+        <Download size={primary ? 16 : 14} aria-hidden /> {t('viewer.download')}
+      </Button>
+    ) : (
+      <DownloadLink file={current} t={t} primary={primary} />
+    )
   const notOpen = cannotOpen > 0 ? <span className="fw-rtp-muted">{t('viewer.cannotOpen', { count: cannotOpen })}</span> : null
 
   if (inLightbox) {
@@ -121,7 +123,7 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
         returnFocusTo={returnFocusTo ?? undefined}
         caption={
           <span className="fw-rtp-actions">
-            {download}
+            {downloadOf(false)}
             {goToMessage && (
               <Button size="sm" variant="quiet" onClick={goToMessage}>
                 <MessageSquare size={14} aria-hidden /> {t('viewer.goToMessage')}
@@ -134,41 +136,54 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
     )
   }
 
-  const prevHeld = at === 0 ? t('viewer.first') : null
-  const nextHeld = at >= items.length - 1 ? t('viewer.last') : null
-  // F-OP-310 (order page walk #19): ONE Download. The DS PdfViewer draws its own in its toolbar (it cannot be left out), so while it
-  // shows the PDF the footer has none; the PdfViewer's goes through the host's own download where it asks one (mode download).
-  const pdfShown = !locked && show === 'pdf' && current.src !== null
+  // owr-s1-21 (S2's ask 2026-12-01 08:55, look M-61 r7; prototype dl.js:73-81 `fileViewer`, css v2.css:945-946, q-order.css:15-22): the
+  // design's ONE large viewer — a window 760 wide whose HEAD is the file's picture (58 × 42: a photo, else its kind tag), its name and
+  // "File 2 of 7 · …", then ‹ › (always there, held at either end) and ×; its BODY the file on the sunken ground (a PDF in a frame
+  // 68 % of the screen high, as the design's `iframe.pdfframe`); its FOOT "Show in the chat" left and the ONE filled button, Download,
+  // right. The DS PdfViewer's own name and Download are left out by popups.css (the head says the name, the foot downloads).
+  const before = at > 0 ? items[at - 1] : null
+  const after = at < items.length - 1 ? items[at + 1] : null
+  const step = (file: ViewerFile | null, label: string, held: string, keys: string, to: number, Icon: LucideIcon) => (
+    <Button size="sm" variant="quiet" className="fw-rtp-step" aria-label={file ? `${label}: ${file.name}` : label} aria-keyshortcuts={keys} heldReason={file ? null : held} onClick={() => onIndex(to)}>
+      <Icon size={16} aria-hidden />
+    </Button>
+  )
+  // A foot only with something in it (a held or locked file with nothing to show in the chat has none: no empty grey band).
+  const downloadShown = show !== 'held' && !locked
   return (
     <Modal
       open
       onClose={onClose}
       size="xl"
       width={760} /* owr-s1-14 (owr-b-18; prototype dl.js:78 `.modal.wide.sendmodal`): the design's 760 px */
-      title={current.name}
+      className="fw-rtp-viewer-win"
+      title={
+        <>
+          <ViewerThumb file={current} show={show} />
+          {current.name}
+        </>
+      }
       subtitle={`${counter} · ${kind}${current.versionNo && current.versionNo > 1 ? ` · v${current.versionNo}` : ''} · ${size}`}
+      headerActions={
+        <>
+          {step(before, t('viewer.previous'), t('viewer.first'), 'ArrowLeft', at - 1, ChevronLeft)}
+          {step(after, t('viewer.next'), t('viewer.last'), 'ArrowRight', at + 1, ChevronRight)}
+        </>
+      }
       returnFocusTo={returnFocusTo ?? undefined}
       footer={
-        <div className="fw-rtp-viewer-foot">
-          {items.length > 1 && (
-            <span className="fw-rtp-walk">
-              <Button size="sm" aria-label={t('viewer.previous')} aria-keyshortcuts="ArrowLeft" heldReason={prevHeld} onClick={() => onIndex(at - 1)}>
-                <ChevronLeft size={16} aria-hidden />
+        notOpen || goToMessage || downloadShown ? (
+          <>
+            {notOpen}
+            {goToMessage && (
+              <Button onClick={goToMessage}>
+                <MessageSquare size={16} aria-hidden /> {t('viewer.goToMessage')}
               </Button>
-              <Button size="sm" aria-label={t('viewer.next')} aria-keyshortcuts="ArrowRight" heldReason={nextHeld} onClick={() => onIndex(at + 1)}>
-                <ChevronRight size={16} aria-hidden />
-              </Button>
-            </span>
-          )}
-          {notOpen}
-          <span className="fw-rtp-grow" />
-          {goToMessage && (
-            <Button size="sm" variant="quiet" onClick={goToMessage}>
-              <MessageSquare size={14} aria-hidden /> {t('viewer.goToMessage')}
-            </Button>
-          )}
-          {show !== 'held' && !locked && !pdfShown && download}
-        </div>
+            )}
+            <span className="grow fw-rtp-grow" />
+            {downloadShown && downloadOf(true)}
+          </>
+        ) : undefined
       }
     >
       <div ref={bodyRef} className="fw-rtp-viewer">
@@ -176,7 +191,7 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
           // F-OF-104 (F7-B1): a failed open says so, with Try again — never a spinner forever, never a loop of asks.
           <div className="fw-rtp-card" role="alert">
             <span className="fw-rtp-card-icon is-held" aria-hidden>
-              <AlertTriangle size={22} />
+              <AlertTriangle size={26} />
             </span>
             <p className="fw-rtp-card-title">{t('viewer.failed')}</p>
             {onRetry && (
@@ -189,7 +204,7 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
           // F-OP-127: body data never loads by itself — the person asks it, and that opening is recorded.
           <div className="fw-rtp-card">
             <span className="fw-rtp-card-icon is-held" aria-hidden>
-              <Lock size={22} />
+              <Lock size={26} />
             </span>
             <p className="fw-rtp-card-title">{current.name}</p>
             <p className="fw-rtp-muted">{t('viewer.locked')}</p>
@@ -200,17 +215,17 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
         ) : show === 'held' ? (
           <div className="fw-rtp-card" role="status">
             <span className="fw-rtp-card-icon is-held" aria-hidden>
-              <Lock size={22} />
+              <Lock size={26} />
             </span>
             <p className="fw-rtp-card-title">{t('viewer.held.title')}</p>
             <p className="fw-rtp-muted">{t(heldWordKey(current.quarantineReason))}</p>
           </div>
         ) : show === 'card' ? (
           <div className="fw-rtp-card">
+            {/* owr-s1-21 (prototype dl.js:77 `.empty`): the icon and the words — the head says the file's name. */}
             <span className="fw-rtp-card-icon" aria-hidden>
-              <FileText size={22} />
+              <FileText size={26} />
             </span>
-            <p className="fw-rtp-card-title">{current.name}</p>
             <p className="fw-rtp-muted">{t(cardWordKey(current))}</p>
           </div>
         ) : walkAll === 'all' && show === 'photo' && typeof current.src === 'string' ? (
@@ -221,28 +236,57 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
             <Spinner size={14} /> {t('viewer.opening')}
           </p>
         ) : (
-          <PdfViewer src={current.src} title={current.name} fileName={current.name} labels={pdfViewerLabels(shellT)} height="min(68vh, 760px)" {...(onDownload ? { onDownload: () => onDownload(current.id) } : {})} />
+          <PdfViewer src={current.src} title={current.name} fileName={current.name} labels={pdfViewerLabels(shellT)} {...(onDownload ? { onDownload: () => onDownload(current.id) } : {})} />
         )}
       </div>
     </Modal>
   )
 }
 
+/** Download's look: the window's foot the design's filled button, the Lightbox's caption a small plain one. */
+function downloadLook(primary: boolean): { readonly size: 'md' | 'sm'; readonly variant: 'primary' | 'secondary' } {
+  return primary ? { size: 'md', variant: 'primary' } : { size: 'sm', variant: 'secondary' }
+}
+
 /** A real link to the file (no blob, no script): ⌘-click and "Save link as" work. Held while the address is fetched. */
-function DownloadLink({ file, t }: { file: ViewerFile; t: (key: string, params?: Record<string, string | number>) => string }) {
+function DownloadLink({ file, t, primary }: { file: ViewerFile; t: (key: string, params?: Record<string, string | number>) => string; primary: boolean }) {
+  const icon = <Download size={primary ? 16 : 14} aria-hidden />
   if (!file.downloadHref) {
     return (
-      <Button size="sm" heldReason={t('viewer.preparing')}>
-        <Download size={14} aria-hidden /> {t('viewer.download')}
+      <Button {...downloadLook(primary)} heldReason={t('viewer.preparing')}>
+        {icon} {t('viewer.download')}
       </Button>
     )
   }
   return (
-    <Button size="sm" asChild>
+    <Button {...downloadLook(primary)} asChild>
       <a href={file.downloadHref} download={file.name} rel="noopener noreferrer">
-        <Download size={14} aria-hidden /> {t('viewer.download')}
+        {icon} {t('viewer.download')}
       </a>
     </Button>
+  )
+}
+
+/**
+ * owr-s1-21 (prototype dl.js:78 `<span class="fthumb">${e.pic}</span>` — the file row's own picture; q-order.css:15-17 + :22 `.fthumb`
+ * 58 × 42, v2.css:689 `.fic`, ui.js:244 `fileTagOf`): the head's picture of the file, left of its name — a photo itself (40 px), every
+ * other file its kind tag (30 × 36, the extension in white letters: PDF red, a sheet green, a picture blue, else grey). Decoration
+ * (aria-hidden): the name beside it says what it is.
+ */
+function ViewerThumb({ file, show }: { file: ViewerFile; show: ViewerShow }) {
+  const photo = show === 'photo' && !file.locked && typeof file.src === 'string' ? file.src : null
+  if (photo) {
+    return (
+      <span className="fw-rtp-vthumb" aria-hidden="true">
+        <img src={photo} alt="" />
+      </span>
+    )
+  }
+  const tag = viewerTagOf(file)
+  return (
+    <span className="fw-rtp-vthumb" aria-hidden="true">
+      <span className={`fw-rtp-vtag is-${tag.tone}`}>{tag.letters}</span>
+    </span>
   )
 }
 

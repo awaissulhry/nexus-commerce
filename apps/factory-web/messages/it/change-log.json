@@ -9,9 +9,10 @@
   "moreFailed": "Non riesco a leggere altre modifiche.",
   "head": {
     "when": "Quando",
-    "who": "Chi",
     "what": "Cosa",
-    "fromTo": "Da → a"
+    "beforeAfter": "Prima → dopo",
+    "why": "Perché · la risposta",
+    "who": "Chi"
   },
   "who": {
     "someone": "Qualcuno",

@@ -213,7 +213,9 @@ body:has(.fw-portal) > .fw-skip {
   font-weight: var(--nds-font-weight-semibold);
 }
 
-/* owr-s1-17 (look r1; prototype base.css:92 `.ptop .tbtn.person`: 36 high, the line, 12 px at each side, semibold): the person button. */
+/* owr-s1-17 (look r1; prototype base.css:92 `.ptop .tbtn.person`: 36 high, the line, 12 px at each side, semibold): the person button.
+   owr-s1-21 (r5-left L1; base.css:91 `.ptop .tbtn{color:var(--nds-text)}`, the portal's body size as the top bar's Chat): the name 16 px
+   in the text colour (it was the DS button's 13 px). */
 .fw-pmenu > .nds-btn {
   height: 36px;
   min-height: 36px;
@@ -221,6 +223,8 @@ body:has(.fw-portal) > .fw-skip {
   padding: 0 var(--nds-space-12);
   border-radius: var(--nds-radius-lg);
   font-weight: var(--nds-font-weight-semibold);
+  font-size: var(--nds-density-font-body);
+  color: var(--nds-text);
 }
 
 /* owr-s1-10 (item 4, look r3 r5 r11: "top-bar Chat not filled while the panel is open"; prototype v2.css:490 `.chatbtn[aria-pressed="true"]`
@@ -270,6 +274,9 @@ body:has(.fw-portal) > .fw-skip {
   border-radius: var(--nds-radius-round);
   background: var(--nds-grid-tone-emerald-bg);
   color: var(--nds-grid-tone-emerald-fg);
+  /* owr-s1-21 (r5-left L1; prototype ui.js:181 `avatar(p, 26)`, v2.css:67 `.av{border:1px solid var(--t-rule)}`): the tone's 1 px ring. */
+  border: 1px solid var(--nds-grid-tone-emerald-rule);
+  box-sizing: border-box;
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-bold);
 }
@@ -329,6 +336,37 @@ body:has(.fw-portal) > .fw-skip {
 .fw-pband:not(.is-folded) .nds-detailhdr.dense .nds-detailhdr-title h1 {
   font-size: 17px;
   font-weight: var(--nds-font-weight-bold);
+}
+
+/* owr-s1-21 (r5-left L8, look r11 r35; the S1 lead's call: the portal band is the portal frame's, the DS DetailHeader stays as it is):
+   the PORTAL band's back link and its status chip at the design's sizes, PC and phone, light and dark (colours unchanged: tokens).
+   "‹ Orders" — prototype base.css:123 `.back{gap:4px;font-weight:600;font-size:13px;padding:4px 2px}` with the 16 px chevron (base.css:62
+   `.ic`): 67 × 27 (the DS dense link was 60 × 15, 12.5 px, a 14 px chevron). The life chip — v2.css:70 `.chip`, :73 `.chip.line{padding-
+   left:8px}`, :74 its 13 px icon, :77 `.d-comfortable .chip{font-size:13px;min-height:26px}`: 106 × 26 for "Confirmed" (the DS small pill
+   was 90 × 20, 11 px, an 11 px mark). */
+.fw-pband .nds-detailhdr.dense .back {
+  gap: 4px;
+  padding: 4px 2px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.fw-pband .nds-detailhdr.dense .back > svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.fw-pband .fw-pband-meta > .nds-pill.fw-sheet-st {
+  box-sizing: border-box;
+  min-height: 26px;
+  gap: 6px;
+  padding: 0 10px 0 8px;
+  font-size: 13px;
+}
+
+.fw-pband .fw-pband-meta > .nds-pill.fw-sheet-st > svg {
+  inline-size: 13px;
+  block-size: 13px;
 }
 
 /* owb-po5.1: the order's picture in the band — its own button with the camera mark in its corner (design § 5zj A: "the picture is a

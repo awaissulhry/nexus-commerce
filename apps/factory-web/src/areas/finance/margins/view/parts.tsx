@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import { MetricStrip, SummaryTable, type Metric } from '@nexus/ui/components'
-import { Pill } from '@nexus/ui/primitives'
+import { Pill, Tag } from '@nexus/ui/primitives'
 import { BarList as DsBarList } from '@nexus/ui/charts/bar-list/index'
 import { MarginMeter as DsMarginMeter } from '@nexus/ui/charts/margin-meter/index'
 import { Waterfall as DsWaterfall } from '@nexus/ui/charts/waterfall/index'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
+import { formatNumber } from '../../../../lib/i18n/format' // owr-s4-27
 import type { Locale } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { OrderMargin } from '../api'
@@ -157,8 +158,11 @@ export function ProfitBridge({ detail, can }: { detail: OrderMargin; can: Pick<M
   )
 }
 
-/** By line (design order.margin.lines): line, net (price), cost estimate and actual (cost), margin % (margin). */
-export function MarginLines({ detail, can }: { detail: OrderMargin; can: Pick<MarginsCan, 'price' | 'cost' | 'margin'> }) {
+/**
+ * By line on Finance's own page (design order.margin.lines; the profitability DetailModal): line, net (price), cost estimate and actual
+ * (cost), margin % (margin). owr-s4-27: was `MarginLines`; the name now draws the ORDER page's table (below) — Finance's stays as it was.
+ */
+export function MarginLinesByStage({ detail, can }: { detail: OrderMargin; can: Pick<MarginsCan, 'price' | 'cost' | 'margin'> }) {
   const t = useT(MARGINS_NAMESPACE)
   const locale = useLocale()
   if (detail.lines.length === 0) return <p className="fw-fmg-muted">{t('lines.none')}</p>
@@ -182,6 +186,75 @@ export function MarginLines({ detail, can }: { detail: OrderMargin; can: Pick<Ma
         ],
       }))}
     />
+  )
+}
+
+/** owr-s4-27: each column's share of the row (the design's auto table, measured on look/S2/S2-15-money-proto-pc-light-r7.png). */
+const ORDER_LINE_WEIGHT = { line: 26, pieces: 13, price: 15, cost: 31, margin: 15 } as const
+type OrderLineColumn = keyof typeof ORDER_LINE_WEIGHT
+
+/**
+ * The Money tab's ONE percent format (orders' money/view/say.ts `pctOf`; F-OM-fx3 W-19): at most one decimal, a whole number without one,
+ * a no-break space before the sign ("27 %", "40.2 %"; "40,2 %" in Italian). Written here so Finance reads nothing of the order page;
+ * order-lines.vitest.test.ts holds the two equal.
+ */
+export function orderLinePct(value: string | null | undefined, locale: Locale): string {
+  if (value === null || value === undefined || value === '') return '—'
+  const number = Number(value)
+  return Number.isFinite(number) ? `${formatNumber(number, locale, { minimumFractionDigits: 0, maximumFractionDigits: 1 })}\u00a0%` : '—'
+}
+
+/**
+ * owr-s4-27 (look round 7 S2-15; prototype js/rec.js:686 moneyTab "Margin", css/v2.css:888 table.lt2, css/q-order.css:38-51 table.qstk): the
+ * ORDER page's Margin lines as the design — Line · Pieces · Price · Cost · Margin, in that order, no totals row (the design has none).
+ * From the SAME read (GET /costing/margins/orders/:id), no new price source: Price = the line's net now (`value`, the price grain), Cost =
+ * its cost now (`estimateCost`, the cost grain; none: "—" and the tag "no cost"), Margin = its margin now (`estimateMarginPct`, the margin
+ * grain); each column only with its grain (the API drops the figure too: the money wall). Money in the kit's ONE money (`moneyText` =
+ * formatMoney: "€ 3,360"), percents in the Money tab's (`orderLinePct`).
+ * Kept, why (named in the notes): the design's Price and Cost are one piece's; the read carries the LINE's (all its pieces) — a cost per
+ * piece is a new computation, so both stay per line and the margin is the same either way. The design's tag "standard" / "by hand" beside
+ * a cost is left out: the read names no cost source per line (a cost set by hand is the order's own line, the section's list above).
+ * Mounted by the order page (sales/orders/record/money/view/MarginSection.tsx, S2's); Finance's page draws MarginLinesByStage.
+ */
+export function MarginLines({ detail, can }: { detail: OrderMargin; can: Pick<MarginsCan, 'price' | 'cost' | 'margin'> }) {
+  const t = useT(MARGINS_NAMESPACE)
+  const locale = useLocale()
+  if (detail.lines.length === 0) return <p className="fw-fmg-muted">{t('lines.none')}</p>
+  const shown: OrderLineColumn[] = ['line', 'pieces', ...(can.price ? (['price'] as const) : []), ...(can.cost ? (['cost'] as const) : []), ...(can.margin ? (['margin'] as const) : [])]
+  const sum = shown.reduce((total, column) => total + ORDER_LINE_WEIGHT[column], 0)
+  const columns = shown.map((column) => t(`orderLines.${column}`))
+  const cellOf = (column: OrderLineColumn, line: OrderMargin['lines'][number]) => {
+    if (column === 'line') return <span className="fw-fmg-ol-b">{[String(line.seq), line.style.name || line.style.code, line.colourway.code].filter(Boolean).join(' · ')}</span>
+    if (column === 'pieces')
+      return (
+        <span>
+          {formatNumber(line.quantity, locale)}
+          {line.closedShort > 0 ? <span className="nds-summary-sub">{t('orderLines.closed', { count: line.closedShort })}</span> : null}
+        </span>
+      )
+    if (column === 'price') return moneyText(line.value ?? null, detail.currency, locale)
+    if (column === 'cost')
+      return line.estimateCost === null || line.estimateCost === undefined ? (
+        <span className="fw-fmg-ol-cost">
+          <span className="fw-fmg-ol-none">—</span>
+          <Tag>{t('orderLines.noCost')}</Tag>
+        </span>
+      ) : (
+        moneyText(line.estimateCost, detail.currency, locale)
+      )
+    return <span className="fw-fmg-ol-b">{orderLinePct(line.estimateMarginPct, locale)}</span>
+  }
+  return (
+    <div className="fw-fmg-ol">
+      <SummaryTable
+        label={t('orderLines.title')}
+        stackOnPhone
+        columns={columns}
+        align={shown.map((column) => (column === 'line' ? ('left' as const) : ('right' as const)))}
+        widths={shown.map((column) => `${((ORDER_LINE_WEIGHT[column] / sum) * 100).toFixed(1)}%`)}
+        rows={detail.lines.map((line) => ({ id: line.id, cells: shown.map((column) => cellOf(column, line)) }))}
+      />
+    </div>
   )
 }
 

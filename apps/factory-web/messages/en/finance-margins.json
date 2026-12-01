@@ -197,6 +197,16 @@
     "pieces": "{count} pieces · {closed} closed short",
     "piecesOnly": "{count} pieces"
   },
+  "orderLines": {
+    "title": "Margin by line",
+    "line": "Line",
+    "pieces": "Pieces",
+    "price": "Price",
+    "cost": "Cost",
+    "margin": "Margin",
+    "noCost": "no cost",
+    "closed": "{count} closed short"
+  },
   "shares": {
     "title": "Work orders behind the cost",
     "none": "No work order makes it yet: the cost is the quote's.",

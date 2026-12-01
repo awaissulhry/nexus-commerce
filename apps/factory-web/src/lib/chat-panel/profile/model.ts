@@ -1,5 +1,5 @@
 import type { Translate } from '../../i18n/messages'
-import { senderTone, toneClass, type FaceTone } from '../../record-thread/parts/tones'
+import { senderTone, toneClass, type FaceTone, type SenderTone } from '../../record-thread/parts/tones'
 import { formOf, type ChatDoor } from '../door'
 import type { ChatInfoAnswer, ChatMedia, ChatPeople, PersonAnswer } from '../index'
 import { subOf, titleOf, type ChatKey, type ConversationRow, type Face } from '../model'
@@ -32,19 +32,25 @@ export const chatKeyText = (key: ChatKey): string => `${key.recordType}:${key.re
 
 // ── the face: one person, one colour (the bubble's) ─────────────────────────────────────────────────────────────────────
 
-/** A face as the tone rule reads it: `you` (the reader's own face) is optional — a list that does not know the reader leaves it out. */
-export type ToneFace = Pick<Face, 'userId' | 'hidden'> & { readonly you?: boolean }
+/**
+ * A face as the tone rule reads it: `you` (the reader's own face) is optional — a list that does not know the reader leaves it out;
+ * `key` (the face key, owr-s1-21) finds the colour the open chat's bubbles gave the person.
+ */
+export type ToneFace = Pick<Face, 'userId' | 'hidden'> & { readonly you?: boolean; readonly key?: string }
 
 /**
  * The S1 lead's settle: a face takes the BUBBLE's colour (`senderTone('USER:' + userId)`), not `Face.tone` — one person, one colour in
  * the bubbles, the band and the profile. A hidden face ("The factory") and a face with no id are slate (never a person colour).
  * owr-s1-17 (look F1, r16, r34): the reader's OWN face is the shell's person tone (`own`: the top bar's letters), everywhere.
  */
-export function faceTone(face: ToneFace): FaceTone {
+export function faceTone(face: ToneFace, chatTones?: ReadonlyMap<string, SenderTone> | null): FaceTone {
   if (face.hidden || !face.userId) return 'slate'
-  return face.you ? 'own' : senderTone(`USER:${face.userId}`)
+  if (face.you) return 'own'
+  // owr-s1-21 (r5-left L5, look r17 r21): inside a chat's info or a profile opened from a chat, the colour that chat's bubbles gave the
+  // person (the list moves a second person on one tone to the next free one, parts/tones `tonesFor`); else the key's own colour.
+  return (face.key ? chatTones?.get(face.key) : undefined) ?? senderTone(`USER:${face.userId}`)
 }
-export const faceToneClass = (face: ToneFace): string => toneClass(faceTone(face))
+export const faceToneClass = (face: ToneFace, chatTones?: ReadonlyMap<string, SenderTone> | null): string => toneClass(faceTone(face, chatTones))
 
 /** The face's letters: the server's (1–2), "F" for a hidden face (the design's "The factory" tile). */
 export const faceLetters = (face: Pick<Face, 'letters' | 'hidden'>): string => (face.hidden ? 'F' : face.letters.trim().slice(0, 2).toLocaleUpperCase() || '·')

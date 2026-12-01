@@ -1,17 +1,19 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import { useLocale, useT } from '../../i18n/provider'
 import type { ReadPictures } from '../../record-picture/cache'
 import { RECORD_PICTURE_NS } from '../../record-picture/view/RecordPicture'
 import { PanelPlaceContext, type PanelPlace } from '../../record-thread/head/panel-place'
 import { PanelHead } from '../../record-thread/head/view/PanelHead'
 import { dayOf } from '../../record-thread/parts/time'
+import { ChatTonesContext, ListTonesSinkContext } from '../../record-thread/parts/list-tones' // owr-s1-21 (L5)
+import type { SenderTone } from '../../record-thread/parts/tones'
 import { WithMessages } from '../../../record-panels/i18n'
 import { CHAT_PANEL_NS, formOf, isFloor, type ChatDoor } from '../door'
 import { BUSY_FOCUS, FIELD_WAIT_MS, fieldTakesFocus } from '../focus'
 import type { ChatPanelApi } from '../index'
-import { chatKeyOf, listRowsOf, sameTarget, subOf, titleOf, type ChatTab, type ChatTarget, type ListRow, type ListState } from '../model'
+import { chatKeyOf, keyOf, listRowsOf, sameTarget, subOf, titleOf, type ChatTab, type ChatTarget, type ListRow, type ListState } from '../model'
 import { ChatNavContext, type ChatNav } from '../nav'
 import { ChatInfo, ChatSearch, PersonProfile, PROFILE_BUILT, SEARCH_BUILT } from '../slots'
 import type { ChatView } from '../state'
@@ -215,6 +217,17 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
   const shown = view.kind === 'person' ? view.from : view
   const chat = shown.kind === 'chat' || shown.kind === 'info' || shown.kind === 'find' ? chatKeyOf(shown.chat) : null
   const slot = { door, api, ...(chat ? { chat } : {}) } as const
+  // owr-s1-21 (L5, the S1 lead's call: "one person, one colour"): the colours the shown chat's list drew (by face key, parts/list-tones),
+  // kept while its info or a profile opened from it shows (the conversation is not drawn then) — their faces take the bubbles' colour.
+  const chatText = chat ? keyOf(chat) : null
+  const [listTones, setListTones] = useState<{ readonly chat: string; readonly tones: ReadonlyMap<string, SenderTone> } | null>(null)
+  const sinkTones = useCallback(
+    (tones: ReadonlyMap<string, SenderTone>) => {
+      if (chatText) setListTones((was) => (was && was.chat === chatText && sameTones(was.tones, tones) ? was : { chat: chatText, tones }))
+    },
+    [chatText],
+  )
+  const chatTones = listTones && listTones.chat === chatText ? listTones.tones : null
   const form = formOf(door)
   const body =
     view.kind === 'person' ? (
@@ -244,9 +257,18 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
           onKeyDown={onKeyDown}
         >
           {!floor && layout !== 'phone' ? <ResizeEdge width={width} label={t(`${form}.edge`)} hint={t(`${form}.edgeHint`)} onWidth={onWidth} /> : null}
-          {body}
+          <ListTonesSinkContext.Provider value={sinkTones}>
+            <ChatTonesContext.Provider value={chatTones}>{body}</ChatTonesContext.Provider>
+          </ListTonesSinkContext.Provider>
         </aside>
       </PanelPlaceContext.Provider>
     </ChatNavContext.Provider>
   )
+}
+
+/** The same colours for the same face keys (a list that drew again with nothing new keeps the panel as it is). */
+function sameTones(a: ReadonlyMap<string, SenderTone>, b: ReadonlyMap<string, SenderTone>): boolean {
+  if (a.size !== b.size) return false
+  for (const [key, tone] of a) if (b.get(key) !== tone) return false
+  return true
 }

@@ -9,9 +9,10 @@
   "moreFailed": "More changes could not be read.",
   "head": {
     "when": "When",
-    "who": "Who",
     "what": "What",
-    "fromTo": "From → to"
+    "beforeAfter": "Before → after",
+    "why": "Why · the answer",
+    "who": "Who"
   },
   "who": {
     "someone": "Someone",
