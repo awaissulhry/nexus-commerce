@@ -148,6 +148,9 @@ describe('A6 — the phone top bar: F · Chat · bell · letters; the switcher a
   it('under 720 px the switcher and the search leave the bar (no search icon either); Chat keeps its icon and count, the person its letters', () => {
     expect(phoneCss).toMatch(/\.fw-office:not\(\.fw-window\) \.fw-topbar-scope,\s*\.fw-topbar-search \{\s*display: none;/)
     expect(phoneCss).toMatch(/\.fw-usermenu-name,\s*\.fw-topbar-chat-words \{\s*display: none;/)
+    // owr-b-35 (S1 L2): the top-bar Chat at the design's size — 12 px sides, 8 px corners, 13 px words (v2.css:487)
+    const chatRule = css.slice(css.indexOf('.fw-topbar .fw-topbar-chat {'), css.indexOf('}', css.indexOf('.fw-topbar .fw-topbar-chat {')))
+    for (const part of ['padding: 0 var(--nds-space-12);', 'border-radius: var(--nds-radius-lg);', 'font-size: var(--nds-font-size-base);']) expect(chatRule, part).toContain(part)
     expect(phoneCss).not.toMatch(/\.fw-avatar \{\s*display: none/)
     expect(view).not.toContain('fw-topbar-search-compact')
     expect(css).not.toContain('fw-topbar-search-compact')
