@@ -100,7 +100,8 @@ describe('step 5 — Handover: the Voice row 28 px under the tiles, Save 88 px h
   })
 
   it('Save the note: 88 px (5.5rem) from 720 px wide, one class above the big button; a phone keeps its 80 (P `@container dev (max-width:719px)`)', () => {
-    expect(css).toMatch(/@media \(min-width: 720px\) \{\s*\.fw-bk-big\.nds-floor-btn\.fw-hand-save \{\s*min-height: 5\.5rem;\s*\}\s*\}/)
+    // Pin moved (owr-s5-26 step 3, to the new truth): from 720 px Save's words are P's 24 px too (`.bigbtn{font-size:24px}`).
+    expect(css).toMatch(/@media \(min-width: 720px\) \{\s*\.fw-bk-big\.nds-floor-btn\.fw-hand-save \{\s*min-height: 5\.5rem;\s*font-size: 1\.5rem;\s*\}\s*\}/)
     expect(ruleOf(src('./basket/basket.css'), '.fw-bk-big.nds-floor-btn')).toContain('min-height: 5rem;')
     expect(src('./leader/view/HandoverWindowView.tsx')).toContain('className={`fw-bk-big fw-bk-dept-fill fw-hand-save ${departmentToneClass(\'purple\')}`}')
   })

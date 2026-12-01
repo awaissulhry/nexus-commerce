@@ -19,6 +19,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-10);
 }
+/* owr-s5-26 step 3 (look W-90 (h6): the tiles at the LARGE floor size — words 18 / P 16 px, 77–78 / P 76 px high; P v2.css:336
+   `.fbtn2{min-height:76px;font-size:16px;line-height:1.2}`): the words at the floor's label size (16), so a tile stands 76 high. */
 .nds-floor-btn.fw-hand-tile {
   flex-direction: column;
   justify-content: center;
@@ -28,6 +30,7 @@
   padding: var(--nds-space-12) var(--nds-space-8) var(--nds-space-8);
   border-width: 2px;
   border-radius: var(--nds-radius-3xl);
+  font-size: var(--nds-density-font-label);
   font-weight: var(--nds-font-weight-bold);
   line-height: 1.2;
   text-align: center;
@@ -62,9 +65,14 @@
   gap: var(--nds-space-10);
   margin-top: var(--nds-space-14);
 }
+/* owr-s5-26 step 3 (look W-90 (h6): Voice 18 / P 16 px, 140 / P 114 px wide; P v2.css:1132 `.fbtn2.inl{gap:8px;min-height:56px;padding:0
+   16px}` over `.fbtn2{font-size:16px}`, its icon 28): 16 px words, 16 px each side, 8 px to the icon — 2 + 16 + 28 + 8 + 'Voice' + 16 + 2. */
 .nds-floor-btn.fw-hand-voice {
+  gap: var(--nds-space-8);
   min-height: 56px;
+  padding: 0 var(--nds-space-16);
   border-width: 2px;
+  font-size: var(--nds-density-font-label);
   font-weight: var(--nds-font-weight-bold);
 }
 .fw-hand-say > .fw-hand-words {
@@ -86,10 +94,13 @@
 /* owr-s5-25 step 5 (look W-90 (h4): Save real 80 / P 88 px high on a PC; P v2.css:329 `.bigbtn{min-height:88px}`, 80 only in a phone-wide
    device (v2.css:383 `@container dev (max-width:719px)`)): 88 px from 720 px wide; a phone keeps the big button's 80. The window stands
    outside the floor frame's container, so the basket page's own 88 (basket.css @container nds-floor-frame) never reaches it; one class
-   above `.fw-bk-big.nds-floor-btn`, whatever the order the two sheets load in. */
+   above `.fw-bk-big.nds-floor-btn`, whatever the order the two sheets load in.
+   owr-s5-26 step 3 (look W-90 (h6): Save's words 21 / P 24 px; P v2.css:329 `.bigbtn{font-size:24px}`, 21 only in a phone-wide device
+   (v2.css:383)): 24 px words from 720 px wide, as the 88; a phone keeps the big button's 21. */
 @media (min-width: 720px) {
   .fw-bk-big.nds-floor-btn.fw-hand-save {
     min-height: 5.5rem;
+    font-size: 1.5rem;
   }
 }
 

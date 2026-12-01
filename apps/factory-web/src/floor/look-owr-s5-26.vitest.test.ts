@@ -134,3 +134,45 @@ describe('step 2 — My record: a sent step move and a sent Done say "Basket B-0
     expect(page).toContain('{ code: view.basket.code, fromDept: recordDeptOf(bar.now?.dept ?? null), toDept: recordDeptOf(to) })')
   })
 })
+
+describe('step 3 — Will be late and Handover at the prototype\'s px (W-90 (h5) (h6); P v2.css:336 `.fbtn2`, :1132 `.fbtn2.inl`, :329 `.bigbtn`, :1149 `.fq-n`)', () => {
+  const basket = src('./basket/basket.css')
+  const hand = src('./leader/handover.css')
+
+  it('Will be late: the day tiles\' words 16 px (the floor\'s label size; the big number keeps its 30), still 76 high', () => {
+    const day = ruleOf(basket, '.fw-bk-day.nds-floor-btn')
+    expect(day).toContain('font-size: var(--nds-density-font-label);')
+    expect(day).toContain('min-height: 4.75rem;')
+    expect(ruleOf(basket, '.fw-bk-day-n')).toContain('font-size: 1.875rem;')
+    // the rule stands after the shared tile's 15 px (the same weight, so the later one wins)
+    expect(basket.indexOf('.fw-bk-day.nds-floor-btn {')).toBeGreaterThan(basket.indexOf('.fw-bk-tile.nds-floor-btn {'))
+    expect(src('./basket/leader/LateWindow.tsx')).toContain('className="fw-bk-tile fw-bk-day"')
+  })
+
+  it('Will be late: "The customer hears it…" on a 22 px line box (15 px × 1.45), still 12 px more below the reasons', () => {
+    const note = ruleOf(basket, '.fw-bk-late > .fw-bk-steps-note')
+    expect(note).toContain('line-height: 1.45;')
+    expect(note).toContain('margin-top: var(--nds-space-12);')
+    expect(ruleOf(basket, '.fw-bk-steps-note')).toContain('font-size: var(--nds-font-size-md);')
+  })
+
+  it('Handover: the six tiles\' words 16 px at 76 high (P `.fbtn2`), never the large floor size', () => {
+    const tile = ruleOf(hand, '.nds-floor-btn.fw-hand-tile')
+    expect(tile).toContain('font-size: var(--nds-density-font-label);')
+    expect(tile).toContain('min-height: 4.75rem;')
+    expect(tile).toContain('line-height: 1.2;')
+  })
+
+  it('Handover: Voice 16 px, 16 px each side, 8 px to its icon (≈114 wide, P `.fbtn2.inl`), 56 high', () => {
+    const voice = ruleOf(hand, '.nds-floor-btn.fw-hand-voice')
+    expect(voice).toContain('font-size: var(--nds-density-font-label);')
+    expect(voice).toContain('padding: 0 var(--nds-space-16);')
+    expect(voice).toContain('gap: var(--nds-space-8);')
+    expect(voice).toContain('min-height: 56px;')
+  })
+
+  it('Handover: Save\'s words 24 px from 720 px wide (with its 88); a phone keeps the big button\'s 21 (P\'s phone)', () => {
+    expect(hand).toMatch(/@media \(min-width: 720px\) \{\s*\.fw-bk-big\.nds-floor-btn\.fw-hand-save \{\s*min-height: 5\.5rem;\s*font-size: 1\.5rem;\s*\}\s*\}/)
+    expect(ruleOf(basket, '.fw-bk-big.nds-floor-btn')).toContain('font-size: 1.3125rem;')
+  })
+})
