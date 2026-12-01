@@ -138,6 +138,15 @@ model StoredFile {
   /// The floor's voice uploads (floor chat, help call, handover) write it once, right after the announce. No Prisma default:
   /// NULL for every old row. The floor reads it (the floor chat's search hit and bubble); hidden from the partner role.
   durationSeconds  Int?
+  /// owr-s5-29 (lane owr-, S5, ADDITIVE; the lead's pick A "stored"; design P/fplus.js:215 fphKeep "Keep inside"): the office kept
+  /// this floor photo inside — sales decided the customer does not see it (the order's Production tab › From the floor). The API's
+  /// command (POST /production/baskets/from-the-floor/photos/:fileId/keep, office only, files.upload + files.manage) sets both
+  /// columns together, once, on a floor photo of the order that is not shared; nothing clears them. Null: not decided (every file
+  /// before it, and every file that is not a floor photo). No Prisma default. Hidden from the floor and partner roles
+  /// (ownership/files.json hiddenColumns): a portal, a link or a floor device never reads them, and the floor never writes them.
+  keptInsideAt     DateTime?      @db.Timestamptz(3)
+  /// Who kept it inside: the office user (no reference, as createdById). Hidden from the floor and partner roles.
+  keptInsideById   String?        @db.Uuid
   version          Int            @default(1)
   createdAt        DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
