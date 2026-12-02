@@ -298,6 +298,13 @@ export const orderView = output({
     portalOrder: output({ id: id(), number: z.string().nullable(), sentAt: instant().nullable(), sentBy: z.string().nullable() }).nullable(),
     depositRequests: z.array(depositView),
     workOrders: z.array(output({ id: id(), number: z.string(), status: z.string(), siteId: id(), releasedAt: instant().nullable() })),
+    /**
+     * owr-s2-reprint (the lead's door fault 2026-12-02, SO-2026-0004; the Owner's end list 22, M-118 "Print again knows if it was
+     * printed"): when the order's FIRST print was made (OrderPrint kind FIRST) — the ONE fact "it was printed", the same row the print
+     * window's PRINTED (production/print-start preview) and Print again's NOT_PRINTED refusal (production/prints/again.ts) read. Work
+     * orders are no proof: the planner's Make work orders makes them before any print. null: never printed.
+     */
+    printedAt: instant().nullable(),
     shipments: z.array(
       output({
         id: id(),

@@ -615,6 +615,8 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   // finder, platform/threads/summary.ts), and the customer's own portal person who sent it (never anyone else's name) ──
   const portalRequest = await db.portalOrderRequest.findFirst({ where: { salesOrderId: order.id, partyId: order.partyId }, select: { id: true, number: true, sentAt: true, sentById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const portalSender = portalRequest?.sentById ? await db.user.findUnique({ where: { id: portalRequest.sentById }, select: { displayName: true, partyId: true } }) : null
+  // owr-s2-reprint (M-118; the lead 12-02): the order's FIRST print — the ONE "it was printed" fact (contract.ts chain.printedAt).
+  const firstPrint = await db.orderPrint.findFirst({ where: { salesOrderId: order.id, kind: 'FIRST' }, select: { createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const portalOrder = portalRequest ? { id: portalRequest.id, number: portalRequest.number, sentAt: instantOrNull(portalRequest.sentAt), sentBy: portalSender && portalSender.partyId === order.partyId ? portalSender.displayName : null } : null
   // ── end B-OC-016 ──
   const deposits = await db.depositRequest.findMany({
@@ -760,6 +762,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         return { ...view, depositPct, amount: asMoney('price', view.amount), paidAmount: asMoney('price', placed.paid.get(row.id) ?? 0), link: placed.links.get(row.id) ?? null, stepKind: stepKinds.get(row.id) ?? null, version: row.version }
       }),
       workOrders: facts.workOrders.map((row) => ({ id: row.id, number: row.number, status: row.status, siteId: row.siteId, releasedAt: instantOrNull(row.releasedAt) })),
+      printedAt: instantOrNull(firstPrint?.createdAt ?? null), // owr-s2-reprint: the FIRST print (contract.ts chain.printedAt)
       // B-OP-023: + each shipment's detail for this reader (carrier and tracking with shipping.view over its site).
       shipments: facts.shipments.map((row) => ({
         id: row.id,

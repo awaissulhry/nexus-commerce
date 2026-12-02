@@ -375,24 +375,45 @@ describe('owr-s2-39a step 9 — S1\'s look asks L9 / L10 on the office ORDER pag
 
 describe('owr-s2-39a step 10 — BUG found by lead 04\'s S3 look: a PRINTED order (SO-2026-0002) offered "Print and start the work…" again', () => {
   const confirmed = demoOrder('CONFIRMED')
-  const printed = { ...confirmed, chain: { ...confirmed.chain, workOrders: [{ id: 'wo-1', number: 'WO-00021', status: 'RELEASED', siteId: 'site-1', releasedAt: '2026-11-30T08:00:00.000Z' }] } } as unknown as typeof confirmed
+  const madeByHand = [{ id: 'wo-1', number: 'WO-00021', status: 'RELEASED', siteId: 'site-1', releasedAt: '2026-11-30T08:00:00.000Z' }]
+  // owr-s2-reprint: printed = its FIRST print exists (chain.printedAt); the floor has not started (still CONFIRMED)
+  const printed = { ...confirmed, chain: { ...confirmed.chain, workOrders: madeByHand, printedAt: '2026-12-02T10:51:00.000Z' } } as unknown as typeof confirmed
+  // owr-s2-reprint: work orders made by the planner's Make work orders, never printed
+  const byHand = { ...confirmed, chain: { ...confirmed.chain, workOrders: madeByHand, printedAt: null } } as unknown as typeof confirmed
   const printer = { ...canOf('owner'), printStart: true }
 
-  it('ONE first-print fact (the first print makes the work orders): Print again… needs it, the band\'s Print offers only without it', () => {
-    expect(printedOnceOf({ workOrders: 0 })).toBe(false)
-    expect(printedOnceOf({ workOrders: 2 })).toBe(true)
+  // owr-s2-reprint (pin moved: the lead's door fault 12-02 + the Owner's end list 22, M-118): the fact is the FIRST print itself (the order
+  // read's chain.printedAt), never "it has work orders" — the planner's Make work orders makes them before any print.
+  it('ONE first-print fact (the FIRST print, chain.printedAt): Print again… needs it, the band\'s Print offers only without it', () => {
+    expect(printedOnceOf({ printedAt: null })).toBe(false)
+    expect(printedOnceOf({})).toBe(false)
+    expect(printedOnceOf({ printedAt: '2026-12-02T10:51:00.000Z' })).toBe(true)
     expect(orderActOf({ life: 'CONFIRMED', may: { print: true } })).toEqual({ act: 'PRINT' })
     expect(orderActOf({ life: 'CONFIRMED', may: { print: true }, printed: false })).toEqual({ act: 'PRINT' })
     expect(orderActOf({ life: 'CONFIRMED', may: { print: true }, printed: true })).toBeNull()
-    expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 1 }, true)).toBe(true)
-    expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 0 }, true)).toBe(false)
+    expect(printAgainShownOf({ status: 'IN_PRODUCTION', printedAt: '2026-12-02T10:51:00.000Z' }, true)).toBe(true)
+    expect(printAgainShownOf({ status: 'IN_PRODUCTION', printedAt: null }, true)).toBe(false)
+    // owr-s2-reprint: PRINTED, the floor not started (SO-2026-0004 printed 10:51 stays CONFIRMED) → Print again… is offered
+    expect(printAgainShownOf({ status: 'CONFIRMED', printedAt: '2026-12-02T10:51:00.000Z' }, true)).toBe(true)
+    expect(printAgainShownOf({ status: 'CONFIRMED', printedAt: null }, true)).toBe(false)
+    expect(printAgainShownOf({ status: 'CONFIRMED', printedAt: '2026-12-02T10:51:00.000Z' }, false)).toBe(false) // who prints only
+    for (const status of ['SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED']) expect(printAgainShownOf({ status, printedAt: '2026-12-02T10:51:00.000Z' }, true), status).toBe(false)
     expect(read('./record/print/model.ts')).toContain('PRINT_AGAIN_STATUSES as readonly string[]).includes(order.status) && printedOnceOf(order)')
   })
 
   it('both states on the band: confirmed and never printed → "Print and start the work…"; confirmed and printed → no main act', () => {
     expect(bandStepOf(confirmed, printer, false).kind).toBe('printStart')
     expect(bandStepOf(printed, printer, false)).toEqual({ kind: null, held: null })
-    expect(read('./model.ts')).toContain('printed: printedOnceOf({ workOrders: order.chain.workOrders.length })')
+    expect(read('./model.ts')).toContain('printed: printedOnceOf(order.chain)')
+  })
+
+  // owr-s2-reprint (the lead 12-02: "work orders made by hand, never printed: Print and start… stays, no Print again"): the hidden fault of
+  // owr-s2-39a — its "has work orders" fact hid the ONLY door to the first print when the planner made the work orders first.
+  it('work orders made by hand (Make work orders), never printed: the band keeps "Print and start the work…"; no Print again…', () => {
+    expect(bandStepOf(byHand, printer, false).kind).toBe('printStart')
+    expect(printAgainShownOf({ status: byHand.status, printedAt: byHand.chain.printedAt }, true)).toBe(false)
+    // …and PRINTED with the floor not started: no main act on the band, Print again… offered
+    expect(printAgainShownOf({ status: printed.status, printedAt: printed.chain.printedAt }, true)).toBe(true)
   })
 })
 

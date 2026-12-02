@@ -255,10 +255,14 @@ describe('2.2 print and start (sales, without workorders.manage)', () => {
     expect(await workOrdersOf(ids.deposit)).toEqual([])
     expect(await basketsOf(ids.deposit)).toEqual([])
     expect(await admin(`SELECT 1 FROM "OrderPrint" WHERE "salesOrderId" = $1`, [ids.deposit])).toEqual([])
+    // owr-s2-reprint (M-118): a refused print leaves the order's first-print fact empty
+    expect((await ok('sales', 'GET', `/sales/orders/${ids.deposit}`)).order.chain.printedAt).toBeNull()
   })
 
   it('switch on: the work orders released, one basket a piece, all made at print, no bundle_created; the FIRST print; the event', async () => {
     const version = await versionOf(ids.on)
+    // owr-s2-reprint (the lead's door fault 12-02; the Owner's end list 22, M-118): the order read says its FIRST print — none yet
+    expect((await ok('sales', 'GET', `/sales/orders/${ids.on}`)).order.chain.printedAt).toBeNull()
     const preview = await ok('sales', 'GET', `/production/orders/${ids.on}/print-start`)
     if (preview.needsMaterialReason) {
       const short = await refused('sales', 'POST', start(ids.on), { version }, 409)
@@ -279,6 +283,12 @@ describe('2.2 print and start (sales, without workorders.manage)', () => {
     expect((await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'production.order_print_started' AND subject = $1`, [ids.on])).map((row) => row.payload)).toEqual([expect.objectContaining({ printId: ids.print, baskets: printed.baskets, partyId: A.customer })])
     const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printAndStart'`, [ids.on])
     expect(audit!.after).toMatchObject({ printId: ids.print, baskets: printed.baskets })
+    // owr-s2-reprint: the order read's chain.printedAt IS the FIRST print's time; printed, the floor not started → still CONFIRMED (the
+    // case the order page offers Print again… on)
+    const [first] = await admin<{ at: Date }>(`SELECT "createdAt" AS at FROM "OrderPrint" WHERE "salesOrderId" = $1 AND kind = 'FIRST'`, [ids.on])
+    const read = (await ok('sales', 'GET', `/sales/orders/${ids.on}`)).order
+    expect(read.chain.printedAt).toBe(first!.at.toISOString())
+    expect(read.status).toBe('CONFIRMED')
   })
 
   it('a second FIRST print is refused in words; the preview says PRINTED', async () => {

@@ -266,21 +266,27 @@ export function againBodyOf(form: AgainForm, pages: readonly AgainPage[], cards:
 export const AGAIN_REASON_KEYS: readonly { readonly reason: AgainReason; readonly key: string }[] = AGAIN_REASONS.map((reason) => ({ reason, key: `again.reason.${reason}` }))
 
 // ---- owr-s2-30 (M-118; prototype reprint.js rpMay, app.js:229 rpNoWord "You print again after the work started") ----------------------
-/** The order statuses after the first print where Print again… is offered (the design's `production` and `ready` lives). */
-export const PRINT_AGAIN_STATUSES = ['IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const
 /**
- * Whether the order page draws "Print again…": for who prints (production.print.start), on an order in production or later, and only
- * once the order HAS work orders — the first print makes them. An order in production with none was never printed (the look copy's
- * SEED-SO-W39-02: its print sheet answers 404 "Nothing was printed yet"), so there is nothing to print again.
+ * The order statuses where Print again… is offered once the order was printed (the design's `production` and `ready` lives).
+ * owr-s2-reprint (the lead's door fault 2026-12-02, SO-2026-0004; the Owner's end list 22, M-118): + CONFIRMED — a printed order stays
+ * CONFIRMED until the floor starts, and the design prints again "after the work started" because ITS Print and start starts the work in
+ * the same press (prototype reprint.js:15 rpMay, app.js:229 rpNoWord): here the first print is that moment, whatever the floor did.
  */
-export function printAgainShownOf(order: { readonly status: string; readonly workOrders: number }, printStart: boolean): boolean {
+export const PRINT_AGAIN_STATUSES = ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const
+/**
+ * Whether the order page draws "Print again…": for who prints (production.print.start), on an order not shipped in full, closed or
+ * cancelled, and only once the order WAS printed (printedOnceOf) — the server refuses Print again before the first print
+ * (production/prints/again.ts NOT_PRINTED).
+ */
+export function printAgainShownOf(order: { readonly status: string; readonly printedAt?: string | null }, printStart: boolean): boolean {
   return printStart && (PRINT_AGAIN_STATUSES as readonly string[]).includes(order.status) && printedOnceOf(order)
 }
 
 /**
- * owr-s2-30 → owr-s2-39a (the S2 lead's bug, found by lead 04's S3 look: the PRINTED SO-2026-0002 still offered "Print and start the
- * work…") — ONE fact: the order was printed once, i.e. it HAS work orders (the first print makes them; the order stays CONFIRMED until the
- * floor starts). Print again… needs it (above); the band's main act "Print and start the work…" is offered only while it is NOT so
- * (record/band/model.ts orderActOf). Never a second rule.
+ * owr-s2-30 → owr-s2-39a → owr-s2-reprint — ONE fact: the order was printed once, i.e. its FIRST print exists (the order read's
+ * `chain.printedAt`, the same row the print window's PRINTED and Print again's NOT_PRINTED read; the order stays CONFIRMED until the floor
+ * starts). Work orders are NO proof: the planner's Make work orders makes them before any print (owr-s2-39a read them, and then hid
+ * "Print and start the work…", the only door to the first print). Print again… needs it (above); the band's main act "Print and start
+ * the work…" is offered only while it is NOT so (record/band/model.ts orderActOf); the Printed step chip reads it. Never a second rule.
  */
-export const printedOnceOf = (order: { readonly workOrders: number }): boolean => order.workOrders > 0
+export const printedOnceOf = (order: { readonly printedAt?: string | null }): boolean => !!order.printedAt

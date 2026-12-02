@@ -73,7 +73,7 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   // owr-s2-30 (M-118; prototype reprint.js rpMay + app.js:229 "You print again after the work started"): only once the order HAS work
   // orders (the first print makes them) — an order in production with none was never printed (its print sheet answers 404 "Nothing was
   // printed yet"); the window itself says so too when the preview has no first print.
-  const printAgain = model.can.printStart && printAgainShownOf({ status: order.status, workOrders: order.chain.workOrders.length }, !!model.can.printStart) ? <PrintAgainButton key="printAgain" onOpen={() => setAgain(true)} /> : null
+  const printAgain = model.can.printStart && printAgainShownOf({ status: order.status, printedAt: order.chain.printedAt }, !!model.can.printStart) ? <PrintAgainButton key="printAgain" onOpen={() => setAgain(true)} /> : null
   const summary = work ? workSummaryOf(work) : null
   const answer = summary
     ? [t('productionTab.wo.summary', { count: summary.count }), t('productionTab.wo.pieces', { count: summary.pieces }), summary.onHold > 0 ? t('productionTab.wo.onHoldCount', { count: summary.onHold }) : null, summary.afterDue > 0 ? t('productionTab.wo.afterDueCount', { count: summary.afterDue }) : null].filter(Boolean).join(' · ')

@@ -283,9 +283,11 @@ describe('owr-s2-42 item 6 — M-113: the portal List\'s picture window says "<n
 // door offers Print again… and the window says, honestly, that it was never printed — never a page list the server then refuses. To make
 // them agree the order read needs the printed fact (an additive server field): named for the lead's list, not built here.
 describe('owr-s2-42 item 7 — M-118 kept: the window keeps the print preview\'s own fact (never a dead end)', () => {
-  it('the door counts work orders; the window decides by the preview\'s printedAt', () => {
-    expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 1 }, true)).toBe(true)
-    expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 0 }, true)).toBe(false)
+  // owr-s2-reprint (pin moved; the Owner's end list 22, M-118 closed): the door now reads the SAME first-print fact as the window — the
+  // order read's chain.printedAt (the FIRST OrderPrint), never a count of work orders.
+  it('the door reads the order\'s first print (chain.printedAt); the window decides by the preview\'s printedAt', () => {
+    expect(printAgainShownOf({ status: 'IN_PRODUCTION', printedAt: '2026-12-02T10:51:00.000Z' }, true)).toBe(true)
+    expect(printAgainShownOf({ status: 'IN_PRODUCTION', printedAt: null }, true)).toBe(false)
     expect(read('./record/print/PrintAgainWindow.tsx')).toContain('if (preview.printedAt === null) setNotPrinted(true)')
   })
 })
