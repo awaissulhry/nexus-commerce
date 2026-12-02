@@ -61,6 +61,8 @@
     "CHANGED_ON_FLOOR": "Changed on the floor",
     "FLOOR_PHOTO_KEPT": "Floor photo kept inside",
     "FLOOR_PHOTO_SHARED": "Floor photo shared",
+    "STAGE_BY_HAND": "Stage set by hand",
+    "STAGE_BY_HAND_CLEARED": "Stage by hand cleared",
     "OTHER": "A change"
   },
   "what": {
@@ -102,6 +104,8 @@
     "CHANGED_ON_FLOOR": "Basket",
     "FLOOR_PHOTO_KEPT": "Photo",
     "FLOOR_PHOTO_SHARED": "Photo",
+    "STAGE_BY_HAND": "Stage",
+    "STAGE_BY_HAND_CLEARED": "Stage",
     "OTHER": "A change"
   },
   "subject": {
