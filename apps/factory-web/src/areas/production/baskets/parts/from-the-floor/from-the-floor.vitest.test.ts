@@ -20,10 +20,12 @@ import { answerOf, oldestFirst, photoStateOf, photoTitleOf, shareAllOf, shareInO
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 26, 8, minute)).toISOString()
 const photo = (fileId: string, minute: number, more: Partial<FromTheFloor['photos'][number]> = {}): FromTheFloor['photos'][number] => ({ fileId, src: null, at: at(minute), basketCode: 'B-0402', shared: false, what: null, ...more })
 const late = (id: string, minute: number, more: Partial<FromTheFloor['late'][number]> = {}): FromTheFloor['late'][number] => ({ id, days: 2, reason: 'MATERIAL', state: 'OPEN', at: at(minute), basketCodes: ['B-0402'], by: null, ...more })
-const read = (more: Partial<FromTheFloor> = {}): FromTheFloor => ({ started: true, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: 0 }, ...more })
+// owr-s5-32 step 4 (pin moved to the new truth): who may decide is the read's `mayDecide` (the server's word) — true by default here, as
+// `canShare: true` was in the view model before.
+const read = (more: Partial<FromTheFloor> = {}): FromTheFloor => ({ started: true, mayDecide: true, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: 0 }, ...more })
 
 const NO_ACTS: FromTheFloorActions = { onShare: () => undefined, onShareAll: () => undefined, onKeep: () => undefined, onHolds: () => undefined, onChange: () => undefined, onRetry: () => undefined }
-const model = (value: FromTheFloor | null, more: Partial<FromTheFloorModel> = {}): FromTheFloorModel => ({ state: value ? 'ready' : 'loading', read: value, canShare: true, canAnswer: true, busy: null, problem: null, ...more })
+const model = (value: FromTheFloor | null, more: Partial<FromTheFloorModel> = {}): FromTheFloorModel => ({ state: value ? 'ready' : 'loading', read: value, canAnswer: true, busy: null, problem: null, ...more })
 const draw = (value: FromTheFloorModel, locale: 'en' | 'it' = 'en'): string =>
   renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['production-baskets', 'orders']) }, createElement(FromTheFloorView, { model: value, actions: NO_ACTS })))
 /** The page's words without tags (React's text markers and entities as the reader sees them). */
@@ -127,8 +129,9 @@ describe('owr-s5-29 step 2 — the card drawn (look S2-14 / M-86)', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order)
   })
 
-  it('who may not share reads "Waits for sales"; who may not answer gets no late buttons', () => {
-    const text = textOf(draw(model(full, { canShare: false, canAnswer: false })))
+  // owr-s5-32 step 4 (pin moved): "may not share" is the read's `mayDecide: false` (the server's word), no longer the view model's canShare.
+  it('who may not decide (the read\'s mayDecide false) reads "Waits for sales"; who may not answer gets no late buttons', () => {
+    const text = textOf(draw(model({ ...full, mayDecide: false }, { canAnswer: false })))
     expect(text).toContain('Waits for sales')
     expect(text).not.toContain('Share with the customer')
     expect(text).not.toContain('Keep inside')
@@ -199,7 +202,7 @@ describe('owr-s5-29 step 3 — Share all n with the customer (P fplus.js:192, :2
 
   it('the head draws "Share all 3 with the customer"; with one photo waiting, or for who may not share, no head button', () => {
     expect(textOf(draw(model(three)))).toContain('Share all 3 with the customer')
-    expect(textOf(draw(model(three, { canShare: false })))).not.toContain('Share all')
+    expect(textOf(draw(model({ ...three, mayDecide: false })))).not.toContain('Share all')
     expect(textOf(draw(model(read({ photos: [photo('f1', 1)] }))))).not.toContain('Share all')
     expect(textOf(draw(model(three), 'it'))).toContain('Condividi tutte le 3 con il cliente')
   })

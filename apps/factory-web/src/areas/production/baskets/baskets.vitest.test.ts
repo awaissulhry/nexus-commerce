@@ -4,7 +4,7 @@ import en from '../../../../messages/en/production-baskets.json'
 import { boardSchema, teamAsksSchema } from './api'
 import { board, card, route, step } from './fixtures'
 import { allCards, basketWordsOf, cardPictureOf, cardStateOf, columnsOf, customerWords, moveRow, moveTargets, orderHref, printAgainReady, READY, targetIds } from './model'
-import { answerOf, lateOpen, mayAnswerLate, mayShare, promiseReasonFor, proposedPromise } from './parts/from-the-floor/model'
+import { answerOf, lateOpen, mayAnswerLate, mayDecideOf, promiseReasonFor, proposedPromise } from './parts/from-the-floor/model'
 import it_ from '../../../../messages/it/production-baskets.json'
 import { showsTeamAsks, teamPictureSourceOf } from './parts/team-asks/model'
 
@@ -98,9 +98,13 @@ describe('owb-fl9 — From the floor', () => {
     expect(en.floor).not.toHaveProperty('empty')
   })
 
-  it('lets only sales or the owner share a photo, and only orders.manage answer a late warning', () => {
-    expect(mayShare(['files.upload', 'files.manage'])).toBe(true)
-    expect(mayShare(['files.upload'])).toBe(false)
+  // owr-s5-32 step 4 (pin moved to the new truth): Share / Keep inside follow the SERVER's word for this order (the read's `mayDecide`:
+  // files.upload + files.manage, or orders.manage on the order) — no longer the session's files.manage (`mayShare` is gone).
+  it('lets who the server says may decide on this order share a photo, and only orders.manage answer a late warning', () => {
+    expect(mayDecideOf({ ...empty, mayDecide: true })).toBe(true)
+    expect(mayDecideOf({ ...empty, mayDecide: false })).toBe(false)
+    expect(mayDecideOf(empty)).toBe(false)
+    expect(mayDecideOf(null)).toBe(false)
     expect(mayAnswerLate(['orders.manage'])).toBe(true)
     expect(mayAnswerLate(['workorders.view'])).toBe(false)
     expect(lateOpen({ state: 'OPEN' })).toBe(true)

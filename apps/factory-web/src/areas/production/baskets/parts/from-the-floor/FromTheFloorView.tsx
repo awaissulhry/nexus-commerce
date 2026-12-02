@@ -11,7 +11,7 @@ import { OfficeFlag } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import { PartFailed, PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import type { FloorPhoto, FromTheFloor, LateWarning } from '../../api'
 import { BASKETS_NAMESPACE } from '../../model'
-import { answerOf, answeredLates, openLates, photosOf, photoStateOf, photoTitleOf, shareAllOf, toneOf, waitingCount, type FloorAnswer } from './model'
+import { answerOf, answeredLates, mayDecideOf, openLates, photosOf, photoStateOf, photoTitleOf, shareAllOf, toneOf, waitingCount, type FloorAnswer } from './model'
 import '../../baskets.css'
 
 /**
@@ -20,7 +20,8 @@ import '../../baskets.css'
  * tile, yellow while something waits (else slate), wide (the tab draws it over both columns), the count n (none at 0), ONE ⓘ, the ONE
  * answer line; then the open late warnings (The floor says: about n days late. · Change the promise… · The date holds), the answered ones
  * as quiet lines with their flag, and the photo rows (the picture, what it shows, its basket and time; Share with the customer · Keep
- * inside, or its flag). owr-s5-29 step 3: the head's "Share all n with the customer" while more than one photo waits (who shares). Not
+ * inside, or its flag). owr-s5-29 step 3: the head's "Share all n with the customer" while more than one photo waits (who shares). owr-s5-32
+ * step 4: who shares and keeps is the SERVER's word for THIS order (the read's `mayDecide`), never the session's permissions. Not
  * drawn at all before the order has started (P rec.js:472). "Changed on the floor" is not in this card: S4's line
  * routes show it under each line's route (prod.js:284 floorStepsNote; one path per change). Office only. The view fetches nothing
  * (FromTheFloorPart.tsx reads and sends).
@@ -29,7 +30,7 @@ import '../../baskets.css'
 export interface FromTheFloorModel {
   readonly state: 'loading' | 'ready' | 'failed'
   readonly read: FromTheFloor | null
-  readonly canShare: boolean
+  // owr-s5-32 step 4: no `canShare` any more — Share / Keep inside follow the read's `mayDecide` (the server's word for THIS order).
   readonly canAnswer: boolean
   /** What runs now (a photo's or a warning's id); while anything runs every act of the card waits. */
   readonly busy: string | null
@@ -60,8 +61,10 @@ export function FromTheFloorView({ model, actions }: { model: FromTheFloorModel;
   const olds = ready ? answeredLates(ready) : []
   const photos = ready ? photosOf(ready) : []
   const held = model.busy !== null ? t('window.busy') : null
+  // owr-s5-32 step 4 (P fplus.js:184 `act = maySell()`): who may decide on THIS order's floor photos — the server's word, read with the card.
+  const decides = mayDecideOf(ready)
   // owr-s5-29 step 3 (P fplus.js:192): the head's ONE button, while more than one photo waits, for who shares.
-  const shareAll = shareAllOf(ready, model.canShare)
+  const shareAll = shareAllOf(ready, decides)
   return (
     <Section
       id={FROM_THE_FLOOR_ID}
@@ -113,7 +116,7 @@ export function FromTheFloorView({ model, actions }: { model: FromTheFloorModel;
         <ul className="fw-ff-grid" aria-label={t('floor.photos')}>
           {photos.map((photo) => (
             <PhotoRow key={photo.fileId} photo={photo}>
-              <PhotoActs photo={photo} model={model} actions={actions} held={held} />
+              <PhotoActs photo={photo} decides={decides} actions={actions} held={held} />
             </PhotoRow>
           ))}
         </ul>
@@ -204,8 +207,8 @@ function PhotoRow({ photo, children }: { photo: FloorPhoto; children?: ReactNode
   )
 }
 
-/** Waits: Share with the customer + Keep inside (who shares) or "Waits for sales"; shared: "The customer sees it"; kept: "Kept inside". */
-function PhotoActs({ photo, model, actions, held }: { photo: FloorPhoto; model: FromTheFloorModel; actions: FromTheFloorActions; held: string | null }) {
+/** Waits: Share with the customer + Keep inside (who may decide: the read's `mayDecide`) or "Waits for sales"; shared: "The customer sees it"; kept: "Kept inside". */
+function PhotoActs({ photo, decides, actions, held }: { photo: FloorPhoto; decides: boolean; actions: FromTheFloorActions; held: string | null }) {
   const t = useT(BASKETS_NAMESPACE)
   const state = photoStateOf(photo)
   if (state === 'SHARED')
@@ -220,7 +223,7 @@ function PhotoActs({ photo, model, actions, held }: { photo: FloorPhoto; model: 
         {t('floor.kept')}
       </OfficeFlag>
     )
-  if (!model.canShare) return <OfficeFlag tone="yellow">{t('floor.waitsForSales')}</OfficeFlag>
+  if (!decides) return <OfficeFlag tone="yellow">{t('floor.waitsForSales')}</OfficeFlag>
   return (
     <span className="fw-ff-acts">
       <Button size="sm" variant="primary" heldReason={held} onClick={() => actions.onShare(photo.fileId)}>

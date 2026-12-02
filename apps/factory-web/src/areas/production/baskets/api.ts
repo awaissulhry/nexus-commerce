@@ -15,8 +15,10 @@ import { newIdempotencyKey } from '../../../lib/api/client'
  *   solve        today's POST /production/calls/:callId/solve (production.calls.answer): "Problem solved"
  *   give         today's POST /production/dispatch/assignments, the bundle only (fl4's seam: the server finds its step)
  *   from floor   GET /production/baskets/from-the-floor?salesOrderId= (workorders.view) · POST /production/baskets/late/:id/answer
- *                (orders.manage) · Share with the customer = today's POST /files/:fileId/use-on (files.upload) · owr-s5-29: Keep inside =
- *                POST /production/baskets/from-the-floor/photos/:fileId/keep (files.upload + files.manage, stored)
+ *                (orders.manage) · owr-s5-32: Share with the customer = POST /production/baskets/from-the-floor/photos/:fileId/share (the
+ *                server's named exception; no longer the generic use-on) · owr-s5-29: Keep inside = POST
+ *                /production/baskets/from-the-floor/photos/:fileId/keep (stored) — both for who may decide on THIS order: the read's
+ *                `mayDecide` (owr-s5-32: files.upload + files.manage, or orders.manage on the order)
  *   team asks    owb-fl-lm4: GET /production/baskets/team-asks?siteId= (production.calls.view) · Done = today's POST
  *                /production/calls/:callId/solve (production.calls.answer)
  */
@@ -178,6 +180,11 @@ export const LATE_STATES = ['OPEN', 'KEPT', 'CHANGED'] as const
  */
 export const fromTheFloorSchema = z.object({
   started: z.boolean(),
+  /**
+   * owr-s5-32 step 4: the SERVER says whether this person may decide on the floor photos of THIS order (Share with the customer, Keep
+   * inside) — its commands' own rule; the card never guesses from the session's permissions. Absent (an older server): not shown.
+   */
+  mayDecide: z.boolean().optional(),
   photos: z.array(
     z.object({
       fileId: z.string(),
@@ -205,14 +212,18 @@ export const answerLate = (api: ApiClient, lateId: string, state: 'KEPT' | 'CHAN
 
 /**
  * owr-s5-29 step 4 — Keep inside, STORED (the lead's pick A): POST /production/baskets/from-the-floor/photos/:fileId/keep {salesOrderId}
- * (office only; files.upload + files.manage, as Share; once — a second keep or a shared photo answers in words, 409).
+ * (office only; the same right as Share — owr-s5-32: the read's `mayDecide`; once — a second keep or a shared photo answers in words, 409).
  */
 export const keepPhoto = (api: ApiClient, fileId: string, salesOrderId: string): Promise<unknown> =>
   api.request('POST', `/production/baskets/from-the-floor/photos/${encodeURIComponent(fileId)}/keep`, { body: { salesOrderId }, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })
 
-/** Share with the customer: today's "use on" carries the photo to the order, seen by the office and the customer (sales / owner only). */
+/**
+ * Share with the customer — owr-s5-32 step 2/4: the S5 command POST /production/baskets/from-the-floor/photos/:fileId/share {salesOrderId}
+ * (the server's ONE named exception: a floor photo of THIS order to THIS order's customer, for who may decide on it). The body names the
+ * order only — the server puts the copy on the order, for the office and the order's own customer. Share all n sends this once per photo.
+ */
 export const sharePhoto = (api: ApiClient, fileId: string, salesOrderId: string): Promise<unknown> =>
-  api.request('POST', `/files/${encodeURIComponent(fileId)}/use-on`, { body: { recordType: 'SalesOrder', recordId: salesOrderId, visibility: ['OFFICE', 'PARTNER'] }, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })
+  api.request('POST', `/production/baskets/from-the-floor/photos/${encodeURIComponent(fileId)}/share`, { body: { salesOrderId }, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })
 
 // ---- owb-fl-lm4: "Asked by a team leader" (the office's Teams page; TeamAsksPart) ----------------------------------------------
 
