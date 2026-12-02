@@ -489,7 +489,7 @@ describe('owr-s2-fl4: Restrict on the floor of a Draft / Sent order, carried at 
     expect(await restrictedRow()).toEqual({ floorRestricted: true, floorRestrictedById: ADA, at: true, version: v + 1, status: 'DRAFT' })
     // Asked as it already is: nothing written (no version, no second audit row).
     await officeRestrictRequest(h.app, office() as never, id, { version: v + 1, restricted: true })
-    expect((await restrictedRow()).version).toBe(v + 1)
+    expect((await restrictedRow())?.version).toBe(v + 1)
     const audits = await admin(`SELECT before, after FROM "AuditLog" WHERE action = 'orders.restrict' AND "recordType" = 'PortalOrderRequest' AND "recordId" = $1`, [id])
     expect(audits).toEqual([{ before: { floorRestricted: false }, after: expect.objectContaining({ floorRestricted: true }) }])
     // The office reads who restricted it; THE WALL: the customer's own read never names it.
