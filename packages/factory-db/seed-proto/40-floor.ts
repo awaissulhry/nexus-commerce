@@ -101,9 +101,115 @@ export async function takeCardCodes(ctx: ProtoContext, client: FactoryClient): P
   })
 }
 
+const ID = { id: true } as const
+const SAM_EMAIL = 'ot.sales@example.com'
+
+/** When each order's work went to the floor (days ago): the oldest first, as P's life of each order. */
+const RELEASED_DAYS_AGO: Readonly<Record<string, number>> = Object.freeze({ '0101': 60, '0102': 50, '0106': 20, '0109': 15, '0100': 6, '0103': 5, '0104': 4 })
+
+function must<T>(value: T | null | undefined, what: string): T {
+  if (value === null || value === undefined) throw new Error(`40-floor: ${what} is missing (an earlier pack file writes it)`)
+  return value
+}
+
+/** One cell of a work order: its pack key `wo:<o>:<n>:cell[:<size>]` (50-shipping reads exactly these). */
+export interface PackCell {
+  readonly id: string
+  readonly size: string
+  readonly quantity: number
+}
+
+/** One operation of a work order, with its department's NUMBER (where a basket stands). */
+export interface PackOperation {
+  readonly id: string
+  readonly seq: number
+  readonly department: number | null
+}
+
+export interface MadeWorkOrder {
+  readonly id: string
+  readonly cells: readonly PackCell[]
+  readonly operations: readonly PackOperation[]
+}
+
+/**
+ * Step 3: ONE work order of a line, released as the production guards demand (202610283801:91-222): DRAFT with its cells (the line's
+ * sizes; a made-to-measure line ONE cell of its base size, its measurement profile) and EVERY step of its revision's routing as an
+ * operation at A1's work centre of that step's kind; then RELEASED with the revision's label template, a batch number and the release
+ * time. Found by its pack id → nothing written again (its cells and operations are read back).
+ */
+export async function makeWorkOrder(ctx: ProtoContext, client: FactoryClient, spec: PackWorkOrder, samId: string): Promise<MadeWorkOrder> {
+  const key = `wo:${spec.order}:${spec.line}`
+  const line = must(
+    await client.salesOrderLine.findUnique({ where: { id: ctx.key(`line:${spec.order}:${spec.line}`) }, select: { id: true, partyId: true, styleId: true, styleRevisionId: true, colourwayId: true, measurementProfileId: true, baseSize: true } }),
+    `line:${spec.order}:${spec.line} (30-orders)`,
+  )
+  const revisionId = line.styleRevisionId ?? ctx.key(`rev:${spec.style.replace(/^style:/, '')}:1`)
+  const revision = must(await client.styleRevision.findUnique({ where: { id: revisionId }, select: { id: true, status: true, labelTemplateId: true } }), `the revision of ${spec.style} (20-products)`)
+  const routing = await client.routingOperation.findMany({ where: { revisionId: revision.id }, orderBy: { seq: 'asc' }, select: { seq: true, operationId: true, code: true, name: true, standardMinutes: true, workCentreKind: true, departmentId: true } })
+  if (routing.length === 0) throw new Error(`40-floor: ${spec.style} has no routing (20-products)`)
+  const centres = await client.workCentre.findMany({ where: { siteId: ctx.siteA1, status: 'ACTIVE' }, orderBy: { code: 'asc' }, select: { id: true, kind: true } })
+  const centreOf = (kind: string): string => must(centres.find((centre) => centre.kind === kind)?.id, `an ACTIVE work centre of kind ${kind} at site A1`)
+  const departments = new Map((await client.department.findMany({ where: { id: { in: routing.flatMap((step) => (step.departmentId ? [step.departmentId] : [])) } }, select: { id: true, number: true } })).map((row) => [row.id, row.number]))
+  const sizes: readonly { readonly key: string; readonly size: string; readonly quantity: number }[] = line.measurementProfileId
+    ? [{ key: `${key}:cell`, size: must(line.baseSize, `the base size of line:${spec.order}:${spec.line}`), quantity: 1 }]
+    : (await client.salesOrderLineSize.findMany({ where: { lineId: line.id }, orderBy: { size: 'asc' }, select: { size: true, quantity: true } })).map((row) => ({ key: `${key}:cell:${row.size}`, size: row.size, quantity: row.quantity }))
+  if (sizes.length === 0) throw new Error(`40-floor: line:${spec.order}:${spec.line} has no sizes (30-orders)`)
+
+  const days = must(RELEASED_DAYS_AGO[spec.order], `the release day of order ${spec.order}`)
+  const plannedAt = ctx.ago({ days: days + 1 })
+  const releasedAt = ctx.ago({ days })
+  const workOrder = await ctx.put(client, 'WorkOrder', key, (id) =>
+    client.workOrder.create({
+      data: {
+        id,
+        companyId: ctx.companyA,
+        siteId: ctx.siteA1,
+        number: `PROTO-WO-${spec.order}-${spec.line}`,
+        kind: line.measurementProfileId ? 'MADE_TO_MEASURE' : 'SIZE_GRID',
+        styleId: line.styleId,
+        styleRevisionId: revision.id,
+        partyId: line.partyId,
+        createdAt: plannedAt,
+        updatedAt: plannedAt,
+        createdById: samId,
+      },
+      select: ID,
+    }),
+  )
+  const cells: PackCell[] = []
+  for (const cell of sizes) {
+    const made = await ctx.put(client, 'WorkOrderSize', cell.key, (id) =>
+      client.workOrderSize.create({
+        data: { id, siteId: ctx.siteA1, workOrderId: workOrder.id, styleId: line.styleId, colourwayId: line.colourwayId, size: cell.size, quantity: cell.quantity, salesOrderLineId: line.id, partyId: line.partyId, ...(line.measurementProfileId ? { measurementProfileId: line.measurementProfileId } : {}), createdAt: plannedAt, updatedAt: plannedAt, createdById: samId },
+        select: ID,
+      }),
+    )
+    cells.push({ id: made.id, size: cell.size, quantity: cell.quantity })
+  }
+  const operations: PackOperation[] = []
+  for (const step of routing) {
+    const made = await ctx.put(client, 'WorkOrderOperation', `${key}:op:${step.seq}`, (id) =>
+      client.workOrderOperation.create({
+        data: { id, siteId: ctx.siteA1, workOrderId: workOrder.id, styleRevisionId: revision.id, seq: step.seq, routingSeq: step.seq, operationId: step.operationId, code: step.code, name: step.name, standardMinutes: step.standardMinutes, workCentreId: centreOf(step.workCentreKind), createdAt: plannedAt, updatedAt: plannedAt, createdById: samId },
+        select: ID,
+      }),
+    )
+    operations.push({ id: made.id, seq: step.seq, department: step.departmentId ? (departments.get(step.departmentId) ?? null) : null })
+  }
+  // The release (DRAFT → RELEASED): the revision's label template, a batch number, the release time — once (where status = DRAFT).
+  await client.workOrder.updateMany({
+    where: { id: workOrder.id, status: 'DRAFT' },
+    data: { status: 'RELEASED', labelTemplateId: revision.labelTemplateId, batchNumber: `PROTO-BT-${spec.order}-${spec.line}`, releasedAt, releasedById: samId, updatedAt: releasedAt },
+  })
+  return { id: workOrder.id, cells, operations }
+}
+
 /** The pack's floor: written in the order the guards allow (the steps below land one commit at a time). */
 export async function run(ctx: ProtoContext): Promise<void> {
   await ctx.inTenant(async (client) => {
     await takeCardCodes(ctx, client)
+    const samId = must((await client.user.findFirst({ where: { email: SAM_EMAIL }, select: ID }))?.id, `the person ${SAM_EMAIL}`)
+    for (const spec of WORK_ORDERS) await makeWorkOrder(ctx, client, spec, samId)
   })
 }
