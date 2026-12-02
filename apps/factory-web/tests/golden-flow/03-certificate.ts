@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, type Route } from '@playwright/test'
 import { CUSTOMER } from './01-customer'
 import { STYLE } from './02-style'
 import { defineStage } from './_harness/stages'
@@ -8,6 +8,58 @@ export const CERTIFICATE = { number: 'GF-CERT-0001', validFrom: '2026-01-15', va
 
 const box = (scope: Pick<Page, 'getByRole'>, name: string) => scope.getByRole('textbox', { name, exact: true })
 const select = (scope: Pick<Page, 'getByRole'>, name: string) => scope.getByRole('combobox', { name, exact: true })
+/**
+ * owr-s4-31 (the lead's ask: TYPE first, then a late read arrives; the bug GitHub's run 46767739608 met). The page's live stream comes
+ * back (its EventSource fires `ready` again — what the browser does after a break; shell/live/bus.ts then tells every screen to read
+ * again); the label's re-read is held until a part is typed, then answers. The answer must keep every typed part — before owr-s4-31 a
+ * read's answer set the draft again and wiped them. `rememberLiveSources` (an init script, before the page loads) keeps the page's
+ * EventSource objects on window so the test can fire that `ready`; the stream itself is the real one.
+ */
+function rememberLiveSources(): void {
+  const Native = window.EventSource
+  const sources: EventSource[] = []
+  Object.assign(window, { __flowLiveSources: sources })
+  window.EventSource = class extends Native {
+    constructor(url: string | URL, init?: EventSourceInit) {
+      super(url, init)
+      sources.push(this)
+    }
+  } as typeof EventSource
+}
+
+async function aLateReadKeepsWhatIsTyped(page: Page, labelId: string): Promise<void> {
+  const path = `/api/compliance/labels/${labelId}`
+  const mine = (url: URL) => url.pathname === path
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const hold = async (route: Route) => {
+    if (route.request().method() === 'GET') await held
+    await route.continue()
+  }
+  await page.route(mine, hold)
+  const asked = page.waitForRequest((request) => request.method() === 'GET' && mine(new URL(request.url())))
+  const sources = await page.evaluate(() => {
+    const all = (window as unknown as { __flowLiveSources?: EventSource[] }).__flowLiveSources ?? []
+    // twice: a stream not live yet takes the first `ready` as its first (no re-read); the second is "it came back" (a re-read)
+    for (const _ of [1, 2]) for (const source of all) if (source.readyState !== EventSource.CLOSED) source.dispatchEvent(new MessageEvent('ready', { data: '{}' }))
+    return all.filter((source) => source.readyState !== EventSource.CLOSED).length
+  })
+  expect(sources, 'the page keeps its live stream (one EventSource)').toBeGreaterThan(0)
+  await asked
+  const parts = page.getByRole('textbox', { name: 'Part', exact: true })
+  const typed = 'lining, typed during the read' // a part is at most 40 characters
+  await parts.nth(1).fill(typed)
+  const answered = page.waitForResponse((response) => response.request().method() === 'GET' && mine(new URL(response.url())))
+  release()
+  await answered
+  await expect(parts.nth(1), 'the late answer keeps the part typed while it was on its way').toHaveValue(typed)
+  await expect(parts.nth(0), 'and the one typed before it').toHaveValue('shell')
+  await page.unroute(mine, hold)
+  await parts.nth(1).fill('lining')
+}
+
 /**
  * owr-s4-30 (since owr-s4-11 / owr-s4-14c, the product's Compliance tab as the design: the checks, the certificates, the documents, the
  * label template and the tracing sit in the closed "More" card — "Closed to keep the page short"): open it before working in it.
@@ -59,6 +111,8 @@ export default defineStage({
     })
 
     await flow.step('the garment label: composition, animal origin, care; saved and activated', async () => {
+      // owr-s4-31: before the page loads, keep its live stream's EventSource (aLateReadKeepsWhatIsTyped fires its `ready`).
+      await page.addInitScript(rememberLiveSources)
       await inspector.go(`/compliance/labels?new=1&style=${styleId}`)
       const form = dialog(page)
       await expect(form.getByText(STYLE.code).first()).toBeVisible()
@@ -79,6 +133,7 @@ export default defineStage({
         await page.getByRole('textbox', { name: 'Fibre', exact: true }).nth(index).fill(fibre)
         await page.getByRole('textbox', { name: 'Share %', exact: true }).nth(index).fill('100')
       }
+      await aLateReadKeepsWhatIsTyped(page, /\/compliance\/labels\/([0-9a-f-]{36})/.exec(page.url())![1]!)
       await page.getByRole('switch', { name: 'Contains non-textile parts of animal origin' }).click()
       await select(page, 'Washing').selectOption({ label: 'Do not wash' })
       await select(page, 'Bleaching').selectOption({ label: 'Do not bleach' })
