@@ -3,14 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { compareSnapshots } from '../seed-proto/counts.mts'
+import { compareSnapshots } from '../seed-proto/counts'
 import { deleteListOf, protoContext, protoFileNames, runProto, type PutRecord } from '../seed-proto/_proto'
 import type { FactoryDatabase } from './client'
 import { seedFileKeyProblem } from './seed-files'
 import { seedUuid } from './seeding'
 
 /**
- * owr-b-48 — the data pack's runner core (seed-proto/_proto.ts) and its check (seed-proto/counts.mts), without a database. The run on a
+ * owr-b-48 — the data pack's runner core (seed-proto/_proto.ts) and its check (seed-proto/counts.ts), without a database. The run on a
  * real database, twice, with the counts check: seed-proto.pg.vitest.test.ts.
  */
 

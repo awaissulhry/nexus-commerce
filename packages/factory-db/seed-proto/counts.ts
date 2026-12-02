@@ -1,8 +1,8 @@
-// counts.mts — the data pack's CHECK (BUILD-BRIEF § 5; lane BASE, owr-b-48). READ ONLY: it never writes to the database.
+// counts.ts — the data pack's CHECK (BUILD-BRIEF § 5; lane BASE, owr-b-48). READ ONLY: it never writes to the database.
 //
-//   tsx seed-proto/counts.mts snapshot <database-url> <out.json>
+//   tsx seed-proto/counts.ts snapshot <database-url> <out.json>
 //       every table of the database: its row count and, per row, a fingerprint (md5 of the row, without the columns rule 9 lets change)
-//   tsx seed-proto/counts.mts compare <database-url> <before.json> <after-out.json> [--second-run]
+//   tsx seed-proto/counts.ts compare <database-url> <before.json> <after-out.json> [--second-run]
 //       snapshots again and compares: the pack may only ADD rows. A row that was there must keep its fingerprint — except the two
 //       changes rule 9 allows (the number series counters; company SCA's portal name) — and no row may go. --second-run: nothing at all
 //       may be added or changed (the pack is idempotent). Exit 1 on any problem; the growth per table is printed either way.
@@ -127,7 +127,7 @@ async function main(argv: readonly string[]): Promise<number> {
     console.log(report.problems.length === 0 ? 'counts: ok — only growth; the rows that were there are as they were (rule 9 aside)' : `counts: ${report.problems.length} problem(s)`)
     return report.problems.length === 0 ? 0 : 1
   }
-  console.error('Usage: tsx seed-proto/counts.mts snapshot <url> <out.json> | compare <url> <before.json> <after-out.json> [--second-run]')
+  console.error('Usage: tsx seed-proto/counts.ts snapshot <url> <out.json> | compare <url> <before.json> <after-out.json> [--second-run]')
   return 2
 }
 

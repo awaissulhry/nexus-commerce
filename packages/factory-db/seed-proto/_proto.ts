@@ -13,7 +13,7 @@ import { seedUuid } from '../src/seeding'
  * file here, `<NN>-<lane>.ts`, run in name order (10-people · 20-products · 30-orders · 40-floor · 50-shipping · 60-chat), each exporting
  * `export async function run(ctx: ProtoContext): Promise<void>`. `npm run seed:proto -w @nexus/factory-db` runs them (src/cli.ts:
  * the seed's own database guard: a loopback `factory_test…` database or the worktree's own `factory_<folder>`, so from wt/owner-test
- * `factory_owner_test`). The file bytes: `npm run seed:proto-files -w @nexus/factory-api`. The check: `seed-proto/counts.mts`.
+ * `factory_owner_test`). The file bytes: `npm run seed:proto-files -w @nexus/factory-api`. The check: `seed-proto/counts.ts`.
  *
  * THE RULES (BUILD-BRIEF § 2; each one broke someone before):
  *   1. Never call a base `seed()` and never write with the namespace 'seed': read the Owner's rows by `ctx.base(key)` or a natural key;
@@ -25,7 +25,7 @@ import { seedUuid } from '../src/seeding'
  *   6. The walls hold in the data (a design page shared only with its party; measurement pages never FLOOR; `priced: false` …).
  *   7. No plain SQL, no session made by SQL, no change to the ot.* people or their two-factor.
  *   8. Made-up only.
- *   9. The only Owner rows the pack may change: the number series counters and company SCA's portal name (counts.mts allows these two).
+ *   9. The only Owner rows the pack may change: the number series counters and company SCA's portal name (counts.ts allows these two).
  */
 
 export const PROTO_NAMESPACE = 'proto'
@@ -89,7 +89,7 @@ export interface ProtoFileInput {
   readonly recordType: string
   readonly recordId: string
   readonly kind: Prisma.StoredFileCreateManyInput['kind']
-  readonly visibility?: Prisma.StoredFileCreateManyInput['visibility']
+  readonly visibility?: readonly ('OFFICE' | 'FLOOR' | 'PARTNER' | 'LINK')[]
   readonly partyId?: string | null
   readonly floorSiteId?: string | null
   readonly priced?: boolean

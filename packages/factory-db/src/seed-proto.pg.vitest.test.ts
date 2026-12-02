@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { seed as seedAuth } from '../seed/auth'
 import { seed as seedCore } from '../seed/_core'
-import { compareSnapshots, snapshot, type Snapshot } from '../seed-proto/counts.mts'
+import { compareSnapshots, snapshot, type Snapshot } from '../seed-proto/counts'
 import { deleteListOf, loadProtoFiles, runProto } from '../seed-proto/_proto'
 import { openFactoryDatabase, type FactoryDatabase } from './client'
 import { RUNTIME_LOGIN } from './roles'
