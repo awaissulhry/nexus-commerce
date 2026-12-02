@@ -16,7 +16,7 @@
 #
 # Context: the repository root; apps/factory-api/Dockerfile.dockerignore is its allow-list (no .env ever reaches the
 # builder). No secret goes into any layer and there is no build argument: every variable comes at run time. The workflow
-# runs scripts/ci/check-image-secrets.sh on each image before it is pushed; that check looks under /app (and at the
+# runs scripts/ci/check-factory-image-secrets.sh on each image before it is pushed; that check looks under /app (and at the
 # image's variables, which may only be the names it allows), so everything lives under /app.
 
 ARG NODE_IMAGE=node:22.23.2-bookworm-slim

@@ -68,5 +68,6 @@ Docker starts the database, Redis and the programs again by itself (`restart: un
 ## Not here yet
 - The tunnel and the https address (step 5). It will connect to `127.0.0.1:3200`.
 - Backups (step 6). Until then the database and the files live only in Docker's volumes on this machine.
-- The first company and the first Owner sign-in (step 2's command).
+- The first company and the first Owner sign-in: step 2's command is in the factory-api image
+  (`node dist/platform/admin/first-company/cli.js`, apps/factory-api CLAUDE.md); how to run it here comes with step 4.
 - Mail: off.

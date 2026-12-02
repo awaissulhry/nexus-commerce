@@ -6,9 +6,11 @@
 #   ghcr.io/<owner>/factory-web      apps/factory-web/Dockerfile: the web
 #
 # Tags: sha-<the commit's first 10 characters> (one fixed build: the server names one of these) and main (the newest
-# build of main). Each image passes scripts/ci/check-image-secrets.sh, Commerce's "no secret in the image" check (the
-# image's variables, secret-shaped files under /app, live-secret patterns under /app outside node_modules and in the
-# build history), before it is pushed.
+# build of main). Each image passes scripts/ci/check-factory-image-secrets.sh before it is pushed: Commerce's "no secret
+# in the image" check (scripts/ci/check-image-secrets.sh, unchanged: the image's variables, secret-shaped files under
+# /app, live-secret patterns under /app outside node_modules and in the build history) with ONE narrow exception, the
+# Prisma client's encoded schema in the API bundle (see that script). Each API build also proves the exception stays
+# narrow: a made-up key planted outside it must fail the check.
 #
 #   push to main       a file the images are built from changed: build, check, push
 #   workflow_dispatch  build and check; push only when asked, and only from main
@@ -35,6 +37,8 @@ on:
       - 'turbo.json'
       - 'patches/**'
       - 'scripts/ci/check-image-secrets.sh'
+      - 'scripts/ci/check-factory-image-secrets.sh'
+      - 'scripts/ci/factory-prisma-graph-only.sh'
       - '.github/workflows/factory-images.yml'
       - '!**/*.md'
   workflow_dispatch:
@@ -115,7 +119,31 @@ jobs:
       - name: No secret in the image
         env:
           IMAGE: ${{ steps.names.outputs.image }}
-        run: scripts/ci/check-image-secrets.sh "$IMAGE"
+        run: scripts/ci/check-factory-image-secrets.sh "$IMAGE"
+
+      # The exception of check-factory-image-secrets.sh allows key-shaped text ONLY inside the Prisma client's encoded
+      # schema. Prove it on this very image: a made-up key (made here at run time, so no key-shaped text is in this file)
+      # copied in outside the graph, in the same chunk and then in a new file, must fail the check.
+      - name: The exception stays narrow
+        if: matrix.image == 'api'
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+        run: |
+          set -uo pipefail
+          chunk=$(docker run --rm --entrypoint sh "$IMAGE" -c 'grep -lE "graph: \"" /app/apps/factory-api/dist/chunk-*.js | head -1')
+          [ -n "$chunk" ] || { echo "no chunk holds the Prisma client's graph"; exit 1; }
+          key="AIza$(printf 'Q%.0s' $(seq 35))"
+          file="$RUNNER_TEMP/planted.js"
+          for target in "$chunk" /app/apps/factory-api/dist/planted.js; do
+            cid=$(docker create "$IMAGE")
+            if [ "$target" = "$chunk" ]; then docker cp "$cid:$target" "$file"; else : > "$file"; fi
+            printf 'export const planted = "%s";\n' "$key" >> "$file"
+            docker cp "$file" "$cid:$target"
+            docker commit "$cid" factory-planted > /dev/null
+            docker rm "$cid" > /dev/null
+            if scripts/ci/check-factory-image-secrets.sh factory-planted; then echo "✗ a key planted in $target passed the check"; exit 1; fi
+            echo "✓ a key planted in $target fails the check, as it must"
+          done
 
       - name: Size
         env:
