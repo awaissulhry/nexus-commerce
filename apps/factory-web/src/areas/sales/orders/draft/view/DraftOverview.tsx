@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Link2, Route, Shirt, SlidersHorizontal, Users } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Link2, Lock, Route, Shirt, SlidersHorizontal, Users } from 'lucide-react'
 import { materialWords } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s2-16b: the ONE sheet's material words (colour + picked choices)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -17,7 +17,7 @@ import { textCardOf } from '../../../../../lib/order-draft/written' // owr-s2-27
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
-import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-27b: + OrderTextCard; owr-s2-38: + People's "+ Add people"
+import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-27b: + OrderTextCard; owr-s2-38: + People's "+ Add people"
 import { useRecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame' // owr-s2-38 step 1: the page thread's Followers door
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s2-42 item 3: the office's ONE chat panel (S1's), when there is one
 import { askChatInfo } from '../../../../../lib/chat-panel/profile/bus' // owr-s2-42 item 3: the confirmed order's door — the order chat's info (S1's)
@@ -73,6 +73,12 @@ export interface DraftOverviewProps {
    * already follows it (the band's withDesigner) — "Give the graphics to the designer" is not offered then. Absent: not read (no door).
    */
   readonly withDesigner?: boolean
+  /**
+   * owr-s2-fl4 (full list row 10, the Owner's yes 2026-12-02; prototype rec.js:117-118, :81): "Restrict on the floor" / "Open it to the
+   * department" in the Order facts head, and On the floor says it — the order's own door (FlowParts RestrictDoor), now on a Draft or Sent
+   * order too (POST /sales/order-requests/:id/restrict; carried at Confirm). `now`: by whom and when; null: open. Absent: not read.
+   */
+  readonly restrict?: { readonly now: { readonly by: string; readonly at: string } | null; readonly may: boolean; readonly busy: boolean; readonly onRestrict: (restricted: boolean) => void } | null
 }
 
 /**
@@ -122,7 +128,7 @@ export function draftMaterialsOf(rows: readonly Pick<ProductRow, 'colour' | 'cho
   return out
 }
 
-export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, restrict = null }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
   const panel = useChatPanel() // owr-s2-42 item 3
@@ -285,9 +291,9 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
         ) : null}
         {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:117-118): the six facts in the design's two columns — Order · Customer · Pieces ·
             Material · Delivery · On the floor — and the card's ⓘ; the customer's PO kept after them (their words, a real fact of the order).
-            owr-s2-38 (S2-17): the design draws "Restrict on the floor" in this head (rec.js:117), but a Draft / Sent order is a request and the
-            request side has no restrict command (`floorRestricted` is the SalesOrder's; `POST /sales/orders/:id/restrict` takes an order id) —
-            left out and named, never a new write path; On the floor says the truth: the department sees it. */}
+            owr-s2-38 (S2-17) → owr-s2-fl4 (full list row 10, the Owner's yes 2026-12-02): the design's "Restrict on the floor" in this head
+            (rec.js:117) — a Draft / Sent order has its own restriction now (POST /sales/order-requests/:id/restrict, carried at Confirm); On
+            the floor says it. */}
         <OverviewCard
           icon={<FileText aria-hidden />}
           tone="slate"
@@ -297,6 +303,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
           // (a SENT order's Make style draft…, for who may).
           aside={
             <>
+              {restrict?.may ? <RestrictDoor restricted={restrict.now !== null} busy={restrict.busy} onRestrict={restrict.onRestrict} /> : null}
               <BandDoorsRow />
               <CardInfo title={f('lm.draft.facts')}>{f('owr.info.facts')}</CardInfo>
             </>
@@ -327,7 +334,15 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             </div>
             <div>
               <dt>{f('floor.label')}</dt>
-              <dd>{f('floor.open')}</dd>
+              <dd>
+                {restrict?.now ? (
+                  <span className="fw-flow-restricted" title={f('floor.by', { name: restrict.now.by, at: formatDate(restrict.now.at, { locale }) })}>
+                    <Lock size={12} aria-hidden /> {f('floor.restricted')}
+                  </span>
+                ) : (
+                  f('floor.open')
+                )}
+              </dd>
             </div>
             {record.request.customerRef ? (
               <div>

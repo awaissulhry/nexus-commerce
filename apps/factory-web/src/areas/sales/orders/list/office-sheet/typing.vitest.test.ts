@@ -101,8 +101,9 @@ describe('owb-of3 step 3 — bulk acts skip what they cannot do and say how many
   })
 
   // owb-of-wf2 (O6): "Delete the drafts" left the bulk bar (the design's office bar); a draft is deleted one by one, from its row's bin.
-  it('Restrict takes confirmed orders not restricted yet', () => {
-    expect(restrictPlanOf(rows, all).go.map((row) => row.id)).toEqual(['order-1', 'order-2'])
+  // owr-s2-fl4 (pin moved; full list row 10, the Owner's yes 2026-12-02; prototype sheet.js:152 — any stage): Draft and Sent orders too.
+  it('Restrict takes Draft and Sent orders and confirmed ones not restricted yet', () => {
+    expect(restrictPlanOf(rows, all).go.map((row) => row.id)).toEqual([DRAFT_ROW.id, SENT_ROW.id, TEXT_ROW.id, HELD_ROW.id, 'order-1', 'order-2'])
     expect(restrictPlanOf([{ ...CONFIRMED_ROW, restricted: true }], [orderKeyOf(CONFIRMED_ROW)]).go).toEqual([])
   })
 })

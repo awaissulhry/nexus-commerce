@@ -39,6 +39,8 @@ const officeReadSchema = z.object({
     id: z.string(),
     party: z.object({ id: z.string(), code: z.string(), name: z.string() }),
     styles: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), status: z.string() })).optional().catch(undefined),
+    // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order — by whom and when; null: open; absent: an older read.
+    restricted: z.object({ by: z.string(), at: z.string() }).nullable().optional(),
   }),
   may: z.object({ order: z.boolean(), quote: z.boolean(), confirm: z.boolean().optional(), styleDraft: z.boolean().optional() }),
 })
@@ -65,6 +67,10 @@ export interface ConfirmBody {
 
 const confirmAnswer = z.object({ made: z.object({ as: z.enum(['ORDER', 'QUOTE']), salesOrderId: z.string().nullable(), quoteId: z.string().nullable(), number: z.string() }) })
 export type ConfirmAnswer = z.infer<typeof confirmAnswer>
+
+/** owr-s2-fl4 (full list row 10): POST /sales/order-requests/:id/restrict — Restrict on the floor (or open it again) before Confirm. */
+export const restrictRequest = (api: ApiClient, id: string, body: { readonly version: number; readonly restricted: boolean }, idempotencyKey: string = newIdempotencyKey()): Promise<DraftRecord> =>
+  api.post(`/sales/order-requests/${encodeURIComponent(id)}/restrict`, { body, schema: recordSchema, idempotencyKey })
 
 export const confirmDraft = (api: ApiClient, id: string, body: ConfirmBody, idempotencyKey: string = newIdempotencyKey()): Promise<ConfirmAnswer> =>
   api.post(`${path(id)}/confirm`, { body, schema: confirmAnswer, idempotencyKey })

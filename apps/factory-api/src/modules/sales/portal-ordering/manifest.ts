@@ -66,6 +66,8 @@ export const manifest = defineManifest({
   'GET /sales/order-requests/:requestId': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' },
   'POST /sales/order-requests/:requestId/accept': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'POST /sales/order-requests/:requestId/refuse': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  // owr-s2-fl4 (full list row 10): Restrict on the floor of a DRAFT or SENT order — orders.manage, as the order's own (orders/restrict.ts).
+  'POST /sales/order-requests/:requestId/restrict': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   // od-s s.3 (order start, Owner yes 1a): the office fills a customer's draft through the SAME commands — orders.manage (orders.view
   // to read) over the draft's company and customer, checked by the handler (the office writer); files also ask files.upload; Make
   // style draft asks product.styles.manage over the company (the style library's check). No Incoming route (Owner yes 3a).

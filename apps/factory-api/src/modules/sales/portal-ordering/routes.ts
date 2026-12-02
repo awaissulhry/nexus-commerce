@@ -64,6 +64,7 @@ import { officeMoveFile } from './office-drafts' // od-ts t.6
 import { officeAddCustomLine, officeAddPeople, officeAnnounceFile, officeChangeCustomLine, officeChangeHeader, officeChangeLine, officeChangePerson, officeCompleteFile, officeDiscard, officeDraftView, officeRemoveFile, officeRemoveLine, officeRemovePerson, officeStartDraft } from './office-drafts'
 import { styleDraftOfRequest } from './style-draft'
 import { acceptRequest, confirmRequest, listOfficeRequests, officeRequestView, refuseRequest } from './office'
+import { officeRestrictRequest, restrictRequestContract } from './restrict' // owr-s2-fl4: full list row 10
 import { pastOrder, pastOrders, reorderInto } from './reorder'
 import { remakeInto } from './reorder' // owr-s2-2 P4: "Remake of order N"
 import { addLines, changeHeader, changeLine, createDraft, getRequest, listRequests, sendRequest, takeTodaysPrices, withdrawRequest } from './requests'
@@ -158,6 +159,8 @@ export default defineRoutes('portal-ordering', manifest, async (app) => {
   app.get('/sales/order-requests', { schema: officeListContract }, async (request) => listOfficeRequests(ordersReader(request), request.query))
   app.get('/sales/order-requests/:requestId', { schema: officeGetContract }, async (request) => officeRequestView(ordersReader(request), request.params.requestId))
   app.post('/sales/order-requests/:requestId/accept', { schema: acceptContract }, async (request) => acceptRequest(request, request.params.requestId, request.body, idempotencyKeyFrom(request), appClock(app)))
+  // owr-s2-fl4 (full list row 10): Restrict on the floor of a DRAFT or SENT order (carried at Confirm).
+  app.post('/sales/order-requests/:requestId/restrict', { schema: restrictRequestContract }, async (request) => officeRestrictRequest(app, request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/order-requests/:requestId/refuse', { schema: refuseContract }, async (request) => refuseRequest(request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
   // od-s s.3 (order start): the office's twins of the draft's routes (13-backend § 4), the same bodies and answers as the portal's.
   app.post('/sales/order-requests', { schema: officeStartContract }, async (request, reply) => reply.code(201).send(await officeStartDraft(app, request, request.body, idempotencyKeyFrom(request))))

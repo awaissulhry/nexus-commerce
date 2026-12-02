@@ -20,6 +20,7 @@ import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness, t
 import { processFiles } from '../../../platform/files/service'
 import { carryArtwork } from './accept-artwork'
 import { acceptRequest, confirmRequest, officeRequestView } from './office'
+import { officeRestrictRequest } from './restrict' // owr-s2-fl4: full list row 10
 
 /**
  * B-CP-077 (customer page plan C5, 12 §9 B-CP-062; lead notes 1–2; review E3, F4; walls: brand W-CP-3, money M-CP-1) on the local
@@ -471,5 +472,49 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     const again = await thrown(confirmRequest(office(), G.confirmed.id, { version: G.confirmed.version, as: 'ORDER' }))
     expect(again).toMatchObject({ code: 'invalid_state', message: decisionProblem('ACCEPTED') })
     expect((await stored(G.confirmed.id)).status).toBe('ACCEPTED')
+  })
+})
+
+// owr-s2-fl4 (the full list row 10, the Owner's yes 2026-12-02; design rec.js:117 "Restrict on the floor" on every office order, any
+// stage): the office restricts a DRAFT or SENT order before Confirm; Confirm restricts the order it makes; the customer never reads it.
+describe('owr-s2-fl4: Restrict on the floor of a Draft / Sent order, carried at Confirm', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('restricted on a DRAFT (the version moves; asked again: nothing written); the customer never reads it; Confirm restricts the order', async () => {
+    const made = await ok('aBuyer', 'POST', '/portal/order-requests', { subject: 'Made-up restricted jackets', customerRef: 'PO-OD-FL4' }, 201)
+    const id = made.request.id as string
+    const row = await ok('aBuyer', 'POST', `${base(id)}/custom-lines`, { version: made.request.version, line: { description: 'Made-up secret jackets in leather', quantity: 2, choices: leather } })
+    const lineId = row.request.customLines[0].id as string
+    const v = row.request.version as number
+    await officeRestrictRequest(h.app, office() as never, id, { version: v, restricted: true })
+    const restrictedRow = async () => (await admin(`SELECT "floorRestricted", "floorRestrictedById", "floorRestrictedAt" IS NOT NULL AS "at", version, status::text AS status FROM "PortalOrderRequest" WHERE id = $1`, [id]))[0]
+    expect(await restrictedRow()).toEqual({ floorRestricted: true, floorRestrictedById: ADA, at: true, version: v + 1, status: 'DRAFT' })
+    // Asked as it already is: nothing written (no version, no second audit row).
+    await officeRestrictRequest(h.app, office() as never, id, { version: v + 1, restricted: true })
+    expect((await restrictedRow())?.version).toBe(v + 1)
+    const audits = await admin(`SELECT before, after FROM "AuditLog" WHERE action = 'orders.restrict' AND "recordType" = 'PortalOrderRequest' AND "recordId" = $1`, [id])
+    expect(audits).toEqual([{ before: { floorRestricted: false }, after: expect.objectContaining({ floorRestricted: true }) }])
+    // The office reads who restricted it; THE WALL: the customer's own read never names it.
+    expect((await officeRequestView(office(), id)).request.restricted).toMatchObject({ at: expect.any(String) })
+    const portal = await ok('aBuyer', 'GET', base(id))
+    expect(portal.request).not.toHaveProperty('restricted')
+    expect(JSON.stringify(portal)).not.toContain('floorRestricted')
+    // Confirm: the order made from it is restricted from its first print, by the same person and moment.
+    const confirmed = await confirmRequest(office(), id, { version: v + 1, as: 'ORDER', map: [{ lineId, into: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 2]]) }] }] })
+    const orders = await admin(`SELECT o."floorRestricted", o."floorRestrictedById", o."floorRestrictedAt" = r."floorRestrictedAt" AS "same" FROM "SalesOrder" o JOIN "PortalOrderRequest" r ON r."salesOrderId" = o.id WHERE r.id = $1`, [id])
+    expect(orders).toEqual([{ floorRestricted: true, floorRestrictedById: ADA, same: true }])
+    expect(confirmed.made.salesOrderId).toEqual(expect.any(String))
+    // A decided request never changes again (the request guard): refused.
+    await expect(officeRestrictRequest(h.app, office() as never, id, { version: confirmed.request.version, restricted: false })).rejects.toThrow()
+  })
+
+  it('THE WALL: the partner role holds no grant on the three columns — a direct read and a direct write are refused', async () => {
+    for (const sql of ['SELECT "floorRestricted" FROM "PortalOrderRequest" LIMIT 1', 'UPDATE "PortalOrderRequest" SET "floorRestricted" = true WHERE false']) {
+      await h.db.admin.query('BEGIN')
+      try {
+        await h.db.admin.query('SET LOCAL ROLE factory_partner_runtime')
+        await expect(h.db.admin.query(sql)).rejects.toThrow(/permission denied/)
+      } finally {
+        await h.db.admin.query('ROLLBACK')
+      }
+    }
   })
 })

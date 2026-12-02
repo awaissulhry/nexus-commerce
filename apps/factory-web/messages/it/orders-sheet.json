@@ -826,8 +826,8 @@
       "refused_other": "{count} rifiutati",
       "restricted_one": "{count} ordine limitato",
       "restricted_other": "{count} ordini limitati",
-      "skippedNotOrder_one": "{count} saltato: non ancora confermato, o già limitato",
-      "skippedNotOrder_other": "{count} saltati: non ancora confermati, o già limitati",
+      "skippedNotOrder_one": "{count} saltato: già limitato, ritirato o deciso",
+      "skippedNotOrder_other": "{count} saltati: già limitati, ritirati o decisi",
       "designer": "Dai la grafica al grafico",
       "left_one": "{count} rimasto: confermalo dopo",
       "left_other": "{count} rimasti: confermali dopo"

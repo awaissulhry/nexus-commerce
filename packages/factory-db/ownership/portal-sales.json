@@ -10,7 +10,7 @@
         "factory_partner_runtime": {
           "privileges": ["select", "insert", "update", "delete"],
           "scopedBy": ["party"],
-          "hiddenColumns": ["decidedById", "styleIds"]
+          "hiddenColumns": ["decidedById", "styleIds", "floorRestricted", "floorRestrictedAt", "floorRestrictedById"]
         }
       }
     },
