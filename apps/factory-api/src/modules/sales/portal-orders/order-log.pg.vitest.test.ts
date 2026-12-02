@@ -203,10 +203,11 @@ describe('owb-: the order log and the picture in the customer\'s face', { timeou
     expect(rows.some((row) => row.action === 'PROMISE_MOVED' && row.subject.kind === 'ORDER')).toBe(true)
   })
 
-  // owr-s5-33 (S5, S2's yes 2026-12-02; P fplus.js:213 fphShare, NOT internal): a floor photo the factory shared with the customer is
-  // ONE row in the customer's log — the copy's own row (production.shareFloorPhoto, a file of the order shared with its party); a copy
-  // not shared with it stays out; another customer never reaches the order's log.
-  it('WS-OWR-S5-33: "Floor photo shared" — its customer reads ONE row (the factory, a send icon, no from / to); an office-only copy and another customer never', async () => {
+  // owr-s5-33 (S5, S2's yes 2026-12-02; P fplus.js:213 fphShare): a floor photo the factory shared with the customer — its row is the
+  // copy's own (production.shareFloorPhoto, a file of the order). owr-s5-35 (S2's yes; look11; pin moved to the design): an OFFICE row
+  // only — P's customer log shows a row only when P_WHAT names its `what` (core.js:458/460 portalSees) and P_WHAT has no 'Photo'. The
+  // customer reads NO row of a share, whether the copy is shared with it or not; another customer never reaches the order's log.
+  it('WS-OWR-S5-33: "Floor photo shared" is an office row — its customer reads none (shared copy or not); another customer 404', async () => {
     const shared = await file('SalesOrder', seeded.order, 'made-up floor photo shared.jpg', P1)
     const officeOnly = await file('SalesOrder', seeded.order, 'made-up floor photo inside.jpg', null)
     const sourceFileId = newId()
@@ -218,11 +219,9 @@ describe('owb-: the order log and the picture in the customer\'s face', { timeou
     ])
     const answer = await browsers.a.get(`/portal/sales-orders/${seeded.order}/log?limit=100`)
     expect(answer.status, JSON.stringify(answer.body)).toBe(200)
-    const rows = (answer.body.rows as Json[]).filter((row) => row.action === 'FLOOR_PHOTO_SHARED')
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ icon: 'send', who: { face: 'THE_FACTORY', name: null }, subject: { label: 'made-up floor photo shared.jpg' }, from: null, to: null, reason: null })
+    expect((answer.body.rows as Json[]).filter((row) => row.action === 'FLOOR_PHOTO_SHARED')).toEqual([])
     const said = JSON.stringify(answer.body)
-    for (const secret of ['made-up floor photo inside', officeOnly, sourceFileId, workOrderId]) expect(said, secret).not.toContain(secret)
+    for (const secret of ['FLOOR_PHOTO_SHARED', 'made-up floor photo', officeOnly, shared, sourceFileId, workOrderId]) expect(said, secret).not.toContain(secret)
     // Another customer (brand B) never reads this order's log.
     const other = await browsers.b.get(`/portal/sales-orders/${seeded.order}/log`)
     expect(other.status).toBe(404)

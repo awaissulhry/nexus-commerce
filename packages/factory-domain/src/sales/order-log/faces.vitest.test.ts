@@ -105,14 +105,15 @@ describe('the customer\'s ALLOW-list (never a hide-list)', () => {
     expect(customerMayRead({ action: 'production.keepFloorPhoto', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
   })
 
-  // owr-s5-33 (S2's yes 2026-12-02; P fplus.js:213 fphShare, NOT internal): the factory shared a floor photo with the customer — its
-  // face (send), and the customer reads it though the office wrote it (allowed, never own-rows-only).
-  it('a floor photo shared with the customer: FLOOR_PHOTO_SHARED (send), read by the customer though the office wrote it', () => {
+  // owr-s5-33 (S2's yes 2026-12-02; P fplus.js:213 fphShare): the factory shared a floor photo with the customer — its face (send).
+  // owr-s5-35 (S2's yes; look11): an OFFICE row only, as P's customer log (no 'Photo' in P_WHAT).
+  it('a floor photo shared with the customer: FLOOR_PHOTO_SHARED (send), an office row — the customer never reads it', () => {
     expect(actionFaceOf('production.shareFloorPhoto')).toEqual({ key: 'FLOOR_PHOTO_SHARED', icon: 'send' })
     expect(ACTION_FACES['production.shareFloorPhoto']).toEqual({ key: 'FLOOR_PHOTO_SHARED', icon: 'send' })
-    expect(CUSTOMER_ALLOWED_ACTIONS.has('production.shareFloorPhoto')).toBe(true)
+    // owr-s5-35 (pin moved to the design; look11): OFFICE only — P's customer log shows no 'Photo' row (core.js:458 P_WHAT).
+    expect(CUSTOMER_ALLOWED_ACTIONS.has('production.shareFloorPhoto')).toBe(false)
     expect(CUSTOMER_OWN_ROWS_ONLY.has('production.shareFloorPhoto')).toBe(false)
-    expect(customerMayRead({ action: 'production.shareFloorPhoto', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(true)
+    expect(customerMayRead({ action: 'production.shareFloorPhoto', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
   })
 
   // owb-of-wf3 (the Owner 2026-11-30 "Follow the design": the office adds a piece to a SENT order; prototype P_WHAT "Line added").
