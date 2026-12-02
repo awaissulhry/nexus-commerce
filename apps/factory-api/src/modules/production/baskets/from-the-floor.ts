@@ -332,6 +332,11 @@ export async function keepPhotoInside(caller: CommandCaller, fileId: string, bod
       before: { keptInsideAt: null },
       after: { keptInsideAt: toUtcIso(now), keptInsideById: context.actorId, salesOrderId: order.id, recordType: photo.recordType, recordId: photo.recordId },
     })
+    // owr-s5-30 (the lead d3 12-02 "follow the design": P fplus.js:215 fphKeep logs on the ORDER, internal; S2's yes on its map): the
+    // office's row on the order's Changes tab — FLOOR_PHOTO_KEPT in factory-domain sales/order-log/faces.ts, OFFICE only (never on the
+    // customer's ALLOW-list). Its `after` is the file's id ONLY: never a file name or words (a floor photo's name may be sensitive; a log
+    // value is one language). The design's "From the floor → Kept inside" is said by the action's words.
+    tools.audit({ action: 'production.keepFloorPhoto', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, siteId: photo.floorSiteId, after: { fileId } })
     return { photo: { fileId, kept: true, keptAt: toUtcIso(now) } }
   })
   return { ...result, replayed }

@@ -59,6 +59,7 @@
     "FILES_DOWNLOADED": "Files downloaded",
     "DESIGNER_GIVEN": "Graphics given to the designer",
     "CHANGED_ON_FLOOR": "Changed on the floor",
+    "FLOOR_PHOTO_KEPT": "Floor photo kept inside",
     "OTHER": "A change"
   },
   "what": {
@@ -98,6 +99,7 @@
     "FILES_DOWNLOADED": "Files downloaded",
     "DESIGNER_GIVEN": "Design",
     "CHANGED_ON_FLOOR": "Basket",
+    "FLOOR_PHOTO_KEPT": "Photo",
     "OTHER": "A change"
   },
   "subject": {

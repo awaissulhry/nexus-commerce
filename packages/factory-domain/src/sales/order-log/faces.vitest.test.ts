@@ -67,6 +67,8 @@ describe('the actions: one word and one icon each', () => {
       'production.baskets.moveUndo': { key: 'CHANGED_ON_FLOOR', icon: 'factory' },
       'production.baskets.route': { key: 'CHANGED_ON_FLOOR', icon: 'factory' },
       'production.baskets.routeNormal': { key: 'CHANGED_ON_FLOOR', icon: 'factory' },
+      // owr-s5-30 (S2's yes 2026-12-02): the office kept a floor photo inside — office words, a lock.
+      'production.keepFloorPhoto': { key: 'FLOOR_PHOTO_KEPT', icon: 'lock' },
     } as const
     for (const [action, faceOf] of Object.entries(office)) {
       expect(actionFaceOf(action), action).toEqual(faceOf)
@@ -99,6 +101,8 @@ describe('the customer\'s ALLOW-list (never a hide-list)', () => {
     expect(customerMayRead({ action: 'portalOrdering.removeLine', audience: 'PARTNER', actorPartyId: BETA }, ALPHA)).toBe(false)
     expect(customerMayRead({ action: 'orders.changePromise', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(true)
     expect(customerMayRead({ action: 'orders.priority', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
+    // owr-s5-30: the office's Keep inside of a floor photo never reaches the customer (P fplus.js:215 internal).
+    expect(customerMayRead({ action: 'production.keepFloorPhoto', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
   })
 
   // owb-of-wf3 (the Owner 2026-11-30 "Follow the design": the office adds a piece to a SENT order; prototype P_WHAT "Line added").
