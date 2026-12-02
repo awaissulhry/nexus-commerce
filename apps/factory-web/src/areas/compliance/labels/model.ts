@@ -13,6 +13,7 @@ import {
   type ManufactureDateFormat,
 } from '@nexus/factory-domain/compliance/labels/rules'
 import { classificationOf } from '@nexus/factory-domain/product/compliance/rules'
+import { isApiError, issuePath } from '../../../lib/api/errors' // owr-s4-37: a refused Create in words
 import type { PpeCategory, ProductType } from '@nexus/factory-domain/product/styles/rules'
 import type { LabelBlock, LabelLayout as SheetLayout, LabelPrintState } from '@nexus/ui/components/LabelPreview/index'
 import type { CellValues, ContentPatch, LabelDetail, LabelIssue, LabelTemplate, PrintJob, Rendered } from './api'
@@ -593,6 +594,36 @@ export interface NewLabelDraft {
 }
 
 export const NEW_LABEL: NewLabelDraft = { kind: 'style', style: null, code: '', fromTemplateId: null, languages: ['it', 'en'], widthMm: '50', heightMm: '80' }
+
+/**
+ * owr-s4-37 (S5's look16: "Shared by several styles" was refused for want of a name, and the window has no name field — the design lb-new
+ * draws none: kind, style or shared, start from, languages, size): what Create sends. The server names a style's label after its style
+ * and a label started from another after that one; a shared label started from the defaults has no name, so it is named after its code
+ * here ("Shared label LBL-…", in the person's words) — changed in its builder like any name. Never a name the person did not see coming:
+ * the code hint says it.
+ */
+export function newLabelInputOf(draft: NewLabelDraft, sharedName: (code: string) => string): { code?: string; styleId: string | null; fromTemplateId?: string; name?: string; languages: string[]; widthMm: string; heightMm: string } {
+  const code = draft.code.trim().toUpperCase()
+  return {
+    ...(code ? { code } : {}),
+    styleId: draft.kind === 'style' ? (draft.style?.id ?? null) : null,
+    ...(draft.fromTemplateId ? { fromTemplateId: draft.fromTemplateId } : {}),
+    ...(draft.kind === 'shared' && !draft.fromTemplateId && code ? { name: sharedName(code) } : {}),
+    languages: draft.languages,
+    widthMm: mmTyped(draft.widthMm),
+    heightMm: mmTyped(draft.heightMm),
+  }
+}
+
+/** A refused Create in the window's words: a code taken, a name the label still needs, anything else invalid, no right, failed. */
+export function newLabelProblemOf(error: unknown): string {
+  if (!isApiError(error)) return 'new.problem.failed'
+  if (error.kind === 'conflict') return 'new.problem.taken'
+  if (error.kind === 'invalid' && error.issues.some((issue) => issuePath(issue).split(/[./]/).includes('name'))) return 'problem.name'
+  if (error.kind === 'invalid') return 'new.problem.invalid'
+  if (error.kind === 'forbidden') return 'new.problem.forbidden'
+  return 'new.problem.failed'
+}
 
 const LABEL_CODE = /^[A-Z0-9](?:[A-Z0-9._-]{0,30}[A-Z0-9])?$/
 

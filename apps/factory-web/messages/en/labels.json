@@ -131,7 +131,7 @@
     "noStyles": "No style matches.",
     "changeStyle": "Change",
     "code": "Code",
-    "codeSharedHint": "A shared label needs its code: 1 to 32 capital letters or digits, with . _ - inside.",
+    "codeSharedHint": "A shared label needs its code: 1 to 32 capital letters or digits, with . _ - inside. Started from the defaults, it is named “Shared label” and its code: change the name in the label.",
     "codeStyleHint": "Left empty: {code}.",
     "from": "Start from",
     "fromHint": "Another label’s content (another style’s, a company template), or the defaults.",
@@ -148,7 +148,8 @@
       "invalid": "It was refused as it is: check the code, the languages and the size.",
       "forbidden": "Your role may not write labels for this company.",
       "failed": "The label could not be created. Try again."
-    }
+    },
+    "sharedName": "Shared label {code}"
   },
   "held": {
     "noManage": "Your role may read labels, not change them.",
