@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openRecordChat } from './_harness/ui' // owb-of-lm22 → owr-s1-4: the record's chat in the ONE chat panel
-import { bandChatButton, chatPanel, openBandChat } from './_harness/portal-chat' // owb-po-f4b: a portal order's conversation
+import { bandChatButton, chatPanel, openBandChat, portalBox } from './_harness/portal-chat' // owb-po-f4b: a portal order's conversation
 import { homeHeading } from './_harness/portal-home' // owb-po-f4b: the Home's heading is the band's greeting
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testing/two-brands'
 import { brandMarkersIn, expectNothingOf, pageWords } from './_harness/brand-scan'
@@ -110,7 +110,7 @@ function portalDock(page: Page): Locator {
 
 /** Writes in a portal conversation (the partner face's box: the claim's dock, an order's Chat panel) and waits for the message in it. */
 async function writeIn(thread: Locator, text: string): Promise<void> {
-  await thread.getByRole('textbox', { name: RTP('box'), exact: true }).fill(text)
+  await portalBox(thread).fill(text) // owr-s1-26: the claim's dock a textbox, the order's panel the @ box
   await thread.getByRole('button', { name: RTP('send'), exact: true }).click()
   await seen(thread.getByText(text), 60_000)
 }
