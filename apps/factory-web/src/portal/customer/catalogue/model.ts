@@ -14,6 +14,22 @@ import { newOrderHref } from '../neworder/model'
 
 export const NS = 'portal-ordering'
 
+/**
+ * owr-s4-33 (plan row 13; the Owner's 4A of 2026-12-02: "a portal product with no agreed price shows NO price"; design prod.js:42
+ * `priceWord = (r) => r[0] === r[1] ? eur(r[0]) : \`${eur(r[0])} – ${eur(r[1])}\``, :82 "Your price", :148 the card's green flag): the
+ * customer's AGREED price as the design says it — one price, or the lowest – the highest (`range`); null: nothing agreed, or not in the
+ * person's grain — then no price is drawn at all (never the price list's "from €"). ONE rule for the Products cards, the picker's cards
+ * and the product page.
+ */
+export function agreedPriceText(agreed: { readonly low: string; readonly high: string } | null | undefined, currency: string, price: (value: string, currency: string) => string | null): { readonly text: string; readonly range: boolean } | null {
+  if (!agreed) return null
+  const low = price(agreed.low, currency)
+  if (low === null) return null
+  const range = Number(agreed.low) !== Number(agreed.high)
+  const high = range ? price(agreed.high, currency) : null
+  return range && high !== null ? { text: `${low} – ${high}`, range: true } : { text: low, range: false }
+}
+
 export interface CatalogueFilters {
   q: string
   category: string | null

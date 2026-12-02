@@ -245,8 +245,7 @@
     "type": "Type",
     "colours_one": "{count} colour",
     "colours_other": "{count} colours",
-    "sizes": "Sizes",
-    "from": "from {price}"
+    "sizes": "Sizes"
   },
   "col": {
     "style": "Product",

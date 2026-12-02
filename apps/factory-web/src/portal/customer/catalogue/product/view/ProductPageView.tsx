@@ -14,7 +14,7 @@ import { TabLink } from '../../../../../lib/tab-link/TabLink'
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { Loading, ReadFailed } from '../../../neworder/view/parts'
 import { useOrderingWords } from '../../../neworder/words'
-import { NS } from '../../model'
+import { agreedPriceText, NS } from '../../model'
 import { CHANGE_MAX, changeHrefOf, materialOf, PRODUCT_TABS, sizesAnswerOf, type PortalMeasures, type PortalProductPage, type ProductTab, type TechPackCard as TechPackCardModel } from '../product-model'
 // owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
 import { TechPackCard } from './TechPackCard'
@@ -185,7 +185,7 @@ function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload
           icon={<Tag />}
           tone="emerald"
           title={t('overview.price.title')}
-          answer={page.price ? (page.price.from ? t('overview.price.from', { price: words.price(page.price.from, page.price.currency) ?? '—' }) : t('overview.price.none')) : t('overview.price.notInRole')}
+          answer={page.price ? <YourPrice price={page.price} /> : t('overview.price.notInRole')}
           buttons={
             page.price && model.agreedHref
               ? [
@@ -246,6 +246,23 @@ function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload
       <Section id="pp-change" icon={<ArrowLeftRight />} tone="slate" title={t('overview.change.title')} answer={t('overview.change.none')} info={<p>{t('overview.change.info')}</p>}>
         <AskChange askHref={model.askHref} held={model.askHeld ? words.t(model.askHeld) : null} onAsk={onAskChange} />
       </Section>
+    </>
+  )
+}
+
+/**
+ * owr-s4-33 (plan row 13; the Owner's 4A of 2026-12-02; design prod.js:82 `pr ? <b>${priceWord(pr)}</b> for one piece${pr[0] !== pr[1] ?
+ * ', by quantity and material' : ''}. : 'No agreed price yet.'`): the customer's AGREED price in bold — one, or the lowest – the highest —
+ * and nothing agreed: "No agreed price yet." Never the price list's "from €".
+ */
+function YourPrice({ price }: { price: NonNullable<PortalProductPage['price']> }) {
+  const t = useT(PRODUCT_NS)
+  const words = useOrderingWords()
+  const agreed = agreedPriceText(price.agreed, price.currency, words.price)
+  if (!agreed) return <>{t('overview.price.none')}</>
+  return (
+    <>
+      <b>{agreed.text}</b> {t(agreed.range ? 'overview.price.range' : 'overview.price.one')}
     </>
   )
 }

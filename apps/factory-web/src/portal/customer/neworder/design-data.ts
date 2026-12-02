@@ -53,7 +53,7 @@ export const STYLES: readonly StyleCard[] = [
     sizes: ['46', '48', '50', '52', '54', '56'],
     range: '46–56',
     ppe: { category: 'CATEGORY_II', standard: 'EN 17092-3', class: 'AA' },
-    priceFrom: '410.00',
+    agreed: { low: '480.00', high: '520.00' },
   },
   {
     id: id(2),
@@ -67,7 +67,7 @@ export const STYLES: readonly StyleCard[] = [
     sizes: ['46', '48', '50', '52', '54'],
     range: '46–54',
     ppe: { category: 'CATEGORY_II', standard: 'EN 17092-4', class: 'A' },
-    priceFrom: '265.00',
+    agreed: { low: '265.00', high: '265.00' },
   },
   {
     id: id(3),
@@ -81,12 +81,12 @@ export const STYLES: readonly StyleCard[] = [
     sizes: ['S', 'M', 'L', 'XL'],
     range: 'S–XL',
     ppe: { category: 'NOT_PPE', standard: null, class: null },
-    priceFrom: '48.50',
+    agreed: null,
   },
 ]
 
 export function catalogueRead(over: Partial<CatalogueRead> = {}, seesPrices = true): CatalogueRead {
-  const styles = (over.styles ?? STYLES).map((style) => (seesPrices ? style : { ...style, priceFrom: undefined }))
+  const styles = (over.styles ?? STYLES).map((style) => (seesPrices ? style : { ...style, agreed: undefined }))
   return {
     styles,
     count: styles.length,
@@ -121,7 +121,7 @@ export function styleDetail(seesPrices = true): StyleDetail {
   return {
     style: {
       ...style,
-      ...(seesPrices ? {} : { priceFrom: undefined }),
+      ...(seesPrices ? {} : { agreed: undefined }),
       description: 'Giacca in pelle bovina con protezioni su spalle e gomiti (testo di esempio).',
       baseSize: '50',
       revision: 3,

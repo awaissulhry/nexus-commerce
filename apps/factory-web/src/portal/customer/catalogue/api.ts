@@ -30,7 +30,12 @@ export const styleCardSchema = z.object({
   sizes: z.array(z.string()),
   range: z.string(),
   ppe: z.object({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable() }),
-  priceFrom: z.string().nullable().optional(),
+  /**
+   * owr-s4-33 (plan row 13; the Owner's 4A, 2026-12-02; design prod.js:42 `priceWord`, :82, :148): the customer's own AGREED prices of the
+   * product, the lowest and the highest (owr-s4-1); null or absent: nothing agreed — no price is shown at all (the read's list price
+   * `priceFrom` is not read any more). The price grain: absent for a person who does not see prices.
+   */
+  agreed: z.object({ low: z.string(), high: z.string() }).nullable().optional(),
   // ---- owb-pd-lm18 (lm18s; look match A8): optional until the server sends them ----
   /** The style's main picture (else its first colourway's); its bytes through `fetchCataloguePictures`. */
   picture: z.object({ fileId: z.string(), small: z.boolean() }).nullable().optional(),

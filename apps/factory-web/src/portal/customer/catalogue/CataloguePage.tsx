@@ -45,7 +45,7 @@ export function CustomerCataloguePage() {
 
 type Load = 'loading' | 'error' | 'ready'
 
-const signature = (read: CatalogueRead): string => JSON.stringify(read.styles.map((style) => [style.id, style.priceFrom ?? null, style.colours.length, style.range]))
+const signature = (read: CatalogueRead): string => JSON.stringify(read.styles.map((style) => [style.id, style.agreed ?? null, style.colours.length, style.range]))
 
 function CatalogueContainer() {
   const frame = usePortalFrame()
