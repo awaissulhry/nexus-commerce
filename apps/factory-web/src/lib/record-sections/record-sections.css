@@ -66,25 +66,28 @@
 
 /* ── owb-of-lm2 (LOOK MATCH; prototype v2.css .s2h .s2i .s2n .s2a .ansline .secgrid) — the design's section marks. A tone is one of
    the ten DS group tones (light and dark, `--nds-grid-tone-<tone>-{bg,fg,rule}`), as lib/department draws a department. ── */
-.fw-sec-tone-slate { --fw-sec-bg: var(--nds-grid-tone-slate-bg); --fw-sec-fg: var(--nds-grid-tone-slate-fg); --fw-sec-rule: var(--nds-grid-tone-slate-rule); }
-.fw-sec-tone-blue { --fw-sec-bg: var(--nds-grid-tone-blue-bg); --fw-sec-fg: var(--nds-grid-tone-blue-fg); --fw-sec-rule: var(--nds-grid-tone-blue-rule); }
-.fw-sec-tone-emerald { --fw-sec-bg: var(--nds-grid-tone-emerald-bg); --fw-sec-fg: var(--nds-grid-tone-emerald-fg); --fw-sec-rule: var(--nds-grid-tone-emerald-rule); }
-.fw-sec-tone-yellow { --fw-sec-bg: var(--nds-grid-tone-yellow-bg); --fw-sec-fg: var(--nds-grid-tone-yellow-fg); --fw-sec-rule: var(--nds-grid-tone-yellow-rule); }
-.fw-sec-tone-orange { --fw-sec-bg: var(--nds-grid-tone-orange-bg); --fw-sec-fg: var(--nds-grid-tone-orange-fg); --fw-sec-rule: var(--nds-grid-tone-orange-rule); }
-.fw-sec-tone-red { --fw-sec-bg: var(--nds-grid-tone-red-bg); --fw-sec-fg: var(--nds-grid-tone-red-fg); --fw-sec-rule: var(--nds-grid-tone-red-rule); }
-.fw-sec-tone-violet { --fw-sec-bg: var(--nds-grid-tone-violet-bg); --fw-sec-fg: var(--nds-grid-tone-violet-fg); --fw-sec-rule: var(--nds-grid-tone-violet-rule); }
-.fw-sec-tone-pink { --fw-sec-bg: var(--nds-grid-tone-pink-bg); --fw-sec-fg: var(--nds-grid-tone-pink-fg); --fw-sec-rule: var(--nds-grid-tone-pink-rule); }
-.fw-sec-tone-cyan { --fw-sec-bg: var(--nds-grid-tone-cyan-bg); --fw-sec-fg: var(--nds-grid-tone-cyan-fg); --fw-sec-rule: var(--nds-grid-tone-cyan-rule); }
-.fw-sec-tone-purple { --fw-sec-bg: var(--nds-grid-tone-purple-bg); --fw-sec-fg: var(--nds-grid-tone-purple-fg); --fw-sec-rule: var(--nds-grid-tone-purple-rule); }
+.fw-sec-tone-slate { --fw-sec-bg: var(--nds-grid-tone-slate-bg); --fw-sec-fg: var(--nds-grid-tone-slate-fg); --fw-sec-rule: var(--nds-grid-tone-slate-rule); --fw-sec-solid: var(--nds-grid-tone-slate-solid); }
+.fw-sec-tone-blue { --fw-sec-bg: var(--nds-grid-tone-blue-bg); --fw-sec-fg: var(--nds-grid-tone-blue-fg); --fw-sec-rule: var(--nds-grid-tone-blue-rule); --fw-sec-solid: var(--nds-grid-tone-blue-solid); }
+.fw-sec-tone-emerald { --fw-sec-bg: var(--nds-grid-tone-emerald-bg); --fw-sec-fg: var(--nds-grid-tone-emerald-fg); --fw-sec-rule: var(--nds-grid-tone-emerald-rule); --fw-sec-solid: var(--nds-grid-tone-emerald-solid); }
+.fw-sec-tone-yellow { --fw-sec-bg: var(--nds-grid-tone-yellow-bg); --fw-sec-fg: var(--nds-grid-tone-yellow-fg); --fw-sec-rule: var(--nds-grid-tone-yellow-rule); --fw-sec-solid: var(--nds-grid-tone-yellow-solid); }
+.fw-sec-tone-orange { --fw-sec-bg: var(--nds-grid-tone-orange-bg); --fw-sec-fg: var(--nds-grid-tone-orange-fg); --fw-sec-rule: var(--nds-grid-tone-orange-rule); --fw-sec-solid: var(--nds-grid-tone-orange-solid); }
+.fw-sec-tone-red { --fw-sec-bg: var(--nds-grid-tone-red-bg); --fw-sec-fg: var(--nds-grid-tone-red-fg); --fw-sec-rule: var(--nds-grid-tone-red-rule); --fw-sec-solid: var(--nds-grid-tone-red-solid); }
+.fw-sec-tone-violet { --fw-sec-bg: var(--nds-grid-tone-violet-bg); --fw-sec-fg: var(--nds-grid-tone-violet-fg); --fw-sec-rule: var(--nds-grid-tone-violet-rule); --fw-sec-solid: var(--nds-grid-tone-violet-solid); }
+.fw-sec-tone-pink { --fw-sec-bg: var(--nds-grid-tone-pink-bg); --fw-sec-fg: var(--nds-grid-tone-pink-fg); --fw-sec-rule: var(--nds-grid-tone-pink-rule); --fw-sec-solid: var(--nds-grid-tone-pink-solid); }
+.fw-sec-tone-cyan { --fw-sec-bg: var(--nds-grid-tone-cyan-bg); --fw-sec-fg: var(--nds-grid-tone-cyan-fg); --fw-sec-rule: var(--nds-grid-tone-cyan-rule); --fw-sec-solid: var(--nds-grid-tone-cyan-solid); }
+.fw-sec-tone-purple { --fw-sec-bg: var(--nds-grid-tone-purple-bg); --fw-sec-fg: var(--nds-grid-tone-purple-fg); --fw-sec-rule: var(--nds-grid-tone-purple-rule); --fw-sec-solid: var(--nds-grid-tone-purple-solid); }
 /* owr-s4-6b (D3): the three department tones of owr-b-7 (#2314), so a department 7, 8 or 9 colours a section as its chip. */
-.fw-sec-tone-indigo { --fw-sec-bg: var(--nds-grid-tone-indigo-bg); --fw-sec-fg: var(--nds-grid-tone-indigo-fg); --fw-sec-rule: var(--nds-grid-tone-indigo-rule); }
-.fw-sec-tone-brown { --fw-sec-bg: var(--nds-grid-tone-brown-bg); --fw-sec-fg: var(--nds-grid-tone-brown-fg); --fw-sec-rule: var(--nds-grid-tone-brown-rule); }
-.fw-sec-tone-lime { --fw-sec-bg: var(--nds-grid-tone-lime-bg); --fw-sec-fg: var(--nds-grid-tone-lime-fg); --fw-sec-rule: var(--nds-grid-tone-lime-rule); }
+.fw-sec-tone-indigo { --fw-sec-bg: var(--nds-grid-tone-indigo-bg); --fw-sec-fg: var(--nds-grid-tone-indigo-fg); --fw-sec-rule: var(--nds-grid-tone-indigo-rule); --fw-sec-solid: var(--nds-grid-tone-indigo-solid); }
+.fw-sec-tone-brown { --fw-sec-bg: var(--nds-grid-tone-brown-bg); --fw-sec-fg: var(--nds-grid-tone-brown-fg); --fw-sec-rule: var(--nds-grid-tone-brown-rule); --fw-sec-solid: var(--nds-grid-tone-brown-solid); }
+.fw-sec-tone-lime { --fw-sec-bg: var(--nds-grid-tone-lime-bg); --fw-sec-fg: var(--nds-grid-tone-lime-fg); --fw-sec-rule: var(--nds-grid-tone-lime-rule); --fw-sec-solid: var(--nds-grid-tone-lime-solid); }
 
 /* owb-of-lm20 (prototype v2.css:952 "the title is never cut"): a short room sends the head's buttons to a second line; the title wraps, never "Wa…" */
 .fw-pt-head.is-marked { align-items: center; flex-wrap: wrap; }
 .fw-pt-head-t.is-marked { flex-direction: row; align-items: center; gap: var(--nds-space-10); flex: 1 1 auto; }
 .fw-pt-head-t.is-marked .fw-pt-h2 { min-width: 0; overflow-wrap: anywhere; }
+/* owr-s2-kit (look10/11 S5-19; prototype v2.css:880 `.s2h h2{font-size:14.5px;font-weight:700}`, its colour the card's text): the
+   design's card title is 14.5 px in the text colour (the kit's old 15 px text-strong is grey-700 in light) */
+.fw-pt-head-t.is-marked .fw-pt-h2 { font-size: 14.5px; color: var(--nds-text); }
 /* owb-of-lm25 (prototype rec.js sec(): tile · title · count · grow · buttons, v2.css:917 `.s2h{flex-wrap:wrap}`): at every width, the
    tab's narrow room too, a marked head's buttons sit at the title's right while they fit, else on the line under it from the left
    (never `flex: 1 1 100%`, never a squeezed title); "Counts as of" stays among them */
@@ -99,6 +102,12 @@
 /* …in the middle of the title line (q-order.css § 13: `top:15px;translate:0 -50%`): the DS ⓘ trigger is a 16 px glyph, so `top: 0`
    alone would sit it 7 px above the title; 15 px is the middle of the 30 px tile */
 .fw-pt-head-i { position: absolute; top: 15px; right: 0; translate: 0 -50%; display: inline-flex; }
+/* owr-s2-kit (look10/11 S5-19: the DS trigger drew 30 × 16; prototype v2.css:881 `.s2info{width:28px;height:28px} .s2info .ic{width:14px;height:14px}`,
+   base.css:139-141 `.ibtn.ghost` radius 7 and the hover, q-order.css:77 a phone's `.ibtn{min-width:44px;min-height:44px}`): the ⓘ is a
+   28 px ghost square with a 14 px glyph, 44 px on a phone */
+.fw-pt-head-i .nds-detailpop-trigger.nds-btn { width: 28px; height: 28px; justify-content: center; border-radius: 7px; }
+.fw-pt-head-i .nds-detailpop-trigger.nds-btn:hover { background: var(--nds-surface-hover); }
+.fw-pt-head-i .nds-detailpop-trigger.nds-btn > svg { width: 14px; height: 14px; }
 /* owb-of-lm25 (prototype q-order.css § 13 "the head of a card in one way", V2-30: a phone, or a page column of ≤ 653 px): the ⓘ stays
    at the right of the title line; the buttons come UNDER the title on every card — left-aligned, the whole width (under the ⓘ's
    column too), they wrap; a head with no button has no second line (no empty side is drawn). The tab column is the page column less
@@ -108,9 +117,16 @@
   .fw-pt-head.is-marked .fw-pt-head-r { flex: 1 0 100%; justify-content: flex-start; }
   .fw-pt-head.is-marked:has(> .fw-pt-head-i) > .fw-pt-head-r { margin-right: calc(-1 * var(--nds-space-48)); }
 }
-.fw-sec-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: var(--nds-radius-lg); background: var(--fw-sec-bg); color: var(--fw-sec-fg); }
+/* owr-s2-kit: the ⓘ's phone size (prototype q-order.css:77 `.recpage .ibtn{min-width:44px;min-height:44px}`) */
+@container pt (max-width: 619px) {
+  .fw-pt-head-i .nds-detailpop-trigger.nds-btn { width: 44px; height: 44px; }
+}
+/* owr-s2-kit (look10/11 S5-19; prototype v2.css:880 `.s2i{width:30px;height:30px;border-radius:9px;background:var(--t-bg);color:var(--t-solid)}`,
+   v2.css:5-19 `--t-solid` the tone's strong step, the same in dark): corner 9 px, the mark in the tone's solid (the DS's own token) */
+.fw-sec-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9px; background: var(--fw-sec-bg); color: var(--fw-sec-solid, var(--fw-sec-fg)); }
 .fw-sec-tile > svg { width: 15px; height: 15px; }
-.fw-sec-n { flex: none; min-width: 20px; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
+/* owr-s2-kit (look10/11 S5-19; prototype v2.css:881 `.s2n{…border-radius:10px;…font-size:11.5px;font-weight:700;line-height:19px}`) */
+.fw-sec-n { flex: none; min-width: 20px; padding: 0 var(--nds-space-6); border-radius: 10px; background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
 /* owr-b-11 (11.2; prototype v2.css:882 `.s2a{margin:0;color:var(--nds-text);line-height:1.45}`, no size of its own: the page's body size,
    base.css:69 `.app{font-size:var(--d-body)}` — the office `d-standard` 13 px, the portal `d-comfortable` 16 px, ui.js:175/181 = the DS
    density token of the page; normal weight. A section with no body is `.sec2.quiet` (rec.js:12): its answer in the second colour) */
