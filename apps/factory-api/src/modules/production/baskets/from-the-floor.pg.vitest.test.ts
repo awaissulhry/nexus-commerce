@@ -12,6 +12,7 @@ import { seed as seedProduct } from '../../../../../../packages/factory-db/seed/
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
+import { basketNameOfCode } from './name'
 import { SYSTEM_ACTOR_ID, testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
@@ -121,6 +122,8 @@ async function ok(session: string, method: 'GET' | 'POST', url: string, payload?
 const readAs = (session: string) => ok(session, 'GET', `/production/baskets/from-the-floor?salesOrderId=${A.order}`)
 const photoOf = (read: Json, fileId: string): Json | undefined => (read.photos as Json[]).find((photo) => photo.fileId === fileId)
 const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [bundleId]))[0]!.code
+/** owr-s5-31 step 2: the basket's NAME as the floor says it ("B-0001J2"; ./name basketNameOfCode — the ONE rule), never its card code. */
+const nameOf = async (bundleId: string): Promise<string> => basketNameOfCode(await codeOf(bundleId))
 const PRICE_KEYS = /price|amount|cost|money|currency/i
 /** Every key of a JSON value with its path (array places left out). */
 const pathsOf = (value: unknown, at = ''): string[] =>
@@ -276,14 +279,14 @@ describe('owr-s5-29 step 1 — what each photo shows, as stored (P fplus.js:195 
   it('the quality step\'s photo: QUALITY with its step\'s words ("Photo of the front"), and its basket', async () => {
     const read = await readAs('sales')
     expect(read.started).toBe(true)
-    expect(photoOf(read, ids.quality)).toMatchObject({ what: { kind: 'QUALITY', words: 'Photo of the front' }, basketCode: await codeOf(A.bundle2), shared: false })
+    expect(photoOf(read, ids.quality)).toMatchObject({ what: { kind: 'QUALITY', words: 'Photo of the front' }, basketCode: await nameOf(A.bundle2), shared: false })
   })
 
   it('a floor note\'s picture: STEP with the operation the note named, and the note\'s basket; a note with no operation: null and its basket', async () => {
     const read = await readAs('sales')
     const sewName = (await admin<{ name: string }>('SELECT name FROM "WorkOrderOperation" WHERE id = $1', [A.sew]))[0]!.name
-    expect(photoOf(read, ids.note)).toMatchObject({ what: { kind: 'STEP', words: sewName }, basketCode: await codeOf(A.bundle1) })
-    expect(photoOf(read, ids.noteNoStep)).toMatchObject({ what: null, basketCode: await codeOf(A.bundle2) })
+    expect(photoOf(read, ids.note)).toMatchObject({ what: { kind: 'STEP', words: sewName }, basketCode: await nameOf(A.bundle1) })
+    expect(photoOf(read, ids.noteNoStep)).toMatchObject({ what: null, basketCode: await nameOf(A.bundle2) })
   })
 
   // owr-s5-31 step 1 (pin moved to the new truth): a floor upload no tick and no note names is not one of the floor's photos for the office
@@ -315,7 +318,7 @@ describe('owr-s5-29 step 1 — who told the floor will be late (`by`), only behi
   it('the PERFORMANCE gate closed (the default): `by` null — the card says "The floor"; the leader\'s name is nowhere', async () => {
     const read = await readAs('sales')
     const late = (read.late as Json[]).find((row) => row.id === lateId)
-    expect(late).toMatchObject({ days: 2, reason: 'MATERIAL', state: 'OPEN', by: null, basketCodes: [await codeOf(A.bundle1)] })
+    expect(late).toMatchObject({ days: 2, reason: 'MATERIAL', state: 'OPEN', by: null, basketCodes: [await nameOf(A.bundle1)] })
     const name = (await admin<{ displayName: string }>('SELECT "displayName" FROM "Worker" WHERE id = $1', [A.lead]))[0]!.displayName
     expect(JSON.stringify(read)).not.toContain(name)
   })
@@ -551,10 +554,10 @@ describe('owr-s5-31 step 1 — ONLY the floor\'s own uploads reach the card (flo
 
   it('each floor kind IS listed: the basket\'s Photo button, the quality step\'s photo, the floor note\'s picture, the problem\'s photo', async () => {
     const read = await readAs('sales')
-    expect(photoOf(read, listed.basket)).toMatchObject({ what: null, basketCode: await codeOf(A.bundle1), workOrderId: A.wo1, shared: false, kept: false })
-    expect(photoOf(read, listed.quality)).toMatchObject({ what: { kind: 'QUALITY' }, basketCode: await codeOf(A.bundle2), workOrderId: A.wo1 })
-    expect(photoOf(read, listed.note)).toMatchObject({ what: { kind: 'STEP' }, basketCode: await codeOf(A.bundle2), workOrderId: A.wo1 })
-    expect(photoOf(read, listed.problem)).toMatchObject({ what: null, basketCode: await codeOf(A.bundle2), workOrderId: A.wo1 })
+    expect(photoOf(read, listed.basket)).toMatchObject({ what: null, basketCode: await nameOf(A.bundle1), workOrderId: A.wo1, shared: false, kept: false })
+    expect(photoOf(read, listed.quality)).toMatchObject({ what: { kind: 'QUALITY' }, basketCode: await nameOf(A.bundle2), workOrderId: A.wo1 })
+    expect(photoOf(read, listed.note)).toMatchObject({ what: { kind: 'STEP' }, basketCode: await nameOf(A.bundle2), workOrderId: A.wo1 })
+    expect(photoOf(read, listed.problem)).toMatchObject({ what: null, basketCode: await nameOf(A.bundle2), workOrderId: A.wo1 })
   })
 
   it('none of the others is listed, and Keep inside on each answers 404 "Photo not found." — nothing kept', async () => {
@@ -578,5 +581,21 @@ describe('owr-s5-31 step 1 — ONLY the floor\'s own uploads reach the card (flo
     const kept = await ok('sales', 'POST', keepUrl(listed.problem), { salesOrderId: A.order })
     expect(kept).toMatchObject({ photo: { fileId: listed.problem, kept: true } })
     expect(photoOf(await readAs('sales'), listed.problem)).toMatchObject({ kept: true })
+  })
+})
+
+describe('owr-s5-31 step 2 — a basket is named as the floor names it ("B-0001J2"; P "basket B-0402"), never by its card code', () => {
+  it('each photo\'s basket and each warning\'s baskets are the floor\'s names (./name basketNameOfCode); no card code anywhere in the answer', async () => {
+    const read = await readAs('sales')
+    const codes = [await codeOf(A.bundle1), await codeOf(A.bundle2)]
+    const names = codes.map((code) => basketNameOfCode(code))
+    for (const [index, name] of names.entries()) {
+      expect(name).toMatch(/^B-/)
+      expect(name).not.toBe(codes[index])
+    }
+    const said: string[] = [...(read.photos as Json[]).map((photo): string | null => photo.basketCode), ...(read.late as Json[]).flatMap((late): string[] => late.basketCodes)].filter((value): value is string => value !== null)
+    expect(said.length).toBeGreaterThan(0)
+    for (const name of said) expect(names).toContain(name)
+    for (const code of codes) expect(JSON.stringify(read)).not.toContain(code)
   })
 })

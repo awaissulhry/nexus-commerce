@@ -20,6 +20,8 @@ import { stepsOfOperation } from '../checklists/store'
 import { officeOf } from '../scans/access'
 import { workerNames } from '../scans/store'
 import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope'
+// owr-s5-31 step 2: a basket is named as the floor names it ("B-0001J2"), never by its card code.
+import { basketNameOfCode } from './name'
 
 /**
  * From the floor (owb- order workflow, S5 fl4 step 4; `_owb-fl-common.md` § 3 "fl4"; design P/fplus.js floorSec "From the
@@ -265,7 +267,9 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
     const workOrderIds = floor.workOrderIds
     if (workOrderIds.length === 0) return null
     const bundles = await db.bundle.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, code: true, workOrderId: true, status: true } })
-    const codeOf = new Map(bundles.map((bundle) => [bundle.id, bundle.code]))
+    // owr-s5-31 step 2 (look10 S5-19 (3); P "basket B-0402"): the basket's NAME as the floor screens say it — ./name basketNameOfCode, the
+    // ONE rule of the floor's read and notes (the web's floor/basket/model basketNameOf) — never the card code "BN-NZ-0001J2-2".
+    const basketOf = new Map(bundles.map((bundle) => [bundle.id, basketNameOfCode(bundle.code)]))
 
     // Photos: the floor notes' pictures and the quality step's photos (the floor's own uploads that a note or a tick names) and problems'
     // photos (owr-s5-31 step 1: floorPhotoWhere). owr-s5-29 step 4: + whether the office kept it inside (the office's own column; the
@@ -301,12 +305,12 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
         reason: late.reason as LateReason,
         state: late.state as LateState,
         at: toUtcIso(late.createdAt),
-        basketCodes: basketsOfWords(late.bundleId ? [codeOf.get(late.bundleId) ?? late.bundleId] : bundles.filter((bundle) => bundle.workOrderId === late.workOrderId && bundle.status === 'ACTIVE').map((bundle) => bundle.code)),
+        basketCodes: basketsOfWords(late.bundleId ? [basketOf.get(late.bundleId) ?? late.bundleId] : bundles.filter((bundle) => bundle.workOrderId === late.workOrderId && bundle.status === 'ACTIVE').map((bundle) => basketNameOfCode(bundle.code))),
         version: late.version,
         // owr-s5-29 step 1: who told, behind the site's worker gate (null: the card says "The floor").
         by: gates.at(late.siteId).name(late.workerId, names),
       })),
-      codeOf,
+      basketOf,
     }
   })
   if (!read) return { started, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat } }
@@ -319,7 +323,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
       fileId: photo.id,
       src: addresses.get(photo.id)?.url ?? null,
       at: toUtcIso(photo.createdAt),
-      basketCode: bundleId ? (read.codeOf.get(bundleId) ?? null) : null,
+      basketCode: bundleId ? (read.basketOf.get(bundleId) ?? null) : null,
       workOrderId: call?.workOrderId ?? photo.recordId,
       shared: read.sharedIds.has(photo.id),
       // owr-s5-29 step 4: kept inside by the office (stored; no page memory).
