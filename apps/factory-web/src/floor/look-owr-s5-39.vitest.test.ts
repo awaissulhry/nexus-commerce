@@ -128,13 +128,15 @@ describe('step 3 — the departments in the floor\'s language (S5-8): the depart
 
   it('the hook reads the page\'s language always (one hook order), the host\'s wins, and its rows follow it', () => {
     const hook = src('../lib/department/use-departments.ts')
-    expect(hook).toContain('export function useDepartments(api: ApiClient | null | undefined, opts?: { readonly locale?: string }): DepartmentsState {')
+    // owr-s5-44 (pin moved): the options gain `key` (WHO is signed in: a change reads the departments again); the locale rule is unchanged.
+    expect(hook).toContain('export function useDepartments(api: ApiClient | null | undefined, opts?: { readonly locale?: string; readonly key?: string | null }): DepartmentsState {')
     expect(hook).toContain('  const page = useLocale()\n  const locale = opts?.locale ?? page\n')
     expect(hook).toContain('[rows, locale, say])')
   })
 
   it('every floor caller passes the floor\'s own language; none reads the page\'s', () => {
-    expect(src('./frame/phone-head.ts')).toContain('const { departments } = useDepartments(api, { locale })')
+    // owr-s5-44 (pin moved): the head also passes its signed-in person as the key.
+    expect(src('./frame/phone-head.ts')).toContain('const { departments } = useDepartments(api, { locale, key: person })')
     expect(src('./basket/help/HelpWindow.tsx')).toContain('const { departments } = useDepartments(api, { locale: floorLocale })')
     expect(src('./basket/help/HelpWindow.tsx')).toContain('const { api, queue, queueSnapshot, online, sessionEnded, me, floorLocale } = useFloor()')
     expect(src('./basket/page/BasketPage.tsx')).toContain('const { departments } = useDepartments(api, { locale })')

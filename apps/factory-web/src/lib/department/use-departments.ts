@@ -88,11 +88,16 @@ export interface DepartmentsState {
  * `opts.locale` names them in another language — the floor passes its own (Urdu where the site offers it: `nameI18n.ur`), as its other
  * department names (`departmentOfAnswer`). The page's language is read always (one hook order), then the host's wins. The fixed table,
  * before the read answers, keeps the page's words.
+ *
+ * owr-s5-44 (look17; BASE's file, BASE reads it): `opts.key` — WHO is signed in (the floor head passes its person). A change reads the
+ * departments again: a read that failed before a sign-in (401) is never kept, but the same client asked nothing more, so a worker who
+ * signed in on the floor page saw no department tiles until a reload. Absent: as before (one read per client).
  */
-export function useDepartments(api: ApiClient | null | undefined, opts?: { readonly locale?: string }): DepartmentsState {
+export function useDepartments(api: ApiClient | null | undefined, opts?: { readonly locale?: string; readonly key?: string | null }): DepartmentsState {
   const page = useLocale()
   const locale = opts?.locale ?? page
   const say = useDepartmentWords()
+  const key = opts?.key ?? null
   const [rows, setRows] = useState<readonly DepartmentAnswer[] | undefined>(() => keptDepartments())
   useEffect(() => {
     if (!api) return
@@ -104,6 +109,6 @@ export function useDepartments(api: ApiClient | null | undefined, opts?: { reado
     return () => {
       live = false
     }
-  }, [api])
+  }, [api, key])
   return useMemo<DepartmentsState>(() => (rows && rows.length > 0 ? { departments: rows.map((row) => departmentOfAnswer(row, locale)), state: 'ready' } : { departments: fixedDepartments(say), state: 'fixed' }), [rows, locale, say])
 }
