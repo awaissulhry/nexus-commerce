@@ -19,7 +19,7 @@ import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
-import { addTenant, addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { addTenant, addUser, Browser, enrolTotp, notBehindSystemClock, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { LINK_UNAVAILABLE } from '../../../platform/links/authenticator'
 import { systemContext } from '../../../platform/outbox/system'
 import { tellBuyer } from './handler'
@@ -81,18 +81,11 @@ const SESSIONS: Record<string, () => SessionContext> = {
 const wall = (session: string, method: Method, url: string, payload?: unknown) =>
   walls.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
 
-// End-check fix (cp-fx3, run 4): this file's office side (the send: command() on core/time serverClock) runs on the system clock,
-// its link side on the harness clock (the office sign-in's, which linkCommand uses), moved 30 s ahead by enrolTotp and then
-// standing still. Once real time passed it (a slow runner), a link answer closed the order's CONFIRM_PO request (B-W2b-174)
-// "before it was made" — the PartnerTask guard's closedAt < createdAt, a 409 refusal/DATABASE_RULE. A supplier always answers after
-// the office sent: before each link request the harness clock is never behind the system's (as in production, one clock).
-const notBehindSystemClock = (): void => {
-  if (h.clock.now().getTime() < Date.now()) h.clock.set(new Date())
-}
-
+// End-check fix (cp-fx3, run 4): before each link request the harness clock is never behind the system's (harness.ts
+// notBehindSystemClock, shared since owr-f1-scm087).
 /** A request of the supplier's browser: only the link's token, no cookie. */
 const viaLink = (token: string | null, method: 'GET' | 'POST', url: string, payload?: unknown) => {
-  notBehindSystemClock()
+  notBehindSystemClock(h.clock)
   return h.app.inject({
     method,
     url,

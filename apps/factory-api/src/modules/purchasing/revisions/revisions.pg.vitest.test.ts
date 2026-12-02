@@ -16,7 +16,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
-import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { addUser, Browser, enrolTotp, notBehindSystemClock, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { runConfirmationReminders } from '../reminders/daily'
 
 /**
@@ -73,9 +73,14 @@ const wall = async (session: string, method: Method, url: string, payload?: unkn
   return answer.json()
 }
 
-/** A request of the supplier's browser: only the link's token, no cookie. */
-const viaLink = (token: string, method: 'GET' | 'POST', url: string, payload?: unknown) =>
-  h.app.inject({ method, url, headers: { 'x-factory-link': token, 'user-agent': 'SeedBrowser/1.0', ...(method === 'POST' ? { 'idempotency-key': key('link') } : {}) }, ...(method === 'POST' ? { payload: (payload ?? {}) as object } : {}) })
+/**
+ * A request of the supplier's browser: only the link's token, no cookie. Never dated before the office's send (owr-f1-scm087,
+ * END RUN 7 and 9: a slow runner left the harness clock behind the system's; harness.ts notBehindSystemClock).
+ */
+const viaLink = (token: string, method: 'GET' | 'POST', url: string, payload?: unknown) => {
+  notBehindSystemClock(h.clock)
+  return h.app.inject({ method, url, headers: { 'x-factory-link': token, 'user-agent': 'SeedBrowser/1.0', ...(method === 'POST' ? { 'idempotency-key': key('link') } : {}) }, ...(method === 'POST' ? { payload: (payload ?? {}) as object } : {}) })
+}
 const page = async (token: string): Promise<Json> => {
   const answer = await viaLink(token, 'GET', '/link/purchase-order')
   expect(answer.statusCode, answer.body).toBe(200)

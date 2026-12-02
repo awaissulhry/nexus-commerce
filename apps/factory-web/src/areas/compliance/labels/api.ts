@@ -257,6 +257,8 @@ export interface NewLabelInput {
   code?: string
   styleId: string | null
   fromTemplateId?: string
+  /** owr-s4-37: a shared label started from the defaults is named after its code (model newLabelInputOf); else the server names it. */
+  name?: string
   languages: string[]
   widthMm: string
   heightMm: string
@@ -269,6 +271,7 @@ export function createTemplate(api: ApiClient, input: NewLabelInput): Promise<La
         ...(input.code ? { code: input.code } : {}),
         styleId: input.styleId,
         ...(input.fromTemplateId ? { fromTemplateId: input.fromTemplateId } : {}),
+        ...(input.name ? { name: input.name } : {}),
         languages: input.languages,
         widthMm: input.widthMm,
         heightMm: input.heightMm,

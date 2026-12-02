@@ -15,7 +15,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
-import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { addUser, Browser, enrolTotp, notBehindSystemClock, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 
 /**
  * Purchase orders in depth (B-W2b-296; SCM-052, SCM-061, SCM-065, SCM-066, SCM-088, SCM-147) on the local stack: a
@@ -72,8 +72,11 @@ const wall = async (session: string, method: Method, url: string, payload?: unkn
   return answer.json()
 }
 
-const viaLink = (token: string, method: 'GET' | 'POST', url: string, payload?: unknown) =>
-  h.app.inject({ method, url, headers: { 'x-factory-link': token, 'user-agent': 'SeedBrowser/1.0', ...(method === 'POST' ? { 'idempotency-key': key('link') } : {}) }, ...(method === 'POST' ? { payload: (payload ?? {}) as object } : {}) })
+/** The supplier's browser: only the link's token. Never dated before the office's send (harness.ts notBehindSystemClock). */
+const viaLink = (token: string, method: 'GET' | 'POST', url: string, payload?: unknown) => {
+  notBehindSystemClock(h.clock)
+  return h.app.inject({ method, url, headers: { 'x-factory-link': token, 'user-agent': 'SeedBrowser/1.0', ...(method === 'POST' ? { 'idempotency-key': key('link') } : {}) }, ...(method === 'POST' ? { payload: (payload ?? {}) as object } : {}) })
+}
 const orderUrl = (id: string) => `/purchasing/orders/${id}`
 const tokenOf = (outboundId: string): string => {
   const mail = h.ses.mails.find((entry) => entry.outboundId === outboundId)

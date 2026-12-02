@@ -236,6 +236,8 @@ function StructureContainer() {
 
   // ---- Edit the profile / A new unit ----
   const [unitWin, setUnitWin] = useState<{ draft: UnitDraft | null; record: UnitRecord | null; busy: boolean; problem: string | null }>({ draft: null, record: null, busy: false, problem: null })
+  // owr-b-44: ONE key per New unit window — every press of Save sends it, so the API makes the unit once (a second press replays it).
+  const newUnitKey = useRef(newIdempotencyKey())
   const [customers, setCustomers] = useState<readonly { id: string; name: string }[] | null>(null)
   const readCustomers = useCallback(() => {
     if (customers) return
@@ -248,6 +250,7 @@ function StructureContainer() {
       const parent = parentId ? tree?.byId.get(parentId)?.unit : null
       const siteId = parent?.siteId ?? scope.siteId ?? tree?.roots[0]?.unit.siteId ?? scope.sites[0]?.id ?? ''
       // owr-s3-15 (org.js:184 oeInit): under the unit asked for, else the first unit at the top that is no team; none: the top
+      newUnitKey.current = newIdempotencyKey()
       setUnitWin({ draft: newUnitDraftOf({ siteId, parentId: newUnitParentOf(tree, parentId), takesOrders, count: tree?.order.length ?? 0, kindWord: t('kind.GROUP') }), record: null, busy: false, problem: null })
       readCustomers()
     },
@@ -286,7 +289,7 @@ function StructureContainer() {
     setUnitWin((current) => ({ ...current, busy: true, problem: null }))
     try {
       if (draft.id === null) {
-        const made = await createUnit(api, { ...unitBodyOf(draft), siteId: draft.siteId, parentId: draft.parentId })
+        const made = await createUnit(api, { ...unitBodyOf(draft), siteId: draft.siteId, parentId: draft.parentId }, newUnitKey.current)
         setUnitWin({ draft: null, record: null, busy: false, problem: null })
         setNotice({ key: 'notice.made', params: { name: draft.name.trim() } })
         loadStructure()

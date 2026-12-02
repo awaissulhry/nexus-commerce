@@ -278,7 +278,8 @@ describe('8.2 the windows — merge, close, the picture, the profile, the person
     expect(terms).toEqual({ view: null, unit: null, person: 'e-omar', tab: 'history', newTeam: true, edit: false })
     expect(tabOf('work', UNIT_TABS)).toBe('work')
     expect(tabOf('money', UNIT_TABS)).toBe('overview')
-    expect(structureRightsOf(['people.structure.manage', 'people.employees.manage', 'fields.personal.view'], true)).toEqual({ manage: true, phone: true, editPerson: true })
+    // owr-b-44 (the lead's pick A): no phone until Employee.phone exists on the server — the personal right shows no phone field yet.
+    expect(structureRightsOf(['people.structure.manage', 'people.employees.manage', 'fields.personal.view'], true)).toEqual({ manage: true, phone: false, editPerson: true })
     expect(structureRightsOf(['people.structure.manage'], false)).toEqual({ manage: false, phone: false, editPerson: false })
   })
 })

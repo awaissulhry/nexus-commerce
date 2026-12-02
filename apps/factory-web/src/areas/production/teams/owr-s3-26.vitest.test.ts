@@ -22,6 +22,7 @@ describe('owr-s3-26 — the teams window reads the board of the order\'s site', 
   it('the window asks the order\'s site only when the page holds no board and the top bar no site', () => {
     const hook = readFileSync(new URL('./use-give.ts', import.meta.url), 'utf8')
     expect(hook).toContain('(latest.current.siteId ? Promise.resolve(latest.current.siteId) : getOrderSite(api, orderId))')
-    expect(hook).toContain('if (given) setState((current) => ({ ...current, board: given, boardFailed: false }))')
+    // owr-b-44 moved this pin with its code: the board the page holds also clears the "no site" line.
+    expect(hook).toContain('if (given) setState((current) => ({ ...current, board: given, boardFailed: false, noSite: false }))')
   })
 })

@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { isApiError } from '../../../lib/api/errors'
 import { useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { csvLine, downloadText, liveMatches, useLive } from '../../quality/_shared/hooks'
 import { failedAgain, failedRead, problemKey, reading, ready, type Notice, type Read } from '../../quality/_shared/model'
 import { createTemplate, findStyles, getStyle, listTemplates, type LabelTemplate, type StyleRow } from './api'
-import { LABEL_EVENTS, labelHref, labelsCan, labelsCsvRows, mmTyped, NEW_LABEL, viewOf, type LabelView, type NewLabelDraft } from './model'
+import { LABEL_EVENTS, labelHref, labelsCan, labelsCsvRows, NEW_LABEL, newLabelInputOf, newLabelProblemOf, viewOf, type LabelView, type NewLabelDraft } from './model'
 import { LabelsMessages } from './view/parts'
 import { LabelsListView } from './view/LabelsListView'
 import type { NewLabelModel } from './view-model'
@@ -159,17 +158,11 @@ function LabelsContainer() {
     const draft: NewLabelDraft = model.draft
     setNewLabel({ ...model, busy: true, problem: null })
     try {
-      const template = await createTemplate(api, {
-        code: draft.code.trim() ? draft.code.trim().toUpperCase() : undefined,
-        styleId: draft.kind === 'style' ? (draft.style?.id ?? null) : null,
-        fromTemplateId: draft.fromTemplateId ?? undefined,
-        languages: draft.languages,
-        widthMm: mmTyped(draft.widthMm),
-        heightMm: mmTyped(draft.heightMm),
-      })
+      // owr-s4-37: ONE rule for what Create sends (a shared label from the defaults is named after its code) and for its refusals.
+      const template = await createTemplate(api, newLabelInputOf(draft, (code) => t('new.sharedName', { code })))
       router.push(labelHref(prefix, template.id))
     } catch (error) {
-      const key = isApiError(error) && error.kind === 'conflict' ? 'new.problem.taken' : isApiError(error) && error.kind === 'invalid' ? 'new.problem.invalid' : isApiError(error) && error.kind === 'forbidden' ? 'new.problem.forbidden' : 'new.problem.failed'
+      const key = newLabelProblemOf(error)
       setNewLabel((current) => (current ? { ...current, busy: false, problem: key } : current))
     }
   }
