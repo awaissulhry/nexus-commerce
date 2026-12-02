@@ -321,14 +321,23 @@ describe('owr-s2-42 item 8 — the M-40 cards\' corner 12, C-O10a\'s phone cards
 
 // ---- item 9: the banknote (the design's `bank` icon = lucide Banknote; sprite i-bank: a note, a circle, two dots) ---------------------------
 describe('owr-s2-42 item 9 — the portal\'s bank icon is lucide Banknote, never Landmark', () => {
-  const FILES = ['../../../portal/customer/orders/OrdersPage.tsx', '../../../portal/customer/orders/view/PriceCheck.tsx', '../../../portal/customer/documents/view/PayDialog.tsx', '../../../portal/customer/orders/sheet/view/SheetParts.tsx', '../../../portal/shell/nav/portal-nav.ts']
+  // owr-s2-44 item 2 (look round 9): the price check's Open Prices wears the design's `tag` (rec.js:680), not the banknote — four places.
+  const FILES = ['../../../portal/customer/orders/OrdersPage.tsx', '../../../portal/customer/documents/view/PayDialog.tsx', '../../../portal/customer/orders/sheet/view/SheetParts.tsx', '../../../portal/shell/nav/portal-nav.ts']
 
-  it('each of the five places draws Banknote and imports no Landmark', () => {
+  it('each of the four places draws Banknote and imports no Landmark', () => {
     for (const file of FILES) {
       const text = read(file)
       expect(text, file).toMatch(/import \{[^}]*\bBanknote\b[^}]*\} from 'lucide-react'/)
       expect(text, file).not.toContain('Landmark')
     }
+  })
+
+  it('the price check\'s Open Prices draws the design\'s tag (owr-s2-44 item 2), no banknote, no Landmark', () => {
+    const text = read('../../../portal/customer/orders/view/PriceCheck.tsx')
+    expect(text).toMatch(/import \{[^}]*\bTag as TagIcon\b[^}]*\} from 'lucide-react'/)
+    expect(text).toContain("<TagIcon size={14} aria-hidden /> {t('priceCheck.openPrices')}")
+    expect(text).not.toContain('Banknote')
+    expect(text).not.toContain('Landmark')
   })
 
   it('the Orders › Prices row of the portal menu (S1\'s yes, owr-s2-42-NAV-OK)', () => {

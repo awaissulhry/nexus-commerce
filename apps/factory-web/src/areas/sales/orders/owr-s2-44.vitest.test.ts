@@ -23,3 +23,25 @@ describe('owr-s2-44 item 1 — r10: the office never draws the reapproval banner
     expect(read('./record/changes/agreement.ts')).toContain('if (!changes?.reapprovalNeededAt) return null')
   })
 })
+
+// ---- item 2: the price check's "Open Prices" (prototype rec.js:680 `sbtn('go', `${door}|prices`, 'Open Prices', 'tag')`, both doors) -----
+describe('owr-s2-44 item 2 — Open Prices wears the design\'s tag icon on both doors\' price check', () => {
+  it('the portal\'s price check: lucide Tag (as TagIcon), no banknote', () => {
+    const portal = read('../../../portal/customer/orders/view/PriceCheck.tsx')
+    expect(portal).toContain("<TagIcon size={14} aria-hidden /> {t('priceCheck.openPrices')}")
+    expect(portal).not.toContain('Banknote')
+  })
+
+  it('the office\'s own price check (the order\'s Money tab): the same tag before "Open Prices"', () => {
+    const office = read('./record/money/view/PriceCheckSection.tsx')
+    expect(office).toMatch(/import \{[^}]*\bTag as TagIcon\b[^}]*\} from 'lucide-react'/)
+    expect(office).toContain("<TagIcon size={14} aria-hidden /> {t('priceCheck.card.openPrices')}")
+  })
+
+  it('the other banknote places stay (round 9: they match) — the Sheet\'s Prices ›, the List\'s Prices ›, Pay, the menu\'s Orders › Prices', () => {
+    expect(read('../../../portal/customer/orders/sheet/view/SheetParts.tsx')).toContain("<Banknote size={14} aria-hidden /> {t('ordersSheet.openPrices')}")
+    expect(read('../../../portal/customer/orders/OrdersPage.tsx')).toContain("<Banknote size={14} aria-hidden /> {ts('ordersSheet.prices')}")
+    expect(read('../../../portal/customer/documents/view/PayDialog.tsx')).toContain('<Banknote size={16} aria-hidden />')
+    expect(read('../../../portal/shell/nav/portal-nav.ts')).toContain("href: '/prices', icon: Banknote")
+  })
+})
