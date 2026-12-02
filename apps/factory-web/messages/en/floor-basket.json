@@ -305,6 +305,7 @@
   "refused": {
     "ALREADY_REPORTED": "This step is done already. Tap Change to move the basket on, or ask your team leader.",
     "OPEN_BY_OTHER": "Someone else is working on this basket. Ask your team leader.",
+    "takeOver": "You cannot take over this basket now. Someone works on it, or it is with another team.",
     "ALREADY_RUNNING": "You are working on this basket already.",
     "OTHER_RUNNING": "You are working on another basket. Pause it or finish it first.",
     "ALREADY_PAUSED": "This basket is paused already.",

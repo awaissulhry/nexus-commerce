@@ -305,6 +305,7 @@
   "refused": {
     "ALREADY_REPORTED": "Questa fase è già fatta. Tocca Cambia per mandare avanti il cesto, o chiedi al capo squadra.",
     "OPEN_BY_OTHER": "Un’altra persona sta lavorando su questo cesto. Chiedi al capo squadra.",
+    "takeOver": "Ora non puoi prendere questo cesto. Qualcuno ci lavora, o è di un’altra squadra.",
     "ALREADY_RUNNING": "Stai già lavorando su questo cesto.",
     "OTHER_RUNNING": "Stai lavorando su un altro cesto. Prima mettilo in pausa o finiscilo.",
     "ALREADY_PAUSED": "Questo cesto è già in pausa.",

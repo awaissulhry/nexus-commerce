@@ -15,7 +15,7 @@ import type { TaskProblem } from '../../tasks/shared/task-api'
 import { fetchBasket, moveBaskets, reportDone, tickQuality, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
 import { HELP_READY } from '../help'
 import { phoneJobsOf } from '../home/home-kit'
-import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
+import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
 import { BASKET_NS } from '../parts'
 // owr-s5-14 (W-82): the changed design's words without the note's prefix.
 import { designWordsOf } from '../for-you'
@@ -33,7 +33,8 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { accessOutcomeOf, accessReadsAgainOn, lockFootOf } from '../access'
 import { raiseCall, raisePayload } from '../help/api'
 import { raiseOutcome } from '../help/model'
-import { problemWordsOf, refusalWordsOf, stayWordsOf } from '../refusal'
+// owr-s5-41: a team leader's take over refused says the floor's words for a leader.
+import { problemWordsOf, refusalWordsOf, stayWordsOf, takeOverProblemOf } from '../refusal'
 
 /**
  * owb-fl5 steps 2–4 — the basket page's container (`/floor/basket/<code>`). It reads `GET /production/baskets/:code` (with `via=scan`
@@ -193,13 +194,15 @@ export function BasketPage({ code }: { readonly code: string }) {
       // owr-s5-26 step 12 (look F6 (3); P/core.js:572 start() logs the department as the line's word): a Start / resume keeps, for My
       // record on this device, the department the page shows the basket at (a pause is "Paused", P: no department)
       const note = route === 'pause' ? undefined : { atDept: recordDeptOf(stepBarOf(view, locale).now?.dept ?? null) }
+      // owr-s5-41: a Start on another worker's paused basket is the team leader's take over (the dock offers it only then: can.takeOver).
+      const takeOver = route === 'start' && view.work.state === 'PAUSED' && !view.work.mine
       const sent = await timingOrKeep(api, queue, online, route, { code: view.basket.code, workOrderOperationId: operationId }, note)
       if (sent.kept) {
         feedback('success')
         setLoad((now) => (now.state === 'ready' && now.read.work ? { ...now, read: { ...now.read, work: { ...now.read.work, state: route === 'pause' ? 'PAUSED' : 'WORKING', mine: true } } } : now))
         return null
       }
-      if (!sent.answer.ok) return sent.answer.problem
+      if (!sent.answer.ok) return takeOver ? takeOverProblemOf(sent.answer.problem, tb) : sent.answer.problem
       feedback('success')
       await read(scanned)
       return null
@@ -298,9 +301,10 @@ export function BasketPage({ code }: { readonly code: string }) {
     switch (action) {
       case 'start':
         if (!view) return
-        // Today's gate stands before every Start (a changed design not marked here opens it); the dock asks first anyway.
-        if (!gate.before([view.basket.workOrderId], () => void timing(view.work.state === 'PAUSED' ? 'resume' : 'start'))) return
-        return void timing(view.work.state === 'PAUSED' ? 'resume' : 'start')
+        // Today's gate stands before every Start (a changed design not marked here opens it); the dock asks first anyway. owr-s5-41
+        // (model startRouteOf): Resume for one's own paused work; a Start otherwise — another worker's paused basket is taken over.
+        if (!gate.before([view.basket.workOrderId], () => void timing(startRouteOf(view)))) return
+        return void timing(startRouteOf(view))
       case 'pause':
         return void timing('pause')
       case 'done':

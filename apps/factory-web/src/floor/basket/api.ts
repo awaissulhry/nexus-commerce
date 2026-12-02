@@ -175,8 +175,10 @@ export const basketReadSchema = z.object({
   next: z.object({ operationId: z.string().nullable(), department: departmentLookSchema.nullable() }).nullable().optional().default(null),
   notes: z.array(z.object({ at: z.string(), words: z.string(), fileIds: z.array(z.string()) })).optional().default([]),
   designPageHref: z.string().nullable().optional().default(null),
+  // owr-s5-41: `takeOver` — Start on another worker's PAUSED basket takes it over (the team leader of its team). Optional (no default): an
+  // older server sends none (no Start there, as before).
   can: z
-    .object({ start: z.boolean(), done: z.boolean(), moveForward: z.boolean(), moveBack: z.boolean(), route: z.boolean(), give: z.boolean(), flag: z.boolean(), late: z.boolean() })
+    .object({ start: z.boolean(), done: z.boolean(), moveForward: z.boolean(), moveBack: z.boolean(), route: z.boolean(), give: z.boolean(), flag: z.boolean(), late: z.boolean(), takeOver: z.boolean().optional() })
     .nullable()
     .optional()
     .default(null),

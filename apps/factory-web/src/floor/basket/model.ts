@@ -190,10 +190,11 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
   if (view.hold) return { kind: 'hold', hold: view.hold.kind, words: view.hold.words }
   if (view.work.state !== 'WORKING') {
     if (designPending) return { kind: 'sawDesign' }
-    // owr-s5-17 (F; lead 14's pick, server unchanged): another person's PAUSED work — the server refuses Start to everyone else, a team
-    // leader too (factory-domain production/terminal/rules timingRefusal OPEN_BY_OTHER): no Start there (no dead button). Pause and Done
-    // do not stand on paused work; the leader's row (Give to…, Do this first, Will be late) stays on the page.
-    if (view.work.state === 'PAUSED' && !view.work.mine) return { kind: 'none' }
+    // owr-s5-17 (F) → owr-s5-41 (full list row 5, the Owner's yes of 2026-12-02; look W-6 `otherpaused`; P/fplus.js:137 floorDock,
+    // P/core.js:573 start()): another person's PAUSED work — Start for the team leader of its team only (the server's can.takeOver: that
+    // Start takes it over, factory-domain production/terminal/rules takeOverOf); anyone else, a leader of another team too, no Start
+    // there (the server refuses them OPEN_BY_OTHER: no dead button). Pause and Done do not stand on paused work; the leader's row stays.
+    if (view.work.state === 'PAUSED' && !view.work.mine) return view.can.takeOver === true ? { kind: 'start' } : { kind: 'none' }
     return view.can.start ? { kind: 'start' } : { kind: 'none' }
   }
   if (!view.can.done) return { kind: 'none' }
@@ -208,6 +209,12 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
     back: atQuality && view.can.moveBack ? previousStepOf(view) : null,
   }
 }
+
+/**
+ * owr-s5-41: what the dock's Start sends — Resume for one's own paused work; a Start otherwise (a waiting basket, and another worker's
+ * paused basket, which the team leader's Start takes over: the server's START, never a Resume of someone else's time).
+ */
+export const startRouteOf = (view: Pick<BasketView, 'work'>): 'start' | 'resume' => (view.work.state === 'PAUSED' && view.work.mine ? 'resume' : 'start')
 
 // ---- the home -------------------------------------------------------------------------------------------------------------------
 
