@@ -404,7 +404,7 @@ describe('owr-s5-32 — the walls: each NEVER as its own case', () => {
     expect(await copiesOf(ours)).toEqual([])
   })
 
-  it('NEVER (b): Sales shares no office file of the order — the order\'s own file, an office photo of its work order shared with the floor, a copy: 404, nothing copied', async () => {
+  it('NEVER (b): Sales shares no office file of the order — the order\'s own file, an office photo of its work order shared with the floor, an office-only file of the work order: 404, nothing copied', async () => {
     const officeFiles = {
       // a file on the order itself (an office upload; shared with the customer or not)
       onTheOrder: await plantFile({ recordType: 'SalesOrder', recordId: A.order, visibility: ['OFFICE'], floorSiteId: null, createdById: newId() }),
