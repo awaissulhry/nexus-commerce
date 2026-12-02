@@ -242,7 +242,7 @@ async function plantCall(bundleId: string): Promise<string> {
 }
 
 beforeAll(async () => {
-  h = await startHarness('from_the_floor_rights')
+  h = await startHarness('ftf_rights')
   await seedCore({ db: h.database, namespace: ns })
   await seedReasons({ db: h.database, namespace: ns })
   await seedProduct({ db: h.database, namespace: ns })
