@@ -136,7 +136,10 @@ describe('F-OC T.1: the Changes tab cases the seed lacks', () => {
     expect(flow).toContain("await flow.step('13 · the Changes tab")
     expect(flow).toContain('expect(mailed.templateKey).toBe(APPROVAL_MAIL_TEMPLATES.request)')
     // owb-of-f5: the yes is read in Customer's agreement since owb-of-f3 (#2246: What changed is the ONE order log, no revision rows).
-    expect(flow).toContain("await expect(page.locator('#confirmation').getByText(OD('changesTab.agreement.tag.waiting'), { exact: true })).toHaveCount(0, { timeout: 60_000 })")
+    // owr-s2-bgf3 (#2544; pin moved to the design face's agreement, AgreementSection DesignAgreement): the waiting tag is SEEN after the
+    // ask, and GONE after the customer's yes — the same proof, in the design's words.
+    expect(flow).toContain("await seen(agreement.getByText(FLOW('owr.agree.tag.waiting'), { exact: true }).first(), 60_000)")
+    expect(flow).toContain("await expect(page.locator('#confirmation').getByText(FLOW('owr.agree.tag.waiting'), { exact: true })).toHaveCount(0, { timeout: 60_000 })")
     expect(flow).toContain("expect(tabGroups.reduce((sum, count) => sum + count, 0), `the Changes tab's Waiting adds up to Changes (${changes})`).toBe(changes)")
     const stack = readFileSync(new URL('../../../../../../tests/golden-flow/_harness/stack.ts', import.meta.url), 'utf8')
     expect(stack).toContain('const CHANGES_TAB_HANDLERS = [brandKeeperHandler()]')
