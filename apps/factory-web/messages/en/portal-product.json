@@ -38,8 +38,9 @@
     },
     "price": {
       "title": "Your price",
-      "from": "From {price} for one piece.",
-      "none": "No price agreed yet: ask us.",
+      "one": "for one piece.",
+      "range": "for one piece, by quantity and material.",
+      "none": "No agreed price yet.",
       "notInRole": "Prices are not part of your access.",
       "info": "The price you agreed with the factory for this product. Only people who see prices read it.",
       "agreed": "Agreed prices"
@@ -151,7 +152,6 @@
     "rangeSub": "Standard products the factory opens to you.",
     "none": "Nothing here yet.",
     "sizes": "sizes {range}",
-    "from": "from {price}",
     "orderIt": "Order it…",
     "orderAgain": "Order it again…",
     "inOrders_one": "in {count} order",

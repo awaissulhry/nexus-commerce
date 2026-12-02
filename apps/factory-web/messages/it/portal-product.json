@@ -38,8 +38,9 @@
     },
     "price": {
       "title": "Il vostro prezzo",
-      "from": "Da {price} per un pezzo.",
-      "none": "Ancora nessun prezzo concordato: chiedeteci.",
+      "one": "per un pezzo.",
+      "range": "per un pezzo, secondo la quantità e il materiale.",
+      "none": "Ancora nessun prezzo concordato.",
       "notInRole": "I prezzi non fanno parte del vostro accesso.",
       "info": "Il prezzo concordato con la fabbrica per questo prodotto. Lo legge solo chi vede i prezzi.",
       "agreed": "Prezzi concordati"
@@ -151,7 +152,6 @@
     "rangeSub": "Prodotti standard che la fabbrica ti apre.",
     "none": "Ancora niente qui.",
     "sizes": "taglie {range}",
-    "from": "da {price}",
     "orderIt": "Ordinalo…",
     "orderAgain": "Ordinalo di nuovo…",
     "inOrders_one": "in {count} ordine",

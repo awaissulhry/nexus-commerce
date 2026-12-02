@@ -245,8 +245,7 @@
     "type": "Tipo",
     "colours_one": "{count} colore",
     "colours_other": "{count} colori",
-    "sizes": "Taglie",
-    "from": "da {price}"
+    "sizes": "Taglie"
   },
   "col": {
     "style": "Prodotto",

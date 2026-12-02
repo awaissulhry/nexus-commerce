@@ -5,7 +5,7 @@ import { Card } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import type { StyleCard } from '../api'
-import { cardFaceOf, styleName, typeKey } from '../model'
+import { agreedPriceText, cardFaceOf, styleName, typeKey } from '../model'
 import { useOrderingWords } from '../../neworder/words'
 
 /**
@@ -56,7 +56,8 @@ function ProductCard({ style, pictures, currency, seesPrices, addHeld, onOpen, o
   const t = useT('portal-product')
   const words = useOrderingWords()
   const name = styleName(style, words.locale)
-  const price = seesPrices ? words.price(style.priceFrom, currency) : null
+  // owr-s4-33 (plan row 13, 4A; design prod.js:148 `pr ? <span class="flag t-emerald">${priceWord(pr)}</span> : ''`): the agreed price, else none.
+  const price = seesPrices ? agreedPriceText(style.agreed, currency, words.price) : null
   const face = cardFaceOf(style, pictures)
   return (
     // The edge is the product's own colour (data from the colour library, a checked six-digit hex), never a design colour.
@@ -73,7 +74,7 @@ function ProductCard({ style, pictures, currency, seesPrices, addHeld, onOpen, o
         </span>
       </div>
       <div className="fw-pcat-pcard-foot">
-        {price ? <Pill tone="success">{t('list.from', { price })}</Pill> : <span />}
+        {price ? <Pill tone="success">{price.text}</Pill> : <span />}
         <Button className="fw-pcat-order" heldReason={addHeld} onClick={() => onAdd?.([style.id])}>
           <Plus size={14} aria-hidden /> {t(face.again ? 'list.orderAgain' : 'list.orderIt')}
         </Button>

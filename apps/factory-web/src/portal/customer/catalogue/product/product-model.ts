@@ -39,7 +39,7 @@ export interface PortalProductPage {
   materials: string[] | null
   /** Your price — only for a person with the price grain; null otherwise (never a 0). owr-s4-14b (item 10; design prod.js:82): no table per
    *  colour any more (the design draws one sentence and the "Agreed prices" button; that page shows the agreed price of each). */
-  price: { currency: string; from: string | null } | null
+  price: { currency: string; agreed: { low: string; high: string } | null } | null
   /** Your orders with it; null: not read (no orders right). owr-s4-14b (item 10; design prod.js:80 `<b>${num(o)}</b> · ${o.subject}` +
    *  `<small>${lifeWords(o)}</small>`): the order's own number, its subject when the read names one, its life words. owr-s4-19 (SP-5 /
    *  W67; `orderPic(o, 28)`): the ORDER's own picture as the read sends it (its small address, its count of styles; null: none) — never
@@ -235,7 +235,8 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
     protective: (PROTECTIVE_TYPES as readonly string[]).includes(style.productType) || isPpe(style.ppe.category),
     sizes: { range: style.range, list: [...style.sizes], base: style.baseSize, matrix: sizeMatrix(style) },
     materials: sizes ? (sizes.materials ?? null) : null,
-    price: detail.seesPrices ? { currency: detail.currency, from: style.priceFrom ?? null } : null,
+    // owr-s4-33 (plan row 13, 4A): the customer's AGREED prices only (design prod.js:82 "Your price"); none agreed: "No agreed price yet."
+    price: detail.seesPrices ? { currency: detail.currency, agreed: style.agreed ?? null } : null,
     orders:
       orders === null
         ? null

@@ -5,7 +5,7 @@ import { Shirt } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Checkbox, Pill } from '@nexus/ui/primitives'
 import type { StyleCard } from '../api'
-import { isPpe, ppeWords, styleName, typeKey } from '../model'
+import { agreedPriceText, isPpe, ppeWords, styleName, typeKey } from '../model'
 import { useOrderingWords } from '../../neworder/words'
 import '../catalogue.css'
 
@@ -34,7 +34,8 @@ export function StyleCardView({ style, currency, seesPrices, select, productHref
   const words = useOrderingWords()
   const { t, locale } = words
   const name = styleName(style, locale)
-  const price = seesPrices ? words.price(style.priceFrom, currency) : null
+  // owr-s4-33 (plan row 13, 4A): the agreed price as the design says it (one, or the lowest – the highest), else none.
+  const price = seesPrices ? agreedPriceText(style.agreed, currency, words.price) : null
   const onKey = (event: KeyboardEvent<HTMLElement>) => {
     if (!select || event.target !== event.currentTarget) return
     if (event.key === ' ') {
@@ -80,7 +81,7 @@ export function StyleCardView({ style, currency, seesPrices, select, productHref
             <dd>{style.range || '—'}</dd>
           </div>
         </dl>
-        {price ? <p className="fw-pcat-price">{t('card.from', { price })}</p> : null}
+        {price ? <p className="fw-pcat-price">{price.text}</p> : null}
       </div>
     </Card>
   )

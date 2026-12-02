@@ -8,7 +8,10 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../../lib/testing/two-brands'
-import { styleDetail } from '../../neworder/design-data'
+import { catalogueRead, styleDetail } from '../../neworder/design-data'
+import { agreedPriceText } from '../model'
+import { ProductGroups } from '../view/ProductGroups'
+import { StyleCardView } from '../view/StyleCards'
 import { fetchOrdersWith, fetchTechPacks, type PortalOrderRow, type PortalProductSizes, type PortalTechPackRow } from './api'
 import { agreedPricesHref, bandPictureOf, changeHrefOf, keptOrders, materialOf, measuresOf, newestPacksFirst, orderCountOf, pictureOf, portalProductOf, portalSheetFactsOf, productHref, productTabOf, readStateOf, sheetPicturesOf, sizesAnswerOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
 import { ProductPageView, type ProductPageModel } from './view/ProductPageView'
@@ -71,10 +74,12 @@ describe('no cost, no route, no revision, no product code; a price only with the
     expect(page.price).toBeNull()
     expect(page.orders).toBeNull()
   })
-  it('with the price grain: the "from" price as the read sends it — owr-s4-14b (item 10, design prod.js:82): no price per colour any more', () => {
+  // Pin moved (owr-s4-33, plan row 13, the Owner's 4A): the AGREED prices as the read sends them, never the price list's "from".
+  it('with the price grain: the agreed prices as the read sends them — owr-s4-14b (item 10, design prod.js:82): no price per colour any more', () => {
     const detail = styleDetail(true)
     const page = portalProductOf(detail, [], PREFIX, 'en')
-    expect(page.price).toEqual({ currency: detail.currency, from: detail.style.priceFrom ?? null })
+    expect(page.price).toEqual({ currency: detail.currency, agreed: detail.style.agreed ?? null })
+    expect(JSON.stringify(page)).not.toContain('priceFrom')
     expect(page.orders).toEqual([])
   })
   it('the orders read keeps no amount, even when the API sends one to a person with the price grain', async () => {
@@ -696,5 +701,75 @@ describe('owr-s4-20c — the customer\'s product page: the order rows\' words, a
     expect(page.orders?.[0]?.subject).toBe('PO look test')
     const typed = portalProductOf(detail(), [{ ...betaOrder, customerRef: 'PO look test', subject: 'Spring kit 2026' }], PREFIX, 'en', null)
     expect(typed.orders?.[0]?.subject).toBe('Spring kit 2026')
+  })
+})
+
+// ---- owr-s4-33 (plan row 13, design/full-list-2026-12-02; the Owner's 4A of 2026-12-02: "a portal product with no agreed price shows NO
+// price"; design prod.js:42 priceWord, :82 "Your price", :148 the card's green flag) ------------------------------------------------------
+describe('owr-s4-33 — the customer\'s AGREED price as the design, and none when nothing is agreed', () => {
+  const euro = (value: string) => `€ ${value}`
+  it('ONE rule: one price, or the lowest – the highest; nothing agreed or no grain → no price at all', () => {
+    expect(agreedPriceText({ low: '480.00', high: '520.00' }, 'EUR', euro)).toEqual({ text: '€ 480.00 – € 520.00', range: true })
+    expect(agreedPriceText({ low: '265.00', high: '265' }, 'EUR', euro)).toEqual({ text: '€ 265.00', range: false })
+    expect(agreedPriceText(null, 'EUR', euro)).toBeNull()
+    expect(agreedPriceText(undefined, 'EUR', euro)).toBeNull()
+    expect(agreedPriceText({ low: '480.00', high: '520.00' }, 'EUR', () => null)).toBeNull()
+  })
+
+  const read = catalogueRead()
+  const groups = (seesPrices: boolean, locale: 'en' | 'it' = 'en') =>
+    render(createElement(ProductGroups, { styles: seesPrices ? read.styles : catalogueRead({}, false).styles, pictures: {}, currency: read.currency, seesPrices, addHeld: null }), locale)
+  it('the Products cards: a green flag with the agreed price or range; a product with nothing agreed has NO price; never "from"', () => {
+    const html = groups(true)
+    const pills = [...html.matchAll(/<span class="[^"]*nds-pill[^"]*success[^"]*"[^>]*>([^<]*)</g)].map((match) => match[1])
+    expect(pills).toHaveLength(2)
+    expect(pills[0]).toMatch(/480.*–.*520/)
+    expect(pills[1]).toMatch(/265/)
+    expect(pills[1]).not.toContain('–')
+    expect(textOf(html)).not.toMatch(/\bfrom\b|48[.,]50/i)
+    expect(textOf(groups(true, 'it'))).not.toMatch(/\bda €/i)
+    // Without the price grain: no price at all.
+    expect(groups(false)).not.toMatch(/€|480|265/)
+  })
+  it('the picker\'s cards (the same card part): the agreed price or none, never "from"', () => {
+    const [own, range, gloves] = read.styles
+    const card = (style: (typeof read.styles)[number]) => textOf(render(createElement(StyleCardView, { style, currency: read.currency, seesPrices: true }), 'en'))
+    expect(card(own!)).toMatch(/480.*–.*520/)
+    expect(card(range!)).toMatch(/265/)
+    expect(card(gloves!)).not.toMatch(/€/)
+    for (const style of read.styles) expect(card(style)).not.toMatch(/\bfrom\b/i)
+  })
+  const page = (detail: ReturnType<typeof styleDetail>, locale: 'en' | 'it' = 'en') =>
+    render(
+      createElement(ProductPageView, {
+        model: { state: 'ready', tab: 'overview', page: portalProductOf(detail, [], PREFIX, locale), askHref: `${PREFIX}/orders/new`, askHeld: null, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: `${PREFIX}/agreed-prices`, techPacks: null },
+      }),
+      locale,
+    )
+  const withAgreed = (agreed: { low: string; high: string } | null) => {
+    const detail = styleDetail(true)
+    return { ...detail, style: { ...detail.style, agreed } }
+  }
+  it('Your price: the range in bold "for one piece, by quantity and material."; one price "for one piece."; none "No agreed price yet."', () => {
+    const ranged = page(withAgreed({ low: '480.00', high: '520.00' }))
+    expect(ranged).toMatch(/<b>[^<]*480[^<]*–[^<]*520[^<]*<\/b> for one piece, by quantity and material\./)
+    expect(page(withAgreed({ low: '265.00', high: '265.00' }))).toMatch(/<b>[^<]*265[^<]*<\/b> for one piece\./)
+    expect(textOf(page(withAgreed(null)))).toContain('No agreed price yet.')
+    expect(textOf(page(withAgreed(null)))).not.toMatch(/€/)
+    expect(page(withAgreed({ low: '480.00', high: '520.00' }), 'it')).toMatch(/<\/b> per un pezzo, secondo la quantità e il materiale\./)
+    expect(textOf(page(withAgreed(null), 'it'))).toContain('Ancora nessun prezzo concordato.')
+    // Without the grain: the role's words, no price.
+    expect(textOf(page(styleDetail(false)))).toContain('Prices are not part of your access.')
+  })
+  it('the "from" words are gone in en and it; the new ones are there', () => {
+    const flat = (value: unknown, at = ''): Record<string, unknown> =>
+      value && typeof value === 'object' ? Object.assign({}, ...Object.entries(value).map(([key, inner]) => flat(inner, at ? `${at}.${key}` : key))) : { [at]: value }
+    for (const locale of LOCALES) {
+      const product = flat(CATALOGUE[locale]['portal-product'] ?? {})
+      const ordering = flat(CATALOGUE[locale]['portal-ordering'] ?? {})
+      expect(['overview.price.from', 'list.from'].filter((key) => key in product), locale).toEqual([])
+      expect('card.from' in ordering, locale).toBe(false)
+      expect(['overview.price.one', 'overview.price.range', 'overview.price.none'].filter((key) => !(key in product)), locale).toEqual([])
+    }
   })
 })
