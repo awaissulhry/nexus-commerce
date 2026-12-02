@@ -4,7 +4,8 @@ import type { ReactNode } from 'react'
 import { Calendar, Camera, Check, Clock, Lock, Send } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
-import { formatDateTime } from '../../../../../lib/i18n/format'
+// owr-s5-31 step 3 (look10 S5-19 (4); P core.js:343 fmtT "26/11 07:55"): the web's shared short day-and-time, never a new one.
+import { formatDayTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { OfficeFlag } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import { PartFailed, PartReading, Section } from '../../../../../lib/record-sections/Kit'
@@ -156,7 +157,7 @@ function LateRow({ late, open, children }: { late: LateWarning; open: boolean; c
   const t = useT(BASKETS_NAMESPACE)
   const locale = useLocale()
   const says = open ? t('floor.lateSays', { count: late.days }) : t('floor.lateSaid', { count: late.days })
-  const small = [late.by ?? t('floor.theFloor'), formatDateTime(late.at, { locale }), open ? t('floor.notKnown') : null].filter((part): part is string => !!part).join(' · ')
+  const small = [late.by ?? t('floor.theFloor'), formatDayTime(late.at, { locale }), open ? t('floor.notKnown') : null].filter((part): part is string => !!part).join(' · ')
   return (
     <li className="fw-ff-row" data-open={open || undefined}>
       <Clock size={15} aria-hidden />
@@ -195,7 +196,7 @@ function PhotoRow({ photo, children }: { photo: FloorPhoto; children?: ReactNode
               {' · '}
             </>
           ) : null}
-          {formatDateTime(photo.at, { locale })}
+          {formatDayTime(photo.at, { locale })}
         </small>
       </span>
       {children}

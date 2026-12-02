@@ -109,6 +109,17 @@ describe('owr-s5-29 step 2 — the card drawn (look S2-14 / M-86)', () => {
     expect(html.match(/class="fw-sec-n"[^>]*>2</)).not.toBeNull()
   })
 
+  // owr-s5-31 step 3 (look10 S5-19 (4); P core.js:343 fmtT "26/11 07:55"): the day and the time, no year — the web's shared formatDayTime
+  // (lib/i18n/format; Europe/Rome: 08:01 UTC on 26 November is 09:01), in a warning's small line and a photo's.
+  it('the times as the design says them: "26/11 09:01", never "26/11/2026, 09:01"', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const text = textOf(draw(model(full), locale))
+      expect(text).toContain('B-0402 · 26/11 09:01')
+      expect(text).toContain('· 26/11 09:04 ·')
+      expect(text).not.toContain('26/11/2026')
+    }
+  })
+
   it('order: the open warning, the answered one, then the photos oldest first', () => {
     const text = textOf(draw(model(full)))
     const order = ['The floor says:', 'The floor said:', 'Quality check · Photo of the front', 'Sewing', 'Kept inside'].map((words) => text.indexOf(words))
