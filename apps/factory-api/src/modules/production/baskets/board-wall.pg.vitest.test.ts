@@ -145,6 +145,8 @@ describe('the brand wall on the office board (workorders.view)', () => {
       // Keep inside behind the same wall: a person limited to P2 finds no photo of P1's order (404), whatever its id.
       const fileId = (read.photos as Json[])[0]?.fileId ?? newId()
       expect((await call('onlyP2', 'POST', `/production/baskets/from-the-floor/photos/${fileId}/keep`, { salesOrderId: order.orderId })).statusCode).toBe(404)
+      // owr-s5-32 step 2: Share with the customer (the named exception) behind the same wall: 404, whatever its id.
+      expect((await call('onlyP2', 'POST', `/production/baskets/from-the-floor/photos/${fileId}/share`, { salesOrderId: order.orderId })).statusCode).toBe(404)
     }
     const late = await ok('lead', 'POST', '/production/baskets/late', { bundleIds: [A.bundle1], days: 2, reason: 'MATERIAL', clientEventId: `late-${run}-0001` }, 201)
     const lateId = late.warnings[0].id
