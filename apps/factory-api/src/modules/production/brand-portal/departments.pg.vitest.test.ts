@@ -152,6 +152,7 @@ beforeAll(async () => {
     { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session']) as keyof typeof SESSIONS] ?? null) },
   )
   w = await productionTwoBrands({ db: h.db, database: h.database, app: officeApp, namespace: NS })
+  expect([w.a.partyId, w.b.partyId]).toEqual([ids.a, ids.b])
   await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
     for (const partyId of [ids.a, ids.b]) {
       const settings = await client.portalSettings.findUnique({ where: { id: partyId }, select: { id: true, version: true } })
