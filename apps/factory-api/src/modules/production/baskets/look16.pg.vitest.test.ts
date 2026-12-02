@@ -361,3 +361,79 @@ describe('owr-s5-43 step 5 (look W-85 (2)) — the quality part belongs to the q
     expect(read.quality).toMatchObject({ operationId: A.qc, atQuality: true, ticks: { required: 1, done: 0 }, photos: { required: 1, done: 0 } })
   })
 })
+
+// ---- step 1 × the wall (the lead's ask, 2026-12-02) -------------------------------------------------------------------------------
+
+describe('owr-s5-43 step 1 × the wall — a hold never opens what the restriction or the team rule hides', () => {
+  const hold = () => replica(`UPDATE "WorkOrder" SET "heldFromStatus" = status, status = 'ON_HOLD', "holdReason" = 'Made-up: an open technical question', "heldAt" = now() WHERE id = $1`, [A.wo1])
+  const lift = () => replica(`UPDATE "WorkOrder" SET status = "heldFromStatus", "heldFromStatus" = NULL, "holdReason" = NULL, "heldAt" = NULL WHERE id = $1`, [A.wo1])
+  const restrict = () => replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [order.id])
+  const unrestrict = () => replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [order.id])
+  /** The order's teams: Line 1 team in charge (a row of the whole order); the made-up Line 2 team names `lineTwo` (a split). */
+  const teamsWith = async (lineTwo: string) => {
+    await replica('UPDATE "OrderTeam" SET "endedAt" = now() WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [order.id])
+    await replica(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge") VALUES ($1, $2, $3, $4, $5, $6, $7, true)`, [newId(), A.tenant, order.companyId, order.partyId, A.siteA1, order.id, A.teamA])
+    await replica(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge", "basketShare", "bundleIds") VALUES ($1, $2, $3, $4, $5, $6, $7, false, 1, $8::uuid[])`, [newId(), A.tenant, order.companyId, order.partyId, A.siteA1, order.id, A.teamB, [lineTwo]])
+  }
+  const ALL_HELD = { start: false, done: false, moveForward: false, moveBack: false, route: false, give: false, flag: false, late: false, takeOver: false }
+
+  beforeAll(async () => {
+    // Bundle 1 was given to nobody (bundle 2 was taken with "Help: take it" in step 2). The phone stands in bundle 1's department now, so
+    // a list that kept it would show it here.
+    expect((await admin('SELECT id FROM "DispatchAssignment" WHERE $1 = ANY("bundleIds") AND "workerId" = $2', [A.bundle1, A.operator])).length, 'bundle 1 is given to nobody').toBe(0)
+    const lead = await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)
+    const step = (lead.route.steps as Json[]).find((one) => one.state === 'HERE')
+    expect(step?.department?.id, 'bundle 1 stands at a step of a department').toBeTruthy()
+    await admin('UPDATE "FloorSession" SET "departmentId" = $2 WHERE id = $1', [A.phoneSession, step!.department.id])
+    // Bundle 1 is Line 1's (the worker's own team): only the restriction or a Line 2 name can hide it.
+    await teamsWith(A.bundle2)
+  })
+
+  it('(a) HELD on a RESTRICTED order, read by a worker it was not given to: RESTRICTED — no picture, no notes, no design page, no photos, no worker, no own columns, every act held; not on his home', async () => {
+    // The control first: held, not restricted, his own team's basket — on his home with "On hold".
+    await hold()
+    try {
+      const listed = ((await ok('worker', 'GET', '/production/baskets/home')).here as Json[]).find((row) => row.bundleId === A.bundle1)
+      expect(listed, 'his own team\'s held basket is listed').toMatchObject({ onHold: true })
+      await restrict()
+      try {
+        const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+        expect(read.refusal).toBeNull()
+        expect(read.restricted).toBe('RESTRICTED')
+        expect(read.picture).toBeNull()
+        expect(read.notes).toEqual([])
+        expect(read.designPageHref).toBeNull()
+        expect(read.basket).toMatchObject({ photos: 0, worker: null, ownColumns: [] })
+        expect(read.can).toEqual(ALL_HELD)
+        expect(read.access).not.toBeNull()
+        expect(homeIds(await ok('worker', 'GET', '/production/baskets/home'))).not.toContain(A.bundle1)
+        // The team leader (need to know: the leader sees it) reads it whole, every act still held by the hold.
+        const lead = await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)
+        expect(lead).toMatchObject({ refusal: null, restricted: null, basket: { onHold: true, restricted: true }, can: { start: false, takeOver: false, done: false, moveForward: false, moveBack: false } })
+      } finally {
+        await unrestrict()
+      }
+    } finally {
+      await lift()
+    }
+  })
+
+  it('(b) HELD and ANOTHER TEAM\'s basket: the read still answers OTHER_TEAM (the one card), every act held; not on the worker\'s home', async () => {
+    await teamsWith(A.bundle1)
+    await hold()
+    try {
+      const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+      expect(read.restricted).toBe('OTHER_TEAM')
+      expect(read.basket.team).toMatchObject({ id: A.teamB })
+      expect(read.can).toEqual(ALL_HELD)
+      expect(homeIds(await ok('worker', 'GET', '/production/baskets/home'))).not.toContain(A.bundle1)
+      // The control: Line 2 names bundle 2 again — bundle 1 is his team's, held, and on his home.
+      await teamsWith(A.bundle2)
+      expect(homeIds(await ok('worker', 'GET', '/production/baskets/home'))).toContain(A.bundle1)
+      expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).restricted).toBeNull()
+    } finally {
+      await lift()
+      await teamsWith(A.bundle2)
+    }
+  })
+})
