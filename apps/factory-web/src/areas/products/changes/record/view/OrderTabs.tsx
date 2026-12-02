@@ -12,6 +12,8 @@ import {
   approversOf,
   CHANGE_EFFECTS,
   CHANGE_PRIORITIES,
+  lineNameOf,
+  lineValueOf,
   linkable,
   orderChanges,
   orderDraftOf,
@@ -36,7 +38,7 @@ import type { ChangeRecordActions, ChangeRecordModel } from '../view-model'
  * one) and what differs, part by part (VersionCompare; "Use as change note" fills the description).
  */
 export function OrderChangeTab({ model, order, actions }: { model: ChangeRecordModel; order: OrderView; actions?: ChangeRecordActions }) {
-  const { t, say, day, when } = useWords()
+  const { t, say, day, when, locale } = useWords()
   const offline = model.live === 'offline'
   const editHeld = !model.can.manage ? { key: 'held.viewOnly' } : order.status === 'DRAFT' ? (offline ? { key: 'held.offline' } : null) : actionHeld(order, 'edit', model.can, offline)
   const draftable = order.status === 'DRAFT' && !editHeld
@@ -210,7 +212,8 @@ export function OrderChangeTab({ model, order, actions }: { model: ChangeRecordM
             label={t('order.lines')}
             columns={[t('order.line.record'), t('order.line.field'), t('order.line.before'), t('order.line.after'), t('order.line.note')]}
             stackOnPhone
-            rows={order.lines.map((line) => ({ id: line.id, cells: [line.recordType, line.field ?? '—', written(line.before), written(line.after), line.note ?? '—'] }))}
+            // owr-s4-36 (BASE look b42-r19): the record, the field and the values in words — never raw JSON or a code name.
+            rows={order.lines.map((line) => ({ id: line.id, cells: [lineNameOf(line.recordType, 'records', t), line.field ? lineNameOf(line.field, 'fields', t) : '—', lineValueOf(line.before, line.field, locale, t), lineValueOf(line.after, line.field, locale, t), line.note ?? '—'] }))}
           />
         </Card>
       )}
@@ -232,12 +235,6 @@ export function OrderChangeTab({ model, order, actions }: { model: ChangeRecordM
 }
 
 /** A CHANGE line's value as written (a number, words, or the JSON of an object); none: a dash. */
-function written(value: unknown): string {
-  if (value === null || value === undefined) return '—'
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value)
-  return JSON.stringify(value)
-}
-
 /** A change order's Impact tab: work in progress per open work order (chosen while a draft, saved as one list) and the drift. */
 export function OrderImpactTab({ model, order, actions }: { model: ChangeRecordModel; order: OrderView; actions?: ChangeRecordActions }) {
   const { t, say } = useWords()
