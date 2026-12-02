@@ -315,8 +315,9 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
         client.measurementProfile.create({ data: { id, partyId: party.id, riderName: rider, garmentType: 'SUIT', revision: 1, measurements: MEASUREMENTS, baseSize: '52', fitNotes: 'Made-up test data.', takenAt, takenBy: 'A made-up fitter', measuredByUserId: people.sam, measuredPlace: 'Seed Factory A showroom (made-up)', privacyNoticeRef: 'proto-privacy-notice-v1', privacyNoticeAt: takenAt, createdAt: takenAt, createdById: people.sam }, select: ID }),
       )
       profileId = madeId
-      // The factory's review (it starts WAITING): confirmed by Sam before the order was confirmed.
-      await client.measurementProfile.updateMany({ where: { id: madeId, reviewStatus: 'WAITING' }, data: { reviewStatus: 'CONFIRMED', reviewedAt: ctx.ago({ days: spec.confirmedDaysAgo + 2 }), reviewedById: people.sam } })
+      // The factory's review (it starts WAITING): confirmed before the order was confirmed — by Olivia (four eyes: Sam measured it,
+      // and nobody confirms their own measures).
+      await client.measurementProfile.updateMany({ where: { id: madeId, reviewStatus: 'WAITING' }, data: { reviewStatus: 'CONFIRMED', reviewedAt: ctx.ago({ days: spec.confirmedDaysAgo + 2 }), reviewedById: people.olivia } })
     }
     const amounts = lineMoney[index]!
     const { id: lineId } = await ctx.put(client, 'SalesOrderLine', `line:${spec.id}:${seq}`, (id) =>
@@ -433,10 +434,12 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
     }
   }
 
-  // 7. The people on the order (P core.js:277-279).
-  for (const person of spec.people)
+  // 7. The office people on the order (P core.js:277-279): Sam made it (CREATOR), the others were ADDED by him (the follower guard,
+  //    202611170601: ADDED names someone else). The customer's portal people (P's Bianca, Dario) are never followers of an order — a
+  //    portal person follows only a project of their own company (the same guard); the order shows them as its customer's people.
+  for (const person of spec.people.filter((who) => who !== 'bianca' && who !== 'dario'))
     await ctx.put(client, 'RecordFollower', `follow:${spec.id}:${person}`, (id) =>
-      client.recordFollower.create({ data: { id, recordType: 'SalesOrder', recordId: orderId, userId: people[person], partyId: person === 'bianca' || person === 'dario' ? party.id : null, reason: 'ADDED', createdAt: confirmedAt, updatedAt: confirmedAt, createdById: people.sam }, select: ID }),
+      client.recordFollower.create({ data: { id, recordType: 'SalesOrder', recordId: orderId, userId: people[person], reason: person === 'sam' ? 'CREATOR' : 'ADDED', createdAt: confirmedAt, updatedAt: confirmedAt, createdById: people.sam }, select: ID }),
     )
 
   // 8. Each order's own facts.
@@ -519,12 +522,8 @@ async function design0107(ctx: ProtoContext, client: FactoryClient, facts: Facts
   await ctx.put(client, 'PartnerTask', 'task:approval:0107', (id) =>
     client.partnerTask.create({ data: { id, companyId: ctx.companyA, partyId, kind: 'APPROVE', recordType: 'ApprovalRequest', recordId: approvalId, recordLabel: spec.number, sourceKey: `ApprovalRequest:${approvalId}`, dueAt, askedById: facts.people.dina, askedByName: 'Dina Designer', createdAt: askedAt, updatedAt: askedAt }, select: ID }),
   )
-  // Line 3: "Sizes come later" (P) — the sizes file asked of the customer.
-  const fileAskAt = ctx.ago({ days: 2 })
-  const dueOn = new Date(Date.UTC(fileAskAt.getUTCFullYear(), fileAskAt.getUTCMonth(), fileAskAt.getUTCDate() + 7))
-  await ctx.put(client, 'CustomerFileAsk', 'file-ask:0107:3', (id) =>
-    client.customerFileAsk.create({ data: { id, companyId: ctx.companyA, partyId, recordType: 'SalesOrder', recordId: orderId, what: 'The sizes of Race suit 3 (a size file)', dueOn, askedById: facts.people.sam, createdAt: fileAskAt, updatedAt: fileAskAt }, select: ID }),
-  )
+  // Line 3: "Sizes come later" (P) — no ask row: the line has no sizes, and the app shows that as the customer's turn. (Neither ask
+  // table fits: CustomerFileAsk is the CUSTOMER asking the factory, FileAsk the office asking its own people or the floor.)
 }
 
 /** 0108: Volta's new design — a SENT request (no order), with the designer (Volta's factory designer Dina follows it). */
