@@ -7,15 +7,16 @@ import { designerPlanOf, orderKeyOf } from './map'
 
 describe('owb-of4 extra step — Give to the designer (bulk on the office sheet)', () => {
   // owr-s2-26 (pin moved; look round 3, C-O6; prototype sheet.js:150 `bulkDesign`: draft, sent, confirmed): an order before production
-  // only — a Sent order (waiting for our yes) or a Confirmed one; in production and later: skipped and counted. A REQUEST row: skipped.
-  it('takes Sent and Confirmed orders not with the designer yet; requests, orders in production or later and the ones already with the designer are skipped and counted', () => {
+  // only — a Sent order (waiting for our yes) or a Confirmed one; in production and later: skipped and counted.
+  // owr-s2-fl2 (pin moved; full list row 7, the Owner's yes 2026-12-02): a Draft or Sent REQUEST row goes too (the route takes requestIds).
+  it('takes Draft and Sent requests and Sent and Confirmed orders not with the designer yet; orders in production or later and the ones already with the designer are skipped and counted', () => {
     const withDesigner = readRow({ id: 'order-9', news: { ...NO_NEWS, withDesigner: true } })
     const waiting = readRow({ id: 'order-3', number: 'SO-2026-0103', life: 'SENT', may: { confirm: false, deleteDraft: false, editLines: null } })
     const shipped = readRow({ id: 'order-4', number: 'SO-2026-0104', life: 'SHIPPED', may: { confirm: false, deleteDraft: false, editLines: null } })
     const rows = [DRAFT_ROW, SENT_ROW, CONFIRMED_ROW, PRODUCTION_ROW, waiting, shipped, withDesigner]
     const plan = designerPlanOf(rows, rows.map(orderKeyOf))
-    expect(plan.go.map((row) => row.id)).toEqual(['order-1', 'order-3'])
-    expect(plan).toMatchObject({ already: 1, other: 4, tooMany: false })
+    expect(plan.go.map((row) => row.id)).toEqual([DRAFT_ROW.id, SENT_ROW.id, 'order-1', 'order-3'])
+    expect(plan).toMatchObject({ already: 1, other: 2, tooMany: false })
     // a Shipped order ticked alone: the act takes none (the band holds it, greyed, with why)
     expect(designerPlanOf(rows, [orderKeyOf(shipped)]).go).toHaveLength(0)
   })
@@ -25,11 +26,13 @@ describe('owb-of4 extra step — Give to the designer (bulk on the office sheet)
     expect(designerPlanOf(rows, rows.map(orderKeyOf)).tooMany).toBe(true)
   })
 
-  it('calls POST /sales/orders/designer with the order ids and the picked person', async () => {
+  // owr-s2-fl2 (pin moved; row 7): ORDER rows go as orderIds, Draft / Sent REQUEST rows as requestIds — ONE call.
+  it('calls POST /sales/orders/designer with the order ids, the request ids and the picked person', async () => {
     const calls: Array<{ path: string; body: unknown }> = []
-    const api = { post: async (path: string, options?: { body?: unknown }) => (calls.push({ path, body: options?.body }), { added: 2 }) } as unknown as ApiClient
-    expect(await giveToDesigner(api, { orderIds: ['order-1', 'order-2'], userId: 'user-7' })).toEqual({ added: 2 })
-    expect(calls).toEqual([{ path: '/sales/orders/designer', body: { orderIds: ['order-1', 'order-2'], userId: 'user-7' } }])
+    const api = { post: async (path: string, options?: { body?: unknown }) => (calls.push({ path, body: options?.body }), { added: 3 }) } as unknown as ApiClient
+    const rows = [{ id: 'order-1', kind: 'ORDER' as const }, { id: 'request-1', kind: 'REQUEST' as const }, { id: 'order-2', kind: 'ORDER' as const }]
+    expect(await giveToDesigner(api, { rows, userId: 'user-7' })).toEqual({ added: 3 })
+    expect(calls).toEqual([{ path: '/sales/orders/designer', body: { orderIds: ['order-1', 'order-2'], requestIds: ['request-1'], userId: 'user-7' } }])
   })
 
   it('the act stands in the bulk bar only for orders.manage (with Confirm and Restrict; owb-of-wf2 O6: no Delete the drafts)', () => {

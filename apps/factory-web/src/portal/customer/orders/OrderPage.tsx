@@ -1139,8 +1139,11 @@ function OrderContainer({ id }: { id: string }) {
   }
   // owr-s2-17 (look C-P7; P/ship.js claimModal: "Tell the factory" is a filled button at once): what is still to fill is said on the
   // press (the window's line), never a pale button.
+  // owr-s2-fl2 (full list row 11, the Owner's yes 2026-12-02; P/ship.js:193 "What is wrong? Say which piece." — no piece list): a
+  // COMPLAINT needs no piece — with none it names its order (the server checks it is the customer's own); the office already asks the
+  // piece for a return only (claim/model.ts:91). A RETURN keeps its piece and its reason (its line drives the credit, the dock, the report).
   const claimMissing = (state: ClaimState): string | null => {
-    if (!claimPieceOf(state)) return pageT('claim.held.piece')
+    if (state.kind === 'RETURN' && !claimPieceOf(state)) return pageT('claim.held.piece')
     if (state.kind === 'RETURN' && !state.reasonCode) return pageT('claim.held.reason')
     if (!state.text.trim()) return pageT('claim.held.text')
     return null
@@ -1153,14 +1156,17 @@ function OrderContainer({ id }: { id: string }) {
       return
     }
     const item = claimPieceOf(claim)
-    if (!item) return
     const words = claim.text.trim()
-    setClaim({ ...claim, busy: true, failed: null })
     let written: Promise<unknown>
     if (claim.kind === 'COMPLAINT') {
-      const body: ComplaintBody = { description: words, salesOrderLineId: item.salesOrderLineId, size: item.size }
+      if (!record) return
+      setClaim({ ...claim, busy: true, failed: null })
+      // owr-s2-fl2 row 11: the piece when one is named, else the order itself
+      const body: ComplaintBody = { description: words, ...(item ? { salesOrderLineId: item.salesOrderLineId, size: item.size } : { salesOrderId: record.order.id }) }
       written = reportComplaint(api, body, keyFor(body))
     } else {
+      if (!item) return
+      setClaim({ ...claim, busy: true, failed: null })
       const body: ReturnRequestBody = { lines: [{ invoiceLineId: item.invoiceLineId, salesOrderLineId: item.salesOrderLineId, size: item.size, quantity: 1, reasonCode: claim.reasonCode, reasonNote: words }] }
       written = requestReturn(api, body, keyFor(body))
     }

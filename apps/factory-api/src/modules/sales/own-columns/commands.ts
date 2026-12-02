@@ -26,8 +26,8 @@ import { actorOf } from '../../../core/context'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { officeContextOf } from '../orders/access'
 import { partnerOrder, portalReader } from '../portal-orders/access'
-import { onDraft, ownDraft, requestView } from '../portal-ordering/requests'
-import { officeDraftWriter, portalWriter, type DraftWriter } from '../portal-ordering/writer'
+import { editableRequest, onEdit, requestView } from '../portal-ordering/requests'
+import { officeAddLineWriter, portalWriter, type DraftWriter } from '../portal-ordering/writer'
 import { NO_OWN_COLUMNS, ownColumnsOf, type RecordOwnColumns } from './read'
 // owb- po2.3: a new own column on an ORDER speaks in its chat (a quiet line; a draft's never does).
 import { writeQuietLineAfter } from '../../../platform/threads/quiet-lines'
@@ -190,15 +190,20 @@ async function useColumnsInCommand(tools: CommandTools, door: ColumnsDoor, recor
   return { added }
 }
 
-/** A DRAFT's columns (the draft's version moves, as every draft write; a sent draft's are frozen: ownDraft's words). */
+/**
+ * A request's columns (its version moves, as every request write): a DRAFT, for either door; a SENT request for the OFFICE only —
+ * owr-s2-fl2 (full list row 9, the Owner's yes 2026-12-02; prototype rec.js:385 "Add a column…" on any office order it may edit, oplus.js:40
+ * lcMay; core.js:496 canEditOrder) — through the office's ONE sent-edit path (portal-ordering/requests.ts editableRequest + onEdit, the
+ * request still SENT inside the command). The customer's portal keeps a sent request as it is (ownDraft's words).
+ */
 async function useOnRequest(writer: DraftWriter, requestId: string, body: UseBody & { readonly version: number }, idempotencyKey?: string) {
-  const row = await ownDraft(writer, requestId)
+  const row = await editableRequest(writer, requestId)
   const door = writerDoor(writer)
-  await onDraft(writer, 'ownColumns.use', row, body.version, { requestId, ...body }, idempotencyKey, async (tools) => {
+  await onEdit(writer, { draft: 'ownColumns.use', sent: 'ownColumns.use' }, row, body.version, { requestId, ...body }, idempotencyKey, async (tools) => {
     await useColumnsInCommand(tools, door, { requestId: row.id, companyId: row.companyId }, body)
     return null // F1: a command answers plain JSON, never undefined
   })
-  return requestView(writer, await ownDraft(writer, requestId))
+  return requestView(writer, await editableRequest(writer, requestId))
 }
 
 /** An order's columns (no version: the order is the factory's; its columns are the customer's, they apply at once). */
@@ -335,7 +340,9 @@ export async function officeCloseColumn(app: FastifyInstance, request: FastifyRe
 }
 
 export async function officeUseOnRequest(app: FastifyInstance, request: FastifyRequest, requestId: string, body: UseBody & { readonly version: number }, idempotencyKey?: string) {
-  const { writer } = await officeDraftWriter(app, request, requestId, ORDERS_MANAGE)
+  // owr-s2-fl2 (full list row 9): the office's ONE writer of a request's lines (a DRAFT: orders.manage over it; a SENT order: the confirmed
+  // order's right exactly — portal-ordering/writer.ts officeAddLineWriter, as Add a line / change / take out on a Sent order).
+  const { writer } = await officeAddLineWriter(app, request, requestId)
   return useOnRequest(writer, requestId, body, idempotencyKey)
 }
 

@@ -40,6 +40,8 @@ import { requestHeadOf, requestTitleOf } from './request-title' // owr-s2-42 ite
 import { useFlowWords } from '../record/flow-words' // owr-s2-42 item 3: "New order", "Draft order" (the band's words)
 import { abilitiesOf, recordTabs } from '../model' // owr-s2-4 (C-O7)
 import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
+import { recordSchema } from '../../../../lib/order-draft/schema' // owr-s2-fl2 row 9: the columns' answer is the request's record
+import { ownColumnsPort, OwnColumnsWindow, type OwnColumn, type OwnValue } from '../../../../lib/order-lines' // owr-s2-fl2 row 9: "Add a column…"
 // ---- end owb-of5
 
 /**
@@ -300,6 +302,44 @@ function OfficeDraftContainer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [held, apply, refused],
   )
+
+  // ---- owr-s2-fl2 (full list row 9, the Owner's yes 2026-12-02; prototype rec.js:385 "Add a column…" / "Columns · n…" on any office order
+  // it may edit, oplus.js:100-119 the window): the customer's own columns on a DRAFT or SENT order — the portal page's ONE window and port
+  // (lib/order-lines), the office door (the customer named for the list); a value saves at once with its own version, as the portal's.
+  const ownPort = useMemo(() => (record && partyId ? ownColumnsPort(api, 'office', partyId) : null), [api, record?.request.id, partyId]) // the request's customer (the office read's party, line ~210)
+  const [ownWin, setOwnWin] = useState<{ columns: OwnColumn[] | null; busy: boolean; refused: string | null } | null>(null)
+  const readColumns = () =>
+    ownPort
+      ? ownPort
+          .list()
+          .then((columns) => setOwnWin((now) => (now ? { ...now, columns } : now)))
+          .catch(() => setOwnWin((now) => (now ? { ...now, columns: [], refused: t('refusal.other') } : now)))
+      : Promise.resolve()
+  const switchColumns = async (ids: string[], dropValues: boolean) => {
+    const current = recordRef.current
+    if (!current || !ownPort) return
+    setOwnWin((now) => (now ? { ...now, busy: true, refused: null } : now))
+    let failed: string | null = null
+    await write(`columns:${ids.join(',')}:${dropValues}`, (version, key) => ownPort.useOnRequest(current.request.id, { version, columnIds: ids, ...(dropValues ? { dropValues: true } : {}) }, recordSchema, key), (error) => {
+      failed = refusalWords(error)
+    })
+    setOwnWin((now) => (now ? { ...now, busy: false, refused: failed } : now))
+  }
+  const saveOwnValue = (lineId: string, columnId: string, value: OwnValue['value'], version: number | null) => {
+    if (held || !ownPort) return
+    void enqueue(async () => {
+      try {
+        const saved = await ownPort.putValue({ line: { kind: 'REQUEST_LINE', id: lineId }, columnId, value, ...(version !== null ? { version } : {}) }, keyFor('own', { lineId, columnId, value, version }))
+        const now = recordRef.current
+        if (!now) return
+        const own = now.request.ownColumns ?? { used: [], values: {} }
+        apply({ ...now, request: { ...now.request, ownColumns: { ...own, values: { ...own.values, [lineId]: { ...(own.values[lineId] ?? {}), [columnId]: saved } } } } })
+      } catch (error) {
+        refused(error)
+      }
+    })
+  }
+  // ---- end owr-s2-fl2 row 9
 
   // ── the header (the mail, Date and delivery) ──────────────────────────────────────────────────────────────────────────
   const saveHeader = useCallback(
@@ -643,7 +683,7 @@ function OfficeDraftContainer() {
     router.replace(withoutAddTerm(window.location.href), { scroll: false })
   }, [addAsked, load, record, office, manages, router])
   // ---- end owr-s2-fl1 row 1
-  return (
+  const view = (
     <OfficeDraftView
       thread={thread}
       model={{
@@ -723,6 +763,14 @@ function OfficeDraftContainer() {
           onAdd: () => setPending(true),
           onDropPending: () => setPending(false),
         },
+        // owr-s2-fl2 (full list row 9): the customer's own columns on the Sent lines (the door: sentAdds)
+        ownColumns: {
+          onOwnValue: (rowId, columnId, value, version) => saveOwnValue(rowId, columnId, value, version),
+          onColumns: () => {
+            setOwnWin({ columns: null, busy: false, refused: null })
+            void readColumns()
+          },
+        },
         pieces: {
           onMode: (mode) => setPiecesWin((now) => (now ? { ...now, mode, typed: true, failed: null } : now)),
           onTotal: (text) => setPiecesWin((now) => (now ? { ...now, total: text, typed: true, failed: null } : now)),
@@ -775,5 +823,40 @@ function OfficeDraftContainer() {
         },
       }}
     />
+  )
+  // owr-s2-fl2 row 9: the customer's own columns' window (the portal page's ONE window), over the page.
+  const usedIds = (record?.request.ownColumns?.used ?? []).map((column) => column.id)
+  return (
+    <>
+      {view}
+      {ownWin && record ? (
+        <OwnColumnsWindow
+          model={{ open: true, door: 'office', columns: ownWin.columns, used: usedIds, values: record.request.ownColumns?.values ?? {}, busy: ownWin.busy, refused: ownWin.refused, writeHeld: held }}
+          actions={{
+            onClose: () => setOwnWin(null),
+            onUse: (ids, dropValues) => void switchColumns(ids, dropValues),
+            onCreate: (input) => {
+              if (!ownPort) return
+              setOwnWin((now) => (now ? { ...now, busy: true, refused: null } : now))
+              ownPort
+                .create(input, keyFor('ownCreate', input))
+                .then(async (column) => {
+                  await readColumns()
+                  if (usedIds.length < 8) await switchColumns([...usedIds, column.id], false)
+                  else setOwnWin((now) => (now ? { ...now, busy: false } : now))
+                })
+                .catch((error: unknown) => setOwnWin((now) => (now ? { ...now, busy: false, refused: refusalWords(error) } : now)))
+            },
+            onCloseColumn: (column) => {
+              if (!ownPort) return
+              ownPort
+                .close(column.id, column.version, keyFor('ownClose', { id: column.id, version: column.version }))
+                .then(() => readColumns())
+                .catch((error: unknown) => setOwnWin((now) => (now ? { ...now, refused: refusalWords(error) } : now)))
+            },
+          }}
+        />
+      ) : null}
+    </>
   )
 }

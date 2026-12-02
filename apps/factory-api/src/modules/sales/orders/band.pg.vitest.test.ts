@@ -43,7 +43,8 @@ describe('BA-1 the band of a Sent order', () => {
     expect(read.statusCode, read.body.slice(0, 300)).toBe(200)
     const answer = read.json()
     // F1 (end run 1): + `people` — the request's followers as faces (owr-s2-1 O14, band.ts: names only; no amount, no price key).
-    expect(Object.keys(answer).sort()).toEqual(['id', 'life', 'may', 'number', 'open', 'party', 'people', 'picture', 'subject', 'version'])
+    // owr-s2-fl2 (full list row 7): + `withDesigner` (the sheet's "With the designer", designer-helps.ts designerFollowed).
+    expect(Object.keys(answer).sort()).toEqual(['id', 'life', 'may', 'number', 'open', 'party', 'people', 'picture', 'subject', 'version', 'withDesigner'])
     expect(JSON.stringify(answer.people)).not.toMatch(/price|amount|total|cost/i)
     expect(answer).toMatchObject({ id: w.ids.rq1, number: 'SEED-RQ-0001', life: 'SENT', party: { id: w.ids.p1 }, may: { confirm: true, picture: true } })
     expect([...keysIn(answer)].filter((key) => MONEY_KEY.test(key))).toEqual([])
@@ -100,5 +101,41 @@ describe('BA-4 Give to the designer', () => {
     const portal = await w.post('sales', '/sales/orders/designer', { orderIds: [w.ids.so2], userId: newId() })
     expect(portal.statusCode).toBe(400)
     expect(portal.json().error.issues[0].path).toBe('body/userId')
+  })
+})
+
+// owr-s2-fl2 (full list row 7, the Owner's yes 2026-12-02; prototype rec.js:104 People `!o.design`, sheet.js:152 the bulk act on draft and
+// sent rows): the band says whether the customer's Factory designer follows the Draft / Sent order; the bulk act takes requestIds too.
+describe('BA-5 row 7 — "Give the graphics to the designer" on a Draft or Sent order', () => {
+  const slot = (designerId: string | null) => [
+    { sql: `UPDATE "PortalSettings" SET "factoryDesignerId" = $2, "factoryDesignerBackupId" = NULL WHERE "partyId" = $1`, values: [w.ids.p1, designerId] },
+    { sql: `INSERT INTO "PortalSettings" (id, "tenantId", "partyId", "factoryDesignerId") SELECT $1, $2, $1, $3 WHERE NOT EXISTS (SELECT 1 FROM "PortalSettings" WHERE "partyId" = $1)`, values: [w.ids.p1, w.tenant, designerId] },
+  ]
+
+  it('the band: withDesigner only while the customer\'s Factory designer follows it (BA-1 put the designer on SEED-RQ-0001)', async () => {
+    await w.planted(slot(null))
+    expect((await band('sales')).json().withDesigner).toBe(false)
+    await w.planted(slot(w.people.designer))
+    expect((await band('sales')).json().withDesigner).toBe(true)
+    expect((await band('sales', w.ids.rq2)).json().withDesigner).toBe(false)
+  })
+
+  it('the bulk act takes Sent orders: the person on each once, one audit row each; one not managed refuses all, nothing written', async () => {
+    const before = (await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'orders.designer.give' AND "recordType" = 'PortalOrderRequest'`, [w.tenant]))[0]!.n
+    const given = await w.post('sales', '/sales/orders/designer', { requestIds: [w.ids.rq2], userId: w.people.priced })
+    expect(given.statusCode, given.body.slice(0, 300)).toBe(200)
+    expect(given.json()).toEqual({ added: 1 })
+    expect((await w.post('sales', '/sales/orders/designer', { requestIds: [w.ids.rq2], userId: w.people.priced })).json()).toEqual({ added: 0 })
+    const follows = await w.admin(`SELECT reason::text AS reason, "createdById" FROM "RecordFollower" WHERE "tenantId" = $1 AND "recordType" = 'PortalOrderRequest' AND "recordId" = $2 AND "userId" = $3`, [w.tenant, w.ids.rq2, w.people.priced])
+    expect(follows).toEqual([{ reason: 'ADDED', createdById: w.people.sales }])
+    expect((await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'orders.designer.give' AND "recordType" = 'PortalOrderRequest'`, [w.tenant]))[0]!.n).toBe(before + 2)
+    // All or nothing: another customer's role sees none (404); an unknown request is the same 404; nothing is written.
+    expect((await w.post('onlyP4', '/sales/orders/designer', { requestIds: [w.ids.rq3], userId: w.people.priced })).statusCode).toBe(404)
+    const followsOfSo1 = async () => (await w.admin(`SELECT id FROM "RecordFollower" WHERE "tenantId" = $1 AND "recordId" = $2`, [w.tenant, w.ids.so1])).length
+    const so1Before = await followsOfSo1()
+    expect((await w.post('sales', '/sales/orders/designer', { orderIds: [w.ids.so1], requestIds: [newId()], userId: w.people.priced })).statusCode).toBe(404)
+    expect(await followsOfSo1()).toBe(so1Before)
+    // Nothing picked: 400 in words.
+    expect((await w.post('sales', '/sales/orders/designer', { userId: w.people.priced })).statusCode).toBe(400)
   })
 })

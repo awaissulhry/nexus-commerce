@@ -186,6 +186,8 @@ export const requestBandContract = defineContract({
        * follows nothing), never a person of another customer. Oldest follow first.
        */
       people: z.array(output({ id: id(), name: z.string(), customer: z.boolean() })).optional(),
+      /** owr-s2-fl2 (full list row 7): the customer's Factory designer (or backup) follows it — the sheet's "With the designer". */
+      withDesigner: z.boolean(),
     }),
   },
 })

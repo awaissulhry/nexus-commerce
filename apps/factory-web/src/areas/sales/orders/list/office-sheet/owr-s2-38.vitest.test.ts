@@ -48,23 +48,23 @@ describe('owr-s2-38 step 2 — the step: ONE designer gives at once, several pic
 describe('owr-s2-38 step 2 — the run over the plan\'s orders', () => {
   it('ONE designer: the designers are read, then ONE give with every order id and that person — no window', async () => {
     const { api, calls } = fakeApi([BEA])
-    const run = await runGiveDesigner(api, [{ id: 'order-1' }, { id: 'order-3' }], 1, t, refusal)
+    const run = await runGiveDesigner(api, [{ id: 'order-1', kind: 'ORDER' }, { id: 'order-3', kind: 'ORDER' }], 1, t, refusal)
     expect(run).toEqual({ kind: 'said', tone: 'success', words: 'Bea Example is on 2 orders now · 1 skipped', gave: true })
     expect(calls).toEqual([
       { method: 'get', path: '/sales/orders/designer/people' },
-      { method: 'post', path: '/sales/orders/designer', body: { orderIds: ['order-1', 'order-3'], userId: 'user-2' } },
+      { method: 'post', path: '/sales/orders/designer', body: { orderIds: ['order-1', 'order-3'], requestIds: [], userId: 'user-2' } }, // owr-s2-fl2: + requestIds
     ])
   })
 
   it('several designers: the pick window, nothing given', async () => {
     const { api, calls } = fakeApi([BEA, CARLO])
-    expect(await runGiveDesigner(api, [{ id: 'order-1' }], 0, t, refusal)).toEqual({ kind: 'pick' })
+    expect(await runGiveDesigner(api, [{ id: 'order-1', kind: 'ORDER' }], 0, t, refusal)).toEqual({ kind: 'pick' })
     expect(calls.filter((call) => call.method === 'post')).toEqual([])
   })
 
   it('no designer: the line says so, nothing given', async () => {
     const { api, calls } = fakeApi([])
-    expect(await runGiveDesigner(api, [{ id: 'order-1' }], 0, t, refusal)).toEqual({ kind: 'said', tone: 'warning', words: 'Nobody has the designer role yet.', gave: false })
+    expect(await runGiveDesigner(api, [{ id: 'order-1', kind: 'ORDER' }], 0, t, refusal)).toEqual({ kind: 'said', tone: 'warning', words: 'Nobody has the designer role yet.', gave: false })
     expect(calls.filter((call) => call.method === 'post')).toEqual([])
   })
 
@@ -73,16 +73,16 @@ describe('owr-s2-38 step 2 — the run over the plan\'s orders', () => {
     expect(await runGiveDesigner(none.api, [], 2, t, refusal)).toMatchObject({ kind: 'said', tone: 'warning', gave: false })
     expect(none.calls).toEqual([])
     const many = fakeApi([BEA])
-    const rows = Array.from({ length: DESIGNER_ORDERS_MAX + 1 }, (_, index) => ({ id: `order-${index}` }))
+    const rows = Array.from({ length: DESIGNER_ORDERS_MAX + 1 }, (_, index) => ({ id: `order-${index}`, kind: 'ORDER' as const }))
     expect(await runGiveDesigner(many.api, rows, 0, t, refusal)).toEqual({ kind: 'said', tone: 'warning', words: `At most ${DESIGNER_ORDERS_MAX} orders at once.`, gave: false })
     expect(many.calls).toEqual([])
   })
 
   it('a refused read: the sheet\'s refusal words, nothing given; a give that joins none: a warning, the sheet reads again', async () => {
     const failed = fakeApi(new Error('no'))
-    expect(await runGiveDesigner(failed.api, [{ id: 'order-1' }], 0, t, refusal)).toEqual({ kind: 'said', tone: 'warning', words: 'refused', gave: false })
+    expect(await runGiveDesigner(failed.api, [{ id: 'order-1', kind: 'ORDER' }], 0, t, refusal)).toEqual({ kind: 'said', tone: 'warning', words: 'refused', gave: false })
     const zero = fakeApi([BEA], 0)
-    expect(await runGiveDesigner(zero.api, [{ id: 'order-1' }], 0, t, refusal)).toMatchObject({ kind: 'said', tone: 'warning', gave: true })
+    expect(await runGiveDesigner(zero.api, [{ id: 'order-1', kind: 'ORDER' }], 0, t, refusal)).toMatchObject({ kind: 'said', tone: 'warning', gave: true })
   })
 })
 

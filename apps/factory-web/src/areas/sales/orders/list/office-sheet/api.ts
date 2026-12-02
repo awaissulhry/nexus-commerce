@@ -135,8 +135,11 @@ export const DESIGNER_ORDERS_MAX = 100
  * chosen office person on each order through the server's ONE people writer (`putPeopleOnOrder`); a person already on an order is
  * kept, not doubled; the answer counts the orders the person joined.
  */
-export function giveToDesigner(api: ApiClient, body: { readonly orderIds: readonly string[]; readonly userId: string }, idempotencyKey: string = newIdempotencyKey()): Promise<{ added: number }> {
-  return api.post('/sales/orders/designer', { body: { orderIds: [...body.orderIds], userId: body.userId }, schema: z.object({ added: z.number() }), idempotencyKey })
+/** owr-s2-fl2 (full list row 7): the picked rows go as orders (ORDER rows) and Draft / Sent orders (REQUEST rows: `requestIds`). */
+export function giveToDesigner(api: ApiClient, body: { readonly rows: readonly Pick<SheetRowRead, 'id' | 'kind'>[]; readonly userId: string }, idempotencyKey: string = newIdempotencyKey()): Promise<{ added: number }> {
+  const orderIds = body.rows.filter((row) => row.kind === 'ORDER').map((row) => row.id)
+  const requestIds = body.rows.filter((row) => row.kind === 'REQUEST').map((row) => row.id)
+  return api.post('/sales/orders/designer', { body: { orderIds, requestIds, userId: body.userId }, schema: z.object({ added: z.number() }), idempotencyKey })
 }
 
 const designerPeopleSchema = z.object({ people: z.array(z.object({ id: z.string(), name: z.string(), me: z.boolean() })) })

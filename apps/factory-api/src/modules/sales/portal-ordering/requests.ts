@@ -697,7 +697,7 @@ function draftOnly(writer: DraftWriter, row: RequestRow): RequestRow {
  * confirmed order's right first (writer.ts officeAddLineWriter, as "+"); the customer's portal keeps a sent request as it is (it
  * withdraws it or asks: ownDraft's words).
  */
-async function editableRequest(writer: DraftWriter, requestId: string): Promise<RequestRow> {
+export async function editableRequest(writer: DraftWriter, requestId: string): Promise<RequestRow> {
   const row = await ownRequest(writer, requestId)
   return writer.door === 'office' && row.status === 'SENT' ? row : draftOnly(writer, row)
 }
@@ -708,7 +708,7 @@ async function editableRequest(writer: DraftWriter, requestId: string): Promise<
  * its version moves (no "saved by": the database keeps a sent request as it was), the audit row under the SENT action (`names.sent`:
  * faces.ts says who reads it), its live pages told (ids only, the party routes it). A stale version names who saved it (409).
  */
-async function onEdit<Result>(writer: DraftWriter, names: { readonly draft: `${string}.${string}`; readonly sent: `${string}.${string}` }, row: RequestRow, version: number, input: unknown, idempotencyKey: string | undefined, work: (tools: CommandTools) => Promise<Result>) {
+export async function onEdit<Result>(writer: DraftWriter, names: { readonly draft: `${string}.${string}`; readonly sent: `${string}.${string}` }, row: RequestRow, version: number, input: unknown, idempotencyKey: string | undefined, work: (tools: CommandTools) => Promise<Result>) {
   if (row.status !== 'SENT') return onDraft(writer, names.draft, row, version, input, idempotencyKey, work)
   if (writer.door !== 'office') throw new InvalidStateError(OFFICE_DRAFT_WORDS.SENT.en) // editableRequest let only the office through
   try {

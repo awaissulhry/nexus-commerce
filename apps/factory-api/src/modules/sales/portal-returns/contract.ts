@@ -222,7 +222,8 @@ const complaintBody = {
   customerRef: text(80).nullish(),
 }
 
-export const reportComplaintContract = defineContract({ body: input({ ...complaintBody, shipmentId: id().nullish(), returnId: id().nullish() }), response: { 201: output({ complaint: complaintRecord, sent }) } })
+// owr-s2-fl2 (full list row 11): + salesOrderId — the order a complaint is about when no piece is named (create.ts ComplaintBody).
+export const reportComplaintContract = defineContract({ body: input({ ...complaintBody, salesOrderId: id().nullish(), shipmentId: id().nullish(), returnId: id().nullish() }), response: { 201: output({ complaint: complaintRecord, sent }) } })
 export const complaintContract = defineContract({ params: complaintParams, response: { 200: output({ complaint: complaintRecord }) } })
 export const complaintsContract = defineContract({
   response: {

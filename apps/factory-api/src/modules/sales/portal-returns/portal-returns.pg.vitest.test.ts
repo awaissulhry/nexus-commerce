@@ -287,6 +287,24 @@ describe('complaints from the portal and their status (SAL-424), the 8D shared (
     expect((await browsers.buyer.get('/portal/complaints')).status).toBe(403)
   })
 
+  // owr-s2-fl2 (full list row 11, the Owner's yes 2026-12-02; prototype ship.js:193 — no piece list): a complaint with no piece names its
+  // order; only the customer's own, with this company (the same words for another's and an unknown id); a piece of another order refused.
+  it('row 11: no piece named — the complaint keeps its order (the customer\'s own); another\'s, an unknown one or a mismatched piece refused', async () => {
+    const order = await one<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0002'`, [T])
+    const sent = await post(browsers.buyer, '/portal/complaints', { description: 'Made-up: the colour is not the one agreed.', salesOrderId: order.id })
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201)
+    expect(sent.body.complaint.request.order).toMatchObject({ id: order.id })
+    expect(await one('SELECT "salesOrderId"::text AS id, channel::text FROM "Complaint" WHERE id = $1', [sent.body.complaint.id])).toEqual({ id: order.id, channel: 'PORTAL' })
+    const refusedWith = async (body: Json) => (await post(browsers.buyer, '/portal/complaints', { description: 'Made-up: x', ...body })).body.error.issues[0]
+    const pick = { path: 'body/salesOrderId', message: 'Pick one of your orders.' }
+    const foreign = await one<{ id: string } | undefined>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND "partyId" <> $2 LIMIT 1`, [T, P1])
+    if (foreign) expect(await refusedWith({ salesOrderId: foreign.id })).toMatchObject(pick)
+    expect(await refusedWith({ salesOrderId: '0190f0e2-0000-7000-8000-00000000abcd' })).toMatchObject(pick)
+    const line = await one<{ id: string }>(`SELECT l.id FROM "SalesOrderLine" l WHERE l."orderId" = $1 ORDER BY l.seq LIMIT 1`, [order.id])
+    const other = await one<{ id: string } | undefined>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND "partyId" = $2 AND id <> $3 LIMIT 1`, [T, P1, order.id])
+    if (other) expect(await refusedWith({ salesOrderLineId: line.id, salesOrderId: other.id })).toMatchObject(pick)
+  })
+
   it("the Quality role follows the seeded complaint's 8D steps; the 8D shared is a copy on the complaint", async () => {
     const list = await ok(browsers.quality, '/portal/complaints')
     expect(list.items.find((item: Json) => item.number === 'SEED-CMP-0001')).toMatchObject({ stepReached: { en: 'D3 Containment' } })

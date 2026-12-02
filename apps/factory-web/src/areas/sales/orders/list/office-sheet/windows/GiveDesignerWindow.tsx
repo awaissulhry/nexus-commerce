@@ -53,7 +53,7 @@ export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: r
     setBusy(true)
     setProblem(null)
     try {
-      const answer = await giveToDesigner(api, { orderIds: rows.map((row) => row.id), userId: picked })
+      const answer = await giveToDesigner(api, { rows, userId: picked })
       const name = people?.find((person) => person.id === picked)?.name ?? ''
       onDone(designerReceiptOf(t, answer.added, name, skipped))
     } catch (error) {
