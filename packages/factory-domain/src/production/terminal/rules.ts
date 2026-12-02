@@ -323,18 +323,81 @@ export interface WorkPlace {
 const where = (place: WorkPlace) => `bundle ${place.bundleCode} at ${operationLabel(place.operation)}`
 const whereShort = (place: WorkPlace) => `${place.bundleCode} at Op ${place.operation.seq}`
 
+// ---- the team leader's take over (owr-s5-41) --------------------------------------------------------------------------------------
+
+/**
+ * owr-s5-41 (full list plan row 5, the Owner's yes of 2026-12-02; design walk 6, look W-6 `otherpaused`; P/fplus.js:137 floorDock
+ * draws Start on a waiting or paused basket, P/core.js:573 start() makes it the one who tapped): a team leader opens a basket another
+ * worker PAUSED and taps Start — the basket is the leader's now. The START takes it over: the paused stretch is CLOSED at that moment
+ * (a HAND_BACK of its own worker, no pieces, the words TAKE_OVER_REASON: its time is kept, never deleted) and the leader's own stretch
+ * opens, in one command (apps/factory-api modules/production/terminal). Only:
+ *   - a START (Resume, Pause, Hand back and Pieces so far stay the subject's own; owr-s5-16's Pause for another is not a take over)
+ *   - at a site that names workers (a site of stations names no worker: "both named" cannot be; its rule stays as today)
+ *   - the open work is ANOTHER worker's and PAUSED — never RUNNING: a running basket stays refused (the worker is at it)
+ *   - the caller leads the basket's team: the team leader right at the work order's site AND the team they lead today at the device's
+ *     site is the basket's team (its order's open team that names the basket, else the team in charge). A leader of another team, or a
+ *     basket of no team, stays refused.
+ * Everything else a START asks stays the START's own (a hold, a machine not to be used, the floor's readiness, one bundle at a time,
+ * the qualification check, the first piece). The paused worker's pieces so far stay theirs: nothing moves.
+ */
+
+/** The words the closing HAND_BACK keeps (the office reads them in the timing history and the audit). */
+export const TAKE_OVER_REASON = 'Taken over by the team leader.'
+
+/** The closing row's client scan id: from the leader's START (its id), so it is unique on its device and names its START. */
+export const takeOverClientId = (startId: string): string => `take-over:${startId}`
+
+/** What the API reads before the rule (through the tenant's system view: the floor role reads no team). */
+export interface TakeOverFacts {
+  /** The caller holds the team leader right (floor.lead) at the work order's site. */
+  readonly lead: boolean
+  /** The team the caller leads today at the device's site (TeamMember.isLead, the team ACTIVE); null: none. */
+  readonly leaderTeamId: string | null
+  /** The basket's team (its order's open team that names it, else the team in charge); null: none. */
+  readonly basketTeamId: string | null
+}
+
+/** Nobody takes over (not a team leader). */
+export const NO_TAKE_OVER: TakeOverFacts = Object.freeze({ lead: false, leaderTeamId: null, basketTeamId: null })
+
+/** The caller leads the basket's own team (a basket of no team has no team leader). */
+export const leadsBasketTeam = (facts: TakeOverFacts): boolean => facts.lead && facts.leaderTeamId !== null && facts.leaderTeamId === facts.basketTeamId
+
+/** The open stretch a START takes over (another worker's PAUSED work, the caller leading the basket's team, a site of workers), or null. */
+export function takeOverOf(facts: { readonly rows: readonly TimingRow[]; readonly subject: TimingSubject; readonly scanSubject: ScanSubject; readonly takeOver?: TakeOverFacts | undefined }): Stretch | null {
+  if (facts.scanSubject !== 'WORKER' || !facts.takeOver || !leadsBasketTeam(facts.takeOver)) return null
+  const open = openStretchOf(stretchesOf(facts.rows))
+  if (!open || open.open !== 'PAUSED' || open.workerId === null || sameSubject(open, facts.subject)) return null
+  return open
+}
+
+/** The paused worker is not named on a new row until they acknowledge the notice in force (the database's rule): no take over yet. */
+export const takeOverNoticeRefusal = (place: WorkPlace): TimingRefusal =>
+  refusal('OPEN_BY_OTHER', `Another person paused ${where(place)}; their time is not closed for them before they acknowledge the information notice in force (L. 300/1970 art. 4 c.3).`, 'They acknowledge the notice on a tablet first; then take it over.', false)
+
+/** "B-000123 at Op 30 is yours now: the paused time is closed and kept." (the receipt of a take over). */
+export const takeOverWords = (place: WorkPlace): string => `${whereShort(place)} is yours now: the paused time is closed and kept.`
+
 /**
  * Whether the action may be taken on the bundle at the operation (its rows of any kind), for the subject; null when it
  * may. A START on a reported bundle is the scans' ALREADY_REPORTED (the API decides the operation as a report would).
  * Another person's open work is "another person" (never a name: Statuto art. 4; design floor.operation).
+ * owr-s5-41: `takeOver` — a START by the team leader of the basket's team on another worker's PAUSED work may (takeOverOf); a team
+ * leader's START that may not take over is refused in words a team leader reads (the same code, OPEN_BY_OTHER); everyone else as today.
  */
-export function timingRefusal(action: TimingKind, facts: { readonly rows: readonly TimingRow[]; readonly subject: TimingSubject; readonly place: WorkPlace; readonly scanSubject: ScanSubject }): TimingRefusal | null {
+export function timingRefusal(action: TimingKind, facts: { readonly rows: readonly TimingRow[]; readonly subject: TimingSubject; readonly place: WorkPlace; readonly scanSubject: ScanSubject; readonly takeOver?: TakeOverFacts | undefined }): TimingRefusal | null {
   const open = openStretchOf(stretchesOf(facts.rows))
   const mine = open !== null && sameSubject(open, facts.subject)
   const you = facts.scanSubject === 'STATION' ? 'This station' : 'You'
   const other = facts.scanSubject === 'STATION' ? 'Another station works on it' : 'Another person works on it (your team leader can see who)'
   if (action === 'START') {
     if (!open) return null
+    if (!mine && takeOverOf(facts) !== null) return null
+    if (!mine && facts.takeOver?.lead && facts.scanSubject === 'WORKER') {
+      return open.open === 'RUNNING'
+        ? refusal('OPEN_BY_OTHER', `Another person works on it: ${where(facts.place)} is running. A team leader takes over only paused work.`, 'Wait until it is paused or handed back.', false)
+        : refusal('OPEN_BY_OTHER', `Another person works on it: ${where(facts.place)} is paused. Only the team leader of its own team takes it over.`, 'Ask the team leader of its team.', false)
+    }
     if (!mine) return refusal('OPEN_BY_OTHER', `${other}: ${where(facts.place)} is ${open.open === 'RUNNING' ? 'running' : 'paused'}.`, 'Wait until it is handed back or pieces so far are reported, or ask your team leader.', false)
     return open.open === 'RUNNING'
       ? refusal('ALREADY_RUNNING', `${you} started ${where(facts.place)} already; it runs.`, 'Carry on: Pause, Not all good or Finish.')
