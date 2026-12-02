@@ -2,14 +2,14 @@ import type { ProtoContext } from './_proto'
 
 /**
  * The data pack's ONE tiny example (BUILD-BRIEF § 4 step 1; REMOVED before the end): how a pack file writes one row — read the Owner's
- * rows by `ctx.base`, write only `ctx.key` rows through `ctx.put`, upsert with `update: {}`, times from `ctx.ago`. A made-up project.
+ * rows by `ctx.base`, write only `ctx.key` rows through `ctx.put` (it finds the row first and creates it only when missing — never an
+ * upsert), times from `ctx.ago`. A made-up project.
  */
 export async function run(ctx: ProtoContext): Promise<void> {
   await ctx.inTenant((client) =>
-    ctx.put('Project', 'project:example', (id) =>
-      client.project.upsert({
-        where: { id },
-        create: {
+    ctx.put(client, 'Project', 'project:example', (id) =>
+      client.project.create({
+        data: {
           id,
           companyId: ctx.companyA,
           number: 'PROTO-EX-1',
@@ -21,7 +21,6 @@ export async function run(ctx: ProtoContext): Promise<void> {
           updatedAt: ctx.ago({ days: 2 }),
           createdById: ctx.base('actor'),
         },
-        update: {},
         select: { id: true },
       }),
     ),

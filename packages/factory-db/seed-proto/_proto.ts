@@ -18,8 +18,10 @@ import { seedUuid } from '../src/seeding'
  * THE RULES (BUILD-BRIEF § 2; each one broke someone before):
  *   1. Never call a base `seed()` and never write with the namespace 'seed': read the Owner's rows by `ctx.base(key)` or a natural key;
  *      write only rows whose id is `ctx.key(key)`, through `ctx.put` (it records them for the delete list).
- *   2. Idempotent: upsert by the pack's id with `update: {}` — a second run changes nothing and adds nothing.
- *   3. Times relative to the run (`ctx.ago(…)`), written once (`update: {}` keeps the first run's). Never `seedAt`.
+ *   2. Idempotent, and NEVER an upsert (the lead 12-02, S2's find: an append-only table's BEFORE INSERT guard fires again on a native
+ *      ON CONFLICT, and `update: {}` may still touch @updatedAt on a frozen row): `ctx.put` FINDS the row by the pack's id, skips it when
+ *      it is there, else the lane's `create(id)` makes it. A second run changes nothing and adds nothing.
+ *   3. Times relative to the run (`ctx.ago(…)`), written once (a found row is never written again). Never `seedAt`.
  *   4. The database's guards decide the order of writes; never switch a trigger off.
  *   5. A floor row that names a worker needs that worker's acknowledgement of the WORKER_FLOOR notice in force.
  *   6. The walls hold in the data (a design page shared only with its party; measurement pages never FLOOR; `priced: false` …).
@@ -65,15 +67,17 @@ export interface ProtoContext {
   /** Work in the tenant's office scope as `actorId` (default: the base seed's office person, `base('actor')`). */
   inTenant<T>(work: (client: FactoryClient) => Promise<T>, actorId?: string): Promise<T>
   /**
-   * Writes ONE row of the pack: `write(id)` upserts it by that id with `update: {}`; the runner records it for the delete list.
-   * `table` is the Prisma model's name (e.g. 'SalesOrder'), `key` the shared key (BUILD-BRIEF § 3, e.g. 'order:0100').
+   * ONE row of the pack, written at most once: FINDS it by `key(key)` in `table` (the Prisma model's name, e.g. 'SalesOrder') with this
+   * scoped client; when it is there, nothing is written; else `create(id)` makes it (the lane's own typed `client.<model>.create`, never
+   * an upsert). Either way the row is on the delete list. `key` is the shared key (BUILD-BRIEF § 3, e.g. 'order:0100').
    */
-  put<T>(table: string, key: string, write: (id: string) => Promise<T>): Promise<T>
+  put(client: FactoryClient, table: string, key: string, create: (id: string) => Promise<unknown>): Promise<{ readonly id: string; readonly created: boolean }>
   /**
    * Writes the StoredFile row of ONE file of the pack (through `put`, so it is on the delete list): its id `key(input.key)`, its name,
    * type, size and SHA-256 from the lane's manifest row (`files/manifest-<lane>.json`, the same key), its storage key by the files
    * platform's rule (seed-files.ts seedFileKey), the base seed's FAKE store account, AVAILABLE, uploaded at `input.at` (default a day
-   * ago). The walls (rule 6): `priced` false unless said; PARTNER / LINK need `partyId`; FLOOR needs `floorSiteId`. `npm run seed:proto-files`
+   * ago). Found by its id → not written again (rule 2). The walls (rule 6): `priced` false unless said; PARTNER / LINK need `partyId`;
+   * FLOOR needs `floorSiteId`. `npm run seed:proto-files`
    * then puts its bytes.
    */
   putFile(client: FactoryClient, input: ProtoFileInput): Promise<{ readonly id: string }>
@@ -166,15 +170,18 @@ export function protoContext(db: FactoryDatabase, now: Date, records: PutRecord[
     base,
     ago: ({ days = 0, hours = 0, minutes = 0 }) => new Date(now.getTime() - ((days * 24 + hours) * 60 + minutes) * MINUTE_MS),
     inTenant: (work, actorId = base('actor')) => db.withScope({ audience: 'office', tenantId, actorId }, work),
-    async put(table, k, write) {
+    async put(client, table, k, create) {
       const id = key(k)
-      const answer = await write(id)
+      const delegate = (client as unknown as Record<string, { findUnique?: (args: unknown) => Promise<unknown> }>)[table.charAt(0).toLowerCase() + table.slice(1)]
+      if (!delegate?.findUnique) throw new Error(`seed-proto put: ${table} is not a model of the client (its Prisma name, e.g. 'SalesOrder').`)
+      const found = await delegate.findUnique({ where: { id }, select: { id: true } })
+      if (!found) await create(id)
       const seenKey = `${table}:${id}`
       if (!seen.has(seenKey)) {
         seen.add(seenKey)
         records.push({ table, key: k, id, file: file() })
       }
-      return answer
+      return { id, created: !found }
     },
     async putFile(client, input) {
       const bytes = manifestRow(input.lane, input.key, dir)
@@ -208,7 +215,8 @@ export function protoContext(db: FactoryDatabase, now: Date, records: PutRecord[
       }
       const problem = seedFileKeyProblem(tenantId, row)
       if (problem) throw new Error(`seed-proto putFile ${input.key}: ${problem}`)
-      return ctx.put('StoredFile', input.key, (fileId) => client.storedFile.upsert({ where: { id: fileId }, create: row, update: {}, select: { id: true } }))
+      const { id: fileId } = await ctx.put(client, 'StoredFile', input.key, () => client.storedFile.create({ data: row, select: { id: true } }))
+      return { id: fileId }
     },
   }
   return ctx
