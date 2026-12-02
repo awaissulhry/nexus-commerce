@@ -4,7 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PPE_CATEGORIES, type PpeCategory } from '@nexus/factory-domain/product/styles/rules'
-import { lowestPrice, PPE_WORDS, priceShown, rangeLabel, type RangeFilter } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { PPE_WORDS, priceShown, rangeLabel, type RangeFilter } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { isDraftKeeper, portalReader } from '../portal-orders/access'
 import { readCatalogue, type CatalogueStyle } from './catalogue'
@@ -56,7 +56,6 @@ function cardOf(style: CatalogueStyle, extras: CardExtras) {
     sizes,
     range: rangeLabel(sizes),
     ppe: ppeOf(style),
-    priceFrom: asMoney('price', lowestPrice(available.map((colourway) => colourway.price))),
     agreed: asMoney('price', style.agreed), // owr-s4-1: the customer's own agreed prices (the one price function)
     picture: added.picture,
     orders: added.orders,

@@ -10,7 +10,7 @@ import { PORTAL_ADDRESSES_MANAGE, PORTAL_ADDRESSES_VIEW, PORTAL_CATALOGUE_VIEW, 
 import { reorderPlan, type ReorderFacts } from './reorder'
 import { PPE_CATEGORIES } from '../../product/styles/rules'
 import { PPE_WORDS } from './rules'
-import { draftTotals, headerProblems, heldWords, lineProblems, lineShapeProblems, lowestPrice, mayOffer, offeredSizes, rangeLabel, type LineFacts } from './rules'
+import { draftTotals, headerProblems, heldWords, lineProblems, lineShapeProblems, mayOffer, offeredSizes, rangeLabel, type LineFacts } from './rules'
 import { linesOfReady, portalOrderLinesImporter, refusedRowsCsv, uploadVerdicts, type CatalogueEntry } from './upload'
 import { DRAFT_FILE_CATEGORY, DRAFT_FILES_MAX, draftFilePartOf, draftFilesByPart, draftFileWords } from './draft-files' // B-CP-072
 // B-CP-075: every kind of draft line, the people on it, problems per part, the 409 that names the colleague.
@@ -83,12 +83,10 @@ describe('the catalogue (SAL-071)', () => {
     expect(mayOffer({ status: 'ACTIVE', companyId: P2, brandPartyId: null }, P1, A)).toBe(false)
   })
 
-  it('keeps the range order, says the range and the lowest price', () => {
+  it('keeps the range order and says the range', () => {
     expect(offeredSizes(['48', '50', '52', '54'], ['54', '50'])).toEqual(['50', '54'])
     expect(rangeLabel(['48', '50', '52'])).toBe('48–52')
     expect(rangeLabel(['52'])).toBe('52')
-    expect(lowestPrice(['410.000000', null, '395.5'])).toBe('395.50')
-    expect(lowestPrice([null])).toBeNull()
   })
 })
 
