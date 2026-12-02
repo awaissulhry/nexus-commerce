@@ -297,7 +297,13 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
       'portal-jobs': { 'problem.title': 'Segnalate un problema' },
     }
     for (const [ns, words] of Object.entries(voi)) for (const [key, value] of Object.entries(words)) expect(CATALOGUE.it[ns]![key], `${ns} ${key}`).toBe(value)
-    expect(CATALOGUE.it['portal-ordering']!['held.mayNotAsk']).toContain('“Fate una domanda”')
+    // Pin moved (owr-s4-34 #2575, full list row 12): 'held.mayNotAsk' (it quoted “Fate una domanda”) went with "Ask about this style" — no
+    // page says it. Its place, the product page's "Ask the factory for a change", says its words with voi too.
+    expect(CATALOGUE.it['portal-ordering']!['held.mayNotAsk']).toBeUndefined()
+    expect(CATALOGUE.it['portal-product']!['overview.change.title']).toBe('Chiedete una modifica alla fabbrica')
+    expect(CATALOGUE.it['portal-product']!['overview.change.send']).toBe('Chiedete la modifica')
+    expect(CATALOGUE.it['portal-product']!['overview.change.first']).toBe('Scrivete prima cosa deve cambiare.')
+    expect(CATALOGUE.it['portal-product']!['overview.change.failed']).toBe('La richiesta non è stata inviata. Riprovate.')
   })
 
   // pp-fx5 (walk W-14): at 1440 with the conversation hidden, "Messages (2 new)" pushed "Made from your request #1 ›" under the reference
