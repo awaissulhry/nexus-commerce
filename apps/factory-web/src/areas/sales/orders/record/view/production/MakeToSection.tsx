@@ -21,6 +21,9 @@ import { useFlowWords } from '../../flow-words' // owr-s2-16b
 import { goodsLines } from '../../lines-draft' // owr-s2-16b: the count of lines
 import { MockupThumbs } from '../overview/MockupPages' // owr-s2-42 item 5: each line's design page, the Overview's own page read
 import { Shirt } from 'lucide-react' // owr-s2-42 item 5: a line with no picture yet
+import { Printer } from 'lucide-react' // owr-s2-44 item 3b: the design's `printer` icon button
+import { PrintAgainWindow } from '../../print/PrintAgainWindow' // owr-s2-44 item 3b: the order's ONE Print again window (Baskets mounts it too)
+import { printAgainShownOf } from '../../print/model' // owr-s2-44 item 3b: the door's ONE rule (only after the first print)
 
 /** owr-s2-16b (prototype rec.js:466 dstate): the design's state chip — its tone by the band's Design state (null: not sent). */
 const DESIGN_TONE = { NONE: 'neutral', APPROVED: 'success', WAITS: 'info', CHANGE: 'warning' } as const
@@ -38,6 +41,12 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
   // owb-of6 step 1 (design § 5k "What we make it to": Place the scan code): production.print.start, or the designer on the order (ss2b).
   const [placeOpen, setPlaceOpen] = useState(false)
   const mayPlace = (!!model.can.printStart || !!model.can.viewOwn) && (order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')
+  // owr-s2-44 (item 3b, look round 9 S2-14; prototype rec.js:466-467 `rpMay(o) ? ibtn('modal', 'reprint|…', 'printer', 'Print again…')`): on the
+  // real page (the flow's face) a printed order's head carries the design's icon button beside "Place the scan code…" — the SAME door as
+  // Baskets' "Print again…" (WorkOrdersSection): the ONE rule printAgainShownOf (production.print.start, in production or later, printed
+  // once) and the ONE window PrintAgainWindow (S3's). The words stay in Baskets' head (the design: "its words stand in the head of Baskets").
+  const [againOpen, setAgainOpen] = useState(false)
+  const mayPrintAgain = !!model.flow && printAgainShownOf({ status: order.status, workOrders: order.chain.workOrders.length }, !!model.can.printStart)
   const t = useT('orders')
   const d = useT(DEPTH)
   const locale = useLocale()
@@ -169,8 +178,9 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
   )
 
   return (
-    <Section id="specs" {...sectionMarkOf(model.flow, 'specs')} title={t('productionTab.specs.title')} count={model.flow ? goodsLines(order).length : undefined} answer={designAnswer ?? answer} buttons={mayPlace ? [<PlaceScanCodeButton key="place" onOpen={() => setPlaceOpen(true)} />] : []} info={<p>{t('productionTab.specs.infoBody')}</p>}>
+    <Section id="specs" {...sectionMarkOf(model.flow, 'specs')} title={t('productionTab.specs.title')} count={model.flow ? goodsLines(order).length : undefined} answer={designAnswer ?? answer} buttons={[...(mayPlace ? [<PlaceScanCodeButton key="place" onOpen={() => setPlaceOpen(true)} />] : []), ...(mayPrintAgain ? [<ToolbarButton key="printAgain" variant="boxed" icon={<Printer size={14} aria-hidden />} label={f('production.printAgain')} aria-haspopup="dialog" tooltipAlign="end" onClick={() => setAgainOpen(true)} />] : [])]} info={<p>{t('productionTab.specs.infoBody')}</p>}>
       <PlaceScanCodeWindow open={placeOpen} onClose={() => setPlaceOpen(false)} companyId={order.companyId} orderId={order.id} />
+      {mayPrintAgain ? <PrintAgainWindow open={againOpen} onClose={() => setAgainOpen(false)} companyId={order.companyId} orderId={order.id} /> : null}
       {/* owr-s2-42 (item 5, look round 8 S2-14; prototype rec.js:467-468): on the real page (the flow's face) the design's body — the design's
           chip in the answer, then each line's design page in a row (a press opens it big); without a design page to show, each line's own
           picture. No "Our pattern" list (its "Pattern version" chips, Versions, "Ask for a design change…"), no "Customer's tech pack": the

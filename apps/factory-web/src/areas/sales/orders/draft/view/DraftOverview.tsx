@@ -82,11 +82,13 @@ export function addPeopleOf(may: boolean, frame: Pick<RecordFrameState, 'openDoo
   // lives in the office's ONE chat panel opens the SAME door as the confirmed order's band (areas/_shared/record-frame/BandPeopleFaces.tsx
   // onOpen): the panel at the page's record (the frame's showThread), then that chat's info with its Add people box open (S1's
   // `askChatInfo`: the members, the customer's and the factory's candidates; the add is S1's people command — no new write path).
+  // owr-s2-44 (item 4a, look round 9 S2-17; prototype app.js:119 `chatPeople(key){ … UI.chat.info = true; UI.chat.addp = false; }`): the info
+  // opens with its Add people box CLOSED — "N people on this order · + Add people" — the person presses "+ Add people" there.
   const show = frame.showThread
   if (chat && show) {
     return () => {
       show()
-      askChatInfo(chat, { add: true, opened: true })
+      askChatInfo(chat, { opened: true })
     }
   }
   // A Draft (S1's chat reads no draft) or no chat panel (a window page): the page thread's Followers, as before.

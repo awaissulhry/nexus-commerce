@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeftRight, Banknote, Equal, EqualNot, Lock, Minus, Tags } from 'lucide-react' // owr-s2-42 item 9: the design's `bank` = Banknote
+import { ArrowLeftRight, Equal, EqualNot, Lock, Minus, Tag as TagIcon, Tags } from 'lucide-react' // owr-s2-44 item 2: Open Prices wears the design's `tag` (rec.js:680)
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -82,10 +82,11 @@ export function PriceCheckSection({ model, actions, pricesHref = null }: { model
       </Button>
     ) : null
   // owr-s2-7 step 2 (R3 § 1 C; prototype rec.js:681 — moved on purpose: "no door to a Prices page" while Prices was OUT): Open Prices.
+  // owr-s2-44 item 2 (look round 9; prototype rec.js:680 `sbtn('go', …, 'Open Prices', 'tag')`): its icon is the design's `tag`, not the banknote.
   const open = pricesHref ? (
     <Button key="prices" asChild size="sm" variant="secondary">
       <a href={pricesHref}>
-        <Banknote size={14} aria-hidden /> {t('priceCheck.openPrices')}
+        <TagIcon size={14} aria-hidden /> {t('priceCheck.openPrices')}
       </a>
     </Button>
   ) : null

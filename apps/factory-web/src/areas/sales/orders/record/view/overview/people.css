@@ -10,3 +10,17 @@
     justify-self: end;
   }
 }
+
+/* owr-s2-44 (item 4c, look round 9 S2-41; prototype rec.js:104 People `sec({ acts: Add people + Give the graphics to the designer, info })`):
+   in a narrow card (the kit wraps the marked head at 520 px) the head keeps "People n" and its ⓘ on ONE row, and the doors take the row under
+   it, the whole card's width: each door wraps inside the card, never past its edge (look round 9: "Give the graphics to the designer" ran to
+   x 388 on a 374 px card and the ⓘ dropped to a row of its own). Only S2's own doors are placed here; the kit's head is not restyled. */
+@container fw-so-ov-card (max-width: 520px) {
+  .fw-so-people.fw-ro-marked > .fw-ro-head > .fw-flow-peopledoors {
+    order: 1;
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+}

@@ -37,8 +37,8 @@ vi.mock('@nexus/ui/components', async (original) => {
 describe('owr-s2-42 item 1 — r10: on the flow face no reapproval or deposit notice over a tab (no "1 more notice" fold there)', () => {
   const view = read('./record/view/OrderRecordView.tsx')
 
-  it('the reapproval banner ("Waiting for the customer to accept the change · Amended · rev n") stands on Overview only on the flow face', () => {
-    expect(view).toContain("{order.reapprovalNeededAt && !isFinal(order) && (!model.flow || model.tab === 'overview') && (")
+  it('the reapproval banner ("Waiting for the customer to accept the change · Amended · rev n") never stands on the flow face (owr-s2-44 item 1: not on Overview either)', () => {
+    expect(view).toContain('{order.reapprovalNeededAt && !isFinal(order) && !model.flow && (')
     // ONE reapproval banner on the page, never a second copy.
     expect(view.match(/order\.reapprovalNeededAt &&/g)?.length).toBe(1)
   })
@@ -108,7 +108,7 @@ describe('owr-s2-42 item 3 — the Sent page: the chat\'s title is the band\'s; 
     expect(read('./draft/view/OfficeDraftView.tsx')).toContain('const { number, subject } = requestHeadOf(model.band, record?.request)')
   })
 
-  it('(b) a Sent order in the chat panel: the panel at the record, then ITS chat info with the Add people box open (S1\'s door, no copy)', () => {
+  it('(b) a Sent order in the chat panel: the panel at the record, then ITS chat info with the Add people box closed (S1\'s door, no copy; owr-s2-44 item 4a: app.js:119 addp = false)', () => {
     const asks: ChatInfoAsk[] = []
     const stop = onChatInfoAsk((ask) => void asks.push(ask))
     const steps: string[] = []
@@ -118,8 +118,8 @@ describe('owr-s2-42 item 3 — the Sent page: the chat\'s title is the band\'s; 
     add?.()
     stop()
     expect(steps).toEqual(['show'])
-    expect(asks).toEqual([{ chat: { recordType: 'PortalOrderRequest', recordId: 'rq-1' }, add: true, opened: true }])
-    expect(takePendingAdd({ recordType: 'PortalOrderRequest', recordId: 'rq-1' })).toBe(true)
+    expect(asks).toEqual([{ chat: { recordType: 'PortalOrderRequest', recordId: 'rq-1' }, add: false, opened: true }])
+    expect(takePendingAdd({ recordType: 'PortalOrderRequest', recordId: 'rq-1' })).toBe(false)
   })
 
   it('(b) a Draft (S1\'s chat reads no draft) or no chat panel: today\'s Followers door; a reader who may not: no door', () => {
@@ -136,7 +136,8 @@ describe('owr-s2-42 item 3 — the Sent page: the chat\'s title is the band\'s; 
     expect(view).toContain("{...(record.request.status === 'SENT' ? { record: { type: 'PortalOrderRequest', id: record.request.id } } : {})}")
     const overview = read('./draft/view/DraftOverview.tsx')
     expect(overview).toContain("import { askChatInfo } from '../../../../../lib/chat-panel/profile/bus'")
-    expect(overview).toContain('askChatInfo(chat, { add: true, opened: true })')
+    expect(overview).toContain('askChatInfo(chat, { opened: true })')
+    expect(overview).not.toContain('add: true')
     expect(overview).not.toContain("'/chat/threads/")
   })
 })
@@ -321,14 +322,23 @@ describe('owr-s2-42 item 8 — the M-40 cards\' corner 12, C-O10a\'s phone cards
 
 // ---- item 9: the banknote (the design's `bank` icon = lucide Banknote; sprite i-bank: a note, a circle, two dots) ---------------------------
 describe('owr-s2-42 item 9 — the portal\'s bank icon is lucide Banknote, never Landmark', () => {
-  const FILES = ['../../../portal/customer/orders/OrdersPage.tsx', '../../../portal/customer/orders/view/PriceCheck.tsx', '../../../portal/customer/documents/view/PayDialog.tsx', '../../../portal/customer/orders/sheet/view/SheetParts.tsx', '../../../portal/shell/nav/portal-nav.ts']
+  // owr-s2-44 item 2 (look round 9): the price check's Open Prices wears the design's `tag` (rec.js:680), not the banknote — four places.
+  const FILES = ['../../../portal/customer/orders/OrdersPage.tsx', '../../../portal/customer/documents/view/PayDialog.tsx', '../../../portal/customer/orders/sheet/view/SheetParts.tsx', '../../../portal/shell/nav/portal-nav.ts']
 
-  it('each of the five places draws Banknote and imports no Landmark', () => {
+  it('each of the four places draws Banknote and imports no Landmark', () => {
     for (const file of FILES) {
       const text = read(file)
       expect(text, file).toMatch(/import \{[^}]*\bBanknote\b[^}]*\} from 'lucide-react'/)
       expect(text, file).not.toContain('Landmark')
     }
+  })
+
+  it('the price check\'s Open Prices draws the design\'s tag (owr-s2-44 item 2), no banknote, no Landmark', () => {
+    const text = read('../../../portal/customer/orders/view/PriceCheck.tsx')
+    expect(text).toMatch(/import \{[^}]*\bTag as TagIcon\b[^}]*\} from 'lucide-react'/)
+    expect(text).toContain("<TagIcon size={14} aria-hidden /> {t('priceCheck.openPrices')}")
+    expect(text).not.toContain('Banknote')
+    expect(text).not.toContain('Landmark')
   })
 
   it('the Orders › Prices row of the portal menu (S1\'s yes, owr-s2-42-NAV-OK)', () => {

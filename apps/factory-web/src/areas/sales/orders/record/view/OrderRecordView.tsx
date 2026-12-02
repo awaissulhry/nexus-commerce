@@ -658,8 +658,13 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           {model.reviewBanner}
           {/* owr-s2-42 (item 1, look round 8 r10; prototype rec.js orderBody "ONE notice, and only on Overview" — every other tab starts with
               its own answer line): on the real page (the flow's face) "Waiting for the customer to accept the change · Amended · rev n" stands
-              on Overview only; Changes › Agreement says it on its own tab. The older face keeps it on every tab. */}
-          {order.reapprovalNeededAt && !isFinal(order) && (!model.flow || model.tab === 'overview') && (
+              on Overview only; Changes › Agreement says it on its own tab. The older face keeps it on every tab.
+              owr-s2-44 (item 1, look round 9 r10): not on Overview either — the design's office draws no notice for it (rec.js:88-89: the
+              office's notices are only "The customer asks for N changes" and "This order came as text"; :88's accept note is the PORTAL's),
+              and its office band no chip (rec.js:81). The office says the wait where the design does: Overview's Asks & changes row
+              ("The changed order waits for the customer to accept it", rec.js:510 — the open REVISED_ORDER ask's row) and Changes ›
+              Agreement (rec.js:579-588, from reapprovalNeededAt). The older face keeps it on every tab. */}
+          {order.reapprovalNeededAt && !isFinal(order) && !model.flow && (
             <Banner
               tone="warning"
               title={t('record.reapproval')}

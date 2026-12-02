@@ -2,7 +2,7 @@
 
 import Link from 'next/link' // owr-s2-7: Open Prices
 import { useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, FileText, Hand, Inbox, RefreshCw } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileText, Hand, Inbox, RefreshCw, Tag as TagIcon } from 'lucide-react' // owr-s2-44 item 2: Open Prices' `tag`
 import { Banner, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatNumber } from '../../../../../../lib/i18n/format'
@@ -104,9 +104,12 @@ function Filled({ order, model, actions, check, stale, taking, problem, title, i
       </Button>
     ) : null,
     // owr-s2-7 step 2 (R3 § 1 C; prototype rec.js:681): Open Prices — Finance › Prices by customer (pricelists.view with the grain).
+    // owr-s2-44 item 2 (prototype rec.js:680 `sbtn('go', `${door}|prices`, 'Open Prices', 'tag')`, both doors): the design's `tag` icon.
     model.can.price && model.can.pricelists ? (
       <Button key="prices" size="sm" variant="quiet" asChild>
-        <Link href={`${model.prefix}/finance/prices-by-customer`}>{t('priceCheck.card.openPrices')}</Link>
+        <Link href={`${model.prefix}/finance/prices-by-customer`}>
+          <TagIcon size={14} aria-hidden /> {t('priceCheck.card.openPrices')}
+        </Link>
       </Button>
     ) : null,
     // F-OL-04: Change our price › lands on Lines at the FIRST line that differs, its Unit price box focused (one edit path).

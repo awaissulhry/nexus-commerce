@@ -14,6 +14,8 @@
 }
 .fw-lt-review-wrap {
   overflow-x: auto;
+  /* owr-s2-44 item 4b: the table stacks by ITS room, as the design's `table.qstk[data-stackw="560"]` (P/app.js fitTables), never the screen's */
+  container-type: inline-size;
 }
 .fw-lt-review-tbl {
   width: 100%;
@@ -72,34 +74,77 @@
 .fw-lt-review-money .is-up .fw-lt-review-v {
   color: var(--nds-danger-text);
 }
-/* 375: each row a small card (the design's `qstk` under its stack width), the money two by two; nothing scrolls sideways. */
-@media (max-width: 559px) {
+/* owr-s2-44 (item 4b, look round 9 W-14e; prototype q-order.css:38-51 `table.qstk.stack`, the window's `data-stackw="560"`): under 560 px of
+   the table's own room each change is ONE small card — the raised surface, a subtle line, corner 10, padding 10 × 12 — its line · what on top
+   with "applies now" at the right, then one row a value: "Before" and "After" in a 104 px label column (11.5 px / 700, the second text
+   colour); the arrow goes. Nothing is cut, nothing scrolls sideways. */
+@container (max-width: 559px) {
+  .fw-lt-review-tbl,
+  .fw-lt-review-tbl tbody {
+    display: block;
+  }
   .fw-lt-review-tbl thead {
     display: none;
   }
+  .fw-lt-review-tbl tbody {
+    display: grid;
+    gap: var(--nds-space-8);
+  }
   .fw-lt-review-tbl tr {
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: var(--nds-space-4) var(--nds-space-8);
-    padding: var(--nds-space-8) 0;
-    border-bottom: 1px solid var(--nds-border-subtle);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--nds-space-6) var(--nds-space-10);
+    align-items: center;
+    padding: var(--nds-space-10) var(--nds-space-12);
+    border: 1px solid var(--nds-border-subtle);
+    border-radius: var(--nds-radius-xl);
+    background: var(--nds-surface-raised);
   }
-  .fw-lt-review-tbl td {
+  .fw-lt-review-tbl td,
+  .fw-lt-review-tbl tr:last-child td {
+    display: block;
     padding: 0;
     border-bottom: 0;
+    min-width: 0;
+    width: auto;
   }
   .fw-lt-review-what {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .fw-lt-review-tbl td.fw-lt-review-end {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .fw-lt-review-tbl td[data-l] {
     grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--nds-space-6) var(--nds-space-10);
   }
   .fw-lt-review-tbl td[data-l]::before {
-    content: attr(data-l) ': ';
+    content: attr(data-l);
+    flex: 0 0 104px;
+    font-size: var(--nds-font-size-xs-plus);
+    font-weight: 700;
     color: var(--nds-text-2);
-    font-weight: 600;
   }
-  .fw-lt-review-arrow {
+  .fw-lt-review-tbl td.fw-lt-review-arrow {
     display: none;
   }
+}
+/* 375: the money two by two. */
+@media (max-width: 559px) {
   .fw-lt-review-money {
     grid-template-columns: 1fr 1fr;
   }
+}
+/* owr-s2-44 (item 4b; prototype v2.css:907 `.tick`): the ask's card is the design's grey card — the raised surface, the border line, corner
+   10 — ticked or not (the DS card's blue wash and blue line are not drawn: no `selected`). */
+.fw-lt-review .fw-lt-review-tick {
+  padding: var(--nds-space-10) var(--nds-space-12);
+  background: var(--nds-surface-raised);
+  border-radius: var(--nds-radius-xl);
 }
