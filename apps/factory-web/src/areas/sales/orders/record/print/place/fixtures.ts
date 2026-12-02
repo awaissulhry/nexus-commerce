@@ -43,7 +43,7 @@ export const designScreen = defineDesignScreen<PlaceScanCodeViewModel>({
   title: 'Place the scan code — drag, pull the corner, the size, six quick places, never under 20 mm; it saves by itself (owb-ss4b, owb-ss-lm2c)',
   view: PlaceScanCodeView,
   cases: [
-    { id: 'usual', label: 'Never placed: the usual place', model: model(usualPlaceOf(ACROSS)), note: 'Top right, 20 mm, 10 mm in. A move saves by itself.' },
+    { id: 'usual', label: 'Never placed: the usual place', model: model(usualPlaceOf(ACROSS)), note: 'Top right, 37 mm (12.5 % of the width), as the design. A move saves by itself.' },
     { id: 'moved', label: 'A saved place, moved', model: model(quickPlaceOf('BOTTOM_LEFT', 30, ACROSS), { saved: SAVED, savedNow: true }), note: 'Saved a moment after the move ended.' },
     { id: 'stopped', label: 'Stopped at 20 mm', model: model({ xMm: 10, yMm: 10, sizeMm: 20 }, { saved: SAVED, why: { key: 'place.why.min', params: { min: 20 } } }) },
     { id: 'printed', label: 'A printed order: Print this page again…', model: model(usualPlaceOf(ACROSS), { saved: { ...SAVED, ...usualPlaceOf(ACROSS) }, act: 'printAgain', pieceIndex: 1 }) },

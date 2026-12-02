@@ -5,7 +5,7 @@ import { clampPlace, MIN_CODE_MM, usualPlaceOf, type PageMm, type Place } from '
 /**
  * owb-ss4 step 4.2 (design plan § 4.1 the card, § 5f the code on every page, § 5zj B "Print 2 · date"; settles L6, L8) — the ONE print
  * sheet, pure: the design pages (one A4 page each: the mockup page drawn whole, the QR of the line's WORK ORDER NUMBER at its placement —
- * none: the usual place, top right, 20 mm — and from the second print on "Print N · date" in its foot), then the basket cards, 2 × 4 on
+ * none: the usual place, top right at 12.5 % of its width — and from the second print on "Print N · date" in its foot), then the basket cards, 2 × 4 on
  * an A4 sheet (105 × 74.25 mm each): the QR of the basket's BN code, the basket number big, the picture, the customer CODE, the due date,
  * the steps as department chips (number, English, Urdu) with a box for a pen tick. Never a customer name, never a price.
  */
@@ -25,8 +25,8 @@ export type CodePlace = Place
 
 /**
  * owb-ss4b: the code's place ON THE DESIGN PAGE, in the page's own millimetres (a PDF page's size, an image's by its shape — the SAME
- * rule as "Place the scan code"): the saved placement kept on the page and never under 20 mm; none: the usual place, top right, 20 mm,
- * 10 mm from the edges (the domain's).
+ * rule as "Place the scan code"): the saved placement kept on the page and never under 20 mm; none: the usual place (owr-s3-24, the
+ * design's: top right at 12.5 % of the page's width; a measurement page bottom right at 17 %).
  */
 export function codePlaceOf(placement: SheetPage['placement'], page: PageMm = A4, /* owr-s3-6: a measurement page's usual place is bottom right */ kind: 'DESIGN' | 'MEASUREMENTS' = 'DESIGN'): CodePlace {
   return placement ? clampPlace(placement, page) : usualPlaceOf(page, kind)

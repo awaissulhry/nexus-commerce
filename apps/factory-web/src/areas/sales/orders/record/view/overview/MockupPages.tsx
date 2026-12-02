@@ -67,7 +67,8 @@ function Pages({ orderId, companyId, pages, drawn, placements, mayPlace, onPlace
   return (
     <div className="fw-mkv">
       <button type="button" className="fw-mkv-stage" onClick={() => setBig(true)} aria-label={f('owr.mock.openBig')} title={f('owr.mock.openBig')}>
-        <PageThumb drawn={shown} fallback={A4_UPRIGHT} code={code.place} waiting={waiting} />
+        {/* owr-s3-24 (prototype ui.js:231 `mockPage(o, i)`): the Overview draws the page WITHOUT its code; the line under it says where it prints. */}
+        <PageThumb drawn={shown} fallback={A4_UPRIGHT} code={null} waiting={waiting} />
         <span className="fw-mkv-zoom">
           <Expand size={13} aria-hidden /> {f('owr.mock.openBigShort')}
         </span>
@@ -105,7 +106,7 @@ function Pages({ orderId, companyId, pages, drawn, placements, mayPlace, onPlace
           ))}
         </div>
       ) : null}
-      {big ? <BigPage pages={pages} index={index} onIndex={setAt} shown={shown} code={code.place} waiting={waiting} download={download} onClose={() => setBig(false)} /> : null}
+      {big ? <BigPage pages={pages} index={index} onIndex={setAt} shown={shown} waiting={waiting} download={download} onClose={() => setBig(false)} /> : null}
       {placing ? (
         <PlaceScanCodeWindow
           open
@@ -147,11 +148,12 @@ export function MockupThumbs({ pagesRead }: { readonly pagesRead?: MockupPagesRe
       {pages.map((entry, k) => (
         <button key={entry.salesOrderLineId} type="button" className="fw-mkv-mk" aria-label={f('owr.mock.thumb', { i: k + 1 })} title={entry.label} onClick={() => setBig(k)}>
           <span className="fw-mkv-mkb">
-            <PageThumb drawn={drawnOf(entry)} fallback={A4_UPRIGHT} code={codeOf(entry)} waiting={waitingOf(entry)} />
+            {/* owr-s3-24 (prototype rec.js:468 `mockPage(o, i, { qr:true })`): here the design draws the code — the same picture as the print window's page. */}
+            <PageThumb drawn={drawnOf(entry)} fallback={A4_UPRIGHT} code={codeOf(entry)} codeSeed={`${entry.salesOrderLineId}:DESIGN`} waiting={waitingOf(entry)} />
           </span>
         </button>
       ))}
-      {open !== null ? <BigPage pages={pages} index={open} onIndex={setBig} shown={drawnOf(pages[open]!)} code={codeOf(pages[open]!)} waiting={waitingOf(pages[open]!)} download={pagesRead.download} onClose={() => setBig(null)} /> : null}
+      {open !== null ? <BigPage pages={pages} index={open} onIndex={setBig} shown={drawnOf(pages[open]!)} waiting={waitingOf(pages[open]!)} download={pagesRead.download} onClose={() => setBig(null)} /> : null}
     </div>
   )
 }
@@ -164,7 +166,7 @@ export function MockupThumbs({ pagesRead }: { readonly pagesRead?: MockupPagesRe
  * xl, as window-width.css leaves an xxl (table) window in its own room; a phone keeps the bottom sheet.
  */
 const ZOOMS = [1, 1.5, 2, 2.5, 3] as const
-function BigPage({ pages, index, onIndex, shown, code, waiting, download, onClose }: { readonly pages: readonly MockPage[]; readonly index: number; readonly onIndex: (index: number) => void; /** The page drawn (the current one), null while it draws. */ readonly shown: ComponentProps<typeof PageThumb>['drawn']; readonly code: ComponentProps<typeof PageThumb>['code']; readonly waiting: string; readonly download?: MockupPagesRead['download']; readonly onClose: () => void }): ReactElement {
+function BigPage({ pages, index, onIndex, shown, waiting, download, onClose }: { readonly pages: readonly MockPage[]; readonly index: number; readonly onIndex: (index: number) => void; /** The page drawn (the current one), null while it draws. */ readonly shown: ComponentProps<typeof PageThumb>['drawn']; readonly waiting: string; readonly download?: MockupPagesRead['download']; readonly onClose: () => void }): ReactElement {
   const f = useFlowWords()
   const [zoom, setZoom] = useState<number>(1)
   const [refused, setRefused] = useState(false)
@@ -221,7 +223,8 @@ function BigPage({ pages, index, onIndex, shown, code, waiting, download, onClos
       {refused ? <Banner tone="danger" title={f('owr.mock.downloadFailed')} /> : null}
       <div className="fw-mkv-bigscroll">
         <div className="fw-mkv-bigpage" style={{ width: `${Math.round(zoom * 100)}%` }}>
-          <PageThumb drawn={shown} fallback={A4_UPRIGHT} code={code} waiting={waiting} />
+          {/* owr-s3-24 (prototype ui.js:248 mockModal `mockPage(o, i)`): "Open big" draws the page without its code. */}
+          <PageThumb drawn={shown} fallback={A4_UPRIGHT} code={null} waiting={waiting} />
         </div>
       </div>
     </Modal>

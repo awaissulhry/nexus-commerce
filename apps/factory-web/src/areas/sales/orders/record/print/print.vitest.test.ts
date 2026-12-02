@@ -107,8 +107,10 @@ describe('Print and start the work: refused / warn / ready', () => {
     expect(printSumOf({ ...PREVIEW, pages: [] })).toEqual({ pages: 0, sheets: 0, cards: 13 })
   })
 
-  it('owb-ss-lm2a — the code in words: the usual place is top right, 20 mm; a saved place says where, how big and who placed it', () => {
-    expect(codeWordsOf(null, A4_UPRIGHT)).toMatchObject({ region: 'TOP_RIGHT', mm: 20, by: null })
+  // owr-s3-24: the usual place is the design's ("code top right · 37 mm" across, 26 mm upright; prototype office.js:158, core.js:405 qrMM).
+  it('owb-ss-lm2a — the code in words: the usual place is top right, 26 mm upright, 37 mm across; a saved place says where, how big and who placed it', () => {
+    expect(codeWordsOf(null, A4_UPRIGHT)).toMatchObject({ region: 'TOP_RIGHT', mm: 26, by: null })
+    expect(codeWordsOf(null, { widthMm: 297, heightMm: 210 })).toMatchObject({ region: 'TOP_RIGHT', mm: 37, by: null })
     const across = { widthMm: 297, heightMm: 210 }
     expect(codeWordsOf({ xMm: 10, yMm: 170, sizeMm: 30, placedBy: { name: 'Dina Designer' } }, across)).toMatchObject({ region: 'BOTTOM_LEFT', mm: 30, by: 'Dina Designer' })
     // A place saved on a bigger page is kept on this one (never off the page).
@@ -174,7 +176,7 @@ describe('Print again: ticks, one-tap reason, the words of a small change, the b
     const form = againFormOnlyOf(pages, { salesOrderLineId: 'line-1', page: 1, kind: 'MEASUREMENTS' })
     expect([...form.pages]).toEqual(['line-1:MEASUREMENTS'])
     expect(againPagesWith(pages, PREVIEW.pages, { salesOrderLineId: 'line-1', page: 1, kind: 'MEASUREMENTS' })).toEqual(pages)
-    expect(codeWordsOf(null, A4_UPRIGHT, 'MEASUREMENTS')).toMatchObject({ region: 'BOTTOM_RIGHT', mm: 20, by: null })
+    expect(codeWordsOf(null, A4_UPRIGHT, 'MEASUREMENTS')).toMatchObject({ region: 'BOTTOM_RIGHT', mm: 36, by: null })
     expect(codeWordsOf(null, A4_UPRIGHT)).toMatchObject({ region: 'TOP_RIGHT' })
   })
 })
