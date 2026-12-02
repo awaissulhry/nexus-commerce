@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { SampleCode } from './card/SampleCode'
 import { designScreen as startScreen } from './fixtures'
+import { A4_UPRIGHT } from './model'
+import { PageThumb } from './view/PageThumb'
 import { PrintStartReady, type PrintStartViewModel } from './view/PrintStartView'
 
 /**
@@ -101,5 +103,27 @@ describe('owr-s3-24 — the window\'s room, corners and type as measured beside 
     const css = source('./print.css')
     expect(css).toContain('.fw-print-card-t { margin: var(--nds-space-12) 0 var(--nds-space-6); }')
     expect(textOf(body(modelOf('ready')))).toContain('The basket card')
+  })
+})
+
+describe('owr-s3-24 (the lead\'s fix) — the order Overview draws its page WITHOUT a code, the print window WITH one (ui.js:231, :248; rec.js:468)', () => {
+  it('the shared tile draws a code only with a place and a seed; with none it draws the page alone', () => {
+    const none = render(createElement(PageThumb, { drawn: null, fallback: A4_UPRIGHT, code: null, waiting: 'Drawing' }))
+    expect(none).not.toContain('fw-print-qrbox')
+    expect(none).not.toContain('fw-bcard-sample')
+    const one = render(createElement(PageThumb, { drawn: null, fallback: A4_UPRIGHT, code: { xMm: 178.3, yMm: 40.1, sizeMm: 26.3 }, codeSeed: 'line-1:DESIGN', waiting: 'Drawing' }))
+    expect(one.match(/<span class="fw-print-qrbox"/g)).toHaveLength(1)
+    // the print window's own tiles keep their code (3 pages in the ready case)
+    expect(body(modelOf('ready')).match(/<span class="fw-print-qrbox"/g)).toHaveLength(3)
+  })
+
+  it('the Overview\'s page and "Open big" pass no code; Production\'s "What we make it to" thumbs keep it (the design draws it there)', () => {
+    const view = source('../view/overview/MockupPages.tsx')
+    const tiles = view.match(/<PageThumb [^>]*\/>/g) ?? []
+    expect(tiles).toHaveLength(4)
+    expect(tiles.filter((tile) => tile.includes('code={null}'))).toHaveLength(3)
+    expect(tiles.filter((tile) => tile.includes('code={codeOf(entry)} codeSeed={`${entry.salesOrderLineId}:DESIGN`}'))).toHaveLength(1)
+    expect(view).not.toContain('code={code.place}')
+    expect(view.slice(view.indexOf('function BigPage('))).toContain('<PageThumb drawn={shown} fallback={A4_UPRIGHT} code={null} waiting={waiting} />')
   })
 })
