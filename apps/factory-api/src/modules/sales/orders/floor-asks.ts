@@ -18,6 +18,8 @@ import type { floorAskView } from './walk-gaps-contract'
 import type { z } from 'zod'
 // owr-s2-9c (web B's ask 08:58): the ask's piece picture — the order read's line picture rule (B-SA-035), read once per distinct line.
 import { linePictureFiles, linePictureKey, smallAddresses, type LinePictureFile } from '../../product/images/small-pictures'
+// owr-s5-38 (S2's yes 2026-12-02; P rec.js:463 `<b class="mono nw">${a.basket}</b> asks the …`): the basket by its NAME, as the floor says it.
+import { basketNameOfCode } from '../../production/baskets/name'
 
 /**
  * owr-s2-9 G1 (walk 88; prototype fplus.js:176-180 askCustBtns / fansModal, 235-238 faskCust / faskAnswer; LF2/plan/PL-walks.md § B):
@@ -119,7 +121,8 @@ function viewOf(row: CallRow, may: boolean, picture: AskPicture | null = null): 
     to: askTo(code, row.askTo) ?? 'TEAM_LEADER',
     since: toUtcIso(row.sentAt),
     state: withCustomer ? 'WITH_CUSTOMER' : row.status === 'ON_THE_WAY' ? 'TAKEN' : 'ASKED',
-    basketCode: row.bundle?.code ?? null,
+    // owr-s5-38: the basket's NAME ("B-0001J2", ./production/baskets/name basketNameOfCode), never its card code "BN-…" (display only).
+    basketCode: row.bundle ? basketNameOfCode(row.bundle.code) : null,
     about: aboutOf(row),
     customerAskedAt: row.customerAskedAt ? toUtcIso(row.customerAskedAt) : null,
     may: { askCustomer: may && !withCustomer, giveAnswer: may && withCustomer },

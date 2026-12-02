@@ -36,7 +36,7 @@ export const floorAskView = output({
   since: instant(),
   /** ASKED (sent, seen) · TAKEN (someone is on it) · WITH_CUSTOMER (asked of the customer, waiting for its answer). */
   state: z.enum(FLOOR_ASK_STATES),
-  /** The basket's code (B-…) for the office; null: an ask on the work order. Never sent to the customer. */
+  /** The basket's NAME (B-0001J2, as the floor says it; owr-s5-38: never its card code BN-…) for the office; null: an ask on the work order. Never sent to the customer. */
   basketCode: z.string().nullable(),
   /** What it is about in words: the product's code and name, its colour and size; null: not known. */
   about: z.string().nullable(),

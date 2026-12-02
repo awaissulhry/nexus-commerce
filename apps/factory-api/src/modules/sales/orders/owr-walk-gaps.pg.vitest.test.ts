@@ -19,6 +19,7 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
 import { ACCEPTANCE_HELD } from './acceptance-state'
 import { NEEDS_ASK_RIGHT } from './ask-acceptance'
 import { CHARGE_AMOUNT_WORDS, CHARGE_NEEDS_PRICES } from './add-charge' // owr-s2-9b G3
+import { basketNameOfCode } from '../../production/baskets/name'
 
 /**
  * owr-s2-9 G1 + G2 (the walk gaps; LF2/plan/PL-walks.md § B) through the app's real routes on a throwaway PostgreSQL 17 database from the
@@ -149,7 +150,9 @@ describe('G1 a worker\'s question passed to the customer', () => {
     const read = await get('sales', `/sales/orders/${S.so2}/floor-asks`)
     expect(read.statusCode, read.body.slice(0, 300)).toBe(200)
     const ask = (read.json().asks as Json[]).find((row) => row.callId === S.call)
-    expect(ask).toMatchObject({ typeCode: 'ASK_LOGO', to: 'DESIGNER', state: 'ASKED', basketCode: S.basketCode, customerAskedAt: null, may: { askCustomer: true, giveAnswer: false } })
+    // owr-s5-38 (S2's yes; P rec.js:463): the row names the basket as the floor does (its NAME), never its card code.
+    expect(ask).toMatchObject({ typeCode: 'ASK_LOGO', to: 'DESIGNER', state: 'ASKED', basketCode: basketNameOfCode(S.basketCode), customerAskedAt: null, may: { askCustomer: true, giveAnswer: false } })
+    expect(ask!.basketCode).not.toMatch(/^BN-/)
     // owr-s2-9c (web B's ask 08:58): the piece picture, as the order read's line picture of the basket's line (or null: none to open).
     expect(ask).toHaveProperty('picture')
     const linePictures = ((await get('sales', `/sales/orders/${S.so2}`)).json().order.lines as Json[]).map((row) => row.picture?.fileId ?? null)
@@ -175,6 +178,7 @@ describe('G1 a worker\'s question passed to the customer', () => {
     expect(message).toMatchObject({ authorKind: 'SYSTEM', authorId: null, authorName: null })
     expect(message.bodyText).toMatch(/question from the factory|domanda dalla fabbrica/i)
     expect(message.bodyText).not.toContain(S.basketCode)
+    expect(message.bodyText).not.toContain(basketNameOfCode(S.basketCode))
     expect(message.bodyText).not.toMatch(/Made-up|worker|operaio/i)
     const call = await one<Json>(`SELECT "customerAskedAt", "customerAskedById" FROM "HelpCall" WHERE id = $1`, [S.call])
     expect(call.customerAskedById).toBe(PEOPLE.designer)
