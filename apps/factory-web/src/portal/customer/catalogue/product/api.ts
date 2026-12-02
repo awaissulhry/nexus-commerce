@@ -12,11 +12,14 @@ import { readFromStore } from '../../../../record-panels/store'
  * owr-s4-14b (item 10): its number, PO, subject and life words (the design's row: `Your order 11 · Spring kit 2026` · Delivered).
  * owr-s4-19 (SP-5 / W67; S2's owr-s2-23): an ORDER row's subject too (the Draft/Sent order's it was confirmed from; null: made in the
  * office), and with `pictures=true` each row's own picture — its small preview's address and its count of styles, never a file id.
+ * owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders` lists drafts): with `drafts=true` a draft keeper's DRAFT orders with the product
+ * too (kind DRAFT: no number, no status, the words "Draft"; the API finds them by a product of their lines and leaves them out for
+ * anyone without the draft right).
  */
 
 const words = z.object({ it: z.string(), en: z.string() })
 const orderRow = z.object({
-  kind: z.enum(['ORDER', 'REQUEST']),
+  kind: z.enum(['ORDER', 'REQUEST', 'DRAFT']),
   id: z.string(),
   customerRef: z.string().nullable(),
   subject: z.string().nullable(),
@@ -26,15 +29,16 @@ const orderRow = z.object({
   // owr-s4-19 (design prod.js:80 `orderPic(o, 28)`; owr-s2-23): the order's own picture (the ONE order picture rule), only these two keys;
   // null: no picture at all; absent: an older answer.
   picture: z.object({ small: z.object({ url: z.string(), expiresAt: z.string() }).nullable(), styleCount: z.number().int() }).nullable().optional(),
-  /** owr-s4-15b (look round 3 SP-5 / W67; design prod.js:36 `prodOrders` leaves a gone order out): the row's status — a CANCELLED one is left out. */
-  status: z.string().optional(),
+  /** owr-s4-15b (look round 3 SP-5 / W67; design prod.js:36 `prodOrders` leaves a gone order out): the row's status — a CANCELLED one is left out.
+   *  owr-s2-fl3: null — a DRAFT row (no status before its Send). */
+  status: z.string().nullable().optional(),
 })
 export type PortalOrderRow = z.infer<typeof orderRow>
 const ordersAnswer = z.object({ items: z.array(orderRow), count: z.number().int() })
 
-/** The customer's orders and requests that name this product (at most 6, newest first as the list sorts them), each with its picture. */
+/** The customer's orders and requests that name this product (at most 6, a draft keeper's drafts first as the list sorts them), each with its picture. */
 export const fetchOrdersWith = (api: ApiClient, code: string, signal?: AbortSignal): Promise<{ items: PortalOrderRow[]; count: number }> =>
-  api.get('/portal/sales-orders', { query: { chip: 'ALL', q: code.slice(0, 80), limit: 6, pictures: 'true' }, schema: ordersAnswer, signal })
+  api.get('/portal/sales-orders', { query: { chip: 'ALL', q: code.slice(0, 80), limit: 6, pictures: 'true', drafts: 'true' }, schema: ordersAnswer, signal })
 
 // ---- owb-pd5 (step 5.0; pd4s s.3): the product's Sizes for its customer — GET /portal/catalogue/:styleId/sizes (the reach of the
 // catalogue's style read: another party's design answers 404; the newest RELEASED revision only; no cost, price, revision or route).

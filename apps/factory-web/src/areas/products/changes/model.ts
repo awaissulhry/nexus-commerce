@@ -22,6 +22,8 @@ import { CHANGE_KINDS, CHANGE_ROWS, CHANGE_TILES, changeListsOf, changeRowId, ty
 import type { CreateOrderBody, CreateRequestBody, UpdateOrderBody, UpdateRequestBody } from '@nexus/factory-domain/product/changes/contracts'
 import { EDIT_REFUSALS } from '@nexus/factory-domain/product/lifecycle/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { formatNumber } from '../../../lib/i18n/format'
+import type { Locale } from '../../../lib/i18n/locales'
 import type { OrderList, OrderRow, OrderView, RequestList, RequestRow, RequestView, SmvWaiting, StyleDetail } from './api'
 
 /**
@@ -696,3 +698,40 @@ export function decideHeld(choice: DecideChoice, reason: string, held: Phrase | 
 
 /** The compare section's name in the page's words (its id; the API's label is English). */
 export const sectionKey = (id: string): string => `section.${id}`
+
+// ---- owr-s4-36 (BASE's look round shot b42-r19: SEED-ECO-0001's "Change lines" drew {"qty":"45.0000"}) -----------------------------------
+/** A decimal in a change line ("45.0000", 45.5): a number of the record, not words. */
+const DECIMAL = /^-?\d+(\.\d+)?$/
+
+/**
+ * A change line's record type and field in the page's words: a known one by its key (`order.line.records.<type>`,
+ * `order.line.fields.<field>`), any other as its own name split into words ("RouteStep" → "route step") — never a raw code name.
+ */
+export function lineNameOf(name: string, kind: 'records' | 'fields', t: (key: string) => string): string {
+  const key = `order.line.${kind}.${name}`
+  const known = t(key)
+  if (known !== key) return known
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : '—'
+}
+
+/**
+ * owr-s4-36: a change line's value before or after in words — never raw JSON (the API keeps the record's own shape: a number, words, an
+ * object such as {"qty":"45.0000"}). A decimal is a number in the page's language without its padding ("45", "45,5"); yes / no in words;
+ * an object naming only the line's own field is that value; any other object or list says each part ("Quantity 45 · Unit m²"); nothing:
+ * "—". No unit is added that the line does not carry.
+ */
+export function lineValueOf(value: unknown, field: string | null, locale: Locale, t: (key: string) => string): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (typeof value === 'number') return Number.isFinite(value) ? formatNumber(value, locale, { maximumFractionDigits: 4 }) : '—'
+  if (typeof value === 'string') return DECIMAL.test(value.trim()) ? formatNumber(Number(value), locale, { maximumFractionDigits: 4 }) : value
+  if (typeof value === 'boolean') return t(value ? 'order.line.yes' : 'order.line.no')
+  if (Array.isArray(value)) return value.length === 0 ? '—' : value.map((entry) => lineValueOf(entry, null, locale, t)).join(' · ')
+  if (typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+    if (entries.length === 0) return '—'
+    if (entries.length === 1 && (field === null || entries[0]![0] === field)) return lineValueOf(entries[0]![1], null, locale, t)
+    return entries.map(([key, inner]) => `${lineNameOf(key, 'fields', t)} ${lineValueOf(inner, key, locale, t)}`).join(' · ')
+  }
+  return '—'
+}

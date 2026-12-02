@@ -82,6 +82,11 @@ describe('the text survives a switch', () => {
     expect(after.notes).toEqual([{ key: 'switch.mentions', params: { names: '@Bea Esempio' } }])
     expect(switchMode(after.draft, 'note', OFFICE_PEOPLE)).toEqual({ draft: { ...after.draft, mode: 'note' }, notes: [] })
     expect(switchMode(draft({ body: 'Hello' }), 'reply', OFFICE_PEOPLE).draft.body).toBe('Hello')
+    // owr-s1-31: in the chat panel a note's @ wrote the first name ("@Bea", the person's word): it goes the same way, said as written.
+    const panel = OFFICE_PEOPLE.map((person) => (person.name === 'Bea Esempio' ? { ...person, word: 'Bea' } : person))
+    const short = switchMode(draft({ body: 'Cutting on Thursday. @Bea please tell the warehouse.' }), 'reply', panel)
+    expect(short.draft.body).toBe('Cutting on Thursday. please tell the warehouse.')
+    expect(short.notes).toEqual([{ key: 'switch.mentions', params: { names: '@Bea' } }])
   })
 
   it('a mention is a colleague’s whole name after @, not an address or part of a word', () => {

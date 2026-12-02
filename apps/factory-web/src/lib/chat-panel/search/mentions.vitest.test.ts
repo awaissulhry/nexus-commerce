@@ -43,11 +43,12 @@ describe('who the @ offers (THE people read of the chat)', () => {
     expect(mentionFacesOf([row({ ...DEMO_PEOPLE.sam, userId: null }, { mentionable: true })])).toEqual([])
     expect(mentionFacesOf([row({ ...DEMO_PEOPLE.sam, name: '  ' }, { mentionable: true })])).toEqual([])
   })
-  it('the box knows each by the user id the server checks and the whole name written after "@"', () => {
+  // owr-s1-31 (the full list's row 3; prototype app.js:108): the @ writes the first name ("@Bianca") when nobody else in the chat has it.
+  it('the box knows each by the user id the server checks, the whole name, and the first name written after "@" (unique in the chat)', () => {
     expect(mentionPeopleOf(mentionFacesOf(READ.people))).toEqual([
-      { id: DEMO_PEOPLE.sam.userId, name: 'Sam Sales' },
-      { id: DEMO_PEOPLE.bianca.userId, name: 'Bianca Brand' },
-      { id: DEMO_PEOPLE.dario.userId, name: 'Dario Designer' },
+      { id: DEMO_PEOPLE.sam.userId, name: 'Sam Sales', word: 'Sam' },
+      { id: DEMO_PEOPLE.bianca.userId, name: 'Bianca Brand', word: 'Bianca' },
+      { id: DEMO_PEOPLE.dario.userId, name: 'Dario Designer', word: 'Dario' },
     ])
   })
   it('the ChatMentions of a read: its chat, its people, "Add the person first." only with may.addPeople', () => {

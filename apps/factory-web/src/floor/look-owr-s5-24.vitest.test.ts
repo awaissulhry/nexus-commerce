@@ -211,7 +211,9 @@ describe('step 8 — the role chip\'s icon is lucide `user` for the team leader 
   })
 
   it('"Team leader: <name>" keeps its user-check (P `ic(\'usercheck\')` there)', () => {
-    expect(src('./me/view/MeView.tsx')).toMatch(/<UserCheck aria-hidden \/>\s*\{t\('me\.leaderIs', \{ name: leaderName \}\)\}/)
+    // Pin moved (owr-s5-40 step 2, P/floor.js:98 `FW('leaderIs')` + the name): in Urdu "Team leader" on two lines and the name once; in
+    // Italian and English the one line "Team leader: <name>" as before — the user-check before both.
+    expect(src('./me/view/MeView.tsx')).toMatch(/<UserCheck aria-hidden \/>\s*\{\/\*[^*]*\*\/\}\s*\{urdu \? \(\s*<>\s*\{fw\('me\.leaderRole'\)\}\s*<bdi>\{leaderName\}<\/bdi>\s*<\/>\s*\) : \(\s*t\('me\.leaderIs', \{ name: leaderName \}\)\s*\)\}/)
   })
 })
 
@@ -236,7 +238,8 @@ describe('step 9 (b) — EVERY refusal of the floor\'s basket screens in the flo
   })
 
   it('the phone\'s own refusals keep their words (already the floor\'s): the Steps plan, a basket that stays, a quality photo', () => {
-    expect(PHONE_REFUSALS).toEqual(['leaderBack', 'packFirst', 'STAY', 'PHOTO'])
+    // owr-s5-41 moved this pin: + TAKE_OVER (a team leader's take over the server refused, in the floor's words for a leader).
+    expect(PHONE_REFUSALS).toEqual(['leaderBack', 'packFirst', 'STAY', 'PHOTO', 'TAKE_OVER'])
     for (const code of PHONE_REFUSALS) expect(problemWordsOf({ kind: 'refused', code, message: 'Floor words.', fix: null }, tb)).toBe('Floor words.')
     // a server code is never kept as it came
     for (const code of FLOOR_REFUSALS) expect(problemWordsOf({ kind: 'refused', code, message: RAW, fix: null }, tb), code).not.toBe(RAW)

@@ -76,7 +76,8 @@ async function cardsOf(partyId: string): Promise<Map<string, ReturnType<typeof c
   return inTenant(async (client) => {
     const catalogue = await readCatalogue(client, { companyId: companyA, partyId, day: today })
     const styles = [...catalogue.styles.values()]
-    const extras = await cardExtrasOf(client, { companyId: companyA, partyId, styles })
+    // owr-s2-fl3: a reader without the draft right (the drafts a draft keeper counts: portal-sizes owr-s2-fl3, ./owr-s2-fl3).
+    const extras = await cardExtrasOf(client, { companyId: companyA, partyId, styles, drafts: false })
     return new Map(styles.map((style) => {
       const fields = cardFieldsOf(style, extras)
       return [style.id, { ...fields, hexes: style.colourways.filter((colourway) => colourway.available).map((colourway) => fields.hexOf(colourway.id)) }] as const

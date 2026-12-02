@@ -147,7 +147,7 @@ describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Li
   const production = demoOrder('IN_PRODUCTION')
   const draft = removeLine(setCell(EMPTY_HISTORY, production, LINE_BLK, '50', 3), production, LINE_RED).draft
   const preview = (over: Partial<AmendPreview> = {}): AmendPreview => ({ ...AMEND_PREVIEW, ok: true, problems: [], amountChanges: true, totalUp: true, ...over })
-  const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, why: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
+  const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
   const draw = (over: { subject?: string | null; seesPrices?: boolean; locale?: 'en' | 'it' } = {}) =>
     render(createElement(ReviewSave, { order: production, subject: over.subject ?? null, draft, review: review(), seesPrices: over.seesPrices ?? true, freeze: null, floors: {}, saving: false }), over.locale ?? 'en')
 
@@ -192,7 +192,7 @@ describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Li
     const view = read('./record/view/lines/ReviewSave.tsx')
     expect(view).toContain('onClick={() => actions?.onDiscard?.()}')
     expect(view).toContain('const close = () => actions?.onReviewClose?.()')
-    expect(view).toContain("reasonOf(null, review.words, () => '')")
+    expect(view).toContain('reasonOf(review.words)') // owr-s2-fl1 row 17: the picks' argument is gone with them
     expect(read('./record/view/LinesTab.tsx')).toContain('<ReviewSave order={order} subject={model.flow?.subject ?? null} draft={draft}')
   })
 
@@ -251,7 +251,7 @@ describe('owr-s2-42 item 5 — Production: "What we make it to" the design chip 
     expect(view).toContain('{model.flow ? <MakeToThumbs order={order} model={model} /> : (')
     expect(view).toContain('<MockupThumbs pagesRead={model.mockupPages ?? null} />')
     // the same page read as the Overview's, now on Production too (no new read)
-    expect(read('./record/OrderRecord.tsx')).toContain("useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production')")
+    expect(read('./record/OrderRecord.tsx')).toContain("useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production' || tab === 'files')")
     // a press opens the Overview's own "Open big" window
     expect(read('./record/view/overview/MockupPages.tsx')).toContain('{open !== null ? <BigPage pages={pages} index={open}')
   })

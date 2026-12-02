@@ -4,6 +4,7 @@ import { Camera, Check, CircleAlert, Hourglass, Info, Mic, Shirt, WifiOff } from
 import { FloorButton } from '@nexus/ui/floor'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { departmentToneClass, type Department } from '../../../../lib/department/model'
+import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
@@ -30,6 +31,11 @@ import '../help2.css'
  * a design not clear with a voice note); the Ask window first asks "Whom do you ask?" (Designer · Team leader). owr-s5-15 (lead 14's yes,
  * W-19 (2); P help window): it lists ALL five needs under both, and the ask goes to the one picked (the send names them: HelpWindow.tsx).
  * The × of the window closes it.
+ * owr-s5-40 step 2 (look S5-8 (2); P/floor.js:124 floorModal 'problem' / 'ask': `FW('probNote')`, `FW('askWhom')`, `FL(to)`, `FW('askWhat')`,
+ * `FL(k)`, `FL(p)`, `FW('photo')`, `FW('voice')`): on an Urdu floor the window's words are the Urdu word above its small English word
+ * (lib/floor-words) — the line beside the picture, whom you ask, the question, every tile, Photo · Voice, the department step's line,
+ * Try again. The title stays one (P FWt), as the lines that say what is happening (Opening…, Sending…, saved, a refusal), names and the
+ * screen reader's words.
  * The view fetches nothing: HelpWindow.tsx reads and sends.
  */
 
@@ -93,6 +99,7 @@ export function problemWords(t: Translate, problem: TaskProblem, tb: Translate):
 
 export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; onAction: (action: WindowAction) => void }) {
   const t = useT('floor-help2')
+  const fw = useFloorWords('floor-help2')
   const tb = useT(BASKET_NS)
   const machine = useT('floor-machine')
   // owr-s5-39 step 7 (look S5-8): the Problem's photo speaks the floor's language too (photo/words.ts)
@@ -100,6 +107,8 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
   const { group, step } = model
   const ask = group === 'ASK'
   const wordOf = (code: string) => t(isAskCode(code) ? `ask.code.${code}` : `problem.code.${code}`)
+  // owr-s5-40: a tile's word as the floor's two lines (Urdu above its small English word); `wordOf` stays the one word of a title or a line
+  const tileWordOf = (code: string) => fw(isAskCode(code) ? `ask.code.${code}` : `problem.code.${code}`)
   // owr-s5-19 step 2: the basket's name ("B-0001J2"), never its card code — the title, the line beside the picture, "Already told for …".
   const name = basketNameOf(model.basket.code)
   const title = t(ask ? 'ask.title' : 'problem.title', { code: name })
@@ -124,7 +133,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
       body = (
         <>
           <TaskLine tone="warning" icon={<Info />}>
-            {t('department.first')}
+            {fw('department.first')}
           </TaskLine>
           <div className="fw-h2-depts" role="group" aria-label={t('department.label')}>
             {model.departments
@@ -147,7 +156,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
     case 'station':
       body = (
         <>
-          <p className="fw-floor-lead">{t('department.station')}</p>
+          <p className="fw-floor-lead">{fw('department.station')}</p>
           <div className="fw-h2-depts" role="group" aria-label={t('department.station')}>
             {step.stations.map((station) => (
               <FloorButton key={station.id} size="lg" variant="secondary" heldReason={step.busy ? t('window.sending') : null} onClick={() => onAction({ type: 'station', id: station.id })}>
@@ -177,14 +186,14 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
             <div className="fw-h2-grid" role="group" aria-label={t('ask.whom')}>
               {(['DESIGNER', 'TEAM_LEADER'] as const).map((to) => (
                 <FloorButton key={to} size="md" variant="secondary" className={`fw-h2-wtile fw-h2-whom ${departmentToneClass(ASK_TO_TONE[to])}`} data-to={to} aria-pressed={whom === to} icon={askToIcon(to)} onClick={() => onAction({ type: 'whom', to })}>
-                  {t(`ask.to.${to}`)}
+                  {fw(`ask.to.${to}`)}
                 </FloorButton>
               ))}
             </div>
           ) : null}
-          {ask ? <p className="fw-h2-q">{t('ask.question')}</p> : null}
+          {ask ? <p className="fw-h2-q">{fw('ask.question')}</p> : null}
           {tiles.length === 0 ? (
-            <p className="fw-floor-lead">{model.none ?? t(ask ? 'ask.none' : 'problem.none')}</p>
+            <p className="fw-floor-lead">{model.none ?? fw(ask ? 'ask.none' : 'problem.none')}</p>
           ) : (
             <div className="fw-h2-grid" role="group" aria-label={t(ask ? 'ask.question' : 'problem.question')}>
               {tiles.map((tile) => {
@@ -193,7 +202,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
                 const held = tile.code === VOICE_ASK && offline ? offline : null
                 return (
                   <FloorButton key={tile.typeId} size="md" variant="secondary" className="fw-h2-wtile" data-tone={ask ? undefined : 'danger'} icon={ask ? askIcon(tile.code) : problemIcon(tile.code)} heldReason={held} aria-description={to ? t(`ask.to.${to}`) : undefined} onClick={() => onAction({ type: 'tile', code: tile.code, typeId: tile.typeId })}>
-                    {wordOf(tile.code)}
+                    {tileWordOf(tile.code)}
                   </FloorButton>
                 )
               })}
@@ -203,12 +212,12 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
             <div className="fw-h2-grid fw-h2-media" role="group" aria-label={t('card.add')}>
               {damaged ? (
                 <FloorButton size="md" variant="secondary" className="fw-h2-wtile" icon={<Camera />} heldReason={offline} onClick={() => onAction({ type: 'media', media: 'PHOTO', code: damaged.code, typeId: damaged.typeId })}>
-                  {t('card.photo')}
+                  {fw('card.photo')}
                 </FloorButton>
               ) : null}
               {unclear ? (
                 <FloorButton size="md" variant="secondary" className="fw-h2-wtile" icon={<Mic />} heldReason={offline} onClick={() => onAction({ type: 'media', media: 'AUDIO', code: unclear.code, typeId: unclear.typeId })}>
-                  {t('window.voice')}
+                  {fw('window.voice')}
                 </FloorButton>
               ) : null}
             </div>
@@ -265,7 +274,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
       footer={
         again ? (
           <FloorButton size="lg" variant="secondary" onClick={() => onAction({ type: 'again' })}>
-            {t('window.again')}
+            {fw('window.again')}
           </FloorButton>
         ) : undefined
       }
@@ -277,7 +286,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
           <span className="fw-h2-basket-pic" aria-hidden>
             {model.basket.picture ? <img src={model.basket.picture} alt="" /> : <Shirt className="fw-h2-nopic" />}
           </span>
-          {step.kind === 'tiles' ? <p className={ask ? 'fw-h2-q' : 'fw-h2-lead'}>{t(ask ? 'ask.whom' : 'problem.lead')}</p> : <bdi className="fw-h2-code">{name}</bdi>}
+          {step.kind === 'tiles' ? <p className={ask ? 'fw-h2-q' : 'fw-h2-lead'}>{fw(ask ? 'ask.whom' : 'problem.lead')}</p> : <bdi className="fw-h2-code">{name}</bdi>}
         </div>
         {body}
       </div>

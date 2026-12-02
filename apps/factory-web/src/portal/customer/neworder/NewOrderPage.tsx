@@ -104,6 +104,7 @@ import { UploadPanel } from './view/UploadPanel'
 import { OptionsWindow, PiecesWindow, RowFilesWindow } from '../../../lib/order-draft/view/RowWindows'
 import { PersonDialog } from '../../../lib/order-draft/view/PeopleRoster'
 import { closedOf, draftRowWords } from './model'
+import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
 // ---- end owb-po3
 
 /**
@@ -990,6 +991,20 @@ function NewOrderContainer() {
   // ── the way's panel, the address's own asks ─────────────────────────────────────────────────────────────────────────
   const phase: NewOrderPhase = !draftId ? 'start' : sent ? 'sent' : record && record.request.status !== 'DRAFT' ? 'closed' : 'draft'
 
+  // ---- owr-s2-fl1 (full list row 1; S4's "+" on a portal DRAFT row; prototype core.js:496 canEditOrder: the portal on a draft):
+  // `?draft=<id>&add=1` opens the product picker ONCE on a DRAFT for a draft keeper (never in a preview); anything else: the page only.
+  // Then `add` leaves the address (lib/order-draft/add-door.ts).
+  const addAsked = search?.get(ADD_TERM) ?? null
+  const addDone = useRef(false)
+  useEffect(() => {
+    if (addDone.current) return
+    const door = draftAddDoorOf(addAsked, load === 'loading' ? 'reading' : record ? 'read' : 'failed', !!record && record.request.status === 'DRAFT' && allowed && !preview)
+    if (!door) return
+    addDone.current = true
+    if (door === 'open') openPicker([])
+    router.replace(withoutAddTerm(window.location.href), { scroll: false })
+  }, [addAsked, load, record, allowed, preview, openPicker, router])
+  // ---- end owr-s2-fl1 row 1
   useEffect(() => {
     if (phase !== 'draft' && phase !== 'start') return
     const marker = `${record?.request.id ?? 'start'}|${way}|${stylesParam.join(',')}|${reorderParam ?? ''}`

@@ -17,6 +17,7 @@ import { QuoteBlock } from './QuoteBlock'
 import { fileTagOf, type FileTag } from '../model'
 import { useThumbnail } from '../use-thumbnails'
 import { VoiceBubble } from '../../voice/view/VoiceBubble'
+import { firstNameOf } from '../../helpers/model' // owr-s1-31: the panel's first-name @ word
 import '../card.css'
 
 /**
@@ -446,8 +447,22 @@ const escapePattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$
  */
 function wordsOf(text: string, mentioned: readonly string[], me: string | null): ReactNode[] {
   const parts: ReactNode[] = []
-  const names = [...new Set(me ? [...mentioned, me] : mentioned)].sort((a, b) => b.length - a.length)
+  // owr-s1-31 (the full list's row 3; prototype chat.js:14 `mentionText`): the panel's @ writes a first name ("@Bianca") when it is unique
+  // in the chat — so each named person is coloured by the whole name and by the first name, unless two named people share that first name.
+  const whole = [...new Set(me ? [...mentioned, me] : mentioned)]
+  const firstCount = new Map<string, number>()
+  for (const name of whole) {
+    const first = firstNameOf(name).toLocaleLowerCase()
+    if (first) firstCount.set(first, (firstCount.get(first) ?? 0) + 1)
+  }
+  const firstOf = (name: string) => {
+    const first = firstNameOf(name)
+    return first && first !== name.trim() && firstCount.get(first.toLocaleLowerCase()) === 1 ? first : null
+  }
+  const names = [...new Set(whole.flatMap((name) => [name, firstOf(name) ?? name]))].sort((a, b) => b.length - a.length)
+  const mineFirst = me ? firstOf(me) : null
   const mine = me ? `@${me}`.toLocaleLowerCase() : null
+  const isMine = (found: string) => found.toLocaleLowerCase() === mine || (mineFirst !== null && found.toLocaleLowerCase() === `@${mineFirst}`.toLocaleLowerCase())
   const mention = names.length > 0 ? new RegExp(`@(?:${names.map(escapePattern).join('|')})(?![\\p{L}\\p{N}])`, 'gu') : null
   const plain = (segment: string, at: number) => {
     if (!mention) {
@@ -459,7 +474,7 @@ function wordsOf(text: string, mentioned: readonly string[], me: string | null):
       const index = found.index ?? 0
       if (index > last) parts.push(segment.slice(last, index))
       parts.push(
-        <span key={`m${at + index}`} className={found[0].toLocaleLowerCase() === mine ? 'fw-rt-mention is-me' : 'fw-rt-mention'}>
+        <span key={`m${at + index}`} className={isMine(found[0]) ? 'fw-rt-mention is-me' : 'fw-rt-mention'}>
           {found[0]}
         </span>,
       )

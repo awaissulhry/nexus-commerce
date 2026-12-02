@@ -40,9 +40,10 @@ const KNOWN: ReadonlySet<string> = new Set(FLOOR_REFUSALS)
 
 /**
  * The refusals the phone makes itself, in the floor's words already: the Steps window's plan (only the leader moves back, pack first), a
- * basket that stays (STAY: the words stayWordsOf or `steps.stay` made from the move's answer) and a quality photo that did not go (PHOTO).
+ * basket that stays (STAY: the words stayWordsOf or `steps.stay` made from the move's answer), a quality photo that did not go (PHOTO)
+ * and owr-s5-41's take over the server refused (TAKE_OVER: takeOverProblemOf).
  */
-export const PHONE_REFUSALS = ['leaderBack', 'packFirst', 'STAY', 'PHOTO'] as const
+export const PHONE_REFUSALS = ['leaderBack', 'packFirst', 'STAY', 'PHOTO', 'TAKE_OVER'] as const
 const PHONE: ReadonlySet<string> = new Set(PHONE_REFUSALS)
 
 /** A refusal's code in the floor's words; a code it does not know: "This cannot be done now. Ask your team leader." */
@@ -65,6 +66,15 @@ export function stayCodeOf(words: string): StayCode | null {
 export function stayWordsOf(words: string | null | undefined, tb: Translate): string {
   const code = words ? stayCodeOf(words) : null
   return code ? tb(`refused.stay.${code}`) : tb('refused.other')
+}
+
+/**
+ * owr-s5-41: the team leader's Start on another worker's paused basket (a take over) refused OPEN_BY_OTHER — the work runs again (the
+ * worker came back first) or is no longer the leader's team's: the floor's words for a team leader (`refused.takeOver`), never
+ * today's "Ask your team leader". Any other problem stays as it is.
+ */
+export function takeOverProblemOf(problem: TaskProblem, tb: Translate): TaskProblem {
+  return problem.kind === 'refused' && problem.code === 'OPEN_BY_OTHER' ? { kind: 'refused', code: 'TAKE_OVER', message: tb('refused.takeOver'), fix: null } : problem
 }
 
 /** A failed action of a basket screen, in the floor's words: a refusal by its code, no network, not allowed, anything else "try again". */

@@ -115,9 +115,11 @@ describe('owr-s4-4 4.2 — doors and words (voi in Italian)', () => {
   // owr-s4-23 (moved pins, prototype js/sheet.js:127 the draft's bin): the rights now say `deleteDraft` too — false for each reader here (none
   // holds portal.orderDrafts.edit); the bin's own right is pinned in the owr-s4-23 describe below
   it('the act column’s rights: Send… and Withdraw with portal.orderRequests.manage (never in a preview), Ask to cancel with the answer right', () => {
-    expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], false)).toEqual({ send: true, confirm: false, withdraw: true, askCancel: true, deleteDraft: false })
-    expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], true)).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false, deleteDraft: false })
-    expect(portalActsOf(['portal.salesOrders.view'], false)).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false, deleteDraft: false })
+    // owr-s4-35: + addToDraft (the DRAFT row's "+", a draft keeper) — none of these keeps drafts
+    expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], false)).toEqual({ send: true, confirm: false, withdraw: true, askCancel: true, deleteDraft: false, addToDraft: false })
+    expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], true)).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false, deleteDraft: false, addToDraft: false })
+    expect(portalActsOf(['portal.salesOrders.view'], false)).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false, deleteDraft: false, addToDraft: false })
+    expect(portalActsOf(['portal.orderDrafts.edit'], false)).toMatchObject({ deleteDraft: true, addToDraft: true })
   })
 
   it('the portal words: the note, the KPIs, the window (P1, P3)', () => {

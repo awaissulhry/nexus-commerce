@@ -20,10 +20,16 @@ import {
   qualificationRefusal,
   sameSubject,
   stretchesOf,
+  TAKE_OVER_REASON,
+  takeOverClientId,
+  takeOverNoticeRefusal,
+  takeOverOf,
+  takeOverWords,
   teamMembers,
   teamRefusal,
   timingRefusal,
   timingViewOf,
+  type TakeOverFacts,
   type TimingKind,
   type TimingSubject,
   type WorkPlace,
@@ -50,6 +56,8 @@ import { floorRecordSubjectFor, hasAcknowledgedNotice, scanSubjectFor } from '..
 import { startOnFirstWork } from '../work-orders/moves'
 import { refuseTiming } from './access'
 import { timedEvent } from './timed-event'
+// owr-s5-41: the team leader's take over of a basket another worker paused (the START's leader branch).
+import { closeForTakeOver, TAKE_OVER_ACTION, takeOverAudit, takeOverFactsOf } from './take-over'
 import { employeesOf, openCandidates, readByClient, readMembers, readOperationRows, readRow, readBundlesRows, type TimingScanRow } from './store'
 
 /**
@@ -67,7 +75,9 @@ import { employeesOf, openCandidates, readByClient, readMembers, readOperationRo
  *              machine not to be used); refused while someone's work on it is open or the subject runs another bundle;
  *              the subject's running off-standard block ends first (MES-156); B-W2b-39's qualification check: a WARN is
  *              told, a STRICT skill hold needs a team leader's override (PIN and a reason: POST …/start/override), an
- *              authorisation hold is never lifted. A team (MES-094) names the tablet's crew members asked.
+ *              authorisation hold is never lifted. A team (MES-094) names the tablet's crew members asked. owr-s5-41: the
+ *              team leader of the basket's team takes over another worker's PAUSED work with it (./take-over.ts: their
+ *              stretch closed first, in the same transaction, never deleted; ONE audit row naming both); RUNNING stays refused.
  *   PAUSE      the subject's running work on the bundle, with an active code of the PAUSE reason list (a note when the
  *              code asks one), or with no code (owr-s5-10: the basket page's one tap; the server writes NO_REASON_PAUSE);
  *              never refused by a hold (stopping the clock always works).
@@ -257,7 +267,8 @@ async function sentBefore(caller: CommandCaller, context: FloorContext, action: 
   return {
     scan: timingScanView(found.row, found.operation!, found.bundle?.code ?? '', found.members.get(found.row.id)?.length ?? 0),
     timing: stateView(found.rows, subjectOf(facts), found.members),
-    words: doneWords(action, place, found.row.kind === 'PARTIAL' ? found.row.goodQuantity : 0),
+    // owr-s5-41: a START that took over says so again (its closing row names it: takeOverClientId).
+    words: found.row.kind === 'START' && found.rows.some((entry) => entry.clientScanId === takeOverClientId(found.row.id)) ? takeOverWords(place) : doneWords(action, place, found.row.kind === 'PARTIAL' ? found.row.goodQuantity : 0),
     qualification: null,
     override: null,
   }
@@ -274,6 +285,9 @@ export async function timeOperation(caller: CommandCaller, action: TimingKind, i
   if (before) return { ...before, replayed: true }
   const { bundle, scanned, workOrder } = await resolveBundle(caller, context, input)
   const facts = await factsOf(caller)
+  // owr-s5-41: a START reads the take over's facts first — a team leader's team and the basket's (the tenant's system view: the floor
+  // role reads no team); the rows are judged inside the command. Not a team leader: no read (./take-over.ts takeOverFactsOf).
+  const takeOver = action === 'START' ? await takeOverFactsOf(caller, context, { bundle, workOrder }) : undefined
   const working = action === 'START' || action === 'RESUME' || action === 'PARTIAL'
   if (working) {
     // The floor's readiness (B-W1-36, B-W1-37), read as the tenant's system caller, as a report's.
@@ -288,7 +302,7 @@ export async function timeOperation(caller: CommandCaller, action: TimingKind, i
     const { result, replayed } = await command(
       caller,
       { name: COMMAND[action], idempotencyKey: keyOf(context, input.clientScanId), input: { ...same, bundleId: bundle.id }, ...(deviceTime ? { deviceTime } : {}) },
-      (tools) => timeInCommand(tools, { action, input, bundle, scanned, workOrder, facts, deviceTime, override: options.override }),
+      (tools) => timeInCommand(tools, { action, input, bundle, scanned, workOrder, facts, deviceTime, override: options.override, takeOver }),
     )
     if (!replayed && action === 'START') await startsWorkOrder(caller, workOrder, result.scan.id)
     return { ...result, replayed }
@@ -320,6 +334,8 @@ interface Work {
   readonly facts: Facts
   readonly deviceTime: Date | null
   readonly override: VerifiedOverride | undefined
+  /** owr-s5-41: START only — the take over's facts (the caller a team leader? their team and the basket's), read before the command. */
+  readonly takeOver: TakeOverFacts | undefined
 }
 
 const refusalOf = (refusal: ScanRefusal) => refuseScan(refusal)
@@ -419,8 +435,13 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   const runs = action === 'PAUSE' ? openStretchOf(stretchesOf(rows)) : null
   const forOther = runs !== null && !sameSubject(runs, subject) && can(actorOf(context), 'floor.lead', { companyId: workOrder.companyId, siteId: workOrder.siteId })
   const actsFor: TimingSubject = forOther && runs ? { workerId: runs.workerId, stationId: runs.stationId } : subject
-  const stateRefusal = timingRefusal(action, { rows, subject: actsFor, place, scanSubject })
+  const stateRefusal = timingRefusal(action, { rows, subject: actsFor, place, scanSubject, takeOver: work.takeOver })
   if (stateRefusal) refuseTiming(stateRefusal)
+  // owr-s5-41 (./take-over.ts): the START of the basket team's leader on another worker's PAUSED work takes it over — that stretch is
+  // closed first (below, before the START row). Its worker is named on the closing row, so they must have acknowledged the notice in
+  // force (the database's rule; redo-close.ts leaves such a stretch open): else refused in words, nothing written.
+  const taken = action === 'START' ? takeOverOf({ rows, subject, scanSubject, takeOver: work.takeOver }) : null
+  if (taken && (taken.workerId === null || !(await hasAcknowledgedNotice(tx, workOrder.siteId, taken.workerId)))) refuseTiming(takeOverNoticeRefusal(place))
   const runsMembers = await readMembers(tx, rows.filter((row) => row.kind === 'START' || row.kind === 'RESUME').map((row) => row.id))
 
   // One bundle at a time: starting or resuming while another of the subject's runs is refused.
@@ -493,7 +514,13 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   if (action === 'START' || action === 'RESUME') await endRunningBlock(tools, { tenantId: context.tenantId, siteId: workOrder.siteId, subject, at: when, endedBy: 'SCAN' })
 
   const named = await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: context.actorId, stationId })
+  // owr-s5-41: the closing row's id is made BEFORE the START's (UUIDv7: in order), so at the same server time it sorts first.
+  const closeId = taken ? newId() : null
   const id = newId()
+  const closed =
+    taken && closeId
+      ? await closeForTakeOver(tools, { workOrder, bundleId: locked.bundle.id, operationId: operation.id, taken, stationId: rows.at(-1)?.stationId ?? taken.stationId, closeId, startId: id, leadId: context.actorId, deviceId: context.deviceId, deviceTime: work.deviceTime })
+      : null
   const otherKind = action === 'START' && !!input.kindReason?.trim()
   await tx.operationScan.create({
     data: {
@@ -522,15 +549,22 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   }
   const row = (await readRow(tx, id))!
   const after = { workOrderId: workOrder.id, bundleId: locked.bundle.id, operationId: operation.id, operationSeq: operation.seq, kind: action, pauseReasonCode: row.pauseReasonCode, pieces, team: members.length, workerId: row.workerId, stationId: row.stationId, clientScanId: row.clientScanId, ...(forOther ? { onBehalf: true } : {}) }
-  tools.audit({ action: COMMAND[action], recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(row.reason ? { reason: row.reason } : {}) })
+  if (closed && taken) {
+    // owr-s5-41: ONE audit row for the take over, on the START: both people (the paused worker, the leader), the basket, the step and
+    // the row it closed — in the place of the START's own row. A START's own words (another kind of work) stay in `after`.
+    tools.audit({ action: TAKE_OVER_ACTION, recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { ...after, ...(row.reason ? { kindReason: row.reason } : {}), takeOver: takeOverAudit({ taken, closed, leadId: context.actorId }) }, reason: TAKE_OVER_REASON })
+    tools.emit(timedEvent(workOrder, closed, operation.seq, 0, 'FLOOR'))
+  } else {
+    tools.audit({ action: COMMAND[action], recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(row.reason ? { reason: row.reason } : {}) })
+  }
   tools.emit(timedEvent(workOrder, row, operation.seq, members.length, 'FLOOR'))
-  const allRows = [...rows, row]
+  const allRows = closed ? [...rows, closed, row] : [...rows, row]
   const allMembers = new Map(runsMembers)
   if (members.length > 0) allMembers.set(id, members)
   return {
     scan: timingScanView(row, operation, locked.bundle.code, members.length),
     timing: stateView(allRows, subject, allMembers),
-    words: doneWords(action, place, pieces),
+    words: closed ? takeOverWords(place) : doneWords(action, place, pieces),
     qualification: warning,
     override: overridden,
   }

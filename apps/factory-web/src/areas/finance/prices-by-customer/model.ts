@@ -1,4 +1,4 @@
-import type { ActMay, RowAct } from '../../../lib/prices-sheet/model'
+import { ADD_DRAFT_TERMS, addPieceHrefOf, type ActMay, type HrefAct } from '../../../lib/prices-sheet/model'
 import type { PriceOrder, PricesRead } from '../../../lib/prices-sheet/schema'
 import type { CustomerChoice } from '../../../lib/agreed-grid/view/CustomerChips'
 
@@ -20,9 +20,14 @@ export function customersOf(read: Pick<PricesRead, 'orders'>): CustomerChoice[] 
  * a request, `/sales/orders/new?draft=<id>` (Sales › Incoming is the e-mail requests, not these). "Confirm" opens that page with
  * `confirm=1`, which opens its Confirm window (S2's L3).
  */
-export function officeOrderHref(prefix: string, order: Pick<PriceOrder, 'kind' | 'id'>, act?: RowAct): string {
-  if (order.kind === 'ORDER') return `${prefix}/sales/orders/${encodeURIComponent(order.id)}`
-  return `${prefix}/sales/orders/new?draft=${encodeURIComponent(order.id)}${act === 'confirm' ? '&confirm=1' : ''}`
+export function officeOrderHref(prefix: string, order: Pick<PriceOrder, 'kind' | 'id'>, act?: HrefAct): string {
+  // owr-s4-21 / owr-s4-35 (full list row 1): the "+" opens "Add a line" once — an order's Lines tab (S2's `?tab=lines&add=1`), a draft or a
+  // sent order's request page (S2's `?draft=<id>&add=1`).
+  if (order.kind === 'ORDER') {
+    const page = `${prefix}/sales/orders/${encodeURIComponent(order.id)}`
+    return act === 'add' ? addPieceHrefOf(page) : page
+  }
+  return `${prefix}/sales/orders/new?draft=${encodeURIComponent(order.id)}${act === 'confirm' ? '&confirm=1' : act === 'add' ? `&${ADD_DRAFT_TERMS}` : ''}`
 }
 
 /**

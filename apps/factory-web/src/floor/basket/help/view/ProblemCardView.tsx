@@ -2,6 +2,7 @@
 
 import { Building2, Camera, Check, CheckCheck, Hourglass, MapPin, Mic, TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
+import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
 import { TaskLine, Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { CallFlag } from '../api'
@@ -15,6 +16,9 @@ import '../help2.css'
  * **On my way** and **Solved** for the team leader, **Solved** for the worker. The view fetches nothing (ProblemCard.tsx sends).
  * owb-fl-lm2b (look match, P/fplus.js probCard `.fprob2`): ONE red card — the warning mark, what was told in bold, the state chip with
  * the minutes, the place on the picture; Show the place · Photo · Voice as tiles; On my way (blue) and Solved (green) outlined.
+ * owr-s5-40 step 2 (P/fplus.js:119 probCard `FL(k)`, `FW(wk)`, `FW(word)`, `FW('onMyWay')`, `FW('solved')`): on an Urdu floor what was told,
+ * the state chip, the three tiles and the two buttons are the Urdu word above its small English word; the minutes and the lines that say
+ * what just happened stay one.
  */
 
 export type CardAction = { readonly type: 'spot' } | { readonly type: 'photo' } | { readonly type: 'voice' } | { readonly type: 'answer'; readonly step: 'ON_THE_WAY' | 'SOLVED' }
@@ -35,6 +39,7 @@ const STATE_ICON: Readonly<Record<CardState, typeof Hourglass>> = { TOLD: Hourgl
 
 export function ProblemCardView({ model, onAction }: { model: ProblemCardModel; onAction: (action: CardAction) => void }) {
   const t = useT('floor-help2')
+  const fw = useFloorWords('floor-help2')
   const { flag } = model
   const state = cardStateOf(flag)
   if (!state) return null
@@ -52,11 +57,11 @@ export function ProblemCardView({ model, onAction }: { model: ProblemCardModel; 
       <div className="fw-h2-prob-head">
         {state === 'SOLVED' ? <Check className="fw-h2-prob-icon" aria-hidden /> : <TriangleAlert className="fw-h2-prob-icon" aria-hidden />}
         <div className="fw-h2-card-text">
-          <p className="fw-h2-card-title">{isProblemCode(flag.typeCode) ? t(`problem.code.${flag.typeCode}`) : t('card.label')}</p>
+          <p className="fw-h2-card-title">{isProblemCode(flag.typeCode) ? fw(`problem.code.${flag.typeCode}`) : fw('card.label')}</p>
           <div className="fw-h2-chips">
             <span className="fw-h2-chip" data-tone={tone}>
               <StateIcon aria-hidden />
-              {t(cardWordsKey(state))}
+              {fw(cardWordsKey(state))}
             </span>
             {open ? <span className="fw-h2-minutes">{t('card.minutes', { count: flag.minutes })}</span> : null}
           </div>
@@ -72,14 +77,14 @@ export function ProblemCardView({ model, onAction }: { model: ProblemCardModel; 
         <div className="fw-h2-prob-add" data-count={spot ? 3 : 2} role="group" aria-label={t('card.add')}>
           {spot ? (
             <FloorButton variant="secondary" className="fw-h2-wtile" icon={<MapPin />} heldReason={offline} onClick={() => onAction({ type: 'spot' })}>
-              {t('card.spot')}
+              {fw('card.spot')}
             </FloorButton>
           ) : null}
           <FloorButton variant="secondary" className="fw-h2-wtile" icon={<Camera />} heldReason={offline} onClick={() => onAction({ type: 'photo' })}>
-            {t('card.photo')}
+            {fw('card.photo')}
           </FloorButton>
           <FloorButton variant="secondary" className="fw-h2-wtile" icon={<Mic />} heldReason={offline} onClick={() => onAction({ type: 'voice' })}>
-            {t('window.voice')}
+            {fw('window.voice')}
           </FloorButton>
         </div>
       ) : null}
@@ -88,12 +93,12 @@ export function ProblemCardView({ model, onAction }: { model: ProblemCardModel; 
         <div className="fw-h2-prob-answer" role="group" aria-label={t('card.answer')}>
           {answers.includes('ON_THE_WAY') ? (
             <FloorButton variant="secondary" className="fw-h2-inl" data-tone="info" icon={<UserCheck />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAction({ type: 'answer', step: 'ON_THE_WAY' })}>
-              {t('card.onMyWay')}
+              {fw('card.onMyWay')}
             </FloorButton>
           ) : null}
           {answers.includes('SOLVED') || workerSolve ? (
             <FloorButton variant="secondary" className="fw-h2-inl" data-tone="success" icon={<Check />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAction({ type: 'answer', step: 'SOLVED' })}>
-              {t('card.solved')}
+              {fw('card.solved')}
             </FloorButton>
           ) : null}
         </div>

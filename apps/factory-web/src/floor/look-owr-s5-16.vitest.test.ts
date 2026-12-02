@@ -140,7 +140,8 @@ describe('W-90, W-91: the held red tiles in dark, the words field focused', () =
 
 describe('W-4: the department window, the skip link, the no-network words', () => {
   it('a worker reads the worker\'s words (P/floor.js:128 deptNote + deptTest); a team leader the leader\'s sentence', () => {
-    expect(src('./basket/home/view/DepartmentPick.tsx')).toContain("tb(model.leader ? 'dept.note' : 'dept.noteWorker')")
+    // Pin moved (owr-s5-40 step 2d): the line is the floor's two-line word (fw: Urdu above its small English word; one word in it / en).
+    expect(src('./basket/home/view/DepartmentPick.tsx')).toContain("fw(model.leader ? 'dept.note' : 'dept.noteWorker')")
     expect(words('en', 'floor-basket', 'dept.noteWorker')).toBe('The office sets the department of this device. Here you can tap, to test each department.')
     expect(words('en', 'floor-basket', 'dept.note')).toBe('This phone stands in one department. Tap to change it.')
     for (const locale of ['it', 'ur'] as const) expect(words(locale, 'floor-basket', 'dept.noteWorker'), locale).toBeTruthy()

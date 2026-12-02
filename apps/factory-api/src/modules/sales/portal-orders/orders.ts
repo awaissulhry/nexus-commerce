@@ -11,7 +11,9 @@ import { chipCounts, CUSTOMER_STATUS_WORDS, customerStatusOf, DATE_MOVED_DAYS, i
 import { isOpenForCustomer } from '@nexus/factory-domain/sales/portal-orders/status' // pg-s1: needsYou on open orders only
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { TrackingStatus } from '@nexus/factory-domain/shipping/labels/tracking'
-import { partnerOrder, portalReader } from './access'
+import { isDraftKeeper, partnerOrder, portalReader } from './access'
+// owr-s2-fl3 (plan row 8): a DRAFT row's words, the Sheet's own ("Draft").
+import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 // B-OM-005 (order money tab M3-B6, M1-S4): a part payment shows to the customer; its still to pay by the office's one rule.
 import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { orderMoneyFactsOf } from '../orders/later-columns'
@@ -37,6 +39,7 @@ import { orderPictures } from './pictures'
 import {
   dayOf,
   dayOrNull,
+  draftRequests,
   firstRelease,
   hasLeft,
   lastPromiseMoves,
@@ -151,6 +154,8 @@ export interface ListQuery {
   readonly progress: 'true' | 'false'
   /** owr-s2-23: each row of the page with its picture (absent: no picture asked — the sheet's file, an older web). */
   readonly pictures?: 'true' | 'false' | undefined
+  /** owr-s2-fl3: the party's DRAFT orders as rows too, for a reader who keeps drafts (absent: none — the sheet adds its own). */
+  readonly drafts?: 'true' | 'false' | undefined
   readonly limit: number
   readonly offset: number
 }
@@ -164,10 +169,11 @@ type RowPicture = { readonly small: { readonly url: string; readonly expiresAt: 
  * partner read finds the party's own rows only; the chosen picture first, else the first goods line's; the content wall; never a
  * file id). A row the rule finds nothing for: null. At most PICTURES_MAX rows (the list's own limit is 200).
  */
-async function withPictures(app: FastifyInstance, request: FastifyRequest, rows: readonly { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string; picture?: RowPicture | null | undefined }[], now: Date): Promise<void> {
+async function withPictures(app: FastifyInstance, request: FastifyRequest, rows: readonly { readonly kind: 'ORDER' | 'REQUEST' | 'DRAFT'; readonly id: string; picture?: RowPicture | null | undefined }[], now: Date): Promise<void> {
   if (rows.length === 0) return
   const orderIds = rows.filter((row) => row.kind === 'ORDER').map((row) => row.id)
-  const requestIds = rows.filter((row) => row.kind === 'REQUEST').map((row) => row.id)
+  // owr-s2-fl3: a DRAFT row is the party's Draft order (the POST's requestIds take Draft and Sent orders alike).
+  const requestIds = rows.filter((row) => row.kind !== 'ORDER').map((row) => row.id)
   const { pictures } = await orderPictures(app, request, { orderIds, requestIds }, now)
   const byId = new Map(pictures.map((picture) => [picture.id, picture]))
   for (const row of rows) {
@@ -191,9 +197,18 @@ export async function listOrdersWithRows(app: FastifyInstance, request: FastifyR
 }
 // ---- end pg-s1 S1.2
 
+/** owr-s2-fl3: the chips a DRAFT row is in — the Orders page's "In work" and "All" (the sheet's drafts stand on OPEN and ALL too). */
+const DRAFT_CHIPS: readonly OrderChip[] = ['OPEN', 'ALL']
+/** owr-s2-fl3: a row in a chip — a draft (no customer status yet) by DRAFT_CHIPS, every other row by the status rule (inChip). */
+const inChipOf = (chip: OrderChip, row: { readonly status: CustomerOrderStatus | null; readonly movedLately: boolean }): boolean => (row.status === null ? DRAFT_CHIPS.includes(chip) : inChip(chip, row.status, row.movedLately))
+
 async function readList(app: FastifyInstance, request: FastifyRequest, query: ListQuery, now: Date) {
   const reader = portalReader(app, request)
   const companyId = reader.session.company.id
+  // owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders` counts drafts — the product page's list :80 — and ui.js:137 the menu's Orders
+  // count): drafts=true makes the party's DRAFT orders rows too, for a reader who keeps drafts (./access isDraftKeeper: the Orders page's
+  // own rule); a Viewer, Finance or Quality person reads the list as before.
+  const withDrafts = query.drafts === 'true' && isDraftKeeper(reader)
   const read = await request.withClient(async (client) => {
     const orders = await readOrders(client, companyId)
     const ids = orders.map((order) => order.id)
@@ -205,7 +220,9 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     const requests = await sentRequests(client, companyId)
     // owr-s2-23 (S4's ask): each order's subject, the order record's ONE rule (the partner scope: the party's own requests only).
     const subjects = await orderSubjects(client, ids)
-    return { orders, lines, shipments: shown, shipped, tracking, requests, subjects }
+    // owr-s2-fl3: the party's drafts (the partner read, the party named), only when asked by a draft keeper.
+    const drafts = withDrafts ? await draftRequests(client, { companyId, partyId: reader.session.partyId }) : []
+    return { orders, lines, shipments: shown, shipped, tracking, requests, subjects, drafts }
   })
   const since = new Date(now.getTime() - DATE_MOVED_DAYS * 86_400_000)
   const q = query.q?.trim() ?? ''
@@ -213,7 +230,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
   // 112 is not 12): "Your order 12", or (without the "#") their PO holding it (a PO is often all digits); never the office's hidden
   // number, never a style. Words as before: their PO, our order number (printed on its confirmation), a style's code or name.
   const ownNumber = /^#?\d{1,9}$/.test(q) ? Number(q.replace(/^#/, '')) : null
-  const styleIds = [...new Set([...read.lines.map((line) => line.styleId), ...read.requests.flatMap((request) => request.styleIds)])]
+  const styleIds = [...new Set([...read.lines.map((line) => line.styleId), ...read.requests.flatMap((request) => request.styleIds), ...read.drafts.flatMap((draft) => draft.styleIds)])]
   const tenant = await reader.inTenant(async (client) => ({
     moved: await lastPromiseMoves(client, read.orders.map((order) => order.id), since),
     matching: q === '' || ownNumber !== null /* pg-s1 S1.3 */ ? new Set<string>() : await stylesMatching(client, styleIds, q),
@@ -301,8 +318,38 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       needsYou: false, // pg-s1 S1.3 (P3): a request's own state chip already says it
     },
   }))
-  const searched = [...orderRows, ...requestRows].filter(found)
-  const inChipRows = searched.filter((entry) => inChip(query.chip, entry.row.status, entry.row.movedLately))
+  // owr-s2-fl3: each draft a row — kind DRAFT, no customer status yet (status null), the Sheet's word "Draft", no number (D7: none before
+  // its Send), no price — first in the order, as the Orders page shows the drafts; found as every row (`found`: its subject, its PO, or a
+  // product of its lines). A row of OPEN and ALL only (DRAFT_CHIPS), counted in `count` and those chips; never in the sheet's band.
+  const draftRows = read.drafts.map((draft) => ({
+    sortKey: '',
+    styles: draft.styleIds,
+    officeNumber: null as string | null,
+    row: {
+      kind: 'DRAFT' as const,
+      id: draft.id,
+      customerRef: draft.customerRef,
+      subject: draft.subject,
+      number: null,
+      yourNumber: null,
+      orderedOn: null,
+      status: null,
+      words: { ...DRAFT_ROW_WORDS },
+      promiseDate: null,
+      originalPromiseDate: null,
+      promiseMoved: false,
+      movedLately: false,
+      requestedDate: dayOrNull(draft.requestedDate),
+      pieces: { ordered: draft.pieces, shipped: 0, open: draft.pieces },
+      netAmount: asMoney('price', null as number | null),
+      currency: draft.currency,
+      nextShipment: null,
+      progressPercent: null as number | null,
+      needsYou: false,
+    },
+  }))
+  const searched = [...orderRows, ...requestRows, ...draftRows].filter(found)
+  const inChipRows = searched.filter((entry) => inChipOf(query.chip, entry.row))
   inChipRows.sort((a, b) => a.sortKey.localeCompare(b.sortKey) || (a.officeNumber ?? '').localeCompare(b.officeNumber ?? ''))
   // owr-s2-23: a row of the page may carry its picture (pictures=true, below); a draft row of the sheet never asks for one.
   const page: ((typeof inChipRows)[number]['row'] & { picture?: RowPicture | null })[] = inChipRows.slice(query.offset, query.offset + query.limit).map((entry) => entry.row)
@@ -320,7 +367,8 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       asOf: toUtcIso(now),
       seesPrices: reader.seesPrices,
       chip: query.chip,
-      chips: chipCounts(searched.map((entry) => entry.row)),
+      // owr-s2-fl3: the drafts found count in OPEN and ALL (DRAFT_CHIPS) beside the status rule's counts.
+      chips: chipCounts(searched.flatMap((entry) => (entry.row.status === null ? [] : [{ status: entry.row.status, movedLately: entry.row.movedLately }]))).map((chip) => ({ ...chip, count: chip.count + searched.filter((entry) => entry.row.status === null && inChipOf(chip.chip, entry.row)).length })),
       count: inChipRows.length,
       items: page,
       live: LIVE,

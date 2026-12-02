@@ -180,7 +180,8 @@ export const basketView = output({
   /** What happened to the basket, in the floor's words: "You", "Office", a department, never a name (the base's floorFaceOf). */
   history: z.array(output({ at: instant(), what: z.enum(HISTORY_KINDS), operationId: id().nullable(), toOperationId: id().nullable(), who: output({ face: z.enum(WHO_ON_FLOOR), departmentNo: z.number().int().nullable() }) })),
   designPageHref: z.string().nullable(),
-  can: output({ start: z.boolean(), done: z.boolean(), moveForward: z.boolean(), moveBack: z.boolean(), route: z.boolean(), give: z.boolean(), flag: z.boolean(), late: z.boolean() }),
+  // owr-s5-41: `takeOver` — Start on another worker's PAUSED basket takes it over (the team leader of its team: the terminal's START).
+  can: output({ start: z.boolean(), done: z.boolean(), moveForward: z.boolean(), moveBack: z.boolean(), route: z.boolean(), give: z.boolean(), flag: z.boolean(), late: z.boolean(), takeOver: z.boolean() }),
 })
 export type BasketView = z.infer<typeof basketView>
 

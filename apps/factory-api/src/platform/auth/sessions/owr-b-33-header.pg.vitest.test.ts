@@ -10,6 +10,9 @@ import { addTenant, addUser, Browser, enrolTotp, START, startHarness, type Answe
  * door asks whether a grant reaches B. Each route's own check must hold. This file asks office reads of three areas — the sales
  * orders list, a customer's page (Customer 360), money (the invoices list, the sales headline) — with header B, and the same
  * with header A as the control: every read refuses, or answers with NO row of company B.
+ * owr-b-42 (plan row 15; the Owner's end list 14, his yes 2026-12-02): the authenticator now refuses the header itself (403) when
+ * no live role of the person reaches its company — any role, two-factor not yet proved too — so header B is a 403 on EVERY read,
+ * the shell's own read included; no header and header A answer as before.
  * The real app and the real cookie authenticator (testing/harness.ts); made-up companies, customers and people.
  */
 
@@ -134,21 +137,26 @@ describe('owr-b-33: the header names company B, the grants reach only company A'
     expect(me.body.permissions).toEqual(expect.arrayContaining(['orders.view', 'parties.view', 'invoices.view', 'sales.reports.view', 'money.price']))
   })
 
-  it("the shell's own read (/auth/office/me) with header B: logged; it gives no company or site of B beyond the header's own name", async () => {
+  it("owr-b-42: the shell's own read (/auth/office/me) with header B is a 403 — not even company B's name", async () => {
     const me = await as(B(), '/auth/office/me')
-    console.log(`[owr-b-33] header ${B().code} GET /auth/office/me -> ${me.status}; company ${JSON.stringify(me.body?.company ?? null)}; companies ${JSON.stringify((me.body?.companies ?? []).map((company: { code: string }) => company.code))}; sites ${JSON.stringify(me.body?.sites ?? null)}`)
-    expect([200, 403]).toContain(me.status)
-    if (me.status === 200) {
-      expect(me.body.companies.map((company: { code: string }) => company.code)).toEqual([A().code])
-      expect(me.body.sites).toEqual([])
-    }
+    console.log(`[owr-b-42] header ${B().code} GET /auth/office/me -> ${me.status}`)
+    expect(me.status).toBe(403)
+    expect(textOf(me)).not.toContain(B().code)
+    expect(rowsOfB(me)).toEqual([])
+  })
+
+  it('owr-b-42: no header → the shell\'s own read answers as before (the session\'s starting company: none in a tenant of two)', async () => {
+    const me = await person.get('/auth/office/me')
+    expect(me.status).toBe(200)
+    expect(me.body.company).toBeNull()
+    expect(me.body.companies.map((company: { code: string }) => company.code)).toEqual([A().code])
   })
 
   for (const read of READS) {
-    it(`${read.area}: header B refuses or answers with no row of company B`, async () => {
+    it(`${read.area}: header B is refused at the door (owr-b-42: 403), with no row of company B`, async () => {
       const answer = await as(B(), read.url())
       logged(B().code, read.url(), answer)
-      expect([200, ...REFUSALS]).toContain(answer.status)
+      expect(answer.status).toBe(403)
       expect(rowsOfB(answer)).toEqual([])
     })
 
@@ -164,4 +172,33 @@ describe('owr-b-33: the header names company B, the grants reach only company A'
       }
     })
   }
+})
+
+describe('owr-b-42: two-factor not yet proved — the roles still name the companies the shell may open', () => {
+  let waiting: Browser
+
+  beforeAll(async () => {
+    // A person who must prove two-factor (their own flag) and has not: the session holds NO grant until then, but the owner's role
+    // over company A still names company A, so its shell opens (to set two-factor up); company B's does not.
+    const user = await addUser(h, tenant, { email: 'bea.waiting@b33hdr.example.com', requireMfa: true })
+    await h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: user.id }, async (client) => {
+      const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: tenant.id, key: 'owner' } }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: user.id, roleId: role.id, allCompanies: false, companyIds: [A().id], validFrom: new Date(START) } })
+    })
+    waiting = new Browser(h.app)
+    const signedIn = await waiting.signIn(tenant.slug, user.email, user.password)
+    if (signedIn.status !== 200) throw new Error(`sign-in: ${signedIn.status} ${JSON.stringify(signedIn.body)}`)
+  }, 60_000)
+
+  it('header A: the shell\'s own read answers (200), with no permission yet', async () => {
+    const me = await waiting.get('/auth/office/me', { headers: { [COMPANY_HEADER]: A().code } })
+    expect(me.status).toBe(200)
+    expect(me.body.company).toMatchObject({ code: A().code })
+    expect(me.body.permissions).toEqual([])
+  })
+
+  it('header B: 403', async () => {
+    const me = await waiting.get('/auth/office/me', { headers: { [COMPANY_HEADER]: B().code } })
+    expect(me.status).toBe(403)
+  })
 })

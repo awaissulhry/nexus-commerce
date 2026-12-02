@@ -3,6 +3,7 @@
 import { Check, CheckCheck, Hourglass, MessageSquareText, Play, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
+import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { floorDateTime } from '../../../format'
@@ -25,6 +26,9 @@ import '../help2.css'
  * keeps its own "An answer for you" card.
  * owr-s5-15: the locked basket's one-tap ask ("Let me work on this basket") shows to the team leader with Answered only; Answered gives
  * the basket to the one who asked.
+ * owr-s5-40 step 2 (P/floor.js:67 the ask card `FL(to)`, `FL(k)`, `FW('answerW')`, `FW(wk2)`, `FW('askDone')`): on an Urdu floor its words are
+ * the Urdu word above its small English word — who answers, what was asked, "Answer:", the state chip, the buttons, "An answer for you";
+ * the office's answer and its time stay one (data).
  */
 
 export interface AskCardModel {
@@ -40,6 +44,7 @@ export interface AskCardModel {
 
 export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer: (step: 'ON_THE_WAY' | 'SOLVED') => void }) {
   const t = useT('floor-help2')
+  const fw = useFloorWords('floor-help2')
   const ds = useDsWords()
   // owr-s5-4 step 1: the answer's time in the floor's language (Urdu: ur-PK, Latin digits).
   const locale = useFloorFormatLocale()
@@ -64,13 +69,13 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
               {to ? askToIcon(to) : askIcon(ask.typeCode)}
             </span>
             <div className="fw-h2-card-text">
-              {to ? <p className="fw-h2-card-title">{t(`ask.to.${to}`)}</p> : null}
-              <p className="fw-h2-card-words">{isAskCode(ask.typeCode) ? t(`ask.code.${ask.typeCode}`) : t('ask.cardLabel')}</p>
+              {to ? <p className="fw-h2-card-title">{fw(`ask.to.${to}`)}</p> : null}
+              <p className="fw-h2-card-words">{isAskCode(ask.typeCode) ? fw(`ask.code.${ask.typeCode}`) : fw('ask.cardLabel')}</p>
               {inCard ? (
                 <p className="fw-h2-ask-answer">
                   <MessageSquareText aria-hidden />
                   <span>
-                    <span>{t('answer.prefix')}</span> {/* The answer as the office wrote it: never translated, never changed. */}
+                    <span>{fw('answer.prefix')}</span> {/* The answer as the office wrote it: never translated, never changed. */}
                     <bdi>{inCard.words}</bdi>
                   </span>
                 </p>
@@ -78,18 +83,18 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
             </div>
             <span className="fw-h2-chip" data-tone={stateKey === 'ask.state.asked' ? 'warning' : answered ? 'success' : 'info'}>
               {stateKey === 'ask.state.asked' ? <Hourglass aria-hidden /> : answered ? <Check aria-hidden /> : <Play aria-hidden />}
-              {t(stateKey)}
+              {fw(stateKey)}
             </span>
           </div>
           {buttons.length > 0 ? (
             <div className="fw-h2-actions" role="group" aria-label={t('card.answer')}>
               {buttons.includes('ON_THE_WAY') ? (
                 <FloorButton variant="primary" icon={<UserCheck />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAnswer('ON_THE_WAY')}>
-                  {t('card.onMyWay')}
+                  {fw('card.onMyWay')}
                 </FloorButton>
               ) : null}
               <FloorButton variant="success" icon={<Check />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAnswer('SOLVED')}>
-                {t('ask.answered')}
+                {fw('ask.answered')}
               </FloorButton>
             </div>
           ) : null}
@@ -108,7 +113,7 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
             </span>
             <div className="fw-h2-card-text">
               <p className="fw-h2-card-title">
-                <CheckCheck aria-hidden className="fw-floor-inline-icon" /> {t('answer.title')}
+                <CheckCheck aria-hidden className="fw-floor-inline-icon" /> {fw('answer.title')}
               </p>
               {/* The answer as the office wrote it: never translated, never changed. */}
               <p className="fw-h2-card-words">{apart.words}</p>

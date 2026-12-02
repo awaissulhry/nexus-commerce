@@ -371,7 +371,8 @@ describe('password reset', () => {
 describe('company context', () => {
   it('starts in the only company; the x-factory-company header picks one (by code or id) of the tenant only', async () => {
     h.clock.set(START)
-    const user = await addUser(h, twoCompanies, { email: 'two@example.com' })
+    // owr-b-42: the header's company must be one the person's roles reach, so this person holds a role over every company.
+    const user = await addUser(h, twoCompanies, { email: 'two@example.com', role: 'warehouse' })
     const browser = await signedInAs(user.email, user.password, undefined, 'beta')
     expect((await browser.get('/auth/office/me')).body.company).toBeNull()
     const [first, second] = twoCompanies.companies
@@ -380,6 +381,12 @@ describe('company context', () => {
     // Another tenant's company is unknown here.
     expect((await browser.get('/auth/office/me', { headers: { 'x-factory-company': tenant.companies[0]!.id } })).status).toBe(403)
     expect((await browser.get('/auth/office/me', { headers: { 'x-factory-company': 'NOPE' } })).status).toBe(403)
+    // owr-b-42 (plan row 15): a person with no role: no header → the shell's own read answers; any company's header → 403.
+    const none = await addUser(h, twoCompanies, { email: 'two.none@example.com' })
+    const nobody = await signedInAs(none.email, none.password, undefined, 'beta')
+    expect((await nobody.get('/auth/office/me')).status).toBe(200)
+    expect((await nobody.get('/auth/office/me', { headers: { 'x-factory-company': 'C1' } })).status).toBe(403)
+    expect((await nobody.get('/auth/office/me', { headers: { 'x-factory-company': second!.id } })).status).toBe(403)
   })
 
   it('B-W2b-05: lists the screen company\'s active sites the person reaches — every one without a site limit, else those named', async () => {
@@ -407,7 +414,8 @@ describe('company context', () => {
     expect(await sitesOf(everywhere, 'C2')).toEqual({ sites: ['O1'], allSites: true })
     const limited = await signedInAs(narrow.email, narrow.password, undefined, 'beta')
     expect(await sitesOf(limited, 'C1')).toEqual({ sites: ['S1'], allSites: false })
-    expect(await sitesOf(limited, 'C2')).toEqual({ sites: [], allSites: false })
+    // owr-b-42 (plan row 15): C2 is a company no role of this person reaches → its header is refused (was: an empty site list).
+    expect((await limited.get('/auth/office/me', { headers: { 'x-factory-company': 'C2' } })).status).toBe(403)
     // No company on the screen: no sites.
     expect((await limited.get('/auth/office/me')).body).toMatchObject({ company: null, sites: [], allSites: false })
   })

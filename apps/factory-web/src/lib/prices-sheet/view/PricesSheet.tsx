@@ -74,7 +74,7 @@ import {
   type PricesDoor,
   type Toast,
   type ActMay,
-  type RowAct,
+  type HrefAct,
 } from '../model'
 import type { PriceLine, PriceOrder, PricesRead } from '../schema'
 import { CustomiseWindow } from './CustomiseWindow'
@@ -118,7 +118,7 @@ export interface PricesSheetProps {
   /** owr-s4-4: who may do which act of the act column (the acts live on today's order pages). */
   readonly acts: ActMay
   /** Where an order opens: its page, or the page that holds an act (Send…, Confirm, Withdraw, Ask to cancel). */
-  readonly hrefOf: (order: PriceOrder, act?: RowAct) => string
+  readonly hrefOf: (order: PriceOrder, act?: HrefAct) => string
   readonly onAct: (act: PricesAct) => Promise<PricesAnswer>
 }
 
@@ -253,7 +253,7 @@ function Sheet(props: PricesSheetProps) {
   const onEqual = useCallback((order: PriceOrder, line: PriceLine) => setWindowKey({ order: orderKey(order), line: line.lineId }), [])
   const onBack = useCallback((order: PriceOrder, line: PriceLine) => void run({ kind: 'back', order, line }), [run])
   const onDeleteDraft = useCallback((order: PriceOrder) => setDeleting(orderKey(order)), [])
-  const hrefOf = useCallback((order: PriceOrder, act?: RowAct) => propsRef.current.hrefOf(order, act), [])
+  const hrefOf = useCallback((order: PriceOrder, act?: HrefAct) => propsRef.current.hrefOf(order, act), [])
   const onKpiTab = useCallback((next: PriceTab) => propsRef.current.onTab(next), [])
 
   const context = useMemo<PricesContext>(

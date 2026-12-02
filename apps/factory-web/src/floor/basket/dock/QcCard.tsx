@@ -4,6 +4,7 @@ import { Camera, CircleCheck, Image as ImageIcon, Info, Layers, RotateCcw, Ruler
 import { FloorButton } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
 import type { Translate } from '../../../lib/i18n/messages'
+import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { instructionIcon } from '../../../lib/production/instruction-icons'
 import type { QualityStep } from '../api'
@@ -64,13 +65,15 @@ export type QcAction = { readonly type: 'tick'; readonly code: string } | { read
 
 export function QcCard({ model, onAction }: { readonly model: QcCardModel; readonly onAction: (action: QcAction) => void }) {
   const tb = useT(BASKET_NS)
+  // owr-s5-40 step 2 (P/fplus.js qcCard `FW('qcTitle')`): the card's own words on two lines on an Urdu floor; the points are the step's (data)
+  const fw = useFloorWords(BASKET_NS)
   const held = model.busy ? tb('homePage.loading') : null
   return (
     <section className="fw-bk-card fw-bk-qc" aria-labelledby="fw-bk-qc-title">
       <div className="fw-bk-qc-head">
         <span id="fw-bk-qc-title" className="fw-bk-qc-title">
           <ShieldCheck aria-hidden="true" />
-          {tb('qc.title')}
+          {fw('qc.title')}
         </span>
         <span className="fw-bk-flag" data-tone={model.progress.complete ? 'success' : undefined}>
           <bdi>{tb('qc.count', { done: model.progress.done, total: model.progress.total })}</bdi>
@@ -96,7 +99,7 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
       </div>
       <p className="fw-bk-qc-note">
         <Info aria-hidden="true" />
-        <span>{tb('qc.noFace')}</span>
+        <span>{fw('qc.noFace')}</span>
       </p>
       {model.back ? (
         <FloorButton size="md" variant="secondary" block className="fw-bk-inl fw-bk-red fw-bk-qc-back" icon={<RotateCcw className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'sendBack' })}>

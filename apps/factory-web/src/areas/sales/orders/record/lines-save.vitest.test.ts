@@ -29,7 +29,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const production = order('IN_PRODUCTION')
 const draft = removeLine(setCell(EMPTY_HISTORY, production, LINE_BLK, '50', 3), production, LINE_RED).draft
 const preview = (over: Partial<AmendPreview> = {}): AmendPreview => ({ ...AMEND_PREVIEW, ok: true, problems: [], amountChanges: true, totalUp: true, ...over })
-const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, why: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
+const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
 
 describe('F-OL-03: the notice after a save and the fee of a priced change', () => {
   it('"Saved · WO changed · waiting for production" and "the customer is asked" — never an amendment number or an amount', () => {

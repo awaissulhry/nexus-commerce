@@ -187,7 +187,7 @@ describe('GET /portal/catalogue/:styleId/sizes (portalSizesFor)', () => {
 // (sales/portal-ordering ordersWith, read here, never changed), which leaves a cancelled order out; another customer counts none (party wall).
 describe("owr-s4-15b — the customer's order count with a product (SP-5 / W67)", () => {
   const countFor = (partyId: string) =>
-    database.withScope({ audience: 'office', tenantId: tenant, actorId: user }, async (client) => (await ordersWith(client, { companyId: companyA, partyId, styleIds: [jkt01] })).get(jkt01) ?? 0)
+    database.withScope({ audience: 'office', tenantId: tenant, actorId: user }, async (client) => (await ordersWith(client, { companyId: companyA, partyId, styleIds: [jkt01], drafts: false })).get(jkt01) ?? 0)
   it('a cancelled order is left out of the count the card and the page read; customer B counts none of customer A\'s orders', async () => {
     const orders = await admin<{ id: string; status: string }>(
       `SELECT DISTINCT o.id, o.status::text AS status FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l."styleId" = $1 AND l."partyId" = $2 AND l."companyId" = $3 AND l.kind::text <> 'FEE' AND o.status::text <> 'CANCELLED'`,
@@ -209,9 +209,11 @@ describe("owr-s4-15b — the customer's order count with a product (SP-5 / W67)"
 // owr-s4-29 (F1; S2's yes, its conditions a–c; design prod.js:36 `prodOrders` — the card :148 and the page :85 count ONE list): the card's
 // count = the rows the product page lists (GET /portal/sales-orders ALL): the orders (a cancelled one left out) AND the SENT requests
 // (portal-orders/store LISTED_REQUEST) with a line still in it (portal-ordering/store LIVE_LINE) naming the style.
+// owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders` counts drafts): + a draft keeper's DRAFT ones (`drafts`: portal-orders/access
+// isDraftKeeper, the Orders page's own rule) — the last two cases; a reader without the right (drafts: false) counts as before.
 describe("owr-s4-29 — the card counts the customer's SENT requests too, by the list's own rule", () => {
-  const countFor = (partyId: string, companyId = companyA) =>
-    database.withScope({ audience: 'office', tenantId: tenant, actorId: user }, async (client) => (await ordersWith(client, { companyId, partyId, styleIds: [jkt01] })).get(jkt01) ?? 0)
+  const countFor = (partyId: string, companyId = companyA, drafts = false) =>
+    database.withScope({ audience: 'office', tenantId: tenant, actorId: user }, async (client) => (await ordersWith(client, { companyId, partyId, styleIds: [jkt01], drafts })).get(jkt01) ?? 0)
   const made: string[] = []
   const lines: string[] = []
   let n = 0
@@ -249,7 +251,8 @@ describe("owr-s4-29 — the card counts the customer's SENT requests too, by the
     expect(await countFor(P1)).toBe(before + 1)
   })
 
-  it('not counted: a draft, a withdrawn or refused one, an accepted one (its order is the row), a request whose lines of the style were all taken out', async () => {
+  // owr-s2-fl3 (moved): "a draft" is not counted for a reader WITHOUT the draft right (drafts: false); a draft keeper's case is below.
+  it('not counted: a draft (a reader without the draft right), a withdrawn or refused one, an accepted one (its order is the row), a request whose lines of the style were all taken out', async () => {
     const before = await countFor(P1)
     const [order] = await admin<{ id: string }>(`SELECT "orderId" AS id FROM "SalesOrderLine" WHERE "styleId" = $1 AND "partyId" = $2 AND "companyId" = $3 LIMIT 1`, [jkt01, P1, companyA])
     for (const status of ['DRAFT', 'WITHDRAWN', 'REFUSED']) await lineOf(await requestOf(P1, status), P1, jkt01)
@@ -272,6 +275,35 @@ describe("owr-s4-29 — the card counts the customer's SENT requests too, by the
     await lineOf(elsewhere, P1, jkt01)
     expect(await countFor(P1)).toBe(p1)
     expect(await countFor(P1, companyB)).toBe(inB + 1)
+  })
+
+  it('owr-s2-fl3: a draft keeper counts its DRAFT naming the style once (two lines too); a reader without the right does not; a draft whose lines of the style were taken out never', async () => {
+    const keeper = await countFor(P1, companyA, true)
+    const viewer = await countFor(P1)
+    const draft = await requestOf(P1, 'DRAFT')
+    await lineOf(draft, P1, jkt01)
+    await lineOf(draft, P1, jkt01)
+    expect(await countFor(P1, companyA, true)).toBe(keeper + 1)
+    expect(await countFor(P1)).toBe(viewer)
+    const emptied = await requestOf(P1, 'DRAFT')
+    await lineOf(emptied, P1, jkt01, true)
+    expect(await countFor(P1, companyA, true)).toBe(keeper + 1)
+    expect(await countFor(P1)).toBe(viewer)
+  })
+
+  it("owr-s2-fl3 WALLS: another customer's DRAFT of the same style is never P1's (even for P1's draft keeper); P1's DRAFT in another company is not counted in company A", async () => {
+    const p1 = await countFor(P1, companyA, true)
+    const p3 = await countFor(P3, companyA, true)
+    const theirs = await requestOf(P3, 'DRAFT')
+    await lineOf(theirs, P3, jkt01)
+    expect(await countFor(P1, companyA, true)).toBe(p1)
+    expect(await countFor(P3, companyA, true)).toBe(p3 + 1)
+    const companyB = (await admin<{ id: string }>(`SELECT id FROM "Company" WHERE id <> $1 ORDER BY id LIMIT 1`, [companyA]))[0]?.id ?? newId()
+    const inB = await countFor(P1, companyB, true)
+    const elsewhere = await requestOf(P1, 'DRAFT', companyB)
+    await lineOf(elsewhere, P1, jkt01)
+    expect(await countFor(P1, companyA, true)).toBe(p1)
+    expect(await countFor(P1, companyB, true)).toBe(inB + 1)
   })
 })
 

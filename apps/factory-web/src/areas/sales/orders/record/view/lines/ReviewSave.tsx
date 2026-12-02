@@ -70,7 +70,7 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
                 : null
   // F-OL-08: the words typed go as they are; none typed, the container asks in the CUSTOMER's language (never the office's).
   // owr-s2-42: "Why (if you want)" is ONE box (the design's), its words the reason (no quick pick).
-  const go = () => actions?.onSave?.({ reason: reasonOf(null, review.words, () => ''), question: review.tell.words.trim() })
+  const go = () => actions?.onSave?.({ reason: reasonOf(review.words), question: review.tell.words.trim() })
   const close = () => actions?.onReviewClose?.()
   const vat = order.priceBasis === 'GROSS' || (order.vatAmount ?? 0) > 0
   const before = vat ? diff?.grossAmountBefore : diff?.netAmountBefore

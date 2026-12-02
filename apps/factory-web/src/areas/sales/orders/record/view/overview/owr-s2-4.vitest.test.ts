@@ -150,7 +150,7 @@ describe('owr-s2-4 step 1 (O7): the mockup viewer (prototype ui.js mockViewer)',
     expect(reads).toContain('readPlacements(api, orderId)')
     expect(reads).toContain("if (live) setAnswer('none')")
     // owr-s2-42 item 5 (pin moved): the same read on Production too ("What we make it to" draws the design pages).
-    expect(read('../../OrderRecord.tsx')).toContain("useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production')")
+    expect(read('../../OrderRecord.tsx')).toContain("useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production' || tab === 'files')")
     expect(read('./WhereCard.tsx')).toContain('pagesRead={model.mockupPages ?? null}')
     expect(viewer).not.toMatch(/useOfficeApi|lib\/session|lib\/api\/|readPlacements\(/)
     expect(viewer).toContain("if (!read || read.pages.length === 0 || answer === null || answer === 'none') return <MockupViewer ")

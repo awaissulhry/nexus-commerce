@@ -71,6 +71,7 @@ import { changesBadgeOf, changesDotOf, orderWaitingOf } from '../overview/model'
 import { createShipmentDoor } from '../shipments/model' // F-OP-121
 import { answerHeldOf, OWNER_WORDS_NS } from '../overview/people' // F-OO-111 (BC-2): "Who answers the customer…" held in the card's words
 import { orderPeopleOf } from '../overview/people' // owr-s2-42 (item 2): the people on the order — ONE rule for the band's faces and the People card
+import { ZoomPage } from './overview/ZoomPage' // owr-s1-32: "Zoom…" from the file viewer (S2's BigPage)
 // ---- F-PT-202: Planning's gate dialogs and a step's window, mounted once for the page ----
 import { GateDialogs } from '../../../../planning/milestones/view/GateDialogs'
 import { MilestoneDialog } from '../../../../planning/milestones/view/MilestoneDialog'
@@ -739,6 +740,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
       {/* F-SA-243: the ONE review window (Home › Approvals' own) opened on this page from its doors; Esc returns to the same tab. */}
       {model.requestDoor && <RequestDoorWindow door={model.requestDoor.parts} />}
       {model.depth && <DepthDialogs order={order} model={model.depth} actions={actions?.depth} prefix={model.prefix} />}
+      {/* owr-s1-32 (the full list's row 2): "Zoom…" from the file viewer — the design's big page window at that design page, any tab. */}
+      {model.zoomAt && model.mockupPages ? <ZoomPage pagesRead={model.mockupPages} fileId={model.zoomAt} onClose={() => actions?.onZoomClose?.()} /> : null}
       {/* F-OP-116: the work-order rows' dialogs, once for the page (a row's ⋯, the waiting list's "Lift the customer's pause…"), and
           the ONE decide window of a work-order change (Approvals' own; opened by the page's state, Esc returns here). */}
       {model.workOrderActs && <WorkOrderActsDialogs model={model.workOrderActs} actions={actions?.workOrderActs} />}

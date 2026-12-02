@@ -11,7 +11,7 @@ import { processFiles } from '../../../platform/files/service'
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { smallAddresses, type PresignFile } from '../../product/images/small-pictures'
 import { portalReader } from '../portal-orders/access'
-import { LISTED_REQUEST } from '../portal-orders/store'
+import { DRAFT_REQUEST, LISTED_REQUEST } from '../portal-orders/store'
 import { readCatalogue, type CatalogueStyle } from './catalogue'
 import { LIVE_LINE } from './store'
 
@@ -31,7 +31,8 @@ import { LIVE_LINE } from './store'
  *   the row's       `picture { fileId, small }`: the style's main picture, else its first offered colourway's own picture;
  *   picture         `small` says the ~320 px preview exists (the portal is shown nothing else of a photo).
  *   colours[].hex   the colour library's hex of each offered colourway (Colour.hex; null: none).
- *   orders          the customer's OWN orders with the style (its party, the portal's company; a cancelled one left out).
+ *   orders          the customer's OWN orders with the style (its party, the portal's company; a cancelled one left out); owr-s2-fl3:
+ *                   + its DRAFT orders for a reader who keeps drafts (ordersWith).
  *   style.pictures  GET /portal/catalogue/:styleId: the Design sheet's pictures that can be shown (a stripped copy exists), main
  *                   first, at most DESIGN_PICTURES_MAX, each with its side read from its caption (front / back; else null) and
  *                   its two addresses.
@@ -139,18 +140,23 @@ export async function hexesOf(db: FactoryClient, colourwayIds: readonly string[]
  * portal's order list shows (portal-orders/store LISTED_REQUEST: the SENT ones; an accepted one is its order, counted once) with a line
  * still in it (LIVE_LINE) that names the style — so the card's count is the rows the product page lists (its ALL chip, a cancelled
  * order left out). Read in the tenant's scope: the party and the company are named here, never another customer's request.
+ * owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders` counts drafts): `drafts` — the reader keeps drafts (portal-orders/access
+ * isDraftKeeper, the Orders page's own rule) — counts its customer's DRAFT orders too (DRAFT_REQUEST), with a line still in it naming the
+ * style: the rows the product page lists with the list's drafts option. A reader without the right counts as before (never a draft it
+ * cannot open).
  */
-export async function ordersWith(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly styleIds: readonly string[] }): Promise<Map<string, number>> {
+export async function ordersWith(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly styleIds: readonly string[]; readonly drafts: boolean }): Promise<Map<string, number>> {
   const out = new Map<string, number>()
   if (input.styleIds.length === 0) return out
   const styleIds = unique(input.styleIds)
+  const statuses: ('SENT' | 'DRAFT')[] = input.drafts ? [LISTED_REQUEST.status, DRAFT_REQUEST.status] : [LISTED_REQUEST.status]
   const lines = await db.salesOrderLine.findMany({
     where: { styleId: { in: styleIds }, partyId: input.partyId, companyId: input.companyId, kind: { not: 'FEE' }, order: { status: { not: 'CANCELLED' } } },
     select: { styleId: true, orderId: true },
     distinct: ['styleId', 'orderId'],
   })
   const asked = await db.portalOrderRequestLine.findMany({
-    where: { styleId: { in: styleIds }, partyId: input.partyId, ...LIVE_LINE, request: { partyId: input.partyId, companyId: input.companyId, ...LISTED_REQUEST } },
+    where: { styleId: { in: styleIds }, partyId: input.partyId, ...LIVE_LINE, request: { partyId: input.partyId, companyId: input.companyId, status: { in: statuses } } },
     select: { styleId: true, requestId: true },
     distinct: ['styleId', 'requestId'],
   })
@@ -166,10 +172,10 @@ export interface CardExtras {
   readonly orders: ReadonlyMap<string, number>
 }
 
-export async function cardExtrasOf(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly styles: readonly CatalogueStyle[] }): Promise<CardExtras> {
+export async function cardExtrasOf(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly styles: readonly CatalogueStyle[]; readonly drafts: boolean }): Promise<CardExtras> {
   const pictures = await shownPictures(db, input.partyId, input.styles)
   const hexes = await hexesOf(db, input.styles.flatMap((style) => style.colourways.filter((colourway) => colourway.available).map((colourway) => colourway.id)))
-  const orders = await ordersWith(db, { companyId: input.companyId, partyId: input.partyId, styleIds: input.styles.map((style) => style.id) })
+  const orders = await ordersWith(db, { companyId: input.companyId, partyId: input.partyId, styleIds: input.styles.map((style) => style.id), drafts: input.drafts })
   return { pictures, hexes, orders }
 }
 

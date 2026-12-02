@@ -6,6 +6,7 @@ import { departmentIconOf } from '../../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../../lib/department/model'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { Modal } from '../../../../lib/i18n/ds-parts'
+import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
 import { BASKET_NS } from '../../parts'
 import '../../basket.css'
@@ -41,9 +42,11 @@ export type DepartmentPickAction = { readonly type: 'pickOpen' } | { readonly ty
 /** The top bar's button (a tablet's frame; a phone's head draws its own pill: frame/view/PhoneBars.tsx). */
 export function DepartmentButton({ current, onPress }: { readonly current: Department | null; readonly onPress: () => void }) {
   const tb = useT(BASKET_NS)
+  // owr-s5-40 step 2: "Department" (none picked) on two lines on an Urdu floor; the department's name is data (one)
+  const fw = useFloorWords(BASKET_NS)
   return (
     <FloorButton size="sm" variant="secondary" className="fw-bk-dept" aria-haspopup="dialog" aria-label={current ? tb('dept.button', { name: current.name }) : tb('dept.none')} onClick={onPress} icon={current ? undefined : <MapPin />}>
-      {current ? <DeptChip dept={current} /> : tb('dept.none')}
+      {current ? <DeptChip dept={current} /> : fw('dept.none')}
       <ChevronDown aria-hidden="true" />
     </FloorButton>
   )
@@ -52,11 +55,13 @@ export function DepartmentButton({ current, onPress }: { readonly current: Depar
 /** The pick window. */
 export function DepartmentPickWindow({ model, onAction }: { readonly model: DepartmentPickModel; readonly onAction: (action: DepartmentPickAction) => void }) {
   const tb = useT(BASKET_NS)
+  // owr-s5-40 step 2 (P/floor.js:128 `FW('deptNote')`): the window's line on two lines on an Urdu floor
+  const fw = useFloorWords(BASKET_NS)
   const picking = model.stations !== null && model.stations.length > 0
   return (
     <Modal open={model.open} onClose={() => onAction({ type: 'pickClose' })} title={tb('dept.title')} size="sm" sheet className="fw-floor-dialog">
       <div className="fw-floor-dialog-body">
-        <p className="fw-floor-dialog-line fw-floor-muted fw-dpick-note">{picking ? tb('dept.chooseStation') : tb(model.leader ? 'dept.note' : 'dept.noteWorker')}</p>
+        <p className="fw-floor-dialog-line fw-floor-muted fw-dpick-note">{picking ? fw('dept.chooseStation') : fw(model.leader ? 'dept.note' : 'dept.noteWorker')}</p>
         {picking ? (
           <div className="fw-bk-picks" role="group" aria-label={tb('dept.chooseStation')}>
             {model.stations!.map((station) => (

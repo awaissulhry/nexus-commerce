@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Camera, WifiOff, X } from 'lucide-react'
 import { FloorButton, useConfirmFeedback } from '@nexus/ui/floor'
+import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
@@ -41,12 +42,13 @@ export interface PhotoProps {
 }
 
 export function PhotoTile({ read, onChanged }: PhotoProps) {
-  const t = useT('floor-help2')
+  // owr-s5-40 step 2: the tile's word on two lines on an Urdu floor
+  const fw = useFloorWords('floor-help2')
   const [open, setOpen] = useState(false)
   return (
     <>
       <FloorButton className="fw-h2-tile" variant="secondary" icon={<Camera />} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-        {t('tile.photo')}
+        {fw('tile.photo')}
       </FloorButton>
       <PhotoWindow open={open} onClose={() => setOpen(false)} read={read} onChanged={onChanged} />
     </>

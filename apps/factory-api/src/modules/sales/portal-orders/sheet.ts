@@ -17,6 +17,7 @@ import { shareLevelOf } from './store' // owr-s2-21
 import { requestStatesOf } from '../portal-requests/views' // pg-s1 S1.2: the party's own requests, by the partner read
 // owb- po1.1 (order workflow): the order as ONE thing — drafts as rows, each row's page, life, lines, own columns, waits and acts.
 import { draftRows, sheetFacts, type SheetItem } from './sheet-rows'
+import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows' // owr-s2-fl3: KIND_WORDS names a DRAFT row too
 
 /**
  * The customer's own sheet in its portal (B-TH-061; threads plan TH-4, SHEET-G10, Owner decision 13; design SHEET.portal-sheet,
@@ -63,15 +64,17 @@ const HEADINGS = {
   value: { it: 'Valore netto', en: 'Net value' },
   nextShipment: { it: 'Prossima spedizione', en: 'Next shipment' },
 } as const satisfies Record<string, Words>
-const KIND_WORDS = { ORDER: { it: 'Ordine', en: 'Order' }, REQUEST: { it: 'Richiesta', en: 'Request' } } as const satisfies Record<string, Words>
+// owr-s2-fl3: every kind of the list's rows names itself; the file is read without the drafts option, so a DRAFT row is never in it.
+const KIND_WORDS = { ORDER: { it: 'Ordine', en: 'Order' }, REQUEST: { it: 'Richiesta', en: 'Request' }, DRAFT: DRAFT_ROW_WORDS } as const satisfies Record<string, Words>
 const TITLE: Words = { it: 'I vostri ordini', en: 'Your orders' }
 const NO_PRICES: Words = { it: 'I prezzi non fanno parte del vostro accesso: il valore non è nel file.', en: 'Prices are not part of your access: the value is not in this file.' }
 const ROWS_WORDS = (count: number): Words => ({ it: `${count} ${count === 1 ? 'riga' : 'righe'}`, en: `${count} ${count === 1 ? 'row' : 'rows'}` })
 
 /** GET /portal/sales-orders/sheet: the page of Portal › Orders with its portal columns (see the module's head). */
-export async function orderSheet(app: FastifyInstance, request: FastifyRequest, query: ListQuery & { readonly drafts?: 'true' | 'false' | undefined }, now: Date) {
+export async function orderSheet(app: FastifyInstance, request: FastifyRequest, query: ListQuery, now: Date) {
   const reader = portalReader(app, request)
-  const { answer: list, everyRow } = await listOrdersWithRows(app, request, query, now)
+  // owr-s2-fl3: the list's rows WITHOUT its drafts option — the sheet adds its drafts its own way below (draftRows: never counted).
+  const { answer: list, everyRow } = await listOrdersWithRows(app, request, { ...query, drafts: 'false' }, now)
   const { columns, rows } = await portalRowValues(request, 'ORDER', list.items.filter((item) => item.kind === 'ORDER').map((item) => item.id), reader.session.company.id)
   // ---- pg-s1 S1.2 (portal grid Z3, H4): the band's numbers, made here over the party's OWN rows — its orders and catalogue
   // requests (the partner read above) and its requests (the partner read of GET /portal/inquiries) — before the search and the

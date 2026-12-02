@@ -215,9 +215,17 @@ export async function orderSubjects(db: Reader, orderIds: readonly string[]): Pr
 /**
  * owr-s4-29 (F1; S2's yes): ONE rule for the requests the portal's order list shows (GET /portal/sales-orders, every chip) and the
  * catalogue card counts with its orders (portal-ordering/catalogue-pictures ordersWith; design prod.js:36 `prodOrders`, ONE list): the
- * SENT ones — a draft is no row yet, an ACCEPTED one is its order's row (counted once), a REFUSED or WITHDRAWN one is gone.
+ * SENT ones — a draft is no row of it (owr-s2-fl3: a draft keeper's list and count add DRAFT_REQUEST), an ACCEPTED one is its order's
+ * row (counted once), a REFUSED or WITHDRAWN one is gone.
  */
 export const LISTED_REQUEST = { status: 'SENT' } as const
+
+/**
+ * owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders` counts drafts, ui.js:137 the menu's Orders count too): the requests a reader who
+ * keeps drafts (./access isDraftKeeper) is shown and counted besides LISTED_REQUEST — GET /portal/sales-orders with drafts=true and the
+ * catalogue card's count (portal-ordering/catalogue-pictures ordersWith): the DRAFT ones.
+ */
+export const DRAFT_REQUEST = { status: 'DRAFT' } as const
 
 export async function sentRequests(db: Reader, companyId: string) {
   const requests = await db.portalOrderRequest.findMany({
@@ -229,6 +237,26 @@ export async function sentRequests(db: Reader, companyId: string) {
     orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     take: ORDERS_MAX,
   })
+  return withLineFacts(db, requests)
+}
+
+/**
+ * owr-s2-fl3: the party's DRAFT portal requests (DRAFT_REQUEST; the caller asks only for a reader who keeps drafts), the newest saved
+ * first, with sentRequests' facts — the styles their lines name, their pieces. Read in the partner's own scope, the party named too. No
+ * office series and no customer's number (D7: a draft has no number before its Send; one taken back keeps neither for the customer).
+ */
+export async function draftRequests(db: Reader, input: { readonly companyId: string; readonly partyId: string }) {
+  const requests = await db.portalOrderRequest.findMany({
+    where: { companyId: input.companyId, partyId: input.partyId, ...DRAFT_REQUEST },
+    select: { id: true, customerRef: true, subject: true, requestedDate: true, currency: true },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+    take: ORDERS_MAX,
+  })
+  return withLineFacts(db, requests)
+}
+
+/** Each request with the styles its lines name and its pieces (sentRequests' and draftRequests' ONE rule). */
+async function withLineFacts<R extends { readonly id: string }>(db: Reader, requests: readonly R[]): Promise<(R & { styleIds: string[]; pieces: number })[]> {
   if (requests.length === 0) return []
   // pg-fx4: every line kind counts (was: size rows only, so a custom-size line read "0 asked"): a by-person line its people, a
   // described line its total, else its sizes — portal-ordering's piecesOfLine, over the od- lane's own partner selects of the

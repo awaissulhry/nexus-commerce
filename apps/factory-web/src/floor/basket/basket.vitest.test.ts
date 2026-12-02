@@ -283,10 +283,24 @@ function sources(dir: string): string[] {
   })
 }
 
+/**
+ * owr-s5-40 (pin moved: the scanner reads the catalogue `fw` is bound to): the floor-basket keys a source names — every `tb('…')`, and
+ * a `fw('…')` only where `fw` is bound to floor-basket (`const fw = useFloorWords(BASKET_NS | 'floor-basket')`, or no binding before it:
+ * the older dock / steps use). A `fw` bound to another catalogue (floor-help2, floor, floor-chat) names ITS words; they are checked there.
+ */
+function basketKeysOf(source: string): string[] {
+  const keys = [...source.matchAll(/\btb\(\s*'([A-Za-z0-9_.]+)'/g)].map((match) => match[1]!)
+  for (const part of source.split(/(?=const fw = useFloorWords\()/)) {
+    const bound = /^const fw = useFloorWords\(\s*([^)]+?)\s*\)/.exec(part)?.[1]
+    if (bound === undefined || bound === 'BASKET_NS' || bound === "'floor-basket'") keys.push(...[...part.matchAll(/\bfw\(\s*'([A-Za-z0-9_.]+)'/g)].map((match) => match[1]!))
+  }
+  return keys
+}
+
 describe('every word of the basket screens exists in it and en', () => {
   it('names only keys of floor-basket (literal and built)', () => {
     const keys = new Set<string>()
-    for (const file of sources(DIR)) for (const match of readFileSync(file, 'utf8').matchAll(/\b(?:tb|fw)\(\s*'([A-Za-z0-9_.]+)'/g)) keys.add(match[1]!)
+    for (const file of sources(DIR)) for (const key of basketKeysOf(readFileSync(file, 'utf8'))) keys.add(key)
     const built = [
       ...WORK_STATES.map((state) => `state.${state}`),
       'state.READY',

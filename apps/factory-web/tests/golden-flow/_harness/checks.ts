@@ -40,6 +40,9 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
   { path: /^\/compliance\/certificates\/gate$/, why: 'a question to the certificate gate (the lapse check on a chosen day): it answers, it writes nothing' },
   { path: /^\/duplicates\/(parties|materials)\/check$/, why: 'a question to the duplicate check while a record is typed (the records it looks like): it answers, it writes nothing' },
   { path: /^\/threads\/unread$/, why: "the new-message counts of a page of records (B-TH-027: a read in a POST, its records in the body): it answers, it writes nothing" },
+  // owr-s2-preview (END RUN 8): proved by apps/factory-api/src/modules/sales/orders/money-plan-acts.pg.vitest.test.ts "END RUN 8 — the money
+  // plan's preview writes NOTHING" (rows, versions and times kept; no audit row, event or deposit page).
+  { path: /^\/sales\/orders\/[0-9a-f-]+\/money-plan\/preview$/, why: "a money plan change as it would be (money-plan.ts previewMoneyPlan: reads only, no command): before → after or the refusal in words, nothing written" },
   // ---- End check (fix-browser-1): the threads stages' questions, which run in the full flow for the first time
   { path: /^\/threads\/[A-Za-z]+\/[0-9a-f-]+\/emails\/check$/, why: 'the send check of a mail from a record (platform/email-out/mis-send/check.ts): read only, nothing written, nothing sent' },
   { path: /^\/fields\/rows\/[A-Z_]+$/, why: 'the custom values of a page of rows (B-TH-245: a read in a POST, its row ids in the body)' },

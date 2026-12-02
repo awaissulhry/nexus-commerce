@@ -1134,6 +1134,19 @@ describe('owr-s1-7b — the @ marks in the bubbles (a note, and a message the cu
     expect(html).not.toContain('is-me')
     expect(readFileSync(new URL('./card.css', import.meta.url), 'utf8')).toContain('.fw-rt-bub .fw-rt-mention {\n  font-weight: 700;')
   })
+  // owr-s1-31 (the full list's row 3; prototype chat.js:14 `mentionText` colours "@First"): the panel's @ writes a unique first name, so
+  // a named person is coloured by the first name too — never when two named people share it (then the text holds whole names).
+  it('owr-s1-31: "@Bea" and "@Sam" are coloured as the people named; "@Bea" is the reader\'s own; a shared first name colours nothing', () => {
+    const short = { ...base, words: { text: 'Hi @Bea and @Sam, the sizes are fine.', quoted: null } }
+    const html = render(createElement(MessageRow, { message: { ...short, atMe: 'Bea Esempio' }, context: {}, run }))
+    expect(html).toContain('<span class="fw-rt-mention is-me">@Bea</span>')
+    expect(html).toContain('<span class="fw-rt-mention">@Sam</span>')
+    const twins = { ...base, words: { text: 'Hi @Bea, see @Bea Esempio and @Bea Rossi.', quoted: null }, names: ['Bea Esempio', 'Bea Rossi'] }
+    const both = render(createElement(MessageRow, { message: twins, context: {}, run }))
+    expect(both).toContain('<span class="fw-rt-mention">@Bea Esempio</span>')
+    expect(both).toContain('<span class="fw-rt-mention">@Bea Rossi</span>')
+    expect(both).not.toContain('<span class="fw-rt-mention">@Bea</span>')
+  })
   it('the reader named: their "@name" on the design\'s light amber, the bubble with its 3 px start bar (a deleted message: none)', () => {
     const html = render(createElement(MessageRow, { message: { ...base, atMe: 'Bea Esempio' }, context: {}, run }))
     expect(html).toContain('<span class="fw-rt-mention is-me">@Bea Esempio</span>')

@@ -71,7 +71,7 @@ export interface LinesDraftInput extends RecordActsBase {
   readonly go: (href: string) => void
 }
 
-const REVIEW_EMPTY = { phase: 'reading', preview: null, problem: null, why: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false } as const
+const REVIEW_EMPTY = { phase: 'reading', preview: null, problem: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false } as const
 const ADD_EMPTY: AddStyleState = Object.freeze({ query: '', results: null, searching: false, problem: null, row: null, chosen: null, picked: [] }) as AddStyleState
 /** F-OL-09: the server's figures of the draft are asked this long after the last edit (one call at a time; a stale answer dropped). */
 const FIGURES_AFTER_MS = 600
@@ -383,7 +383,6 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
     },
     onReviewClose: () => setReview(null),
     onReviewRetry: () => setReview((known) => (known ? { ...known, key: '', phase: 'reading' } : known)),
-    onReviewWhy: (pick) => setReview((known) => (known ? { ...known, why: pick } : known)),
     onReviewWords: (text) => setReview((known) => (known ? { ...known, words: text } : known)),
     onReviewAsk: (on) => setReview((known) => (known ? { ...known, ask: on } : known)),
     onReviewTell: (next) => setReview((known) => (known ? { ...known, tell: { ...known.tell, ...next } } : known)),

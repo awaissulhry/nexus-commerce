@@ -548,7 +548,7 @@ export function Composer(props: ComposerProps) {
           )}
           {hint}
           {/* owr-s1-7b: "You mention:" — a chip per person the text names, × takes the @name out of the text. */}
-          {chat && named.length > 0 ? chat.chips({ people: named, onDrop: (person) => change({ body: withoutMention(draft.body, person.name) }) }) : null}
+          {chat && named.length > 0 ? chat.chips({ people: named, onDrop: (person) => change({ body: withoutMention(draft.body, person) }) }) : null}
           {voice.failed && <p className="fw-rt-cx-line">{t('voice.office.failed')}</p>}
           {props.lines}
           {props.hint}

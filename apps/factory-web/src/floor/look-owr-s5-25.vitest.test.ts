@@ -136,7 +136,8 @@ describe('step 6 — line boxes and lines at the prototype\'s size (W-90 (h2), W
     expect(ruleOf(help, '.fw-h2-window')).toContain('gap: var(--nds-space-14);')
     // The question follows the people tiles inside the window (the rule's `+` reaches it); the Problem window has no question there.
     const view = src('./basket/help/view/HelpWindowView.tsx')
-    expect(view).toMatch(/<div className="fw-h2-grid" role="group" aria-label=\{t\('ask\.whom'\)\}>[\s\S]*?<\/div>\s*\) : null\}\s*\{ask \? <p className="fw-h2-q">\{t\('ask\.question'\)\}<\/p> : null\}/)
+    // Pin moved (owr-s5-40 step 2c): the question is the floor's two-line word (fw: Urdu above its small English word; one word in it / en).
+    expect(view).toMatch(/<div className="fw-h2-grid" role="group" aria-label=\{t\('ask\.whom'\)\}>[\s\S]*?<\/div>\s*\) : null\}\s*\{ask \? <p className="fw-h2-q">\{fw\('ask\.question'\)\}<\/p> : null\}/)
   })
 })
 

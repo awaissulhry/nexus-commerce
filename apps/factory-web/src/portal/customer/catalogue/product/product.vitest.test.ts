@@ -500,7 +500,8 @@ describe('owr-s4-19 — "Your orders with it": the order\'s own picture and "You
       },
     } as unknown as ApiClient
     const answer = await fetchOrdersWith(api, 'DEMO-JKT-01')
-    expect(calls).toEqual([{ path: '/portal/sales-orders', query: { chip: 'ALL', q: 'DEMO-JKT-01', limit: 6, pictures: 'true' } }])
+    // owr-s2-fl3 (moved): + drafts=true — a draft keeper's Draft orders with the product (the API leaves them out for anyone else).
+    expect(calls).toEqual([{ path: '/portal/sales-orders', query: { chip: 'ALL', q: 'DEMO-JKT-01', limit: 6, pictures: 'true', drafts: 'true' } }])
     expect(answer.items[0]!.picture).toEqual({ small: { url: ORDER_PIC, expiresAt: '2026-11-30T18:00:00.000Z' }, styleCount: 2 })
     expect(JSON.stringify(answer)).not.toMatch(/file-beta-9|style-beta-9/)
   })
@@ -573,7 +574,8 @@ describe('owr-s4-15b — the card and the page say ONE count of the customer\'s 
     expect(view).toContain("page.orderCount ? t('overview.answer.orders', { count: page.orderCount }) : ''")
     expect(view).toContain('count={page.orderCount || null}')
     expect(view).not.toContain("t('overview.answer.orders', { count: page.orders.length })")
-    expect(readFileSync(new URL('./api.ts', import.meta.url), 'utf8')).toContain('status: z.string().optional()')
+    // owr-s2-fl3 (moved): a DRAFT row's status is null.
+    expect(readFileSync(new URL('./api.ts', import.meta.url), 'utf8')).toContain('status: z.string().nullable().optional()')
   })
 })
 
@@ -846,5 +848,52 @@ describe('owr-s4-34 — the customer\'s own change asks on the product page', ()
       for (const key of ['you', 'reading', 'readFailed', 'failed', 'sending', 'info', 'state.OPEN', 'state.DONE', 'state.CLOSED']) expect(words[`overview.change.${key}`], `${locale} ${key}`).toEqual(expect.any(String))
     }
     expect(CATALOGUE.en['portal-product']?.['overview.change.info']).toBe('Tell the factory what to change in this design. The factory answers in a new revision.')
+  })
+})
+
+// owr-s2-fl3 (plan row 8, the Owner's yes 2026-12-02; design prod.js:34 `prodOrders` lists every order not gone, drafts too — :80 the row
+// `<b>${portalNo(o)}</b> · ${o.subject}<small>${lifeWords(o)}</small>`): a draft keeper's Draft order with the product is a row — "Draft" in
+// place of a number (D7: none before its Send), its subject, the life word "Draft"; it opens the draft. The count stays the card's (the
+// API's ordersWith counts the same drafts for the same reader). Written, not run (Owner rule: checks at the end).
+describe('owr-s2-fl3 — a draft keeper\'s Draft order with the product', () => {
+  const draftRow: PortalOrderRow = { kind: 'DRAFT', id: 'beta-draft-1', customerRef: null, subject: 'Spring kit 2027', yourNumber: null, words: { it: 'Bozza', en: 'Draft' }, status: null, picture: null }
+
+  it('the read takes a DRAFT row (status null) and keeps no amount', async () => {
+    const raw = { items: [{ ...draftRow, number: null, netAmount: null, currency: 'EUR' }, betaOrder], count: 2 }
+    const api = { get: (_path: string, options: { schema: { parse: (value: unknown) => unknown } }) => Promise.resolve(options.schema.parse(raw)) } as unknown as ApiClient
+    const answer = await fetchOrdersWith(api, 'DEMO-JKT-01')
+    expect(answer.items[0]).toMatchObject({ kind: 'DRAFT', status: null, yourNumber: null })
+    expect(keysOf(answer).filter((key) => /amount|price|currency/i.test(key))).toEqual([])
+  })
+
+  it('the model: "Draft" and its subject, no number, the life word, it opens the draft; kept (never a cancelled order); the count is the card\'s', () => {
+    const page = portalProductOf(styleDetail(), [draftRow, betaOrder], PREFIX, 'en')
+    expect(page.orders?.[0]).toEqual({ id: 'beta-draft-1', kind: 'DRAFT', href: `${PREFIX}/orders/new?draft=beta-draft-1`, number: 'Draft', subject: 'Spring kit 2027', state: 'Draft', picture: null })
+    expect(JSON.stringify(page.orders?.[0])).not.toMatch(/Your order/)
+    expect(keptOrders([draftRow]).map((row) => row.id)).toEqual(['beta-draft-1'])
+    expect(page.orderCount).toBe(orderCountOf(styleDetail().style.orders, keptOrders([draftRow, betaOrder])))
+    // no subject: its PO; neither: "Draft" alone (no " · " part)
+    expect(portalProductOf(styleDetail(), [{ ...draftRow, subject: null, customerRef: 'PO-77' }], PREFIX, 'it').orders?.[0]).toMatchObject({ number: 'Bozza', subject: 'PO-77', state: 'Bozza' })
+    expect(portalProductOf(styleDetail(), [{ ...draftRow, subject: null }], PREFIX, 'en').orders?.[0]).toMatchObject({ number: 'Draft', subject: null })
+  })
+
+  it('drawn: "Draft · Spring kit 2027" with no number, linked to the draft; it + en', () => {
+    for (const locale of ['it', 'en'] as const) {
+      const html = render(
+        createElement(ProductPageView, {
+          model: { state: 'ready', tab: 'overview', page: portalProductOf(styleDetail(), [draftRow, betaOrder], PREFIX, locale), askHref: `${PREFIX}/orders/new?styles=s1`, askHeld: null, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: null, techPacks: null },
+        }),
+        locale,
+      )
+      const from = html.indexOf('class="fw-pprod-rows"')
+      const rows = html.slice(from, html.indexOf('</ul>', from))
+      const word = locale === 'it' ? 'Bozza' : 'Draft'
+      // the draft's row first (the read's order), then the order's
+      const first = rows.slice(0, rows.indexOf('</li>'))
+      expect(textOf(first), locale).toContain(`${word} · Spring kit 2027`)
+      expect(first, locale).toContain(`href="${PREFIX}/orders/new?draft=beta-draft-1"`)
+      expect(textOf(first), locale).not.toMatch(/Your order|Il vostro ordine/)
+      expect(textOf(rows), locale).toContain(locale === 'it' ? 'Il vostro ordine 12' : 'Your order 12')
+    }
   })
 })

@@ -507,3 +507,38 @@ describe('the walls: the right, the money wall, the brand wall', () => {
     expect(JSON.stringify(hidden)).not.toContain(order.number)
   })
 })
+
+// owr-s2-preview (END RUN 8, run 46867393907: the end check found POST …/money-plan/preview with no audit row) — the preview is a read
+// sent by POST (money-plan.ts previewMoneyPlan: caller.withClient, reads only, never a command). Proof here: a good preview of two acts
+// leaves every row the act would touch as it was (count, versions, times), and writes no audit row, no event and no deposit page.
+// The browser flow's end check names this case in NOT_WRITES (apps/factory-web/tests/golden-flow/_harness/checks.ts).
+describe('END RUN 8 — the money plan\'s preview writes NOTHING', () => {
+  const footprint = async (orderId: string): Promise<Json> =>
+    (
+      await admin(
+        `SELECT
+          (SELECT count(*) FROM "AuditLog")::int AS audit,
+          (SELECT count(*) FROM "OutboxEvent")::int AS events,
+          (SELECT count(*)::int || ':' || COALESCE(max("updatedAt")::text, '-') FROM "OneOffLink") AS links,
+          (SELECT count(*)::int || ':' || COALESCE(sum(version), 0) || ':' || COALESCE(max("updatedAt")::text, '-') FROM "DepositRequest" WHERE "orderId" = $1) AS requests,
+          (SELECT count(*)::int || ':' || COALESCE(sum(version), 0) || ':' || COALESCE(max("updatedAt")::text, '-') FROM "SalesOrderMilestone" WHERE "orderId" = $1) AS steps,
+          (SELECT version || ':' || "updatedAt"::text FROM "SalesOrder" WHERE id = $1) AS "order"`,
+        [orderId],
+      )
+    )[0]!
+
+  it('a good preview (move the balance\'s due day; replace the deposit) leaves every row as it was', async () => {
+    const order = await typedOrder('PO-OM-S2-PV')
+    const plan = await planOf(order.id)
+    const balance = stepOf(plan, 'BEFORE_SHIPPING')
+    const deposit = requestOf(plan, stepOf(plan, 'DEPOSIT').depositRequestId)
+    const before = await footprint(order.id)
+    const moved = await ok('finance', 'POST', `${planUrl(order.id)}/preview`, { act: 'MOVE_DUE', milestoneId: balance.id, version: balance.version, dueDate: addDays(PROMISE, -10), reason: 'Made-up: a preview only.' })
+    expect(moved.refusal).toBeNull()
+    expect(moved.preview.steps).toEqual([expect.objectContaining({ id: balance.id })])
+    const replaced = await ok('finance', 'POST', `${planUrl(order.id)}/preview`, { act: 'REPLACE_DEPOSIT', requestId: deposit.id, version: deposit.version, amount: 50_000, reason: 'Made-up: a preview only.' })
+    expect(replaced.refusal).toBeNull()
+    expect(replaced.preview.requests.length).toBeGreaterThan(0)
+    expect(await footprint(order.id)).toEqual(before)
+  })
+})

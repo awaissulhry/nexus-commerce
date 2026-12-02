@@ -6,6 +6,9 @@ import { ApiError } from '../api/errors'
 import { CATALOGUE, catalogueFor, createTranslator } from '../i18n/messages'
 import { render, textOf } from '../record-thread/parts/testing'
 import { DRAFT_21, EMPTY_PRICES, OFFICE_PRICES, ORDER_14, ORDER_15, PORTAL_PRICES } from './fixtures'
+// owr-s4-35 (full list row 1): each door's own addresses, the "+" (`add`) among them.
+import { officeOrderHref } from '../../areas/finance/prices-by-customer/model'
+import { portalActsOf, portalOrderHref } from '../../portal/customer/prices/sheet/model'
 import { euroWords } from './decimal-sum'
 import {
   ADD_PIECE_STATUS,
@@ -978,13 +981,20 @@ describe('owr-s4-20d — K17 the order’s department bar on the P row', () => {
   // CONFIRMED one), so no grow; the CONFIRMED order's grow before its "+" is pinned in the owr-s4-21 describe
   // owr-s4-23: this context holds no delete right (`acts.deleteDraft` absent) and no `onDeleteDraft` — so no bin on the Draft row either;
   // a draft's grow before its bin is pinned in the owr-s4-23 describe
+  // Pin moved (owr-s4-35, full list row 1): an office request row (Draft, Sent) takes the "+" now — so its grow; never a bar.
   it('none on a request row (Sent, Draft), on an order the read sends none for, on a line row; no grow either (the row as before), no "+" (owr-s4-21)', () => {
     for (const door of ['portal', 'office'] as const) {
-      for (const order of [sent, { ...draft, departments: route() }, order14, { ...inWork, departments: null }, { ...inWork, departments: [] }]) {
+      for (const order of [order14, { ...inWork, departments: null }, { ...inWork, departments: [] }]) {
         const html = pRow(door, order)
         expect(html, `${door} ${order.id}`).not.toContain('fw-osh-dots')
         expect(html, `${door} ${order.id}`).not.toContain('fw-prs-grow')
         expect(html, `${door} ${order.id}`).not.toContain('fw-prs-add')
+      }
+      for (const order of [sent, { ...draft, departments: route() }]) {
+        const html = pRow(door, order)
+        expect(html, `${door} ${order.id}`).not.toContain('fw-osh-dots')
+        // owr-s4-35: the office's "+" on a request (this context may confirm); the portal's needs a draft keeper (not this context)
+        expect(html.includes('fw-prs-add'), `${door} ${order.id}`).toBe(door === 'office')
       }
       const line = rowsOf(inWork).find((row) => row.kind === 'C')!
       expect(identity(door, line)).not.toContain('fw-osh-dots')
@@ -1042,7 +1052,8 @@ describe('owr-s4-21 — the office’s "+", the C-row department chip, the ≠ w
     mayPrice: door === 'office',
     acts: { send: door === 'portal', confirm: door === 'office', withdraw: door === 'portal', askCancel: door === 'portal' },
     department: (no) => depts.find((dept) => dept.no === no) ?? null,
-    hrefOf: (order) => `/w/seed/sales/orders/${order.id}`,
+    // owr-s4-35: each door's own addresses (the "+" asks `add`): the office's `/w/seed/…`, the portal's `/p/beta/…`.
+    hrefOf: (order, act) => (door === 'office' ? officeOrderHref('/w/seed', order, act) : portalOrderHref('/p/beta', order, act)),
     onToggle: () => undefined,
     onEqual: () => undefined,
     onBack: () => undefined,
@@ -1056,19 +1067,50 @@ describe('owr-s4-21 — the office’s "+", the C-row department chip, the ≠ w
   const officeSent: PriceOrder = { ...officeDraft, kind: 'SENT', id: 'req-22', life: 'SENT' }
   const PLUS_HREF = 'href="/w/seed/sales/orders/so-0110?tab=lines&amp;add=1"'
 
+  // Pins moved (owr-s4-35, full list row 1, the Owner's yes 2026-12-02): the office's "+" on a DRAFT and a SENT request too, the portal's on
+  // a DRAFT (a draft keeper) — core.js:496 canEditOrder as the design; the portal's SENT row keeps none (G1: Take it back first).
   it('the rule (core.js:496 canEditOrder): the office, an ORDER row only while CONFIRMED, orders.manage', () => {
     expect(ADD_PIECE_STATUS).toBe('CONFIRMED')
     expect(mayAddPiece({ kind: 'ORDER', life: 'CONFIRMED' }, 'office', { confirm: true })).toBe(true)
     // the design: of the orders only a confirmed one — never In production, never Ready (though the order page may still amend them);
     // never once anything shipped, a final order, an order still waiting for its approval
     for (const life of ['IN_PRODUCTION', 'READY', 'PENDING_APPROVAL', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED', 'SOMETHING_ELSE']) expect(mayAddPiece({ kind: 'ORDER', life }, 'office', { confirm: true }), life).toBe(false)
-    // never a request row (Draft, Sent), whatever its life says
-    for (const kind of ['DRAFT', 'SENT'] as const) for (const life of ['DRAFT', 'SENT', 'CONFIRMED']) expect(mayAddPiece({ kind, life }, 'office', { confirm: true }), `${kind} ${life}`).toBe(false)
-    // never at the portal; never for an office person without orders.manage (the right the order page's "Add a line" asks)
-    expect(mayAddPiece({ kind: 'ORDER', life: 'CONFIRMED' }, 'portal', { confirm: true })).toBe(false)
+    // owr-s4-35: a request row while it is a DRAFT or SENT (its own status); never one refused, withdrawn or accepted meanwhile
+    expect(mayAddPiece({ kind: 'DRAFT', life: 'DRAFT' }, 'office', { confirm: true })).toBe(true)
+    expect(mayAddPiece({ kind: 'SENT', life: 'SENT' }, 'office', { confirm: true })).toBe(true)
+    for (const [kind, life] of [['DRAFT', 'SENT'], ['SENT', 'REFUSED'], ['SENT', 'WITHDRAWN'], ['SENT', 'ACCEPTED'], ['SENT', 'CONFIRMED']] as const) expect(mayAddPiece({ kind, life }, 'office', { confirm: true }), `${kind} ${life}`).toBe(false)
+    for (const kind of ['DRAFT', 'SENT'] as const) expect(mayAddPiece({ kind, life: kind }, 'office', { confirm: false }), kind).toBe(false)
+    // the portal: a DRAFT for a draft keeper only; never a SENT row (G1), never an order, never without the right
+    expect(mayAddPiece({ kind: 'DRAFT', life: 'DRAFT' }, 'portal', { confirm: false, addToDraft: true })).toBe(true)
+    expect(mayAddPiece({ kind: 'DRAFT', life: 'DRAFT' }, 'portal', { confirm: true, addToDraft: false })).toBe(false)
+    expect(mayAddPiece({ kind: 'DRAFT', life: 'DRAFT' }, 'portal', { confirm: true })).toBe(false)
+    expect(mayAddPiece({ kind: 'SENT', life: 'SENT' }, 'portal', { confirm: true, addToDraft: true })).toBe(false)
+    // never an order at the portal; never for an office person without orders.manage (the right the order page's "Add a line" asks)
+    expect(mayAddPiece({ kind: 'ORDER', life: 'CONFIRMED' }, 'portal', { confirm: true, addToDraft: true })).toBe(false)
     expect(mayAddPiece({ kind: 'ORDER', life: 'CONFIRMED' }, 'office', { confirm: false })).toBe(false)
     expect(mayAddPiece(office14, 'office', ctx('office').acts)).toBe(false) // IN_PRODUCTION
     expect(mayAddPiece(confirmed, 'office', ctx('office').acts)).toBe(true) // CONFIRMED
+  })
+
+  it('owr-s4-35: the portal’s right — a draft keeper (portal.orderDrafts.edit), never in a preview', () => {
+    expect(portalActsOf(['portal.orderDrafts.edit'], false).addToDraft).toBe(true)
+    expect(portalActsOf(['portal.orderDrafts.edit'], true).addToDraft).toBe(false)
+    expect(portalActsOf(['portal.orderRequests.manage'], false).addToDraft).toBe(false)
+  })
+
+  it('owr-s4-35: where a request’s "+" goes — S2’s `?draft=<id>&add=1` on each door’s own request page (owr-s2-fl1 add-door.ts)', () => {
+    const s2Draft = readFileSync(new URL('../order-draft/add-door.ts', import.meta.url), 'utf8')
+    expect(s2Draft).toContain("export const ADD_TERM = 'add'")
+    expect(s2Draft).toContain("if (add !== '1') return 'drop'")
+    expect(officeOrderHref('/w/seed', officeDraft, 'add')).toBe('/w/seed/sales/orders/new?draft=req-21&add=1')
+    expect(officeOrderHref('/w/seed', officeSent, 'add')).toBe('/w/seed/sales/orders/new?draft=req-22&add=1')
+    expect(officeOrderHref('/w/seed', confirmed, 'add')).toBe('/w/seed/sales/orders/so-0110?tab=lines&add=1')
+    expect(officeOrderHref('/w/seed', officeDraft, 'confirm')).toBe('/w/seed/sales/orders/new?draft=req-21&confirm=1')
+    expect(officeOrderHref('/w/seed', officeDraft)).toBe('/w/seed/sales/orders/new?draft=req-21')
+    expect(portalOrderHref('/p/beta', officeDraft, 'add')).toBe('/p/beta/orders/new?draft=req-21&add=1')
+    // the row's own door is unchanged: a request on its request page
+    expect(portalOrderHref('/p/beta', officeDraft)).toBe('/p/beta/orders/requests/req-21')
+    expect(portalOrderHref('/p/beta', officeSent, 'add')).toBe('/p/beta/orders/requests/req-22')
   })
 
   it('where it goes: the order’s own page with S2’s door terms, `?tab=lines&add=1` exactly (owr-s2-27 lines-add-door.ts)', () => {
@@ -1076,9 +1118,10 @@ describe('owr-s4-21 — the office’s "+", the C-row department chip, the ≠ w
     expect(addPieceHrefOf('/w/seed/sales/orders/so-0107')).toBe('/w/seed/sales/orders/so-0107?tab=lines&add=1')
     expect(addPieceHrefOf('/w/seed/sales/orders/so-0107?from=prices')).toBe('/w/seed/sales/orders/so-0107?from=prices&tab=lines&add=1')
     // S2's door reads exactly these two terms: `add` = '1' with `tab` = 'lines' (else the tab only, no window)
-    expect(s2Door).toContain("export const ADD_TERM = 'add'")
+    // owr-s2-fl1 (#2561): the term lives ONE place now (lib/order-draft/add-door), the order page's door re-exports it
+    expect(s2Door).toContain("export { ADD_TERM, withoutAddTerm, type AddDoor } from '../../../../lib/order-draft/add-door'")
     expect(s2Door).toContain("if (asked.add !== '1' || asked.tab !== 'lines') return 'drop'")
-    expect(cells).toContain('<Link href={addPieceHrefOf(ctx.hrefOf(order))} title={t(\'id.addPiece\')} aria-label={t(\'id.addPiece\')}>')
+    expect(cells).toContain('<Link href={ctx.hrefOf(order, \'add\')} title={t(\'id.addPiece\')} aria-label={t(\'id.addPiece\')}>')
   })
 
   it('the office P row of a CONFIRMED order: the "+" after the name and the bar — a DS quiet icon link, its words its name and its tip, in English and Italian', () => {
@@ -1118,16 +1161,32 @@ describe('owr-s4-21 — the office’s "+", the C-row department chip, the ≠ w
     expect(sheet).toContain('suppressKeyboardEvent: (params: { readonly editing: boolean; readonly event: KeyboardEvent }) => !params.editing && rendererOwnsKeyboard(params),')
   })
 
-  it('none at the portal, none on a request row (Draft, Sent: left out, no door), none past Confirmed (In production, Ready, …), none without orders.manage', () => {
-    // the portal, even for a reader whose acts would say yes
-    expect(identity(ctx('portal'), confirmed)).not.toContain('fw-prs-add')
-    expect(identity(ctx('portal', { acts: { send: true, confirm: true, withdraw: true, askCancel: true } }), confirmed)).not.toContain('fw-prs-add')
+  // Pin moved (owr-s4-35, full list row 1): a DRAFT or SENT request row takes the office's "+" now; the portal's DRAFT row too.
+  it('owr-s4-35: the office’s "+" on a DRAFT and a SENT request, the portal’s on a DRAFT — each to its own request page’s add=1', () => {
     for (const order of [officeDraft, officeSent]) {
       const html = identity(ctx('office'), order)
-      expect(html, order.id).not.toContain('fw-prs-add')
+      expect(html.match(/fw-prs-add/g), order.id).toHaveLength(1)
+      expect(html, order.id).toContain(`href="/w/seed/sales/orders/new?draft=${order.id}&amp;add=1"`)
+      expect(html, order.id).toContain('title="Add a piece to this order"')
       expect(html, order.id).not.toContain('tab=lines')
-      expect(html, order.id).not.toContain('fw-prs-grow')
     }
+    // the office reader without orders.manage: none on a request either
+    expect(identity(ctx('office', { acts: { send: false, confirm: false, withdraw: false, askCancel: false } }), officeDraft)).not.toContain('fw-prs-add')
+    // the portal: a draft keeper's DRAFT row — to its own draft page with the picker once
+    const keeper = ctx('portal', { acts: { send: true, confirm: false, withdraw: true, askCancel: true, deleteDraft: true, addToDraft: true } })
+    const draft = identity(keeper, officeDraft)
+    expect(draft.match(/fw-prs-add/g)).toHaveLength(1)
+    expect(draft).toContain('href="/p/beta/orders/new?draft=req-21&amp;add=1"')
+    // KEPT: the portal's SENT row has none (G1: Take it back first), nor an order, nor a reader who keeps no drafts
+    expect(identity(keeper, officeSent)).not.toContain('fw-prs-add')
+    expect(identity(keeper, confirmed)).not.toContain('fw-prs-add')
+    expect(identity(ctx('portal', { acts: { send: true, confirm: true, withdraw: true, askCancel: true } }), officeDraft)).not.toContain('fw-prs-add')
+  })
+
+  it('none on an order at the portal, none past Confirmed (In production, Ready, …), none without orders.manage', () => {
+    // the portal, even for a reader whose acts would say yes
+    expect(identity(ctx('portal'), confirmed)).not.toContain('fw-prs-add')
+    expect(identity(ctx('portal', { acts: { send: true, confirm: true, withdraw: true, askCancel: true, addToDraft: true } }), confirmed)).not.toContain('fw-prs-add')
     for (const life of ['IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'PENDING_APPROVAL']) {
       const html = identity(ctx('office'), { ...confirmed, life })
       expect(html, life).not.toContain('fw-prs-add')
@@ -1305,7 +1364,8 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
       // S2's yes 2026-12-01 (moved pin: the office's was held): a working bin at both doors, never held
       expect(html, door).not.toContain('aria-disabled')
       expect(html, door).not.toContain('nds-tooltip')
-      // the design's order: the name · the grow · (no bar, no "+" on a draft) · the bin
+      // the design's order: the name · the grow · (no bar on a draft) · the "+" · the bin. Pin moved (owr-s4-35, full list row 1): the
+      // office's draft takes its "+" now (this context may confirm); the portal's needs a draft keeper (this context is not)
       const name = html.indexOf('fw-prs-door')
       const grow = html.indexOf('<span class="fw-prs-grow" aria-hidden="true"></span>')
       const bin = html.indexOf('fw-prs-bin')
@@ -1313,7 +1373,9 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
       expect(grow, door).toBeGreaterThan(name)
       expect(bin, door).toBeGreaterThan(grow)
       expect(html.match(/class="fw-prs-grow"/g), door).toHaveLength(1)
-      expect(html, door).not.toContain('fw-prs-add')
+      if (door === 'office') expect(html.indexOf('fw-prs-add'), door).toBeGreaterThan(grow)
+      if (door === 'office') expect(bin, door).toBeGreaterThan(html.indexOf('fw-prs-add'))
+      if (door === 'portal') expect(html, door).not.toContain('fw-prs-add')
       expect(html, door).not.toContain('fw-osh-dots')
       expect(textOf(html), door).toContain('Draft')
     }
@@ -1343,19 +1405,20 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
       expect(pRow(ctx(door, { acts: { send: true, confirm: true, withdraw: true, askCancel: true, deleteDraft: false } }), draftHere), door).not.toContain('fw-prs-bin')
       expect(pRow(ctx(door, { acts: { send: true, confirm: true, withdraw: true, askCancel: true } }), draftHere), door).not.toContain('fw-prs-bin')
       expect(pRow(ctx(door, { onDeleteDraft: undefined }), draftHere), door).not.toContain('fw-prs-bin')
-      // no bin, no grow: the row as before
-      expect(pRow(ctx(door, { onDeleteDraft: undefined }), draftHere), door).not.toContain('fw-prs-grow')
+      // no bin, no grow: the row as before — at the portal; the office's draft keeps its "+" (owr-s4-35), so its grow
+      expect(pRow(ctx(door, { onDeleteDraft: undefined }), draftHere).includes('fw-prs-grow'), door).toBe(door === 'office')
       const line = sheetRowsOf([draftHere], new Set()).find((row) => row.kind === 'C')! as GridRow
       expect(cellOf(ctx(door), line), door).not.toContain('fw-prs-bin')
       const phone = render(createElement(PriceCards, { orders: [draftHere], door, t: en, locale: 'en', hrefOf: (order: { id: string }) => `/x/${order.id}` }))
       expect(phone, door).not.toContain('fw-prs-bin')
     }
     expect(pRow(ctx('office'), takenBack)).not.toContain('fw-prs-bin')
-    // the office: the customer's own draft, and a read that does not say — no bin, no grow (never one that fails, never a held one)
+    // the office: the customer's own draft, and a read that does not say — no bin (never one that fails, never a held one); its "+"
+    // stays (owr-s4-35: the office adds to a customer's draft as the design, core.js:496), so its grow
     for (const order of [customerDraft, unsaidDraft]) {
       const html = pRow(ctx('office'), order)
       expect(html, order.id).not.toContain('fw-prs-bin')
-      expect(html, order.id).not.toContain('fw-prs-grow')
+      expect(html, order.id).toContain('fw-prs-add')
       expect(html, order.id).not.toContain('aria-disabled')
     }
     expect(cards).not.toContain('mayDeleteDraft')

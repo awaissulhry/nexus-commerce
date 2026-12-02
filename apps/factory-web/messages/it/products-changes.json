@@ -56,7 +56,24 @@
       "field": "Campo",
       "before": "Prima",
       "after": "Dopo",
-      "note": "Nota"
+      "note": "Nota",
+      "yes": "Sì",
+      "no": "No",
+      "records": {
+        "BomLine": "Riga di materiale",
+        "RouteStep": "Fase del percorso",
+        "Style": "Prodotto",
+        "StyleRevision": "Revisione",
+        "MeasurementSpecValue": "Misura"
+      },
+      "fields": {
+        "qty": "Quantità",
+        "quantity": "Quantità",
+        "uom": "Unità",
+        "scrapPct": "Scarto %",
+        "minutes": "Minuti",
+        "nominal": "Valore"
+      }
     },
     "submit": "Invia in approvazione",
     "decide": "Approva…",

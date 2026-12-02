@@ -18,7 +18,8 @@ import { scanSubjectFor } from '../settings/subject'
 import { HELP_TAKE_ACTION, HELP_TAKE_NOTE, type HelpTakeAnswer, type HelpTakeBody } from './help-take-contract'
 import { auditUnchanged } from './moves'
 import { routeAndPlace } from './read'
-import { asUnknownBasket, departmentLooks, hereOfDevice, NOT_A_BASKET_WORDS, orderFactsOf, readEdits, readMoves, stepDepartments, teamOfWorker, type OrderFacts } from './store'
+// owr-s5-41: basketTeamOf lives in ./store now (the terminal's take over reads it too).
+import { asUnknownBasket, basketTeamOf, departmentLooks, hereOfDevice, NOT_A_BASKET_WORDS, orderFactsOf, readEdits, readMoves, stepDepartments, teamOfWorker } from './store'
 
 /**
  * POST /production/baskets/:bundleId/help-take (owr-s5-6 step 1, F2; design R44 (a), 11-26: "the baskets of the own team (and those
@@ -57,11 +58,6 @@ export const HELP_TAKE_REFUSALS = Object.freeze({
   NOT_RELEASED: refusal('NOT_RELEASED', 'This basket is not in production now.', 'Ask the team leader.'),
   TAKEN: refusal('TAKEN', 'Someone of the team has this basket now.', 'Ask the team leader.'),
 })
-
-/** The team a basket is with (the basket read's rule): the open team row that names it, else the order's team in charge. */
-export function basketTeamOf(teams: OrderFacts['teams'], bundleId: string): string | null {
-  return teams.find((team) => team.bundleIds.includes(bundleId))?.teamId ?? teams.find((team) => team.inCharge)?.teamId ?? null
-}
 
 /** POST /production/baskets/:bundleId/help-take (see the file's head). */
 export async function helpTake(caller: CommandCaller, bundleId: string, body: HelpTakeBody, key?: string): Promise<HelpTakeAnswer & { readonly replayed: boolean }> {

@@ -19,8 +19,10 @@ import {
   mentionsIn,
   mentionSuggestions,
   mentionWarnings,
+  insertMention,
   readDraft,
   replyGroups,
+  withMentionWords,
   writeDraft,
   type MentionPerson,
 } from './model'
@@ -84,6 +86,40 @@ describe('@ mentions', () => {
     const text = many.map((person) => `@${person.name}`).join(' ')
     expect(mentionsIn(text, many)).toHaveLength(MAX_MENTIONS)
     expect(mentionWarnings(text, many).map((warning) => warning.key)).toContain('mention.tooMany')
+  })
+})
+
+// owr-s1-31 (the full list's row 3, the Owner's yes 2026-12-02; prototype app.js:108 `chatAtPick` writes '@' + firstNameOf(id), core.js:479):
+// the chat panel's lists carry each person's first name as the @ word when nobody else in the list has it; every rule reads both ways.
+describe('owr-s1-31: the panel\'s @ writes the first name', () => {
+  const chat = withMentionWords<MentionPerson>([
+    { id: 'u-bianca', name: 'Bianca Brand' },
+    { id: 'u-dora', name: 'Dora Campione' },
+    { id: 'u-dario', name: 'Dora Rossi' },
+    { id: 'u-otto', name: 'Otto' },
+  ])
+  const bianca = chat[0]!
+  it('a unique first name is the word; two people with one first name keep their whole names; a one-word name needs none', () => {
+    expect(chat.map((person) => person.word ?? null)).toEqual(['Bianca', null, null, null])
+  })
+  it('the pick writes "@Bianca " — typed or by the @ button — and the whole name where there is no word', () => {
+    expect(completeMention('Hi @Bi', 6, bianca)).toEqual({ text: 'Hi @Bianca ', caret: 'Hi @Bianca '.length })
+    expect(insertMention('Hi', 2, bianca)).toEqual({ text: 'Hi @Bianca ', caret: 'Hi @Bianca '.length })
+    expect(insertMention('Hi ', 3, chat[1]!).text).toBe('Hi @Dora Campione ')
+  })
+  it('"@Bianca" and "@Bianca Brand" both name her (once); "@Dora" names nobody (two Doras); never inside a word', () => {
+    expect(mentionsIn('@Bianca please, and again @Bianca Brand', chat)).toEqual(['u-bianca'])
+    expect(mentionsIn('@Dora can you check?', chat)).toEqual([])
+    expect(mentionsIn('@Dora Rossi can you check?', chat)).toEqual(['u-dario'])
+    expect(mentionsIn('@Biancas and x@Bianca', chat)).toEqual([])
+    // A list without words (outside the panel) keeps the whole-name rule.
+    expect(mentionsIn('@Bianca please', [{ id: 'u-bianca', name: 'Bianca Brand' }])).toEqual([])
+  })
+  it('the chip\'s × takes out both ways; a reader who cannot read is warned for the first name too', () => {
+    expect(withoutMention('@Bianca hi, @Bianca Brand ok', bianca)).toBe('hi, ok')
+    const blocked = withMentionWords<MentionPerson>([{ id: 'u-lia', name: 'Lia Modello', canRead: false }])
+    expect(mentionWarnings('@Lia look', blocked).map((warning) => warning.key)).toContain('mention.cannotRead')
+    expect(mentionsIn('@Lia look', blocked)).toEqual([])
   })
 })
 
