@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, press } from './_harness/ui'
+import { words } from './_harness/words'
 
 export default defineStage({
   proves: 'bank transfer recorded against the deposit request → TD02 issued (the rule for an Italian business customer) → SDI (fake) delivered',
@@ -11,8 +12,9 @@ export default defineStage({
 
     const td02 = await flow.step('finance records the deposit received by bank transfer (step-up) and issues the TD02 at once', async () => {
       await finance.go(`/sales/orders/${order.id}?tab=money`)
-      // F-OM-103: the deposit's row on Money › Payments — its ONE act once the page went is "Record a payment".
-      await press(page.getByRole('button', { name: 'Record a payment', exact: true }).first())
+      // F-OM-103 → owr-s2-37a step 4 (the design face; prototype rec.js:663-673): the deposit's row on Money › Payments — its ONE act is
+      // the design's "Record a payment…" (the same act, the same window). F1 (S2's local run before the GitHub one): the old exact words.
+      await press(page.getByRole('button', { name: words('order-record-flow')('owr.money.recordPay'), exact: true }).first())
       const form = dialog(page)
       await form.getByRole('textbox', { name: 'Bank reference (CRO / TRN)' }).fill('CRO-GOLDEN-0001')
       await expect(form.getByRole('checkbox', { name: 'Issue the deposit invoice (TD02) now' })).toBeChecked()
