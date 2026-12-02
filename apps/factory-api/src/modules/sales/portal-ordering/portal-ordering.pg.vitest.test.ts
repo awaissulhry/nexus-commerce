@@ -149,7 +149,12 @@ describe('the catalogue (SAL-071)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const first = await ok(browsers.buyer, 'GET', '/portal/catalogue')
     // SEED-JKT-01 is still a DRAFT style: not sold. SEED-JKT-02 (P1's own label) is priced by the base list P1's list falls back to.
     expect(first.styles.map((style: Json) => style.code)).toEqual(['SEED-JKT-02'])
-    expect(first.styles[0]).toMatchObject({ ownLabel: true, priceFrom: '410.00', range: '50–54' })
+    expect(first.styles[0]).toMatchObject({ ownLabel: true, range: '50–54' })
+    // owr-s2-fl7 (pin moved; the Owner's 4A): the card sends no list price "from" any more — the key is ABSENT (its price grain is the
+    // customer's own agreed prices, `agreed`). The list chain still prices the style's page: its lowest colour at the base list's 410.
+    expect(first.styles[0]).not.toHaveProperty('priceFrom')
+    const jkt02Page = await ok(browsers.buyer, 'GET', `/portal/catalogue/${jkt02}`)
+    expect(Math.min(...jkt02Page.style.colourways.map((colourway: Json) => Number(colourway.price)))).toBe(410)
     // B-W2b-F17: the PPE category in words from the stored code (it was the raw code), for every code the database stores.
     expect(first.styles[0].ppe).toMatchObject({ category: 'CATEGORY_II', words: { it: 'DPI categoria II', en: 'PPE category II' } })
     const [stored] = await admin<{ codes: string }>(`SELECT enum_range(NULL::"PpeCategory")::text AS codes`)
@@ -161,11 +166,14 @@ describe('the catalogue (SAL-071)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(codes).toContain('SEED-JKT-01')
     expect(codes).not.toContain('SEED-JKT-03')
     const own = list.styles.find((style: Json) => style.code === 'SEED-JKT-01')
-    expect(own).toMatchObject({ ownLabel: true, priceFrom: '420.00' })
+    expect(own).toMatchObject({ ownLabel: true })
+    expect(own).not.toHaveProperty('priceFrom') // owr-s2-fl7: absent (moved pin)
+    expect(own).toHaveProperty('agreed') // the buyer's card keeps its price grain (null: nothing agreed)
     expect(own.colours.map((colour: Json) => colour.code)).toEqual(expect.arrayContaining(['BLK', 'RED']))
     expect(list.seesPrices).toBe(true)
     const detail = await ok(browsers.buyer, 'GET', `/portal/catalogue/${jkt01}`)
     expect(detail.style.colourways.find((colourway: Json) => colourway.code === 'RED').price).toBe('430.00')
+    expect(Math.min(...detail.style.colourways.map((colourway: Json) => Number(colourway.price)))).toBe(420) // owr-s2-fl7: was the card's priceFrom
     // B-W2b-278 (FU4:04): the style's page says its PPE category in words looked up by the style's own code, never the code.
     expect(detail.style.ppe.words).toEqual(PPE_WORDS[detail.style.ppe.category as keyof typeof PPE_WORDS])
     expect(detail.style.ppe.words.en).not.toBe(detail.style.ppe.category)
@@ -173,7 +181,10 @@ describe('the catalogue (SAL-071)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     // The viewer: the same styles, no price field at all.
     const seen = await ok(browsers.viewer, 'GET', '/portal/catalogue')
     expect(seen.seesPrices).toBe(false)
-    expect(seen.styles.find((style: Json) => style.code === 'SEED-JKT-01')).not.toHaveProperty('priceFrom')
+    // owr-s2-fl7 (pin moved): the card's price grain is `agreed` now — absent for the viewer (and `priceFrom` for everybody).
+    const seenCard = seen.styles.find((style: Json) => style.code === 'SEED-JKT-01')
+    expect(seenCard).not.toHaveProperty('agreed')
+    expect(seenCard).not.toHaveProperty('priceFrom')
     // Another customer never sees P1's own label (the base list prices it, the brand is P1).
     const other = await ok(browsers.other, 'GET', '/portal/catalogue')
     expect(other.styles.map((style: Json) => style.code)).not.toContain('SEED-JKT-01')

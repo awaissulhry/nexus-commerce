@@ -159,8 +159,6 @@ const card = output({
   /** "48–56". */
   range: z.string(),
   ppe: output({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable(), words }),
-  /** The lowest of its colours' prices ("from 189.00"). */
-  priceFrom: money.price(z.string().nullable()),
   /** owr-s4-1: the customer's own agreed prices of the product, lowest and highest (agreed prices are per leather); null: none. */
   agreed: money.price(output({ low: z.string(), high: z.string() }).nullable()),
   /**
