@@ -108,7 +108,7 @@ describe('owr-s2-42 item 3 — the Sent page: the chat\'s title is the band\'s; 
     expect(read('./draft/view/OfficeDraftView.tsx')).toContain('const { number, subject } = requestHeadOf(model.band, record?.request)')
   })
 
-  it('(b) a Sent order in the chat panel: the panel at the record, then ITS chat info with the Add people box open (S1\'s door, no copy)', () => {
+  it('(b) a Sent order in the chat panel: the panel at the record, then ITS chat info with the Add people box closed (S1\'s door, no copy; owr-s2-44 item 4a: app.js:119 addp = false)', () => {
     const asks: ChatInfoAsk[] = []
     const stop = onChatInfoAsk((ask) => void asks.push(ask))
     const steps: string[] = []
@@ -118,8 +118,8 @@ describe('owr-s2-42 item 3 — the Sent page: the chat\'s title is the band\'s; 
     add?.()
     stop()
     expect(steps).toEqual(['show'])
-    expect(asks).toEqual([{ chat: { recordType: 'PortalOrderRequest', recordId: 'rq-1' }, add: true, opened: true }])
-    expect(takePendingAdd({ recordType: 'PortalOrderRequest', recordId: 'rq-1' })).toBe(true)
+    expect(asks).toEqual([{ chat: { recordType: 'PortalOrderRequest', recordId: 'rq-1' }, add: false, opened: true }])
+    expect(takePendingAdd({ recordType: 'PortalOrderRequest', recordId: 'rq-1' })).toBe(false)
   })
 
   it('(b) a Draft (S1\'s chat reads no draft) or no chat panel: today\'s Followers door; a reader who may not: no door', () => {
@@ -136,7 +136,8 @@ describe('owr-s2-42 item 3 — the Sent page: the chat\'s title is the band\'s; 
     expect(view).toContain("{...(record.request.status === 'SENT' ? { record: { type: 'PortalOrderRequest', id: record.request.id } } : {})}")
     const overview = read('./draft/view/DraftOverview.tsx')
     expect(overview).toContain("import { askChatInfo } from '../../../../../lib/chat-panel/profile/bus'")
-    expect(overview).toContain('askChatInfo(chat, { add: true, opened: true })')
+    expect(overview).toContain('askChatInfo(chat, { opened: true })')
+    expect(overview).not.toContain('add: true')
     expect(overview).not.toContain("'/chat/threads/")
   })
 })

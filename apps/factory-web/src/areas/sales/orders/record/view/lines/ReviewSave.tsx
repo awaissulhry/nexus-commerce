@@ -94,7 +94,9 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
           <Button size="sm" onClick={close}>
             {t('review.cancel')}
           </Button>
-          <Button size="sm" variant="quiet" onClick={() => actions?.onDiscard?.()}>
+          {/* owr-s2-44 (item 4b, look round 9 W-14e; prototype rec.js:404 `btn({ …, label:'Discard', icon:'x', kind:'ghost' })`, base.css:135
+              `.btn.ghost`: no fill, no line, the link colour): the DS `link` button — the design's blue, never the quiet grey. */}
+          <Button size="sm" variant="link" onClick={() => actions?.onDiscard?.()}>
             <X size={14} aria-hidden /> {t('review.discard')}
           </Button>
           <Button size="sm" variant="primary" heldReason={held} onClick={go} aria-keyshortcuts="Meta+Enter Control+Enter">
@@ -203,7 +205,9 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
           (priced ? (
             <p className="fw-lt-review-muted">{t('review.askRule')}</p>
           ) : (
-            <CheckboxCard checked={ask} selected={ask} onChange={(event) => actions?.onReviewAsk?.(event.target.checked)} title={t('review.askAll')} description={t('review.askSmall')} />
+            // owr-s2-44 (item 4b, look round 9 W-14e; prototype v2.css:907 `.tick`: a grey card — the raised surface, the border line — the
+            // same ticked or not): no `selected` (the DS blue wash and blue line); review-save.css gives it the design's raised surface.
+            <CheckboxCard className="fw-lt-review-tick" checked={ask} onChange={(event) => actions?.onReviewAsk?.(event.target.checked)} title={t('review.askAll')} description={t('review.askSmall')} />
           ))}
         {/* owr-s2-42 (the S2 lead's review; prototype rec.js leSave: the words go with the ask only, `say(id, words || …)`): with the ask off
             the box takes no words — nothing would carry them (honest UI); the words typed stay for when the tick is on again. */}
