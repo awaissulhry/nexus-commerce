@@ -391,7 +391,9 @@ jobs:
     runs-on: ubuntu-24.04
     # About 25–30 min expected (setup + Playwright deps 2, next build 2–3, stack 3, 27 stages 14–21, boot test 1–2; the
     # Mac with --next-start: 774 s): 45 is headroom, not a target.
-    timeout-minutes: 45
+    # owr-f1-ci (2026-12-02): with every one of the 30 stages up to date, the flow itself took 42 min (END RUN 6, run 46846629678)
+    # and END RUN 7 (run 46856395128) was CANCELLED at the 45-minute limit before it recorded a result → 75.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
