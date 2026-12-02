@@ -342,6 +342,8 @@
       "leadOnly": "Ora in {now}.",
       "passed": "Passati:",
       "onIt": "Ci lavora:",
+      "latest": "Ultimo aggiornamento dal reparto · {by} · {at}",
+      "latestNoName": "Ultimo aggiornamento dal reparto · {at}",
       "ask": "Chiedi un aggiornamento",
       "readyWord": "Pronti",
       "of": "di {n}"

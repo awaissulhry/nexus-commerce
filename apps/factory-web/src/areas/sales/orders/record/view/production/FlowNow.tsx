@@ -11,6 +11,9 @@ import { healthInputOf, readOf } from '../../overview/model'
 import { nowStateOf } from '../../production/now'
 import { nowSentenceOf, onItOf as onItNamesOf, passedOf, readyOfBaskets } from '../../production/flow-now'
 import { useFlowWords } from '../../flow-words'
+import { useLocale } from '../../../../../../lib/i18n/provider' // owr-s2-bgf3: the latest update's time
+import { formatDateTime } from '../../../../../../lib/i18n/format'
+import { asksOf } from '../../production/asks' // owr-s2-bgf3: the asks read the page holds (no new read)
 
 /**
  * owr-s2-4 step 4 (O11; prototype rec.js productionTab "Production now") — the design's body of Production now, on the real page: ONE
@@ -22,6 +25,7 @@ import { useFlowWords } from '../../flow-words'
 export function FlowNow({ order, model }: { readonly order: Order; readonly model: OrderRecordModel }): ReactElement | null {
   const w = useProductionWords()
   const f = useFlowWords()
+  const locale = useLocale()
   if (!model.flow) return null
   const read = readOf(model.production)
   const headline = read?.headline ?? null
@@ -32,6 +36,7 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
   const hasBaskets = !!baskets && baskets.length > 0
   const passed = passedOf(model.flow.departments, baskets)
   const onIt = onItNamesOf(baskets)
+  const latest = model.asks?.value ? asksOf(model.asks.value.issues).latest : null
   const said = (() => {
     switch (sentence.kind) {
       case 'before':
@@ -79,6 +84,14 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
               <Avatar name={name} size="sm" /> {name}
             </span>
           ))}
+        </p>
+      ) : null}
+      {/* owr-s2-bgf3 (prototype rec.js:444 `lastUp`: "Latest update from the floor · name · time · words", small and quiet, under the
+          rest): the newest answered ask's reply, from the asks read the page already holds (production/asks asksOf) — no new read. The
+          older face draws it in its own People block. */}
+      {latest ? (
+        <p className="fw-pt-hint fw-pt-flownow-latest">
+          {[latest.by ? f('owr.now.latest', { by: latest.by, at: formatDateTime(latest.at, { locale }) }) : f('owr.now.latestNoName', { at: formatDateTime(latest.at, { locale }) }), latest.text].filter(Boolean).join(' · ')}
         </p>
       ) : null}
     </div>
