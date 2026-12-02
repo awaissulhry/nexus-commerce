@@ -2,18 +2,8 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import {
-  defaultLabel,
-  isLocale,
-  labelProblems,
-  nextVersionNo,
-  noticeFingerprint,
-  normaliseNoticeBody,
-  publishProblems,
-  textProblems,
-  NOTICE_KIND_WORDS,
-  type NoticeKind,
-} from '@nexus/factory-domain/privacy/notices'
+import { defaultLabel, isLocale, labelProblems, nextVersionNo, normaliseNoticeBody, publishProblems, textProblems, NOTICE_KIND_WORDS, type NoticeKind } from '@nexus/factory-domain/privacy/notices'
+import { noticeFingerprint } from '@nexus/factory-domain/privacy/notice-fingerprint'
 import { PRIVACY_MANAGE, PRIVACY_VIEW } from '@nexus/factory-domain/privacy/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import type { OfficeContext } from '../../core/context'

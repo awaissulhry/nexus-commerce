@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { Issue } from '../../core/errors'
 import { businessDate, type BusinessDate } from '../../core/time'
 import { addMonths } from '../calendar/rules'
@@ -275,13 +274,6 @@ export const signedReceiptText = (receipt: SignedReceipt): string =>
     lines: receipt.lines.map((line) => ({ ppeItemId: line.ppeItemId, code: line.code, size: line.size, quantity: line.quantity, reason: line.reason })),
   })
 
-export const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex')
-
-/** Which statement a kept SHA-256 binds (the person's language at the tablet), or null when neither reproduces it. */
-export function signedLanguageOf(receipt: Omit<SignedReceipt, 'language'>, sha256: string): StatementLanguage | null {
-  for (const language of ['it', 'en'] as const) if (sha256Hex(signedReceiptText({ ...receipt, language })) === sha256) return language
-  return null
-}
 
 /** The tablet's id of a receipt's line (unique per device): the event's id and the line's place. */
 export const lineEventId = (eventId: string, index: number): string => `${eventId}.${index + 1}`

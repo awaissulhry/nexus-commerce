@@ -1,4 +1,4 @@
-import { randomFillSync } from 'node:crypto'
+import { fillRandom } from './random'
 
 /**
  * Ids (plan A1 §2.1 and D4, feature PLT-124): every record gets a UUIDv7 made by the app (RFC 9562 §5.7), not by the
@@ -16,7 +16,7 @@ export type IdGenerator = () => string
 export interface IdGeneratorOptions {
   /** Milliseconds since the Unix epoch. Default `Date.now`. */
   readonly now?: () => number
-  /** Fills a buffer with random bytes. Default `node:crypto` randomFillSync. */
+  /** Fills a buffer with random bytes. Default Web Crypto (`fillRandom`, core/random). */
   readonly random?: (bytes: Uint8Array) => void
 }
 
@@ -30,7 +30,7 @@ const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 /** A UUID generator with its own clock and counter. Use `newId`; this is for tests and special clocks. */
 export function createIdGenerator(options: IdGeneratorOptions = {}): IdGenerator {
   const now = options.now ?? Date.now
-  const random = options.random ?? ((bytes: Uint8Array) => void randomFillSync(bytes))
+  const random = options.random ?? fillRandom
   let lastTime = -1
   let counter = 0
   const bytes = new Uint8Array(16)

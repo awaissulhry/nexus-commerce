@@ -1,7 +1,6 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
-  attentionFor,
   countsOf,
   isPersonalKind,
   liveEventsOf,
@@ -16,6 +15,7 @@ import {
   type Category,
   type ItemAmounts,
 } from '@nexus/factory-domain/insights/attention'
+import { attentionFor } from '@nexus/factory-domain/insights/present'
 import { withActions, type RowActions } from '@nexus/factory-domain/insights/actions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandCaller } from '../../core/command'

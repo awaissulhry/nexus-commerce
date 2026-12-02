@@ -19,7 +19,8 @@ import {
   withActions,
   type StoredAction,
 } from './actions'
-import { ACTION_EVENTS, attentionFor, conditionOf, liveEventsOf, rowKeyOf, type AttentionCandidate, type AttentionKind, type Viewer } from './attention'
+import { ACTION_EVENTS, liveEventsOf, rowKeyOf, type AttentionCandidate, type AttentionKind, type Viewer } from './attention'
+import { attentionFor, conditionOf } from './present'
 import type { Phrase } from './words'
 
 /**

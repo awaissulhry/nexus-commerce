@@ -4,29 +4,8 @@ import { ROLE_TEMPLATES } from '../../auth/roles/templates'
 import { EVENT_DEFINITIONS } from '../../events/catalogue'
 import { SAFETY_PPE_ISSUE, SAFETY_PPE_MANAGE } from './permissions'
 import { ppeReceipt, receiptFingerprintText, type ReceiptInput } from './receipt'
-import {
-  cleanSizes,
-  COMMON_PPE,
-  gapLines,
-  itemProblems,
-  lineEventId,
-  lineProblems,
-  normalPpeCode,
-  paperDateRefusal,
-  PPE_CODE,
-  receiptKeyOf,
-  receiptState,
-  receiptsOf,
-  sha256Hex,
-  signedLanguageOf,
-  signedReceiptText,
-  standingIssues,
-  statementLanguageOf,
-  unitsDue,
-  type CatalogueItem,
-  type HeldRow,
-  type SignedReceipt,
-} from './rules'
+import { cleanSizes, COMMON_PPE, gapLines, itemProblems, lineEventId, lineProblems, normalPpeCode, paperDateRefusal, PPE_CODE, receiptKeyOf, receiptState, receiptsOf, signedReceiptText, standingIssues, statementLanguageOf, unitsDue, type CatalogueItem, type HeldRow, type SignedReceipt } from './rules'
+import { sha256Hex, signedLanguageOf } from './receipt-hash'
 
 /** PPE for workers (B-W2b-134; QHS-259, QHS-260, QHS-261): the catalogue's checks, issue lines, receipts, gaps. Made-up ids. */
 

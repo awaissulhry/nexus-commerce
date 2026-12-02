@@ -9,7 +9,7 @@ import { money, notMoney } from '@nexus/factory-domain/money/marked'
 
 /**
  * Today's contracts (B-W1-52; A2 SCR-029; design home.today). Every amount is marked with its grain: the API drops it for
- * a caller without the grain (the rows were built without it already: factory-domain insights/attention presentItem).
+ * a caller without the grain (the rows were built without it already: factory-domain insights/present presentItem).
  * `live.events` names the events after which the web reads the section again (GET /live).
  */
 
