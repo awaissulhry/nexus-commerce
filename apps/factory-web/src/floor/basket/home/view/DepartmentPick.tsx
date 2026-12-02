@@ -17,6 +17,8 @@ import './home.css'
  * department in the top bar (its colour, number, icon and short name: the base's DeptChip); a tap opens the pick, a centred window
  * that is a sheet on a phone. One tap picks; a department with several stations at the site lists their names once; one with none
  * says so in words. Views only: the container sends `POST /floor/session/department`.
+ * owr-s5-42 (full list row 6; P/core.js:451 one tap per department): the server takes the station of the team's line, so the names
+ * (`stations`) come only where it cannot tell — several or none on that line, no team, no line (a help call must reach a real station).
  * owb-fl-lm1 (look match; P/floor.js floorModal 'dept', q-floor `.fdepts`): the window "Department" — the note, then the departments in
  * the factory's order as tiles in their own colour, three a row: the icon above "7 · Design" (the whole short name, never cut), the
  * one in force ringed with a ✓. The window's × closes it (no second Close).

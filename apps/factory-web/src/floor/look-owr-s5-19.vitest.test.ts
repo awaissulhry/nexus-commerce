@@ -328,8 +328,11 @@ describe('step 6 — Steps › Choose: each row the basket\'s picture, its name 
  *     that data's, not the window's.
  * (8) the station step stays: a phone's help call goes to the station of its pick (FloorSession.stationId; the server's
  *     calls/station.ts refuses NO_STATION without one), so a department with several stations at the site asks which one once.
+ *     owr-s5-42 (full list row 6, pin moved to the new truth): the server takes the station of the team's line, so the window asks
+ *     only when the server answers `choose` (several or none on the team's line, no team, no line) — the ONE reading of the answer
+ *     (basket/help/model pickOutcome), never when it took the station (look-owr-s5-42.vitest).
  */
-describe('step 9 — the department window follows the departments\' own order (seq); the station step stays (W-4 (2) (8))', () => {
+describe('step 9 — the department window follows the departments\' own order (seq); the station step stays where the team\'s line cannot pick (W-4 (2) (8))', () => {
   it('(2) the read keeps the server\'s `seq` order, so the window shows the turn order as soon as the data says it', async () => {
     const row = (number: number, seq: number, name: string) => ({ id: `d-${number}`, number, seq, name, shortName: name, tone: 'slate', icon: 'circle' })
     const api = {
@@ -339,14 +342,17 @@ describe('step 9 — the department window follows the departments\' own order (
     expect((await readDepartments(api)).map((one) => one.number)).toEqual([7, 1, 2, 8, 3])
   })
 
-  it('(2) the window draws the departments as read (no sort of its own); (8) it still asks the station of a department with several', () => {
+  it('(2) the window draws the departments as read (no sort of its own); (8) it asks the station only when the server answers choose', () => {
     const pick = src('./basket/home/view/DepartmentPick.tsx')
     expect(pick).toContain('{model.departments.map((dept) => {')
     expect(pick).not.toMatch(/departments\]?\.?(?:sort|toSorted)\(/)
     expect(pick).toContain("tb('dept.chooseStation')")
     const hook = src('./frame/phone-head.ts')
     expect(hook).toContain('departments: departments.filter((dept) => Boolean(dept.id) && !dept.closed)')
-    expect(hook).toContain('if (!station && names.length > 1) return setPick({ open: true, stations: names, problem: null, busy: false, departmentId })')
+    // owr-s5-42: moved from `if (!station && names.length > 1) …` — the same second step, read through the ONE outcome of the answer.
+    expect(hook).toContain('const outcome = pickOutcome(answer.value)')
+    expect(hook).toContain("if (outcome.kind === 'choose') return setPick({ open: true, stations: outcome.stations, problem: null, busy: false, departmentId })")
+    expect(hook).not.toContain('names.length > 1')
   })
 })
 
