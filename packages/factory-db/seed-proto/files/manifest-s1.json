@@ -1,0 +1,91 @@
+[
+  {
+    "key": "voice:0104-petra",
+    "path": "seed-proto/files/s1/Voice-0104-petra.webm",
+    "originalName": "Voice-0104-petra.webm",
+    "contentType": "audio/webm",
+    "sizeBytes": 23326,
+    "sha256": "e13b8b2eb69b75d0f4ba9dc33e9c44c1583de9ba35c7e4a92ac4296508a88dcf",
+    "durationSeconds": 9
+  },
+  {
+    "key": "voice:t2-dina",
+    "path": "seed-proto/files/s1/Voice-leather-dina.webm",
+    "originalName": "Voice-leather-dina.webm",
+    "contentType": "audio/webm",
+    "sizeBytes": 28007,
+    "sha256": "5f859dcec6f6bae470734668426f1ad1ad08bbe94938133360ec35d019b4d05c",
+    "durationSeconds": 11
+  },
+  {
+    "key": "voice:tf-stan",
+    "path": "seed-proto/files/s1/Voice-floor-stan.webm",
+    "originalName": "Voice-floor-stan.webm",
+    "contentType": "audio/webm",
+    "sizeBytes": 14381,
+    "sha256": "2c118075c7d5c7420a865bd43fa0c5b1955b228efbb6a477c34340573b9b27a3",
+    "durationSeconds": 6
+  },
+  {
+    "key": "xlsx:0107-sizes",
+    "path": "seed-proto/files/s1/Sizes-race-suits-2027.xlsx",
+    "originalName": "Sizes-race-suits-2027.xlsx",
+    "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "sizeBytes": 49152,
+    "sha256": "cdd2dda4790059947ffb75c3b991ada2fa4dc2e9e01cb546293a1a150cef4d73"
+  },
+  {
+    "key": "pdf:t2-leather",
+    "path": "seed-proto/files/s1/Leather-samples-2027.pdf",
+    "originalName": "Leather-samples-2027.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 1221915,
+    "sha256": "cbf7595f9cd02032a0fc785c69e430a58a72aba5b2a1e99c4b1fbb1f9b98c099",
+    "pages": 1
+  },
+  {
+    "key": "pdf:t5-airbag",
+    "path": "seed-proto/files/s1/Airbag-suit-spec.pdf",
+    "originalName": "Airbag-suit-spec.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 655401,
+    "sha256": "26bf5679ca112e9379f46e4e82dcfa8db57342bc0444c55428ccfb65e928a825",
+    "pages": 1
+  },
+  {
+    "key": "photo:0107-dina",
+    "path": "seed-proto/files/s1/Suit-3-design.jpg",
+    "originalName": "Suit-3-design.jpg",
+    "contentType": "image/jpeg",
+    "sizeBytes": 59117,
+    "sha256": "6840cf567da3dcc43360388790df4aa6e2aecc1c9f0e06637e9eb45c42ccdd72",
+    "px": [
+      900,
+      1200
+    ]
+  },
+  {
+    "key": "photo:0104-sam",
+    "path": "seed-proto/files/s1/Print-done-0104.jpg",
+    "originalName": "Print-done-0104.jpg",
+    "contentType": "image/jpeg",
+    "sizeBytes": 57599,
+    "sha256": "5373b0bdc06ffe2bec8dc5cb252fc409be3ac88bbd7f7dbb9cd9522a6a5979b8",
+    "px": [
+      900,
+      1200
+    ]
+  },
+  {
+    "key": "photo:t5-bianca",
+    "path": "seed-proto/files/s1/Airbag-colours-idea.jpg",
+    "originalName": "Airbag-colours-idea.jpg",
+    "contentType": "image/jpeg",
+    "sizeBytes": 59391,
+    "sha256": "b8b54e29fa94e0729f033e0a9eb3d292b133d73590d654d3f9f649f222d32ddf",
+    "px": [
+      900,
+      1200
+    ]
+  }
+]
