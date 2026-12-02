@@ -676,5 +676,8 @@ export function structureHref(path: string, terms: Partial<StructureTerms>): str
  * with today's people.employees.manage too; a phone with the personal right. */
 export function structureRightsOf(permissions: readonly string[], mayManage: boolean): { readonly manage: boolean; readonly phone: boolean; readonly editPerson: boolean } {
   const manage = mayManage && permissions.includes('people.structure.manage')
-  return { manage, phone: permissions.includes('fields.personal.view'), editPerson: manage && permissions.includes('people.employees.manage') }
+  // owr-b-44 (S5's look16 (2), the lead's pick A): a person's phone has no place on the server yet (Employee has no phone; PATCH
+  // /people/employees refused "Unrecognized key: phone", so Save failed for everyone with fields.personal.view). The field is hidden and
+  // no phone is sent until Employee.phone exists (step B, a schema change: then `permissions.includes('fields.personal.view')` again).
+  return { manage, phone: false, editPerson: manage && permissions.includes('people.employees.manage') }
 }

@@ -83,13 +83,29 @@ export interface UnitBody {
   readonly takesNewOrders: boolean
 }
 
-export const createUnit = (api: ApiClient, body: UnitBody & { siteId: string; parentId: string | null }) =>
-  api.post('/people/units', { body, schema: z.object({ id: z.string() }).passthrough(), idempotencyKey: newIdempotencyKey() })
+/**
+ * owr-b-44 (S5's look16 (1)): the API answers `{ unit }` (factory-api people/units/contract.ts createUnitContract) — read as `{ id }`, a
+ * unit that WAS made said "not saved". The key is the New unit window's own (StructurePage keeps one per open window): a second press
+ * sends the same key, so the API replays the first answer and never makes a second unit.
+ */
+const madeUnitSchema = z.object({ unit: z.object({ id: z.string() }).passthrough() }).passthrough()
+export const createUnit = (api: ApiClient, body: UnitBody & { siteId: string; parentId: string | null }, idempotencyKey: string) =>
+  api.post('/people/units', { body, schema: madeUnitSchema, idempotencyKey }).then((answer) => answer.unit)
 export const patchUnit = (api: ApiClient, unitId: string, body: UnitBody & { version: number }) => api.request('PATCH', `/people/units/${seg(unitId)}`, { body, idempotencyKey: newIdempotencyKey() })
-export const moveUnit = (api: ApiClient, unitId: string, parentId: string | null) => api.post(`/people/units/${seg(unitId)}/move`, { body: { parentId }, idempotencyKey: newIdempotencyKey() })
+/**
+ * owr-b-44: Move… and Close send the unit's version (moveUnitContract, closeUnitContract require it; without it both were refused). The
+ * tree's rows carry no version (unitOut), so the unit's record is read first: the window already asked the person what moves or closes.
+ */
+export const moveUnit = async (api: ApiClient, unitId: string, parentId: string | null) => {
+  const { version } = await getUnit(api, unitId)
+  return api.post(`/people/units/${seg(unitId)}/move`, { body: { version, parentId }, idempotencyKey: newIdempotencyKey() })
+}
 export const mergeUnits = (api: ApiClient, body: { keepId: string; mergeIds: readonly string[]; name: string; leaderEmployeeId?: string | null }) =>
   api.post('/people/units/merge', { body, idempotencyKey: newIdempotencyKey() })
-export const closeUnit = (api: ApiClient, unitId: string) => api.post(`/people/units/${seg(unitId)}/close`, { body: {}, idempotencyKey: newIdempotencyKey() })
+export const closeUnit = async (api: ApiClient, unitId: string) => {
+  const { version } = await getUnit(api, unitId)
+  return api.post(`/people/units/${seg(unitId)}/close`, { body: { version }, idempotencyKey: newIdempotencyKey() })
+}
 
 export const READY_MADE = ['OWNER_TEAMS', 'SUPERVISORS', 'GENERAL_MANAGER'] as const
 export type ReadyMade = (typeof READY_MADE)[number]
