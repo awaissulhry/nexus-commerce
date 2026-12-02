@@ -12,6 +12,8 @@ import type { Issue } from '../../core/errors'
  *                picture of a revision that is no longer a draft keeps its file, kind, caption and callouts (only its place
  *                and the main mark move); the first picture of a style is its main picture, and when the main one is
  *                removed the next in order takes its place (a style with pictures always has one main picture)
+ *   side         owr-s4-32 (21A): FRONT, BACK or DETAIL, a mark like the main mark (it changes on a released picture too);
+ *                one FRONT and one BACK per colour version and revision — a second takes the mark; never on a priced file
  *   callouts     at most 60, numbered 1 to 999 once each, placed by x and y as a share of the width and the height
  *                ("0" to "1", at most 4 decimals: decimal strings, never floats), each with a text of 1 to 500 characters
  *   pattern      a PATTERN or CAD file is the specification: added, changed or removed only on a DRAFT revision; a MARKER or
@@ -165,6 +167,42 @@ export function mainAfterRemoval<P extends PictureOrderFacts>(pictures: readonly
   return inGalleryOrder(pictures.filter((picture) => picture.id !== removedId))[0] ?? null
 }
 
+// ---- owr-s4-32 (21A, LF2/OWNER-YES.md addendum 2026-12-02 10:32): the side a picture shows (StyleImage.view, owr-b-1) ---------------
+
+/** The side a picture shows: FRONT, BACK or a DETAIL; null: not marked. */
+export const PICTURE_VIEWS = ['FRONT', 'BACK', 'DETAIL'] as const
+export type PictureSide = (typeof PICTURE_VIEWS)[number]
+
+/**
+ * The sides held once per slot — one FRONT and one BACK per colour version (or none) and revision (or the product's own): the floor's
+ * basket, its printed card and the order's pictures read them (production/baskets/design-sheet designImageOf). A DETAIL is never read
+ * as a side: any number.
+ */
+export const ONE_PER_SLOT: readonly PictureSide[] = ['FRONT', 'BACK']
+
+/** Where a picture is, for its side: its colour version and its revision (null: none in particular, the product's own). */
+export interface PictureSlot {
+  readonly id: string
+  readonly colourwayId: string | null
+  readonly revisionId: string | null
+  readonly view: PictureSide | null
+}
+
+/**
+ * The OTHER pictures that hold `next.view` in the slot `next` is in — the ones that lose the mark when it is saved (a second FRONT or
+ * BACK moves the mark, as the main mark moves). None for DETAIL or no side.
+ */
+export function sideHolders<P extends PictureSlot>(pictures: readonly P[], next: PictureSlot): P[] {
+  if (next.view === null || !ONE_PER_SLOT.includes(next.view)) return []
+  return pictures.filter((picture) => picture.id !== next.id && picture.view === next.view && picture.colourwayId === next.colourwayId && picture.revisionId === next.revisionId)
+}
+
+/** A FRONT or BACK is never a priced file (the floor reads those two: the Owner's rule of 2026-11-30 22:30), in words, or null. */
+export const sideProblem = (view: PictureSide | null | undefined, file: { readonly priced: boolean; readonly originalName: string }): string | null =>
+  view !== null && view !== undefined && ONE_PER_SLOT.includes(view) && file.priced
+    ? `The file ${file.originalName} carries prices: it is never the front or the back (the floor reads those). Mark it a detail, or pick another picture.`
+    : null
+
 /** Why a new order cannot be kept (it must name every picture of the style once), or nothing. */
 export function orderProblems(current: readonly string[], asked: readonly string[]): Issue[] {
   if (new Set(asked).size !== asked.length) return [{ path: 'body/ids', message: 'Name each picture once.' }]
@@ -250,6 +288,8 @@ export interface SourcePicture extends PictureOrderFacts {
   readonly fileId: string
   readonly caption: string | null
   readonly callouts: readonly Callout[]
+  /** owr-s4-32: its side (FRONT, BACK, DETAIL); left out or null: not marked. */
+  readonly view?: PictureSide | null
 }
 
 /** A picture the copy gets: the source picture and where it lands. */
@@ -288,4 +328,24 @@ export function picturesToCopy(
   }
   const main = kept.findIndex((entry) => entry.source.isMain)
   return { copied: kept.map((entry, seq) => ({ ...entry, seq, isMain: seq === (main >= 0 ? main : 0) })), left }
+}
+
+/**
+ * owr-s4-32 (21A): the side each copied picture keeps, in the copy's order — the copy holds one FRONT and one BACK per slot too: two
+ * slots of the source can land in one (a revision's picture on a copy without a revision lands beside the product's own), and then the
+ * revision's picture keeps the side (the floor's read ranked it first), else the first in order. A priced copy is never a FRONT or BACK
+ * (sideProblem); a DETAIL is always kept.
+ */
+export function copiedSides(copies: readonly { readonly view: PictureSide | null | undefined; readonly fromRevision: boolean; readonly revisionId: string | null; readonly colourwayId: string | null; readonly priced: boolean }[]): (PictureSide | null)[] {
+  const out: (PictureSide | null)[] = copies.map((copy) => (copy.view && !(copy.priced && ONE_PER_SLOT.includes(copy.view)) ? copy.view : null))
+  const order = copies.map((_, index) => index).sort((a, b) => Number(copies[b]!.fromRevision) - Number(copies[a]!.fromRevision) || a - b)
+  const taken = new Set<string>()
+  for (const index of order) {
+    const view = out[index]
+    if (!view || !ONE_PER_SLOT.includes(view)) continue
+    const slot = `${view}|${copies[index]!.colourwayId ?? ''}|${copies[index]!.revisionId ?? ''}`
+    if (taken.has(slot)) out[index] = null
+    else taken.add(slot)
+  }
+  return out
 }

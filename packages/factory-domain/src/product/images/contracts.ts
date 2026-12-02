@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { id, input, instant, output } from '../../core/contracts'
 import { REVISION_STATUSES } from '../styles/revisions'
 import { STYLE_STATUSES } from '../styles/rules'
-import { CALLOUT_NUMBER_MAX, CALLOUT_TEXT_MAX, CALLOUTS_MAX, CAPTION_MAX, PATTERN_FILE_FORMATS, PATTERN_FILE_KINDS, PATTERN_NOTE_MAX, PICTURE_KINDS, PICTURES_MAX } from './rules'
+import { CALLOUT_NUMBER_MAX, CALLOUT_TEXT_MAX, CALLOUTS_MAX, CAPTION_MAX, PATTERN_FILE_FORMATS, PATTERN_FILE_KINDS, PATTERN_NOTE_MAX, PICTURE_KINDS, PICTURE_VIEWS, PICTURES_MAX } from './rules'
 
 /**
  * A style's pictures, the gallery and the pattern files (B-W2b-236; PRD-016, PRD-218): what apps/factory-api's
@@ -45,8 +45,11 @@ export const pictureView = output({
   caption: z.string().nullable(),
   /** Every pin, those taken out too (`out: true`, `outAt`: the window's "Taken out, and kept"). */
   callouts: z.array(output({ n: z.number().int(), x: z.string(), y: z.string(), text: z.string(), out: z.literal(true).optional(), outAt: z.string().optional() })),
-  /** owr-s4-7s (BASE StyleImage.view): FRONT and BACK carry the tech pack's pins; DETAIL, null: other pictures. */
-  view: z.enum(['FRONT', 'BACK', 'DETAIL']).nullable().optional(),
+  /**
+   * owr-s4-7s (BASE StyleImage.view): FRONT and BACK carry the tech pack's pins; DETAIL, null: other pictures. owr-s4-32 (21A): set in
+   * Picture details; one FRONT and one BACK per colour version and revision (rules sideHolders).
+   */
+  view: z.enum(PICTURE_VIEWS).nullable().optional(),
   /** The revision it shows; null: the style's, whatever the revision. */
   revision: revisionRef.nullable(),
   /** The colourway it shows; null: none in particular. */
@@ -99,6 +102,12 @@ export const updatePictureBody = input({
   colourwayId: id().nullable().optional(),
   caption: caption().optional(),
   callouts: callouts().optional(),
+  /**
+   * owr-s4-32 (21A): the side it shows; null clears. A mark like the main mark: it changes on a released revision's picture too, with
+   * the main mark's right. A second FRONT or BACK of the same colour version and revision takes the mark from the first (rules
+   * sideHolders); a priced file is never a FRONT or a BACK (rules sideProblem).
+   */
+  view: z.enum(PICTURE_VIEWS).nullable().optional(),
 })
 export type UpdatePictureBody = z.output<typeof updatePictureBody>
 

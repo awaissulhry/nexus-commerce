@@ -65,7 +65,8 @@
       "callouts": "Richiami…",
       "edit": "Dettagli…",
       "remove": "Rimuovi…",
-      "label": "Azioni per {name}"
+      "label": "Azioni per {name}",
+      "editFrozen": "Cambia solo il lato: la revisione {revision} è rilasciata"
     },
     "kind": {
       "SKETCH": "Figurino",
@@ -86,12 +87,14 @@
       "noRevision": "Lo prodotto, qualunque revisione",
       "draftRevision": "Revisione {revision} (bozza)",
       "caption": "Didascalia",
-      "captionHint": "Cosa mostra, fino a {max} caratteri."
+      "captionHint": "Cosa mostra, fino a {max} caratteri.",
+      "side": "Lato mostrato"
     },
     "edit": {
       "title": "Dettagli dell’immagine",
       "save": "Salva i dettagli",
-      "captionLong": "Una didascalia ha fino a {max} caratteri su una riga"
+      "captionLong": "Una didascalia ha fino a {max} caratteri su una riga",
+      "frozen": "La revisione {revision} è rilasciata: qui cambia solo il lato."
     },
     "viewer": {
       "position": "Immagine {at} di {of}",
@@ -129,8 +132,22 @@
       "gone": "L’immagine non c’è più: la galleria è stata riletta.",
       "offline": "Nessuna connessione: riprova quando torna.",
       "read": "Le immagini non si sono potute leggere. Riprova.",
-      "readForbidden": "Il tuo ruolo non legge le immagini di questo prodotto."
-    }
+      "readForbidden": "Il tuo ruolo non legge le immagini di questo prodotto.",
+      "pricedSide": "Il file di questa immagine riporta dei prezzi: non è mai il davanti o il dietro, perché il reparto li vede. Indicala come dettaglio, o scegli un’altra immagine."
+    },
+    "side": {
+      "NONE": "Nessuno",
+      "FRONT": "Davanti",
+      "BACK": "Dietro",
+      "DETAIL": "Dettaglio"
+    },
+    "sideHint": {
+      "NONE": "Non segnata: nessun cesto, cartellino stampato o ordine la mostra come davanti o dietro.",
+      "FRONT": "Mostrata come davanti sul cesto in reparto, sul suo cartellino stampato, nelle immagini dell’ordine e nella scheda prodotto: per la sua variante, o per ogni colore se non ne ha.",
+      "BACK": "Mostrata come dietro sul cesto in reparto, nelle immagini dell’ordine e nella scheda prodotto: per la sua variante, o per ogni colore se non ne ha.",
+      "DETAIL": "Un dettaglio: resta nella galleria e non è mai mostrata come davanti o dietro."
+    },
+    "sideMoves": "{name} ha ora il segno {side} per questa variante e revisione: salvando, passa a questa immagine."
   },
   "styles": {
     "gallery": {

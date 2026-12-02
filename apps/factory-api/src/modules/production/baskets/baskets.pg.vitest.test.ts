@@ -84,6 +84,8 @@ const SESSIONS: Record<string, SessionContext> = {
   clerk: office(['workorders.view']),
   // owr-s5-20 step 7: a floor device of the basket's site whose grant names another customer (the brand wall of the design sheet).
   otherCustomerFloor: { ...floorAt(A.phone, A.operator, ['floor.work', 'production.scan']), grants: [{ permissions: ['floor.work', 'production.scan'], companies: [A.companyA], sites: [A.siteA1], parties: [idOf('party:P2')] }] } as unknown as SessionContext,
+  // owr-s4-32 (21A): the office person who marks a product picture's side in Gallery › Picture details (the picture PATCH).
+  productMaker: office(['product.styles.view', 'product.styles.manage', 'files.read', 'files.upload']),
 }
 
 type Json = Record<string, any>
@@ -103,9 +105,9 @@ async function replica(sql: string, values: unknown[] = []): Promise<void> {
 const run = randomBytes(4).toString('hex')
 let keys = 0
 const freshKey = () => `bsk-${run}-${++keys}`
-const call = (session: string, method: 'GET' | 'POST', url: string, payload?: unknown) =>
+const call = (session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown) =>
   app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': freshKey() }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
-async function ok(session: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = 200): Promise<Json> {
+async function ok(session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await call(session, method, url, payload)
   expect(response.statusCode, response.body).toBe(status)
   return response.json()
@@ -1070,6 +1072,105 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
       await replica('UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = $3, "pictureSetById" = $4 WHERE id = $1', [order!.id, order!.pictureFileId, order!.pictureSetAt, order!.pictureSetById])
       await dropPictures()
     }
+  })
+})
+
+/**
+ * owr-s4-32 (21A, LF2/OWNER-YES.md addendum 2026-12-02 10:32) — the side set in the product's Gallery › Picture details (the picture
+ * PATCH, `view`) is what the design sheet reads, end to end, inside the floor's own walls (owr-s5-21 above): a picture marked FRONT of the
+ * cell's colour version shows; a second FRONT of that colour version takes the mark and the sheet follows; cleared, none; a PRICED file
+ * is refused at the mark and the sheet shows none; another company's file may be marked on a style for every company, yet the floor of
+ * this work order's company never reads it.
+ */
+describe('owr-s4-32 — the gallery’s Front / Back mark is the design sheet’s', () => {
+  const design = `/production/baskets/${encodeURIComponent(A.bundle1)}/design`
+  const facts = async () =>
+    (
+      await admin<{ styleId: string; colourwayId: string; companyId: string }>(
+        `SELECT w."styleId"::text AS "styleId", c."colourwayId"::text AS "colourwayId", w."companyId"::text AS "companyId" FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" WHERE b.id = $1`,
+        [A.bundle1],
+      )
+    )[0]!
+  let redis: TestRedis | null = null
+  let localRoot = ''
+  let store = ''
+  const made = { files: [] as string[], images: [] as string[] }
+  beforeAll(async () => {
+    if ((await admin(`SELECT 1 FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])).length === 0) {
+      await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), A.tenant])
+    }
+    await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])
+    store = (await admin<{ id: string }>(`SELECT id::text AS id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
+    redis = testRedis()
+    localRoot = mkdtempSync(join(tmpdir(), 'factory-basket-side-test-'))
+    const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
+    const gateway = createGateway({ environment: 'test', redis: redis.connect(), prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
+    useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
+  }, 60_000)
+  afterAll(async () => {
+    await replica('DELETE FROM "StyleImage" WHERE id = ANY($1::uuid[])', [made.images.splice(0)])
+    await replica('DELETE FROM "StoredFile" WHERE id = ANY($1::uuid[])', [made.files.splice(0)])
+    useFiles(undefined)
+    await redis?.cleanup()
+    if (localRoot) rmSync(localRoot, { recursive: true, force: true })
+  }, 60_000)
+
+  /** An UNMARKED picture of the work order's style (a PNG with its small preview, AVAILABLE, OFFICE only) of the cell's colour version. */
+  async function unmarked(file: { readonly companyId?: string | null; readonly priced?: boolean } = {}): Promise<{ fileId: string; imageId: string }> {
+    const wo = await facts()
+    const [fileId, imageId] = [newId(), newId()]
+    const companyId = file.companyId ?? null
+    const owner = companyId ? `c/${companyId}` : 'tenant'
+    made.files.push(fileId)
+    await replica(
+      `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, priced, "thumbnailKey", "exifStrippedAt", "availableAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, 'Style', $4, 'PHOTO', $5, 'image/png', 4000, $6, $7, $8, 'AVAILABLE', '{OFFICE}'::"FileAudience"[], $9, $10, now(), now(), now(), now())`,
+      [fileId, A.tenant, companyId, wo.styleId, `Made-up side ${fileId.slice(0, 8)}.png`, createHash('sha256').update(fileId).digest('hex'), store, `t/${A.tenant}/${owner}/2026/${newId()}`, file.priced ?? false, `t/${A.tenant}/${owner}/2026/${newId()}`],
+    )
+    made.images.push(imageId)
+    await replica(`INSERT INTO "StyleImage" (id, "tenantId", "styleId", "colourwayId", "fileId", kind, seq, "isMain") VALUES ($1, $2, $3, $4, $5, 'SKETCH', 50, false)`, [imageId, A.tenant, wo.styleId, wo.colourwayId, fileId])
+    return { fileId, imageId }
+  }
+  /** The picture's side through Gallery › Picture details (the PATCH at the picture's current version), as the office person. */
+  async function mark(imageId: string, view: 'FRONT' | 'BACK' | null, status = 200): Promise<Json> {
+    const wo = await facts()
+    const [row] = await admin<{ version: number }>('SELECT version FROM "StyleImage" WHERE id = $1', [imageId])
+    return ok('productMaker', 'PATCH', `/product/styles/${wo.styleId}/pictures/${imageId}`, { version: row!.version, view }, status)
+  }
+
+  it('marked in the gallery, it is the sheet’s front; a second Front of the colour version takes the mark; cleared, none', async () => {
+    expect((await ok('worker', 'GET', design)).front).toBeNull()
+    const first = await unmarked()
+    expect((await ok('worker', 'GET', design)).front, 'unmarked: none').toBeNull()
+    await mark(first.imageId, 'FRONT')
+    expect((await ok('worker', 'GET', design)).front).toEqual({ fileId: first.fileId, src: expect.any(String), expiresAt: expect.any(String) })
+    const second = await unmarked()
+    await mark(second.imageId, 'FRONT')
+    expect((await ok('worker', 'GET', design)).front.fileId).toBe(second.fileId)
+    expect((await admin<{ view: string | null }>('SELECT view::text AS view FROM "StyleImage" WHERE id = $1', [first.imageId]))[0]!.view).toBeNull()
+    await mark(first.imageId, 'BACK')
+    expect(await ok('worker', 'GET', design)).toMatchObject({ front: { fileId: second.fileId }, back: { fileId: first.fileId } })
+    await mark(second.imageId, null)
+    await mark(first.imageId, null)
+    expect(await ok('worker', 'GET', design)).toMatchObject({ front: null, back: null })
+    // Nothing is stamped: the files stay OFFICE only.
+    const rows = await admin<{ visibility: string[]; floorSiteId: string | null }>(`SELECT visibility::text[] AS visibility, "floorSiteId"::text AS "floorSiteId" FROM "StoredFile" WHERE id = ANY($1::uuid[])`, [[first.fileId, second.fileId]])
+    expect(rows).toEqual([0, 1].map(() => ({ visibility: ['OFFICE'], floorSiteId: null })))
+  })
+
+  it('a priced file is refused at the mark and never read; another company’s file, marked, never reaches this work order’s floor', async () => {
+    const priced = await unmarked({ priced: true })
+    const refused = await mark(priced.imageId, 'FRONT', 400)
+    expect(refused.error.issues).toEqual([{ path: 'body/view', message: expect.stringContaining('carries prices: it is never the front or the back') }])
+    const read = await ok('worker', 'GET', design)
+    expect(read.front).toBeNull()
+    expect(JSON.stringify(read)).not.toContain(priced.fileId)
+    const other = await unmarked({ companyId: A.companyB })
+    await mark(other.imageId, 'FRONT')
+    const after = await ok('worker', 'GET', design)
+    expect(after.front).toBeNull()
+    expect(JSON.stringify(after)).not.toContain(other.fileId)
+    await mark(other.imageId, null)
   })
 })
 

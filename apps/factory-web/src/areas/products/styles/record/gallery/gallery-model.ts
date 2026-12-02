@@ -1,5 +1,5 @@
-import type { Callout, PictureKind } from '@nexus/factory-domain/product/images/rules'
-import { CAPTION_MAX, captionProblem, inGalleryOrder, isPictureType } from '@nexus/factory-domain/product/images/rules'
+import type { Callout, PictureKind, PictureSide } from '@nexus/factory-domain/product/images/rules'
+import { CAPTION_MAX, captionProblem, inGalleryOrder, isPictureType, sideHolders } from '@nexus/factory-domain/product/images/rules'
 import { isApiError, issuePath } from '../../../../../lib/api/errors'
 import { storeUrl } from '../../../../../record-panels/store'
 import type { PictureView, StylePicturesView } from './api'
@@ -64,6 +64,8 @@ export interface PictureChanges {
   revisionId?: string | null
   colourwayId?: string | null
   callouts?: Callout[]
+  /** owr-s4-32 (21A): the side it shows (FRONT, BACK, DETAIL); null clears. */
+  view?: PictureSide | null
 }
 
 export interface GalleryActions {
@@ -125,6 +127,28 @@ export function pictureWhere(picture: PictureView): { kind: string; colourway: s
   return { kind: `gallery.kind.${picture.kind}`, colourway: picture.colourway ? `${picture.colourway.code} · ${picture.colourway.name}` : null, revision: picture.revision?.revision ?? null }
 }
 
+/**
+ * owr-s4-32 (21A): the picture that holds the chosen side in the slot the edited picture will be in (its colour version or none, its
+ * revision or none) — it loses the mark when the details are saved (one FRONT and one BACK per slot: factory-domain sideHolders, the
+ * API's own rule). None for a DETAIL, no side, a slot nobody holds, or when neither the side nor the slot changes (the API moves nothing).
+ */
+export function sideTakenFrom(view: StylePicturesView, picture: Pick<PictureView, 'id' | 'view' | 'colourway' | 'revision'>, next: { view: PictureSide | null; colourwayId: string | null; revisionId: string | null }): PictureView | null {
+  if (next.view === (picture.view ?? null) && next.colourwayId === (picture.colourway?.id ?? null) && next.revisionId === (picture.revision?.id ?? null)) return null
+  const slots = view.pictures.map((entry) => ({ entry, id: entry.id, view: entry.view ?? null, colourwayId: entry.colourway?.id ?? null, revisionId: entry.revision?.id ?? null }))
+  return sideHolders(slots, { id: picture.id, ...next })[0]?.entry ?? null
+}
+
+/**
+ * owr-s4-32: what Picture details' Save sends — every field as the dialog holds it (the API changes only what differs), or the side
+ * alone on a released revision's picture (it keeps what it shows: only the side, a mark like the main mark, changes).
+ */
+export function detailsToSend(picture: Pick<PictureView, 'frozen'>, held: { kind: PictureKind; caption: string | null; revisionId: string | null; colourwayId: string | null; view: PictureSide | null }): PictureChanges {
+  return picture.frozen !== null ? { view: held.view } : { kind: held.kind, caption: held.caption, revisionId: held.revisionId, colourwayId: held.colourwayId, view: held.view }
+}
+
+/** The key of a picture's side tag ("Front", "Back", "Detail"), or null when it has none. */
+export const sideKey = (picture: Pick<PictureView, 'view'>): string | null => (picture.view ? `gallery.side.${picture.view}` : null)
+
 /** A file the browser offers that the section takes (JPEG, PNG, WebP), else the key of why not. */
 export const fileProblem = (file: Pick<File, 'type' | 'size'>, maxBytes: number): string | null =>
   !isPictureType(file.type) ? 'gallery.add.wrongType' : file.size > maxBytes ? 'gallery.add.tooBig' : null
@@ -143,6 +167,8 @@ export function galleryProblem(error: unknown): string {
   if (!isApiError(error)) return 'gallery.problem.write'
   if (error.kind === 'conflict') return error.code === 'version_conflict' || error.issues.some((issue) => issuePath(issue).split(/[./]/).includes('version')) ? 'gallery.problem.moved' : 'gallery.problem.state'
   if (error.kind === 'forbidden') return 'gallery.held.noRight'
+  // owr-s4-32: a priced file is never the front or the back (the API's words at body/view).
+  if (error.kind === 'invalid' && error.issues.some((issue) => issuePath(issue).split(/[./]/).includes('view'))) return 'gallery.problem.pricedSide'
   if (error.kind === 'invalid') return 'gallery.problem.invalid'
   if (error.kind === 'not_found') return 'gallery.problem.gone'
   if (error.kind === 'unavailable' || error.code === 'network') return 'gallery.problem.offline'

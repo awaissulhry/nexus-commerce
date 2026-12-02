@@ -1,5 +1,5 @@
 import { newId } from '@nexus/factory-domain/core/ids'
-import { calloutsOf, picturesToCopy, type SourcePicture } from '@nexus/factory-domain/product/images/rules'
+import { calloutsOf, copiedSides, picturesToCopy, type SourcePicture } from '@nexus/factory-domain/product/images/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { prepareFileCopy, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
@@ -62,6 +62,7 @@ export async function copyPicturesOfCopy(request: CommandCaller, target: Picture
     fileId: row.fileId,
     caption: row.caption,
     callouts: calloutsOf(row.callouts),
+    view: row.view, // owr-s4-32
   }))
   const plan = picturesToCopy(pictures, colourwayMap, target.sourceRevisionId, target.copyRevisionId)
   if (plan.copied.length === 0) return { copied: 0, left: plan.left }
@@ -78,6 +79,8 @@ export async function copyPicturesOfCopy(request: CommandCaller, target: Picture
   }
   if (prepared.length === 0) return { copied: 0, left: plan.left + failed }
   const hasMain = prepared.some((entry) => entry.picture.isMain)
+  // owr-s4-32 (21A): the side marks come with the pictures, one FRONT and one BACK per slot of the copy, never on a priced copy.
+  const sides = copiedSides(prepared.map((entry) => ({ view: entry.picture.source.view, fromRevision: entry.picture.source.revisionId !== null, revisionId: entry.picture.revisionId, colourwayId: entry.picture.colourwayId, priced: entry.file.priced === true })))
 
   try {
     const { result } = await command(
@@ -92,6 +95,7 @@ export async function copyPicturesOfCopy(request: CommandCaller, target: Picture
           const id = newId()
           const isMain = hasMain ? entry.picture.isMain : seq === 0
           const callouts = entry.picture.source.callouts.map((callout) => ({ ...callout }))
+          const view = sides[seq] ?? null
           await tx.styleImage.create({
             data: {
               id,
@@ -104,6 +108,7 @@ export async function copyPicturesOfCopy(request: CommandCaller, target: Picture
               isMain,
               caption: entry.picture.source.caption,
               ...(callouts.length > 0 ? { callouts } : {}),
+              ...(view ? { view } : {}),
               createdAt: now,
               updatedAt: now,
               createdById: tools.context.audience === 'office' ? tools.context.actorId : null,
@@ -114,7 +119,7 @@ export async function copyPicturesOfCopy(request: CommandCaller, target: Picture
             recordType: 'StyleImage',
             recordId: id,
             companyId: target.companyId,
-            after: { styleId: target.copyStyleId, kind: entry.picture.source.kind, fileId: file.id, copiedFrom: { pictureId: entry.picture.source.id, fileId: entry.picture.source.fileId }, seq, isMain },
+            after: { styleId: target.copyStyleId, kind: entry.picture.source.kind, fileId: file.id, copiedFrom: { pictureId: entry.picture.source.id, fileId: entry.picture.source.fileId }, seq, isMain, ...(view ? { view } : {}) },
           })
           ids.push(id)
         }

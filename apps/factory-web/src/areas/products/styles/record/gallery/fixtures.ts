@@ -127,6 +127,10 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'add-sending', label: 'Add pictures: sending 2 of 3', model: overview(ready(view(), { dialog: { kind: 'add' }, upload: { state: 'sending', done: 2, of: 3, problem: null } })) },
     { id: 'add-failed', label: 'Add pictures: one was refused', model: overview(ready(view(), { dialog: { kind: 'add' }, upload: { state: 'failed', done: 1, of: 3, problem: 'gallery.add.failed' } })) },
     { id: 'edit', label: 'Picture details', model: overview(ready(view(), { dialog: { kind: 'edit', pictureId: uid(3) } })) },
+    // owr-s4-32 (21A, the Owner's "A" of 2026-12-02): the side it shows; on a released picture only the side changes.
+    { id: 'edit-side', label: 'Picture details: the front (its side)', model: overview(ready(view(), { dialog: { kind: 'edit', pictureId: uid(1) } })), note: 'Side it shows: None · Front · Back · Detail, with who shows it. A second Front of the same colourway and revision moves the mark (said before saving).' },
+    { id: 'edit-frozen', label: 'Picture details of a released revision’s picture: only the side', model: overview(ready(view(), { dialog: { kind: 'edit', pictureId: uid(6) } })) },
+    { id: 'refused-priced', label: 'A priced file is never the front or the back', model: overview(ready(view(), { notice: { key: 'gallery.problem.pricedSide', tone: 'danger' } })) },
     { id: 'remove-main', label: 'Remove the main picture: the next one takes the mark', model: overview(ready(view(), { dialog: { kind: 'remove', pictureId: uid(1) } })) },
     { id: 'notice', label: 'The main picture changed', model: overview(ready(view(), { notice: { key: 'gallery.notice.main', tone: 'success' } })) },
     { id: 'refused', label: 'A change refused (someone changed it meanwhile)', model: overview(ready(view(), { notice: { key: 'gallery.problem.moved', tone: 'danger' } })) },

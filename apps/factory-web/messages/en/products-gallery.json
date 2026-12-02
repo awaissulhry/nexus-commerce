@@ -65,7 +65,8 @@
       "callouts": "Callouts…",
       "edit": "Details…",
       "remove": "Remove…",
-      "label": "Actions for {name}"
+      "label": "Actions for {name}",
+      "editFrozen": "Only its side changes: revision {revision} is released"
     },
     "kind": {
       "SKETCH": "Sketch",
@@ -86,12 +87,14 @@
       "noRevision": "The product, whatever the revision",
       "draftRevision": "Revision {revision} (draft)",
       "caption": "Caption",
-      "captionHint": "What it shows, up to {max} characters."
+      "captionHint": "What it shows, up to {max} characters.",
+      "side": "Side it shows"
     },
     "edit": {
       "title": "Picture details",
       "save": "Save details",
-      "captionLong": "A caption has up to {max} characters on one line"
+      "captionLong": "A caption has up to {max} characters on one line",
+      "frozen": "Revision {revision} is released: only the side changes here."
     },
     "viewer": {
       "position": "Picture {at} of {of}",
@@ -129,8 +132,22 @@
       "gone": "The picture is no longer there: the gallery was read again.",
       "offline": "No connection: try again when it is back.",
       "read": "The pictures could not be read. Try again.",
-      "readForbidden": "Your role does not read this product’s pictures."
-    }
+      "readForbidden": "Your role does not read this product’s pictures.",
+      "pricedSide": "This picture’s file carries prices: it is never the front or the back, because the floor sees those. Mark it a detail, or pick another picture."
+    },
+    "side": {
+      "NONE": "None",
+      "FRONT": "Front",
+      "BACK": "Back",
+      "DETAIL": "Detail"
+    },
+    "sideHint": {
+      "NONE": "Not marked: no basket, printed card or order shows it as the front or the back.",
+      "FRONT": "Shown as the front on the floor’s basket, its printed card, the order’s pictures and the product sheet: for its colourway, or for every colour when it has none.",
+      "BACK": "Shown as the back on the floor’s basket, the order’s pictures and the product sheet: for its colourway, or for every colour when it has none.",
+      "DETAIL": "A detail: it stays in the gallery and is never shown as the front or the back."
+    },
+    "sideMoves": "{name} is the {side} of this colourway and revision now: saving moves the mark to this picture."
   },
   "styles": {
     "gallery": {
