@@ -37,8 +37,8 @@ vi.mock('@nexus/ui/components', async (original) => {
 describe('owr-s2-42 item 1 — r10: on the flow face no reapproval or deposit notice over a tab (no "1 more notice" fold there)', () => {
   const view = read('./record/view/OrderRecordView.tsx')
 
-  it('the reapproval banner ("Waiting for the customer to accept the change · Amended · rev n") stands on Overview only on the flow face', () => {
-    expect(view).toContain("{order.reapprovalNeededAt && !isFinal(order) && (!model.flow || model.tab === 'overview') && (")
+  it('the reapproval banner ("Waiting for the customer to accept the change · Amended · rev n") never stands on the flow face (owr-s2-44 item 1: not on Overview either)', () => {
+    expect(view).toContain('{order.reapprovalNeededAt && !isFinal(order) && !model.flow && (')
     // ONE reapproval banner on the page, never a second copy.
     expect(view.match(/order\.reapprovalNeededAt &&/g)?.length).toBe(1)
   })
