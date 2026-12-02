@@ -15,7 +15,7 @@ import { cardDepth, copyTextOf } from '../../../lib/record-thread/card/model' //
 import { askRemindMe } from '../../../shell/panels/remind-me/model' // tw- W2.2: a message's Remind me
 import { startDraft, switchMode, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
 // TH-1c's helpers (B-TH-208) and pop-ups (B-TH-211): the draft kept on this device, @mentions, the leave guard.
-import { draftKey, mentionsIn, readDraft, writeDraft, type LocalDraft } from '../../../lib/record-thread/helpers/model'
+import { draftKey, mentionsIn, readDraft, withMentionWords, writeDraft, type LocalDraft } from '../../../lib/record-thread/helpers/model'
 // owr-s1-7b (7.2): in the chat panel a message the customer reads names the people of the chat (the host's ChatMentions).
 import { chatMentionsFor, chatMentionsIn, useChatMentions } from '../../../lib/record-thread/helpers/view/MentionInput'
 import { withMentionTags } from '../../../lib/record-thread/helpers/tags'
@@ -630,7 +630,9 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     can: { post: can.post, email: can.email, manage: can.manage, price: held.has('money.price') },
     closed,
     offline: offline !== null,
-    people: withMentionTags(key, people.filter((person) => person.id !== session.user.id)),
+    // owr-s1-31 (the full list's row 3): while the chat panel shows THIS chat, an office note's @ writes the first name too ("@Dora",
+    // unique in this list — helpers' withMentionWords); elsewhere the whole name, as before.
+    people: chatMentions ? withMentionWords(withMentionTags(key, people.filter((person) => person.id !== session.user.id))) : withMentionTags(key, people.filter((person) => person.id !== session.user.id)),
     // B-TH-237: "In the portal only" — a customer, threads.post, a thread shared with customers, and no NO_PORTAL answer yet.
     portal: party !== null && can.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused,
   }
