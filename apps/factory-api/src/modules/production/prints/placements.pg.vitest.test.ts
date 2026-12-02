@@ -168,7 +168,8 @@ describe('b.1 Place the scan code: the rules and who', () => {
     const read = await ok('designerOn', 'GET', `/production/orders/${ids.order}/placements`)
     expect(read.placements).toEqual([expect.objectContaining({ xMm: 150, yMm: 20, sizeMm: 30, version: 2 })])
     // owb-ss-f1d (fix list 13): the designer on the order reads the design pages here (he reads no print-start preview); not printed yet.
-    expect(read.pages).toEqual([{ salesOrderLineId: ids.line, label: expect.any(String), fileId: ids.file, contentType: 'application/pdf' }])
+    // owr-s3-25 (25A): the designer reads no work order — the number under the code is the design's form (the order's number, the line's place)
+    expect(read.pages).toEqual([{ salesOrderLineId: ids.line, label: expect.any(String), fileId: ids.file, contentType: 'application/pdf', workOrderNumber: null, codeNumber: expect.stringMatching(/^SO-PLACE-1-\d+$/) }])
     expect(read.printed).toBe(false)
   })
 })
@@ -265,5 +266,70 @@ describe('owr-s3-6: measurement pages — the code placed on its own row, printe
     const now = (await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)).pages as Json[]
     expect(now.find((page) => page.salesOrderLineId === ids.line && page.kind === 'MEASUREMENTS')!.printNo).toBe(2)
     expect(now.find((page) => page.salesOrderLineId === ids.line && page.kind === 'DESIGN')!.printNo).toBe(designNo)
+  })
+})
+
+// ---- owr-s3-25 (25A, 26A; the Owner's yes of 2026-12-02 02:59): the number a page's code carries, and the garment picture ----------
+describe('owr-s3-25: the page\'s work order number before the print; the garment picture on the card and the piece, by the floor\'s rule', () => {
+  /** A made-up picture of the line's style, marked FRONT, through the admin login with the triggers off (a released revision's style). */
+  async function frontPicture(over: { readonly companyId: string | null; readonly priced: boolean; readonly colourwayId: string | null }): Promise<string> {
+    const style = (await admin<{ styleId: string }>(`SELECT "styleId" FROM "SalesOrderLine" WHERE id = $1`, [ids.line]))[0]!.styleId
+    const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
+    const file = newId()
+    await db.admin.query('BEGIN')
+    try {
+      await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await db.admin.query(
+        `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, priced, "availableAt", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, 'Style', $4, 'PHOTO', 'front.png', 'image/png', 2000, repeat('f', 64), $5, $6, 'AVAILABLE', '{OFFICE}'::"FileAudience"[], $7, now(), now(), now())`,
+        [file, A.tenant, over.companyId, style, store, `t/${A.tenant}/2026/${file}`, over.priced],
+      )
+      await db.admin.query(`INSERT INTO "StyleImage" (id, "tenantId", "styleId", "revisionId", "colourwayId", "fileId", kind, seq, view) VALUES ($1, $2, $3, NULL, $4, $5, 'PHOTO', 0, 'FRONT')`, [newId(), A.tenant, style, over.colourwayId, file])
+      await db.admin.query('COMMIT')
+    } catch (error) {
+      await db.admin.query('ROLLBACK')
+      throw error
+    }
+    return file
+  }
+  const lineColour = async () => (await admin<{ colourwayId: string }>(`SELECT "colourwayId" FROM "SalesOrderLine" WHERE id = $1`, [ids.line]))[0]!.colourwayId
+  const cardsOfLine = async () => ((await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)).cards as Json[]).filter((card) => card.salesOrderLineId === ids.line)
+  const pageOfLine = async () => ((await ok('sales', 'GET', `/production/orders/${ids.order}/print-start`)).pages as Json[]).find((page) => page.salesOrderLineId === ids.line)!
+
+  it('25A: once the line\'s work order is made, the preview\'s page names the number its code carries — the print sheet\'s own', async () => {
+    const sheet = await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)
+    const printed = (sheet.pages as Json[]).find((page) => page.salesOrderLineId === ids.line && page.kind === 'DESIGN')!
+    expect(printed.qr).toBe(printed.workOrderNumber)
+    expect((await pageOfLine()).workOrderNumber).toBe(printed.workOrderNumber)
+    expect((await pageOfLine()).codeNumber).toBe(printed.workOrderNumber)
+    // The placements read says the same to one who prints; the designer on the order reads no work order: the design's form, the
+    // order's number and the line's place among its goods lines.
+    const forSales = ((await ok('sales', 'GET', `/production/orders/${ids.order}/placements`)).pages as Json[]).find((page) => page.salesOrderLineId === ids.line)!
+    expect(forSales).toMatchObject({ workOrderNumber: printed.workOrderNumber, codeNumber: printed.workOrderNumber })
+    const place = (await admin<{ place: number }>(`SELECT count(*)::int AS place FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' AND seq <= (SELECT seq FROM "SalesOrderLine" WHERE id = $2)`, [ids.order, ids.line]))[0]!.place
+    const forDesigner = ((await ok('designerOn', 'GET', `/production/orders/${ids.order}/placements`)).pages as Json[]).find((page) => page.salesOrderLineId === ids.line)!
+    expect(forDesigner).toMatchObject({ workOrderNumber: null, codeNumber: `SO-PLACE-1-${place}` })
+  })
+
+  it('26A: a priced FRONT picture, another company\'s and another colour version\'s never reach the card or the piece; none: the design page', async () => {
+    const colour = await lineColour()
+    const other = (await admin<{ id: string }>(`SELECT id FROM "Colourway" WHERE "styleId" = (SELECT "styleId" FROM "SalesOrderLine" WHERE id = $1) AND id <> $2 ORDER BY id LIMIT 1`, [ids.line, colour]))[0]?.id ?? null
+    const priced = await frontPicture({ companyId: A.companyA, priced: true, colourwayId: colour })
+    const theirs = await frontPicture({ companyId: idOf('company:B'), priced: false, colourwayId: colour })
+    const otherColour = other ? await frontPicture({ companyId: A.companyA, priced: false, colourwayId: other }) : null
+    const cards = await cardsOfLine()
+    expect(cards.length).toBeGreaterThan(0)
+    const seen = JSON.stringify({ cards, page: await pageOfLine() })
+    for (const never of [priced, theirs, otherColour].filter((file): file is string => file !== null)) expect(seen).not.toContain(never)
+    // No picture the floor may read: each card keeps the line's design page; the piece has none.
+    expect(cards.every((card) => card.pictureFileId === ids.file)).toBe(true)
+    expect((await pageOfLine()).picture).toBeNull()
+  })
+
+  it('26A: the line\'s own FRONT picture of its colour version (of its company, not priced) is the card\'s picture and the piece\'s', async () => {
+    const mine = await frontPicture({ companyId: A.companyA, priced: false, colourwayId: await lineColour() })
+    const cards = await cardsOfLine()
+    expect(cards.every((card) => card.pictureFileId === mine && card.pictureContentType === 'image/png')).toBe(true)
+    expect((await pageOfLine()).picture).toEqual({ fileId: mine, contentType: 'image/png' })
   })
 })

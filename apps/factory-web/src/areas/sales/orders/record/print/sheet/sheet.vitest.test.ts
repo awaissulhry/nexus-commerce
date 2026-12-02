@@ -49,10 +49,11 @@ describe('the design pages', () => {
     expect(codePlaceOf(null)).toEqual({ xMm: 178.3, yMm: 40.1, sizeMm: 26.3 })
     expect(codePlaceOf({ xMm: 10, yMm: 250, sizeMm: 30 })).toEqual({ xMm: 10, yMm: 250, sizeMm: 30 })
     // owr-s3-6 (prototype core.js qrOf): a measurement page nobody placed carries its code bottom right, where no number stands
-    expect(codePlaceOf(null, A4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 227.1, sizeMm: 35.7 })
+    // owr-s3-25 (25A): the box holds the code AND its number under it (1.17 × its width high), so its foot stays on the page
+    expect(codePlaceOf(null, A4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 221.1, sizeMm: 35.7 })
     expect(codePlaceOf({ xMm: 10, yMm: 250, sizeMm: 30 }, A4, 'MEASUREMENTS')).toEqual({ xMm: 10, yMm: 250, sizeMm: 30 })
     expect(codePlaceOf({ xMm: 200, yMm: -5, sizeMm: 12 })).toEqual({ xMm: 190, yMm: 0, sizeMm: 20 })
-    expect(codePlaceOf({ xMm: 0, yMm: 290, sizeMm: 40 })).toEqual({ xMm: 0, yMm: 257, sizeMm: 40 })
+    expect(codePlaceOf({ xMm: 0, yMm: 290, sizeMm: 40 })).toEqual({ xMm: 0, yMm: 250.2, sizeMm: 40 })
     // owb-ss4b: in the page's OWN millimetres — an A4 across (297 × 210): the usual place is at its own top right.
     expect(codePlaceOf(null, { widthMm: 297, heightMm: 210 })).toEqual({ xMm: 252.2, yMm: 28.4, sizeMm: 37.1 })
   })
@@ -71,7 +72,7 @@ describe('the design pages', () => {
     expect(box.left).toBeCloseTo(10, 6)
     expect(box.top).toBeCloseTo(10, 6)
     expect(box.width).toBeCloseTo(10, 6)
-    expect(box.height).toBeCloseTo((21 / 297) * 100, 6)
+    expect(box.height).toBeCloseTo(((21 * 1.17) / 297) * 100, 6) // owr-s3-25: the code and its number
   })
 
   it('owb-ss-f1d (fix list 1): the line\'s measurement page follows its design page — its own key (the same file and page are two pages), named a measurement page', () => {

@@ -144,22 +144,7 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
   color: var(--nds-text-muted);
   overflow-wrap: anywhere;
 }
-/* owr-s3-24 (v2.css:745 `.mk-qr{…padding:.45em .45em .3em;background:#fff;border:.12em solid #111827;border-radius:.4em;box-shadow:0 .1em
-   .5em rgb(0 0 0 / .18)}`, ui.js:220 qrLayer): the code on the page as the design draws it — a DRAWN code (card/SampleCode) on white
-   paper with a thin dark edge, a small corner and a soft shadow, the same in light and dark (it is printed paper). The padding is a share
-   of the page's width (the design's .45em of a page whose letters are 2.1 % of its width). */
-.fw-print-qrbox {
-  position: absolute;
-  box-sizing: border-box;
-  display: block;
-  padding: 0.95%;
-  background: var(--nds-white);
-  border: 1px solid var(--nds-grey-900);
-  border-radius: var(--nds-radius-xs);
-  color: var(--nds-grey-900);
-  box-shadow: 0 1px 4px rgb(var(--nds-shadow-rgb) / 0.18);
-}
-.fw-print-qrbox > svg { display: block; width: 100%; height: 100%; }
+/* owr-s3-25: the code's box (the code and its number under it) is its own part: view/CodeBox.tsx, code-box.css. */
 /* owr-s3-24 (v2.css:757 `.pp-name{display:grid}`, office.js:158 `<b>` 13 px and its `small muted` line): the page's name 13 px bold. */
 .fw-print-pg-name { display: grid; font-size: var(--nds-font-size-base); color: var(--nds-text); min-width: 0; overflow-wrap: anywhere; }
 .fw-print-set {
@@ -220,23 +205,24 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
   user-select: none;
 }
 .fw-place-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+/* owr-s3-25 (25A; prototype v2.css:745-746 `.mk-qr`, `.mk-qr.drag{…box-shadow:0 0 0 .14em #2563eb…}`): the moving box is the code's box
+   — white paper, a thin dark edge, the drawn code and its number (view/CodeBox CodeBoxInside, code-box.css) — with the primary ring that
+   says it moves. White in light and dark: it is printed paper. */
 .fw-place-code {
   position: absolute;
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid var(--nds-text);
-  border-radius: var(--nds-radius-sm);
-  background: var(--nds-surface);
-  color: var(--nds-text);
+  display: block;
+  container-type: inline-size;
+  border: 1px solid var(--nds-grey-900);
+  border-radius: var(--nds-radius-xs);
+  background: var(--nds-white);
+  color: var(--nds-grey-900);
   box-shadow: 0 0 0 2px var(--nds-primary);
   cursor: grab;
   touch-action: none;
 }
 .fw-place-code:active { cursor: grabbing; }
 .fw-place-code:focus-visible { outline: 3px solid var(--nds-primary); outline-offset: 2px; }
-.fw-place-qr { width: 78%; height: 78%; }
 .fw-place-corner {
   position: absolute;
   right: -8px;

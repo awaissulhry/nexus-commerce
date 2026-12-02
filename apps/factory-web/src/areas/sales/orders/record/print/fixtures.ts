@@ -2,7 +2,7 @@ import type { Department } from '../../../../../lib/department/model'
 import { defineDesignScreen } from '../../../../../lib/design/design-screen'
 import type { PrintPreview } from './api'
 import { startHeldOf, startPiecesOf } from './model'
-import { DEMO_DESIGN_PAGE as DESIGN, DEMO_SIZES_PAGE as SIZES } from './demo-pages'
+import { DEMO_DESIGN_PAGE as DESIGN, DEMO_GARMENT as GARMENT, DEMO_SIZES_PAGE as SIZES } from './demo-pages'
 import { PrintStartView, type PrintStartViewModel, type StartPieceView } from './view/PrintStartView'
 
 /**
@@ -27,8 +27,9 @@ const PREVIEW: PrintPreview = {
   needsMaterialReason: false,
   baskets: { count: 13, lines: [{ salesOrderLineId: 'line-1', label: 'Race suit', baskets: 12 }, { salesOrderLineId: 'line-2', label: 'Gloves', baskets: 1 }] },
   pages: [
-    { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: null, placed: true, contentType: 'application/pdf', measurement: { fileId: 'file-1m', contentType: 'application/pdf' } },
-    { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: null, placed: false, contentType: 'image/png', measurement: null },
+    // owr-s3-25 (25A, 26A): the race suit's work order is still to make (the design's form of the number); the gloves' is made (its number).
+    { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: null, placed: true, contentType: 'application/pdf', measurement: { fileId: 'file-1m', contentType: 'application/pdf' }, workOrderNumber: null, codeNumber: 'SO-2026-0101-1', picture: { fileId: 'pic-1', contentType: 'image/png' } },
+    { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: null, placed: false, contentType: 'image/png', measurement: null, workOrderNumber: 'WO-2026-0042', codeNumber: 'WO-2026-0042', picture: null },
   ],
   placed: { done: 1, of: 2 },
   designWaits: false,
@@ -37,6 +38,7 @@ const PREVIEW: PrintPreview = {
 }
 const PIECES: StartPieceView[] = startPiecesOf(PREVIEW.pages).map((piece) => ({
   ...piece,
+  pictureDrawn: piece.picture ? { src: GARMENT } : null,
   pages: piece.pages.map((page) => ({
     ...page,
     drawn: page.kind === 'MEASUREMENTS' ? { src: SIZES, widthMm: 210, heightMm: 297 } : { src: DESIGN, widthMm: 297, heightMm: 210 },

@@ -8,6 +8,7 @@ import { openSizes } from '@nexus/factory-domain/production/work-orders/cells'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { artworkOf } from '../../sales/configurator/artwork'
+import { designFileOk, designImageOf, type DesignImageRow } from '../baskets/design-sheet'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
 
@@ -48,6 +49,9 @@ export interface PrintLine {
   readonly id: string
   readonly seq: number
   readonly styleId: string
+  /** owr-s3-25: the line's revision and colour version (its garment picture). */
+  readonly styleRevisionId: string | null
+  readonly colourwayId: string
   readonly styleCode: string
   readonly colourwayCode: string
   readonly quoteLineId: string | null
@@ -58,11 +62,11 @@ export interface PrintLine {
 export async function goodsLinesOf(db: Reader, orderId: string): Promise<PrintLine[]> {
   const rows = await db.salesOrderLine.findMany({
     where: { orderId, kind: { not: 'FEE' } },
-    select: { id: true, seq: true, styleId: true, quoteLineId: true, style: { select: { code: true } }, colourway: { select: { code: true } } },
+    select: { id: true, seq: true, styleId: true, styleRevisionId: true, colourwayId: true, quoteLineId: true, style: { select: { code: true } }, colourway: { select: { code: true } } },
     orderBy: { seq: 'asc' },
   })
   return rows.flatMap((row) =>
-    row.styleId && row.style ? [{ id: row.id, seq: row.seq, styleId: row.styleId, styleCode: row.style.code, colourwayCode: row.colourway?.code ?? '', quoteLineId: row.quoteLineId, label: `${row.style.code} ${row.colourway?.code ?? ''}`.trim() }] : [],
+    row.styleId && row.style ? [{ id: row.id, seq: row.seq, styleId: row.styleId, styleRevisionId: row.styleRevisionId, colourwayId: row.colourwayId, styleCode: row.style.code, colourwayCode: row.colourway?.code ?? '', quoteLineId: row.quoteLineId, label: `${row.style.code} ${row.colourway?.code ?? ''}`.trim() }] : [],
   )
 }
 
@@ -95,6 +99,56 @@ export async function measurementFilesOf(db: Reader, lines: readonly PrintLine[]
   return out
 }
 
+/**
+ * owr-s3-25 (25A, the Owner's yes of 2026-12-02 02:59; prototype ui.js:220 qrLayer `${officeNo(o)}-${i + 1}`): the number under a page's
+ * scan code. The paper prints the line's WORK ORDER number (the page's code is that number, ../prints/sheet). Before the print it is
+ * known for sure only when that work order is made already (`workOrderNumber`); else the design's form — the order's number and the
+ * line's place among its goods lines ("SO-2026-0004-1") — which the print replaces with the work order's number.
+ */
+export const codeNumberOf = (orderNumber: string, place: number, workOrderNumber: string | null): string => workOrderNumber ?? `${orderNumber}-${place}`
+
+/** A garment whose picture is asked: its style, revision and colour version, and the company and tenant it is made for. */
+export interface GarmentAsk {
+  readonly key: string
+  readonly styleId: string
+  readonly styleRevisionId: string | null
+  readonly colourwayId: string
+  readonly tenantId: string
+  readonly companyId: string
+}
+
+/**
+ * owr-s3-25 (26A, the Owner's yes of 2026-12-02 02:59; prototype ui.js:289 basketCardPrint `basketPic`, office.js:163 `itemPic`): the
+ * GARMENT picture of a basket card and of a piece in "Print and start the work" — the style's picture marked FRONT of that revision (or
+ * the style's) and of that colour version (or none), by the floor's own rule of the Owner's "1" (LF2/OWNER-YES.md, addendum 2026-11-30
+ * 22:30; ../baskets/design-sheet designFileOk + designImageOf, S5's design sheet reads the same): the card is printed for the floor, so
+ * only a file of the tenant, of no company or of the work order's company (never another company's), AVAILABLE, the current version,
+ * never priced, never body data or a sound — and a picture (an image). The window draws the same picture the card prints. None: the
+ * caller keeps the line's design page.
+ */
+export async function garmentPicturesOf(db: Reader, asks: readonly GarmentAsk[]): Promise<Map<string, { fileId: string; contentType: string }>> {
+  const out = new Map<string, { fileId: string; contentType: string }>()
+  if (asks.length === 0) return out
+  const images = await db.styleImage.findMany({
+    where: { styleId: { in: [...new Set(asks.map((ask) => ask.styleId))] }, view: 'FRONT' },
+    select: { styleId: true, fileId: true, view: true, revisionId: true, colourwayId: true, isMain: true, seq: true, createdAt: true },
+  })
+  if (images.length === 0) return out
+  const files = await db.storedFile.findMany({
+    where: { id: { in: [...new Set(images.map((image) => image.fileId))] }, status: 'AVAILABLE', supersededAt: null, priced: false, contentType: { startsWith: 'image/' } },
+    select: { id: true, tenantId: true, companyId: true, status: true, supersededAt: true, priced: true, kind: true, category: true, contentType: true },
+  })
+  const fileOf = new Map(files.map((file) => [file.id, file]))
+  for (const ask of asks) {
+    const shown = new Set(files.filter((file) => designFileOk(file, { tenantId: ask.tenantId, companyId: ask.companyId }) && file.contentType.startsWith('image/')).map((file) => file.id))
+    const own: DesignImageRow[] = images.filter((image) => image.styleId === ask.styleId)
+    const fileId = designImageOf(own, 'FRONT', { revisionId: ask.styleRevisionId, colourwayId: ask.colourwayId }, shown)
+    const file = fileId ? fileOf.get(fileId) : undefined
+    if (file) out.set(ask.key, { fileId: file.id, contentType: file.contentType })
+  }
+  return out
+}
+
 /** A work order that makes the order's lines (not cancelled, not a repair), with its cells of those lines. */
 export interface OrderWorkOrder {
   readonly id: string
@@ -105,9 +159,11 @@ export interface OrderWorkOrder {
   readonly companyId: string
   readonly partyId: string | null
   readonly styleId: string
+  /** owr-s3-25: the revision it makes (its garment picture). */
+  readonly styleRevisionId: string | null
   readonly styleCode: string
   readonly smallParts: boolean
-  readonly cells: readonly { readonly id: string; readonly salesOrderLineId: string | null; readonly size: string; readonly colourwayCode: string; readonly quantity: number }[]
+  readonly cells: readonly { readonly id: string; readonly salesOrderLineId: string | null; readonly size: string; readonly colourwayId: string; readonly colourwayCode: string; readonly quantity: number }[]
 }
 
 export async function workOrdersOf(db: Reader, lineIds: readonly string[]): Promise<OrderWorkOrder[]> {
@@ -123,8 +179,9 @@ export async function workOrdersOf(db: Reader, lineIds: readonly string[]): Prom
       companyId: true,
       partyId: true,
       styleId: true,
+      styleRevisionId: true,
       style: { select: { code: true, productType: true, productTypeProfile: { select: { smallParts: true } } } },
-      sizes: { select: { id: true, salesOrderLineId: true, size: true, quantity: true, colourway: { select: { code: true } } }, orderBy: [{ size: 'asc' }, { id: 'asc' }] },
+      sizes: { select: { id: true, salesOrderLineId: true, size: true, quantity: true, colourwayId: true, colourway: { select: { code: true } } }, orderBy: [{ size: 'asc' }, { id: 'asc' }] },
     },
     orderBy: [{ number: 'asc' }, { id: 'asc' }],
   })
@@ -137,9 +194,10 @@ export async function workOrdersOf(db: Reader, lineIds: readonly string[]): Prom
     companyId: row.companyId,
     partyId: row.partyId,
     styleId: row.styleId,
+    styleRevisionId: row.styleRevisionId,
     styleCode: row.style.code,
     smallParts: isSmallPartsType(row.style.productType, row.style.productTypeProfile?.smallParts),
-    cells: row.sizes.filter((cell) => cell.salesOrderLineId !== null && lineIds.includes(cell.salesOrderLineId)).map((cell) => ({ id: cell.id, salesOrderLineId: cell.salesOrderLineId, size: cell.size, colourwayCode: cell.colourway.code, quantity: cell.quantity })),
+    cells: row.sizes.filter((cell) => cell.salesOrderLineId !== null && lineIds.includes(cell.salesOrderLineId)).map((cell) => ({ id: cell.id, salesOrderLineId: cell.salesOrderLineId, size: cell.size, colourwayId: cell.colourwayId, colourwayCode: cell.colourway.code, quantity: cell.quantity })),
   }))
 }
 

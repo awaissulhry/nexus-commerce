@@ -38,6 +38,8 @@ export interface StartPageView extends StartPage {
 
 export interface StartPieceView extends Omit<StartPiece, 'pages'> {
   readonly pages: readonly StartPageView[]
+  /** owr-s3-25 (26A): its garment picture drawn (StartPiece.picture); null: none, or still drawing (its design page stands in). */
+  readonly pictureDrawn?: { readonly src: string } | null
 }
 
 export interface PrintStartViewModel {
@@ -120,6 +122,8 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
   const placedByPerson = model.pieces.reduce((count, piece) => count + piece.pages.filter((page) => page.kind === 'DESIGN' && page.saved !== null).length, 0)
   const first = model.pieces[0] ?? null
   const firstPage = first?.pages.find((page) => page.kind === 'DESIGN') ?? first?.pages[0] ?? null
+  // owr-s3-25 (26A; prototype ui.js:289 basketPic): the sample card shows the first piece's garment; none: its design page (as before).
+  const cardPicture = first?.pictureDrawn?.src ?? firstPage?.drawn?.src ?? null
   return (
     <>
       {/* owr-s3-24 (look r30; prototype office.js:160 `<div class="note warn">{alert}<div class="body"><div class="b">…</div><div class="why">The
@@ -165,13 +169,13 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
       {model.pieces.map((piece) => (
         <section key={piece.salesOrderLineId} className="fw-print-set-box" aria-label={piece.label}>
           <div className="fw-print-ps-head">
-            <PiecePicture page={piece.pages.find((page) => page.kind === 'DESIGN') ?? piece.pages[0] ?? null} />
+            <PiecePicture src={piece.pictureDrawn?.src ?? (piece.pages.find((page) => page.kind === 'DESIGN') ?? piece.pages[0])?.drawn?.src ?? null} />
             <b className="fw-print-ps-name">{piece.label}</b>
             <span className="fw-print-mu">{t('start.pieceLine', { on: piece.pages.length, count: piece.pages.length, codes: piece.pages.length })}</span>
           </div>
           <div className="fw-print-row">
             {piece.pages.map((page) => (
-              <PageTile key={page.key} page={page} label={piece.label} mayPlace={model.mayPlace} onPlace={() => actions.onPlace?.(piece.salesOrderLineId, page.kind)} />
+              <PageTile key={page.key} page={page} label={piece.label} codeNumber={piece.codeNumber} mayPlace={model.mayPlace} onPlace={() => actions.onPlace?.(piece.salesOrderLineId, page.kind)} />
             ))}
           </div>
         </section>
@@ -201,7 +205,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
             label={first?.label ?? preview.baskets.lines[0]?.label ?? ''}
             customerCode={preview.card?.customerCode ?? ''}
             due={preview.card?.dueDate ? t('start.card.due', { day: formatDate(preview.card.dueDate, { locale }) }) : null}
-            picture={firstPage?.drawn ? <img src={firstPage.drawn.src} alt="" /> : null}
+            picture={cardPicture ? <img src={cardPicture} alt="" /> : null}
             steps={model.sampleSteps}
             routeLabel={t('start.card.route')}
           />
@@ -211,13 +215,13 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
   )
 }
 
-/** The piece's small picture: its design page, drawn small. */
-function PiecePicture({ page }: { page: StartPageView | null }): ReactElement {
-  return <span className="fw-print-ps-pic">{page?.drawn ? <img src={page.drawn.src} alt="" /> : null}</span>
+/** The piece's small picture — owr-s3-25 (26A; prototype office.js:163 itemPic): its garment; none: its design page, drawn small. */
+function PiecePicture({ src }: { src: string | null }): ReactElement {
+  return <span className="fw-print-ps-pic">{src ? <img src={src} alt="" /> : null}</span>
 }
 
 /** One page of a piece: the page drawn with its code at its place, its name, the code in words. */
-function PageTile({ page, label, mayPlace, onPlace }: { page: StartPageView; label: string; mayPlace: boolean; onPlace: () => void }): ReactElement {
+function PageTile({ page, label, codeNumber, mayPlace, onPlace }: { page: StartPageView; label: string; codeNumber: string; mayPlace: boolean; onPlace: () => void }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
   const code = codeWordsOf(page.saved, page.drawn ?? A4_UPRIGHT, page.kind)
@@ -225,7 +229,7 @@ function PageTile({ page, label, mayPlace, onPlace }: { page: StartPageView; lab
   const where = t(`place.region.${code.region}`).toLocaleLowerCase(locale)
   // owr-s3-6 (COVERAGE O2): a measurement page's code is placed too (its own row; the window opens on that page).
   const placeable = mayPlace
-  const paper = <PageThumb drawn={page.drawn} fallback={A4_UPRIGHT} code={code.place} waiting={page.drawFailed ? t('sheet.pageFailed') : label} codeSeed={page.key} />
+  const paper = <PageThumb drawn={page.drawn} fallback={A4_UPRIGHT} code={code.place} waiting={page.drawFailed ? t('sheet.pageFailed') : label} codeSeed={page.key} codeNumber={codeNumber} />
   return (
     <div className="fw-print-pg">
       {placeable ? (

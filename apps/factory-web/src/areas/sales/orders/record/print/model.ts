@@ -69,6 +69,13 @@ export interface StartPiece {
   readonly salesOrderLineId: string
   readonly label: string
   readonly pages: readonly StartPage[]
+  /**
+   * owr-s3-25 (25A; prototype ui.js:220 qrLayer): the number written under its pages' code — the server's `codeNumber`: the line's work
+   * order number when it is made, else the design's form (the order's number and the line's place), which the print replaces. Empty: none said.
+   */
+  readonly codeNumber: string
+  /** owr-s3-25 (26A; prototype office.js:163 itemPic, ui.js:289 basketPic): its garment picture; null: none (its design page stands in). */
+  readonly picture: { readonly fileId: string; readonly contentType: string } | null
 }
 
 export function startPiecesOf(pages: PrintPreview['pages']): StartPiece[] {
@@ -76,7 +83,7 @@ export function startPiecesOf(pages: PrintPreview['pages']): StartPiece[] {
     const list: StartPage[] = []
     if (piece.fileId) list.push({ key: `${piece.salesOrderLineId}:DESIGN`, salesOrderLineId: piece.salesOrderLineId, kind: 'DESIGN', fileId: piece.fileId, contentType: piece.contentType })
     if (piece.measurement) list.push({ key: `${piece.salesOrderLineId}:MEASUREMENTS`, salesOrderLineId: piece.salesOrderLineId, kind: 'MEASUREMENTS', fileId: piece.measurement.fileId, contentType: piece.measurement.contentType })
-    return list.length > 0 ? [{ salesOrderLineId: piece.salesOrderLineId, label: piece.label, pages: list }] : []
+    return list.length > 0 ? [{ salesOrderLineId: piece.salesOrderLineId, label: piece.label, pages: list, codeNumber: piece.codeNumber ?? '', picture: piece.picture ?? null }] : []
   })
 }
 
@@ -142,10 +149,12 @@ export interface AgainPage {
   /** owb-ss-lm2b: the design file (the window draws the page small) and its type. */
   readonly fileId: string
   readonly contentType: string | null
+  /** owr-s3-25 (25A): the number under its code (after the print: its work order's); empty: none said. */
+  readonly codeNumber: string
 }
 
 /** A piece's page as Print again reads it (the preview's page, its owb-ss-lm2a fields aside). */
-type AgainPiece = Pick<PrintPreview['pages'][number], 'salesOrderLineId' | 'label' | 'fileId' | 'pageCount'> & { readonly contentType?: string | null; readonly measurement?: PrintPreview['pages'][number]['measurement'] }
+type AgainPiece = Pick<PrintPreview['pages'][number], 'salesOrderLineId' | 'label' | 'fileId' | 'pageCount'> & { readonly contentType?: string | null; readonly measurement?: PrintPreview['pages'][number]['measurement']; readonly codeNumber?: string }
 
 /** owr-s3-6: a measurement page's own key (the same line's design page 1 is `line:1`). */
 export const measurementKey = (salesOrderLineId: string): string => `${salesOrderLineId}:MEASUREMENTS`
@@ -157,9 +166,9 @@ export const measurementKey = (salesOrderLineId: string): string => `${salesOrde
 export function againPagesOf(pages: readonly AgainPiece[]): AgainPage[] {
   return pages.flatMap((piece) => {
     const design: AgainPage[] = piece.fileId
-      ? Array.from({ length: Math.max(1, piece.pageCount ?? 1) }, (_, index) => ({ key: pageKey(piece.salesOrderLineId, index + 1), salesOrderLineId: piece.salesOrderLineId, label: piece.label, page: index + 1, kind: 'DESIGN' as const, fileId: piece.fileId!, contentType: piece.contentType ?? null }))
+      ? Array.from({ length: Math.max(1, piece.pageCount ?? 1) }, (_, index) => ({ key: pageKey(piece.salesOrderLineId, index + 1), salesOrderLineId: piece.salesOrderLineId, label: piece.label, page: index + 1, kind: 'DESIGN' as const, fileId: piece.fileId!, contentType: piece.contentType ?? null, codeNumber: piece.codeNumber ?? '' }))
       : []
-    const measurement: AgainPage[] = piece.measurement ? [{ key: measurementKey(piece.salesOrderLineId), salesOrderLineId: piece.salesOrderLineId, label: piece.label, page: 1, kind: 'MEASUREMENTS', fileId: piece.measurement.fileId, contentType: piece.measurement.contentType }] : []
+    const measurement: AgainPage[] = piece.measurement ? [{ key: measurementKey(piece.salesOrderLineId), salesOrderLineId: piece.salesOrderLineId, label: piece.label, page: 1, kind: 'MEASUREMENTS', fileId: piece.measurement.fileId, contentType: piece.measurement.contentType, codeNumber: piece.codeNumber ?? '' }] : []
     return [...design, ...measurement]
   })
 }
@@ -205,7 +214,7 @@ export function againPagesWith(pages: readonly AgainPage[], pieces: readonly Aga
   if (!only || only.kind === 'MEASUREMENTS' || pages.some((page) => page.key === askedKeyOf(only))) return [...pages]
   const piece = pieces.find((entry) => entry.salesOrderLineId === only.salesOrderLineId && entry.fileId)
   if (!piece || only.page < 1) return [...pages]
-  const added: AgainPage = { key: pageKey(only.salesOrderLineId, only.page), salesOrderLineId: only.salesOrderLineId, label: piece.label, page: only.page, kind: 'DESIGN', fileId: piece.fileId!, contentType: piece.contentType ?? null }
+  const added: AgainPage = { key: pageKey(only.salesOrderLineId, only.page), salesOrderLineId: only.salesOrderLineId, label: piece.label, page: only.page, kind: 'DESIGN', fileId: piece.fileId!, contentType: piece.contentType ?? null, codeNumber: piece.codeNumber ?? '' }
   const last = pages.map((page) => page.salesOrderLineId).lastIndexOf(only.salesOrderLineId)
   return last < 0 ? [...pages, added] : [...pages.slice(0, last + 1), added, ...pages.slice(last + 1)]
 }

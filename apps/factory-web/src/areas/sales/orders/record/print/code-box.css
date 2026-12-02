@@ -1,0 +1,42 @@
+/*
+ * owr-s3-25 (25A; prototype v2.css:745 `.mk-qr{display:grid;justify-items:center;gap:.15em;padding:.45em .45em .3em;background:#fff;
+ * border:.12em solid #111827;border-radius:.4em;box-shadow:0 .1em .5em rgb(0 0 0 / .18)} .mk-qr b{font-size:.62em;font-family:mono;
+ * white-space:nowrap;letter-spacing:.02em}`) — the scan code's box (view/CodeBox.tsx): white paper, a thin dark edge, a small corner, a
+ * soft shadow; the code, then its number under it. The box is its own size container, so its inside follows its width as the design's
+ * does at its usual size (12.5 % of the page: the design's .45em = 7.6 % of the box, .15em = 2.5 %, the number .62em = 10.4 %). White
+ * in light and dark: it is printed paper. DS primitive steps (no theme turns them).
+ */
+.fw-print-qrbox {
+  position: absolute;
+  box-sizing: border-box;
+  display: block;
+  container-type: inline-size;
+  overflow: hidden;
+  background: var(--nds-white);
+  border: 1px solid var(--nds-grey-900);
+  border-radius: var(--nds-radius-xs);
+  color: var(--nds-grey-900);
+  box-shadow: 0 1px 4px rgb(var(--nds-shadow-rgb) / 0.18);
+}
+.fw-print-qrbox-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.5cqw;
+  padding: 7.6cqw 7.6cqw 5cqw;
+}
+.fw-print-qrbox-in > svg,
+.fw-print-qrbox-in > img { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.fw-print-qrbox-no {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--nds-font-mono);
+  /* the design's .62em (10.4 % of the box), smaller for a long number so all its figures stay inside (a mono figure ~0.62 of its size) */
+  font-size: min(10.4cqw, calc(132cqw / var(--fw-code-chars, 12)));
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+}
+/* The print sheet: a printed edge in millimetres, no shadow (a shadow does not print as paper). */
+.fw-print-qrbox--paper { border-width: 0.25mm; border-radius: 1mm; box-shadow: none; }

@@ -11,6 +11,12 @@ import type { Issue } from '../../core/errors'
 
 /** The smallest code the floor's cameras read, in millimetres. */
 export const MIN_CODE_MM = 20
+/**
+ * owr-s3-25 (25A, the Owner's yes of 2026-12-02 02:59; prototype core.js:400 `qrH` = w × 1.17, ui.js:220 qrLayer): the code's box is
+ * as high as 1.17 times its width — the code, then its number under it. The window, Place the scan code and the print sheet keep the
+ * whole box (the number too) inside the page.
+ */
+export const CODE_BOX_HEIGHT = 1.17
 /** The largest page side taken (an A0 is 1189 mm), in millimetres. */
 export const MAX_PAGE_MM = 2000
 /**

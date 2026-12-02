@@ -42,6 +42,12 @@ export const printStartPreviewContract = defineContract({
           contentType: z.string().nullable(),
           /** owb-ss-lm2a: the line's measurement page (its newest measurement sheet), only for a reader of measurements. */
           measurement: output({ fileId: id(), contentType: z.string() }).nullable(),
+          /** owr-s3-25 (25A): the number the page's code WILL carry — the line's work order made already; null: the print makes it. */
+          workOrderNumber: z.string().nullable(),
+          /** owr-s3-25 (25A): what the window writes under the code — `workOrderNumber`, else the order's number and the line's place. */
+          codeNumber: z.string(),
+          /** owr-s3-25 (26A): the line's garment picture (its style's FRONT picture of that colour version, the floor's rule); null: none. */
+          picture: output({ fileId: id(), contentType: z.string() }).nullable(),
         }),
       ),
       placed: output({ done: z.number().int(), of: z.number().int() }),

@@ -114,7 +114,7 @@ describe('Print and start the work: refused / warn / ready', () => {
     const across = { widthMm: 297, heightMm: 210 }
     expect(codeWordsOf({ xMm: 10, yMm: 170, sizeMm: 30, placedBy: { name: 'Dina Designer' } }, across)).toMatchObject({ region: 'BOTTOM_LEFT', mm: 30, by: 'Dina Designer' })
     // A place saved on a bigger page is kept on this one (never off the page).
-    expect(codeWordsOf({ xMm: 400, yMm: 400, sizeMm: 25 }, A4_UPRIGHT).place).toEqual({ xMm: 185, yMm: 272, sizeMm: 25 })
+    expect(codeWordsOf({ xMm: 400, yMm: 400, sizeMm: 25 }, A4_UPRIGHT).place).toEqual({ xMm: 185, yMm: 267.8, sizeMm: 25 }) // owr-s3-25: its number under it stays on the page
     expect(regionOf({ xMm: 95, yMm: 138, sizeMm: 20 }, A4_UPRIGHT)).toBe('MIDDLE')
     expect(regionOf({ xMm: 95, yMm: 10, sizeMm: 20 }, A4_UPRIGHT)).toBe('TOP_MIDDLE')
     expect(regionOf({ xMm: 5, yMm: 138, sizeMm: 20 }, A4_UPRIGHT)).toBe('MIDDLE_LEFT')
@@ -129,7 +129,8 @@ describe('Print again: ticks, one-tap reason, the words of a small change, the b
 
   it('every page of each piece with a mockup, then its measurement page (owr-s3-6, COVERAGE O3); a shipped basket\'s card is not offered; from the order all are ticked', () => {
     expect(pages.map((page) => page.key)).toEqual([pageKey('line-1', 1), pageKey('line-1', 2), measurementKey('line-1'), pageKey('line-2', 1)])
-    expect(pages[2]).toEqual({ key: 'line-1:MEASUREMENTS', salesOrderLineId: 'line-1', label: 'Race suit', page: 1, kind: 'MEASUREMENTS', fileId: 'file-1m', contentType: 'image/png' })
+    // owr-s3-25 (25A): a page carries the number under its code (none in this read: empty)
+    expect(pages[2]).toEqual({ key: 'line-1:MEASUREMENTS', salesOrderLineId: 'line-1', label: 'Race suit', page: 1, kind: 'MEASUREMENTS', fileId: 'file-1m', contentType: 'image/png', codeNumber: '' })
     expect(cards.map((entry) => entry.bundleId)).toEqual(['1', '3'])
     const form = againFormOf(pages, cards)
     expect([...form.pages]).toEqual(['line-1:1', 'line-1:2', 'line-1:MEASUREMENTS', 'line-2:1'])

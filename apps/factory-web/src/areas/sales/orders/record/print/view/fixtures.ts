@@ -13,8 +13,8 @@ import { PrintAgainView, type AgainPageView, type PrintAgainViewModel } from './
 const card = (n: number, line: string, over: Partial<SheetCard> = {}): SheetCard => ({ bundleId: `bn-${n}`, code: `BN-0000${n}`, basketNo: `B-04${String(n).padStart(2, '0')}`, pieces: 1, styleCode: 'DEMO-SUIT-01', label: line === 'line-2' ? 'Gloves' : 'Race suit · No. 19', pictureFileId: null, customerCode: 'C-ALPHA', dueDate: '2026-12-15', printNo: 1, steps: [], salesOrderLineId: line, pageLost: false, ...over })
 const PAGES: AgainPageView[] = againPagesOf([
   // owr-s3-6 (COVERAGE O3): the race suit has its measurement page too — a tile of its own (its code at the usual place, bottom right).
-  { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: 1, contentType: 'application/pdf', measurement: { fileId: 'file-1m', contentType: 'image/png' } },
-  { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: 1, contentType: 'image/png' },
+  { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: 1, contentType: 'application/pdf', measurement: { fileId: 'file-1m', contentType: 'image/png' }, codeNumber: 'WO-2026-0041' },
+  { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: 1, contentType: 'image/png', codeNumber: 'WO-2026-0042' },
 ]).map((page, index) => ({ ...page, drawn: page.kind === 'MEASUREMENTS' ? { src: DEMO_DESIGN_PAGE, widthMm: 210, heightMm: 297 } : { src: DEMO_DESIGN_PAGE, widthMm: 297, heightMm: 210 }, drawFailed: false, saved: index === 0 ? { xMm: 255, yMm: 28, sizeMm: 30 } : null, printNo: index === 0 ? 2 : 1 }))
 const CARDS = [card(1, 'line-1'), card(2, 'line-1'), card(3, 'line-1', { printNo: 2 }), card(4, 'line-1'), card(5, 'line-2')]
 const BEFORE: PrintAgainViewModel['before'] = [{ at: '2026-11-27T09:00:00.000Z', by: 'Sam Sales', reason: 'LOST', note: null, pages: 1, cards: 1 }]

@@ -111,13 +111,20 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
     return dept ? [dept] : []
   }), [routeNos, departments])
 
-  // Each page drawn once, small (a PDF's first page, or the picture as it is).
-  const drawn = useDrawnPages(api, useMemo(() => pieces.flatMap((piece) => piece.pages.map((page) => ({ fileId: page.fileId, contentType: page.contentType, page: 1 }))), [pieces]))
+  // Each page drawn once, small (a PDF's first page, or the picture as it is); owr-s3-25 (26A): and each piece's garment picture.
+  const drawn = useDrawnPages(
+    api,
+    useMemo(() => pieces.flatMap((piece) => [...piece.pages.map((page) => ({ fileId: page.fileId, contentType: page.contentType, page: 1 })), ...(piece.picture ? [{ fileId: piece.picture.fileId, contentType: piece.picture.contentType, page: 1 }] : [])]), [pieces]),
+  )
 
   const pieceViews = useMemo<StartPieceView[]>(
     () =>
       pieces.map((piece) => ({
         ...piece,
+        pictureDrawn: (() => {
+          const value = piece.picture ? drawn.get(drawKeyOf({ fileId: piece.picture.fileId, page: 1 })) : undefined
+          return value && value !== 'failed' ? value : null
+        })(),
         pages: piece.pages.map((page) => {
           const value = drawn.get(drawKeyOf({ fileId: page.fileId, page: 1 }))
           return { ...page, drawn: value && value !== 'failed' ? value : null, drawFailed: value === 'failed', saved: savedOf(page.kind === 'MEASUREMENTS' ? measurePlacements : placements, page.salesOrderLineId, page.fileId, 1) }

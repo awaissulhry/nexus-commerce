@@ -79,9 +79,9 @@
   height: 100%;
   object-fit: contain;
 }
+/* owr-s3-25 (25A): the code sits in its box (view/CodeBox, code-box.css), its number under it; the box is white paper. */
 .fw-psheet-qr {
-  position: absolute;
-  background: var(--nds-surface);
+  background: var(--nds-white);
   image-rendering: pixelated;
 }
 .fw-psheet-wait {

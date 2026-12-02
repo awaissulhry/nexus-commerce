@@ -45,7 +45,8 @@ describe('owr-s3-24 — the two notes are the design\'s note (office.js:160, :16
 describe('owr-s3-24 — the code on a page is DRAWN (ui.js:220 qrLayer, v2.css:745 .mk-qr), white paper in both themes', () => {
   it('each page tile draws the sample code in its box, as decoration (the tile\'s button names the act); no icon', () => {
     const html = body(modelOf('ready'))
-    const boxes = html.match(/<span class="fw-print-qrbox" style="[^"]*"><svg class="fw-bcard-sample" viewBox="-1 -1 23 23" aria-hidden="true">/g) ?? []
+    // owr-s3-25: the box holds the code and its number (view/CodeBox: `fw-print-qrbox-in`)
+    const boxes = html.match(/<span class="fw-print-qrbox" style="[^"]*"><span class="fw-print-qrbox-in"><svg class="fw-bcard-sample" viewBox="-1 -1 23 23" aria-hidden="true">/g) ?? []
     expect(boxes).toHaveLength(3)
     expect(html).not.toContain('lucide-qr-code')
     expect(source('./view/PageThumb.tsx')).not.toContain('QrCode')
@@ -66,7 +67,7 @@ describe('owr-s3-24 — the code on a page is DRAWN (ui.js:220 qrLayer, v2.css:7
     expect(paper).toContain('border-radius: 4px;')
     expect(paper).toContain('box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.14), 0 10px 26px rgb(var(--nds-shadow-rgb) / 0.16);')
     expect(paper).not.toContain('border:')
-    const box = ruleOf(css, '.fw-print-qrbox')
+    const box = ruleOf(source('./code-box.css'), '.fw-print-qrbox') // owr-s3-25: the code's box is its own part (view/CodeBox, code-box.css)
     expect(box).toContain('background: var(--nds-white);')
     expect(box).toContain('border: 1px solid var(--nds-grey-900);')
     expect(box).toContain('color: var(--nds-grey-900);')
@@ -111,7 +112,7 @@ describe('owr-s3-24 (the lead\'s fix) — the order Overview draws its page WITH
     const none = render(createElement(PageThumb, { drawn: null, fallback: A4_UPRIGHT, code: null, waiting: 'Drawing' }))
     expect(none).not.toContain('fw-print-qrbox')
     expect(none).not.toContain('fw-bcard-sample')
-    const one = render(createElement(PageThumb, { drawn: null, fallback: A4_UPRIGHT, code: { xMm: 178.3, yMm: 40.1, sizeMm: 26.3 }, codeSeed: 'line-1:DESIGN', waiting: 'Drawing' }))
+    const one = render(createElement(PageThumb, { drawn: null, fallback: A4_UPRIGHT, code: { xMm: 178.3, yMm: 40.1, sizeMm: 26.3 }, codeSeed: 'line-1:DESIGN', codeNumber: 'WO-2026-0042', waiting: 'Drawing' })) // owr-s3-25: a code has its number
     expect(one.match(/<span class="fw-print-qrbox"/g)).toHaveLength(1)
     // the print window's own tiles keep their code (3 pages in the ready case)
     expect(body(modelOf('ready')).match(/<span class="fw-print-qrbox"/g)).toHaveLength(3)

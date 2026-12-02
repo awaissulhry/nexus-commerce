@@ -8,7 +8,7 @@ import { planCredit } from '../../sales/credit/check'
 import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { readWorkOrder } from '../work-orders/store'
 import { todayNow } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, basketsOfCell, designFilesOf, draftGroupsOf, goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } from './store'
 // owb-ss2b: the saved places of the scan code.
 import { placedCount } from '@nexus/factory-domain/production/print-start/placement'
 import { namesOf, placeKey, placementsOf } from '../prints/placements'
@@ -32,6 +32,11 @@ import { actorOf } from '../../../core/context'
  * `contentType`, and the line's `measurement` page (its newest measurement sheet) for a reader of measurements only (body data, as the
  * print sheet sends it).
  * owb-ss-lm2b: `printedAgain` — Print again's "Printed again before": the order's last three prints again, newest first.
+ * owr-s3-25 (25A, 26A; the Owner's yes of 2026-12-02 02:59): each page's `workOrderNumber` — the number its code WILL carry when the
+ * line's work order is already made (the print sheet prints that work order's number as the page's code and under it); null: the
+ * print makes it, so its number is not known yet · `codeNumber` — what the window writes under the code (store codeNumberOf: that
+ * number, else the design's form, the order's number and the line's place) · each page's `picture` — the line's GARMENT picture (store garmentPicturesOf: the
+ * style's FRONT picture of the line's revision and colour version, by the floor's rule, as the basket card prints it); null: none.
  */
 export async function printStartPreview(caller: CommandCaller, orderId: string) {
   const { order, context } = await printOrder(caller, orderId)
@@ -77,7 +82,11 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     const measures = seesSheets ? await measurementFilesOf(db, lines) : new Map<string, { fileId: string; contentType: string }>()
     // owb-ss2b: page 1 of each line's design file is placed when a place is saved for it.
     const places = await placementsOf(db, order.id)
-    const pages = lines.map((line) => {
+    // owr-s3-25: the work order whose number a line's page carries — the first by number, as the print sheet takes it.
+    const workOrderOfLine = new Map<string, string>()
+    for (const workOrder of workOrders) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !workOrderOfLine.has(cell.salesOrderLineId)) workOrderOfLine.set(cell.salesOrderLineId, workOrder.number)
+    const garments = await garmentPicturesOf(db, lines.map((line) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })))
+    const pages = lines.map((line, index) => {
       const file = files.get(line.id)
       const measure = measures.get(line.id) ?? null
       return {
@@ -88,6 +97,9 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         placed: file ? places.has(placeKey(line.id, file.fileId, 1)) : false,
         contentType: file?.contentType ?? null,
         measurement: measure ? { fileId: measure.fileId, contentType: measure.contentType } : null,
+        workOrderNumber: workOrderOfLine.get(line.id) ?? null,
+        codeNumber: codeNumberOf(order.number, index + 1, workOrderOfLine.get(line.id) ?? null),
+        picture: garments.get(line.id) ?? null,
       }
     })
     const designWaits = await designWaitsOf(db, order.id, lines.map((line) => line.id))

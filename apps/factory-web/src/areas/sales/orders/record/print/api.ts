@@ -44,6 +44,12 @@ export const previewSchema = z.object({
       contentType: z.string().nullable().default(null),
       /** owb-ss-lm2a: the line's measurement page, only for a reader of measurements (it prints after the design page). */
       measurement: z.object({ fileId: z.string(), contentType: z.string() }).nullable().default(null),
+      /** owr-s3-25 (25A): the number the page's code WILL carry (its line's work order, once made); null: the print makes it. */
+      workOrderNumber: z.string().nullable().optional(),
+      /** owr-s3-25 (25A): what the window writes under the code: that number, else the order's number and the line's place. */
+      codeNumber: z.string().optional(),
+      /** owr-s3-25 (26A): the line's garment picture (its style's FRONT picture of that colour version, the floor's rule); null: none. */
+      picture: z.object({ fileId: z.string(), contentType: z.string() }).nullable().optional(),
     }),
   ),
   placed: z.object({ done: z.number(), of: z.number() }),
@@ -191,12 +197,14 @@ export type Placement = z.infer<typeof placementSchema>
 export const placementsSchema = z.object({
   placements: z.array(placementSchema),
   /** owb-ss-f1d (fix list 13): the order's design pages, for the same readers (the designer on the order reads no preview). */
-  pages: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), fileId: z.string(), contentType: z.string() })),
+  /** owr-s3-25 (25A): `workOrderNumber` — the number the page's code WILL carry (null: not made yet, or a reader who does not print);
+   * `codeNumber` — what is written under the code (that number, else the order's number and the line's place). */
+  pages: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), fileId: z.string(), contentType: z.string(), workOrderNumber: z.string().nullable().optional(), codeNumber: z.string().optional() })),
   /** The order was printed: "Print this page again…" is offered to the people who print. */
   printed: z.boolean(),
   // ---- owr-s3-6 (COVERAGE O2; server owr-s3-6): each line's measurement page (its newest measurement sheet, page 1) and the code's saved
   // place on it — its own table (the design table keeps a code off body data); both empty for a reader without sales.measurements.view.
-  measurementPages: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), fileId: z.string(), contentType: z.string() })).default([]),
+  measurementPages: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), fileId: z.string(), contentType: z.string(), workOrderNumber: z.string().nullable().optional(), codeNumber: z.string().optional() })).default([]),
   measurementPlacements: z.array(placementSchema).default([]),
 })
 export type Placements = z.infer<typeof placementsSchema>

@@ -102,14 +102,17 @@ export const listPlacementsContract = defineContract({
        * owb-ss-f1d (fix list 13): the order's design pages for the same readers (the Factory designer on the order too, who never reads
        * the print-start preview): each goods line with a design file, its words and the file to draw.
        */
-      pages: z.array(output({ salesOrderLineId: id(), label: z.string(), fileId: id(), contentType: z.string() })),
+      /** owr-s3-25 (25A): `workOrderNumber` — the number the page's code WILL carry (its line's work order, once made); null: not made
+       * yet, or a reader who does not print (the designer on the order) · `codeNumber` — what is written under the code (that number,
+       * else the order's number and the line's place: print-start/store codeNumberOf). */
+      pages: z.array(output({ salesOrderLineId: id(), label: z.string(), fileId: id(), contentType: z.string(), workOrderNumber: z.string().nullable(), codeNumber: z.string() })),
       /** The order was printed (its FIRST print): "Print this page again…" is offered to the people who print. */
       printed: z.boolean(),
       /**
        * owr-s3-6 (COVERAGE O2; prototype ui.js qrModal's Measurement-page switch): each goods line's measurement page (its newest
        * measurement sheet, page 1) and the places saved on them — body data: only for a reader of measurements (else both empty).
        */
-      measurementPages: z.array(output({ salesOrderLineId: id(), label: z.string(), fileId: id(), contentType: z.string() })),
+      measurementPages: z.array(output({ salesOrderLineId: id(), label: z.string(), fileId: id(), contentType: z.string(), workOrderNumber: z.string().nullable(), codeNumber: z.string() })),
       measurementPlacements: z.array(placementView),
     }),
   },

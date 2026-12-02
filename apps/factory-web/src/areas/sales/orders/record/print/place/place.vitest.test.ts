@@ -43,10 +43,11 @@ const ACROSS = { widthMm: 297, heightMm: 210 }
 
 describe('kept on the page, never under 20 mm', () => {
   it('clamp: a square that runs off an edge comes back onto the page; under 20 mm grows to 20; over the shorter side shrinks to it', () => {
-    expect(clampPlace({ xMm: 200, yMm: 290, sizeMm: 30 }, A4)).toEqual({ xMm: 180, yMm: 267, sizeMm: 30 })
+    // owr-s3-25 (25A): the box holds the code AND its number under it (1.17 × its width high), so its foot stays on the page
+    expect(clampPlace({ xMm: 200, yMm: 290, sizeMm: 30 }, A4)).toEqual({ xMm: 180, yMm: 261.9, sizeMm: 30 })
     expect(clampPlace({ xMm: -4, yMm: -1, sizeMm: 12 }, A4)).toEqual({ xMm: 0, yMm: 0, sizeMm: MIN_CODE_MM })
     expect(clampPlace({ xMm: 0, yMm: 0, sizeMm: 400 }, A4)).toEqual({ xMm: 0, yMm: 0, sizeMm: 210 })
-    expect(maxSizeOf(ACROSS)).toBe(210)
+    expect(maxSizeOf(ACROSS)).toBeCloseTo(210 / 1.17, 6) // owr-s3-25 (25A): the box with its number fits the page's height
   })
 
   it('the line says why it stopped: under 20 mm · the edge · bigger than the page', () => {
@@ -62,7 +63,7 @@ describe('kept on the page, never under 20 mm', () => {
   it('the usual place: the design\'s — top right, 12.5 % of the page\'s width (37 mm across, 26 mm upright); a measurement page bottom right, 17 %; an image\'s size by its shape', () => {
     expect(usualPlaceOf(A4)).toEqual({ xMm: 178.3, yMm: 40.1, sizeMm: 26.3 })
     expect(usualPlaceOf(ACROSS)).toEqual({ xMm: 252.2, yMm: 28.4, sizeMm: 37.1 })
-    expect(usualPlaceOf(A4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 227.1, sizeMm: 35.7 })
+    expect(usualPlaceOf(A4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 221.1, sizeMm: 35.7 }) // owr-s3-25: its number under it
     // never under 20 mm: a small page keeps the floor's smallest code
     expect(usualPlaceOf({ widthMm: 100, heightMm: 150 }).sizeMm).toBe(20)
     expect(pageMmOfImage(1000, 1414)).toEqual({ widthMm: (297 * 1000) / 1414, heightMm: 297 })
@@ -109,8 +110,8 @@ describe('millimetres ↔ pixels, the drag, the corner, the slider, the keys', (
   it('six quick places at the code\'s size, at the design\'s margins (the middle centred)', () => {
     expect(quickPlaceOf('TOP_LEFT', 20, A4)).toEqual({ xMm: 5.5, yMm: 40.1, sizeMm: 20 })
     expect(quickPlaceOf('TOP_MIDDLE', 20, A4)).toEqual({ xMm: 95, yMm: 40.1, sizeMm: 20 })
-    expect(quickPlaceOf('BOTTOM_RIGHT', 30, A4)).toEqual({ xMm: 174.5, yMm: 232.8, sizeMm: 30 })
-    expect(quickPlaceOf('BOTTOM_LEFT', 5, A4)).toEqual({ xMm: 5.5, yMm: 242.8, sizeMm: 20 })
+    expect(quickPlaceOf('BOTTOM_RIGHT', 30, A4)).toEqual({ xMm: 174.5, yMm: 227.7, sizeMm: 30 }) // owr-s3-25: the box's foot (its number) 11.5 % above the bottom
+    expect(quickPlaceOf('BOTTOM_LEFT', 5, A4)).toEqual({ xMm: 5.5, yMm: 239.4, sizeMm: 20 })
   })
 })
 
@@ -193,9 +194,9 @@ describe('owr-s3-6 (COVERAGE O2; prototype ui.js qrModal): the measurement page 
   it('the usual place on a measurement page is bottom right (at the top it lay over the numbers); a saved place stays', () => {
     const a4 = { widthMm: 210, heightMm: 297 }
     // owr-s3-24 (the design's numbers, prototype core.js:405 qrOf): bottom right at 17 % of the width, 11.5 % of the height from the bottom
-    expect(usualPlaceOf(a4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 227.1, sizeMm: 35.7 })
+    expect(usualPlaceOf(a4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 221.1, sizeMm: 35.7 })
     expect(usualPlaceOf(a4)).toEqual({ xMm: 178.3, yMm: 40.1, sizeMm: 26.3 })
-    expect(startPlaceOf(null, a4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 227.1, sizeMm: 35.7 })
+    expect(startPlaceOf(null, a4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 221.1, sizeMm: 35.7 })
     expect(startPlaceOf({ xMm: 20, yMm: 30, sizeMm: 25 }, a4, 'MEASUREMENTS')).toEqual({ xMm: 20, yMm: 30, sizeMm: 25 })
   })
 

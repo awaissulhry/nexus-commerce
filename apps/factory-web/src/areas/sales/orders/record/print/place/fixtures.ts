@@ -13,9 +13,9 @@ import { PlaceScanCodeView, type PlaceScanCodeViewModel } from './view/PlaceScan
 const ACROSS = { src: DEMO_DESIGN_PAGE, widthMm: 297, heightMm: 210, pages: 1 }
 // owr-s3-6: race suit 1 has a measurement page too (the switch shows); the others a design page only.
 const PIECES = [
-  { salesOrderLineId: 'line-1', label: 'Race suit 1', kinds: ['DESIGN', 'MEASUREMENTS'] as const },
-  { salesOrderLineId: 'line-2', label: 'Race suit 2', kinds: ['DESIGN'] as const },
-  { salesOrderLineId: 'line-3', label: 'Gloves', kinds: ['DESIGN'] as const },
+  { salesOrderLineId: 'line-1', label: 'Race suit 1', kinds: ['DESIGN', 'MEASUREMENTS'] as const, codeNumber: 'SO-2026-0101-1' },
+  { salesOrderLineId: 'line-2', label: 'Race suit 2', kinds: ['DESIGN'] as const, codeNumber: 'SO-2026-0101-2' },
+  { salesOrderLineId: 'line-3', label: 'Gloves', kinds: ['DESIGN'] as const, codeNumber: 'WO-2026-0042' },
 ]
 const UPRIGHT = { src: DEMO_DESIGN_PAGE, widthMm: 210, heightMm: 297, pages: 1 }
 const SAVED = { salesOrderLineId: 'line-1', fileId: 'file-1', page: 1, xMm: 255, yMm: 28, sizeMm: 30, version: 2, placedAt: '2026-11-27T09:00:00.000Z', placedBy: { name: 'Dina Designer' } }
