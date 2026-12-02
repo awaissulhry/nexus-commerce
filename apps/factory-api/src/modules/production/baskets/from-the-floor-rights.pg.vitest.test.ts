@@ -297,6 +297,24 @@ describe('owr-s5-32 step 4 — the read\'s `mayDecide` (the commands\' own rule,
   })
 })
 
+describe('owr-s5-33 — a share is ONE row on the order\'s Changes: "Floor photo shared" (S2\'s map, P fplus.js:213 fphShare)', () => {
+  it('the office log names the copy\'s own row FLOOR_PHOTO_SHARED (send) — one row per share, no from / to, never the source\'s ids', async () => {
+    const sharedRows = async (): Promise<Json[]> => ((await ok('sales', 'GET', `/sales/orders/${A.order}/log?limit=100`)).rows as Json[]).filter((row) => row.action === 'FLOOR_PHOTO_SHARED')
+    const before = (await sharedRows()).length
+    const photo = await plantFloorPhoto()
+    const answer = await ok('sales', 'POST', shareUrl(photo), { salesOrderId: A.order }, 201)
+    const after = await sharedRows()
+    expect(after).toHaveLength(before + 1)
+    const copy = (await admin<{ originalName: string }>('SELECT "originalName" FROM "StoredFile" WHERE id = $1', [answer.photo.copyFileId]))[0]!
+    const row = after.find((one) => (one.subject as Json)?.label === copy.originalName)
+    expect(row).toMatchObject({ icon: 'send', from: null, to: null, reason: null })
+    // No raw `after` reaches a log value: the floor photo's id, its work order and the order's id stay out of the row.
+    for (const secret of [photo, A.wo1]) expect(JSON.stringify(row), secret).not.toContain(secret)
+    // ONE row: no second row on the SalesOrder itself.
+    expect(await admin('SELECT id FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 AND action = $3', ['SalesOrder', A.order, 'production.shareFloorPhoto'])).toEqual([])
+  })
+})
+
 describe('owr-s5-32 steps 1–2 — Sales shares and keeps a floor photo of an order it may manage', () => {
   it('step 2: Sales shares it — the copy on the SalesOrder, OFFICE + PARTNER, the order\'s party, sourceFileId the photo, not priced, the same company; one audit row', async () => {
     const photo = await plantFloorPhoto()
@@ -329,7 +347,8 @@ describe('owr-s5-32 steps 1–2 — Sales shares and keeps a floor photo of an o
     expect(rows).toHaveLength(1)
     expect(rows[0]!.action).toBe('production.shareFloorPhoto')
     expect(rows[0]!.after).toMatchObject({ floorPhotoShare: true, salesOrderId: A.order, sourceFileId: photo, sourceRecordType: 'WorkOrder', sourceRecordId: A.wo1, sourceVersionNo: 1 })
-    // Step 3 waits for S2's log map: no order row of a share is written here (faces.ts has no entry for it).
+    // owr-s5-33 (S2's yes 2026-12-02): the copy's own row IS the share's row on the order's Changes (the copy is a file of the order):
+    // no second row on the SalesOrder is written (it would show twice; see the owr-s5-33 case below).
     expect(await admin('SELECT id FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 AND action = $3', ['SalesOrder', A.order, 'production.shareFloorPhoto'])).toEqual([])
   })
 
