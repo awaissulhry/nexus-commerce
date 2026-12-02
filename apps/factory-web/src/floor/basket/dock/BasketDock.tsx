@@ -16,7 +16,7 @@ import '../basket.css'
  * in the floor frame's foot (sticky, always on the first screen, under the thumb), 64 px:
  *   Start → Pause + Done (Done shows the next department's chip; Passed at Quality; Packed at the last step) · I saw the new design
  *   (before the next Start) · a hold: why, and Ask your team leader · another department: Take it here (scanned, on its route) · a
- *   team leader from a list: Change the step (fl6).
+ *   team leader from a list: Change the step (fl6) · owr-s5-43 step 1: a work order on hold — the same acts, held, with why.
  * owb-fl-lm6 (P/fplus.js floorDock, qcPass): a paused basket says Start too, as a waiting one; Passed stays green and enabled — a tap
  * before every point and photo is done says "First tick the 6 points and take the 2 photos." in a short message over the dock (an
  * aria-live region, `said`) and does nothing else; Take it here carries no warning line.
@@ -87,6 +87,37 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       note = { words: tb(`needs.hold.${dock.hold}`), tone: 'warning' }
       row = ask
       break
+    case 'onHold': {
+      // owr-s5-43 step 1 (look F5; P/fplus.js floorDock on a held order): the acts P draws there, HELD in the floor's words
+      // (refused.ON_HOLD: "This basket is on hold. Keep it aside and ask your team leader.") — on screen in the note, and on each held
+      // button for a screen reader (the DS's held button: focusable, never a dead tap). Pause stays live: a hold never refuses a pause.
+      const why = tb('refused.ON_HOLD')
+      note = { words: why, tone: 'warning' }
+      if (dock.main === 'start') {
+        row = (
+          <FloorButton size="lg" variant="primary" className={fill} icon={<Play />} heldReason={why} onClick={() => onAction('start')}>
+            {fw('dock.start')}
+          </FloorButton>
+        )
+      } else if (dock.main !== null) {
+        two = dock.pause
+        row = (
+          <>
+            {dock.pause ? (
+              <FloorButton size="lg" variant="secondary" className="fw-bk-dock-side" icon={<Pause />} heldReason={held} onClick={() => onAction('pause')}>
+                {fw('dock.pause')}
+              </FloorButton>
+            ) : null}
+            <FloorButton size="lg" variant="success" className="fw-bk-dock-main" icon={dock.main === 'passed' ? <ShieldCheck /> : dock.main === 'packed' ? <Package /> : <CircleCheck />} heldReason={why} onClick={() => onAction('done')}>
+              <span className="fw-bk-dock-word">{fw(`dock.${dock.main}`)}</span>
+              {dock.pause ? null : <ArrowRight className="fw-bk-mirror fw-bk-dock-arrow" aria-hidden="true" />}
+              <DockChip dept={model.next} ready={tb('state.READY')} />
+            </FloorButton>
+          </>
+        )
+      }
+      break
+    }
     case 'offRoute':
       row = ask
       if (!row && !problem) return null
@@ -160,7 +191,8 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       ) : null}
       {problem}
       {row ? <div className={three ? 'fw-bk-dock-row is-three' : two ? 'fw-bk-dock-row is-two' : 'fw-bk-dock-row'}>{row}</div> : null}
-      {dock.kind === 'working' && dock.main === 'passed' ? (
+      {/* owr-s5-43 step 5: the short message also where a step's own required check holds Done (not at Quality) */}
+      {dock.kind === 'working' && (dock.main === 'passed' || dock.held) ? (
         <p className="fw-bk-dock-say" role="status" aria-live="polite">
           {model.said ?? ''}
         </p>

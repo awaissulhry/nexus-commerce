@@ -305,10 +305,18 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const met = (step: (typeof facts.steps)[number]): boolean => stepMet(step, standing.get(step.code))
   const plainRequired = facts.steps.filter((step) => step.required && !step.photo)
   const photoSteps = facts.steps.filter((step) => step.photo === true)
+  // owr-s5-43 step 5 (look W-85 (2); P/floor.js:72 `UI.dept === QC_DEPT ? qcCard(b)`, P/fplus.js:137 Passed at QC_DEPT only): the quality
+  // check belongs to the QUALITY step — an INSPECTION step (factory-domain baskets/moves noQualityLeft's own mark). At Stitching a published
+  // instruction's steps drew "Quality check 0 / 0" and the dock said "Passed". Another step answers no quality part — unless its own
+  // REQUIRED steps hold its Done (the report's checklist hold, scans/hooks/checklist.ts, unchanged): then the part stays, so the phone can
+  // tick what the Done waits for, with `atQuality` false (the dock says Done, never Passed; no send back).
+  const atQuality = facts.place.operationId !== null && byId.get(facts.place.operationId)?.workCentreKind === 'INSPECTION'
+  const holdsDone = facts.steps.some((step) => step.required)
   const quality: BasketView['quality'] =
-    facts.place.operationId && facts.steps.length > 0
+    facts.place.operationId && facts.steps.length > 0 && (atQuality || holdsDone)
       ? {
           operationId: facts.place.operationId,
+          atQuality,
           ticks: { required: plainRequired.length, done: plainRequired.filter(met).length },
           photos: { required: photoSteps.length, done: photoSteps.filter(met).length },
           steps: facts.steps.map((step) => ({ code: step.code, words: step.words, icon: step.icon, required: step.required, photo: step.photo === true, done: met(step) })),
@@ -317,7 +325,16 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
 
   const waiting = facts.timing === null || facts.timing.state === 'NOT_STARTED' || facts.timing.state === 'REPORTED'
   const work: BasketView['work'] = { state: waiting ? 'WAITING' : facts.timing!.state === 'PAUSED' ? 'PAUSED' : 'WORKING', mine: facts.timing?.mine ?? false }
+  // `open` reads the CARD's refusal, never the answer's below: a held work order still opens nothing (every command refuses as before).
   const open = card.refusal === null && hold === null && facts.place.operationId !== null && restricted === null
+  // owr-s5-43 step 1 (look F5; P/floor.js:14 fState → fHold, P/fsteps.js:128): a basket whose work order is ON HOLD answers as a basket —
+  // its head, chips (`basket.onHold`: the "On hold" chip in the place of the state) and the hold's words (`hold`, holdOnScan's) — not as
+  // the card's refusal WORK_ORDER_NOT_OPEN (the page drew one red card and nothing of the basket). Its acts stay held: `open` above is
+  // false (the card refused and `hold` stands), so `can.start`, `can.takeOver`, `can.done`, `can.moveForward` and `can.moveBack` are
+  // false; the commands (the terminal's START, the scans' REPORT, the moves) refuse exactly as today. Any other card refusal (a closed or
+  // cancelled work order, an old ticket) stays the answer's refusal.
+  const heldOrder = card.workOrder.status === 'ON_HOLD'
+  const refusal = card.refusal?.code === 'WORK_ORDER_NOT_OPEN' && heldOrder && hold !== null ? null : card.refusal
   const canScan = floor !== null && holds(actor, PRODUCTION_SCAN)
   // owr-s5-24 step 9 (a) (look W-93; the lead's pick A): `can.start` says what the START will do. The START (terminal/timing.ts) judges
   // the step on factory-domain standingForStart over the same reads (the work order's operations, the bundle's standing reports, its hand
@@ -329,7 +346,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
 
   return {
     scanned: query.via === 'scan',
-    refusal: card.refusal,
+    refusal,
     basket: {
       id: bundleId,
       code: card.bundle.code,
@@ -354,6 +371,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       restricted: order.floorRestricted,
       // owr-s5-6 (F4): the "Photos n" chip (shown when above 0).
       photos,
+      // owr-s5-43 step 1 (F5): its work order is on hold — the head's ONE "On hold" chip in the place of the state (the rows' `onHold`).
+      onHold: heldOrder,
     },
     picture,
     route: {

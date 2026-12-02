@@ -68,15 +68,19 @@ export function StateFlag({ state }: { readonly state: WorkState | 'READY' }) {
   )
 }
 
-/** The row flags of a basket: Do this first, a problem, late, rush. */
+/**
+ * The row flags of a basket: Do this first, a problem, late, rush. owr-s5-43 step 6 (look S5-12; P/floor.js:24 fbRow and :59 floorBasket
+ * `.fstate.t-violet` with `i-first`, an arrow up to a line): "First" is VIOLET in the group tones on the home's rows and the basket's
+ * head, as the leader's rows draw it (leader/view/parts.tsx) — it was the primary blue.
+ */
 export function RowFlags({ first, problem, late, rush }: { readonly first?: boolean; readonly problem?: boolean; readonly late?: boolean; readonly rush?: boolean }) {
   const fw = useFloorWords(BASKET_NS)
   return (
     <>
       {first ? (
-        <Flag tone="primary" icon={<ArrowUpToLine />}>
+        <ToneFlag tone="violet" icon={<ArrowUpToLine />}>
           {fw('flag.first')}
-        </Flag>
+        </ToneFlag>
       ) : null}
       {rush ? (
         <Flag tone="warning" icon={<Zap />}>

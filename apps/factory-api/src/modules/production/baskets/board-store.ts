@@ -8,7 +8,7 @@ import { SCAN_KINDS, scannedOperations, standingKey, standingScans, type ScanFac
 import { openStretchOf, stretchesOf, type TimingRow } from '@nexus/factory-domain/production/terminal/rules'
 import { customerCodesOf } from '../dispatch/world'
 import { readOperations, type OperationRow, type Reader } from '../scans/store'
-import { basketMaterialsFor, basketWordsFor, designChangedOf, type SmallPartsReads } from './store'
+import { basketMaterialsFor, basketTeamsOf, basketWordsFor, designChangedOf, orderTeamsOf, type SmallPartsReads } from './store'
 
 /**
  * The facts of many baskets at once (owb- order workflow, S5 fl4), for the Baskets board (./board.ts), the leader's team home
@@ -264,6 +264,28 @@ export function ofTeamOrders(rows: readonly { readonly salesOrderId: string; rea
   return {
     OR: rows.map((row) => (row.bundleIds.length > 0 ? { id: { in: [...row.bundleIds] } } : ofSalesOrder(row.salesOrderId))),
   }
+}
+
+/**
+ * owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope, P/teams.js:40 teamsOfBasket): of the facts `ofTeamOrders` reached,
+ * the team's OWN baskets only — those whose teams (store basketTeamsOf over every open team row of their order) include it. A row of the
+ * whole order (no baskets named: the team in charge, a team added after the print, two teams together) reached every basket of the order,
+ * also one another team's row names (a split): that basket is the other team's and leaves this team's lists. Only removes. Read in the
+ * system view (the floor role reads no OrderTeam). `rows`: the team's own open rows (a named basket's order when the fact names none).
+ */
+export async function onlyTeamBaskets<Fact extends Pick<BasketFact, 'bundleId' | 'salesOrderId'>>(db: Reader, teamId: string, rows: readonly { readonly salesOrderId: string; readonly bundleIds: readonly string[] }[], facts: readonly Fact[]): Promise<Fact[]> {
+  const orderOf = (fact: Fact): string | null => fact.salesOrderId ?? rows.find((row) => row.bundleIds.includes(fact.bundleId))?.salesOrderId ?? null
+  const teamsOf = await orderTeamsOf(
+    db,
+    facts.flatMap((fact) => {
+      const orderId = orderOf(fact)
+      return orderId ? [orderId] : []
+    }),
+  )
+  return facts.filter((fact) => {
+    const orderId = orderOf(fact)
+    return orderId !== null && basketTeamsOf(teamsOf.get(orderId) ?? [], fact.bundleId).includes(teamId)
+  })
 }
 
 /**

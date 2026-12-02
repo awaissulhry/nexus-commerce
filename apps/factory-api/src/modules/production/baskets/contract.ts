@@ -97,6 +97,7 @@ export const WHO_ON_FLOOR = ['YOU', 'OFFICE', 'DEPARTMENT', 'SYSTEM'] as const
 export const basketView = output({
   /** A scan opened the page (`?via=scan`): the words of "another department" say so. */
   scanned: z.boolean(),
+  /** The scan card's refusal (an old ticket, a closed work order); owr-s5-43 step 1: null for a work order ON HOLD (`hold` and `basket.onHold` say it). */
   refusal: output({ code: z.string(), message: z.string() }).nullable(),
   basket: output({
     id: id(),
@@ -128,6 +129,11 @@ export const basketView = output({
     restricted: z.boolean(),
     /** owr-s5-6 (F4; P/floor.js `nPh`): how many photos the floor sent about it (problems' photos, the Photo button's), a number only. */
     photos: z.number().int(),
+    /**
+     * owr-s5-43 step 1 (F5; P/floor.js:14 fState → fHold): its work order is on hold — the head's ONE "On hold" chip in the place of the
+     * state. Such a basket answers as a basket (no `refusal`; `hold` says why) with every act held (`can`): it still cannot be worked.
+     */
+    onHold: z.boolean(),
   }),
   picture: pictureView.nullable(),
   route: output({
@@ -171,8 +177,14 @@ export const basketView = output({
    * `asked`: this person's (or this device's) ask for the basket waits (the yellow "Asked" chip). null on every other basket.
    */
   access: output({ typeId: id().nullable(), asked: z.boolean() }).nullable(),
+  /**
+   * The check of the step it is at. owr-s5-43 step 5 (look W-85 (2); P/floor.js:72): only at the QUALITY step (an INSPECTION step:
+   * `atQuality` true — the card, Passed, the send back), or at another step whose own REQUIRED steps hold its Done (the report's
+   * checklist hold: `atQuality` false — the dock says Done); null anywhere else (a published instruction's optional steps at Stitching).
+   */
   quality: output({
     operationId: id(),
+    atQuality: z.boolean(),
     ticks: output({ required: z.number().int(), done: z.number().int() }),
     photos: output({ required: z.number().int(), done: z.number().int() }),
     steps: z.array(output({ code: z.string(), words: z.string(), icon: z.string().nullable(), required: z.boolean(), photo: z.boolean(), done: z.boolean() })),

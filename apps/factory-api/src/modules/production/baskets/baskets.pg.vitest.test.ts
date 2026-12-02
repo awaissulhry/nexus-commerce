@@ -118,8 +118,8 @@ const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code:
  *  basket's one-tap "Ask the team leader"; null on an open basket). */
 const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'changedDesign', 'flags', 'restricted', 'access', 'quality', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
 // owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6); owb-fl-lm13: `ownColumns` (look row 4); owr-s5-6: `restricted`
-// (F5, the head's chip) and `photos` (F4, the "Photos n" chip).
-const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'photos'].sort()
+// (F5, the head's chip) and `photos` (F4, the "Photos n" chip); owr-s5-43 step 1: `onHold` (F5, the held basket's head chip).
+const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'photos', 'onHold'].sort()
 const PRICE_KEY = /"(price|unitPrice|amount|amountMinor|cost|margin|total)[A-Za-z]*"\s*:/i
 
 beforeAll(async () => {
@@ -214,10 +214,13 @@ describe('GET /production/baskets/:bundleId — the walls', () => {
     expect((await call('clerk', 'GET', `/production/baskets/${A.bundle1}`)).statusCode).toBe(403)
   })
 
-  it('a held work order: `hold` in today\'s words and `can.start` false (pick B; the scan rule untouched)', async () => {
+  // owr-s5-43 step 1 (look F5) moved this pin: the held basket answers AS A BASKET (no `refusal`, `basket.onHold`), every act still held.
+  it('a held work order: `hold` in today\'s words, the basket answered (no refusal, `onHold`), `can.start` false (pick B; the scan rule untouched)', async () => {
     await replica(`UPDATE "WorkOrder" SET "heldFromStatus" = status, status = 'ON_HOLD', "holdReason" = 'Made-up: leather check', "heldAt" = now() WHERE id = $1`, [A.wo1])
     try {
       const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+      expect(read.refusal).toBeNull()
+      expect(read.basket).toMatchObject({ id: A.bundle1, onHold: true })
       expect(read.hold).toMatchObject({ kind: 'HOLD' })
       expect(read.hold.words).toMatch(/not scanned/)
       expect(read.can.start).toBe(false)
@@ -318,8 +321,10 @@ describe('the quality step photo — a step proved by a photo (owb-fl-f1a: `[p] 
     expect(await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.qc, kind: 'TAKEN_HERE', clientEventId: eventId() }, 201)).toMatchObject({ moved: 1 })
     const before = await ok('worker', 'GET', `/production/baskets/${A.bundle2}`)
     expect(before.place).toMatchObject({ operationId: A.qc, how: 'MOVE' })
+    // owr-s5-43 step 5 moved this pin: `atQuality` — the check of the QUALITY step (an INSPECTION step: the card, Passed, the send back).
     expect(before.quality).toEqual({
       operationId: A.qc,
+      atQuality: true,
       ticks: { required: 1, done: 0 },
       photos: { required: 1, done: 0 },
       steps: [
