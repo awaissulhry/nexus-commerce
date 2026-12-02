@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -45,6 +46,7 @@ import {
   valuesOf,
   viewOf,
   viewRows,
+  afterRead,
 } from './model'
 import { designScreen as recordScreen } from './record/fixtures'
 
@@ -276,5 +278,42 @@ describe('every design case draws in both languages with no key left on screen',
     expect(html).toContain('You can view this draft, not change it.')
     expect(html).not.toMatch(/<input[^>]*value="Giacca/)
     for (const screen of [listScreen, recordScreen] as DesignScreen<unknown>[]) for (const item of screen.cases) expect(render(screen, item.model, 'en'), item.id).not.toMatch(/€|EUR\b/)
+  })
+})
+
+// owr-s4-31 (honest UI; the browser flow's stage 03 on GitHub, run 46767739608: a re-read of the label started 2 ms before "Add a part"
+// answered after it, and the new part was wiped; the shell's fallback poll while the stream is down did the same on every tick): a read's
+// answer never wipes an unsaved change; it says "changed" only when the label really changed; a reload the person asks for applies.
+describe('owr-s4-31 — a read keeps what the person has not saved', () => {
+  const base = JACKET_R1
+  const clean = draftOf(base)
+  const typed = { ...clean, composition: [...clean.composition, { part: 'shell', fibres: [{ fibre: '', percent: '' }] }] }
+
+  it('nothing unsaved or nothing shown yet: the answer applies; unsaved: kept, "changed" only on another version', () => {
+    expect(afterRead(null, null, false, base)).toBe('apply')
+    expect(afterRead(base, clean, false, base)).toBe('apply')
+    expect(afterRead(base, clean, false, { version: base.version + 1 })).toBe('apply')
+    expect(afterRead(base, typed, false, base)).toBe('keep')
+    expect(afterRead(base, typed, false, { version: base.version + 1 })).toBe('keepChanged')
+    // the depth part's unsaved marking counts as unsaved too
+    expect(afterRead(base, clean, true, base)).toBe('keep')
+    expect(afterRead(base, null, true, { version: base.version + 2 })).toBe('keepChanged')
+  })
+
+  it('the page: every read goes through the rule (first read, live hint, reconnect and poll); Reload and a refused-as-moved save force it', () => {
+    const page = readFileSync(new URL('./record/LabelRecord.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("const step = force ? 'apply' : afterRead(shown.current.detail, shown.current.draft, shown.current.depthDirty, value)")
+    expect(page).toContain('shown.current = { detail: current ?? null, draft, depthDirty: depthPart.dirty }')
+    // the read never sets the draft unconditionally any more
+    expect(page.match(/setDraft\(value\.status === 'DRAFT' && can\.manage \? draftOf\(value\) : null\)/g)).toHaveLength(1)
+    expect(page).toContain("if (step === 'apply') {")
+    // the live hint and the reconnect / poll read through it; the person's own reloads force it
+    expect(page).toContain('    () => void load(),\n  )')
+    expect(page).not.toContain('setChanged({ at: new Date().toISOString() })\n      else void load()')
+    expect(page).toContain("if (answer?.key === 'problem.moved') void load(true)")
+    expect(page).toContain('onRetry: () => void load(true),')
+    // a background read that fails leaves the label and the typed change on screen
+    expect(page).toContain('if (force || shown.current.detail === null) setDetail(failedRead(problemKey(error)))')
+    expect(page).toMatch(/onReload: \(\) => \{\n\s+depthPart\.resetMarking\(\)\n\s+void load\(true\)/)
   })
 })
