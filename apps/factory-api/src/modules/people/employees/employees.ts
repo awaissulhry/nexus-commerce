@@ -3,6 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { isPinLocked } from '@nexus/factory-domain/auth/floor/pin'
 import { EMPLOYEES_IMPORTER_KEY } from '@nexus/factory-domain/people/employees/importer'
+import { FIELDS_PERSONAL_VIEW } from '@nexus/factory-domain/fields/permissions'
 import { PEOPLE_EMPLOYEES_MANAGE, PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
 import { addDays, nextStepsOf, type EmployeeKind, type EmployeeRows, type EmployeeStatus, type EmployeeTile } from '@nexus/factory-domain/people/employees/rules'
 import { PEOPLE_LEAVERS_MANAGE } from '@nexus/factory-domain/people/leavers/permissions'
@@ -253,7 +254,8 @@ export async function employeeRecord(caller: CommandCaller, employeeId: string, 
     const row = isUuid(employeeId) ? await readEmployee(client, employeeId) : null
     if (!row) throw new NotFoundError('Employee not found.')
     assertMay(context, PEOPLE_VIEW, row, 'Employee')
-    const employee = await employeeView(client, row, today)
+    // owr-b-47: the phone is personal — in this one read only for a reader with fields.personal.view on the person.
+    const employee = await employeeView(client, row, today, { phone: may(context, FIELDS_PERSONAL_VIEW, row) })
     const floorSignIns = await floorSignInsOf(client, row.id, now)
     const account = row.userId ? await client.user.findUnique({ where: { id: row.userId }, select: { id: true, status: true } }) : null
     const loans = await client.lineLoan.findMany({

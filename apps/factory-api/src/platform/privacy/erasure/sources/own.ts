@@ -34,7 +34,8 @@ export const PERSONAL_COLUMNS: Readonly<Record<string, readonly string[]>> = Obj
   Inquiry: ['prospectName', 'prospectCompany', 'prospectEmail', 'prospectPhone'],
   ProductSafetyReport: ['reporterName', 'reporterEmail', 'reporterPhone'],
   User: ['displayName', 'email'],
-  Employee: ['firstName', 'lastName', 'displayName'],
+  // owr-b-47: + the phone the office may call (Edit profile).
+  Employee: ['firstName', 'lastName', 'displayName', 'phone'],
   Worker: ['displayName', 'pinHash'],
 })
 
@@ -107,7 +108,7 @@ export const ownRecords: PersonSource = {
       }
       case 'WORKER': {
         const employee = person.employeeId
-          ? await db.employee.findUnique({ where: { id: person.employeeId }, select: { id: true, employeeCode: true, firstName: true, lastName: true, displayName: true, kind: true, locale: true, startDate: true, endDate: true, department: true, jobRole: true, contract: true, weeklyMinutes: true, status: true, createdAt: true } })
+          ? await db.employee.findUnique({ where: { id: person.employeeId }, select: { id: true, employeeCode: true, firstName: true, lastName: true, displayName: true, kind: true, locale: true, startDate: true, endDate: true, department: true, jobRole: true, phone: true, contract: true, weeklyMinutes: true, status: true, createdAt: true } })
           : null
         const workers = await db.worker.findMany({ where: { id: { in: [...person.workerIds] } }, select: { id: true, siteId: true, displayName: true, locale: true, employeeCode: true, status: true, pinChangedAt: true, createdAt: true }, orderBy: { createdAt: 'asc' }, take: ROWS + 1 })
         return {
@@ -217,7 +218,7 @@ export const ownRecords: PersonSource = {
               keptFields: [],
               why: null,
               async apply({ tx, now: at }) {
-                await tx.employee.update({ where: { id: employeeId }, data: { firstName: ERASED_NAME, lastName: ERASED_NAME, displayName: ERASED_NAME, version: { increment: 1 }, updatedAt: at }, select: { id: true } })
+                await tx.employee.update({ where: { id: employeeId }, data: { firstName: ERASED_NAME, lastName: ERASED_NAME, displayName: ERASED_NAME, phone: null, version: { increment: 1 }, updatedAt: at }, select: { id: true } })
               },
             })
           }

@@ -55,6 +55,10 @@ model Employee {
   department            String?
   /// The role (mansione) as the company calls it; its role risk sheet comes with Plant › Risk assessment (W2b-2).
   jobRole               String?
+  /// owr-b-47 (the design's Edit profile "Phone (not needed)", prototype org.js:251; the Owner's yes 2026-12-02): a number the
+  /// office may call, up to 30 characters (EMPLOYEE_LIMITS.phone). Personal: read and written only with fields.personal.view
+  /// (never in a list), hidden from the floor, blanked by an erasure, in the person's data package.
+  phone                 String?
   /// W2b safety.prisma (wave 15/16): the role risk sheet of the person's role, a sheet of their site (ACTIVE when set):
   /// their courses, PPE kit and surveillance needs come from it (Owner answer H2). jobRole stays the HR record's text. A
   /// move to another site clears or replaces it in the same update.

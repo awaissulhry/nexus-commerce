@@ -28,6 +28,7 @@ export const EMPLOYEE_SELECT = {
   endDate: true,
   department: true,
   jobRole: true,
+  phone: true,
   homeLineId: true,
   contract: true,
   weeklyMinutes: true,
@@ -68,6 +69,8 @@ export function auditedEmployee(row: EmployeeRow) {
     endDate: dayOrNull(row.endDate),
     department: row.department,
     jobRole: row.jobRole,
+    // owr-b-47: whether a phone is set — never the number (the history is read without fields.personal.view).
+    hasPhone: row.phone !== null,
     homeLineId: row.homeLineId,
     contract: row.contract,
     weeklyMinutes: row.weeklyMinutes,
@@ -100,6 +103,8 @@ export interface EmployeeView {
   readonly endDate: string | null
   readonly department: string | null
   readonly jobRole: string | null
+  /** owr-b-47: only for a reader with fields.personal.view on the person (`employeeView(…, { phone: true })`); never in a list. */
+  readonly phone?: string | null
   readonly homeLine: Ref | null
   readonly team: (Ref & { readonly since: string }) | null
   readonly isLead: boolean
@@ -137,7 +142,7 @@ async function noticesOf(client: Client, workers: readonly { readonly id: string
 }
 
 /** The views of many rows, with one read per related table (no Promise.all: safe on a transaction client). */
-export async function employeeViews(client: Client, rows: readonly EmployeeRow[], today: BusinessDate): Promise<EmployeeView[]> {
+export async function employeeViews(client: Client, rows: readonly EmployeeRow[], today: BusinessDate, options: { readonly phone?: boolean } = {}): Promise<EmployeeView[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
   const uniq = (values: readonly (string | null)[]) => [...new Set(values.filter((value): value is string => value !== null))]
@@ -181,6 +186,8 @@ export async function employeeViews(client: Client, rows: readonly EmployeeRow[]
       endDate: dayOrNull(row.endDate),
       department: row.department,
       jobRole: row.jobRole,
+      // owr-b-47: personal — only when the caller says the reader may see it (fields.personal.view); never in a list.
+      ...(options.phone ? { phone: row.phone } : {}),
       homeLine: row.homeLineId ? refOf(lines.get(row.homeLineId)) : null,
       team: membership ? { ...refOf(membership.team)!, since: dayOf(membership.since) } : null,
       isLead: membership?.isLead ?? false,
@@ -204,8 +211,8 @@ export async function employeeViews(client: Client, rows: readonly EmployeeRow[]
 }
 
 /** One view. */
-export async function employeeView(client: Client, row: EmployeeRow, today: BusinessDate): Promise<EmployeeView> {
-  return (await employeeViews(client, [row], today))[0]!
+export async function employeeView(client: Client, row: EmployeeRow, today: BusinessDate, options: { readonly phone?: boolean } = {}): Promise<EmployeeView> {
+  return (await employeeViews(client, [row], today, options))[0]!
 }
 
 /** The person's current team membership (the row without an end), or null. */
