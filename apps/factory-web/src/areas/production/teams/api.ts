@@ -125,6 +125,20 @@ const boardSchema = z.object({
 export type TeamsBoard = z.infer<typeof boardSchema>
 export type BoardTeam = TeamsBoard['teams'][number]
 
+/**
+ * owr-s3-26 (found in the data pass: the order page with "All sites" in the top bar said "The teams could not be read." — the board needs
+ * a site): the site of an order — its work orders' site, else its lines' — read from the order (`GET /sales/orders/:id`, orders.view: the
+ * order page's own reader). Null: the order names no site yet.
+ */
+const orderSiteSchema = z.object({
+  order: z.object({
+    chain: z.object({ workOrders: z.array(z.object({ siteId: z.string().nullable().optional() })).catch([]) }).optional(),
+    lines: z.array(z.object({ siteId: z.string().nullable().optional() })).catch([]).optional(),
+  }),
+})
+export const getOrderSite = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<string | null> =>
+  api.get(`/sales/orders/${seg(orderId)}`, { schema: orderSiteSchema, signal }).then(({ order }) => [...(order.chain?.workOrders ?? []), ...(order.lines ?? [])].map((row) => row.siteId ?? null).find((site) => site !== null) ?? null)
+
 /** The board of a site (a team works on one site); without a site the API answers the person's own sites. */
 export const getTeamsBoard = (api: ApiClient, siteId: string | null, signal?: AbortSignal) =>
   api.get('/production/teams/board', { query: siteId ? { siteId } : {}, schema: boardSchema, signal })

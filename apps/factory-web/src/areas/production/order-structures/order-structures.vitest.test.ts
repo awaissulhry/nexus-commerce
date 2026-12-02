@@ -952,3 +952,13 @@ describe('owr-s3-23 S2R7-1: the order\'s structure answer reads in the FIRST tex
     expect(view).toMatch(/\) : oneRow \? \(\s*<StructureFacts row=\{oneRow\} \/>\s*\) : \(\s*(?:\/\/[^\n]*\s*)+<><\/>\s*\)\s*\) : \(\s*<ul className="fw-os-lines">/)
   })
 })
+
+describe('owr-s3-26 (look R-123, the first rule rows on the look copy; P rules.js:108 `.pchip`, v2.css:696-697)', () => {
+  it('a rule\'s On / Off is the design\'s 30-high pill, pressed = the primary\'s soft ground and line', () => {
+    const view = readFileSync(new URL('./view/OrderStructuresView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('className="fw-os-onoff" aria-pressed={rule.active}')
+    const css = readFileSync(new URL('./order-structures.css', import.meta.url), 'utf8')
+    expect(css).toContain('.nds-btn.fw-os-onoff {\n  height: 30px;')
+    expect(css).toContain(".nds-btn.fw-os-onoff[aria-pressed='true'] {\n  border-color: var(--nds-primary);")
+  })
+})

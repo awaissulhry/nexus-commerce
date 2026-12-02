@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRight, ArrowRightLeft, Check, Flag, Layers, Lock, Pause, Pencil, Play, Plus, Route, Search, User, UserCheck, Users, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, ArrowRightLeft, Check, Flag, Info, Layers, Lock, Pause, Pencil, Play, Plus, Route, Search, User, UserCheck, Users, X } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Skeleton } from '@nexus/ui/primitives'
 import { DateField } from '../../../../lib/i18n/ds-parts'
@@ -459,10 +459,11 @@ export function MergeWindow({ model, actions }: { model: MergeWindowModel; actio
       tone="violet"
       open={model.open}
       onClose={actions.onClose}
-      title={t('merge.confirmTitle', { count: ids.length })}
+      // owr-s3-26 (look Merge; prototype org.js:236-242 oconf): "2 teams become one" for teams; the foot Cancel · Merge with its layers
+      // icon (the design's foot has no Back: Cancel leaves the merger)
+      title={t(team ? 'merge.confirmTitleTeams' : 'merge.confirmTitle', { count: ids.length })}
       subtitle={ids.map((id) => model.tree?.byId.get(id)?.unit.name ?? '').join(' + ')}
-      act={{ words: t('merge.act'), onAct: actions.onMerge, held: said(t, held), busy: model.busy }}
-      more={<Button size="sm" variant="quiet" onClick={actions.onBack}>{t('merge.back')}</Button>}
+      act={{ words: t('merge.act'), onAct: actions.onMerge, held: said(t, held), busy: model.busy, icon: <Layers size={14} aria-hidden /> }}
     >
       <Problem problem={model.problem} />
       <fieldset className="fw-fs-fieldset">
@@ -471,6 +472,8 @@ export function MergeWindow({ model, actions }: { model: MergeWindowModel; actio
           const node = model.tree?.byId.get(id)
           if (!node) return null
           return (
+            // owr-s3-26 (look Merge; prototype org.js:237 `one` — `.choice` with uPic(x, 40), <b>name</b>, <small>who leads · n people</small>,
+            // the chosen one's check at its right; v2.css:856 no radio dot): the order window's choice card (owr-s3-15) with the unit's picture
             <RadioCard
               key={id}
               name="fw-fs-keep"
@@ -478,13 +481,17 @@ export function MergeWindow({ model, actions }: { model: MergeWindowModel; actio
               checked={draft.keepId === id}
               selected={draft.keepId === id}
               onChange={() => actions.onKeep(id)}
+              className="fw-fs-mchoice"
               title={
-                <span className="fw-fs-pick-t">
-                  <PeoplePicture source={sourceOfPicture(node.unit.name, node.unit.picture, 'team')} size="sm" nameBeside />
-                  {node.unit.name}
+                <span className="fw-fs-mchoice-r">
+                  <PeoplePicture source={sourceOfPicture(node.unit.name, node.unit.picture, 'team')} size="lg" nameBeside />
+                  <span className="fw-fs-mchoice-t">
+                    <b>{node.unit.name}</b>
+                    <small>{[node.unit.leader ? t('unit.leads', { name: node.unit.leader.name }) : t('merge.noLeader'), t('head.people', { count: node.total })].join(' · ')}</small>
+                  </span>
+                  {draft.keepId === id ? <Check size={16} aria-hidden /> : null}
                 </span>
               }
-              description={[node.unit.leader ? t('unit.leads', { name: node.unit.leader.name }) : t('unit.noLeader'), t('head.people', { count: node.total })].join(' · ')}
             />
           )
         })}
@@ -506,9 +513,10 @@ export function MergeWindow({ model, actions }: { model: MergeWindowModel; actio
           {t('unit.nobody')}
         </Button>
       </div>
-      <Banner tone="info" title={t(team ? 'merge.movesTeam' : 'merge.movesUnit', { count: model.moves.people })}>
-        {t('merge.closedNote', { count: model.moves.units })}
-      </Banner>
+      {/* owr-s3-26 (look Merge; prototype org.js:240 `.note.info`: ONE paragraph, the bold count first): the design's note (lib/note) */}
+      <Note icon={<Info size={18} aria-hidden />} lead={t(team ? 'merge.movesTeam' : 'merge.movesUnit', { count: model.moves.people })}>
+        {t(team ? 'merge.closedNoteTeam' : 'merge.closedNoteUnit', { count: model.moves.units })}
+      </Note>
     </WindowShell>
   )
 }

@@ -9,6 +9,7 @@ import type { ReadyOrder } from './api'
 import type { NewShipmentModel } from './list/list-model'
 import { JOIN_PROBLEM_CODES } from '@nexus/factory-domain/shipping/shipments'
 import { SHIPMENT_STATUSES } from './api'
+import type { BackPlace } from '../../../lib/record-frame/back'
 
 /**
  * The shipping office screens' pure rules (SCR-066 the shipments list, SCR-067 a shipment; B-W1-46 … 49 part 2): what a
@@ -576,6 +577,25 @@ export const newShipmentLines = (cells: readonly { workOrderSizeId: string }[], 
  * The orders a shipment carries (its lines' orders), the first (the one it was made for) first; an answer without the list:
  * the first order alone. Always the shipment's own customer's (the API's line FK carries the party).
  */
+/**
+ * owr-s3-26 (look R-63; design plan § 5p point 2 "Back goes where you came from", prototype ui.js:306 backWord): the shipment band's
+ * Back goes to the page before this one (the tab's own history, lib/record-frame back.ts) and SAYS it — an order this shipment carries
+ * by its number ("‹ SEED-SO-0002"), Ready to ship, Orders, a customer …; the shipments list, or nothing before (a link from outside):
+ * "‹ Shipments", as before. Pure.
+ */
+export type ShipmentBackWord = { readonly kind: 'list' } | { readonly kind: 'order'; readonly number: string } | { readonly kind: 'place'; readonly place: BackPlace }
+export function shipmentBackOf(place: BackPlace | null, listHref: string, orders: readonly Pick<ShipmentOrder, 'id' | 'number'>[]): { readonly href: string; readonly word: ShipmentBackWord } {
+  if (!place) return { href: listHref, word: { kind: 'list' } }
+  const path = (place.href.split('?')[0] ?? '').replace(/\/+$/, '')
+  if (path === listHref.replace(/\/+$/, '')) return { href: place.href, word: { kind: 'list' } }
+  if (place.kind === 'order') {
+    const id = decodeURIComponent(path.slice(path.lastIndexOf('/') + 1))
+    const order = orders.find((row) => row.id === id)
+    if (order) return { href: place.href, word: { kind: 'order', number: order.number } }
+  }
+  return { href: place.href, word: { kind: 'place', place } }
+}
+
 export function shipmentOrders(shipment: Pick<Shipment, 'salesOrderId' | 'salesOrder' | 'salesOrders'>): ShipmentOrder[] {
   const listed = shipment.salesOrders ?? []
   if (listed.length > 0) return listed.map((order) => ({ id: order.id, number: order.number, customerRef: order.customerRef }))

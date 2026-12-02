@@ -324,6 +324,9 @@
     "none": "Nessuna unità di questo tipo con cui unire.",
     "confirmTitle_one": "{count} unità diventa una",
     "confirmTitle_other": "{count} unità diventano una",
+    "confirmTitleTeams_one": "{count} squadra diventa una",
+    "confirmTitleTeams_other": "{count} squadre diventano una",
+    "noLeader": "ancora nessun capo",
     "act": "Unisci",
     "back": "Indietro",
     "keep": "Quale profilo resta (la sua immagine, il suo posto nella struttura della fabbrica)?",
@@ -334,8 +337,10 @@
     "movesTeam_other": "{count} persone e gli ordini aperti si spostano in essa.",
     "movesUnit_one": "{count} persona si sposta in essa.",
     "movesUnit_other": "{count} persone si spostano in essa.",
-    "closedNote_one": "L'altra è chiusa, non cancellata: la sua cronologia resta. Un capo che non guida più diventa un membro.",
-    "closedNote_other": "Le altre {count} sono chiuse, non cancellate: la loro cronologia resta. Un capo che non guida più diventa un membro.",
+    "closedNoteTeam_one": "L'altra squadra è chiusa, non cancellata: la cronologia resta. Un capo che non guida più diventa un membro.",
+    "closedNoteTeam_other": "Le altre squadre sono chiuse, non cancellate: la cronologia resta. Un capo che non guida più diventa un membro.",
+    "closedNoteUnit_one": "L'altra unità è chiusa, non cancellata: la cronologia resta. Un capo che non guida più diventa un membro.",
+    "closedNoteUnit_other": "Le altre unità sono chiuse, non cancellate: la cronologia resta. Un capo che non guida più diventa un membro.",
     "held": {
       "pick": "Spunta prima una o più.",
       "name": "Scrivi il nome dell'unica unità."

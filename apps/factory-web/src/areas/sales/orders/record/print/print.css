@@ -181,14 +181,16 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
    code is a box with a border that follows the pointer (touch-action none) and the keys; its round corner resizes it. */
 .fw-place-step { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 .fw-place-step-n { font-size: var(--nds-font-size-sm); white-space: nowrap; }
+/* owr-s3-26 (look W2-O2; prototype v2.css:749 `.mbody.qrp{…background:var(--nds-surface-sunken)}`): the WHOLE body of Place the scan code
+   is the sunken ground (as the shipment window's, owr-s3-10), the page and the side card stand on it — no panel inside a white body */
+.nds-modal > .nds-modal-b:has(> .fw-wsh-body > .fw-pwin > .fw-place) {
+  background: var(--nds-surface-sunken);
+}
 .fw-place {
   display: grid;
   gap: var(--nds-space-18);
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  padding: var(--nds-space-12);
-  border-radius: var(--nds-radius-lg);
-  background: var(--nds-surface-sunken);
   min-width: 0;
 }
 @container fwroom (min-width: 760px) {
@@ -255,10 +257,34 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
 .fw-place-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-6); }
 .fw-place-quick > * { min-height: 40px; white-space: nowrap; padding-inline: var(--nds-space-2); }
 
-/* owr-s3-6 (prototype ui.js qrModal `.seg`): the switch Design page · Measurement page above the page, left. */
+/* owr-s3-6 → owr-s3-26 (look W2-O2; prototype ui.js qrModal `.mhead … <span class="seg">`): the switch Design page · Measurement page in
+   the window's head (the frame's head slot), on one line. */
 .fw-place-kinds {
   display: flex;
   justify-content: flex-start;
-  margin-bottom: var(--nds-space-10);
   min-width: 0;
+  white-space: nowrap;
+}
+
+/* owr-s3-26 (look W2-O3, measured: real 28 high, 11.5 px, corner 999 — prototype css/v2.css:696 `.pchip{height:30px;padding:0 10px 0 4px;
+   border-radius:15px;font-size:12.5px;font-weight:600}` + `.pchip .ic{12px}`, :854 `.mfield .pchip{height:34px;padding:0 13px;
+   border-radius:17px}` (the "Why do you print again?" chips), q-office.css:86 `.pp-acts .pchip{background:var(--nds-surface)}` (a page's
+   Print chip, pressed: the primary's line on the surface)): Print again's chips as the design's pills */
+.fw-pwin .nds-fchip.fw-print-pchip {
+  height: 30px;
+  padding: 0 var(--nds-space-10) 0 var(--nds-space-6);
+  border-radius: 15px;
+  font-size: var(--nds-font-size-sm-plus);
+}
+.fw-pwin .nds-fchip.fw-print-pchip svg {
+  width: 12px;
+  height: 12px;
+}
+.fw-pwin .nds-fchip.fw-print-pchip.is-why {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 17px;
+}
+.fw-pwin .fw-print-pg .nds-fchip.fw-print-pchip[aria-pressed='true'] {
+  background: var(--nds-surface);
 }
