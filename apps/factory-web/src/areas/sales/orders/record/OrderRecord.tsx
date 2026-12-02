@@ -498,7 +498,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const deliverTo = useDeliverTo(api, order.status === 'ready' ? order.value : null, session.permissions.includes('orders.view'))
   // owr-s2-4 O7 (moved by owr-s2-7: a view fetches nothing): the Overview's design pages — S3's print read and the drawn pages.
   // owr-s2-42 item 5: Production's "What we make it to" draws the same design pages (the same read, no new one).
-  const mockupPages = useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production')
+  // owr-s1-32 (the full list's row 2): read on Files too — its viewer offers "Zoom…" on a line's design page (the same read, the same rights).
+  const mockupPages = useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production' || tab === 'files')
+  const [zoomAt, setZoomAt] = useState<string | null>(null) // owr-s1-32: the design page "Zoom…" opened from the file viewer
   linksAgain.current = () => links.actions.onRetry?.() // F-OS-303
 
   // ---- B-TH-228: the request an order was made from straight (no quote between) — the band's "Made from INQ-… — Open". The source
@@ -632,6 +634,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
     canSeePrices: can.price, // fx5w (W-09): "This file shows prices" only for a reader with the price grain
     // owr-s2-41 step 2 (prototype dl.js:80 "Open Money"): an invoice's paper in the viewer opens the Money tab — where the reader has one.
     ...(recordTabs(can).includes('money') ? { onMoney: () => router.replace(tabAddress(pathname, window.location.search, 'money', { narrow: narrowNow() }), { scroll: false }) } : {}),
+    // owr-s1-32 (the full list's row 2, the Owner's 1A; prototype dl.js:80 `e.open`): "Zoom…" on a file that IS a line's design page of the
+    // page's print read (who prints, or the order's designer: the read answers only them) — the big page window at it.
+    zoom: { has: (fileId) => mockupPages.pages.some((page) => page.fileId === fileId), open: setZoomAt },
   })
   // ---- end F-SA-237
   // ---- F-OF-301 (13-backend §7 rows 2-3): the files in depth on the order page — Versions… (Restore inside, two pictures side by side)
@@ -809,6 +814,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     links: links.model, // B-TH-256
     deliverTo, // owr-s2-7 step 1
     mockupPages, // owr-s2-7 (check-view-boundaries)
+    zoomAt, // owr-s1-32: "Zoom…" from the file viewer
     production: production.state, // F-SA-232
     asks: asks.state, // F-PT-103
     floorAsks: floorAsks.model, // owr-s2-9w G1
@@ -903,6 +909,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
       customFields={customFields}
       actions={{
         flow: flow.actions, // owb-of5
+        onZoomClose: () => setZoomAt(null), // owr-s1-32
         // ---- F-OP-134: each tab's acts (the band; Overview; Lines; Production; Money) ----
         ...band.actions,
         ...overview.actions,

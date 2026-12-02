@@ -80,6 +80,11 @@ export function useOrderFiles(
     // ---- end F-OF-301
     /** owr-s2-41 step 2 (prototype dl.js:80 "Open Money"): the page's Money tab, from an invoice's paper in the viewer; absent: no door. */
     readonly onMoney?: () => void
+    /**
+     * owr-s1-32 (the full list's row 2, the Owner's 1A; prototype dl.js:80 `e.open`): "Zoom…" in the viewer on a line's design page — `has`
+     * the page's own print read knows the file as a design page, `open` the page's big page window at it; absent: no Zoom.
+     */
+    readonly zoom?: { readonly has: (fileId: string) => boolean; readonly open: (fileId: string) => void }
   },
 ) {
   const { orderId, enabled, partyId, canShare, keep = false } = input
@@ -240,6 +245,7 @@ export function useOrderFiles(
     onOrderPreviewFailed: previews.stale, // F-OF-104 (F7-B3)
     onViewerDownload: (fileId) => void download(fileId),
     ...(input.onMoney ? { onViewerMoney: input.onMoney } : {}), // owr-s2-41 step 2: "Open Money" in the viewer
+    ...(input.zoom ? { viewerZoomOf: input.zoom.has, onViewerZoom: input.zoom.open } : {}), // owr-s1-32: "Zoom…" on a design page
     // F-OP-125 (B5): a worksheet through the made-to-measure route (it records the opening on the profile), in a new tab.
     onOrderWorksheet: (sheet) => {
       void openWorksheet(api, sheet.profileId, sheet.documentId)

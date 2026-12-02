@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link' // F-OF-101: a block's door "Open on … ›" is a real link
-import { AudioLines, BadgeCheck, ChevronDown, ChevronUp, Copy, Download, FileText, FolderOpen, Image as ImageIcon, Landmark, Lock, LockOpen, Paperclip, MoreHorizontal, Plus, Receipt, Share2, ShieldAlert, ShieldOff, SlidersHorizontal, Trash2, Users } from 'lucide-react'
+import { AudioLines, BadgeCheck, ChevronDown, ChevronUp, Copy, Download, FileText, FolderOpen, Image as ImageIcon, Landmark, Lock, LockOpen, Paperclip, MoreHorizontal, Plus, Receipt, Share2, ShieldAlert, ShieldOff, SlidersHorizontal, Trash2, Users, Expand } from 'lucide-react'
 import { Banner, Disclosure, EmptyState, Field } from '@nexus/ui/components'
 import { BulkActionBar } from '@nexus/ui/patterns'
 import { Button, Checkbox, RadioCard, Select, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -119,6 +119,10 @@ export interface FilesViewActions extends /* F-OF-303: the file windows (use-fil
   onViewerDownload?: (fileId: string) => void
   /** owr-s2-41 step 2 (prototype dl.js:80 "Open Money"): the order's Money tab, from an invoice's paper in the viewer (absent: no Money tab here). */
   onViewerMoney?: () => void
+  /** owr-s1-32 (prototype dl.js:80 `e.open`; the Owner's 1A: "Zoom…"): whether the file shown is a line's design page the host can zoom. */
+  viewerZoomOf?: (fileId: string) => boolean
+  /** owr-s1-32: the host's big page window at that design page (the viewer closes first: ONE window at a time). */
+  onViewerZoom?: (fileId: string) => void
   onOrderMessage?: (messageId: string) => void
   onOrderSelect?: (fileIds: readonly string[]) => void
   /** F-OF-303 (L7): Download N · "Who can see N…" (it replaced "Share N own") · Delete N… (D4). */
@@ -739,9 +743,21 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
     const acts = orderViewerActsOf(file, {
       details: (one) => !customer && !!actions?.onOrderAct && cardMenuOf(orderFileActsOf(one, { orderId: read.order.id, may: model.may, readOnly: !!model.readOnly, now: Date.now(), versions: !!model.versionsHere })).some((act) => act.act === 'details'),
       money: !!actions?.onViewerMoney,
+      // owr-s1-32: "Zoom…" on a line's design page — office only, where the host gives its big page window.
+      zoom: (one) => !customer && !!actions?.onViewerZoom && !!actions.viewerZoomOf?.(one.id),
     })
     return acts.map((act): FileViewerAction =>
-      act === 'details'
+      act === 'zoom'
+        ? {
+            key: 'zoom',
+            label: t('order.zoom'),
+            icon: Expand,
+            onPress: () => {
+              actions?.onViewerClose?.()
+              actions?.onViewerZoom?.(shown.id)
+            },
+          }
+        : act === 'details'
         ? {
             key: 'details',
             label: t('acts.menu.details'),
