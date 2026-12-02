@@ -305,9 +305,13 @@ describe('owr-s5-35 — the copy the customer receives is named by the design\'s
   const orderLanguage = async (): Promise<string> => (await admin<{ language: string }>('SELECT language FROM "SalesOrder" WHERE id = $1', [A.order]))[0]!.language
   const setLanguage = (language: string) => replica('UPDATE "SalesOrder" SET language = $2 WHERE id = $1', [A.order, language])
 
-  /** A floor note's picture that names an operation of WO-0001 (the Operation screen's note): its `what` is that step. */
-  async function plantStepPhoto(changes: Record<string, unknown>): Promise<{ fileId: string; step: string }> {
-    const operation = (await admin<{ id: string; name: string }>('SELECT id, name FROM "WorkOrderOperation" WHERE "workOrderId" = $1 ORDER BY seq LIMIT 1', [A.wo1]))[0]!
+  /**
+   * A floor note's picture that names an operation of WO-0001 (the Operation screen's note): its `what` is that step — owr-s5-37 step 2:
+   * the operation's DEPARTMENT. `seq`: the operation's place (10 "Cut leather panels" → 2 Cutting, 30 "Final inspection" → 5 Quality
+   * check); `operation` = the office's operation name, which the copy's name never carries.
+   */
+  async function plantStepPhoto(changes: Record<string, unknown>, seq = 10): Promise<{ fileId: string; operation: string }> {
+    const operation = (await admin<{ id: string; name: string }>('SELECT id, name FROM "WorkOrderOperation" WHERE "workOrderId" = $1 AND seq = $2', [A.wo1, seq]))[0]!
     const fileId = await plantFile(changes)
     const messageId = newId()
     await replica(
@@ -319,7 +323,7 @@ describe('owr-s5-35 — the copy the customer receives is named by the design\'s
       `INSERT INTO "AuditLog" (id, "tenantId", "companyId", "siteId", audience, "actorId", action, "recordType", "recordId", after, "requestId") VALUES ($1, $2, $3, $4, 'SYSTEM', $5, 'production.postFloorNote', 'WorkOrder', $6, $7::jsonb, $8)`,
       [newId(), A.tenant, A.companyA, A.siteA1, SYSTEM_ACTOR_ID, A.wo1, JSON.stringify({ messageId, bundleId: A.bundle1, operationId: operation.id, tileCode: 'OTHER', files: 1 }), `ftfr-${run}`],
     )
-    return { fileId, step: operation.name }
+    return { fileId, operation: operation.name }
   }
 
   it('a note naming no step: "Foto dalla fabbrica.jpg" on an Italian order, "Photo from the factory.jpg" on an English one — none of the floor name\'s parts', async () => {
@@ -340,14 +344,17 @@ describe('owr-s5-35 — the copy the customer receives is named by the design\'s
     }
   })
 
-  it('a step\'s photo: "Photo from the factory - <the step\'s name>" in the order\'s language; the extension from the content type', async () => {
+  // owr-s5-37 step 2 (pin moved to the new truth): the step is the operation's DEPARTMENT ("Cutting"), never the office's operation name
+  // ("Cut leather panels") — before, the copy was "Photo from the factory - Cut leather panels.png".
+  it('a step\'s photo: "Photo from the factory - <the step\'s department>" on an English order, never the operation\'s name; the extension from the content type', async () => {
     const was = await orderLanguage()
     try {
       await setLanguage('en')
-      const { fileId, step } = await plantStepPhoto({ originalName: floorName.replace('.jpg', '.png'), contentType: 'image/png' })
+      const { fileId, operation } = await plantStepPhoto({ originalName: floorName.replace('.jpg', '.png'), contentType: 'image/png' })
       const answer = await ok('sales', 'POST', shareUrl(fileId), { salesOrderId: A.order }, 201)
       const name = await copyName(answer.photo.copyFileId)
-      expect(name).toBe(`Photo from the factory - ${step.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim()}.png`)
+      expect(name).toBe('Photo from the factory - Cutting.png')
+      expect(name).not.toContain(operation)
       for (const part of parts) expect(name, part).not.toContain(part)
     } finally {
       await setLanguage(was)

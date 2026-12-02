@@ -7,6 +7,8 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 // owr-s5-35: the name of the copy the customer receives (the design's words in the order's language, never the floor's upload name).
 import { sharedPhotoName } from '@nexus/factory-domain/production/baskets/share-name'
 import type { LateReason, LateState } from '@nexus/factory-domain/production/baskets/signals'
+// owr-s5-37 step 2: a floor note's step is its DEPARTMENT, as the floor's chips read it (the base's look of a department).
+import type { DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller } from '../../../core/command'
@@ -28,6 +30,8 @@ import { workerNames } from '../scans/store'
 import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope'
 // owr-s5-31 step 2: a basket is named as the floor names it ("B-0001J2"), never by its card code.
 import { basketNameOfCode } from './name'
+// owr-s5-37 step 2: S5's ONE step → department rule (the floor's step bar, the home, the leader's rows read it).
+import { departmentLooks, operationsOf, stepDepartmentsOf } from './store'
 
 /**
  * From the floor (owb- order workflow, S5 fl4 step 4; `_owb-fl-common.md` § 3 "fl4"; design P/fplus.js floorSec "From the
@@ -53,6 +57,13 @@ import { basketNameOfCode } from './name'
  *               named (the note's audit row production.postFloorNote: its messageId, bundleId, operationId — the note's message
  *               lists the file); a problem's photo, or a note that named no operation → null (the card says "Photo"). The
  *               basket: the tick's, the note's (same audit row) or the help call's
+ *               owr-s5-37 step 2 (the lead d3 12-02, "B — follow the design"; P fplus.js:212 fphoto `step: b.stage`, :195
+ *               `STG(m.step).en`): a STEP is the DEPARTMENT of the operation the note named — S5's ONE step → department rule
+ *               (./store stepDepartmentsOf: the route step's department, else its library operation's, else its work centre
+ *               kind's) — sent as `department` (the department's look, as the floor's chips read it: the web draws its name in
+ *               the READER's language, nameI18n[locale] || name, the lead d3's pick A) with `words` = its stored name; never
+ *               the office's operation name. An operation with no department (a subcontracted step) or of none of the order's
+ *               work orders → null (the card says "Photo"). QUALITY unchanged (`department` null)
  *     late      the Will be late warnings of the order's work orders and their state. owr-s5-29 step 1 (P fplus.js:193
  *               `tPerson(l.by).name`): `by` — the team leader who told, only through the site's worker gate (the people
  *               worker gate, as every office read of a floor act); null (gate closed, or nobody named) → the card says "The floor"
@@ -105,7 +116,10 @@ const MAX_NOTES = 500
 /** What a floor photo shows, as stored: the quality step's photo (its step's words) or a floor note's step; null: nothing stored. */
 export interface PhotoWhat {
   readonly kind: 'QUALITY' | 'STEP'
+  /** QUALITY: its step's words (null: none). owr-s5-37 step 2: STEP — the department's stored name (Department.name). */
   readonly words: string | null
+  /** owr-s5-37 step 2: STEP — the department of the operation the note named (its look, as the floor's chips read it); QUALITY: null. */
+  readonly department: DepartmentLook | null
 }
 
 const textOf = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null)
@@ -170,21 +184,37 @@ async function photoFacts(db: FactoryClient, photoIds: readonly string[], floor:
   for (const operationId of new Set(ticks.map((tick) => tick.workOrderOperationId))) {
     wordsOf.set(operationId, new Map((await stepsOfOperation(db, operationId)).map((step) => [step.code, step.words])))
   }
-  for (const tick of ticks) facts.set(tick.fileId, { what: { kind: 'QUALITY', words: wordsOf.get(tick.workOrderOperationId)?.get(tick.stepCode) ?? null }, bundleId: tick.bundleId })
+  for (const tick of ticks) facts.set(tick.fileId, { what: { kind: 'QUALITY', words: wordsOf.get(tick.workOrderOperationId)?.get(tick.stepCode) ?? null, department: null }, bundleId: tick.bundleId })
   // A floor note's picture: the note's audit row names its message, its basket and its operation; the message lists its files.
   const rest = new Set(photoIds.filter((id) => !facts.has(id)))
   const notes = floor.notes.filter((note) => note.fileIds.some((fileId) => rest.has(fileId)))
   if (notes.length === 0) return facts
   const operationIds = [...new Set(notes.flatMap((note) => (note.operationId && isUuid(note.operationId) ? [note.operationId] : [])))]
-  const nameOf = new Map((operationIds.length === 0 ? [] : await db.workOrderOperation.findMany({ where: { id: { in: operationIds } }, select: { id: true, name: true } })).map((operation) => [operation.id, operation.name]))
+  // owr-s5-37 step 2: the step is the operation's DEPARTMENT (the one the floor's step bar shows for it), never the office's operation name.
+  const departmentOf = await departmentsOfOperations(db, operationIds, floor)
   for (const note of notes) {
     for (const fileId of note.fileIds) {
       if (!rest.has(fileId) || facts.has(fileId)) continue
-      const step = note.operationId ? (nameOf.get(note.operationId) ?? null) : null
-      facts.set(fileId, { what: step ? { kind: 'STEP', words: step } : null, bundleId: note.bundleId })
+      const department = note.operationId ? (departmentOf.get(note.operationId) ?? null) : null
+      facts.set(fileId, { what: department ? { kind: 'STEP', words: department.name, department } : null, bundleId: note.bundleId })
     }
   }
   return facts
+}
+
+/**
+ * owr-s5-37 step 2: the department of each named operation, by S5's ONE step → department rule (./store stepDepartmentsOf, as the floor's
+ * step bar, the basket home and the order log's moves read it), over the work orders those operations belong to — only the order's own
+ * (the floor's scope). An operation of another work order, or one with no department (a subcontracted step): none.
+ */
+async function departmentsOfOperations(db: FactoryClient, operationIds: readonly string[], floor: OrderFloor): Promise<Map<string, DepartmentLook | null>> {
+  if (operationIds.length === 0) return new Map()
+  const owners = await db.workOrderOperation.findMany({ where: { id: { in: [...operationIds] }, workOrderId: { in: floor.workOrderIds } }, select: { workOrderId: true } })
+  const workOrderIds = [...new Set(owners.map((row) => row.workOrderId))]
+  if (workOrderIds.length === 0) return new Map()
+  const operations = await operationsOf(db, workOrderIds)
+  const departments = await departmentLooks(db)
+  return stepDepartmentsOf(db, workOrderIds, [...operations.values()].flat(), departments)
 }
 
 /**
