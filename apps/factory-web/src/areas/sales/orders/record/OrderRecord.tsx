@@ -497,7 +497,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // owr-s2-7 step 1: "Deliver directly to …" — the delivery name + address the brand put on this order (the factory's ONE read of the book).
   const deliverTo = useDeliverTo(api, order.status === 'ready' ? order.value : null, session.permissions.includes('orders.view'))
   // owr-s2-4 O7 (moved by owr-s2-7: a view fetches nothing): the Overview's design pages — S3's print read and the drawn pages.
-  const mockupPages = useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview')
+  // owr-s2-42 item 5: Production's "What we make it to" draws the same design pages (the same read, no new one).
+  const mockupPages = useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production')
   linksAgain.current = () => links.actions.onRetry?.() // F-OS-303
 
   // ---- B-TH-228: the request an order was made from straight (no quote between) — the band's "Made from INQ-… — Open". The source

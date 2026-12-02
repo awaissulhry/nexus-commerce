@@ -19,7 +19,8 @@ import { isStorageKey, normaliseContentType } from '../../platform/files/rules'
  * the grant (method, key, expiry, and for an upload the content type, size and SHA-256; for a download the type and the
  * `Content-Disposition`) signed with HMAC-SHA-256 under a random key of this process. Like a presigned S3 PUT with its
  * checksum, an upload whose type, size or SHA-256 differs from the grant is refused. Nothing here touches the network.
- * Refused with FACTORY_ENV staging or production: there the files are on R2.
+ * Refused with FACTORY_ENV staging or production: there the files are on R2. Allowed with own-server (GOLIVE: the files
+ * stay on the Owner's own machine, in FACTORY_LOCAL_FILES_DIR, which env.ts requires there).
  *
  * B-W2b-160 (COL-052), large uploads in parts: an upload is a folder `.multipart/<upload id>/` under `root` (its key and
  * type in `upload.json`), each part a file named by its number, sent through the same `/local-files?token=…` PUT with a
@@ -81,8 +82,8 @@ const UPLOAD_ID = /^[0-9a-f]{32}$/
 const PART_TYPE = 'application/octet-stream'
 
 export function localFileStore(options: LocalFileStoreOptions): LocalFileStore {
-  if (options.environment !== 'local' && options.environment !== 'test') {
-    throw new Error(`The local file store is for local and test runs only; with FACTORY_ENV=${options.environment} files are on R2.`)
+  if (options.environment !== 'local' && options.environment !== 'test' && options.environment !== 'own-server') {
+    throw new Error(`The local file store is for local and test runs and an own server only; with FACTORY_ENV=${options.environment} files are on R2.`)
   }
   const root = resolve(options.root)
   const signingKey = options.signingKey ?? randomBytes(32)

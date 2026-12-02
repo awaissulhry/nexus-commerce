@@ -1,4 +1,4 @@
-import { Archive, Calculator, Factory, FileText, Home, IdCard, Landmark, Package, Plus, RotateCcw, Shirt, ShoppingBag, Tag, Truck, UserCheck, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react'
+import { Archive, Banknote, Calculator, Factory, FileText, Home, IdCard, Package, Plus, RotateCcw, Shirt, ShoppingBag, Tag, Truck, UserCheck, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react'
 import { areaNavForPerson, findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem, type AreaNavPlace, type AreaNavSection } from '@nexus/ui/patterns/shell/index'
 
 /**
@@ -123,7 +123,8 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
       // owb-po4.1 (plan § 5d, § 6): Prices and Agreed prices are a later session's pages; money only. owr-b-2: their route stubs
       // (`/prices`, `/agreed-prices`) are placed; owr-s4-4 and owr-s4-3 build the pages, lead 68 flips `built` at their land.
       // owr-s4-4 built it and flipped `built` in the same PR (lead 68's nav flip rule, 2026-11-30).
-      { id: 'orders.prices', label: 'nav.prices', href: '/prices', icon: Landmark, permission: 'portal.salesOrders.view', money: true, built: true },
+      // owr-s2-42 item 9 (S1's yes 2026-12-01 23:03, build/scratch/owr-s2/owr-s2-42-NAV-OK): the design's `bank` icon = lucide Banknote.
+      { id: 'orders.prices', label: 'nav.prices', href: '/prices', icon: Banknote, permission: 'portal.salesOrders.view', money: true, built: true },
       // owr-s4-3 built it; `built` flipped at owr-s4-2's land (lead 68's nav flip, 2026-11-30).
       { id: 'orders.agreedPrices', label: 'nav.agreedPrices', href: '/agreed-prices', icon: Tag, permission: 'portal.salesOrders.view', money: true, built: true },
       // B-W2b-194: New order & reorder (SCR-185). F-CP-152: the draft order's start for who keeps drafts, the request like an

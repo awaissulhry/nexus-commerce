@@ -19,6 +19,8 @@ import { PlaceScanCodeButton } from './FlowProduction' // owb-of6 step 1
 import { PlaceScanCodeWindow } from '../../print/PlaceScanCodeWindow' // owb-of6 step 1: S3's window, through the base's stub (L10)
 import { useFlowWords } from '../../flow-words' // owr-s2-16b
 import { goodsLines } from '../../lines-draft' // owr-s2-16b: the count of lines
+import { MockupThumbs } from '../overview/MockupPages' // owr-s2-42 item 5: each line's design page, the Overview's own page read
+import { Shirt } from 'lucide-react' // owr-s2-42 item 5: a line with no picture yet
 
 /** owr-s2-16b (prototype rec.js:466 dstate): the design's state chip — its tone by the band's Design state (null: not sent). */
 const DESIGN_TONE = { NONE: 'neutral', APPROVED: 'success', WAITS: 'info', CHANGE: 'warning' } as const
@@ -169,6 +171,11 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
   return (
     <Section id="specs" {...sectionMarkOf(model.flow, 'specs')} title={t('productionTab.specs.title')} count={model.flow ? goodsLines(order).length : undefined} answer={designAnswer ?? answer} buttons={mayPlace ? [<PlaceScanCodeButton key="place" onOpen={() => setPlaceOpen(true)} />] : []} info={<p>{t('productionTab.specs.infoBody')}</p>}>
       <PlaceScanCodeWindow open={placeOpen} onClose={() => setPlaceOpen(false)} companyId={order.companyId} orderId={order.id} />
+      {/* owr-s2-42 (item 5, look round 8 S2-14; prototype rec.js:467-468): on the real page (the flow's face) the design's body — the design's
+          chip in the answer, then each line's design page in a row (a press opens it big); without a design page to show, each line's own
+          picture. No "Our pattern" list (its "Pattern version" chips, Versions, "Ask for a design change…"), no "Customer's tech pack": the
+          design draws none of them here (the pattern is Production's own; the customer's files are in Files). The older face keeps them. */}
+      {model.flow ? <MakeToThumbs order={order} model={model} /> : (
       <div ref={seenAt} className={pack ? 'fw-pt-mk is-pair' : 'fw-pt-mk'}>
         <div className="fw-pt-now-blk">
           <h3 className="fw-pt-h3">{t('productionTab.specs.ourTitle')}</h3>
@@ -213,6 +220,28 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
           </div>
         ) : null}
       </div>
+      )}
     </Section>
+  )
+}
+
+/** owr-s2-42 (item 5): the design's `.mkrow` — the design pages (MockupThumbs), else each goods line's own picture (or the shirt). */
+function MakeToThumbs({ order, model }: { order: Order; model: OrderRecordModel }) {
+  const f = useFlowWords()
+  const thumbs = <MockupThumbs pagesRead={model.mockupPages ?? null} />
+  if (model.mockupPages && model.mockupPages.pages.length > 0 && model.mockupPages.answer && model.mockupPages.answer !== 'none') return thumbs
+  const lines = goodsLines(order)
+  return (
+    <div className="fw-mkv-lines" role="list" aria-label={f('owr.mock.strip')}>
+      {lines.map((line) => {
+        const name = [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · ')
+        const src = line.picture?.small?.url ?? null
+        return (
+          <span key={line.id} className="fw-mkv-line" role="listitem" title={name}>
+            {src ? <img src={src} alt={name} loading="lazy" /> : <Shirt size={22} aria-label={name} />}
+          </span>
+        )
+      })}
+    </div>
   )
 }

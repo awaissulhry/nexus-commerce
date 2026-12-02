@@ -318,7 +318,8 @@ describe('owb-po-lm2d — the Orders sheet: tabs and rows count alike; Export la
     expect(sheetOrderOf(row('DRAFT'), ctx).number).toBeNull()
     expect(sheetRowsOfOrder(row('REQUEST', { yourNumber: seven }), 'en')[0]).toMatchObject({ row: 'P', kind: 'REQUEST', yourNumber: 'Your order 7' })
     expect(JSON.stringify(sheetOrderOf(row('REQUEST', { yourNumber: seven }), ctx))).not.toMatch(/\b(SO|RQ|SH)-\d/)
-    expect(page).toContain("setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject, version: record.request.version")
+    // owr-s2-42 item 6 (pin moved, look round 8 M-113): the subject is the record's own (else the row's), never the PO in its place.
+    expect(page).toContain("setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.request.subject), version: record.request.version")
   })
 })
 // ── end owb-po-lm2d

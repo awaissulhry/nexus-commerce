@@ -163,6 +163,26 @@ describe('the local key provider', () => {
     expect(() => localKeyProvider({ masterKey: randomBytes(16), environment: 'test' })).toThrow(/32 bytes/)
   })
 
+  it('is what the env gives an own server (GOLIVE): the master key wraps the secrets, never AWS KMS', async () => {
+    const env = parseFactoryEnv(
+      {
+        FACTORY_ENV: 'own-server',
+        FACTORY_DATABASE_URL: 'postgresql://factory_app:made-up@postgres:5432/factory',
+        FACTORY_REDIS_URL: 'redis://redis:6379',
+        FACTORY_WEB_ORIGIN: 'https://factory.example.com',
+        FACTORY_COOKIE_SECRET: 'a-made-up-cookie-secret-of-thirty-two-plus-chars',
+        FACTORY_PIN_PEPPER: 'a-made-up-pin-pepper-of-at-least-thirty-two-chars',
+        FACTORY_TRUSTED_PROXIES: 'private',
+        FACTORY_SECRETS_MASTER_KEY: key().toString('base64'),
+        FACTORY_LOCAL_FILES_DIR: '/srv/factory/files',
+      },
+      undefined,
+    )
+    const service = secretsFromEnv(env)
+    expect(service.keyId).toMatch(/^local:/)
+    expect(await service.open(await service.seal(VALUE, CREDENTIALS), CREDENTIALS)).toBe(VALUE)
+  })
+
   it('is what the env gives local and test runs; without a key every seal is refused with the reason', async () => {
     const base = { FACTORY_ENV: 'test', FACTORY_DATABASE_URL: 'postgresql://factory_app@127.0.0.1:5442/factory_test_x', FACTORY_REDIS_URL: 'redis://127.0.0.1:6399', FACTORY_QUEUE_PREFIX: 'w0_18' }
     const withKey = secretsFromEnv(parseFactoryEnv({ ...base, FACTORY_SECRETS_MASTER_KEY: key().toString('base64') }, undefined))

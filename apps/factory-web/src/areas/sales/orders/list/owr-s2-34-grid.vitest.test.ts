@@ -96,7 +96,8 @@ describe('owr-s2-34 the sheet draws the design\'s grid only for a host that asks
     expect(view).toContain("urgency: { role: 'hidden' as const }")
   })
   it('the design bar: "<title> · N orders", the order in words at its right, the tools only while open, "N rows" in the foot', () => {
-    expect(view).toContain('<DesignBarCount title={designBar.title} count={countWords(items.length, count, !!model.list.more, model.countOf, t, s)} />')
+    // owr-s2-42 item 8 (pin moved): + the order in words on a phone's card head (the table's bar keeps it in `right`).
+    expect(view).toContain('<DesignBarCount title={designBar.title} count={countWords(items.length, count, !!model.list.more, model.countOf, t, s)} sort={designBar && phone && !designBar.tools ? sortWords : undefined')
     expect(view).toContain('search={toolsOn ? searchField : undefined}')
     expect(view).toContain("right: designBar.tools ? undefined : <span className=\"fw-so-dbar-sort\">{sortWords}</span>, toolsShown: designBar.tools")
     expect(view).toContain("foot: s('design.rows', { count: items.length })")

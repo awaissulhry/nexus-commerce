@@ -345,7 +345,7 @@ export const amended = (value: Order): Order => ({ ...value, amendments: AMENDED
 // ---- F-OL-05 (Order LINES lane): the Lines tab's state for a case — the draft of MY changes, Review and save, Add a style ----
 /** The tab's model with nothing typed yet (the style read), changed by `over`. */
 export function tabOf(over: Partial<LinesTabModel> = {}): LinesTabModel {
-  return { draft: EMPTY_HISTORY.draft, canUndo: false, clashes: [], moved: null, styles: { [STYLE_ID]: STYLE }, unlisted: new Set<string>(), review: null, addStyle: null, addColour: null, askFailed: false, portalGone: false, options: null, saving: false, leaving: false, figures: null, ...over }
+  return { draft: EMPTY_HISTORY.draft, canUndo: false, clashes: [], moved: null, styles: { [STYLE_ID]: STYLE }, unlisted: new Set<string>(), review: null, addStyle: null, addColour: null, askFailed: false, options: null, saving: false, leaving: false, figures: null, ...over }
 }
 /** Brown of the demo style as a new row (Add a style / + Add a colour), its pieces typed in the table. */
 const BROWN_ROW: NewLine = { key: newLineKey(STYLE_ID, BRN.id), styleId: STYLE_ID, colourwayId: BRN.id, colour: `${BRN.code} · ${BRN.name}`, style: { code: STYLE.code, name: STYLE.name }, sizes: {}, price: '', description: '', note: '' }
@@ -366,7 +366,7 @@ const fewerRed = (value: Order): DraftHistory => setCell(setCell(EMPTY_HISTORY, 
 /** Black 50 one fewer under cut. */
 const fewerBlack50 = (value: Order): DraftHistory => setCell(EMPTY_HISTORY, value, LINE_BLK, '50', 1)
 /** The Review window with the server's preview of the draft. */
-const reviewOf = (preview: AmendPreview | null, over: Partial<ReviewState> = {}): ReviewState => ({ phase: preview ? 'ready' : 'reading', key: 'design', preview, problem: null, why: null, words: '', ask: null, tell: { words: '', chosen: null }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
+const reviewOf = (preview: AmendPreview | null, over: Partial<ReviewState> = {}): ReviewState => ({ phase: preview ? 'ready' : 'reading', key: 'design', preview, problem: null, why: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
 /** The same preview as the API answers it to Sales (no price grain): no prices, no amounts — only "The amount changes". */
 const SALES_PREVIEW: AmendPreview = { ...AMEND_PREVIEW, amountChanges: true, diff: AMEND_PREVIEW.diff ? { lines: AMEND_PREVIEW.diff.lines, header: AMEND_PREVIEW.diff.header, prices: [], reacceptanceNeeded: AMEND_PREVIEW.diff.reacceptanceNeeded } : null }
 /** A case's tab holding `history` (Undo offered once something was typed). */

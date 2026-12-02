@@ -384,6 +384,10 @@ enum FileCategory {
   /// label for goods we send on from our warehouse (a Shipment's file, uploaded by its customer through the portal or by the
   /// office): the label ShipmentWarehouseLeg.customerLabelFileId names (the …_order_workflow_guards trigger, G9).
   CUSTOMER_LABEL
+  /// owr-f1-wall5 (the floor file walls, row 10): a photo of an incident sent from the tablet that reported it (an Incident's
+  /// PHOTO, POST /safety/floor/incidents/:id/photos). It marks the floor's own upload: the floor confirms only these. Like
+  /// every file of an incident, it stays the office's only (…_protected_safety_w2b_guards); the office's photos have no category.
+  INCIDENT_FLOOR_PHOTO
 }
 
 /// Where a file is: PENDING_UPLOAD (row written, the upload not confirmed) → AVAILABLE (confirmed) or QUARANTINED (it

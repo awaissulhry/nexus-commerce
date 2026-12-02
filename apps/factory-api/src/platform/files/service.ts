@@ -52,7 +52,7 @@ export function useFiles(runtime: FilesRuntime | undefined): void {
   configured = runtime
 }
 
-/** The local file store's folder (local and test): FACTORY_LOCAL_FILES_DIR, else one under the system's temporary directory. */
+/** The local file store's folder (local, test, own-server): FACTORY_LOCAL_FILES_DIR (own-server: required), else one under the system's temporary directory. */
 // B-W2b-F58: also the parent of the local mailbox (platform/local/stack.ts).
 export function localFilesRootOf(env: Pick<FactoryEnv, 'FACTORY_LOCAL_FILES_DIR' | 'FACTORY_QUEUE_PREFIX'>): string {
   return env.FACTORY_LOCAL_FILES_DIR ?? join(tmpdir(), 'nexus-factory-files', env.FACTORY_QUEUE_PREFIX)
@@ -62,7 +62,8 @@ export function processFiles(): FilesRuntime {
   if (configured) return configured
   if (!fromEnv) {
     const env = loadFactoryEnv()
-    const local = env.FACTORY_ENV === 'local' || env.FACTORY_ENV === 'test' ? localFileStore({ root: localFilesRootOf(env), environment: env.FACTORY_ENV }) : null
+    const keepsFiles = env.FACTORY_ENV === 'local' || env.FACTORY_ENV === 'test' || env.FACTORY_ENV === 'own-server'
+    const local = keepsFiles ? localFileStore({ root: localFilesRootOf(env), environment: env.FACTORY_ENV }) : null
     fromEnv = createFilesRuntime({ gateway: processGateway(), local })
   }
   return fromEnv

@@ -10,3 +10,12 @@ import { orderTitleWith } from '../../../../lib/order-cells/order-title'
 export function requestTitleOf(request: { readonly number: string | null; readonly subject?: string | null }, words: { readonly draft: string; readonly newOrder: string }): string {
   return orderTitleWith(request.number ?? words.draft, request.subject, words.newOrder)
 }
+
+/**
+ * owr-s2-42 (item 3, look round 8 S2-17; prototype chat.js:28 the chat's title `${officeNo(o)} · ${o.subject || 'New order'}`) — the
+ * number and the subject a Draft / Sent order is named by: the band read's (its number once Sent, its subject), else the draft's own.
+ * ONE source for the band's title (OfficeDraftView) AND the order chat's title (OfficeDraftPage's thread), so they never disagree. Pure.
+ */
+export function requestHeadOf(band: { readonly number: string | null; readonly subject: string | null } | null | undefined, request: { readonly number: string | null; readonly subject?: string | null } | null | undefined): { readonly number: string | null; readonly subject: string | null } {
+  return { number: band?.number ?? request?.number ?? null, subject: band ? band.subject : (request?.subject ?? null) }
+}

@@ -470,6 +470,52 @@ export function reviewEntriesOf(draft: LinesDraft, order: Pick<Order, 'lines'>, 
   return out
 }
 
+/**
+ * owr-s2-42 (item 4, look round 8 W-14e; prototype rec.js:394 leReviewModal) — the design's table of "Review and save": ONE row per field
+ * that changes ("Line · what", Before, After): a line's sizes (only the sizes typed, "50: 2" → "50: 3"), its unit price (price readers
+ * only: `reviewEntriesOf`), "On the order" and "For the floor" notes (each its own row), a new line (its pieces), a removed line (closed
+ * with fewer pieces when work orders make it). Raw values: the window says them in words. Its length is the window's "n changes". Pure.
+ */
+export type ReviewRowField = 'sizes' | 'price' | 'description' | 'note' | 'added' | 'removed'
+export interface ReviewRow {
+  /** The line's key (a saved line's id, or a new row's `new:` key) + the field: unique in the table. */
+  readonly key: string
+  readonly line: string
+  /** A saved line's number; null: a new row. */
+  readonly seq: number | null
+  readonly field: ReviewRowField
+  /** sizes "50: 2 · 52: 4" · price the unit price · a note's text · added null · removed the pieces it had. */
+  readonly before: string | null
+  /** sizes "50: 3 · 52: 4" · price the typed price · a note's text · added its pieces · removed null. */
+  readonly after: string | null
+  /** removed: closed with fewer pieces (work orders make it) instead of taken out. */
+  readonly closesShort?: boolean
+}
+
+export function reviewRowsOf(draft: LinesDraft, order: Pick<Order, 'lines'>, input: { readonly seesPrices: boolean; readonly floors?: CellFloors }): ReviewRow[] {
+  const out: ReviewRow[] = []
+  const sizesText = (sizes: readonly { readonly size: string; readonly count: number }[]) => sizes.map((entry) => `${entry.size}: ${entry.count}`).join(' · ')
+  for (const entry of reviewEntriesOf(draft, order, input)) {
+    if (entry.kind === 'added') {
+      out.push({ key: `${entry.key}|added`, line: entry.key, seq: null, field: 'added', before: null, after: String(entry.pieces) })
+      continue
+    }
+    if (entry.kind === 'removed') {
+      out.push({ key: `${entry.key}|removed`, line: entry.key, seq: entry.seq, field: 'removed', before: String(entry.pieces), after: null, closesShort: entry.closesShort })
+      continue
+    }
+    if (entry.sizes.length > 0) {
+      out.push({ key: `${entry.key}|sizes`, line: entry.key, seq: entry.seq, field: 'sizes', before: sizesText(entry.sizes.map((size) => ({ size: size.size, count: size.before }))), after: sizesText(entry.sizes.map((size) => ({ size: size.size, count: size.after }))) })
+    }
+    if (entry.price) out.push({ key: `${entry.key}|price`, line: entry.key, seq: entry.seq, field: 'price', before: entry.price.before, after: entry.price.after })
+    const line = order.lines.find((row) => row.id === entry.key)
+    const edit = draft.lines[entry.key]
+    if (edit?.description !== undefined) out.push({ key: `${entry.key}|description`, line: entry.key, seq: entry.seq, field: 'description', before: line?.description ?? null, after: edit.description })
+    if (edit?.note !== undefined) out.push({ key: `${entry.key}|note`, line: entry.key, seq: entry.seq, field: 'note', before: line?.note ?? null, after: edit.note })
+  }
+  return out
+}
+
 /** The order's pieces before → after the draft (Sales reads pieces only, never the money). */
 export function piecesBeforeAfter(draft: LinesDraft, order: Pick<Order, 'lines'>): { readonly before: number; readonly after: number } {
   const goods = goodsLines(order)

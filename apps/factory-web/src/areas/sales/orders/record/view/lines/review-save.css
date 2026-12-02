@@ -1,0 +1,105 @@
+/*
+ * owr-s2-42 (item 4, look round 8 W-14e; prototype css/v2.css) — "Review and save", the ONE window of the Lines tab and the orders sheet.
+ * Tokens only. The design: `table.lt2` (head 11.5 px / 700 in the second text colour, rows 8 × 10 px, a line under each row), the arrow
+ * cell `.qarr`, the chip cell `.qend`, the money block `.cc-money.three` (raised surface, a subtle line, corner 12, padding 12 × 14, its
+ * key 12 px / 600, its value 1.35 em / 800, a rise in the danger words' colour) — v2.css:822, 859, 888.
+ */
+.fw-lt-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+}
+.fw-lt-review-muted {
+  color: var(--nds-text-2);
+}
+.fw-lt-review-wrap {
+  overflow-x: auto;
+}
+.fw-lt-review-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--nds-font-size-base);
+}
+.fw-lt-review-tbl th {
+  text-align: left;
+  font-size: var(--nds-font-size-xs-plus);
+  font-weight: 700;
+  color: var(--nds-text-2);
+  padding: var(--nds-space-7) var(--nds-space-10);
+  border-bottom: 1px solid var(--nds-border);
+  white-space: nowrap;
+}
+.fw-lt-review-tbl td {
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border-bottom: 1px solid var(--nds-border-subtle);
+  vertical-align: middle;
+}
+.fw-lt-review-tbl tr:last-child td {
+  border-bottom: 0;
+}
+.fw-lt-review-after {
+  font-weight: 700;
+}
+.fw-lt-review-arrow,
+.fw-lt-review-end {
+  width: 1%;
+  white-space: nowrap;
+}
+.fw-lt-review-arrow svg {
+  display: block;
+}
+.fw-lt-review-money {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface-raised);
+  border: 1px solid var(--nds-border-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.fw-lt-review-k {
+  font-size: var(--nds-font-size-sm);
+  font-weight: 600;
+  color: var(--nds-text-2);
+}
+.fw-lt-review-v {
+  font-size: 1.35em;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.fw-lt-review-money .is-up .fw-lt-review-v {
+  color: var(--nds-danger-text);
+}
+/* 375: each row a small card (the design's `qstk` under its stack width), the money two by two; nothing scrolls sideways. */
+@media (max-width: 559px) {
+  .fw-lt-review-tbl thead {
+    display: none;
+  }
+  .fw-lt-review-tbl tr {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--nds-space-4) var(--nds-space-8);
+    padding: var(--nds-space-8) 0;
+    border-bottom: 1px solid var(--nds-border-subtle);
+  }
+  .fw-lt-review-tbl td {
+    padding: 0;
+    border-bottom: 0;
+  }
+  .fw-lt-review-what {
+    grid-column: 1 / -1;
+  }
+  .fw-lt-review-tbl td[data-l]::before {
+    content: attr(data-l) ': ';
+    color: var(--nds-text-2);
+    font-weight: 600;
+  }
+  .fw-lt-review-arrow {
+    display: none;
+  }
+  .fw-lt-review-money {
+    grid-template-columns: 1fr 1fr;
+  }
+}

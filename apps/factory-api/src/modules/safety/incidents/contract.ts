@@ -18,6 +18,7 @@ import {
   REPORTED_VIA,
 } from '@nexus/factory-domain/safety/incidents/rules'
 import { fileView, presignedView } from '../../../platform/files/contract'
+import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall5
 
 /**
  * Incidents, near misses and hazards (B-W2b-125; QHS-265, QHS-268, QHS-270; design plant.incidents SCR-210: the band's countdown
@@ -407,6 +408,8 @@ const downloadOut = output({ download: presignedView })
 
 export const announcePhotoContract = defineContract({ params: incidentParams, body: announceIn, response: { 201: uploadOut } })
 export const completePhotoContract = defineContract({ params: input({ incidentId: id(), fileId: id() }), response: { 200: fileOut } })
+/** owr-f1-wall5: the tablet's confirm answers the floor's view of its own photo (no price-named key, none of the office's columns). */
+export const completeFloorPhotoContract = defineContract({ params: input({ incidentId: id(), fileId: id() }), response: { 200: output({ file: floorFileView }) } })
 export const downloadPhotoContract = defineContract({ params: input({ incidentId: id(), fileId: id() }), response: { 200: downloadOut } })
 export const announceReceiptContract = defineContract({ params: filingParams, body: announceIn, response: { 201: uploadOut } })
 export const completeReceiptContract = defineContract({ params: input({ incidentId: id(), filingId: id(), fileId: id() }), response: { 200: fileOut } })

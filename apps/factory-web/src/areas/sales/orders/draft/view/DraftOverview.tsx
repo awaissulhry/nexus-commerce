@@ -19,6 +19,9 @@ import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
 import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-27b: + OrderTextCard; owr-s2-38: + People's "+ Add people"
 import { useRecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame' // owr-s2-38 step 1: the page thread's Followers door
+import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s2-42 item 3: the office's ONE chat panel (S1's), when there is one
+import { askChatInfo } from '../../../../../lib/chat-panel/profile/bus' // owr-s2-42 item 3: the confirmed order's door — the order chat's info (S1's)
+import type { ChatKey } from '../../../../../lib/chat-panel/model'
 import type { RequestBand } from '../../record/band/api' // owr-s2-16b: the request's followers (O14)
 import { RequestPeople } from './RequestPeople' // owr-s2-16b: the People card lists them
 import { BandDoorsRow, BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20; owr-s2-27b: + the band's More actions in Order facts
@@ -73,9 +76,30 @@ export interface DraftOverviewProps {
  * (PeopleCard → `openDoor('followers')`); the add itself is the thread's own command (`POST /threads/PortalOrderRequest/:id/followers`,
  * the RecordFollower rows the band's `people` lists): no new write path. Null: not for this reader, or no frame to open it in.
  */
-export function addPeopleOf(may: boolean, frame: Pick<RecordFrameState, 'openDoor'> | null): (() => void) | null {
-  const open = frame?.openDoor
-  return may && open ? () => open('followers') : null
+export function addPeopleOf(may: boolean, frame: Pick<RecordFrameState, 'openDoor' | 'showThread'> | null, chat: ChatKey | null = null): (() => void) | null {
+  if (!may || !frame) return null
+  // owr-s2-42 (item 3, look round 8 S2-17; prototype rec.js:104 `sbtn('chatPeople', …)` → app.js:119 `chatPeople`): a Sent order whose chat
+  // lives in the office's ONE chat panel opens the SAME door as the confirmed order's band (areas/_shared/record-frame/BandPeopleFaces.tsx
+  // onOpen): the panel at the page's record (the frame's showThread), then that chat's info with its Add people box open (S1's
+  // `askChatInfo`: the members, the customer's and the factory's candidates; the add is S1's people command — no new write path).
+  const show = frame.showThread
+  if (chat && show) {
+    return () => {
+      show()
+      askChatInfo(chat, { add: true, opened: true })
+    }
+  }
+  // A Draft (S1's chat reads no draft) or no chat panel (a window page): the page thread's Followers, as before.
+  const open = frame.openDoor
+  return open ? () => open('followers') : null
+}
+
+/**
+ * owr-s2-42 (item 3): the order chat the panel shows for this page — a SENT request (S1's chat reads no draft: `chat-reader.ts`), and only
+ * where the office's chat panel is (the frame then hosts the page's chat in it: OfficeDraftView passes the frame its `record`). Pure.
+ */
+export function requestChatOf(request: { readonly id: string; readonly status: string }, panel: boolean): ChatKey | null {
+  return panel && request.status === 'SENT' ? { recordType: 'PortalOrderRequest', recordId: request.id } : null
 }
 
 /** owr-s2-38 step 1: the thread's follower count MOVED (not its first report): the People card's list is read again. */
@@ -94,7 +118,8 @@ export function draftMaterialsOf(rows: readonly Pick<ProductRow, 'colour' | 'cho
 export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null, styles = [], mayAddPeople = false, onPeopleChanged }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
-  const addPeople = addPeopleOf(mayAddPeople, frame)
+  const panel = useChatPanel() // owr-s2-42 item 3
+  const addPeople = addPeopleOf(mayAddPeople, frame, requestChatOf(record.request, panel !== null))
   const followers = frame?.followers ?? null
   const seenFollowers = useRef<number | null>(null)
   useEffect(() => {

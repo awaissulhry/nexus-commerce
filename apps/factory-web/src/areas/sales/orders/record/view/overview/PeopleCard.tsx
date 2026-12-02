@@ -80,7 +80,10 @@ function PeopleBody({ order, model, actions }: { order: Order; model: OrderRecor
   // (faceSub: "Sales · Factory office", "Buyer · Seed Racing"); the supervisor / backup / who-answers chips stay as they were.
   const members = model.flow ? model.flow.members ?? null : null
   const onOrder = members?.state === 'ready' ? orderPeopleOf(members.people, (face) => faceSub(face, 'office', locale, profile('info.factoryOffice'))) : []
-  if (model.flow) return <FlowPeople members={members} chips={personChipsOf(onOrder, view.status === 'ready' ? view.people : null)} doors={frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors onFollowers={() => frame.openDoor?.('followers')} designer={(order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL') && !model.flow.design.state /* owr-s2-16 (prototype rec.js:104 `!o.design`): not once the design work is on */} /> : null} />
+  // owr-s2-42 (item 2, look round 8 S2-41 ONE count; prototype rec.js:104 `n: membersOf(o.id).length || null`): the card's count is the
+  // chat's members — the band's number — never the chips; the supervisor / backup / who-answers chips stay in the card (the S2 lead's
+  // decision for owr-s2-41) but are not counted.
+  if (model.flow) return <FlowPeople members={members} count={onOrder.length} chips={personChipsOf(onOrder, view.status === 'ready' ? view.people : null)} doors={frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors onFollowers={() => frame.openDoor?.('followers')} designer={(order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL') && !model.flow.design.state /* owr-s2-16 (prototype rec.js:104 `!o.design`): not once the design work is on */} /> : null} />
   if (view.status === 'failed') return <PartState problem={view.problem} label={t('overview.people.title')} onRetry={() => actions?.onRetryProduction?.()} />
   const askWait = model.people ? noteHeld(model.people.mayNote, 1) : null
   // F-OO-133: Change… (the owner door) held where it cannot save: no conversation on this page (the frame offers its doors only with
@@ -173,7 +176,7 @@ function PeopleBody({ order, model, actions }: { order: Order; model: OrderRecor
  * it reads, a line of skeleton; read failed: it says so; out of the reader's reach (hidden): no claim at all. A member's own line (S1's)
  * under the name when no role is said there.
  */
-function FlowPeople({ members, chips, doors }: { members: OrderMembers | null; chips: readonly PersonChip[]; doors: ReactNode }) {
+function FlowPeople({ members, count, chips, doors }: { members: OrderMembers | null; count: number; chips: readonly PersonChip[]; doors: ReactNode }) {
   const t = useT('orders')
   const f = useFlowWords()
   const reading = members?.state === 'reading'
@@ -184,7 +187,7 @@ function FlowPeople({ members, chips, doors }: { members: OrderMembers | null; c
       title={t('overview.people.title')}
       icon={<Users aria-hidden />}
       tone="blue"
-      count={chips.length}
+      count={count /* owr-s2-42 item 2: the members only (0: no count) */}
       answer={reading ? null : answer}
       aside={
         <>

@@ -11,7 +11,8 @@
 .fw-claim-reading { display: flex; flex-direction: column; min-width: 0; }
 
 .fw-pord-choices { display: grid; gap: var(--nds-space-8); min-width: 0; }
-.fw-pord-choice { display: flex; align-items: center; gap: var(--nds-space-12); width: 100%; padding: var(--nds-space-12) var(--nds-space-14); border: 1.5px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface); color: var(--nds-text); text-align: left; font: inherit; cursor: pointer; min-width: 0; }
+/* owr-s2-42 (item 8, look round 8 M-40; P/v2.css:856 `.choice{…border-radius:12px…}`): the card's corner 12 — the DS's `--nds-radius-2xl` (12 px). */
+.fw-pord-choice { display: flex; align-items: center; gap: var(--nds-space-12); width: 100%; padding: var(--nds-space-12) var(--nds-space-14); border: 1.5px solid var(--nds-border); border-radius: var(--nds-radius-2xl); background: var(--nds-surface); color: var(--nds-text); text-align: left; font: inherit; cursor: pointer; min-width: 0; }
 .fw-pord-choice:hover { border-color: var(--nds-border-strong); }
 .fw-pord-choice:focus-visible, .fw-pord-choice:has(.fw-pord-choice-r:focus-visible) { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-pord-choice[aria-disabled='true'] { cursor: not-allowed; opacity: 0.6; }

@@ -36,6 +36,8 @@ import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../../
 import { pictureKindOf, type PictureChoice } from '../../../../lib/record-picture/order-picture'
 import { draftPictureUpload } from '../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import { draftLoadOf } from '../record/with-sales' // owr-s2-4 step 5 (O16) · owr-s2-36 step 1 (S2-18): the page read decides
+import { requestHeadOf, requestTitleOf } from './request-title' // owr-s2-42 item 3: the chat's title = the band's (ONE rule)
+import { useFlowWords } from '../record/flow-words' // owr-s2-42 item 3: "New order", "Draft order" (the band's words)
 import { abilitiesOf, recordTabs } from '../model' // owr-s2-4 (C-O7)
 // ---- end owb-of5
 
@@ -619,7 +621,10 @@ function OfficeDraftContainer() {
   const filesRow = rowFilesId ? rows.find((row) => row.id === rowFilesId) : undefined
 
   // The draft's office thread (office notes allowed; the customer reads its messages in the portal), docked by the record frame.
-  const title = record ? draftTitleOf(record.request, t, locale, words.day) : ''
+  // owr-s2-42 (item 3, look round 8 S2-17; prototype chat.js:28 `${officeNo(o)} · ${o.subject || 'New order'}`): the order chat's title is the
+  // band's — "SEED-RQ-0001 · New order" through the ONE rule (order-title), never the first line's style; a draft "Draft order · …" (D7).
+  const flow = useFlowWords()
+  const title = record ? requestTitleOf(requestHeadOf(band, record.request), { draft: flow('owr.band.draft'), newOrder: flow('owr.band.newOrder') }) : ''
   const thread = record ? <OfficeRecordThread docked record={{ type: 'PortalOrderRequest', id: record.request.id, companyId: null }} title={title} recordLabel={title} party={office ? { id: office.request.party.id, name: office.request.party.name } : null} partyRole="customer" /> : null
 
   return (
