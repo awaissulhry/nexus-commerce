@@ -47,6 +47,8 @@ export const EMPLOYEE_LIMITS = {
   displayName: 40,
   code: 24,
   text: 80,
+  /** owr-b-47: the phone the office may call (Edit profile, "Phone (not needed)"). */
+  phone: 30,
   reason: 500,
   weeklyMinutes: { min: 1, max: 4800 },
   /** "Starting in 14 days". */

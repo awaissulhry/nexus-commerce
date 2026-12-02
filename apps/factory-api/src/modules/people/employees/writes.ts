@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { FIELDS_PERSONAL_VIEW } from '@nexus/factory-domain/fields/permissions'
 import { PEOPLE_EMPLOYEES_MANAGE, PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
 import {
   cleanCode,
@@ -334,6 +335,8 @@ export interface UpdateBody {
   readonly endDate?: BusinessDate | null | undefined
   readonly department?: string | null | undefined
   readonly jobRole?: string | null | undefined
+  /** owr-b-47: personal; refused unless the caller holds fields.personal.view on the person. */
+  readonly phone?: string | null | undefined
   readonly siteId?: string | undefined
   readonly homeLineId?: string | null | undefined
   readonly contract?: EmployeeContract | null | undefined
@@ -365,6 +368,9 @@ const TEXT_FIELDS = ['department', 'jobRole'] as const
 export async function updateEmployee(caller: CommandCaller, employeeId: string, body: UpdateBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = await writableEmployee(caller, context, employeeId)
+  // owr-b-47: the phone is personal — neither read nor written without fields.personal.view on the person (nothing is changed).
+  const seesPhone = may(context, FIELDS_PERSONAL_VIEW, known)
+  if (body.phone !== undefined && !seesPhone) throw new ForbiddenError("Only someone who may read a person's personal data may change their phone.")
   if (body.siteId !== undefined && body.siteId !== known.siteId) {
     const target = await caller.withClient((client) => client.site.findUnique({ where: { id: body.siteId! }, select: { id: true, companyId: true } }))
     if (!target) throw bodyIssue('siteId', 'Not a site of the group.')
@@ -424,6 +430,7 @@ export async function updateEmployee(caller: CommandCaller, employeeId: string, 
     set('startDate', draft.startDate, dayOf(row.startDate), dateOf(draft.startDate))
     set('endDate', draft.endDate, dayOrNull(row.endDate), draft.endDate === null ? null : dateOf(draft.endDate))
     for (const field of TEXT_FIELDS) set(field, draft[field], row[field])
+    if (body.phone !== undefined) set('phone', body.phone === null ? null : body.phone.trim() || null, row.phone)
     set('contract', draft.contract, row.contract)
     set('weeklyMinutes', draft.weeklyMinutes, row.weeklyMinutes)
     set('siteId', siteId, row.siteId)
@@ -432,7 +439,7 @@ export async function updateEmployee(caller: CommandCaller, employeeId: string, 
     if (roleSheetId) set('roleSheetId', null, roleSheetId)
     if (fields.length === 0) {
       tools.audit({ action: 'people.updateEmployee', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { unchanged: true } })
-      return { employee: await employeeView(tx, row, today) }
+      return { employee: await employeeView(tx, row, today, { phone: seesPhone }) }
     }
     if (moving) {
       // A team and a loan belong to a site: the membership ends today; a planned or running loan stops the move.
@@ -445,7 +452,7 @@ export async function updateEmployee(caller: CommandCaller, employeeId: string, 
     tools.audit({ action: 'people.updateEmployee', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: saved.siteId, before: auditedEmployee(row), after: auditedEmployee(saved), ...(body.reason ? { reason: body.reason } : {}) })
     tools.emit({ type: 'employee.updated', subject: row.id, companyId: row.companyId, siteId: saved.siteId, payload: { employeeId: row.id, change: moving ? 'MOVED_SITE' : 'EDITED', fields, workerId: null, by: 'OFFICE' } })
     if (roleSheetId) roleSheetClearedByMove(tools, { employeeId: row.id, companyId: row.companyId, toSiteId: saved.siteId, roleSheetId })
-    return { employee: await employeeView(tx, saved, today) }
+    return { employee: await employeeView(tx, saved, today, { phone: seesPhone }) }
   })
   return result
 }
