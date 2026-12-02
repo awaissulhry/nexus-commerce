@@ -6,7 +6,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { liveMatches, useLive } from '../../../quality/_shared/hooks'
-import { failedRead, problemKey, reading, ready, type Notice, type Read } from '../../../quality/_shared/model'
+import { failedAgain, failedRead, problemKey, reading, ready, type Notice, type Read } from '../../../quality/_shared/model'
 import {
   addCoverage,
   archiveCoverage,
@@ -144,7 +144,7 @@ function CertificateRecordContainer({ certificateId }: { certificateId: string }
         setLapse((current) => ({ ...current, date: defaultLapseDate(read.validTo) }))
       }
     } catch (error) {
-      setDetail(failedRead(problemKey(error)))
+      setDetail(failedAgain(problemKey(error)))
     }
   }, [api, can.view, certificateId])
 

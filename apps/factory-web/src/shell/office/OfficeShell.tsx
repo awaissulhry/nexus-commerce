@@ -13,7 +13,7 @@ import { recallScope, rememberScope, SCOPE_COOKIE } from '../../lib/session/scop
 import { permissionCheck, splitOfficePath, type OfficeSession } from '../../lib/session/session'
 import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvider'
 import { liveBus } from '../live/bus'
-import { useLiveState } from '../live/use-live'
+import { useLiveStale, useLiveState } from '../live/use-live'
 import { isWindowPage, officeNavFor } from '../nav/office-nav'
 // owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
 import { officePlacesFor, personMenuPages } from '../nav/office-nav'
@@ -101,6 +101,9 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
   // B-W2b-05 (COL-077): the tab's ONE live connection stays open while the Office is (the bell and every page share it).
   useEffect(() => liveBus().subscribe({}), [])
   const live = useLiveState()
+  // owr-b-40: a page's background read failed (the page kept what it showed): the quiet line; another page forgets it.
+  const stale = useLiveStale()
+  useEffect(() => liveBus().clearStale(), [path])
 
   // B-W2b-05 (PLT-162): the page of each area this person used last (owr-b-3: the phone person menu's area rows open there).
   const personKey = `${person.tenantId}:${person.userId}`
@@ -133,6 +136,7 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
           path,
           frame,
           live,
+          stale,
           lastPages,
           switcher: { companies: session.companies, company, sites: session.sites, site: scope.siteId, path, limited: scope.limited },
           user: { displayName: session.user.displayName, email: session.user.email },
@@ -150,6 +154,7 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
         onNavigate={(href) => router.push(carryParty(href, path, search))}
         onSiteChange={setSite}
         onPaletteQuery={recordSearch.onQuery}
+        onRefresh={() => liveBus().resync()}
         onSignOut={() => {
           void signOut(browserApi())
             .catch(() => undefined)

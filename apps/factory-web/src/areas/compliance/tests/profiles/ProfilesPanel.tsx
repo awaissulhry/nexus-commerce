@@ -6,7 +6,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { csvLine, downloadText, liveMatches, useLive } from '../../../quality/_shared/hooks'
-import { failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
+import { failedAgain, failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
 import { writeProblemKey } from '../declarations/model'
 import { DEPTH_NAMESPACE } from '../substances/frame/parts'
 import type { PageFrame } from '../substances/frame/views'
@@ -57,18 +57,23 @@ export function ProfilesPanel({ frame }: { frame: PageFrame }) {
 
   const go = useCallback((change: Partial<ProfilesAddress>) => router.replace(`${pathname}${profilesAddressText({ ...address, ...change })}`, { scroll: false }), [router, pathname, address])
   const { state, kind, q } = address
+  // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
+  // a new filter never shows old rows.
+  const shownAsk = useRef<string | null>(null)
   const read = useCallback(async () => {
     if (!can.view) return
     const mine = ++turn.current
+    const asked = JSON.stringify({ state, kind, q })
     try {
       const value = await listProfiles(api, { state, kind, q })
       if (mine !== turn.current) return
       setList(ready(value))
+      shownAsk.current = asked
       setAsOf(value.asOf)
       setUpdates(0)
       setSelected((current) => current.filter((id) => value.profiles.some((row) => row.material.id === id)))
     } catch (error) {
-      if (mine === turn.current) setList(failedRead(problemKey(error)))
+      if (mine === turn.current) setList(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
     }
   }, [api, can.view, state, kind, q])
   useEffect(() => {

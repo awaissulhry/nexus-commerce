@@ -5,7 +5,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { liveMatches, useLive, useRecordTab, useStepUp } from '../../_shared/hooks'
-import { failedRead, problemKey, qualityCan, ready, reading, type Read } from '../../_shared/model'
+import { failedAgain, problemKey, qualityCan, ready, reading, type Read } from '../../_shared/model'
 import { RecordWaiting } from '../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import { QUALITY_WAITING } from '../../_shared/parts'
 import { getInline, type Inline } from '../depth/api'
@@ -44,7 +44,7 @@ function Container({ checkId }: { checkId: string }) {
     try {
       setRead(ready(await getInline(api, checkId)))
     } catch (error) {
-      setRead(failedRead(problemKey(error)))
+      setRead(failedAgain(problemKey(error)))
     }
   }, [api, checkId, depth.inprocessView])
 

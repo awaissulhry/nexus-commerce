@@ -61,6 +61,19 @@ export interface LiveBus {
   watch(onState: () => void): () => void
   /** How many connections this bus opened in all (the live check counts one per tab). */
   opened(): number
+  /**
+   * owr-b-40: a page's read failed while the page showed what it had read before (a background read: the fallback poll, a
+   * reconnect, a live hint). The page stays as it is — the record, the person's typing — and the frame says quietly that it
+   * could not refresh. Called from inside a page's state update: the watchers hear of it right after (a microtask). `failure`: one
+   * token per failed read — React may run that update again (strict mode, a later render), and the same failure marks only once.
+   */
+  markStale(failure?: object): void
+  /** Whether a read failed since the last read-again that answered (the frame's quiet "Couldn't refresh — Retry"). */
+  stale(): boolean
+  /** The quiet line's Retry: the mark goes, and every listener reads again now. */
+  resync(): void
+  /** The mark goes (the person went to another page). */
+  clearStale(): void
 }
 
 /** A `change` message's data, or null when it is not one. */
@@ -83,6 +96,12 @@ export function parseLiveData(text: string): LiveChange | null {
 
 export const LIVE_POLL_MS = 30_000
 
+/**
+ * owr-b-40: after a read-again (the fallback poll, a reconnect) the "could not refresh" mark waits this long before it goes: a
+ * read that fails again keeps it, with no blink every 30 s; reads that answer let it go.
+ */
+export const STALE_GRACE_MS = 5_000
+
 export function createLiveBus(options: LiveBusOptions): LiveBus {
   const listeners = new Set<LiveListener>()
   const watchers = new Set<() => void>()
@@ -96,7 +115,23 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
   let readyOnce = false
   let poll: unknown = null
   let opened = 0
+  let staleNow = false
+  let staleClear: ReturnType<typeof setTimeout> | null = null
+  const marked = new WeakSet<object>()
 
+  const notify = () => {
+    for (const watcher of [...watchers]) watcher()
+  }
+  const setStale = (next: boolean) => {
+    if (staleClear !== null) {
+      clearTimeout(staleClear)
+      staleClear = null
+    }
+    if (next === staleNow) return
+    staleNow = next
+    // owr-b-40: the mark is set from inside a page's state update; the frame (a watcher) hears of it right after.
+    queueMicrotask(notify)
+  }
   const setState = (next: LiveState) => {
     if (next === current) return
     current = next
@@ -105,18 +140,28 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
       stop(poll)
       poll = null
     } else if (next !== 'live' && poll === null && listeners.size > 0 && readyOnce) {
-      poll = every(resyncAll, pollMs)
+      poll = every(readAgain, pollMs)
     }
-    for (const watcher of [...watchers]) watcher()
+    notify()
   }
   const resyncAll = () => {
     for (const listener of [...listeners]) listener.onResync?.()
+  }
+  // owr-b-40: an automatic read-again (the fallback poll, a reconnect) lets the mark go after STALE_GRACE_MS, unless a read fails again.
+  const readAgain = () => {
+    if (staleNow && staleClear === null) {
+      staleClear = setTimeout(() => {
+        staleClear = null
+        setStale(false)
+      }, STALE_GRACE_MS)
+    }
+    resyncAll()
   }
   const onReady = () => {
     const again = readyOnce
     readyOnce = true
     setState('live')
-    if (again) resyncAll()
+    if (again) readAgain()
   }
   const onChange = (event: MessageEvent<string>) => {
     const change = parseLiveData(event.data)
@@ -156,7 +201,11 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
     source = null
     readyOnce = false
     current = options.open ? 'connecting' : 'offline'
-    for (const watcher of [...watchers]) watcher()
+    // owr-b-40: no listener reads any more: the mark goes too.
+    if (staleClear !== null) clearTimeout(staleClear)
+    staleClear = null
+    staleNow = false
+    notify()
   }
 
   return {
@@ -184,6 +233,19 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
       return () => watchers.delete(onState)
     },
     opened: () => opened,
+    markStale(failure) {
+      if (failure) {
+        if (marked.has(failure)) return
+        marked.add(failure)
+      }
+      setStale(true)
+    },
+    stale: () => staleNow,
+    resync() {
+      setStale(false)
+      resyncAll()
+    },
+    clearStale: () => setStale(false),
   }
 }
 
@@ -198,4 +260,19 @@ export function liveBus(): LiveBus {
     if (typeof window !== 'undefined' && process.env.NODE_ENV !== 'production') (window as unknown as { __nexusLiveBus?: LiveBus }).__nexusLiveBus = tabBus
   }
   return tabBus
+}
+
+/**
+ * owr-b-40: a read that failed, as a state update. While the page shows what it read before (`shown`), the page stays as it is —
+ * the record, the list, the person's typing — and the frame says quietly that it could not refresh (with Retry); with nothing
+ * shown yet the update is `failed` (the page's error view, as before). Each call is ONE failure with its own token: React may run
+ * the update again (strict mode, a later render after Retry), and that marks nothing new. A model's `failedAgain` uses it.
+ */
+export function keptOnFailure<R>(failed: R, shown: (current: R) => boolean): (current: R) => R {
+  const failure = {}
+  return (current) => {
+    if (!shown(current)) return failed
+    liveBus().markStale(failure)
+    return current
+  }
 }

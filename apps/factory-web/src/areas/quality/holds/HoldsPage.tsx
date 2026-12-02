@@ -10,7 +10,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 // B-TH-270 (PL6): the hold's thread docked in its review window (the record panels' Activity tab went).
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
 import { csvLine, downloadText, isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/hooks'
-import { failedRead, newNcrAddress, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
+import { failedAgain, failedRead, newNcrAddress, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
 import { editHold, getHold, getHoldSettings, holdCounts, holdPeople, holdReasons, listHolds, releaseHold, saveHoldSettings, type EditBody, type Hold, type HoldCounts, type HoldDetail, type HoldSettingsAnswer, type Person } from './api'
 import {
   bulkNotice,
@@ -148,7 +148,7 @@ function HoldsContainer() {
       setUpdates(0)
     } catch (error) {
       if ((error as { name?: string } | null)?.name === 'AbortError') return
-      setRows(failedRead(problemKey(error)))
+      setRows(failedAgain(problemKey(error)))
     }
   }, [api, can.holdsView, queryKey])
 
@@ -157,7 +157,7 @@ function HoldsContainer() {
     try {
       setCounts(ready(await holdCounts(api)))
     } catch (error) {
-      setCounts(failedRead(problemKey(error)))
+      setCounts(failedAgain(problemKey(error)))
     }
   }, [api, can.holdsView])
 
@@ -169,7 +169,7 @@ function HoldsContainer() {
       setDetail(ready(answer))
       setDetails((current) => (current[openId] ? { ...current, [openId]: answer } : current))
     } catch (error) {
-      setDetail(failedRead(problemKey(error)))
+      setDetail(failedAgain(problemKey(error)))
     }
   }, [api, can.holdsView, openId])
 

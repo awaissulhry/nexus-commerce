@@ -10,7 +10,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { csvLine, downloadText, isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/hooks'
 import { listLots, type Lot } from '../_shared/lots'
-import { failedRead, newNcrAddress, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
+import { failedAgain, failedRead, newNcrAddress, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
 import { PlaceHold, type PlaceHoldPrefill } from '../holds/place/PlaceHold'
 import {
   assignInspections,
@@ -192,11 +192,15 @@ function InspectionsContainer() {
     [kindFilter, openId, pathname, router, view],
   )
 
+  // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
+  // a new filter never shows old rows.
+  const shownAsk = useRef<string | null>(null)
   const load = useCallback(async () => {
     if (!can.inspectionsView) return
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
+    const asked = JSON.stringify({ kind, kindFilter, view, limit, siteKey })
     try {
       if (kind === 'inspections') {
         // B-W2b-127: the kinds this view reads for this person; each read fails on its own (a banner), the final one decides the frame.
@@ -236,11 +240,12 @@ function InspectionsContainer() {
       } else {
         setLots(failedRead('problem.forbidden'))
       }
+      shownAsk.current = asked
       setAsOf(new Date().toISOString())
       setUpdates(0)
     } catch (error) {
       if ((error as { name?: string } | null)?.name === 'AbortError') return
-      const problem = failedRead<never>(problemKey(error))
+      const problem = shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead<never>(problemKey(error))
       if (kind === 'inspections') setRows(problem)
       else if (kind === 'releases') setReleases(problem)
       else setLots(problem)
@@ -284,7 +289,7 @@ function InspectionsContainer() {
     try {
       setRule(ready(await getReleaseRule(api, companyId)))
     } catch (error) {
-      setRule(failedRead(problemKey(error)))
+      setRule(failedAgain(problemKey(error)))
     }
   }, [api, can.inspectionsView, companyId])
 

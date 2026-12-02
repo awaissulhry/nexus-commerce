@@ -8,7 +8,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { companyPrefix } from '../../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { isStepUpCancelled, liveMatches, useLive } from '../../../../quality/_shared/hooks'
-import { failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../../quality/_shared/model'
+import { failedAgain, failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../../quality/_shared/model'
 import { pickerReasons, type PickerReason } from '../../../../_shared/reasons/api'
 import { RegisterMessages } from '../../view/parts'
 import { cancelRecall, closeRecall, editRecall, getRecall, holdRecall, publishRecallNotice, recordProgress, startRecall, withdrawRecallNotice, type HoldsAnswer, type RecallDetail } from '../api'
@@ -59,7 +59,7 @@ function RecallContainer({ recallId }: { recallId: string }) {
     try {
       setRecall(ready(await getRecall(api, recallId)))
     } catch (error) {
-      setRecall((current) => (current.value ? { value: current.value, problem: problemKey(error) } : failedRead(problemKey(error))))
+      setRecall(failedAgain(problemKey(error)))
     }
   }, [api, recallId])
 

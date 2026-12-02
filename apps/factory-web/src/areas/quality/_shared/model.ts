@@ -1,3 +1,4 @@
+import { keptOnFailure } from '../../../shell/live/bus'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 
 /**
@@ -19,6 +20,16 @@ export interface Read<T> {
 export const reading = <T>(): Read<T> => ({ value: null, problem: null })
 export const ready = <T>(value: T): Read<T> => ({ value, problem: null })
 export const failedRead = <T>(problem: string): Read<T> => ({ value: null, problem })
+/**
+ * owr-b-40: a read that failed, as a state update. While the page shows what it read before, it stays as it is — the record,
+ * the list, the person's typing — and the frame says quietly that it could not refresh (with Retry); with nothing shown yet it
+ * is the failure (the page's error view, as before). For the reads a live hint, a reconnect or the fallback poll repeats.
+ * One call = one failure (keptOnFailure): React running the update again marks the tab only once.
+ */
+export const failedAgain = (problem: string) => {
+  const kept = keptOnFailure<Read<unknown> | null>(failedRead(problem), (current) => current !== null && current.value !== null)
+  return <R extends Read<unknown> | null>(current: R): R => kept(current) as R
+}
 
 export type Tone = 'success' | 'info' | 'warning' | 'danger'
 

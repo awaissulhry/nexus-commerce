@@ -9,7 +9,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, liveMatches, useLive, useRecordTab, useStepUp } from '../../_shared/hooks'
-import { failedRead, hasIssue, newNcrAddress, problemKey, qualityCan, ready, reading, refusalLines, type Notice, type Read } from '../../_shared/model'
+import { failedAgain, failedRead, hasIssue, newNcrAddress, problemKey, qualityCan, ready, reading, refusalLines, type Notice, type Read } from '../../_shared/model'
 import { RecordWaiting } from '../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import { QUALITY_WAITING } from '../../_shared/parts'
 import { PlaceHold, type PlaceHoldPrefill } from '../../holds/place/PlaceHold'
@@ -148,17 +148,17 @@ function Container({ inspectionId }: { inspectionId: string }) {
       const workOrderId = answerRead.inspection.workOrderId
       getFinalState(api, workOrderId)
         .then((state) => setFinal(ready(state)))
-        .catch((error: unknown) => setFinal(failedRead(problemKey(error))))
+        .catch((error: unknown) => setFinal(failedAgain(problemKey(error))))
       listReleases(api, { workOrderId, limit: 200 })
         .then((list) => setReleases(ready(list)))
-        .catch((error: unknown) => setReleases(failedRead(problemKey(error))))
+        .catch((error: unknown) => setReleases(failedAgain(problemKey(error))))
       if (can.workOrdersView) {
         getWorkOrderCells(api, workOrderId)
           .then((workOrder) => setStyle(ready({ code: workOrder.style.code, name: workOrder.style.name })))
           .catch(() => setStyle(null))
       }
     } catch (error) {
-      setRead(failedRead(problemKey(error)))
+      setRead(failedAgain(problemKey(error)))
     }
   }, [api, can.inspectionsView, can.workOrdersView, inspectionId])
 

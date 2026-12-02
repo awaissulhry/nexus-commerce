@@ -540,7 +540,10 @@
   },
   "live": {
     "paused": "Aggiornamenti in pausa — riconnessione…",
-    "offline": "Non in diretta: rilegge ogni 30 s"
+    "offline": "Non in diretta: rilegge ogni 30 s",
+    "stale": "Aggiornamento non riuscito",
+    "staleTip": "Vedi l'ultima lettura riuscita; quello che hai scritto resta. Riprova rilegge la pagina.",
+    "retry": "Riprova"
   },
   "window": {
     "back": "Torna all'ufficio",

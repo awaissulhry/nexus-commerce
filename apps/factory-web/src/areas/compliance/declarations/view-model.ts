@@ -1,3 +1,4 @@
+import { keptOnFailure } from '../../../shell/live/bus'
 import type { LiveState } from '../../quality/_shared/model'
 import type { Coverage, CoverageRow, DocKind, ListAnswer, PackView, Preview, Unrecorded } from './api'
 import type { ContentDraft, DeclarationsAddress, DeclarationsCan, Problem, RecordAddress, RecordDoc } from './model'
@@ -8,6 +9,16 @@ export type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready
 export const loadingRead = { status: 'loading' } as const
 export const readyRead = <T>(value: T): Read<T> => ({ status: 'ready', value })
 export const failedRead = <T>(problem: string): Read<T> => ({ status: 'error', problem })
+/**
+ * owr-b-40: a read that failed, as a state update. While the page shows what it read before, it stays as it is — the record,
+ * the list, the person's typing — and the frame says quietly that it could not refresh (with Retry); with nothing shown yet it
+ * is the failure (the page's error view, as before). For the reads a live hint, a reconnect or the fallback poll repeats.
+ * One call = one failure (keptOnFailure): React running the update again marks the tab only once.
+ */
+export const failedAgain = (problem: string) => {
+  const kept = keptOnFailure<Read<unknown> | null>(failedRead(problem), (current) => current?.status === 'ready')
+  return <R extends Read<unknown> | null>(current: R): R => kept(current) as R
+}
 export const valueOf = <T>(read: Read<T> | null | undefined): T | null => (read && read.status === 'ready' ? read.value : null)
 
 /** A line the page says after a write, and what a bulk write could not do. */

@@ -6,7 +6,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { csvLine, downloadText, liveMatches, useLive } from '../../../quality/_shared/hooks'
-import { failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
+import { failedAgain, failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
 import { todayInRome, writeProblemKey } from '../declarations/model'
 import { listProfiles } from '../profiles/api'
 import { createPlan, createVersion, editPlan, listPlans, listRules, listSubstances, listVersions, loadStarter, switchPlan, switchRule, type PlansAnswer, type RulesAnswer, type SubstancesAnswer, type TestPlan, type VersionsAnswer } from './api'
@@ -72,29 +72,34 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
   const { part, list, q, all } = address
   const status = all ? ('ALL' as const) : null
 
+  // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
+  // a new filter never shows old rows.
+  const shownAsk = useRef<string | null>(null)
   const read = useCallback(async () => {
     if (!can.view) return
     const mine = ++turn.current
+    const asked = JSON.stringify({ part, list, status, q })
     const done = (at: string) => {
       if (mine !== turn.current) return false
+      shownAsk.current = asked
       setAsOf(at)
       setUpdates(0)
       return true
     }
     if (part === 'substances') {
-      listVersions(api).then((value) => mine === turn.current && setVersions(ready(value)), (error: unknown) => mine === turn.current && setVersions(failedRead(problemKey(error))))
+      listVersions(api).then((value) => mine === turn.current && setVersions(ready(value)), (error: unknown) => mine === turn.current && setVersions(failedAgain(problemKey(error))))
       try {
         const value = await listSubstances(api, { list, status, q })
         if (done(value.asOf)) setSubstances(ready(value))
       } catch (error) {
-        if (mine === turn.current) setSubstances(failedRead(problemKey(error)))
+        if (mine === turn.current) setSubstances(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
       }
     } else if (part === 'rules') {
       try {
         const value = await listRules(api, { q, status })
         if (done(value.asOf)) setRules(ready(value))
       } catch (error) {
-        if (mine === turn.current) setRules(failedRead(problemKey(error)))
+        if (mine === turn.current) setRules(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
       }
     } else {
       listRules(api, {}).then((value) => setRules(ready(value)), () => undefined)
@@ -102,7 +107,7 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
         const value = await listPlans(api, { status })
         if (done(value.asOf)) setPlans(ready(value))
       } catch (error) {
-        if (mine === turn.current) setPlans(failedRead(problemKey(error)))
+        if (mine === turn.current) setPlans(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
       }
     }
   }, [api, can.view, part, list, status, q])

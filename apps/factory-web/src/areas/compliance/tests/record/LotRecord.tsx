@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { StoreError } from '../../../../record-panels/store'
 import { liveMatches, useLive } from '../../../quality/_shared/hooks'
-import { failedRead, problemKey, qualityCan, reading, ready, refusalLines, type Notice, type Read } from '../../../quality/_shared/model'
+import { failedAgain, problemKey, qualityCan, reading, ready, refusalLines, type Notice, type Read } from '../../../quality/_shared/model'
 import { attachDocument, decideLot, downloadAddress, getLot, pickedFile, recordResult, type LotDecision, type LotDetail, type PickedFile, type RecordAnswer, type WorkOrderUse } from '../api'
 import { blankDocument, blankResult, decimalText, recordResultHeld, tabOf, type DocumentDraft, type RecordDialog, type ResultDraft } from '../model'
 import { LabMessages } from '../view/parts'
@@ -72,7 +72,7 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
       setDetail(ready(read))
       setAsOf(new Date().toISOString())
     } catch (error) {
-      setDetail(failedRead(problemKey(error)))
+      setDetail(failedAgain(problemKey(error)))
     }
   }, [api, can.lotsView, lotId])
 

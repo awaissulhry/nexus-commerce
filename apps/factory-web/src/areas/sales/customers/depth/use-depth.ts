@@ -44,6 +44,7 @@ import {
   blankRequirement,
   depthCan,
   endReasonProblem,
+  failedAgain,
   failedRead,
   holdDraftProblem,
   holdRefusal,
@@ -94,11 +95,11 @@ export function useCustomerDepth(partyId: string) {
   const [requirements, setRequirements] = useState<Read<Requirements>>(LOADING)
   const [privacy, setPrivacy] = useState<Read<Privacy>>(LOADING)
 
-  const readOne = useCallback(async <T,>(work: () => Promise<T>, set: (read: Read<T>) => void) => {
+  const readOne = useCallback(async <T,>(work: () => Promise<T>, set: (read: Read<T> | ReturnType<typeof failedAgain>) => void) => {
     try {
       set(ready(await work()))
     } catch (error) {
-      set(failedRead(problemOf(error)))
+      set(failedAgain(problemOf(error)))
     }
   }, [])
   const loadGlance = useCallback(() => readOne(() => readGlance(api, partyId, companyId), setGlance), [api, companyId, partyId, readOne])

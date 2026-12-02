@@ -25,7 +25,7 @@ import { readProblem } from '../../../orders/model'
 import { approveDeliveryAddress, createRider, readPartyUsage, readRiders, refuseDeliveryAddress, setRiderTeam, type PartyUsage, type RidersView } from './api'
 import type { PeopleChip } from './answer'
 import { addressShort, addressText, type AddressAct, type AddressRow } from './addresses'
-import { addressAnchor, failedRead, peopleCan, personAnchor, READING, readyRead, readsSettled /* F-CA-fx5 */, said, valueOf, type Read } from './model'
+import { addressAnchor, failedAgain, failedRead, peopleCan, personAnchor, READING, readyRead, readsSettled /* F-CA-fx5 */, said, valueOf, type Read } from './model'
 import type { PersonAct, PersonRow } from './people'
 import { riderAnchor, type RiderAct, type RiderRow } from './riders' // F-CA-208
 import { addRiderProblem, PEOPLE_TAB_START, peopleTabModel, teamProblem, type AddRiderDialog, type FoundParty, type TeamDialog, type PeopleMtm, type PeopleNotice, type PeopleNotices, type PeopleTabActions, type PeopleTabModel, type PeopleTabState } from './tab'
@@ -101,7 +101,7 @@ export function usePeopleTab(input: PeopleTabInput): PeopleTabContainer {
     try {
       setUsage(readyRead(await readPartyUsage(api, partyId)))
     } catch (error) {
-      setUsage(failedRead(readProblem(error)))
+      setUsage(failedAgain(readProblem(error)))
     }
   }, [api, can.view, on, partyId])
   const loadApprover = useCallback(async () => {
@@ -121,7 +121,7 @@ export function usePeopleTab(input: PeopleTabInput): PeopleTabContainer {
     try {
       setProfiles(readyRead(await listProfiles(api, { partyId })))
     } catch (error) {
-      setProfiles(failedRead(readProblem(error)))
+      setProfiles(failedAgain(readProblem(error)))
     }
   }, [api, can.measurements, on, partyId])
   const loadRiders = useCallback(async () => {
@@ -129,7 +129,7 @@ export function usePeopleTab(input: PeopleTabInput): PeopleTabContainer {
     try {
       setRiders(readyRead(await readRiders(api, partyId)))
     } catch (error) {
-      setRiders(failedRead(readProblem(error)))
+      setRiders(failedAgain(readProblem(error)))
     }
   }, [api, can.view, on, partyId])
   useEffect(() => {

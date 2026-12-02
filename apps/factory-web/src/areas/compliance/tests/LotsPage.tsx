@@ -8,7 +8,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { csvLine, downloadText, isStepUpCancelled, liveMatches, useLive, useStepUp } from '../../quality/_shared/hooks'
 import { LIST_MAX, listLots, type Lot } from '../../quality/_shared/lots'
-import { failedRead, problemKey, qualityCan, reading, ready, type Notice, type Read } from '../../quality/_shared/model'
+import { failedAgain, failedRead, problemKey, qualityCan, reading, ready, type Notice, type Read } from '../../quality/_shared/model'
 import { getSettings, saveSettings, type LabSettings } from './api'
 import { capped as isCapped, crViWord, hasMore, isWaitingEvidence, loosens, lotsCsvRows, tileCounts, viewFromAddress, viewQuery, viewRows, type ListDialog, type LotTile, type LotView, type RuleDraft, type TileCount } from './model'
 import { lotHref, LotsView } from './view/LotsView'
@@ -71,6 +71,9 @@ function LotsContainer() {
   const request = useRef<AbortController | null>(null)
   const depth = useLotsDepth(prefix) // B-W2b-267: the view switch, the W2b tiles, two ⋯ items
 
+  // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
+  // a new filter never shows old rows.
+  const shownAsk = useRef<string | null>(null)
   const load = useCallback(
     async (size = limit) => {
       if (!can.lotsView) return
@@ -78,11 +81,13 @@ function LotsContainer() {
       const controller = new AbortController()
       request.current = controller
       const asked = viewQuery(view, query, size)
+      const askKey = JSON.stringify({ view, asked })
       try {
         const lots = await listLots(api, asked, controller.signal)
         if (controller.signal.aborted) return
         const shown = viewRows(view, lots)
         setRows(ready(shown))
+        shownAsk.current = askKey
         setMore(hasMore(view, lots.length, asked.limit ?? size))
         setCapped(isCapped(lots.length, asked.limit ?? size))
         setAsOf(new Date().toISOString())
@@ -90,7 +95,7 @@ function LotsContainer() {
         setSelected((current) => current.filter((id) => shown.some((row) => row.id === id)))
       } catch (error) {
         if ((error as { name?: string } | null)?.name === 'AbortError') return
-        setRows(failedRead(problemKey(error)))
+        setRows(shownAsk.current === askKey ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
       } finally {
         setLoadingMore(false)
       }
@@ -109,7 +114,7 @@ function LotsContainer() {
     try {
       setRule(ready(await getSettings(api, companyId)))
     } catch (error) {
-      setRule(failedRead(problemKey(error)))
+      setRule(failedAgain(problemKey(error)))
     }
   }, [api, can.lotsView, companyId])
 
