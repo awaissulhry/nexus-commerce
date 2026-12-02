@@ -14,6 +14,8 @@ import { deleteBlockers, isStorageKey } from './rules'
  *   files.presign_upload     files.presign_download     files.head     files.put     files.delete     files.read
  *
  * The ledger keeps the storage key, type and size of a call, never a file name (personal data) or a presigned URL.
+ * owr-b-42 (plan row 16): the two presigns are `signedHere` — signed on our side, nothing sent to the store — so they take no token
+ * from the account's rate bucket (a page of many small pictures no longer uses it up); every other step still runs for them.
  */
 
 export interface FileStoreAdapters {
@@ -51,11 +53,12 @@ export function fileStorage(gateway: Gateway, adapters: FileStoreAdapters): File
     presignUpload: (caller, accountId, target) =>
       gateway.call(
         gatewayAccount(caller, accountId),
-        { name: 'files.presign_upload', idempotent: true, request: { key: target.key, contentType: target.contentType, sizeBytes: target.sizeBytes } },
+        // owr-b-42: a presigned address is signed here (r2.ts getSignedUrl): no token from the store account's rate bucket.
+        { name: 'files.presign_upload', idempotent: true, signedHere: true, request: { key: target.key, contentType: target.contentType, sizeBytes: target.sizeBytes } },
         (call) => adapterFor(call.account).presignUpload(call, target),
       ),
     presignDownload: (caller, accountId, target) =>
-      gateway.call(gatewayAccount(caller, accountId), { name: 'files.presign_download', idempotent: true, request: { key: target.key } }, (call) =>
+      gateway.call(gatewayAccount(caller, accountId), { name: 'files.presign_download', idempotent: true, signedHere: true, request: { key: target.key } }, (call) =>
         adapterFor(call.account).presignDownload(call, target),
       ),
     // B-W2b-F56: a key storageKeyFor could not have made holds no object: null at once. Sent on, the store refuses the key,

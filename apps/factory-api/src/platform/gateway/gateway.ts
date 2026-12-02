@@ -26,7 +26,9 @@ import { ledgerSummary, scrubText, secretStrings } from './redact'
  *   5. circuit   after `circuitFailureThreshold` failed calls in a row the account is not called for the cool-down;
  *                then one trial call decides (limits.ts)
  *   6. rate      one token from the account's bucket; out of tokens the call waits up to `maxRateWaitMs`, then is
- *                refused as rate_limited (a job retries later)
+ *                refused as rate_limited (a job retries later). NOT for an operation `signedHere` (owr-b-42): it is made
+ *                on our side and sends nothing to the provider (a presigned address), so it takes no token; every
+ *                other step still runs for it
  *   7. call      `fn` with an AbortSignal and the account's timeout per attempt. A timeout, a network error, a 429 or
  *                a 5xx is retried with a growing wait ONLY for an idempotent operation; anything else is final
  *   8. ledger    exactly ONE IntegrationCall row per call, whatever happened: account, operation, request id,
@@ -68,6 +70,12 @@ export interface GatewayOperation extends OperationDescriptor {
   readonly maxRateWaitMs?: number
   /** What was asked, for the ledger (redacted; never the credentials). */
   readonly request?: unknown
+  /**
+   * owr-b-42 (plan row 16; the Owner's end list 17, his yes 2026-12-02): the operation is SIGNED HERE and sends nothing to the
+   * provider (a presigned address: a local signature with the account's key). It takes no token from the account's rate bucket
+   * (step 6) — that limit is for calls that reach the provider. Mode, the kill switch, the circuit and the ledger row stay.
+   */
+  readonly signedHere?: boolean
 }
 
 /** What `fn` gets for one attempt. */
@@ -298,13 +306,15 @@ export function createGateway(options: GatewayOptions): Gateway {
         await refuse('circuit_open', 'This account failed several calls in a row; it is rested before the next try.', circuit.retryAfterMs)
       }
       probe = circuit.probe
-      const maxWait = operation.maxRateWaitMs ?? settings.maxRateWaitMs
-      let take = await redisStep(limits.take(limitsOf, settings.clock.now().getTime()))
-      if (!take.allowed && take.waitMs <= maxWait) {
-        await settings.sleep(take.waitMs)
-        take = await redisStep(limits.take(limitsOf, settings.clock.now().getTime()))
+      if (operation.signedHere !== true) {
+        const maxWait = operation.maxRateWaitMs ?? settings.maxRateWaitMs
+        let take = await redisStep(limits.take(limitsOf, settings.clock.now().getTime()))
+        if (!take.allowed && take.waitMs <= maxWait) {
+          await settings.sleep(take.waitMs)
+          take = await redisStep(limits.take(limitsOf, settings.clock.now().getTime()))
+        }
+        if (!take.allowed) await refuse('rate_limited', "This account's rate limit is reached; try again later.", take.waitMs)
       }
-      if (!take.allowed) await refuse('rate_limited', "This account's rate limit is reached; try again later.", take.waitMs)
     } catch (error) {
       if (error instanceof GatewayRefusal) throw error
       settings.log?.error({ err: error, accountId: row.id }, 'gateway limits unavailable')

@@ -299,6 +299,38 @@ describe('gateway.call refusals: nothing is sent, the refusal is recorded', () =
     expect((await callsOf(id)).map((row) => row.status)).toEqual(['SUCCEEDED', 'SUCCEEDED', 'REFUSED', 'SUCCEEDED'])
   })
 
+  it('owr-b-42: an operation signed here (a presigned address) takes no rate token; the kill switch and the ledger still hold it', async () => {
+    const id = await account({ rateLimitBurst: 1, rateLimitPerMinute: 1 })
+    const g = gateway({ maxRateWaitMs: 0 })
+    const presign = () => g.call(gatewayAccount(as(office()), id), { name: 'files.presign_download', idempotent: true, signedHere: true }, ok)
+    const head = () => g.call(gatewayAccount(as(office()), id), { name: 'files.head', idempotent: true }, ok)
+    // Five presigns on a bucket of ONE token: none takes it.
+    for (let i = 0; i < 5; i++) expect(await presign()).toBe('ok')
+    // The one token is still there for a call that reaches the store; the next such call is refused.
+    expect(await head()).toBe('ok')
+    await expect(head()).rejects.toMatchObject({ reason: 'rate_limited' })
+    // Out of tokens, a presign still goes through.
+    expect(await presign()).toBe('ok')
+    // The kill switch still stops it, before anything is signed.
+    await admin(`UPDATE "IntegrationAccount" SET status = 'PAUSED' WHERE id = $1`, [id])
+    let signed = 0
+    await expect(
+      g.call(gatewayAccount(as(office()), id), { name: 'files.presign_download', idempotent: true, signedHere: true }, async () => {
+        signed++
+        return 'ok'
+      }),
+    ).rejects.toMatchObject({ reason: 'account_paused' })
+    expect(signed).toBe(0)
+    // ONE ledger row per call, the presigns included.
+    expect((await callsOf(id)).map((row) => `${row.operation}:${row.status}`)).toEqual([
+      ...Array.from({ length: 5 }, () => 'files.presign_download:SUCCEEDED'),
+      'files.head:SUCCEEDED',
+      'files.head:REFUSED',
+      'files.presign_download:SUCCEEDED',
+      'files.presign_download:REFUSED',
+    ])
+  })
+
   it('waits for a token when the wait is short', async () => {
     const id = await account({ rateLimitBurst: 1, rateLimitPerMinute: 60 })
     const waits: number[] = []
