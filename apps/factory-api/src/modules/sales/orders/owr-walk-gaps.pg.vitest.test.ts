@@ -152,7 +152,7 @@ describe('G1 a worker\'s question passed to the customer', () => {
     const ask = (read.json().asks as Json[]).find((row) => row.callId === S.call)
     // owr-s5-38 (S2's yes; P rec.js:463): the row names the basket as the floor does (its NAME), never its card code.
     expect(ask).toMatchObject({ typeCode: 'ASK_LOGO', to: 'DESIGNER', state: 'ASKED', basketCode: basketNameOfCode(S.basketCode), customerAskedAt: null, may: { askCustomer: true, giveAnswer: false } })
-    expect(ask.basketCode).not.toMatch(/^BN-/)
+    expect(ask!.basketCode).not.toMatch(/^BN-/)
     // owr-s2-9c (web B's ask 08:58): the piece picture, as the order read's line picture of the basket's line (or null: none to open).
     expect(ask).toHaveProperty('picture')
     const linePictures = ((await get('sales', `/sales/orders/${S.so2}`)).json().order.lines as Json[]).map((row) => row.picture?.fileId ?? null)
