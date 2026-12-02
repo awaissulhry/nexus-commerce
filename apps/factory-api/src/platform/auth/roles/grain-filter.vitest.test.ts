@@ -14,7 +14,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { defineManifest, defineRoutes, PUBLIC } from '../../../core/manifest'
-import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
+import { ROUTES_BOOT_TIMEOUT_MS, SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 
 /**
  * The money-grain wall on the app (features PLT-034, PLT-035), without a database: every answer is shaped by its
@@ -172,8 +172,10 @@ export default defineRoutes('quotes', manifest, async (app) => { app.get('/quote
     expect((await app.inject({ method: 'GET', url: '/quotes', headers: { 'x-test-session': 'office-none' } })).statusCode).toBe(200)
   })
 
+  // The run's one cold boot of every routes file (testing/timeouts.ts): until 12-02 the live stream test booted them all
+  // just before this file, and this test met vite's transforms already made.
   it('every real routes file names declared permissions (the app boots with them)', async () => {
     const app = await boot({ routesRoot: fileURLToPath(new URL('../../..', import.meta.url)) })
     expect(app.factoryRouteManifest.routes().length).toBeGreaterThan(20)
-  })
+  }, ROUTES_BOOT_TIMEOUT_MS)
 })
