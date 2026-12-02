@@ -362,6 +362,25 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.
     expect((await keptOf(photo)).keptInsideAt).toEqual(row.keptInsideAt)
   })
 
+  it('owr-s5-30: a keep writes ONE office row on the ORDER\'s Changes (FLOOR_PHOTO_KEPT, a lock; its after = the file id only), never a row the portal reads', async () => {
+    const photo = await plantFile()
+    await ok('sales', 'POST', keepUrl(photo), { salesOrderId: A.order })
+    const rows = await admin<{ audience: string; after: Json }>('SELECT audience, after FROM "AuditLog" WHERE action = $1 AND "recordType" = $2 AND "recordId" = $3 AND after->>\'fileId\' = $4', ['production.keepFloorPhoto', 'SalesOrder', A.order, photo])
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.audience).toBe('OFFICE')
+    // The file's id only: never a file name or words in a log value.
+    expect(rows[0]!.after).toEqual({ fileId: photo })
+    // The office's Changes tab: the order log names it (S2's map), with no from / to values.
+    const log = await ok('sales', 'GET', `/sales/orders/${A.order}/log`)
+    const kept = (log.rows as Json[]).filter((row) => row.action === 'FLOOR_PHOTO_KEPT')
+    expect(kept.length).toBeGreaterThanOrEqual(1)
+    expect(kept[0]).toMatchObject({ icon: 'lock', from: null, to: null })
+    // The customer's log never carries it (not on the ALLOW-list), whether or not the portal reads this order's log at all.
+    const portal = await call('portal', 'GET', `/portal/sales-orders/${A.order}/log`)
+    const portalRows = portal.statusCode === 200 ? ((portal.json() as Json).rows as Json[]) : []
+    expect(portalRows.filter((row) => row.action === 'FLOOR_PHOTO_KEPT')).toEqual([])
+  })
+
   it('the same key again answers the first keep (replayed), nothing written twice', async () => {
     const photo = await plantFile()
     const key = `ftf-keep-${run}`

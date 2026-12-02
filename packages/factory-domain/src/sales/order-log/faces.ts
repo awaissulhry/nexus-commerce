@@ -181,6 +181,8 @@ export const ORDER_LOG_ACTIONS = [
   'FILES_DOWNLOADED',
   'DESIGNER_GIVEN',
   'CHANGED_ON_FLOOR',
+  // owr-s5-29/30 (S5, S2's yes 2026-12-02): the office kept a floor photo inside (P fplus.js:215 fphKeep, internal) — office only.
+  'FLOOR_PHOTO_KEPT',
   'OTHER',
 ] as const
 export type OrderLogAction = (typeof ORDER_LOG_ACTIONS)[number]
@@ -231,6 +233,7 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   FILES_DOWNLOADED: 'download',
   DESIGNER_GIVEN: 'user-plus',
   CHANGED_ON_FLOOR: 'factory',
+  FLOOR_PHOTO_KEPT: 'lock',
   OTHER: 'history',
 })
 
@@ -298,6 +301,9 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'production.baskets.moveUndo': 'CHANGED_ON_FLOOR',
   'production.baskets.route': 'CHANGED_ON_FLOOR',
   'production.baskets.routeNormal': 'CHANGED_ON_FLOOR',
+  // S5 owr-s5-30 (S2's yes 2026-12-02): Keep inside of a floor photo on the order's From the floor (its order row: after { fileId }
+  // only — never a file name or words).
+  'production.keepFloorPhoto': 'FLOOR_PHOTO_KEPT',
   // ---- end owb-b7 ----
 })
 
