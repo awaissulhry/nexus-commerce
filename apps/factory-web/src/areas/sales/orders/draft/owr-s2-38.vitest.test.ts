@@ -46,12 +46,14 @@ describe('owr-s2-38 step 1 — "+ Add people" = the page thread\'s Followers (th
     expect(followersMovedOf(3, null)).toBe(false)
   })
 
-  it('the People head draws the order page\'s ONE PeopleDoors (+ Add people), without the designer button, before the card\'s ⓘ', () => {
+  // owr-s2-fl2 (pin moved; full list row 7, the Owner's yes 2026-12-02; prototype rec.js:104): the designer button too, while the customer's
+  // designer does not follow it (the band's withDesigner).
+  it('the People head draws the order page\'s ONE PeopleDoors (+ Add people, the designer button until the designer is on), before the card\'s ⓘ', () => {
     const view = read('./view/DraftOverview.tsx')
     expect(view).toContain("import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, WhereHero } from '../../record/view/overview/FlowParts'")
     // owr-s2-42 item 3 (pin moved): a Sent order in the office's chat panel opens the confirmed order's door (the chat info); a Draft, the Followers.
     expect(view).toContain('const addPeople = addPeopleOf(mayAddPeople, frame, requestChatOf(record.request, panel !== null))')
-    expect(view).toMatch(/\{addPeople \? <PeopleDoors onFollowers=\{addPeople\} designer=\{false\} \/> : null\}\s*<CardInfo title=\{f\('owr\.peopleCard'\)\}>/)
+    expect(view).toMatch(/\{addPeople \? <PeopleDoors onFollowers=\{addPeople\} designer=\{withDesigner === false[^}]*\} \/> : null\}\s*<CardInfo title=\{f\('owr\.peopleCard'\)\}>/)
     expect(view).toContain('if (followersMovedOf(before, followers)) onPeopleChanged?.()')
     // the view fetches nothing: the add is the thread's own Followers command
     expect(view).not.toMatch(/api\.(post|get|put)\(/)

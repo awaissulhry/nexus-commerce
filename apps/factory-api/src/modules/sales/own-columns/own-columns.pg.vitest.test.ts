@@ -13,7 +13,7 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Answer, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
-import { officeListColumns, officeSetValue } from './commands'
+import { officeListColumns, officeSetValue, officeUseOnRequest } from './commands'
 import { unreadCounts } from '../../../platform/threads/reads' // owb- po2.3
 import { readThread } from '../../../platform/threads/threads' // owb-po-f1b
 
@@ -228,6 +228,32 @@ describe('own columns (owb- po1.4)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await expect(officeListColumns(h.app, officeOf([world.partyId]) as never, P1)).rejects.toThrow(/not found/)
     await expect(officeSetValue(h.app, officeOf([world.partyId]) as never, { line: { kind: 'REQUEST_LINE', id: lineId }, columnId: secret.id, value: 'x' })).rejects.toThrow(/not found/)
     expect((await officeListColumns(h.app, officeOf('all') as never, P1)).columns.map((entry) => entry.name)).toContain('Brand A secret (made up)')
+  })
+
+  // owr-s2-fl2 (full list row 9, the Owner's yes 2026-12-02; prototype rec.js:385 "Add a column…" on any office order it may edit): the
+  // office switches the customer's own columns on a SENT order through its ONE Sent-edit writer; the customer's portal keeps a sent
+  // request as it is (it takes it back first).
+  it('row 9: on a SENT order the office switches a column on (the version moves, still SENT); the portal may not; another customer\'s office reach is not found', async () => {
+    const col = await column('Sent column (made up)')
+    const draft = await draftWithLine('Made-up sent columns')
+    const id = draft.request.id
+    await h.db.admin.query('BEGIN')
+    try {
+      await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      // A Sent order as the Send writes it (its number, when and who sent it, together — the request guard's rule).
+      await h.db.admin.query(`UPDATE "PortalOrderRequest" SET status = 'SENT', number = 'RQ-OC-SENT-1', "sentAt" = now(), "sentById" = (SELECT id FROM "User" WHERE email = $2) WHERE id = $1`, [id, people.buyer])
+      await h.db.admin.query('COMMIT')
+    } catch (error) {
+      await h.db.admin.query('ROLLBACK')
+      throw error
+    }
+    const sent = await one<{ version: number; status: string }>('SELECT version, status::text FROM "PortalOrderRequest" WHERE id = $1', [id])
+    expect(sent.status).toBe('SENT')
+    expect((await call(browsers.buyer, 'PUT', `/portal/order-requests/${id}/own-columns`, { version: sent.version, columnIds: [col.id] })).status).toBe(409)
+    const used = (await officeUseOnRequest(h.app, officeOf('all') as never, id, { version: sent.version, columnIds: [col.id] })) as Json
+    expect(used.request.ownColumns.used.map((entry: Json) => entry.id)).toEqual([col.id])
+    expect(await one('SELECT version, status::text FROM "PortalOrderRequest" WHERE id = $1', [id])).toEqual({ version: sent.version + 1, status: 'SENT' })
+    await expect(officeUseOnRequest(h.app, officeOf([world.partyId]) as never, id, { version: sent.version + 1, columnIds: [] })).rejects.toThrow(/not found/)
   })
 
   it('the floor role reads nothing of the three tables directly', async () => {

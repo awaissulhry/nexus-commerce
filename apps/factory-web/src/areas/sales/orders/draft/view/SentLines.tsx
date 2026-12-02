@@ -12,6 +12,7 @@ import { draftBannerOf } from '../../../../../lib/order-draft/model'
 import type { DraftRecord, SavedBy } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import type { ProductsTableActions } from '../../../../../lib/order-draft/view/ProductsTable'
+import type { OrderLinesActions } from '../../../../../lib/order-lines/view/OrderLinesTable' // owr-s2-fl2 row 9
 import { linesFromTable } from '../../../../../lib/order-draft/view/DraftPage'
 import { lineRowsOfDraft, ownColumnsOfRecord, OrderLinesTable, useLinesWords, type LinesGroup, type ModelStyle, type NewDesignKind } from '../../../../../lib/order-lines'
 import { useFlowWords } from '../../record/flow-words'
@@ -48,7 +49,7 @@ export interface SentLinesModel {
   readonly staleBy?: SavedBy | null
 }
 
-export function SentLines({ model, table, dialogs = null, onReload, onSendKey }: { model: SentLinesModel; /** the office's products-table actions (OfficeDraftPage), mapped onto the ONE table */ table?: ProductsTableActions; /** the page's windows (Sizes, options, the Confirm window …) */ dialogs?: ReactNode; /** "Read it again" (the order changed elsewhere) */ onReload?: () => void; /** ⌘↵: the band's Confirm the order… (its aria-keyshortcuts), as on the draft form */ onSendKey?: () => void }) {
+export function SentLines({ model, table, ownColumns, dialogs = null, onReload, onSendKey }: { model: SentLinesModel; /** owr-s2-fl2 row 9: the customer's own columns (OfficeDraftPage) */ ownColumns?: Pick<OrderLinesActions, 'onOwnValue' | 'onColumns'> | undefined; /** the office's products-table actions (OfficeDraftPage), mapped onto the ONE table */ table?: ProductsTableActions; /** the page's windows (Sizes, options, the Confirm window …) */ dialogs?: ReactNode; /** "Read it again" (the order changed elsewhere) */ onReload?: () => void; /** ⌘↵: the band's Confirm the order… (its aria-keyshortcuts), as on the draft form */ onSendKey?: () => void }) {
   const t = useT('orders')
   const dw = useDraftWords()
   const f = useFlowWords()
@@ -69,7 +70,9 @@ export function SentLines({ model, table, dialogs = null, onReload, onSendKey }:
   const prices = sentPricesOf(record)
   const totals = sentTotalsOf(rows, prices)
   const money = (amount: number | null) => (amount === null ? '—' : (lw.money(amount.toFixed(2), request.currency) ?? '—'))
-  const actions = linesFromTable(table, rows, kinds)
+  // owr-s2-fl2 (full list row 9): + the customer's own columns ("Add a column…", a line's value) beside the products-table actions.
+  const fromTable = linesFromTable(table, rows, kinds)
+  const actions = fromTable ? { ...fromTable, ...(ownColumns ?? {}) } : undefined
   // The table hands back the groups it was given (SentGroup, held while a pointer is down): each card reads its own group, never a lookup.
   const card = (group: LinesGroup, lines: ReactNode) => {
     const one = group as SentGroup
@@ -167,7 +170,7 @@ export function SentLines({ model, table, dialogs = null, onReload, onSendKey }:
           removed: [],
           writeHeld: model.writeHeld,
           saving: model.saving,
-          columnsDoor: false,
+          columnsDoor: model.sentAdds, // owr-s2-fl2 row 9 (rec.js:385): "Add a column…" for who may change the Sent order
           door: 'office',
           layout: 'record', // the order page's columns: Line · Sizes · Pieces · Material
           stack: 'least', // one card a line below the columns' least widths: never cut at the right

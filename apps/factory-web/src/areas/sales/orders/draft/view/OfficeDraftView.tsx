@@ -19,6 +19,7 @@ import { DraftPage } from '../../../../../lib/order-draft/view/DraftPage'
 import { ContinueDrafts, useContinueLine } from '../../../../../lib/order-draft/view/ContinueDrafts'
 import { ACCEPT, type FilesBoxActions, type UploadRow } from '../../../../../lib/order-draft/view/files'
 import type { ProductsTableActions } from '../../../../../lib/order-draft/view/ProductsTable'
+import type { OrderLinesActions } from '../../../../../lib/order-lines/view/OrderLinesTable' // owr-s2-fl2 row 9
 import { OptionsWindow, PiecesWindow, RowFilesWindow, type OptionsWindowActions, type PiecesMode, type PiecesWindowActions } from '../../../../../lib/order-draft/view/RowWindows'
 import { PersonDialog, type PersonDialogActions } from '../../../../../lib/order-draft/view/PeopleRoster'
 import { personProblems, draftFilesOf, customLinesOf, uploadsOpenOf, draftMailName, filesAddHeld, type PersonDraft } from '../../../../../lib/order-draft/model'
@@ -123,6 +124,8 @@ export interface OfficeDraftActions {
   onPeopleChanged?: () => void
   files?: FilesBoxActions
   table?: ProductsTableActions
+  /** owr-s2-fl2 (full list row 9; rec.js:385): the customer's own columns on the Sent lines ("Add a column…" and a line's value). */
+  ownColumns?: Pick<OrderLinesActions, 'onOwnValue' | 'onColumns'>
   pieces?: PiecesWindowActions
   options?: OptionsWindowActions
   rowFiles?: FilesBoxActions & { onClose?: () => void }
@@ -297,6 +300,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
           staleBy: model.staleBy,
         }}
         table={actions?.table}
+        ownColumns={actions?.ownColumns /* owr-s2-fl2 row 9 */}
         dialogs={<Windows model={model} actions={actions} record={record} />}
         onReload={actions?.onReload}
         onSendKey={() => (model.mayConfirm ? actions?.confirm?.onOpen?.() : undefined)}
@@ -359,6 +363,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             people={model.band?.people ?? null /* owr-s2-16b (O14): the People card */}
             mayAddPeople={model.mayPeople === true /* owr-s2-38 step 1 (S2-17): "+ Add people" */}
             onPeopleChanged={actions?.onPeopleChanged}
+            {...(model.band?.withDesigner !== undefined ? { withDesigner: model.band.withDesigner } : {}) /* owr-s2-fl2 row 7 */}
             styles={model.office?.request.styles ?? [] /* owr-s2-27b: the style drafts made from this order, in Linked records */}
           />
           <Windows model={model} actions={actions} record={record} />

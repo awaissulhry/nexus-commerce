@@ -15,6 +15,7 @@ import { draftStillOpen, sheetLinesOf, shipToInUseOf } from '../portal-ordering/
 import { readDraftFiles, readLines, readPeople, readRequest } from '../portal-ordering/store'
 import { assertSeesPage, mayOn, officeContextOf } from './access' // owr-s2-1 O16: the page's "not on this order"
 import { REQUEST_RECORD } from './on-the-order' // owr-s2-1 O14: the request's follow rows
+import { designerFollowed } from './designer-helps' // owr-s2-fl2 (full list row 7): "With the designer", the sheet's ONE rule
 
 /**
  * owb-of1 step 2 (order workflow, plan.md § 5i "the band", settle L3: Draft and Sent orders keep today's office page
@@ -104,6 +105,10 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
       open: { count: open.openCount, confirmHeld: lines.length === 0 || lines.some((line) => line.styleId === null), lines: openLines },
       may: { confirm: live && mayManage, picture: live && mayManage },
       people: faces, // owr-s2-1 O14
+      // owr-s2-fl2 (full list row 7, the Owner's yes 2026-12-02; prototype rec.js:104 `!o.design`): the customer's Factory designer (or
+      // backup) follows it — the sheet's "With the designer" (designer-helps.ts designerFollowed, ONE rule); the People card hides
+      // "Give the graphics to the designer" then.
+      withDesigner: (await designerFollowed(client, [{ id: request.id, partyId: request.partyId, orderId: null, requestIds: [request.id] }])).has(request.id),
     }
   })
 }

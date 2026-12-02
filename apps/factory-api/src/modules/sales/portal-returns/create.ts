@@ -202,6 +202,12 @@ export interface ComplaintBody {
   readonly description: string
   /** The item: an order line of theirs (from the order's items) and its size. */
   readonly salesOrderLineId?: string | null | undefined
+  /**
+   * owr-s2-fl1 → owr-s2-fl2 (full list row 11, the Owner's yes 2026-12-02; prototype ship.js:193 "What is wrong? Say which piece." — no
+   * piece list): the order a complaint is about when no piece is named (the portal order page's window). An order of the party's with
+   * this company, else refused in the same words as an unknown one; with a piece, the piece's own order must be this one.
+   */
+  readonly salesOrderId?: string | null | undefined
   readonly size?: string | null | undefined
   readonly serial?: string | null | undefined
   readonly batchNumber?: string | null | undefined
@@ -227,6 +233,13 @@ export async function createComplaintInCommand(tools: CommandTools, place: Place
       salesOrderId = line.orderId
       styleId = line.styleId
     }
+  }
+  // owr-s2-fl2 (row 11): no piece named → the order the customer names (its own, with this company; inside a link's own order only).
+  if (body.salesOrderId) {
+    const order = isUuid(body.salesOrderId) ? await tx.salesOrder.findUnique({ where: { id: body.salesOrderId }, select: { companyId: true, partyId: true } }) : null
+    const own = !!order && order.companyId === place.companyId && order.partyId === place.partyId && (!scope.salesOrderId || body.salesOrderId === scope.salesOrderId)
+    if (!own || (salesOrderId !== null && salesOrderId !== body.salesOrderId)) problems.push({ path: 'body/salesOrderId', message: 'Pick one of your orders.' })
+    else salesOrderId = body.salesOrderId
   }
   const shipmentId = scope.shipmentId ?? body.shipmentId ?? null
   const warnings: Issue[] = []

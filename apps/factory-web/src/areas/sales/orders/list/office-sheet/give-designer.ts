@@ -30,7 +30,7 @@ export type DesignerRun = { readonly kind: 'pick' } | { readonly kind: 'said'; r
  * The act over the plan's orders (`designerPlanOf`: `rows` go, `skipped` were left out): nothing to give or too many → said, nothing
  * read; else the designers are read and the step decides. `refusal` words a refused read or give (the sheet's own refusal words).
  */
-export async function runGiveDesigner(api: ApiClient, rows: readonly Pick<SheetRowRead, 'id'>[], skipped: number, t: Translate, refusal: (error: unknown) => string): Promise<DesignerRun> {
+export async function runGiveDesigner(api: ApiClient, rows: readonly Pick<SheetRowRead, 'id' | 'kind'>[], skipped: number, t: Translate, refusal: (error: unknown) => string): Promise<DesignerRun> {
   if (rows.length === 0) return { kind: 'said', tone: 'warning', words: t('office.designer.none'), gave: false }
   if (rows.length > DESIGNER_ORDERS_MAX) return { kind: 'said', tone: 'warning', words: t('office.designer.tooMany', { max: DESIGNER_ORDERS_MAX }), gave: false }
   let people: DesignerPerson[]
@@ -43,7 +43,7 @@ export async function runGiveDesigner(api: ApiClient, rows: readonly Pick<SheetR
   if (step.kind === 'pick') return step
   if (step.kind === 'none') return { kind: 'said', tone: 'warning', words: t('office.designer.noDesigners'), gave: false }
   try {
-    const answer = await giveToDesigner(api, { orderIds: rows.map((row) => row.id), userId: step.person.id })
+    const answer = await giveToDesigner(api, { rows, userId: step.person.id })
     return { kind: 'said', tone: answer.added > 0 ? 'success' : 'warning', words: designerReceiptOf(t, answer.added, step.person.name, skipped), gave: true }
   } catch (error) {
     return { kind: 'said', tone: 'warning', words: refusal(error), gave: false }

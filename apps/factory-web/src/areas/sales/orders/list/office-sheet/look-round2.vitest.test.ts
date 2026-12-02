@@ -30,7 +30,8 @@ describe('owr-s2-15 C-O6 — each bulk act counts the selected orders it takes (
     const all = ROWS.map(keyOf)
     expect(confirmPlanOf(ROWS, all).go.map(keyOf)).toEqual([keyOf(SENT_ROW)]) // a text order and a draft are not counted
     // owr-s2-26 (pin moved; look round 3, C-O6; prototype sheet.js:150): the designer takes an order before production only
-    expect(designerPlanOf(ROWS, all).go.map(keyOf)).toEqual([keyOf(CONFIRMED_ROW)])
+    // owr-s2-fl2 (pin moved; full list row 7, the Owner's yes 2026-12-02): and the Draft and Sent REQUEST rows (the route takes requestIds)
+    expect(designerPlanOf(ROWS, all).go.map(keyOf)).toEqual([keyOf(DRAFT_ROW), keyOf(SENT_ROW), keyOf(TEXT_ROW), keyOf(CONFIRMED_ROW)])
     expect(restrictPlanOf(ROWS, all).go.map(keyOf)).toEqual([keyOf(CONFIRMED_ROW), keyOf(PRODUCTION_ROW)]) // restricted already: not counted
     // a shipped order ticked alone: nothing to confirm, nothing to give the designer (owr-s2-26), nothing to restrict
     expect(confirmPlanOf(ROWS, [keyOf(SHIPPED_ROW)]).go).toHaveLength(0)

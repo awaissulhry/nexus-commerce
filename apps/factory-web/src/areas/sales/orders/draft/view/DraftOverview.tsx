@@ -68,6 +68,11 @@ export interface DraftOverviewProps {
   readonly mayAddPeople?: boolean
   /** owr-s2-38 step 1: the people changed in the thread's Followers (an add, a follow, a leave) — the page reads its band again. */
   readonly onPeopleChanged?: () => void
+  /**
+   * owr-s2-fl2 (full list row 7, the Owner's yes 2026-12-02; prototype rec.js:104 People `!o.design`): the customer's Factory designer
+   * already follows it (the band's withDesigner) — "Give the graphics to the designer" is not offered then. Absent: not read (no door).
+   */
+  readonly withDesigner?: boolean
 }
 
 /**
@@ -117,7 +122,7 @@ export function draftMaterialsOf(rows: readonly Pick<ProductRow, 'colour' | 'cho
   return out
 }
 
-export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null, styles = [], mayAddPeople = false, onPeopleChanged }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
   const panel = useChatPanel() // owr-s2-42 item 3
@@ -237,7 +242,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             answer={people.length > 0 ? null : f('lm.people.nobody')}
             aside={
               <>
-                {addPeople ? <PeopleDoors onFollowers={addPeople} designer={false} /> : null}
+                {addPeople ? <PeopleDoors onFollowers={addPeople} designer={withDesigner === false /* owr-s2-fl2 row 7: on a Draft or Sent order not yet with the designer (rec.js:104) */} /> : null}
                 <CardInfo title={f('owr.peopleCard')}>{f('owr.info.people')}</CardInfo>
               </>
             }

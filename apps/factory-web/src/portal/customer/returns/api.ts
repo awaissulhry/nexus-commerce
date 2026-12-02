@@ -255,6 +255,8 @@ export interface ReturnRequestBody {
 export interface ComplaintBody {
   description: string
   salesOrderLineId?: string | null
+  /** owr-s2-fl2 (full list row 11): the order a complaint is about when no piece is named (the server checks it is the customer's own). */
+  salesOrderId?: string | null
   size?: string | null
   serial?: string | null
   batchNumber?: string | null

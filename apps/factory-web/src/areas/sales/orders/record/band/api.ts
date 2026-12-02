@@ -45,6 +45,8 @@ export const requestBandSchema = z.object({
   // owr-s2-4 step 5 (O14; server owr-s2-1 sheet-contract.ts): the people on the Draft / Sent order — its followers, office people and the
   // customer's own, by name (letters only); absent in an older answer: no faces.
   people: z.array(z.object({ id: z.string(), name: z.string(), customer: z.boolean() })).optional(),
+  // owr-s2-fl2 (full list row 7): the customer's Factory designer (or backup) follows it (the sheet's "With the designer"); absent: an older read.
+  withDesigner: z.boolean().optional(),
 })
 export type RequestBand = z.infer<typeof requestBandSchema>
 
