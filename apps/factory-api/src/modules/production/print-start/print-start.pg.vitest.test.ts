@@ -112,7 +112,7 @@ const piecesOf = async (id: string) => (await admin<{ n: number }>(`SELECT coale
 const workOrdersOf = (id: string) => admin<{ id: string; number: string; status: string }>(`SELECT DISTINCT w.id, w.number, w.status::text AS status FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 ORDER BY w.number`, [id])
 const basketsOf = (id: string) => admin<{ id: string; code: string; madeAtPrint: boolean; cutLogIds: string[]; quantity: number }>(`SELECT b.id, b.code, b."madeAtPrint", b."cutLogIds"::text[] AS "cutLogIds", b.quantity FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 ORDER BY b.code`, [id])
 // Filled in order by the cases below (each case reads only the ids an earlier case set).
-const ids = {} as { deposit: string; off: string; on: string; print: string }
+const ids = {} as { deposit: string; off: string; on: string; print: string; honest: string }
 
 beforeAll(async () => {
   db = await migratedDatabase('print_start')
@@ -122,7 +122,7 @@ beforeAll(async () => {
   // The floor's call types (owb-b1: PAPER "Page lost or damaged" on every seeded site), for Print again's solved PAPER call.
   await seedAndon({ db: database, namespace: ns })
   const so2 = seedA.quality.production.salesOrderId
-  for (const number of ['SO-PRINT-ON', 'SO-PRINT-OFF', 'SO-PRINT-DEPOSIT']) await admin(copyOrderSql(so2, number))
+  for (const number of ['SO-PRINT-ON', 'SO-PRINT-OFF', 'SO-PRINT-DEPOSIT', 'SO-PRINT-HONEST']) await admin(copyOrderSql(so2, number))
   ids.on = await orderId('SO-PRINT-ON')
   ids.off = await orderId('SO-PRINT-OFF')
   ids.deposit = await orderId('SO-PRINT-DEPOSIT')
@@ -135,6 +135,10 @@ beforeAll(async () => {
   await force(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE "orderId" = $1`, [ids.off, PLANT2])
   // SO-PRINT-DEPOSIT asks a deposit that is not paid (the release's DEPOSIT check refuses).
   await force(`UPDATE "SalesOrder" SET "depositRequired" = true WHERE id = $1`, [ids.deposit])
+  // owr-s3-27: SO-PRINT-HONEST asks a deposit that is not paid AND 200 pieces a size (no stock covers its materials: MATERIAL short).
+  ids.honest = await orderId('SO-PRINT-HONEST')
+  await force(`UPDATE "SalesOrder" SET "depositRequired" = true WHERE id = $1`, [ids.honest])
+  await force(`UPDATE "SalesOrderLineSize" SET quantity = 200 WHERE quantity > 0 AND "lineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, [ids.honest])
   if ((await admin(`SELECT 1 FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])).length === 0) {
     await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), A.tenant])
   }
@@ -203,6 +207,44 @@ describe('2.2 the preview: what it would do', () => {
     } finally {
       await force(`DELETE FROM "ApprovalRequest" WHERE id = $1`, [approvalId])
     }
+  })
+})
+
+describe('owr-s3-27 — the preview names every refusal the press will give, before the press (one rule: printChecksInCommand)', () => {
+  type Problem = { code: string; class: string; workOrderNumber: string | null; words: string }
+  /** The press's 409 issues as (code, words): `problem/<CODE>`, the message without its "WO-…: " work order prefix. */
+  const pressed = (issues: Json[]) => issues.filter((issue) => String(issue.path).startsWith('problem/')).map((issue) => ({ code: String(issue.path).slice('problem/'.length), words: String(issue.message).replace(/^[^:]*?-\d+: /, '') }))
+  const said = (problems: Problem[]) => problems.map((problem) => ({ code: problem.code, words: problem.words }))
+  const byWords = (a: { code: string; words: string }, b: { code: string; words: string }) => a.code.localeCompare(b.code) || a.words.localeCompare(b.words)
+
+  it('an order the press refuses for its deposit and its materials: the preview says refused and lists EXACTLY the press\'s problems, in its words', async () => {
+    const before = await admin<{ next: string }>(`SELECT sum("nextValue")::text AS next FROM "NumberSeries" WHERE kind = 'WORK_ORDER'`)
+    const preview = await ok('sales', 'GET', `/production/orders/${ids.honest}/print-start`)
+    expect(preview.state).toBe('READY') // not printed yet …
+    expect(preview.refused).toBe(true) // … and the press would refuse it: the window holds the act and says why
+    expect(preview.needsMaterialReason).toBe(true)
+    const listed = said(preview.problems as Problem[]).sort(byWords)
+    expect(listed.map((problem) => problem.code)).toContain('DEPOSIT')
+    expect(listed.map((problem) => problem.code)).toContain('MATERIAL')
+    // the work orders the print would make have no number yet: their problems name none
+    expect((preview.problems as Problem[]).every((problem) => problem.workOrderNumber === null)).toBe(true)
+    // the dry run kept nothing: no work order, no number taken, no audit row, no event
+    expect(await workOrdersOf(ids.honest)).toEqual([])
+    expect(await admin<{ next: string }>(`SELECT sum("nextValue")::text AS next FROM "NumberSeries" WHERE kind = 'WORK_ORDER'`)).toEqual(before)
+    expect(await admin(`SELECT 1 FROM "AuditLog" WHERE action = 'production.printStartPreview'`)).toEqual([])
+    // the press answers the same list (with a reason for the material: the deposit alone refuses; without one: the same problems)
+    const withReason = await refused('sales', 'POST', start(ids.honest), { version: await versionOf(ids.honest), materialReason: 'Test: leather on its way' }, 409)
+    expect(pressed(withReason.issues).sort(byWords)).toEqual(listed)
+    const without = await refused('sales', 'POST', start(ids.honest), { version: await versionOf(ids.honest) }, 409)
+    expect(pressed(without.issues).sort(byWords)).toEqual(listed)
+    expect(await workOrdersOf(ids.honest)).toEqual([])
+  })
+
+  it('an order the press prints: the preview says READY, not refused, and nothing but a warning', async () => {
+    const preview = await ok('sales', 'GET', `/production/orders/${ids.on}/print-start`)
+    expect(preview).toMatchObject({ state: 'READY', refused: false })
+    expect((preview.problems as Problem[]).every((problem) => problem.class === 'WARN')).toBe(true)
+    expect(await workOrdersOf(ids.on)).toEqual([])
   })
 })
 

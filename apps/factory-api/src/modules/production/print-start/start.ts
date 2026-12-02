@@ -80,30 +80,9 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
           select: { id: true },
         })
 
-        // 3. The missing DRAFTs, as "Make work orders…" makes them.
-        const groups = await draftGroupsOf(tx, current, lines)
-        const unsited = groups.find((group) => group.siteId === null)
-        if (unsited) refusedPrint('SITE', `Choose the site in Make work orders… first: the lines of ${unsited.styleCode} name no site and the company has several plants.`)
-        for (const group of groups) {
-          await createWorkOrderInCommand(
-            tools,
-            context,
-            { siteId: group.siteId!, ...(group.styleRevisionId ? { styleRevisionId: group.styleRevisionId } : {}), lines: group.lines.map((line) => ({ salesOrderLineId: line.salesOrderLineId, sizes: [...line.sizes] })) },
-            NO_CHANGE,
-            'PRINT',
-          )
-        }
-
-        // 4. Today's release checks of every DRAFT, all problems at once.
-        const drafts: { id: string; number: string; siteId: string }[] = []
-        const checks: WorkOrderChecks[] = []
-        for (const workOrder of await workOrdersOf(tx, lineIds)) {
-          const header = (await readWorkOrder(tx, workOrder.id))!
-          if (!beforeRelease(header)) continue
-          const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools))
-          checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null) })
-          drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId })
-        }
+        // 3. + 4. The missing DRAFTs, as "Make work orders…" makes them, and today's release checks of every DRAFT — the ONE rule the
+        // preview reads too (owr-s3-27: printChecksInCommand).
+        const { drafts, checks } = await printChecksInCommand(tools, context, current, lines)
         const answer = printProblems(checks)
         const issuesOf = (problems: typeof answer.problems): Issue[] => problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.workOrderNumber ? `${problem.workOrderNumber}: ${problem.words}` : problem.words }))
         if (answer.refused) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, issuesOf(answer.problems))
@@ -150,6 +129,56 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
     ),
   )
   return result
+}
+
+/** A DRAFT the print releases: its id, number and site, and whether THIS command made it (step 3). */
+export interface PrintDraft {
+  readonly id: string
+  readonly number: string
+  readonly siteId: string
+  readonly styleId: string
+  readonly companyId: string
+  /** The label template the release freezes (the compliance gate reads it, as the release's gate does). */
+  readonly labelTemplateId: string | null
+  readonly made: boolean
+}
+
+/**
+ * Steps 3 and 4 of the print, in ONE place (owr-s3-27: the command runs them, and the preview runs them in a transaction it rolls back,
+ * so it names every problem the press will answer — a work order still to make included): the missing DRAFTs, as "Make work orders…"
+ * makes them (createWorkOrderInCommand, right 'PRINT'; lines with no site where the company has several plants: refused in words), then
+ * today's release checks of every DRAFT of the order (no override), by work order.
+ */
+export async function printChecksInCommand(
+  tools: CommandTools,
+  context: Parameters<typeof createWorkOrderInCommand>[1],
+  current: Parameters<typeof draftGroupsOf>[1],
+  lines: Awaited<ReturnType<typeof goodsLinesOf>>,
+): Promise<{ drafts: PrintDraft[]; checks: WorkOrderChecks[] }> {
+  const { tx } = tools
+  const before = new Set((await workOrdersOf(tx, lines.map((line) => line.id))).map((workOrder) => workOrder.id))
+  const groups = await draftGroupsOf(tx, current, lines)
+  const unsited = groups.find((group) => group.siteId === null)
+  if (unsited) refusedPrint('SITE', `Choose the site in Make work orders… first: the lines of ${unsited.styleCode} name no site and the company has several plants.`)
+  for (const group of groups) {
+    await createWorkOrderInCommand(
+      tools,
+      context,
+      { siteId: group.siteId!, ...(group.styleRevisionId ? { styleRevisionId: group.styleRevisionId } : {}), lines: group.lines.map((line) => ({ salesOrderLineId: line.salesOrderLineId, sizes: [...line.sizes] })) },
+      NO_CHANGE,
+      'PRINT',
+    )
+  }
+  const drafts: PrintDraft[] = []
+  const checks: WorkOrderChecks[] = []
+  for (const workOrder of await workOrdersOf(tx, lines.map((line) => line.id))) {
+    const header = (await readWorkOrder(tx, workOrder.id))!
+    if (!beforeRelease(header)) continue
+    const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools))
+    checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null) })
+    drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, companyId: header.companyId, labelTemplateId: facts.label?.id ?? null, made: !before.has(workOrder.id) })
+  }
+  return { drafts, checks }
 }
 
 /**

@@ -1,14 +1,13 @@
+import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { printProblems, type ExtraProblem, type WorkOrderChecks } from '@nexus/factory-domain/production/print-start/checks'
-import { printStartState } from '@nexus/factory-domain/production/print-start/prints'
-import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
-import type { CommandCaller, CommandTx } from '../../../core/command'
+import { printStartState, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
+import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
-import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
-import { readWorkOrder } from '../work-orders/store'
-import { todayNow } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, printOrder, printsOf, workOrdersOf } from './store'
+import { printChecksInCommand } from './start'
 // owb-ss2b: the saved places of the scan code.
 import { placedCount } from '@nexus/factory-domain/production/print-start/placement'
 import { namesOf, placeKey, placementsOf } from '../prints/placements'
@@ -40,6 +39,8 @@ import { actorOf } from '../../../core/context'
  */
 export async function printStartPreview(caller: CommandCaller, orderId: string) {
   const { order, context } = await printOrder(caller, orderId)
+  // owr-s3-27: the press's own steps 3 and 4, run and rolled back — every problem the press will answer, before the press.
+  const dry = PRINT_START_ORDER_STATUSES.includes(order.status) ? await dryRunChecks(caller, context, order.id) : null
   return caller.withClient(async (client) => {
     const db = client as unknown as CommandTx
     const prints = await printsOf(db, order.id)
@@ -49,16 +50,11 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     const workOrders = await workOrdersOf(db, lines.map((line) => line.id))
     const groups = await draftGroupsOf(db, order, lines)
 
-    // Today's release checks of every DRAFT work order (no override: a shortage shows as a warning).
-    const checks: WorkOrderChecks[] = []
-    for (const workOrder of workOrders) {
-      const header = (await readWorkOrder(db, workOrder.id))!
-      if (!beforeRelease(header)) continue
-      const facts = await readReleaseFacts(db, await readBasics(db, header), todayNow())
-      checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null) })
-    }
+    // owr-s3-27: today's release checks of every DRAFT — the ones there are AND the ones the print makes — and the compliance gate of
+    // each, from the dry run (no override: a shortage shows as a warning). A printed order is not checked (the press refuses it so).
+    const checks: WorkOrderChecks[] = first ? [] : [...(dry?.checks ?? [])]
     // The customer's credit at the release step (a HOLD refuses, a WARN warns), as the release's own credit gate reads it.
-    const extras: ExtraProblem[] = []
+    const extras: ExtraProblem[] = first ? [] : [...(dry?.extras ?? [])]
     const credit = await planCredit(db, { step: 'RELEASE', partyId: order.partyId, companyId: order.companyId, now: serverClock.now(), askers: [context.actorId] })
     if (credit?.result === 'HOLD') extras.push({ code: 'CREDIT_HOLD', workOrderNumber: null, words: credit.words })
     else if (credit?.result === 'WARN') extras.push({ code: 'CREDIT_WARN', workOrderNumber: null, words: credit.words })
@@ -141,4 +137,52 @@ async function designWaitsOf(db: CommandTx, orderId: string, lineIds: readonly s
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
   return newest?.status === 'OPEN'
+}
+
+/** owr-s3-27: the rollback of the preview's dry run, carrying what the steps read. */
+class DryRunAnswer extends Error {
+  constructor(
+    readonly checks: WorkOrderChecks[],
+    readonly extras: ExtraProblem[],
+  ) {
+    super('The print preview\'s dry run, rolled back.')
+  }
+}
+
+/**
+ * owr-s3-27 (honest UI: the window names every refusal the press will give, BEFORE the press): the print's steps 3 and 4 — the SAME
+ * printChecksInCommand the command runs: the missing DRAFTs made as the print makes them, then today's release checks of every DRAFT —
+ * and, for each DRAFT, the release's own compliance gate (workOrderGate, the one the release's releaseGate refuses with), all in one
+ * transaction that is ALWAYS rolled back: no work order, no number, no audit row, no event is kept (the work order number series is a
+ * row of that transaction). A work order the print would make has no number yet: its problems name none. A refusal of the work orders
+ * themselves (no site where the company has several plants, no number series …) is ONE WORK_ORDERS problem in the press's words.
+ */
+async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof printChecksInCommand>[1], orderId: string): Promise<{ checks: WorkOrderChecks[]; extras: ExtraProblem[] }> {
+  try {
+    await command(caller, { name: 'production.printStartPreview', input: { orderId } }, async (tools) => {
+      const current = await orderNow(tools.tx, orderId)
+      // A printed order: the press refuses it as PRINTED (the state says so); nothing to check.
+      if ((await printsOf(tools.tx, current.id)).some((row) => row.kind === 'FIRST')) throw new DryRunAnswer([], [])
+      const lines = await goodsLinesOf(tools.tx, current.id)
+      let found: Awaited<ReturnType<typeof printChecksInCommand>>
+      try {
+        found = await printChecksInCommand(tools, context, current, lines)
+      } catch (error) {
+        if (error instanceof DomainError && !(error instanceof ForbiddenError) && !(error instanceof NotFoundError)) throw new DryRunAnswer([], [{ code: 'WORK_ORDERS', workOrderNumber: null, words: error.message }])
+        throw error
+      }
+      const numberOf = (index: number) => (found.drafts[index]!.made ? null : found.drafts[index]!.number)
+      const checks = found.checks.map((entry, index) => ({ ...entry, workOrderNumber: numberOf(index) }))
+      const extras: ExtraProblem[] = []
+      for (const [index, draft] of found.drafts.entries()) {
+        const gate = await workOrderGate(tools.tx, 'WORK_ORDER_RELEASE', { id: draft.id, number: draft.number, companyId: draft.companyId, siteId: draft.siteId, styleId: draft.styleId, labelTemplateId: draft.labelTemplateId }, tools.now)
+        if (gate.decision.refusal) extras.push({ code: 'COMPLIANCE_GATE', workOrderNumber: numberOf(index), words: gate.decision.refusal.words })
+      }
+      throw new DryRunAnswer(checks, extras)
+    })
+  } catch (error) {
+    if (error instanceof DryRunAnswer) return { checks: error.checks, extras: error.extras }
+    throw error
+  }
+  throw new Error('The print preview\'s dry run ended without its answer.')
 }
