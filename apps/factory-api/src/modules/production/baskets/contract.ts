@@ -177,8 +177,14 @@ export const basketView = output({
    * `asked`: this person's (or this device's) ask for the basket waits (the yellow "Asked" chip). null on every other basket.
    */
   access: output({ typeId: id().nullable(), asked: z.boolean() }).nullable(),
+  /**
+   * The check of the step it is at. owr-s5-43 step 5 (look W-85 (2); P/floor.js:72): only at the QUALITY step (an INSPECTION step:
+   * `atQuality` true — the card, Passed, the send back), or at another step whose own REQUIRED steps hold its Done (the report's
+   * checklist hold: `atQuality` false — the dock says Done); null anywhere else (a published instruction's optional steps at Stitching).
+   */
   quality: output({
     operationId: id(),
+    atQuality: z.boolean(),
     ticks: output({ required: z.number().int(), done: z.number().int() }),
     photos: output({ required: z.number().int(), done: z.number().int() }),
     steps: z.array(output({ code: z.string(), words: z.string(), icon: z.string().nullable(), required: z.boolean(), photo: z.boolean(), done: z.boolean() })),

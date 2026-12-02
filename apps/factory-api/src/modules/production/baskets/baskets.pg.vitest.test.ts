@@ -321,8 +321,10 @@ describe('the quality step photo — a step proved by a photo (owb-fl-f1a: `[p] 
     expect(await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.qc, kind: 'TAKEN_HERE', clientEventId: eventId() }, 201)).toMatchObject({ moved: 1 })
     const before = await ok('worker', 'GET', `/production/baskets/${A.bundle2}`)
     expect(before.place).toMatchObject({ operationId: A.qc, how: 'MOVE' })
+    // owr-s5-43 step 5 moved this pin: `atQuality` — the check of the QUALITY step (an INSPECTION step: the card, Passed, the send back).
     expect(before.quality).toEqual({
       operationId: A.qc,
+      atQuality: true,
       ticks: { required: 1, done: 0 },
       photos: { required: 1, done: 0 },
       steps: [

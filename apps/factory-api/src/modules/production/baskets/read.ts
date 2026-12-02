@@ -305,10 +305,18 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const met = (step: (typeof facts.steps)[number]): boolean => stepMet(step, standing.get(step.code))
   const plainRequired = facts.steps.filter((step) => step.required && !step.photo)
   const photoSteps = facts.steps.filter((step) => step.photo === true)
+  // owr-s5-43 step 5 (look W-85 (2); P/floor.js:72 `UI.dept === QC_DEPT ? qcCard(b)`, P/fplus.js:137 Passed at QC_DEPT only): the quality
+  // check belongs to the QUALITY step — an INSPECTION step (factory-domain baskets/moves noQualityLeft's own mark). At Stitching a published
+  // instruction's steps drew "Quality check 0 / 0" and the dock said "Passed". Another step answers no quality part — unless its own
+  // REQUIRED steps hold its Done (the report's checklist hold, scans/hooks/checklist.ts, unchanged): then the part stays, so the phone can
+  // tick what the Done waits for, with `atQuality` false (the dock says Done, never Passed; no send back).
+  const atQuality = facts.place.operationId !== null && byId.get(facts.place.operationId)?.workCentreKind === 'INSPECTION'
+  const holdsDone = facts.steps.some((step) => step.required)
   const quality: BasketView['quality'] =
-    facts.place.operationId && facts.steps.length > 0
+    facts.place.operationId && facts.steps.length > 0 && (atQuality || holdsDone)
       ? {
           operationId: facts.place.operationId,
+          atQuality,
           ticks: { required: plainRequired.length, done: plainRequired.filter(met).length },
           photos: { required: photoSteps.length, done: photoSteps.filter(met).length },
           steps: facts.steps.map((step) => ({ code: step.code, words: step.words, icon: step.icon, required: step.required, photo: step.photo === true, done: met(step) })),
