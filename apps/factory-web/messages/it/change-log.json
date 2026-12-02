@@ -60,6 +60,7 @@
     "DESIGNER_GIVEN": "Grafica affidata al designer",
     "CHANGED_ON_FLOOR": "Cambiato in reparto",
     "FLOOR_PHOTO_KEPT": "Foto del reparto tenuta in ufficio",
+    "FLOOR_PHOTO_SHARED": "Foto del reparto condivisa",
     "OTHER": "Una modifica"
   },
   "what": {
@@ -100,6 +101,7 @@
     "DESIGNER_GIVEN": "Grafica",
     "CHANGED_ON_FLOOR": "Cesto",
     "FLOOR_PHOTO_KEPT": "Foto",
+    "FLOOR_PHOTO_SHARED": "Foto",
     "OTHER": "Una modifica"
   },
   "subject": {
