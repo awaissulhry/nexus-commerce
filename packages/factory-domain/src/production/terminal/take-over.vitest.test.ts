@@ -15,6 +15,7 @@ import {
   type TakeOverFacts,
   type TimingKind,
   type TimingRow,
+  type TimingSubject,
 } from './rules'
 
 /**
@@ -53,7 +54,7 @@ const tilde = { workerId: TILDE, stationId: null }
 const leader: TakeOverFacts = { lead: true, leaderTeamId: TEAM, basketTeamId: TEAM }
 /** Omar started at 0 and paused at 10 (another worker's PAUSED basket). */
 const pausedByOmar = () => [row('START', 0), row('PAUSE', 10)]
-const startBy = (rows: TimingRow[], takeOver: TakeOverFacts | undefined, scanSubject: 'WORKER' | 'STATION' = 'WORKER', subject = tilde) =>
+const startBy = (rows: TimingRow[], takeOver: TakeOverFacts | undefined, scanSubject: 'WORKER' | 'STATION' = 'WORKER', subject: TimingSubject = tilde) =>
   timingRefusal('START', { rows, subject, place, scanSubject, takeOver })
 
 describe('the leader branch: who may take over', () => {
