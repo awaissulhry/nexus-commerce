@@ -10,6 +10,7 @@ import { QUOTES_MANAGE, QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/p
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { PROJECTS_MANAGE } from '@nexus/factory-domain/projects/permissions'
 import type { CommandTx } from '../../core/command'
+import { orderOwnFileRecords } from '../../modules/sales/orders/picture-set' // owr-s2-fl8
 import { sameWords, words, type ApprovalRecord, type RecordAdapter } from './adapter'
 
 /**
@@ -32,7 +33,10 @@ interface Basics {
   readonly closed: string | null
 }
 
-function sampleAdapter(recordType: string, view: Permission, ask: Permission, basics: (client: Client, id: string) => Promise<Basics | null>, labelWords: { it: string; en: string }): RecordAdapter {
+/** The records whose files go with a request: the record itself, unless the adapter names more (owr-s2-fl8: an order's own records). */
+type FileRecords = (client: Client, recordId: string) => Promise<ReadonlyArray<{ readonly type: string; readonly id: string }>>
+
+function sampleAdapter(recordType: string, view: Permission, ask: Permission, basics: (client: Client, id: string) => Promise<Basics | null>, labelWords: { it: string; en: string }, fileRecords?: FileRecords): RecordAdapter {
   return Object.freeze<RecordAdapter>({
     recordType,
     // B-PR-29 (08-backend §4.4): a fabric or a trim asked on the record's thread too (factory-domain approvals-out KIND_RULES).
@@ -50,8 +54,8 @@ function sampleAdapter(recordType: string, view: Permission, ask: Permission, ba
             : row.closed
       return { companyId: row.companyId ?? '', siteId: row.siteId, partyId: row.partyId, label: sameWords(row.label), held, thread: { type: recordType, id: recordId } }
     },
-    async fileRecords(_client, recordId) {
-      return [{ type: recordType, id: recordId }]
+    async fileRecords(client, recordId) {
+      return fileRecords ? fileRecords(client, recordId) : [{ type: recordType, id: recordId }]
     },
     async content(client, request, locale: ApprovalLocale) {
       const row = await basics(client, request.recordId)
@@ -92,6 +96,10 @@ export const SAMPLE_ADAPTERS: readonly RecordAdapter[] = Object.freeze([
       return row ? { companyId: row.companyId, siteId: null, partyId: row.partyId, label: row.number, closed: ended(row.status, row.number, ['CLOSED', 'CANCELLED']) } : null
     },
     { it: 'Ordine', en: 'Order' },
+    // owr-s2-fl8: the files of the order's OWN records (the picture's ONE rule, sales/orders/picture-set orderOwnFileRecords) — the
+    // band's "Send the design for approval" sends the order's picture, often a line's design page (it was refused: "Not a file of this
+    // record"). The request's own walls still hold per file (office.ts: priced, measurement sheets).
+    (client, id) => orderOwnFileRecords(client, id),
   ),
   sampleAdapter(
     'PurchaseOrder',
