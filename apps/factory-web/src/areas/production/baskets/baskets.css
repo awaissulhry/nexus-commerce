@@ -429,86 +429,98 @@
   }
 }
 
-/* ── From the floor (the order's Production tab) ───────────────────────────────────────────────────────────────────── */
-.fw-ff {
+/* ── From the floor (the order's Production tab) — owr-s5-29 step 2: the design's card (P/fplus.js:183-197 floorSec; v2.css .reqrow,
+   .fphgrid / .fph / .fph-t): the shared section kit draws the head and the answer and spaces its parts (.fw-pt-body); here only its rows. A late warning is a row (clock ·
+   words · its small line · its acts or flag at the right edge, kept there when it wraps); a photo is a ROW too, the whole width: the
+   picture 56, what it shows with its basket and time, its acts or flag. DS tokens only. ───────────────────────────────────────────── */
+.fw-ff-rows {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-12);
-  min-width: 0;
-}
-.fw-ff .fw-bb-wh {
-  display: flex;
-  align-items: center;
   gap: var(--nds-space-6);
-}
-.fw-ff-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-}
-.fw-ff-h {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-  margin: 0;
-  font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-semibold);
-}
-.fw-ff-list {
-  display: flex;
-  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-md);
+  min-width: 0;
 }
 .fw-ff-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--nds-space-8);
+  gap: var(--nds-space-10);
   padding: var(--nds-space-8) var(--nds-space-10);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface-raised);
+  min-width: 0;
 }
-.fw-ff-row + .fw-ff-row {
-  border-block-start: 1px solid var(--nds-border-subtle);
+.fw-ff-row > svg {
+  flex: none;
+  color: var(--nds-text-2);
 }
-.fw-ff-what {
+.fw-ff-row > :last-child:not(.fw-ff-grow) {
+  margin-inline-start: auto;
+}
+.fw-ff-grow {
+  flex: 1 1 190px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-ff-small {
+  display: block;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-ff-mono {
+  font-family: var(--nds-font-mono);
+}
+.fw-ff-acts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-8);
-  min-width: 0;
+  gap: var(--nds-space-6);
 }
-.fw-ff-photos {
+.fw-ff-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
-  gap: var(--nds-space-10);
+  gap: var(--nds-space-8);
   margin: 0;
   padding: 0;
   list-style: none;
+  min-width: 0;
 }
-.fw-ff-photo {
+.fw-ff-ph {
   display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  padding: var(--nds-space-8);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-8) var(--nds-space-12);
   border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-md);
+  border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
+  min-width: 0;
 }
-.fw-ff-img {
-  display: block;
-  aspect-ratio: 4 / 3;
+.fw-ff-pic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
   overflow: hidden;
-  border-radius: var(--nds-radius-sm);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
   background: var(--nds-surface-sunken);
+  color: var(--nds-text-3);
 }
-.fw-ff-img > img {
+.fw-ff-pic > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.fw-ff-pht {
+  display: grid;
+  flex: 1 1 180px;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ── owb-fl-lm4: "Asked by a team leader" (TeamAsksPart; prototype v2.css .reqrow): a row per open ask — the team's badge, the words,

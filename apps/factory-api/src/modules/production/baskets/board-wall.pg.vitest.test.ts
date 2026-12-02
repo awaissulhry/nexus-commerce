@@ -23,7 +23,8 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  * not run (Owner rule: checks at the end). Every name is made up. Run with
  * `node scripts/factory/run-pg-tests.mjs modules/production/baskets/board-wall`.
  *
- * Walls: a person limited to another customer never sees P1's baskets (nor their order's From the floor, nor its late answer);
+ * Walls: a person limited to another customer never sees P1's baskets (nor their order's From the floor, nor its late answer, nor
+ * — owr-s5-29 — its Keep inside);
  * the floor board carries no customer name and no price key; a STATION site's floor board names no worker; "+12" writes exactly
  * one REPORT and the same earnings rows a scan writes.
  */
@@ -61,7 +62,8 @@ const floorAt = (deviceId: string, actorId: string, permissions: Permission[]): 
 const SESSIONS: Record<string, SessionContext> = {
   everyCustomer: office(['workorders.view', 'orders.manage']),
   onlyP1: office(['workorders.view', 'orders.manage'], [A.p1]),
-  onlyP2: office(['workorders.view', 'orders.manage'], [A.p2]),
+  // owr-s5-29 step 5: + the rights of Keep inside (files.upload, files.manage), so its brand wall is the order's, not the route's.
+  onlyP2: office(['workorders.view', 'orders.manage', 'files.upload', 'files.manage'], [A.p2]),
   lead: floorAt(A.phone, A.lead, ['floor.work', 'floor.lead', 'production.scan']),
   worker: floorAt(A.phone, A.operator, ['floor.work', 'production.scan']),
 }
@@ -136,7 +138,12 @@ describe('the brand wall on the office board (workorders.view)', () => {
     const order = (await admin<{ orderId: string }>('SELECT l."orderId" FROM "WorkOrderSize" s JOIN "SalesOrderLine" l ON l.id = s."salesOrderLineId" WHERE s."workOrderId" = $1 LIMIT 1', [A.wo1]))[0]
     if (order) {
       expect((await call('onlyP2', 'GET', `/production/baskets/from-the-floor?salesOrderId=${order.orderId}`)).statusCode).toBe(404)
-      expect((await call('onlyP1', 'GET', `/production/baskets/from-the-floor?salesOrderId=${order.orderId}`)).statusCode).toBe(200)
+      // owr-s5-29 step 5 (pin moved to the new truth): the read is the design's card — `started`, the customer's photos, no `changes`.
+      const read = await ok('onlyP1', 'GET', `/production/baskets/from-the-floor?salesOrderId=${order.orderId}`)
+      expect(Object.keys(read).sort()).toEqual(['customerPhotos', 'late', 'photos', 'started'])
+      // Keep inside behind the same wall: a person limited to P2 finds no photo of P1's order (404), whatever its id.
+      const fileId = (read.photos as Json[])[0]?.fileId ?? newId()
+      expect((await call('onlyP2', 'POST', `/production/baskets/from-the-floor/photos/${fileId}/keep`, { salesOrderId: order.orderId })).statusCode).toBe(404)
     }
     const late = await ok('lead', 'POST', '/production/baskets/late', { bundleIds: [A.bundle1], days: 2, reason: 'MATERIAL', clientEventId: `late-${run}-0001` }, 201)
     const lateId = late.warnings[0].id

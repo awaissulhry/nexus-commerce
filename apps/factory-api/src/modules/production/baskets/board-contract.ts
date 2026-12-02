@@ -162,15 +162,45 @@ export const teamContract = defineContract({
   },
 })
 
+/**
+ * owr-s5-29 step 1 (P fplus.js floorSec): + `started` (the order is past the factory's yes: the card is drawn), each photo's `what` (as
+ * stored: the quality step's photo with its step's words, a floor note's step; null: nothing stored), each warning's `by` (who told,
+ * behind the site's worker gate; null: "The floor") and `customerPhotos` (the photos the customer has: the floor's shared ones and the
+ * order chat's; `fromChat` null where the reader may not read that chat). No money, no customer name.
+ * owr-s5-29 step 2: `changes` ("Changed on the floor") left the answer — the design draws it under each line's route (S4's line routes).
+ */
 export const fromTheFloorContract = defineContract({
   querystring: input({ salesOrderId: id() }),
   response: {
     200: output({
-      photos: z.array(output({ fileId: id(), src: z.string().nullable(), at: instant(), basketCode: z.string().nullable(), workOrderId: id(), shared: z.boolean() })),
-      changes: z.array(output({ at: instant(), kind: z.enum(['BACK', 'ROUTE']), basketCodes: z.array(z.string()), words: z.string(), reason: z.string().nullable(), who: z.string() })),
-      late: z.array(output({ id: id(), days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES), at: instant(), basketCodes: z.array(z.string()), version: z.number().int() })),
+      started: z.boolean(),
+      photos: z.array(
+        output({
+          fileId: id(),
+          src: z.string().nullable(),
+          at: instant(),
+          basketCode: z.string().nullable(),
+          workOrderId: id(),
+          shared: z.boolean(),
+          /** owr-s5-29 step 4: the office kept it inside (StoredFile.keptInsideAt; stored, never page memory). */
+          kept: z.boolean(),
+          what: output({ kind: z.enum(['QUALITY', 'STEP']), words: z.string().nullable() }).nullable(),
+        }),
+      ),
+      late: z.array(output({ id: id(), days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES), at: instant(), basketCodes: z.array(z.string()), version: z.number().int(), by: z.string().nullable() })),
+      customerPhotos: output({ fromFloor: z.number().int().min(0), fromChat: z.number().int().min(0).nullable() }),
     }),
   },
+})
+
+/**
+ * owr-s5-29 step 4 (the lead's pick A; P fplus.js:215 fphKeep): POST /production/baskets/from-the-floor/photos/:fileId/keep — the office
+ * keeps one floor photo of the order inside, once (201 never: the photo exists; 200 with the answer, `replayed` on a resend of its key).
+ */
+export const keepPhotoContract = defineContract({
+  params: input({ fileId: id() }),
+  body: input({ salesOrderId: id() }),
+  response: { 200: output({ photo: output({ fileId: id(), kept: z.boolean(), keptAt: instant() }), replayed: z.boolean() }) },
 })
 
 export const lateAnswerContract = defineContract({
