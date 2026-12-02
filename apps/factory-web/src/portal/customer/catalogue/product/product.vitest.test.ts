@@ -881,7 +881,7 @@ describe('owr-s2-fl3 — a draft keeper\'s Draft order with the product', () => 
     for (const locale of ['it', 'en'] as const) {
       const html = render(
         createElement(ProductPageView, {
-          model: { state: 'ready', tab: 'overview', page: portalProductOf(styleDetail(), [draftRow, betaOrder], PREFIX, locale), askHref: `${PREFIX}/orders/new?styles=s1`, askHeld: null, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: null, techPacks: null },
+          model: { state: 'ready', tab: 'overview', page: portalProductOf(styleDetail(), [draftRow, betaOrder], PREFIX, locale), asks: MAY_ASK, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: null, techPacks: null },
         }),
         locale,
       )
