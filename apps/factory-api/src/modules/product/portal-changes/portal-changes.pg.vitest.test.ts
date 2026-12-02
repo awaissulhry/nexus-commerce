@@ -30,6 +30,7 @@ const NS = 'owr-s4-34-portal-changes'
 const idOf = (key: string): string => seedUuid(NS, key)
 const tenant = idOf('tenant')
 const companyA = idOf('company:A')
+const companyB = idOf('company:B')
 const P1 = idOf('party:P1')
 const jkt01 = idOf('product:style:JKT-01')
 const people = { buyer: 'bea.buyer@customer-p1.example', viewer: 'vito.viewer@customer-p1.example', other: 'oscar.buyer@brand-alpha.example' }
@@ -194,6 +195,22 @@ describe('the customer asks for a change of its own design (owr-s4-34, row 12)',
     const body = JSON.stringify(answer)
     for (const words of ['Office: change the lining', 'Typed by the office for P1', 'Floor: seam too tight', 'from an order', 'Another customer asks', 'Internal: keep it quiet', 'Office only note', 'CR-']) expect(body, words).not.toContain(words)
     for (const entry of answer.asks) expect(Object.keys(entry).sort()).toEqual(['at', 'id', 'state', 'words'])
+  })
+
+  it('WALL (the lead, D 12): the same party\'s ask made in company B\'s portal — and B\'s decision on it — is absent from company A\'s list', async () => {
+    const before = (await ok(buyer, 'GET', asks())).asks.map((entry: Json) => entry.id).sort()
+    const inB = newId()
+    // Made as company B's portal makes it (the system, no creator, numbered in B), on the same product and party; decided by B.
+    await replica(
+      `INSERT INTO "ChangeRequest" (id, "tenantId", "companyId", number, source, "partyId", "styleId", title, reason, "createdById", "orderChangeRequestId", status) VALUES ($1, $2, $3, $4, 'CUSTOMER', $5, $6, 'Asked in company B', 'Asked in company B', NULL, NULL, 'ACCEPTED')`,
+      [inB, tenant, companyB, `CR-B-${inB}`, P1, jkt01],
+    )
+    const answer = await ok(buyer, 'GET', asks())
+    expect(answer.asks.map((entry: Json) => entry.id).sort()).toEqual(before)
+    expect(JSON.stringify(answer)).not.toContain('Asked in company B')
+    // And every ask this portal made is numbered in company A (the portal's own company).
+    const companies = await admin<{ companyId: string }>(`SELECT DISTINCT "companyId"::text AS "companyId" FROM "ChangeRequest" WHERE id = ANY($1::uuid[])`, [before])
+    expect(companies.map((row) => row.companyId)).toEqual([companyA])
   })
 
   it('WALL: another brand gets the same 404 for P1\'s design (read and ask) and writes nothing; an unknown product 404', async () => {

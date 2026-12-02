@@ -33,8 +33,13 @@ import type { AskChangeBody, PortalChangeAsksView } from './contract'
  * or floor request, or another customer's ask.
  */
 
-/** The asks this party made from the portal's product page (raised by the system: no office creator; never an order's design change). */
-export const portalAskWhere = (partyId: string, styleId: string): Prisma.ChangeRequestWhereInput => ({ styleId, partyId, source: 'CUSTOMER', orderChangeRequestId: null, createdById: null })
+/**
+ * The asks this party made from the portal's product page (raised by the system: no office creator; never an order's design change) — in
+ * THIS portal's company only (the lead's narrowing, D 12: a customer two companies share reads in company A's portal none of its asks made
+ * in company B's portal, nor B's decisions on them — the brand wall: a portal shows one company). An ask is numbered in that company
+ * (`reachOf`: the style's company, which a portal offers only when it is its own, else the portal's), so its companyId is the portal's.
+ */
+export const portalAskWhere = (partyId: string, styleId: string, companyId: string): Prisma.ChangeRequestWhereInput => ({ styleId, partyId, companyId, source: 'CUSTOMER', orderChangeRequestId: null, createdById: null })
 
 interface Reach {
   readonly companyId: string
@@ -61,7 +66,7 @@ function heldOf(reader: PortalReader, reach: Reach): PortalAskHeld | null {
 
 async function answerOf(reader: PortalReader, reach: Reach, styleId: string): Promise<PortalChangeAsksView> {
   const rows = await reader.inTenant((db) =>
-    db.changeRequest.findMany({ where: portalAskWhere(reader.session.partyId, styleId), select: { id: true, title: true, status: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: PORTAL_ASKS_SHOWN }),
+    db.changeRequest.findMany({ where: portalAskWhere(reader.session.partyId, styleId, reader.session.company.id), select: { id: true, title: true, status: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: PORTAL_ASKS_SHOWN }),
   )
   const held = heldOf(reader, reach)
   return { asks: rows.map((row) => ({ id: row.id, words: row.title, state: portalAskStateOf(row.status), at: toUtcIso(row.createdAt) })), may: { ask: held === null, held } }
