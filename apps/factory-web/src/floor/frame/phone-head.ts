@@ -123,7 +123,8 @@ export function useDepartmentPickWith(
   const { api, online, sessionEnded, locale, person, leader = false } = deps
   const feedback = useConfirmFeedback()
   // owr-s5-39 step 3 (look S5-8): the window names the departments in the floor's own language (Urdu: their nameI18n.ur), as the head
-  const { departments } = useDepartments(api, { locale })
+  // owr-s5-44 (look17): `key: person` — a sign-in on the floor page reads the departments again (the read before it answered 401).
+  const { departments } = useDepartments(api, { locale, key: person })
   const [pick, setPick] = useState<Pick>(CLOSED)
   // The department picked here (a read that names none — the leader's — shows it until the next read names one).
   const [picked, setPicked] = useState<Department | null>(null)
