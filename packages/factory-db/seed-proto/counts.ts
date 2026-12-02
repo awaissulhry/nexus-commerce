@@ -15,12 +15,13 @@ import { seedUuid } from '../src/seeding'
 
 /**
  * Rule 9 (BUILD-BRIEF § 2): the only Owner rows the pack may change, and which columns. The number series move on when the pack issues
- * a document number (as any new document does). Company SCA's portal name is the Owner's 2A ("Seed Factory A"): the column is the one
- * the people file (10-people) writes — name it here when it is not `tradeName`.
+ * a document number (as any new document does). Company SCA's portal name is the Owner's 2A ("Seed Factory A"): 10-people writes it in
+ * CompanyBranding.portalLabel of company A (the lead, 12-02) — never Company.tradeName ("Seed A" stays in the office bar). `where`: only
+ * the rows whose column has that value may change those columns; every other row of the table keeps every column.
  */
-export const ALLOWED: Readonly<Record<string, { readonly columns: readonly string[]; readonly rows?: readonly string[] }>> = {
+export const ALLOWED: Readonly<Record<string, { readonly columns: readonly string[]; readonly where?: { readonly column: string; readonly value: string } }>> = {
   NumberSeries: { columns: ['nextValue', 'lastIssuedDate', 'version', 'updatedAt'] },
-  Company: { columns: ['tradeName', 'version', 'updatedAt'], rows: [seedUuid('seed', 'company:A')] },
+  CompanyBranding: { columns: ['portalLabel', 'version', 'updatedAt'], where: { column: 'companyId', value: seedUuid('seed', 'company:A') } },
 }
 
 /**
@@ -59,11 +60,14 @@ export async function snapshot(url: string): Promise<Snapshot> {
       const allowed = ALLOWED[table.name]
       const drop = allowed ? allowed.columns : []
       if (table.hasId) {
-        const rows = (await client.query<{ id: string; h: string }>(`SELECT t.id::text AS id, md5((to_jsonb(t) - $1::text[])::text) AS h FROM ${quoted} t`, [drop])).rows
-        // A row rule 9 does not name keeps every column in its fingerprint.
-        const named = allowed?.rows ? new Set(allowed.rows) : null
-        const full = named ? new Map((await client.query<{ id: string; h: string }>(`SELECT t.id::text AS id, md5(to_jsonb(t)::text) AS h FROM ${quoted} t`)).rows.map((row) => [row.id, row.h])) : null
-        snap[table.name] = { count: rows.length, rows: Object.fromEntries(rows.map((row) => [row.id, named && !named.has(row.id) ? full!.get(row.id)! : row.h])) }
+        // A row rule 9 does not name (its `where`) keeps every column in its fingerprint.
+        const rows = (
+          await client.query<{ id: string; h: string }>(
+            `SELECT t.id::text AS id, CASE WHEN $2::text IS NULL OR (to_jsonb(t) ->> $2::text) = $3::text THEN md5((to_jsonb(t) - $1::text[])::text) ELSE md5(to_jsonb(t)::text) END AS h FROM ${quoted} t`,
+            [drop, allowed?.where?.column ?? null, allowed?.where?.value ?? null],
+          )
+        ).rows
+        snap[table.name] = { count: rows.length, rows: Object.fromEntries(rows.map((row) => [row.id, row.h])) }
       } else {
         const row = (await client.query<{ n: string; h: string | null }>(`SELECT count(*)::text AS n, md5(string_agg(h, ',' ORDER BY h)) AS h FROM (SELECT md5(to_jsonb(t)::text) AS h FROM ${quoted} t) x`)).rows[0]!
         snap[table.name] = { count: Number(row.n), all: row.h ?? '' }

@@ -55,6 +55,24 @@ describe('owr-b-48: the pack runs additively and idempotently', () => {
     expect(report).toEqual({ growth: [], problems: [], volatile: [] })
   })
 
+  it('rule 9: company A\'s portal label may change; company B\'s branding, or a Company row, may not', async () => {
+    const [a, b] = [seedUuid('seed', 'company:A'), seedUuid('seed', 'company:B')]
+    const tenant = seedUuid('seed', 'tenant')
+    for (const [id, companyId] of [[seedUuid('seed', 'test:branding:A'), a], [seedUuid('seed', 'test:branding:B'), b]] as const) {
+      await db.admin.query(`INSERT INTO "CompanyBranding" (id, "tenantId", "companyId", "portalLabel") VALUES ($1, $2, $3, 'Seed A') ON CONFLICT DO NOTHING`, [id, tenant, companyId])
+    }
+    const start = await snapshot(db.url('postgres'))
+    await db.admin.query(`UPDATE "CompanyBranding" SET "portalLabel" = 'Seed Factory A', version = version + 1, "updatedAt" = now() WHERE "companyId" = $1`, [a])
+    expect(compareSnapshots(start, await snapshot(db.url('postgres')), false).problems).toEqual([])
+    const labelled = await snapshot(db.url('postgres'))
+    await db.admin.query(`UPDATE "CompanyBranding" SET "portalLabel" = 'Not allowed' WHERE "companyId" = $1`, [b])
+    await db.admin.query(`UPDATE "Company" SET "tradeName" = 'Seed Factory A' WHERE id = $1`, [a])
+    expect(compareSnapshots(labelled, await snapshot(db.url('postgres')), false).problems).toEqual([
+      expect.stringMatching(/^Company: 1 row\(s\) that were there CHANGED$/),
+      expect.stringMatching(/^CompanyBranding: 1 row\(s\) that were there CHANGED/),
+    ])
+  })
+
   it('the delete list names the row, last written first', async () => {
     const outcome = await runProto(factory, { now: NOW, files: await loadProtoFiles() })
     expect(deleteListOf(outcome.records)).toContain(`| 1 | Project | project:example | ${seedUuid('proto', 'project:example')} | 00-example.ts |`)
