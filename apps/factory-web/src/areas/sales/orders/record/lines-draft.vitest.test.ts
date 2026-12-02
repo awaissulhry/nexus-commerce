@@ -195,12 +195,12 @@ describe('F-OL-01: what holds the bar, what Review lists, the Why and the one ti
     expect(piecesBeforeAfter(history.draft, production)).toEqual({ before: 14, after: 11 })
   })
 
-  it('Why (optional): the pick\'s words and the typed words; nothing → no reason (the server writes its automatic words)', () => {
-    const say = (pick: string) => ({ customer: "L'ha chiesto il cliente", mistake: 'Errore nostro', production: 'Produzione', other: 'Altro' })[pick]!
-    expect(reasonOf(null, '   ', say)).toBeUndefined()
-    expect(reasonOf('customer', '', say)).toBe("L'ha chiesto il cliente")
-    expect(reasonOf('customer', 'due in più nella 52', say)).toBe("L'ha chiesto il cliente: due in più nella 52")
-    expect(reasonOf('other', 'Un ritocco', say)).toBe('Un ritocco')
+  // owr-s2-fl1 (full list row 17): ONE free box, as the design (rec.js:397) — the quick picks are gone (the design has none).
+  it('Why (if you want): the typed words, trimmed, at most 1000; nothing typed → no reason (the server writes its automatic words)', async () => {
+    expect(reasonOf('   ')).toBeUndefined()
+    expect(reasonOf('  due in più nella 52 ')).toBe('due in più nella 52')
+    expect(reasonOf('x'.repeat(1200))).toHaveLength(1000)
+    expect(Object.keys(await import('./lines-draft'))).not.toContain('WHY_PICKS')
   })
 
   it('the ONE tick: a price reader — on only when the total goes up; Sales — whenever the amount changes (never which way)', () => {
