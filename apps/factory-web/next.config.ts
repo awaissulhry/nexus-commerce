@@ -16,10 +16,15 @@ import { WEB_BUILD_HEADER } from './src/lib/router-guard/guard' // fx-12
  * --next-start, the GitHub end check): it keeps the test seams `next dev` has (inlined at build time; the floor queue on
  * window, src/floor/FloorApp.tsx) and leaves type checking to the typecheck job, as `next dev` does. Never a deploy's build:
  * refused on Railway.
+ * GOLIVE: FACTORY_WEB_IMAGE_BUILD=1 marks the factory-web image's build (apps/factory-web/Dockerfile). That build runs
+ * `npm run typecheck` (typecheck.mjs: the same program and options as tsc, checked in batches) first and stops on any error,
+ * so `next build` skips its own whole-program check, which needs more heap (12+ GB) than a GitHub runner has. Nothing else
+ * changes: no test seam, the same pages.
  */
 export default function factoryWebConfig(phase: string): NextConfig {
   const typegenOnly = process.argv.slice(2).includes('typegen')
   const browserFlowBuild = process.env.FACTORY_WEB_BROWSER_FLOW_BUILD === '1'
+  const imageBuild = process.env.FACTORY_WEB_IMAGE_BUILD === '1'
   if (!typegenOnly) {
     readFactoryApiUrl(process.env.FACTORY_API_URL)
     readWebTrustedProxies(process.env.FACTORY_TRUSTED_PROXIES, process.env.RAILWAY_ENVIRONMENT)
@@ -43,7 +48,8 @@ export default function factoryWebConfig(phase: string): NextConfig {
     experimental: { staleTimes: { static: 86_400 }, useOffline: true },
     // fx-8: the browser golden flow's own build (above); every other build inlines '' and drops the seams.
     env: { FACTORY_WEB_BROWSER_FLOW_BUILD: browserFlowBuild ? '1' : '' },
-    ...(browserFlowBuild ? { typescript: { ignoreBuildErrors: true } } : {}),
+    // fx-8 and GOLIVE: the type check ran elsewhere (above).
+    ...(browserFlowBuild || imageBuild ? { typescript: { ignoreBuildErrors: true } } : {}),
     // B-TH-216 (threads plan TH-1b): an Office page that changed its address opens from its old one, its query and record id
     // kept (Sales › Inquiries → Sales › Incoming; src/shell/nav/renamed.ts).
     redirects: async () => officeRedirects(),

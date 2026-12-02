@@ -12,6 +12,8 @@
 !packages/ui/
 !packages/shared/
 !packages/factory-domain/
+# The batched type check the image build runs first (Dockerfile).
+!scripts/factory/typecheck-in-batches.mjs
 
 **/node_modules
 **/.env
