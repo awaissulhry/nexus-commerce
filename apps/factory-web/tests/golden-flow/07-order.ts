@@ -6,6 +6,7 @@ import { words } from './_harness/words'
 
 const O = words('orders')
 const RO = words('record-overview') // F-CO-K2: the shared overview kit's own words (its rows: "{label}: {value}")
+const FW = words('order-record-flow') // owr-s2-36 / -37a: the design face's Lines words (the sizes run, the pieces)
 
 export default defineStage({
   proves: 'order from the accepted version: confirmed, lines per size, the deposit paid with its TD02 in the chain; sales sees no cost',
@@ -28,15 +29,17 @@ export default defineStage({
       // owb-of-lm22 (after owb-of-lm2, #2141: the band holds the prototype's parts only): the quote the order comes from is read in
       // Linked records' quiet line ("Quote: QT-… v1 ›"), where a person reads it now.
       await expect(page.getByText(new RegExp(`${RO('row.labelled', { label: O('overview.linked.quote'), value: flow.state.quote.number }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)).first()).toBeVisible()
-      // F-SA-230: the lines, per colour and size, are the Lines tab's. F-OL-06 (Order LINES lane): one table per style, changed in
-      // place — Sales changes lines, so each size is a box named "{colour}, size {size}" holding its pieces; the row says the total.
+      // F-SA-230: the lines, per colour and size, are the Lines tab's. F-OL-06 → owr-s2-36 / owr-s2-37a (the design face; prototype rec.js
+      // linesTab): one table per style, ONE row per colour — its sizes as ONE run "50 2 · 52 4 · 54 2" on the button that opens the sizes
+      // window (Sales changes them there), its pieces counted from the sizes. F1 (S2's local run): it looked for a box per size.
       await sales.go(`/sales/orders/${order.id}?tab=lines`)
       const lines = page.getByRole('table', { name: O('lines.gridCaption', { style: STYLE.code }) })
       const row = lines.getByRole('row', { name: /RED · Rosso/ })
       await expect(row).toBeVisible()
-      for (const [size, pieces] of Object.entries(SIZES)) await expect(row.getByRole('textbox', { name: O('lines.cell.label', { colour: 'RED · Rosso', size }), exact: true })).toHaveValue(String(pieces))
+      const run = Object.entries(SIZES).map(([size, pieces]) => `${size} ${pieces}`).join(' · ')
+      await expect(row.getByRole('button', { name: FW('owr.lines.sizesOpen', { line: 'RED · Rosso' }), exact: true })).toHaveText(run)
       const total = Object.values(SIZES).reduce((sum, pieces) => sum + pieces, 0)
-      await expect(row.locator('td.fw-lt-fact strong').first()).toHaveText(String(total))
+      await expect(row.getByRole('button', { name: new RegExp(`^${FW('owr.lines.piecesOpen', { line: 'RED · Rosso' }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })).toHaveText(String(total))
       // Sales sees no money on Lines: no price column, no line total, no currency.
       await expect(lines.getByRole('columnheader', { name: O('lines.col.unitPrice'), exact: true })).toHaveCount(0)
       await expect(lines).not.toContainText('€')

@@ -2,6 +2,7 @@ import { expect } from '@playwright/test'
 import { CUSTOMER } from './01-customer'
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, press } from './_harness/ui'
+import { words } from './_harness/words'
 
 export default defineStage({
   proves: 'send (by the Owner: the PDF shows prices); accept by link in a second context with a typed name; the link shows the party’s own prices; deposit request (and the bank-details page by its DEPOSIT_INFO link)',
@@ -59,8 +60,10 @@ export default defineStage({
       const finance = await flow.desk('finance')
       const before = await flow.mailsTo(to)
       await finance.go(`/sales/orders/${order.id}?tab=money`)
-      // F-OM-103: the deposit is the payment plan's first row; its ONE act while the page was never sent is "Send the page".
-      await press(finance.page.getByRole('button', { name: 'Send the page', exact: true }).first())
+      // F-OM-103 → owr-s2-37a step 4 (the design face; prototype rec.js:663-673): the deposit is the payment plan's first row; the page
+      // is sent by the Payments head's "Ask <customer> for the payment" (the first open row's Send the page — the SAME window, its button
+      // "Send the page"); each row's ONE act is "Record a payment…". F1 (browser run 46779170249): it looked for the old row button.
+      await press(finance.page.getByRole('button', { name: words('order-record-flow')('owr.money.askPay', { customer: CUSTOMER.legalName }), exact: true }).first())
       const form = dialog(finance.page)
       await answerOf(finance.page, 'POST', /^\/payments\/deposit-requests\/[0-9a-f-]+\/link$/, () => press(form.getByRole('button', { name: 'Send the page' })))
       await expect(form.getByText(new RegExp(`Sent to ${to.replace(/\./g, '\\.')}`)).first()).toBeVisible()
