@@ -19,7 +19,12 @@ const noDb = {} as FactoryDatabase
 
 describe('owr-b-48: the pack runner core', () => {
   it('runs `<NN>-<name>.ts` files in name order — never _proto.ts, the counts check or the files', () => {
-    expect(protoFileNames()).toEqual(['00-example.ts'])
+    // owr-s1-pack: the lanes add their files (10-people, 60-chat, …): the rule, not one list — each name `<NN>-<name>.ts`, in name order.
+    const names = protoFileNames()
+    expect(names.length).toBeGreaterThan(0)
+    expect(names.every((name) => /^\d{2}-[a-z0-9-]+\.ts$/.test(name))).toBe(true)
+    expect(names).toEqual([...names].sort())
+    for (const never of ['_proto.ts', 'counts.ts', 'files']) expect(names).not.toContain(never)
   })
 
   it('ids: the pack\'s own from the namespace `proto`, the Owner\'s from `seed`; the base rows are the seed\'s tenant, company A and site A1', () => {
