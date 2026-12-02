@@ -3,6 +3,7 @@ import { isApiError } from '../api/errors'
 import type { Locale } from '../i18n/locales'
 import type { SheetDepartmentStep } from '../orders-sheet/model'
 import { departmentNoOf } from '../orders-sheet/rows'
+import { ADD_TERM } from '../order-draft/add-door' // owr-s4-35: S2's add=1 door of the request pages
 import { absAmount, belowZero, decimalOf, decimalSumOf, sumAmounts } from './decimal-sum'
 import type { PriceLine, PriceOrder, PricesRead } from './schema'
 
@@ -503,6 +504,11 @@ export interface ActMay {
    * `may.deleteDraft`, officeDiscard's ORDERS_MANAGE) — and there each row's own `mayDiscard` too. Absent: no bin.
    */
   readonly deleteDraft?: boolean
+  /**
+   * owr-s4-35 (full list row 1): the portal's "+" on a DRAFT row — the right S2's portal add=1 door opens the picker for: a draft keeper
+   * (`portal.orderDrafts.edit`), never in a preview. Absent: no portal "+". (The office's "+" asks `confirm`.)
+   */
+  readonly addToDraft?: boolean
 }
 
 export const NO_ACTS: ActMay = Object.freeze({ send: false, confirm: false, withdraw: false, askCancel: false })
@@ -558,22 +564,41 @@ export const ADD_PIECE_STATUS: SalesOrderStatus = 'CONFIRMED'
 
 /**
  * owr-s4-21 (prototype js/sheet.js:127 `canEditOrder(o, door) ? ibtn('sheetAddLine', o.id, 'plus', 'Add a piece to this order', 'ghost')`,
- * core.js:705 `sheetAddLine`): the office's "+" after the order's name and its department bar — only in the office, only on an ORDER row
- * while the order is CONFIRMED (`ADD_PIECE_STATUS`, core.js:496), for a person who may change orders; the phone cards none (oplus.js:59).
- * The design's "+" on a Draft / Sent request row (office and portal) is left out: no door adds a piece to a request from this page.
- * Facts the page already has, never a new read: the row's life is the order's status; `may.confirm` is the office's orders.manage (Prices
- * by customer `officeActsOf`), the right the order page's own "Add a line" asks (S2's amendHeld `can.manage`). The order page decides
- * once more when it opens (S2's `?tab=lines&add=1` door: the daily rule; else Lines only, no window, no error).
+ * core.js:705 `sheetAddLine`): the "+" after the row's name and its department bar; the phone cards none (oplus.js:59). owr-s4-35 (full
+ * list row 1, the Owner's yes 2026-12-02; core.js:496 `canEditOrder = (o, door) => door === 'portal' ? ['draft','sent'] :
+ * ['draft','sent','confirmed']`):
+ *   office  a DRAFT or a SENT request (the request's own status) and a CONFIRMED order (`ADD_PIECE_STATUS`), for a person who may change
+ *           orders (`may.confirm`: orders.manage, Prices by customer `officeActsOf` — the right the draft page's own Add and the order
+ *           page's "Add a line" ask; a SENT request: the confirm right, S2's `sentAdds`)
+ *   portal  a DRAFT only, for a draft keeper (`may.addToDraft`: portal.orderDrafts.edit, never in a preview — S2's add=1 door's rule).
+ *           KEPT without a "+": a SENT row — the customer changes a sent order by "Take it back" first (plan.md § 4 G1; the server takes
+ *           a customer's line only on a draft)
+ * Facts the page already has, never a new read. The page it opens decides once more (S2's add=1 doors: else the page only, no window).
  */
-export function mayAddPiece(order: Pick<PriceOrder, 'kind' | 'life'>, door: PricesDoor, may: Pick<ActMay, 'confirm'>): boolean {
-  return door === 'office' && order.kind === 'ORDER' && may.confirm && order.life === ADD_PIECE_STATUS
+export function mayAddPiece(order: Pick<PriceOrder, 'kind' | 'life'>, door: PricesDoor, may: Pick<ActMay, 'confirm' | 'addToDraft'>): boolean {
+  if (door === 'portal') return order.kind === 'DRAFT' && order.life === 'DRAFT' && may.addToDraft === true
+  if (!may.confirm) return false
+  if (order.kind === 'ORDER') return order.life === ADD_PIECE_STATUS
+  return (order.kind === 'DRAFT' && order.life === 'DRAFT') || (order.kind === 'SENT' && order.life === 'SENT')
 }
 
 /** S2's door on the order page (owr-s2-27, `areas/sales/orders/record/lines-add-door.ts`): its Lines tab, and "Add a line" once. */
 export const ADD_PIECE_TERMS = 'tab=lines&add=1'
 
-/** Where the "+" goes: the order's own page (the sheet's `hrefOf`) with S2's door terms — `/w/<company>/sales/orders/<id>?tab=lines&add=1`. */
-export const addPieceHrefOf = (orderHref: string): string => `${orderHref}${orderHref.includes('?') ? '&' : '?'}${ADD_PIECE_TERMS}`
+/**
+ * owr-s4-35: S2's door on a request's own page (owr-s2-fl1 `lib/order-draft/add-door.ts` ADD_TERM): `?draft=<id>&add=1` — the office's
+ * "Add a line" once (a DRAFT or SENT request), the portal's product picker once (a DRAFT).
+ */
+export const ADD_DRAFT_TERMS = `${ADD_TERM}=1`
+
+/** A term after an address (`?` or `&`). */
+export const withTerms = (href: string, terms: string): string => `${href}${href.includes('?') ? '&' : '?'}${terms}`
+
+/** Where the "+" of an ORDER row goes: the order's own page with S2's door terms — `/w/<company>/sales/orders/<id>?tab=lines&add=1`. */
+export const addPieceHrefOf = (orderHref: string): string => withTerms(orderHref, ADD_PIECE_TERMS)
+
+/** The acts an address is asked for: the act column's, and the "+" (`add`, each door's own page: hrefOf). */
+export type HrefAct = RowAct | 'add'
 
 // ---- owr-s4-23 (look S4 round 5 part 2, "K17's draft bin"): the draft row's bin --------------------------------------------------
 
