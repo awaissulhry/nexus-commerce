@@ -13,7 +13,7 @@ import { mediaName } from '../help/model'
 import { problemWords } from '../help/view/HelpWindowView'
 import { MediaWindow } from '../help/view/MediaWindow'
 import { FloatLine, useFloatShown } from '../../frame/view/FloatLine'
-import { PHOTO_NOTE_KIND, photoHeld, photoNotePayload } from './model'
+import { PHOTO_NOTE_KIND, photoHeld, photoNotePayload, type PhotoRead } from './model'
 // owr-s5-19 step 2 (look rows W-14 (t), W-6, W-97 (1)): a floor window names the basket by its NAME ("B-0001J2"), never its card code.
 import { basketNameOf } from '../model'
 import { BASKET_NS } from '../parts'
@@ -35,7 +35,8 @@ export function PhotoSavedLine({ at }: { readonly at: number | null }) {
 }
 
 export interface PhotoProps {
-  readonly read: HelpRead
+  /** owr-s5-36: the help read + where the basket stands (the basket page's view carries `place`). */
+  readonly read: HelpRead & PhotoRead
   readonly onChanged?: () => void
 }
 
