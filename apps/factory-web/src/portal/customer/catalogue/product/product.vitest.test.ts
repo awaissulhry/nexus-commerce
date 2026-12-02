@@ -13,7 +13,7 @@ import { agreedPriceText } from '../model'
 import { ProductGroups } from '../view/ProductGroups'
 import { StyleCardView } from '../view/StyleCards'
 import { fetchOrdersWith, fetchTechPacks, type PortalOrderRow, type PortalProductSizes, type PortalTechPackRow } from './api'
-import { agreedPricesHref, bandPictureOf, changeHrefOf, keptOrders, materialOf, measuresOf, newestPacksFirst, orderCountOf, pictureOf, portalProductOf, portalSheetFactsOf, productHref, productTabOf, readStateOf, sheetPicturesOf, sizesAnswerOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
+import { agreedPricesHref, bandPictureOf, changeAsksCardOf, keptOrders, materialOf, measuresOf, newestPacksFirst, orderCountOf, pictureOf, portalProductOf, portalSheetFactsOf, productHref, productTabOf, readStateOf, sheetPicturesOf, sizesAnswerOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
 import { ProductPageView, type ProductPageModel } from './view/ProductPageView'
 
 /**
@@ -27,6 +27,8 @@ import { ProductPageView, type ProductPageModel } from './view/ProductPageView'
  * test of B's page built with it carried A's code in every link (the test was wrong, not the wall).
  */
 const PREFIX = `/p/${BRAND_BETA.code}`
+/** owr-s4-34: the asks card when there is none yet and this person may ask (the field drawn). */
+const MAY_ASK = { state: 'ready' as const, rows: [], mayAsk: true, sending: false, failed: null }
 
 /** Customer B's own order with the product (made up: Brand Beta). */
 const betaOrder: PortalOrderRow = {
@@ -186,8 +188,7 @@ describe('owr-s4-7 — the card "Tech pack" of the customer\'s own design', () =
     state: 'ready',
     tab: 'overview',
     page: portalProductOf(detail, [betaOrder], PREFIX, 'en'),
-    askHref: `${PREFIX}/orders/new`,
-    askHeld: null,
+    asks: MAY_ASK,
     tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
     agreedHref: `${PREFIX}/agreed-prices`,
     techPacks: card,
@@ -272,8 +273,7 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     state: 'ready',
     tab: 'overview',
     page: portalProductOf(styleDetail(), [betaOrder, { ...betaOrder, id: 'req-1', kind: 'REQUEST', yourNumber: { seq: 14, words: { it: 'Il vostro ordine 14', en: 'Your order 14' } }, subject: 'Spring kit 2026', words: { it: 'Richiesta', en: 'Requested' } }], PREFIX, 'en', read),
-    askHref: `${PREFIX}/orders/new?styles=s1`,
-    askHeld: null,
+    asks: MAY_ASK,
     tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
     agreedHref: `${PREFIX}/agreed-prices`,
     techPacks: null,
@@ -346,6 +346,7 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     expect(text).not.toMatch(/orders and requests name it|\d+ pieces/)
   })
 
+  // Pin moved (owr-s4-34, full list row 12): "Ask for the change" sends a product change request now (no New order, no `change=`).
   it('Ask the factory for a change: "No change is asked." + "What must change?" (200) → "Ask for the change" — no head button', () => {
     const page = html()
     const text = textOf(page)
@@ -356,11 +357,9 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     expect(text).toContain('Ask for the change')
     expect(text).not.toContain('Ask for a change')
     expect(page).not.toContain(`href="${PREFIX}/orders/new?styles=s1"`)
-    // the same command as before (New order's request with the product), the typed words carried along, cut at 200
-    expect(changeHrefOf(`${PREFIX}/orders/new?styles=s1`, '  a wider collar ')).toBe(`${PREFIX}/orders/new?styles=s1&change=a%20wider%20collar`)
-    expect(changeHrefOf(`${PREFIX}/orders/new?styles=s1`, '   ')).toBe(`${PREFIX}/orders/new?styles=s1`)
-    expect(decodeURIComponent(changeHrefOf('/x?styles=s', 'y'.repeat(260)).split('change=')[1]!)).toHaveLength(200)
-    expect(readFileSync(new URL('./ProductPage.tsx', import.meta.url), 'utf8')).toContain('onAskChange={(href) => router.push(href)}')
+    const container = readFileSync(new URL('./ProductPage.tsx', import.meta.url), 'utf8')
+    expect(container).toContain('onAskChange={changeAsks.ask}')
+    expect(container).not.toContain('change=')
   })
 
   it('the sheet on the page has the PDF\'s rows: Material and "CE class AA · EN 17092" (factory-domain product/sheet)', () => {
@@ -418,8 +417,7 @@ describe('owr-s4-18 — "Download the sheet" downloads the PDF at once', () => {
           state: 'ready',
           tab: 'overview',
           page: portalProductOf(styleDetail(), [betaOrder], PREFIX, 'en'),
-          askHref: `${PREFIX}/orders/new?styles=s1`,
-          askHeld: null,
+          asks: MAY_ASK,
           tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
           agreedHref: null,
           techPacks: null,
@@ -483,7 +481,7 @@ describe('owr-s4-19 — "Your orders with it": the order\'s own picture and "You
   const draw = (rows: PortalOrderRow[], locale: 'it' | 'en' = 'en') =>
     render(
       createElement(ProductPageView, {
-        model: { state: 'ready', tab: 'overview', page: portalProductOf(styleDetail(), rows, PREFIX, locale, sizesWithPicture), askHref: `${PREFIX}/orders/new?styles=s1`, askHeld: null, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: null, techPacks: null },
+        model: { state: 'ready', tab: 'overview', page: portalProductOf(styleDetail(), rows, PREFIX, locale, sizesWithPicture), asks: MAY_ASK, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: null, techPacks: null },
       }),
       locale,
     )
@@ -596,8 +594,7 @@ describe('owr-s4-20c — the customer\'s product page: the order rows\' words, a
     state: 'ready',
     tab: 'overview',
     page: portalProductOf(detail(), [betaOrder], PREFIX, locale, read),
-    askHref: `${PREFIX}/orders/new?styles=s1`,
-    askHeld: null,
+    asks: MAY_ASK,
     tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
     agreedHref: null,
     techPacks: null,
@@ -742,7 +739,7 @@ describe('owr-s4-33 — the customer\'s AGREED price as the design, and none whe
   const page = (detail: ReturnType<typeof styleDetail>, locale: 'en' | 'it' = 'en') =>
     render(
       createElement(ProductPageView, {
-        model: { state: 'ready', tab: 'overview', page: portalProductOf(detail, [], PREFIX, locale), askHref: `${PREFIX}/orders/new`, askHeld: null, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: `${PREFIX}/agreed-prices`, techPacks: null },
+        model: { state: 'ready', tab: 'overview', page: portalProductOf(detail, [], PREFIX, locale), asks: MAY_ASK, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: `${PREFIX}/agreed-prices`, techPacks: null },
       }),
       locale,
     )
@@ -771,5 +768,83 @@ describe('owr-s4-33 — the customer\'s AGREED price as the design, and none whe
       expect('card.from' in ordering, locale).toBe(false)
       expect(['overview.price.one', 'overview.price.range', 'overview.price.none'].filter((key) => !(key in product)), locale).toEqual([])
     }
+  })
+})
+
+// ---- owr-s4-34 (full list row 12, design/full-list-2026-12-02; the Owner's 3A of 2026-12-02; prototype prod.js:133-138 `prodChanges`,
+// door portal; :181 `prodChange`) -----------------------------------------------------------------------------------------------------
+describe('owr-s4-34 — the customer\'s own change asks on the product page', () => {
+  const ROWS = [
+    { id: 'a2', words: 'Reflective piping on the back', state: 'OPEN' as const, at: '2026-12-02T09:15:00.000Z' },
+    { id: 'a1', words: 'A wider collar', state: 'DONE' as const, at: '2026-11-28T14:05:00.000Z' },
+    { id: 'a0', words: 'Gold zips', state: 'CLOSED' as const, at: '2026-11-20T08:00:00.000Z' },
+  ]
+  const view = (asks: ProductPageModel['asks'], locale: 'en' | 'it' = 'en') =>
+    render(
+      createElement(ProductPageView, {
+        model: { state: 'ready', tab: 'overview', page: portalProductOf(styleDetail(), [], PREFIX, locale), asks, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: null, techPacks: null },
+      }),
+      locale,
+    )
+  const section = (html: string) => html.slice(html.indexOf('id="pp-change"'))
+
+  it('the card model: the read\'s rows and its "may"; loading, a failed read; the field only when the read says this person may ask', () => {
+    const value = { asks: ROWS, may: { ask: true, held: null } }
+    expect(changeAsksCardOf({ status: 'ready', value }, false, null)).toEqual({ state: 'ready', rows: ROWS, mayAsk: true, sending: false, failed: null })
+    expect(changeAsksCardOf({ status: 'ready', value: { asks: ROWS, may: { ask: false, held: 'NOT_OWN' as const } } }, false, null).mayAsk).toBe(false)
+    expect(changeAsksCardOf({ status: 'loading' }, false, null)).toMatchObject({ state: 'loading', rows: [], mayAsk: false })
+    expect(changeAsksCardOf({ status: 'error' }, true, 'overview.change.failed')).toMatchObject({ state: 'error', mayAsk: false, sending: true, failed: 'overview.change.failed' })
+    expect(changeAsksCardOf({ status: 'none' }, false, null).state).toBe('loading')
+  })
+
+  it('each ask: its words, "You · <day time>", Open / Done / Closed; the count; yellow while one is open; no "No change is asked."', () => {
+    const html = section(view({ state: 'ready', rows: ROWS, mayAsk: true, sending: false, failed: null }))
+    const text = textOf(html)
+    expect(text).toContain('Reflective piping on the back You · 02/12 10:15 Open')
+    expect(text).toContain('A wider collar You · 28/11 15:05 Done')
+    expect(text).toContain('Gold zips You · 20/11 09:00 Closed')
+    expect(text).not.toContain('No change is asked.')
+    expect(html.match(/class="fw-pprod-askrow"/g)).toHaveLength(3)
+    expect(html).toContain('fw-sec-tone-yellow')
+    expect(section(view({ state: 'ready', rows: ROWS.slice(1), mayAsk: true, sending: false, failed: null }))).not.toContain('fw-sec-tone-yellow')
+    // the field after the rows
+    expect(html.indexOf('fw-pprod-ask"')).toBeGreaterThan(html.lastIndexOf('fw-pprod-askrow'))
+    // Italian (voi)
+    const it = textOf(section(view({ state: 'ready', rows: ROWS, mayAsk: true, sending: false, failed: null }, 'it')))
+    expect(it).toContain('Voi · 02/12 10:15 Aperta')
+    expect(it).toContain('Fatta')
+    expect(it).toContain('Chiusa')
+  })
+
+  it('the design\'s `may ? field : \'\'`: no field when the read says no (not its own design, no right, a preview) — no held button', () => {
+    const html = section(view({ state: 'ready', rows: [], mayAsk: false, sending: false, failed: null }))
+    expect(textOf(html)).toContain('No change is asked.')
+    expect(html).not.toContain('What must change?')
+    expect(html).not.toContain('fw-pprod-ask"')
+    expect(textOf(section(view({ state: 'ready', rows: ROWS.slice(1), mayAsk: false, sending: false, failed: null })))).toContain('A wider collar')
+  })
+
+  it('reading, a failed read, a send in progress (held, said), a failed send in words; never a 0 or a raw code', () => {
+    expect(textOf(section(view({ state: 'loading', rows: [], mayAsk: false, sending: false, failed: null })))).toContain('Reading your asks…')
+    expect(textOf(section(view({ state: 'error', rows: [], mayAsk: false, sending: false, failed: null })))).toContain('Your asks could not be read.')
+    const sending = section(view({ state: 'ready', rows: [], mayAsk: true, sending: true, failed: null }))
+    expect(sending).toContain('Sending the ask…')
+    const failed = textOf(section(view({ state: 'ready', rows: [], mayAsk: true, sending: false, failed: 'overview.change.failed' })))
+    expect(failed).toContain('The ask was not sent. Try again.')
+    expect(failed).not.toMatch(/overview\.change|NOT_OWN|NO_RIGHT/)
+  })
+
+  it('the container: GET and POST the asks route (ONE Idempotency-Key per press), read again after a failed send; the words of the design', () => {
+    const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
+    expect(api).toContain('const changeAsksPath = (styleId: string) => `/portal/catalogue/${encodeURIComponent(styleId)}/change-asks`')
+    expect(api).toContain('api.post(changeAsksPath(styleId), { body: { words }, schema: changeAsksSchema, idempotencyKey: newIdempotencyKey() })')
+    const hook = readFileSync(new URL('./use-change-asks.ts', import.meta.url), 'utf8')
+    expect(hook).toContain("setFailed('overview.change.failed')")
+    expect(hook).toContain('setTick((n) => n + 1)')
+    for (const locale of LOCALES) {
+      const words = CATALOGUE[locale]['portal-product'] ?? {}
+      for (const key of ['you', 'reading', 'readFailed', 'failed', 'sending', 'info', 'state.OPEN', 'state.DONE', 'state.CLOSED']) expect(words[`overview.change.${key}`], `${locale} ${key}`).toEqual(expect.any(String))
+    }
+    expect(CATALOGUE.en['portal-product']?.['overview.change.info']).toBe('Tell the factory what to change in this design. The factory answers in a new revision.')
   })
 })

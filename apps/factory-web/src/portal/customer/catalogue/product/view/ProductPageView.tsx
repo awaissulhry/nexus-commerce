@@ -4,8 +4,9 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeftRight, ChevronRight, CircleHelp, Download, FileText, Image as ImageIcon, List, Ruler, Send, Shield, Shirt, ShoppingBag, Tag } from 'lucide-react'
 import { Field, KeyValue, SummaryTable, Tabs } from '@nexus/ui/components'
-import { Button, Input } from '@nexus/ui/primitives'
-import { useT } from '../../../../../lib/i18n/provider'
+import { Button, Input, Pill } from '@nexus/ui/primitives'
+import { formatDayTime } from '../../../../../lib/i18n/format'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { AnswerLine, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import { ProductSheetPage } from '../../../../../lib/product-sheet/ProductSheetPage'
@@ -15,7 +16,7 @@ import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPict
 import { Loading, ReadFailed } from '../../../neworder/view/parts'
 import { useOrderingWords } from '../../../neworder/words'
 import { agreedPriceText, NS } from '../../model'
-import { CHANGE_MAX, changeHrefOf, materialOf, PRODUCT_TABS, sizesAnswerOf, type PortalMeasures, type PortalProductPage, type ProductTab, type TechPackCard as TechPackCardModel } from '../product-model'
+import { ASK_STATE_TONE, CHANGE_MAX, materialOf, PRODUCT_TABS, sizesAnswerOf, type PortalMeasures, type PortalProductPage, type ProductTab, type ChangeAsksCard, type TechPackCard as TechPackCardModel } from '../product-model'
 // owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
 import { TechPackCard } from './TechPackCard'
 import '../../catalogue.css'
@@ -27,9 +28,8 @@ export interface ProductPageModel {
   state: 'loading' | 'error' | 'missing' | 'ready'
   tab: ProductTab
   page: PortalProductPage | null
-  /** "Ask for the change": New order's request with the product carried in (today's "Ask about this style"), and why it is held. */
-  askHref: string
-  askHeld: string | null
+  /** owr-s4-34 (full list row 12): "Ask the factory for a change" — the customer's own asks and the field (only when it may ask now). */
+  asks?: ChangeAsksCard | null
   /** owr-s4-14b (item 10; design prod.js:112 `recTabs` in the page): each tab's address — the tabs stand on the page under the band. */
   tabHrefs: Record<ProductTab, string>
   /** owr-s4-14b (item 10; design prod.js:82): the portal's Agreed prices page for a person who may open it; null: no button. */
@@ -46,7 +46,8 @@ export interface TechPackHandlers {
   onSheet?: () => void
   onTechPackRetry?: () => void
   onTechPackDownload?: (id: string) => void
-  onAskChange?: (href: string) => void
+  /** owr-s4-34: sends the words of "Ask for the change"; true when the factory has the ask (the field empties). */
+  onAskChange?: (words: string) => Promise<boolean>
 }
 
 /**
@@ -83,7 +84,6 @@ function Body({ model, onRetry, ...handlers }: { model: ProductPageModel; onRetr
 
 function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload, onAskChange }: { model: ProductPageModel; page: PortalProductPage } & TechPackHandlers) {
   const t = useT(PRODUCT_NS)
-  const words = useOrderingWords()
   // owb-pd-lm18 (look match A9, prototype prodBody portal "Design" + prodSheetSvg door portal): the same A4 page the office draws
   // (lib/product-sheet), with the customer's words — no code, no revision, no price. owr-s4-18 (A12; prototype prod.js:86 sbtn('prodSheet'),
   // :180): "Download the sheet" downloads the PDF at once, as the office's — no printable page, no new tab.
@@ -240,12 +240,11 @@ function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload
       </div>
       {/* owr-s4-7 (round 38 techPortalCard, prototype prodBody: after Your orders with it, before Ask for a change): the customer's OWN design only. */}
       {model.techPacks ? <TechPackCard card={model.techPacks} onRetry={onTechPackRetry} onDownload={onTechPackDownload} /> : null}
-      {/* owr-s4-14b (item 10; design prod.js:133-138 prodChanges, door portal): "No change is asked.", then the inline "What must change?"
-          (For example: a wider collar, 200) → "Ask for the change" (send) — today's command (New order's request with the product carried
-          in, the typed words with it), ONE path: no head button any more. */}
-      <Section id="pp-change" icon={<ArrowLeftRight />} tone="slate" title={t('overview.change.title')} answer={t('overview.change.none')} info={<p>{t('overview.change.info')}</p>}>
-        <AskChange askHref={model.askHref} held={model.askHeld ? words.t(model.askHeld) : null} onAsk={onAskChange} />
-      </Section>
+      {/* owr-s4-14b (item 10; design prod.js:133-138 prodChanges, door portal) · owr-s4-34 (full list row 12; the Owner's 3A): the customer's
+          own asks — each row its words, "You · <when>" and Open / Done / Closed (prod.js:136) — the count, the yellow tone while one is
+          open; "No change is asked." only when there is none; then "What must change?" → "Ask for the change" ONLY when this person may ask
+          now (prod.js:137 `may ? … : ''`: its own design, the right to ask, not a preview). An ask is a product change request now. */}
+      <ChangeAsks asks={model.asks ?? null} onAsk={onAskChange} />
     </>
   )
 }
@@ -267,8 +266,37 @@ function YourPrice({ price }: { price: NonNullable<PortalProductPage['price']> }
   )
 }
 
+/** owr-s4-34: the section "Ask the factory for a change" (prod.js:133-138): the asks, then the field when this person may ask now. */
+function ChangeAsks({ asks, onAsk }: { asks: ChangeAsksCard | null; onAsk?: (words: string) => Promise<boolean> }) {
+  const t = useT(PRODUCT_NS)
+  const locale = useLocale()
+  const rows = asks?.rows ?? []
+  const answer = asks?.state === 'error' ? t('overview.change.readFailed') : asks?.state === 'loading' || !asks ? t('overview.change.reading') : rows.length === 0 ? t('overview.change.none') : undefined
+  return (
+    <Section id="pp-change" icon={<ArrowLeftRight />} tone={rows.some((row) => row.state === 'OPEN') ? 'yellow' : 'slate'} title={t('overview.change.title')} count={rows.length || null} answer={answer} info={<p>{t('overview.change.info')}</p>}>
+      {rows.length > 0 ? (
+        <ul className="fw-pprod-asks" aria-label={t('overview.change.title')}>
+          {rows.map((row) => (
+            <li key={row.id} className="fw-pprod-askrow">
+              <ArrowLeftRight size={14} aria-hidden />
+              <span className="fw-pprod-askwords">
+                {row.words}
+                <small>
+                  {t('overview.change.you')} · {formatDayTime(row.at, { locale })}
+                </small>
+              </span>
+              <Pill tone={ASK_STATE_TONE[row.state]}>{t(`overview.change.state.${row.state}`)}</Pill>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {asks?.mayAsk ? <AskChange sending={asks.sending} failed={asks.failed} onAsk={onAsk} /> : null}
+    </Section>
+  )
+}
+
 /** "What must change?" → "Ask for the change" (design prod.js:137, :181 `sayBad('Write what must change first.', 'pchg')`): Enter sends too. */
-function AskChange({ askHref, held, onAsk }: { askHref: string; held: string | null; onAsk?: (href: string) => void }) {
+function AskChange({ sending, failed, onAsk }: { sending: boolean; failed: string | null; onAsk?: (words: string) => Promise<boolean> }) {
   const t = useT(PRODUCT_NS)
   const [text, setText] = useState('')
   const [first, setFirst] = useState(false)
@@ -277,12 +305,14 @@ function AskChange({ askHref, held, onAsk }: { askHref: string; held: string | n
       className="fw-pprod-ask"
       onSubmit={(event) => {
         event.preventDefault()
-        if (held) return
+        if (sending) return
         if (!text.trim()) {
           setFirst(true)
           return
         }
-        onAsk?.(changeHrefOf(askHref, text))
+        void onAsk?.(text.trim()).then((sent) => {
+          if (sent) setText('')
+        })
       }}
     >
       <div className="fw-pprod-ask-field">
@@ -299,9 +329,14 @@ function AskChange({ askHref, held, onAsk }: { askHref: string; held: string | n
           />
         </Field>
       </div>
-      <Button type="submit" heldReason={held}>
+      <Button type="submit" heldReason={sending ? t('overview.change.sending') : null}>
         <Send size={14} aria-hidden /> {t('overview.change.send')}
       </Button>
+      {failed ? (
+        <p className="fw-pprod-ask-failed" role="status">
+          {t(failed)}
+        </p>
+      ) : null}
     </form>
   )
 }

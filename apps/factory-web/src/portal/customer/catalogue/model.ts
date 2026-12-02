@@ -1,9 +1,6 @@
 import type { Locale } from '../../../lib/i18n/locales'
 import { isRange, type CataloguePicture, type RangeFilter, type StyleCard, type StyleDetail } from './api'
 import { storeUrl } from '../../../record-panels/store'
-// ---- B-TH-276 (P-CUS-CAT.lists): "Ask about this style" is New order's request like an e-mail with the style carried in.
-import { newOrderHref } from '../neworder/model'
-// ---- end B-TH-276
 
 /**
  * The Catalogue (B-W2b-194; design portal.customer.catalogue, SCR-226), pure: the page's address and its filters, the
@@ -91,22 +88,8 @@ export function orderHeld(facts: OrderFacts): string | null {
   return null
 }
 
-// ---- B-TH-276 (P-CUS-CAT.lists; tree P-CUS-CAT "'Ask about this style' opens New order with the style as a line and the subject
-// filled; 'Ask a question' opens the account conversation as a page, not a modal") ---------------------------------------------
-/**
- * "Ask about this style": New order (`/orders/new?styles=<id>` — the request like an e-mail, not the catalogue door: only `way`,
- * `draft` or `reorder` open the door) carries the style in once — the subject "<code> <name>" and the message's line naming it
- * (neworder/request-model stylesText) — then the address forgets it. The style id is one the person's own catalogue listed: New
- * order reads it again through the portal's style read, so a style not open to this customer carries nothing (W12, W13).
- */
-export const askStyleHref = (prefix: string, styleId: string): string => newOrderHref(prefix, { styles: [styleId] })
-
-/** Why "Ask about this style" cannot open (a key), or null: it sends a request, so it needs the right to send one. */
-export function askStyleHeld(facts: OrderFacts): string | null {
-  if (!facts.mayOrder) return 'held.mayNotAsk'
-  return orderHeld(facts)
-}
-// ---- end B-TH-276
+// owr-s4-34 (full list row 12): B-TH-276's "Ask about this style" (New order with the style carried in) went: the product page's
+// "Ask for the change" is a real product change request now (product/use-change-asks).
 
 /** The product's size table: every size of the style's range a colour offers, a mark per colour. */
 export function sizeMatrix(detail: StyleDetail['style']): { sizes: string[]; rows: { id: string; label: string; offered: boolean[] }[] } {

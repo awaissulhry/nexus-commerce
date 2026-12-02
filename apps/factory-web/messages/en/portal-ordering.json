@@ -285,8 +285,7 @@
     "notDraft": "This request was sent already.",
     "problems_one": "{count} problem to fix — Show me",
     "problems_other": "{count} problems to fix — Show me",
-    "mayNotOrder": "Only colleagues who may order can start an order: ask your admin.",
-    "mayNotAsk": "Only colleagues who may send requests can ask about a product here: use “Ask a question” in the More actions menu."
+    "mayNotOrder": "Only colleagues who may order can start an order: ask your admin."
   },
   "refusal": {
     "conflict": "Someone changed this draft at the same time: read it again, then try once more.",

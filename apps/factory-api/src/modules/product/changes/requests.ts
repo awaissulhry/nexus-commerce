@@ -134,10 +134,16 @@ export interface CustomerRaise {
   readonly title: string
   /** Their words (1 to 4000). */
   readonly reason: string
-  readonly orderChangeRequestId: string
+  /** The customer's design change request it comes from; null: owr-s4-34, an ask from the portal's product page (no order). */
+  readonly orderChangeRequestId: string | null
+  /** owr-s4-34: what raised it, for the audit (default: the office's accept of the customer's design change). */
+  readonly by?: string
 }
 
-/** The CUSTOMER change request raised inside an open command; its number and id. */
+/**
+ * The CUSTOMER change request raised inside an open command; its number and id. owr-s4-34 (full list row 12): also the portal product page's
+ * own ask (no order: `orderChangeRequestId` null, raised by the tenant's system, so no office creator and no follower).
+ */
 export async function raiseCustomerRequestInCommand(tools: CommandTools, input: CustomerRaise): Promise<{ readonly id: string; readonly number: string }> {
   const { tx, now } = tools
   const id = newId()
@@ -163,7 +169,7 @@ export async function raiseCustomerRequestInCommand(tools: CommandTools, input: 
     createdById,
   }
   await tx.changeRequest.create({ data, select: { id: true } })
-  tools.audit({ action: 'product.changes.raiseRequest', recordType: 'ChangeRequest', recordId: id, companyId: input.companyId, siteId: null, after: { ...data, createdAt: toUtcIso(now), updatedAt: undefined, by: 'orders.acceptChangeRequest' } })
+  tools.audit({ action: 'product.changes.raiseRequest', recordType: 'ChangeRequest', recordId: id, companyId: input.companyId, siteId: null, after: { ...data, createdAt: toUtcIso(now), updatedAt: undefined, by: input.by ?? 'orders.acceptChangeRequest' } })
   if (createdById) await followInCommand(tools, { type: 'ChangeRequest', id, companyId: input.companyId, siteId: null }, createdById, 'CREATOR', createdById)
   tools.emit({ type: 'change_request.raised', subject: id, companyId: input.companyId, siteId: null, payload: { changeRequestId: id, number, styleId: input.styleId, source: 'CUSTOMER', workOrderId: null } })
   return { id, number }
