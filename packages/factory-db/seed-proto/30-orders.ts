@@ -8,7 +8,7 @@ import type { ProtoContext } from './_proto'
  * The data pack's ORDERS (lane S2, plan step 5; design/data-like-prototype-2026-12-02 BUILD-BRIEF.md, the table
  * build/notes/owr-s2-pack-table.md, the lead's answers of 2026-12-02): the prototype's 10 orders 0100–0109 (P core.js:217-237) — 9
  * orders in their states with their lines (made to measure: one rider each; leather), their design and measurement pages, their money
- * plan (deposits WAIVED "for the test" on the printed ones, 0107's OPEN), the design waiting for Bianca's yes (0107), 0103 restricted on
+ * plan (deposits WAIVED "for the test" on the printed ones, 0107's OPEN), the order's picture on the floor as the print stamps it, the design waiting for Bianca's yes (0107), 0103 restricted on
  * the floor, 0104's own columns, the chain route of 0105 — and the SENT request 0108 "with the designer". Each order comes from an
  * ACCEPTED request carrying P's subject, as Confirm makes it (an order has no subject of its own).
  *
@@ -364,8 +364,11 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
   // 4. Confirm decided the request: ACCEPTED, the order it became.
   await client.portalOrderRequest.updateMany({ where: { id: requestId, status: 'SENT' }, data: { status: 'ACCEPTED', decidedAt: confirmedAt, decidedById: people.sam, salesOrderId: orderId, version: 3, updatedAt: confirmedAt } })
 
-  // 5. The design page of each line (+ the FLOOR mark when printed) and the measurement page of each made-to-measure line (never
-  //    FLOOR); the order's picture = line 1's page.
+  // 5. The design page of each line (shared with the customer, P's see:'customer') and the measurement page of each made-to-measure
+  //    line (never FLOOR); the order's picture = line 1's page. The FLOOR mark exactly as the app's print gives it (print-start/start.ts
+  //    step 6, sales/orders/floor-picture.ts stampOrderPictureForFloor): ONLY the order's chosen picture, for the site the work released
+  //    on (A1), on every printed order — a restricted one too (0103: the floor's basket read applies the need-to-know, production/
+  //    baskets/design.ts); no other design page is ever marked (the floor sees the style's Front / Back through the basket's sheet).
   const filesAt = ctx.ago({ days: spec.confirmedDaysAgo, hours: 1 })
   for (const [index, line] of spec.lines.entries()) {
     const seq = index + 1
@@ -376,9 +379,9 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
       recordType: 'SalesOrderLine',
       recordId: lineIds[index]!,
       kind: spec.id === '0107' && seq === 3 ? 'PHOTO' : 'DOCUMENT',
-      visibility: spec.printed ? ['OFFICE', 'PARTNER', 'FLOOR'] : ['OFFICE', 'PARTNER'],
+      visibility: spec.printed && seq === 1 ? ['OFFICE', 'PARTNER', 'FLOOR'] : ['OFFICE', 'PARTNER'],
       partyId: party.id,
-      floorSiteId: spec.printed ? ctx.siteA1 : null,
+      floorSiteId: spec.printed && seq === 1 ? ctx.siteA1 : null,
       at: filesAt,
       createdById: spec.party === 'C1' ? people.dina : people.sam,
       more: { category: 'ARTWORK' },
