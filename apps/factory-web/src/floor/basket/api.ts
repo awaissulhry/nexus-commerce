@@ -170,6 +170,9 @@ export const basketReadSchema = z.object({
   access: z.object({ typeId: z.string().nullable(), asked: z.boolean() }).nullable().optional().default(null),
   quality: z
     .object({
+      // owr-s5-43 step 5 (look W-85 (2)): the QUALITY step's check (Passed, the send back); false: another step's own required steps that
+      // hold its Done (the dock says Done). Optional (no default): an older server sends none — it sent this part at Quality, as before.
+      atQuality: z.boolean().optional(),
       ticks: z.object({ required: z.number().int(), done: z.number().int() }),
       photos: z.object({ required: z.number().int(), done: z.number().int() }),
       steps: z.array(qualityStepSchema).optional().default([]),

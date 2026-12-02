@@ -191,7 +191,8 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       ) : null}
       {problem}
       {row ? <div className={three ? 'fw-bk-dock-row is-three' : two ? 'fw-bk-dock-row is-two' : 'fw-bk-dock-row'}>{row}</div> : null}
-      {dock.kind === 'working' && dock.main === 'passed' ? (
+      {/* owr-s5-43 step 5: the short message also where a step's own required check holds Done (not at Quality) */}
+      {dock.kind === 'working' && (dock.main === 'passed' || dock.held) ? (
         <p className="fw-bk-dock-say" role="status" aria-live="polite">
           {model.said ?? ''}
         </p>

@@ -185,6 +185,13 @@ export interface DockInput {
 /** In another department: a department is picked on this phone and it is not the basket's (no pick: the basket's own step). */
 export const elsewhereOf = (view: Pick<BasketView, 'here'>): boolean => view.here.departmentId !== null && !view.here.sameDepartment
 
+/**
+ * owr-s5-43 step 5 (look W-85 (2); P/floor.js:72, P/fplus.js:137 Passed at QC_DEPT only): the basket is at the QUALITY step — its check is
+ * the quality check (Passed, "Not good: send back"). A check the read sends at another step (its own required steps hold its Done) is not:
+ * the dock says Done there. An older server's read names no `atQuality`: it sent the check at Quality only.
+ */
+export const atQualityOf = (view: Pick<BasketView, 'quality'>): boolean => view.quality !== null && view.quality.atQuality !== false
+
 export function dockOf({ view, scanned, leader, designPending, stepsReady, quality }: DockInput): Dock {
   if (view.restricted || readyOf(view.route.steps)) return { kind: 'none' }
   if (elsewhereOf(view)) {
@@ -204,14 +211,15 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
     return view.can.start ? { kind: 'start' } : { kind: 'none' }
   }
   if (!view.can.done) return { kind: 'none' }
-  const atQuality = view.quality !== null
+  const atQuality = atQualityOf(view)
   return {
     kind: 'working',
     main: atQuality ? 'passed' : view.next.operationId === null ? 'packed' : 'done',
     // owr-s5-16 (look W-6; P/fplus.js:134 floorDock — Pause beside Done whoever has it open): the team leader pauses another's work
     // too (the server writes it for that person: terminal/timing.ts); a worker keeps Pause on their own work only.
     pause: view.work.mine || leader,
-    held: atQuality && !(quality?.complete ?? false),
+    // owr-s5-43 step 5: a check the Done waits for holds it at any step (it says what is left); Passed and the send back only at Quality.
+    held: view.quality !== null && !(quality?.complete ?? false),
     back: atQuality && view.can.moveBack ? previousStepOf(view) : null,
   }
 }
@@ -224,7 +232,7 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
  */
 function onHoldDockOf(view: BasketView, hold: NonNullable<BasketRead['hold']>['kind'], leader: boolean): Dock {
   if (view.work.state === 'WORKING') {
-    const main = view.quality !== null ? 'passed' : view.next.operationId === null ? 'packed' : 'done'
+    const main = atQualityOf(view) ? 'passed' : view.next.operationId === null ? 'packed' : 'done'
     return { kind: 'onHold', hold, main, pause: view.work.mine || leader }
   }
   const startStands = view.work.state !== 'PAUSED' || view.work.mine || leader
