@@ -35,6 +35,7 @@ import { gateDatesOf, gateMovesOf, gateMovesShown, planningGateHref, type GateDa
 // ---- F-OO-146: the material and workshop waits (the ONE waiting list's DATE rows), each with its door ----
 import { say as sayWords } from '../../overview/model'
 import { waitDatesOf, type WaitDate } from '../../overview/dates'
+import { printedOnceOf } from '../../print/model' // owr-s2-reprint: the Printed step reads the ONE first-print fact
 // ---- end F-OO-146
 
 /**
@@ -185,7 +186,7 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
               ))}
             </ul>
           ) : null}
-          <ShipSteps life={lifeOfOrder(order, model.flow.legs).life} printed={order.chain.workOrders.length > 0} />
+          <ShipSteps life={lifeOfOrder(order, model.flow.legs).life} printed={printedOnceOf(order.chain)} />
         </>
       ) : (
       <div className="fw-so-dates-grid">

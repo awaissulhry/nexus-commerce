@@ -46,7 +46,7 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
   // Baskets' "Print again…" (WorkOrdersSection): the ONE rule printAgainShownOf (production.print.start, in production or later, printed
   // once) and the ONE window PrintAgainWindow (S3's). The words stay in Baskets' head (the design: "its words stand in the head of Baskets").
   const [againOpen, setAgainOpen] = useState(false)
-  const mayPrintAgain = !!model.flow && printAgainShownOf({ status: order.status, workOrders: order.chain.workOrders.length }, !!model.can.printStart)
+  const mayPrintAgain = !!model.flow && printAgainShownOf({ status: order.status, printedAt: order.chain.printedAt }, !!model.can.printStart)
   const t = useT('orders')
   const d = useT(DEPTH)
   const locale = useLocale()

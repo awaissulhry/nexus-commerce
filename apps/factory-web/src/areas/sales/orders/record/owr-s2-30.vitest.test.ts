@@ -22,17 +22,22 @@ const read = (path: string): string => readFileSync(new URL(path, import.meta.ur
 
 // ---- step 1: M-118 "Print again" (the look copy: GET …/print-sheet 404 "Nothing was printed yet" on SEED-SO-W39-02) ---------------
 describe('owr-s2-30 step 1: Print again only after the first print; a never-printed order says so in the design\'s words', () => {
-  it('the door: who prints, an order in production or later, and only with work orders (the first print makes them)', () => {
-    expect([...PRINT_AGAIN_STATUSES]).toEqual(['IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'])
-    expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 2 }, true)).toBe(true)
-    expect(printAgainShownOf({ status: 'READY', workOrders: 1 }, true)).toBe(true)
-    expect(printAgainShownOf({ status: 'PARTLY_SHIPPED', workOrders: 1 }, true)).toBe(true)
-    // The look copy's SEED-SO-W39-02: in production, no work order, no first print → no door (it opened "The basket cards could not be read").
-    expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 0 }, true)).toBe(false)
-    expect(printAgainShownOf({ status: 'CONFIRMED', workOrders: 1 }, true)).toBe(false)
-    expect(printAgainShownOf({ status: 'SHIPPED', workOrders: 1 }, true)).toBe(false)
-    expect(printAgainShownOf({ status: 'IN_PRODUCTION', workOrders: 2 }, false)).toBe(false)
-    expect(read('./view/production/WorkOrdersSection.tsx')).toContain('printAgainShownOf({ status: order.status, workOrders: order.chain.workOrders.length }')
+  // owr-s2-reprint (pins moved: the lead's door fault 12-02, SO-2026-0004 printed and still CONFIRMED; the Owner's end list 22, M-118):
+  // Print again… once the order WAS printed (its FIRST print, chain.printedAt), the floor's start does not matter.
+  it('the door: who prints, an order not shipped in full, closed or cancelled, and only once it was printed (its first print)', () => {
+    const at = '2026-12-02T10:51:00.000Z'
+    expect([...PRINT_AGAIN_STATUSES]).toEqual(['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'])
+    expect(printAgainShownOf({ status: 'IN_PRODUCTION', printedAt: at }, true)).toBe(true)
+    expect(printAgainShownOf({ status: 'READY', printedAt: at }, true)).toBe(true)
+    expect(printAgainShownOf({ status: 'PARTLY_SHIPPED', printedAt: at }, true)).toBe(true)
+    // PRINTED, the floor not started: the order stays CONFIRMED — Print again… is offered (SO-2026-0004).
+    expect(printAgainShownOf({ status: 'CONFIRMED', printedAt: at }, true)).toBe(true)
+    // The look copy's SEED-SO-W39-02: in production, no first print → no door (it opened "The basket cards could not be read").
+    expect(printAgainShownOf({ status: 'IN_PRODUCTION', printedAt: null }, true)).toBe(false)
+    expect(printAgainShownOf({ status: 'CONFIRMED', printedAt: null }, true)).toBe(false)
+    expect(printAgainShownOf({ status: 'SHIPPED', printedAt: at }, true)).toBe(false)
+    expect(printAgainShownOf({ status: 'IN_PRODUCTION', printedAt: at }, false)).toBe(false)
+    expect(read('./view/production/WorkOrdersSection.tsx')).toContain('printAgainShownOf({ status: order.status, printedAt: order.chain.printedAt }')
   })
 
   it('the window: the preview\'s printedAt null → the state notPrinted (no cards error, no act); its words in en and it', () => {

@@ -42,7 +42,7 @@ export interface ActInput {
   readonly may: { readonly confirm?: boolean; readonly print?: boolean; readonly ship?: boolean }
   /** The order's warehouse legs (S3's read); absent or null: none read. */
   readonly legs?: readonly LegFacts[] | null
-  /** owr-s2-39a: the order was printed once (print/model.ts printedOnceOf — it has work orders); absent: not printed. */
+  /** owr-s2-39a → owr-s2-reprint: the order was printed once (print/model.ts printedOnceOf — its FIRST print exists); absent: not printed. */
   readonly printed?: boolean
 }
 

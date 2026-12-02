@@ -662,6 +662,9 @@ export const orderSchema = z.object({
     portalOrder: z.object({ id: z.string(), number: z.string().nullable(), sentAt: z.string().nullable(), sentBy: z.string().nullable() }).nullable().optional(),
     depositRequests: z.array(depositRequestSchema),
     workOrders: z.array(z.object({ id: z.string(), number: z.string(), status: z.string(), siteId: z.string(), releasedAt: instant.nullable() })),
+    // owr-s2-reprint (M-118): when the FIRST print was made — the ONE "it was printed" fact (print/model.ts printedOnceOf); null or absent:
+    // never printed (the server always says it; absent only in an older fixture).
+    printedAt: instant.nullable().optional(),
     shipments: z.array(
       z.object({
         id: z.string(),
