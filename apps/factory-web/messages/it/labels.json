@@ -131,7 +131,7 @@
     "noStyles": "Nessun modello corrisponde.",
     "changeStyle": "Cambia",
     "code": "Codice",
-    "codeSharedHint": "Un’etichetta condivisa vuole il suo codice: da 1 a 32 lettere maiuscole o cifre, con . _ - all’interno.",
+    "codeSharedHint": "Un’etichetta condivisa vuole il suo codice: da 1 a 32 lettere maiuscole o cifre, con . _ - all’interno. Partendo dai valori predefiniti si chiama “Etichetta condivisa” e il suo codice: il nome si cambia nell’etichetta.",
     "codeStyleHint": "Se vuoto: {code}.",
     "from": "Parti da",
     "fromHint": "Il contenuto di un’altra etichetta (di un altro modello, un modello aziendale), oppure i valori predefiniti.",
@@ -148,7 +148,8 @@
       "invalid": "È stata rifiutata così com’è: controlla il codice, le lingue e la misura.",
       "forbidden": "Il tuo ruolo non può scrivere etichette per questa azienda.",
       "failed": "Non è stato possibile creare l’etichetta. Riprova."
-    }
+    },
+    "sharedName": "Etichetta condivisa {code}"
   },
   "held": {
     "noManage": "Il tuo ruolo può leggere le etichette, non modificarle.",
