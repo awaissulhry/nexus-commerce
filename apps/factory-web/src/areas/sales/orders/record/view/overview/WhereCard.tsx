@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react' // F-OO-106: the credit dialog's note (F-CO-K2: "Show {n} more" is the kit's Strips' own)
+import { useState, type ReactNode } from 'react' // F-OO-106: the credit dialog's note (F-CO-K2: "Show {n} more" is the kit's Strips' own)
 import { BandLive } from '../../band/view/BandDoors' // owb-of-lm20
 import { Menu } from '@nexus/ui/components' // F-OO-107: Menu (More ▾)
 import { Button } from '@nexus/ui/primitives'
@@ -47,7 +47,7 @@ import { CREDIT_NS, StripRow } from './StripRow' // F-PT-301: the ONE strip row 
 // "Show {n} more", the reading and the failed rows). No stylesheet order decides a look any more (the dead align-items went). ----
 import { Headline, OverviewCard, Strips } from '../../../../../../lib/record-overview/Overview'
 // ---- owb-of-lm2 (LOOK MATCH): the design's head (tile, tone, answer) and its doors ----
-import { Factory, List, Route } from 'lucide-react'
+import { Factory, List, Route, Shirt } from 'lucide-react'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { SectionTone } from '../../../../../../lib/record-sections/Kit'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
@@ -199,6 +199,12 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   const lead = model.flow.departments?.find((tile) => tile.count > 0)?.dept ?? null
   const tone: SectionTone = life.life === 'IN_PRODUCTION' ? (lead?.tone ?? 'orange') : LIFE_TONE[life.life]
   const place = life.life === 'CONFIRMED' ? cells.life('note.WAITS_FOR_PRINT') : life.life === 'IN_PRODUCTION' && lead ? `${cells.life('life.IN_PRODUCTION')} · ${lead.shortName}` : cells.life(`life.${life.life}`)
+  // owr-s2-where (the Owner's picture; prototype rec.js:99 "In production · Patch & print. 1 piece in work, 0 ready."): in production the
+  // answer says the pieces in work (in work orders, not yet released by quality) and ready (released, not shipped) — the order's own figures;
+  // none in a work order yet: not said ("0 pieces in work" is never said of an order nothing of which is being made).
+  const work = life.life === 'IN_PRODUCTION' && order.progress.inWorkOrders > 0 ? { count: Math.max(0, order.progress.inWorkOrders - order.progress.released), ready: Math.max(0, order.progress.released - order.progress.shipped) } : null
+  // owr-s2-where (prototype ui.js:73 deptStrip `basketPic(b, 30)`): each department's tile shows its baskets' pictures (up to four).
+  const departments = model.flow.departments?.map((tile) => ({ ...tile, pictures: basketPicturesOf(model.flow?.baskets ?? null, tile.dept.no) })) ?? null
   const production = recordTabs(model.can).includes('production')
   const tabOf = (tab: 'production' | 'lines') => tabHref(`${model.prefix}/sales/orders/${order.id}`, tab, search)
   const open = waiting.status === 'ready' ? changesBadgeOf(waiting.card) : null
@@ -215,7 +221,12 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
       icon={<Route aria-hidden />}
       tone={tone}
       title={t('overview.where')}
-      answer={<b>{place}.</b>}
+      answer={
+        <>
+          <b>{place}.</b>
+          {work ? ` ${f('lm.where.inWork', { count: work.count, ready: work.ready })}` : null}
+        </>
+      }
       aside={
         // owb-of-lm20: the shell's Live state (it left the band) beside Open production.
         <>
@@ -236,7 +247,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
         read={model.flow.picture.read}
         mockup={/* owr-s2-4 step 1 (O7): each line's design page, its file, i of n, the scan code place and the thumbs */ <MockupPages orderId={order.id} companyId={order.companyId} number={order.number} lines={order.lines} read={model.flow.picture.read} pagesRead={model.mockupPages ?? null} mayPlace={(!!model.can.printStart || !!model.can.viewOwn) && (order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')} />}
         life={life.life}
-        departments={model.flow.departments}
+        departments={departments}
         stage={lead?.shortName ?? null}
         facts={facts}
         tone={tone}
@@ -505,3 +516,21 @@ function CreditAskDialog({ order, model, actions, checkId, refused }: { order: O
   )
 }
 // ---- end F-OO-106
+
+/**
+ * owr-s2-where (prototype ui.js:73 deptStrip: `here.slice(0, 4).map((b) => basketPic(b, 30))`) — the pictures of the baskets in ONE
+ * department, from S5's board cards (each card's `picture`: the order's picture as the reader may see it); a basket with none draws a quiet
+ * garment tile. None in the department: undefined (the tile says its "—").
+ */
+function basketPicturesOf(baskets: NonNullable<OrderRecordModel['flow']>['baskets'], deptNo: number): ReactNode | undefined {
+  const here = (baskets ?? []).filter((basket) => basket.dept?.no === deptNo).slice(0, 4)
+  if (here.length === 0) return undefined
+  return here.map((basket) => {
+    const picture = (basket.card as { readonly picture?: { readonly src?: string | null } | null }).picture
+    return (
+      <span key={basket.card.bundleId} className="fw-flow-bpic">
+        {picture?.src ? <img src={picture.src} alt="" loading="lazy" /> : <Shirt size={15} aria-hidden />}
+      </span>
+    )
+  })
+}

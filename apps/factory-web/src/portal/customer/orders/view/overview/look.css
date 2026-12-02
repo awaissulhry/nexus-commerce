@@ -31,87 +31,16 @@
   min-width: 0;
 }
 
-.fw-plk-stage {
+/* owr-s2-where (the Owner's picture; P/ui.js:207-238, v2.css:718-732): the stage, the page, the file row and the strip are the ONE face of a
+   design page (lib/mockup-view, both doors). Here only what a line WITHOUT its design file lays on the paper: its FRONT and BACK side by
+   side, each with its small caps word (P/ui.js mockPage `.mk-body` `.mk-v`), else its one picture, whole. */
+.fw-plk-pair {
   display: grid;
-  place-items: center;
-  aspect-ratio: 297 / 210;
-  width: 100%;
-  padding: var(--nds-space-12);
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-2xl);
-  background: var(--nds-surface-sunken);
-  color: var(--nds-text-3);
-  overflow: hidden;
-}
-
-/* owr-s2-19 step 2 (P/ui.js:231 `mk-stage` + v2.css:727-729 `mk-zoom`): a stage whose design file opens big — the door lies over the whole
-   page (zoom-in), the stage's rule turns primary on hover, the dark pill "Open big" sits at its corner on hover and focus (always on a
-   touch screen). Tokens only: the pill is the strong text as its ground with the inverse text on it (light and dark). */
-.fw-plk-stage.is-big {
-  position: relative;
-}
-
-.fw-plk-stage.is-big:hover {
-  border-color: var(--nds-primary);
-}
-
-.fw-plk-big {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  padding: var(--nds-space-12);
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: zoom-in;
-}
-
-.fw-plk-big:focus-visible {
-  outline: 2px solid var(--nds-primary);
-  outline-offset: 2px;
-}
-
-.fw-plk-zoom {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-  height: var(--nds-space-30);
-  padding: 0 var(--nds-space-11);
-  border-radius: var(--nds-radius-full);
-  background: var(--nds-text-strong);
-  color: var(--nds-text-inverse);
-  font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-bold);
-  opacity: 0;
-  transition: opacity 0.14s;
-}
-
-.fw-plk-big:hover .fw-plk-zoom,
-.fw-plk-big:focus-visible .fw-plk-zoom {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .fw-plk-zoom {
-    opacity: 1;
-  }
-}
-
-/* owb-po-lm6 (design `mockViewer()`: the page fills the stage): the WHOLE picture fitted to the stage — contain, never cropped. */
-.fw-plk-stage img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-/* owr-s2-6 (P11 c, D3 a; design `mockPage()`: FRONT and BACK side by side on the A4 page, each with its small caps word). */
-.fw-plk-stage.is-pair {
-  grid-template-columns: 1fr 1fr;
-  gap: var(--nds-space-12);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.4em;
+  min-width: 0;
+  min-height: 0;
+  padding: 7% 5% 3%;
 }
 
 .fw-plk-side {
@@ -126,51 +55,31 @@
   margin: 0;
 }
 
+.fw-plk-side img,
+img.fw-plk-one {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+/* the design's small caps word under each side (v2.css:723 `.mk-v em`: extra bold, spaced, grey on the white paper) */
 .fw-plk-side figcaption {
-  color: var(--nds-text-3);
-  font-size: var(--nds-font-size-xs);
+  color: var(--nds-grey-500);
+  font-size: var(--nds-font-size-micro);
   font-style: normal;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-weight: 800;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
-.fw-plk-cap {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-10);
-  min-width: 0;
+img.fw-plk-one {
+  padding: 4%;
 }
 
-.fw-plk-fn {
+.fw-plk-one.is-none {
   display: grid;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.fw-plk-strip {
-  display: flex;
-  gap: var(--nds-space-8);
-  overflow-x: auto;
-  padding: var(--nds-space-2);
-}
-
-.fw-plk-th {
-  flex: none;
-  padding: var(--nds-space-3);
-  border: 2px solid transparent;
-  border-radius: var(--nds-radius-lg);
-  background: var(--nds-surface-sunken);
-  cursor: pointer;
-}
-
-.fw-plk-th[aria-pressed='true'] {
-  border-color: var(--nds-primary);
-}
-
-.fw-plk-th:focus-visible {
-  outline: 2px solid var(--nds-primary);
-  outline-offset: 2px;
+  place-items: center;
 }
 
 .fw-plk-pic {
@@ -210,7 +119,7 @@
   content: '';
   position: absolute;
   top: var(--nds-space-16);
-  left: var(--nds-space-32);
+  left: 34px;
   right: 0;
   height: 3px;
   border-radius: var(--nds-radius-xs);
@@ -232,8 +141,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--nds-space-32);
-  height: var(--nds-space-32);
+  width: 34px;
+  height: 34px;
   border: 2px solid var(--nds-border-strong);
   border-radius: var(--nds-radius-round);
   background: var(--nds-surface);
@@ -254,12 +163,36 @@
 }
 
 .fw-plk-lab {
+  font-size: 0.95em;
   font-weight: var(--nds-font-weight-bold);
   white-space: nowrap;
 }
 
+/* owr-s2-where (the Owner's picture; P/v2.css:150-160 `.lifeline`, :607 `nowpulse`): a 34 px dot, the word .95 em, its state .85 em; the
+   current dot breathes (never with reduced motion). */
 .fw-plk-life .fw-plk-sub {
+  font-size: 0.85em;
   overflow-wrap: anywhere;
+}
+
+.fw-plk-life li.is-now .fw-plk-dot {
+  animation: fw-plk-nowpulse 2.4s ease-in-out infinite;
+}
+
+@keyframes fw-plk-nowpulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 4px var(--nds-primary-soft);
+  }
+  50% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--nds-primary-soft) 55%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-plk-life li.is-now .fw-plk-dot {
+    animation: none;
+  }
 }
 
 .fw-plk-stop {
@@ -280,7 +213,7 @@
   gap: var(--nds-space-12);
   padding: var(--nds-space-14);
   border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-xl);
+  border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface-raised);
 }
 
@@ -300,14 +233,15 @@
 
 .fw-plk-k {
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: 11.5px;
   font-weight: var(--nds-font-weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .fw-plk-v {
-  font-size: var(--nds-font-size-md);
+  margin-top: var(--nds-space-2);
+  font-size: 1em;
   font-weight: var(--nds-font-weight-semibold);
   overflow-wrap: anywhere;
 }
@@ -438,20 +372,16 @@
   }
 
   .fw-plk-life li {
-    min-height: var(--nds-space-40);
-    padding: var(--nds-space-4) 0 var(--nds-space-4) var(--nds-space-48);
+    min-height: 38px;
+    padding: var(--nds-space-4) 0 var(--nds-space-4) 46px;
   }
 
   .fw-plk-life li::before {
-    top: var(--nds-space-32);
+    top: 36px;
     left: var(--nds-space-16);
     right: auto;
     width: 3px;
     height: calc(100% - var(--nds-space-22));
-  }
-
-  .fw-plk-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .fw-plk-table thead {

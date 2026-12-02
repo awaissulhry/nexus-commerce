@@ -1,13 +1,14 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { ArrowRight, Check, CheckCheck, Expand, Factory, Hourglass, ImageIcon, List, Mail, Route, Truck, XCircle } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, Factory, Hourglass, ImageIcon, List, Mail, Route, Truck, XCircle } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import type { OrderLine } from '../../api'
 import type { LifeStep, LifeStepModel, OrderLife } from '../../overview/look'
 import { useOrderWords } from '../../words'
 import { Section, type SectionTone } from '../sections'
+import { FileTag, MockCap, MockSheet, MockStage, MockStrip, MockThumb, type MockupSheets } from '../../../../../lib/mockup-view/MockupView' // owr-s2-where: the ONE face of a design page
 import './look.css'
 
 /**
@@ -31,6 +32,8 @@ export interface WhereLookModel {
   readonly where: ((line: OrderLine) => { readonly words: string; readonly tone: 'neutral' | 'info' | 'success' | 'warning' }) | null
   readonly linesHref: string
   readonly info: string
+  /** owr-s2-where: the lines' design pages drawn (by `mockup.fileId`); absent or null: none drawn yet. */
+  readonly sheets?: MockupSheets | null
   /** The production read failed: said here with Try again (the rest of the tab works). */
   readonly failed: string | null
 }
@@ -63,7 +66,7 @@ export function WhereLook({ model, onPicture, onRetry, onOpenBig }: { model: Whe
       }
     >
       <div className="fw-plk-hero">
-        <MockViewer lines={model.lines} onPicture={onPicture} onOpenBig={onOpenBig} />
+        <MockViewer lines={model.lines} sheets={model.sheets ?? null} onPicture={onPicture} onOpenBig={onOpenBig} />
         <div className="fw-plk-stack">
           {model.cancelled ? (
             <p className="fw-plk-stop">
@@ -169,80 +172,95 @@ export function pairOf(line: Pick<OrderLine, 'pictures'> | null): { readonly fro
  * owr-s2-19 step 2 (P/ui.js:231 `mk-stage` "Open it big" + `mk-zoom` "⤢ Open big"): a line whose design file the customer may open
  * (`mockup.fileId`, owr-s2-9c) makes the whole stage a door — "Open the mockup big" — to that file in the ONE file viewer; the pill
  * "Open big" shows on hover and focus (always on a touch screen). No file: the stage stays a picture.
+ * owr-s2-where (the Owner's picture of 2026-12-02; P/ui.js:207-238 mockPage / mockViewer, v2.css:689 + 718-732): the design's face, the
+ * ONE face of both doors (lib/mockup-view) — the dotted stage holds the line's design PAGE itself (its own file drawn: `sheets`, the
+ * page's read), white paper in its own shape, whole; the file row carries the file's type tile (PDF red, JPG / PNG blue); the strip holds
+ * each line's page, 112 px. A line with no design file keeps its FRONT / BACK pair, else its one picture, laid on the paper.
  */
-function MockViewer({ lines, onPicture, onOpenBig }: { lines: readonly OrderLine[]; onPicture?: () => void; onOpenBig?: OpenBig | undefined }): ReactNode {
+function MockViewer({ lines, sheets, onPicture, onOpenBig }: { lines: readonly OrderLine[]; sheets: MockupSheets | null; onPicture?: (() => void) | undefined; onOpenBig?: OpenBig | undefined }): ReactNode {
   const { t } = useOrderWords()
   const [at, setAt] = useState(0)
   const index = Math.max(0, Math.min(lines.length - 1, at))
   const line = lines[index] ?? null
-  const url = line?.picture?.small?.url ?? null
-  const pair = pairOf(line)
+  const shown = line !== null && (Boolean(line.mockup) || pairOf(line) !== null || Boolean(line.picture?.small?.url))
   const name = line ? lineName(line, t) : ''
-  const shown = pair !== null || url !== null
   const big = onOpenBig && line?.mockup?.fileId ? { fileId: line.mockup.fileId, name: line.mockup.name } : null // owr-s2-19 step 2
   return (
     <div className="fw-plk-mock">
-      <div className={`fw-plk-stage${shown ? '' : ' is-plain'}${pair ? ' is-pair' : ''}${big ? ' is-big' : ''}`}>
-        {pair ? (
-          <>
-            <figure className="fw-plk-side">
-              {pair.front ? <img src={pair.front} alt={t('look.mock.frontOf', { line: name })} /> : <ImageIcon size={32} aria-hidden />}
-              <figcaption>{t('look.mock.front')}</figcaption>
-            </figure>
-            <figure className="fw-plk-side">
-              {pair.back ? <img src={pair.back} alt={t('look.mock.backOf', { line: name })} /> : <ImageIcon size={32} aria-hidden />}
-              <figcaption>{t('look.mock.back')}</figcaption>
-            </figure>
-          </>
-        ) : url ? (
-          <img src={url} alt={name} />
-        ) : (
-          <ImageIcon size={40} aria-hidden />
-        )}
-        {big && onOpenBig ? (
-          // owr-s2-19 step 2: the stage's door over the whole page (a button holds no figure: it lies over the stage, the pill at its corner).
-          <button type="button" className="fw-plk-big" aria-label={t('look.mock.bigAria')} title={t('look.mock.bigTitle')} onClick={(event) => onOpenBig(big, event.currentTarget)}>
-            <span className="fw-plk-zoom">
-              <Expand size={13} aria-hidden />
-              <span>{t('look.mock.big')}</span>
-            </span>
-          </button>
-        ) : null}
-      </div>
-      <div className="fw-plk-cap">
-        {shown && line ? (
-          <>
-            <span className="fw-plk-fn">
-              <strong>{line.mockup ? line.mockup.name : name}</strong>
-              <span className="fw-plk-sub">{line.mockup ? t('look.mock.a4') : (line.colourway?.name ?? t('look.lines.noMaterial'))}</span>
-            </span>
-            {lines.length > 1 ? <Pill tone="neutral">{t('look.mock.of', { at: index + 1, count: lines.length })}</Pill> : null}
-          </>
-        ) : (
-          <>
-            <span className="fw-plk-fn">
-              <strong>{t('look.mock.none')}</strong>
-              <span className="fw-plk-sub">{t('look.mock.noneHint')}</span>
-            </span>
-            {onPicture ? (
+      <MockStage plain={!shown} {...(big && onOpenBig ? { open: (returnTo: HTMLElement) => onOpenBig(big, returnTo), openLabel: t('look.mock.bigAria'), openTitle: t('look.mock.bigTitle'), openShort: t('look.mock.big') } : {})}>
+        {line && shown ? <LinePage line={line} sheets={sheets} name={name} /> : <ImageIcon size={40} aria-hidden />}
+      </MockStage>
+      {shown && line ? (
+        <MockCap
+          tile={line.mockup ? <FileTag name={line.mockup.name} /> : null}
+          name={line.mockup ? line.mockup.name : name}
+          sub={line.mockup ? t('look.mock.a4') : (line.colourway?.name ?? t('look.lines.noMaterial'))}
+          end={lines.length > 1 ? <Pill tone="neutral">{t('look.mock.of', { at: index + 1, count: lines.length })}</Pill> : null}
+        />
+      ) : (
+        <MockCap
+          tile={null}
+          name={t('look.mock.none')}
+          sub={t('look.mock.noneHint')}
+          end={
+            onPicture ? (
               <Button size="sm" variant="secondary" onClick={onPicture}>
                 <ImageIcon size={14} aria-hidden /> {t('look.mock.attach')}
               </Button>
-            ) : null}
-          </>
-        )}
-      </div>
-      {lines.length > 1 && lines.some((entry) => entry.picture?.small || pairOf(entry)) ? (
-        <div className="fw-plk-strip" role="group" aria-label={t('look.mock.strip')}>
+            ) : null
+          }
+        />
+      )}
+      {lines.length > 1 && lines.some((entry) => entry.mockup || entry.picture?.small || pairOf(entry)) ? (
+        <MockStrip label={t('look.mock.strip')}>
           {lines.map((entry, k) => (
-            <button key={entry.id} type="button" className="fw-plk-th" aria-pressed={k === index} aria-label={lineName(entry, t)} onClick={() => setAt(k)}>
-              {/* owr-s2-6 (P11): the thumb in the line's colour — its front when marked, else its one picture. */}
-              <LinePicture line={pairOf(entry)?.front ? { style: entry.style, picture: entry.pictures?.front ?? null } : entry} size={56} />
-            </button>
+            <MockThumb key={entry.id} pressed={k === index} label={lineName(entry, t)} onPick={() => setAt(k)}>
+              <LinePage line={entry} sheets={sheets} name={lineName(entry, t)} small />
+            </MockThumb>
           ))}
-        </div>
+        </MockStrip>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * owr-s2-where — one line's page on the paper: its design file drawn (its own shape; "The page is drawn…" while it draws), else its FRONT
+ * and BACK side by side with their small caps words (P/ui.js mockPage `.mk-v`), else its one picture — on an A4 page across.
+ * S2 review: a design file the browser could not draw (an .ai, a .psd, a failed read: 'failed') falls back to the pair or the one picture,
+ * never an empty page; with neither, the page says it could not be drawn.
+ */
+function LinePage({ line, sheets, name, small = false }: { line: OrderLine; sheets: MockupSheets | null; name: string; small?: boolean }): ReactNode {
+  const { t } = useOrderWords()
+  const fileId = line.mockup?.fileId ?? null
+  const pair = pairOf(line)
+  const url = line.picture?.small?.url ?? null
+  const sheet = fileId ? (sheets?.get(fileId) ?? null) : null
+  if (line.mockup && fileId && sheet !== 'failed') {
+    return <MockSheet src={sheet?.src ?? null} width={sheet?.width ?? 297} height={sheet?.height ?? 210} waiting={small ? '' : t('look.mock.drawing')} alt={small ? '' : name} />
+  }
+  if (sheet === 'failed' && !pair && !url) return <MockSheet src={null} width={297} height={210} waiting={small ? '' : t('look.mock.failed')} />
+  return (
+    <MockSheet width={297} height={210} waiting="">
+      {pair ? (
+        <span className="fw-plk-pair">
+          <figure className="fw-plk-side">
+            {pair.front ? <img src={pair.front} alt={small ? '' : t('look.mock.frontOf', { line: name })} /> : <ImageIcon size={small ? 14 : 32} aria-hidden />}
+            {small ? null : <figcaption>{t('look.mock.front')}</figcaption>}
+          </figure>
+          <figure className="fw-plk-side">
+            {pair.back ? <img src={pair.back} alt={small ? '' : t('look.mock.backOf', { line: name })} /> : <ImageIcon size={small ? 14 : 32} aria-hidden />}
+            {small ? null : <figcaption>{t('look.mock.back')}</figcaption>}
+          </figure>
+        </span>
+      ) : url ? (
+        <img className="fw-plk-one" src={url} alt={small ? '' : name} />
+      ) : (
+        <span className="fw-plk-one is-none">
+          <ImageIcon size={small ? 14 : 32} aria-hidden />
+        </span>
+      )}
+    </MockSheet>
   )
 }
 

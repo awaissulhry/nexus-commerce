@@ -4,27 +4,30 @@
  * DS tokens only; a tone is one of the ten DS group tones (light and dark). Each part follows its OWN room (container queries).
  */
 
-.fw-pord-tone-slate { --fw-pord-bg: var(--nds-grid-tone-slate-bg); --fw-pord-fg: var(--nds-grid-tone-slate-fg); --fw-pord-rule: var(--nds-grid-tone-slate-rule); }
-.fw-pord-tone-blue { --fw-pord-bg: var(--nds-grid-tone-blue-bg); --fw-pord-fg: var(--nds-grid-tone-blue-fg); --fw-pord-rule: var(--nds-grid-tone-blue-rule); }
-.fw-pord-tone-emerald { --fw-pord-bg: var(--nds-grid-tone-emerald-bg); --fw-pord-fg: var(--nds-grid-tone-emerald-fg); --fw-pord-rule: var(--nds-grid-tone-emerald-rule); }
-.fw-pord-tone-yellow { --fw-pord-bg: var(--nds-grid-tone-yellow-bg); --fw-pord-fg: var(--nds-grid-tone-yellow-fg); --fw-pord-rule: var(--nds-grid-tone-yellow-rule); }
-.fw-pord-tone-orange { --fw-pord-bg: var(--nds-grid-tone-orange-bg); --fw-pord-fg: var(--nds-grid-tone-orange-fg); --fw-pord-rule: var(--nds-grid-tone-orange-rule); }
-.fw-pord-tone-red { --fw-pord-bg: var(--nds-grid-tone-red-bg); --fw-pord-fg: var(--nds-grid-tone-red-fg); --fw-pord-rule: var(--nds-grid-tone-red-rule); }
-.fw-pord-tone-violet { --fw-pord-bg: var(--nds-grid-tone-violet-bg); --fw-pord-fg: var(--nds-grid-tone-violet-fg); --fw-pord-rule: var(--nds-grid-tone-violet-rule); }
-.fw-pord-tone-pink { --fw-pord-bg: var(--nds-grid-tone-pink-bg); --fw-pord-fg: var(--nds-grid-tone-pink-fg); --fw-pord-rule: var(--nds-grid-tone-pink-rule); }
-.fw-pord-tone-cyan { --fw-pord-bg: var(--nds-grid-tone-cyan-bg); --fw-pord-fg: var(--nds-grid-tone-cyan-fg); --fw-pord-rule: var(--nds-grid-tone-cyan-rule); }
-.fw-pord-tone-purple { --fw-pord-bg: var(--nds-grid-tone-purple-bg); --fw-pord-fg: var(--nds-grid-tone-purple-fg); --fw-pord-rule: var(--nds-grid-tone-purple-rule); }
+.fw-pord-tone-slate { --fw-pord-bg: var(--nds-grid-tone-slate-bg); --fw-pord-fg: var(--nds-grid-tone-slate-fg); --fw-pord-rule: var(--nds-grid-tone-slate-rule); --fw-pord-solid: var(--nds-grid-tone-slate-solid); }
+.fw-pord-tone-blue { --fw-pord-bg: var(--nds-grid-tone-blue-bg); --fw-pord-fg: var(--nds-grid-tone-blue-fg); --fw-pord-rule: var(--nds-grid-tone-blue-rule); --fw-pord-solid: var(--nds-grid-tone-blue-solid); }
+.fw-pord-tone-emerald { --fw-pord-bg: var(--nds-grid-tone-emerald-bg); --fw-pord-fg: var(--nds-grid-tone-emerald-fg); --fw-pord-rule: var(--nds-grid-tone-emerald-rule); --fw-pord-solid: var(--nds-grid-tone-emerald-solid); }
+.fw-pord-tone-yellow { --fw-pord-bg: var(--nds-grid-tone-yellow-bg); --fw-pord-fg: var(--nds-grid-tone-yellow-fg); --fw-pord-rule: var(--nds-grid-tone-yellow-rule); --fw-pord-solid: var(--nds-grid-tone-yellow-solid); }
+.fw-pord-tone-orange { --fw-pord-bg: var(--nds-grid-tone-orange-bg); --fw-pord-fg: var(--nds-grid-tone-orange-fg); --fw-pord-rule: var(--nds-grid-tone-orange-rule); --fw-pord-solid: var(--nds-grid-tone-orange-solid); }
+.fw-pord-tone-red { --fw-pord-bg: var(--nds-grid-tone-red-bg); --fw-pord-fg: var(--nds-grid-tone-red-fg); --fw-pord-rule: var(--nds-grid-tone-red-rule); --fw-pord-solid: var(--nds-grid-tone-red-solid); }
+.fw-pord-tone-violet { --fw-pord-bg: var(--nds-grid-tone-violet-bg); --fw-pord-fg: var(--nds-grid-tone-violet-fg); --fw-pord-rule: var(--nds-grid-tone-violet-rule); --fw-pord-solid: var(--nds-grid-tone-violet-solid); }
+.fw-pord-tone-pink { --fw-pord-bg: var(--nds-grid-tone-pink-bg); --fw-pord-fg: var(--nds-grid-tone-pink-fg); --fw-pord-rule: var(--nds-grid-tone-pink-rule); --fw-pord-solid: var(--nds-grid-tone-pink-solid); }
+.fw-pord-tone-cyan { --fw-pord-bg: var(--nds-grid-tone-cyan-bg); --fw-pord-fg: var(--nds-grid-tone-cyan-fg); --fw-pord-rule: var(--nds-grid-tone-cyan-rule); --fw-pord-solid: var(--nds-grid-tone-cyan-solid); }
+.fw-pord-tone-purple { --fw-pord-bg: var(--nds-grid-tone-purple-bg); --fw-pord-fg: var(--nds-grid-tone-purple-fg); --fw-pord-rule: var(--nds-grid-tone-purple-rule); --fw-pord-solid: var(--nds-grid-tone-purple-solid); }
 
 /* ── the tab: its parts flow down, 14 px apart; the tab is the room its parts follow ── */
 .fw-pord-tab.is-lm { container: fw-pord-lm / inline-size; gap: var(--nds-space-14); }
 
 /* ── a section ── */
 .fw-pord-sec { container: fw-pord-sec / inline-size; min-width: 0; scroll-margin-top: var(--nds-space-4); }
+/* owr-s2-where (the Owner's picture of "Where your order is"; prototype v2.css:879-880 `.sec2` `.s2i` `.s2h h2`): the design's card — 14 px
+   inside (16 at the sides) a 14 px corner; the head tile 9 px round in its tone's solid colour; the title 14.5 px bold in the text colour. */
+.fw-pord-sec > .nds-card.pad { padding: var(--nds-space-14) var(--nds-space-16); border-radius: var(--nds-radius-3xl); }
 .fw-pord-sec-body { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
 .fw-pord-sec-head { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
-.fw-pord-sec-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: var(--nds-radius-lg); background: var(--fw-pord-bg); color: var(--fw-pord-fg); }
+.fw-pord-sec-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9px; background: var(--fw-pord-bg); color: var(--fw-pord-solid, var(--fw-pord-fg)); }
 .fw-pord-sec-tile > svg { width: 15px; height: 15px; }
-.fw-pord-sec-h2 { margin: 0; min-width: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fw-pord-sec-h2 { margin: 0; min-width: 0; font-size: 14.5px; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fw-pord-sec-n { flex: none; min-width: 20px; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
 .fw-pord-sec-acts { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--nds-space-6); margin-left: auto; }
 .fw-pord-sec-acts:empty { display: none; }

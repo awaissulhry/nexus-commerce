@@ -16,6 +16,7 @@ import { InfoTip } from '../../../../../../lib/record-sections/Kit' // owr-s2-16
 import { useFlowWords } from '../../flow-words'
 import { useCellWords } from '../../../../../../lib/order-cells/words' // owb-of-lm2: the nine words of a life (L9)
 import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
+import { MockSheet, MockStage } from '../../../../../../lib/mockup-view/MockupView' // owr-s2-where: the shared stage
 import type { TextCard } from '../../band/model'
 import './flow-parts.css'
 
@@ -28,20 +29,28 @@ import './flow-parts.css'
  * written". Draws its model; fetches nothing (the picture's read is the container's port).
  */
 
-/** The mockup: the order's picture whole (an A4 page, contain), or one quiet line while there is none. */
+/**
+ * The mockup: the order's picture whole (an A4 page, contain), or one quiet line while there is none.
+ * owr-s2-where (the Owner's picture; P/ui.js:226 mockViewer): on the shared face's dotted stage (lib/mockup-view), the picture laid whole on
+ * the white A4 page — the same stage as an order with its design pages.
+ */
 export function MockupViewer({ orderId, number, read, source = 'order' }: { readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; /** owb-of-lm14: a Draft/Sent order's picture is its request's (`portalOrder`). */ readonly source?: PictureSource }) {
   const f = useFlowWords()
   const { src } = useRecordPicture({ source, recordId: orderId, read })
   return (
     <figure className="fw-flow-mock">
-      {src ? (
-        <img src={src} alt={f('mockup.alt', { number })} loading="lazy" />
-      ) : (
-        <span className="fw-flow-mock-none">
-          <ImageIcon size={24} aria-hidden />
-          <span>{f('mockup.none')}</span>
-        </span>
-      )}
+      <MockStage plain={!src}>
+        {src ? (
+          <MockSheet width={297} height={210}>
+            <img className="fw-flow-mock-img" src={src} alt={f('mockup.alt', { number })} loading="lazy" />
+          </MockSheet>
+        ) : (
+          <span className="fw-flow-mock-none">
+            <ImageIcon size={24} aria-hidden />
+            <span>{f('mockup.none')}</span>
+          </span>
+        )}
+      </MockStage>
     </figure>
   )
 }
@@ -173,18 +182,19 @@ export function CardInfo({ title, children }: { readonly title: string; readonly
 /**
  * owb-of-lm2 (LOOK MATCH; prototype rec.js whereTable compact) — "Progress by line" inside "Where it is now" while the order is not in
  * production: one row a line — its picture, its name and pieces, and where it is (Not started · Waits for the print · the order's life).
+ * owr-s2-where (prototype rec.js:61 `qline('slate', 'hourglass', …)`, v2.css:73 `.chip.line`): a waiting place is the design's line chip.
  */
 export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { readonly id: string; readonly name: string; readonly pieces: number; readonly picture: string | null }[]; readonly life: OrderLife; readonly onAll?: ReactNode }) {
   const f = useFlowWords()
   if (lines.length === 0) return null
   const where =
     life === 'DRAFT' || life === 'SENT' ? (
-      <Tag tone="neutral">
-        <Hourglass size={12} aria-hidden /> {f('lm.where.notStarted')}
+      <Tag tone="neutral" className="fw-flow-lw-chip">
+        <Hourglass size={13} aria-hidden /> {f('lm.where.notStarted')}
       </Tag>
     ) : life === 'CONFIRMED' ? (
-      <Tag tone="neutral">
-        <Hourglass size={12} aria-hidden /> {f('lm.where.waitsPrint')}
+      <Tag tone="neutral" className="fw-flow-lw-chip">
+        <Hourglass size={13} aria-hidden /> {f('lm.where.waitsPrint')}
       </Tag>
     ) : (
       <StateChip life={life} />
@@ -214,7 +224,7 @@ export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { 
               <td className="fw-flow-lw-name">
                 {line.name} <span className="fw-so-hint">· {f('lm.where.pieces', { count: line.pieces })}</span>
               </td>
-              <td>{where}</td>
+              <td data-label={f('lm.where.where')}>{where}</td>
             </tr>
           ))}
         </tbody>

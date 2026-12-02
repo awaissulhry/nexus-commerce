@@ -193,7 +193,9 @@
       "pieces_one": "{count} capo",
       "pieces_other": "{count} capi",
       "openProduction": "Apri produzione",
-      "allLines": "Tutte le righe"
+      "allLines": "Tutte le righe",
+      "inWork_one": "{count} capo in lavorazione, {ready} pronti.",
+      "inWork_other": "{count} capi in lavorazione, {ready} pronti."
     },
     "facts": {
       "pieces": "Capi",

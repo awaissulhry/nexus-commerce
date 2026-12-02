@@ -8,6 +8,7 @@ import { Button } from '@nexus/ui/primitives'
 import type { ApprovalPage, ChangeRequest, ChangeRules, OrderRecord, ProgressRead, ShipmentsRead } from '../api'
 import type { RecordTab } from '../model'
 import { useOrderWords } from '../words'
+import type { MockupSheets } from '../../../../lib/mockup-view/MockupView' // owr-s2-where
 import type { ProductionOrder } from '../../production/api' // F-PR-12a
 import type { ProductionQuality } from '../../production/api' // F-PR-12c
 import { QualityPhotoDialog, type QualityCardActions, type QualityPhotoModel } from './QualityCard' // F-PR-12c
@@ -162,7 +163,10 @@ export interface OrderRecordViewModel {
   /** owr-s2-31 (look M-109): the change rules' read — a confirmed line's Material choices (the other colourways of its style); null: none. */
   lineRules?: Pick<ChangeRules, 'lines'> | null
   /** owr-s2-31 (look M-40): the frame's open tasks of this order (order-tasks.ts) — one row each in Asks & changes; absent: none. */
-  waitingTasks?: readonly OrderTask[]  /** owb-po6.2: the money read (price grain; `hidden`: not built yet or refused — the round-1 cards) and the "I paid" window. */
+  waitingTasks?: readonly OrderTask[]
+  /** owr-s2-where: the lines' design pages drawn (by `mockup.fileId`; 'failed': not drawn); absent: none drawn (the stage keeps the picture). */
+  sheets?: MockupSheets
+  /** owb-po6.2: the money read (price grain; `hidden`: not built yet or refused — the round-1 cards) and the "I paid" window. */
   money?: { state: 'loading' | 'error' | 'ready' | 'hidden'; read: MoneyRead | null }
   noticeWindow?: NoticeWindowModel | null
   /** owb-po6.3 + owr-s2-6 (P7): "Report a complaint or a return…" is drawn (the returns' reading right); absent or false: not drawn. */
