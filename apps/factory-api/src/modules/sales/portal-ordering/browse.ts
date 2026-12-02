@@ -6,7 +6,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PPE_CATEGORIES, type PpeCategory } from '@nexus/factory-domain/product/styles/rules'
 import { lowestPrice, PPE_WORDS, priceShown, rangeLabel, type RangeFilter } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { appClock } from '../../../platform/portal/tasks/clock'
-import { portalReader } from '../portal-orders/access'
+import { isDraftKeeper, portalReader } from '../portal-orders/access'
 import { readCatalogue, type CatalogueStyle } from './catalogue'
 // owb-pd-lm18s: the cards' pictures, colours' hex and own orders; the Design sheet's pictures.
 import { cardExtrasOf, cardFieldsOf, designPicturesOf, pictureAddresses, type CardExtras } from './catalogue-pictures'
@@ -91,7 +91,8 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
   // B-W2b-227: the private-label filter stays readCatalogue's (mayOffer: another brand's own style is never offered); the
   // cards and the search read the style's names in every language.
   const texts = await reader.inTenant((db) => catalogueTextsOf(db, all.map((style) => style.id), reader.session.person.locale))
-  const extras = await reader.inTenant((db) => cardExtrasOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, styles: all }))
+  // owr-s2-fl3: a draft keeper's counts hold its customer's drafts too (ordersWith; the list's drafts option is the same rule).
+  const extras = await reader.inTenant((db) => cardExtrasOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, styles: all, drafts: isDraftKeeper(reader) }))
   const q = query.q?.trim().toLowerCase()
   const matches = all.filter((style) => {
     if (q && !`${style.code} ${style.name} ${style.nameI18n?.it ?? ''} ${style.nameI18n?.en ?? ''} ${(texts.get(style.id)?.names ?? []).join(' ')}`.toLowerCase().includes(q)) return false
@@ -130,7 +131,7 @@ export async function catalogueStyle(app: FastifyInstance, request: FastifyReque
   const text = (await reader.inTenant((db) => catalogueTextsOf(db, [styleId], reader.session.person.locale))).get(styleId)
   // owb-pd-lm18s: the card's added fields, and the Design sheet's pictures with their addresses (presigned after the reads, as
   // the tenant's system: the partner role holds no store account).
-  const extras = await reader.inTenant((db) => cardExtrasOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, styles: [style] }))
+  const extras = await reader.inTenant((db) => cardExtrasOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, styles: [style], drafts: isDraftKeeper(reader) }))
   const design = designPicturesOf(extras.pictures.get(styleId) ?? [])
   const addresses = design.length > 0 ? await pictureAddresses(systemCallerOf(request)(reader.session.tenantId), design) : new Map<string, { url: string; smallUrl: string; expiresAt: string }>()
   return {

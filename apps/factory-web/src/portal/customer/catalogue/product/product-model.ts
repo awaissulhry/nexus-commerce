@@ -6,6 +6,8 @@ import type { StyleDetail } from '../api'
 import { isPpe, pictureSrc, sizeMatrix, styleName } from '../model'
 // owr-s4-20c (look round 4 SP-5 / W67 b): an order's ONE name in the customer's sheets — its subject, else its PO (S2's rule, read only).
 import { rowTitleOf } from '../../orders/sheet/model'
+// owr-s2-fl3 (plan row 8): a draft row opens the draft (New order's own address).
+import { newOrderHref } from '../../neworder/model'
 import type { PortalOrderRow, PortalProductSizes, PortalTechPackRow } from './api'
 
 /**
@@ -43,8 +45,9 @@ export interface PortalProductPage {
   /** Your orders with it; null: not read (no orders right). owr-s4-14b (item 10; design prod.js:80 `<b>${num(o)}</b> · ${o.subject}` +
    *  `<small>${lifeWords(o)}</small>`): the order's own number, its subject when the read names one, its life words. owr-s4-19 (SP-5 /
    *  W67; `orderPic(o, 28)`): the ORDER's own picture as the read sends it (its small address, its count of styles; null: none) — never
-   *  the product's picture; `kind` says which of the customer's records it is (an order, or a Draft/Sent order). */
-  orders: Array<{ id: string; kind: 'ORDER' | 'REQUEST'; href: string; number: string; subject: string | null; state: string; picture: OrderRowPicture | null }> | null
+   *  the product's picture; `kind` says which of the customer's records it is (an order, or a Draft/Sent order). owr-s2-fl3 (plan row 8;
+   *  design prod.js:34 `prodOrders` lists drafts): DRAFT — a draft keeper's Draft order: "Draft" in place of a number (D7), it opens the draft. */
+  orders: Array<{ id: string; kind: 'ORDER' | 'REQUEST' | 'DRAFT'; href: string; number: string; subject: string | null; state: string; picture: OrderRowPicture | null }> | null
   /**
    * owr-s4-15b (look round 3 SP-5 / W67: the card said "in 4 orders", the page "5 orders of yours" — it counted the cancelled one; design
    * prod.js:36 `prodOrders` leaves a gone order out, :148 the card and :85 the page count the SAME list): THE count of the customer's orders
@@ -171,6 +174,9 @@ export function pictureOf(read: PortalProductSizes | null): string | null {
  * subject beside it; no number → its PO, else the request's subject alone (then no second part: never a dangling "·").
  */
 function orderWords(row: PortalOrderRow, locale: Locale): { number: string; subject: string | null } {
+  // owr-s2-fl3 (D7: no number before its Send): a draft says "Draft" — the read's own words for it (the Sheet's and Home's word) — and
+  // beside it its ONE name of the customer's sheets (its subject, else its PO; none: no " · " part).
+  if (row.kind === 'DRAFT') return { number: row.words[locale], subject: rowTitleOf(row) }
   const number = row.yourNumber?.words[locale] ?? null
   const subject = row.subject?.trim() || null
   // owr-s4-20c (look round 4 SP-5 / W67 b: order 10 showed no " · " although the Orders list names it "S5-LOOK restricted floor test" — its
@@ -220,7 +226,7 @@ export function changeHrefOf(askHref: string, text: string): string {
 }
 
 /** owr-s4-15b (SP-5 / W67; design prod.js:36): the customer's rows with the product, a cancelled order left out (as the card's count). */
-export const keptOrders = <R extends { status?: string }>(rows: readonly R[]): R[] => rows.filter((row) => row.status !== 'CANCELLED')
+export const keptOrders = <R extends { status?: string | null }>(rows: readonly R[]): R[] => rows.filter((row) => row.status !== 'CANCELLED')
 
 /** THE count (see `orderCount`): the catalogue's count of the card when the read sends it, else the rows kept. */
 export const orderCountOf = (catalogue: number | undefined, kept: readonly unknown[]): number => catalogue ?? kept.length
@@ -243,7 +249,8 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
         : keptOrders(orders).map((row) => ({
             id: row.id,
             kind: row.kind,
-            href: row.kind === 'ORDER' ? `${prefix}/orders/${encodeURIComponent(row.id)}` : `${prefix}/orders/requests/${encodeURIComponent(row.id)}`,
+            // owr-s2-fl3: a draft opens the draft (New order with `draft=`, as the Orders page and the catalogue open one).
+            href: row.kind === 'ORDER' ? `${prefix}/orders/${encodeURIComponent(row.id)}` : row.kind === 'DRAFT' ? newOrderHref(prefix, { draft: row.id }) : `${prefix}/orders/requests/${encodeURIComponent(row.id)}`,
             ...orderWords(row, locale),
             state: row.words[locale],
             picture: row.picture ? { small: row.picture.small ? { url: row.picture.small.url, expiresAt: row.picture.small.expiresAt } : null, styleCount: row.picture.styleCount } : null,

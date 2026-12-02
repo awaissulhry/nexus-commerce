@@ -527,6 +527,7 @@ describe('owr-s1-7 — the portal menu counts (P1)', () => {
     expect(shell).toContain("const readsOrders = kinds.includes('CUSTOMER') && can.has('portal.salesOrders.view')")
     expect(shell).toContain('menuCounts: { orders: orderCount, prices: null }')
     const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
-    expect(api).toContain("api.get('/portal/sales-orders', { query: { chip: 'ALL', limit: 1 }, schema: orderCountSchema, signal })")
+    // owr-s2-fl3 (moved; prototype ui.js:137 counts drafts): + drafts=true — a draft keeper's Draft orders count (the API's rule).
+    expect(api).toContain("api.get('/portal/sales-orders', { query: { chip: 'ALL', limit: 1, drafts: 'true' }, schema: orderCountSchema, signal })")
   })
 })
