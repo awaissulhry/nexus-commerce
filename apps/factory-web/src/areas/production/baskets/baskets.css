@@ -524,7 +524,7 @@
   height: 56px;
   overflow: hidden;
   border: 1px solid var(--nds-border-subtle);
-  /* owr-s5-31 step 3 (look10 S5-19 (5); P `pic(…, 56, {cls:'lg'})`, measured 12): the picture's corner 12 */
+  /* owr-s5-31 step 3 (look10 S5-19 (5); P pic(…, 56) with the lg class, measured 12): the picture's corner 12 */
   border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface-sunken);
   color: var(--nds-text-3);
