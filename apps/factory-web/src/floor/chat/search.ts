@@ -1,8 +1,7 @@
 import type { Translate } from '../../lib/i18n/messages'
-import { rowTimeOf } from '../../lib/chat-panel'
 import type { BarPin } from '../../lib/record-thread/head/pins-bar'
 import type { FloorChatFile, FloorFace, FloorPinned, MessageKind, SearchResult } from './api'
-import { whoOf, type ChatWords, type FindQuery, type FloorListRow } from './model'
+import { floorRowTimeOf, whoOf, type ChatWords, type FindQuery, type FloorListRow } from './model'
 
 /**
  * owr-s5-3 (the rest: prototype chat.js:198 `chatSearchBar('floor', keys)` + `chatResults(…, true)` over every floor chat, :204
@@ -80,7 +79,7 @@ export function listHitsOf(results: readonly SearchResult[], query: FindQuery, r
         own,
         who,
         first: firstOf(who, !own && result.face === 'WORKER' && result.name !== null),
-        time: rowTimeOf(result.at, words),
+        time: floorRowTimeOf(result.at, words), // owr-s5-39 step 2: the day in the floor's language
         row: byKey.get(result.key) ?? null,
         file: result.kind === 'PHOTO' ? result.file : null,
         seconds: result.kind === 'VOICE' ? result.seconds : null,

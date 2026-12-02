@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { MessageSquare, MessagesSquare, Search } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Marked } from '../../../lib/chat-panel/search/view/HitRow'
+import { useFloorLanguage } from '../../../lib/floor-words/provider'
 import { ChatRow } from '../../../lib/chat-panel/view/ChatRow'
 import { ListHead } from '../../../lib/chat-panel/view/ListHead'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -82,8 +83,10 @@ export function FloorChatView({ model, onAction }: { model: FloorChatViewModel; 
 function ChatPage({ model, onAction }: { model: FloorChatViewModel; onAction: (action: FloorChatAction) => void }) {
   const t = useT('floor-chat')
   const locale = useLocale()
+  // owr-s5-39 step 2 (look S5-6 (2)): the day words in the FLOOR's language, as the rest of the floor chat's words (null off the floor).
+  const floorLocale = useFloorLanguage()
   const today = dayOf(model.now ?? new Date())
-  const words = useMemo<ChatWords>(() => ({ t, locale, today }), [t, locale, today])
+  const words = useMemo<ChatWords>(() => ({ t, locale, today, floorLocale }), [t, locale, today, floorLocale])
 
   if (model.state === 'off') {
     return (
