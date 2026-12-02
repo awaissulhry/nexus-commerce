@@ -1,0 +1,14 @@
+[
+  {
+    "key": "floor-photo:B-0405",
+    "path": "s5/floor-photo-B-0405.jpg",
+    "originalName": "B-0405-photo.jpg",
+    "contentType": "image/jpeg",
+    "sizeBytes": 50271,
+    "sha256": "8a6c4dfb6e87aaf5315a915acc0ebb3243613a138ddb590ea64d4b7e9af54a38",
+    "px": {
+      "width": 1200,
+      "height": 900
+    }
+  }
+]
