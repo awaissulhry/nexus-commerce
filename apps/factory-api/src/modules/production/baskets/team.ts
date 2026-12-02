@@ -15,7 +15,7 @@ import { floorOf, systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { FLOOR_LEAD, orderPictures, rowOf } from './board'
-import { basketFacts, ofTeamOrders } from './board-store'
+import { basketFacts, ofTeamOrders, onlyTeamBaskets } from './board-store'
 // owr-s5-19 step 8: the phone's department and the "design changed" notes, as the worker's home reads them (./home.ts).
 import { departmentLooks, designNotesOf, designWordsOf, hereOfDevice } from './store'
 // owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
@@ -132,7 +132,11 @@ export async function teamHome(caller: CommandCaller) {
     if (rows.length === 0) return { team: teamLook, empty: NO_TEAM_ORDERS, numbers: zero, ...nothing, ...shown, ask, handover, forYou: handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt, picture: null, call: null }] : [] }
 
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
-    const { facts, more } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
+    const { facts: reached, more } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
+    // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): "My team" holds the team's OWN baskets only — a basket another
+    // team's row names (a split) leaves it, though this team's row of the whole order reached it. The numbers, For you, Who has what and
+    // Done today are counted from these.
+    const facts = await onlyTeamBaskets(db, team.id, rows, reached)
     const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'floor')
     // owb-fl-lm8: who holds each basket (a name only where the site names workers) and each order's group head.
     const names = subject === 'WORKER' ? await workerNames(db, [...workers.map((worker) => worker.id), ...facts.map((fact) => fact.workerId)]) : new Map<string, string>()

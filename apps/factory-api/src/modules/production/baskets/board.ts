@@ -14,7 +14,7 @@ import { systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { workOrderWhere } from '../work-orders/scope'
-import { basketFacts, basketPlacesOf, liveBasketIds, ofSalesOrder, ofTeamOrders, type BasketFact } from './board-store'
+import { basketFacts, basketPlacesOf, liveBasketIds, ofSalesOrder, ofTeamOrders, onlyTeamBaskets, type BasketFact } from './board-store'
 import { leaderTeam } from './team'
 
 /**
@@ -144,6 +144,8 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     const filters: Prisma.BundleWhereInput[] = [readerScope(context, right, actor)]
     if (query.salesOrderId) filters.push(ofSalesOrder(query.salesOrderId))
     const scope = query.scope ?? (context.audience === 'floor' ? 'team' : 'floor')
+    // owr-s5-43 step 2: the team the board is scoped to (its own rows), so its baskets are the team's OWN only (below).
+    let teamScope: { readonly id: string; readonly rows: readonly { readonly salesOrderId: string; readonly bundleIds: readonly string[] }[] } | null = null
     if (query.teamId || scope === 'team') {
       const team = query.teamId
         ? await db.team.findUnique({ where: { id: query.teamId }, select: { id: true, siteId: true, companyId: true } })
@@ -153,9 +155,14 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
       if (query.teamId && (!team || (context.audience === 'floor' && team.siteId !== context.siteId) || !can(actor, right, { companyId: team.companyId, siteId: team.siteId }))) throw new NotFoundError('Team not found.')
       const rows = team ? await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } }) : []
       filters.push(ofTeamOrders(rows))
+      teamScope = team ? { id: team.id, rows } : null
     }
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
-    const { facts: all, departments, more } = await basketFacts(db, { AND: filters }, now, { profiles: true })
+    const { facts: reached, departments, more } = await basketFacts(db, { AND: filters }, now, { profiles: true })
+    // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): the leader's "My team" (and a team's board in the office) holds
+    // the team's OWN baskets only — a basket another team's row names (a split) leaves it, though this team's row of the whole order
+    // reached it. "Whole floor" (scope floor) is unchanged.
+    const all = teamScope ? await onlyTeamBaskets(db, teamScope.id, teamScope.rows, reached) : reached
     const facts = query.departmentId ? all.filter((fact) => fact.department?.id === query.departmentId) : all
     const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), context.audience)
     const nameOf = await namerOf(db, context, facts)

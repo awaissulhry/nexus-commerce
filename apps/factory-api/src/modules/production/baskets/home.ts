@@ -1,6 +1,6 @@
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { nextOfPlace, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
@@ -11,13 +11,13 @@ import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { smallAddresses } from '../../product/images/small-pictures'
 import { floorOf, systemView } from '../scans/access'
-import { deviceStationOf, SCAN_COLUMNS, workerNames, type Reader } from '../scans/store'
+import { deviceStationOf, SCAN_COLUMNS, siteTimeZone, workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { readBundlesRows, readMembers } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
 import type { ForYouCallView, HomeView } from './contract'
 import { routeAndPlace } from './read'
-import { basketWordsFor, departmentLooks, designChangedOf, designNotesOf, designWordsOf, hereOfDevice, operationsOf, orderFactsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf, type CallRow } from './store'
+import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designChangedOf, designNotesOf, designWordsOf, hereOfDevice, operationsOf, orderFactsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf, teamOfWorker, type CallRow } from './store'
 
 /**
  * GET /production/baskets/home (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; design "the basket on a phone",
@@ -37,6 +37,10 @@ import { basketWordsFor, departmentLooks, designChangedOf, designNotesOf, design
  * The open baskets of the site's released, in-progress and held (owr-s5-6: with "On hold") work orders, read in the floor's own scope (row-level security: its
  * site only); a basket of a restricted order (need to know) shows only to the team leader and to the people given it. The
  * customer's CODE and the picture come through the tenant's system view after these checks, as the basket read's. No name.
+ * owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:11 hereList → core.js:425 maySeeBasket → teams.js:46 teamSees): a worker's lists
+ * hold only what their basket read opens — another team's basket (the basket read's OTHER_TEAM: the reader's team today and the
+ * basket's team, store basketTeamOf, differ) is left out unless it was given to them by name ("Help: take it"); it is reached by its
+ * card or a scan (the one card + "Help: take it", unchanged). A worker in no team, a basket with no team, the team leader: as before.
  *
  * owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6, row 1): each row also says what the basket is (`label`, `pieces`: the product's
  * name, its pieces when not one garment), who holds it now (`worker`: a name only where the site names workers — scanSubject
@@ -101,7 +105,10 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const given = new Set((await db.dispatchAssignment.findMany({ where: { workerId: context.actorId }, select: { bundleIds: true } })).flatMap((row) => row.bundleIds))
     const stationId = await deviceStationOf(db, context.deviceId)
     const scanSubject = await scanSubjectFor(db, context.siteId)
-    return { department, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, given, stationId, scanSubject, held }
+    // owr-s5-43 step 2: the reader's team today, as the basket read reads it (./read.ts: a site that names workers; the team leader sees
+    // every team's basket, so theirs is not read).
+    const workerTeam = !lead && scanSubject === 'WORKER' ? await teamOfWorker(db, context.actorId, new Date(`${businessDate(now, await siteTimeZone(db, context.siteId))}T00:00:00.000Z`)) : null
+    return { department, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, given, stationId, scanSubject, held, workerTeam }
   })
 
   // Each open basket's place and next step on its own route.
@@ -125,7 +132,16 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     orderOf.set(bundle.workOrderId, await system.withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId, siteId: context.siteId })))
   }
   for (const entry of listed) await factsOf(entry.bundle)
-  const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && (orderOf.get(bundle.workOrderId)?.floorRestricted ?? false) && !read.given.has(bundle.id)
+  // owr-s5-43 step 2 (NEED TO KNOW): every listed basket's restriction and team, with no picture limit (store basketScopesOf).
+  const scopes = await system.withClient((db: Reader) => basketScopesOf(db, listed.map((entry) => entry.bundle)))
+  const restrictedOf = (bundle: { readonly id: string; readonly workOrderId: string }): boolean => scopes.get(bundle.id)?.restricted ?? orderOf.get(bundle.workOrderId)?.floorRestricted ?? false
+  // The basket read's OTHER_TEAM (./read.ts), for a basket this read listed: the reader's team and the basket's team differ.
+  const otherTeam = (bundle: { readonly id: string }): boolean => {
+    const scope = scopes.get(bundle.id)
+    const team = scope ? basketTeamOf(scope.teams, bundle.id) : null
+    return read.workerTeam !== null && team !== null && team !== read.workerTeam
+  }
+  const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && !read.given.has(bundle.id) && (restrictedOf(bundle) || otherTeam(bundle))
   const shown = listed.filter((entry) => !hiddenFrom(entry.bundle))
 
   // The work state of each shown basket at its step, in the viewer's words, and who holds it now (the open stretch there).
@@ -218,7 +234,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     pieces: words.get(entry.bundle.id)?.pieces ?? null,
     worker: workerOf(entry.bundle.id),
     // owr-s5-6 (F5): the Restricted chip (a row shown to who may see it) and ONE On hold chip in the place of the state.
-    restricted: orderOf.get(entry.bundle.workOrderId)?.floorRestricted ?? false,
+    restricted: restrictedOf(entry.bundle),
     onHold: read.held.has(entry.bundle.workOrderId),
   })
   // "Do this first" first, then as the work orders come (due first).

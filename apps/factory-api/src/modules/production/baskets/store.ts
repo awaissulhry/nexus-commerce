@@ -222,6 +222,54 @@ export function basketTeamOf(teams: OrderFacts['teams'], bundleId: string): stri
   return teams.find((team) => team.bundleIds.includes(bundleId))?.teamId ?? teams.find((team) => team.inCharge)?.teamId ?? null
 }
 
+/**
+ * owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/teams.js:40 teamsOfBasket) — every team a basket is with: the open rows that NAME it
+ * (a split: its own team only); when none names it, the order's team in charge and every row of the whole order (no baskets named: two
+ * teams together see it both). basketTeamOf's team is always one of them. The team leader's lists ("My team") hold a basket only when
+ * their team is one of these.
+ */
+export function basketTeamsOf(teams: OrderFacts['teams'], bundleId: string): string[] {
+  const named = teams.filter((team) => team.bundleIds.includes(bundleId))
+  const holding = named.length > 0 ? named : teams.filter((team) => team.inCharge || team.bundleIds.length === 0)
+  return [...new Set(holding.map((team) => team.teamId))]
+}
+
+/**
+ * owr-s5-43 step 2: the open team rows of many orders at once (the shape orderFactsOf answers per order). Read through the tenant's system
+ * view (the floor role reads no OrderTeam).
+ */
+export async function orderTeamsOf(db: Reader, salesOrderIds: readonly string[]): Promise<Map<string, OrderFacts['teams']>> {
+  const ids = [...new Set(salesOrderIds)]
+  const rows = ids.length === 0 ? [] : await db.orderTeam.findMany({ where: { salesOrderId: { in: ids }, endedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { salesOrderId: true, teamId: true, inCharge: true, bundleIds: true } })
+  const out = new Map<string, OrderFacts['teams']>()
+  for (const row of rows) out.set(row.salesOrderId, [...(out.get(row.salesOrderId) ?? []), { teamId: row.teamId, inCharge: row.inCharge, bundleIds: row.bundleIds }])
+  return out
+}
+
+/**
+ * owr-s5-43 step 2 (look F2 (1); NEED TO KNOW): what the worker's home needs of EVERY basket it lists to keep need-to-know — its order's
+ * floor restriction and the open team rows of its order (basketTeamOf: the basket read's one rule) — with no picture limit (the home read
+ * the restriction only for the first HOME_LIMITS.pictures work orders, so a restricted order beyond them would have been listed). Read
+ * through the tenant's system view after the floor's checks (the floor role reads no order and no OrderTeam).
+ */
+export async function basketScopesOf(db: Reader, bundles: readonly { readonly id: string; readonly workOrderSizeId: string }[]): Promise<Map<string, { readonly restricted: boolean; readonly teams: OrderFacts['teams'] }>> {
+  if (bundles.length === 0) return new Map()
+  const cells = await db.workOrderSize.findMany({ where: { id: { in: [...new Set(bundles.map((bundle) => bundle.workOrderSizeId))] } }, select: { id: true, salesOrderLineId: true } })
+  const lineIds = [...new Set(cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])))]
+  const lines = lineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { id: true, orderId: true } })
+  const orderOfLine = new Map(lines.map((line) => [line.id, line.orderId]))
+  const orderIds = [...new Set(lines.map((line) => line.orderId))]
+  const restrictedOrders = new Set((orderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: orderIds }, floorRestricted: true }, select: { id: true } })).map((order) => order.id))
+  const teamsOf = await orderTeamsOf(db, orderIds)
+  const orderOfCell = new Map(cells.map((cell) => [cell.id, cell.salesOrderLineId ? (orderOfLine.get(cell.salesOrderLineId) ?? null) : null]))
+  return new Map(
+    bundles.map((bundle) => {
+      const orderId = orderOfCell.get(bundle.workOrderSizeId) ?? null
+      return [bundle.id, { restricted: orderId !== null && restrictedOrders.has(orderId), teams: orderId ? (teamsOf.get(orderId) ?? []) : [] }] as const
+    }),
+  )
+}
+
 /** The team a worker is in today (its employee's open TeamMember row), or null. */
 export async function teamOfWorker(db: Reader, workerId: string, today: Date): Promise<string | null> {
   const worker = await db.worker.findUnique({ where: { id: workerId }, select: { employeeId: true } })
