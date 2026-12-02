@@ -39,9 +39,10 @@ export interface HelpWindowProps {
 const KEPT: Partial<Record<CallGroup, CallTypes>> = {}
 
 export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWindowProps) {
-  const { api, queue, queueSnapshot, online, sessionEnded, me } = useFloor()
+  const { api, queue, queueSnapshot, online, sessionEnded, me, floorLocale } = useFloor()
   const feedback = useConfirmFeedback()
-  const { departments } = useDepartments(api)
+  // owr-s5-39 step 3 (look S5-8): the department step names the departments in the floor's own language (Urdu: their nameI18n.ur)
+  const { departments } = useDepartments(api, { locale: floorLocale })
   const [types, setTypes] = useState<CallTypes | null>(KEPT[group] ?? null)
   const [step, setStep] = useState<WindowStep>({ kind: 'loading' })
   const [pickedHere, setPickedHere] = useState(false)

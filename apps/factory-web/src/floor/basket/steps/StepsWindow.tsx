@@ -61,7 +61,8 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
   const { api, me, floorLocale: locale, sessionEnded, queue, online } = useFloor()
   const tb = useT(BASKET_NS)
   const feedback = useConfirmFeedback()
-  const { departments } = useDepartments(api)
+  // owr-s5-39 step 3: the departments in the floor's own language (Urdu: their nameI18n.ur), as its steps
+  const { departments } = useDepartments(api, { locale })
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   const [mode, setMode] = useState<Mode>({ kind: 'steps' })
   const [choice, setChoice] = useState<Choice>({ mode: 'all' })

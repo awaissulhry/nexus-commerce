@@ -95,7 +95,8 @@ export function BasketPage({ code }: { readonly code: string }) {
     if (qcSaidTimer.current) clearTimeout(qcSaidTimer.current)
   }, [])
   const taken = useRef(false)
-  const { departments } = useDepartments(api)
+  // owr-s5-39 step 3: the departments in the floor's own language (Urdu: their nameI18n.ur), as its step bar
+  const { departments } = useDepartments(api, { locale })
   const undone = useUndoChanges()
 
   const read = useCallback(
