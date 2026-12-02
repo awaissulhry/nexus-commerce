@@ -8,7 +8,6 @@ import {
   ATTENTION_KINDS,
   isPersonalKind,
   PERSONAL_KINDS,
-  attentionFor,
   compareItems,
   countsOf,
   groupOf,
@@ -17,7 +16,6 @@ import {
   matchesScope,
   pageOf,
   parseCursor,
-  presentItem,
   sourcesFor,
   tileKindsFor,
   visibleAmounts,
@@ -26,6 +24,7 @@ import {
   type AttentionKind,
   type Viewer,
 } from './attention'
+import { attentionFor, presentItem } from './present'
 import { FLOW_LENSES, LENS_RULES, lensesFor, orderStageOf, stagesOf, invoiceStageOf } from './flow'
 import { complianceActs, deadlineSeverity, heldWorkOrderSeverity, hoursUnconfirmed, mailSeverity, openDuties, orderPromiseState, privacySeverity, registerSeverity } from './states'
 import { WAITING_RULES, waitingFor, type WaitingCandidate } from './waiting'

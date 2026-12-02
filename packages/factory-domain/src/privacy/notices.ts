@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { Issue } from '../core/errors'
 
 /**
@@ -59,11 +58,6 @@ export const isSha256 = (value: unknown): value is string => typeof value === 's
 /** The text as stored and shown: line ends as `\n`, no trailing blanks at the end. Its fingerprint is of this. */
 export function normaliseNoticeBody(body: string): string {
   return body.replace(/\r\n?/g, '\n').replace(/\s+$/u, '')
-}
-
-/** SHA-256 (lower-case hex) of the text as UTF-8: the fingerprint an acknowledgement stores. */
-export function noticeFingerprint(body: string): string {
-  return createHash('sha256').update(body, 'utf8').digest('hex')
 }
 
 /** The label of version `versionNo` when the office gives none. */

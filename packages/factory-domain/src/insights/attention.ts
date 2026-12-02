@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
 import { APPROVALS_DECIDE, APPROVALS_VIEW } from '../approvals/permissions'
@@ -52,7 +51,7 @@ import { phrase, whyKey, type Phrase, type WordParams } from './words'
  * (design: "sources the person cannot see are simply not sources"; never an item without the right to act on it).
  *
  * Rank (stable): severity, then due date (none last), then age (oldest first), then the row's key. Amounts follow the
- * reader's grains twice: `presentItem` adds an amount to the sentence and to the row only for a reader holding its grain,
+ * reader's grains twice: `presentItem` (insights/present) adds an amount to the sentence and to the row only for a reader holding its grain,
  * and the API's grain filter drops the marked fields again (money.<grain> in the contract).
  *
  * Owner answer O3 = A: approve straight from Today only a one-field change shown in the row, with no signature; anything
@@ -578,17 +577,6 @@ export interface AttentionCandidate {
 export const rowKeyOf = (candidate: Pick<AttentionCandidate, 'kind' | 'record' | 'subKey'>): string =>
   `${candidate.kind}:${candidate.record.id}${candidate.subKey ? `:${candidate.subKey}` : ''}`
 
-/**
- * The row's CONDITION: a fingerprint of what makes it need a person now — its state, due date, since when it waits and
- * the codes of its condition. What a person does about a row (resolve with a note, acknowledge) holds for its condition:
- * a resolved row leaves Today until its condition changes (a promise date moved, a lot blocked again, another check
- * failing), and comes back then. 32 hex characters of SHA-256.
- */
-export function conditionOf(candidate: Pick<AttentionCandidate, 'kind' | 'state' | 'due' | 'since' | 'condition'>): string {
-  const material = JSON.stringify([candidate.kind, candidate.state, candidate.due ?? null, candidate.since.toISOString(), [...(candidate.condition ?? [])].sort()])
-  return createHash('sha256').update(material).digest('hex').slice(0, 32)
-}
-
 /** What decides whether a row is the viewer's (a source may ask it before an expensive read). */
 export type ActingQuestion = Pick<AttentionCandidate, 'kind' | 'scope' | 'act' | 'notBy' | 'needsGrain'>
 
@@ -640,7 +628,6 @@ export interface PhraseRef {
   readonly key: string
   readonly params: WordParams
 }
-const refOf = (value: Phrase): PhraseRef => ({ key: value.key, params: value.params })
 
 export interface AttentionItem {
   /** `<kind>:<record id>[:<sub key>]`: stable while the row needs attention. */
@@ -672,7 +659,7 @@ export interface AttentionItem {
   readonly amounts: ItemAmounts | null
 }
 
-const DAY_MS = 86_400_000
+export const DAY_MS = 86_400_000
 const dayNumber = (date: BusinessDate): number => Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / DAY_MS
 /** Whole days from `from` to `to`. */
 export const daysFrom = (from: BusinessDate, to: BusinessDate): number => Math.round(dayNumber(to) - dayNumber(from))
@@ -712,55 +699,6 @@ export function amountWords(field: AmountField, amounts: ItemAmounts): string | 
   if (field === 'marginPct') return `margin ${new Dec(String(value)).toFixed(1)} %`
   const minor = value as number
   return `${field === 'marginAmount' ? 'margin ' : ''}${amounts.currency} ${fromMinorUnits(minor, amounts.currency).toFixed(minorPlaces(amounts.currency))}`
-}
-
-/** The row as the viewer gets it: grouped, due in days, amounts only with their grain (the sentence too). */
-export function presentItem(viewer: Viewer, candidate: AttentionCandidate, why: Phrase): AttentionItem {
-  const kindRule = KIND_RULES[candidate.kind]
-  const amounts = visibleAmounts(candidate.amounts, heldGrains(viewer.actor))
-  const field = candidate.amounts?.inSentence
-  const quoted = field && amounts ? amountWords(field, amounts) : null
-  const sentence = candidate.sentence.text
-  const days = candidate.due === null ? null : daysFrom(viewer.today, candidate.due)
-  return {
-    key: rowKeyOf(candidate),
-    condition: conditionOf(candidate),
-    kind: candidate.kind,
-    state: candidate.state,
-    category: kindRule.category,
-    severity: candidate.severity,
-    severityWord: SEVERITY_WORDS[candidate.severity],
-    group: groupOf(candidate.severity, days),
-    record: candidate.record,
-    companyId: candidate.scope.companyId,
-    siteId: candidate.scope.siteId,
-    partyId: candidate.scope.partyId,
-    sentence: quoted ? `${sentence.replace(/[.:]$/, '')} (${quoted}).` : sentence,
-    why: why.text,
-    blocks: candidate.blocks?.text ?? null,
-    words: { sentence: refOf(candidate.sentence), why: refOf(why), blocks: candidate.blocks ? refOf(candidate.blocks) : null },
-    sentenceFigure: quoted && field ? field : null,
-    due: candidate.due === null || days === null ? null : { date: candidate.due, days, word: dueWord(days) },
-    since: candidate.since,
-    ageDays: Math.max(0, Math.floor((viewer.now.getTime() - candidate.since.getTime()) / DAY_MS)),
-    decide: kindRule.decide,
-    amounts,
-  }
-}
-
-/** The viewer's rows of these candidates, ranked. */
-export function attentionFor(viewer: Viewer, candidates: readonly AttentionCandidate[]): AttentionItem[] {
-  const items: AttentionItem[] = []
-  const seen = new Set<string>()
-  for (const candidate of candidates) {
-    const why = whyMine(viewer, candidate)
-    if (why === null) continue
-    const item = presentItem(viewer, candidate, why)
-    if (seen.has(item.key)) continue
-    seen.add(item.key)
-    items.push(item)
-  }
-  return items.sort(compareItems)
 }
 
 /** The page's company and site filters (the top bar's switcher). */

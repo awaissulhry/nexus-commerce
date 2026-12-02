@@ -25,7 +25,7 @@ const row = {
   kind: z.string(),
   recordType: z.string(),
   recordId: z.uuid(),
-  /** The row's condition when it was done (insights/attention conditionOf). */
+  /** The row's condition when it was done (insights/present conditionOf). */
   condition: z.string(),
 }
 

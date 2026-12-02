@@ -4,18 +4,8 @@ import { FACTORY_PERMISSIONS } from '../auth/permissions/catalogue'
 import { templateOf } from '../auth/roles/templates'
 import { EVENT_CATALOGUE } from '../events/catalogue'
 import { floorRulesStatus } from '../production/settings/monitoring'
-import {
-  defaultLabel,
-  labelProblems,
-  nextVersionNo,
-  noticeAckState,
-  noticeFingerprint,
-  normaliseNoticeBody,
-  pickLanguage,
-  publishProblems,
-  requiredLanguages,
-  textProblems,
-} from './notices'
+import { defaultLabel, labelProblems, nextVersionNo, noticeAckState, normaliseNoticeBody, pickLanguage, publishProblems, requiredLanguages, textProblems } from './notices'
+import { noticeFingerprint } from './notice-fingerprint'
 import { activityProblems, cleanList, dpiaScopeProblems, dpiaStoreProblems } from './records'
 import { floorPrivacyStatus, floorReadiness, NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE } from './readiness'
 

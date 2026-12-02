@@ -18,7 +18,8 @@ import {
   type ActionVerb,
   type RowActions,
 } from '@nexus/factory-domain/insights/actions'
-import { actingPermission, attentionFor, isAttentionKind, rowKeyOf, sourcesFor, type AttentionCandidate, type AttentionItem, type Viewer } from '@nexus/factory-domain/insights/attention'
+import { actingPermission, isAttentionKind, rowKeyOf, sourcesFor, type AttentionCandidate, type AttentionItem, type Viewer } from '@nexus/factory-domain/insights/attention'
+import { attentionFor } from '@nexus/factory-domain/insights/present'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { command, StaleVersionError, type CommandCaller, type CommandTx } from '../../core/command'

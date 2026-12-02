@@ -10,7 +10,8 @@ import { hashPassword, verifyPassword } from '@nexus/factory-domain/auth/passwor
 import { dispositionOf, PREVIEW_URL_SECONDS, previewModeOf } from '@nexus/factory-domain/files/preview/rules'
 import { fileSetProblems, newerVersionOf, newerVersionWords, type CandidateFile, type NewerVersion } from '@nexus/factory-domain/links/files'
 import { linkFilesMail } from '@nexus/factory-domain/links/mail'
-import { linkPasswordProblem, mintUnlock, passwordHeld, passwordStep, passwordWords, unlockOpens } from '@nexus/factory-domain/links/password'
+import { linkPasswordProblem, passwordHeld, passwordStep, passwordWords } from '@nexus/factory-domain/links/password'
+import { mintUnlock, unlockOpens } from '@nexus/factory-domain/links/unlock'
 import { PAY_BY_LINK_REFUSAL, PAYROLL_EXPORT, payByLinkProblem } from '@nexus/factory-domain/links/pay'
 import { mayOpenPriced, PRICED_REFUSALS, PRICED_WORDS, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
 import { LINKS_MANAGE } from '@nexus/factory-domain/links/permissions'

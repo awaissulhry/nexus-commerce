@@ -1,4 +1,4 @@
-import { randomFillSync } from 'node:crypto'
+import { fillRandom } from '../core/random'
 import type { Issue } from '../core/errors'
 import { defineMachine } from '../state/machine'
 
@@ -38,8 +38,8 @@ export const REPLY_TOKEN_LENGTH = 26
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 const REPLY_TOKEN = new RegExp(`^[a-z2-7]{${REPLY_TOKEN_LENGTH}}$`)
 
-/** A new reply token. `random` fills a buffer with random bytes (default `node:crypto`; tests pass their own). */
-export function newReplyToken(random: (bytes: Uint8Array) => void = (bytes) => void randomFillSync(bytes)): string {
+/** A new reply token. `random` fills a buffer with random bytes (default Web Crypto, `fillRandom`; tests pass their own). */
+export function newReplyToken(random: (bytes: Uint8Array) => void = fillRandom): string {
   const bytes = new Uint8Array(Math.ceil((REPLY_TOKEN_LENGTH * 5) / 8))
   random(bytes)
   let token = ''

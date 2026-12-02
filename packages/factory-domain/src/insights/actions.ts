@@ -7,7 +7,7 @@ import { FLOW_LENSES, type FlowLens } from './flow'
  * Acting on Today's alerts (B-W1-52 actions; ANA-037; design home.today needs-me: "alert → Acknowledge · Assign ·
  * Resolve", "Handled today", popups assign, resolve-note and arrange; build HANDOFF "Later schema list › Home attention
  * actions"). Today's rows are computed from the records (insights/attention); what people do about one is stored per
- * row key (factory-db insights.prisma AttentionAction) with the row's CONDITION (attention conditionOf):
+ * row key (factory-db insights.prisma AttentionAction) with the row's CONDITION (insights/present conditionOf):
  *
  *   ASSIGN       to a person who may act on the row (the same rule as the list: actingPermission, for them), or back to
  *                nobody. It holds until the row is resolved or assigned again; the row stays on everyone's Today, marked
@@ -39,7 +39,7 @@ export const NOTE_MAX = 1000
 
 /** A row key: `<kind>:<record id>[:<sub key>]` (attention rowKeyOf). */
 const ROW_KEY = /^([A-Z][A-Z_]*):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?::([A-Za-z0-9._:-]{1,120}))?$/
-/** A condition: 32 hex characters (attention conditionOf). */
+/** A condition: 32 hex characters (insights/present conditionOf). */
 export const CONDITION = /^[0-9a-f]{32}$/
 
 /** The kind, record id and sub key of a row key, or null for a key that is not one. */
