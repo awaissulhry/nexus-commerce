@@ -168,6 +168,11 @@ services:
       <<: *program-env
       FACTORY_HOST: 0.0.0.0
       FACTORY_PORT: '8190'
+      # The API holds about 2 GB at rest. The measurement (GOLIVE 12-02, sha-eb12843245, --trace-gc): live heap after a
+      # full GC 1973 MB idle, 2125 MB after the first webhook request. Node's default limit on an 8 GB machine is
+      # ~2096 MB, and there the first made-up request to POST /inbound/... ended the process (heap out of memory). The
+      # worker and the scheduler hold ~0.6 GB and keep the default.
+      NODE_OPTIONS: '--max-old-space-size=3584'
     healthcheck:
       # /ready: 200 when the database and Redis both answer (apps/factory-api/src/core/app.ts), else 503.
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8190/ready').then((r) => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]
