@@ -18,6 +18,9 @@ import { MIGRATIONS_DIR, ownershipProblems, PACKAGE_DIR, policyParityProblems, S
  *   check               the static checks: ownership and policy parity
  *   seed                the synthetic seed (seed/*.ts, in name order) into FACTORY_DATABASE_URL, the runtime login's
  *                       URL; only a loopback factory_test… or this worktree's factory_<branch> database
+ *   seed-proto [--write-list]   owr-b-48: the DATA PACK (seed-proto/<NN>-*.ts, in name order; seed-proto/_proto.ts) into the same
+ *                       guarded database, AFTER the base seed (it refuses without it); additive and idempotent. --write-list
+ *                       writes seed-proto/DELETE-LIST.md (the pack's rows, last written first)
  */
 
 async function seed(): Promise<void> {
@@ -62,6 +65,21 @@ async function migration(folder: string): Promise<void> {
   }
 }
 
+/** owr-b-48: the data pack, behind the seed's own guard (the same database names a seed may write). */
+async function seedProto(writeList: boolean): Promise<void> {
+  const url = process.env.FACTORY_DATABASE_URL
+  assertTestDatabaseUrl(url, worktreeDatabaseNames(readWorktree(PACKAGE_DIR)))
+  const db = await openFactoryDatabase({ connectionString: url as string, pool: { max: 4 } })
+  try {
+    const { runProto, writeDeleteList } = await import('../seed-proto/_proto')
+    const outcome = await runProto(db)
+    for (const file of outcome.files) console.log(`seed:proto: ${file} done (${outcome.records.filter((row) => row.file === file).length} row(s) put)`)
+    if (writeList) console.log(`seed:proto: wrote ${writeDeleteList(outcome.records)}`)
+  } finally {
+    await db.close()
+  }
+}
+
 async function main(argv: readonly string[]): Promise<number> {
   const [command, ...args] = argv
   if (command === 'migration') {
@@ -84,7 +102,13 @@ async function main(argv: readonly string[]): Promise<number> {
     await seed()
     return 0
   }
-  throw new Error(`Unknown command ${JSON.stringify(command)}: use migration <folder>, policies <folder>, check or seed.`)
+  if (command === 'seed-proto') {
+    const unknown = args.filter((arg) => arg !== '--write-list')
+    if (unknown.length > 0) throw new Error('Usage: npm run seed:proto -w @nexus/factory-db [-- --write-list]')
+    await seedProto(args.includes('--write-list'))
+    return 0
+  }
+  throw new Error(`Unknown command ${JSON.stringify(command)}: use migration <folder>, policies <folder>, check, seed or seed-proto.`)
 }
 
 main(process.argv.slice(2)).then(
