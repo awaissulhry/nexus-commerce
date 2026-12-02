@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { AddPictureBody, OrderPicturesBody, StylePicturesView, UpdatePictureBody } from '@nexus/factory-domain/product/images/contracts'
-import { calloutProblems, calloutsOf, captionProblem, mainAfterRemoval, orderedCallouts, orderProblems, pictureEditKind, PICTURES_MAX, type Callout } from '@nexus/factory-domain/product/images/rules'
+import { calloutProblems, calloutsOf, captionProblem, mainAfterRemoval, ONE_PER_SLOT, orderedCallouts, orderProblems, pictureEditKind, PICTURES_MAX, sideHolders, sideProblem, type Callout, type PictureSide } from '@nexus/factory-domain/product/images/rules'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
 import { command, StaleVersionError, type CommandTools } from '../../../core/command'
 import { requireEditRule } from '../lifecycle/edit-rule'
@@ -33,7 +33,7 @@ import {
  *   GET    /product/styles/:styleId/pictures                    the section: pictures in order with a look each (bytes.ts)
  *   POST   /product/styles/:styleId/pictures                    a file made a picture (SKETCH, PHOTO or PAGE), at the end;
  *                                                               the style's first picture is its main one
- *   PATCH  /product/styles/:styleId/pictures/:pictureId         kind, caption, callouts, revision, colourway (its version)
+ *   PATCH  /product/styles/:styleId/pictures/:pictureId         kind, caption, callouts, revision, colourway, side (its version)
  *   POST   /product/styles/:styleId/pictures/:pictureId/main    the main picture (the list's thumbnail, the gallery's card,
  *                                                               the public DoC page's picture)
  *   PUT    /product/styles/:styleId/pictures/order              the gallery's order (every picture once)
@@ -50,6 +50,14 @@ import {
  * is the designer's too at ANY revision status (product.styles.manage or product.drafts.edit). Its caption, file, kind,
  * revision and colourway stay frozen on a released picture. The database holds the same (BASE wave 2, owr-b-8:
  * factory_style_image_guard lets a released picture's callouts change; factory_style_callouts_problem takes `out` and `outAt`).
+ *
+ * owr-s4-32 (21A, LF2/OWNER-YES.md addendum 2026-12-02 10:32): the SIDE a picture shows (`view`: FRONT, BACK, DETAIL; null clears),
+ * set in Gallery › Picture details. A mark like the main mark (BASE owr-b-1: the guard lets `view` change on a released picture), with
+ * the main mark's right (product.styles.manage, or the designer while the newest revision is a draft) and the style's edit rule. The
+ * floor reads a FRONT / BACK of its own basket's colour version (production/baskets/design.ts, the Owner's rule of 2026-11-30 22:30), so:
+ * a priced file is never marked FRONT or BACK (400, rules sideProblem — the floor's read refuses a priced file too); one FRONT and one
+ * BACK per colour version (or none) and revision (or the product's own): a second takes the mark from the first, which is audited and
+ * named in the event (rules sideHolders) — a change of colour version or revision carries the mark into its new slot the same way.
  */
 
 type Tools = Pick<CommandTools, 'tx' | 'now' | 'audit' | 'emit' | 'context'>
@@ -129,7 +137,7 @@ function textProblems(body: { readonly caption?: string | null | undefined; read
   return [...(caption ? [{ path: 'body/caption', message: caption }] : []), ...(body.callouts ? calloutProblems(body.callouts) : [])]
 }
 
-const auditedOf = (row: Pick<PictureRow, 'kind' | 'revisionId' | 'colourwayId' | 'fileId' | 'caption' | 'seq' | 'isMain'> & { callouts: unknown }) => ({
+const auditedOf = (row: Pick<PictureRow, 'kind' | 'revisionId' | 'colourwayId' | 'fileId' | 'caption' | 'seq' | 'isMain'> & { callouts: unknown; view?: PictureSide | null }) => ({
   kind: row.kind,
   revisionId: row.revisionId,
   colourwayId: row.colourwayId,
@@ -138,6 +146,7 @@ const auditedOf = (row: Pick<PictureRow, 'kind' | 'revisionId' | 'colourwayId' |
   callouts: calloutsOf(row.callouts).length,
   seq: row.seq,
   isMain: row.isMain,
+  ...(row.view !== undefined ? { view: row.view } : {}), // owr-s4-32
 })
 
 /** GET /product/styles/:styleId/pictures. */
@@ -181,7 +190,8 @@ export async function addPicture(request: FastifyRequest, styleId: string, body:
 
 /** PATCH /product/styles/:styleId/pictures/:pictureId. */
 export async function updatePicture(request: FastifyRequest, styleId: string, pictureId: string, body: UpdatePictureBody, idempotencyKey?: string): Promise<StylePicturesView> {
-  const pinsOnly = body.callouts !== undefined && body.kind === undefined && body.caption === undefined && body.revisionId === undefined && body.colourwayId === undefined
+  // owr-s4-32: the side asks the main mark's right (never the designer's pins-only right on a released product).
+  const pinsOnly = body.callouts !== undefined && body.kind === undefined && body.caption === undefined && body.revisionId === undefined && body.colourwayId === undefined && body.view === undefined
   await writable(request, styleId, pinsOnly)
   const problems = textProblems(body)
   if (problems.length > 0) throw new ValidationError('The picture is not valid.', problems)
@@ -199,13 +209,39 @@ export async function updatePicture(request: FastifyRequest, styleId: string, pi
       ...(body.callouts !== undefined ? { callouts: orderedCallouts(body.callouts) } : {}),
       ...(body.revisionId !== undefined && body.revisionId !== row.revisionId ? { revisionId: body.revisionId } : {}),
       ...(body.colourwayId !== undefined && body.colourwayId !== row.colourwayId ? { colourwayId: body.colourwayId } : {}),
+      ...(body.view !== undefined && body.view !== row.view ? { view: body.view } : {}),
     }
     if (changes.callouts && JSON.stringify(changes.callouts) === JSON.stringify(orderedCallouts(calloutsOf(row.callouts)))) delete (changes as { callouts?: unknown }).callouts
-    if (Object.keys(changes).length === 0) return
-    // owr-s4-7s (R72 a): on a released picture only its pins change (BASE wave 2: the database takes them too).
-    const onlyPins = Object.keys(changes).every((field) => field === 'callouts')
-    if (shown && shown.status !== 'DRAFT' && !onlyPins) throw new InvalidStateError(frozenWords(shown))
+    // owr-s4-32 (found by its PG case; as B-TH-102 for the main mark): the same details again change nothing — said, never a 500 for a
+    // missing audit row (Picture details' Save with nothing changed sends every field as it is).
+    if (Object.keys(changes).length === 0) {
+      tools.audit({ recordType: 'StyleImage', recordId: pictureId, companyId: style.companyId, after: { unchanged: true } })
+      return
+    }
+    // owr-s4-7s (R72 a): on a released picture only its pins change (BASE wave 2: the database takes them too); owr-s4-32: and its side,
+    // a mark like the main mark (BASE owr-b-1).
+    const onlyMarks = Object.keys(changes).every((field) => field === 'callouts' || field === 'view')
+    if (shown && shown.status !== 'DRAFT' && !onlyMarks) throw new InvalidStateError(frozenWords(shown))
     if (changes.colourwayId) await colourwayForPicture(tools, styleId, changes.colourwayId, 'body/colourwayId')
+    // owr-s4-32: the side after the change, in its slot after the change (colour version, revision).
+    const slot = {
+      id: pictureId,
+      view: changes.view !== undefined ? changes.view : row.view,
+      colourwayId: changes.colourwayId !== undefined ? changes.colourwayId : row.colourwayId,
+      revisionId: changes.revisionId !== undefined ? changes.revisionId : row.revisionId,
+    }
+    if (changes.view !== undefined) {
+      const file = await tx.storedFile.findUnique({ where: { id: row.fileId }, select: { priced: true, originalName: true } })
+      // Fail closed: a file row not read (never so: the office reads every file of its tenant) counts as priced.
+      const problem = sideProblem(changes.view, { priced: file?.priced !== false, originalName: file?.originalName ?? row.fileId })
+      if (problem) throw new ValidationError('The picture is not valid.', [{ path: 'body/view', message: problem }])
+    }
+    const slotMoved = changes.view !== undefined || changes.colourwayId !== undefined || changes.revisionId !== undefined
+    const losers = slotMoved && slot.view !== null && ONE_PER_SLOT.includes(slot.view) ? sideHolders(await tx.styleImage.findMany({ where: { styleId, view: slot.view, id: { not: pictureId } }, select: { id: true, version: true, view: true, colourwayId: true, revisionId: true } }), slot) : []
+    for (const loser of losers) {
+      const moved = await tx.styleImage.updateMany({ where: { id: loser.id, version: loser.version }, data: { view: null, version: loser.version + 1, updatedAt: now } })
+      if (moved.count !== 1) throw new StaleVersionError('StyleImage', loser.id, loser.version, loser.version)
+    }
     const { count } = await tx.styleImage.updateMany({
       where: { id: pictureId, version: body.version },
       data: { ...changes, ...(changes.callouts ? { callouts: changes.callouts as unknown as Prisma.InputJsonValue } : {}), version: body.version + 1, updatedAt: now } as Prisma.StyleImageUncheckedUpdateManyInput,
@@ -216,9 +252,11 @@ export async function updatePicture(request: FastifyRequest, styleId: string, pi
       recordId: pictureId,
       companyId: style.companyId,
       before: auditedOf(row),
-      after: { ...auditedOf({ ...row, ...changes }), ...(changes.callouts ? { pins: pinChangesOf(calloutsOf(row.callouts), changes.callouts) } : {}) },
+      after: { ...auditedOf({ ...row, ...changes }), ...(changes.callouts ? { pins: pinChangesOf(calloutsOf(row.callouts), changes.callouts) } : {}), ...(losers.length > 0 ? { tookSideFrom: losers.map((loser) => loser.id) } : {}) },
     })
-    tools.emit({ type: 'style.pictures_changed', subject: styleId, companyId: style.companyId, payload: { styleId, code: style.code, change: 'CHANGED', pictureIds: [pictureId] } })
+    // owr-s4-32: the picture that lost its side to this one.
+    for (const loser of losers) tools.audit({ recordType: 'StyleImage', recordId: loser.id, companyId: style.companyId, before: { view: loser.view }, after: { view: null, sideTakenBy: pictureId } })
+    tools.emit({ type: 'style.pictures_changed', subject: styleId, companyId: style.companyId, payload: { styleId, code: style.code, change: 'CHANGED', pictureIds: [pictureId, ...losers.map((loser) => loser.id)] } })
   })
   return picturesView(request, styleId)
 }

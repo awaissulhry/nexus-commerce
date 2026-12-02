@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { ChevronLeft, ChevronRight, ImageOff, Lock, MoreHorizontal, Plus, Star, WifiOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input, Pill, SegmentedControl, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
-import { calloutIn, PICTURE_KINDS, type PictureKind } from '@nexus/factory-domain/product/images/rules'
+import { calloutIn, PICTURE_KINDS, PICTURE_VIEWS, type PictureKind, type PictureSide } from '@nexus/factory-domain/product/images/rules'
 import { FileDropzone, Modal } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -14,6 +14,7 @@ import {
   activeColourways,
   CAPTION_MAX,
   captionToSend,
+  detailsToSend,
   draftRevisions,
   fileProblem,
   galleryHeld,
@@ -23,6 +24,8 @@ import {
   pictureOf,
   pictureSrc,
   pictureWhere,
+  sideKey,
+  sideTakenFrom,
   type GalleryActions,
   type GalleryModel,
   type PictureTarget,
@@ -40,7 +43,9 @@ const NS = 'products-gallery'
  * order, the main picture marked (the list's thumbnail, the gallery's card and the public DoC page's picture). Add
  * pictures (send files from this device or pick the style's picture files), ⋯ per picture (Make main, Move earlier /
  * later, Callouts…, Details…, Remove…), a picture opens full size with its callouts (← → step through them). A picture
- * of a released revision keeps what it shows: only its place and the main mark move (said on it). Composed of the DS
+ * of a released revision keeps what it shows: only its place and the main mark move (said on it). owr-s4-32 (21A, the
+ * Owner's "A" of 2026-12-02): Details… sets the side it shows (Front, Back, Detail) — on a released picture too, only
+ * the side then; the card and the viewer tag it. Composed of the DS
  * Card, Menu, Modal, FileDropzone and SegmentedControl: the DS MediaGallery, ImageUpload and Lightbox speak English only.
  * It draws the view model and fetches nothing (use-gallery.ts loads it).
  */
@@ -158,7 +163,8 @@ function PictureCard({ picture, index, total, held, busy, actions }: { picture: 
     { id: 'later', label: t('gallery.menu.later'), disabled: !!why || index === total - 1, description: index === total - 1 ? t('gallery.menu.last') : why, onSelect: () => actions?.onMove?.(picture.id, index + 1) },
     // owr-s4-7 (round 38, R72 a; BASE wave 2): the pins change at any time, on a released revision's picture too.
     { id: 'callouts', label: t('gallery.menu.callouts'), disabled: !!why, description: why, onSelect: () => actions?.onDialog?.({ kind: 'callouts', pictureId: picture.id }) },
-    { id: 'edit', label: t('gallery.menu.edit'), disabled: !!why || !!frozenWhy, description: frozenWhy ?? why, onSelect: () => actions?.onDialog?.({ kind: 'edit', pictureId: picture.id }) },
+    // owr-s4-32 (21A): the side is a mark like the main mark — Details… opens on a released picture too, only its side live.
+    { id: 'edit', label: t('gallery.menu.edit'), disabled: !!why, description: why ?? (picture.frozen ? t('gallery.menu.editFrozen', { revision: picture.revision?.revision ?? 0 }) : undefined), onSelect: () => actions?.onDialog?.({ kind: 'edit', pictureId: picture.id }) },
     { id: 'remove', label: t('gallery.menu.remove'), tone: 'danger', disabled: !!why || !!frozenWhy, description: frozenWhy ?? why, onSelect: () => actions?.onDialog?.({ kind: 'remove', pictureId: picture.id }) },
   ]
   return (
@@ -188,6 +194,7 @@ function PictureCard({ picture, index, total, held, busy, actions }: { picture: 
             </Pill>
           )}
           <Tag tone="neutral">{t(where.kind)}</Tag>
+          {sideKey(picture) && <Tag tone="info">{t(sideKey(picture)!)}</Tag>}
           {where.colourway && <Tag tone="info">{where.colourway}</Tag>}
           {where.revision !== null && (
             <Tag tone={picture.frozen ? 'neutral' : 'info'}>
@@ -216,12 +223,40 @@ function GalleryDialogs({ view, model, actions, uploadHeld }: { view: StylePictu
   return <RemoveDialog view={view} picture={picture} busy={model.busy} actions={actions} onClose={close} />
 }
 
-function KindChoice({ value, onChange }: { value: PictureKind; onChange: (kind: PictureKind) => void }) {
+function KindChoice({ value, onChange, disabled }: { value: PictureKind; onChange: (kind: PictureKind) => void; disabled?: boolean }) {
   const t = useT(NS)
   return (
     <Field label={t('gallery.field.kind')} hint={t(`gallery.kindHint.${value}`)}>
-      <SegmentedControl ariaLabel={t('gallery.field.kind')} size="sm" wrap value={value} onChange={(next) => onChange(next as PictureKind)} options={PICTURE_KINDS.map((kind) => ({ value: kind, label: t(`gallery.kind.${kind}`) }))} />
+      <SegmentedControl ariaLabel={t('gallery.field.kind')} size="sm" wrap disabled={disabled} value={value} onChange={(next) => onChange(next as PictureKind)} options={PICTURE_KINDS.map((kind) => ({ value: kind, label: t(`gallery.kind.${kind}`) }))} />
     </Field>
+  )
+}
+
+/**
+ * owr-s4-32 (21A) — the side a picture shows: none, Front, Back or Detail, with who shows it (the hint), and the picture that loses the
+ * mark when another holds the same side for the same colour version and revision (said before saving, as the API moves it).
+ */
+const NO_SIDE = 'NONE'
+function SideChoice({ value, onChange, taken }: { value: PictureSide | null; onChange: (side: PictureSide | null) => void; taken: PictureView | null }) {
+  const t = useT(NS)
+  return (
+    <div className="fw-gal-stack">
+      <Field label={t('gallery.field.side')} hint={t(`gallery.sideHint.${value ?? NO_SIDE}`)}>
+        <SegmentedControl
+          ariaLabel={t('gallery.field.side')}
+          size="sm"
+          wrap
+          value={value ?? NO_SIDE}
+          onChange={(next) => onChange(next === NO_SIDE ? null : (next as PictureSide))}
+          options={[{ value: NO_SIDE, label: t('gallery.side.NONE') }, ...PICTURE_VIEWS.map((side) => ({ value: side, label: t(`gallery.side.${side}`) }))]}
+        />
+      </Field>
+      {taken && value && (
+        <p className="fw-gal-hint" role="status">
+          {t('gallery.sideMoves', { side: t(`gallery.side.${value}`), name: taken.caption ?? taken.file.name })}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -392,6 +427,7 @@ function Viewer({ view, picture, actions, onClose }: { view: StylePicturesView; 
         <div className="fw-gal-tags">
           {picture.isMain && <Pill tone="success">{t('gallery.main')}</Pill>}
           <Tag tone="neutral">{t(where.kind)}</Tag>
+          {sideKey(picture) && <Tag tone="info">{t(sideKey(picture)!)}</Tag>}
           {where.colourway && <Tag tone="info">{where.colourway}</Tag>}
           {where.revision !== null && <Tag tone="info">{t('gallery.revision', { revision: where.revision })}</Tag>}
         </div>
@@ -452,9 +488,15 @@ function EditDialog({ view, picture, busy, actions, onClose }: { view: StylePict
   const [caption, setCaption] = useState(picture.caption ?? '')
   const [revisionId, setRevisionId] = useState<string | null>(picture.revision?.id ?? null)
   const [colourwayId, setColourwayId] = useState<string | null>(picture.colourway?.id ?? null)
+  const [side, setSide] = useState<PictureSide | null>(picture.view ?? null)
+  // owr-s4-32: a released picture keeps what it shows: only its side changes here (a mark like the main mark).
+  const frozen = picture.frozen !== null
   const typed = captionToSend(caption)
+  const taken = sideTakenFrom(view, picture, { view: side, colourwayId, revisionId })
+  const held = !frozen && typed.problem ? t(typed.problem, { max: CAPTION_MAX }) : busy ? t('gallery.held.busy') : null
+  const save = () => actions?.onSave?.(picture.id, detailsToSend(picture, { kind, caption: typed.caption, revisionId, colourwayId, view: side }))
   const onKeyDown = (event: ReactKeyboardEvent) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !typed.problem) actions?.onSave?.(picture.id, { kind, caption: typed.caption, revisionId, colourwayId })
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !held) save()
   }
   return (
     <Modal
@@ -468,18 +510,20 @@ function EditDialog({ view, picture, busy, actions, onClose }: { view: StylePict
           <Button size="sm" variant="quiet" onClick={onClose}>
             {t('gallery.cancel')}
           </Button>
-          <Button size="sm" variant="primary" heldReason={typed.problem ? t(typed.problem, { max: CAPTION_MAX }) : busy ? t('gallery.held.busy') : null} onClick={() => actions?.onSave?.(picture.id, { kind, caption: typed.caption, revisionId, colourwayId })}>
+          <Button size="sm" variant="primary" heldReason={held} onClick={save}>
             {t('gallery.edit.save')}
           </Button>
         </>
       }
     >
       <div className="fw-gal-stack" onKeyDown={onKeyDown}>
-        <KindChoice value={kind} onChange={setKind} />
-        <Field label={t('gallery.field.caption')} hint={t('gallery.field.captionHint', { max: CAPTION_MAX })} error={typed.problem ? t(typed.problem, { max: CAPTION_MAX }) : undefined}>
-          <Input size="sm" value={caption} maxLength={CAPTION_MAX + 1} onChange={(event) => setCaption(event.target.value)} />
+        {frozen && <Banner tone="info" title={t('gallery.edit.frozen', { revision: picture.revision?.revision ?? 0 })} />}
+        <KindChoice value={kind} onChange={setKind} disabled={frozen} />
+        <SideChoice value={side} onChange={setSide} taken={taken} />
+        <Field label={t('gallery.field.caption')} hint={t('gallery.field.captionHint', { max: CAPTION_MAX })} error={!frozen && typed.problem ? t(typed.problem, { max: CAPTION_MAX }) : undefined}>
+          <Input size="sm" value={caption} disabled={frozen} maxLength={CAPTION_MAX + 1} onChange={(event) => setCaption(event.target.value)} />
         </Field>
-        <WhereFields view={view} revisionId={revisionId} colourwayId={colourwayId} onRevision={setRevisionId} onColourway={setColourwayId} />
+        <WhereFields view={view} revisionId={revisionId} colourwayId={colourwayId} onRevision={setRevisionId} onColourway={setColourwayId} disabled={frozen} />
       </div>
     </Modal>
   )

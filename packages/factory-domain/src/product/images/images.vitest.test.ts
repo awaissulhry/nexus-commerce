@@ -5,6 +5,7 @@ import {
   calloutProblems,
   calloutsOf,
   captionProblem,
+  copiedSides,
   formatOfName,
   inGalleryOrder,
   inRangeOrder,
@@ -25,6 +26,9 @@ import {
   picturesToCopy,
   printableInTechPack,
   shareOf,
+  sideHolders,
+  sideProblem,
+  type PictureSlot,
   type SourcePicture,
 } from './rules'
 
@@ -183,6 +187,54 @@ describe('Duplicate a style copies its pictures (SY3:01)', () => {
   it('puts the source revision\'s pictures on the copy itself when it has no revision, and marks the first main when the main stays behind', () => {
     const { copied } = picturesToCopy([picture('rev1', 0, { revisionId: 'rev-1' }), picture('gone', 1, { colourwayId: 'cw-x', isMain: true })], new Map(), 'rev-1', null)
     expect(copied.map((entry) => [entry.source.id, entry.revisionId, entry.isMain])).toEqual([['rev1', null, true]])
+  })
+})
+
+// owr-s4-32 (21A, LF2/OWNER-YES.md addendum 2026-12-02 10:32): the side a picture shows.
+describe('the side a picture shows (owr-s4-32, 21A)', () => {
+  const slot = (id: string, view: PictureSlot['view'], colourwayId: string | null = null, revisionId: string | null = null): PictureSlot => ({ id, view, colourwayId, revisionId })
+  const gallery = [slot('front', 'FRONT'), slot('back', 'BACK'), slot('blackFront', 'FRONT', 'black'), slot('revFront', 'FRONT', null, 'rev2'), slot('detail', 'DETAIL'), slot('plain', null)]
+
+  it('one FRONT and one BACK per colour version and revision: a second takes the mark; a DETAIL or no side takes nothing', () => {
+    expect(sideHolders(gallery, slot('plain', 'FRONT')).map((p) => p.id)).toEqual(['front'])
+    expect(sideHolders(gallery, slot('plain', 'BACK')).map((p) => p.id)).toEqual(['back'])
+    expect(sideHolders(gallery, slot('plain', 'FRONT', 'black')).map((p) => p.id)).toEqual(['blackFront'])
+    expect(sideHolders(gallery, slot('plain', 'FRONT', 'red')).map((p) => p.id)).toEqual([])
+    expect(sideHolders(gallery, slot('plain', 'FRONT', null, 'rev2')).map((p) => p.id)).toEqual(['revFront'])
+    expect(sideHolders(gallery, slot('plain', 'FRONT', 'black', 'rev2')).map((p) => p.id)).toEqual([])
+    expect(sideHolders(gallery, slot('plain', 'DETAIL'))).toEqual([])
+    expect(sideHolders(gallery, slot('plain', null))).toEqual([])
+    // The holder itself is never its own loser.
+    expect(sideHolders(gallery, slot('front', 'FRONT'))).toEqual([])
+  })
+
+  it('a priced file is never a FRONT or a BACK (the floor reads those), in words; a DETAIL, none or a file without prices is fine', () => {
+    const priced = { priced: true, originalName: 'listino-giacca.png' }
+    expect(sideProblem('FRONT', priced)).toBe('The file listino-giacca.png carries prices: it is never the front or the back (the floor reads those). Mark it a detail, or pick another picture.')
+    expect(sideProblem('BACK', priced)).toMatch(/carries prices/)
+    expect(sideProblem('DETAIL', priced)).toBeNull()
+    expect(sideProblem(null, priced)).toBeNull()
+    expect(sideProblem(undefined, priced)).toBeNull()
+    expect(sideProblem('FRONT', { priced: false, originalName: 'davanti.png' })).toBeNull()
+  })
+
+  it('a copy keeps the sides, one FRONT and one BACK per slot of the copy (the revision’s picture first), none on a priced copy', () => {
+    const copy = (view: PictureSlot['view'] | undefined, extra: Partial<Parameters<typeof copiedSides>[0][number]> = {}) => ({ view, fromRevision: false, revisionId: null, colourwayId: null, priced: false, ...extra })
+    // Two slots of the source land in one (no revision on the copy): the revision's picture keeps FRONT.
+    expect(copiedSides([copy('FRONT'), copy('FRONT', { fromRevision: true }), copy('BACK'), copy('DETAIL'), copy('DETAIL'), copy(null)])).toEqual([null, 'FRONT', 'BACK', 'DETAIL', 'DETAIL', null])
+    // Distinct slots keep their marks.
+    expect(copiedSides([copy('FRONT'), copy('FRONT', { colourwayId: 'black' }), copy('FRONT', { fromRevision: true, revisionId: 'rev1' })])).toEqual(['FRONT', 'FRONT', 'FRONT'])
+    // A priced copy is never a FRONT or a BACK; the next in its slot keeps the mark; a priced DETAIL stays.
+    expect(copiedSides([copy('FRONT', { priced: true }), copy('FRONT'), copy('DETAIL', { priced: true })])).toEqual([null, 'FRONT', 'DETAIL'])
+    expect(copiedSides([copy(undefined)])).toEqual([null])
+  })
+
+  it('the PATCH takes a side or null; a side of another name is refused', () => {
+    expect(updatePictureBody.parse({ version: 1, view: 'FRONT' })).toEqual({ version: 1, view: 'FRONT' })
+    expect(updatePictureBody.parse({ version: 1, view: null })).toEqual({ version: 1, view: null })
+    expect(updatePictureBody.parse({ version: 1 })).toEqual({ version: 1 })
+    expect(updatePictureBody.safeParse({ version: 1, view: 'SIDE' }).success).toBe(false)
+    expect(updatePictureBody.safeParse({ version: 1, view: 'front' }).success).toBe(false)
   })
 })
 

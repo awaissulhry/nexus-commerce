@@ -49,6 +49,9 @@ const SESSIONS: Record<string, SessionContext> = {
   quality: office(tenant, ['compliance.certificates.view', 'compliance.declarations.manage', 'files.read', 'files.upload']),
   // owr-s4-7s: the designer template's product rights (pins at any time, R72 a).
   designer: office(tenant, ['product.styles.view', 'product.bom.view', 'product.drafts.edit']),
+  // owr-s4-32 (21A): a maker over ONE company (the seed's companies A and B).
+  companyA: { audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: MAKER, companies: [seedUuid(NS, 'company:A')], sites: 'all', parties: 'all' }] },
+  companyB: { audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: MAKER, companies: [seedUuid(NS, 'company:B')], sites: 'all', parties: 'all' }] },
 }
 
 type Json = Record<string, any>
@@ -416,5 +419,166 @@ describe('The public DoC page shows the main picture, stripped (SY3:03)', () => 
     expect(office[0]!.thumbnailKey).not.toBe(office[0]!.storageKey)
     const other = await app.inject({ method: 'GET', url: `/public/doc/${code}/picture/${seed.imageIds.front}`, remoteAddress: '198.51.100.8' })
     expect(other.statusCode).toBe(404)
+  })
+})
+
+/**
+ * owr-s4-32 (21A, LF2/OWNER-YES.md addendum 2026-12-02 10:32; the lead's walls) — the side a picture shows, `view` on the picture PATCH:
+ * set and cleared at its version, audited and said live; ONE FRONT and ONE BACK per colour version and revision (a second takes the
+ * mark, both audited and named); a mark like the main mark (it changes on a released revision's picture, nothing else there does); the
+ * right to set it = the right to change the product (the main mark's): a viewer, sales, a designer on a released product, a role over
+ * another company and another tenant are refused; a PRICED file is never a FRONT or a BACK; a duplicate keeps the sides. The floor's
+ * read of the mark: production/baskets/baskets.pg (owr-s4-32 case).
+ */
+describe('owr-s4-32 — the side a picture shows (21A)', () => {
+  const patch = (styleId: string, picture: Json, body: Json, session = 'maker') => ok(session, 'PATCH', `${pictures(styleId)}/${picture.id}`, { version: picture.version, ...body })
+  const pictureIn = (view: Json, id: string): Json => view.pictures.pictures.find((picture: Json) => picture.id === id)
+  const read = async (styleId: string, id: string): Promise<Json> => pictureIn(await ok('maker', 'GET', pictures(styleId)), id)
+  async function added(styleId: string, name: string, extra: Json = {}): Promise<Json> {
+    const fileId = await upload('Style', styleId, name, 'image/png', png(name))
+    return (await ok('maker', 'POST', pictures(styleId), { fileId, kind: 'SKETCH', caption: name, ...extra }, 201)).pictures.pictures.at(-1)
+  }
+  const audits = (id: string) => admin<{ action: string; before: Json | null; after: Json | null }>(`SELECT action, before, after FROM "AuditLog" WHERE "recordType" = 'StyleImage' AND "recordId" = $1 ORDER BY at, id`, [id])
+  let black = ''
+
+  beforeAll(async () => {
+    black = (await admin<{ id: string }>(`SELECT id FROM "Colourway" WHERE "styleId" = $1 AND code = 'BLK'`, [jkt01]))[0]!.id
+  })
+
+  it('marks a picture FRONT at its version, audited and said live; null clears it; a side of another name is refused', async () => {
+    const a = await added(jkt01, 'side a.png')
+    expect(a.view).toBeNull()
+    const marked = pictureIn(await patch(jkt01, a, { view: 'FRONT' }), a.id)
+    expect(marked).toMatchObject({ view: 'FRONT', version: a.version + 1, caption: 'side a.png', kind: 'SKETCH' })
+    expect((await eventsOf('style.pictures_changed')).at(-1)).toEqual({ styleId: jkt01, code: 'SEED-JKT-01', change: 'CHANGED', pictureIds: [a.id] })
+    expect((await audits(a.id)).at(-1)).toMatchObject({ action: 'product.pictures.update', before: { view: null }, after: { view: 'FRONT' } })
+    // The same side again changes nothing (no new version), said in the history — never a 500 (Save details with nothing changed).
+    expect(pictureIn(await patch(jkt01, marked, { view: 'FRONT' }), a.id).version).toBe(marked.version)
+    expect((await audits(a.id)).at(-1)).toMatchObject({ action: 'product.pictures.update', after: { unchanged: true } })
+    expect(pictureIn(await patch(jkt01, marked, { kind: 'SKETCH', caption: 'side a.png', revisionId: null, colourwayId: null, view: 'FRONT' }), a.id).version).toBe(marked.version)
+    expect((await refused('maker', 'PATCH', `${pictures(jkt01)}/${a.id}`, { version: marked.version, view: 'SIDE' }, 400)).issues[0]).toMatchObject({ path: 'body/view' })
+    const cleared = pictureIn(await patch(jkt01, marked, { view: null }), a.id)
+    expect(cleared).toMatchObject({ view: null, version: marked.version + 1 })
+    // A stale version is a 409, as every picture change.
+    expect((await refused('maker', 'PATCH', `${pictures(jkt01)}/${a.id}`, { version: marked.version, view: 'BACK' }, 409)).message).toMatch(/version/)
+  })
+
+  it('one FRONT and one BACK per colour version and revision: a second takes the mark (both audited, both in the event); another colourway’s, another revision’s and a DETAIL stay', async () => {
+    const first = await added(jkt01, 'side first.png')
+    const second = await added(jkt01, 'side second.png')
+    const ofBlack = await added(jkt01, 'side black.png', { colourwayId: black })
+    const ofDraft = await added(jkt01, 'side draft.png', { revisionId: rev01 })
+    await patch(jkt01, first, { view: 'FRONT' })
+    await patch(jkt01, await read(jkt01, ofBlack.id), { view: 'FRONT' })
+    await patch(jkt01, await read(jkt01, ofDraft.id), { view: 'FRONT' })
+    const was = await read(jkt01, first.id)
+    const view = await patch(jkt01, second, { view: 'FRONT' })
+    // The product's own Front moved to `second`; the black colourway's and the draft revision's keep theirs.
+    expect(pictureIn(view, first.id)).toMatchObject({ view: null, version: was.version + 1 })
+    expect(pictureIn(view, second.id).view).toBe('FRONT')
+    expect(pictureIn(view, ofBlack.id).view).toBe('FRONT')
+    expect(pictureIn(view, ofDraft.id).view).toBe('FRONT')
+    const fronts = view.pictures.pictures.filter((picture: Json) => picture.view === 'FRONT').map((picture: Json) => [picture.colourway?.code ?? null, picture.revision?.revision ?? null])
+    expect(fronts.sort()).toEqual([['BLK', null], [null, 1], [null, null]].sort())
+    expect((await eventsOf('style.pictures_changed')).at(-1)).toEqual({ styleId: jkt01, code: 'SEED-JKT-01', change: 'CHANGED', pictureIds: [second.id, first.id] })
+    expect((await audits(first.id)).at(-1)).toMatchObject({ action: 'product.pictures.update', before: { view: 'FRONT' }, after: { view: null, sideTakenBy: second.id } })
+    expect((await audits(second.id)).at(-1)).toMatchObject({ after: { view: 'FRONT', tookSideFrom: [first.id] } })
+    // A BACK is its own mark: the Front stays.
+    const back = pictureIn(await patch(jkt01, await read(jkt01, first.id), { view: 'BACK' }), first.id)
+    expect(back.view).toBe('BACK')
+    expect((await read(jkt01, second.id)).view).toBe('FRONT')
+    // Moved into the product's own slot, the black Front takes the mark there (a change of colour version carries the mark).
+    const moved = await patch(jkt01, await read(jkt01, ofBlack.id), { colourwayId: null })
+    expect(pictureIn(moved, ofBlack.id)).toMatchObject({ view: 'FRONT', colourway: null })
+    expect(pictureIn(moved, second.id).view).toBeNull()
+    // A DETAIL: any number.
+    await patch(jkt01, await read(jkt01, second.id), { view: 'DETAIL' })
+    const details = await patch(jkt01, await read(jkt01, ofDraft.id), { view: 'DETAIL' })
+    expect(details.pictures.pictures.filter((picture: Json) => picture.view === 'DETAIL').map((picture: Json) => picture.id).sort()).toEqual([second.id, ofDraft.id].sort())
+    // The database holds every row's side as the answer says it.
+    const rows = await admin<{ id: string; view: string | null }>(`SELECT id::text AS id, view::text AS view FROM "StyleImage" WHERE id = ANY($1::uuid[]) ORDER BY id`, [[first.id, second.id, ofBlack.id, ofDraft.id]])
+    expect(Object.fromEntries(rows.map((row) => [row.id, row.view]))).toEqual({ [first.id]: 'BACK', [second.id]: 'DETAIL', [ofBlack.id]: 'FRONT', [ofDraft.id]: 'DETAIL' })
+  })
+
+  it('a mark like the main mark: a released revision’s picture takes a side, nothing else changes there; a designer may not mark a released product', async () => {
+    const fileId = await upload('Style', jkt02, 'released side.png', 'image/png', png('released side'))
+    const pictureId = newId()
+    await admin('ALTER TABLE "StyleImage" DISABLE TRIGGER "StyleImage_guard"')
+    try {
+      await admin(`INSERT INTO "StyleImage" (id, "tenantId", "styleId", "revisionId", "fileId", kind, seq) VALUES ($1, $2, $3, $4, $5, 'SKETCH', 9)`, [pictureId, tenant, jkt02, rev02, fileId])
+    } finally {
+      await admin('ALTER TABLE "StyleImage" ENABLE TRIGGER "StyleImage_guard"')
+    }
+    const frozen = await read(jkt02, pictureId)
+    expect(frozen.frozen).toMatch(/revision 1, which is released/)
+    const marked = pictureIn(await patch(jkt02, frozen, { view: 'FRONT' }), pictureId)
+    expect(marked).toMatchObject({ view: 'FRONT', version: frozen.version + 1 })
+    // The side beside another field: refused as before (it keeps what it shows), the side unchanged.
+    expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: marked.version, view: 'BACK', caption: 'New words' }, 409)).message).toMatch(/revision 1, which is released: it keeps what it shows/)
+    expect((await read(jkt02, pictureId)).view).toBe('FRONT')
+    // The designer: pins at any time, the side only on a draft product (the main mark's right) — SEED-JKT-02 has no draft.
+    const designer = await call('designer', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: marked.version, view: 'BACK' })
+    expect(designer.statusCode, designer.body).toBe(409)
+    // Pins sent beside the side never open the side to the designer (the pins-only right is for pins alone).
+    const withPins = await call('designer', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: marked.version, view: 'BACK', callouts: [] })
+    expect(withPins.statusCode, withPins.body).toBe(409)
+    expect((await read(jkt02, pictureId)).view).toBe('FRONT')
+    // On SEED-JKT-01 (its revision 1 is a draft) the designer may.
+    const own = await added(jkt01, 'side designer.png')
+    expect(pictureIn(await patch(jkt01, own, { view: 'BACK' }, 'designer'), own.id).view).toBe('BACK')
+  })
+
+  it('the right to set it is the right to change the product: a viewer, sales, another company’s role and another tenant are refused; nothing changes', async () => {
+    const target = await added(jkt01, 'side walls.png')
+    for (const [session, status] of [['viewer', 403], ['sales', 403], ['nobody', 403], ['otherTenant', 404], ['companyB', 403]] as const) {
+      const response = await call(session, 'PATCH', `${pictures(jkt01)}/${target.id}`, { version: target.version, view: 'FRONT' })
+      expect(response.statusCode, `${session}: ${response.body}`).toBe(status)
+    }
+    // A product of company A: a role over company B does not find it; company A's own role marks it.
+    const styleA = newId()
+    await admin(
+      `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", status)
+       SELECT $1, "tenantId", $2, 'SEED-JKT-A-SIDE', 'Seed jacket of company A', "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", 'DRAFT' FROM "Style" WHERE id = $3`,
+      [styleA, seedUuid(NS, 'company:A'), jkt01],
+    )
+    const ofA = await added(styleA, 'side company a.png')
+    const hidden = await call('companyB', 'PATCH', `${pictures(styleA)}/${ofA.id}`, { version: ofA.version, view: 'FRONT' })
+    expect(hidden.statusCode, hidden.body).toBe(404)
+    expect(hidden.json().error.message).toBe('Style not found.')
+    expect((await read(styleA, ofA.id)).view).toBeNull()
+    expect((await read(jkt01, target.id)).view).toBeNull()
+    expect(pictureIn(await patch(styleA, ofA, { view: 'FRONT' }, 'companyA'), ofA.id).view).toBe('FRONT')
+  })
+
+  it('a priced file is never a FRONT or a BACK: 400 in words at body/view, nothing changes; a DETAIL or no side is fine', async () => {
+    const target = await added(jkt01, 'side listino.png')
+    await admin('UPDATE "StoredFile" SET priced = true WHERE id = $1', [target.file.id])
+    for (const view of ['FRONT', 'BACK']) {
+      const error = await refused('maker', 'PATCH', `${pictures(jkt01)}/${target.id}`, { version: target.version, view }, 400)
+      expect(error.issues, view).toEqual([{ path: 'body/view', message: 'The file side listino.png carries prices: it is never the front or the back (the floor reads those). Mark it a detail, or pick another picture.' }])
+      expect(await read(jkt01, target.id), view).toMatchObject({ view: null, version: target.version })
+    }
+    const detail = pictureIn(await patch(jkt01, target, { view: 'DETAIL' }), target.id)
+    expect(detail.view).toBe('DETAIL')
+    // A Front whose file is priced afterwards may still be cleared (the floor's read refuses a priced file: baskets.pg).
+    const later = await added(jkt01, 'side later.png')
+    const front = pictureIn(await patch(jkt01, later, { view: 'FRONT' }), later.id)
+    await admin('UPDATE "StoredFile" SET priced = true WHERE id = $1', [later.file.id])
+    expect(pictureIn(await patch(jkt01, front, { view: null }), later.id).view).toBeNull()
+  })
+
+  it('Duplicate a style keeps the sides, one FRONT and one BACK per slot of the copy', async () => {
+    const source = (await ok('maker', 'GET', pictures(jkt01))).pictures.pictures
+    const marked = source.filter((picture: Json) => picture.view !== null && !Object.values(seed.imageIds).includes(picture.id))
+    expect(marked.length).toBeGreaterThan(2)
+    const made = (await app.inject({ method: 'POST', url: `/product/styles/${jkt01}/duplicate`, headers: { 'x-test-session': 'maker', 'idempotency-key': newId() }, payload: { code: 'SEED-JKT-01-SIDE', name: 'Seed jacket sides', parts: ['PICTURES'] } })).json()
+    const copied = (await ok('maker', 'GET', pictures(made.style.id))).pictures.pictures
+    const byCaption = new Map(copied.map((picture: Json) => [picture.caption, picture]))
+    for (const picture of marked) if (byCaption.has(picture.caption)) expect((byCaption.get(picture.caption) as Json).view, picture.caption).toBe(picture.view)
+    // Never two of a side in one slot of the copy.
+    const slots = copied.filter((picture: Json) => picture.view === 'FRONT' || picture.view === 'BACK').map((picture: Json) => `${picture.view}|${picture.colourway?.code ?? ''}|${picture.revision?.revision ?? ''}`)
+    expect(new Set(slots).size).toBe(slots.length)
+    const audit = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'StyleImage' AND action = 'product.pictures.copy' AND after->>'styleId' = $1`, [made.style.id])
+    expect(audit.filter((row) => row.after.view).length).toBe(copied.filter((picture: Json) => picture.view).length)
   })
 })
