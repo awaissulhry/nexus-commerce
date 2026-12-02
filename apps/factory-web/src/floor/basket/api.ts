@@ -130,6 +130,11 @@ const basketSchema = z.object({
   restricted: z.boolean().optional(),
   /** owr-s5-6 (F4): the floor's photos of this basket — the facts' "Photos n" chip when above 0. Optional (no default), as `worker`. */
   photos: z.number().int().optional(),
+  /**
+   * owr-s5-43 step 1 (F5; P/floor.js:14 fState → fHold): its work order is on hold — the head's ONE "On hold" chip in the place of the
+   * state, and the dock P draws with its acts held (model dockOf `onHold`). Optional (no default), as `worker`: absent = not on hold.
+   */
+  onHold: z.boolean().optional(),
 })
 
 /** `GET /production/baskets/:code` (floor: production.scan at the device's site). A refusal comes with no basket. */

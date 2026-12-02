@@ -28,7 +28,7 @@ import { LeaderRow, StepsWindow } from '../../steps'
 import { StepBar } from './StepBar'
 // owr-s5-6 (F2, F5): another team's basket — ONE "Help: take it"; the head's "Restricted" chip.
 import { helpTakeHeld, takesToHelp } from '../../help-take'
-import { RestrictedFlag } from '../../hold-flags'
+import { HoldFlag, RestrictedFlag } from '../../hold-flags'
 // owr-s5-15: "Ask the team leader" on a locked basket is ONE tap; the yellow "Asked" chip in its place.
 import { lockFootOf } from '../../access'
 import { DesignWindow } from '../../design/DesignWindow' // owr-s5-20 step 7: the design sheet
@@ -157,7 +157,8 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const changed = () => onAction({ type: 'changed' })
   const ready = readyOf(view.route.steps)
   const bar = model.bar
-  const stateWord = tb(`state.${ready ? 'READY' : view.work.state}`)
+  // owr-s5-43 step 1: Listen says the chip the head shows ("On hold" for a basket whose work order is on hold).
+  const stateWord = view.basket.onHold === true && !ready ? tb('flag.onHold') : tb(`state.${ready ? 'READY' : view.work.state}`)
   const stepWords = bar && bar.at !== null && bar.now ? `${tb('page.readStep', { at: bar.at, total: bar.total, now: stepWord(bar.now) })}${bar.next ? ` ${tb('page.readNext', { next: stepWord(bar.next) })}` : ''}` : ''
   // owr-s5-17 (look row W-82 (4)): the basket's NAME ("B-0001J1", the paper's) in the head and in what Listen says, never the card code.
   const name = basketNameOf(view.basket.code)
@@ -186,7 +187,8 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           <span className="fw-bk-flags fw-bk-head-flags">
             <RowFlags first={view.flags.first} />
             {view.basket.restricted ? <RestrictedFlag /> : null}
-            <StateFlag state={ready ? 'READY' : view.work.state} />
+            {/* owr-s5-43 step 1 (look F5; P/floor.js:14 fState → fHold): its work order on hold — ONE "On hold" chip in the place of the state */}
+            {view.basket.onHold === true && !ready ? <HoldFlag /> : <StateFlag state={ready ? 'READY' : view.work.state} />}
             {/* owb-fl-lm6 row 12 (P fState): no Problem chip in the head — the red problem card says it */}
             <RowFlags rush={view.basket.rush} late={view.flags.late !== null} />
           </span>

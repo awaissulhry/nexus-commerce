@@ -298,6 +298,8 @@ export function BasketPage({ code }: { readonly code: string }) {
     })
 
   const onDock = (action: DockAction) => {
+    // owr-s5-43 step 1: a basket whose work order is on hold — its acts are held (the DS's held button sends nothing); only Pause goes.
+    if (dock.kind === 'onHold' && action !== 'pause') return
     switch (action) {
       case 'start':
         if (!view) return
