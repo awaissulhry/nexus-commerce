@@ -1,4 +1,3 @@
-import type { Translate } from '../../lib/i18n/messages'
 import type { ForYouItem } from './api'
 import type { AnswerStep } from './help/api'
 import { askStateKey, cardStateOf, isAskCode, isProblemCode, leaderButtons } from './help/model'
@@ -36,8 +35,12 @@ export function forYouCodeOf(item: Pick<ForYouItem, 'words' | 'call'>): string |
   return isProblemCode(item.words) || isAskCode(item.words) ? item.words : null
 }
 
-/** The words under a line's title, in the page's language (`th` = floor-help2); '' when there are none. Never a code. */
-export function forYouWordsOf(item: Pick<ForYouItem, 'kind' | 'words' | 'call'>, th: Translate): string {
+/**
+ * The words under a line's title, in the page's language (`th` = floor-help2); '' when there are none. Never a code. owr-s5-40 step 2:
+ * `th` may be the floor's two-line words (lib/floor-words useFloorWords) — a reason's words then come as the Urdu word above its small
+ * English word; the office's words stay as written (one).
+ */
+export function forYouWordsOf<W = string>(item: Pick<ForYouItem, 'kind' | 'words' | 'call'>, th: (key: string) => W): W | string {
   const code = forYouCodeOf(item)
   switch (item.kind) {
     case 'SOLVED':
