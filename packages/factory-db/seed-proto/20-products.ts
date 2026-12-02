@@ -3,6 +3,7 @@ import {
   AgreedPriceAskState,
   AgreedPriceState,
   BomSection,
+  CertificateStatus,
   ItemKind,
   MasterStatus,
   MaterialApproval,
@@ -31,7 +32,7 @@ import type { ProtoContext } from './_proto'
 /**
  * 20-products — the data pack's PRODUCTS and PRICES (design/data-like-prototype-2026-12-02, BUILD-BRIEF step 4; lane S4, owr-s4-pack).
  * The prototype P = design/order-workflow-2026-11-25/prototype/js. Its made-up data, written additively through `ctx.put` (rule 1: every
- * row a `ctx.key` id; the Owner's rows only READ, by code or `ctx.base`), idempotent (`update: {}`, rule 2), times relative to the run
+ * row a `ctx.key` id; the Owner's rows only READ, by code or `ctx.base`), idempotent (found by its id: skipped, else created; rule 2), times relative to the run
  * (rule 3), in the order the database's guards allow (rule 4: a revision's routing and BOM while it is DRAFT, THEN released). The table of
  * what and why: build/notes/owr-s4-pack-table.md.
  *
@@ -49,6 +50,8 @@ import type { ProtoContext } from './_proto'
  *   parts      sizes (P PROD_SIZES; a customer's suit is made to measure), a colour version each, SKUs, the leather choice (the Owner's
  *              SEED-OG-LEATHER), the BOM (P PROD_BOM) and the route minutes (P PROD_MIN) on revision 1, released by Olivia 40 days ago
  *   pictures   FRONT and BACK of every product: the prototype's own drawing (files/s4, manifest-s4.json), SKETCH on its colour version
+ *   certificates  for S2's 50-shipping (the quality release of a PPE garment names a VALID certificate that covers it): one each for
+ *              the Race suit No. 8, the Touring jacket and the Race gloves, held by company A, valid from a year ago for 5 years
  *   prices     the agreed prices of 2027 (P core.js:253-263): 4 customers, steps 1 · 51 · 101 (Volta 1 · 21), ONE offer, ONE ask
  *
  * NOT written: the cost settings (a new labour rate would change the cost of the Owner's own products — his rates stay and cost the
@@ -57,6 +60,7 @@ import type { ProtoContext } from './_proto'
 
 const LANE = 's4'
 const YEAR = 2027
+
 
 // ---- the made-up data, P's ------------------------------------------------------------------------------------------------------
 
@@ -208,6 +212,16 @@ const PRICES: readonly { customer: string; steps: readonly number[]; rows: reado
   // product AND material (AgreedPrice.materialValueId is required; owr-s4-1), and a hoodie or a T-shirt offers no material choice.
 ]
 
+/** The certificates S2 needs (one per style; every colour version and size; the suit also made to measure). */
+const CERTIFICATES: readonly { product: string; standard: string; ppeClass: string | null; madeToMeasure: boolean }[] = [
+  { product: 'suit-blueWhite', standard: 'EN 17092-2:2020', ppeClass: 'AAA', madeToMeasure: true },
+  { product: 'jacket-jacketBlue', standard: 'EN 17092-3:2020', ppeClass: 'AA', madeToMeasure: false },
+  { product: 'gloves', standard: 'EN 13594:2015', ppeClass: null, madeToMeasure: false },
+]
+const DAY_MS = 24 * 60 * 60 * 1000
+/** A @db.Date value: the UTC day of `at`. */
+const dateOnly = (at: Date): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()))
+
 // ---- the run ----------------------------------------------------------------------------------------------------------------------
 
 export async function run(ctx: ProtoContext): Promise<void> {
@@ -227,38 +241,27 @@ export async function run(ctx: ProtoContext): Promise<void> {
 
     // ---- 1. payment terms, customers, their buyers --------------------------------------------------------------------------
     for (const terms of TERMS) {
-      await ctx.put('PaymentTerms', terms.key, (id) =>
-        db.paymentTerms.upsert({ where: { id }, create: { id, code: terms.code, name: terms.name, method: 'MP05', instalments: terms.instalments as unknown as Prisma.InputJsonValue, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, update: {}, select: { id: true } }),
+      await ctx.put(db, 'PaymentTerms', terms.key, (id) => db.paymentTerms.create({ data: { id, code: terms.code, name: terms.name, method: 'MP05', instalments: terms.instalments as unknown as Prisma.InputJsonValue, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }),
       )
     }
     const buyerRole = await db.role.findFirst({ where: { key: 'customer-buyer' }, select: { id: true } })
     if (!buyerRole) throw new Error('20-products: the customer-buyer role is not there.')
     for (const customer of CUSTOMERS) {
       const partyId = ctx.key(customer.key)
-      await ctx.put('Party', customer.key, (id) =>
-        db.party.upsert({
-          where: { id },
-          create: { id, code: customer.code, kind: PartyKind.ORGANISATION, roles: [PartyRole.CUSTOMER], legalName: customer.name, tradeName: customer.name, status: PartyStatus.ACTIVE, country: customer.country, currency: 'EUR', language: customer.language, paymentTermsId: ctx.key(customer.terms), defaultDepositPct: customer.deposit, incoterm: customer.incoterm, internalNote: 'Made-up test data (the data pack).', createdAt: released, updatedAt: released, createdById: olivia },
-          update: {},
-          select: { id: true },
-        }),
+      await ctx.put(db, 'Party', customer.key, (id) => db.party.create({ data: { id, code: customer.code, kind: PartyKind.ORGANISATION, roles: [PartyRole.CUSTOMER], legalName: customer.name, tradeName: customer.name, status: PartyStatus.ACTIVE, country: customer.country, currency: 'EUR', language: customer.language, paymentTermsId: ctx.key(customer.terms), defaultDepositPct: customer.deposit, incoterm: customer.incoterm, internalNote: 'Made-up test data (the data pack).', createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
       )
       const address = (kinds: PartyAddressKind[], line2: string) => ({ partyId, kinds, name: customer.name, line1: customer.street, line2, postalCode: '00000', city: customer.city, country: customer.country, isDefaultBillTo: kinds.includes(PartyAddressKind.BILL_TO), isDefaultShipTo: kinds.includes(PartyAddressKind.SHIP_TO), status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released })
-      await ctx.put('PartyAddress', `addr:${customer.first}:bill`, (id) => db.partyAddress.upsert({ where: { id }, create: { id, ...address([PartyAddressKind.REGISTERED, PartyAddressKind.BILL_TO], 'Office (made-up)') }, update: {}, select: { id: true } }))
-      await ctx.put('PartyAddress', `addr:${customer.first}:ship`, (id) => db.partyAddress.upsert({ where: { id }, create: { id, ...address([PartyAddressKind.SHIP_TO], 'Team garage (made-up)') }, update: {}, select: { id: true } }))
-      await ctx.put('PartyTaxIdentity', `tax:${customer.first}`, (id) =>
-        db.partyTaxIdentity.upsert({ where: { id }, create: { id, partyId, country: customer.country, taxMode: PartyTaxMode.EU_B2B, vatNumber: customer.vat, validFrom: released, createdAt: released, updatedAt: released }, update: {}, select: { id: true } }),
+      await ctx.put(db, 'PartyAddress', `addr:${customer.first}:bill`, (id) => db.partyAddress.create({ data: { id, ...address([PartyAddressKind.REGISTERED, PartyAddressKind.BILL_TO], 'Office (made-up)') }, select: { id: true } }))
+      await ctx.put(db, 'PartyAddress', `addr:${customer.first}:ship`, (id) => db.partyAddress.create({ data: { id, ...address([PartyAddressKind.SHIP_TO], 'Team garage (made-up)') }, select: { id: true } }))
+      await ctx.put(db, 'PartyTaxIdentity', `tax:${customer.first}`, (id) => db.partyTaxIdentity.create({ data: { id, partyId, country: customer.country, taxMode: PartyTaxMode.EU_B2B, vatNumber: customer.vat, validFrom: released, createdAt: released, updatedAt: released }, select: { id: true } }),
       )
-      await ctx.put('PartyContact', `contact:${customer.first}`, (id) =>
-        db.partyContact.upsert({ where: { id }, create: { id, partyId, name: `${customer.name} order desk`, email: `orders.${customer.first}@example.com`, roles: [PartyContactRole.ORDERS], language: customer.language, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, update: {}, select: { id: true } }),
+      await ctx.put(db, 'PartyContact', `contact:${customer.first}`, (id) => db.partyContact.create({ data: { id, partyId, name: `${customer.name} order desk`, email: `orders.${customer.first}@example.com`, roles: [PartyContactRole.ORDERS], language: customer.language, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }),
       )
       // The author of its AGREED prices (AgreedPrice_value_check): a PARTNER person of the party; no password, no session — its portal is OFF.
       const buyerId = ctx.key(`person:${customer.first}-buyer`)
-      await ctx.put('User', `person:${customer.first}-buyer`, (id) =>
-        db.user.upsert({ where: { id }, create: { id, email: `buyer.${customer.first}@example.com`, displayName: customer.buyer, locale: customer.language, status: UserStatus.ACTIVE, audience: UserAudience.PARTNER, partyId, partnerKind: PartnerKind.CUSTOMER, createdAt: released, updatedAt: released }, update: {}, select: { id: true } }),
+      await ctx.put(db, 'User', `person:${customer.first}-buyer`, (id) => db.user.create({ data: { id, email: `buyer.${customer.first}@example.com`, displayName: customer.buyer, locale: customer.language, status: UserStatus.ACTIVE, audience: UserAudience.PARTNER, partyId, partnerKind: PartnerKind.CUSTOMER, createdAt: released, updatedAt: released }, select: { id: true } }),
       )
-      await ctx.put('RoleAssignment', `assignment:${customer.first}-buyer`, (id) =>
-        db.roleAssignment.upsert({ where: { id }, create: { id, userId: buyerId, roleId: buyerRole.id, allCompanies: true, companyIds: [], siteIds: [], partyIds: [partyId], validFrom: released, grantedById: olivia, createdAt: released }, update: {}, select: { id: true } }),
+      await ctx.put(db, 'RoleAssignment', `assignment:${customer.first}-buyer`, (id) => db.roleAssignment.create({ data: { id, userId: buyerId, roleId: buyerRole.id, allCompanies: true, companyIds: [], siteIds: [], partyIds: [partyId], validFrom: released, grantedById: olivia, createdAt: released }, select: { id: true } }),
       )
     }
 
@@ -267,20 +270,20 @@ export async function run(ctx: ProtoContext): Promise<void> {
       ['wc:a1:finishing', 'FIN', 'Patch & print and design', WorkCentreKind.FINISHING],
       ['wc:a1:assembly', 'ASM', 'Molding and assembly', WorkCentreKind.ASSEMBLY],
     ] as const) {
-      await ctx.put('WorkCentre', key, (id) => db.workCentre.upsert({ where: { id }, create: { id, companyId: ctx.companyA, siteId: ctx.siteA1, code, name, kind, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, update: {}, select: { id: true } }))
+      await ctx.put(db, 'WorkCentre', key, (id) => db.workCentre.create({ data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, code, name, kind, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }))
     }
     for (const [key, code, name, centre] of [
       ['station:a1:finishing', 'FIN-01', 'Patch & print and design 1', 'wc:a1:finishing'],
       ['station:a1:assembly', 'ASM-01', 'Molding and assembly 1', 'wc:a1:assembly'],
     ] as const) {
-      await ctx.put('Station', key, (id) => db.station.upsert({ where: { id }, create: { id, companyId: ctx.companyA, siteId: ctx.siteA1, lineId: ctx.key('line:tilde'), workCentreId: ctx.key(centre), code, name, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, update: {}, select: { id: true } }))
+      await ctx.put(db, 'Station', key, (id) => db.station.create({ data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, lineId: ctx.key('line:tilde'), workCentreId: ctx.key(centre), code, name, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }))
     }
 
     // ---- 3. size scales, product types, materials ----------------------------------------------------------------------------
     for (const scale of Object.values(SCALES)) {
-      await ctx.put('SizeScale', scale.key, (id) => db.sizeScale.upsert({ where: { id }, create: { id, code: scale.code, name: scale.name, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, update: {}, select: { id: true } }))
+      await ctx.put(db, 'SizeScale', scale.key, (id) => db.sizeScale.create({ data: { id, code: scale.code, name: scale.name, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }))
       for (const [seq, code] of scale.sizes.entries()) {
-        await ctx.put('Size', `${scale.key}:${code}`, (id) => db.size.upsert({ where: { id }, create: { id, scaleId: ctx.key(scale.key), code, label: code, seq, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, update: {}, select: { id: true } }))
+        await ctx.put(db, 'Size', `${scale.key}:${code}`, (id) => db.size.create({ data: { id, scaleId: ctx.key(scale.key), code, label: code, seq, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }))
       }
     }
     const oneScale = await db.sizeScale.findFirst({ where: { code: 'SEED-ONE' }, select: { id: true } })
@@ -290,8 +293,7 @@ export async function run(ctx: ProtoContext): Promise<void> {
       ['type:suit', 'P-PT-SUIT', 'Race suit', ProductType.SUIT, 'EN 17092-2:2020'],
       ['type:gloves', 'P-PT-GLOVES', 'Gloves', ProductType.GLOVES, 'EN 13594:2015'],
     ] as const) {
-      await ctx.put('ProductTypeProfile', key, (id) =>
-        db.productTypeProfile.upsert({ where: { id }, create: { id, code, name, productType, defaultPpeCategory: PpeCategory.CATEGORY_II, defaultPpeStandard: ppeStandard, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, update: {}, select: { id: true } }),
+      await ctx.put(db, 'ProductTypeProfile', key, (id) => db.productTypeProfile.create({ data: { id, code, name, productType, defaultPpeCategory: PpeCategory.CATEGORY_II, defaultPpeStandard: ppeStandard, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }),
       )
     }
     const profiles: Readonly<Record<Kind, string | null>> = {
@@ -303,13 +305,7 @@ export async function run(ctx: ProtoContext): Promise<void> {
       part: await profileByCode('SEED-PT-MOLDED'),
     }
     for (const item of ITEMS) {
-      await ctx.put('Item', item.key, (id) =>
-        db.item.upsert({
-          where: { id },
-          create: { id, code: item.code, name: item.name, kind: item.kind, baseUom: item.uom, purchaseUom: item.uom, consumptionUom: item.uom, standardCost: item.cost, currency: 'EUR', leadTimeDays: item.leadDays, animalOrigin: item.kind === ItemKind.LEATHER, approval: MaterialApproval.APPROVED, approvedAt: released, approvedById: olivia, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released },
-          update: {},
-          select: { id: true },
-        }),
+      await ctx.put(db, 'Item', item.key, (id) => db.item.create({ data: { id, code: item.code, name: item.name, kind: item.kind, baseUom: item.uom, purchaseUom: item.uom, consumptionUom: item.uom, standardCost: item.cost, currency: 'EUR', leadTimeDays: item.leadDays, animalOrigin: item.kind === ItemKind.LEATHER, approval: MaterialApproval.APPROVED, approvedAt: released, approvedById: olivia, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }),
       )
     }
 
@@ -331,6 +327,23 @@ export async function run(ctx: ProtoContext): Promise<void> {
       await writeProduct(ctx, db, product, { olivia, dina, released, drafted, partyOf, profile: profiles[product.kind], oneScale: oneScale.id, leatherGroup: leatherGroup.id, operations })
     }
 
+    // ---- 5b. the certificates S2's released garments need (the release's certificate gate, 202610317901) ----------------------
+    const validFrom = dateOnly(ctx.ago({ days: 365 }))
+    const validTo = dateOnly(new Date(ctx.now.getTime() + 4 * 365 * DAY_MS)) // inside 5 years of validFrom (Certificate_guard)
+    for (const [index, { product, standard, ppeClass, madeToMeasure }] of CERTIFICATES.entries()) {
+      const styleId = ctx.key(`style:${product}`)
+      const code = PRODUCTS.find((entry) => entry.key === product)!.code
+      await ctx.put(db, 'Certificate', `cert:${product}`, (id) =>
+        db.certificate.create({
+          data: { id, companyId: ctx.companyA, standard, ppeClass, number: `P-CERT-${String(index + 1).padStart(4, '0')}`, notifiedBodyName: 'Made-up Notified Body', notifiedBodyNumber: '0000', modelReference: code, validFrom, validTo, status: CertificateStatus.VALID, statusChangedAt: released, note: 'Made-up test data (the data pack).', createdAt: released, updatedAt: released, createdById: olivia },
+          select: { id: true },
+        }),
+      )
+      await ctx.put(db, 'CertificateCoverage', `cert:${product}:coverage`, (id) =>
+        db.certificateCoverage.create({ data: { id, certificateId: ctx.key(`cert:${product}`), styleId, allowsMadeToMeasure: madeToMeasure, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
+      )
+    }
+
     // ---- 6. the agreed prices of 2027 and the one ask -------------------------------------------------------------------------
     for (const sheet of PRICES) {
       const partyId = partyOf(sheet.customer)
@@ -345,17 +358,14 @@ export async function run(ctx: ProtoContext): Promise<void> {
           continue
         }
         const key = `step:${sheet.customer.replace('party:', '')}:${fromQty}`
-        await ctx.put('AgreedPriceStep', key, (id) => db.agreedPriceStep.upsert({ where: { id }, create: { id, partyId, year: YEAR, fromQty, seq, createdAt: ctx.ago({ days: 20 }), updatedAt: ctx.ago({ days: 20 }), createdById: olivia }, update: {}, select: { id: true } }))
+        await ctx.put(db, 'AgreedPriceStep', key, (id) => db.agreedPriceStep.create({ data: { id, partyId, year: YEAR, fromQty, seq, createdAt: ctx.ago({ days: 20 }), updatedAt: ctx.ago({ days: 20 }), createdById: olivia }, select: { id: true } }))
         stepIds.set(fromQty, ctx.key(key))
       }
       for (const row of sheet.rows) {
         for (const [index, fromQty] of sheet.steps.entries()) {
           const offer = row.offerAt === fromQty
           const key = `agreed:${sheet.customer.replace('party:', '')}:${row.product}:${row.leather}:${fromQty}`
-          await ctx.put('AgreedPrice', key, (id) =>
-            db.agreedPrice.upsert({
-              where: { id },
-              create: {
+          await ctx.put(db, 'AgreedPrice', key, (id) => db.agreedPrice.create({ data: {
                 id,
                 companyId: ctx.companyA,
                 partyId,
@@ -372,10 +382,7 @@ export async function run(ctx: ProtoContext): Promise<void> {
                 agreedById: offer ? null : agreedBy,
                 createdAt: ctx.ago({ days: 20 }),
                 updatedAt: offer ? ctx.ago({ days: 20 }) : ctx.ago({ days: 18 }),
-              },
-              update: {},
-              select: { id: true },
-            }),
+              }, select: { id: true } }),
           )
         }
       }
@@ -389,13 +396,7 @@ export async function run(ctx: ProtoContext): Promise<void> {
   await ctx.db.withScope({ audience: 'partner', tenantId: ctx.tenantId, actorId: bianca.id, partyId }, async (db) => {
     const from101 = await db.agreedPriceStep.findFirst({ where: { partyId, year: YEAR, fromQty: 101 }, select: { id: true } })
     if (!from101) throw new Error(`20-products: SEED-C1 has no ${YEAR} step from 101.`)
-    await ctx.put('AgreedPriceAsk', 'ask:c1:gloves', (id) =>
-      db.agreedPriceAsk.upsert({
-        where: { id },
-        create: { id, partyId, year: YEAR, styleId: ctx.key('style:gloves'), materialValueId, stepId: from101.id, wish: '38.000000', askedById: bianca.id, askedAt: ctx.ago({ minutes: 90 }), state: AgreedPriceAskState.OPEN, createdAt: ctx.ago({ minutes: 90 }), updatedAt: ctx.ago({ minutes: 90 }) },
-        update: {},
-        select: { id: true },
-      }),
+    await ctx.put(db, 'AgreedPriceAsk', 'ask:c1:gloves', (id) => db.agreedPriceAsk.create({ data: { id, partyId, year: YEAR, styleId: ctx.key('style:gloves'), materialValueId, stepId: from101.id, wish: '38.000000', askedById: bianca.id, askedAt: ctx.ago({ minutes: 90 }), state: AgreedPriceAskState.OPEN, createdAt: ctx.ago({ minutes: 90 }), updatedAt: ctx.ago({ minutes: 90 }) }, select: { id: true } }),
     )
   })
 }
@@ -427,10 +428,7 @@ async function writeProduct(ctx: ProtoContext, db: FactoryClient, product: Produ
   const ppeStandard = !protective || draft ? null : product.kind === 'gloves' ? 'EN 13594:2015' : product.ceClass === 'AAA' ? 'EN 17092-2:2020' : 'EN 17092-3:2020'
   const productType = product.kind === 'suit' ? ProductType.SUIT : product.kind === 'jacket' ? ProductType.JACKET : product.kind === 'gloves' ? ProductType.GLOVES : ProductType.OTHER
 
-  await ctx.put('Style', styleKey, (id) =>
-    db.style.upsert({
-      where: { id },
-      create: {
+  await ctx.put(db, 'Style', styleKey, (id) => db.style.create({ data: {
         id,
         code: product.code,
         name: product.name,
@@ -453,54 +451,46 @@ async function writeProduct(ctx: ProtoContext, db: FactoryClient, product: Produ
         createdAt: at,
         updatedAt: at,
         createdById: by,
-      },
-      update: {},
-      select: { id: true },
-    }),
+      }, select: { id: true } }),
   )
   const colourKey = `cw:${product.key}:${product.palette}`
-  await ctx.put('Colourway', colourKey, (id) => db.colourway.upsert({ where: { id }, create: { id, styleId, code: product.colour.code, name: product.colour.name, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, update: {}, select: { id: true } }))
+  await ctx.put(db, 'Colourway', colourKey, (id) => db.colourway.create({ data: { id, styleId, code: product.colour.code, name: product.colour.name, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
   for (const size of sizes) {
-    await ctx.put('Variant', `var:${product.key}:${size}`, (id) => db.variant.upsert({ where: { id }, create: { id, styleId, colourwayId: ctx.key(colourKey), size, sku: `${product.code}-${product.colour.code}-${size}`, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, update: {}, select: { id: true } }))
+    await ctx.put(db, 'Variant', `var:${product.key}:${size}`, (id) => db.variant.create({ data: { id, styleId, colourwayId: ctx.key(colourKey), size, sku: `${product.code}-${product.colour.code}-${size}`, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
   }
   if (product.leather || product.kind === 'jacket' || product.kind === 'suit') {
-    await ctx.put('StyleOptionGroup', `sog:${product.key}:leather`, (id) => db.styleOptionGroup.upsert({ where: { id }, create: { id, styleId, groupId: facts.leatherGroup, seq: 90, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, update: {}, select: { id: true } }))
+    await ctx.put(db, 'StyleOptionGroup', `sog:${product.key}:leather`, (id) => db.styleOptionGroup.create({ data: { id, styleId, groupId: facts.leatherGroup, seq: 90, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
   }
 
   // Revision 1: made as a DRAFT, its routing then its BOM written (a released revision is frozen: rule 4), then released.
   const revisionKey = `rev:${product.key}:1`
   const revisionId = ctx.key(revisionKey)
-  await ctx.put('StyleRevision', revisionKey, (id) => db.styleRevision.upsert({ where: { id }, create: { id, styleId, revision: 1, status: StyleRevisionStatus.DRAFT, changeNote: 'First revision (made-up test data).', createdAt: at, updatedAt: at, createdById: by }, update: {}, select: { id: true } }))
+  await ctx.put(db, 'StyleRevision', revisionKey, (id) => db.styleRevision.create({ data: { id, styleId, revision: 1, status: StyleRevisionStatus.DRAFT, changeNote: 'First revision (made-up test data).', createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
   const revision = await db.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { status: true } })
   if (revision.status === StyleRevisionStatus.DRAFT) {
     for (const [index, [department, minutes]] of ROUTES[product.kind].entries()) {
       const op = facts.operations.get(`DEPT-${department}`)
       if (!op) throw new Error(`20-products: the Owner's operation DEPT-${department} is not there.`)
-      await ctx.put('RoutingOperation', `routing:${product.key}:${index + 1}`, (id) =>
-        db.routingOperation.upsert({ where: { id }, create: { id, styleId, revisionId, seq: (index + 1) * 10, operationId: op.id, code: op.code, name: op.name, nameI18n: op.nameI18n ?? undefined, workCentreKind: op.workCentreKind, standardMinutes: minutes, departmentId: op.departmentId, createdAt: at, updatedAt: at, createdById: by }, update: {}, select: { id: true } }),
+      await ctx.put(db, 'RoutingOperation', `routing:${product.key}:${index + 1}`, (id) => db.routingOperation.create({ data: { id, styleId, revisionId, seq: (index + 1) * 10, operationId: op.id, code: op.code, name: op.name, nameI18n: op.nameI18n ?? undefined, workCentreKind: op.workCentreKind, standardMinutes: minutes, departmentId: op.departmentId, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }),
       )
     }
     for (const [index, [what, qty, section]] of BOMS[product.kind].entries()) {
       if (what === 'leather' && !product.leather) continue // the draft rain jacket and Volta's draft suit: no material chosen yet (P's gaps)
       const itemKey = what === 'leather' ? (product.leather === 'KANGAROO' ? 'item:kangaroo' : 'item:cowhide') : what
       const item = ITEMS.find((entry) => entry.key === itemKey)!
-      await ctx.put('BomLine', `bom:${product.key}:${index + 1}`, (id) =>
-        db.bomLine.upsert({ where: { id }, create: { id, styleId, revisionId, seq: (index + 1) * 10, itemId: ctx.key(itemKey), qty, uom: item.uom, wastagePct: WASTE[what] ?? '0.0000', section, isMain: what === 'leather', createdAt: at, updatedAt: at, createdById: by }, update: {}, select: { id: true } }),
+      await ctx.put(db, 'BomLine', `bom:${product.key}:${index + 1}`, (id) => db.bomLine.create({ data: { id, styleId, revisionId, seq: (index + 1) * 10, itemId: ctx.key(itemKey), qty, uom: item.uom, wastagePct: WASTE[what] ?? '0.0000', section, isMain: what === 'leather', createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }),
       )
     }
-    if (!draft) await db.styleRevision.update({ where: { id: revisionId }, data: { status: StyleRevisionStatus.RELEASED, releasedAt: facts.released, releasedById: facts.olivia, updatedAt: facts.released }, select: { id: true } })
+    if (!draft) await db.styleRevision.updateMany({ where: { id: revisionId, status: StyleRevisionStatus.DRAFT }, data: { status: StyleRevisionStatus.RELEASED, releasedAt: facts.released, releasedById: facts.olivia, updatedAt: facts.released } })
   }
-  if (product.status === 'ARCHIVED') {
-    const style = await db.style.findUniqueOrThrow({ where: { id: styleId }, select: { status: true } })
-    if (style.status !== StyleStatus.ARCHIVED) await db.style.update({ where: { id: styleId }, data: { status: StyleStatus.ARCHIVED, lifecycle: StyleLifecycle.DISCONTINUED, lifecycleChangedAt: ctx.ago({ days: 30 }), lifecycleChangedById: facts.olivia, updatedAt: ctx.ago({ days: 30 }) }, select: { id: true } })
-  }
+  // A move only from the state it leaves (rule 2): a second run finds it ARCHIVED and moves nothing.
+  if (product.status === 'ARCHIVED') await db.style.updateMany({ where: { id: styleId, status: StyleStatus.ACTIVE }, data: { status: StyleStatus.ARCHIVED, lifecycle: StyleLifecycle.DISCONTINUED, lifecycleChangedAt: ctx.ago({ days: 30 }), lifecycleChangedById: facts.olivia, updatedAt: ctx.ago({ days: 30 }) } })
 
   // FRONT and BACK: the prototype's drawing of its palette (files/s4), a SKETCH on its colour version, the FRONT the main picture.
   for (const [seq, view] of [StyleImageView.FRONT, StyleImageView.BACK].entries()) {
     const fileKey = `file:${product.key}:${view}`
     const file = await ctx.putFile(db, { lane: LANE, key: fileKey, companyId: null, recordType: 'Style', recordId: styleId, kind: 'PHOTO', at, createdById: by })
-    await ctx.put('StyleImage', `img:${product.key}:${view}`, (id) =>
-      db.styleImage.upsert({ where: { id }, create: { id, styleId, colourwayId: ctx.key(colourKey), fileId: file.id, kind: StyleImageKind.SKETCH, view, seq, isMain: view === StyleImageView.FRONT, createdAt: at, updatedAt: at, createdById: by }, update: {}, select: { id: true } }),
+    await ctx.put(db, 'StyleImage', `img:${product.key}:${view}`, (id) => db.styleImage.create({ data: { id, styleId, colourwayId: ctx.key(colourKey), fileId: file.id, kind: StyleImageKind.SKETCH, view, seq, isMain: view === StyleImageView.FRONT, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }),
     )
   }
 }
