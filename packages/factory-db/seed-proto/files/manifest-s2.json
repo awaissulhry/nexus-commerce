@@ -1,0 +1,224 @@
+[
+  {
+    "key": "page:0100:1",
+    "path": "s2/page-0100-1.pdf",
+    "originalName": "Knee-sliders-2027-mockup-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 94590,
+    "sha256": "0c54202468978cfb952cd4c2b486c9c2d7d18201f0968a08d91f432ed1e1b28e",
+    "pages": 1
+  },
+  {
+    "key": "page:0100:2",
+    "path": "s2/page-0100-2.pdf",
+    "originalName": "Knee-sliders-2027-mockup-2.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 94998,
+    "sha256": "0c9ab66fc0f15cbc25bd9409d8e54e0d56661b5f74a0163c1d534a84b936a128",
+    "pages": 1
+  },
+  {
+    "key": "page:0101:1",
+    "path": "s2/page-0101-1.pdf",
+    "originalName": "Spring-kit-2026-mockup-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 142687,
+    "sha256": "43a67fbe24040c54a16608cd3aaf403af76801948c4d834db04bf128fcac2c78",
+    "pages": 1
+  },
+  {
+    "key": "meas:0101:1",
+    "path": "s2/meas-0101-1.pdf",
+    "originalName": "Measurements-Race-suit-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 2548,
+    "sha256": "5010f4867cd065c769ea77ba61663b74f4de583f79d7336d33854576a1e2bf49",
+    "pages": 1
+  },
+  {
+    "key": "page:0101:2",
+    "path": "s2/page-0101-2.pdf",
+    "originalName": "Spring-kit-2026-mockup-2.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 143317,
+    "sha256": "0edceabe11e49fabb557e3521721883ff726ec8f2156fcf36a2eeb76ba816349",
+    "pages": 1
+  },
+  {
+    "key": "meas:0101:2",
+    "path": "s2/meas-0101-2.pdf",
+    "originalName": "Measurements-Race-suit-2.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 2549,
+    "sha256": "9d36795a723eee14506b68040decf3ceb7d5fd2cf2a68212edd5adfb337e15b3",
+    "pages": 1
+  },
+  {
+    "key": "page:0102:1",
+    "path": "s2/page-0102-1.pdf",
+    "originalName": "Club-jackets-mockup-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 99290,
+    "sha256": "c0d30582383aea72c2d681d0e00969e8035b4f75f557a6d6fe3152f24180f948",
+    "pages": 1
+  },
+  {
+    "key": "page:0103:1",
+    "path": "s2/page-0103-1.pdf",
+    "originalName": "Track-day-suits-mockup-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 147056,
+    "sha256": "9ecd949cae02e0762183dab0e761fa90b6ef09f8940b6cdd1bb1167d2f19b7f0",
+    "pages": 1
+  },
+  {
+    "key": "meas:0103:1",
+    "path": "s2/meas-0103-1.pdf",
+    "originalName": "Measurements-Race-suit-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 2550,
+    "sha256": "439ec7cd208e443c11187440d9a34146339fe43638978c3f86cc6b722d70bdb4",
+    "pages": 1
+  },
+  {
+    "key": "page:0103:2",
+    "path": "s2/page-0103-2.pdf",
+    "originalName": "Track-day-suits-mockup-2.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 142779,
+    "sha256": "ede844343709560d51bc39982196c5a1a38dc5ad7974d46f3d472859aa56006b",
+    "pages": 1
+  },
+  {
+    "key": "meas:0103:2",
+    "path": "s2/meas-0103-2.pdf",
+    "originalName": "Measurements-Race-suit-2.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 2546,
+    "sha256": "f286505f97e9fa9fdf522fe527163e35fb676a3387e4e10b55a042e528d4d05c",
+    "pages": 1
+  },
+  {
+    "key": "page:0104:1",
+    "path": "s2/page-0104-1.pdf",
+    "originalName": "Team-suit-rider-19-mockup-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 150408,
+    "sha256": "da8aa8e8f879ee3dc3347d0dbf78fa6ccc9bf090f4dea4d388e1c034bc92fde2",
+    "pages": 1
+  },
+  {
+    "key": "meas:0104:1",
+    "path": "s2/meas-0104-1.pdf",
+    "originalName": "Measurements-Race-suit-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 2550,
+    "sha256": "0fc8512cba901124460b6d06b4a1306012af54c9054636e4a0a553275dbbcc92",
+    "pages": 1
+  },
+  {
+    "key": "page:0105:1",
+    "path": "s2/page-0105-1.pdf",
+    "originalName": "Team-wear-hoodies-and-T-shirts-mockup-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 105892,
+    "sha256": "901012157a7c82bc25bf9ece6fd96e9d87f6b940a8528678a1602812305b4f00",
+    "pages": 1
+  },
+  {
+    "key": "page:0105:2",
+    "path": "s2/page-0105-2.pdf",
+    "originalName": "Team-wear-hoodies-and-T-shirts-mockup-2.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 66731,
+    "sha256": "e77c422790c12d3cd01a0a52bba8d8d5eac4bffb113855465fade179ae0cd4fe",
+    "pages": 1
+  },
+  {
+    "key": "page:0106:1",
+    "path": "s2/page-0106-1.pdf",
+    "originalName": "Gloves-reorder-mockup-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 85799,
+    "sha256": "e583bfcc25fc583cc64a87d103d1edf7dbf74879bc3d8bb046ec5a137e27d47c",
+    "pages": 1
+  },
+  {
+    "key": "page:0107:1",
+    "path": "s2/page-0107-1.pdf",
+    "originalName": "Race-suits-2027-mockup-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 141563,
+    "sha256": "abb4c4433a53912316097f745e0b43352e05b091f3ffe24a1ef7124b907d530f",
+    "pages": 1
+  },
+  {
+    "key": "meas:0107:1",
+    "path": "s2/meas-0107-1.pdf",
+    "originalName": "Measurements-Race-suit-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 2548,
+    "sha256": "afaef0754daff196e9d47bf8a4ea235ea4da31d7337d73c3ac91f6891342d8ba",
+    "pages": 1
+  },
+  {
+    "key": "page:0107:2",
+    "path": "s2/page-0107-2.pdf",
+    "originalName": "Race-suits-2027-mockup-2.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 146053,
+    "sha256": "e220f82c48d69ca2976178835eca1cb0023b7ddb0c134ca8338bb4958d9c5b0a",
+    "pages": 1
+  },
+  {
+    "key": "meas:0107:2",
+    "path": "s2/meas-0107-2.pdf",
+    "originalName": "Measurements-Race-suit-2.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 2545,
+    "sha256": "a1640c3aab23ad1109ce527137789bb26ae4c97cd901b15b53a13aeec75e688e",
+    "pages": 1
+  },
+  {
+    "key": "page:0107:3",
+    "path": "s2/page-0107-3.jpg",
+    "originalName": "Race-suits-2027-mockup-3.jpg",
+    "contentType": "image/jpeg",
+    "sizeBytes": 163554,
+    "sha256": "9318b7805a58d99aa1a4517eef62938a78c219dfc779aa87cdc41bface065b2b",
+    "px": {
+      "width": 1588,
+      "height": 2246
+    }
+  },
+  {
+    "key": "page:0108:1",
+    "path": "s2/page-0108-1.pdf",
+    "originalName": "Custom-suit-new-design-mockup-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 146758,
+    "sha256": "086d6c6ddf8c0131294b90ae4584bceeea43f290a0c97e7aa10fe16be369c045",
+    "pages": 1
+  },
+  {
+    "key": "page:0109:1",
+    "path": "s2/page-0109-1.pdf",
+    "originalName": "Club-jackets-riders-4-and-7-mockup-1.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 101984,
+    "sha256": "d3a24e20e861bac341df482b8c4967b57fe13711a3dea45948796c45700381d6",
+    "pages": 1
+  },
+  {
+    "key": "page:0107:3:approval",
+    "path": "s2/page-0107-3.jpg",
+    "originalName": "Race-suits-2027-mockup-3.jpg",
+    "contentType": "image/jpeg",
+    "sizeBytes": 163554,
+    "sha256": "9318b7805a58d99aa1a4517eef62938a78c219dfc779aa87cdc41bface065b2b",
+    "px": {
+      "width": 1588,
+      "height": 2246
+    }
+  }
+]
