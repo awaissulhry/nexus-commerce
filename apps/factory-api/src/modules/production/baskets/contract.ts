@@ -4,6 +4,8 @@ import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { STEP_STATES } from '@nexus/factory-domain/production/baskets/steps'
 // owr-s5-15 (W-19 (2)): who answers an ask on the basket's call flag.
 import { ASK_TO_KINDS } from '@nexus/factory-domain/production/baskets/signals'
+// owr-s5-42 (full list row 6): why the department pick took its station (HAND · ONLY · TEAM_LINE).
+import { STATION_TAKEN_BY } from '@nexus/factory-domain/production/baskets/station-pick'
 import { OWN_COLUMN_KINDS } from '@nexus/factory-domain/sales/own-columns/rules'
 import { MAX_BASKETS_PER_ACT, MOVE_KINDS, MOVE_NOTE_MAX, MOVE_REASONS, ROUTE_EDIT_KINDS, ROUTE_REASONS } from '@nexus/factory-domain/production/baskets/moves'
 import { fileView, presignedView } from '../../../platform/files/contract'
@@ -19,6 +21,7 @@ import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wal
  *                                                 `:bundleId` takes the basket's id OR its ticket's code (a scan opens it)
  *   GET  /production/baskets/home                 the worker's home: For you, In this department, Coming next
  *   POST /floor/session/department                the phone's "where am I": the department pick, and the station it takes
+ *                                                 (owr-s5-42: the one on the team's line where the site has several; `takenBy`)
  *   POST /production/baskets/:bundleId/checklist/:stepCode/photo               a quality step's photo announced (presigned PUT)
  *   POST /production/baskets/:bundleId/checklist/:stepCode/photo/:fileId/complete  the photo confirmed AND the step ticked
  *                                                 with it (OperationChecklistResult.fileId: the row never changes, so the
@@ -241,7 +244,17 @@ export const sessionDepartmentContract = defineContract({
     /** The second tap when `choose` listed several stations of the department at the site. */
     stationId: id().optional(),
   }),
-  response: { 200: output({ department: departmentView, station: output({ id: id(), name: z.string() }).nullable(), choose: z.array(output({ id: id(), name: z.string() })) }) },
+  response: {
+    200: output({
+      department: departmentView,
+      station: output({ id: id(), name: z.string() }).nullable(),
+      /** owr-s5-42 (full list row 6): why the station was taken — HAND (the second tap), ONLY (the department's one station at the site),
+       *  TEAM_LINE (the one on the line the worker works on now); null: none taken (`choose` lists the names, or the department has none). */
+      takenBy: z.enum(STATION_TAKEN_BY).nullable(),
+      /** Several stations and the team's line cannot tell which: their names, once (the window's "Which one?"); [] otherwise. */
+      choose: z.array(output({ id: id(), name: z.string() })),
+    }),
+  },
 })
 
 // ---- the quality step's photo ------------------------------------------------------------------------------------------------------
