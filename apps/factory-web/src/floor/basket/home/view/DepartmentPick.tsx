@@ -105,8 +105,10 @@ export function DepartmentTiles({ model, onAction }: { readonly model: Departmen
             onClick={() => (dept.id ? onAction({ type: 'pick', departmentId: dept.id }) : undefined)}
           >
             {Icon ? <Icon className="fw-dpick-icon" aria-hidden="true" /> : null}
+            {/* owr-s5-39 step 4 (look S5-9 (2); P/floor.js:128 `<bdi>${s.n}</bdi> · ${s.ur}`): the number and the name each isolated, so right
+                to left reads "2 · کٹنگ" and never tangles a wrapped English name with the number ("Patch & · 3 print") */}
             <span className="fw-dpick-name">
-              <bdi>{dept.no}</bdi> · {dept.shortName}
+              <bdi>{dept.no}</bdi> · <bdi>{dept.shortName}</bdi>
             </span>
             {on ? (
               <span className="fw-dpick-on" aria-hidden="true">
