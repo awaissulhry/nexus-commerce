@@ -69,7 +69,8 @@ export default defineStage({
           }
           // The tablet's queue counts the last one a moment after its "Saved on this tablet" (end check: read until it settles).
           await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(bundles.length)
-          await expect(page.getByText('Offline: work waits on this tablet').first()).toBeVisible()
+          // owr-s5-34: the floor's offline line as the app says it since owr-s5-16 (#2378; messages/en/floor-offline.json `line`, + the count).
+          await expect(page.getByText('No network. Your work is saved on this phone.').first()).toBeVisible()
           await flow.shot(page, `scans-offline-${key}`)
           await context.setOffline(false)
         } else {
