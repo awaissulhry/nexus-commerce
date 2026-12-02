@@ -194,7 +194,8 @@ describe('8.2 the windows — merge, close, the picture, the profile, the person
     draft = keepMerge(tree, draft, 't-kian')
     expect(draft).toMatchObject({ keepId: 't-kian', name: 'Team Kian', leaderId: 'e-kian' })
     expect(mergeLeadersOf(tree, draft).map((leader) => leader.name)).toEqual(['Noor Nadir', 'Kian Kole'])
-    expect(mergeMovesOf(tree, draft)).toEqual({ people: 7, units: 2 })
+    // owr-s3-26 (P org.js:238): the people of EVERY unit of the merger, the one that stays too
+    expect(mergeMovesOf(tree, draft)).toEqual({ people: 7 + tree.byId.get('t-kian')!.total, units: 2 })
     expect(mergeBodyOf({ ...draft, name: ' Team Noor and Kian ' })).toEqual({ keepId: 't-kian', mergeIds: ['t-noor', 't-lia'], name: 'Team Noor and Kian', leaderEmployeeId: 'e-kian' })
     expect(mergeHeldOf({ ...draft, name: '  ' })).toEqual({ key: 'merge.held.name' })
     expect(tickMerge(draft, 't-lia').picked).toEqual(['t-kian'])

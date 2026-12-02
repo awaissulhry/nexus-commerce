@@ -35,7 +35,8 @@ describe('owr-s3-25 25A — the code\'s box is the code and its number under it,
     const a4 = { widthMm: 210, heightMm: 297 }
     const across = { widthMm: 297, heightMm: 210 }
     expect(boxHeightOf(20)).toBeCloseTo(23.4, 6)
-    expect(maxSizeOf(across)).toBeCloseTo(210 / 1.17, 6)
+    expect(maxSizeOf(across)).toBeCloseTo(297 * 0.34, 6) // owr-s3-26: 34 % of the width (P QR_MAX); a low page: its height decides
+    expect(maxSizeOf({ widthMm: 297, heightMm: 100 })).toBeCloseTo(100 / 1.17, 6)
     const low = clampPlace({ xMm: 10, yMm: 290, sizeMm: 30 }, a4)
     expect(low.yMm + boxHeightOf(low.sizeMm)).toBeLessThanOrEqual(297)
     expect(stoppedWhy({ xMm: 10, yMm: 270, sizeMm: 25 }, a4)).toEqual({ key: 'place.why.edge' }) // 270 + 29.25 > 297

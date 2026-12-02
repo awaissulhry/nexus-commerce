@@ -593,7 +593,7 @@ function StructureContainer() {
             problem: unit.problem,
             node,
             record: unit.value,
-            chain: tree ? chainOf(tree, terms.unit) : [],
+            chain: tree ? chainOf(tree, terms.unit, unit.value?.parentId ?? null) : [],
             history,
             manage: rights.manage,
             people: peopleRight,

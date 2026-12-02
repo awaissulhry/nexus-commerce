@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../lib/api/client'
-import { getOrderTeams, getTeamsBoard, putOrderTeams, type OrderTeams, type TeamsBoard } from './api'
+import { getOrderTeams, getOrderSite, getTeamsBoard, putOrderTeams, type OrderTeams, type TeamsBoard } from './api'
 import {
   addTeam,
   candidatesOf,
@@ -86,7 +86,9 @@ export function useGiveWindow(api: ApiClient | null, options: GiveOptions = {}):
         })
       if (given) setState((current) => ({ ...current, board: given, boardFailed: false }))
       else
-        getTeamsBoard(api, latest.current.siteId ?? null)
+        // owr-s3-26: with "All sites" in the top bar the board is read for the ORDER's site (the API reads one site's board).
+        (latest.current.siteId ? Promise.resolve(latest.current.siteId) : getOrderSite(api, orderId))
+          .then((siteId) => getTeamsBoard(api, siteId))
           .then((board) => id === readId.current && setState((current) => suggestOnce({ ...current, board, boardFailed: false }, board)))
           .catch(() => id === readId.current && setState((current) => ({ ...current, boardFailed: true })))
     },

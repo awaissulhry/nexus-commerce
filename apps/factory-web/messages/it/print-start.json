@@ -171,7 +171,7 @@
     },
     "why": {
       "min": "Si ferma a {min} mm: più piccolo, un telefono non lo legge.",
-      "max": "Si ferma alla misura della pagina.",
+      "max": "Si ferma a un terzo della larghezza della pagina.",
       "edge": "Si ferma al bordo: il codice resta sulla pagina."
     },
     "region": {

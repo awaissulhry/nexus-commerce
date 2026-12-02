@@ -465,11 +465,6 @@
   outline: 2px solid var(--nds-text-link);
   outline-offset: 2px;
 }
-.fw-fs-pick-t {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-8);
-}
 .fw-fs-fieldset {
   display: flex;
   flex-direction: column;
@@ -1055,4 +1050,63 @@
   .nds-datefield.fw-fs-date > .nds-listbox-btn {
     min-height: 44px;
   }
+}
+
+/* owr-s3-26 (look Merge; prototype org.js:237 `<button class="choice">${uPic(x, 40)}<span class="grow"><b>…</b><small>…</small></span>✓`,
+   css/v2.css:856-858 `.choice{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1.5px solid var(--nds-border);
+   border-radius:12px}` · chosen: the primary's line and soft ground · no radio dot): "Which profile stays" as the design's choice cards —
+   the order window's card rule (order-structures.css `.fw-os-ochoice`), here with the unit's 40 px picture */
+.nds-radiocard.fw-fs-mchoice {
+  position: relative;
+  align-items: center;
+  min-height: 64px;
+  border-width: 1.5px;
+  border-radius: var(--nds-radius-2xl);
+}
+.nds-radiocard.fw-fs-mchoice > .rc-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.nds-radiocard.fw-fs-mchoice.on {
+  background: var(--nds-primary-soft);
+}
+.nds-radiocard.fw-fs-mchoice > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+.nds-radiocard.fw-fs-mchoice:has(> input:focus-visible) {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-fs-mchoice-r {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-fs-mchoice-r > .fw-ppic {
+  width: 40px;
+  height: 40px;
+  font-size: calc(40px * 0.38);
+}
+.fw-fs-mchoice-r > svg {
+  flex: none;
+  color: var(--nds-primary);
+}
+.fw-fs-mchoice-t {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 1px;
+  min-width: 0;
+}
+.fw-fs-mchoice-t > b {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-fs-mchoice-t > small {
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-normal);
+  color: var(--nds-text-2);
 }

@@ -46,8 +46,9 @@ describe('kept on the page, never under 20 mm', () => {
     // owr-s3-25 (25A): the box holds the code AND its number under it (1.17 × its width high), so its foot stays on the page
     expect(clampPlace({ xMm: 200, yMm: 290, sizeMm: 30 }, A4)).toEqual({ xMm: 180, yMm: 261.9, sizeMm: 30 })
     expect(clampPlace({ xMm: -4, yMm: -1, sizeMm: 12 }, A4)).toEqual({ xMm: 0, yMm: 0, sizeMm: MIN_CODE_MM })
-    expect(clampPlace({ xMm: 0, yMm: 0, sizeMm: 400 }, A4)).toEqual({ xMm: 0, yMm: 0, sizeMm: 210 })
-    expect(maxSizeOf(ACROSS)).toBeCloseTo(210 / 1.17, 6) // owr-s3-25 (25A): the box with its number fits the page's height
+    expect(clampPlace({ xMm: 0, yMm: 0, sizeMm: 400 }, A4)).toEqual({ xMm: 0, yMm: 0, sizeMm: 71.4 }) // owr-s3-26: at most 34 % of the width (P core.js:401 QR_MAX)
+    expect(maxSizeOf(ACROSS)).toBeCloseTo(297 * 0.34, 6) // owr-s3-26 (P QR_MAX 34 %); the box with its number still fits the height (owr-s3-25)
+    expect(maxSizeOf({ widthMm: 297, heightMm: 100 })).toBeCloseTo(100 / 1.17, 6) // a low page: its height with the number decides
   })
 
   it('the line says why it stopped: under 20 mm · the edge · bigger than the page', () => {
@@ -206,5 +207,27 @@ describe('owr-s3-6 (COVERAGE O2; prototype ui.js qrModal): the measurement page 
     const view = readFileSync(new URL('./view/PlaceScanCodeView.tsx', import.meta.url), 'utf8')
     expect(view).toContain('SegmentedControl')
     expect(view).toContain("t('place.whichPage')")
+  })
+})
+
+describe('owr-s3-26 (look W2-O2; prototype ui.js:254 qrModal) — the head as the design', () => {
+  it('the scan mark in the head and the switch Design page · Measurement page IN the head (the frame\'s head slot), not above the page', () => {
+    const view = readFileSync(new URL('./view/PlaceScanCodeView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('icon={ScanLine} tone="slate" headChip={model.state === \'ready\' ? <PageKinds model={model} actions={actions} /> : null}')
+    const ready = view.slice(view.indexOf('function Ready('), view.indexOf('function Stage('))
+    expect(ready).not.toContain('SegmentedControl')
+    // P v2.css:749 `.mbody.qrp{background:sunken}`: the whole body is the sunken ground
+    expect(readFileSync(new URL('../print.css', import.meta.url), 'utf8')).toContain('.nds-modal > .nds-modal-b:has(> .fw-wsh-body > .fw-pwin > .fw-place) {\n  background: var(--nds-surface-sunken);')
+  })
+  it('Print again\'s chips are the design\'s pills (P v2.css:696 `.pchip` 30 high, :854 the why chips 34)', () => {
+    const css = readFileSync(new URL('../print.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-pwin .nds-fchip.fw-print-pchip {\n  height: 30px;')
+    expect(css).toContain('.fw-pwin .nds-fchip.fw-print-pchip.is-why {\n  height: 34px;')
+    const again = readFileSync(new URL('../view/PrintAgainView.tsx', import.meta.url), 'utf8')
+    expect(again.match(/className="fw-print-pchip/g)?.length).toBe(6)
+  })
+  it('the code is at most 34 % of the page\'s width (P core.js:401 QR_MAX), and the line says so', () => {
+    expect(maxSizeOf(A4)).toBeCloseTo(210 * 0.34, 6)
+    expect(stoppedWhy({ xMm: 0, yMm: 0, sizeMm: 80 }, A4)).toEqual({ key: 'place.why.max' })
   })
 })

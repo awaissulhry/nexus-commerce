@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
-import { ChevronLeft, ChevronRight, Hand, Lock, Printer } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Hand, Lock, Printer, ScanLine } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, InfoTip, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../../../lib/i18n/format'
@@ -99,7 +99,10 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
       </span>
     ) : undefined
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={piece ? t('place.titleOf', { label: piece.label }) : t('place.title')} act={act} more={stepper} size="xl" width={1180 /* owr-s2-24: P/ui.js:254 qrModal `.modal.wide.mkmodal` */} icon={Printer} tone="violet" leave={printAct ? t('place.close') : false}>
+    // owr-s3-26 (look W2-O2; prototype ui.js:254 qrModal `.mhead`: ic('scan') · the title · the `seg` switch · ×): the head's icon is the
+    // design's scan mark (lucide ScanLine = the sprite's i-scan), and the switch Design page · Measurement page stands IN the head (the
+    // frame's head slot since owr-b-18), no more above the page.
+    <WindowShell open={model.open} onClose={actions.onClose} title={piece ? t('place.titleOf', { label: piece.label }) : t('place.title')} act={act} more={stepper} size="xl" width={1180 /* owr-s2-24: P/ui.js:254 qrModal `.modal.wide.mkmodal` */} icon={ScanLine} tone="slate" headChip={model.state === 'ready' ? <PageKinds model={model} actions={actions} /> : null} leave={printAct ? t('place.close') : false}>
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} height={48} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('place.readFailed')}>{model.readProblem ? (model.readProblem.startsWith('place.') ? t(model.readProblem) : s(model.readProblem)) : null}</Banner> : null}
@@ -115,19 +118,24 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
   )
 }
 
+/** owr-s3-6 (COVERAGE O2; prototype ui.js qrModal `seg`): a piece with a design page and a measurement page — which page the code is placed on. */
+function PageKinds({ model, actions }: { model: PlaceScanCodeViewModel; actions: PlaceScanCodeViewActions }): ReactElement | null {
+  const t = useT('print-start')
+  const kinds = model.pieces[model.pieceIndex]?.kinds ?? []
+  if (kinds.length < 2) return null
+  return (
+    <div className="fw-place-kinds">
+      <SegmentedControl size="sm" ariaLabel={t('place.whichPage')} value={model.pageKind} onChange={(value) => actions.onPageKind?.(value === 'MEASUREMENTS' ? 'MEASUREMENTS' : 'DESIGN')} options={kinds.map((kind) => ({ value: kind, label: t(kind === 'MEASUREMENTS' ? 'start.page.measurements' : 'start.page.design') }))} />
+    </div>
+  )
+}
+
 function Ready({ model, actions }: { model: PlaceScanCodeViewModel; actions: PlaceScanCodeViewActions }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
   const piece = model.pieces[model.pieceIndex] ?? null
-  const kinds = piece?.kinds ?? []
   return (
     <>
-      {kinds.length > 1 ? (
-        // owr-s3-6 (COVERAGE O2; prototype ui.js qrModal `seg`): a piece with a design page and a measurement page — which page the code is placed on.
-        <div className="fw-place-kinds">
-          <SegmentedControl size="sm" ariaLabel={t('place.whichPage')} value={model.pageKind} onChange={(value) => actions.onPageKind?.(value === 'MEASUREMENTS' ? 'MEASUREMENTS' : 'DESIGN')} options={kinds.map((kind) => ({ value: kind, label: t(kind === 'MEASUREMENTS' ? 'start.page.measurements' : 'start.page.design') }))} />
-        </div>
-      ) : null}
       <div className="fw-place">
         <div className="fw-place-stage">
           {model.drawn && model.place ? <Stage drawn={model.drawn} place={model.place} seed={`${piece?.salesOrderLineId ?? ''}:${model.pageKind}`} number={piece?.codeNumber ?? ''} actions={actions} /> : model.drawFailed ? <p className="fw-print-mu">{t('place.drawFailed')}</p> : <PartReading rows={1} height={320} />}

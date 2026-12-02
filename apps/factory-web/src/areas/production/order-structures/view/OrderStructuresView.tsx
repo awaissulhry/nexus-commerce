@@ -302,7 +302,7 @@ function RulesSection({ model, actions }: { model: OrderStructuresViewModel; act
               </span>
               {model.may.write ? (
                 <span className="fw-os-acts">
-                  <Button size="xs" variant={rule.active ? 'tonal' : 'secondary'} aria-pressed={rule.active} title={t(rule.active ? 'rules.onHint' : 'rules.offHint')} heldReason={held} onClick={() => actions?.onToggle(rule)}>
+                  <Button size="xs" variant={rule.active ? 'tonal' : 'secondary'} className="fw-os-onoff" aria-pressed={rule.active} title={t(rule.active ? 'rules.onHint' : 'rules.offHint')} heldReason={held} onClick={() => actions?.onToggle(rule)}>
                     {rule.active ? <Check size={14} aria-hidden /> : <X size={14} aria-hidden />}
                     {t(rule.active ? 'rules.on' : 'rules.off')}
                   </Button>

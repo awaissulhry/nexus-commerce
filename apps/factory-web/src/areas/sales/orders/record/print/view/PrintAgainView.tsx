@@ -128,7 +128,7 @@ function Ready({ model, actions }: { model: PrintAgainViewModel; actions: PrintA
         <legend className="fw-print-label">{t('again.why')}</legend>
         <div className="fw-print-chips" role="group" aria-label={t('again.why')}>
           {AGAIN_REASON_KEYS.map(({ reason, key }) => (
-            <FilterChip key={reason} pressed={form.reason === reason} size="md" onClick={() => actions.onForm?.({ ...form, reason })}>
+            <FilterChip key={reason} pressed={form.reason === reason} size="md" className="fw-print-pchip is-why" onClick={() => actions.onForm?.({ ...form, reason })}>
               {REASON_ICON[reason]} {t(key)}
             </FilterChip>
           ))}
@@ -162,10 +162,10 @@ function Ready({ model, actions }: { model: PrintAgainViewModel; actions: PrintA
         <h3 className="fw-print-h3">{t('again.cardsTitle')}</h3>
         {model.cards.length > 1 ? (
           <span className="fw-print-chips">
-            <FilterChip size="md" onClick={() => actions.onAllCards?.(true)}>
+            <FilterChip size="md" className="fw-print-pchip" onClick={() => actions.onAllCards?.(true)}>
               <CheckCheck size={14} aria-hidden /> {t('again.allCards')}
             </FilterChip>
-            <FilterChip size="md" onClick={() => actions.onAllCards?.(false)}>
+            <FilterChip size="md" className="fw-print-pchip" onClick={() => actions.onAllCards?.(false)}>
               <X size={14} aria-hidden /> {t('again.noCards')}
             </FilterChip>
           </span>
@@ -178,7 +178,7 @@ function Ready({ model, actions }: { model: PrintAgainViewModel; actions: PrintA
           {model.cards.map((card) => {
             const on = form.cards.has(card.bundleId)
             return (
-              <FilterChip key={card.bundleId} size="md" pressed={on} onClick={() => actions.onTickCard?.(card.bundleId)}>
+              <FilterChip key={card.bundleId} size="md" className="fw-print-pchip" pressed={on} onClick={() => actions.onTickCard?.(card.bundleId)}>
                 {on ? <Check size={14} aria-hidden /> : <X size={14} aria-hidden />}
                 <span className="fw-print-mono">{card.basketNo}</span>
                 <span className="fw-print-card-l">
@@ -230,11 +230,11 @@ function AgainTile({ page, ticked, mayPlace, onTick, onPlace }: { page: AgainPag
         <span className="fw-print-mu">{ticked ? t('again.tile.printsAs', { n: page.printNo + 1 }) : t('again.tile.stays', { count: page.printNo })}</span>
       </div>
       <div className="fw-print-chips">
-        <FilterChip size="md" pressed={ticked} onClick={onTick}>
+        <FilterChip size="md" className="fw-print-pchip" pressed={ticked} onClick={onTick}>
           {ticked ? <Check size={14} aria-hidden /> : <X size={14} aria-hidden />} {t('again.print')}
         </FilterChip>
         {mayPlace ? (
-          <FilterChip size="md" onClick={onPlace} title={t('again.moveCodeHint')}>
+          <FilterChip size="md" className="fw-print-pchip" onClick={onPlace} title={t('again.moveCodeHint')}>
             <ScanLine size={14} aria-hidden /> {t('again.moveCode')}
           </FilterChip>
         ) : null}

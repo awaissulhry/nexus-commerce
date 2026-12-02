@@ -324,6 +324,9 @@
     "none": "No unit of this kind to merge with.",
     "confirmTitle_one": "{count} unit becomes one",
     "confirmTitle_other": "{count} units become one",
+    "confirmTitleTeams_one": "{count} team becomes one",
+    "confirmTitleTeams_other": "{count} teams become one",
+    "noLeader": "no leader yet",
     "act": "Merge",
     "back": "Back",
     "keep": "Which profile stays (its picture, its place in the factory structure)?",
@@ -334,8 +337,10 @@
     "movesTeam_other": "{count} people and the open orders move to it.",
     "movesUnit_one": "{count} person moves to it.",
     "movesUnit_other": "{count} people move to it.",
-    "closedNote_one": "The other one is closed, not erased: its history stays. A leader who does not lead any more becomes a member.",
-    "closedNote_other": "The other {count} are closed, not erased: their history stays. A leader who does not lead any more becomes a member.",
+    "closedNoteTeam_one": "The other team is closed, not erased: the history stays. A leader who does not lead any more becomes a member.",
+    "closedNoteTeam_other": "The other teams are closed, not erased: the history stays. A leader who does not lead any more becomes a member.",
+    "closedNoteUnit_one": "The other unit is closed, not erased: the history stays. A leader who does not lead any more becomes a member.",
+    "closedNoteUnit_other": "The other units are closed, not erased: the history stays. A leader who does not lead any more becomes a member.",
     "held": {
       "pick": "Tick one or more first.",
       "name": "Type the name of the one unit."

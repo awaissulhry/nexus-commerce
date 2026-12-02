@@ -46,8 +46,14 @@ export function pageMmOfImage(widthPx: number, heightPx: number): PageMm {
 
 const round1 = (value: number): number => Math.round(value * 10) / 10
 
-/** The biggest code that fits the page (its width, and its height with the number under the code — owr-s3-25). */
-export const maxSizeOf = (page: PageMm): number => Math.max(MIN_CODE_MM, Math.min(page.widthMm, page.heightMm / CODE_BOX_HEIGHT))
+/**
+ * owr-s3-26 (look W2-O2; prototype core.js:401 `QR_MAX = 34`, :402 qrClamp, ui.js:257 the range's max): the code is at most a third of
+ * the page's width — 34 % (71.4 mm on an upright A4, 101 mm across).
+ */
+export const MAX_CODE_SHARE = 0.34
+
+/** The biggest code: 34 % of the page's width, and never more than fits the page (its height with the number under the code — owr-s3-25). */
+export const maxSizeOf = (page: PageMm): number => Math.max(MIN_CODE_MM, Math.min(page.widthMm * MAX_CODE_SHARE, page.widthMm, page.heightMm / CODE_BOX_HEIGHT))
 
 /**
  * The code's box kept on the page and never under 20 mm wide (never wider than the page, never taller), to a tenth of a mm. owr-s3-25

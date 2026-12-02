@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, type ReactElement, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FileX, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
@@ -11,7 +11,9 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Shipment } from '../../api'
 import { actsOnShipments, hasLeft, isFinal, isWideTab, nextStep, openChecks, placeOf, readyChecks, RECORD_TABS, STATUS_TONE, TRACKING_TONE, type RecordTab, type StepKind } from '../../model'
 // F-OP-130 (order page N6, R-5): every order the shipment carries.
-import { orderWords, shipmentOrders } from '../../model'
+import { orderWords, shipmentBackOf, shipmentOrders } from '../../model'
+import { useBackPlace } from '../../../../../lib/record-frame/use-back'
+import { useBackWords } from '../../../../sales/orders/record/band/view/BandParts' // owr-s3-26 (R-63): the one Back words of the office's bands
 import { DEPTH_NS } from '../../queue/shared/depth'
 import { DOOR_NS } from '../../queue/shared/door-words' // F-OS-203
 // ---- B-TH-264: the shipment on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
@@ -62,6 +64,11 @@ function ShipmentRecord({ model, actions, thread, trackingLink, depth, leg }: { 
   const t = useT('shipments')
   const listHref = `${model.prefix}/warehouse/shipments`
   const loaded = model.shipment
+  // owr-s3-26 (look R-63; plan § 5p point 2): Back goes where the person came from and says it (shipmentBackOf); the list before the read.
+  const backPlace = useBackPlace({ prefix: model.prefix, here: loaded.status === 'ready' ? `${listHref}/${encodeURIComponent(loaded.value.id)}` : listHref })
+  const backWords = useBackWords()
+  const back = shipmentBackOf(backPlace, listHref, loaded.status === 'ready' ? shipmentOrders(loaded.value) : [])
+  const backLink = <Link href={back.href}>{back.word.kind === 'list' ? t('record.back') : back.word.kind === 'order' ? back.word.number : backWords(back.word.place, t('record.back'))}</Link>
 
   if (loaded.status !== 'ready') {
     return (
@@ -69,7 +76,7 @@ function ShipmentRecord({ model, actions, thread, trackingLink, depth, leg }: { 
         recordType="Shipment"
         personId={model.personId ?? null}
         // owr-b-6a (D12): the states before the read draw the same design band (no jump once the shipment is read).
-        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more'), design: true }}
+        band={{ back: backLink, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more'), design: true }}
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
@@ -107,12 +114,12 @@ function ShipmentRecord({ model, actions, thread, trackingLink, depth, leg }: { 
       </RecordFrame>
     )
   }
-  return <ReadyRecord shipment={loaded.value} model={model} actions={actions} thread={thread} trackingLink={trackingLink} depth={depth} leg={leg} />
+  return <ReadyRecord shipment={loaded.value} model={model} actions={actions} thread={thread} trackingLink={trackingLink} depth={depth} leg={leg} backLink={backLink} />
 }
 
 const STEP_DIALOG: Record<Exclude<StepKind, 'pack'>, 'issueDdt' | 'buyLabels' | 'handOver'> = { issueDdt: 'issueDdt', buyLabels: 'buyLabels', handOver: 'handOver' }
 
-function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, leg }: { shipment: Shipment; model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode }) {
+function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, leg, backLink }: { shipment: Shipment; model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode; backLink: ReactElement }) {
   const t = useT('shipments')
   const d = useT(DEPTH_NS) // F-OP-130
   const locale = useLocale()
@@ -229,7 +236,7 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
         defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
         record={thread ? { type: 'Shipment', id: shipment.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
-          back: <Link href={`${model.prefix}/warehouse/shipments`}>{t('record.back')}</Link>,
+          back: backLink,
           // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Shipments · the number · the plain words · ONE pill · the chips
           // (outlined in their own tone) · ONE main (the next step) · ⋯ (today's lines, the shell's Print INSIDE it, the Keyboard line). No
           // Chat, no picture (the design draws them for no shipment), no Live word.

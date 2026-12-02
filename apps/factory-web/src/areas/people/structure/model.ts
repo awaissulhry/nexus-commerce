@@ -90,11 +90,15 @@ export function subtreeIds(node: UnitNode): string[] {
   return [node.unit.id, ...node.children.flatMap(subtreeIds)]
 }
 
-/** The units above a unit, nearest first (the line up to the top). */
-export function chainOf(tree: Tree, unitId: string): readonly UnitRow[] {
+/**
+ * The units above a unit, nearest first (the line up to the top). owr-s3-26 (look B-25, a closed unit; prototype org.js:124 unitBand
+ * `up && !up.closed ? up.name : 'Factory structure'`): a closed unit is not in the tree — its own record's `parentId` starts the line,
+ * so its band goes back to the open unit above it.
+ */
+export function chainOf(tree: Tree, unitId: string, parentOfRecord: string | null = null): readonly UnitRow[] {
   const out: UnitRow[] = []
   const seen = new Set<string>([unitId])
-  let parent = tree.byId.get(unitId)?.unit.parentId ?? null
+  let parent = tree.byId.get(unitId)?.unit.parentId ?? parentOfRecord
   while (parent && !seen.has(parent) && tree.byId.has(parent)) {
     seen.add(parent)
     const node = tree.byId.get(parent)!
@@ -303,10 +307,14 @@ export function mergeLeadersOf(tree: Tree, draft: MergeDraft): readonly { readon
   })
 }
 
-/** "n people and m open orders move to it": the people of every unit merged into the one that stays. */
+/**
+ * "n people and m open orders move to it": the people of every unit of the merger — the one that stays too, as the design counts them
+ * (owr-s3-26, look Merge; prototype org.js:238 `ppl = L.reduce((s, x) => s + countPeople(x.id), 0)` over ALL the units) — and how many
+ * units close.
+ */
 export function mergeMovesOf(tree: Tree, draft: MergeDraft): { readonly people: number; readonly units: number } {
-  const gone = mergeIdsOf(draft).filter((id) => id !== draft.keepId)
-  return { people: gone.reduce((sum, id) => sum + (tree.byId.get(id)?.total ?? 0), 0), units: gone.length }
+  const ids = mergeIdsOf(draft)
+  return { people: ids.reduce((sum, id) => sum + (tree.byId.get(id)?.total ?? 0), 0), units: ids.filter((id) => id !== draft.keepId).length }
 }
 
 export const NAME_MAX = 60
