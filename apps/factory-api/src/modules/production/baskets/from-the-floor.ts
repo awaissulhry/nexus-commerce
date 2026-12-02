@@ -42,7 +42,8 @@ import { basketNameOfCode } from './name'
  *               tick) and a problem's photo (a PHOTO of a help call on one of them) — owr-s5-31 step 1: ONLY the floor's own uploads
  *               (no office maker, never a copy; see floorPhotoWhere for the mark and why); `shared` once a
  *               copy reached the customer (a PARTNER copy naming it as its source: owr-s5-32 step 2, the card's Share — the share
- *               command below; or the generic POST /files/:fileId/use-on of a files.manage holder). owr-s5-29 step 4: `kept` once the office kept it inside
+ *               command below; or the generic POST /files/:fileId/use-on of a files.manage holder). owr-s5-29 step 4: `kept` once
+ *               the office kept it inside
  *               (StoredFile.keptInsideAt, below)
  *               owr-s5-29 step 1 (P fplus.js:195 "Quality check · front" or the STEP's name): `what` — as STORED, never guessed:
  *               the quality step's photo → QUALITY with its step's words (OperationChecklistResult.fileId → the step of the
