@@ -50,7 +50,8 @@ describe('owr-s2-38 step 1 — "+ Add people" = the page thread\'s Followers (th
   // designer does not follow it (the band's withDesigner).
   it('the People head draws the order page\'s ONE PeopleDoors (+ Add people, the designer button until the designer is on), before the card\'s ⓘ', () => {
     const view = read('./view/DraftOverview.tsx')
-    expect(view).toContain("import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, WhereHero } from '../../record/view/overview/FlowParts'")
+    // owr-s2-fl4 (pin moved): + RestrictDoor (full list row 10)
+    expect(view).toContain("import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts'")
     // owr-s2-42 item 3 (pin moved): a Sent order in the office's chat panel opens the confirmed order's door (the chat info); a Draft, the Followers.
     expect(view).toContain('const addPeople = addPeopleOf(mayAddPeople, frame, requestChatOf(record.request, panel !== null))')
     expect(view).toMatch(/\{addPeople \? <PeopleDoors onFollowers=\{addPeople\} designer=\{withDesigner === false[^}]*\} \/> : null\}\s*<CardInfo title=\{f\('owr\.peopleCard'\)\}>/)
@@ -80,18 +81,27 @@ describe('owr-s2-38 step 1 — "+ Add people" = the page thread\'s Followers (th
   })
 })
 
-describe('owr-s2-38 step 1 — no "Restrict on the floor" on a Sent request (no request-side command)', () => {
-  it('Order facts draws no Restrict door and says the truth: the department sees it', () => {
+// owr-s2-fl4 (pins moved; the full list row 10, the Owner's yes 2026-12-02; prototype rec.js:117): a Draft / Sent order has its own
+// restriction now (POST /sales/order-requests/:id/restrict, carried at Confirm) — the door only where the page gives `restrict`.
+describe('owr-s2-38 step 1 → owr-s2-fl4 — "Restrict on the floor" on a Draft / Sent order', () => {
+  it('no `restrict` given (not read, or not this reader\'s): no door, and On the floor says the department sees it', () => {
     const out = html(createElement(DraftOverview, { ...base, people: [] }))
     expect(out).not.toContain('Restrict on the floor')
     expect(out).toContain('The department sees it')
-    expect(read('./view/DraftOverview.tsx')).not.toContain('RestrictDoor')
   })
 
-  it('the only restrict command takes an ORDER id (`POST /sales/orders/:id/restrict`): none for a request', () => {
-    const band = read('../record/band/api.ts')
-    expect(band).toContain('api.post(`/sales/orders/${encodeURIComponent(orderId)}/restrict`')
-    expect(read('./api.ts')).not.toMatch(/restrict/i)
+  it('given: the door in the Order facts head; restricted: "Only named workers" and the door opens it again', () => {
+    const open = html(createElement(DraftOverview, { ...base, people: [], restrict: { now: null, may: true, busy: false, onRestrict: () => undefined } }))
+    expect(open).toContain('Restrict on the floor')
+    const restricted = html(createElement(DraftOverview, { ...base, people: [], restrict: { now: { by: 'Made-up Sales', at: '2026-12-02T10:00:00.000Z' }, may: true, busy: false, onRestrict: () => undefined } }))
+    expect(restricted).toContain('Only named workers')
+    expect(restricted).toContain('Open it to the department')
+    expect(restricted).not.toContain('The department sees it')
+  })
+
+  it('two commands, one per record: the order\'s by its id, the Draft / Sent order\'s by the request\'s', () => {
+    expect(read('../record/band/api.ts')).toContain('api.post(`/sales/orders/${encodeURIComponent(orderId)}/restrict`')
+    expect(read('./api.ts')).toContain('`/sales/order-requests/${encodeURIComponent(id)}/restrict`')
   })
 })
 

@@ -139,6 +139,16 @@ model PortalOrderRequest {
   /// none until it is sent again). Per customer, so it tells nothing of other customers; its customer's portal reads it.
   customerSeq    Int?
   // ── end owr-s2-22
+  // ── owr-s2-fl4 (the full list row 10, the Owner's yes 2026-12-02; design prototype rec.js:117 "Restrict on the floor" on every
+  // office order, any stage; sheet.js:152 the bulk act)
+  /// Restricted on the floor while the order is a DRAFT or SENT, as SalesOrder.floorRestricted (design R23, "need to know"): set
+  /// and lifted by the office (orders.manage, the API) with when and by whom; Confirm copies the three into the order it makes,
+  /// so its baskets are restricted from the first print. Office only: hidden from the partner role. The default is the
+  /// database's (dbgenerated, as SalesOrder's), so a Prisma insert — the portal's draft too — leaves the column out.
+  floorRestricted     Boolean   @default(dbgenerated("('false'::text)::boolean"))
+  floorRestrictedAt   DateTime? @db.Timestamptz(3)
+  floorRestrictedById String?   @db.Uuid
+  // ── end owr-s2-fl4
 
   company    Company                  @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   party      Party                    @relation(fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)

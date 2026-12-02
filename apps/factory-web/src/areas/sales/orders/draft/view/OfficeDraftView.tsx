@@ -101,6 +101,8 @@ export interface OfficeDraftModel {
   /** owb-of-wf3 (the design's canEditOrder): a SENT order this reader may add a line to (orders.manage over it: the server's right);
    * owb-of-wf5: and whose lines it changes and takes out (owr-s2-27b: on its Lines tab, the order page's face — SentLines). */
   sentAdds?: boolean
+  /** owr-s2-fl4 (full list row 10): Restrict on the floor of the Draft / Sent order (DraftOverview's `restrict`); null: not read. */
+  restrict?: { readonly now: { readonly by: string; readonly at: string } | null; readonly may: boolean; readonly busy: boolean; readonly onRestrict: (restricted: boolean) => void } | null
   /** owb-of5: the band of a Draft or Sent order (owb-of1's read; null: not read, or before of1 — the band reads the draft itself). */
   band?: RequestBand | null
   /** owr-s2-38 step 1 (S2-17): this reader puts people on the order (orders.manage): People's "+ Add people" (the thread's Followers). */
@@ -364,6 +366,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             mayAddPeople={model.mayPeople === true /* owr-s2-38 step 1 (S2-17): "+ Add people" */}
             onPeopleChanged={actions?.onPeopleChanged}
             {...(model.band?.withDesigner !== undefined ? { withDesigner: model.band.withDesigner } : {}) /* owr-s2-fl2 row 7 */}
+            restrict={model.restrict ?? null /* owr-s2-fl4 row 10 */}
             styles={model.office?.request.styles ?? [] /* owr-s2-27b: the style drafts made from this order, in Linked records */}
           />
           <Windows model={model} actions={actions} record={record} />

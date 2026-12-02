@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, NO_ROWS, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney, type Money } from '@nexus/factory-domain/money/marked'
 import { ORDERS_MANAGE, ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 // od-s s.3: Make style draft on a draft or a sent request (the style library's right; at most 50 per request).
@@ -456,6 +456,11 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   // ---- od-s s.3 (L5, L6; Owner yes 2a, 4a): the style drafts made for it, in the order made; Confirm (a draft or a sent request,
   // orders.manage) and Make style draft (a draft or a sent request, product.styles.manage over its company, fewer than 50).
   const styleRows = row.styleIds.length === 0 ? [] : await caller.withClient((client) => client.style.findMany({ where: { id: { in: [...row.styleIds] } }, select: { id: true, code: true, name: true, status: true } }))
+  // owr-s2-fl4 (full list row 10): "Restrict on the floor" of a DRAFT or SENT order — by whom and when, as the order read says it
+  // (orders/views.ts workflowFactsOf); office only (the portal's record never names it: hidden from the partner role).
+  const restriction = await caller.withClient((client) => client.portalOrderRequest.findUnique({ where: { id: row.id }, select: { floorRestricted: true, floorRestrictedAt: true, floorRestrictedById: true } }))
+  const restrictedBy = restriction?.floorRestricted && restriction.floorRestrictedById ? await caller.withClient((client) => client.user.findUnique({ where: { id: restriction.floorRestrictedById! }, select: { displayName: true } })) : null
+  const restricted = restriction?.floorRestricted && restriction.floorRestrictedAt ? { by: restrictedBy?.displayName ?? '', at: toUtcIso(restriction.floorRestrictedAt) } : null
   const styles = row.styleIds.flatMap((styleId) => styleRows.filter((style) => style.id === styleId)).map((style) => ({ id: style.id, code: style.code, name: style.name, status: style.status as string }))
   const undecided = row.status === 'DRAFT' || row.status === 'SENT'
   const mayConfirm = undecided && can(actor, ORDERS_MANAGE, scope)
@@ -490,6 +495,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       acceptMap: acceptMapOf(lines, people), // B-CP-077: the lines to map before the accept, and why it is not an order
       subject: row.subject, // od-s s.3 (addendum R2)
       styles, // od-s s.3: the style drafts made for it (office only)
+      restricted, // owr-s2-fl4 (full list row 10): Restrict on the floor (office only)
     },
     may: { order: open && can(actor, ORDERS_MANAGE, scope), quote: open && can(actor, ORDERS_MANAGE, scope) && can(actor, QUOTES_MANAGE, scope), refuse: open && can(actor, ORDERS_MANAGE, scope), confirm: mayConfirm, styleDraft: mayStyleDraft },
   }
@@ -668,6 +674,7 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     // owb- (order workflow, b3.2; PL-schema § 3): the order's picture comes with it — the request's three columns (file, when, who),
     // copied in this transaction; none set: the order keeps the default (its first line's design). From now on the order's is live.
     await carryPicture(tx, current.id, outcome.orderId)
+    await carryRestriction(tx, current.id, outcome.orderId) // owr-s2-fl4: full list row 10
     // B-CP-077: the order's lines are made in the plan's order, one for each planned line.
     const orderLines = await tx.salesOrderLine.findMany({ where: { orderId: outcome.orderId }, select: { id: true, seq: true, quantity: true }, orderBy: { seq: 'asc' } })
     lineMap = lineMapOf(plan.lines, orderLines)
@@ -752,6 +759,17 @@ export async function carryPicture(tx: CommandTools['tx'], requestId: string, or
   const picture = await tx.portalOrderRequest.findUniqueOrThrow({ where: { id: requestId }, select: { pictureFileId: true, pictureSetAt: true, pictureSetById: true } })
   if (!picture.pictureFileId || !picture.pictureSetAt || !picture.pictureSetById) return
   await tx.salesOrder.update({ where: { id: orderId }, data: { pictureFileId: picture.pictureFileId, pictureSetAt: picture.pictureSetAt, pictureSetById: picture.pictureSetById }, select: { id: true } })
+}
+
+/**
+ * owr-s2-fl4 (the full list row 10; design rec.js:117: one record from Sent to confirmed, so the flag simply stays): the request's
+ * "Restrict on the floor" (its three columns) onto the order made from it, at Confirm, in the accept's transaction — the baskets are
+ * restricted from the first print. Not restricted: nothing written (the order's default is open).
+ */
+export async function carryRestriction(tx: CommandTools['tx'], requestId: string, orderId: string): Promise<void> {
+  const restriction = await tx.portalOrderRequest.findUniqueOrThrow({ where: { id: requestId }, select: { floorRestricted: true, floorRestrictedAt: true, floorRestrictedById: true } })
+  if (!restriction.floorRestricted) return
+  await tx.salesOrder.update({ where: { id: orderId }, data: { floorRestricted: true, floorRestrictedAt: restriction.floorRestrictedAt, floorRestrictedById: restriction.floorRestrictedById }, select: { id: true } })
 }
 
 /** `clock`: the routes pass the app's (B-W2b-F13b: a waiting ship-to approved here is never decided before it was asked). */

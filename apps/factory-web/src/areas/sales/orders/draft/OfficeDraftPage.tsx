@@ -26,7 +26,7 @@ import { mapStylesOf } from '../../inquiries/catalogue-model'
 import type { StyleDraftDraft } from '../../inquiries/model'
 import { listCustomerDrafts, type DraftRow } from '../../customers/record/drafts/api'
 import { officeDraftHref } from '../../customers/record/drafts/model'
-import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, type ConfirmAnswer, type OfficeRead } from './api'
+import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
 import { useConfirmOrder } from './use-confirm-order' // owb-of5 step 4: the ONE Confirm window's state and send (the promised day)
 import { OfficeDraftView } from './view/OfficeDraftView'
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -340,6 +340,19 @@ function OfficeDraftContainer() {
     })
   }
   // ---- end owr-s2-fl2 row 9
+
+  // ---- owr-s2-fl4 (full list row 10): Restrict on the floor of the Draft / Sent order (POST /sales/order-requests/:id/restrict), then
+  // the office read again (who restricted it and when).
+  const [restrictBusy, setRestrictBusy] = useState(false)
+  const restrictOrder = (restricted: boolean) => {
+    const current = recordRef.current
+    if (!current || held) return
+    setRestrictBusy(true)
+    void write(`restrict:${restricted}`, (version, key) => restrictRequest(api, current.request.id, { version, restricted }, key))
+      .then(() => readOffice(current.request.id))
+      .finally(() => setRestrictBusy(false))
+  }
+  // ---- end owr-s2-fl4 row 10
 
   // ── the header (the mail, Date and delivery) ──────────────────────────────────────────────────────────────────────────
   const saveHeader = useCallback(
@@ -724,6 +737,11 @@ function OfficeDraftContainer() {
         // the confirmed order's right (orders.manage over it: the office read's may.confirm, else the session's), as the server asks.
         // owb-of-wf5: and the office changes and takes out its lines (the same right; the lines table's sentAdds).
         sentAdds: record?.request.status === 'SENT' && (office?.may.confirm ?? manages),
+        // owr-s2-fl4 (full list row 10; rec.js:117): Restrict on the floor — a DRAFT for orders.manage, a SENT order for the confirm right
+        restrict:
+          record && office
+            ? { now: office.request.restricted ?? null, may: record.request.status === 'DRAFT' ? manages : record.request.status === 'SENT' ? (office.may.confirm ?? manages) : false, busy: restrictBusy, onRestrict: restrictOrder }
+            : null,
       }}
       actions={{
         onCustomer: (id) => {

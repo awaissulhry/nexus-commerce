@@ -20,6 +20,7 @@ import { officeDraftPort } from '../../draft/api'
 import { afterConfirmed, confirmRunOf, receiptOf, receiptSays, type CatalogueConfirmed, type ConfirmRun } from '../../../inquiries/catalogue-facts'
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFilter, type SheetRowRead, type SheetTiles } from './api'
+import { restrictRequest } from '../../draft/api' // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order
 import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, orderKeyOf, pageOf, patchRow, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
 
@@ -370,7 +371,9 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       let refused = 0
       for (const row of plan.go) {
         try {
-          await restrictOrder(api, row.id, { version: row.version, restricted: true })
+          // owr-s2-fl4 (full list row 10): an order by its own route, a Draft / Sent order by the request's
+          if (row.kind === 'ORDER') await restrictOrder(api, row.id, { version: row.version, restricted: true })
+          else await restrictRequest(api, row.id, { version: row.version, restricted: true })
           done++
         } catch {
           refused++

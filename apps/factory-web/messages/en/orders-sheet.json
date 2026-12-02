@@ -826,8 +826,8 @@
       "refused_other": "{count} refused",
       "restricted_one": "{count} order restricted",
       "restricted_other": "{count} orders restricted",
-      "skippedNotOrder_one": "{count} skipped: not confirmed yet, or already restricted",
-      "skippedNotOrder_other": "{count} skipped: not confirmed yet, or already restricted",
+      "skippedNotOrder_one": "{count} skipped: already restricted, withdrawn or decided",
+      "skippedNotOrder_other": "{count} skipped: already restricted, withdrawn or decided",
       "designer": "Give the graphics to the designer",
       "left_one": "{count} left: confirm it later",
       "left_other": "{count} left: confirm them later"

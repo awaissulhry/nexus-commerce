@@ -800,6 +800,8 @@ const officeRecord = output({
     subject: z.string().nullable(),
     /** od-s s.3 (L5): the style drafts the office made for it, in the order made (office only; the portal reads a yes/no). */
     styles: z.array(output({ id: id(), code: z.string(), name: z.string(), status: z.string() })),
+    /** owr-s2-fl4 (full list row 10): restricted on the floor — by whom and when (the order read's shape); null: open. Office only. */
+    restricted: output({ by: z.string(), at: instant() }).nullable(),
   }),
   /**
    * od-s s.3: + confirm (a draft or a sent request, orders.manage: POST …/confirm sends it if still a draft and accepts it) and

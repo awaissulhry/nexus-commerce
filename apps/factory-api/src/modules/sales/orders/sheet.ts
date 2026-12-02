@@ -127,6 +127,7 @@ const REQUEST_ROW = {
   subject: true,
   pictureFileId: true,
   shipToAddressId: true,
+  floorRestricted: true, // owr-s2-fl4 (full list row 10): a Draft / Sent order restricted on the floor (the office's sheet only)
   party: { select: { code: true, legalName: true, tradeName: true } }, // owr-s2-37b: + tradeName (the customer's short name)
 } as const satisfies Prisma.PortalOrderRequestSelect
 
@@ -344,7 +345,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         next: row.status === 'SENT' && mayManage ? 'CONFIRM' : null,
         paymentNotices: 0,
       },
-      restricted: false,
+      restricted: row.floorRestricted, // owr-s2-fl4 (full list row 10): was always false — a request had no restriction
       customerOnHold,
       pieces: facts.pieces,
       // owb-of-wf5 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, sheet.js `can`): a SENT request's cells

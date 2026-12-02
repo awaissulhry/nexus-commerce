@@ -210,6 +210,8 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
   // owr-s2-22: the customer's sent order that the office answered with this quote keeps its own number on the order made from it ("Your
   // order 7": one series, never two numbers for one order); the database keeps it only while no order holds it, else the next.
   const fromRequest = await tx.portalOrderRequest.findFirst({ where: { quoteId: quote.id, status: 'ACCEPTED', salesOrderId: null, customerSeq: { not: null } }, select: { customerSeq: true }, orderBy: [{ decidedAt: 'asc' }, { id: 'asc' }] })
+  // owr-s2-fl4: and its "Restrict on the floor" (portal-ordering/restrict.ts), the same request.
+  const restrictedFrom = await tx.portalOrderRequest.findFirst({ where: { quoteId: quote.id, status: 'ACCEPTED', salesOrderId: null, floorRestricted: true }, select: { floorRestrictedAt: true, floorRestrictedById: true }, orderBy: { id: 'asc' } })
   await tx.salesOrder.create({
     data: {
       id,
@@ -239,6 +241,9 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
       // B-W2b-303 (SAL-277): the accepted version's season while it is OPEN (closed since: none; the database refuses a closed one).
       seasonId: await openSeasonOrNull(tx, version.seasonId),
       ...(fromRequest?.customerSeq ? { customerSeq: fromRequest.customerSeq } : {}), // owr-s2-22
+      // owr-s2-fl4 (full list row 10): the customer's sent order the office answered with this quote was restricted on the floor — the
+      // order made from the quote is restricted from its first print too (one record, as the design draws it).
+      ...(restrictedFrom ? { floorRestricted: true, floorRestrictedAt: restrictedFrom.floorRestrictedAt, floorRestrictedById: restrictedFrom.floorRestrictedById } : {}),
       ...stamp,
     },
     select: { id: true },

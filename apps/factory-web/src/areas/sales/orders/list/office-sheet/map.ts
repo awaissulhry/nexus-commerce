@@ -166,7 +166,9 @@ export function confirmPlanOf(rows: readonly SheetRowRead[], keys: readonly stri
 /** Restrict: confirmed orders (a SalesOrder) not restricted yet. */
 export function restrictPlanOf(rows: readonly SheetRowRead[], keys: readonly string[]): { readonly go: SheetRowRead[]; readonly other: number } {
   const picked = rows.filter((row) => keys.includes(orderKeyOf(row)))
-  const go = picked.filter((row) => row.kind === 'ORDER' && !row.restricted && row.life !== 'WITHDRAWN')
+  // owr-s2-fl4 (full list row 10, the Owner's yes 2026-12-02; prototype sheet.js:152 / core.js:645 — any stage): a Draft or Sent REQUEST
+  // row too (POST /sales/order-requests/:id/restrict, carried at Confirm); never one already restricted, withdrawn or decided.
+  const go = picked.filter((row) => !row.restricted && (row.kind === 'ORDER' ? row.life !== 'WITHDRAWN' : row.life === 'DRAFT' || row.life === 'SENT'))
   return { go, other: picked.length - go.length }
 }
 
