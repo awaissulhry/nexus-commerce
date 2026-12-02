@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import type { Grant } from '@nexus/factory-domain/core/permissions'
+import type { Grant, ScopeSet } from '@nexus/factory-domain/core/permissions'
 import { mfaRequiredFor, sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { heldRoles, type HeldAssignment } from '../roles/access'
 
@@ -31,7 +31,20 @@ export interface SessionAccess {
   readonly grants: readonly Grant[]
   /** Two-factor is required: by the person's own flag or by a role they hold now. */
   readonly requireMfa: boolean
+  /**
+   * owr-b-42 (plan row 15; the Owner's end list 14, his yes 2026-12-02): the companies the person's live roles reach — ANY role,
+   * two-factor not yet proved too, as `/auth/office/me` lists them (office/account.ts companiesOf). The authenticator refuses a
+   * company header outside them.
+   */
+  readonly companies: ScopeSet
 }
+
+/** The companies live assignments reach (any role): every one when one assignment has `allCompanies`, else the ones they name. */
+export const companiesHeld = (held: readonly Pick<HeldAssignment, 'scope'>[]): ScopeSet =>
+  held.some((entry) => entry.scope.allCompanies) ? 'all' : [...new Set(held.flatMap((entry) => entry.scope.companyIds))]
+
+/** True when the scope reaches the company. */
+export const reachesCompany = (companies: ScopeSet, companyId: string): boolean => companies === 'all' || companies.includes(companyId)
 
 /**
  * The assignments held whose role's two-factor rule was switched on after this session started — and after the
@@ -63,6 +76,7 @@ export async function sessionAccess(
   return {
     grants: sessionGrants(user, effective, session.mfaAt !== null),
     requireMfa: mfaRequiredFor(user, held),
+    companies: companiesHeld(held),
   }
 }
 

@@ -10,12 +10,11 @@ import { OfficeUnavailable } from '../../../../shell/office/OfficeUnavailable'
 /**
  * One company's Office (`/w/<company code>/…`; PLT-003, PLT-161 stable deep links). The company is in the address, so
  * a link from an email opens the right company. The API is asked with `x-factory-company` = the address's company: it
- * answers 403 only when that is not an active company of the tenant (factory-api authenticator.ts companyOf), and the
- * shell then offers their own. The API does not check that the person's grants reach the header's company (/auth/office/me
- * names it, with no sites); each route's own check holds: a list keeps only the rows the grants reach (scopeWhere), a record
- * is checked on its own company (can()), and a read that works in the header's company (Customer 360, the sales reports)
- * checks that company with can() — owr-b-33 P, factory-api sessions/owr-b-33-header.pg.vitest.test.ts. Every API call below
- * this layout sends the same header (lib/api).
+ * answers 403 when that is not an active company of the tenant, or when no live role of the person reaches it (owr-b-42,
+ * factory-api authenticator.ts; any role counts, two-factor not yet proved too), and the shell then offers their own. Each
+ * route's own check still holds under it: a list keeps only the rows the grants reach (scopeWhere), a record is checked on
+ * its own company (can()) — factory-api sessions/owr-b-33-header.pg.vitest.test.ts. Every API call below this layout sends
+ * the same header (lib/api).
  */
 export default async function CompanyLayout({ children, params }: { children: ReactNode; params: Promise<{ company: string }> }) {
   const { company } = await params

@@ -6,7 +6,7 @@ import { idleEndAfter, isLiveAt, liveUntil, sessionLengthsMs, type SecurityRules
 import type { Authenticator, SessionContext } from '../../../core/context'
 import type { Clock } from '../../../core/time'
 import { assertCsrf, isUnsafeMethod, sessionCookieOf } from './cookies'
-import { sessionAccess } from './grants'
+import { reachesCompany, sessionAccess } from './grants'
 import { securityRulesIn } from './rules'
 import { parseToken, tokenHash, type AuthToken } from './secrets'
 import { SESSION_LIFETIME } from './session-store'
@@ -22,7 +22,8 @@ import { SESSION_LIFETIME } from './session-store'
  *      longest session ends an open session at its next request;
  *   3. an unsafe method (POST, PUT, PATCH, DELETE) must pass the CSRF double submit (403 otherwise);
  *   4. the company: the `x-factory-company` header (a company id or code of the tenant, active), else the session's
- *      starting company; an unknown company is a 403;
+ *      starting company; an unknown company is a 403, and so is a header's company that no live role of the person
+ *      reaches (owr-b-42: any role, two-factor not yet proved too — as /auth/office/me's companies);
  *   5. the idle expiry slides forward by the tenant's idle time (at most once a minute; bookkeeping, not audited);
  *   6. the context: office, tenant, user, company, and the grants of the person's live role assignments
  *      (sessions/grants.ts; a role that requires two-factor gives nothing until it was proved on the session).
@@ -123,6 +124,12 @@ export function officeAuthenticator(core: { readonly database: FactoryDatabase; 
       if (isUnsafeMethod(request.method)) assertCsrf(request)
       const companyId = await companyOf(client, request, row)
       const access = await sessionAccess(client, { id: token.userId, requireMfa: row.user.requireMfa }, row, now)
+      // owr-b-42 (plan row 15; the Owner's end list 14, his yes 2026-12-02): a header naming a company no role of the person reaches
+      // is refused, so /w/<that company> shows "not available", never an empty shell with that company's name. Any role counts
+      // (two-factor not yet proved too: the shell must still open to set it up), as /auth/office/me's companies. No header: as before.
+      if (request.headers[COMPANY_HEADER] !== undefined && companyId !== null && !reachesCompany(access.companies, companyId)) {
+        throw new ForbiddenError(`No role of yours reaches the company in ${COMPANY_HEADER}.`)
+      }
 
       let idleExpiresAt = ends.idleExpiresAt
       if (now.getTime() - row.lastSeenAt.getTime() >= SESSION_LIFETIME.slideEveryMs) {
