@@ -240,6 +240,38 @@ describe('owr-b-11 11.2: the section answer is the design’s size', () => {
     expect(css).toContain('.fw-pt-h2 { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }')
     expect(css).toContain('.fw-pt-answer { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); max-width: 1000px; }')
     expect(css).toContain('.fw-pt-head-i { position: absolute; top: 15px; right: 0; translate: 0 -50%; display: inline-flex; }')
-    expect(css).toMatch(/\.fw-sec-n \{[^}]*font-size: var\(--nds-font-size-xs\);/)
+    // owr-s2-kit (pin moved to the design, look10/11 S5-19): the count chip is the design's 11.5 px (v2.css:881 `.s2n`)
+    expect(css).toMatch(/\.fw-sec-n \{[^}]*font-size: var\(--nds-font-size-xs-plus\);/)
+  })
+})
+
+// owr-s2-kit (the lead's shared kit job; S5's look10/11 S5-19/21/22 measured the kit against the prototype): the design's card head —
+// title 14.5 px in the text colour, the tile's corner 9 px and its mark in the tone's solid step, the count 11.5 px with a 10 px corner,
+// the ⓘ a 28 px ghost square (14 px glyph; 44 px on a phone), and the office flag 11.5 px.
+describe('owr-s2-kit: the section kit and the office flag as the prototype (v2.css:78, :880-881; base.css:139-141; q-order.css:77)', () => {
+  const css = read('lib/record-sections/record-sections.css')
+  const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  it('the title: 14.5 px in the text colour on a marked head; the unmarked head keeps its rule', () => {
+    expect(rules).toContain('.fw-pt-head-t.is-marked .fw-pt-h2 { font-size: 14.5px; color: var(--nds-text); }')
+    expect(rules).toContain('.fw-pt-h2 { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }')
+  })
+  it('the tile: corner 9 px, the mark in the tone’s solid step — every tone names its DS solid token', () => {
+    expect(rules).toMatch(/\.fw-sec-tile \{[^}]*border-radius: 9px;[^}]*color: var\(--fw-sec-solid, var\(--fw-sec-fg\)\);/)
+    const tones = [...rules.matchAll(/\.fw-sec-tone-([a-z]+) \{([^}]*)\}/g)]
+    expect(tones.length).toBeGreaterThanOrEqual(13)
+    for (const [, tone, body] of tones) expect(body, tone).toContain(`--fw-sec-solid: var(--nds-grid-tone-${tone}-solid);`)
+  })
+  it('the count: 11.5 px, 700, a 10 px corner, 19 px line', () => {
+    expect(rules).toMatch(/\.fw-sec-n \{[^}]*border-radius: 10px;[^}]*font-size: var\(--nds-font-size-xs-plus\);[^}]*line-height: 19px;/)
+  })
+  it('the ⓘ: a 28 px ghost square with a 14 px glyph; 44 px on a phone, after the pinned phone block', () => {
+    expect(rules).toContain('.fw-pt-head-i .nds-detailpop-trigger.nds-btn { width: 28px; height: 28px; justify-content: center; border-radius: 7px; }')
+    expect(rules).toContain('.fw-pt-head-i .nds-detailpop-trigger.nds-btn > svg { width: 14px; height: 14px; }')
+    const phone = rules.lastIndexOf('@container pt (max-width: 619px) {')
+    expect(rules.slice(phone)).toMatch(/^@container pt \(max-width: 619px\) \{\n {2}\.fw-pt-head-i \.nds-detailpop-trigger\.nds-btn \{ width: 44px; height: 44px; \}\n\}/)
+  })
+  it('the office flag: 11.5 px, 700 (v2.css:78 `.flag`)', () => {
+    const flag = read('lib/orders-sheet/view/office-cards.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(flag).toMatch(/\.fw-oc-flag \{[^}]*font-size: var\(--nds-font-size-xs-plus\);\s*font-weight: var\(--nds-font-weight-bold\);/)
   })
 })

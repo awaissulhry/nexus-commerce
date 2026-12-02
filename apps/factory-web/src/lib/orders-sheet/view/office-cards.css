@@ -179,7 +179,8 @@ a.fw-oc-tile:hover {
   border-radius: var(--nds-radius-pill);
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
-  font-size: var(--nds-font-size-xs);
+  /* owr-s2-kit (look10/11 S5-19/21/22; prototype v2.css:78 `.flag{…font-size:11.5px;font-weight:700…}`) */
+  font-size: var(--nds-font-size-xs-plus);
   font-weight: var(--nds-font-weight-bold);
   line-height: 1.5;
 }
