@@ -209,6 +209,13 @@ const gates = output({
   planned: output({ cutStart: day.nullable(), sewStart: day.nullable(), finish: day.nullable() }),
 })
 
+// ---- owr-s2-where-tiles (the Owner's picture; prototype ui.js:70 deptStrip): + Progress — the order's departments in route order, the
+// pieces of its own baskets in each, up to four of their small line pictures; a department's look only (never a worker, team, basket
+// code, site or office note).
+const departmentLook = { no: z.number().int(), name: words, shortName: words, tone: z.string(), icon: z.string() }
+const departmentTile = output({ ...departmentLook, pieces: z.number().int(), pictures: z.array(output({ small: output({ url: z.string(), expiresAt: instant() }) })).max(4) })
+// ---- end owr-s2-where-tiles
+
 export const orderContract = defineContract({
   params: input({ orderId: id() }),
   response: {
@@ -235,6 +242,8 @@ export const orderContract = defineContract({
           /** At Cutting where a line's sewing is not scanned. */
           sewingNotCounted: z.boolean(),
           sewingNotCountedWords: words.nullable(),
+          /** owr-s2-where-tiles: + Progress only — the department of its basket least far on (null: none in a department); absent below. */
+          department: output(departmentLook).nullable().optional(),
         })
         .nullable(),
       cutStarted, // B-MS-007
@@ -251,6 +260,8 @@ export const orderContract = defineContract({
       progress: progress.nullable(),
       /** + Gates & dates: its real gates, its swatch answers, the published plan's dates. */
       gates: gates.nullable(),
+      /** owr-s2-where-tiles: + Progress only (absent below) — its departments in route order with the pieces of its baskets there. */
+      departments: z.array(departmentTile).optional(),
       live,
     }),
   },

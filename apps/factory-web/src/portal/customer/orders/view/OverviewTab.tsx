@@ -17,7 +17,9 @@ import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-28
 import { BookFact } from './BookFact' // owr-s2-7 step 1: For your customer (owr-s2-28 step 6: its own row, the design's fact)
 import { todayIn } from '../../../../lib/order-draft/model'
 import { WhereLook, type WhereLookModel } from './overview/LookWhere'
-import { AnswerLine, Flow, type SectionTone } from './sections'
+import { AnswerLine, Flow, SECTION_TONES, type SectionTone } from './sections'
+import { departmentOfWords } from '../../../../lib/department/model' // owr-s2-where-tiles
+import { DeptPictures, type DeptTile } from '../../../../lib/department/view/DeptStrip'
 
 /**
  * owb-po-lm3 (LOOK MATCH; design `rec.js orderBody('portal', o)` › overview; LM.md "exactly like the prototype") — Order › Overview in
@@ -46,7 +48,18 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   // owr-s2-28 (look M-47; P/rec.js:84 + :103-104): the steps of Next dates only from + Gates & dates (`lvl >= 2`), PROGRESS BY LINE in Where
   // only from + Progress (`lvl >= 1`) — at the level Status the design draws neither.
   const gatesLevel = shares(record.productionLevel, 'gates') && (!production || shares(production.level, 'gates'))
-  const stage = !statusLevel && production?.inProduction && production.stage ? production.stage.words[locale] : null
+  // owr-s2-where-tiles (the Owner's picture; P/rec.js:33 placeWords, ui.js:70 deptStrip): from + Progress the read names the department of the
+  // basket least far on — "In production · Patch & print", the step's word and the card's tone — and the order's departments as tiles.
+  const department = !statusLevel && production?.inProduction && production.stage?.department ? departmentOfWords(production.stage.department, locale) : null
+  const stage = department ? department.shortName : !statusLevel && production?.inProduction && production.stage ? production.stage.words[locale] : null
+  const tiles: DeptTile[] | null =
+    life === 'production' && !statusLevel && production?.departments && production.departments.length > 0
+      ? production.departments.map((tile) => ({
+          dept: departmentOfWords(tile, locale),
+          count: tile.pieces,
+          ...(tile.pictures.length > 0 ? { pictures: <DeptPictures pictures={tile.pictures.map((picture, index) => ({ key: `${tile.no}:${index}`, src: picture.small.url }))} /> } : {}),
+        }))
+      : null
   const lines = shownLinesOf(record.lines)
   const linesHref = recordHref(model.prefix, order.id, 'lines')
   const book = model.book ?? null // owr-s2-7 step 1: the brand's own book (never read in the office's preview)
@@ -72,11 +85,11 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const answer = whereAnswerOf({ life, stage, partly, counts: !statusLevel && production?.inProduction ? workCountsOf(production.progress?.whole, record.pieces.shipped) : null }, words)
   const where: WhereLookModel = {
     life,
-    tone: LIFE_TONE[life],
+    tone: life === 'production' && department && (SECTION_TONES as readonly string[]).includes(department.tone) ? (department.tone as SectionTone) : LIFE_TONE[life],
     head: answer.head,
     line: answer.line,
     cancelled: life === 'gone' ? cards.where.headline : null,
-    steps: lifeSteps({ life, stage, stageNote: statusLevel ? null : cards.where.stageNote, shipped: record.pieces.shipped, total: record.pieces.ordered, partly: partly !== null, productionNow: partly !== null && production?.inProduction === true }, words),
+    steps: lifeSteps({ life, stage, stageNote: statusLevel || department ? null : cards.where.stageNote, shipped: record.pieces.shipped, total: record.pieces.ordered, partly: partly !== null, productionNow: partly !== null && production?.inProduction === true }, words),
     next: nextStepOf(life, statusLevel, words),
     facts: { pieces: record.pieces.ordered, promised: promise ? day(promise) : '—', open }, // owr-s2-28 step 5: none before Confirm
     lines,
@@ -88,6 +101,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
     linesHref,
     info: t(statusLevel ? 'look.where.infoStatus' : 'look.where.info'),
     sheets: model.sheets ?? null, // owr-s2-where: the lines' design pages drawn (the page's read)
+    tiles, // owr-s2-where-tiles
   }
 
   const quality =

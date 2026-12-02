@@ -47,7 +47,8 @@ import { CREDIT_NS, StripRow } from './StripRow' // F-PT-301: the ONE strip row 
 // "Show {n} more", the reading and the failed rows). No stylesheet order decides a look any more (the dead align-items went). ----
 import { Headline, OverviewCard, Strips } from '../../../../../../lib/record-overview/Overview'
 // ---- owb-of-lm2 (LOOK MATCH): the design's head (tile, tone, answer) and its doors ----
-import { Factory, List, Route, Shirt } from 'lucide-react'
+import { Factory, List, Route } from 'lucide-react'
+import { DeptPictures } from '../../../../../../lib/department/view/DeptStrip' // owr-s2-where-tiles: the baskets' pictures, both doors
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { SectionTone } from '../../../../../../lib/record-sections/Kit'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
@@ -525,12 +526,5 @@ function CreditAskDialog({ order, model, actions, checkId, refused }: { order: O
 function basketPicturesOf(baskets: NonNullable<OrderRecordModel['flow']>['baskets'], deptNo: number): ReactNode | undefined {
   const here = (baskets ?? []).filter((basket) => basket.dept?.no === deptNo).slice(0, 4)
   if (here.length === 0) return undefined
-  return here.map((basket) => {
-    const picture = (basket.card as { readonly picture?: { readonly src?: string | null } | null }).picture
-    return (
-      <span key={basket.card.bundleId} className="fw-flow-bpic">
-        {picture?.src ? <img src={picture.src} alt="" loading="lazy" /> : <Shirt size={15} aria-hidden />}
-      </span>
-    )
-  })
+  return <DeptPictures pictures={here.map((basket) => ({ key: basket.card.bundleId, src: (basket.card as { readonly picture?: { readonly src?: string | null } | null }).picture?.src ?? null }))} />
 }

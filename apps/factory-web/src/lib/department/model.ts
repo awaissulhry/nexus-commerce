@@ -126,6 +126,15 @@ export function departmentOfAnswer(row: DepartmentAnswer, locale: string): Depar
   return { no: row.number, tone: departmentToneOf(row.tone), icon: row.icon, name, shortName: short, ...(ur ? { nameUr: ur } : {}), id: row.id, ...(row.status === 'CLOSED' ? { closed: true } : {}) }
 }
 
+/**
+ * owr-s2-where-tiles — a department the portal's production read names in words (`{ it, en }`), in a page language: the ONE naming rule
+ * of `departmentOfAnswer` — a fixed department nobody renamed takes the catalogue's short name (`fixedShortOf`), else the read's.
+ */
+export function departmentOfWords(look: { readonly no: number; readonly name: { readonly it: string; readonly en: string }; readonly shortName: { readonly it: string; readonly en: string }; readonly tone: string; readonly icon: string }, locale: string): Department {
+  const pick = (words: { readonly it: string; readonly en: string }): string => (locale === 'it' ? words.it : words.en)
+  return { no: look.no, tone: departmentToneOf(look.tone), icon: look.icon, name: pick(look.name), shortName: fixedShortOf({ number: look.no, name: look.name.en }, locale) ?? pick(look.shortName), id: null }
+}
+
 /** The department with this number in a list, or null (a number no list names: the parts draw "Department <no>"). */
 export const departmentByNo = (list: readonly Department[], no: number | null | undefined): Department | null => (no == null ? null : (list.find((dept) => dept.no === no) ?? null))
 

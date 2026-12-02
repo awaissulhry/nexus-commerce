@@ -215,6 +215,15 @@ const gatesSection = z.object({
 export type ProductionGates = z.infer<typeof gatesSection>
 // ---- end F-PR-12b
 
+// ---- owr-s2-where-tiles (the Owner's picture; prototype ui.js:70 deptStrip): + Progress only (absent below) — the order's departments in
+// route order with the pieces of its baskets there and up to four small line pictures, and the stage's department. A department's look
+// only: the web names it with lib/department's ONE rule (a fixed department's catalogue short name first).
+const departmentLook = z.object({ no: z.number(), name: words, shortName: words, tone: z.string(), icon: z.string() })
+export type ProductionDepartmentLook = z.infer<typeof departmentLook>
+const departmentTile = departmentLook.extend({ pieces: z.number(), pictures: z.array(z.object({ small: z.object({ url: z.string(), expiresAt: z.string() }) })) })
+export type ProductionDepartmentTile = z.infer<typeof departmentTile>
+// ---- end owr-s2-where-tiles
+
 export const productionOrderSchema = z.object({
   asOf: z.string(),
   ...levelFields,
@@ -235,6 +244,7 @@ export const productionOrderSchema = z.object({
       aheadWords: words.nullable(),
       sewingNotCounted: z.boolean(),
       sewingNotCountedWords: words.nullable(),
+      department: departmentLook.nullable().optional(), // owr-s2-where-tiles
     })
     .nullable(),
   health: health.nullable(),
@@ -257,6 +267,7 @@ export const productionOrderSchema = z.object({
   /** + Gates & dates (F-PR-12b); null or absent: its level does not share them (not drawn). The states are drawn in the web's words. */
   gates: gatesSection.nullable().optional(),
   problem: problemState.nullable().optional(), // F-PR-24
+  departments: z.array(departmentTile).optional(), // owr-s2-where-tiles
   live,
 })
 export type ProductionOrder = z.infer<typeof productionOrderSchema>

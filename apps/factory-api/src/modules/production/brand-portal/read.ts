@@ -46,6 +46,7 @@ import type { ExportCell, ExportLocale } from '@nexus/factory-domain/views/expor
 import { writeExport } from '../../../platform/exports/writer'
 import { partnerOrder, portalReader, type PortalReader } from '../../sales/portal-orders/access'
 import { progressFor } from '../../sales/portal-orders/progress'
+import { orderDepartments } from './departments' // owr-s2-where-tiles
 import { dayOf, dayOrNull, namesOf, orderHistory, readLines, type PortalLine } from '../../sales/portal-orders/store'
 import { GOODS_LINE_KINDS, isKeptState, keeperPlanningContext, readOrderProductionFacts } from '../brand/facts'
 import { liveCutsOf } from '../brand/urgency' // B-MS-007
@@ -581,6 +582,8 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
     progress: shares(level, 'progress') ? await progressSection(reader, order.id, own.lines, tenant.names, now) : null,
     gates: shares(level, 'gates') ? await gatesSection(request, view, order.id, own.lines) : null,
   })
+  // owr-s2-where-tiles: the departments and the stage's department — read at + Progress only, absent below (never read, never sent).
+  const departments = shares(level, 'progress') && inProduction ? await orderDepartments(request, reader, { id: order.id, companyId: order.companyId, partyId: read.partyId }, own.lines, now) : null
   return {
     asOf: toUtcIso(now),
     ...levelOf(view),
@@ -602,6 +605,7 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
           aheadWords: aheadWords(live?.ahead ?? 0),
           sewingNotCounted: live?.sewingNotCounted ?? false,
           sewingNotCountedWords: live?.sewingNotCounted ? SEWING_NOT_COUNTED_WORDS : null,
+          ...(departments ? { department: departments.stage } : {}),
         }
       : null,
     cutStarted: view.cuts.has(order.id), // B-MS-007
@@ -614,6 +618,7 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
     promiseHistory: customerPromiseHistory(tenant.history.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
     progress: sections.progress,
     gates: sections.gates,
+    ...(departments ? { departments: departments.departments } : {}),
     live: LIVE,
   }
 }
