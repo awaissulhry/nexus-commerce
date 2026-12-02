@@ -435,15 +435,16 @@ describe('step 12 — My record: a Start worded by its department, a Change all 
 
   it('a Change all group keeps each basket (code + where the window showed it) and where they go; the record draws one row per basket', () => {
     const baskets = sentBasketsOfGroup([{ bundleId: 'b-1', code: CODE, steps: route(1) }, { bundleId: 'b-2', code: OTHER, steps: route(3) }, { bundleId: 'b-3', code: 'BN-EX-0009-1', steps: route(2) }], ['b-1', 'b-2'], 'en')
-    expect(baskets).toEqual([{ code: CODE, fromDept: { no: 2, name: 'Cutting' } }, { code: OTHER, fromDept: { no: 4, name: 'Stitching' } }])
+    // owr-s5-39 step 8: each kept department keeps its id too (the route's departments have one), so My record names it in the language of now
+    expect(baskets).toEqual([{ code: CODE, fromDept: { no: 2, name: 'Cutting', id: 'dept-2' } }, { code: OTHER, fromDept: { no: 4, name: 'Stitching', id: 'dept-4' } }])
     // every step reported: Ready to ship
     expect(sentBasketsOfGroup([{ bundleId: 'b-1', code: CODE, steps: route(6) }], ['b-1'], 'en')).toEqual([{ code: CODE, fromDept: 'READY' }])
     const entry = sentEntryOf('production.baskets.move', MANY, 'e-9', 'w-1', at, { baskets, toDept: recordDeptOf({ no: 5, shortName: 'Quality' }) })
     expect(entry.code).toBeNull()
     const rows = myRecordOf([], 'w-1', [entry])
     expect(rows.map((row) => [row.id, row.what, row.code, row.fromDept, row.toDept])).toEqual([
-      ['e-9#1', 'basket', CODE, { no: 2, name: 'Cutting' }, { no: 5, name: 'Quality' }],
-      ['e-9#2', 'basket', OTHER, { no: 4, name: 'Stitching' }, { no: 5, name: 'Quality' }],
+      ['e-9#1', 'basket', CODE, { no: 2, name: 'Cutting', id: 'dept-2' }, { no: 5, name: 'Quality' }],
+      ['e-9#2', 'basket', OTHER, { no: 4, name: 'Stitching', id: 'dept-4' }, { no: 5, name: 'Quality' }],
     ])
     const html = recordOf(draw(model(rows)))
     expect(html.match(/class="fw-me-logi"/g)).toHaveLength(2)

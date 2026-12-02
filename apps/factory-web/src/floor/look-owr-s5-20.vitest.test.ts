@@ -398,7 +398,8 @@ describe('step 14 — My record: the last 12 actions of this person on this devi
     await onlineFirst(queue as never, { online: true, kind: 'production.scan.report', payload: { code: CODE }, attempt: async () => ({ ok: true as const }) })
     await onlineFirst(queue as never, { online: true, kind: 'production.scan.start', payload: { code: CODE }, attempt: async () => ({ ok: false as const, problem: { kind: 'refused' } }) })
     expect(remembered).toEqual(['production.scan.report'])
-    expect(src('./me/Me.tsx')).toContain('record: myRecordOf(queueSnapshot.items, me.worker.id, sent),')
+    // owr-s5-39 step 8: the same rows, each kept department named in the floor's language of now
+    expect(src('./me/Me.tsx')).toContain('record: recordNamedNow(myRecordOf(queueSnapshot.items, me.worker.id, sent), factory),')
   })
 })
 
