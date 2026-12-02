@@ -7,7 +7,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { csvLine, downloadText, liveMatches, useLive } from '../../quality/_shared/hooks'
-import { failedRead, problemKey, reading, ready, type Notice, type Read } from '../../quality/_shared/model'
+import { failedAgain, failedRead, problemKey, reading, ready, type Notice, type Read } from '../../quality/_shared/model'
 import { checkGarment, createCertificate, getStyleFacts, listBrands, listCertificates, pickedFile, searchStyles, uploadPdf, type BrandOption, type Certificate, type PickedFile, type StyleOption } from './api'
 import { listReviews } from './renewals/api'
 import { waitingByCertificate } from './renewals/model'
@@ -75,7 +75,7 @@ function CertificatesContainer() {
       // W2a: the changes to the approved type waiting for the notified body (the column and the `changes` view).
       listReviews(api, { state: 'WAITING' }, controller.signal)
         .then((answer) => !controller.signal.aborted && setWaiting(ready(waitingByCertificate(answer.reviews))))
-        .catch((error) => !controller.signal.aborted && (error as { name?: string } | null)?.name !== 'AbortError' && setWaiting(failedRead(problemKey(error))))
+        .catch((error) => !controller.signal.aborted && (error as { name?: string } | null)?.name !== 'AbortError' && setWaiting(failedAgain(problemKey(error))))
       const register = await listCertificates(api, controller.signal)
       if (controller.signal.aborted) return
       setRows(ready(register.certificates))
@@ -85,7 +85,7 @@ function CertificatesContainer() {
       setSelected((current) => current.filter((id) => register.certificates.some((row) => row.id === id)))
     } catch (error) {
       if ((error as { name?: string } | null)?.name === 'AbortError') return
-      setRows(failedRead(problemKey(error)))
+      setRows(failedAgain(problemKey(error)))
     }
   }, [api, can.view])
 

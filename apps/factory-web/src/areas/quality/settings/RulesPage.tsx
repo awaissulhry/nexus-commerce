@@ -7,7 +7,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/hooks'
-import { failedRead, reading, ready, type Notice, type Read } from '../_shared/model'
+import { failedAgain, failedRead, reading, ready, type Notice, type Read } from '../_shared/model'
 import {
   addStarterRules,
   createAlertRule,
@@ -101,8 +101,8 @@ export function RulesPage() {
       setAsOf(new Date().toISOString())
       setChangedElsewhere(false)
     } catch (error) {
-      setRules(failedRead(readProblemOf(error)))
-      setTenant(failedRead(readProblemOf(error)))
+      setRules(failedAgain(readProblemOf(error)))
+      setTenant(failedAgain(readProblemOf(error)))
     }
   }, [api, canView, scopeCompany])
   const loadAlerts = useCallback(async () => {
@@ -110,7 +110,7 @@ export function RulesPage() {
     try {
       setAlerts(ready(await readAlertRules(api, scopeCompany)))
     } catch (error) {
-      setAlerts(failedRead(readProblemOf(error)))
+      setAlerts(failedAgain(readProblemOf(error)))
     }
   }, [api, canView, scopeCompany])
   useEffect(() => {

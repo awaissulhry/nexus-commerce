@@ -8,7 +8,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, liveMatches, useLive } from '../../quality/_shared/hooks'
-import { failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../../quality/_shared/model'
+import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../../quality/_shared/model'
 import { createEntry, listEntries, listReporters, listStyles, previewTrace, type Entry, type PartyOption, type StyleOption, type Trace } from './api'
 import {
   addressState,
@@ -93,11 +93,15 @@ function RegisterContainer() {
   const createKey = useRef<string | null>(null)
   const request = useRef<AbortController | null>(null)
 
+  // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
+  // a new filter never shows old rows.
+  const shownAsk = useRef<string | null>(null)
   const load = useCallback(async () => {
     if (!can.registerView) return
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
+    const asked = JSON.stringify({ view, filters, query, limit })
     try {
       // B-W2b-271: "Recalls in progress" keeps the entries an ACTIVE recall names (the list's rows carry no recall).
       const [answer, recalls] = await Promise.all([
@@ -107,13 +111,14 @@ function RegisterContainer() {
       if (controller.signal.aborted) return
       const shown = viewRows(view, answer, recalls ? new Set(recalls.recalls.map((recall) => recall.entryId)) : null)
       setRows(ready(shown))
+      shownAsk.current = asked
       setPageFull(answer.length >= limit)
       setAsOf(new Date().toISOString())
       setUpdates(0)
       setSelected((current) => current.filter((id) => shown.some((row) => row.id === id)))
     } catch (error) {
       if ((error as { name?: string } | null)?.name === 'AbortError') return
-      setRows(failedRead(problemKey(error)))
+      setRows(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
     } finally {
       setLoadingMore(false)
     }

@@ -7,7 +7,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { openPreview } from '../../../admin/users/partners/preview'
 import { csvLine, downloadText, liveMatches, useLive } from '../../../quality/_shared/hooks'
-import { failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
+import { failedAgain, failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
 import { listProfiles } from '../profiles/api'
 import { toAsk } from '../profiles/model'
 import { DEPTH_NAMESPACE } from '../substances/frame/parts'
@@ -121,18 +121,23 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
 
   // ---- the list -------------------------------------------------------------------------------------------------------------
   const { shown, kind, q: words } = address
+  // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
+  // a new filter never shows old rows.
+  const shownAsk = useRef<string | null>(null)
   const readList = useCallback(async () => {
     if (!can.view) return
     const turn = ++turns.current.list
+    const asked = JSON.stringify({ shown, kind, q: words })
     try {
       const value = await listRequests(api, { shown, kind, q: words })
       if (turn !== turns.current.list) return
       setList(ready(value))
+      shownAsk.current = asked
       setAsOf(value.asOf)
       setUpdates(0)
       setSelected((current) => current.filter((id) => value.requests.some((row) => row.id === id)))
     } catch (error) {
-      if (turn === turns.current.list) setList(failedRead(problemKey(error)))
+      if (turn === turns.current.list) setList(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
     }
   }, [api, can.view, shown, kind, words])
   useEffect(() => {
@@ -151,7 +156,7 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
       setRecord(ready(value))
       setValidTo((current) => current || value.request.upload?.expiresOn || value.request.validTo || '')
     } catch (error) {
-      if (turn === turns.current.record) setRecord(failedRead(problemKey(error)))
+      if (turn === turns.current.record) setRecord(failedAgain(problemKey(error)))
     }
   }, [api, can.view, openId])
   useEffect(() => {

@@ -22,7 +22,7 @@ import {
   type RecordAddress,
   type RecordDoc,
 } from '../model'
-import { failedRead, loadingRead, readyRead, type PageNotice, type PreviewState, type Read } from '../view-model'
+import { failedAgain, failedRead, loadingRead, readyRead, type PageNotice, type PreviewState, type Read } from '../view-model'
 import { RecordView } from '../view/RecordView'
 
 /** One document as the record: the declaration route for every kind, the leaflet's own route for user information. */
@@ -97,7 +97,7 @@ export function DeclarationRecord({ documentId }: { documentId: string }) {
       setChangedAt(null)
       return record
     } catch (error) {
-      setRead(failedRead(problemOf(error).key))
+      setRead(failedAgain(problemOf(error).key))
       return null
     }
   }, [api, can.view, documentId])

@@ -6,7 +6,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../../_shared/hooks'
-import { failedRead, reading, ready, type Notice, type Read } from '../../_shared/model'
+import { failedAgain, failedRead, reading, ready, type Notice, type Read } from '../../_shared/model'
 import { approveVersion, draftVersion, editPlan, readPlan, readProfiles, readVersion, retireVersion, saveVersion, submitVersion, type PlanRecord as PlanRecordData, type ProfilesAnswer, type VersionRecord } from '../api'
 import {
   appliesBody,
@@ -96,7 +96,7 @@ export function PlanRecord({ planId }: { planId: string }) {
         else take(answer)
         return answer
       } catch (error) {
-        setRecord(failedRead(problemOf(error)))
+        setRecord(failedAgain(problemOf(error)))
         return null
       }
     },

@@ -7,7 +7,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { csvLine, downloadText, liveMatches, useLive } from '../../quality/_shared/hooks'
-import { failedRead, problemKey, reading, ready, type Notice, type Read } from '../../quality/_shared/model'
+import { failedAgain, failedRead, problemKey, reading, ready, type Notice, type Read } from '../../quality/_shared/model'
 import { createTemplate, findStyles, getStyle, listTemplates, type LabelTemplate, type StyleRow } from './api'
 import { LABEL_EVENTS, labelHref, labelsCan, labelsCsvRows, mmTyped, NEW_LABEL, viewOf, type LabelView, type NewLabelDraft } from './model'
 import { LabelsMessages } from './view/parts'
@@ -90,7 +90,7 @@ function LabelsContainer() {
       void loadDepth(answer.templates, controller.signal)
     } catch (error) {
       if ((error as { name?: string } | null)?.name === 'AbortError') return
-      setRows(failedRead(problemKey(error)))
+      setRows(failedAgain(problemKey(error)))
     }
   }, [api, can.view, loadDepth])
 

@@ -1,3 +1,4 @@
+import { keptOnFailure } from '../../../../shell/live/bus'
 import { LAWFUL_BASES, PRIVACY_LIMITS } from '@nexus/factory-domain/parties/contact-privacy/privacy'
 import { REQUIREMENT_KINDS, REQUIREMENT_LIMITS, REQUIREMENT_STAGES } from '@nexus/factory-domain/parties/requirements/requirements'
 import type { AccessCopy, Erased, HoldReason, LawfulBasis, PrivacyContact, Requirement, RequirementBody, RequirementKind, RequirementStage } from './api'
@@ -22,6 +23,16 @@ export type Read<T> = { readonly status: 'loading' } | { readonly status: 'error
 export const LOADING = { status: 'loading' } as const
 export const ready = <T>(value: T): Read<T> => ({ status: 'ready', value })
 export const failedRead = (problem: string): Read<never> => ({ status: 'error', problem })
+/**
+ * owr-b-40: a read that failed, as a state update. While the page shows what it read before, it stays as it is — the record,
+ * the list, the person's typing — and the frame says quietly that it could not refresh (with Retry); with nothing shown yet it
+ * is the failure (the page's error view, as before). For the reads a live hint, a reconnect or the fallback poll repeats.
+ * One call = one failure (keptOnFailure): React running the update again marks the tab only once.
+ */
+export const failedAgain = (problem: string) => {
+  const kept = keptOnFailure<Read<unknown> | null>(failedRead(problem), (current) => current?.status === 'ready')
+  return <R extends Read<unknown> | null>(current: R): R => kept(current) as R
+}
 
 export const KINDS = REQUIREMENT_KINDS
 export const STAGES = REQUIREMENT_STAGES

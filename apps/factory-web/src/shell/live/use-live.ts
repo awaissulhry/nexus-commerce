@@ -31,3 +31,13 @@ export function useLiveState(): LiveState {
     () => 'connecting',
   )
 }
+
+/** owr-b-40: whether a page's background read failed (the page kept what it showed): the frame's quiet "Couldn't refresh — Retry". */
+export function useLiveStale(): boolean {
+  return useSyncExternalStore(
+    (onState) => liveBus().watch(onState),
+    () => liveBus().stale(),
+    () => false,
+  )
+}
+

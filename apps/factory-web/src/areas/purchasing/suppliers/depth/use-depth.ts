@@ -54,6 +54,7 @@ import {
   dueInstant,
   dueProblem,
   EMPTY_PROPOSAL,
+  failedAgain,
   failedRead,
   LOADING,
   phoneMatches,
@@ -117,11 +118,11 @@ export function useSupplierDepth(partyId: string) {
   const [receipts, setReceipts] = useState<Read<readonly ReceiptRow[]> | null>(can.receipts ? LOADING : null)
   const [claims, setClaims] = useState<Read<readonly ClaimRow[]> | null>(can.claims ? LOADING : null)
 
-  const readOne = useCallback(async <T,>(work: () => Promise<T>, set: (read: Read<T>) => void) => {
+  const readOne = useCallback(async <T,>(work: () => Promise<T>, set: (read: Read<T> | ReturnType<typeof failedAgain>) => void) => {
     try {
       set(ready(await work()))
     } catch (error) {
-      set(failedRead(problemOf(error)))
+      set(failedAgain(problemOf(error)))
     }
   }, [])
 

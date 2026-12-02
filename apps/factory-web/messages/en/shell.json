@@ -540,7 +540,10 @@
   },
   "live": {
     "paused": "Updates paused — reconnecting…",
-    "offline": "Not live: reading again every 30 s"
+    "offline": "Not live: reading again every 30 s",
+    "stale": "Couldn't refresh",
+    "staleTip": "What you see is the last read that answered; your typing is kept. Retry reads the page again.",
+    "retry": "Retry"
   },
   "window": {
     "back": "Back to Office",

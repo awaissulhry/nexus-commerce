@@ -7,7 +7,7 @@ import { useLocale } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { liveMatches, STEP_UP_CLOSED, useLive } from '../_shared/hooks'
-import { failedRead, reading, ready, type Notice, type Read } from '../_shared/model'
+import { failedAgain, failedRead, reading, ready, type Notice, type Read } from '../_shared/model'
 import {
   addStarter,
   assignProfile,
@@ -115,7 +115,7 @@ export function PlansPage() {
       setPlans(ready(await readPlans(api, { companyId, stage: address.stage, status: address.status, q: address.q })))
       setAsOf(new Date().toISOString())
     } catch (error) {
-      setPlans(failedRead(problemOf(error)))
+      setPlans(failedAgain(problemOf(error)))
     }
   }, [api, can.view, companyId, address.stage, address.status, address.q])
   const loadStarter = useCallback(async () => {
@@ -136,7 +136,7 @@ export function PlansPage() {
         if (!keepDrafts) setProfileDrafts(answer.profiles.map(profileDraftOf))
         return answer
       } catch (error) {
-        setProfiles(failedRead(problemOf(error)))
+        setProfiles(failedAgain(problemOf(error)))
         return null
       }
     },
@@ -151,7 +151,7 @@ export function PlansPage() {
         if (!keepDrafts) setRuleDrafts(answer.rules.map(ruleDraftOf))
         return answer
       } catch (error) {
-        setRules(failedRead(problemOf(error)))
+        setRules(failedAgain(problemOf(error)))
         return null
       }
     },

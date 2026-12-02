@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../../../quality/_shared/hooks'
-import { failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
+import { failedAgain, failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
 import {
   answerDistributorNotice,
   answerRequest,
@@ -122,7 +122,7 @@ export function useDepth({
     try {
       setSurveillance(ready(await getSurveillance(api, entry.id)))
     } catch (error) {
-      setSurveillance((current) => (current.value ? current : failedRead(problemKey(error))))
+      setSurveillance(failedAgain(problemKey(error)))
     }
     try {
       setRecipients(ready(await getRecipients(api, entry.id)))

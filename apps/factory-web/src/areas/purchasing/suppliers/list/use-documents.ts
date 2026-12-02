@@ -5,7 +5,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { askForDocuments, readDocumentsSummary, readSuppliers, type DocumentsSummary, type SupplierDocuments, type SupplierRow } from '../depth/api'
-import { ASK_MAX, depthCan, dueInstant, dueProblem, failedRead, LOADING, problemOf, ready, valueOf, type Read } from '../depth/model'
+import { ASK_MAX, depthCan, dueInstant, dueProblem, failedAgain, failedRead, LOADING, problemOf, ready, valueOf, type Read } from '../depth/model'
 import { todayOf } from '../depth/use-depth'
 import type { RequestRun } from './view/RequestDialog'
 
@@ -36,7 +36,7 @@ export function useSupplierDocuments() {
     try {
       setSummary(ready(await readDocumentsSummary(api, companyId)))
     } catch (error) {
-      setSummary(failedRead(problemOf(error)))
+      setSummary(failedAgain(problemOf(error)))
     }
   }, [api, companyId])
 

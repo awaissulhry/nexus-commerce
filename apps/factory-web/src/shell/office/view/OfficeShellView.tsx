@@ -8,7 +8,7 @@ import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
-import { Kbd, ToolbarButton } from '@nexus/ui/primitives'
+import { Button, Kbd, ToolbarButton } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useTheme } from '../../../lib/theme/use-theme'
@@ -87,6 +87,8 @@ export interface OfficeShellViewModel {
   frame?: OfficeFrame
   /** B-W2b-05 (COL-077): the tab's live connection, said in the band (absent: not said, as in most design cases). */
   live?: LiveState
+  /** owr-b-40: a page's background read failed and the page kept what it showed: the quiet "Couldn't refresh — Retry". */
+  stale?: boolean
   /** B-W2b-05 (PLT-162): the page of each area the person used last (owr-b-3: the phone person menu's area rows open there). */
   lastPages?: LastPages
   switcher: CompanySwitcherViewModel
@@ -141,6 +143,8 @@ export interface OfficeShellViewProps {
   onSignOut?: () => void
   /** B-W2a-32: the palette's field changed (the container searches the records). */
   onPaletteQuery?: (query: string) => void
+  /** owr-b-40: the quiet line's Retry (the live shell: every page reads again). */
+  onRefresh?: () => void
 }
 
 /** Next's Link for the DS rail and bottom bar (they take the app's link). */
@@ -154,7 +158,7 @@ const ShellLink = forwardRef<HTMLAnchorElement, RailLinkProps & { onClick?: () =
 
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
-export function OfficeShellView({ model, children, onNavigate, onSiteChange, onSignOut, onPaletteQuery }: OfficeShellViewProps) {
+export function OfficeShellView({ model, children, onNavigate, onSiteChange, onSignOut, onPaletteQuery, onRefresh }: OfficeShellViewProps) {
   const t = useT('shell')
   const named = useScopedT('shell')
   // B-W2b-F41: AppRail's and WorkspaceSubheader's words in the person's language, read from the catalogue as
@@ -236,12 +240,34 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   // B-W2b-05 (COL-077) → owr-b-3 W12 (the Owner's walk: the design's heads say nothing of the live connection): NOTHING while live updates
   // work (or connect); only when they are lost, ONE short honest notice — "Updates paused — reconnecting…" (its tip: the 30 s fallback
   // read). The same element in a list head, a record band (the slot's `status`) and a window's bar.
-  const liveStatus =
+  const paused =
     model.live === 'offline' ? (
       <span className="fw-live fw-live-offline" role="status" title={t('live.offline')}>
         <span className="fw-live-dot" aria-hidden="true" />
         <span className="fw-live-word">{t('live.paused')}</span>
       </span>
+    ) : null
+  // owr-b-40 (the lead's line from S4's sweep; no own design — the design's pattern, 00 §3.3 "1 change not saved — Retry"): a page's
+  // background read failed, the page kept what it showed (the record, the typing); the same slot says so quietly, with Retry.
+  const stale = model.stale ? (
+    <span className="fw-live fw-live-stale">
+      <span className="fw-live-dot" aria-hidden="true" />
+      <span className="fw-live-word" role="status" title={t('live.staleTip')}>
+        {t('live.stale')}
+      </span>
+      {onRefresh && (
+        <Button size="sm" variant="quiet" onClick={onRefresh}>
+          {t('live.retry')}
+        </Button>
+      )}
+    </span>
+  ) : null
+  const liveStatus =
+    paused || stale ? (
+      <>
+        {paused}
+        {stale}
+      </>
     ) : undefined
   // ---- B-TH-213: a record page claims the band row (its band replaces the crumbs; the live notice stays beside it) ----
   // owr-b-21: the slot gives only the "updates paused" notice — no Print (the design draws none in any band).

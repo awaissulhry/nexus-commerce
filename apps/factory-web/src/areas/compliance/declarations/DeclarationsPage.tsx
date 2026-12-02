@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useLive } from '../../quality/_shared/hooks'
 import { createDraft, listDeclarations, readCoverage, readPreview, readUnrecorded, recordShipment, startTranslations, type Coverage, type CoverageRow, type ListAnswer } from './api'
 import { addressOf, addressText, cellAction, declarationsCan, isDeclarationsChange, languageCheck, problemOf, readProblemOf, recordHref, rowsCsv, withAddress, type DeclarationsAddress } from './model'
-import { failedRead, loadingRead, readyRead, type LanguageCheckState, type NewState, type PageNotice, type Read, type TranslateState, type UnrecordedState } from './view-model'
+import { failedAgain, failedRead, loadingRead, readyRead, type LanguageCheckState, type NewState, type PageNotice, type Read, type TranslateState, type UnrecordedState } from './view-model'
 import { languageOptions } from './view/dialogs'
 import { DeclarationsView } from './view/DeclarationsView'
 
@@ -81,23 +81,28 @@ export function DeclarationsPage() {
       const value = await readCoverage(api, null)
       if (turn === turns.current.coverage) setCoverage(readyRead(value))
     } catch (error) {
-      if (turn === turns.current.coverage) setCoverage(failedRead(readProblemOf(error)))
+      if (turn === turns.current.coverage) setCoverage(failedAgain(readProblemOf(error)))
     }
   }, [api, can.view])
 
   const { kind, status, origin, language, q } = address
+  // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
+  // a new filter never shows old rows.
+  const shownAsk = useRef<string | null>(null)
   const readListNow = useCallback(async () => {
     if (!can.view) return
     const turn = ++turns.current.list
+    const asked = JSON.stringify({ kind, status, origin, language, q })
     try {
       const value = await listDeclarations(api, { kind, status, origin, language, q })
       if (turn !== turns.current.list) return
       setList(readyRead(value))
+      shownAsk.current = asked
       setReadAt(new Date().toISOString())
       setUpdates(0)
       setSelected((current) => current.filter((id) => value.declarations.some((row) => row.id === id)))
     } catch (error) {
-      if (turn === turns.current.list) setList(failedRead(readProblemOf(error)))
+      if (turn === turns.current.list) setList(shownAsk.current === asked ? failedAgain(readProblemOf(error)) : failedRead(readProblemOf(error)))
     }
   }, [api, can.view, kind, status, origin, language, q])
 
