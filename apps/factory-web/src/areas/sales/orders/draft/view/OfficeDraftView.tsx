@@ -101,6 +101,8 @@ export interface OfficeDraftModel {
   /** owb-of-wf3 (the design's canEditOrder): a SENT order this reader may add a line to (orders.manage over it: the server's right);
    * owb-of-wf5: and whose lines it changes and takes out (owr-s2-27b: on its Lines tab, the order page's face — SentLines). */
   sentAdds?: boolean
+  /** owr-s2-fl6 (row 9 on a DRAFT; prototype rec.js:385): "Add a column…" / "Columns · n…" on a DRAFT's lines (orders.manage). */
+  draftColumns?: boolean
   /** owr-s2-fl4 (full list row 10): Restrict on the floor of the Draft / Sent order (DraftOverview's `restrict`); null: not read. */
   restrict?: { readonly now: { readonly by: string; readonly at: string } | null; readonly may: boolean; readonly busy: boolean; readonly onRestrict: (restricted: boolean) => void } | null
   /** owb-of5: the band of a Draft or Sent order (owb-of1's read; null: not read, or before of1 — the band reads the draft itself). */
@@ -208,6 +210,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         uploads: model.uploads,
         keys: [{ keys: ['⌘', '↵'], words: t('cf.go') }],
         customer: model.customer?.name ?? null,
+        columnsDoor: model.draftColumns === true, // owr-s2-fl6
       }}
       actions={{
         onHeader: actions?.onHeader,
@@ -217,6 +220,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         onDismissNotice: actions?.onDismissNotice,
         files: actions?.files,
         table: actions?.table,
+        ownColumns: actions?.ownColumns, // owr-s2-fl6: the same window and port as the Sent lines
         onStillOpen: (entry) => actions?.onStillOpen?.(entry.rowId),
       }}
       onSendKey={() => (model.mayConfirm && record ? actions?.confirm?.onOpen?.() : undefined)}

@@ -89,6 +89,8 @@ export interface DraftPageActions {
   table?: ProductsTableActions
   /** owb-po3: the ONE lines table's own actions (they win over `table`). */
   lines?: OrderLinesActions
+  /** owr-s2-fl6 (row 9 on a DRAFT; prototype rec.js:385): the customer's own columns, joined to the `table`-mapped actions (SentLines' way). */
+  ownColumns?: Pick<OrderLinesActions, 'onOwnValue' | 'onColumns'>
   /** A Still open item: the focus moves to its row (or the date card). */
   onStillOpen?: (entry: StillOpenEntry) => void
 }
@@ -328,7 +330,8 @@ function LinesCard({ model, request, actions, below, door }: { model: DraftPageM
   const kinds: NewDesignKind[] = model.kinds ? [...model.kinds] : (request?.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] }))
   const typed = actions?.lines?.onPieces !== undefined
   const rows: LineRow[] = request ? lineRowsOfDraft(request, { styles, kinds }).map((row) => (typed ? row : { ...row, pieces: { ...row.pieces, typed: false } })) : []
-  const lines = actions?.lines ?? linesFromTable(actions?.table, rows, kinds)
+  const fromTable = linesFromTable(actions?.table, rows, kinds)
+  const lines = actions?.lines ?? (fromTable ? { ...fromTable, ...(actions?.ownColumns ?? {}) } : undefined)
   const count = rows.length
   return (
     <Card padded>
