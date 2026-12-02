@@ -366,7 +366,7 @@ const fewerRed = (value: Order): DraftHistory => setCell(setCell(EMPTY_HISTORY, 
 /** Black 50 one fewer under cut. */
 const fewerBlack50 = (value: Order): DraftHistory => setCell(EMPTY_HISTORY, value, LINE_BLK, '50', 1)
 /** The Review window with the server's preview of the draft. */
-const reviewOf = (preview: AmendPreview | null, over: Partial<ReviewState> = {}): ReviewState => ({ phase: preview ? 'ready' : 'reading', key: 'design', preview, problem: null, why: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
+const reviewOf = (preview: AmendPreview | null, over: Partial<ReviewState> = {}): ReviewState => ({ phase: preview ? 'ready' : 'reading', key: 'design', preview, problem: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
 /** The same preview as the API answers it to Sales (no price grain): no prices, no amounts — only "The amount changes". */
 const SALES_PREVIEW: AmendPreview = { ...AMEND_PREVIEW, amountChanges: true, diff: AMEND_PREVIEW.diff ? { lines: AMEND_PREVIEW.diff.lines, header: AMEND_PREVIEW.diff.header, prices: [], reacceptanceNeeded: AMEND_PREVIEW.diff.reacceptanceNeeded } : null }
 /** A case's tab holding `history` (Undo offered once something was typed). */

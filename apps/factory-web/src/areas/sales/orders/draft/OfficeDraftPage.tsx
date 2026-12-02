@@ -39,6 +39,7 @@ import { draftLoadOf } from '../record/with-sales' // owr-s2-4 step 5 (O16) · o
 import { requestHeadOf, requestTitleOf } from './request-title' // owr-s2-42 item 3: the chat's title = the band's (ONE rule)
 import { useFlowWords } from '../record/flow-words' // owr-s2-42 item 3: "New order", "Draft order" (the band's words)
 import { abilitiesOf, recordTabs } from '../model' // owr-s2-4 (C-O7)
+import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
 // ---- end owb-of5
 
 /**
@@ -627,6 +628,21 @@ function OfficeDraftContainer() {
   const title = record ? requestTitleOf(requestHeadOf(band, record.request), { draft: flow('owr.band.draft'), newOrder: flow('owr.band.newOrder') }) : ''
   const thread = record ? <OfficeRecordThread docked record={{ type: 'PortalOrderRequest', id: record.request.id, companyId: null }} title={title} recordLabel={title} party={office ? { id: office.request.party.id, name: office.request.party.name } : null} partyRole="customer" /> : null
 
+  // ---- owr-s2-fl1 (full list row 1; S4's "+" on a DRAFT / SENT row of the Prices sheet): `?draft=<id>&add=1` opens this page's own
+  // "Add a line" ONCE — on a DRAFT for who keeps it (orders.manage), on a SENT order for who may change it (the confirm right, as
+  // `sentAdds` below); anything else: the page only. Then `add` leaves the address (lib/order-draft/add-door.ts).
+  const addAsked = search?.get(ADD_TERM) ?? null
+  const addDone = useRef(false)
+  useEffect(() => {
+    if (addDone.current) return
+    const status = record?.request.status ?? null
+    const door = draftAddDoorOf(addAsked, load === 'loading' ? 'reading' : record ? 'read' : 'failed', status === 'DRAFT' ? manages : status === 'SENT' ? (office?.may.confirm ?? manages) : false)
+    if (!door) return
+    addDone.current = true
+    if (door === 'open') setPending(true)
+    router.replace(withoutAddTerm(window.location.href), { scroll: false })
+  }, [addAsked, load, record, office, manages, router])
+  // ---- end owr-s2-fl1 row 1
   return (
     <OfficeDraftView
       thread={thread}

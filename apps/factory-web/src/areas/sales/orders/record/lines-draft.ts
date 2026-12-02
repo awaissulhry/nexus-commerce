@@ -526,19 +526,14 @@ export function piecesBeforeAfter(draft: LinesDraft, order: Pick<Order, 'lines'>
 
 // ---- the Review window's choices ---------------------------------------------------------------------------------------------
 
-/** "Why (optional)" quick picks (F22: one list for change, close, reopen). */
-export const WHY_PICKS = ['customer', 'mistake', 'production', 'other'] as const
-export type WhyPick = (typeof WHY_PICKS)[number]
-
 /**
- * The reason the save sends: the pick's words and the typed words ("Customer asked: two more in 52"); nothing picked or typed → none
- * (the server writes its automatic words, B-OL-004). `say` gives a pick's words in the order's language.
+ * The reason the save sends: the typed "Why (if you want)" words (prototype rec.js:397, ONE free box); nothing typed → none (the server
+ * writes its automatic words, B-OL-004). owr-s2-fl1 (full list row 17, the Owner's yes 2026-12-02): the quick picks are gone — the design
+ * has none (end list 23), and since owr-s2-42 no screen drew them.
  */
-export function reasonOf(pick: WhyPick | null, words: string, say: (pick: WhyPick) => string): string | undefined {
+export function reasonOf(words: string): string | undefined {
   const typed = words.trim()
-  const lead = pick && pick !== 'other' ? say(pick) : null
-  const text = lead && typed ? `${lead}: ${typed}` : (lead ?? typed)
-  return text ? text.slice(0, 1000) : undefined
+  return typed ? typed.slice(0, 1000) : undefined
 }
 
 /**

@@ -3,7 +3,7 @@ import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import type { StyleDetail } from '../../quotes/api'
 import type { AmendPreview, OrderStyleRow } from '../api'
 import type { Phrase } from '../model'
-import type { Clash, LinesDraft, NoteField, WhyPick } from './lines-draft'
+import type { Clash, LinesDraft, NoteField } from './lines-draft'
 import type { ServerFigures } from './lines-table' // F-OL-09
 
 /**
@@ -20,7 +20,6 @@ export interface ReviewState {
   readonly preview: AmendPreview | null
   readonly problem: Phrase | null
   /** Why (optional): one quick pick and words. */
-  readonly why: WhyPick | null
   readonly words: string
   /** The ONE tick "Ask {customer} to accept the new order"; null: as the preview suggests. */
   readonly ask: boolean | null
@@ -100,7 +99,6 @@ export interface LinesTabActions {
   readonly onReview?: () => void
   readonly onReviewClose?: () => void
   readonly onReviewRetry?: () => void
-  readonly onReviewWhy?: (pick: WhyPick | null) => void
   readonly onReviewWords?: (text: string) => void
   readonly onReviewAsk?: (on: boolean) => void
   readonly onReviewTell?: (next: { readonly words?: string }) => void

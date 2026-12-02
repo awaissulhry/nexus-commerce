@@ -166,7 +166,12 @@ export function MockupThumbs({ pagesRead }: { readonly pagesRead?: MockupPagesRe
  * xl, as window-width.css leaves an xxl (table) window in its own room; a phone keeps the bottom sheet.
  */
 const ZOOMS = [1, 1.5, 2, 2.5, 3] as const
-function BigPage({ pages, index, onIndex, shown, waiting, download, onClose }: { readonly pages: readonly MockPage[]; readonly index: number; readonly onIndex: (index: number) => void; /** The page drawn (the current one), null while it draws. */ readonly shown: ComponentProps<typeof PageThumb>['drawn']; readonly waiting: string; readonly download?: MockupPagesRead['download']; readonly onClose: () => void }): ReactElement {
+/**
+ * owr-s2-fl1 (full list row 2, for S1's "Zoom…" in the ONE file viewer; the Owner's 1A): exported as it is — the same face and props.
+ * A host feeds it from the SAME read as this page (overview/use-mockup-pages.ts useMockupPages: `pages`, `drawn` → `shown`, `download`)
+ * and must hold the 'order-record-flow' words (useFlowWords). Nothing in it is the order page's own.
+ */
+export function BigPage({ pages, index, onIndex, shown, waiting, download, onClose }: { readonly pages: readonly MockPage[]; readonly index: number; readonly onIndex: (index: number) => void; /** The page drawn (the current one), null while it draws. */ readonly shown: ComponentProps<typeof PageThumb>['drawn']; readonly waiting: string; readonly download?: MockupPagesRead['download']; readonly onClose: () => void }): ReactElement {
   const f = useFlowWords()
   const [zoom, setZoom] = useState<number>(1)
   const [refused, setRefused] = useState(false)

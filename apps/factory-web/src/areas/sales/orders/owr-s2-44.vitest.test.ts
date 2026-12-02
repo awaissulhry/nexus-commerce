@@ -109,7 +109,7 @@ describe('owr-s2-44 item 4b — W-14e: the tick a grey card, Discard the design\
   const production = demoOrder('IN_PRODUCTION')
   const draft = setCell(EMPTY_HISTORY, production, LINE_BLK, '50', 3).draft
   const preview: AmendPreview = { ...AMEND_PREVIEW, ok: true, problems: [], amountChanges: true, totalUp: true }
-  const review: ReviewState = { phase: 'ready', key: 'k', preview, problem: null, why: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false }
+  const review: ReviewState = { phase: 'ready', key: 'k', preview, problem: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false }
   const html = render(createElement(ReviewSave, { order: production, draft, review, seesPrices: true, freeze: null, floors: {}, saving: false }), 'en')
   const css = read('./record/view/lines/review-save.css')
 
