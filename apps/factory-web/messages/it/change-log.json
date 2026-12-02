@@ -61,6 +61,8 @@
     "CHANGED_ON_FLOOR": "Cambiato in reparto",
     "FLOOR_PHOTO_KEPT": "Foto del reparto tenuta in ufficio",
     "FLOOR_PHOTO_SHARED": "Foto del reparto condivisa",
+    "STAGE_BY_HAND": "Fase impostata a mano",
+    "STAGE_BY_HAND_CLEARED": "Fase a mano tolta",
     "OTHER": "Una modifica"
   },
   "what": {
@@ -102,6 +104,8 @@
     "CHANGED_ON_FLOOR": "Cesto",
     "FLOOR_PHOTO_KEPT": "Foto",
     "FLOOR_PHOTO_SHARED": "Foto",
+    "STAGE_BY_HAND": "Fase",
+    "STAGE_BY_HAND_CLEARED": "Fase",
     "OTHER": "Una modifica"
   },
   "subject": {

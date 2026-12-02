@@ -187,6 +187,9 @@ export const ORDER_LOG_ACTIONS = [
   // yes, look11): OFFICE words only — P's customer log shows a row only when P_WHAT names its `what` (core.js:458/460 portalSees),
   // and P_WHAT has no 'Photo': never on the ALLOW-list below (the customer gets the photo itself, not a log row).
   'FLOOR_PHOTO_SHARED',
+  // owr-s2-bgf3 (th9 step 11; prototype rec.js CHG_ICON "Step" rows: the order's Changes names a stage set by hand): office only.
+  'STAGE_BY_HAND',
+  'STAGE_BY_HAND_CLEARED',
   'OTHER',
 ] as const
 export type OrderLogAction = (typeof ORDER_LOG_ACTIONS)[number]
@@ -239,6 +242,8 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   CHANGED_ON_FLOOR: 'factory',
   FLOOR_PHOTO_KEPT: 'lock',
   FLOOR_PHOTO_SHARED: 'send',
+  STAGE_BY_HAND: 'factory',
+  STAGE_BY_HAND_CLEARED: 'factory',
   OTHER: 'history',
 })
 
@@ -309,6 +314,10 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   // S5 owr-s5-30 (S2's yes 2026-12-02): Keep inside of a floor photo on the order's From the floor (its order row: after { fileId }
   // only — never a file name or words).
   'production.keepFloorPhoto': 'FLOOR_PHOTO_KEPT',
+  // owr-s2-bgf3: the stage set by hand (production/brand/stage.ts: the order's own row, R6) — office words, never on the customer's
+  // ALLOW-list (a floor step, who and why stay inside; the customer reads a plain stage).
+  'production.setBrandStage': 'STAGE_BY_HAND',
+  'production.clearBrandStage': 'STAGE_BY_HAND_CLEARED',
   // ---- end owb-b7 ----
   // S5 owr-s5-33 (S2's yes 2026-12-02; P fplus.js:213 fphShare { what 'Photo', from 'From the floor', to 'Shared with the customer' }):
   // Share with the customer of a floor photo (production/baskets/from-the-floor.ts shareFloorPhoto). Its ONE row is the copy's own

@@ -69,6 +69,9 @@ describe('the actions: one word and one icon each', () => {
       'production.baskets.routeNormal': { key: 'CHANGED_ON_FLOOR', icon: 'factory' },
       // owr-s5-30 (S2's yes 2026-12-02): the office kept a floor photo inside — office words, a lock.
       'production.keepFloorPhoto': { key: 'FLOOR_PHOTO_KEPT', icon: 'lock' },
+      // owr-s2-bgf3: the stage set by hand and its clear — office words, the production mark.
+      'production.setBrandStage': { key: 'STAGE_BY_HAND', icon: 'factory' },
+      'production.clearBrandStage': { key: 'STAGE_BY_HAND_CLEARED', icon: 'factory' },
     } as const
     for (const [action, faceOf] of Object.entries(office)) {
       expect(actionFaceOf(action), action).toEqual(faceOf)
@@ -103,6 +106,8 @@ describe('the customer\'s ALLOW-list (never a hide-list)', () => {
     expect(customerMayRead({ action: 'orders.priority', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
     // owr-s5-30: the office's Keep inside of a floor photo never reaches the customer (P fplus.js:215 internal).
     expect(customerMayRead({ action: 'production.keepFloorPhoto', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
+    // owr-s2-bgf3: a stage set by hand (and its clear) never reaches the customer — who, why and "by hand" stay inside.
+    for (const action of ['production.setBrandStage', 'production.clearBrandStage']) expect(customerMayRead({ action, audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
   })
 
   // owr-s5-33 (S2's yes 2026-12-02; P fplus.js:213 fphShare): the factory shared a floor photo with the customer — its face (send).

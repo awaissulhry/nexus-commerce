@@ -342,6 +342,8 @@
       "leadOnly": "{now} now.",
       "passed": "Passed:",
       "onIt": "On it:",
+      "latest": "Latest update from the floor · {by} · {at}",
+      "latestNoName": "Latest update from the floor · {at}",
       "ask": "Ask for an update",
       "readyWord": "Ready",
       "of": "of {n}"
