@@ -328,6 +328,13 @@ body:has(.fw-office) > .fw-skip {
   color: var(--nds-topbar-fg);
 }
 
+/* owr-b-41 (BASE's after-shot of owr-b-40 on refresh 31, look row B-38): the stream down AND a read that failed draw two notices in the
+   same slot ("Updates paused — reconnecting…", then "Couldn't refresh · Retry"); the slots (the band's .fw-rcf-dstatus, a list head's
+   status, a window's bar) set no gap, and the two words touched. The band's own gap between its parts (12 px). */
+.fw-live + .fw-live {
+  margin-inline-start: var(--nds-space-12);
+}
+
 /* ── B-W2b-05: window mode (a page in its own window: no rail, no Pages, no bottom bar) ───────────────────────────── */
 .fw-window-bar {
   gap: var(--nds-space-8);
