@@ -230,6 +230,14 @@ describe('owr-b-40 — the frame says it quietly, with Retry (no own design: the
     expect(html.indexOf('fw-live-stale')).toBeGreaterThan(html.indexOf('fw-live-offline'))
   })
 
+  it('owr-b-41: two notices in one slot keep the band’s gap between them (refresh 31: "reconnecting…●Couldn’t refresh" touched)', () => {
+    const css = readFileSync(new URL('../office/office-shell.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\n\.fw-live \+ \.fw-live \{\n  margin-inline-start: var\(--nds-space-12\);\n\}/)
+    // The slots themselves set no gap (the band's status slot, record-frame.css), so the notice carries it.
+    const band = readFileSync(new URL('../../areas/_shared/record-frame/record-frame.css', import.meta.url), 'utf8')
+    expect(band).toContain('.fw-rcf-dstatus { display: inline-flex; align-items: center; }')
+  })
+
   it('the live shell wires it: the bus mark in, Retry = every page reads again, another page forgets the mark', () => {
     const shell = readFileSync(new URL('../office/OfficeShell.tsx', import.meta.url), 'utf8')
     expect(shell).toContain('const stale = useLiveStale()')
