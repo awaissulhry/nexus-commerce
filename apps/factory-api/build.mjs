@@ -47,7 +47,8 @@ const externalPackages = {
 rmSync(new URL('./dist', import.meta.url), { recursive: true, force: true })
 const result = await build({
   absWorkingDir: workspace,
-  entryPoints: ['src/index.ts', 'src/background.ts', ...routes, ...indexers, ...reports, ...calendarSources],
+  // GOLIVE step 2: the first business of a new server (`node dist/platform/admin/first-company/cli.js`).
+  entryPoints: ['src/index.ts', 'src/background.ts', 'src/platform/admin/first-company/cli.ts', ...routes, ...indexers, ...reports, ...calendarSources],
   outbase: 'src',
   outdir: 'dist',
   bundle: true,
@@ -73,4 +74,4 @@ if (doubled.length > 0) {
   for (const [input, outputs] of doubled) console.error(`  ${input}: ${outputs.join(', ')}`)
   process.exit(1)
 }
-console.log(`build: dist/index.js + dist/background.js + ${routes.length} routes file(s) + ${indexers.length} search indexer(s) + ${reports.length} report(s) + ${calendarSources.length} calendar source(s); ${outputsOf.size} modules, each in exactly one output`)
+console.log(`build: dist/index.js + dist/background.js + dist/platform/admin/first-company/cli.js + ${routes.length} routes file(s) + ${indexers.length} search indexer(s) + ${reports.length} report(s) + ${calendarSources.length} calendar source(s); ${outputsOf.size} modules, each in exactly one output`)
