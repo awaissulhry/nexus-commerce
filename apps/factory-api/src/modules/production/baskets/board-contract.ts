@@ -179,6 +179,7 @@ export const fromTheFloorContract = defineContract({
           fileId: id(),
           src: z.string().nullable(),
           at: instant(),
+          /** owr-s5-31 step 2: the basket's NAME as the floor says it ("B-0001J2": ./name basketNameOfCode), never its card code. */
           basketCode: z.string().nullable(),
           workOrderId: id(),
           shared: z.boolean(),
@@ -187,6 +188,7 @@ export const fromTheFloorContract = defineContract({
           what: output({ kind: z.enum(['QUALITY', 'STEP']), words: z.string().nullable() }).nullable(),
         }),
       ),
+      /** owr-s5-31 step 2: `basketCodes` are the baskets' NAMES as the floor says them ("B-0001J2"), as each photo's `basketCode`. */
       late: z.array(output({ id: id(), days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES), at: instant(), basketCodes: z.array(z.string()), version: z.number().int(), by: z.string().nullable() })),
       customerPhotos: output({ fromFloor: z.number().int().min(0), fromChat: z.number().int().min(0).nullable() }),
     }),

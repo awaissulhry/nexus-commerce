@@ -479,6 +479,19 @@
   align-items: center;
   gap: var(--nds-space-6);
 }
+/* owr-s5-31 step 3 (look10 S5-19 (6); P base.css:136 `.btn.sm{min-height:30px;padding:0 11px;font-size:12.5px}`, q-order.css:77 `.recpage
+   .btn.sm{min-height:44px}` under 719 px): a row's buttons 30 high on a PC, 44 on a phone. The DS `sm` button is P's sm (12.5 px, 11 px in)
+   but 28 high (--nds-control-h-sm); the DS `md` is 30 but 13 px, 13 px in — no size gives P's sm at 30, so `sm` stays and takes the DS
+   control height `md` (30) as its least; a phone-wide tab (the kit's own 719 px container) 44, as the order's other rows. A held button
+   (busy) stands in the DS tooltip's span: the rule reaches it there too. */
+.fw-ff-acts .nds-btn {
+  min-height: var(--nds-control-h-md);
+}
+@container pt (max-width: 719px) {
+  .fw-ff-acts .nds-btn {
+    min-height: 44px;
+  }
+}
 .fw-ff-grid {
   display: grid;
   gap: var(--nds-space-8);
@@ -486,6 +499,11 @@
   padding: 0;
   list-style: none;
   min-width: 0;
+}
+/* owr-s5-31 step 3 (look10 S5-19 (7); P v2.css:1161 `.fphgrid{margin-top:10px}` under the warnings): the photos stand 17 px under the
+   late rows — the kit's gap 12 (.fw-pt-body) + 5 */
+.fw-ff-rows + .fw-ff-grid {
+  margin-top: var(--nds-space-5);
 }
 .fw-ff-ph {
   display: flex;
@@ -506,7 +524,8 @@
   height: 56px;
   overflow: hidden;
   border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-lg);
+  /* owr-s5-31 step 3 (look10 S5-19 (5); P pic(…, 56) with the lg class, measured 12): the picture's corner 12 */
+  border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface-sunken);
   color: var(--nds-text-3);
 }
@@ -521,6 +540,11 @@
   gap: var(--nds-space-2);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* owr-s5-31 step 3 (look10 S5-19 (4); P v2.css:1162 `.fph-t small{font-size:12.5px}`): a photo's small line 12.5 px — the photo's only,
+   as P's rule (a warning's small line keeps the shared .fw-ff-small) */
+.fw-ff-pht > .fw-ff-small {
+  font-size: var(--nds-font-size-sm-plus);
 }
 
 /* ── owb-fl-lm4: "Asked by a team leader" (TeamAsksPart; prototype v2.css .reqrow): a row per open ask — the team's badge, the words,
