@@ -63,7 +63,9 @@ import { basketNameOfCode } from './name'
  *   POST /production/baskets/from-the-floor/photos/:fileId/keep {salesOrderId}
  *                                                          owr-s5-29 step 4 (the lead's pick A: STORED; P fplus.js:215 fphKeep
  *                                                          "Keep inside"): office only, the same right as Share with the customer
- *                                                          (files.upload + files.manage over the order, the web's mayShare); the
+ *                                                          (owr-s5-32 step 1, the lead d3 "RIGHTS = A": mayDecideOnFloorPhoto —
+ *                                                          files.upload + files.manage over the order, OR orders.manage on THAT
+ *                                                          order; the route asks workorders.view, the card's read); the
  *                                                          file is one of THAT order's floor photos the person already sees (the
  *                                                          read's own query: the order's work orders under workorders.view, the
  *                                                          brand wall), else "Photo not found." (404); once — a second keep, or a
@@ -196,6 +198,24 @@ async function reachedOrder(caller: CommandCaller, actor: Actor, salesOrderId: s
   const order = isUuid(salesOrderId) ? await caller.withClient((db) => db.salesOrder.findUnique({ where: { id: salesOrderId }, select: { id: true, companyId: true, partyId: true, status: true } })) : null
   return order && can(actor, WORKORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? order : null
 }
+
+/**
+ * owr-s5-32 (the lead d3 12-02, "RIGHTS = A"; P fplus.js:213-215 fphShare / fphShareAll / fphKeep, each `maySell()`): who may DECIDE on a
+ * floor photo of THIS order — Share with the customer or Keep inside: ONE right for both acts, said to the card (the read's `mayDecide`)
+ * and asked by both commands, always after the order was reached (reachedOrder: workorders.view, the brand wall):
+ *   files.upload + files.manage over the order's company and customer   today's right (the owner): kept as it was
+ *   OR orders.manage on THAT order (its company and customer)          sales: the person who keeps this order
+ * Nothing wider: the Sales role gets no files.manage (factory-domain auth/roles/templates.ts unchanged), and the generic
+ * POST /files/:fileId/use-on keeps its files.manage rule (platform/files/use-on.ts unchanged).
+ */
+function mayDecideOnFloorPhoto(actor: Actor, order: { readonly companyId: string; readonly partyId: string }): boolean {
+  const scope = { companyId: order.companyId, partyId: order.partyId }
+  return (can(actor, FILES_UPLOAD, scope) && can(actor, FILES_MANAGE, scope)) || can(actor, ORDERS_MANAGE, scope)
+}
+
+/** owr-s5-32: that one right in words — the 403 of Keep inside and of Share with the customer. */
+const DECIDE_NEEDS_RIGHTS =
+  'Sharing a floor photo with the customer, or keeping it inside, is for whoever manages this order: it needs the right to manage this order (or the rights to upload and to manage files).'
 
 /**
  * The order's work orders the reader sees (workorders.view: the brand wall), their help calls and (owr-s5-31 step 1) the floor's photo
@@ -365,7 +385,8 @@ export async function answerLate(caller: CommandCaller, lateId: string, body: { 
 /** owr-s5-29 step 4: Keep inside's words (the office's; a refusal is read in its danger line). */
 export const KEEP_WORDS = Object.freeze({
   notFound: 'Photo not found.',
-  needsRights: 'Keeping a floor photo inside is for whoever shares photos with the customer: it needs the rights to upload and to manage files.',
+  // owr-s5-32 step 1: the one right of both acts (mayDecideOnFloorPhoto).
+  needsRights: DECIDE_NEEDS_RIGHTS,
   kept: { code: 'KEPT_INSIDE', message: 'This photo is kept inside already.', fix: 'Read the order again: it shows it as kept inside.' },
   shared: { code: 'SHARED', message: 'The customer has this photo already: it was shared with them.', fix: 'Read the order again: it shows it as shared.' },
 })
@@ -388,9 +409,9 @@ export async function keepPhotoInside(caller: CommandCaller, fileId: string, bod
         })
       : null
   if (!order || !photo) throw new NotFoundError(KEEP_WORDS.notFound)
-  // The same right as Share with the customer (today's use-on; the web's mayShare): files.upload and files.manage over the order.
-  const scope = { companyId: order.companyId, partyId: order.partyId }
-  if (!can(actor, FILES_UPLOAD, scope) || !can(actor, FILES_MANAGE, scope)) throw new ForbiddenError(KEEP_WORDS.needsRights)
+  // owr-s5-32 step 1 (the lead d3 "RIGHTS = A"): the same right as Share with the customer — files.upload + files.manage over the order,
+  // OR orders.manage on THAT order (its company and customer). Found first (404), then refused in words (403).
+  if (!mayDecideOnFloorPhoto(actor, order)) throw new ForbiddenError(KEEP_WORDS.needsRights)
   const { result, replayed } = await command(caller, { name: 'production.keepFloorPhoto', idempotencyKey, input: { fileId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await tx.$queryRaw`SELECT "id" FROM "StoredFile" WHERE "id" = ${fileId}::uuid FOR UPDATE`

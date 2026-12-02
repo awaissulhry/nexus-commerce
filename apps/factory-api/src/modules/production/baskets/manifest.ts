@@ -37,8 +37,10 @@ export const manifest = defineManifest({
   'GET /production/baskets/from-the-floor': { audiences: ['office'], permission: 'workorders.view', scope: 'record' },
   'POST /production/baskets/late/:id/answer': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   // owr-s5-29 step 4: Keep inside of a floor photo — the office only (a floor device, a portal and a link are refused here), the same
-  // right as Share with the customer: files.manage here, files.upload and the order's customer in the handler (./from-the-floor.ts).
-  'POST /production/baskets/from-the-floor/photos/:fileId/keep': { audiences: ['office'], permission: 'files.manage', scope: 'record' },
+  // right as Share with the customer. owr-s5-32 step 1 (the lead d3 "RIGHTS = A"): the route asks the card's read right (workorders.view,
+  // which every reader of the card holds); the act's right is the handler's, on THAT order (./from-the-floor.ts mayDecideOnFloorPhoto:
+  // files.upload + files.manage, OR orders.manage on the order) — so sales, who holds no files.manage, reaches the handler.
+  'POST /production/baskets/from-the-floor/photos/:fileId/keep': { audiences: ['office'], permission: 'workorders.view', scope: 'record' },
   // owb-fl-lm4 (S5 LM round): the team leader's Team card — People missing today and ONE Ask the office for help (floor.lead, the
   // device's own site; the handler checks the worker leads a team there) — and the office's line of the open asks (production.calls
   // .view; Done is today's POST /production/calls/:callId/solve, production.calls.answer).
