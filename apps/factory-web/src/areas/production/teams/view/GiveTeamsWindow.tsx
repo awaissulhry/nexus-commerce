@@ -44,6 +44,8 @@ export interface GiveWindowModel {
   readonly candidates: readonly Candidate[]
   /** The teams of the board could not be read: "Add a team" says so. */
   readonly boardFailed: boolean
+  /** owr-b-44: the order names no site yet and the top bar has "All sites": the person chooses a site first. */
+  readonly noSite?: boolean
   readonly query: string
   readonly busy: boolean
   /** The save's failure (a key of `order-teams`). */
@@ -211,7 +213,9 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
         {model.candidates.length > SEARCH_FROM || model.query.trim() ? (
           <Input size="sm" leadingIcon={<Search size={14} aria-hidden />} value={model.query} onChange={(event) => actions.onQuery(event.target.value)} placeholder={t('give.search')} aria-label={t('give.search')} />
         ) : null}
-        {model.boardFailed ? (
+        {model.noSite ? (
+          <p className="fw-tm-quiet">{t('give.noSite')}</p>
+        ) : model.boardFailed ? (
           <p className="fw-tm-quiet">{t('give.noBoard')}</p>
         ) : model.candidates.length === 0 ? (
           <p className="fw-tm-quiet">{model.query.trim() ? t('give.noMatch', { query: model.query.trim() }) : t('give.noMore')}</p>
