@@ -4,6 +4,8 @@ import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permis
 import { isPictureType } from '@nexus/factory-domain/product/images/rules'
 import type { CommandCaller } from '../../../core/command'
 import { smallAddresses, type PresignFile } from '../../product/images/small-pictures'
+// owr-s2-pairs (the lead 12-02, after owr-s4-32): a pair shows the line's own revision's pictures, else the newest released one's — never a draft's.
+import { pairPictureRows, pairRevisionSet, pairRevisionsOf } from '../../product/images/pair-revision'
 
 /**
  * owr-s2-40 (plan.md § 3 D3 a "a line shows its front + back pair in its colour"; prototype ui.js:17-19 pagePic / orderPage, sheet.js:127
@@ -13,6 +15,8 @@ import { smallAddresses, type PresignFile } from '../../product/images/small-pic
  *   which pictures  for each side the line's colourway's own picture marked so (BASE's StyleImage.view, owr-b-1 — its main one first,
  *                   then by its place in the gallery), else one marked so with no colourway (the style's, any colour) — never another
  *                   colourway's (a wrong colour). A line naming no style, or with neither side marked, has none.
+ *   the revision    owr-s2-pairs (the portal sheet's rule, owr-s4-20c; product/images/pair-revision.ts): only the style's pictures of no
+ *                   revision and those of the line's own revision, else of the style's newest RELEASED one — never a DRAFT revision's.
  *   the brand wall  only a style of the row's OWN customer's label or of our own collection (Style.brandPartyId null or the row's party):
  *                   a line holding another customer's own-label style (never written by the sales line checks; held here too) draws
  *                   nothing — the picture of customer A's design never reaches a row of customer B, whoever reads it.
@@ -53,11 +57,15 @@ export async function sheetPairFiles(client: FactoryClient, actor: Actor, lines:
   const brands = new Map((await client.style.findMany({ where: { id: { in: unique(named.map((line) => line.styleId)) } }, select: { id: true, brandPartyId: true } })).map((style) => [style.id, style.brandPartyId]))
   const own = named.filter((line) => brands.has(line.styleId) && (brands.get(line.styleId) === null || brands.get(line.styleId) === line.partyId))
   if (own.length === 0) return out
-  const marked = await client.styleImage.findMany({
-    where: { styleId: { in: unique(own.map((line) => line.styleId)) }, view: { in: ['FRONT', 'BACK'] } },
-    select: { styleId: true, colourwayId: true, fileId: true, view: true },
-    orderBy: [{ isMain: 'desc' }, { seq: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
-  })
+  const revisions = await pairRevisionsOf(client, own)
+  const readable = pairRevisionSet(revisions)
+  const marked = (
+    await client.styleImage.findMany({
+      where: { styleId: { in: unique(own.map((line) => line.styleId)) }, view: { in: ['FRONT', 'BACK'] } },
+      select: { styleId: true, colourwayId: true, fileId: true, view: true, revisionId: true },
+      orderBy: [{ isMain: 'desc' }, { seq: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    })
+  ).filter((row) => (row.revisionId ?? null) === null || readable.has(row.revisionId!))
   const fileIds = unique(marked.map((row) => row.fileId))
   if (fileIds.length === 0) return out
   // The files the reader may open: files.read over the file's company (a style's file of no company: every reader of files).
@@ -67,7 +75,7 @@ export async function sheetPairFiles(client: FactoryClient, actor: Actor, lines:
   })
   const byId = new Map(files.filter((file) => isPictureType(file.contentType)).map((file) => [file.id, file]))
   const side = (line: (typeof own)[number], view: 'FRONT' | 'BACK'): PresignFile | null => {
-    const shown = marked.filter((row) => row.styleId === line.styleId && row.view === view && byId.has(row.fileId))
+    const shown = pairPictureRows(marked.filter((row) => row.styleId === line.styleId && row.view === view && byId.has(row.fileId)), revisions.get(line.id) ?? null)
     const row = (line.colourwayId ? shown.find((entry) => entry.colourwayId === line.colourwayId) : undefined) ?? shown.find((entry) => entry.colourwayId === null)
     return row ? byId.get(row.fileId)! : null
   }

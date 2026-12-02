@@ -26,6 +26,9 @@ import { forgetProgress } from './progress'
  *   PP-2  a picture of the order's own chosen (the Draft's pictureFileId): the row's pair null, its line keeps its own
  *   PP-3  WALL brand: customer B's Draft whose line names P1's own-label SEED-JKT-01 — no pair on its row or its line; B's sheet holds
  *         no P1 row; A's pair never says a file id, a name or a price key
+ *   PP-4  owr-s2-pairs (the lead 12-02, after owr-s4-32; the portal sheet's rule, owr-s4-20c): the jacket's ONLY front a picture of a
+ *         DRAFT revision — no line of A's sheet shows a front (its back of no revision stays); once that revision is RELEASED (the
+ *         newest), the Draft's line (no revision of its own) shows it
  */
 
 let h: Harness
@@ -94,7 +97,7 @@ async function draft(browser: Browser, subject: string): Promise<Json> {
 
 const A = { named: '', namedLine: '', plain: '', jacket: '', order: '' }
 const B = { draft: '', line: '' }
-const FILE = { front: newId(), back: newId(), chosen: newId() }
+const FILE = { front: newId(), back: newId(), chosen: newId(), draftFront: newId() }
 const BOTH = { front: { small: null }, back: { small: null } }
 
 beforeAll(async () => {
@@ -207,5 +210,41 @@ describe('owr-s2-40 the portal sheet\'s pair', { timeout: SLOW_TEST_TIMEOUT_MS }
     const mine = JSON.stringify((await sheetOf('buyer')).items.map((entry: Json) => [entry.pictures, ...entry.lines.map((line: Json) => line.pictures)]))
     expect(mine).not.toMatch(/fileId|originalName|storeAccountId|price|amount|Made-up jacket/i)
     for (const fileId of Object.values(FILE)) expect(mine).not.toContain(fileId)
+  })
+
+  it('PP-4: a DRAFT revision\'s front never reaches the customer\'s pair; once released (the newest), the Draft\'s line shows it', async () => {
+    const revision = newId()
+    const image = newId()
+    const store = (await one<{ id: string }>('SELECT id::text AS id FROM "IntegrationAccount" WHERE "tenantId" = $1 LIMIT 1', [T])).id
+    await planted([
+      // The style's own front of no revision is unmarked for this case: the draft's front is the only one.
+      { sql: `UPDATE "StyleImage" SET view = NULL WHERE "fileId" = $1`, values: [FILE.front] },
+      { sql: `INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision, status) VALUES ($1, $2, $3, (SELECT COALESCE(MAX(revision), 0) + 1 FROM "StyleRevision" WHERE "styleId" = $3), 'DRAFT')`, values: [revision, T, A.jacket] },
+      {
+        sql: `INSERT INTO "StoredFile" (id, "tenantId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility)
+              VALUES ($1, $2, 'Style', $3, 'PHOTO', 'Made-up draft front.jpg', 'image/jpeg', 2400, repeat('0', 64), $4, $5, 'AVAILABLE', '{OFFICE}'::"FileAudience"[])`,
+        values: [FILE.draftFront, T, A.jacket, store, `test/${FILE.draftFront}`],
+      },
+      { sql: `INSERT INTO "StyleImage" (id, "tenantId", "styleId", "revisionId", "colourwayId", "fileId", kind, seq, "isMain", view) VALUES ($1, $2, $3, $4, NULL, $5, 'PHOTO', 200, false, 'FRONT'::"StyleImageView")`, values: [image, T, A.jacket, revision, FILE.draftFront] },
+    ])
+    try {
+      const sheet = await sheetOf('buyer')
+      const named = sheet.items.find((row: Json) => row.id === A.named)
+      expect(named.lines.find((line: Json) => line.id === A.namedLine).pictures).toEqual({ front: null, back: { small: null } })
+      const order = sheet.items.find((row: Json) => row.id === A.order)
+      for (const line of order.lines) expect(line.pictures?.front ?? null, line.id).toBeNull()
+      expect(JSON.stringify(sheet)).not.toContain(FILE.draftFront)
+      // Released (and the newest): the Draft's line, with no revision of its own, shows its front.
+      await planted([{ sql: `UPDATE "StyleRevision" SET status = 'RELEASED' WHERE id = $1`, values: [revision] }])
+      const released = (await sheetOf('buyer')).items.find((row: Json) => row.id === A.named)
+      expect(released.lines.find((line: Json) => line.id === A.namedLine).pictures).toEqual(BOTH)
+    } finally {
+      await planted([
+        { sql: `DELETE FROM "StyleImage" WHERE id = $1`, values: [image] },
+        { sql: `DELETE FROM "StoredFile" WHERE id = $1`, values: [FILE.draftFront] },
+        { sql: `DELETE FROM "StyleRevision" WHERE id = $1`, values: [revision] },
+        { sql: `UPDATE "StyleImage" SET view = 'FRONT'::"StyleImageView" WHERE "fileId" = $1`, values: [FILE.front] },
+      ])
+    }
   })
 })

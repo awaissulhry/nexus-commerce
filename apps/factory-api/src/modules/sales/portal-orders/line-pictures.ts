@@ -4,6 +4,8 @@ import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../pr
 // owr-s2-1 P11 c (D3 a): the front + back pair — the content wall and the picture types, as every portal read of pictures.
 import { isPictureType } from '@nexus/factory-domain/product/images/rules'
 import { contentWalledFor } from '../../../platform/files/content-wall'
+// owr-s2-pairs (the lead 12-02, after owr-s4-32): a pair shows the line's own revision's pictures, else the newest released one's — never a draft's.
+import { pairPictureRows, pairRevisionSet, pairRevisionsOf } from '../../product/images/pair-revision'
 
 /** A line's small picture as every portal line answers it (B-SA-046d's shape): only the small preview's address; null: none. */
 export type LinePicture = { readonly small: { readonly url: string; readonly expiresAt: string } | null } | null
@@ -44,6 +46,8 @@ export type LinePair = { readonly front: LinePicture; readonly back: LinePicture
  * another colourway's (a wrong colour). The same walls as `linePicturesFor`: a style of this customer's own label or of our own
  * collection only, read in the tenant's scope for the party, the content wall, AVAILABLE picture files only, and only the SMALL
  * preview's address presigned as the tenant's system. A line naming no style, or with neither side marked, is null.
+ * owr-s2-pairs (the portal sheet's rule, owr-s4-20c): only the style's pictures of no revision and those of the line's own revision,
+ * else of the style's newest RELEASED one (product/images/pair-revision.ts) — a DRAFT revision's picture never reaches a customer.
  */
 export async function linePairsFor(
   inTenant: <T>(work: (client: FactoryClient) => Promise<T>) => Promise<T>,
@@ -56,22 +60,26 @@ export async function linePairsFor(
   const found = await inTenant(async (client) => {
     const styleIds = [...new Set(wanted.map((line) => line.styleId))]
     const allowed = new Set((await client.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true } })).map((row) => row.id))
+    const revisions = allowed.size > 0 ? await pairRevisionsOf(client, wanted.filter((line) => allowed.has(line.styleId))) : new Map<string, string | null>()
+    const readable = pairRevisionSet(revisions)
     const rows = allowed.size > 0
-      ? await client.styleImage.findMany({
-          where: { styleId: { in: [...allowed] }, view: { in: ['FRONT', 'BACK'] } },
-          select: { styleId: true, colourwayId: true, fileId: true, view: true },
-          orderBy: [{ isMain: 'desc' }, { seq: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
-        })
+      ? (
+          await client.styleImage.findMany({
+            where: { styleId: { in: [...allowed] }, view: { in: ['FRONT', 'BACK'] } },
+            select: { styleId: true, colourwayId: true, fileId: true, view: true, revisionId: true },
+            orderBy: [{ isMain: 'desc' }, { seq: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+          })
+        ).filter((row) => (row.revisionId ?? null) === null || readable.has(row.revisionId!))
       : []
     const fileIds = [...new Set(rows.map((row) => row.fileId))]
     const files = fileIds.length > 0 ? await client.storedFile.findMany({ where: { id: { in: fileIds }, status: 'AVAILABLE' }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }) : []
     const walled = files.length > 0 ? await contentWalledFor(client, partyId, files.map((file) => file.id)) : new Set<string>()
-    return { rows, files: files.filter((file) => !walled.has(file.id) && isPictureType(file.contentType)) }
+    return { rows, revisions, files: files.filter((file) => !walled.has(file.id) && isPictureType(file.contentType)) }
   })
   const byId = new Map(found.files.map((file) => [file.id, file]))
   const addresses = byId.size > 0 ? await smallAddresses(system, [...byId.values()]) : new Map<string, { url: string; expiresAt: string }>()
   const side = (line: (typeof wanted)[number], view: 'FRONT' | 'BACK'): LinePicture => {
-    const marked = found.rows.filter((row) => row.styleId === line.styleId && row.view === view && byId.has(row.fileId))
+    const marked = pairPictureRows(found.rows.filter((row) => row.styleId === line.styleId && row.view === view && byId.has(row.fileId)), found.revisions.get(line.id) ?? null)
     const row = (line.colourwayId ? marked.find((entry) => entry.colourwayId === line.colourwayId) : undefined) ?? marked.find((entry) => entry.colourwayId === null)
     return row ? { small: addresses.get(row.fileId) ?? null } : null
   }
