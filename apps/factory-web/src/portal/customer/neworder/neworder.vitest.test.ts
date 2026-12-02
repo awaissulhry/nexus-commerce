@@ -1049,12 +1049,22 @@ describe('owr-s2-12 P4: no "Add from" row; "Remake of order N" in the Subject', 
 })
 
 
-// owr-s4-14b (S2's yes, shared-asks 30 Nov; prototype prod.js SP-5): the portal product page's inline "Ask for the change" opens New order
-// with `styles=<id>&change=<words>`; the carried-style effect puts the words (cut at 200) after the carried product line — never dropped.
-describe('owr-s4-14b: the typed change words come along (change=)', () => {
-  it('the carried-style effect reads change=, cuts it at 200 and adds it after the product line', () => {
+// Pin moved (owr-s2-fl5; was owr-s4-14b): the product page's "Ask for the change" is a customer change ask of its own since S4's #2575
+// (full list row 12), so nobody opens New order with `change=` any more — the carried-style effect reads no `change=` and adds no words.
+describe('owr-s2-fl5: New order reads no change= any more', () => {
+  it('the carried-style effect carries the products only', () => {
     const page = readFileSync(new URL('./ComposePage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain("const change = (search?.get('change') ?? '').trim().slice(0, 200)")
-    expect(page).toContain('const text = styled && change ? { ...styled, lines: [...styled.lines, change] } : styled')
+    expect(page).not.toContain("get('change')")
+    expect(page).toContain('const text = styled\n')
+  })
+})
+
+// owr-s2-fl5 (the Owner's 4A, 2026-12-02: a portal product with no agreed price shows NO price, as the design — prototype portal.js:75-76
+// shows only "agreed €X" on a line): the size picker draws no list price per colour any more.
+describe('owr-s2-fl5: the picker shows no list price per colour (4A)', () => {
+  it('the size picker has no "colour: price" line', () => {
+    const dialogs = readFileSync(new URL('./view/Dialogs.tsx', import.meta.url), 'utf8')
+    expect(dialogs).not.toContain('colourway.price')
+    expect(dialogs).not.toContain('words.price(')
   })
 })

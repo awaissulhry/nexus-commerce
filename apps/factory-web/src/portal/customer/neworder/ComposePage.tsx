@@ -283,9 +283,6 @@ function ComposeContainer() {
     const styles = stylesOf(search?.get('styles'))
     const reorder = search?.get('reorder') ?? null
     const line = search?.get('line') ?? null
-    // owr-s4-14b (S2's yes, shared-asks 30 Nov): the words typed in the product page's "What must change?" (prototype prod.js SP-5) come
-    // along as `change=` (cut at 200) and stand after the carried product line — never dropped.
-    const change = (search?.get('change') ?? '').trim().slice(0, 200)
     if (styles.length === 0 && !reorder) return
     carried.current = true
     void (async () => {
@@ -294,7 +291,8 @@ function ComposeContainer() {
           const details = await Promise.all(styles.slice(0, 5).map((id) => fetchStyle(api, id).then((detail) => detail.style).catch(() => null)))
           const found = details.filter((style): style is NonNullable<typeof style> => style !== null)
           const styled = stylesText(found, locale, t)
-          const text = styled && change ? { ...styled, lines: [...styled.lines, change] } : styled
+          // owr-s2-fl5: no `change=` any more — the product page's "Ask for the change" is a customer change ask of its own (S4's #2575).
+          const text = styled
           if (text) {
             setDraft((current) => {
               const next = withCarried(current, text)

@@ -182,11 +182,8 @@ export function StylePickerDialog({ model, actions }: { model: PickerModel; acti
             return (
               <section key={styleId} className="fw-pno-section" aria-label={title}>
                 <h3 className="fw-pno-h3">{title}</h3>
-                {entry.detail.seesPrices ? (
-                  <p className="fw-pno-quiet">
-                    {style.colourways.map((colourway) => `${colourway.name}: ${words.price(colourway.price, entry.detail!.currency) ?? '—'}`).join(' · ')}
-                  </p>
-                ) : null}
+                {/* owr-s2-fl5 (the Owner's 4A, 2026-12-02; prototype portal.js:75-76): no list price per colour here — a line says its AGREED
+                    price once its product and leather are chosen ("agreed €X"), and a product with no agreed price shows none. */}
                 {taken.map((colourway) => (
                   <p key={colourway.id} className="fw-pno-quiet">
                     {t('picker.onDraft', { colour: colourway.name, seq: model.onDraft[`${styleId}|${colourway.id}`]! })}
