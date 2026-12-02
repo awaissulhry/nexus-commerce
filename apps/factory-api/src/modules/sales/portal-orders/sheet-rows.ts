@@ -7,7 +7,7 @@ import { orderLifeOf, type LifeNote, type OrderLife } from '@nexus/factory-domai
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { lineModelOf, materialOf, sizesText, type LineModel } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
-import { PORTAL_ORDER_DRAFTS_EDIT, PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal-ordering/permissions'
+import { PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 import { DESIGN_APPROVAL_KINDS, DRAFT_ROW_WORDS, isLate, waitsOf, type SheetRowKind, type SheetWait } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import type { CustomerOrderStatus } from '@nexus/factory-domain/sales/portal-orders/status'
 import { unreadCounts, UNREAD_MAX } from '../../../platform/threads/reads'
@@ -17,7 +17,7 @@ import { piecesOfLine } from '../portal-ordering/people'
 import { listRequests } from '../portal-ordering/requests'
 import { readLines as readDraftLines, readPeople as readDraftPeople } from '../portal-ordering/store'
 import { portalWriter } from '../portal-ordering/writer'
-import type { PortalReader } from './access'
+import { isDraftKeeper, type PortalReader } from './access'
 import type { PortalOrderList } from './orders'
 import { readLines as readOrderLines, readShipments } from './store'
 import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // owb- po2.6 (S3's ss1, imported)
@@ -118,8 +118,8 @@ function draftFound(q: string | undefined, words: readonly (string | null)[]): b
 
 /** The party's drafts as sheet rows (see the file's head), each with what its row needs to say beside it. */
 export async function draftRows(app: FastifyInstance, request: FastifyRequest, reader: PortalReader, q: string | undefined): Promise<{ readonly rows: SheetItem[]; readonly facts: Map<string, DraftFacts> }> {
-  const scope = { companyId: reader.session.company.id, partyId: reader.session.partyId }
-  if (!can(reader.actor, PORTAL_ORDER_DRAFTS_EDIT, scope)) return { rows: [], facts: new Map() }
+  // owr-s2-fl3: the reader keeps drafts — ./access isDraftKeeper, the ONE rule of the list's drafts option and the card's count too.
+  if (!isDraftKeeper(reader)) return { rows: [], facts: new Map() }
   const { requests } = await listRequests(portalWriter(app, request), { status: 'DRAFT' })
   const found = requests.filter((row) => row.status === 'DRAFT' && draftFound(q, [row.subject, row.draft?.title ?? null, row.customerRef]))
   const rows: SheetItem[] = found.map((row) => ({
@@ -224,7 +224,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     return style ? `${style.code} ${style.name}`.trim() : null
   }
   const valuesOf = (columns: RecordOwnColumns, lineId: string): Record<string, OwnValueView> => ({ ...(columns.values[lineId] ?? {}) })
-  const keepsDrafts = can(reader.actor, PORTAL_ORDER_DRAFTS_EDIT, scope) && !reader.session.preview
+  const keepsDrafts = isDraftKeeper(reader) && !reader.session.preview // owr-s2-fl3: ./access isDraftKeeper (the ONE rule)
   const orders = can(reader.actor, PORTAL_ORDER_REQUESTS_MANAGE, scope) && !reader.session.preview
   // owb-po-lms4: the page's C rows' small pictures, in one read (the party's own lines only: the reads above).
   const pictures = await linePicturesFor(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), partyId, [...own.orderLines.filter((line) => line.kind !== 'FEE'), ...own.requestLines])

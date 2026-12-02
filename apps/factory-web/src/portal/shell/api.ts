@@ -246,6 +246,8 @@ export const fetchTerms = (api: ApiClient, locale: string, signal?: AbortSignal)
 
 // ---- owr-s1-7 step 7.4 (P1; prototype ui.js:136 `pageCount('orders')`): the menu's Orders row counts the orders the reader may see —
 // the orders list's own count over every chip (`chip=ALL`), one row read (`limit=1`); only the count is kept. A failed read: no count.
+// owr-s2-fl3 (plan row 8; prototype ui.js:137 counts drafts): + `drafts=true` — a draft keeper's Draft orders count too (the API's rule:
+// anyone without the draft right counts as before).
 const orderCountSchema = z.object({ count: z.number() })
 export const fetchOrderCount = (api: ApiClient, signal?: AbortSignal): Promise<number> =>
-  api.get('/portal/sales-orders', { query: { chip: 'ALL', limit: 1 }, schema: orderCountSchema, signal }).then((answer) => answer.count)
+  api.get('/portal/sales-orders', { query: { chip: 'ALL', limit: 1, drafts: 'true' }, schema: orderCountSchema, signal }).then((answer) => answer.count)

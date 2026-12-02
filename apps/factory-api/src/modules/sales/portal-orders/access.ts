@@ -2,7 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 import { actorOf, requireContext } from '../../../core/context'
 import { portalSessionOf, type PortalSession } from '../../../platform/auth/portal/authenticator'
 import { portalOf } from '../../../platform/auth/portal/service'
@@ -29,6 +30,14 @@ export function portalReader(app: FastifyInstance, request: FastifyRequest): Por
   const auth = portalOf(app).auth
   return { session, actor, seesPrices: heldGrains(actor).has('price'), inTenant: (work) => auth.inTenant(session.tenantId, session.userId, work) }
 }
+
+/**
+ * owr-s2-fl3 (plan row 8): the reader keeps its customer's drafts — portal.orderDrafts.edit over its own party (B-CP-070: the Buyer and
+ * the Designer; the Admin follows) — ONE rule for the Orders page's drafts (./sheet-rows draftRows), the list's drafts option (./orders)
+ * and the catalogue card's count (portal-ordering/catalogue-pictures ordersWith). A Viewer, Finance or Quality person holds no draft right:
+ * nothing tells it of a draft it cannot open.
+ */
+export const isDraftKeeper = (reader: PortalReader): boolean => can(reader.actor, PORTAL_ORDER_DRAFTS_EDIT, { companyId: reader.session.company.id, partyId: reader.session.partyId })
 
 /** The order of the party in the portal's company, read in the partner scope, or 404. */
 export async function partnerOrder(request: FastifyRequest, reader: PortalReader, orderId: string): Promise<PortalOrderRow> {

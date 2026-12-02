@@ -78,9 +78,10 @@ const row = output({
   /**
    * ORDER, or REQUEST: a portal order request sent and not decided yet. fix-portal-numbers-1 (B-TH-303): an order's `number` is
    * null — the customer reads its own `yourNumber`, never the office's series; pg-s1 S1.3 (G3-B1): a request's too (its RQ-… is
-   * the company's series: it would tell how much the others ask; the search still finds the row by it).
+   * the company's series: it would tell how much the others ask; the search still finds the row by it). owr-s2-fl3: DRAFT, a Draft
+   * order of the party — only with `drafts=true` for a reader who keeps drafts (its status null, its words "Draft", no number).
    */
-  kind: z.enum(['ORDER', 'REQUEST']),
+  kind: z.enum(SHEET_ROW_KINDS),
   id: id(),
   /** Their purchase order number (first in the row). */
   customerRef: z.string().nullable(),
@@ -98,7 +99,8 @@ const row = output({
    */
   yourNumber,
   orderedOn: day.nullable(),
-  status,
+  /** owr-s2-fl3: null — a DRAFT row (no customer status before its Send). */
+  status: status.nullable(),
   words,
   promiseDate: day.nullable(),
   /** The first promise (kept): the moved mark when it differs from the promise now. */
@@ -138,6 +140,13 @@ export const listContract = defineContract({
     progress: z.enum(['true', 'false']).default('false'),
     /** owr-s2-23: each row of the page with its `picture` (the portal product page's "Your orders with it"); an older web asks without it. */
     pictures: z.enum(['true', 'false']).default('false'),
+    /**
+     * owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders`, ui.js:137 the menu's Orders count): the party's DRAFT orders as rows too
+     * (kind DRAFT), for a reader who keeps drafts (portal.orderDrafts.edit, the Orders page's own rule; anyone else: none) — first in
+     * the order, found by the same search (their subject, their PO, or a product of their lines), in the OPEN and ALL chips and their
+     * counts and in `count`. The sheet (GET …/sheet) adds its drafts its own way (never counted: ./sheet-rows draftRows).
+     */
+    drafts: z.enum(['true', 'false']).default('false'),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     offset: z.coerce.number().int().min(0).default(0),
   }),
@@ -447,7 +456,8 @@ const sheetFacts = {
 
 export const sheetContract = defineContract({
   // owb- po1.1: `drafts=true` adds the party's drafts on the first page of OPEN and ALL (an older web asks without it: no DRAFT kind).
-  querystring: listContract.querystring.extend({ drafts: z.enum(['true', 'false']).default('false') }),
+  // owr-s2-fl3: the list's own querystring holds `drafts` now; the sheet keeps its own reading of it (./sheet.ts: never counted).
+  querystring: listContract.querystring,
   response: {
     200: output({
       asOf: instant(),
@@ -477,7 +487,7 @@ export const sheetContract = defineContract({
       // log the customer may read (the faces ALLOW-list: its own people by name, every factory person "The factory"; never a worker, an
       // office note or an office series) — its word key and when; null: none yet. Read over the row's own records (the order or Draft/
       // Sent order, its lines, the request an order came from, its shipments); the order's files' rows are not read here.
-      items: z.array(row.extend({ kind: z.enum(SHEET_ROW_KINDS), status: status.nullable(), values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(), lastNews: output({ action: z.enum(ORDER_LOG_ACTIONS), at: instant() }).nullable().optional() })),
+      items: z.array(row.extend({ values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(), lastNews: output({ action: z.enum(ORDER_LOG_ACTIONS), at: instant() }).nullable().optional() })),
       /** owb- po1.1: the customer's own columns any row on the page uses, each once. */
       ownColumns: z.array(ownColumn),
       live,
