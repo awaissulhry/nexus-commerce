@@ -9,8 +9,12 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+// owr-s5-32 step 2: the files platform's own copy steps (exported for modules, as payables and accounting use them), for the ONE named
+// exception below (shareFloorPhoto) and nothing else in this module.
+import { prepareFileCopy, recordGeneratedFile } from '../../../platform/files/files'
 // owr-s5-31 step 1: the floor's own mark of a work order file (every floor upload of a work order is born with it).
 import { sharedWithFloorAt } from '../../../platform/files/floor-view'
+import { processFiles } from '../../../platform/files/service'
 import { orderWallHolds } from '../../../platform/threads/order-wall'
 import { mayOnThread } from '../../../platform/threads/records'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
@@ -37,8 +41,9 @@ import { basketNameOfCode } from './name'
  *               the work order the floor uploaded, named by the note), the quality step's photo (the same kind of file, named by its
  *               tick) and a problem's photo (a PHOTO of a help call on one of them) — owr-s5-31 step 1: ONLY the floor's own uploads
  *               (no office maker, never a copy; see floorPhotoWhere for the mark and why); `shared` once a
- *               copy reached the customer (a PARTNER copy naming it as its source: today's POST /files/:fileId/use-on, sales or
- *               the owner — nothing else shares a floor photo). owr-s5-29 step 4: `kept` once the office kept it inside
+ *               copy reached the customer (a PARTNER copy naming it as its source: owr-s5-32 step 2, the card's Share — the share
+ *               command below; or the generic POST /files/:fileId/use-on of a files.manage holder). owr-s5-29 step 4: `kept` once
+ *               the office kept it inside
  *               (StoredFile.keptInsideAt, below)
  *               owr-s5-29 step 1 (P fplus.js:195 "Quality check · front" or the STEP's name): `what` — as STORED, never guessed:
  *               the quality step's photo → QUALITY with its step's words (OperationChecklistResult.fileId → the step of the
@@ -52,6 +57,9 @@ import { basketNameOfCode } from './name'
  *     (owr-s5-29 step 2: "Changed on the floor" — the BACK moves and route edits — left this read: the design draws it under each
  *     line's route (P prod.js:284 floorStepsNote), which S4's line routes show (product/line-routes extras.ts reads BasketRouteEdit
  *     itself); nothing else read `changes` — one path per change)
+ *     mayDecide owr-s5-32 step 4 (P fplus.js:184 `act = maySell()`): this reader may decide on the floor photos of THIS order (Share with
+ *               the customer, Keep inside) — the commands' own rule, mayDecideOnFloorPhoto; the card draws the two acts from it, never
+ *               from the session's permissions
  *     customerPhotos  owr-s5-29 step 1 (P round 36 W3-26: the photos the customer really has): `fromFloor` — the floor photos
  *               shared (above); `fromChat` — the PHOTOS the customer sees in the order's own chat (the SalesOrder's thread:
  *               messages shared with the party, not held, not erased; their AVAILABLE PHOTO files shared with the PARTNER), read
@@ -63,13 +71,19 @@ import { basketNameOfCode } from './name'
  *   POST /production/baskets/from-the-floor/photos/:fileId/keep {salesOrderId}
  *                                                          owr-s5-29 step 4 (the lead's pick A: STORED; P fplus.js:215 fphKeep
  *                                                          "Keep inside"): office only, the same right as Share with the customer
- *                                                          (files.upload + files.manage over the order, the web's mayShare); the
+ *                                                          (owr-s5-32 step 1, the lead d3 "RIGHTS = A": mayDecideOnFloorPhoto —
+ *                                                          files.upload + files.manage over the order, OR orders.manage on THAT
+ *                                                          order; the route asks workorders.view, the card's read); the
  *                                                          file is one of THAT order's floor photos the person already sees (the
  *                                                          read's own query: the order's work orders under workorders.view, the
  *                                                          brand wall), else "Photo not found." (404); once — a second keep, or a
  *                                                          keep of a photo the customer has (shared), answers in words (409);
  *                                                          StoredFile.keptInsideAt / keptInsideById (hidden from the floor and
  *                                                          partner roles), its audit row, its idempotency key
+ *   POST /production/baskets/from-the-floor/photos/:fileId/share {salesOrderId}
+ *                                                          owr-s5-32 step 2 (P fplus.js:213 fphShare "Share with the customer";
+ *                                                          :214 fphShareAll = one per photo): THE NAMED EXCEPTION to the files
+ *                                                          platform's files.manage rule for sharing — see shareFloorPhoto
  *
  * The customer reads none of this: no stage notice comes from a move or a warning, and a floor photo reaches them only when sales
  * shares it.
@@ -198,6 +212,24 @@ async function reachedOrder(caller: CommandCaller, actor: Actor, salesOrderId: s
 }
 
 /**
+ * owr-s5-32 (the lead d3 12-02, "RIGHTS = A"; P fplus.js:213-215 fphShare / fphShareAll / fphKeep, each `maySell()`): who may DECIDE on a
+ * floor photo of THIS order — Share with the customer or Keep inside: ONE right for both acts, said to the card (the read's `mayDecide`)
+ * and asked by both commands, always after the order was reached (reachedOrder: workorders.view, the brand wall):
+ *   files.upload + files.manage over the order's company and customer   today's right (the owner): kept as it was
+ *   OR orders.manage on THAT order (its company and customer)          sales: the person who keeps this order
+ * Nothing wider: the Sales role gets no files.manage (factory-domain auth/roles/templates.ts unchanged), and the generic
+ * POST /files/:fileId/use-on keeps its files.manage rule (platform/files/use-on.ts unchanged).
+ */
+function mayDecideOnFloorPhoto(actor: Actor, order: { readonly companyId: string; readonly partyId: string }): boolean {
+  const scope = { companyId: order.companyId, partyId: order.partyId }
+  return (can(actor, FILES_UPLOAD, scope) && can(actor, FILES_MANAGE, scope)) || can(actor, ORDERS_MANAGE, scope)
+}
+
+/** owr-s5-32: that one right in words — the 403 of Keep inside and of Share with the customer. */
+const DECIDE_NEEDS_RIGHTS =
+  'Sharing a floor photo with the customer, or keeping it inside, is for whoever manages this order: it needs the right to manage this order (or the rights to upload and to manage files).'
+
+/**
  * The order's work orders the reader sees (workorders.view: the brand wall), their help calls and (owr-s5-31 step 1) the floor's photo
  * acts on them: the quality step's ticks with a photo and the floor notes that carried files — the read's and Keep inside's ONE scope.
  */
@@ -258,9 +290,12 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
   const actor = actorOf(context)
   const order = await reachedOrder(caller, actor, query.salesOrderId)
   if (!order) throw new NotFoundError('Order not found.')
+  // owr-s5-32 step 4: whether THIS reader may decide on the floor photos of THIS order (Share with the customer, Keep inside) — the
+  // commands' own rule (mayDecideOnFloorPhoto), so the card never guesses from the session's permissions.
+  const mayDecide = mayDecideOnFloorPhoto(actor, order)
   // owr-s5-29 step 1: before the factory's yes the card is not drawn (P rec.js:472): nothing more is read.
   const started = !BEFORE_THE_YES.includes(order.status)
-  if (!started) return { started, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: null } }
+  if (!started) return { started, mayDecide, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: null } }
   const fromChat = await caller.withClient(async (db) => ((await mayReadOrderChat(db, context, actor, order)) ? chatPhotosOf(db, order.id) : null))
   const read = await caller.withClient(async (db) => {
     const floor = await orderFloor(db, actor, order.id)
@@ -313,7 +348,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
       basketOf,
     }
   })
-  if (!read) return { started, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat } }
+  if (!read) return { started, mayDecide, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat } }
   const addresses = await smallAddresses(caller, read.photos)
   const photos = read.photos.map((photo) => {
     const call = photo.recordType === 'HelpCall' ? read.callOf.get(photo.recordId) : undefined
@@ -333,6 +368,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
   })
   return {
     started,
+    mayDecide,
     photos,
     late: read.late,
     customerPhotos: { fromFloor: photos.filter((photo) => photo.shared).length, fromChat },
@@ -365,7 +401,8 @@ export async function answerLate(caller: CommandCaller, lateId: string, body: { 
 /** owr-s5-29 step 4: Keep inside's words (the office's; a refusal is read in its danger line). */
 export const KEEP_WORDS = Object.freeze({
   notFound: 'Photo not found.',
-  needsRights: 'Keeping a floor photo inside is for whoever shares photos with the customer: it needs the rights to upload and to manage files.',
+  // owr-s5-32 step 1: the one right of both acts (mayDecideOnFloorPhoto).
+  needsRights: DECIDE_NEEDS_RIGHTS,
   kept: { code: 'KEPT_INSIDE', message: 'This photo is kept inside already.', fix: 'Read the order again: it shows it as kept inside.' },
   shared: { code: 'SHARED', message: 'The customer has this photo already: it was shared with them.', fix: 'Read the order again: it shows it as shared.' },
 })
@@ -388,9 +425,9 @@ export async function keepPhotoInside(caller: CommandCaller, fileId: string, bod
         })
       : null
   if (!order || !photo) throw new NotFoundError(KEEP_WORDS.notFound)
-  // The same right as Share with the customer (today's use-on; the web's mayShare): files.upload and files.manage over the order.
-  const scope = { companyId: order.companyId, partyId: order.partyId }
-  if (!can(actor, FILES_UPLOAD, scope) || !can(actor, FILES_MANAGE, scope)) throw new ForbiddenError(KEEP_WORDS.needsRights)
+  // owr-s5-32 step 1 (the lead d3 "RIGHTS = A"): the same right as Share with the customer — files.upload + files.manage over the order,
+  // OR orders.manage on THAT order (its company and customer). Found first (404), then refused in words (403).
+  if (!mayDecideOnFloorPhoto(actor, order)) throw new ForbiddenError(KEEP_WORDS.needsRights)
   const { result, replayed } = await command(caller, { name: 'production.keepFloorPhoto', idempotencyKey, input: { fileId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await tx.$queryRaw`SELECT "id" FROM "StoredFile" WHERE "id" = ${fileId}::uuid FOR UPDATE`
@@ -419,3 +456,82 @@ export async function keepPhotoInside(caller: CommandCaller, fileId: string, bod
   })
   return { ...result, replayed }
 }
+
+// ---- owr-s5-32 step 2: Share with the customer — THE NAMED EXCEPTION -----------------------------------------------------------
+
+/** owr-s5-32 step 2: Share with the customer's words (the office's; a refusal is read in its danger line). */
+export const SHARE_WORDS = Object.freeze({
+  notFound: 'Photo not found.',
+  needsRights: DECIDE_NEEDS_RIGHTS,
+  kept: { code: 'KEPT_INSIDE', message: 'This photo is kept inside: the customer does not see it.', fix: 'Read the order again: it shows it as kept inside.' },
+  shared: { code: 'SHARED', message: 'The customer has this photo already: it was shared with them.', fix: 'Read the order again: it shows it as shared.' },
+})
+
+/** The audit action of a share (the copy's row, written by the files platform's recordGeneratedFile under this command's name). */
+const SHARE_ACTION = 'production.shareFloorPhoto'
+
+/**
+ * POST /production/baskets/from-the-floor/photos/:fileId/share {salesOrderId} — owr-s5-32 step 2. THE NAMED EXCEPTION (the lead d3
+ * 12-02, "RIGHTS = A"; P fplus.js:213 fphShare "Share with the customer", :214 fphShareAll = this, once per photo).
+ *
+ * Sharing a file with a customer is the files platform's and asks files.manage (POST /files/:fileId/use-on, platform/files/use-on.ts
+ * `shareNeedsManage`). This command is the ONE exception to that rule, for ONE case only: a FLOOR photo of an order, shared with THAT
+ * order's own customer, by whoever may decide on it — orders.manage on that order (sales), or today's files.upload + files.manage
+ * (mayDecideOnFloorPhoto). Nothing else widens: the generic use-on and its files.manage rule stay exactly as they are, no role changes,
+ * and this module reaches the files platform's copy steps (prepareFileCopy + recordGeneratedFile, exported by platform/files/files.ts
+ * for modules) HERE ONLY. In this order:
+ *   1. 404 "Photo not found."  the order through the brand wall (reachedOrder: workorders.view over its customer), then the file
+ *                              through the card's own scope (orderFloor + floorPhotoWhere: ONLY the floor's own photos of that
+ *                              order's work orders and help calls — never an office file, a copy, a chat photo or another order's
+ *                              photo); never another company's file (the file's company must be the order's) and never a priced one
+ *                              (as unknown as a wrong id, as the files platform answers a priced file changed by id)
+ *   2. 403 in words            unless the person may decide on THIS order (mayDecideOnFloorPhoto)
+ *   3. 409 KEPT_INSIDE         a photo kept inside is not shared (as Keep inside refuses a shared one)
+ *   4. 409 SHARED              once: a PARTNER copy naming it as its source (the read's `shared`) is a share already
+ * Then the copy, as use-on makes one: prepareFileCopy outside the transaction (the bytes read, checked against their SHA-256, put under
+ * a new key) and recordGeneratedFile inside this command (the row, its audit row, file.available): on the ORDER (SalesOrder), OFFICE +
+ * PARTNER, the party = the order's own customer (the body names none: it takes salesOrderId only), the company = the order's,
+ * sourceFileId = the floor photo, never priced. The copy's audit row (production.shareFloorPhoto) names its source as use-on's does;
+ * the idempotency key answers a resend with the first share. 3 and 4 are asked under the photo's row lock (FOR UPDATE), as Keep inside
+ * asks them, so a share and a keep of one photo never both happen.
+ * Not here: the order's Changes row of a share (P: "Photo · From the floor → Shared with the customer", read by the customer) waits for
+ * S2's log map (factory-domain sales/order-log/faces.ts has no entry); the photo in the customer's chat (P: "Photo from the factory: …")
+ * is S1's.
+ */
+export async function shareFloorPhoto(caller: CommandCaller, fileId: string, body: { readonly salesOrderId: string }, idempotencyKey?: string) {
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  // 1. The brand wall first: an order the reader does not reach, or a file that is not one of its floor photos they see, is not found.
+  const order = await reachedOrder(caller, actor, body.salesOrderId)
+  const photo =
+    order && isUuid(fileId)
+      ? await caller.withClient(async (db) => {
+          const floor = await orderFloor(db, actor, order.id)
+          if (floor.workOrderIds.length === 0) return null
+          return db.storedFile.findFirst({ where: { AND: [{ id: fileId }, floorPhotoWhere(floor)] }, select: { id: true, companyId: true, recordType: true, recordId: true, versionNo: true, priced: true } })
+        })
+      : null
+  // Never another company's file, never a priced one: as unknown as a wrong id.
+  if (!order || !photo || photo.companyId !== order.companyId || photo.priced) throw new NotFoundError(SHARE_WORDS.notFound)
+  // 2. The right on THIS order, in words.
+  if (!mayDecideOnFloorPhoto(actor, order)) throw new ForbiddenError(SHARE_WORDS.needsRights)
+  // The copy's bytes, outside the transaction (as use-on): the order's record, OFFICE + PARTNER, the order's own customer and company.
+  const prepared = await prepareFileCopy(processFiles(), caller, photo.id, { companyId: order.companyId, recordType: ORDER_RECORD, recordId: order.id, kind: 'PHOTO', visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, partyId: order.partyId })
+  const { result, replayed } = await command(caller, { name: SHARE_ACTION, idempotencyKey, input: { fileId, ...body } }, async (tools) => {
+    const { tx } = tools
+    await tx.$queryRaw`SELECT "id" FROM "StoredFile" WHERE "id" = ${fileId}::uuid FOR UPDATE`
+    const row = await tx.storedFile.findUnique({ where: { id: fileId }, select: { status: true, priced: true, keptInsideAt: true } })
+    // Still the photo that was checked: available, not priced (nor its copy).
+    if (!row || row.status !== 'AVAILABLE' || row.priced || prepared.priced === true) throw new NotFoundError(SHARE_WORDS.notFound)
+    // 3. Kept inside: not shared. 4. Once: a PARTNER copy naming it is a share already.
+    if (row.keptInsideAt !== null) refuse(SHARE_WORDS.kept)
+    const shared = await tx.storedFile.count({ where: { sourceFileId: fileId, visibility: { has: 'PARTNER' }, status: { not: 'DELETED' } } })
+    if (shared > 0) refuse(SHARE_WORDS.shared)
+    const copy = await recordGeneratedFile(tools, prepared, {
+      details: { floorPhotoShare: true, salesOrderId: order.id, sourceFileId: photo.id, sourceRecordType: photo.recordType, sourceRecordId: photo.recordId, sourceVersionNo: photo.versionNo },
+    })
+    return { photo: { fileId, shared: true, copyFileId: copy.id } }
+  })
+  return { ...result, replayed }
+}
+// ---- end owr-s5-32 step 2

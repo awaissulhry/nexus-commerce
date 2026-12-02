@@ -11,13 +11,17 @@ import type { FloorPhoto, FromTheFloor, LateWarning } from '../../api'
  *   answer     n > 0 "n things wait for a decision." · something came, nothing waits "Nothing waits." · nothing at all "Nothing yet. A photo
  *              from the floor comes here. You share it with one tap." — then, where the design says it, the photos the customer has
  *   late       the open warnings (The date holds / Change the promise…), then the answered ones as quiet lines with their flag
- *   photos     each with what it shows (as stored), its basket and time: waits → Share with the customer / Keep inside (who shares) or
- *              "Waits for sales"; shared → "The customer sees it"; kept → "Kept inside"
+ *   photos     each with what it shows (as stored), its basket and time: waits → Share with the customer / Keep inside (who may decide)
+ *              or "Waits for sales"; shared → "The customer sees it"; kept → "Kept inside"
  *   order      as the floor sent them, oldest first (the design's lists keep their order of arrival)
  */
 
-/** Share with the customer: the office person who sells (sales, the owner): the use-on route asks files.upload and files.manage. */
-export const mayShare = (permissions: readonly string[]): boolean => permissions.includes('files.upload') && permissions.includes('files.manage')
+/**
+ * owr-s5-32 step 4 (P fplus.js:184 `act = maySell()`) — Share with the customer and Keep inside: the SERVER says whether this person may
+ * decide on the floor photos of THIS order (the read's `mayDecide`: files.upload + files.manage, or orders.manage on the order — its
+ * commands' own rule). Never the session's permissions (the old `mayShare` guessed files.manage and hid both acts from sales).
+ */
+export const mayDecideOf = (read: FromTheFloor | null): boolean => read?.mayDecide === true
 
 /** The answer to a late warning: the person who keeps the order's promise (orders.manage). */
 export const mayAnswerLate = (permissions: readonly string[]): boolean => permissions.includes('orders.manage')
@@ -76,11 +80,11 @@ export function answerOf(read: FromTheFloor): FloorAnswer {
 }
 
 /**
- * owr-s5-29 step 3 — "Share all n with the customer" (P fplus.js:192 + :214 fphShareAll): only for who shares, and only while more than ONE
- * photo waits; the waiting photos in the card's order. Null: no head button.
+ * owr-s5-29 step 3 — "Share all n with the customer" (P fplus.js:192 + :214 fphShareAll): only for who may decide (owr-s5-32: the read's
+ * `mayDecide`), and only while more than ONE photo waits; the waiting photos in the card's order. Null: no head button.
  */
-export function shareAllOf(read: FromTheFloor | null, canShare: boolean): string[] | null {
-  if (!read || !canShare) return null
+export function shareAllOf(read: FromTheFloor | null, mayDecide: boolean): string[] | null {
+  if (!read || !mayDecide) return null
   const ids = waitingPhotos(read).map((photo) => photo.fileId)
   return ids.length > 1 ? ids : null
 }

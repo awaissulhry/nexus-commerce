@@ -15,8 +15,8 @@ import { setFlags } from './flags'
 import { sayLate } from './late'
 import { flagsContract, lateContract } from './signals-contract'
 import { basketsBoard, basketsOnBoard } from './board'
-import { boardContract, boardCountContract, fromTheFloorContract, keepPhotoContract, lateAnswerContract, teamContract } from './board-contract'
-import { answerLate, fromTheFloor, keepPhotoInside } from './from-the-floor'
+import { boardContract, boardCountContract, fromTheFloorContract, keepPhotoContract, lateAnswerContract, sharePhotoContract, teamContract } from './board-contract'
+import { answerLate, fromTheFloor, keepPhotoInside, shareFloorPhoto } from './from-the-floor'
 import { teamHome } from './team'
 import { askOffice, setMissing, teamAsks } from './team-day'
 import { askContract, missingContract, teamAsksContract } from './team-day-contract'
@@ -94,6 +94,12 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
 
   // owr-s5-29 step 4: Keep inside, stored (the office; once; the same right as Share with the customer, checked in the handler).
   app.post('/production/baskets/from-the-floor/photos/:fileId/keep', { schema: keepPhotoContract }, async (request) => keepPhotoInside(request, request.params.fileId, request.body, idempotencyKeyFrom(request)))
+
+  // owr-s5-32 step 2: Share with the customer — the named exception (./from-the-floor.ts shareFloorPhoto): 201 a new share, 200 a resend.
+  app.post('/production/baskets/from-the-floor/photos/:fileId/share', { schema: sharePhotoContract }, async (request, reply) => {
+    const answer = await shareFloorPhoto(request, request.params.fileId, request.body, idempotencyKeyFrom(request))
+    return reply.code(answer.replayed ? 200 : 201).send(answer)
+  })
 
   // owb-fl-lm4: the leader's Team card writes (the number: 200 always, the last tap stands; the ask: 201 new, 200 a resend) and the
   // office's open asks.

@@ -12,7 +12,7 @@ import { BASKETS_NAMESPACE, BASKETS_NAMESPACES } from '../model'
 import { FromTheFloorView } from './from-the-floor/FromTheFloorView'
 // The base's slot rule (as OrderTeamPart / OrderStructurePart): no office session (a server-drawn page, a test) → draw nothing.
 import { useOfficeOrNull } from '../../teams/use-office'
-import { mayAnswerLate, mayShare, promiseReasonFor, proposedPromise, shareInOrder } from './from-the-floor/model'
+import { mayAnswerLate, promiseReasonFor, proposedPromise, shareInOrder } from './from-the-floor/model'
 import { PromiseWindow, type PromiseWindowModel } from './from-the-floor/PromiseWindow'
 
 /**
@@ -23,6 +23,8 @@ import { PromiseWindow, type PromiseWindowModel } from './from-the-floor/Promise
  * owr-s5-29 step 2: drawn as the design's card (FromTheFloorView, the shared section kit — whose words are the order page's `orders`
  * catalogue, loaded beside this part's); nothing before the order has started (the read's `started`); "Changed on the floor" left it.
  * owr-s5-29 step 4: Keep inside calls the server (stored; it was page memory, gone after a reload).
+ * owr-s5-32 step 4: Share / Keep inside show for who the SERVER says may decide on THIS order (the read's `mayDecide`; the view reads it),
+ * never from the session's permissions; Share (and Share all, once per photo) calls the S5 share command, no longer the generic use-on.
  */
 export interface FromTheFloorPartProps {
   /** The company the page works in (the session's). */
@@ -128,7 +130,7 @@ function Part({ orderId }: FromTheFloorPartProps) {
   return (
     <>
       <FromTheFloorView
-        model={{ state, read, canShare: mayShare(permissions), canAnswer: mayAnswerLate(permissions), busy, problem }}
+        model={{ state, read, canAnswer: mayAnswerLate(permissions), busy, problem }}
         actions={{
           onShare: (fileId) => void run(fileId, () => sharePhoto(api, fileId, orderId)),
           onShareAll: (fileIds) => void shareAll(fileIds),

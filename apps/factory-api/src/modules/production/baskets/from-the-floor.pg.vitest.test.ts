@@ -33,7 +33,8 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *   step 2   "Changed on the floor" (`changes`) left the answer: its keys are exactly the card's
  *   step 4   Keep inside, STORED (the lead's pick A): POST …/from-the-floor/photos/:fileId/keep keeps the photo (read back after a
  *            "reload", its audit row, its key's replay), once (a second keep, a shared photo: 409 in words); without files.manage
- *            refused (at the route; for another customer, in the handler); another brand, an order not reached or a file that is not
+ *            and without orders.manage on the order refused in words by the handler (owr-s5-32 step 1: the route asks workorders.view;
+ *            the act's right is files.upload + files.manage OR orders.manage on THAT order); another brand, an order not reached or a file that is not
  *            one of the order's floor photos: 404 "Photo not found."; a floor device and a portal refused at the route; the partner and
  *            the floor roles never read keptInsideAt / keptInsideById and the floor never writes them (no column grant:
  *            ownership/files.json hiddenColumns, "permission denied" — as files-voice-duration.pg proves durationSeconds)
@@ -72,15 +73,16 @@ const A = {
 
 const office = (permissions: Permission[], parties: Grant['parties'] = 'all'): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties }] })
 const SESSIONS: Record<string, SessionContext> = {
-  // Sales: reads the order, its chat, shares and keeps (files.upload + files.manage, as the web's mayShare).
+  // Reads the order, its chat, shares and keeps (files.upload + files.manage AND orders.manage: owr-s5-32's mayDecide either way).
   sales: office(['workorders.view', 'orders.view', 'orders.manage', 'threads.read', 'files.read', 'files.upload', 'files.manage']),
   // A reader of the work orders who may not read the order's chat (no threads.read, no orders.view): fromChat null.
   noChat: office(['workorders.view']),
   // The brand wall: every right, limited to another customer.
   onlyP2: office(['workorders.view', 'orders.view', 'orders.manage', 'threads.read', 'files.read', 'files.upload', 'files.manage'], [idOf('party:P2')]),
-  // owr-s5-29 step 4: no files.manage at all (refused at the route) …
+  // owr-s5-29 step 4: no files.manage at all and (owr-s5-32 step 1) no orders.manage: refused by the handler in words (the route asks
+  // workorders.view since owr-s5-32) …
   noManage: office(['workorders.view', 'orders.view', 'threads.read', 'files.read', 'files.upload']),
-  // … and files.manage only over another customer (the route lets it through; the handler refuses it over P1's order).
+  // … and files.manage only over another customer, no orders.manage (the route lets it through; the handler refuses it over P1's order).
   manageOtherCustomer: {
     audience: 'office',
     tenantId: A.tenant,
@@ -297,7 +299,8 @@ describe('owr-s5-29 step 1 — what each photo shows, as stored (P fplus.js:195 
 
   it('the answer carries no price key and no customer name; step 2: "Changed on the floor" (`changes`) left it', async () => {
     const read = await readAs('sales')
-    expect(Object.keys(read).sort()).toEqual(['customerPhotos', 'late', 'photos', 'started'])
+    // owr-s5-32 step 4 (pin moved to the new truth): + `mayDecide`.
+    expect(Object.keys(read).sort()).toEqual(['customerPhotos', 'late', 'mayDecide', 'photos', 'started'])
     // step 4: + `kept` (stored).
     for (const photo of read.photos as Json[]) expect(Object.keys(photo).sort()).toEqual(['at', 'basketCode', 'fileId', 'kept', 'shared', 'src', 'what', 'workOrderId'])
     expect(pathsOf(read).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!))).toEqual([])
@@ -451,9 +454,13 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.
     expect((await keptOf(photo)).keptInsideAt).toBeNull()
   })
 
-  it('without files.manage: refused at the route (403); files.manage only over another customer: refused by the handler (403, in words); nothing kept', async () => {
+  // owr-s5-32 step 1 (pin moved to the new truth): the route asks workorders.view now, so a person without files.manage reaches the handler,
+  // which refuses in words unless they hold orders.manage on THAT order (neither session here does) — before, the route refused it.
+  it('without files.manage and without orders.manage on the order: refused by the handler (403, in words); files.manage only over another customer: the same; nothing kept', async () => {
     const photo = await plantFloorPhoto()
-    expect((await call('noManage', 'POST', keepUrl(photo), { salesOrderId: A.order })).statusCode).toBe(403)
+    const none = await call('noManage', 'POST', keepUrl(photo), { salesOrderId: A.order })
+    expect(none.statusCode, none.body).toBe(403)
+    expect(none.body).toContain('manage this order')
     const other = await call('manageOtherCustomer', 'POST', keepUrl(photo), { salesOrderId: A.order })
     expect(other.statusCode, other.body).toBe(403)
     expect(other.body).toContain('manage files')
