@@ -1,5 +1,4 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openRecordChat, recordChatCard } from './_harness/ui' // owb-of-lm22 → owr-s1-4: the record's chat in the ONE chat panel
 import { BRAND_ALPHA, BRAND_BETA } from '../../src/lib/testing/two-brands'
 import { expectNothingOf } from './_harness/brand-scan'
 import { seen, type Desk, type Flow } from './_harness/flow'
@@ -7,7 +6,7 @@ import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
 import { answerOf, byApi, day, dialog, pickDate, press, routerActivity } from './_harness/ui'
 import { chooseFromMenu, pdf } from './_harness/ui' // F-OF T.2: a card's ⋯, the made-up files of step 16
-import { startsWith, words } from './_harness/words'
+import { exactly, startsWith, words } from './_harness/words'
 // F-MS-106 (set the stage by hand): the customer's own stage and count words, and the domain's held words (no catalogue key has them).
 import { COUNT_TO_FOLLOW_WORDS } from '@nexus/factory-domain/production-brand/portal-read'
 import { STAGE_SET_REFUSAL_WORDS } from '@nexus/factory-domain/production-brand/stage-set'
@@ -105,11 +104,12 @@ const DEPTH = words('warehouse-shipments-depth')
 const POPUPS = words('record-thread-popups')
 const PO = words('portal-orders')
 const SHIP = words('shipments')
+const SWIN = words('shipment-window') // owr-s3-5: the shipment window's own words (its link to the page)
 // F-OS-301 (order SHIPMENTS tab): the tab's own words (Tracking numbers…, the consignment number, Save the numbers).
 const OS = words('order-shipments')
 // F-MS-106: the portal's production list and the order's History.
 const PPROD = words('portal-production')
-const FEED = words('record-thread-feed')
+const CHL = words('change-log') // owr-s2-bgf3: the order log's words (the Changes tab's History)
 // F-PT T.2: the lift dialog's and the note dialog's own words.
 const PWO = words('production-work-orders')
 const NOTES = words('production-notes')
@@ -200,14 +200,26 @@ const tabs = (page: Page): Locator => page.getByRole('navigation', { name: OD('r
  * number, pieces, parcels, "To … · carrier · Also carries … · Left / Expected / Delivered … · DDT · Split from / Merged into" and the
  * tracking, its state, its ONE next step and its open link "Open shipment SH-…" (its page in Warehouse, where the old row's ⋯ acts are).
  */
-const shipmentLine = (page: Page, number: string): Locator => page.locator('#shipments .fw-os-line-wrap').filter({ has: page.getByRole('link', { name: OS('line.open', { number }), exact: true }) })
-/** owb-ss-f4: the line's open link → the shipment's page in Warehouse (one click), then one of its sections when asked. */
+/** owr-s3-5 step 2: the line's open door is a button that opens the shipment window where the order reads its shipping (else a link). */
+const shipmentDoor = (scope: Page | Locator, number: string): Locator => scope.getByRole('button', { name: OS('line.open', { number }), exact: true }).or(scope.getByRole('link', { name: OS('line.open', { number }), exact: true }))
+const shipmentLine = (page: Page, number: string): Locator => page.locator('#shipments .fw-os-line-wrap').filter({ has: shipmentDoor(page, number) })
+/**
+ * owb-ss-f4 → owr-s3-5 step 2: the line's open door → the shipment's page in Warehouse, then one of its sections when asked. Where the
+ * order reads its shipping the door opens the shipment window first, whose "Open SH-… in Warehouse" goes on to the same page (F1, S2's
+ * local run of th9: it looked for a link).
+ */
 async function openShipment(desk: Desk, orderId: string, number: string, section?: 'lines' | 'carrier'): Promise<void> {
   const { page } = desk
   await desk.go(`/sales/orders/${orderId}?tab=shipments`)
-  const open = shipmentLine(page, number).getByRole('link', { name: OS('line.open', { number }), exact: true })
+  const open = shipmentDoor(shipmentLine(page, number), number).first()
   await seen(open, 60_000)
+  const windowDoor = (await open.evaluate((node) => node.tagName)) !== 'A'
   await press(open)
+  if (windowDoor) {
+    const win = dialog(page)
+    await seen(win, 60_000)
+    await press(win.getByRole('link', { name: SWIN('openInWarehouse', { number }), exact: true }))
+  }
   await page.waitForURL(/\/warehouse\/shipments\/[^/?]+/, { timeout: 60_000 })
   if (section) await press(page.getByRole('navigation', { name: SHIP('record.tabsLabel'), exact: true }).getByRole('link', { name: startsWith(SHIP(`tab.${section}`)) }).first())
   await seen(section === 'carrier' ? page.getByRole('heading', { name: DEPTH('transport.title'), exact: true }) : page.getByRole('button', { name: SHIP('record.more'), exact: true }).first(), 60_000)
@@ -231,8 +243,9 @@ const CREATE_SHIPMENT = new RegExp(`^(${escape(OD('step.createShipment'))}|${esc
 async function yesInPlace(flow: Flow, desks: readonly Desk[], orderId: string): Promise<Desk> {
   for (const desk of desks) {
     const { page } = desk
-    // F-OO-111: the yes banner steps back on Overview (section 1's strip has the same doors, step 9): read on Lines, where it stays.
-    await desk.go(`/sales/orders/${orderId}?tab=lines`)
+    // F-OO-111 → owr-s2-39a / owr-s2-42 (the design face; prototype rec.js orderBody: ONE notice, on Overview): the yes is read in
+    // Overview's "Where it is" strip (the SAME door, YesDoorView); no tab draws the yes banner any more on the real page.
+    await desk.go(`/sales/orders/${orderId}?tab=overview`)
     const yes = page.getByRole('button', { name: YES }).first()
     // op-fx4 (F-OP-101's doors): a reader who is not its approver reads who decides and gets no yes; the asker's yes is held.
     const notTheirs = page.getByText(new RegExp(`${escape(lead(OD('approval.whoDecides')))}|${escape(OD('approval.selfAsked'))}`))
@@ -271,8 +284,11 @@ async function typeTracking(desk: Desk, orderId: string, number: string, trackin
 const cardOf = (page: Page, title: string): Locator => page.locator('.fw-so-overview .nds-card').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 /** A tab's badge (its count), or null when the tab draws none. */
 async function badgeOf(page: Page, tab: string): Promise<number | null> {
-  const count = tabs(page).getByRole('link', { name: startsWith(OD(`tab.${tab}`)) }).first().locator('.nds-tab-count')
-  return (await count.count()) > 0 ? Number((await count.innerText()).trim()) : null
+  // owr-s2-27 (the design face): a count that needs you ("Changes 3 · Something here waits on you") is drawn in the tab's own toned
+  // label, not in the DS's `.nds-tab-count` — so the number is read from what the tab link shows (F1, S2's local run of th9).
+  const link = tabs(page).getByRole('link', { name: startsWith(OD(`tab.${tab}`)) }).first()
+  const match = /(\d+)/.exec((await link.innerText()).replace(OD(`tab.${tab}`), ''))
+  return match ? Number(match[1]) : null
 }
 /** The first number of a text ("5 · 2 in work" → 5), or null. */
 const leadingNumber = (text: string): number | null => {
@@ -367,11 +383,14 @@ export default defineStage({
       // The yes the Owner asked (the set-up's made-up rule holds her typed order): held for its asker (rule 42, the Owner included),
       // confirmed in place by Finance with the code; the rule off again.
       expect(world.order.status, 'the made-up rule holds the typed order').toBe('PENDING_APPROVAL')
-      // F-OO-111: the yes banner is read on Lines (it steps back on Overview, where section 1's strip has the same doors).
-      await owner.go(`/sales/orders/${world.order.id}?tab=lines`)
-      const own = owner.page.getByRole('button', { name: YES })
-      await seen(owner.page.getByText(OD('approval.selfAsked')).first(), 60_000)
-      if ((await own.count()) > 0) await expect(own.first(), 'nobody approves their own request').toBeDisabled()
+      // owr-s2-39a / owr-s2-42 (the design face): the yes is read in Overview's strip — for its asker the Confirm is HELD, its words
+      // "You asked for this yes: another person decides" its reason (the DS's aria-description and tooltip). F1 (S2's local run of th9):
+      // it looked for the old banner's words on Lines.
+      await owner.go(`/sales/orders/${world.order.id}?tab=overview`)
+      const own = owner.page.getByRole('button', { name: YES }).first()
+      await seen(own, 60_000)
+      await expect(own, 'nobody approves their own request').toBeDisabled()
+      await expect(own).toHaveAttribute('aria-description', OD('approval.selfAsked'))
       const decided = await yesInPlace(flow, [finance], world.order.id)
       await flow.shot(decided.page, 'yes-confirmed')
       await expect.poll(() => statusOf(flow, owner.page, world.order.id), { timeout: 60_000 }).toBe('CONFIRMED')
@@ -381,10 +400,11 @@ export default defineStage({
 
       // SEED-SO-W39-01 waits for its credit yes, Finance's: the Owner reads who decides (no yes of hers); Finance reads the yes held in
       // its stale words (the seeds' made-up fingerprint) and the no as its door — not decided here.
-      await owner.go(`/sales/orders/${world.w3901.id}?tab=lines`) // F-OO-111: the banner's "Who decides" stays on Lines
-      await seen(owner.page.getByText(OD('approval.whoDecides', { who: 'Finance' })).first(), 60_000)
+      await owner.go(`/sales/orders/${world.w3901.id}?tab=overview`) // owr-s2-39a / -42: "Who decides" is the Overview strip's words
+      // owr-s2-39a / -42: on Overview the credit strip says who decides in its own words ("Credit hold — waits for Finance's yes · 22 d").
+      await seen(owner.page.getByText(OD('where.strip.credit.waits', { who: 'Finance' }), { exact: false }).first(), 60_000)
       await expect(owner.page.getByRole('button', { name: YES }), 'the Owner is not its approver').toHaveCount(0)
-      await finance.go(`/sales/orders/${world.w3901.id}?tab=lines`) // F-OO-111
+      await finance.go(`/sales/orders/${world.w3901.id}?tab=overview`) // owr-s2-39a / -42: the yes door on Overview's strip
       await expect(finance.page.getByRole('button', { name: OD('approval.refuse'), exact: true }).first(), 'its no is Finance’s door').toBeEnabled({ timeout: 60_000 })
       await expect(finance.page.getByRole('button', { name: YES }).first(), 'its yes is stale: held').toBeDisabled()
       await flow.shot(finance.page, 'yes-stale-held')
@@ -448,6 +468,9 @@ export default defineStage({
       // F-OL-06 (Order LINES lane): no edit mode — the boxes are in the table, each named "{colour}, size {size}". Two more 50 (a new
       // DRAFT follows now), one fewer 52 (the released work order waits for production): one piece more, so the amount changes.
       const table = page.locator('.fw-lt')
+      // owr-s2-4 step 3 → the design face (prototype rec.js linesTable): each line shows ONE Sizes run ("50 4 · 52 4"); its button opens
+      // the card's per-size boxes in place (the same boxes). F1 (S2's local run of th9): it looked for the boxes without the press.
+      await press(table.getByRole('button', { name: startsWith(lead(FLOW('owr.lines.sizesOpen'))) }).first(), 60_000)
       const size50 = table.getByRole('textbox', { name: /, size 50$/ }).first()
       const size52 = table.getByRole('textbox', { name: /, size 52$/ }).first()
       await seen(size50, 60_000)
@@ -504,12 +527,14 @@ export default defineStage({
       // The planner decides it on the order page (F-OP-116, A14) — F-PT-105 (T.2): in Work orders' ONE strip "Waiting for a
       // decision", each change one row with its Decide…, which opens the ONE review window (Approvals' WorkOrderChangeReview as is)
       // → Lower to the order.
+      // The design face (owr-s2-14 / S3 / S5's Production sections): the Production tab draws no Work orders strip any more; the change
+      // waits as a "Still to do" row on the Changes tab with the SAME ONE Decide… (RequestsSection StillDoorView, F-OC-104). F1 (S2's
+      // local run of th9): it looked for the old strip.
       const planner = await flow.desk('planner')
-      await planner.go(`/sales/orders/${world.order.id}?tab=production`)
-      const strip = planner.page.locator('#work-orders .fw-pt-dec')
-      await seen(strip.getByText(OD('productionTab.wo.decisions'), { exact: true }), 60_000)
-      const waiting = strip.locator('.fw-pt-dec-row').first()
-      await press(waiting.getByRole('button', { name: OD('productionTab.wo.decide'), exact: true }))
+      await planner.go(`/sales/orders/${world.order.id}?tab=changes`)
+      const decide = planner.page.getByRole('button', { name: OD('productionTab.wo.decide'), exact: true })
+      await seen(decide, 60_000)
+      await press(decide.first())
       const review = dialog(planner.page)
       await seen(review, 60_000)
       await answerOf(planner.page, 'POST', /^\/production\/work-order-changes\/[^/]+\/apply$/, async () => {
@@ -518,8 +543,8 @@ export default defineStage({
       })
       await seen(planner.page.getByText(OD('wo.changeApplied', { number: workOrder.number })).first(), 60_000)
       await flow.settle()
-      // Decided: the strip is gone (nothing waits on this order any more).
-      await expect(planner.page.locator('#work-orders .fw-pt-dec')).toHaveCount(0, { timeout: 60_000 })
+      // Decided: no Decide… is left (nothing waits on this order any more).
+      await expect(planner.page.getByRole('button', { name: OD('productionTab.wo.decide'), exact: true })).toHaveCount(0, { timeout: 60_000 })
       await flow.shot(planner.page, 'change-decided')
     })
 
@@ -737,26 +762,34 @@ export default defineStage({
         await page.keyboard.press('Escape')
       } else notHere('a line’s ⋯: no line of SEED-SO-0002 offers this reader a move')
 
-      // 3 · People: one list — the supervisor, the backup, who answers the customer (a name and why, or "No owner yet": never "—"),
-      // where it is made; or, for a reader who does not follow production, the card says who sees it.
+      // 3 · People → owr-s2-41 / owr-s2-42 (the design face; prototype rec.js:104 `peopleRow`): the people on the order as faces, ONE chip
+      // each — the name, and under it the roles production gave ("Supervisor · Answers the customer"); none yet: the card's ONE line.
+      // F1 (S2's local run of th9): it looked for the older list's labelled rows ("Where it is made", "No owner yet").
       const people = page.locator('.fw-so-people')
-      const supervisorRow = people.locator('li').filter({ has: page.locator('.fw-so-ov-label', { hasText: OD('people.supervisor') }) })
-      await seen(supervisorRow.first().or(people.getByText(OD('overview.people.held'))), 60_000)
-      if ((await supervisorRow.count()) > 0) {
-        for (const label of [OD('overview.people.backup'), OD('overview.people.answers'), OD('overview.people.where')]) await seen(people.locator('.fw-so-ov-label', { hasText: label }).first())
-        const answers = people.locator('li').filter({ has: page.locator('.fw-so-ov-label', { hasText: OD('overview.people.answers') }) }).first()
-        expect((await answers.innerText()).replace(OD('overview.people.answers'), '').trim(), 'who answers the customer is named (or "No owner yet"), never "—"').not.toMatch(/^—/)
+      await seen(people, 60_000)
+      const chips = people.locator('.fw-flow-ppl-chip')
+      await seen(chips.first().or(people.getByText(FLOW('lm.people.nobody'), { exact: true })), 60_000)
+      const roleWords = ['supervisor', 'backup', 'answers'].map((role) => FLOW(`owr.people.${role}`))
+      for (let index = 0; index < (await chips.count()); index += 1) {
+        const chip = chips.nth(index)
+        // every chip names a person (never "—"); its roles, when it has any, are the three role words only
+        expect((await chip.locator('b').first().innerText()).trim(), 'a chip names its person, never "—"').not.toMatch(/^(—|)$/)
+        const said = chip.locator('small')
+        const sub = (await said.count()) > 0 ? (await said.first().innerText()).trim() : ''
+        if (roleWords.some((word) => sub.includes(word))) for (const part of sub.split(' · ')) expect(roleWords, `the role words of chip ${index}`).toContain(part.trim())
       }
 
-      // 4 · Next dates: Decide… on a new date the customer refused (the ONE promise dialog), Requested by customer's Change… in its
-      // small dialog (an amendment: opened and closed here, nothing written).
+      // 4 · Next dates: Decide… on a new date the customer refused (the ONE promise dialog); Wanted for · Promised as the design's facts.
       const dates = page.locator('.fw-so-dates')
       await seen(dates, 60_000)
       const decide = dates.getByRole('button', { name: OD('dates.decide'), exact: true })
       if ((await decide.count()) > 0) await openAndClose(page, decide.first(), 'Next dates’ Decide…')
       else notHere('Decide…: no new date of SEED-SO-0002 was refused by the customer in this world')
-      const requested = dates.locator('li').filter({ hasText: OD('dates.requestedByCustomer') }).getByRole('button', { name: OD('doors.change'), exact: true })
-      await openAndClose(page, requested.first(), 'Requested by customer’s Change…')
+      // owr-s2-16 (the design face; prototype rec.js:105 datesRows): Wanted for · Promised as two facts — the wanted day changes on the
+      // sheet / Lines and the promise on Production › Dates & plan, so the card has no Change… of its own any more (F1, S2's local run).
+      const facts = dates.locator('.fw-flow-kv')
+      await seen(facts, 60_000)
+      for (const label of [FLOW('lm.draft.wanted'), FLOW('lm.facts.promised')]) await expect(facts.getByText(label, { exact: true }).first()).toBeVisible()
 
       // 5 · Asks & changes (owb-of-f3: the prototype's card, owb-of-lm2): the head's count chip is the Changes badge, its groups (on us ·
       // on the customer · still to do) add up to it, and its ONE door "All changes" opens the Changes tab (the old "Changes (N) ›" link).
@@ -799,7 +832,8 @@ export default defineStage({
       await seen(waiting, 60_000)
       await expect(page).toHaveURL(/[?&]tab=changes/)
       const tabHeads = await waiting.locator('.fw-oc-grp-h > h3').allInnerTexts()
-      const tabGroups = tabHeads.map((head) => Number(/·\s*(\d+)\s*$/.exec(head)?.[1] ?? NaN))
+      // the design face (owr-s2-27 / -42): a group head draws its count as its own chip ("WAITING ON US" + "1"), no "·" before it
+      const tabGroups = tabHeads.map((head) => Number(/(?:·\s*)?(\d+)\s*$/.exec(head)?.[1] ?? NaN))
       expect(tabGroups.every((count) => Number.isInteger(count)), `each Waiting group says its count: ${tabHeads.join(' | ')}`).toBe(true)
       expect(tabGroups.reduce((sum, count) => sum + count, 0), `the Changes tab's Waiting adds up to Changes (${changes})`).toBe(changes)
     })
@@ -851,6 +885,10 @@ export default defineStage({
       // 7 · Order facts: the office note, saved through the sheet's own write at the version the page holds NOW — the page read the
       // order again after the custom value moved it (F-OO-213), so this is not refused as changed.
       const facts = cardOf(page, OD('overview.facts.title'))
+      // owr-s2-4 step 2 (the design face; D12): today's working facts — the office note among them — are under the card's ONE closed
+      // "More facts" (a <details>): opened first (F1, S2's local run of th9: the row was there but hidden).
+      const moreFacts = facts.locator('details.fw-flow-morefacts')
+      if ((await moreFacts.count()) > 0 && (await moreFacts.first().getAttribute('open')) === null) await moreFacts.first().locator('summary').first().click()
       const noteRow = facts.locator('li.fw-so-fact-note')
       await seen(noteRow, 60_000)
       await press(noteRow.getByRole('button', { name: OD('doors.change'), exact: true }))
@@ -932,10 +970,11 @@ export default defineStage({
       for (const text of [OD('where.manual.tag'), OD('where.manual.by', { who }), OD('where.manual.reasons.OUTAGE'), OD('where.manual.noWork'), HAND_NOTE]) await expect(handRow, text).toContainText(text)
       await flow.shot(page, 'hand-stage-set')
 
-      // The History says it (the order's own row of the act), after a fresh read of the page.
-      await planner.go(`/sales/orders/${order.id}?tab=overview`)
-      await openRecordChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
-      await seen(recordChatCard(page).getByText(new RegExp(escape(FEED('verb.setStageByHand')))).first(), 60_000) // owr-s1-4: the panel's card
+      // The History says it (the order's own row of the act, R6), after a fresh read of the page — on the order's Changes tab, whose ONE
+      // log names it ("Stage set by hand", owr-s2-bgf3's key in the order log map). The ONE chat panel draws no record steps (owr-s1-14,
+      // chat.js:68: messages only — the design), so the line is read where the record keeps it (S1, 2026-12-02).
+      await planner.go(`/sales/orders/${order.id}?tab=changes`)
+      await seen(page.locator('.fw-clog').getByText(CHL('action.STAGE_BY_HAND'), { exact: true }).first(), 60_000)
 
       // ms-fx1: the Orders sheet's hand mark, read where its "Where it is" column is drawn at first — the customer page's Work tab (the
       // same sheet and cell, WhereItIsCell; Sales › Orders' own default view has no such column, it is offered in Customise). Searched
@@ -1032,16 +1071,13 @@ export default defineStage({
       await saysNothingOfTheHand('P1’s order at Cutting')
       await flow.shot(alpha.page, 'hand-stage-portal-cutting')
 
-      // F-SC-W5: the Production tab — a step of Production now's stage bar opens the SAME dialog, on that step (closed unsent).
+      // F-SC-W5 → the design face (prototype rec.js:444 "Production now": the stage line, the department strip, Passed — no stage bar
+      // to press): the stage is set by hand from Overview's "Where it is now" strip only (above); the Production tab offers no second
+      // door (F1, S2's local run of th9: it pressed the old bar's step).
       await planner.go(`/sales/orders/${order.id}?tab=production`)
       const now = page.locator('#now')
-      await press(step(now, 'SEWING'), 60_000)
-      const fromBar = dialog(page)
-      await seen(fromBar.getByText(OD('where.manual.changeTitle', { number: order.number })), 60_000)
-      await picked(fromBar, 'SEWING')
-      await flow.shot(page, 'hand-stage-production-step')
-      await press(fromBar.getByRole('button', { name: OD('common.cancel'), exact: true }))
-      await expect(fromBar).toBeHidden({ timeout: 30_000 })
+      await seen(now, 60_000)
+      await expect(step(now, 'SEWING'), 'Production now draws no stage door (the design)').toHaveCount(0)
 
       // Clear… → back to the floor's stage, Preparing — a move down, told by the one rule: what the customer was told of Cutting is the
       // API's notice (the keeper's markers, ms-fx1), so the dialog's line is read from it — told: the correction after the window; its
@@ -1104,7 +1140,9 @@ export default defineStage({
       await expect(dialog(sales.page)).toHaveCount(0)
       // C1 (B-PT-015): the supervisor's reply in the thread answered the ask — the tab's latest update names it and quotes it.
       expect((await askState(flow, world.order.id, made.ask.issueId)).status).toBe('ANSWERED')
-      await seen(now.getByText(startsWith(lead(OD('productionTab.now.latest')))).first(), 60_000)
+      // owr-s2-bgf3 (the design face; prototype rec.js:444): "Latest update from the floor · name · time · words" under Production now
+      // (F1, S2's local run of th9: the design face drew no such line — added to FlowNow, the asks read the page holds).
+      await seen(now.getByText(startsWith(lead(FLOW('owr.now.latest')))).first(), 60_000)
       await seen(now.getByText(WORLD_WORDS.reply).first())
       await flow.shot(sales.page, 'production-now-answered')
 
@@ -1114,11 +1152,16 @@ export default defineStage({
       const history = sales.page.locator('#promise-moves')
       await seen(history.getByText(OD('productionTab.history.title'), { exact: true }), 60_000)
       await seen(history.getByText(WORLD_WORDS.lineMove).first())
-      await seen(history.getByText(OD('productionTab.history.earlier', { count: 1 }), { exact: true }))
-      const promised = dates.locator('.fw-pt-tile', { hasText: OD('productionTab.dates.promised') })
-      await press(promised.getByRole('button', { name: OD('doors.change'), exact: true }))
+      // The earlier moves folded under ONE "Show n earlier move(s)" (the newest open, MOVES_OPEN = 1): n is what this world moved by now
+      // (S2's local run of th9: 3 earlier — the steps before move the promise too), so the words are matched with any n.
+      const earlierWords = new RegExp(`^(${escape(OD('productionTab.history.earlier', { count: 1 })).replace('1', '\\d+')}|${escape(OD('productionTab.history.earlier', { count: 7 })).replace('7', '\\d+')})$`)
+      await seen(history.getByText(earlierWords))
+      // owr-s2-4 step 4 (M-46, the design face): the ONE promise dialog's door is the section head's "Change the promise…" (the design's
+      // way in), not a tile's Change… (F1, S2's local run of th9).
+      await press(dates.getByRole('button', { name: FLOW('owr.promise.door'), exact: true }).first())
       const promise = dialog(sales.page)
-      await seen(promise.getByText(OD('productionTab.promise.hint'), { exact: true }))
+      // the design's window says the same honest hint in its words: the customer sees the new date at once, the history keeps the old
+      await seen(promise.getByText(FLOW('owr.promise.sees'), { exact: true }))
       await press(promise.getByRole('button', { name: OD('common.cancel'), exact: true }))
       await flow.shot(sales.page, 'production-dates-history')
 
@@ -1146,7 +1189,7 @@ export default defineStage({
       await reader.go(`/sales/orders/${world.order.id}?tab=production`)
       await seen(reader.page.locator('#now'), 60_000)
       await seen(reader.page.locator('#holds'))
-      for (const name of [OD('productionTab.ask.button'), OD('wo.act.lift'), OD('doors.change'), OD('step.makeWorkOrders'), OD('productionTab.receipt.open')]) await expect(reader.page.locator('.fw-pt').getByRole('button', { name, exact: true }), name).toHaveCount(0)
+      for (const name of [OD('productionTab.ask.button'), FLOW('owr.now.ask') /* the design face's ask */, FLOW('owr.promise.door') /* its promise door */, OD('wo.act.lift'), OD('doors.change'), OD('step.makeWorkOrders'), OD('productionTab.receipt.open')]) await expect(reader.page.locator('.fw-pt').getByRole('button', { name, exact: true }), name).toHaveCount(0)
       await flow.shot(reader.page, 'production-read-only')
     })
     // ---- end F-PT T.2
@@ -1164,6 +1207,8 @@ export default defineStage({
       // Sales lowers 52 by one on Lines (the released work order waits for production again) and saves with the tick on.
       await sales.go(`/sales/orders/${world.order.id}?tab=lines`)
       const table = page.locator('.fw-lt')
+      // the design face: the line's Sizes run opens the per-size boxes in place (as step 3)
+      await press(table.getByRole('button', { name: startsWith(lead(FLOW('owr.lines.sizesOpen'))) }).first(), 60_000)
       const size52 = table.getByRole('textbox', { name: /, size 52$/ }).first()
       await seen(size52, 60_000)
       const before52 = Number(await size52.inputValue())
@@ -1210,8 +1255,10 @@ export default defineStage({
       // owb-of-f3: What changed is the base's ONE order log on the prototype's Changes tab (owb-of6 step 2: no revision rows of its own);
       // the revision that waits for the customer's yes is said in Customer's agreement — the tag and "Revision N waits for their yes".
       const agreement = page.locator('#confirmation')
-      await seen(agreement.getByText(OD('changesTab.agreement.tag.waiting'), { exact: true }).first(), 60_000)
-      await expect(agreement).toContainText(OD('changesTab.agreement.answer.waiting', { revision: applied.amendment.revision, date: '' }).split(' since ')[0])
+      // owr-s2-36 (the design face; AgreementSection DesignAgreement): the tag "Waits for the customer to accept" and the design's ONE
+      // sentence (F1, S2's local run of th9: the older face's "Waiting for their yes" / "Revision N waits…").
+      await seen(agreement.getByText(FLOW('owr.agree.tag.waiting'), { exact: true }).first(), 60_000)
+      await expect(agreement).toContainText(FLOW('owr.agree.waiting'))
       await expectNothingOf(page, BRAND_BETA, world.betaNumbers, "A's Changes tab")
       await flow.shot(page, 'changes-waiting-on-customer')
 
@@ -1220,7 +1267,8 @@ export default defineStage({
       await buyerMayApprove(flow, await flow.desk('owner'), alphaId)
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       await alpha.go(`/orders/${world.order.id}`)
-      const reviewDoor = alpha.page.getByRole('button', { name: PO('reconfirm.review'), exact: true })
+      // owr-s2-31 / -36 (the design face): the portal page says it twice, the band's door and its Asks & changes row's — the SAME window
+      const reviewDoor = alpha.page.getByRole('button', { name: PO('reconfirm.review'), exact: true }).first()
       await seen(reviewDoor, 60_000)
       await press(reviewDoor)
       const reconfirm = dialog(alpha.page)
@@ -1237,7 +1285,7 @@ export default defineStage({
       await seen(page.locator('#history'), 60_000)
       await expect(page.locator(`#about-ApprovalRequest-${asked.request.id}`)).toHaveCount(0, { timeout: 60_000 })
       // owb-of-f3: the yes is read in Customer's agreement (What changed is the ONE order log): no revision waits for their yes any more.
-      await expect(page.locator('#confirmation').getByText(OD('changesTab.agreement.tag.waiting'), { exact: true })).toHaveCount(0, { timeout: 60_000 })
+      await expect(page.locator('#confirmation').getByText(FLOW('owr.agree.tag.waiting'), { exact: true })).toHaveCount(0, { timeout: 60_000 }) // the design's tag (above)
       await flow.shot(page, 'changes-customer-said-yes')
 
       // The planner decides the work-order change the save left waiting — from Waiting › Still to do (Decide…, the ONE review window).
@@ -1283,7 +1331,11 @@ export default defineStage({
       const deposit = page.locator(`#about-DepositRequest-${money.money.depositRequestId}`)
       await seen(deposit, 60_000)
       await seen(deposit.getByText(OD('moneyTab.plan.pill.PART'), { exact: true }).first())
-      await press(deposit.locator('.fw-om-pr-a').getByRole('button', { name: OD('moneyTab.plan.act.ACCEPT_SHORT'), exact: true }))
+      // owr-s2-37a / -39a (the design face; P/rec.js:664 stepRow): the row draws its FIRST act as its own button ("Accept short" leads
+      // when the difference is within the rule); every other act is a line of the Money tab's ONE More, under the step's name.
+      const shortDoor = deposit.getByRole('button', { name: OD('moneyTab.plan.act.ACCEPT_SHORT'), exact: true })
+      if ((await shortDoor.count()) > 0) await press(shortDoor.first())
+      else await chooseFromMenu(page.getByRole('button', { name: FLOW('owr.money.more'), exact: true }).first(), page.getByRole('menuitem', { name: OD('moneyTab.plan.act.ACCEPT_SHORT'), exact: true }).first())
       const shortBox = dialog(page)
       await seen(shortBox.getByText(OD('moneyTab.hand.ACCEPT_SHORT.happens.owed'), { exact: true }), 60_000)
       await shortBox.getByRole('textbox', { name: startsWith(OD('moneyTab.hand.reason')) }).fill(MONEY_WORDS.acceptShort)
@@ -1301,14 +1353,15 @@ export default defineStage({
       const margin = page.locator('#margin')
       await seen(margin.getByText(OD('moneyTab.margin.kind.COMMISSION'), { exact: true }).first(), 60_000)
       await seen(margin.getByRole('button', { name: OD('moneyTab.margin.putBack.door'), exact: true }).first())
-      await expect(margin).toContainText(lead(OD('moneyTab.margin.meter.targetBy')))
+      // owr-s2-37a (the design face): the margin's answer line says the target in its words ("… · the target is 35 % · under the target.")
+      await expect(margin).toContainText(lead(FLOW('owr.money.margin.target')))
       await flow.shot(page, 'money-accepted-short')
 
       // L3 (B-OM-020): Accept the difference… from Price check's ⋯ (Finance: the plan right + price) — both prices stay.
       const price = page.locator('#price-check')
       await seen(price.getByText(OD('moneyTab.price.tag.notEqual'), { exact: true }).first(), 60_000)
-      await press(price.getByRole('button', { name: OD('moneyTab.price.more'), exact: true }))
-      await press(page.getByRole('menuitem', { name: OD('moneyTab.price.accept.door'), exact: true }))
+      // owr-s2-37a step 4 (the design face: no ⋯ on the money cards): Price check's acts are lines of the Money tab's ONE More.
+      await chooseFromMenu(page.getByRole('button', { name: FLOW('owr.money.more'), exact: true }).first(), page.getByRole('menuitem', { name: OD('moneyTab.price.accept.door'), exact: true }))
       const acceptBox = dialog(page)
       await seen(acceptBox.getByText(OD('moneyTab.price.accept.happens.stay'), { exact: true }), 60_000)
       await acceptBox.getByRole('textbox', { name: startsWith(OD('moneyTab.hand.reason')) }).fill(MONEY_WORDS.accept)
@@ -1330,10 +1383,12 @@ export default defineStage({
       await finance.go(`/sales/orders/${money.undo.id}?tab=money`)
       const balance = page.locator(`#about-DepositRequest-${money.partPayment.depositRequestId}`)
       await seen(balance, 60_000)
-      const paymentMore = balance.getByRole('button', { name: startsWith(lead(OD('moneyTab.payment.more'))) }).first()
-      await seen(paymentMore, 60_000)
-      await press(paymentMore)
-      await press(page.getByRole('menuitem', { name: OD('moneyTab.payment.undo'), exact: true }))
+      // owr-s2-37a / -39a (the design face; P/rec.js:664-666): no row ⋯ — a payment received is a row of "Payments received" (its ref
+      // says which), whose ✕ "Take this payment out" opens the SAME undo window (F1, S2's local run of th9: it looked for the row ⋯).
+      const received = page.getByRole('group', { name: FLOW('owr.money.received'), exact: true })
+      const takeOut = received.locator('.fw-om-payrow').filter({ hasText: 'T-TH9-PAY-PART' }).getByRole('button', { name: FLOW('owr.money.takeOut'), exact: true }).first()
+      await seen(takeOut, 60_000)
+      await press(takeOut)
       const undoBox = dialog(page)
       // om-fx2: a "What happens" line is an element of its own (an <li>); "What never changes." shares its line with its bold label.
       await seen(undoBox.getByText(OD('moneyTab.undo.happens.reversed'), { exact: true }), 60_000)
@@ -1355,6 +1410,9 @@ export default defineStage({
       await seen(salesTab.locator('#payments'), 60_000)
       await expect(salesTab).not.toContainText('€')
       for (const name of [OD('deposit.record'), OD('moneyTab.plan.act.send'), OD('moneyTab.plan.act.sendAgain'), OD('moneyTab.margin.setCost.door'), OD('priceCheck.card.edit')]) await expect(salesTab.getByRole('button', { name, exact: true }), name).toHaveCount(0)
+      // owr-s2-37a (the design face): its money acts' own words — never drawn for this reader either
+      await expect(salesTab.getByRole('button', { name: FLOW('owr.money.recordPay'), exact: true })).toHaveCount(0)
+      await expect(salesTab.getByRole('button', { name: exactly(FLOW('owr.money.askPay')) })).toHaveCount(0)
       await expect(salesTab.locator('#price-check')).toHaveCount(0)
       await expect(salesTab.locator('#margin')).toHaveCount(0)
       await expectNothingOf(sales.page, BRAND_BETA, world.betaNumbers, "A's Money tab")
@@ -1366,6 +1424,9 @@ export default defineStage({
       const readTab = reader.page.locator('.fw-om')
       await seen(readTab.locator('#payments'), 60_000)
       for (const name of [OD('deposit.record'), OD('moneyTab.plan.act.send'), OD('moneyTab.plan.act.sendAgain'), OD('schedule.verbs.open'), OD('moneyTab.plan.act.waive'), OD('moneyTab.margin.setCost.door'), OD('moneyTab.margin.target.door'), OD('priceCheck.card.edit')]) await expect(readTab.getByRole('button', { name, exact: true }), name).toHaveCount(0)
+      // owr-s2-37a (the design face): its money acts' own words — never drawn for this reader either
+      await expect(readTab.getByRole('button', { name: FLOW('owr.money.recordPay'), exact: true })).toHaveCount(0)
+      await expect(readTab.getByRole('button', { name: exactly(FLOW('owr.money.askPay')) })).toHaveCount(0)
       await expect(readTab).not.toContainText('€')
       await flow.shot(reader.page, 'money-read-only')
       // B's buyer and A's Money: step 8 already opens A's order (with ?tab=money) in B's portal — the neutral refusal.
@@ -1380,9 +1441,13 @@ export default defineStage({
       // owb-ss-f4: the order's deliveries read — what the old row's "Set by hand" tag drew (the expected day typed, a delivery over labels).
       const deliveryOf = async (orderId: string, shipmentId: string): Promise<Json | null> => ((((await flow.read(page, `/sales/orders/${orderId}/deliveries`)).shipments ?? []) as Json[]).find((row) => row.id === shipmentId) ?? null) as Json | null
       /** owb-ss-f4: Mark delivered… — the line's ONE next step on the order's tab (on its way to the customer), Warehouse's window in place. */
+      // owr-s3-10b (ship.js:139 sbtn('shDelivered', …, 'Mark delivered', 'check')): the line's door is ONE press, the design's words with
+      // no "…" (F1, S2's local run of th9: it looked for "Mark delivered…"). Where the server asks why (over carrier labels) the press opens
+      // the SAME Mark delivered window; on our own van it is done at once (no window).
+      const DELIVER = OS('line.markDelivered')
       const markDelivered = async (orderId: string, number: string): Promise<Locator> => {
         await warehouse.go(`/sales/orders/${orderId}?tab=shipments`)
-        await press(shipmentLine(page, number).getByRole('button', { name: OS('ships.act.delivered'), exact: true }))
+        await press(shipmentLine(page, number).getByRole('button', { name: DELIVER, exact: true }))
         const box = dialog(page)
         await seen(box, 60_000)
         return box
@@ -1565,7 +1630,7 @@ export default defineStage({
       // owb-ss-f4: the door's place is read even when the write cannot run — the line's next step on the order's tab.
       const doorOnLine = async (orderId: string, number: string) => {
         await warehouse.go(`/sales/orders/${orderId}?tab=shipments`)
-        await seen(shipmentLine(page, number).getByRole('button', { name: OS('ships.act.delivered'), exact: true }), 60_000)
+        await seen(shipmentLine(page, number).getByRole('button', { name: DELIVER, exact: true }), 60_000)
       }
       if (van && !(Number.isFinite(vanLeft) && vanLeft <= Date.now())) {
         await doorOnLine(so0101.id, van.number as string)
@@ -1573,13 +1638,10 @@ export default defineStage({
       }
       else if (van) {
         const before = await statusOf(flow, page, so0101.id)
-        const delivered = await markDelivered(so0101.id, van.number as string)
-        // Our van: why is not asked (no carrier's tracking to know better than). os-fx7 (W-05): the D6 window — one act, no five
-        // typed statuses to choose from; Delivered stays final (its payment steps start that day).
-        await expect(delivered.getByRole('textbox', { name: startsWith(OS('door.why')) })).toHaveCount(0)
-        await expect(delivered.getByRole('radio')).toHaveCount(0)
-        await seen(delivered.getByText(OS('door.status.deliveredFinal')), 60_000)
-        await answerOf(page, 'POST', /^\/shipping\/shipments\/[^/]+\/own-transport\/events$/, () => press(delivered.getByRole('button', { name: OS('door.mark.go.DELIVERED'), exact: true })))
+        // Our van: why is not asked (no carrier's tracking to know better than) — owr-s3-10b: ONE press, no window, no typed status.
+        await warehouse.go(`/sales/orders/${so0101.id}?tab=shipments`)
+        await answerOf(page, 'POST', /^\/shipping\/shipments\/[^/]+\/own-transport\/events$/, () => press(shipmentLine(page, van.number as string).getByRole('button', { name: DELIVER, exact: true })))
+        await expect(page.getByRole('dialog')).toHaveCount(0)
         await flow.settle()
         // The order follows its shipments (the worker's sales.ordersFollowShipments): every garment delivered → Delivered (os-fx5: from
         // Shipped; an order already closed in this world stays as it is).
@@ -1627,7 +1689,7 @@ export default defineStage({
         await seen(answer, 60_000)
         if (key === 'reader') await expect(answer.getByRole('button', { name: CREATE_SHIPMENT }), `${key}: Create shipment…`).toHaveCount(0)
         await expect(answer.getByRole('button', { name: startsWith(lead(OS('ships.addTo'))) }), `${key}: Add to …`).toHaveCount(0)
-        for (const name of [OD('elsewhere.title'), OS('ships.act.delivered')]) await expect(tab.getByRole('button', { name, exact: true }), `${key}: ${name}`).toHaveCount(0)
+        for (const name of [OD('elsewhere.title'), OS('ships.act.delivered'), DELIVER]) await expect(tab.getByRole('button', { name, exact: true }), `${key}: ${name}`).toHaveCount(0)
         await expect(tab.getByRole('link', { name: startsWith(OS('line.pack')) }), `${key}: Pack it…`).toHaveCount(0)
         await expectNothingOf(desk.page, BRAND_BETA, world.betaNumbers, `A's Shipments tab (${key})`)
         await flow.shot(desk.page, `shipments-${key}`)
@@ -1816,7 +1878,7 @@ export default defineStage({
     // ---- end F-OF T.2
 
     // ---- F-CM T.3 (customer MONEY tab, 15-steps T.3; Z5, Z12, Z18): the customer's Money tab at the end, on P1 (Brand Alpha) ----
-    await flow.step('17 · the customer’s Money tab: Finance reads the answer; the money order’s open balance is a row of To collect; its ⋯ Move due day… opens THE ORDER’S window, one day later with a reason → the row shows the new day with no reload; ?tab=money#credit brings Credit & terms into view; Sales reads no amount and finds no money act; Read-only finds no act', async () => {
+    await flow.step('17 · the customer’s Money tab: Finance reads the answer; the money order is a row of To collect (owr-s2-32: one row per order in work) that opens ITS Money tab; there More › Move due day… under the balance’s name, one day later with a reason → the step shows the new day with no reload; ?tab=money#credit brings Credit & terms into view; Sales reads no amount and finds no money act; Read-only finds no act', async () => {
       // Step 14's world (th9-money-world.ts, made once there): T-TH9-MONEY-0001's balance before shipping is open, its day moved once.
       const customer = await flow.seedId('party:P1')
       const finance = await flow.desk('finance')
@@ -1829,42 +1891,46 @@ export default defineStage({
       const now = await balanceOf()
       expect(now, 'its balance before shipping, open with its request').toBeDefined()
       await finance.go(`/sales/customers/${customer}?tab=money`)
-      const tab = page.locator('.fw-om')
-      // The answer: ONE line on the tab (the order Money's own answer part), never "Nothing open" for a customer who owes.
-      const answer = tab.locator('.fw-om-head').first()
+      // owr-s2-32 / -39b (the design face; prototype rec.js:223): the tab's answer is ONE band line "Orders in work: … Delivered: …"
+      // (.fw-cm-ans), never a "nothing" sentence (F1, S2's local run of th9: it waited for the older face's .fw-om-head).
+      const tab = page.locator('.fw-cm')
+      const answer = tab.locator('.fw-cm-ans').first()
       await seen(answer, 60_000)
-      // owr-s2-42 (the S2 lead's static check: the key `cm.answer.nothing` left with the tab's new face, owr-s2-32 M; prototype rec.js:223):
-      // the answer is the design's line "Orders in work: … Delivered: …", never a "nothing" sentence.
       await expect(answer).toContainText(CMW('cm.answer.inWork'))
-      // To collect: the balance's request is its own row (sorted by due day; past the first rows, "Show n more rows" opens them).
-      // cm-fx3: the row comes from GET /payments/open-items (an OPEN request of this customer in the page's company) — said first, by
-      // the API, so a missing row is told apart from a slow one.
+      // cm-fx3: the balance's request is an OPEN item of this customer in the page's company — said first, by the API.
       const requestId = now!.depositRequestId as string
       const open = await flow.read(page, `/payments/open-items?companyId=${encodeURIComponent(flow.companyId)}&partyId=${encodeURIComponent(customer)}`)
       expect(((open.items ?? []) as Json[]).map((item) => item.id), `the balance's request ${requestId} is an open item of P1 in the page's company`).toContain(requestId)
-      // cm-fx3 (end check): the section's frame draws BEFORE its rows (the open items still reading: the kit's skeleton, aria-busy) —
-      // wait for the reading to end, then for the row or the "Show n more rows" door; press the door only when it is there.
+      // owr-s2-32 step 5c (C-O10c; prototype rec.js:225): To collect is ONE row per order in work — its number and one small line of its
+      // payment steps — and the row OPENS that order's Money tab, where the design draws the payment acts (Move due day… moved there).
       const collect = page.locator('#collect')
       await seen(collect, 60_000)
       await expect(collect.locator('[aria-busy="true"]'), 'To collect has read its rows').toHaveCount(0, { timeout: 60_000 })
-      const row = page.locator(`#cm-DepositRequest-${requestId}`)
+      const row = page.locator(`#cm-Order-${order!.id as string}`)
       const moreRows = collect.getByRole('button', { name: /^Show \d+ more rows?$/ })
       await expect(row.or(moreRows).first(), 'the row, or the door to the rows past the first ones').toBeVisible({ timeout: 60_000 })
       if ((await row.count()) === 0 && (await moreRows.count()) > 0) await press(moreRows)
-      await expect(row, `the balance's request ${requestId} is a row of To collect`).toBeVisible({ timeout: 60_000 })
+      await expect(row, `the money order ${order!.number as string} is a row of To collect`).toBeVisible({ timeout: 60_000 })
+      await expect(row).toContainText(order!.number as string)
+      await flow.shot(page, 'customer-money-collect')
+      await press(row.locator('.fw-cm-olink'))
+      await expect(page).toHaveURL(new RegExp(`/sales/orders/${escape(order!.id as string)}\\?tab=money`), { timeout: 60_000 })
+      // On the order's Money tab (owr-s2-37a / -39a): the step's other acts are lines of the tab's ONE More, under the step's name.
+      const stepRow = page.locator(`#about-DepositRequest-${requestId}`)
+      await seen(stepRow, 60_000)
       const later = nextDay(now!.dueDate as string)
-      await expect(row).toContainText(dayWords(now!.dueDate as string))
-      // Its ⋯ Move due day… opens the ORDER's own hand window (its title in the order's words), in place on the customer's tab.
-      await press(row.getByRole('button', { name: startsWith(lead(CMW('cm.collect.rowMore'))) }).first())
-      await press(page.getByRole('menuitem', { name: OD('moneyTab.plan.act.MOVE_DUE'), exact: true }))
+      await expect(stepRow).toContainText(dayWords(now!.dueDate as string))
+      const stepName = (await stepRow.locator('.fw-om-payrow-t b').first().innerText()).trim()
+      await press(page.getByRole('button', { name: FLOW('owr.money.more'), exact: true }).first())
+      await press(page.locator('.nds-menu-heading').filter({ hasText: new RegExp(`^${escape(stepName)}$`) }).locator('xpath=following-sibling::*[@role="menuitem"]').filter({ hasText: OD('moneyTab.plan.act.MOVE_DUE') }).first())
       const moveBox = dialog(page)
       await expect(moveBox).toContainText(lead(OD('moneyTab.hand.MOVE_DUE.title')), { timeout: 60_000 })
       await pickDate(moveBox, OD('moneyTab.hand.field.day'), later)
       await moveBox.getByRole('textbox', { name: startsWith(OD('moneyTab.hand.reason')) }).fill(MOVE_REASON)
       await answerOf(page, 'POST', /^\/sales\/orders\/[^/]+\/money-plan$/, () => press(moveBox.getByRole('button', { name: startsWith(OD('moneyTab.hand.MOVE_DUE.go')) })))
       await flow.settle()
-      // No reload: the tab reads its money again by itself (the door's done → the tab's burst; the live bus on this customer's money).
-      await expect(row).toContainText(dayWords(later), { timeout: 60_000 })
+      // No reload: the tab reads its money again by itself.
+      await expect(stepRow).toContainText(dayWords(later), { timeout: 60_000 })
       const moved = (await balanceOf())
       expect(moved, 'the balance moved by hand from the customer’s tab').toMatchObject({ dueDate: later, byHand: { act: 'MOVE_DUE' } })
       await flow.shot(page, 'customer-money-moved')
@@ -1874,23 +1940,30 @@ export default defineStage({
       await expect(page.locator('#credit')).toBeInViewport({ timeout: 60_000 })
       await flow.shot(page, 'customer-money-credit')
 
-      // The money wall: Sales reads the tab in words — no amount, no money act, no Price check, no Margin; nothing of Brand Beta.
+      // The money wall: Sales holds none of prices, receivables or credit, so the Money tab is not offered at all — its address lands on
+      // the Work tab with the ONE line that says why (F-CM-104 cm.note.noTab; F1, S2's local run of th9: it waited for the tab's answer).
+      // No amount, no money act, no Price check, no Margin; nothing of Brand Beta.
       const acts = [OD('deposit.record'), OD('moneyTab.plan.act.send'), FIN('recordPay.title'), `${FIN('recordPay.title')} ›`, CMW('tab.changeLimit'), CMW('cm.credit.set'), CMW('cm.chase.statement')]
       await sales.go(`/sales/customers/${customer}?tab=money`)
-      const salesTab = sales.page.locator('.fw-om')
-      await seen(salesTab.locator('.fw-om-head').first(), 60_000)
-      await expect(salesTab).not.toContainText('€')
-      for (const name of acts) await expect(salesTab.getByRole('button', { name, exact: true }), name).toHaveCount(0)
-      await expect(salesTab.locator('#price-check')).toHaveCount(0)
-      await expect(salesTab.locator('#margin')).toHaveCount(0)
+      await seen(sales.page.getByText(CMW('cm.note.noTab'), { exact: true }), 60_000)
+      await expect(sales.page.locator('.fw-cm')).toHaveCount(0)
+      const salesPage = sales.page.locator('main')
+      await expect(salesPage).not.toContainText('€')
+      for (const name of acts) await expect(salesPage.getByRole('button', { name, exact: true }), name).toHaveCount(0)
+      await expect(salesPage.locator('#price-check')).toHaveCount(0)
+      await expect(salesPage.locator('#margin')).toHaveCount(0)
       await expectNothingOf(sales.page, BRAND_BETA, world.betaNumbers, "A's customer Money tab")
       await flow.shot(sales.page, 'customer-money-sales')
 
       // Read-only reads the whole tab and finds no act.
       const reader = await flow.desk('reader')
       await reader.go(`/sales/customers/${customer}?tab=money`)
-      const readTab = reader.page.locator('.fw-om')
-      await seen(readTab.locator('.fw-om-head').first(), 60_000)
+      // Its role decides whether the tab is offered (F-CM-104: prices, receivables or credit): either the tab draws, or the Work tab
+      // with the line that says why — in both, no money act and no amount.
+      const readNote = reader.page.getByText(CMW('cm.note.noTab'), { exact: true })
+      const readAnswer = reader.page.locator('.fw-cm .fw-cm-ans')
+      await expect(readNote.or(readAnswer).first()).toBeVisible({ timeout: 60_000 })
+      const readTab = (await readNote.count()) > 0 ? reader.page.locator('main') : reader.page.locator('.fw-cm')
       for (const name of [...acts, OD('moneyTab.plan.act.MOVE_DUE'), OD('moneyTab.plan.act.waive')]) await expect(readTab.getByRole('button', { name, exact: true }), name).toHaveCount(0)
       await expect(readTab).not.toContainText('€')
       await flow.shot(reader.page, 'customer-money-read-only')
