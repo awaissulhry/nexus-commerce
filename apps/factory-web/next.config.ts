@@ -5,6 +5,7 @@ import { readWebTrustedProxies } from './src/lib/api/forwarded'
 import { pageExtensionsFor } from './src/lib/design/route'
 import { officeRedirects } from './src/shell/nav/renamed'
 import { WEB_BUILD_HEADER } from './src/lib/router-guard/guard' // fx-12
+import { securityHeaderRules } from './src/lib/security/headers' // owr-b-45
 
 /**
  * `next dev`, `next build` and `next start` call this function: without FACTORY_API_URL none of them starts. The one
@@ -56,7 +57,12 @@ export default function factoryWebConfig(phase: string): NextConfig {
     // fx-12: every answer names the build that served it (`dev` under `next dev`, `build` after `next build`: written into the
     // build's routes manifest, so `next start` says what the build's pages were compiled as). A tab of the other build stops its
     // router before it loops on answers it cannot read (src/lib/router-guard/guard.ts).
-    headers: async () => [{ source: '/:path*', headers: [{ key: WEB_BUILD_HEADER, value: phase === PHASE_DEVELOPMENT_SERVER ? 'dev' : 'build' }] }],
+    // owr-b-45: and the page security headers (CSP with frame-ancestors 'none', X-Frame-Options, nosniff, Referrer-Policy; HSTS only
+    // over HTTPS) — one place, src/lib/security/headers.ts.
+    headers: async () => [
+      { source: '/:path*', headers: [{ key: WEB_BUILD_HEADER, value: phase === PHASE_DEVELOPMENT_SERVER ? 'dev' : 'build' }] },
+      ...securityHeaderRules(phase === PHASE_DEVELOPMENT_SERVER),
+    ],
     // B-W2b-F57: the browser talks to the factory API through this app's route `src/app/api/[...path]/route.ts`
     // (`/api/<route>` → `<FACTORY_API_URL>/<route>`, the session cookie first-party), no longer a rewrite: a rewrite cannot
     // tell the API whose call it is (lib/api/forwarded.ts). The API's routes carry no `/api` prefix of their own.

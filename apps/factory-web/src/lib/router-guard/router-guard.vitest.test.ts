@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { securityHeaderRules } from '../security/headers'
 import { installRouterGuard, isRouterRequest, routerTarget, RouterGuardState, STUCK_COUNT, STUCK_HOLD_MS, STUCK_WINDOW_MS, WEB_BUILD_HEADER, webBuildOf, type WebBuild } from './guard'
 
 /**
@@ -131,7 +132,9 @@ describe('fx-12 — next.config.ts names the build on every answer', () => {
     vi.stubEnv('FACTORY_API_URL', 'http://127.0.0.1:8190')
     const header = async (phase: string) => {
       const rules = (await (await configFor(phase)).headers?.()) ?? []
-      expect(rules).toEqual([{ source: '/:path*', headers: [{ key: WEB_BUILD_HEADER, value: expect.any(String) }] }])
+      expect(rules[0]).toEqual({ source: '/:path*', headers: [{ key: WEB_BUILD_HEADER, value: expect.any(String) }] })
+      // owr-b-45 moved this pin with its code: after the build's name, the page security headers from ONE place (lib/security/headers.ts).
+      expect(rules.slice(1)).toEqual(securityHeaderRules(phase === 'phase-development-server'))
       return rules[0]!.headers[0]!.value
     }
     expect(await header('phase-development-server')).toBe('dev')
