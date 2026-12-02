@@ -6,6 +6,7 @@ import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { CaptureStep } from '../../../tasks/machine/view/MediaParts'
 import { TaskLine } from '../../../tasks/shared/view/TaskParts'
+import { useFloorPhotoWords } from '../../photo/words'
 import '../help2.css'
 
 /**
@@ -15,6 +16,7 @@ import '../help2.css'
  * failed. Opened only online: the host holds the button with "Needs the network" before.
  * owr-s5-24 step 6 (look F4 (3); P the Photo window says its title once): the window's head says the title; the camera or the recorder
  * under it draws no second heading (CaptureStep `heading={false}`).
+ * owr-s5-39 step 7 (look S5-8): the camera speaks the FLOOR's language (Urdu too): its words from the floor's catalogue (photo/words.ts).
  */
 
 export interface MediaWindowProps {
@@ -31,6 +33,7 @@ export interface MediaWindowProps {
 export function MediaWindow({ open, busy, failed, onPhoto, onVoice, onClose }: MediaWindowProps) {
   const machine = useT('floor-machine')
   const t = useT('floor-help2')
+  const photoWords = useFloorPhotoWords()
   const openedAt = useRef(0)
   const isOpen = open !== null
   useEffect(() => {
@@ -49,6 +52,7 @@ export function MediaWindow({ open, busy, failed, onPhoto, onVoice, onClose }: M
               kind={open.kind}
               title={open.title}
               heading={false}
+              photoWords={photoWords}
               t={machine}
               onPhoto={onPhoto}
               onVoice={(blob) => onVoice(blob, openedAt.current)}

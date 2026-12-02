@@ -12,6 +12,8 @@ import '../../dept-solid/dept-solid.css'
  * short name, NO icon; the long name is the hint (and is read after the short one when they differ). Never colour alone: the number and
  * the name say it. Not a control: it sizes with its text (`em`), so a floor page's larger text makes a larger chip. It draws its
  * department and nothing else.
+ * owr-s5-39 (BASE's yes; look S5-9 (1)): the short name is a <bdi> of its own (as StepsWindowView's `fw-dept-name`): in a right-to-left
+ * page an English name keeps its own direction, and a name too long for its button is cut at its END, never its start ("…gn").
  */
 export function DeptChip({ dept }: { dept: Department }) {
   const t = useDepartmentWords()
@@ -22,7 +24,8 @@ export function DeptChip({ dept }: { dept: Department }) {
         {dept.no}
       </span>
       <span className="nds-vh">{t('chip.number', { no: dept.no })}</span>
-      <span className="fw-dept-name">{dept.shortName}</span>
+      {/* owr-s5-39 (BASE's yes, 2026-12-02; look S5-9 (1)): the name's OWN element is the <bdi>, so right to left never cuts its start */}
+      <bdi className="fw-dept-name">{dept.shortName}</bdi>
       {long ? <span className="nds-vh">{t('chip.long', { name: dept.name })}</span> : null}
     </span>
   )

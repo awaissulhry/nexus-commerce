@@ -44,8 +44,10 @@ export type RecordTo = 'waiting' | 'working' | 'paused' | 'done' | 'told' | 'sol
 /**
  * owr-s5-26 step 2: a department of a sent Done or move, as the screen named it when the action went — its number and its ONE short name
  * (the chip's word); 'READY': Ready to ship (the step after the last).
+ * owr-s5-39 step 8 (look S5-8; P/floor.js FW_stage names a record's departments in the READING language): it keeps the department's id
+ * too, so My record names it in the floor's language of NOW (recordNamedNow); an older record (no id) keeps the words it stored.
  */
-export type RecordDept = { readonly no: number; readonly name: string } | 'READY'
+export type RecordDept = { readonly no: number; readonly name: string; readonly id?: string } | 'READY'
 
 /** owr-s5-26 step 12: one basket of a Change all move, as the window showed it — its code and where it was. */
 export interface SentBasket {
@@ -53,16 +55,38 @@ export interface SentBasket {
   readonly fromDept: RecordDept | null
 }
 
-/** The note's department of a department the screen drew (`ready`: the step after the last, Ready to ship); null: none known. */
-export const recordDeptOf = (dept: Pick<Department, 'no' | 'shortName'> | null | undefined, ready = false): RecordDept | null =>
-  ready ? 'READY' : dept && Number.isInteger(dept.no) && dept.shortName.trim() !== '' ? { no: dept.no, name: dept.shortName.trim() } : null
+/**
+ * The note's department of a department the screen drew (`ready`: the step after the last, Ready to ship); null: none known. owr-s5-39
+ * step 8: with its id when the screen's department has one (the fixed table's has none).
+ */
+export const recordDeptOf = (dept: Pick<Department, 'no' | 'shortName' | 'id'> | null | undefined, ready = false): RecordDept | null =>
+  ready ? 'READY' : dept && Number.isInteger(dept.no) && dept.shortName.trim() !== '' ? { no: dept.no, name: dept.shortName.trim(), ...(typeof dept.id === 'string' && dept.id.trim() !== '' ? { id: dept.id } : {}) } : null
 
-/** A kept department read back from the device (its storage may hold anything): the shape, or null. */
+/** A kept department read back from the device (its storage may hold anything): the shape, or null. owr-s5-39 step 8: its id when kept. */
 export const keptDeptOf = (value: unknown): RecordDept | null => {
   if (value === 'READY') return 'READY'
   if (!value || typeof value !== 'object') return null
-  const { no, name } = value as { readonly no?: unknown; readonly name?: unknown }
-  return typeof no === 'number' && Number.isInteger(no) && typeof name === 'string' && name.trim() !== '' ? { no, name } : null
+  const { no, name, id } = value as { readonly no?: unknown; readonly name?: unknown; readonly id?: unknown }
+  if (!(typeof no === 'number' && Number.isInteger(no) && typeof name === 'string' && name.trim() !== '')) return null
+  return typeof id === 'string' && id.trim() !== '' ? { no, name, id } : { no, name }
+}
+
+/**
+ * owr-s5-39 step 8 (look S5-8: My record's from → to stayed in the words the screen spoke when the action went, "Cutting" on an Urdu phone;
+ * P names them in the reading language): a kept department named NOW — by its id, the short name today's list gives (the floor reads the
+ * departments in its own language: Urdu `nameI18n.ur`). Ready to ship, a record with no id (kept before), or an id the list does not name
+ * (closed, not read yet): the words it stored.
+ */
+export function deptNamedNow(dept: RecordDept | null, departments: readonly Pick<Department, 'id' | 'shortName'>[]): RecordDept | null {
+  if (!dept || dept === 'READY' || !dept.id) return dept
+  const id = dept.id
+  const now = departments.find((one) => one.id === id)?.shortName.trim()
+  return now ? { ...dept, name: now } : dept
+}
+
+/** owr-s5-39 step 8: My record's rows with every kept department named now (deptNamedNow); nothing else of a row changes. */
+export function recordNamedNow(rows: readonly RecordRow[], departments: readonly Pick<Department, 'id' | 'shortName'>[]): RecordRow[] {
+  return rows.map((row) => (row.fromDept || row.toDept || row.atDept ? { ...row, fromDept: deptNamedNow(row.fromDept, departments), toDept: deptNamedNow(row.toDept, departments), atDept: deptNamedNow(row.atDept, departments) } : row))
 }
 
 export interface RecordRow {

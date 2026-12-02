@@ -134,7 +134,7 @@ describe('the parts', () => {
   // owr-s4-6b (6.5; prototype ui.js:24-27 stageChip): was "number dot, icon, ONE short name" — the design's chip has no icon.
   it('the chip: a SOLID number dot, ONE short name, NO icon; the long name is the hint and is read after the short one', () => {
     const html = render(createElement(DeptChip, { dept: nine[2]! }))
-    for (const part of ['fw-dept-chip fw-dept-tone-pink', 'title="Patchwork &amp; printing"', 'data-dept="3"', '<span class="fw-dept-dot" aria-hidden="true">3</span>', '<span class="fw-dept-name">Patch &amp; print</span>']) expect(html, part).toContain(part)
+    for (const part of ['fw-dept-chip fw-dept-tone-pink', 'title="Patchwork &amp; printing"', 'data-dept="3"', '<span class="fw-dept-dot" aria-hidden="true">3</span>', '<bdi class="fw-dept-name">Patch &amp; print</bdi>']) expect(html, part).toContain(part)
     expect(html).not.toContain('<svg')
     expect(html).not.toContain('fw-dept-icon')
     expect(html).not.toContain('fw-dept-plain')

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { departmentOfAnswer } from '../../lib/department/model'
+import { useDepartments } from '../../lib/department/use-departments'
 import { newIdempotencyKey } from '../../lib/api/client'
 import { FLOOR_LOCALE_NAMES } from '../../lib/i18n/locales'
 import { useT } from '../../lib/i18n/provider'
@@ -19,7 +20,7 @@ import { queuedView } from '../tasks/shared/queued'
 import { TASK_ROUTES, taskOfTile } from '../tasks/routes'
 import { keptDayOf, keptProfileOf, postSuggestion, sendNamedSuggestion, uploadSuggestionVoice, wantMyDay, wantProfile, type FloorProfile, type MyDayCounts } from './api'
 import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, roleOf, suggestionHeld, suggestionPayload, type SuggestionDraft } from './model'
-import { myRecordOf } from './record'
+import { myRecordOf, recordNamedNow } from './record'
 import { useSentLog } from './sent-log'
 import { setFloorSetting, useFloorDeviceSettings } from './settings'
 import { MeView, type MeAction } from './view/MeView'
@@ -96,6 +97,8 @@ export function FloorMe() {
   }, [queueSnapshot, keptId])
 
   const departments = useMemo(() => (profile?.departments ?? []).map((row) => departmentOfAnswer(row, locale)), [profile, locale])
+  // owr-s5-39 step 8 (look S5-8): the factory's departments in the floor's own language — My record names a kept department NOW by its id
+  const { departments: factory } = useDepartments(api, { locale })
 
   const closeTell = () => {
     if (tell.kind === 'draft' && tell.busy) return
@@ -216,7 +219,8 @@ export function FloorMe() {
           settings,
           // owr-s5-4 F6: this person's last 12 actions on this phone (the queue), with their ticks; the rows' times in the floor's language.
           // owr-s5-20 step 14 (F6): and the ones that went at once, kept on this device ("✓✓ At the office").
-          record: myRecordOf(queueSnapshot.items, me.worker.id, sent),
+          // owr-s5-39 step 8 (look S5-8): each kept department in the floor's language of now (an older record keeps its stored words).
+          record: recordNamedNow(myRecordOf(queueSnapshot.items, me.worker.id, sent), factory),
           locale,
           // My day is the page's own tiles; owb-fl-lm6: Clock in & out is not on the phone's Me; owb-fl-safety: Call for help and
           // Report an incident are. owr-s5-4 (R6 D8): a production station's tablet has its station's tiles here, Clock in & out among

@@ -1,4 +1,4 @@
-import type { Locale } from '../../lib/i18n/locales'
+import type { FloorLocale, Locale } from '../../lib/i18n/locales'
 import type { Translate } from '../../lib/i18n/messages'
 import { rowTimeOf, type Preview } from '../../lib/chat-panel'
 import type { CardFiles, CardLink } from '../../lib/record-thread/card/model'
@@ -33,6 +33,30 @@ export interface ChatWords {
   readonly locale: Locale
   /** The company's day today (`dayOf(now)`). */
   readonly today: string
+  /**
+   * owr-s5-39 step 2 (look S5-6 (2)): the FLOOR's own language (Urdu where the site offers it; `locale` is then its words' English base).
+   * Absent or null: the page's (a design case, a test).
+   */
+  readonly floorLocale?: FloorLocale | null
+}
+
+/**
+ * owr-s5-39 step 2 (look S5-6 (2); P/chat.js:17 dayWord → P/core.js:344 fmtDay `dd/mm/yyyy`): a day older than yesterday in the floor's
+ * language. Urdu draws the date in Latin digits, as the prototype ("30/11/2026"); Italian and English keep the shared day word
+ * ("Monday", "28 November"). Today and yesterday stay the catalogue's words ('آج' / 'کل').
+ */
+export const floorDayOf = (day: string, said: string, floorLocale: FloorLocale | null | undefined): string => {
+  if (floorLocale !== 'ur') return said
+  const [year, month, date] = day.split('-')
+  return `${date}/${month}/${year}`
+}
+
+/** owr-s5-39 step 2: a list row's and a found message's time (S1's rowTimeOf: hh:mm today, Yesterday, else the day) — the day in the floor's language. */
+export function floorRowTimeOf(at: string | null | undefined, words: ChatWords): string | null {
+  const said = rowTimeOf(at, words)
+  if (!at || said === null || words.floorLocale !== 'ur') return said
+  const day = dayOf(at)
+  return dayWord(day, words.today, words.locale).kind === 'date' ? floorDayOf(day, said, words.floorLocale) : said
 }
 
 export const isEverybody = (key: string): boolean => key === EVERYBODY
@@ -136,7 +160,7 @@ export function listRowOf(row: FloorChatRow, unread: number, words: ChatWords): 
     kind: row.kind,
     title: chatTitleOf(row, words.t),
     sub: everybody ? words.t('everybody.sub') : (row.sub ?? ''),
-    time: row.last ? rowTimeOf(row.last.at, words) : null,
+    time: row.last ? floorRowTimeOf(row.last.at, words) : null,
     timeOn: count > 0,
     preview: row.last ? previewOf(row.last, words.t) : null,
     unread: count,
@@ -247,7 +271,7 @@ export function feedItemsOf(messages: readonly FloorMessage[], waiting: readonly
     if (today !== day) {
       day = today
       const said = dayWord(today, words.today, words.locale)
-      items.push({ kind: 'day', key: `day:${today}`, text: said.kind === 'today' ? words.t('feed.today') : said.kind === 'yesterday' ? words.t('feed.yesterday') : said.text })
+      items.push({ kind: 'day', key: `day:${today}`, text: said.kind === 'today' ? words.t('feed.today') : said.kind === 'yesterday' ? words.t('feed.yesterday') : floorDayOf(today, said.text, words.floorLocale) })
     }
     if (fresh.length > 0 && fresh[0] === message) items.push({ kind: 'unread', key: 'unread', count: fresh.length })
     const previous = index > 0 ? all[index - 1]! : null

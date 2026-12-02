@@ -83,9 +83,15 @@ export interface DepartmentsState {
   readonly state: 'fixed' | 'ready'
 }
 
-/** The departments in the page's language (the host's client; none: the fixed table). */
-export function useDepartments(api: ApiClient | null | undefined): DepartmentsState {
-  const locale = useLocale()
+/**
+ * The departments in the page's language (the host's client; none: the fixed table). owr-s5-39 step 3 (BASE's yes, 2026-12-02; look S5-8):
+ * `opts.locale` names them in another language — the floor passes its own (Urdu where the site offers it: `nameI18n.ur`), as its other
+ * department names (`departmentOfAnswer`). The page's language is read always (one hook order), then the host's wins. The fixed table,
+ * before the read answers, keeps the page's words.
+ */
+export function useDepartments(api: ApiClient | null | undefined, opts?: { readonly locale?: string }): DepartmentsState {
+  const page = useLocale()
+  const locale = opts?.locale ?? page
   const say = useDepartmentWords()
   const [rows, setRows] = useState<readonly DepartmentAnswer[] | undefined>(() => keptDepartments())
   useEffect(() => {

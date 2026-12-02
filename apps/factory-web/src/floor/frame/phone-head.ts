@@ -116,7 +116,8 @@ export function useDepartmentPickWith(
 ): { readonly model: DepartmentPickModel; readonly act: (action: DepartmentPickAction) => void } {
   const { api, online, sessionEnded, locale, person, leader = false } = deps
   const feedback = useConfirmFeedback()
-  const { departments } = useDepartments(api)
+  // owr-s5-39 step 3 (look S5-8): the window names the departments in the floor's own language (Urdu: their nameI18n.ur), as the head
+  const { departments } = useDepartments(api, { locale })
   const [pick, setPick] = useState<Pick>(CLOSED)
   // The department picked here (a read that names none — the leader's — shows it until the next read names one).
   const [picked, setPicked] = useState<Department | null>(null)

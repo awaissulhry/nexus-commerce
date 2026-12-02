@@ -175,7 +175,8 @@ describe('Me draws the list (P/floor.js logRow)', () => {
     const container = readFileSync(new URL('./Me.tsx', import.meta.url), 'utf8')
     expect(container).not.toContain("router.push('/floor/sync')")
     // Pin moved (owr-s5-20 step 14, look F6, to the new truth): and the actions that went at once, kept on this device (me/sent-log).
-    expect(container).toContain('record: myRecordOf(queueSnapshot.items, me.worker.id, sent),')
+    // owr-s5-39 step 8 (pin moved): Me names the record's departments in the floor's language of now (recordNamedNow).
+    expect(container).toContain('record: recordNamedNow(myRecordOf(queueSnapshot.items, me.worker.id, sent), factory),')
     expect(readFileSync(new URL('./me.css', import.meta.url), 'utf8')).not.toContain('.fw-me-record')
   })
 })

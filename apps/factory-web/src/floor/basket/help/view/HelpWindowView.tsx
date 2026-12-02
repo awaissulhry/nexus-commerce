@@ -17,6 +17,7 @@ import { basketNameOf } from '../../model'
 import { BASKET_NS } from '../../parts'
 import { problemWordsOf } from '../../refusal'
 import { ASK_TO_TONE, askTilesFor, isAskCode, mediaHeld, VOICE_ASK, type AskTo, type HelpTile } from '../model'
+import { useFloorPhotoWords } from '../../photo/words'
 import '../help2.css'
 
 /**
@@ -94,6 +95,8 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
   const t = useT('floor-help2')
   const tb = useT(BASKET_NS)
   const machine = useT('floor-machine')
+  // owr-s5-39 step 7 (look S5-8): the Problem's photo speaks the floor's language too (photo/words.ts)
+  const photoWords = useFloorPhotoWords()
   const { group, step } = model
   const ask = group === 'ASK'
   const wordOf = (code: string) => t(isAskCode(code) ? `ask.code.${code}` : `problem.code.${code}`)
@@ -219,7 +222,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
       )
       break
     case 'voice':
-      body = <CaptureStep kind={step.media ?? 'AUDIO'} title={wordOf(step.code ?? VOICE_ASK)} t={machine} onPhoto={(blob) => onAction({ type: 'voice', blob })} onVoice={(blob) => onAction({ type: 'voice', blob })} onCancel={() => onAction({ type: 'again' })} />
+      body = <CaptureStep kind={step.media ?? 'AUDIO'} title={wordOf(step.code ?? VOICE_ASK)} t={machine} photoWords={photoWords} onPhoto={(blob) => onAction({ type: 'voice', blob })} onVoice={(blob) => onAction({ type: 'voice', blob })} onCancel={() => onAction({ type: 'again' })} />
       break
     case 'already':
       body = (

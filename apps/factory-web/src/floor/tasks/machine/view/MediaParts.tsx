@@ -1,7 +1,7 @@
 'use client'
 
 import { AudioLines, Check, CircleAlert, CircleStop, FileImage, Hourglass, Mic, RotateCcw, ScanFace, X } from 'lucide-react'
-import { PhotoCapture, type CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
+import { PhotoCapture, type CapturedPhoto, type PhotoCaptureWords } from '@nexus/ui/components/PhotoCapture/index'
 import { FloorButton } from '@nexus/ui/floor'
 import { FloorElapsed } from '@nexus/ui/floor/FloorElapsed/index'
 import { PHOTO_KIT_NAMESPACE, usePhotoWords } from '../../../../lib/ds-words/photo-capture'
@@ -38,9 +38,13 @@ export interface Peek {
 
 // ---- taking one ------------------------------------------------------------------------------------------------------------
 
-/** The DS camera with its words (photo-kit), the faces hint and the marks drawn in. */
-function PhotoStep({ title, heading, onPhoto, onCancel }: { title: string; heading: boolean; onPhoto: (photo: CapturedPhoto) => void; onCancel: () => void }) {
-  const words = usePhotoWords()
+/**
+ * The DS camera with its words (photo-kit), the faces hint and the marks drawn in. owr-s5-39 step 7 (look S5-8): `words` — the host's own
+ * words for the kit (the basket's Photo window and Problem window: the floor's language, Urdu too; basket/photo/words.ts); absent: the kit's.
+ */
+function PhotoStep({ title, heading, words: hostWords, onPhoto, onCancel }: { title: string; heading: boolean; words?: PhotoCaptureWords; onPhoto: (photo: CapturedPhoto) => void; onCancel: () => void }) {
+  const kitWords = usePhotoWords()
+  const words = hostWords ?? kitWords
   return (
     <div className="fw-floor-stack">
       {heading ? <h2 className="fw-floor-section-title">{title}</h2> : null}
@@ -54,12 +58,12 @@ function PhotoStep({ title, heading, onPhoto, onCancel }: { title: string; headi
  * window's title once): `heading` false in a window whose head already says the title (the floor's MediaWindow) — the title then only
  * names the camera for a screen reader; a screen's body keeps its heading (the default).
  */
-export function CaptureStep({ kind, title, t, onPhoto, onVoice, onCancel, heading = true }: { kind: MediaKind; title: string; t: Translate; onPhoto: (blob: Blob) => void; onVoice: (blob: Blob) => void; onCancel: () => void; heading?: boolean }) {
+export function CaptureStep({ kind, title, t, photoWords, onPhoto, onVoice, onCancel, heading = true }: { kind: MediaKind; title: string; t: Translate; /** owr-s5-39 step 7: the host's words for the camera (absent: the kit's). */ photoWords?: PhotoCaptureWords; onPhoto: (blob: Blob) => void; onVoice: (blob: Blob) => void; onCancel: () => void; heading?: boolean }) {
   if (kind === 'PHOTO') {
     return (
       <WithMessages namespaces={[PHOTO_KIT_NAMESPACE]}>
         {/* The photo with its marks drawn in when there are marks: what the technician needs to see. */}
-        <PhotoStep title={title} heading={heading} onPhoto={(photo) => onPhoto(photo.marked ?? photo.photo)} onCancel={onCancel} />
+        <PhotoStep title={title} heading={heading} words={photoWords} onPhoto={(photo) => onPhoto(photo.marked ?? photo.photo)} onCancel={onCancel} />
       </WithMessages>
     )
   }
