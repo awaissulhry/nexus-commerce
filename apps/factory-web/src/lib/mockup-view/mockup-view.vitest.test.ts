@@ -71,10 +71,22 @@ describe('the portal card: each line’s own design page on the stage (its `mock
     expect(textOf(out)).toContain('look-suit-1-design.pdf A4 page · front and back on one page')
   })
 
-  it('while it draws, or when it failed, the page says so in the customer’s words', () => {
-    expect(textOf(draw([lineOf({ mockup: MOCKUP })], new Map()))).toContain('The page is drawn…')
-    expect(textOf(draw([lineOf({ mockup: MOCKUP })], new Map([[MOCKUP.fileId, 'failed']])))).toContain('This page could not be drawn.')
-    expect(textOf(draw([lineOf({ mockup: MOCKUP })], new Map([[MOCKUP.fileId, 'failed']]), 'it'))).toContain('Questa pagina non si può disegnare.')
+  it('while it draws, the page says so; a page that failed (an .ai, a .psd) keeps the pair or the one picture — never an empty page', () => {
+    const bare = { mockup: MOCKUP, picture: null, pictures: null }
+    expect(textOf(draw([lineOf(bare)], new Map()))).toContain('The page is drawn…')
+    const failed = new Map([[MOCKUP.fileId, 'failed' as const]])
+    // the one picture
+    const one = draw([lineOf({ ...bare, picture: small('https://files.example.com/product.png') })], failed)
+    expect(one.slice(0, one.indexOf('fw-mk-cap'))).toContain('src="https://files.example.com/product.png"')
+    expect(textOf(one)).not.toContain('could not be drawn')
+    // the FRONT / BACK pair first
+    const pair = draw([lineOf({ ...bare, picture: small('https://files.example.com/product.png'), pictures: { front: small('https://files.example.com/f.png'), back: small('https://files.example.com/b.png') } })], failed)
+    expect(pair).toContain('class="fw-plk-pair"')
+    expect(pair.slice(0, pair.indexOf('fw-mk-cap'))).not.toContain('product.png')
+    // neither: the page says it, in both languages; the file row still names the file
+    expect(textOf(draw([lineOf(bare)], failed))).toContain('This page could not be drawn.')
+    expect(textOf(draw([lineOf(bare)], failed, 'it'))).toContain('Questa pagina non si può disegnare.')
+    expect(textOf(draw([lineOf(bare)], failed))).toContain('look-suit-1-design.pdf')
   })
 
   it('the strip holds each line’s page (112 px), the shown one pressed', () => {

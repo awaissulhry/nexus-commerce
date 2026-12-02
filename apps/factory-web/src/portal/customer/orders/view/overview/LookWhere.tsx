@@ -225,20 +225,21 @@ function MockViewer({ lines, sheets, onPicture, onOpenBig }: { lines: readonly O
 }
 
 /**
- * owr-s2-where — one line's page on the paper: its design file drawn (its own shape; "The page is drawn…" while it draws, "This page
- * could not be drawn." when it failed), else its FRONT and BACK side by side with their small caps words (P/ui.js mockPage `.mk-v`), else
- * its one picture — on an A4 page across.
+ * owr-s2-where — one line's page on the paper: its design file drawn (its own shape; "The page is drawn…" while it draws), else its FRONT
+ * and BACK side by side with their small caps words (P/ui.js mockPage `.mk-v`), else its one picture — on an A4 page across.
+ * S2 review: a design file the browser could not draw (an .ai, a .psd, a failed read: 'failed') falls back to the pair or the one picture,
+ * never an empty page; with neither, the page says it could not be drawn.
  */
 function LinePage({ line, sheets, name, small = false }: { line: OrderLine; sheets: MockupSheets | null; name: string; small?: boolean }): ReactNode {
   const { t } = useOrderWords()
   const fileId = line.mockup?.fileId ?? null
-  if (line.mockup && fileId) {
-    const sheet = sheets?.get(fileId) ?? null
-    const drawn = sheet && sheet !== 'failed' ? sheet : null
-    return <MockSheet src={drawn?.src ?? null} width={drawn?.width ?? 297} height={drawn?.height ?? 210} waiting={small ? '' : t(sheet === 'failed' ? 'look.mock.failed' : 'look.mock.drawing')} alt={small ? '' : name} />
-  }
   const pair = pairOf(line)
   const url = line.picture?.small?.url ?? null
+  const sheet = fileId ? (sheets?.get(fileId) ?? null) : null
+  if (line.mockup && fileId && sheet !== 'failed') {
+    return <MockSheet src={sheet?.src ?? null} width={sheet?.width ?? 297} height={sheet?.height ?? 210} waiting={small ? '' : t('look.mock.drawing')} alt={small ? '' : name} />
+  }
+  if (sheet === 'failed' && !pair && !url) return <MockSheet src={null} width={297} height={210} waiting={small ? '' : t('look.mock.failed')} />
   return (
     <MockSheet width={297} height={210} waiting="">
       {pair ? (
