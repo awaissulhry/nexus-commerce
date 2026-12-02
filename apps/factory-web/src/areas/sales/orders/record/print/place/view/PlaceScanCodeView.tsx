@@ -1,14 +1,16 @@
 'use client'
 
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
-import { ChevronLeft, ChevronRight, Hand, Lock, Printer, QrCode } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Hand, Lock, Printer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, InfoTip, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../../lib/i18n/provider'
 import { PartReading } from '../../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../../lib/window-shell/view/WindowShell'
-import { dragged, keyed, maxSizeOf, MIN_CODE_MM, placeKeyOf, pxPerMmOf, QUICK_PLACES, quickPlaceOf, regionOf, resized, sized, type PageMm, type Place, type Said, type SavedPlace } from '../model'
+import { boxHeightOf, dragged, keyed, maxSizeOf, MIN_CODE_MM, placeKeyOf, pxPerMmOf, QUICK_PLACES, quickPlaceOf, regionOf, resized, sized, type PageMm, type Place, type Said, type SavedPlace } from '../model'
+import { SampleCode } from '../../card/SampleCode'
+import { CodeBoxInside } from '../../view/CodeBox'
 import '../../print.css'
 
 /**
@@ -31,6 +33,8 @@ export interface PlacePiece {
   readonly label: string
   /** owr-s3-6 (COVERAGE O2): the pages this piece offers, in the switch's order (its design page, its measurement page). */
   readonly kinds: readonly ('DESIGN' | 'MEASUREMENTS')[]
+  /** owr-s3-25 (25A): the number under the code (the placements read's `codeNumber`); empty: none said. */
+  readonly codeNumber?: string
 }
 
 export interface PlaceScanCodeViewModel {
@@ -114,7 +118,8 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
 function Ready({ model, actions }: { model: PlaceScanCodeViewModel; actions: PlaceScanCodeViewActions }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
-  const kinds = model.pieces[model.pieceIndex]?.kinds ?? []
+  const piece = model.pieces[model.pieceIndex] ?? null
+  const kinds = piece?.kinds ?? []
   return (
     <>
       {kinds.length > 1 ? (
@@ -125,7 +130,7 @@ function Ready({ model, actions }: { model: PlaceScanCodeViewModel; actions: Pla
       ) : null}
       <div className="fw-place">
         <div className="fw-place-stage">
-          {model.drawn && model.place ? <Stage drawn={model.drawn} place={model.place} actions={actions} /> : model.drawFailed ? <p className="fw-print-mu">{t('place.drawFailed')}</p> : <PartReading rows={1} height={320} />}
+          {model.drawn && model.place ? <Stage drawn={model.drawn} place={model.place} seed={`${piece?.salesOrderLineId ?? ''}:${model.pageKind}`} number={piece?.codeNumber ?? ''} actions={actions} /> : model.drawFailed ? <p className="fw-print-mu">{t('place.drawFailed')}</p> : <PartReading rows={1} height={320} />}
           <p className="fw-place-hint">
             <Hand size={14} aria-hidden /> {t('place.drag')} <InfoTip tip={t('place.keys')} />
           </p>
@@ -146,7 +151,7 @@ function Ready({ model, actions }: { model: PlaceScanCodeViewModel; actions: Pla
 }
 
 /** The page big, the code as a box: drag it, pull its corner, or move it with the keys. A move saves when it ends. */
-function Stage({ drawn, place, actions }: { drawn: { readonly src: string } & PageMm; place: Place; actions: PlaceScanCodeViewActions }): ReactElement {
+function Stage({ drawn, place, seed, number, actions }: { drawn: { readonly src: string } & PageMm; place: Place; seed: string; number: string; actions: PlaceScanCodeViewActions }): ReactElement {
   const t = useT('print-start')
   const box = useRef<HTMLDivElement>(null)
   const drag = useRef<{ readonly kind: 'move' | 'size'; readonly x: number; readonly y: number; readonly start: Place } | null>(null)
@@ -181,7 +186,8 @@ function Stage({ drawn, place, actions }: { drawn: { readonly src: string } & Pa
     left: `${(place.xMm / drawn.widthMm) * 100}%`,
     top: `${(place.yMm / drawn.heightMm) * 100}%`,
     width: `${(place.sizeMm / drawn.widthMm) * 100}%`,
-    height: `${(place.sizeMm / drawn.heightMm) * 100}%`,
+    // owr-s3-25 (25A): the design's box — the code and its number under it, 1.17 × as high as wide.
+    height: `${(boxHeightOf(place.sizeMm) / drawn.heightMm) * 100}%`,
   }
   return (
     <div ref={box} className="fw-place-page" style={{ aspectRatio: `${drawn.widthMm} / ${drawn.heightMm}`, width: `min(100%, ${(60 * ratio).toFixed(2)}vh)` }}>
@@ -199,7 +205,10 @@ function Stage({ drawn, place, actions }: { drawn: { readonly src: string } & Pa
         onPointerCancel={end}
         onKeyDown={onKey}
       >
-        <QrCode className="fw-place-qr" aria-hidden />
+        {/* owr-s3-25 (prototype ui.js:220 qrLayer with `drag`): the drawn code and its number, as on the page tile and the paper. */}
+        <CodeBoxInside number={number}>
+          <SampleCode seed={seed} />
+        </CodeBoxInside>
         {/* The corner: the pointer it catches still reaches the box's own move and end (they bubble), so it needs only its start. */}
         <span className="fw-place-corner" aria-hidden onPointerDown={begin('size')} />
       </div>

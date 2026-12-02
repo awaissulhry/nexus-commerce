@@ -12,7 +12,7 @@ import { actorOf } from '../../../core/context'
 import { artworkOf } from '../../sales/configurator/artwork'
 import { isOnOrder } from '../../sales/orders/on-the-order'
 import { officeContextOf } from '../work-orders/access'
-import { designFilesOf, goodsLinesOf, measurementFilesOf } from '../print-start/store'
+import { codeNumberOf, designFilesOf, goodsLinesOf, measurementFilesOf, workOrdersOf } from '../print-start/store'
 
 /**
  * Place the scan code (owb- order workflow, S3 ss2b steps b.1 + b.2; settle L8; design § 5f; factory-db ScanCodePlacement of the S3
@@ -66,14 +66,14 @@ export async function namesOf(db: Reader, userIds: readonly (string | null)[]): 
 /** The order the caller may place codes on (production.print.start, or the designer on the order), else 404. */
 async function placingOrder(caller: CommandCaller, orderId: string) {
   const context = officeContextOf(caller)
-  const order = isUuid(orderId) ? await caller.withClient((client) => client.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, partyId: true } })) : null
+  const order = isUuid(orderId) ? await caller.withClient((client) => client.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, number: true, companyId: true, partyId: true } })) : null
   if (!order) throw new NotFoundError('Sales order not found.')
   const scope = { companyId: order.companyId, partyId: order.partyId }
   const actor = actorOf(context)
   const prints = can(actor, PRODUCTION_PRINT_START, scope)
   const designer = !prints && can(actor, ORDERS_VIEW_OWN, scope) && (await caller.withClient((client) => isOnOrder(client, { tenantId: context.tenantId, userId: context.actorId, salesOrderId: order.id })))
   if (!prints && !designer) throw new NotFoundError('Sales order not found.')
-  return { order, context }
+  return { order, context, prints }
 }
 
 /** owr-s3-6: whether the caller reads measurements over the order (a measurement page is body data). */
@@ -84,23 +84,28 @@ const MEASUREMENT_COLUMNS = { id: true, salesOrderLineId: true, fileId: true, pa
 
 /** GET /production/orders/:orderId/placements. */
 export async function listPlacements(caller: CommandCaller, orderId: string) {
-  const { order, context } = await placingOrder(caller, orderId)
+  const { order, context, prints } = await placingOrder(caller, orderId)
   const sheets = readsMeasurements(context, order)
   return caller.withClient(async (client) => {
     const rows = await client.scanCodePlacement.findMany({ where: { salesOrderId: order.id }, select: PLACEMENT_COLUMNS, orderBy: [{ salesOrderLineId: 'asc' }, { page: 'asc' }, { id: 'asc' }] })
     const names = await namesOf(client, rows.map((row) => row.placedById))
     const lines = await goodsLinesOf(client, order.id)
     const files = await designFilesOf(client, lines)
+    // owr-s3-25 (25A): the number a page's code WILL carry — its line's work order, once made (the first by number, as the print sheet
+    // takes it); only for one who prints (the preview's own reader): the designer on the order reads no work order (null).
+    const numberOf = new Map<string, string>()
+    if (prints) for (const workOrder of await workOrdersOf(client, lines.map((line) => line.id))) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !numberOf.has(cell.salesOrderLineId)) numberOf.set(cell.salesOrderLineId, workOrder.number)
+    const numbered = (line: (typeof lines)[number]) => ({ workOrderNumber: numberOf.get(line.id) ?? null, codeNumber: codeNumberOf(order.number, lines.indexOf(line) + 1, numberOf.get(line.id) ?? null) })
     const pages = lines.flatMap((line) => {
       const file = files.get(line.id)
-      return file ? [{ salesOrderLineId: line.id, label: line.label, fileId: file.fileId, contentType: file.contentType }] : []
+      return file ? [{ salesOrderLineId: line.id, label: line.label, fileId: file.fileId, contentType: file.contentType, ...numbered(line) }] : []
     })
     const printed = (await client.orderPrint.findFirst({ where: { salesOrderId: order.id, kind: 'FIRST' }, select: { id: true } })) !== null
     // owr-s3-6: the measurement pages and their places — a reader of measurements only.
     const measures = sheets ? await measurementFilesOf(client, lines) : new Map<string, { fileId: string; contentType: string }>()
     const measurementPages = lines.flatMap((line) => {
       const file = measures.get(line.id)
-      return file ? [{ salesOrderLineId: line.id, label: line.label, fileId: file.fileId, contentType: file.contentType }] : []
+      return file ? [{ salesOrderLineId: line.id, label: line.label, fileId: file.fileId, contentType: file.contentType, ...numbered(line) }] : []
     })
     const measureRows = sheets ? await client.measurementPagePlacement.findMany({ where: { salesOrderId: order.id }, select: MEASUREMENT_COLUMNS, orderBy: [{ salesOrderLineId: 'asc' }, { page: 'asc' }, { id: 'asc' }] }) : []
     const measureNames = await namesOf(client, measureRows.map((row) => row.placedById))

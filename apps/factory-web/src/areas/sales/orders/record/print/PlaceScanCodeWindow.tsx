@@ -227,7 +227,7 @@ function Container({ open, onClose, companyId, orderId, atPiece, back, atPage = 
     open,
     state: readFailed ? 'failed' : read === null || placements === null ? 'reading' : pieces.length === 0 ? 'none' : 'ready',
     readProblem: readFailed,
-    pieces: pieces.map((entry) => ({ salesOrderLineId: entry.salesOrderLineId, label: entry.label, kinds: kindsOf(entry) })),
+    pieces: pieces.map((entry) => ({ salesOrderLineId: entry.salesOrderLineId, label: entry.label, kinds: kindsOf(entry), codeNumber: entry.codeNumber })),
     pieceIndex,
     pageKind: kind,
     drawn,

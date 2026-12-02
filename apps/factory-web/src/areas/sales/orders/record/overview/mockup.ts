@@ -14,6 +14,8 @@ export interface MockPage {
   readonly contentType: string | null
   /** The design file's name ("Custom-suit-mockup-1.pdf"), else the line's label. */
   readonly name: string
+  /** owr-s3-25 (25A): the number under the page's code (the placements read's `codeNumber`); empty: none said. */
+  readonly codeNumber: string
 }
 
 export function mockPagesOf(read: Pick<Placements, 'pages'>, lines: readonly { readonly id: string; readonly artwork?: readonly { readonly fileId: string; readonly name: string }[] | undefined }[]): MockPage[] {
@@ -22,7 +24,7 @@ export function mockPagesOf(read: Pick<Placements, 'pages'>, lines: readonly { r
     .sort((a, b) => (order.get(a.salesOrderLineId) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.salesOrderLineId) ?? Number.MAX_SAFE_INTEGER))
     .map((page) => {
       const file = lines.find((line) => line.id === page.salesOrderLineId)?.artwork?.find((entry) => entry.fileId === page.fileId) ?? lines.flatMap((line) => line.artwork ?? []).find((entry) => entry.fileId === page.fileId)
-      return { salesOrderLineId: page.salesOrderLineId, label: page.label, fileId: page.fileId, contentType: page.contentType, name: file?.name ?? page.label }
+      return { salesOrderLineId: page.salesOrderLineId, label: page.label, fileId: page.fileId, contentType: page.contentType, name: file?.name ?? page.label, codeNumber: page.codeNumber ?? '' }
     })
 }
 

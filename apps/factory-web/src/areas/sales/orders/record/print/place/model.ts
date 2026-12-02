@@ -1,4 +1,4 @@
-import { MIN_CODE_MM, USUAL_PLACE } from '@nexus/factory-domain/production/print-start/placement'
+import { CODE_BOX_HEIGHT, MIN_CODE_MM, USUAL_PLACE } from '@nexus/factory-domain/production/print-start/placement'
 
 /**
  * owb-ss4b step 4.4 (design plan § 5f "Place the code": drag, pull the corner, a slider in mm, six quick places, never under 20 mm, it
@@ -10,7 +10,10 @@ import { MIN_CODE_MM, USUAL_PLACE } from '@nexus/factory-domain/production/print
  * design's shares of the page). The words are `print-start`.
  */
 
-export { MIN_CODE_MM }
+export { CODE_BOX_HEIGHT, MIN_CODE_MM }
+
+/** owr-s3-25 (25A): the height of the code's box — the code and its number under it (the domain's CODE_BOX_HEIGHT × its width). */
+export const boxHeightOf = (sizeMm: number): number => sizeMm * CODE_BOX_HEIGHT
 
 /** A PDF point in millimetres (1 pt = 1/72 inch). */
 export const PT_TO_MM = 25.4 / 72
@@ -43,22 +46,25 @@ export function pageMmOfImage(widthPx: number, heightPx: number): PageMm {
 
 const round1 = (value: number): number => Math.round(value * 10) / 10
 
-/** The biggest code that fits the page (its shorter side). */
-export const maxSizeOf = (page: PageMm): number => Math.max(MIN_CODE_MM, Math.min(page.widthMm, page.heightMm))
+/** The biggest code that fits the page (its width, and its height with the number under the code — owr-s3-25). */
+export const maxSizeOf = (page: PageMm): number => Math.max(MIN_CODE_MM, Math.min(page.widthMm, page.heightMm / CODE_BOX_HEIGHT))
 
-/** The square kept on the page and never under 20 mm (never over the page's shorter side), to a tenth of a mm. */
+/**
+ * The code's box kept on the page and never under 20 mm wide (never wider than the page, never taller), to a tenth of a mm. owr-s3-25
+ * (25A): the box is the code AND its number under it, so its foot is 1.17 × its width below its top.
+ */
 export function clampPlace(place: Place, page: PageMm): Place {
   const sizeMm = round1(Math.min(Math.max(MIN_CODE_MM, place.sizeMm), maxSizeOf(page)))
   const xMm = round1(Math.min(Math.max(0, place.xMm), Math.max(0, page.widthMm - sizeMm)))
-  const yMm = round1(Math.min(Math.max(0, place.yMm), Math.max(0, page.heightMm - sizeMm)))
+  const yMm = round1(Math.min(Math.max(0, place.yMm), Math.max(0, page.heightMm - boxHeightOf(sizeMm))))
   return { xMm, yMm, sizeMm }
 }
 
-/** Why an asked place was stopped (null: it was taken as asked): under 20 mm, or off the page. */
+/** Why an asked place was stopped (null: it was taken as asked): under 20 mm, or off the page (the number under the code too). */
 export function stoppedWhy(asked: Place, page: PageMm): Said | null {
   if (asked.sizeMm < MIN_CODE_MM) return { key: 'place.why.min', params: { min: MIN_CODE_MM } }
   if (asked.sizeMm > maxSizeOf(page)) return { key: 'place.why.max' }
-  if (asked.xMm < 0 || asked.yMm < 0 || asked.xMm + asked.sizeMm > page.widthMm || asked.yMm + asked.sizeMm > page.heightMm) return { key: 'place.why.edge' }
+  if (asked.xMm < 0 || asked.yMm < 0 || asked.xMm + asked.sizeMm > page.widthMm || asked.yMm + boxHeightOf(asked.sizeMm) > page.heightMm) return { key: 'place.why.edge' }
   return null
 }
 
@@ -70,7 +76,7 @@ export function stoppedWhy(asked: Place, page: PageMm): Said | null {
  */
 export function usualPlaceOf(page: PageMm, kind: 'DESIGN' | 'MEASUREMENTS' = 'DESIGN'): Place {
   const size = Math.max(MIN_CODE_MM, page.widthMm * (kind === 'MEASUREMENTS' ? USUAL_PLACE.measurementShare : USUAL_PLACE.designShare))
-  const yMm = kind === 'MEASUREMENTS' ? page.heightMm * (1 - USUAL_PLACE.bottomShare) - size : page.heightMm * USUAL_PLACE.topShare
+  const yMm = kind === 'MEASUREMENTS' ? page.heightMm * (1 - USUAL_PLACE.bottomShare) - boxHeightOf(size) : page.heightMm * USUAL_PLACE.topShare
   return clampPlace({ xMm: page.widthMm * (1 - USUAL_PLACE.sideShare) - size, yMm, sizeMm: size }, page)
 }
 
@@ -84,16 +90,20 @@ export interface PlacePieceFiles {
   readonly label: string
   readonly design: { readonly fileId: string; readonly contentType: string } | null
   readonly measurement: { readonly fileId: string; readonly contentType: string } | null
+  /** owr-s3-25 (25A): the number written under the code (the placements read's `codeNumber`); empty: none said. */
+  readonly codeNumber: string
 }
 
+type PlaceReadPage = { readonly salesOrderLineId: string; readonly label: string; readonly fileId: string; readonly contentType: string; readonly codeNumber?: string }
+
 /** The pieces in the order's order: each line with a design page, then the lines with only a measurement page (made to measure). */
-export function placePiecesOf(pages: readonly { readonly salesOrderLineId: string; readonly label: string; readonly fileId: string; readonly contentType: string }[], measurementPages: readonly { readonly salesOrderLineId: string; readonly label: string; readonly fileId: string; readonly contentType: string }[]): PlacePieceFiles[] {
+export function placePiecesOf(pages: readonly PlaceReadPage[], measurementPages: readonly PlaceReadPage[]): PlacePieceFiles[] {
   const measure = new Map(measurementPages.map((page) => [page.salesOrderLineId, page]))
   const out: PlacePieceFiles[] = pages.map((page) => {
     const sheet = measure.get(page.salesOrderLineId)
-    return { salesOrderLineId: page.salesOrderLineId, label: page.label, design: { fileId: page.fileId, contentType: page.contentType }, measurement: sheet ? { fileId: sheet.fileId, contentType: sheet.contentType } : null }
+    return { salesOrderLineId: page.salesOrderLineId, label: page.label, design: { fileId: page.fileId, contentType: page.contentType }, measurement: sheet ? { fileId: sheet.fileId, contentType: sheet.contentType } : null, codeNumber: page.codeNumber ?? '' }
   })
-  for (const sheet of measurementPages) if (!out.some((piece) => piece.salesOrderLineId === sheet.salesOrderLineId)) out.push({ salesOrderLineId: sheet.salesOrderLineId, label: sheet.label, design: null, measurement: { fileId: sheet.fileId, contentType: sheet.contentType } })
+  for (const sheet of measurementPages) if (!out.some((piece) => piece.salesOrderLineId === sheet.salesOrderLineId)) out.push({ salesOrderLineId: sheet.salesOrderLineId, label: sheet.label, design: null, measurement: { fileId: sheet.fileId, contentType: sheet.contentType }, codeNumber: sheet.codeNumber ?? '' })
   return out
 }
 
@@ -117,7 +127,7 @@ export function quickPlaceOf(spot: QuickPlace, sizeMm: number, page: PageMm): Pl
   const size = Math.min(Math.max(MIN_CODE_MM, sizeMm), maxSizeOf(page))
   const side = page.widthMm * USUAL_PLACE.sideShare
   const xMm = spot.endsWith('LEFT') ? side : spot.endsWith('MIDDLE') ? (page.widthMm - size) / 2 : page.widthMm - side - size
-  const yMm = spot.startsWith('TOP') ? page.heightMm * USUAL_PLACE.topShare : page.heightMm * (1 - USUAL_PLACE.bottomShare) - size
+  const yMm = spot.startsWith('TOP') ? page.heightMm * USUAL_PLACE.topShare : page.heightMm * (1 - USUAL_PLACE.bottomShare) - boxHeightOf(size)
   return clampPlace({ xMm, yMm, sizeMm: size }, page)
 }
 
@@ -237,7 +247,7 @@ export type Region = (typeof REGIONS)[number]
  */
 export function regionOf(place: Place, page: PageMm): Region {
   const cx = page.widthMm > 0 ? ((place.xMm + place.sizeMm / 2) / page.widthMm) * 100 : 50
-  const cy = page.heightMm > 0 ? ((place.yMm + place.sizeMm / 2) / page.heightMm) * 100 : 50
+  const cy = page.heightMm > 0 ? ((place.yMm + boxHeightOf(place.sizeMm) / 2) / page.heightMm) * 100 : 50
   const v = cy < 40 ? 'TOP' : cy > 60 ? 'BOTTOM' : 'MIDDLE'
   const h = cx < 38 ? 'LEFT' : cx > 62 ? 'RIGHT' : 'MIDDLE'
   return v === 'MIDDLE' && h === 'MIDDLE' ? 'MIDDLE' : (`${v}_${h}` as Region)

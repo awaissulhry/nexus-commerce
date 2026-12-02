@@ -223,7 +223,7 @@ function AgainTile({ page, ticked, mayPlace, onTick, onPlace }: { page: AgainPag
   return (
     <div className="fw-print-pg" data-off={ticked ? undefined : true}>
       <button type="button" className="fw-print-thumb" onClick={onTick} aria-pressed={ticked} aria-label={ticked ? t('again.tile.on', { page: name }) : t('again.tile.off', { page: name })}>
-        <PageThumb drawn={page.drawn} fallback={A4_UPRIGHT} code={code.place} waiting={page.drawFailed ? t('sheet.pageFailed') : page.label} codeSeed={page.key} />
+        <PageThumb drawn={page.drawn} fallback={A4_UPRIGHT} code={code.place} waiting={page.drawFailed ? t('sheet.pageFailed') : page.label} codeSeed={page.key} codeNumber={page.codeNumber} />
       </button>
       <div className="fw-print-pg-name">
         <b>{name}</b>

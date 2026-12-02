@@ -1,6 +1,6 @@
 import { departmentToneOf, type Department } from '../../../../../../lib/department/model'
 import type { PrintSheetAnswer, SheetCard, SheetPage } from '../api'
-import { clampPlace, MIN_CODE_MM, usualPlaceOf, type PageMm, type Place } from '../place/model'
+import { boxHeightOf, clampPlace, MIN_CODE_MM, usualPlaceOf, type PageMm, type Place } from '../place/model'
 
 /**
  * owb-ss4 step 4.2 (design plan § 4.1 the card, § 5f the code on every page, § 5zj B "Print 2 · date"; settles L6, L8) — the ONE print
@@ -52,12 +52,12 @@ export function frameOf(page: PageMm): PercentBox {
   return { left: (100 - width) / 2, top: 0, width, height: 100 }
 }
 
-/** The code's square in per cent of the design page's box. */
+/** The code's box in per cent of the design page's box — owr-s3-25 (25A): the code and its number under it, 1.17 × as high as wide. */
 export const codeBoxOf = (place: CodePlace, page: PageMm): PercentBox => ({
   left: (place.xMm / page.widthMm) * 100,
   top: (place.yMm / page.heightMm) * 100,
   width: (place.sizeMm / page.widthMm) * 100,
-  height: (place.sizeMm / page.heightMm) * 100,
+  height: (boxHeightOf(place.sizeMm) / page.heightMm) * 100,
 })
 
 /** "Print N · date" only from the second print on (the first print carries no mark). */

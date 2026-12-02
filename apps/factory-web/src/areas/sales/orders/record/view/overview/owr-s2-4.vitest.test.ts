@@ -129,8 +129,9 @@ describe('owr-s2-4 step 1 (O7): the mockup viewer (prototype ui.js mockViewer)',
   ]
   it('one page a line, in the order\'s line order; the file name from the line\'s artwork, else the line\'s label (never made up)', () => {
     expect(mockPagesOf({ pages }, lines)).toEqual([
-      { salesOrderLineId: 'l1', label: 'Line 1 · Jacket', fileId: 'f1', contentType: 'image/png', name: 'Jacket-mockup-1.png' },
-      { salesOrderLineId: 'l2', label: 'Line 2 · Race suit', fileId: 'f2', contentType: 'application/pdf', name: 'Line 2 · Race suit' },
+      // owr-s3-25 (25A): a page carries the number under its code (the placements read's codeNumber; none in this read: empty)
+      { salesOrderLineId: 'l1', label: 'Line 1 · Jacket', fileId: 'f1', contentType: 'image/png', name: 'Jacket-mockup-1.png', codeNumber: '' },
+      { salesOrderLineId: 'l2', label: 'Line 2 · Race suit', fileId: 'f2', contentType: 'application/pdf', name: 'Line 2 · Race suit', codeNumber: '' },
     ])
     expect(mockPagesOf({ pages: [] }, lines)).toEqual([])
   })

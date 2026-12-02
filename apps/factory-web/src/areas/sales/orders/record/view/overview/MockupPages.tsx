@@ -149,7 +149,7 @@ export function MockupThumbs({ pagesRead }: { readonly pagesRead?: MockupPagesRe
         <button key={entry.salesOrderLineId} type="button" className="fw-mkv-mk" aria-label={f('owr.mock.thumb', { i: k + 1 })} title={entry.label} onClick={() => setBig(k)}>
           <span className="fw-mkv-mkb">
             {/* owr-s3-24 (prototype rec.js:468 `mockPage(o, i, { qr:true })`): here the design draws the code — the same picture as the print window's page. */}
-            <PageThumb drawn={drawnOf(entry)} fallback={A4_UPRIGHT} code={codeOf(entry)} codeSeed={`${entry.salesOrderLineId}:DESIGN`} waiting={waitingOf(entry)} />
+            <PageThumb drawn={drawnOf(entry)} fallback={A4_UPRIGHT} code={codeOf(entry)} codeSeed={`${entry.salesOrderLineId}:DESIGN`} codeNumber={entry.codeNumber} waiting={waitingOf(entry)} />
           </span>
         </button>
       ))}
