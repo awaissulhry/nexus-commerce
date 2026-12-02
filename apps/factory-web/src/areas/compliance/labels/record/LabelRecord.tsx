@@ -27,7 +27,7 @@ import {
   type PrintJob,
   type Printer,
 } from '../api'
-import { draftAfterRead, draftOf, isDirty, jobSettled, LABEL_EVENTS, labelHref, labelsCan, patchOf, type LabelDraft } from '../model'
+import { afterRead, draftOf, jobSettled, LABEL_EVENTS, labelHref, labelsCan, patchOf, type LabelDraft } from '../model'
 import { LabelsMessages } from '../view/parts'
 import type { CellChoices, LabelRecordModel, RecordDialog, RecordTab, TestPrintState } from '../view-model'
 import { LabelRecordView } from './view/LabelRecordView'
@@ -83,22 +83,27 @@ function LabelContainer({ templateId }: { templateId: string }) {
   const today = useMemo(todayInRome, [])
   const current = detail.value
 
-  // owr-s4-31: the draft as the person left it, for a read that answers later (the first read, a live echo, a reconnect, a retry).
-  const draftNow = useRef<LabelDraft | null>(null)
-  draftNow.current = draft
-  const load = useCallback(async () => {
-    const asked = draftNow.current
-    try {
-      const value = await getTemplate(api, templateId)
-      setDetail(ready(value))
-      // owr-s4-31 (model draftAfterRead): a late answer never wipes a change typed while it was on its way.
-      const fresh = value.status === 'DRAFT' && can.manage ? draftOf(value) : null
-      setDraft((now) => draftAfterRead(now, asked, fresh))
-      setChanged(null)
-    } catch (error) {
-      setDetail(failedRead(problemKey(error)))
-    }
-  }, [api, templateId, can.manage])
+  // owr-s4-31: what the page shows now (set after the label's depth part below), for a read that answers later.
+  const shown = useRef<{ detail: LabelDetail | null; draft: LabelDraft | null; depthDirty: boolean }>({ detail: null, draft: null, depthDirty: false })
+  const load = useCallback(
+    async (force = false) => {
+      try {
+        const value = await getTemplate(api, templateId)
+        // owr-s4-31 (model afterRead): an unsaved change is never wiped by a read's answer; a reload the person asks for always applies.
+        const step = force ? 'apply' : afterRead(shown.current.detail, shown.current.draft, shown.current.depthDirty, value)
+        if (step === 'apply') {
+          setDetail(ready(value))
+          setDraft(value.status === 'DRAFT' && can.manage ? draftOf(value) : null)
+          setChanged(null)
+        } else if (step === 'keepChanged') setChanged({ at: new Date().toISOString() })
+      } catch (error) {
+        // owr-s4-31: a background read that fails (the network is gone, the poll while the stream is down) leaves the label on screen
+        // with what the person typed; only the page's first read, or one the person asked for, says it failed.
+        if (force || shown.current.detail === null) setDetail(failedRead(problemKey(error)))
+      }
+    },
+    [api, templateId, can.manage],
+  )
 
   useEffect(() => {
     void load()
@@ -148,6 +153,7 @@ function LabelContainer({ templateId }: { templateId: string }) {
     setNotice,
     samplePdf: () => (current ? previewPdf(api, current.id, { ...ask, styleId: current.styleId ? undefined : styleId }) : Promise.reject(new Error('no label'))),
   })
+  shown.current = { detail: current ?? null, draft, depthDirty: depthPart.dirty }
 
   useEffect(() => {
     if (!styleId || !can.styles) return
@@ -199,15 +205,11 @@ function LabelContainer({ templateId }: { templateId: string }) {
       if (!liveMatches(change, LABEL_EVENTS)) return
       if (change.fields.templateId !== current.id && change.fields.code !== current.code) return
       if (Date.now() - lastWrite.current < OWN_ECHO_MS) return
-      if (isDirty(current, draft) || depthPart.dirty) setChanged({ at: new Date().toISOString() })
-      else void load()
+      // owr-s4-31: read it; the answer keeps an unsaved change and says "changed" only when the label really changed (load, afterRead).
+      void load()
     },
-    // owr-s4-31: back on the live stream (a reconnect) the label is read again — but never over an unsaved change: the same rule as an
-    // event above (the band offers the reload).
-    () => {
-      if (current && (isDirty(current, draft) || depthPart.dirty)) setChanged({ at: new Date().toISOString() })
-      else void load()
-    },
+    // The stream came back, or the fallback poll while it is down: read again — never over an unsaved change (load, afterRead).
+    () => void load(),
   )
 
   // A test print's job is asked about every 2 s until it is printed or failed (at most a minute).
@@ -249,7 +251,8 @@ function LabelContainer({ templateId }: { templateId: string }) {
     } catch (error) {
       const answer = refused(error, fallback)
       setProblem(answer)
-      if (answer?.key === 'problem.moved') void load()
+      // "It has been read again. Type your change once more." (labels problem.moved): the person's reload.
+      if (answer?.key === 'problem.moved') void load(true)
     } finally {
       setBusy(false)
     }
@@ -319,10 +322,10 @@ function LabelContainer({ templateId }: { templateId: string }) {
       model={model}
       actions={{
         ...depthPart.actions,
-        onRetry: () => void load(),
+        onRetry: () => void load(true),
         onReload: () => {
           depthPart.resetMarking()
-          void load()
+          void load(true)
         },
         onDraft: setDraft,
         onSave: () => void saveDraft(),
