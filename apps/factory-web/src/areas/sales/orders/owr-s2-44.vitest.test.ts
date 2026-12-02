@@ -45,3 +45,28 @@ describe('owr-s2-44 item 2 — Open Prices wears the design\'s tag icon on both 
     expect(read('../../../portal/shell/nav/portal-nav.ts')).toContain("href: '/prices', icon: Banknote")
   })
 })
+
+// ---- item 3: S2-14 Production (prototype rec.js:466-471) ----------------------------------------------------------------------------------
+describe('owr-s2-44 item 3 — Production: the Materials row keeps its chip (no one-field write), What we make it to gets the Print again… icon', () => {
+  const make = read('./record/view/production/MakeToSection.tsx')
+  const materials = read('./record/view/production/MaterialsSection.tsx')
+
+  it('(a) the line\'s material is written only by the line\'s Options window (the whole pick set at its version): the row keeps its chip', () => {
+    // The ONE write of a line's material: PUT …/options with every pick, after a price check (keepPrice a visible choice there).
+    expect(read('../quotes/record/configurator/api.ts')).toContain("api.request('PUT', `${base(target)}/options`, { body: { version, picks, ...(keepPrice ? { keepPrice: true } : {}) }")
+    // No second write path from the Materials card: no select, no options write, today's chip.
+    expect(materials).not.toContain('saveOrderOptions')
+    expect(materials).not.toContain('<select')
+    expect(materials).toContain("{row.material ? <span className=\"fw-lt-szb\">{row.material}</span> : <Tag tone=\"warning\">{f('owr.lines.notDecided')}</Tag>}")
+  })
+
+  it('(b) the icon button opens the order\'s ONE Print again window, by the door\'s ONE rule, on the flow face only', () => {
+    expect(make).toContain("const mayPrintAgain = !!model.flow && printAgainShownOf({ status: order.status, workOrders: order.chain.workOrders.length }, !!model.can.printStart)")
+    expect(make).toContain('<ToolbarButton key="printAgain" variant="boxed" icon={<Printer size={14} aria-hidden />} label={f(\'production.printAgain\')}')
+    expect(make).toContain('<PrintAgainWindow open={againOpen} onClose={() => setAgainOpen(false)} companyId={order.companyId} orderId={order.id} />')
+    // After "Place the scan code…", as the design's acts (`(mayPlaceCode() ? sbtn(…) : '') + (rpMay(o) ? ibtn(…) : '')`).
+    expect(make.indexOf('<PlaceScanCodeButton key="place"')).toBeLessThan(make.indexOf('<ToolbarButton key="printAgain"'))
+    // Baskets keeps its words door with the same rule (the design: "its words stand in the head of Baskets").
+    expect(read('./record/view/production/WorkOrdersSection.tsx')).toContain('printAgainShownOf({ status: order.status, workOrders: order.chain.workOrders.length }, !!model.can.printStart) ? <PrintAgainButton key="printAgain"')
+  })
+})
