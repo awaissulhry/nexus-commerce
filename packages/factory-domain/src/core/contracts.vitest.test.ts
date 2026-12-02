@@ -88,3 +88,32 @@ describe('money', () => {
     expect(fitsDecimal('.5', 18, 4)).toBe(false)
   })
 })
+
+describe('owr-b-46: the leaf helpers share ONE schema each (the API held ~1.9 GB of zod objects at rest)', () => {
+  it('each helper returns the same schema on every call', () => {
+    for (const helper of [id, businessDate, instant, currency, amountMinor, unitPrice, quantity]) expect(helper(), helper.name).toBe(helper())
+  })
+
+  it('a wrapper made from the shared schema never changes it: optional / nullable / describe leave it as it was', () => {
+    const optional = id().optional()
+    const nullable = id().nullable()
+    const described = businessDate().describe('Made-up day')
+    expect(optional.parse(undefined)).toBeUndefined()
+    expect(nullable.parse(null)).toBeNull()
+    expect(described.description).toBe('Made-up day')
+    // the shared ones still refuse what they refused, and carry no description
+    expect(id().safeParse(undefined).success).toBe(false)
+    expect(id().safeParse(null).success).toBe(false)
+    expect(businessDate().description).toBeUndefined()
+    expect(businessDate().safeParse('2026-13-40').success).toBe(false)
+    expect(businessDate().parse('2026-12-02')).toBe('2026-12-02')
+  })
+
+  it('two contracts that use the same helper each keep their own rules', () => {
+    const a = input({ orderId: id(), day: businessDate().optional() })
+    const b = input({ orderId: id().nullable() })
+    expect(a.safeParse({ orderId: null }).success).toBe(false)
+    expect(b.parse({ orderId: null })).toEqual({ orderId: null })
+    expect(a.parse({ orderId: '0190f5c2-0000-7000-8000-000000000001' })).toEqual({ orderId: '0190f5c2-0000-7000-8000-000000000001' })
+  })
+})
