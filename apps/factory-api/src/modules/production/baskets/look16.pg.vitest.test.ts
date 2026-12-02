@@ -320,6 +320,12 @@ describe('owr-s5-43 step 5 (look W-85 (2)) — the quality part belongs to the q
   beforeAll(async () => {
     sewLines = await linesOf(A.sew)
     qcLines = await linesOf(A.qc)
+    // A1 names workers: the team leader who brings the basket to a step acknowledged the information notice too (the seeds: the operator
+    // only), as baskets.pg does — else the move is refused (L. 300/1970 art. 4 c.3; GDPR art. 13), which is right.
+    await admin(
+      'INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2 AND NOT EXISTS (SELECT 1 FROM "WorkerNoticeAck" b WHERE b."workerId" = $1)',
+      [A.lead, A.operator],
+    )
   })
   afterAll(async () => {
     await typed(A.sew, sewLines)
