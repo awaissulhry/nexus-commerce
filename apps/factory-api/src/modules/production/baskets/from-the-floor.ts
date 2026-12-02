@@ -56,6 +56,9 @@ import { basketNameOfCode } from './name'
  *     (owr-s5-29 step 2: "Changed on the floor" — the BACK moves and route edits — left this read: the design draws it under each
  *     line's route (P prod.js:284 floorStepsNote), which S4's line routes show (product/line-routes extras.ts reads BasketRouteEdit
  *     itself); nothing else read `changes` — one path per change)
+ *     mayDecide owr-s5-32 step 4 (P fplus.js:184 `act = maySell()`): this reader may decide on the floor photos of THIS order (Share with
+ *               the customer, Keep inside) — the commands' own rule, mayDecideOnFloorPhoto; the card draws the two acts from it, never
+ *               from the session's permissions
  *     customerPhotos  owr-s5-29 step 1 (P round 36 W3-26: the photos the customer really has): `fromFloor` — the floor photos
  *               shared (above); `fromChat` — the PHOTOS the customer sees in the order's own chat (the SalesOrder's thread:
  *               messages shared with the party, not held, not erased; their AVAILABLE PHOTO files shared with the PARTNER), read
@@ -286,9 +289,12 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
   const actor = actorOf(context)
   const order = await reachedOrder(caller, actor, query.salesOrderId)
   if (!order) throw new NotFoundError('Order not found.')
+  // owr-s5-32 step 4: whether THIS reader may decide on the floor photos of THIS order (Share with the customer, Keep inside) — the
+  // commands' own rule (mayDecideOnFloorPhoto), so the card never guesses from the session's permissions.
+  const mayDecide = mayDecideOnFloorPhoto(actor, order)
   // owr-s5-29 step 1: before the factory's yes the card is not drawn (P rec.js:472): nothing more is read.
   const started = !BEFORE_THE_YES.includes(order.status)
-  if (!started) return { started, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: null } }
+  if (!started) return { started, mayDecide, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: null } }
   const fromChat = await caller.withClient(async (db) => ((await mayReadOrderChat(db, context, actor, order)) ? chatPhotosOf(db, order.id) : null))
   const read = await caller.withClient(async (db) => {
     const floor = await orderFloor(db, actor, order.id)
@@ -341,7 +347,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
       basketOf,
     }
   })
-  if (!read) return { started, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat } }
+  if (!read) return { started, mayDecide, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat } }
   const addresses = await smallAddresses(caller, read.photos)
   const photos = read.photos.map((photo) => {
     const call = photo.recordType === 'HelpCall' ? read.callOf.get(photo.recordId) : undefined
@@ -361,6 +367,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
   })
   return {
     started,
+    mayDecide,
     photos,
     late: read.late,
     customerPhotos: { fromFloor: photos.filter((photo) => photo.shared).length, fromChat },

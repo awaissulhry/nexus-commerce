@@ -73,7 +73,7 @@ const A = {
 
 const office = (permissions: Permission[], parties: Grant['parties'] = 'all'): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties }] })
 const SESSIONS: Record<string, SessionContext> = {
-  // Sales: reads the order, its chat, shares and keeps (files.upload + files.manage, as the web's mayShare).
+  // Reads the order, its chat, shares and keeps (files.upload + files.manage AND orders.manage: owr-s5-32's mayDecide either way).
   sales: office(['workorders.view', 'orders.view', 'orders.manage', 'threads.read', 'files.read', 'files.upload', 'files.manage']),
   // A reader of the work orders who may not read the order's chat (no threads.read, no orders.view): fromChat null.
   noChat: office(['workorders.view']),
@@ -299,7 +299,8 @@ describe('owr-s5-29 step 1 — what each photo shows, as stored (P fplus.js:195 
 
   it('the answer carries no price key and no customer name; step 2: "Changed on the floor" (`changes`) left it', async () => {
     const read = await readAs('sales')
-    expect(Object.keys(read).sort()).toEqual(['customerPhotos', 'late', 'photos', 'started'])
+    // owr-s5-32 step 4 (pin moved to the new truth): + `mayDecide`.
+    expect(Object.keys(read).sort()).toEqual(['customerPhotos', 'late', 'mayDecide', 'photos', 'started'])
     // step 4: + `kept` (stored).
     for (const photo of read.photos as Json[]) expect(Object.keys(photo).sort()).toEqual(['at', 'basketCode', 'fileId', 'kept', 'shared', 'src', 'what', 'workOrderId'])
     expect(pathsOf(read).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!))).toEqual([])

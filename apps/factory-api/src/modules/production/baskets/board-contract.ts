@@ -168,12 +168,15 @@ export const teamContract = defineContract({
  * behind the site's worker gate; null: "The floor") and `customerPhotos` (the photos the customer has: the floor's shared ones and the
  * order chat's; `fromChat` null where the reader may not read that chat). No money, no customer name.
  * owr-s5-29 step 2: `changes` ("Changed on the floor") left the answer — the design draws it under each line's route (S4's line routes).
+ * owr-s5-32 step 4: + `mayDecide` — this reader may Share with the customer / Keep inside a floor photo of THIS order (the commands' own
+ * rule: files.upload + files.manage, or orders.manage on the order); the web draws the two acts from it, never from the session.
  */
 export const fromTheFloorContract = defineContract({
   querystring: input({ salesOrderId: id() }),
   response: {
     200: output({
       started: z.boolean(),
+      mayDecide: z.boolean(),
       photos: z.array(
         output({
           fileId: id(),

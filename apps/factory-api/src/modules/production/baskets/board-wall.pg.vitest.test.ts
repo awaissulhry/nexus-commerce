@@ -139,8 +139,9 @@ describe('the brand wall on the office board (workorders.view)', () => {
     if (order) {
       expect((await call('onlyP2', 'GET', `/production/baskets/from-the-floor?salesOrderId=${order.orderId}`)).statusCode).toBe(404)
       // owr-s5-29 step 5 (pin moved to the new truth): the read is the design's card — `started`, the customer's photos, no `changes`.
+      // owr-s5-32 step 4 (pin moved to the new truth): + `mayDecide` (this reader may Share / Keep inside on THIS order).
       const read = await ok('onlyP1', 'GET', `/production/baskets/from-the-floor?salesOrderId=${order.orderId}`)
-      expect(Object.keys(read).sort()).toEqual(['customerPhotos', 'late', 'photos', 'started'])
+      expect(Object.keys(read).sort()).toEqual(['customerPhotos', 'late', 'mayDecide', 'photos', 'started'])
       // Keep inside behind the same wall: a person limited to P2 finds no photo of P1's order (404), whatever its id.
       const fileId = (read.photos as Json[])[0]?.fileId ?? newId()
       expect((await call('onlyP2', 'POST', `/production/baskets/from-the-floor/photos/${fileId}/keep`, { salesOrderId: order.orderId })).statusCode).toBe(404)
