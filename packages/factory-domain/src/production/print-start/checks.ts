@@ -8,7 +8,8 @@ import type { ReleaseCheckCode, ReleaseChecklist } from '../work-orders/release'
  * WARN let it go on (a shortage with a reason: today's materialOverride). Pure: apps/factory-api modules/production/print-start
  * reads each work order's checklist (today's checklistOf) and the credit and gate answers, and calls these.
  *
- *   STRUCTURE  REVISION, LABEL_TEMPLATE, WORK_CENTRES, BOM, CELLS, BATCH_NUMBER   the product or the set-up is not ready
+ *   STRUCTURE  REVISION, LABEL_TEMPLATE, WORK_CENTRES, BOM, CELLS, BATCH_NUMBER,  the product or the set-up is not ready
+ *              WORK_ORDERS (the print cannot make its work orders)
  *   LAW        CERTIFICATE, the compliance gate                                   a law requirement (PPE certificate, a gate)
  *   MONEY      DEPOSIT, a credit HOLD                                             the deposit, the customer's credit
  *   HOLD       HOLDS                                                              a quality hold, a work order on hold (pick B)
@@ -18,8 +19,11 @@ import type { ReleaseCheckCode, ReleaseChecklist } from '../work-orders/release'
 export const CHECK_CLASSES = ['STRUCTURE', 'LAW', 'MONEY', 'HOLD', 'WARN'] as const
 export type CheckClass = (typeof CHECK_CLASSES)[number]
 
-/** The print's own checks beside today's release checks: the compliance gate and the customer's credit. */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN'] as const
+/**
+ * The print's own checks beside today's release checks: the compliance gate, the customer's credit, and (owr-s3-27) WORK_ORDERS — the
+ * work orders the print makes cannot be made (no site where the company has several plants, no number series …), in the press's words.
+ */
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS'] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 export type PrintCheckCode = ReleaseCheckCode | PrintExtraCheck
 
@@ -37,6 +41,7 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   HOLDS: 'HOLD',
   MATERIAL: 'WARN',
   CREDIT_WARN: 'WARN',
+  WORK_ORDERS: 'STRUCTURE',
 })
 
 /** One problem as the preview lists it and the refusal answers it (the Shape of build/briefs/owb-ss2.md). */
@@ -50,7 +55,8 @@ export interface PrintProblem {
 
 /** One work order's checklist (today's checklistOf, with no override), by its number. */
 export interface WorkOrderChecks {
-  readonly workOrderNumber: string
+  /** owr-s3-27: null — a work order the print WILL make (the preview's dry run): it has no number yet. */
+  readonly workOrderNumber: string | null
   readonly checklist: ReleaseChecklist
 }
 
