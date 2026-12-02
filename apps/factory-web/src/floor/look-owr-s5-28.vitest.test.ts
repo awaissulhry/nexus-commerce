@@ -61,7 +61,9 @@ describe('step 2 — the holder\'s face in a basket row 30 px, the first name 60
     expect(src('./leader/view/parts.tsx')).toContain('<FloorButton className={`fw-ld-card ${departmentToneClass(rowToneOf(look))}`}')
   })
 
-  it('the mark\'s own rule stays for its other users (P lbRow 26, the basket page 26 bold, the Undo bar 26 bold, the Board 20)', () => {
+  // owr-s5-31 step 4 (pin moved to the new truth): the other places now scope their own size (lbRow 26 / 600, the basket page 26, the
+  // Undo bar 26, the Board 20 / 12 px 600: look-owr-s5-31.vitest.test.ts); the mark's own rule still holds for any other user.
+  it('the mark\'s own rule stays (bold, the 24 px face); its other places scope their own size (owr-s5-31 step 4)', () => {
     const own = ruleOf(css, '.fw-rw-who')
     expect(own).toContain('font-weight: var(--nds-font-weight-bold);')
     expect(src('./basket/row-words.tsx')).toContain('<PeoplePicture source={{ name }} size="sm" nameBeside />')

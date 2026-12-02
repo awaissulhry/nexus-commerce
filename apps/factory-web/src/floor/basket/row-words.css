@@ -34,7 +34,7 @@
    and fplus.js:169 Give a basket `pFace(b.worker, 30)` + `<span class="b">` (v2.css:35 `.b{font-weight:600}`), measured on :8765 30 × 30,
    letters 11.4, the name 600): ONLY the two rows P draws at 30 — the home's basket card (BasketCard `.fw-bkc`) and Give a basket's card
    (BasketCardRow `.fw-ld-card`). The other users of the mark keep this rule: P draws them otherwise (the leader's row lbRow 26, the
-   basket page's fact 26 bold, the Undo bar 26 bold, the Board's card 20) — named in the notes. */
+   basket page's fact 26 bold, the Undo bar 26 bold, the Board's card 20) — named in the notes; owr-s5-31 step 4 scopes each below. */
 :is(.fw-bkc, .fw-ld-card) .fw-rw-who {
   font-weight: var(--nds-font-weight-semibold);
 }
@@ -42,6 +42,44 @@
   width: 30px;
   height: 30px;
   --fw-ppic-letters: calc(30px * 0.38);
+}
+/* owr-s5-31 step 4 (look10 W-89 (f2)–(f5), named open by owr-s5-28; P measured on :8765): the holder mark's OTHER places, each scoped to
+   its place as above — the home's card and Give a basket (30, 600) are not touched. The mark's own rule (bold, the 24 px face) stays
+   for any other user.
+   (f2) the leader's row (LeadRow `.fw-ld-row`: Tilde's Baskets and the Board's list; P fsteps.js lbRow `pFace(b.worker, 26)` + `.b`
+        600): the face 26, letters 0.38 × 26 = 9.9, the first name 600 */
+.fw-ld-row .fw-rw-who {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-ld-row .fw-rw-who > .fw-ppic {
+  width: 26px;
+  height: 26px;
+  --fw-ppic-letters: calc(26px * 0.38);
+}
+/* (f3) the basket page's fact (`.fw-bk-fact`; P floor.js:65 `.spec .sp` `pFace(b.worker, 26)`, the name bold = the mark's own 700): the
+   face 26, letters 9.9 */
+.fw-bk-fact > .fw-rw-who > .fw-ppic {
+  width: 26px;
+  height: 26px;
+  --fw-ppic-letters: calc(26px * 0.38);
+}
+/* (f4) the Board's card (`.fw-fb-bcard-meta`; P ui.js:105 basketCard `avatar(w, 20)` + `small b`): the face 20, letters 0.38 × 20 = 7.6,
+   the first name 12 px / 600 (the card's 16 px no longer reaches it) */
+.fw-fb-bcard-meta .fw-rw-who {
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-fb-bcard-meta .fw-rw-who > .fw-ppic {
+  width: 20px;
+  height: 20px;
+  --fw-ppic-letters: calc(20px * 0.38);
+}
+/* (f5) the Undo bar after a give (basket/undo/view/UndoBar.tsx `.fw-bk-undo-way`; P fsteps.js:117 `pFace(id, 26)` + `<b>`, bold = the
+   mark's own 700): the face 26, letters 9.9 — both people of the give */
+.fw-bk-undo-way > .fw-rw-who > .fw-ppic {
+  width: 26px;
+  height: 26px;
+  --fw-ppic-letters: calc(26px * 0.38);
 }
 /* The PC Board's card (P/ui.js basketCard `.bt`; v2.css `.fl .board .bb .bcard{font-size:15px}`): what the basket is, in the text's
    colour, semibold at the card's 15 px (owb-fl-lm10 row 26: it was 12 px, smaller than the customer's line). */

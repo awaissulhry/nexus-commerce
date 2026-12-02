@@ -61,3 +61,63 @@ describe('step 3 — the order\'s From the floor card: the small ones (S5-19 (4)
     expect(block).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i)
   })
 })
+
+describe('step 4 — the floor\'s faces left over (W-84 (f3), F7 (f3), W-89 (f2)–(f5))', () => {
+  const phone = src('./frame/phone.css')
+  const words = src('./basket/row-words.css')
+
+  it('W-84 (f3), F7 (f3): on a PC the head\'s team mark stands 8 px after the face (P `.fl-top .who{gap:8px}`); the phone keeps it on the corner', () => {
+    const face = ruleOf(phone, '.fw-fhead-face')
+    expect(face).toContain('gap: var(--nds-space-8);')
+    expect(face).not.toContain('var(--nds-space-6)')
+    expect(phone).toContain('  .fw-fhead-team {\n    position: absolute;\n    inset-inline-end: -6px;\n    bottom: -6px;\n  }\n}')
+  })
+
+  it('W-89 (f2): the leader\'s row (LeadRow, also the Board\'s list) — the face 26, letters 0.38 × 26, the first name 600 (P lbRow)', () => {
+    const face = ruleOf(words, '.fw-ld-row .fw-rw-who > .fw-ppic')
+    expect(face).toContain('width: 26px;')
+    expect(face).toContain('height: 26px;')
+    expect(face).toContain('--fw-ppic-letters: calc(26px * 0.38);')
+    expect(ruleOf(words, '.fw-ld-row .fw-rw-who')).toContain('font-weight: var(--nds-font-weight-semibold);')
+    expect(src('./leader/view/parts.tsx')).toContain('<div className={`fw-ld-row ${departmentToneClass(rowToneOf(look))}`}')
+  })
+
+  it('W-89 (f3): the basket page\'s fact — the face 26, letters 0.38 × 26; the name keeps the mark\'s bold (= P)', () => {
+    const face = ruleOf(words, '.fw-bk-fact > .fw-rw-who > .fw-ppic')
+    expect(face).toContain('width: 26px;')
+    expect(face).toContain('height: 26px;')
+    expect(face).toContain('--fw-ppic-letters: calc(26px * 0.38);')
+    expect(words).not.toContain('.fw-bk-fact > .fw-rw-who {')
+    expect(src('./basket/page/view/BasketPageView.tsx')).toMatch(/<li className="fw-bk-fact">\s*<WorkerMark name=\{basket\.worker\.name\} mine=\{basket\.worker\.mine\} full \/>/)
+  })
+
+  it('W-89 (f4): the Board\'s card — the face 20, letters 0.38 × 20, the first name 12 px / 600 (P basketCard avatar 20 + `small b`)', () => {
+    const face = ruleOf(words, '.fw-fb-bcard-meta .fw-rw-who > .fw-ppic')
+    expect(face).toContain('width: 20px;')
+    expect(face).toContain('height: 20px;')
+    expect(face).toContain('--fw-ppic-letters: calc(20px * 0.38);')
+    const who = ruleOf(words, '.fw-fb-bcard-meta .fw-rw-who')
+    expect(who).toContain('font-size: var(--nds-font-size-sm);')
+    expect(who).toContain('font-weight: var(--nds-font-weight-semibold);')
+    expect(src('./board/view/BoardView.tsx')).toContain('<span className="fw-ld-chips fw-fb-bcard-meta">')
+  })
+
+  it('W-89 (f5): the Undo bar after a give — both faces 26, letters 0.38 × 26; the names keep the mark\'s bold (= P `<b>`)', () => {
+    const face = ruleOf(words, '.fw-bk-undo-way > .fw-rw-who > .fw-ppic')
+    expect(face).toContain('width: 26px;')
+    expect(face).toContain('height: 26px;')
+    expect(face).toContain('--fw-ppic-letters: calc(26px * 0.38);')
+    expect(src('./basket/undo/view/UndoBar.tsx')).toContain('<span className="fw-bk-undo-way">')
+  })
+
+  it('owr-s5-28\'s sizes stand: the home\'s card and Give a basket 30 / 600; the mark\'s own rule bold on the 24 px face for any other user', () => {
+    const face = ruleOf(words, ':is(.fw-bkc, .fw-ld-card) .fw-rw-who > .fw-ppic')
+    expect(face).toContain('width: 30px;')
+    expect(face).toContain('--fw-ppic-letters: calc(30px * 0.38);')
+    expect(ruleOf(words, '.fw-rw-who')).toContain('font-weight: var(--nds-font-weight-bold);')
+    expect(src('./basket/row-words.tsx')).toContain('<PeoplePicture source={{ name }} size="sm" nameBeside />')
+    // every new place stands AFTER the shared mark's own rule (so `.fw-rw-who {` above is the mark's own) and uses tokens only
+    expect(words.indexOf('.fw-ld-row .fw-rw-who {')).toBeGreaterThan(words.indexOf('.fw-rw-who {'))
+    expect(words).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i)
+  })
+})

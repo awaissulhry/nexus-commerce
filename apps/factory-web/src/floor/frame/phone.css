@@ -111,11 +111,13 @@
   min-width: 0;
   font-weight: var(--nds-font-weight-bold);
 }
+/* owr-s5-31 step 4 (look10 W-84 (f3), F7 (f3); P v2.css `.fl-top .who{gap:8px}`, measured on :8765 face 1209–1249, mark 1257): on a PC the
+   team mark stands 8 px after the face (on a phone it sits on the face's corner, out of the row: the gap does not apply) */
 .fw-fhead-face {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--nds-space-6);
+  gap: var(--nds-space-8);
 }
 .fw-fhead-face > .fw-ppic:first-child {
   width: 40px;
