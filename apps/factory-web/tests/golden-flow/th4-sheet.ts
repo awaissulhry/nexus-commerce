@@ -43,7 +43,7 @@ import { startsWith, words } from './_harness/words'
 const S = words('orders-sheet')
 const F = words('admin-fields')
 const PO = words('portal-orders')
-const PORTAL = words('portal')
+const SHEETP = words('portal-ordering') // owr-s2-15: the portal Sheet's own words (its toolbar's Export)
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A catalogue sentence as a regular expression: its placeholders match anything. */
@@ -206,11 +206,17 @@ function xlsxText(bytes: Buffer): string {
     .replace(/&amp;/g, '&')
 }
 
-/** The portal's band ⋯ › "Download (Excel)" (pg-: the ONE export, the group shown): the file the server wrote in the customer's own scope, as text, and its name. */
+/**
+ * The portal Sheet's toolbar "Export" (pg-: the ONE export, the group shown): the file the server wrote in the customer's own scope, as
+ * text, and its name. owr-s2-15 (look round 2 S2-3; prototype portalApp: "Orders" + "+ New order", no ⋯): the band holds no "Download
+ * (Excel)" any more — the SAME file (downloadSheet, XLSX) is the toolbar's Export, last at its right (F1, browser run 46835636006: it
+ * pressed the band's ⋯).
+ */
 async function downloadAll(desk: PortalDesk): Promise<{ text: string; name: string }> {
   const { page } = desk
-  await page.getByRole('button', { name: PORTAL('band.more') }).first().click()
-  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('menuitem', { name: startsWith(PO('band.downloadAll')) }).click()])
+  const exportDoor = page.getByRole('button', { name: SHEETP('ordersSheet.export'), exact: true }).first()
+  await exportDoor.waitFor({ state: 'visible', timeout: 60_000 })
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), exportDoor.click()])
   const path = await download.path()
   expect(path, 'the file arrived').toBeTruthy()
   const name = download.suggestedFilename()
