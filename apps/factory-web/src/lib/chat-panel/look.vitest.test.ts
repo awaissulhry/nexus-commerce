@@ -139,3 +139,13 @@ describe('tokens only, logical properties only', () => {
     expect(bare).not.toMatch(/(margin|padding|border)-(left|right)\b/)
   })
 })
+
+describe('owr-s1-26: All of <customer> in the panel', () => {
+  it("draws the panel's ONE head — its old head box is no padded row of its own (th8-dock: 549 px in a 399 px card, ⋮ and × off the screen)", () => {
+    const box = rule('.fw-rth.fw-aoc-head.is-panel')
+    expect(box).toContain('display: block')
+    expect(box).toContain('min-block-size: 0')
+    expect(box).toContain('padding: 0')
+    expect(box).toContain('border: 0')
+  })
+})

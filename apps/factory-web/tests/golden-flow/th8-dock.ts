@@ -5,7 +5,7 @@ import { BRAND_ALPHA } from '../../src/lib/testing/two-brands'
 import { seen, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal } from './_harness/two-brands'
-import { chooseFromMenu, day, routerActivity } from './_harness/ui'
+import { audienceChip, chooseFromMenu, customerChip, day, routerActivity } from './_harness/ui'
 import { startsWith, words } from './_harness/words'
 
 /**
@@ -42,6 +42,7 @@ const CARD = words('record-thread-card') // tw- T.3: a bubble's menu (Answer in 
 const DS = words('ds-words')
 const RTP = words('record-thread-partner') // pt-w2 W2.4: the portal box's own words (the partner face's)
 const CHAT = words('chat-panel') // owr-s1-4: the ONE chat panel's words (its head, its edge)
+const FLOW = words('order-record-flow') // owr-s1-26: the Lines tab's design face (S2's ONE Sizes cell per line)
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A catalogue sentence's words before its first placeholder (pass the key's raw text: `words(ns)(key)` keeps its placeholders). */
@@ -102,6 +103,8 @@ async function expectCard(page: Page, where: string, kind: 'thread' | 'all'): Pr
   const headBox = await boxOf(head)
   const cardBox = await boxOf(card)
   expect(headBox.y - cardBox.y, `${where}: the head is the card's first band`).toBeLessThanOrEqual(2)
+  // owr-s1-26: every head control inside the card (All of's head was 549 px in a 399 px card: its ⋮ and × off the screen).
+  expect(headBox.x + headBox.width, `${where}: the head (its ⋮ and ×) inside the card`).toBeLessThanOrEqual(cardBox.x + cardBox.width + 1)
   const foot = kind === 'all' ? card.locator('.fw-rt-foot') : card.locator('.fw-rt-composer').first()
   await seen(foot)
   const viewport = page.viewportSize()!
@@ -164,7 +167,7 @@ export default defineStage({
     const sales = await flow.desk('sales')
     const { page } = sales
     const alphaId = await flow.seedId('party:P1')
-    const customer = BRAND_ALPHA.legalName
+    const customer = BRAND_ALPHA.tradeName // owr-s1-26: the order's partyName is the short name (the band's "Brand Alpha", S2 #2485)
 
     const order = await flow.step('set-up: P1 as Brand Alpha with its portal buyer, an order for A, an office note in A’s general thread', async () => {
       await ensureBrand(flow, sales, BRAND_ALPHA, alphaId)
@@ -252,6 +255,8 @@ export default defineStage({
         await seen(feedHead(page))
         // F-OL-06 (Order LINES lane): one size typed in the table shows the save bar at the bottom; the dock does not move for it.
         const before = await boxOf(cardOf(page))
+        // owr-s1-26: S2's Lines face (owr-s2-4 step 3, #2485): ONE Sizes cell per line; its press opens the card's per-size boxes.
+        await page.locator('.fw-lt').getByRole('button', { name: startsWith(lead(FLOW('owr.lines.sizesOpen'))) }).first().click()
         const size50 = page.locator('.fw-lt').getByRole('textbox', { name: /, size 50$/ }).first()
         await expect(size50).toHaveValue('2')
         await size50.fill('3')
@@ -313,12 +318,15 @@ export default defineStage({
       const line = allItem(page, FROM_ALPHA)
       await seen(line, 60_000)
       await fromBubbleMenu(page, line, CARD('menu.answerThere'))
-      await expectPicked(page, OD('record.dock.order'))
+      // owr-s1-26: the focus first — expectPicked opens the head's ⋮ (the pick lives there since owr-s1-4) and Esc gives the focus to it.
       const box = cardOf(page).locator('.fw-rt-composer textarea').first()
       await expect(box, 'the box takes the focus').toBeFocused({ timeout: 30_000 })
+      await expectPicked(page, OD('record.dock.order'))
       // W2.3: the audience chip (its name "Who reads what you write: …") and the box's data-mode say it is a reply, not an office note.
       await expect(cardOf(page).locator('.fw-rt-composer').first(), 'a reply, not an office note').not.toHaveAttribute('data-mode', 'note')
-      await expect(cardOf(page).locator('.fw-rt-cx-chipbtn').first()).not.toHaveAttribute('aria-label', `${BOX('modeLabel')}: ${BOX('mode.note')}`)
+      // owr-s1-26: the three audience chips since owr-s1-5 (pressed = in use) — Customer sees it, not Office note.
+      await expect(customerChip(cardOf(page)).first(), 'Customer sees it in use').toHaveAttribute('aria-pressed', 'true')
+      await expect(audienceChip(cardOf(page)).first(), 'Office note not in use').not.toHaveAttribute('aria-pressed', 'true')
       await seen(cardOf(page).getByRole('group', { name: startsWith(lead(BOX('link.replying'))) }))
       await flow.shot(page, 'answer-reply')
 
@@ -326,10 +334,10 @@ export default defineStage({
       const note = allItem(page, GENERAL_NOTE)
       await seen(note, 60_000)
       await fromBubbleMenu(page, note, CARD('menu.answerThere'))
+      await expect(cardOf(page).locator('.fw-rt-composer textarea').first()).toBeFocused({ timeout: 30_000 }) // owr-s1-26: before the ⋮
       await expectPicked(page, OD('record.dock.general', { customer }))
-      await expect(cardOf(page).locator('.fw-rt-composer textarea').first()).toBeFocused({ timeout: 30_000 })
       await expect(cardOf(page).locator('.fw-rt-composer').first()).toHaveAttribute('data-mode', 'note')
-      await expect(cardOf(page).locator('.fw-rt-cx-chipbtn').first()).toHaveAttribute('aria-label', `${BOX('modeLabel')}: ${BOX('mode.note')}`)
+      await expect(audienceChip(cardOf(page)).first(), 'Office note in use').toHaveAttribute('aria-pressed', 'true') // owr-s1-26: the three chips
       // Leave the box empty: nothing is written by this check.
       await page.keyboard.press('Escape')
     })
@@ -357,7 +365,8 @@ export default defineStage({
       // (no full-width `?thread=open` view any more); the order's row opens the same card again, on the scope the page kept.
       await page.setViewportSize({ width: 375, height: 812 })
       await seen(page.locator('aside.fw-cp.is-phone'), 30_000)
-      await expect(dockOf(page).getByRole('separator')).toHaveCount(0)
+      // owr-s1-26: the drag edge by its name — the feed's "N unread messages" line is a separator too.
+      await expect(dockOf(page).getByRole('separator', { name: CHAT('office.edge'), exact: true })).toHaveCount(0)
       expect(Math.round((await boxOf(dockOf(page))).width), 'the panel is the full width at 375').toBe(375)
       await expect(page.locator('.fw-rcf[data-view="thread"]')).toHaveCount(0)
       await expectCard(page, 'All of · 375', 'all')

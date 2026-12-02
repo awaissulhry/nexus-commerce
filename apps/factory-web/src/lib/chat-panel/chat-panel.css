@@ -125,6 +125,17 @@ body.fw-cp-resizing {
   min-inline-size: 0;
 }
 
+/* owr-s1-26 (th8-dock "All of · 400", run 46788524051; measured on REFRESH 31: All of's head 549 px wide in a 399 px card, its ⋮ and ×
+   off the screen, 6 px under the card's top): All of <customer> in the panel draws the panel's ONE head, as a thread does. Its old head
+   box stays only as the head's name — no padded row of its own, in which the head's `flex: none` kept its whole width. */
+.fw-rth.fw-aoc-head.is-panel {
+  display: block;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 .fw-cp-title {
   flex: 1 1 auto;
   margin: 0;
