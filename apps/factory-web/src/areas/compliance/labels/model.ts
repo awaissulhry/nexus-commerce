@@ -174,6 +174,22 @@ export interface LabelDraft {
   heightMm: string
 }
 
+/**
+ * owr-s4-31 (honest UI; found by the browser flow's stage 03 on GitHub, run 46767739608: a re-read of the label started 2 ms before
+ * "Add a part" answered after it, and the new part was gone). What the page does when a read of the label answers — the first read,
+ * a live hint, the stream coming back, or the shell's fallback poll while the stream is down (every few seconds: it wiped an unsaved
+ * change on each tick). `base` = the label the page shows, `draft` + `depthDirty` = what the person has not saved yet:
+ *   apply        nothing unsaved (or nothing shown yet): the answer is the page, as before;
+ *   keep         an unsaved change and the label did not change on the server (the same version): the person's change stays, silently;
+ *   keepChanged  an unsaved change and someone else changed the label: the change stays and the band says so, with Reload.
+ * A reload the person asks for (Reload, or a save the server refused as moved) always applies.
+ */
+export type AfterRead = 'apply' | 'keep' | 'keepChanged'
+export function afterRead(base: LabelTemplate | null, draft: LabelDraft | null, depthDirty: boolean, answer: Pick<LabelTemplate, 'version'>): AfterRead {
+  if (base === null || !(isDirty(base, draft) || depthDirty)) return 'apply'
+  return answer.version === base.version ? 'keep' : 'keepChanged'
+}
+
 export function draftOf(template: LabelTemplate): LabelDraft {
   return {
     name: template.name,

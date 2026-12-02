@@ -4,7 +4,7 @@ import en from '../../../../messages/en/production-baskets.json'
 import { boardSchema, teamAsksSchema } from './api'
 import { board, card, route, step } from './fixtures'
 import { allCards, basketWordsOf, cardPictureOf, cardStateOf, columnsOf, customerWords, moveRow, moveTargets, orderHref, printAgainReady, READY, targetIds } from './model'
-import { isEmpty, lateOpen, mayAnswerLate, mayShare, promiseReasonFor, proposedPromise } from './parts/from-the-floor/model'
+import { answerOf, lateOpen, mayAnswerLate, mayShare, promiseReasonFor, proposedPromise } from './parts/from-the-floor/model'
 import it_ from '../../../../messages/it/production-baskets.json'
 import { showsTeamAsks, teamPictureSourceOf } from './parts/team-asks/model'
 
@@ -88,11 +88,14 @@ describe('owb-fl9 — "Move it to" offers only the steps of ITS route', () => {
 })
 
 describe('owb-fl9 — From the floor', () => {
-  const empty = { photos: [], changes: [], late: [] }
-  it('says one sentence when the floor sent nothing', () => {
-    expect(isEmpty(empty)).toBe(true)
-    expect(isEmpty({ ...empty, late: [{ id: 'l1', days: 2, reason: 'MATERIAL', state: 'OPEN', at: '2026-11-28T09:00:00.000Z', basketCodes: ['B-0431'] }] })).toBe(false)
-    expect(en.floor.empty).toBe('Nothing from the floor for this order yet.')
+  // owr-s5-29 step 2 (pin moved to the new truth; P fplus.js:191): nothing from the floor is the design's "Nothing yet." answer of the
+  // card, not today's "Nothing from the floor for this order yet." line.
+  const empty = { started: true, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: 0 } }
+  it('says the design\'s answer when the floor sent nothing; one open warning is one thing that waits', () => {
+    expect(answerOf(empty)).toEqual({ lead: { kind: 'nothingYet' }, withCustomer: null })
+    expect(answerOf({ ...empty, late: [{ id: 'l1', days: 2, reason: 'MATERIAL', state: 'OPEN', at: '2026-11-28T09:00:00.000Z', basketCodes: ['B-0431'] }] }).lead).toEqual({ kind: 'waits', count: 1 })
+    expect([en.floor.nothingYet, en.floor.nothingYetMore]).toEqual(['Nothing yet.', 'A photo from the floor comes here. You share it with one tap.'])
+    expect(en.floor).not.toHaveProperty('empty')
   })
 
   it('lets only sales or the owner share a photo, and only orders.manage answer a late warning', () => {

@@ -7,19 +7,22 @@ import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { changePromise, getOrder } from '../../../sales/orders/api'
-import { answerLate, readFromTheFloor, sharePhoto, type FromTheFloor } from '../api'
+import { answerLate, keepPhoto, readFromTheFloor, sharePhoto, type FromTheFloor } from '../api'
 import { BASKETS_NAMESPACE, BASKETS_NAMESPACES } from '../model'
 import { FromTheFloorView } from './from-the-floor/FromTheFloorView'
 // The base's slot rule (as OrderTeamPart / OrderStructurePart): no office session (a server-drawn page, a test) → draw nothing.
 import { useOfficeOrNull } from '../../teams/use-office'
-import { mayAnswerLate, mayShare, promiseReasonFor, proposedPromise } from './from-the-floor/model'
+import { mayAnswerLate, mayShare, promiseReasonFor, proposedPromise, shareInOrder } from './from-the-floor/model'
 import { PromiseWindow, type PromiseWindowModel } from './from-the-floor/PromiseWindow'
 
 /**
  * SLOT — owner: S5 (owb-fl9); placed by the base (owb-b5 w5.5) with its FINAL export name and props, filled by fl9 step 4: the part
- * "From the floor" (floor photos with Share with the customer / Keep inside, Changed on the floor, Will be late with The date holds /
- * Change the promise…). MOUNTED by the base in the office order page's Production tab (areas/sales/orders/record/view/ProductionTab.tsx),
- * right after Work orders (the baskets). Office only: the customer never reaches it.
+ * "From the floor" (floor photos with Share with the customer / Keep inside, Will be late with The date holds / Change the promise…).
+ * MOUNTED by the base in the office order page's Production tab (areas/sales/orders/record/view/ProductionTab.tsx), right after Work
+ * orders (the baskets). Office only: the customer never reaches it.
+ * owr-s5-29 step 2: drawn as the design's card (FromTheFloorView, the shared section kit — whose words are the order page's `orders`
+ * catalogue, loaded beside this part's); nothing before the order has started (the read's `started`); "Changed on the floor" left it.
+ * owr-s5-29 step 4: Keep inside calls the server (stored; it was page memory, gone after a reload).
  */
 export interface FromTheFloorPartProps {
   /** The company the page works in (the session's). */
@@ -31,11 +34,17 @@ export interface FromTheFloorPartProps {
 export function FromTheFloorPart(props: FromTheFloorPartProps) {
   if (!useOfficeOrNull()) return null
   return (
-    <WithMessages namespaces={BASKETS_NAMESPACES}>
+    <WithMessages namespaces={PART_NAMESPACES}>
       <Part {...props} />
     </WithMessages>
   )
 }
+
+/** owr-s5-29 step 3: the busy key of Share all (every act of the card waits while it runs). */
+const SHARE_ALL = 'share-all'
+
+/** The part's words and the section kit's (lib/record-sections/Kit reads `orders`: its ⓘ label, its failed line). */
+const PART_NAMESPACES = [...BASKETS_NAMESPACES, 'orders'] as const
 
 const problemOf = (error: unknown, fallback: string): string => {
   if (!isApiError(error)) return fallback
@@ -49,7 +58,6 @@ function Part({ orderId }: FromTheFloorPartProps) {
   const { permissions } = useOfficeSession()
   const [read, setRead] = useState<FromTheFloor | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
-  const [kept, setKept] = useState<readonly string[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [promise, setPromise] = useState<(PromiseWindowModel & { lateId: string; version: number | null }) | null>(null)
@@ -77,6 +85,18 @@ function Part({ orderId }: FromTheFloorPartProps) {
     } finally {
       setBusy(null)
     }
+  }
+
+  // owr-s5-29 step 3 (P fplus.js:214 fphShareAll): one share per waiting photo, in order; busy while it runs; the first refusal stops the
+  // rest and is said; the card reads again either way (what went shows as shared).
+  const shareAll = async (fileIds: readonly string[]) => {
+    if (busy) return
+    setBusy(SHARE_ALL)
+    setProblem(null)
+    const outcome = await shareInOrder(fileIds, (fileId) => sharePhoto(api, fileId, orderId))
+    if (outcome.stopped) setProblem(problemOf(outcome.error, t('window.failed')))
+    setBusy(null)
+    load()
   }
 
   const openPromise = async (lateId: string) => {
@@ -108,12 +128,18 @@ function Part({ orderId }: FromTheFloorPartProps) {
   return (
     <>
       <FromTheFloorView
-        model={{ state, read, canShare: mayShare(permissions), canAnswer: mayAnswerLate(permissions), keptInside: kept, busy, problem }}
+        model={{ state, read, canShare: mayShare(permissions), canAnswer: mayAnswerLate(permissions), busy, problem }}
         actions={{
           onShare: (fileId) => void run(fileId, () => sharePhoto(api, fileId, orderId)),
-          onKeep: (fileId) => setKept((now) => (now.includes(fileId) ? now : [...now, fileId])),
+          onShareAll: (fileIds) => void shareAll(fileIds),
+          // owr-s5-29 step 4: Keep inside is stored by the server (no page memory: a reload shows it as kept).
+          onKeep: (fileId) => void run(fileId, () => keepPhoto(api, fileId, orderId)),
           onHolds: (lateId) => void run(lateId, () => answerLate(api, lateId, 'KEPT')),
           onChange: (lateId) => void openPromise(lateId),
+          onRetry: () => {
+            setState('loading')
+            load()
+          },
         }}
       />
       {promise ? (

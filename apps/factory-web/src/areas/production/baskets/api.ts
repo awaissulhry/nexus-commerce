@@ -15,7 +15,8 @@ import { newIdempotencyKey } from '../../../lib/api/client'
  *   solve        today's POST /production/calls/:callId/solve (production.calls.answer): "Problem solved"
  *   give         today's POST /production/dispatch/assignments, the bundle only (fl4's seam: the server finds its step)
  *   from floor   GET /production/baskets/from-the-floor?salesOrderId= (workorders.view) · POST /production/baskets/late/:id/answer
- *                (orders.manage) · Share with the customer = today's POST /files/:fileId/use-on (files.upload)
+ *                (orders.manage) · Share with the customer = today's POST /files/:fileId/use-on (files.upload) · owr-s5-29: Keep inside =
+ *                POST /production/baskets/from-the-floor/photos/:fileId/keep (files.upload + files.manage, stored)
  *   team asks    owb-fl-lm4: GET /production/baskets/team-asks?siteId= (production.calls.view) · Done = today's POST
  *                /production/calls/:callId/solve (production.calls.answer)
  */
@@ -169,10 +170,28 @@ export const giveBasket = (api: ApiClient, workerId: string, bundleId: string): 
 
 export const LATE_STATES = ['OPEN', 'KEPT', 'CHANGED'] as const
 
+/**
+ * owr-s5-29 step 2 (P fplus.js floorSec): `started` (the card only once the order is past the factory's yes), each photo's `what` (as
+ * the server stored it: QUALITY + its step's words, STEP + the step's name; null or a kind this web does not know: "Photo"), each
+ * warning's `by` (null: "The floor") and the photos the customer has. "Changed on the floor" left the card (S4's line routes show it
+ * under each line's route: one path per change).
+ */
 export const fromTheFloorSchema = z.object({
-  photos: z.array(z.object({ fileId: z.string(), src: z.string().nullable().optional(), at: z.string(), basketCode: z.string().nullable().optional(), shared: z.boolean() })),
-  changes: z.array(z.object({ at: z.string(), kind: z.string(), basketCodes: z.array(z.string()), words: z.string(), reason: z.string().nullable().optional(), who: z.string().nullable().optional() })),
-  late: z.array(z.object({ id: z.string(), days: z.number(), reason: z.string(), state: z.string(), at: z.string(), basketCodes: z.array(z.string()) })),
+  started: z.boolean(),
+  photos: z.array(
+    z.object({
+      fileId: z.string(),
+      src: z.string().nullable().optional(),
+      at: z.string(),
+      basketCode: z.string().nullable().optional(),
+      shared: z.boolean(),
+      /** owr-s5-29 step 4: kept inside — the office decided the customer does not see it (stored by the server; absent: not decided). */
+      kept: z.boolean().optional(),
+      what: z.object({ kind: z.string(), words: z.string().nullable().optional() }).nullable().optional(),
+    }),
+  ),
+  late: z.array(z.object({ id: z.string(), days: z.number(), reason: z.string(), state: z.string(), at: z.string(), basketCodes: z.array(z.string()), by: z.string().nullable().optional() })),
+  customerPhotos: z.object({ fromFloor: z.number(), fromChat: z.number().nullable() }),
 })
 export type FromTheFloor = z.infer<typeof fromTheFloorSchema>
 export type LateWarning = FromTheFloor['late'][number]
@@ -183,6 +202,13 @@ export const readFromTheFloor = (api: ApiClient, salesOrderId: string, signal?: 
 
 export const answerLate = (api: ApiClient, lateId: string, state: 'KEPT' | 'CHANGED'): Promise<unknown> =>
   api.request('POST', `/production/baskets/late/${encodeURIComponent(lateId)}/answer`, { body: { state }, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })
+
+/**
+ * owr-s5-29 step 4 — Keep inside, STORED (the lead's pick A): POST /production/baskets/from-the-floor/photos/:fileId/keep {salesOrderId}
+ * (office only; files.upload + files.manage, as Share; once — a second keep or a shared photo answers in words, 409).
+ */
+export const keepPhoto = (api: ApiClient, fileId: string, salesOrderId: string): Promise<unknown> =>
+  api.request('POST', `/production/baskets/from-the-floor/photos/${encodeURIComponent(fileId)}/keep`, { body: { salesOrderId }, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })
 
 /** Share with the customer: today's "use on" carries the photo to the order, seen by the office and the customer (sales / owner only). */
 export const sharePhoto = (api: ApiClient, fileId: string, salesOrderId: string): Promise<unknown> =>

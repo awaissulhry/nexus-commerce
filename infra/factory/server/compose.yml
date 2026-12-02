@@ -1,0 +1,219 @@
+# The factory on one machine of the Owner's own (GOLIVE step 3): PostgreSQL 17, Redis, the migrations, the API, the
+# worker, the scheduler and the web, from the images .github/workflows/factory-images.yml builds on GitHub. How to start,
+# stop and update it: README.md beside this file.
+#
+# NOT the local stack. infra/factory/docker-compose.yml (project nexus-factory) holds every developer session's local
+# PostgreSQL and Redis; this file has its own project name and its own volumes and publishes no database port, so the
+# two never share anything. Never start this file with `-p nexus-factory`.
+#
+# Reachable from outside the containers: ONLY the web, and only on 127.0.0.1:3200 of this machine (the tunnel connects
+# there, GOLIVE step 5). Two networks: `data` (PostgreSQL, Redis and the three programs; internal, so no way out to the
+# internet) and `app` (the three programs and the web). The web cannot reach the database or Redis.
+#
+# Order at start: postgres and redis healthy -> migrate (the migrations, as the database owner login) -> app-login (the
+# runtime login factory_app gets its password) -> factory-api, factory-worker, factory-scheduler -> factory-web once the
+# API's /ready says database ok and redis ok. migrate and app-login run once and stop ("exited (0)" is their success).
+#
+# --- Variables of this file (from the shell or `--env-file <a file outside the repository>`; none is a secret) ----------
+#   FACTORY_REGISTRY         where the images are: ghcr.io/<the GitHub owner, lower case>
+#   FACTORY_IMAGE_TAG        which build: sha-<commit> (one fixed build; use this) or main (the newest)
+#   FACTORY_SECRETS_FILE     absolute path of the programs' secrets file (outside the repository, mode 600)
+#   FACTORY_DB_SECRETS_FILE  absolute path of the database's secrets file (outside the repository, mode 600)
+#
+# --- The programs' secrets file (FACTORY_SECRETS_FILE): the API, the worker and the scheduler read it -----------------
+# Made-up examples only, each too short or malformed on purpose so the API refuses it: make every value new on the
+# machine, never copy one from a note, a chat or another machine.
+#   FACTORY_WEB_ORIGIN=https://factory.example.com            the web's public https address (the tunnel's), no slash
+#   FACTORY_COOKIE_SECRET=EXAMPLE-make-a-new-one              32+ characters: openssl rand -hex 32
+#   FACTORY_PIN_PEPPER=EXAMPLE-make-a-new-one                 32+ characters: openssl rand -hex 32
+#   FACTORY_SECRETS_MASTER_KEY=EXAMPLE-make-a-new-one         32 random bytes in base64: openssl rand -base64 32
+#                                                             (it locks the stored secrets: lose it and they are lost)
+#   FACTORY_DATABASE_URL=postgresql://factory_app:EXAMPLE@postgres:5432/factory
+#                                                             the runtime login; its password = FACTORY_APP_DB_PASSWORD
+# Optional: FACTORY_PIN_PEPPER_PREVIOUS (during a pepper change), FACTORY_VAPID_PUBLIC_KEY + FACTORY_VAPID_PRIVATE_KEY +
+# FACTORY_VAPID_SUBJECT (Web Push: all three or none), FACTORY_DATABASE_CLIENTS, FACTORY_VIRUS_SCAN=clamav +
+# FACTORY_CLAMAV_HOST (once a virus scanner runs; off by default). No AWS or KMS variable: own-server refuses them.
+#
+# --- The database's secrets file (FACTORY_DB_SECRETS_FILE): postgres, migrate and app-login read it -------------------
+#   POSTGRES_PASSWORD=EXAMPLE                                 the owner login `postgres`: openssl rand -hex 32
+#                                                             (set when the database is first made; see README.md)
+#   FACTORY_APP_DB_PASSWORD=EXAMPLE                           the runtime login factory_app: openssl rand -hex 32
+# Both: letters and digits only, 32 or more (they sit inside URLs; migrate and app-login refuse anything else).
+#
+# --- Set here, not in a secrets file (they name this file's own services and folders) --------------------------------
+#   FACTORY_ENV=own-server, FACTORY_REDIS_URL, FACTORY_LOCAL_FILES_DIR=/data/files (the named volume factory_files),
+#   FACTORY_TRUSTED_PROXIES, FACTORY_HOST, FACTORY_PORT, and the web's FACTORY_API_URL and FACTORY_TRUSTED_PROXIES.
+
+name: factory-server
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
+x-db-secrets: &db-secrets
+  - '${FACTORY_DB_SECRETS_FILE:?set FACTORY_DB_SECRETS_FILE to the absolute path of the database secrets file}'
+
+# The API, the worker and the scheduler: one image, three commands.
+x-program: &program
+  image: '${FACTORY_REGISTRY:?set FACTORY_REGISTRY to ghcr.io/OWNER}/factory-api:${FACTORY_IMAGE_TAG:?set FACTORY_IMAGE_TAG to sha-COMMIT or main}'
+  init: true
+  restart: unless-stopped
+  logging: *logging
+  env_file:
+    - '${FACTORY_SECRETS_FILE:?set FACTORY_SECRETS_FILE to the absolute path of the programs secrets file}'
+  environment: &program-env
+    FACTORY_ENV: own-server
+    FACTORY_REDIS_URL: redis://redis:6379/0
+    FACTORY_LOCAL_FILES_DIR: /data/files
+    # The web, on this file's own network, calls the API for every browser (apps/factory-api CLAUDE.md "Client address").
+    FACTORY_TRUSTED_PROXIES: private
+  volumes:
+    - factory_files:/data/files
+  networks: [data, app]
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+    app-login:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logging
+    env_file: *db-secrets
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: factory
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d factory']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis_data:/data
+    networks: [data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # The migrations (packages/factory-db), as the owner login. Inside the database container's network: the Prisma
+  # config refuses any database host but loopback off Railway, and here the database is 127.0.0.1. The first run on an
+  # empty database also makes the four NOLOGIN roles and the runtime login factory_app (without a password).
+  migrate:
+    image: '${FACTORY_REGISTRY:?set FACTORY_REGISTRY to ghcr.io/OWNER}/factory-migrate:${FACTORY_IMAGE_TAG:?set FACTORY_IMAGE_TAG to sha-COMMIT or main}'
+    network_mode: service:postgres
+    restart: 'no'
+    logging: *logging
+    env_file: *db-secrets
+    environment:
+      CHECKPOINT_DISABLE: '1'
+      PRISMA_HIDE_UPDATE_MESSAGE: '1'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        case "$${POSTGRES_PASSWORD:-}" in *[!A-Za-z0-9]*|'') echo 'migrate: POSTGRES_PASSWORD must be letters and digits only' >&2; exit 1;; esac
+        [ "$${#POSTGRES_PASSWORD}" -ge 32 ] || { echo 'migrate: POSTGRES_PASSWORD must be 32 characters or more' >&2; exit 1; }
+        export FACTORY_MIGRATION_DATABASE_URL="postgresql://postgres:$${POSTGRES_PASSWORD}@127.0.0.1:5432/factory"
+        exec /app/node_modules/.bin/prisma migrate deploy
+
+  # The runtime login's password (the migrations make factory_app without one). Every start sets it again from the
+  # secrets file, so changing FACTORY_APP_DB_PASSWORD (and FACTORY_DATABASE_URL with it) takes effect at the next start.
+  app-login:
+    image: postgres:17-alpine
+    network_mode: service:postgres
+    restart: 'no'
+    logging: *logging
+    env_file: *db-secrets
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        case "$${FACTORY_APP_DB_PASSWORD:-}" in *[!A-Za-z0-9]*|'') echo 'app-login: FACTORY_APP_DB_PASSWORD must be letters and digits only' >&2; exit 1;; esac
+        [ "$${#FACTORY_APP_DB_PASSWORD}" -ge 32 ] || { echo 'app-login: FACTORY_APP_DB_PASSWORD must be 32 characters or more' >&2; exit 1; }
+        PGPASSWORD="$${POSTGRES_PASSWORD}" psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d factory <<'SQL'
+        \getenv app_password FACTORY_APP_DB_PASSWORD
+        ALTER ROLE factory_app PASSWORD :'app_password';
+        SQL
+        echo 'app-login: factory_app has its password'
+
+  factory-api:
+    <<: *program
+    command: ['node', 'dist/index.js']
+    environment:
+      <<: *program-env
+      FACTORY_HOST: 0.0.0.0
+      FACTORY_PORT: '8190'
+    healthcheck:
+      # /ready: 200 when the database and Redis both answer (apps/factory-api/src/core/app.ts), else 503.
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8190/ready').then((r) => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  factory-worker:
+    <<: *program
+    command: ['node', 'dist/background.js', 'worker']
+
+  factory-scheduler:
+    <<: *program
+    command: ['node', 'dist/background.js', 'scheduler']
+
+  factory-web:
+    image: '${FACTORY_REGISTRY:?set FACTORY_REGISTRY to ghcr.io/OWNER}/factory-web:${FACTORY_IMAGE_TAG:?set FACTORY_IMAGE_TAG to sha-COMMIT or main}'
+    init: true
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      FACTORY_API_URL: http://factory-api:8190
+      # The edge in front of this web (the tunnel, through Docker's published port): its address is a private one.
+      # Check it again when the tunnel is set up (GOLIVE step 5).
+      FACTORY_TRUSTED_PROXIES: private
+    ports:
+      - '127.0.0.1:3200:3200'
+    networks: [app]
+    depends_on:
+      factory-api:
+        condition: service_healthy
+    healthcheck:
+      # /floor/version: public, answered by the web alone (no API call).
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3200/floor/version').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+networks:
+  data:
+    internal: true
+  app: {}
+
+volumes:
+  postgres_data:
+  redis_data:
+  factory_files:
