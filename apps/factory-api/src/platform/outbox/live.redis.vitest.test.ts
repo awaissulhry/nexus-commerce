@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -13,14 +12,19 @@ import { testAuthenticator, type SessionContext } from '../../core/context'
 import { defineManifest, defineRoutes } from '../../core/manifest'
 import { liveChannel, LiveFeed, publishLive, serveLiveStream, useLiveFeed } from '../../core/sse'
 import { LOCAL_COOKIE_SECRET } from '../../env'
+import outboxRoutes from './routes'
 import { openEventStream, testRedis, type TestRedis } from './testing'
-import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 
 /**
  * GET /live on the local Redis (no database: the stream reads only the session and the feed). Live messages are
  * published straight on the tenant channels, also tampered ones, to prove what the API lets through per viewer:
  * only the viewer's tenant, only what its grants reach, the floor only its site's floor events and only through the
  * rule's floor permission (B-W2a-F5: never the office read), never a money field.
+ *
+ * The apps here register the real outbox routes (GET /live, its manifest and its close hooks) and nothing else. Until
+ * 12-02 they booted every real routes file (3 when this file was written, 370 on 12-02): a cold boot of the whole API
+ * in the beforeAll, 39-62 s on GitHub, past its 60 s limit in END RUN 4 and 8. The boot of every routes file is the
+ * grain filter test's case (platform/auth/roles/grain-filter.vitest.test.ts).
  */
 
 const tenantA = newId()
@@ -91,10 +95,9 @@ beforeAll(async () => {
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     {
-      routesRoot: fileURLToPath(new URL('../..', import.meta.url)),
       authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null),
-      // The same stream with a fast heartbeat and the test catalogue.
-      routes: [defineRoutes('test-live', testManifest, async (routes) => {
+      // The real GET /live, then the same stream with a fast heartbeat and the test catalogue.
+      routes: [outboxRoutes, defineRoutes('test-live', testManifest, async (routes) => {
         const open = new Set<() => void>()
         routes.addHook('preClose', async () => {
           for (const close of [...open]) close()
@@ -106,8 +109,7 @@ beforeAll(async () => {
     },
   )
   base = await app.listen({ host: '127.0.0.1', port: 0 })
-  // End check (11-19): the boot of every real routes file, as the grain filter's (32 s on GitHub, over the 30 s it had).
-}, SLOW_TEST_TIMEOUT_MS)
+})
 
 afterAll(async () => {
   await app?.close()
@@ -225,7 +227,7 @@ describe('GET /live', () => {
 
     const other = await buildApp(
       { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-      { routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator(() => SESSIONS['office-a']!) },
+      { routes: [outboxRoutes], authenticate: testAuthenticator(() => SESSIONS['office-a']!) },
     )
     const address = await other.listen({ host: '127.0.0.1', port: 0 })
     const { stream } = await openEventStream(`${address}/live`)
