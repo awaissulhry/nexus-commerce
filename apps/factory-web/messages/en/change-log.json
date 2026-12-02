@@ -60,6 +60,7 @@
     "DESIGNER_GIVEN": "Graphics given to the designer",
     "CHANGED_ON_FLOOR": "Changed on the floor",
     "FLOOR_PHOTO_KEPT": "Floor photo kept inside",
+    "FLOOR_PHOTO_SHARED": "Floor photo shared",
     "OTHER": "A change"
   },
   "what": {
@@ -100,6 +101,7 @@
     "DESIGNER_GIVEN": "Design",
     "CHANGED_ON_FLOOR": "Basket",
     "FLOOR_PHOTO_KEPT": "Photo",
+    "FLOOR_PHOTO_SHARED": "Photo",
     "OTHER": "A change"
   },
   "subject": {
