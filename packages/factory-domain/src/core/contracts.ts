@@ -14,33 +14,43 @@ import { isBusinessDate, parseInstant } from './time'
  * no money field.
  */
 
+/*
+ * owr-b-46 (GOLIVE: the API held ~1.9 GB at rest): each helper below returns ONE schema made once here, not a new one per call. A zod 4
+ * schema object carries its own methods (~9-13 KB each), and the contracts call these helpers ~20 000 times. Sharing is safe: a zod schema
+ * never changes after it is made — `.optional()`, `.nullable()`, `.describe()`, `.meta()` return a NEW wrapper and leave the shared one as it
+ * is (and no code registers one of these in a zod registry). Measured: build/notes/owr-b-46-heap-plan.md.
+ */
+
+const ID = z.uuid()
 /** A record id: a UUID (the app makes UUIDv7, `newId()`). */
-export const id = () => z.uuid()
+export const id = () => ID
 
+const BUSINESS_DATE = z.string().refine(isBusinessDate, { message: 'Expected a calendar day written YYYY-MM-DD.' })
 /** A calendar day `YYYY-MM-DD` in the company's time zone (`core/time`). */
-export const businessDate = () =>
-  z.string().refine(isBusinessDate, { message: 'Expected a calendar day written YYYY-MM-DD.' })
+export const businessDate = () => BUSINESS_DATE
 
+const INSTANT = z.string().refine((value) => parseInstant(value) !== null, { message: 'Expected an ISO 8601 time with a zone.' })
 /** An instant: ISO 8601 with its zone (Z or ±hh:mm). Responses always send UTC with milliseconds (`toUtcIso`). */
-export const instant = () =>
-  z.string().refine((value) => parseInstant(value) !== null, { message: 'Expected an ISO 8601 time with a zone.' })
+export const instant = () => INSTANT
 
-export const currency = () => z.string().refine(isCurrencyCode, { message: 'Expected an ISO 4217 currency code.' })
+const CURRENCY = z.string().refine(isCurrencyCode, { message: 'Expected an ISO 4217 currency code.' })
+export const currency = () => CURRENCY
 
+const AMOUNT_MINOR = z.number().refine(isMinorUnits, { message: 'Expected an integer amount in minor units.' })
 /** An amount in minor units (an integer in PostgreSQL's Int range). */
-export const amountMinor = () => z.number().refine(isMinorUnits, { message: 'Expected an integer amount in minor units.' })
+export const amountMinor = () => AMOUNT_MINOR
 
+const UNIT_PRICE_TEXT = z.string().refine((value) => fitsDecimal(value, UNIT_PRICE.precision, UNIT_PRICE.scale), {
+  message: 'Expected a decimal string with at most 12 digits before and 6 after the dot.',
+})
 /** A unit price or unit cost as a decimal string, Decimal(18,6). */
-export const unitPrice = () =>
-  z.string().refine((value) => fitsDecimal(value, UNIT_PRICE.precision, UNIT_PRICE.scale), {
-    message: 'Expected a decimal string with at most 12 digits before and 6 after the dot.',
-  })
+export const unitPrice = () => UNIT_PRICE_TEXT
 
+const QUANTITY_TEXT = z.string().refine((value) => fitsDecimal(value, QUANTITY.precision, QUANTITY.scale), {
+  message: 'Expected a decimal string with at most 14 digits before and 4 after the dot.',
+})
 /** A quantity as a decimal string, Decimal(18,4). */
-export const quantity = () =>
-  z.string().refine((value) => fitsDecimal(value, QUANTITY.precision, QUANTITY.scale), {
-    message: 'Expected a decimal string with at most 14 digits before and 4 after the dot.',
-  })
+export const quantity = () => QUANTITY_TEXT
 
 /** A request body or query: unknown keys are refused. */
 export const input = <Shape extends z.ZodRawShape>(shape: Shape) => z.strictObject(shape)
