@@ -65,9 +65,74 @@ Docker starts the database, Redis and the programs again by itself (`restart: un
   the database.
 - `FACTORY_APP_DB_PASSWORD` and the password inside `FACTORY_DATABASE_URL` must be the same.
 
+## Backups
+Each night `backup.sh` puts a locked (restic, https://restic.net) copy into a repository on this machine: the database,
+its roles, the stored files, and the secrets files with the settings file. Then it copies them to each extra repository
+(a disk beside the machine, Cloudflare R2). `restore-test.sh` proves that a copy opens. Both scripts sit beside
+`compose.yml`; their tops say what they do.
+
+### Set up once
+1. Install restic from its release page. Check the file against the release's `SHA256SUMS`, and that file's signature.
+2. Make the backup password ON the machine. Never print it:
+
+       (umask 077; openssl rand -base64 33 | tr -d '\n' > /absolute/path/to/secrets/backup-password)
+
+   Then put a copy OFF the machine, in the Owner's password manager (read it on the machine's own screen). Without it no
+   backup opens, not even the copies.
+3. Add to the settings file:
+
+       FACTORY_BACKUP_REPOSITORY=/absolute/path/to/factory-backups/restic
+       FACTORY_BACKUP_PASSWORD_FILE=/absolute/path/to/secrets/backup-password
+       # optional, separated by spaces: a disk beside the machine, R2
+       FACTORY_BACKUP_COPIES=/Volumes/ExampleDisk/factory-restic s3:https://ACCOUNT.r2.cloudflarestorage.com/example-bucket
+       # with an s3: copy: a file (mode 600) with AWS_ACCESS_KEY_ID=… and AWS_SECRET_ACCESS_KEY=… (an R2 token)
+       FACTORY_BACKUP_S3_ENV_FILE=/absolute/path/to/secrets/backup-r2.env
+
+4. `./backup.sh /absolute/path/to/compose.env init`. Run it again after you add a copy.
+5. Each night at 03:15: on macOS a LaunchAgent (`StartCalendarInterval`, `/bin/bash backup.sh SETTINGS`, the log in
+   `backup.log`, a `PATH` that finds docker and restic). On Linux a cron line:
+   `15 3 * * * /path/backup.sh /path/compose.env >> /path/backup.log 2>&1`.
+
+A night keeps 14 daily, 8 weekly and 12 monthly snapshots of each kind. On Sundays it also reads back a tenth of the stored
+data (`restic check`). If a copy fails (for example, the disk is not plugged in), the others still run, and the run ends with
+exit code 1. Read `backup.log`.
+
+### Restore test
+    ./restore-test.sh /absolute/path/to/compose.env              # the main repository
+    ./restore-test.sh /absolute/path/to/compose.env REPOSITORY   # a copy
+
+PASS means all four checks are true:
+- The newest dump restored without an error into a throwaway PostgreSQL (no network; removed at the end).
+- It holds every migration and every table of the live database.
+- The files archive opens.
+- The copy's `FACTORY_SECRETS_MASTER_KEY` is the live one.
+
+Run the test after you set up each copy, and once a month.
+
+### Restore a lost machine
+`REPO` is the repository you restore from. Every `restic` command below needs
+`RESTIC_PASSWORD_FILE=/absolute/path/to/backup-password`.
+1. Set up the machine (§ What you need first). Install restic. Put the backup password file back from the password manager.
+2. The secrets and the settings file: `restic -r REPO restore latest --host factory-server --tag factory,secrets --target
+   /restored`, then move the three files where the settings file names them (mode 600).
+3. `dc create` (makes the containers and volumes; starts nothing), then `dc start postgres`. Wait until `dc ps` says
+   postgres is healthy. Do not start the rest yet: `migrate` would fill the empty database first.
+4. The roles, then the database:
+
+       restic -r REPO dump --host factory-server --tag factory,roles latest /factory-roles.sql \
+         | grep -v '^CREATE ROLE postgres;$' | dc exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres
+       restic -r REPO dump --host factory-server --tag factory,database latest /factory.dump \
+         | dc exec -T postgres pg_restore -U postgres -d factory --exit-on-error
+
+5. The files:
+
+       restic -r REPO dump --host factory-server --tag factory,files latest /factory-files.tar \
+         | docker run --rm -i -v factory-server_factory_files:/files --entrypoint tar postgres:17-alpine -C /files -xf -
+
+6. `dc up -d`. `migrate` finds every migration done. `app-login` gives `factory_app` its password again.
+
 ## Not here yet
 - The tunnel and the https address (step 5). It will connect to `127.0.0.1:3200`.
-- Backups (step 6). Until then the database and the files live only in Docker's volumes on this machine.
 - The first company and the first Owner sign-in: step 2's command is in the factory-api image
   (`node dist/platform/admin/first-company/cli.js`, apps/factory-api CLAUDE.md); how to run it here comes with step 4.
 - Mail: off.
