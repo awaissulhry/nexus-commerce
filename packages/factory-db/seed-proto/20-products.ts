@@ -1,0 +1,496 @@
+import type { Prisma } from '../src/generated/prisma/client'
+import {
+  AgreedPriceAskState,
+  AgreedPriceState,
+  BomSection,
+  CertificateStatus,
+  ItemKind,
+  MasterStatus,
+  MaterialApproval,
+  PartnerKind,
+  PartyAddressKind,
+  PartyContactRole,
+  PartyKind,
+  PartyRole,
+  PartyStatus,
+  PartyTaxMode,
+  PpeCategory,
+  ProductType,
+  StyleImageKind,
+  StyleImageView,
+  StyleLifecycle,
+  StyleRevisionStatus,
+  StyleStatus,
+  Uom,
+  UserAudience,
+  UserStatus,
+  WorkCentreKind,
+} from '../src/generated/prisma/enums'
+import type { FactoryClient } from '../src/client'
+import type { ProtoContext } from './_proto'
+
+/**
+ * 20-products — the data pack's PRODUCTS and PRICES (design/data-like-prototype-2026-12-02, BUILD-BRIEF step 4; lane S4, owr-s4-pack).
+ * The prototype P = design/order-workflow-2026-11-25/prototype/js. Its made-up data, written additively through `ctx.put` (rule 1: every
+ * row a `ctx.key` id; the Owner's rows only READ, by code or `ctx.base`), idempotent (found by its id: skipped, else created; rule 2), times relative to the run
+ * (rule 3), in the order the database's guards allow (rule 4: a revision's routing and BOM while it is DRAFT, THEN released). The table of
+ * what and why: build/notes/owr-s4-pack-table.md.
+ *
+ *   customers  Apex Moto Club (SEED-C5, DE), Volta Riders (SEED-C3, NL), Northline Track Days (SEED-C4, SE) — P core.js:103-106 (Seed
+ *              Racing = the Owner's SEED-C1) — with their payment terms (P rec.js:156-161, S2's values), addresses, tax identity, ORDERS
+ *              contact, and ONE buyer each (PARTNER, the customer-buyer role on its own party; no password, no session: their portal is
+ *              OFF — the lead's yes: the author an AGREED price needs, AgreedPrice_value_check)
+ *   plant      two A1 work centres (FINISHING: Patch & print + Product design; ASSEMBLY: Injection molding + Assembly) and a station on
+ *              each on the pack's line:tilde (S5: a molded work order and a Patch & print step are releasable at A1; it only enables —
+ *              nothing of the Owner's changes)
+ *   products   P prod.js:26-29: the range (Touring jacket, Race gloves, Team hoodie, Team T-shirt; a DRAFT Rain over-jacket with no
+ *              material and no CE class; an ARCHIVED Summer gloves 2024), the molded knee slider (P's own range: Design → Molding →
+ *              Quality → Packing), and the customers' race suits — one per (customer, palette) as P makes them (7: Seed Racing's No. 8,
+ *              19, 27, 3; Apex's No. 46 and No. 5; Volta's No. 5, a DRAFT: its order is only Sent) — codes ST-0001… as P's `prodNo`
+ *   parts      sizes (P PROD_SIZES; a customer's suit is made to measure), a colour version each, SKUs, the leather choice (the Owner's
+ *              SEED-OG-LEATHER), the BOM (P PROD_BOM) and the route minutes (P PROD_MIN) on revision 1, released by Olivia 40 days ago
+ *   pictures   FRONT and BACK of every product: the prototype's own drawing (files/s4, manifest-s4.json), SKETCH on its colour version
+ *   certificates  for S2's 50-shipping (the quality release of a PPE garment names a VALID certificate that covers it): one each for
+ *              the Race suit No. 8, the Touring jacket and the Race gloves, held by company A, valid from a year ago for 5 years
+ *   prices     the agreed prices of 2027 (P core.js:253-263): 4 customers, steps 1 · 51 · 101 (Volta 1 · 21), ONE offer, ONE ask
+ *
+ * NOT written: the cost settings (a new labour rate would change the cost of the Owner's own products — his rates stay and cost the
+ * pack's products too); tech pack pins, logos, PDFs and change asks (P starts with none).
+ */
+
+const LANE = 's4'
+const YEAR = 2027
+
+
+// ---- the made-up data, P's ------------------------------------------------------------------------------------------------------
+
+type Kind = 'suit' | 'jacket' | 'gloves' | 'hoodie' | 'tee' | 'part'
+type Leather = 'COW' | 'KANGAROO' | null
+
+interface Customer {
+  readonly key: string
+  readonly first: string
+  readonly code: string
+  readonly name: string
+  readonly country: string
+  readonly language: string
+  readonly terms: string
+  readonly deposit: string | null
+  readonly incoterm: string | null
+  readonly street: string
+  readonly city: string
+  readonly vat: string
+  readonly buyer: string
+}
+
+const CUSTOMERS: readonly Customer[] = [
+  { key: 'party:apex', first: 'apex', code: 'SEED-C5', name: 'Apex Moto Club', country: 'DE', language: 'de', terms: 'terms:P-DEP50-BS', deposit: '50.00', incoterm: 'EXW', street: 'Beispielstraße 5 (made-up)', city: 'Beispielstadt', vat: 'DE000000005', buyer: 'Anja Becker' },
+  { key: 'party:volta', first: 'volta', code: 'SEED-C3', name: 'Volta Riders', country: 'NL', language: 'en', terms: 'terms:P-DEP30-INV14', deposit: '30.00', incoterm: null, street: 'Voorbeeldstraat 3 (made-up)', city: 'Voorbeeldstad', vat: 'NL000000003B01', buyer: 'Vera de Vries' },
+  { key: 'party:northline', first: 'northline', code: 'SEED-C4', name: 'Northline Track Days', country: 'SE', language: 'en', terms: 'terms:P-INV30', deposit: null, incoterm: null, street: 'Exempelgatan 4 (made-up)', city: 'Exempelstad', vat: 'SE000000000401', buyer: 'Nils Berg' },
+]
+
+/** S2's values (P rec.js:156-161): `from` ORDER / BEFORE_SHIPPING / INVOICE, days after it. */
+const TERMS: readonly { key: string; code: string; name: string; instalments: { sharePct: string; from: string; days: number }[] }[] = [
+  { key: 'terms:P-DEP50-BS', code: 'P-DEP50-BS', name: '50 % with the order, 50 % before shipping', instalments: [{ sharePct: '50.0000', from: 'ORDER', days: 0 }, { sharePct: '50.0000', from: 'BEFORE_SHIPPING', days: 0 }] },
+  { key: 'terms:P-DEP30-INV14', code: 'P-DEP30-INV14', name: '30 % with the order, 70 % 14 days after the invoice', instalments: [{ sharePct: '30.0000', from: 'ORDER', days: 0 }, { sharePct: '70.0000', from: 'INVOICE', days: 14 }] },
+  { key: 'terms:P-INV30', code: 'P-INV30', name: '30 days after the invoice', instalments: [{ sharePct: '100.0000', from: 'INVOICE', days: 30 }] },
+  { key: 'terms:P-DEP30-INV30', code: 'P-DEP30-INV30', name: '30 % with the order, 70 % 30 days after the invoice', instalments: [{ sharePct: '30.0000', from: 'ORDER', days: 0 }, { sharePct: '70.0000', from: 'INVOICE', days: 30 }] },
+]
+
+/** P PROD_SIZES (prod.js:13); the base is the 3rd. */
+const SCALES = {
+  suit: { key: 'scale:suit', code: 'P-SUIT-44-58', name: 'Suits 44–58', sizes: ['44', '46', '48', '50', '52', '54', '56', '58'] },
+  letters: { key: 'scale:letters', code: 'P-LETTERS', name: 'Letters S–XXL', sizes: ['S', 'M', 'L', 'XL', 'XXL'] },
+  gloves: { key: 'scale:gloves', code: 'P-GLOVES-8-11', name: 'Gloves 8–11', sizes: ['8', '9', '10', '11'] },
+} as const
+
+interface Product {
+  /** The key without `style:` (BUILD-BRIEF § 3: style:<kind>-<palette>). */
+  readonly key: string
+  readonly code: string
+  readonly name: string
+  readonly kind: Kind
+  readonly palette: string
+  readonly colour: { readonly code: string; readonly name: string }
+  /** The customer whose design it is (a party key, or SEED-C1 by code); null: the factory's range. */
+  readonly customer: string | null
+  readonly status: 'ACTIVE' | 'DRAFT' | 'ARCHIVED'
+  readonly leather: Leather
+  readonly ceClass: 'AAA' | 'AA' | null
+}
+
+const C1 = 'SEED-C1'
+/** P prod.js:26-29, in P's order of `prodNo` (the range first, then each order's new design as the orders are read; the slider last). */
+const PRODUCTS: readonly Product[] = [
+  { key: 'jacket-jacketBlue', code: 'ST-0001', name: 'Touring jacket', kind: 'jacket', palette: 'jacketBlue', colour: { code: 'BLU', name: 'Blue' }, customer: null, status: 'ACTIVE', leather: 'COW', ceClass: 'AA' },
+  { key: 'gloves', code: 'ST-0002', name: 'Race gloves', kind: 'gloves', palette: 'gloves', colour: { code: 'BKR', name: 'Black and red' }, customer: null, status: 'ACTIVE', leather: 'KANGAROO', ceClass: null },
+  { key: 'hoodie', code: 'ST-0003', name: 'Team hoodie', kind: 'hoodie', palette: 'hoodie', colour: { code: 'SLA', name: 'Slate and amber' }, customer: null, status: 'ACTIVE', leather: null, ceClass: null },
+  { key: 'tee', code: 'ST-0004', name: 'Team T-shirt', kind: 'tee', palette: 'tee', colour: { code: 'WHT', name: 'White and sky' }, customer: null, status: 'ACTIVE', leather: null, ceClass: null },
+  { key: 'jacket-rain', code: 'ST-0005', name: 'Rain over-jacket', kind: 'jacket', palette: 'jacketBlue', colour: { code: 'BLU', name: 'Blue' }, customer: null, status: 'DRAFT', leather: null, ceClass: null },
+  { key: 'gloves-2024', code: 'ST-0006', name: 'Summer gloves 2024', kind: 'gloves', palette: 'gloves', colour: { code: 'BKR', name: 'Black and red' }, customer: null, status: 'ARCHIVED', leather: 'COW', ceClass: null },
+  { key: 'suit-blueWhite', code: 'ST-0007', name: 'Race suit No. 8', kind: 'suit', palette: 'blueWhite', colour: { code: 'BLW', name: 'Blue and white' }, customer: C1, status: 'ACTIVE', leather: 'COW', ceClass: 'AAA' },
+  { key: 'suit-neon', code: 'ST-0008', name: 'Race suit No. 46', kind: 'suit', palette: 'neon', colour: { code: 'NEO', name: 'Neon yellow' }, customer: 'party:apex', status: 'ACTIVE', leather: 'KANGAROO', ceClass: 'AA' },
+  { key: 'suit-orange', code: 'ST-0009', name: 'Race suit No. 5', kind: 'suit', palette: 'orange', colour: { code: 'ORG', name: 'Orange' }, customer: 'party:apex', status: 'ACTIVE', leather: 'COW', ceClass: 'AA' },
+  { key: 'suit-teal', code: 'ST-0010', name: 'Race suit No. 19', kind: 'suit', palette: 'teal', colour: { code: 'TEA', name: 'Teal' }, customer: C1, status: 'ACTIVE', leather: 'KANGAROO', ceClass: 'AAA' },
+  { key: 'suit-redBlack', code: 'ST-0011', name: 'Race suit No. 27', kind: 'suit', palette: 'redBlack', colour: { code: 'RDB', name: 'Red and black' }, customer: C1, status: 'ACTIVE', leather: 'KANGAROO', ceClass: 'AAA' },
+  { key: 'suit-gold', code: 'ST-0012', name: 'Race suit No. 3', kind: 'suit', palette: 'gold', colour: { code: 'GLD', name: 'Gold' }, customer: C1, status: 'ACTIVE', leather: 'COW', ceClass: 'AAA' },
+  { key: 'suit-orange-volta', code: 'ST-0013', name: 'Race suit No. 5', kind: 'suit', palette: 'orange', colour: { code: 'ORG', name: 'Orange' }, customer: 'party:volta', status: 'DRAFT', leather: null, ceClass: null },
+  { key: 'slider', code: 'ST-0014', name: 'Knee slider', kind: 'part', palette: 'slider', colour: { code: 'BLK', name: 'Black' }, customer: null, status: 'ACTIVE', leather: null, ceClass: null },
+]
+
+/** The pack's materials (P PROD_BOM's words; a made-up unit price each; leather: Kangaroo +30 % over cowhide, P cost.js:13). */
+const ITEMS: readonly { key: string; code: string; name: string; kind: ItemKind; uom: Uom; cost: string; leadDays: number }[] = [
+  { key: 'item:cowhide', code: 'P-LEA-COW', name: 'Cowhide 1.2 mm', kind: ItemKind.LEATHER, uom: Uom.M2, cost: '48.0000', leadDays: 21 },
+  { key: 'item:kangaroo', code: 'P-LEA-KAN', name: 'Kangaroo 1.0 mm', kind: ItemKind.LEATHER, uom: Uom.M2, cost: '62.4000', leadDays: 21 },
+  { key: 'item:stretch', code: 'P-TXT-STR', name: 'Stretch panels', kind: ItemKind.TEXTILE, uom: Uom.M2, cost: '12.0000', leadDays: 10 },
+  { key: 'item:mesh-lining', code: 'P-LIN-MESH', name: 'Mesh lining', kind: ItemKind.LINING, uom: Uom.M, cost: '4.5000', leadDays: 10 },
+  { key: 'item:protectors-full', code: 'P-PRO-FULL', name: 'Protectors: shoulders, elbows, hips, knees', kind: ItemKind.PROTECTOR, uom: Uom.SET, cost: '45.0000', leadDays: 14 },
+  { key: 'item:protectors-jacket', code: 'P-PRO-JKT', name: 'Protectors: shoulders, elbows', kind: ItemKind.PROTECTOR, uom: Uom.SET, cost: '24.0000', leadDays: 14 },
+  { key: 'item:zip', code: 'P-TRM-ZIP', name: 'Zip', kind: ItemKind.TRIM, uom: Uom.PCS, cost: '3.0000', leadDays: 10 },
+  { key: 'item:knee-sliders', code: 'P-CMP-KS', name: 'Knee sliders', kind: ItemKind.COMPONENT, uom: Uom.PAIR, cost: '13.0000', leadDays: 14 },
+  { key: 'item:thread-tape', code: 'P-THR-TAPE', name: 'Thread and tape', kind: ItemKind.THREAD, uom: Uom.SET, cost: '5.0000', leadDays: 5 },
+  { key: 'item:ce-labels', code: 'P-LBL-CE', name: 'CE label and size label', kind: ItemKind.LABEL, uom: Uom.SET, cost: '5.0000', leadDays: 5 },
+  { key: 'item:knuckle', code: 'P-PRO-KNU', name: 'Knuckle protector', kind: ItemKind.PROTECTOR, uom: Uom.PAIR, cost: '5.0000', leadDays: 14 },
+  { key: 'item:glove-lining', code: 'P-LIN-GLV', name: 'Glove lining', kind: ItemKind.LINING, uom: Uom.M, cost: '10.0000', leadDays: 10 },
+  { key: 'item:thread-labels', code: 'P-THR-LBL', name: 'Thread and labels', kind: ItemKind.THREAD, uom: Uom.SET, cost: '3.0000', leadDays: 5 },
+  { key: 'item:fleece', code: 'P-TXT-FLC', name: 'Cotton fleece', kind: ItemKind.TEXTILE, uom: Uom.M, cost: '8.0000', leadDays: 10 },
+  { key: 'item:rib', code: 'P-TXT-RIB', name: 'Rib', kind: ItemKind.TEXTILE, uom: Uom.M, cost: '6.0000', leadDays: 10 },
+  { key: 'item:cord', code: 'P-TRM-CORD', name: 'Cord and eyelets', kind: ItemKind.TRIM, uom: Uom.SET, cost: '0.6000', leadDays: 5 },
+  { key: 'item:print', code: 'P-CMP-PRT', name: 'Print or embroidery', kind: ItemKind.COMPONENT, uom: Uom.PCS, cost: '2.7000', leadDays: 5 },
+  { key: 'item:jersey', code: 'P-TXT-JER', name: 'Cotton jersey', kind: ItemKind.TEXTILE, uom: Uom.M, cost: '3.0000', leadDays: 10 },
+  { key: 'item:compound', code: 'P-CMP-TPU', name: 'Slider compound (TPU)', kind: ItemKind.COMPONENT, uom: Uom.KG, cost: '9.0000', leadDays: 14 },
+  { key: 'item:hook-loop', code: 'P-TRM-HOOK', name: 'Hook-and-loop patch', kind: ItemKind.TRIM, uom: Uom.PCS, cost: '0.4000', leadDays: 5 },
+]
+
+/** P PROD_BOM (prod.js:16-17) as lines: [item key or 'leather', qty, section]; the leather line follows the product's leather. */
+const BOMS: Readonly<Record<Kind, readonly (readonly [string, string, BomSection])[]>> = {
+  suit: [['leather', '3.2000', BomSection.SHELL], ['item:stretch', '0.6000', BomSection.SHELL], ['item:mesh-lining', '2.4000', BomSection.LINING], ['item:protectors-full', '1.0000', BomSection.PROTECTION], ['item:zip', '3.0000', BomSection.TRIMS], ['item:knee-sliders', '1.0000', BomSection.PROTECTION], ['item:thread-tape', '1.0000', BomSection.THREAD], ['item:ce-labels', '1.0000', BomSection.LABELS]],
+  jacket: [['leather', '2.1000', BomSection.SHELL], ['item:mesh-lining', '1.6000', BomSection.LINING], ['item:protectors-jacket', '1.0000', BomSection.PROTECTION], ['item:zip', '2.0000', BomSection.TRIMS], ['item:thread-tape', '1.0000', BomSection.THREAD], ['item:ce-labels', '1.0000', BomSection.LABELS]],
+  gloves: [['leather', '0.2500', BomSection.SHELL], ['item:knuckle', '1.0000', BomSection.PROTECTION], ['item:glove-lining', '0.2000', BomSection.LINING], ['item:thread-labels', '1.0000', BomSection.THREAD]],
+  hoodie: [['item:fleece', '1.6000', BomSection.SHELL], ['item:rib', '0.3000', BomSection.SHELL], ['item:cord', '1.0000', BomSection.TRIMS], ['item:print', '1.0000', BomSection.OTHER], ['item:thread-labels', '1.0000', BomSection.THREAD]],
+  tee: [['item:jersey', '1.1000', BomSection.SHELL], ['item:rib', '0.1000', BomSection.SHELL], ['item:print', '1.0000', BomSection.OTHER], ['item:thread-labels', '1.0000', BomSection.THREAD]],
+  part: [['item:compound', '0.0800', BomSection.SHELL], ['item:hook-loop', '1.0000', BomSection.TRIMS]],
+}
+/** P bomWaste (mat.js:17): leather 12 %, stretch / lining / fleece / jersey / rib / mesh 6 %, compound 4 %, else 0. */
+const WASTE: Readonly<Record<string, string>> = { leather: '12.0000', 'item:stretch': '6.0000', 'item:mesh-lining': '6.0000', 'item:glove-lining': '6.0000', 'item:fleece': '6.0000', 'item:rib': '6.0000', 'item:jersey': '6.0000', 'item:compound': '4.0000' }
+
+/** P's routes (prod.js:241 ROUTE_TPL) by department number, and its minutes (prod.js:18 PROD_MIN; design 4, molding 6: prod.js:240). */
+const ROUTES: Readonly<Record<Kind, readonly (readonly [number, string])[]>> = {
+  suit: [[1, '45'], [2, '70'], [3, '120'], [4, '240'], [5, '30'], [6, '15']],
+  jacket: [[1, '30'], [2, '45'], [3, '60'], [4, '150'], [5, '20'], [6, '10']],
+  gloves: [[1, '10'], [2, '15'], [3, '10'], [4, '45'], [5, '8'], [6, '4']],
+  hoodie: [[2, '6'], [3, '5'], [4, '22'], [5, '3'], [6, '2']],
+  tee: [[2, '3'], [3, '4'], [4, '9'], [5, '2'], [6, '1']],
+  part: [[7, '4'], [8, '6'], [5, '3'], [6, '1']],
+}
+
+/** P S.plist (core.js:253-263): per customer, its steps (fromQty) and rows — [product key, leather, prices by step, the offer's step]. */
+const PRICES: readonly { customer: string; steps: readonly number[]; rows: readonly { product: string; leather: 'COW' | 'KANGAROO'; prices: readonly string[]; offerAt?: number }[] }[] = [
+  {
+    customer: C1,
+    steps: [1, 51, 101],
+    rows: [
+      { product: 'suit-teal', leather: 'KANGAROO', prices: ['560', '540', '520'], offerAt: 101 },
+      { product: 'suit-redBlack', leather: 'KANGAROO', prices: ['560', '540', '520'], offerAt: 101 },
+      { product: 'suit-blueWhite', leather: 'COW', prices: ['520', '500', '480'] },
+      { product: 'suit-gold', leather: 'COW', prices: ['520', '500', '480'] },
+      { product: 'jacket-jacketBlue', leather: 'COW', prices: ['210', '200', '190'] },
+      { product: 'gloves', leather: 'KANGAROO', prices: ['45', '42', '40'] },
+    ],
+  },
+  {
+    customer: 'party:apex',
+    steps: [1, 51, 101],
+    rows: [
+      { product: 'suit-neon', leather: 'KANGAROO', prices: ['580', '560', '540'] },
+      { product: 'suit-orange', leather: 'COW', prices: ['520', '500', '480'] },
+      { product: 'gloves', leather: 'KANGAROO', prices: ['45', '42', '40'] },
+    ],
+  },
+  { customer: 'party:volta', steps: [1, 21], rows: [{ product: 'jacket-jacketBlue', leather: 'COW', prices: ['210', '200'] }] },
+  // LEFT OUT, named: Northline's hoodie 28 · 26 · 24 and tee 14 · 13 · 12 (P core.js:263, `leather: ''`). An agreed price here is per
+  // product AND material (AgreedPrice.materialValueId is required; owr-s4-1), and a hoodie or a T-shirt offers no material choice.
+]
+
+/** The certificates S2 needs (one per style; every colour version and size; the suit also made to measure). */
+const CERTIFICATES: readonly { product: string; standard: string; ppeClass: string | null; madeToMeasure: boolean }[] = [
+  { product: 'suit-blueWhite', standard: 'EN 17092-2:2020', ppeClass: 'AAA', madeToMeasure: true },
+  { product: 'jacket-jacketBlue', standard: 'EN 17092-3:2020', ppeClass: 'AA', madeToMeasure: false },
+  { product: 'gloves', standard: 'EN 13594:2015', ppeClass: null, madeToMeasure: false },
+]
+const DAY_MS = 24 * 60 * 60 * 1000
+/** A @db.Date value: the UTC day of `at`. */
+const dateOnly = (at: Date): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()))
+
+// ---- the run ----------------------------------------------------------------------------------------------------------------------
+
+export async function run(ctx: ProtoContext): Promise<void> {
+  const owner = await ctx.inTenant((db) => db.user.findFirst({ where: { email: 'ot.owner@example.com' }, select: { id: true } }))
+  const bianca = await ctx.inTenant((db) => db.user.findFirst({ where: { email: 'ot.brand@example.com' }, select: { id: true } }))
+  if (!owner || !bianca) throw new Error('20-products: the Owner\'s ot.owner / ot.brand people are not there (the base seed first).')
+  const olivia = owner.id
+  const dina = ctx.key('person:dina') // 10-people's
+  const released = ctx.ago({ days: 40 })
+  const drafted = ctx.ago({ days: 2 })
+  let ask: { partyId: string; materialValueId: string } | null = null
+
+  await ctx.inTenant(async (db) => {
+    const c1 = await db.party.findFirst({ where: { code: C1 }, select: { id: true } })
+    if (!c1) throw new Error('20-products: the Owner\'s SEED-C1 is not there.')
+    const partyOf = (customer: string): string => (customer === C1 ? c1.id : ctx.key(customer))
+
+    // ---- 1. payment terms, customers, their buyers --------------------------------------------------------------------------
+    for (const terms of TERMS) {
+      await ctx.put(db, 'PaymentTerms', terms.key, (id) => db.paymentTerms.create({ data: { id, code: terms.code, name: terms.name, method: 'MP05', instalments: terms.instalments as unknown as Prisma.InputJsonValue, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }),
+      )
+    }
+    const buyerRole = await db.role.findFirst({ where: { key: 'customer-buyer' }, select: { id: true } })
+    if (!buyerRole) throw new Error('20-products: the customer-buyer role is not there.')
+    for (const customer of CUSTOMERS) {
+      const partyId = ctx.key(customer.key)
+      await ctx.put(db, 'Party', customer.key, (id) => db.party.create({ data: { id, code: customer.code, kind: PartyKind.ORGANISATION, roles: [PartyRole.CUSTOMER], legalName: customer.name, tradeName: customer.name, status: PartyStatus.ACTIVE, country: customer.country, currency: 'EUR', language: customer.language, paymentTermsId: ctx.key(customer.terms), defaultDepositPct: customer.deposit, incoterm: customer.incoterm, internalNote: 'Made-up test data (the data pack).', createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
+      )
+      const address = (kinds: PartyAddressKind[], line2: string) => ({ partyId, kinds, name: customer.name, line1: customer.street, line2, postalCode: '00000', city: customer.city, country: customer.country, isDefaultBillTo: kinds.includes(PartyAddressKind.BILL_TO), isDefaultShipTo: kinds.includes(PartyAddressKind.SHIP_TO), status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released })
+      await ctx.put(db, 'PartyAddress', `addr:${customer.first}:bill`, (id) => db.partyAddress.create({ data: { id, ...address([PartyAddressKind.REGISTERED, PartyAddressKind.BILL_TO], 'Office (made-up)') }, select: { id: true } }))
+      await ctx.put(db, 'PartyAddress', `addr:${customer.first}:ship`, (id) => db.partyAddress.create({ data: { id, ...address([PartyAddressKind.SHIP_TO], 'Team garage (made-up)') }, select: { id: true } }))
+      await ctx.put(db, 'PartyTaxIdentity', `tax:${customer.first}`, (id) => db.partyTaxIdentity.create({ data: { id, partyId, country: customer.country, taxMode: PartyTaxMode.EU_B2B, vatNumber: customer.vat, validFrom: released, createdAt: released, updatedAt: released }, select: { id: true } }),
+      )
+      await ctx.put(db, 'PartyContact', `contact:${customer.first}`, (id) => db.partyContact.create({ data: { id, partyId, name: `${customer.name} order desk`, email: `orders.${customer.first}@example.com`, roles: [PartyContactRole.ORDERS], language: customer.language, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }),
+      )
+      // The author of its AGREED prices (AgreedPrice_value_check): a PARTNER person of the party; no password, no session — its portal is OFF.
+      const buyerId = ctx.key(`person:${customer.first}-buyer`)
+      await ctx.put(db, 'User', `person:${customer.first}-buyer`, (id) => db.user.create({ data: { id, email: `buyer.${customer.first}@example.com`, displayName: customer.buyer, locale: customer.language, status: UserStatus.ACTIVE, audience: UserAudience.PARTNER, partyId, partnerKind: PartnerKind.CUSTOMER, createdAt: released, updatedAt: released }, select: { id: true } }),
+      )
+      await ctx.put(db, 'RoleAssignment', `assignment:${customer.first}-buyer`, (id) => db.roleAssignment.create({ data: { id, userId: buyerId, roleId: buyerRole.id, allCompanies: true, companyIds: [], siteIds: [], partyIds: [partyId], validFrom: released, grantedById: olivia, createdAt: released }, select: { id: true } }),
+      )
+    }
+
+    // ---- 2. plant: two A1 work centres and a station on each (on the pack's line:tilde) ---------------------------------------
+    for (const [key, code, name, kind] of [
+      ['wc:a1:finishing', 'FIN', 'Patch & print and design', WorkCentreKind.FINISHING],
+      ['wc:a1:assembly', 'ASM', 'Molding and assembly', WorkCentreKind.ASSEMBLY],
+    ] as const) {
+      await ctx.put(db, 'WorkCentre', key, (id) => db.workCentre.create({ data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, code, name, kind, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }))
+    }
+    for (const [key, code, name, centre] of [
+      ['station:a1:finishing', 'FIN-01', 'Patch & print and design 1', 'wc:a1:finishing'],
+      ['station:a1:assembly', 'ASM-01', 'Molding and assembly 1', 'wc:a1:assembly'],
+    ] as const) {
+      await ctx.put(db, 'Station', key, (id) => db.station.create({ data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, lineId: ctx.key('line:tilde'), workCentreId: ctx.key(centre), code, name, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }))
+    }
+
+    // ---- 3. size scales, product types, materials ----------------------------------------------------------------------------
+    for (const scale of Object.values(SCALES)) {
+      await ctx.put(db, 'SizeScale', scale.key, (id) => db.sizeScale.create({ data: { id, code: scale.code, name: scale.name, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }))
+      for (const [seq, code] of scale.sizes.entries()) {
+        await ctx.put(db, 'Size', `${scale.key}:${code}`, (id) => db.size.create({ data: { id, scaleId: ctx.key(scale.key), code, label: code, seq, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }))
+      }
+    }
+    const oneScale = await db.sizeScale.findFirst({ where: { code: 'SEED-ONE' }, select: { id: true } })
+    if (!oneScale) throw new Error('20-products: the Owner\'s SEED-ONE size scale is not there.')
+    const profileByCode = async (code: string) => (await db.productTypeProfile.findFirst({ where: { code }, select: { id: true } }))?.id ?? null
+    for (const [key, code, name, productType, ppeStandard] of [
+      ['type:suit', 'P-PT-SUIT', 'Race suit', ProductType.SUIT, 'EN 17092-2:2020'],
+      ['type:gloves', 'P-PT-GLOVES', 'Gloves', ProductType.GLOVES, 'EN 13594:2015'],
+    ] as const) {
+      await ctx.put(db, 'ProductTypeProfile', key, (id) => db.productTypeProfile.create({ data: { id, code, name, productType, defaultPpeCategory: PpeCategory.CATEGORY_II, defaultPpeStandard: ppeStandard, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }),
+      )
+    }
+    const profiles: Readonly<Record<Kind, string | null>> = {
+      suit: ctx.key('type:suit'),
+      gloves: ctx.key('type:gloves'),
+      jacket: await profileByCode('SEED-PT-JKT-TOUR'),
+      hoodie: await profileByCode('SEED-PT-HOODIE'),
+      tee: await profileByCode('SEED-PT-TSHIRT'),
+      part: await profileByCode('SEED-PT-MOLDED'),
+    }
+    for (const item of ITEMS) {
+      await ctx.put(db, 'Item', item.key, (id) => db.item.create({ data: { id, code: item.code, name: item.name, kind: item.kind, baseUom: item.uom, purchaseUom: item.uom, consumptionUom: item.uom, standardCost: item.cost, currency: 'EUR', leadTimeDays: item.leadDays, animalOrigin: item.kind === ItemKind.LEATHER, approval: MaterialApproval.APPROVED, approvedAt: released, approvedById: olivia, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }),
+      )
+    }
+
+    // ---- 4. the leather choice (the Owner's group), the department default operations ----------------------------------------
+    const leatherGroup = await db.optionGroup.findFirst({ where: { code: 'SEED-OG-LEATHER' }, select: { id: true } })
+    if (!leatherGroup) throw new Error('20-products: the Owner\'s SEED-OG-LEATHER is not there.')
+    const leatherValues = new Map((await db.optionValue.findMany({ where: { groupId: leatherGroup.id }, select: { id: true, code: true } })).map((row) => [row.code, row.id]))
+    const leatherValue = (leather: 'COW' | 'KANGAROO'): string => {
+      const value = leatherValues.get(leather)
+      if (!value) throw new Error(`20-products: SEED-OG-LEATHER has no ${leather}.`)
+      return value
+    }
+    const operations = new Map(
+      (await db.operation.findMany({ where: { code: { in: ['DEPT-1', 'DEPT-2', 'DEPT-3', 'DEPT-4', 'DEPT-5', 'DEPT-6', 'DEPT-7', 'DEPT-8'] } }, select: { id: true, code: true, name: true, nameI18n: true, workCentreKind: true, departmentId: true } })).map((row) => [row.code, row]),
+    )
+
+    // ---- 5. the products ------------------------------------------------------------------------------------------------------
+    for (const product of PRODUCTS) {
+      await writeProduct(ctx, db, product, { olivia, dina, released, drafted, partyOf, profile: profiles[product.kind], oneScale: oneScale.id, leatherGroup: leatherGroup.id, operations })
+    }
+
+    // ---- 5b. the certificates S2's released garments need (the release's certificate gate, 202610317901) ----------------------
+    const validFrom = dateOnly(ctx.ago({ days: 365 }))
+    const validTo = dateOnly(new Date(ctx.now.getTime() + 4 * 365 * DAY_MS)) // inside 5 years of validFrom (Certificate_guard)
+    for (const [index, { product, standard, ppeClass, madeToMeasure }] of CERTIFICATES.entries()) {
+      const styleId = ctx.key(`style:${product}`)
+      const code = PRODUCTS.find((entry) => entry.key === product)!.code
+      await ctx.put(db, 'Certificate', `cert:${product}`, (id) =>
+        db.certificate.create({
+          data: { id, companyId: ctx.companyA, standard, ppeClass, number: `P-CERT-${String(index + 1).padStart(4, '0')}`, notifiedBodyName: 'Made-up Notified Body', notifiedBodyNumber: '0000', modelReference: code, validFrom, validTo, status: CertificateStatus.VALID, statusChangedAt: released, note: 'Made-up test data (the data pack).', createdAt: released, updatedAt: released, createdById: olivia },
+          select: { id: true },
+        }),
+      )
+      await ctx.put(db, 'CertificateCoverage', `cert:${product}:coverage`, (id) =>
+        db.certificateCoverage.create({ data: { id, certificateId: ctx.key(`cert:${product}`), styleId, allowsMadeToMeasure: madeToMeasure, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
+      )
+    }
+
+    // ---- 6. the agreed prices of 2027 and the one ask -------------------------------------------------------------------------
+    for (const sheet of PRICES) {
+      const partyId = partyOf(sheet.customer)
+      const agreedBy = sheet.customer === C1 ? bianca.id : ctx.key(`person:${sheet.customer.replace('party:', '')}-buyer`)
+      const stepIds = new Map<number, string>()
+      for (const [seq, fromQty] of sheet.steps.entries()) {
+        if (sheet.customer === C1) {
+          // The Owner's own steps of 2027 (1 · 51 · 101 = P's breaks), read by their natural key; never written.
+          const step = await db.agreedPriceStep.findFirst({ where: { partyId, year: YEAR, fromQty }, select: { id: true } })
+          if (!step) throw new Error(`20-products: SEED-C1 has no ${YEAR} step from ${fromQty}.`)
+          stepIds.set(fromQty, step.id)
+          continue
+        }
+        const key = `step:${sheet.customer.replace('party:', '')}:${fromQty}`
+        await ctx.put(db, 'AgreedPriceStep', key, (id) => db.agreedPriceStep.create({ data: { id, partyId, year: YEAR, fromQty, seq, createdAt: ctx.ago({ days: 20 }), updatedAt: ctx.ago({ days: 20 }), createdById: olivia }, select: { id: true } }))
+        stepIds.set(fromQty, ctx.key(key))
+      }
+      for (const row of sheet.rows) {
+        for (const [index, fromQty] of sheet.steps.entries()) {
+          const offer = row.offerAt === fromQty
+          const key = `agreed:${sheet.customer.replace('party:', '')}:${row.product}:${row.leather}:${fromQty}`
+          await ctx.put(db, 'AgreedPrice', key, (id) => db.agreedPrice.create({ data: {
+                id,
+                companyId: ctx.companyA,
+                partyId,
+                year: YEAR,
+                styleId: ctx.key(`style:${row.product}`),
+                materialValueId: leatherValue(row.leather),
+                stepId: stepIds.get(fromQty)!,
+                unitPrice: row.prices[index]!,
+                currency: 'EUR',
+                state: offer ? AgreedPriceState.OFFER : AgreedPriceState.AGREED,
+                offeredAt: ctx.ago({ days: 20 }),
+                offeredById: olivia,
+                agreedAt: offer ? null : ctx.ago({ days: 18 }),
+                agreedById: offer ? null : agreedBy,
+                createdAt: ctx.ago({ days: 20 }),
+                updatedAt: offer ? ctx.ago({ days: 20 }) : ctx.ago({ days: 18 }),
+              }, select: { id: true } }),
+          )
+        }
+      }
+    }
+    ask = { partyId: c1.id, materialValueId: leatherValue('KANGAROO') }
+  }, olivia)
+
+  // P core.js:259: Bianca asks for the gloves in Kangaroo from 101 pieces, wishing 38 (90 minutes ago) — on the Owner's own step. An ask is
+  // the customer's own act: written in Bianca's portal scope, as the base seed writes its ask (seed/agreed-prices.ts `asBuyer`).
+  const { partyId, materialValueId } = ask!
+  await ctx.db.withScope({ audience: 'partner', tenantId: ctx.tenantId, actorId: bianca.id, partyId }, async (db) => {
+    const from101 = await db.agreedPriceStep.findFirst({ where: { partyId, year: YEAR, fromQty: 101 }, select: { id: true } })
+    if (!from101) throw new Error(`20-products: SEED-C1 has no ${YEAR} step from 101.`)
+    await ctx.put(db, 'AgreedPriceAsk', 'ask:c1:gloves', (id) => db.agreedPriceAsk.create({ data: { id, partyId, year: YEAR, styleId: ctx.key('style:gloves'), materialValueId, stepId: from101.id, wish: '38.000000', askedById: bianca.id, askedAt: ctx.ago({ minutes: 90 }), state: AgreedPriceAskState.OPEN, createdAt: ctx.ago({ minutes: 90 }), updatedAt: ctx.ago({ minutes: 90 }) }, select: { id: true } }),
+    )
+  })
+}
+
+interface ProductFacts {
+  readonly olivia: string
+  readonly dina: string
+  readonly released: Date
+  readonly drafted: Date
+  readonly partyOf: (customer: string) => string
+  readonly profile: string | null
+  readonly oneScale: string
+  readonly leatherGroup: string
+  readonly operations: ReadonlyMap<string, { id: string; code: string; name: string; nameI18n: Prisma.JsonValue; workCentreKind: WorkCentreKind; departmentId: string | null }>
+}
+
+/** One product: the style, revision 1 (its routing and BOM while DRAFT, then released unless it stays a draft), its colour version and SKUs, its leather choice, its FRONT / BACK pictures. */
+async function writeProduct(ctx: ProtoContext, db: FactoryClient, product: Product, facts: ProductFacts): Promise<void> {
+  const styleKey = `style:${product.key}`
+  const styleId = ctx.key(styleKey)
+  const draft = product.status === 'DRAFT'
+  const madeToMeasure = product.kind === 'suit' && product.customer !== null
+  const scale = product.kind === 'suit' ? SCALES.suit : product.kind === 'gloves' ? SCALES.gloves : product.kind === 'part' ? null : SCALES.letters
+  const sizes = product.kind === 'part' ? ['ONE'] : madeToMeasure ? [] : [...(scale?.sizes ?? [])]
+  const base = product.kind === 'part' ? 'ONE' : sizes[2] ?? null
+  const at = draft ? facts.drafted : facts.released
+  const by = draft ? facts.dina : facts.olivia
+  const protective = product.kind === 'suit' || product.kind === 'jacket' || product.kind === 'gloves'
+  const ppeStandard = !protective || draft ? null : product.kind === 'gloves' ? 'EN 13594:2015' : product.ceClass === 'AAA' ? 'EN 17092-2:2020' : 'EN 17092-3:2020'
+  const productType = product.kind === 'suit' ? ProductType.SUIT : product.kind === 'jacket' ? ProductType.JACKET : product.kind === 'gloves' ? ProductType.GLOVES : ProductType.OTHER
+
+  await ctx.put(db, 'Style', styleKey, (id) => db.style.create({ data: {
+        id,
+        code: product.code,
+        name: product.name,
+        description: 'Made-up test data (the data pack).',
+        productType,
+        productTypeProfileId: facts.profile,
+        season: 'FW27',
+        brandPartyId: product.customer ? facts.partyOf(product.customer) : null,
+        sizeScaleId: scale ? ctx.key(scale.key) : facts.oneScale,
+        sizes,
+        baseSize: base,
+        ppeCategory: protective ? PpeCategory.CATEGORY_II : PpeCategory.NOT_PPE,
+        ppeStandard,
+        ppeClass: product.kind === 'gloves' ? null : draft ? null : product.ceClass,
+        mtmAllowed: madeToMeasure,
+        lifecycle: draft ? StyleLifecycle.DEVELOPMENT : StyleLifecycle.IN_PRODUCTION,
+        lifecycleChangedAt: at,
+        lifecycleChangedById: by,
+        status: draft ? StyleStatus.DRAFT : StyleStatus.ACTIVE,
+        createdAt: at,
+        updatedAt: at,
+        createdById: by,
+      }, select: { id: true } }),
+  )
+  const colourKey = `cw:${product.key}:${product.palette}`
+  await ctx.put(db, 'Colourway', colourKey, (id) => db.colourway.create({ data: { id, styleId, code: product.colour.code, name: product.colour.name, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
+  for (const size of sizes) {
+    await ctx.put(db, 'Variant', `var:${product.key}:${size}`, (id) => db.variant.create({ data: { id, styleId, colourwayId: ctx.key(colourKey), size, sku: `${product.code}-${product.colour.code}-${size}`, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
+  }
+  if (product.leather || product.kind === 'jacket' || product.kind === 'suit') {
+    await ctx.put(db, 'StyleOptionGroup', `sog:${product.key}:leather`, (id) => db.styleOptionGroup.create({ data: { id, styleId, groupId: facts.leatherGroup, seq: 90, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
+  }
+
+  // Revision 1: made as a DRAFT, its routing then its BOM written (a released revision is frozen: rule 4), then released.
+  const revisionKey = `rev:${product.key}:1`
+  const revisionId = ctx.key(revisionKey)
+  await ctx.put(db, 'StyleRevision', revisionKey, (id) => db.styleRevision.create({ data: { id, styleId, revision: 1, status: StyleRevisionStatus.DRAFT, changeNote: 'First revision (made-up test data).', createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
+  const revision = await db.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { status: true } })
+  if (revision.status === StyleRevisionStatus.DRAFT) {
+    for (const [index, [department, minutes]] of ROUTES[product.kind].entries()) {
+      const op = facts.operations.get(`DEPT-${department}`)
+      if (!op) throw new Error(`20-products: the Owner's operation DEPT-${department} is not there.`)
+      await ctx.put(db, 'RoutingOperation', `routing:${product.key}:${index + 1}`, (id) => db.routingOperation.create({ data: { id, styleId, revisionId, seq: (index + 1) * 10, operationId: op.id, code: op.code, name: op.name, nameI18n: op.nameI18n ?? undefined, workCentreKind: op.workCentreKind, standardMinutes: minutes, departmentId: op.departmentId, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }),
+      )
+    }
+    for (const [index, [what, qty, section]] of BOMS[product.kind].entries()) {
+      if (what === 'leather' && !product.leather) continue // the draft rain jacket and Volta's draft suit: no material chosen yet (P's gaps)
+      const itemKey = what === 'leather' ? (product.leather === 'KANGAROO' ? 'item:kangaroo' : 'item:cowhide') : what
+      const item = ITEMS.find((entry) => entry.key === itemKey)!
+      await ctx.put(db, 'BomLine', `bom:${product.key}:${index + 1}`, (id) => db.bomLine.create({ data: { id, styleId, revisionId, seq: (index + 1) * 10, itemId: ctx.key(itemKey), qty, uom: item.uom, wastagePct: WASTE[what] ?? '0.0000', section, isMain: what === 'leather', createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }),
+      )
+    }
+    if (!draft) await db.styleRevision.updateMany({ where: { id: revisionId, status: StyleRevisionStatus.DRAFT }, data: { status: StyleRevisionStatus.RELEASED, releasedAt: facts.released, releasedById: facts.olivia, updatedAt: facts.released } })
+  }
+  // A move only from the state it leaves (rule 2): a second run finds it ARCHIVED and moves nothing.
+  if (product.status === 'ARCHIVED') await db.style.updateMany({ where: { id: styleId, status: StyleStatus.ACTIVE }, data: { status: StyleStatus.ARCHIVED, lifecycle: StyleLifecycle.DISCONTINUED, lifecycleChangedAt: ctx.ago({ days: 30 }), lifecycleChangedById: facts.olivia, updatedAt: ctx.ago({ days: 30 }) } })
+
+  // FRONT and BACK: the prototype's drawing of its palette (files/s4), a SKETCH on its colour version, the FRONT the main picture.
+  for (const [seq, view] of [StyleImageView.FRONT, StyleImageView.BACK].entries()) {
+    const fileKey = `file:${product.key}:${view}`
+    const file = await ctx.putFile(db, { lane: LANE, key: fileKey, companyId: null, recordType: 'Style', recordId: styleId, kind: 'PHOTO', at, createdById: by })
+    await ctx.put(db, 'StyleImage', `img:${product.key}:${view}`, (id) => db.styleImage.create({ data: { id, styleId, colourwayId: ctx.key(colourKey), fileId: file.id, kind: StyleImageKind.SKETCH, view, seq, isMain: view === StyleImageView.FRONT, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }),
+    )
+  }
+}
