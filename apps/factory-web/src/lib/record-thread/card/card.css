@@ -180,14 +180,14 @@
   font-weight: 700;
 }
 
-/* owr-s1-17 (look cv-C1, r24; prototype v2.css:794 `.at.me` and `.wb.atme .wbx`): the reader's own @name on the DS bright yellow in
-   BOTH themes, with the dark ink, and the bubble's 3 px start bar in the DS yellow. This file keeps one token per colour (the tw- W1.2
-   pin: no mixed colours, no shadows), so these are the nearest single tokens to the design's light amber and amber. Kept, why: tokens
-   only. */
+/* owr-s1-17 (look cv-C1, r24; prototype v2.css:794 `.at.me` and `.wb.atme .wbx`): the reader's own @name in BOTH themes, with the
+   dark ink, and the bubble's 3 px start bar in the DS yellow. owr-s1-30 (the full list's row 4, the Owner's yes 2026-12-02): the @name
+   on the design's exact light amber — the DS bright yellow half way to white, the ONE mix this file allows (the panel's search mark is
+   the same); both tokens are global, so both themes. The bar stays on the nearest single token (no DS token is the design's amber). */
 .fw-rt-mention.is-me {
   padding: 0 3px;
   border-radius: 4px;
-  background: var(--nds-signal-yellow-dark);
+  background: color-mix(in srgb, var(--nds-signal-yellow-dark) 50%, var(--nds-white));
   color: var(--nds-grey-900);
 }
 
