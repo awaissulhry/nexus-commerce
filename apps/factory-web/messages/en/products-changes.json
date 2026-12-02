@@ -56,7 +56,24 @@
       "field": "Field",
       "before": "Before",
       "after": "After",
-      "note": "Note"
+      "note": "Note",
+      "yes": "Yes",
+      "no": "No",
+      "records": {
+        "BomLine": "Material line",
+        "RouteStep": "Route step",
+        "Style": "Product",
+        "StyleRevision": "Revision",
+        "MeasurementSpecValue": "Measurement"
+      },
+      "fields": {
+        "qty": "Quantity",
+        "quantity": "Quantity",
+        "uom": "Unit",
+        "scrapPct": "Waste %",
+        "minutes": "Minutes",
+        "nominal": "Value"
+      }
     },
     "submit": "Submit for approval",
     "decide": "Approve…",
