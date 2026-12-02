@@ -619,3 +619,33 @@ describe('owb-b8: the office designer sends a design for approval on an order it
   })
 })
 // ---- end owb-b8
+
+// ---- owr-s2-fl8 (found by S2's data research, 2026-12-02): the band's "Send the design for approval" sends the order's PICTURE (its
+// pictureFileId — often a LINE's design page, the picture rule's own records: sales/orders/picture-set orderOwnFileRecords). The order's
+// approval took only the order's own files, so it was refused ("Not a file of this record"). Now it takes the files of the order's OWN
+// records (the order, its lines, its request and their lines) — never another order's — and its walls stay per file.
+describe('owr-s2-fl8: a design approval on an order takes its picture from a line of that order', () => {
+  const orderId = () => pricing.money.sales.orderId
+  let linePage = ''
+  let otherPage = ''
+
+  beforeAll(async () => {
+    const line = await one<{ id: string }>('SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1', [orderId()])
+    linePage = await photoOf('SalesOrderLine', line.id, 'Made-up design page of line 1.png')
+    const other = await one<{ id: string }>('SELECT l.id FROM "SalesOrderLine" l WHERE l."tenantId" = $1 AND l."orderId" <> $2 ORDER BY l.id LIMIT 1', [tenant, orderId()])
+    otherPage = await photoOf('SalesOrderLine', other.id, 'Made-up design page of another order.png')
+  })
+
+  const artwork = (fileIds: string[]) => ({ kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId(), email: BRAND_QA, question: 'Is this design right? (made up)', fileIds, send: false })
+
+  it("a line's design page goes with it (its copy on the request names that page); another order's line page is refused at its field", async () => {
+    expect(pathsOf(await as(owner, 'POST', '/approvals-out', artwork([otherPage]), 400))).toEqual(['body/fileIds/0'])
+    const made = await as(owner, 'POST', '/approvals-out', artwork([linePage]), 201)
+    expect(made.request).toMatchObject({ kind: 'ARTWORK', status: 'OPEN', record: { type: 'SalesOrder', id: orderId() } })
+    expect(made.request.files).toHaveLength(1)
+    const copy = await one('SELECT "recordType", "recordId", "partyId", "sourceFileId", visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1', [made.request.files[0].id])
+    expect(copy).toEqual({ recordType: 'ApprovalRequest', recordId: made.request.id, partyId: P1, sourceFileId: linePage, visibility: ['OFFICE', 'PARTNER', 'LINK'] })
+    await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'Made-up: the test is done.' })
+  })
+})
+// ---- end owr-s2-fl8
