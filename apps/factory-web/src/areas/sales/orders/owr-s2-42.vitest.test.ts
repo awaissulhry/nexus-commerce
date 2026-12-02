@@ -251,7 +251,7 @@ describe('owr-s2-42 item 5 — Production: "What we make it to" the design chip 
     expect(view).toContain('{model.flow ? <MakeToThumbs order={order} model={model} /> : (')
     expect(view).toContain('<MockupThumbs pagesRead={model.mockupPages ?? null} />')
     // the same page read as the Overview's, now on Production too (no new read)
-    expect(read('./record/OrderRecord.tsx')).toContain("useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production')")
+    expect(read('./record/OrderRecord.tsx')).toContain("useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview' || tab === 'production' || tab === 'files')")
     // a press opens the Overview's own "Open big" window
     expect(read('./record/view/overview/MockupPages.tsx')).toContain('{open !== null ? <BigPage pages={pages} index={open}')
   })

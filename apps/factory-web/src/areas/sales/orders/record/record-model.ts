@@ -366,6 +366,8 @@ export interface OrderRecordModel {
   deliverTo?: DeliverToView | null
   /** owr-s2-4 O7, owr-s2-7: the Overview mockup viewer's read (S3's placements + the drawn pages), made by the page; absent: the order's picture. */
   mockupPages?: MockupPagesRead | null
+  /** owr-s1-32 (the full list's row 2, the Owner's 1A): the design page "Zoom…" opened from the file viewer (its file id); absent: none. */
+  zoomAt?: string | null
   /** F-SA-230: ⋯ People — Assign supervisor… (production.brand.manage) and Ask the supervisor… (threads.post), with their open dialogs. */
   people?: { readonly mayAssign: boolean; readonly mayNote: boolean; readonly assign: AssignSupervisorModel | null; readonly note: NoteDialogModel | null }
   /** F-SA-232: the order's production read (OR1: stage, health, waiting, own pieces per line …); absent: not read here (a design case). */
@@ -492,6 +494,8 @@ export interface MoneyPlanState {
 // ---- end F-OM-201 / 202
 
 export interface OrderRecordActions {
+  /** owr-s1-32: the big page window "Zoom…" opened is closed. */
+  onZoomClose?: () => void
   /** owb-of5: the picture saved (read again), Restrict on the floor / Open it to the department. */
   flow?: OrderFlowActions
   /** F-OP-116: open / decide a work-order change in place (Apply, Leave as is). */
