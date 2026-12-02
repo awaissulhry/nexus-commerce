@@ -139,6 +139,19 @@ describe('New subcontract order', () => {
     expect(newOrderRefusal([], 'conflict', 'Work order WO-1 is ON_HOLD; work is sent out only for a released or running one.', 'Lab')?.key).toBe('new.refused.workOrder')
     expect(newOrderRefusal([], 'conflict', 'something else', 'Lab')).toBeNull()
   })
+
+  it('owr-b-43: each work order and each other workshop is ONE left-aligned row that grows with its words (DS block + wrap)', () => {
+    // Look B-39 (b): the choices were quiet small buttons — their words centred, each at its own indent, and a wrapped tag
+    // ("2 live orders") ran out of the 28 px box under the next row. The DS's own `block` (full width, from the left) and
+    // `wrap` (the small tier's height as a minimum, primitives.css .nds-btn.sm.wrap) draw a list of choices.
+    const screen = listScreen as unknown as DesignScreen<unknown>
+    for (const id of ['new-pick', 'new-other-workshop']) {
+      const html = render(screen, screen.cases.find((entry) => entry.id === id)!.model, 'en')
+      const choices = [...html.matchAll(/<button[^>]*class="(nds-btn[^"]*)"[^>]*><span class="fw-by-inline">/g)].map((match) => match[1]!.split(' '))
+      expect(choices.length, id).toBeGreaterThan(1)
+      for (const cls of choices) expect(cls, `${id}: ${cls.join(' ')}`).toEqual(expect.arrayContaining(['nds-btn', 'sm', 'block', 'wrap']))
+    }
+  })
 })
 
 describe('stock at subcontractors', () => {

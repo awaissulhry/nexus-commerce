@@ -76,8 +76,10 @@ export function NewOrderDialog({ model, actions }: { model: SubcontractingModel;
               <p className="fw-by-hint">{t('new.noWorkOrder')}</p>
             ) : (
               <div className="fw-by-stack" role="group" aria-label={t('new.workOrder')}>
+                {/* owr-b-43: one left-aligned row per choice that grows with its words (the DS `block` + `wrap`), never its words centred in
+                    a 28 px box from which a wrapped tag spills under the next row (look B-39 (b)). */}
                 {draft.workOrders.map((choice) => (
-                  <Button key={choice.id} size="sm" variant="quiet" onClick={() => on?.onWorkOrder?.(choice)}>
+                  <Button key={choice.id} size="sm" variant="quiet" block wrap onClick={() => on?.onWorkOrder?.(choice)}>
                     <span className="fw-by-inline">
                       <b>{choice.number}</b>
                       <span className="fw-by-hint">{t('new.workOrderLine', { style: `${choice.style.code} ${choice.style.name}`, garments: t('common.pieces', { count: choice.garments }), site: choice.site.code })}</span>
@@ -186,7 +188,8 @@ export function NewOrderDialog({ model, actions }: { model: SubcontractingModel;
                           <Button
                             key={option.id}
                             size="sm"
-                           
+                            block
+                            wrap
                             variant={draft.workshop?.id === option.id ? 'tonal' : 'quiet'}
                             aria-pressed={draft.workshop?.id === option.id}
                             onClick={() => {
