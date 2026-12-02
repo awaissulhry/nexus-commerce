@@ -1,0 +1,230 @@
+/* owr-s2-where (prototype v2.css:689 `.fic`, :718-732 `.mock` `.mk-stage` `.mk-fit` `.mk-zoom` `.mk-cap` `.mk-strip` `.mk-th`) — the ONE face of an
+   order's design page in both doors (lib/mockup-view/MockupView.tsx). The design's sizes; DS tokens for every colour (the page is white
+   paper in light and dark, as the printed page). */
+
+/* the file's type tile: 30 × 36, its letters white on the type's colour */
+.fw-mk-fic {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 36px;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-grey-500);
+  color: var(--nds-white);
+  font-size: var(--nds-font-size-nano);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.fw-mk-fic.is-danger {
+  background: var(--nds-signal-red);
+}
+
+.fw-mk-fic.is-info {
+  background: var(--nds-blue-600);
+}
+
+.fw-mk-fic.is-success {
+  background: var(--nds-green-700);
+}
+
+/* the stage: the sunken ground with its dots, 12 px inside a 14 px corner; the page whole in an A4 landscape box */
+.fw-mk-stage {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-3xl);
+  background-color: var(--nds-surface-sunken);
+  background-image: radial-gradient(rgb(var(--nds-shadow-rgb) / 0.06) 1px, transparent 1px);
+  background-size: 14px 14px;
+  overflow: hidden;
+}
+
+.fw-mk-stage.is-door:hover {
+  border-color: var(--nds-primary);
+}
+
+.fw-mk-fit {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 297 / 210;
+  min-width: 0;
+  min-height: 0;
+  color: var(--nds-text-3);
+}
+
+/* the door over the whole stage (zoom-in); its dark pill "Open big" at the corner on hover and focus, always on a touch screen */
+.fw-mk-door {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: var(--nds-space-12);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: zoom-in;
+}
+
+.fw-mk-door:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+
+.fw-mk-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  height: var(--nds-space-30);
+  padding: 0 var(--nds-space-11);
+  border-radius: var(--nds-radius-full);
+  background: rgb(var(--nds-shadow-rgb) / 0.82);
+  color: var(--nds-white);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-bold);
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+
+.fw-mk-door:hover .fw-mk-zoom,
+.fw-mk-door:focus-visible .fw-mk-zoom {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .fw-mk-zoom {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-mk-zoom {
+    transition: none;
+  }
+}
+
+/* one page: white paper, a 4 px corner, the design's two shadows; its own shape, whole */
+.fw-mk-sheet {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  background: var(--nds-white);
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.14), 0 10px 26px rgb(var(--nds-shadow-rgb) / 0.16);
+}
+
+.fw-mk-sheet-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+/* the host's content on the paper (the portal's FRONT / BACK pair, or the line's one picture): inside the page, whole */
+.fw-mk-sheet-in {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  color: var(--nds-grey-500);
+}
+
+.fw-mk-sheet-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--nds-space-6);
+  color: var(--nds-grey-500);
+  font-size: var(--nds-font-size-xs);
+  text-align: center;
+}
+
+/* the file row: tile · name and its line · end */
+.fw-mk-cap {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+.fw-mk-fn {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fw-mk-name {
+  overflow: hidden;
+  font-weight: var(--nds-font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-mk-name.is-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.fw-mk-sub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* the strip of the lines' pages */
+.fw-mk-strip {
+  display: flex;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  padding: var(--nds-space-2);
+  overflow-x: auto;
+}
+
+.fw-mk-th {
+  flex: none;
+  width: 112px;
+  padding: var(--nds-space-3);
+  border: 2px solid transparent;
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fw-mk-th[aria-pressed='true'] {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+}
+
+.fw-mk-th:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+
+.fw-mk-thb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 297 / 210;
+  min-width: 0;
+}
+
+.fw-mk-thb .fw-mk-sheet {
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.2);
+}

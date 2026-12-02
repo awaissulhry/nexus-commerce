@@ -1008,6 +1008,8 @@
       "attach": "Attach a picture",
       "strip": "The pictures of the lines",
       "a4": "A4 page · front and back on one page",
+      "drawing": "The page is drawn…",
+      "failed": "This page could not be drawn.",
       "front": "Front",
       "back": "Back",
       "frontOf": "{line}: the front",

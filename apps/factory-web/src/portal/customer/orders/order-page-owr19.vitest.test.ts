@@ -88,12 +88,13 @@ describe('owr-s2-19 step 2 — the read: `mockup.fileId` (owr-s2-9c)', () => {
 describe('owr-s2-19 step 2 — the Overview’s stage: "Open big" (P/ui.js:231)', () => {
   it('a line with its design file: the whole stage is ONE door "Open the mockup big" ("Open it big"), the pill "Open big" with its expand icon', () => {
     const html = drawWhere([lineOf({ picture: small('https://files.example.com/l1.png'), mockup: MOCKUP })])
-    expect(html).toContain('class="fw-plk-stage is-big"')
+    // owr-s2-where (pins moved): the stage is the shared face's (lib/mockup-view MockStage): its door covers it, the dark pill at its corner.
+    expect(html).toContain('class="fw-mk-stage is-door"')
     expect(html).toContain('aria-label="Open the mockup big"')
     expect(html).toContain('title="Open it big"')
-    expect(html.match(/class="fw-plk-big"/g)?.length).toBe(1)
+    expect(html.match(/class="fw-mk-door"/g)?.length).toBe(1)
     expect(textOf(html)).toContain('Open big')
-    expect(html).toMatch(/class="fw-plk-zoom"><svg[^>]*lucide-expand/)
+    expect(html).toMatch(/class="fw-mk-zoom"><svg[^>]*lucide-expand/)
     // the caption still names the file and the A4 page
     expect(textOf(html)).toContain('Race-suit-new-design-mockup-1.pdf A4 page · front and back on one page')
   })
@@ -106,8 +107,8 @@ describe('owr-s2-19 step 2 — the Overview’s stage: "Open big" (P/ui.js:231)'
 
   it('no design file (or no door from the page): the stage stays a picture — no button, no pill', () => {
     for (const html of [drawWhere([lineOf({ picture: small('https://files.example.com/l1.png'), mockup: { name: 'm.pdf', pages: 1 } })]), drawWhere([lineOf({ mockup: MOCKUP })], 'en', false)]) {
-      expect(html).not.toContain('fw-plk-big')
-      expect(html).not.toContain('is-big')
+      expect(html).not.toContain('fw-mk-door')
+      expect(html).not.toContain('is-door')
       expect(textOf(html)).not.toContain('Open big')
     }
   })
@@ -115,18 +116,20 @@ describe('owr-s2-19 step 2 — the Overview’s stage: "Open big" (P/ui.js:231)'
   it('the door opens THE SHOWN LINE’s own file (its id and name), the stage gets the focus back (event.currentTarget)', () => {
     const view = read('./view/overview/LookWhere.tsx')
     expect(view).toContain('const big = onOpenBig && line?.mockup?.fileId ? { fileId: line.mockup.fileId, name: line.mockup.name } : null')
-    expect(view).toContain('onClick={(event) => onOpenBig(big, event.currentTarget)}')
+    expect(view).toContain('open: (returnTo: HTMLElement) => onOpenBig(big, returnTo)')
+    expect(read('../../../lib/mockup-view/MockupView.tsx')).toContain('onClick={(event) => open(event.currentTarget)}')
     expect(read('./view/OverviewTab.tsx')).toContain('{...(actions?.onMockupBig ? { onOpenBig: actions.onMockupBig } : {})}')
   })
 
   it('the pill’s look: tokens only, shown on hover and focus, always on a touch screen', () => {
-    const css = read('./view/overview/look.css')
-    expect(css).toContain('.fw-plk-big {\n  position: absolute;\n  inset: 0;')
+    // owr-s2-where (pins moved to the shared face, lib/mockup-view; P/v2.css:729 `.mk-zoom` rgb(17 24 39 / .82) on white words): the pill
+    // is the design's dark glass in light and dark — the DS shadow colour at 82 %, the DS white; no raw colour.
+    const css = read('../../../lib/mockup-view/mockup-view.css')
+    expect(css).toContain('.fw-mk-door {\n  position: absolute;\n  inset: 0;')
     expect(css).toContain('cursor: zoom-in;')
-    expect(css).toContain('background: var(--nds-text-strong);\n  color: var(--nds-text-inverse);')
-    expect(css).toContain('@media (hover: none) {\n  .fw-plk-zoom {\n    opacity: 1;')
-    const block = css.slice(css.indexOf('/* owr-s2-19 step 2'), css.indexOf('/* owb-po-lm6 (design `mockViewer()`'))
-    expect(block).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgb\(/)
+    expect(css).toContain('background: rgb(var(--nds-shadow-rgb) / 0.82);\n  color: var(--nds-white);')
+    expect(css).toContain('@media (hover: none) {\n  .fw-mk-zoom {\n    opacity: 1;')
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
   })
 })
 

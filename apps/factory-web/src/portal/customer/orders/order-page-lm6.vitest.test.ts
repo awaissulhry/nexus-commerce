@@ -125,7 +125,10 @@ describe('items 5, 6, 7 — the phone head, the skip link, the sub-sidebar', () 
 
 describe('items 8, 9, 10 — the pictures (look round 4)', () => {
   it('the design stage fits the WHOLE picture (contain, never cropped), as mockViewer() fills its stage', () => {
-    expect(read('./view/overview/look.css')).toMatch(/\.fw-plk-stage img \{\s*width: 100%;\s*height: 100%;\s*object-fit: contain;/)
+    // owr-s2-where (pin moved): the page box is the shared face's A4 across (lib/mockup-view `.fw-mk-fit`); what a line without its design
+    // file lays on the page is whole too.
+    expect(read('../../../lib/mockup-view/mockup-view.css')).toMatch(/\.fw-mk-fit \{\s*display: grid;\s*place-items: center;\s*width: 100%;\s*aspect-ratio: 297 \/ 210;/)
+    expect(read('./view/overview/look.css')).toMatch(/\.fw-plk-side img,\nimg\.fw-plk-one \{\s*width: 100%;\s*height: 100%;\s*min-height: 0;\s*object-fit: contain;/)
   })
 
   it('Progress by line on every order with lines — its own section only while pieces are made at the level Progress or more', () => {

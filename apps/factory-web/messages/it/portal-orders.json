@@ -1008,6 +1008,8 @@
       "attach": "Allegate un'immagine",
       "strip": "Le immagini delle righe",
       "a4": "Pagina A4 · fronte e retro su una pagina",
+      "drawing": "La pagina si sta disegnando…",
+      "failed": "Questa pagina non si può disegnare.",
       "front": "Fronte",
       "back": "Retro",
       "frontOf": "{line}: il fronte",

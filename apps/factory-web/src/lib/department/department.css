@@ -190,14 +190,14 @@
   min-width: 0;
   padding: var(--nds-space-10);
   border: 1px solid var(--nds-border-subtle);
-  border-top: 4px solid var(--fw-dept-fg);
-  border-radius: var(--nds-radius-lg);
+  border-top: 4px solid var(--fw-dept-solid, var(--fw-dept-fg));
+  border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
   color: var(--nds-text);
 }
 .fw-dept-tile[data-has] {
   border-color: var(--fw-dept-rule);
-  border-top-color: var(--fw-dept-fg);
+  border-top-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-bg);
 }
 .fw-dept-tile-head {
@@ -206,16 +206,24 @@
   gap: var(--nds-space-6);
   min-width: 0;
   color: var(--fw-dept-fg);
-  font-size: var(--nds-font-size-sm);
+  font-size: 12.5px;
   font-weight: var(--nds-font-weight-bold);
+}
+/* owr-s2-where (prototype v2.css:142 `.dtile .dh .ic`): the tile's icon 15 px in the tone's solid colour (its text step in dark). */
+.fw-dept-tile-head > .fw-dept-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
 .fw-dept-tile-name {
   min-width: 0;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
+/* owr-s2-where (the Owner's pictures; prototype v2.css:139-145 `.dtile`): a 12 px corner, the top rule in the tone's solid colour, the
+   count 22 px, an empty tile's "—" (its words for a screen reader). */
 .fw-dept-tile-count {
-  font-size: var(--nds-font-size-2xl);
+  font-size: var(--nds-font-size-xl);
   font-weight: var(--nds-font-weight-bold);
   line-height: 1;
   font-variant-numeric: tabular-nums;

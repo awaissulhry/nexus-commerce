@@ -87,6 +87,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
     failed: cards.where.failed,
     linesHref,
     info: t(statusLevel ? 'look.where.infoStatus' : 'look.where.info'),
+    sheets: model.sheets ?? null, // owr-s2-where: the lines' design pages drawn (the page's read)
   }
 
   const quality =

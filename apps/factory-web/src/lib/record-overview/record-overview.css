@@ -452,6 +452,10 @@ p.fw-ro-hint[role='status'] {
 .fw-ro-head.is-marked { flex-wrap: nowrap; }
 .fw-ro-head-t { display: inline-flex; align-items: center; gap: var(--nds-space-10); min-width: 0; flex: 1 1 auto; }
 .fw-ro-head.is-marked .fw-ro-h2 { flex-wrap: nowrap; font-weight: var(--nds-font-weight-bold); min-width: 0; }
+/* owr-s2-where (the Owner's picture of "Where it is now"; prototype v2.css:879-880 `.sec2` `.s2h h2`): a card with the design's head is the
+   design's card — 14 px inside (16 at the sides) a 14 px corner, its title 14.5 px bold in the text colour. */
+.nds-card.pad.fw-ro-marked { padding: var(--nds-space-14) var(--nds-space-16); border-radius: var(--nds-radius-3xl); }
+.fw-ro-head.is-marked .fw-ro-h2 { font-size: 14.5px; line-height: 1.45; color: var(--nds-text); }
 .fw-ro-head.is-marked > :not(.fw-ro-head-t) { flex: none; display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 @container fw-so-ov-card (max-width: 520px) { .fw-ro-head.is-marked { flex-wrap: wrap; } }
 .fw-so-overview .nds-card.fw-ro-marked > .fw-ro-head.is-marked { margin-block-end: 0; }

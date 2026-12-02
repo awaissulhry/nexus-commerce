@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ComponentProps, type ReactElement } from 'react'
-import { ChevronLeft, ChevronRight, Download, Expand, FileText, Minus, Plus, QrCode, ScanLine } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Expand, FileText, Minus, Plus, ScanLine } from 'lucide-react'
 import { Modal } from '../../../../../../lib/i18n/ds-parts' // the DS window with its words
 import { Banner } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
@@ -15,6 +15,8 @@ import { PageThumb } from '../../print/view/PageThumb'
 import { drawKeyOf } from '../../print/use-drawn-pages'
 import { PlaceScanCodeWindow } from '../../print/PlaceScanCodeWindow'
 import { MockupViewer } from './FlowParts'
+import { FileTag, MockCap, MockStage, MockStrip, MockThumb } from '../../../../../../lib/mockup-view/MockupView' // owr-s2-where: the ONE face of a design page
+import { SampleCode } from '../../print/card/SampleCode'
 import { pageSizeWordsOf, type MockPage } from '../../overview/mockup'
 import type { MockupPagesRead } from '../../overview/use-mockup-pages' // owr-s2-7: the page reads, the view draws
 import '../../print/print.css' // the page tile's own look (PageThumb)
@@ -66,45 +68,39 @@ function Pages({ orderId, companyId, pages, drawn, placements, mayPlace, onPlace
   const waiting = drawn.get(drawKeyOf({ fileId: page.fileId, page: 1 })) === 'failed' ? f('owr.mock.failed') : f('owr.mock.drawing')
   return (
     <div className="fw-mkv">
-      <button type="button" className="fw-mkv-stage" onClick={() => setBig(true)} aria-label={f('owr.mock.openBig')} title={f('owr.mock.openBig')}>
+      {/* owr-s2-where (the Owner's picture; prototype ui.js:231-236 mockViewer): the shared face of a design page (lib/mockup-view) — the
+          dotted stage whose whole face opens the page big, the file row with its type tile, the code row, the 112 px page strip. */}
+      <MockStage open={() => setBig(true)} openLabel={f('owr.mock.openBig')} openShort={f('owr.mock.openBigShort')}>
         {/* owr-s3-24 (prototype ui.js:231 `mockPage(o, i)`): the Overview draws the page WITHOUT its code; the line under it says where it prints. */}
         <PageThumb drawn={shown} fallback={A4_UPRIGHT} code={null} waiting={waiting} />
-        <span className="fw-mkv-zoom">
-          <Expand size={13} aria-hidden /> {f('owr.mock.openBigShort')}
-        </span>
-      </button>
-      <div className="fw-mkv-cap">
-        <span className="fw-mkv-tag" aria-hidden="true">
-          <FileText size={14} />
-        </span>
-        <span className="fw-mkv-fn">
-          <b className="fw-mkv-name">{page.name}</b>
-          <small>{f('owr.mock.page', { size: pageSizeWordsOf(shown, f) })}</small>
-        </span>
-        {pages.length > 1 ? <Pill tone="neutral">{f('owr.mock.of', { i: index + 1, n: pages.length })}</Pill> : null}
-      </div>
-      <div className="fw-mkv-cap">
-        <span className="fw-mkv-tag" aria-hidden="true">
-          <QrCode size={14} />
-        </span>
-        <span className="fw-mkv-fn">
-          <b>{f('owr.mock.code', { place: f(`owr.mock.region.${code.region}`) })}</b>
-          <small>{code.by ? f('owr.mock.placedBy', { name: code.by }) : f('owr.mock.usual')}</small>
-        </span>
-        {mayPlace ? (
-          <Button size="sm" variant="secondary" onClick={() => setPlacing(true)}>
-            <ScanLine size={14} aria-hidden /> {f('owr.mock.place')}
-          </Button>
-        ) : null}
-      </div>
+      </MockStage>
+      <MockCap tile={<FileTag name={page.name} contentType={page.contentType} />} name={page.name} sub={f('owr.mock.page', { size: pageSizeWordsOf(shown, f) })} end={pages.length > 1 ? <Pill tone="neutral">{f('owr.mock.of', { i: index + 1, n: pages.length })}</Pill> : null} />
+      <MockCap
+        tile={
+          // owr-s2-where (prototype ui.js:237 `.qrmini` qrSVG): a small picture of a code in a white 30 px tile, as the design draws it.
+          <span className="fw-mkv-qr" aria-hidden="true">
+            <SampleCode seed={`${page.salesOrderLineId}:DESIGN`} />
+          </span>
+        }
+        name={f('owr.mock.code', { place: f(`owr.mock.region.${code.region}`) })}
+        wrap
+        sub={code.by ? f('owr.mock.placedBy', { name: code.by }) : f('owr.mock.usual')}
+        end={
+          mayPlace ? (
+            <Button size="sm" variant="secondary" onClick={() => setPlacing(true)}>
+              <ScanLine size={14} aria-hidden /> {f('owr.mock.place')}
+            </Button>
+          ) : null
+        }
+      />
       {pages.length > 1 ? (
-        <div className="fw-mkv-strip" role="group" aria-label={f('owr.mock.strip')}>
+        <MockStrip label={f('owr.mock.strip')}>
           {pages.map((entry, k) => (
-            <button key={entry.salesOrderLineId} type="button" className="fw-mkv-th" aria-pressed={k === index} aria-label={f('owr.mock.thumb', { i: k + 1 })} title={entry.label} onClick={() => setAt(k)}>
+            <MockThumb key={entry.salesOrderLineId} pressed={k === index} label={f('owr.mock.thumb', { i: k + 1 })} title={entry.label} onPick={() => setAt(k)}>
               <PageThumb drawn={drawnOf(entry)} fallback={A4_UPRIGHT} code={null} waiting="" />
-            </button>
+            </MockThumb>
           ))}
-        </div>
+        </MockStrip>
       ) : null}
       {big ? <BigPage pages={pages} index={index} onIndex={setAt} shown={shown} waiting={waiting} download={download} onClose={() => setBig(false)} /> : null}
       {placing ? (

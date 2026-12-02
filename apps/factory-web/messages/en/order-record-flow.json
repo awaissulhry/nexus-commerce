@@ -193,7 +193,9 @@
       "pieces_one": "{count} piece",
       "pieces_other": "{count} pieces",
       "openProduction": "Open production",
-      "allLines": "All lines"
+      "allLines": "All lines",
+      "inWork_one": "{count} piece in work, {ready} ready.",
+      "inWork_other": "{count} pieces in work, {ready} ready."
     },
     "facts": {
       "pieces": "Pieces",

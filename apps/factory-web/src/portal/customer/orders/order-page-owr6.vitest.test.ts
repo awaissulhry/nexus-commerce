@@ -89,23 +89,25 @@ describe('P11 — the mockup viewer: file name + "A4 page · front and back on o
     expect(textOf(drawWhere([lineOf({ picture: small('https://files.example.com/l1.png'), mockup: { name: 'm.pdf', pages: 1 } })], 'it'))).toContain('Pagina A4 · fronte e retro su una pagina')
   })
 
-  it('FRONT and BACK side by side in the line’s colour when marked; else the one picture; the strip’s thumb is the front', () => {
+  // owr-s2-where (pins moved; the Owner's picture, P/ui.js mockPage): a line with no design file lays its pair (else its one picture) on the
+  // white A4 page of the shared face (lib/mockup-view), and the strip shows each line's page the same way.
+  it('FRONT and BACK side by side in the line’s colour when marked; else the one picture; the strip’s thumb is the line’s page', () => {
     const pair = drawWhere([
       lineOf({ id: 'l-1', picture: small('https://files.example.com/main.png'), pictures: { front: small('https://files.example.com/red-front.png'), back: small('https://files.example.com/red-back.png') } }),
       lineOf({ id: 'l-2', seq: 2, picture: small('https://files.example.com/main-2.png') }),
     ])
-    expect(pair).toContain('class="fw-plk-stage is-pair"')
+    expect(pair).toContain('class="fw-plk-pair"')
     expect(pair).toContain('src="https://files.example.com/red-front.png"')
     expect(pair).toContain('src="https://files.example.com/red-back.png"')
     expect(textOf(pair)).toMatch(/Front .*Back/)
     expect(pair.indexOf('red-front.png')).toBeLessThan(pair.indexOf('red-back.png'))
     // the stage shows the pair, never the product's main picture beside it
-    expect(pair.slice(0, pair.indexOf('fw-plk-cap'))).not.toContain('main.png')
+    expect(pair.slice(0, pair.indexOf('fw-mk-cap'))).not.toContain('main.png')
     const one = drawWhere([lineOf({ picture: small('https://files.example.com/main.png'), pictures: null })])
-    expect(one).not.toContain('is-pair')
+    expect(one).not.toContain('fw-plk-pair')
     expect(one).toContain('src="https://files.example.com/main.png"')
     expect(textOf(drawWhere([lineOf({ pictures: { front: small('f.png'), back: null } })], 'it'))).toMatch(/Fronte .*Retro/)
-    expect(readFileSync(new URL('./view/overview/LookWhere.tsx', import.meta.url), 'utf8')).toContain("<LinePicture line={pairOf(entry)?.front ? { style: entry.style, picture: entry.pictures?.front ?? null } : entry} size={56} />")
+    expect(readFileSync(new URL('./view/overview/LookWhere.tsx', import.meta.url), 'utf8')).toContain('<LinePage line={entry} sheets={sheets} name={lineName(entry, t)} small />')
   })
 
   it('the word "product" in the customer’s words (R6 C12) — never "style" on the order page’s change words', () => {

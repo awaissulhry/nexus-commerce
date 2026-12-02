@@ -112,6 +112,7 @@ import { askCellsOf, sizesFromText } from '../../../lib/orders-sheet/rows' // ow
 // ---- owr-s2-19 step 2 ("Open big"): a line's design file in the ONE file viewer (S1's: called, never copied)
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
 import { useMockupBig } from './mockup-big'
+import { useMockupSheets } from './mockup-sheets' // owr-s2-where: the lines' design pages drawn on the Overview's stage
 // ---- end owr-s2-19
 // ---- owb-po6.2: the money read and "I paid: tell the factory…"
 import { fetchMoney, noticeBodyOf, noticeProblem, sendPaymentNotice, stepOpen } from './money'
@@ -235,6 +236,9 @@ function OrderContainer({ id }: { id: string }) {
   const [notice, setNotice] = useState<OrderRecordViewModel['notice']>(null)
   // owr-s2-19 step 2: "Open big" — the line's own mockup file (owr-s2-9c `mockup.fileId`), read through the files' own walls.
   const mockupBig = useMockupBig(api, (key) => setNotice({ tone: 'danger', key }))
+  // owr-s2-where (the Owner's picture; P/ui.js:226 mockViewer): the Overview's stage and strip draw each line's OWN design page (its
+  // `mockup.fileId`, the file "Open big" opens) — read on the Overview only, once each.
+  const sheets = useMockupSheets(api, tab === 'overview' && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : [])
   const [copied, setCopied] = useState<string | null>(null)
   const [openLine, setOpenLine] = useState<string | null>(lineParam)
   const writeKey = useRef<{ body: string; key: string } | null>(null)
@@ -1389,6 +1393,7 @@ function OrderContainer({ id }: { id: string }) {
         pay,
         shipments,
         files: orderFiles.model, // F-SA-238
+        sheets, // owr-s2-where
         filesActs: filesActs.model, // owb-po-lm4
         fileHeld,
         // B-W2b-374 (XF3:04): the lines' options and the artwork the office shows here.
