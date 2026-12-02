@@ -1,5 +1,6 @@
 import { PROTECTIVE_TYPES, sheetFactsOf, sheetPicturesOf as sheetPictureRule, typeWordOf, type SheetFacts, type SheetPart } from '@nexus/factory-domain/product/sheet/paper'
 import { PPE_CATEGORIES, PRODUCT_TYPES, type PpeCategory, type ProductType } from '@nexus/factory-domain/product/styles/rules'
+import { PORTAL_ASK_MAX } from '@nexus/factory-domain/product/changes/portal-asks'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { SHEET_LABEL, sheetFootOf, sheetRowsOf, type SheetValue, type SheetWords } from '../../../../lib/product-sheet/sheet-words'
 import type { StyleDetail } from '../api'
@@ -8,7 +9,7 @@ import { isPpe, pictureSrc, sizeMatrix, styleName } from '../model'
 import { rowTitleOf } from '../../orders/sheet/model'
 // owr-s2-fl3 (plan row 8): a draft row opens the draft (New order's own address).
 import { newOrderHref } from '../../neworder/model'
-import type { PortalOrderRow, PortalProductSizes, PortalTechPackRow } from './api'
+import type { PortalChangeAsks, PortalOrderRow, PortalProductSizes, PortalTechPackRow } from './api'
 
 /**
  * owb-pd4 step 4.5 (design § 5q "Customer", § 5r "Customer"; gap G9; prototype prod.js prodTabs / prodBody / prodSizesTab, door
@@ -212,18 +213,32 @@ export function materialOf(page: Pick<PortalProductPage, 'materials' | 'protecti
 export const agreedPricesHref = (prefix: string, facts: { readonly seesPrices: boolean; readonly readsOrders: boolean }): string | null =>
   facts.seesPrices && facts.readsOrders ? `${prefix}/agreed-prices` : null
 
-/** "What must change?" is at most 200 characters (design prod.js:137 `maxlength="200"`, :181 `.slice(0, 200)`). */
-export const CHANGE_MAX = 200
+/** "What must change?" is at most 200 characters (design prod.js:137 `maxlength="200"`, :181 `.slice(0, 200)`; the API's PORTAL_ASK_MAX). */
+export const CHANGE_MAX = PORTAL_ASK_MAX
 
 /**
- * owr-s4-14b (item 10; design prod.js:133-138 prodChanges, portal): "Ask for the change" is today's command — New order's request with the
- * product carried in (askStyleHref) — and carries the typed words along (`change=`, cut at 200) for the request's message.
+ * owr-s4-34 (full list row 12; the Owner's 3A; prototype prod.js:133-138 `prodChanges`, door portal): the section "Ask the factory for a
+ * change" — the customer's own asks (the words, "You" and when, Open / Done / Closed: prod.js:136) and, only when this person may ask now,
+ * "What must change?" → "Ask for the change" (prod.js:137 `may ? … : ''`: no field at all otherwise, as the design). Replaces owr-s4-14b's
+ * "a New order with the words carried in" (S2's yes 2026-12-02): an ask is a real product change request now.
  */
-export function changeHrefOf(askHref: string, text: string): string {
-  const words = text.trim().slice(0, CHANGE_MAX)
-  if (!words) return askHref
-  return `${askHref}${askHref.includes('?') ? '&' : '?'}change=${encodeURIComponent(words)}`
+export interface ChangeAsksCard {
+  readonly state: 'loading' | 'ready' | 'error'
+  readonly rows: readonly { readonly id: string; readonly words: string; readonly state: PortalChangeAsks['asks'][number]['state']; readonly at: string }[]
+  /** The field and its button are drawn (the read says this person may ask now). */
+  readonly mayAsk: boolean
+  readonly sending: boolean
+  /** A send that failed, in words (a key of portal-product); null: none. */
+  readonly failed: string | null
 }
+
+export function changeAsksCardOf(read: { readonly status: 'loading' | 'ready' | 'error' | 'none'; readonly value?: PortalChangeAsks }, sending: boolean, failed: string | null): ChangeAsksCard {
+  if (read.status === 'ready' && read.value) return { state: 'ready', rows: read.value.asks, mayAsk: read.value.may.ask, sending, failed }
+  return { state: read.status === 'error' ? 'error' : 'loading', rows: [], mayAsk: false, sending, failed }
+}
+
+/** The tone of an ask's state (prod.js:136 `t-yellow` open, `t-emerald` done; closed: the factory said no, neutral). */
+export const ASK_STATE_TONE = Object.freeze({ OPEN: 'warning', DONE: 'success', CLOSED: 'neutral' } as const)
 
 /** owr-s4-15b (SP-5 / W67; design prod.js:36): the customer's rows with the product, a cancelled order left out (as the card's count). */
 export const keptOrders = <R extends { status?: string | null }>(rows: readonly R[]): R[] => rows.filter((row) => row.status !== 'CANCELLED')

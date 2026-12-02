@@ -285,8 +285,7 @@
     "notDraft": "Questa richiesta è già stata inviata.",
     "problems_one": "{count} problema da risolvere — Mostrami",
     "problems_other": "{count} problemi da risolvere — Mostrami",
-    "mayNotOrder": "Solo i colleghi che possono ordinare iniziano un ordine: chiedete al vostro amministratore.",
-    "mayNotAsk": "Solo i colleghi che possono inviare richieste chiedono di un prodotto da qui: usate “Fate una domanda” nel menu Altre azioni."
+    "mayNotOrder": "Solo i colleghi che possono ordinare iniziano un ordine: chiedete al vostro amministratore."
   },
   "refusal": {
     "conflict": "Qualcuno ha cambiato questa bozza nello stesso momento: rileggetela e riprovate.",

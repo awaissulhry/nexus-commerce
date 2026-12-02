@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PPE_CATEGORIES, PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules'
+import { PORTAL_ASK_HELD, PORTAL_ASK_STATES } from '@nexus/factory-domain/product/changes/portal-asks'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { readFromStore } from '../../../../record-panels/store'
 
@@ -108,3 +109,22 @@ export async function techPackPdf(api: ApiClient, styleId: string, documentId: s
   })
   return readFromStore({ method: 'GET', url: answer.download.url, headers: answer.download.headers, expiresAt: answer.download.expiresAt })
 }
+
+// ---- owr-s4-34 (full list row 12; the Owner's 3A; prototype prod.js:133-138 `prodChanges`, :181 `prodChange`) ----------------------------
+/**
+ * The customer's own change asks of the product (apps/factory-api product/portal-changes): its party's asks made on this page, newest first,
+ * the words, when and Open / Done / Closed — and whether this person may ask now (only on its OWN design, with the right to ask, never in a
+ * preview). "Ask for the change" sends the words and answers the list again.
+ */
+const changeAsksSchema = z.object({
+  asks: z.array(z.object({ id: z.string(), words: z.string(), state: z.enum(PORTAL_ASK_STATES), at: z.string() })),
+  may: z.object({ ask: z.boolean(), held: z.enum(PORTAL_ASK_HELD).nullable() }),
+})
+export type PortalChangeAsks = z.infer<typeof changeAsksSchema>
+
+const changeAsksPath = (styleId: string) => `/portal/catalogue/${encodeURIComponent(styleId)}/change-asks`
+
+export const fetchChangeAsks = (api: ApiClient, styleId: string, signal?: AbortSignal): Promise<PortalChangeAsks> => api.get(changeAsksPath(styleId), { schema: changeAsksSchema, signal })
+
+export const askChange = (api: ApiClient, styleId: string, words: string): Promise<PortalChangeAsks> =>
+  api.post(changeAsksPath(styleId), { body: { words }, schema: changeAsksSchema, idempotencyKey: newIdempotencyKey() })

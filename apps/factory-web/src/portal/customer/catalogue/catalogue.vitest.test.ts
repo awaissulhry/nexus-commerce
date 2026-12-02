@@ -6,10 +6,10 @@ import type { DesignScreen } from '../../../lib/design/design-screen'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { orderingWords, PREFIX, STYLES } from '../neworder/design-data'
-import { opensCatalogueDoor, stylesText } from '../neworder/request-model'
+import { stylesText } from '../neworder/request-model'
 import { catalogueBandOf } from './band'
 import { designScreen } from './fixtures'
-import { askStyleHeld, askStyleHref, cardFaceOf, cardStyleIds, edgeOf, garmentTypeOf, NEW_DESIGN_KINDS, newDesignLineOf, NS, orderHeld, picturesOf } from './model'
+import { cardFaceOf, cardStyleIds, edgeOf, garmentTypeOf, NEW_DESIGN_KINDS, newDesignLineOf, NS, orderHeld, picturesOf } from './model'
 import { NewDesignBody, newDesignHeld, type NewDesignModel } from './view/NewDesignWindow'
 import { productHref } from './product/product-model'
 import { StyleCardView } from './view/StyleCards'
@@ -25,7 +25,6 @@ import { PORTAL_ORDERING_ADDS } from '@nexus/factory-domain/sales/portal-orderin
 
 const t = (locale: 'it' | 'en') => createTranslator(locale, CATALOGUE[locale][NS] ?? {})
 const STYLE_ID = STYLES[0]!.id
-const FACTS = { mayOrder: true, preview: false, offline: false }
 
 /** owr-s4-6b: the page's own part of a drawn case (from the page's root to the end of the frame's main area). */
 const mainOf = (html: string) => {
@@ -40,15 +39,24 @@ const render = (id: string, locale: 'it' | 'en' = 'en') => {
   return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal']) }, createElement(screen.view, { model: entry.model })))
 }
 
-describe('B-TH-276 — "Ask about this style" opens New order with the style carried in', () => {
-  it('the address is New order’s request like an e-mail with the style (never the catalogue door: no way, draft or reorder)', () => {
-    const href = askStyleHref(PREFIX, STYLE_ID)
-    expect(href).toBe(`${PREFIX}/orders/new?styles=${STYLE_ID}`)
-    expect(opensCatalogueDoor(new URL(href, 'http://local').searchParams)).toBe(false)
-    expect(href.match(/[0-9a-f-]{36}/gi)).toEqual([STYLE_ID])
+// Pins moved (owr-s4-34, full list row 12, the Owner's yes 2026-12-02 + 3A): B-TH-276's "Ask about this style" (New order with the style
+// carried in, held for a person who may not send requests) went — the product page's "Ask for the change" is a real product change request
+// (product/use-change-asks, the API product/portal-changes). What stays: New order still names a style it is given (S2's stylesText).
+describe('owr-s4-34 — "Ask for the change" is a product change request, no New order any more', () => {
+  it('the old helpers and their word are gone; the product page reads the asks and sends no `change=`', () => {
+    const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
+    expect(model).not.toContain('askStyleHref')
+    expect(model).not.toContain('askStyleHeld')
+    for (const locale of ['it', 'en'] as const) expect(JSON.stringify(CATALOGUE[locale]['portal-ordering'] ?? {}), locale).not.toContain('mayNotAsk')
+    const page = readFileSync(new URL('./product/ProductPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('asks: changeAsksCardOf(changeAsks.read, changeAsks.sending, changeAsks.failed),')
+    expect(page).toContain('onAskChange={changeAsks.ask}')
+    expect(page).not.toContain('change=')
+    expect(readFileSync(new URL('./product/product-model.ts', import.meta.url), 'utf8')).not.toContain('changeHrefOf')
+    expect(existsSync(new URL('./view/StyleDetailDialog.tsx', import.meta.url))).toBe(false)
   })
 
-  it('New order fills the subject and names the style in the message, in the page’s language', () => {
+  it('New order still fills the subject and names a style it is given, in the page’s language', () => {
     const style = STYLES[0]!
     for (const locale of ['it', 'en'] as const) {
       const carried = stylesText([style], locale, t(locale))!
@@ -56,23 +64,6 @@ describe('B-TH-276 — "Ask about this style" opens New order with the style car
       expect(carried.lines).toHaveLength(1)
       expect(carried.lines[0]).toContain(style.code)
     }
-  })
-
-  it('it sends a request: a person who may not send one is told why (and who may); a preview and offline hold it too', () => {
-    expect(askStyleHeld(FACTS)).toBeNull()
-    expect(askStyleHeld({ ...FACTS, mayOrder: false })).toBe('held.mayNotAsk')
-    expect(askStyleHeld({ ...FACTS, preview: true })).toBe('held.preview')
-    expect(askStyleHeld({ ...FACTS, offline: true })).toBe('held.offline')
-  })
-
-  // owr-s4-19 (A13; prod.js:146-150): MOVED from "the detail draws it as a real link" — the style window went; the product page's inline
-  // "Ask for the change" is the one door left, with the same address and the same reason when it is held.
-  it('the product page carries it (its inline "Ask for the change"); the style window that drew it is gone', () => {
-    expect(existsSync(new URL('./view/StyleDetailDialog.tsx', import.meta.url))).toBe(false)
-    const page = readFileSync(new URL('./product/ProductPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain('askHref: askStyleHref(frame.prefix, styleId),')
-    expect(page).toContain('askHeld: askStyleHeld(facts),')
-    expect(readFileSync(new URL('./CataloguePage.tsx', import.meta.url), 'utf8')).not.toContain('askStyleHref')
   })
 })
 
@@ -99,7 +90,8 @@ describe('B-TH-276 — "Ask us" / "Ask a question" opens the account conversatio
     for (const locale of ['it', 'en'] as const) {
       const words = CATALOGUE[locale][NS] ?? {}
       // owr-s4-19: 'detail.ask' went with the style window (the product page says "Ask for the change" in its own words).
-      for (const key of ['held.mayNotAsk', 'catalogue.ask']) expect(words[key], `${locale} ${key}`).toBeTruthy()
+      // owr-s4-34 (pin moved): 'held.mayNotAsk' went with "Ask about this style" (full list row 12: a real change ask now).
+      for (const key of ['catalogue.ask']) expect(words[key], `${locale} ${key}`).toBeTruthy()
     }
   })
 
@@ -368,7 +360,7 @@ describe('owr-s4-19 — no printable sheet page, no style window: a card opens t
     for (const locale of ['it', 'en'] as const) {
       const ordering = CATALOGUE[locale][NS] ?? {}
       for (const gone of ['card.sheet', 'sheet.for', 'sheet.print', 'sheet.sizesOffered', 'sheet.title', 'sheet.titleNone', 'keys.nextStyle', 'dialog.close', 'filters.range', 'detail.ask', 'detail.facts', 'detail.colours_one', 'detail.colours_other', 'detail.sizeChart', 'detail.publicDoc', 'detail.missing', 'detail.failed', 'detail.later', 'card.add', 'filters.search', 'filters.searchHint', 'filters.toggle', 'filters.toggleN', 'filters.clear', 'filters.category', 'filters.season', 'filters.ppe']) expect(ordering[gone], `${locale} ${gone}`).toBeUndefined()
-      for (const kept of ['detail.reading', 'filters.title', 'card.noPhoto', 'keys.openStyle', 'keys.close', 'prices.none', 'ppe.class', 'held.mayNotAsk']) expect(ordering[kept], `${locale} ${kept}`).toBeTruthy()
+      for (const kept of ['detail.reading', 'filters.title', 'card.noPhoto', 'keys.openStyle', 'keys.close', 'prices.none', 'ppe.class']) expect(ordering[kept], `${locale} ${kept}`).toBeTruthy() // owr-s4-34: 'held.mayNotAsk' went
       expect((CATALOGUE[locale]['portal-product'] ?? {}).open, `${locale} portal-product open`).toBeUndefined()
     }
     const css = read('./catalogue.css')

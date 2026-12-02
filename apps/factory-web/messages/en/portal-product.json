@@ -52,13 +52,23 @@
     },
     "change": {
       "title": "Ask the factory for a change",
-      "info": "Your question goes to the factory as a request with this product in it. The factory answers in a new revision.",
+      "info": "Tell the factory what to change in this design. The factory answers in a new revision.",
       "none": "No change is asked.",
       "field": "What must change?",
       "placeholder": "For example: a wider collar",
       "fieldLabel": "What must change",
       "send": "Ask for the change",
-      "first": "Write what must change first."
+      "first": "Write what must change first.",
+      "you": "You",
+      "state": {
+        "OPEN": "Open",
+        "DONE": "Done",
+        "CLOSED": "Closed"
+      },
+      "reading": "Reading your asks…",
+      "readFailed": "Your asks could not be read.",
+      "failed": "The ask was not sent. Try again.",
+      "sending": "Sending the ask…"
     },
     "sizes": {
       "title": "Sizes",

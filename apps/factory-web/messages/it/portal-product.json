@@ -52,13 +52,23 @@
     },
     "change": {
       "title": "Chiedete una modifica alla fabbrica",
-      "info": "La vostra domanda va alla fabbrica come richiesta con questo prodotto. La fabbrica risponde con una nuova revisione.",
+      "info": "Dite alla fabbrica cosa cambiare in questo design. La fabbrica risponde con una nuova revisione.",
       "none": "Nessuna modifica è chiesta.",
       "field": "Cosa deve cambiare?",
       "placeholder": "Per esempio: un collo più largo",
       "fieldLabel": "Cosa deve cambiare",
       "send": "Chiedete la modifica",
-      "first": "Scrivete prima cosa deve cambiare."
+      "first": "Scrivete prima cosa deve cambiare.",
+      "you": "Voi",
+      "state": {
+        "OPEN": "Aperta",
+        "DONE": "Fatta",
+        "CLOSED": "Chiusa"
+      },
+      "reading": "Lettura delle vostre richieste…",
+      "readFailed": "Le vostre richieste non si sono potute leggere.",
+      "failed": "La richiesta non è stata inviata. Riprovate.",
+      "sending": "Invio della richiesta…"
     },
     "sizes": {
       "title": "Taglie",
