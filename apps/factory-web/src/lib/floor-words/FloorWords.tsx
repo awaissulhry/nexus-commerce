@@ -11,6 +11,8 @@ import './floor-words.css'
  * FL) — the two-line label of a floor window's tile and a floor button: in Urdu, the Urdu word, and under it its small English word (a
  * worker who reads a little English, a leader from the office); in Italian and English the one word as before. A part of factory-web
  * (packages/ui is frozen), sized in `em` so it fits the floor's 48 / 56 / 64 px controls.
+ * owr-s5-40 step 1 (main's yes, 2026-12-02): the small English line is hidden from a screen reader — it reads the ONE word of the floor's
+ * language, never the two (a control's name stays one word, as its aria-label).
  */
 export function FloorWords({ words, english }: { readonly words: string; readonly english?: string | null }) {
   if (!english || english === words) return <>{words}</>
@@ -19,7 +21,7 @@ export function FloorWords({ words, english }: { readonly words: string; readonl
       <span className="fw-fwords-main" lang="ur" dir="rtl">
         {words}
       </span>
-      <span className="fw-fwords-sub" lang="en" dir="ltr">
+      <span className="fw-fwords-sub" aria-hidden="true" lang="en" dir="ltr">
         {english}
       </span>
     </span>
