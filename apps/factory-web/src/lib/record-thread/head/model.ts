@@ -128,6 +128,15 @@ export function viewsOffered(input: { readonly hasShared: boolean; readonly hasN
   return THREAD_VIEWS.filter((view) => view === 'all' || (view === 'shared' && input.hasShared) || (view === 'notes' && input.hasNotes) || (view === 'changes' && input.canAudit))
 }
 
+/**
+ * owr-s1-28 (the lead, 12-02; prototype chat.js:123 `chatConversation`: the chat's head is back · the chat info · Search in this chat ·
+ * Open the order · Close the chat — no Show, no "Changes"): the views a thread offers inside the ONE chat panel. No "Changes": the panel's
+ * feed draws no record steps (owr-s1-14), so that choice would always be empty. The record page keeps the steps (its Changes tab).
+ */
+export function panelViews(views: readonly ThreadView[]): ThreadView[] {
+  return views.filter((view) => view !== 'changes')
+}
+
 // ---- B-TH-255 (B-TH-079, T1-F05): the View as the API reads it — the timeline's `audience` (ALL / PARTNER "With the customer" / OFFICE
 // "Office notes") with its kinds ("Changes" = the record's steps only: kinds=change). Asked only while a view is on: the answer's
 // `hiddenNew` is how many messages new to the reader the view hides ("1 new message hidden by this view · Show all"). All asks nothing.

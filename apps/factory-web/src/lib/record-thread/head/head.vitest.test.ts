@@ -701,7 +701,7 @@ describe('tw- fx2 — the head after the walk', () => {
     expect(rows.map((row) => (row.kind === 'door' ? row.door : row.kind))).not.toContain('owner')
     expect(rows.map((row) => (row.kind === 'door' ? row.door : row.kind))).not.toContain('mute') // held "follow first"
     const source = readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('for (const row of drawnRows(menuRows(model))) {')
+    expect(source).toContain('for (const row of drawnRows(menuRows(rowsModel))) {') // owr-s1-28: the panel's views (no Changes) — still through drawnRows
   })
 
   it('G-10: "Read only · 1 thread" / "… 2 threads", in both languages', () => {
