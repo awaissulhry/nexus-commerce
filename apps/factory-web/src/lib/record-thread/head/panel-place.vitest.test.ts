@@ -3,6 +3,7 @@ import { createElement, type ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render, textOf } from '../parts/testing'
 import { demoHead } from './fixtures'
+import { menuRows, panelViews } from './model'
 import { PanelPlaceContext, PickRowsContext, withPickRows, type PanelPlace, type PickRows } from './panel-place'
 import { RecordThreadHead } from './view/RecordThreadHead'
 import { PartnerHead } from '../partner/view/PartnerHead'
@@ -198,5 +199,25 @@ describe('owr-s1-14 — the office chat searches with the SAME chat search as th
     expect(readFileSync(new URL('../RecordThread.tsx', import.meta.url), 'utf8')).toContain('const slash = place?.onFind ?? actions.onSlash')
     expect(readFileSync(new URL('./view/PanelHead.tsx', import.meta.url), 'utf8')).toContain('onClick={place.finding ? place.onBack : place.onFind}')
     expect(readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')).toContain('{model.search && !panelPlace.onFind && (')
+  })
+})
+
+// owr-s1-28 (the lead, 12-02): the panel's feed draws no record steps (owr-s1-14), and the design's chat head has no Show (prototype
+// chat.js:123: back · the chat info · Search in this chat · Open the order · Close the chat) — so the panel's ⋮ offers no "Changes".
+describe('owr-s1-28: no "Changes" in the panel', () => {
+  const views = (rows: ReturnType<typeof menuRows>) => rows.flatMap((row) => (row.kind === 'view' ? [row.view] : []))
+  it('panelViews drops Changes and keeps the rest in their order', () => {
+    expect(panelViews(['all', 'shared', 'notes', 'changes'])).toEqual(['all', 'shared', 'notes'])
+    expect(panelViews(['all'])).toEqual(['all'])
+  })
+  it('All and Changes only: the panel ⋮ has no Show rows at all (never a lone All); outside the panel both stay', () => {
+    const head = demoHead({ width: null, views: ['all', 'changes'] })
+    expect(views(menuRows({ ...head, views: panelViews(head.views) }))).toEqual([])
+    expect(views(menuRows(head))).toEqual(['all', 'changes'])
+  })
+  it('the head builds its ⋮ from panelViews inside the panel only', () => {
+    const source = readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('const rowsModel = panelPlace ? { ...model, views: panelViews(model.views) } : model')
+    expect(source).toContain('drawnRows(menuRows(rowsModel))')
   })
 })

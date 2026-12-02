@@ -8,7 +8,7 @@ import { Button, Tooltip } from '@nexus/ui/primitives'
 import { formatDate, formatTime } from '../../../i18n/format'
 import { useLocale, useT } from '../../../i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { drawnRows, HEAD_KEYS, headLine, inProjectWords, menuRows, waitingWords, type DockWidth, type HeadDoor, type HeadModel, type ThreadView } from '../model'
+import { drawnRows, HEAD_KEYS, headLine, inProjectWords, menuRows, panelViews, waitingWords, type DockWidth, type HeadDoor, type HeadModel, type ThreadView } from '../model'
 import { HeadTitleProvider } from './HeadPick' // tw- fx2 (G-21): the pick's title is this thread's record label
 import { useHeadPick } from './HeadPick'
 // B-TH-288: "Search in the thread".
@@ -78,6 +78,9 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
   const t = useT(HEAD_NS)
   const locale = useLocale()
   const pick = useHeadPick()
+  const panelPlace = usePanelPlace() // owr-s1-4: drawn inside the chat panel
+  // owr-s1-28: in the panel the ⋮ offers no "Changes" (panelViews; prototype chat.js:123) — with only All left, no Show rows at all.
+  const rowsModel = panelPlace ? { ...model, views: panelViews(model.views) } : model
   const place = { locale, ...(model.timeZone ? { timeZone: model.timeZone } : {}) }
   const compact = model.compact ?? false
   const role = model.party?.role ?? 'customer'
@@ -87,7 +90,7 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
   // ── the ⋮: ONE order (model.menuRows), the counts on their rows, held rows with why (R-ACT), no other line under a row ──
   const items: MenuItemDef[] = []
   let group: string | null = null
-  for (const row of drawnRows(menuRows(model))) { // tw- fx2 (G-4, G-5): only the rows the reader may use
+  for (const row of drawnRows(menuRows(rowsModel))) { // tw- fx2 (G-4, G-5): only the rows the reader may use
     const next = row.kind === 'view' ? 'views' : row.kind === 'width' ? 'width' : row.kind === 'close' || row.kind === 'reopen' ? 'end' : 'doors'
     if (group !== null && group !== next) items.push({ id: `sep-${next}`, separator: true })
     if (group !== next && next === 'views') items.push({ id: 'views-heading', heading: true, label: t('view.label') })
@@ -107,7 +110,6 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
   // owr-s1-13 (look r8; prototype chat.js `chatConversation` :121-124): the design's head is back · picture + title + sub · Search · Open
   // the order · close — no Files, no ⓘ. Files and the keys (the head's and the panel's) are rows of the ⋮ at every width, so the title
   // keeps its room. Kept, why: the ⋮ itself carries the dock's doors (the pick, Mark done, the doors, the Views, Close thread).
-  const panelPlace = usePanelPlace()
   const pickRows = usePickRows()
   const [keysOpen, setKeysOpen] = useState(false)
   if (panelPlace && !model.search?.open) {
