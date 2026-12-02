@@ -88,8 +88,12 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
   const show = current ? viewerShow(current) : 'card'
   const failed = !!current?.failed // F-OF-104
   const photoReady = show === 'photo' && typeof current?.src === 'string'
+  // owr-s1-33 (the lead's look find, 2026-12-02: the portal's "Open big" on a JPG design file said "An inline preview is unavailable for
+  // this image"): a picture whose bytes THIS browser fetched (a `blob:` address — the portal's Open big, the order's files) is drawn whole in
+  // this window: the DS Lightbox's MediaPreview takes only http(s) and data-image addresses (packages/ui mediaUrl) and refused it.
+  const ownBytes = photoReady && /^blob:/i.test(current?.src as string)
   // F-OP-127: in a walk of every file the photos stay in this Modal (the Lightbox walks photos only); body data waits for its Open.
-  const inLightbox = photoReady && walkAll !== 'all' && !current?.locked
+  const inLightbox = photoReady && walkAll !== 'all' && !ownBytes && !current?.locked
   const locked = !!current?.locked
 
   // ← / → walk every file while the focus is in this window (the Lightbox has its own keys for its photos).
@@ -270,8 +274,8 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
             </span>
             <p className="fw-rtp-muted">{t(cardWordKey(current))}</p>
           </div>
-        ) : walkAll === 'all' && show === 'photo' && typeof current.src === 'string' ? (
-          // F-OP-127: a photo of the walk, drawn whole in this window.
+        ) : (walkAll === 'all' || ownBytes) && show === 'photo' && typeof current.src === 'string' ? (
+          // F-OP-127: a photo of the walk, drawn whole in this window; owr-s1-33: and a picture whose bytes this browser fetched.
           <img className="fw-rtp-photo" src={current.src} alt={current.name} />
         ) : current.src === null || show !== 'pdf' ? (
           <p className="fw-rtp-loading" role="status">
