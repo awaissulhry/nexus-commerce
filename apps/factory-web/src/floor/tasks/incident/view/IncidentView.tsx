@@ -213,7 +213,9 @@ function Screen({ model, onAction, onFrame }: IncidentViewProps) {
   let actions: FloorActions | null = null
   let start: string | null = null
   let body: ReactNode = null
-  const back: FloorAction = { label: t('action.back'), icon: <ArrowLeft />, variant: 'quiet', onPress: () => send({ type: 'back' }) }
+  // owr-s5-39 step 5 (look S5-9 (3)): Back and Next point the reading way — right to left they turn (floor.css `[dir='rtl'] .fw-mirror`),
+  // as the sign-in's Back and the welcome's Go on
+  const back: FloorAction = { label: t('action.back'), icon: <ArrowLeft className="fw-mirror" />, variant: 'quiet', onPress: () => send({ type: 'back' }) }
 
   switch (step.kind) {
     case 'report': {
@@ -283,7 +285,7 @@ function Screen({ model, onAction, onFrame }: IncidentViewProps) {
         start = draft.kind ? null : t('held.kind')
         actions = [
           { label: t('action.home'), icon: <House />, variant: 'quiet', onPress: () => send({ type: 'home' }) },
-          { label: t('action.next'), icon: <ArrowRight />, variant: 'secondary', heldReason: draft.kind ? null : t('held.kind'), onPress: () => send({ type: 'next' }) },
+          { label: t('action.next'), icon: <ArrowRight className="fw-mirror" />, variant: 'secondary', heldReason: draft.kind ? null : t('held.kind'), onPress: () => send({ type: 'next' }) },
         ]
         break
       }
@@ -329,7 +331,7 @@ function Screen({ model, onAction, onFrame }: IncidentViewProps) {
         )
         const why = draft.where ? (elsewhere && draft.place.trim() === '' ? 'held.place' : null) : 'held.where'
         start = held(why)
-        actions = [back, { label: t('action.next'), icon: <ArrowRight />, variant: 'secondary', heldReason: held(why), onPress: () => send({ type: 'next' }) }]
+        actions = [back, { label: t('action.next'), icon: <ArrowRight className="fw-mirror" />, variant: 'secondary', heldReason: held(why), onPress: () => send({ type: 'next' }) }]
         break
       }
 
