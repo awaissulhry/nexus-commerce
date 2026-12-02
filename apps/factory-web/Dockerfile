@@ -38,6 +38,12 @@ COPY --from=prune /repo/out/json/ ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
 COPY --from=prune /repo/out/full/ ./
 COPY patches ./patches
+# @types/qrcode: factory-web and packages/ui import qrcode, but only apps/factory-api's package.json declares its types, so
+# the web's pruned lockfile leaves them out (in the whole repository npm's hoisting hides it; the first image runs failed
+# with TS7016). The version the repository's lockfile holds, for the type check only: not saved, and gone after the prune
+# below. The lasting fix is a devDependency of factory-web and packages/ui (a lockfile change).
+RUN npm install --no-save --ignore-scripts --no-audit --no-fund @types/qrcode@1.5.6 \
+ && node -e "const v = require('/app/node_modules/@types/qrcode/package.json').version; if (v !== '1.5.6') { console.error('@types/qrcode ' + v); process.exit(1) }"
 # Then the install script that matters: the root's patch-package (the AG Grid patches; the grid comes in through
 # @nexus/ui/grid). Next's compiler and sharp load their prebuilt binaries without one. And @nexus/shared, which
 # @nexus/ui imports: its package.json exports dist/ only.
