@@ -38,6 +38,39 @@ export interface MentionPerson {
   readonly audience?: 'office' | 'partner' | 'floor'
   /** An inactive person is not offered. Default true. */
   readonly active?: boolean
+  /**
+   * owr-s1-31 (the full list's row 3; prototype core.js:479 `firstNameOf`, app.js:108 `chatAtPick`): the word the chat panel's @ writes
+   * after "@" — the first name, given only when no other person of the same list has it (`withMentionWords`). Absent: the whole name.
+   */
+  readonly word?: string
+}
+
+/** owr-s1-31: a person's first name, the first word of the name (prototype core.js:479). */
+export function firstNameOf(name: string): string {
+  return name.trim().split(/\s+/)[0] ?? ''
+}
+
+/**
+ * owr-s1-31 (the full list's row 3, the Owner's yes 2026-12-02; prototype app.js:108: the pick writes "@Bianca"): the chat panel's lists
+ * with each person's `word` — the first name when nobody else in THIS list has it, so "@Bianca" names exactly one person (two people
+ * with one first name keep their whole names). The same list must find the mentions again (`mentionsIn`), so the pick and the send agree.
+ */
+export function withMentionWords<P extends { readonly id: string; readonly name: string }>(people: readonly P[]): (P & { readonly word?: string })[] {
+  const count = new Map<string, number>()
+  for (const person of people) {
+    const first = firstNameOf(person.name).toLocaleLowerCase()
+    if (first) count.set(first, (count.get(first) ?? 0) + 1)
+  }
+  return people.map((person) => {
+    const first = firstNameOf(person.name)
+    return first && first !== person.name.trim() && count.get(first.toLocaleLowerCase()) === 1 ? { ...person, word: first } : person
+  })
+}
+
+/** owr-s1-31: the ways a person is written after "@": the whole name, and the panel's `word` when given (longest first). */
+export function mentionFormsOf(person: { readonly name: string; readonly word?: string | undefined }): string[] {
+  const whole = person.name.trim()
+  return person.word && person.word !== whole ? [whole, person.word] : [whole]
 }
 
 /** The people @ may offer: office, active; tagged first (in the API's order inside each group). */
@@ -72,11 +105,11 @@ export function mentionSuggestions(query: string, candidates: readonly MentionPe
     .slice(0, max)
 }
 
-/** The text with the @word before the caret replaced by `@Whole Name ` and the caret after it. */
-export function completeMention(text: string, caret: number, person: Pick<MentionPerson, 'name'>): { readonly text: string; readonly caret: number } {
+/** The text with the @word before the caret replaced by `@Whole Name ` (owr-s1-31: `@First ` in the panel, the person's `word`) and the caret after it. */
+export function completeMention(text: string, caret: number, person: Pick<MentionPerson, 'name' | 'word'>): { readonly text: string; readonly caret: number } {
   const at = mentionAt(text, caret)
   if (!at) return { text, caret }
-  const inserted = `@${person.name} `
+  const inserted = `@${person.word ?? person.name} `
   const next = `${text.slice(0, at.start)}${inserted}${text.slice(caret).replace(/^ /, '')}`
   return { text: next, caret: at.start + inserted.length }
 }
@@ -85,27 +118,29 @@ export function completeMention(text: string, caret: number, person: Pick<Mentio
  * owr-s1-11: `@Whole Name ` written at `at` with nothing typed before it (the chat's @ button opened the list there: prototype app.js:108
  * `chatAtPick`), a space before it when the word before it has none; the caret after it.
  */
-export function insertMention(text: string, at: number, person: Pick<MentionPerson, 'name'>): { readonly text: string; readonly caret: number } {
+export function insertMention(text: string, at: number, person: Pick<MentionPerson, 'name' | 'word'>): { readonly text: string; readonly caret: number } {
   const where = Math.max(0, Math.min(at, text.length))
   const before = text.slice(0, where)
   const glue = before === '' || /\s$/.test(before) ? '' : ' '
-  const inserted = `@${person.name} `
+  const inserted = `@${person.word ?? person.name} `
   return { text: `${before}${glue}${inserted}${text.slice(where).replace(/^ /, '')}`, caret: where + glue.length + inserted.length }
 }
 
-/** The people a text mentions (`@Whole Name`, not part of a longer word), in the order they appear; readers only. */
+/** The people a text mentions (`@Whole Name`, or owr-s1-31 the panel's `@First` word, not part of a longer word), in the order they appear; readers only. */
 export function mentionsIn(text: string, people: readonly MentionPerson[]): string[] {
   const lower = text.toLocaleLowerCase()
   const word = /[\p{L}\p{N}]/u
   const hits: { id: string; at: number; end: number }[] = []
   for (const person of people) {
     if (person.canRead === false) continue
-    const name = person.name.trim().toLocaleLowerCase()
-    if (!name) continue
-    for (let at = lower.indexOf(`@${name}`); at >= 0; at = lower.indexOf(`@${name}`, at + 1)) {
-      const before = at === 0 ? '' : lower[at - 1]!
-      const after = lower[at + name.length + 1] ?? ''
-      if ((before === '' || !word.test(before)) && (after === '' || !word.test(after))) hits.push({ id: person.id, at, end: at + name.length + 1 })
+    for (const form of mentionFormsOf(person)) {
+      const name = form.toLocaleLowerCase()
+      if (!name) continue
+      for (let at = lower.indexOf(`@${name}`); at >= 0; at = lower.indexOf(`@${name}`, at + 1)) {
+        const before = at === 0 ? '' : lower[at - 1]!
+        const after = lower[at + name.length + 1] ?? ''
+        if ((before === '' || !word.test(before)) && (after === '' || !word.test(after))) hits.push({ id: person.id, at, end: at + name.length + 1 })
+      }
     }
   }
   const kept = hits.filter((hit) => !hits.some((other) => other !== hit && other.at === hit.at && other.end > hit.end))
@@ -121,7 +156,7 @@ export function mentionWarnings(text: string, people: readonly MentionPerson[]):
   const lower = text.toLocaleLowerCase()
   for (const person of people) {
     if (person.canRead !== false) continue
-    if (lower.includes(`@${person.name.toLocaleLowerCase()}`)) warnings.push({ key: 'mention.cannotRead', params: { name: person.name } })
+    if (mentionFormsOf(person).some((form) => lower.includes(`@${form.toLocaleLowerCase()}`))) warnings.push({ key: 'mention.cannotRead', params: { name: person.name } })
   }
   const known = people.filter((person) => person.canRead !== false).map((person) => person.name.toLocaleLowerCase())
   const blocked = people.filter((person) => person.canRead === false).map((person) => person.name.toLocaleLowerCase())
@@ -136,20 +171,23 @@ export function mentionWarnings(text: string, people: readonly MentionPerson[]):
 }
 
 /**
- * owr-s1-7b: the text without one person's mentions (`@Whole Name`, case aside, not inside a word; the space after each goes too) — the
- * chip's × ("Do not mention Lia"). The rule `switchMode` takes them out of a mail with.
+ * owr-s1-7b: the text without one person's mentions (`@Whole Name`, owr-s1-31 and the panel's `@First` word; case aside, not inside a word;
+ * the space after each goes too) — the chip's × ("Do not mention Lia"). The rule `switchMode` takes them out of a mail with.
  */
-export function withoutMention(text: string, name: string): string {
-  const whole = name.trim()
-  if (!whole) return text
-  const escaped = whole.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return text.replace(new RegExp(`(^|[^\\p{L}\\p{N}])@${escaped}(?![\\p{L}\\p{N}])[ \\t]?`, 'giu'), '$1')
+export function withoutMention(text: string, person: string | { readonly name: string; readonly word?: string | undefined }): string {
+  let out = text
+  for (const form of typeof person === 'string' ? [person.trim()] : mentionFormsOf(person)) {
+    if (!form) continue
+    const escaped = form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    out = out.replace(new RegExp(`(^|[^\\p{L}\\p{N}])@${escaped}(?![\\p{L}\\p{N}])[ \\t]?`, 'giu'), '$1')
+  }
+  return out
 }
 
 /** Every reader mentioned, without the 20 cap (to say "too many"). */
 function mentionsInAll(text: string, people: readonly MentionPerson[]): string[] {
   const lower = text.toLocaleLowerCase()
-  return people.filter((person) => person.canRead !== false && lower.includes(`@${person.name.toLocaleLowerCase()}`)).map((person) => person.id)
+  return people.filter((person) => person.canRead !== false && mentionFormsOf(person).some((form) => lower.includes(`@${form.toLocaleLowerCase()}`))).map((person) => person.id)
 }
 
 // ── saved replies ───────────────────────────────────────────────────────────────────────────────────────────────────

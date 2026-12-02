@@ -1,4 +1,4 @@
-import { mentionsIn } from '../helpers/model'
+import { mentionsIn, withoutMention } from '../helpers/model'
 import type { SenderTone } from '../parts/tones' // tw- W1.4: the reply bar's colour
 // B-TH-236: the amount field and the floor's price check (B-TH-049).
 import { amountProblem, floorPriceFound } from '../helpers/amount'
@@ -44,6 +44,8 @@ export interface ComposerAbilities {
 export interface ComposerPerson {
   id: string
   name: string
+  /** owr-s1-31: the chat panel's @ word (the first name when unique in the list; helpers' withMentionWords). */
+  word?: string
 }
 
 export interface ComposerContext {
@@ -321,8 +323,9 @@ export function switchMode(draft: ComposerDraft, to: ComposerMode, people: reado
   }
   const mentioned = mentionsOf(draft.body, people)
   let body = draft.body
-  for (const person of mentioned) body = body.replace(new RegExp(`(^|[^\\p{L}\\p{N}])@${escape(person.name)}(?![\\p{L}\\p{N}])[ \\t]?`, 'giu'), '$1')
-  const notes: SwitchNote[] = mentioned.length > 0 ? [{ key: 'switch.mentions', params: { names: mentioned.map((person) => `@${person.name}`).join(', ') } }] : []
+  // owr-s1-31: both ways a person is written (the whole name, the panel's first-name word).
+  for (const person of mentioned) body = withoutMention(body, person)
+  const notes: SwitchNote[] = mentioned.length > 0 ? [{ key: 'switch.mentions', params: { names: mentioned.map((person) => `@${person.word ?? person.name}`).join(', ') } }] : []
   // B-TH-236: an amount stays on office notes: leaving the note takes it off (said).
   if (draft.amount !== undefined && draft.amount.trim() !== '') notes.push({ key: 'switch.amount' })
   // th-backend-g step 1 (§0.5): the office's numbers a saved reply put in the note become the customer's own (said).

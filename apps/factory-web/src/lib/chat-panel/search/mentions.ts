@@ -1,4 +1,4 @@
-import type { MentionPerson } from '../../record-thread/helpers/model'
+import { withMentionWords, type MentionPerson } from '../../record-thread/helpers/model'
 import type { ChatPeople } from '../index'
 
 /**
@@ -18,9 +18,12 @@ export function mentionFacesOf(people: readonly MentionFace[]): MentionFace[] {
   return people.filter((face) => face.mentionable && !face.hidden && !face.you && face.userId !== null && (face.name ?? '').trim() !== '')
 }
 
-/** As the box knows them: `id` the user id the server checks, `name` the whole name written after "@". */
+/**
+ * As the box knows them: `id` the user id the server checks, `name` the whole name; owr-s1-31 (the full list's row 3, prototype app.js:108):
+ * `word` the first name the @ writes ("@Bianca") when nobody else in this chat has it (helpers' withMentionWords).
+ */
 export function mentionPeopleOf(faces: readonly MentionFace[]): MentionPerson[] {
-  return faces.flatMap((face) => (face.userId && face.name ? [{ id: face.userId, name: face.name }] : []))
+  return withMentionWords(faces.flatMap((face) => (face.userId && face.name ? [{ id: face.userId, name: face.name }] : [])))
 }
 
 /** The chips' people with their faces (a person no longer in the read is left out). */

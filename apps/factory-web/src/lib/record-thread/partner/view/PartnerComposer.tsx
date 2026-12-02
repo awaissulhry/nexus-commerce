@@ -262,7 +262,7 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
           ) : null}
           {voice.failed ? <p className="fw-rt-cx-line">{box('voice.portal.failed')}</p> : null}
           {/* owr-s1-7b: "You mention:" — a chip per person the text names, × takes the @name out of the text. */}
-          {chat && named.length > 0 ? chat.chips({ people: named, onDrop: (person) => actions?.onChange?.(withoutMention(model.value, person.name)) }) : null}
+          {chat && named.length > 0 ? chat.chips({ people: named, onDrop: (person) => actions?.onChange?.(withoutMention(model.value, person)) }) : null}
         </>
       }
       announce={announce}
