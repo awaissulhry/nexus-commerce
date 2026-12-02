@@ -7,7 +7,9 @@
     ".": "./src/index.ts",
     "./testing": "./src/testing/database.ts",
     "./test-database": "./src/test-database.ts",
-    "./seed-files": "./src/seed-files.ts"
+    "./seed-files": "./src/seed-files.ts",
+    "./seeding": "./src/seeding.ts",
+    "./seed-proto": "./seed-proto/_proto.ts"
   },
   "scripts": {
     "generate": "prisma generate",
@@ -19,7 +21,8 @@
     "migration": "tsx src/cli.ts migration",
     "policies": "tsx src/cli.ts policies",
     "check:drift": "node ../../scripts/factory/check-migrations-replay.mjs",
-    "seed": "tsx src/cli.ts seed"
+    "seed": "tsx src/cli.ts seed",
+    "seed:proto": "tsx src/cli.ts seed-proto"
   },
   "dependencies": {
     "@nexus/db-kit": "*",

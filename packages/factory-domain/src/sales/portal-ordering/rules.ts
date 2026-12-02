@@ -65,16 +65,6 @@ export function priceShown(value: string): string {
   return fraction.length >= 2 ? text : `${whole}.${fraction.padEnd(2, '0')}`
 }
 
-/** The lowest of the prices ("from 189.00"), or null. */
-export function lowestPrice(prices: readonly (string | null)[]): string | null {
-  let low: Decimal | null = null
-  for (const price of prices) {
-    if (price === null) continue
-    const value = new Dec(price)
-    if (low === null || value.lt(low)) low = value
-  }
-  return low === null ? null : priceShown(low.toString())
-}
 
 /** The catalogue's filters (design portal.customer.catalogue filters): category, season, certificate class, own label. */
 export const RANGE_FILTERS = ['ALL', 'OWN_LABEL', 'OPEN_RANGE'] as const

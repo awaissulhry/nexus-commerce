@@ -10,7 +10,8 @@ import { newUnitDraftOf, personBodyOf, personDraftOf, structureRightsOf, unitBod
  * owr-b-44 (S5's look16 on the look copy, given to BASE by the lead): People › Structure.
  *   (1) New unit › Save said "not saved" though the unit WAS made (the API answers `{ unit }`, the screen read `{ id }`), and a second
  *       press made a DUPLICATE (a new key each press).
- *   (2) Edit profile › Save answered "Unrecognized key: phone" (no phone on the server): no phone is sent, the field is hidden (pick A).
+ *   (2) Edit profile › Save answered "Unrecognized key: phone" (no phone on the server). owr-b-47 (step B): Employee.phone exists; the
+ *       field shows and its number is sent only with fields.personal.view.
  *   (+) Move… and Close of a unit were refused (no version sent; both contracts require one).
  * Each is pressed here through the screen's own calls on a fake API that answers as factory-api's contracts do.
  */
@@ -77,13 +78,15 @@ describe('owr-b-44 (1): New unit › Save', () => {
   })
 })
 
-describe('owr-b-44 (2): Edit profile › Save (pick A)', () => {
-  it('the personal right shows NO phone field and the body sends NO phone, so Save is not refused for an unknown key', () => {
-    const rights = structureRightsOf(['people.structure.manage', 'people.employees.manage', 'fields.personal.view'], true)
-    expect(rights.phone).toBe(false)
-    const sent = personBodyOf(personDraftOf({ id: 'e-1', version: 3, jobRole: 'Cutter', phone: null, locale: 'it', startDate: '2025-01-07T00:00:00.000Z' }), rights.phone)
-    expect(sent).toEqual({ version: 3, jobRole: 'Cutter', locale: 'it', startDate: '2025-01-07' })
-    expect(Object.keys(sent)).not.toContain('phone')
+describe('owr-b-44 (2) → owr-b-47: Edit profile › Save and the phone', () => {
+  it('with the personal right the phone field shows and its number is sent; without it there is no field and no phone in the body', () => {
+    const draft = personDraftOf({ id: 'e-1', version: 3, jobRole: 'Cutter', phone: '+39 000 0000', locale: 'it', startDate: '2025-01-07T00:00:00.000Z' })
+    const withRight = structureRightsOf(['people.structure.manage', 'people.employees.manage', 'fields.personal.view'], true)
+    expect(withRight.phone).toBe(true)
+    expect(personBodyOf(draft, withRight.phone)).toEqual({ version: 3, jobRole: 'Cutter', locale: 'it', startDate: '2025-01-07', phone: '+39 000 0000' })
+    const without = structureRightsOf(['people.structure.manage', 'people.employees.manage'], true)
+    expect(without.phone).toBe(false)
+    expect(Object.keys(personBodyOf(draft, without.phone))).not.toContain('phone')
     expect(page).toContain('personBodyOf(draft, rights.phone)')
   })
 })

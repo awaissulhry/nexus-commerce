@@ -12,6 +12,7 @@
     "start:worker": "node dist/background.js worker",
     "start:scheduler": "node dist/background.js scheduler",
     "seed:files": "tsx src/platform/files/seed-bytes/cli.ts",
+    "seed:proto-files": "tsx src/platform/files/seed-bytes/proto-cli.ts",
     "first-company": "tsx src/platform/admin/first-company/cli.ts",
     "typecheck": "node --max-old-space-size=8192 --expose-gc typecheck.mjs",
     "test": "vitest run"
