@@ -9,6 +9,7 @@ import { progressOf } from '../../../lib/record-thread/voice/model'
 import '../../../lib/record-thread/voice/voice.css'
 import { ChatPicture } from '../../../lib/chat-panel/view/ChatPicture'
 import { departmentToneClass } from '../../../lib/department/model'
+import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import type { Translate } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { ASK_TO_TONE } from '../../basket/help/model'
@@ -67,10 +68,11 @@ export function ChatCount({ count }: { count: number | null | undefined }) {
 }
 
 export function ChatTile({ basketId }: { basketId: string }) {
-  const t = useT('floor-chat')
+  // owr-s5-40 step 2 (P/floor.js:70 tile `FW('chat')`): the tile's word on two lines on an Urdu floor
+  const fw = useFloorWords('floor-chat')
   return (
     <FloorButton className="fw-h2-tile" variant="secondary" icon={<MessageSquare />} onClick={() => floorChat.open(basketId)}>
-      {t('tile.chat')}
+      {fw('tile.chat')}
     </FloorButton>
   )
 }

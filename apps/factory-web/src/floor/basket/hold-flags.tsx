@@ -1,7 +1,7 @@
 'use client'
 
 import { Lock, Pause } from 'lucide-react'
-import { useT } from '../../lib/i18n/provider'
+import { useFloorWords } from '../../lib/floor-words/FloorWords'
 import { BASKET_NS, ToneFlag } from './parts'
 
 /**
@@ -11,23 +11,23 @@ import { BASKET_NS, ToneFlag } from './parts'
  *                people given it: the others get the locked page)
  *   On hold      yellow, the pause — its work is on hold: ONE chip in the place of the state (Waiting / Working / Paused). The chip only
  *                says it: a held basket still cannot be worked (design plan.md § 2 Safety)
- * Views only.
+ * Views only. owr-s5-40 step 2: their word on an Urdu floor is the Urdu word above its small English word (lib/floor-words).
  */
 
 export function RestrictedFlag() {
-  const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   return (
     <ToneFlag tone="slate" icon={<Lock />}>
-      {tb('flag.restricted')}
+      {fw('flag.restricted')}
     </ToneFlag>
   )
 }
 
 export function HoldFlag() {
-  const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   return (
     <ToneFlag tone="yellow" icon={<Pause />}>
-      {tb('flag.onHold')}
+      {fw('flag.onHold')}
     </ToneFlag>
   )
 }

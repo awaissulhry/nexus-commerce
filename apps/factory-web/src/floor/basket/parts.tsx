@@ -8,7 +8,7 @@ import { DeptChip } from '../../lib/department/view/DeptChip'
 import { useDepartmentWords } from '../../lib/department/words'
 import type { PictureSize } from '../../lib/record-picture/model'
 import { RecordPicture } from '../../lib/record-picture/view/RecordPicture'
-import { useT } from '../../lib/i18n/provider'
+import { useFloorWords } from '../../lib/floor-words/FloorWords'
 import type { BasketPicture, WorkState } from './api'
 import { heldOf, rowPictureOf } from './model'
 import './basket.css'
@@ -17,6 +17,8 @@ import './basket.css'
  * owb-fl5 — the small parts every basket screen draws the same way: a step's department (the base's DeptChip; a step with no
  * department says its name), the basket's picture (the base's picture part, source `basket`: its order's picture stamped for this
  * site), a state word and a flag. Never colour alone: an icon and a word always come with the tone. Views only: nothing is fetched.
+ * owr-s5-40 step 2 (look S5-8 (2); P/floor.js fState, fbRow `FW`): on an Urdu floor a state's and a flag's word is the Urdu word above its
+ * small English word (lib/floor-words) — on every floor screen that draws them; one word in Italian and English, and off the floor.
  */
 
 export const BASKET_NS = 'floor-basket'
@@ -58,37 +60,37 @@ export function ToneFlag({ tone, icon, children }: { readonly tone: DepartmentTo
 
 /** Waiting · Working · Paused · Ready to ship. */
 export function StateFlag({ state }: { readonly state: WorkState | 'READY' }) {
-  const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   return (
     <ToneFlag tone={STATE_TONE[state]} icon={STATE_ICON[state]}>
-      {tb(`state.${state}`)}
+      {fw(`state.${state}`)}
     </ToneFlag>
   )
 }
 
 /** The row flags of a basket: Do this first, a problem, late, rush. */
 export function RowFlags({ first, problem, late, rush }: { readonly first?: boolean; readonly problem?: boolean; readonly late?: boolean; readonly rush?: boolean }) {
-  const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   return (
     <>
       {first ? (
         <Flag tone="primary" icon={<ArrowUpToLine />}>
-          {tb('flag.first')}
+          {fw('flag.first')}
         </Flag>
       ) : null}
       {rush ? (
         <Flag tone="warning" icon={<Zap />}>
-          {tb('flag.rush')}
+          {fw('flag.rush')}
         </Flag>
       ) : null}
       {problem ? (
         <Flag tone="danger" icon={<CircleAlert />}>
-          {tb('flag.problem')}
+          {fw('flag.problem')}
         </Flag>
       ) : null}
       {late ? (
         <Flag tone="danger" icon={<Clock />}>
-          {tb('flag.late')}
+          {fw('flag.late')}
         </Flag>
       ) : null}
     </>
