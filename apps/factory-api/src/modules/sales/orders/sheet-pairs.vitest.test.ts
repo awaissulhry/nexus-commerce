@@ -177,3 +177,51 @@ describe('PA-5 the row\'s pair', () => {
     expect(rowPairOf(false, [{ id: 'l1', product: null }], pairs)).toBeNull()
   })
 })
+
+// owr-s2-pairs (the lead 2026-12-02, after S4's owr-s4-32 — the Owner's 21A: pictures marked Front / Back; the portal sheet's rule,
+// owr-s4-20c): a pair shows the style's pictures of no revision and those of the line's OWN revision (released, or obsolete since),
+// else of the style's newest RELEASED one — the revision's own first; a DRAFT revision's picture never, nor another revision's.
+describe('PA-5 the revision: the line\'s own, else the newest released — never a draft\'s', () => {
+  const PIC = uuid(0x53) // our own collection
+  const R0 = uuid(0x70) // obsolete since (a line pinned to it keeps it)
+  const R1 = uuid(0x71) // released, older
+  const R2 = uuid(0x72) // released, the newest
+  const R3 = uuid(0x73) // a DRAFT
+  const revisionClient = fakeClient({
+    style: [{ id: PIC, brandPartyId: null }],
+    // The read's order (revision desc) is the fixture's.
+    styleRevision: [
+      { id: R3, styleId: PIC, revision: 3, status: 'DRAFT' },
+      { id: R2, styleId: PIC, revision: 2, status: 'RELEASED' },
+      { id: R1, styleId: PIC, revision: 1, status: 'RELEASED' },
+      { id: R0, styleId: PIC, revision: 0, status: 'OBSOLETE' },
+    ],
+    salesOrderLine: [
+      { id: 'pinned-old', styleRevisionId: R0 },
+      { id: 'pinned-draft', styleRevisionId: R3 }, // never written so; held here too
+      { id: 'free', styleRevisionId: null },
+    ],
+    styleImage: [
+      { styleId: PIC, colourwayId: BLK, fileId: uuid(0x301), view: 'FRONT', revisionId: R3 }, // the draft's, in the line's colour: never
+      { styleId: PIC, colourwayId: BLK, fileId: uuid(0x302), view: 'FRONT', revisionId: R1 }, // an older revision's: not read
+      { styleId: PIC, colourwayId: null, fileId: uuid(0x303), view: 'FRONT', revisionId: null }, // the style's, of no revision
+      { styleId: PIC, colourwayId: null, fileId: uuid(0x304), view: 'FRONT', revisionId: R2 }, // the newest released's
+      { styleId: PIC, colourwayId: null, fileId: uuid(0x305), view: 'BACK', revisionId: R3 }, // the draft's back: never
+      { styleId: PIC, colourwayId: null, fileId: uuid(0x306), view: 'FRONT', revisionId: R0 }, // the obsolete one's
+    ],
+    storedFile: [file(0x301), file(0x302), file(0x303), file(0x304), file(0x305), file(0x306)],
+  })
+
+  it('a free line reads the newest released (its own picture before the style\'s); a pinned line its own; a draft never', async () => {
+    const files = await sheetPairFiles(revisionClient, READER, [
+      { id: 'free', partyId: P1, styleId: PIC, colourwayId: BLK },
+      { id: 'pinned-old', partyId: P1, styleId: PIC, colourwayId: BLK },
+      { id: 'pinned-draft', partyId: P1, styleId: PIC, colourwayId: BLK },
+    ])
+    // Black's own fronts are the draft's and an older revision's: neither — the colourless ones, the newest released's first.
+    expect(ids(files, 'free')).toEqual({ front: uuid(0x304), back: null })
+    expect(ids(files, 'pinned-old')).toEqual({ front: uuid(0x306), back: null })
+    expect(ids(files, 'pinned-draft')).toEqual({ front: uuid(0x304), back: null })
+    for (const pair of files.values()) for (const side of [pair.front, pair.back]) if (side) expect([uuid(0x301), uuid(0x302), uuid(0x305)]).not.toContain(side.id)
+  })
+})

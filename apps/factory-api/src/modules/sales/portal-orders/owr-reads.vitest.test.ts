@@ -307,3 +307,46 @@ describe('P11 c linePairsFor: the front + back pair in the line\'s colour', () =
     expect(JSON.stringify([...pairs.values()])).not.toMatch(/fileId|originalName|storeAccountId/)
   })
 })
+
+// owr-s2-pairs (the lead 2026-12-02, after S4's owr-s4-32 — the Owner's 21A: pictures marked Front / Back; the portal sheet's rule,
+// owr-s4-20c): the customer's pair shows the style's pictures of no revision and those of the line's OWN revision, else of the style's
+// newest RELEASED one — never a DRAFT revision's (a customer never sees a picture of a revision not released).
+describe('P11 c linePairsFor: the revision — the line\'s own, else the newest released; never a draft\'s', () => {
+  const STYLE = uuid(0x501)
+  const RED = uuid(0x511)
+  const DRAFT = uuid(0x5d1)
+  const NEWEST = uuid(0x5e2)
+  const OLDER = uuid(0x5e1)
+  const file = (n: number): Row => ({ id: uuid(n), contentType: 'image/png', originalName: `made-up-${n}.png`, storeAccountId: uuid(0x5ff), thumbnailKey: `small/${n}`, status: 'AVAILABLE' })
+  const client = fakeClient({
+    style: [{ id: STYLE, brandPartyId: P1 }],
+    styleRevision: [
+      { id: DRAFT, styleId: STYLE, revision: 3, status: 'DRAFT' },
+      { id: NEWEST, styleId: STYLE, revision: 2, status: 'RELEASED' },
+      { id: OLDER, styleId: STYLE, revision: 1, status: 'RELEASED' },
+    ],
+    salesOrderLine: [{ id: 'pinned', styleRevisionId: OLDER }],
+    styleImage: [
+      { styleId: STYLE, colourwayId: RED, fileId: uuid(0x521), view: 'FRONT', revisionId: DRAFT }, // the draft's, in the line's colour
+      { styleId: STYLE, colourwayId: RED, fileId: uuid(0x522), view: 'BACK', revisionId: DRAFT }, // the draft's back
+      { styleId: STYLE, colourwayId: null, fileId: uuid(0x523), view: 'FRONT', revisionId: null }, // the style's
+      { styleId: STYLE, colourwayId: RED, fileId: uuid(0x524), view: 'BACK', revisionId: OLDER }, // the older released one's
+    ],
+    storedFile: [file(0x521), file(0x522), file(0x523), file(0x524)],
+  })
+  const inTenant = <T,>(work: (c: any) => Promise<T>) => work(client)
+  const address = (n: number) => ({ small: { url: `https://files.example.com/small/${uuid(n)}`, expiresAt: '2026-11-30T10:01:00.000Z' } })
+
+  it('a draft revision\'s front or back never reaches the customer\'s pair; a line pinned to an older release keeps its own', async () => {
+    const pairs = await linePairsFor(inTenant, {} as never, P1, [
+      { id: 'free', styleId: STYLE, colourwayId: RED },
+      { id: 'pinned', styleId: STYLE, colourwayId: RED },
+    ])
+    // Free: the newest released holds no picture → the style's front only (never the draft's red front or back, never the older back).
+    expect(pairs.get('free')).toEqual({ front: address(0x523), back: null })
+    // Pinned to the older release: its own red back, the style's front.
+    expect(pairs.get('pinned')).toEqual({ front: address(0x523), back: address(0x524) })
+    const said = JSON.stringify([...pairs.values()])
+    for (const n of [0x521, 0x522]) expect(said).not.toContain(uuid(n))
+  })
+})
