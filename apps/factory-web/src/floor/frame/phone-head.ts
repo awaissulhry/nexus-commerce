@@ -8,6 +8,8 @@ import { useDepartments } from '../../lib/department/use-departments'
 import { pickDepartment, type DepartmentLook } from '../basket/api'
 import { deptOf } from '../basket/model'
 import type { DepartmentPickAction, DepartmentPickModel } from '../basket/home/view/DepartmentPick'
+// owr-s5-42 (full list row 6): the ONE reading of the pick's answer, the Help window's too (taken · choose · none).
+import { pickOutcome } from '../basket/help/model'
 
 /**
  * owb-fl-lm1 (look match; P/floor.js floorApp `fl-top`: "ONE bar in the department's colour") — what the phone's head knows on EVERY
@@ -18,6 +20,9 @@ import type { DepartmentPickAction, DepartmentPickModel } from '../basket/home/v
  *
  * The department pick itself (one tap; several stations → their names once; none → the words of settle 3) lives here too, without the
  * floor app's context, so the frame's host and the homes share it (basket/home/home-kit.ts wraps it).
+ * owr-s5-42 (full list row 6; P: one tap per department): the server takes the station of the team's line (or the department's only
+ * one), so the window closes on that one tap; the station's names come only when the server answers `choose` (several, and the team's
+ * line cannot tell which).
  */
 
 export interface PhoneHeadState {
@@ -105,8 +110,9 @@ type Pick = { readonly open: boolean; readonly stations: DepartmentPickModel['st
 const CLOSED: Pick = { open: false, stations: null, problem: null, busy: false, departmentId: null }
 
 /**
- * The department pick: one tap; several stations → their names once; none → the words of settle 3. `after`: read the home again.
- * `window`: who opens and closes the window (the frame's host: the head's store; a home: its own state).
+ * The department pick: one tap; the server took no station of several → their names once (owr-s5-42: only where the team's line cannot
+ * tell); none → the words of settle 3. `after`: read the home again. `window`: who opens and closes the window (the frame's host: the
+ * head's store; a home: its own state).
  */
 export function useDepartmentPickWith(
   deps: PickDeps,
@@ -133,13 +139,14 @@ export function useDepartmentPickWith(
       feedback('error')
       return setPick((now) => ({ ...now, busy: false, problem: answer.problem.kind === 'offline' ? 'offline' : 'failed' }))
     }
-    const { station, choose: names } = answer.value
-    if (!station && names.length > 1) return setPick({ open: true, stations: names, problem: null, busy: false, departmentId })
+    // owr-s5-42: the second step only when the server answers "choose" — never when it took the station (the team's line, the only one).
+    const outcome = pickOutcome(answer.value)
+    if (outcome.kind === 'choose') return setPick({ open: true, stations: outcome.stations, problem: null, busy: false, departmentId })
     feedback('success')
     setPicked(deptOf(answer.value.department, locale))
     if (person) phoneHead.noteDepartment(person, answer.value.department, true)
     // A department with no station at this site is picked all the same; the window says so in words (lead settle 3).
-    if (station) {
+    if (outcome.kind === 'taken') {
       setPick(CLOSED)
       setOpen(false)
     } else setPick({ open: true, stations: null, problem: 'noStation', busy: false, departmentId })
