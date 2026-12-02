@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { EmployeeContract, EmployeeKind, NoticeAckChannel, PartnerKind, PrivacyNoticeKind, UserAudience, UserStatus, WorkerStatus } from '../src/generated/prisma/enums'
+import type { FactoryClient } from '../src/client'
 import type { ProtoContext } from './_proto'
 
 /**
@@ -59,10 +60,6 @@ const cap = (word: string): string => `${word[0]!.toUpperCase()}${word.slice(1)}
 export async function run(ctx: ProtoContext): Promise<void> {
   const ownerId = ctx.base('actor') // the base seed's office person: the office scope's actor (never one of the Owner's ot.* people)
   const joined = ctx.ago({ days: 120 })
-  /** ONE row of the pack, written once: found by its id, else created (the acknowledgement tables are append-only: no upsert). */
-  const once = <T>(table: string, key: string, find: (id: string) => Promise<T | null>, create: (id: string) => Promise<T>): Promise<T> =>
-    ctx.put(table, key, async (id) => (await find(id)) ?? (await create(id)))
-
   const facts = await ctx.inTenant(async (client) => {
     const p1 = await client.party.findFirst({ where: { code: 'SEED-C1' }, select: { id: true } })
     if (!p1) throw new Error('10-people: Seed Racing (SEED-C1) is not in this database')
@@ -85,25 +82,26 @@ export async function run(ctx: ProtoContext): Promise<void> {
 
   await ctx.inTenant((client) =>
     client.$transaction(async (tx) => {
+      const txc = tx as unknown as FactoryClient // ctx.put / ctx.putFile take the scoped client: the transaction's has the same tables
       // --- office people: the user, one role over company A ----------------------------------------------------------------
       for (const person of OFFICE) {
-        const userId = await once('User', `person:${person.first}`, (id) => tx.user.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        const userId = await ctx.put(txc, 'User', `person:${person.first}`, (id) =>
           tx.user.create({ data: { id, email: `${person.first}.proto@seed-factory.example`, displayName: person.displayName, status: UserStatus.ACTIVE, requireMfa: false, locale: 'en', createdAt: joined, createdById: ownerId }, select: { id: true } }),
         )
-        await once('RoleAssignment', `assignment:${person.first}`, (id) => tx.roleAssignment.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        await ctx.put(txc, 'RoleAssignment', `assignment:${person.first}`, (id) =>
           tx.roleAssignment.create({ data: { id, userId: userId.id, roleId: facts.roles.get(person.role)!, allCompanies: false, companyIds: [ctx.companyA], siteIds: [], partyIds: [], validFrom: joined, grantedById: ownerId, createdAt: joined }, select: { id: true } }),
         )
       }
 
       // --- Seed Racing's portal people: the user, one partner role over Seed Racing only, the portal terms acknowledged ------
       for (const person of PORTAL) {
-        const userId = await once('User', `person:${person.first}`, (id) => tx.user.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        const userId = await ctx.put(txc, 'User', `person:${person.first}`, (id) =>
           tx.user.create({ data: { id, email: `${person.first}.proto@seed-racing.example`, displayName: person.displayName, status: UserStatus.ACTIVE, audience: UserAudience.PARTNER, partyId: facts.p1, partnerKind: PartnerKind.CUSTOMER, locale: 'en', createdAt: joined, createdById: ownerId }, select: { id: true } }),
         )
-        await once('RoleAssignment', `assignment:${person.first}`, (id) => tx.roleAssignment.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        await ctx.put(txc, 'RoleAssignment', `assignment:${person.first}`, (id) =>
           tx.roleAssignment.create({ data: { id, userId: userId.id, roleId: facts.roles.get(person.role)!, allCompanies: true, companyIds: [], siteIds: [], partyIds: [facts.p1], validFrom: joined, grantedById: ownerId, createdAt: joined }, select: { id: true } }),
         )
-        await once('PartnerNoticeAck', `ack:terms:${person.first}`, (id) => tx.partnerNoticeAck.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        await ctx.put(txc, 'PartnerNoticeAck', `ack:terms:${person.first}`, (id) =>
           tx.partnerNoticeAck.create({ data: { id, companyId: ctx.companyA, noticeId: facts.terms.id, userId: userId.id, partyId: facts.p1, noticeVersion: facts.terms.version, locale: facts.terms.locale, noticeSha256: facts.terms.sha256, serverTime: joined, createdById: userId.id }, select: { id: true } }),
         )
       }
@@ -112,30 +110,30 @@ export async function run(ctx: ProtoContext): Promise<void> {
       for (const person of FLOOR) {
         const code = `PROTO-A1-${person.first.toUpperCase()}`
         const displayName = `${cap(person.first)} ${person.last}`
-        const employee = await once('Employee', `employee:${person.first}`, (id) => tx.employee.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        const employee = await ctx.put(txc, 'Employee', `employee:${person.first}`, (id) =>
           tx.employee.create({
             data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, employeeCode: code, firstName: cap(person.first), lastName: person.last, displayName, kind: EmployeeKind.EMPLOYEE, locale: 'en', startDate: DAY(person.since), department: person.department, jobRole: person.job, contract: EmployeeContract.FULL_TIME, weeklyMinutes: 2400, createdAt: joined, createdById: ownerId },
             select: { id: true },
           }),
         )
-        const worker = await once('Worker', `worker:${person.first}`, (id) => tx.worker.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        const worker = await ctx.put(txc, 'Worker', `worker:${person.first}`, (id) =>
           tx.worker.create({ data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, displayName, locale: 'en', employeeCode: code, employeeId: employee.id, status: WorkerStatus.ACTIVE, createdAt: joined, createdById: ownerId }, select: { id: true } }),
         )
-        await once('WorkerNoticeAck', `ack:floor:${person.first}:${facts.floor.version}`, (id) => tx.workerNoticeAck.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        await ctx.put(txc, 'WorkerNoticeAck', `ack:floor:${person.first}:${facts.floor.version}`, (id) =>
           tx.workerNoticeAck.create({ data: { id, siteId: ctx.siteA1, workerId: worker.id, noticeId: facts.floor.id, noticeVersion: facts.floor.version, locale: facts.floor.locale, noticeSha256: facts.floor.sha256, channel: NoticeAckChannel.PAPER, serverTime: joined, createdById: ownerId }, select: { id: true } }),
         )
       }
 
       // --- the two lines and their teams at A1, the lead first (one open team per person, one open lead per team: the guard's) --
       for (const team of TEAMS) {
-        const line = await once('Line', `line:${team.key}`, (id) => tx.line.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        const line = await ctx.put(txc, 'Line', `line:${team.key}`, (id) =>
           tx.line.create({ data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, code: team.line.code, name: team.line.name, areaId: facts.sewing, createdAt: joined, createdById: ownerId }, select: { id: true } }),
         )
-        const made = await once('Team', `team:${team.key}`, (id) => tx.team.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        const made = await ctx.put(txc, 'Team', `team:${team.key}`, (id) =>
           tx.team.create({ data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, lineId: line.id, code: team.code, name: team.name, createdAt: joined, createdById: ownerId }, select: { id: true } }),
         )
         for (const first of [team.lead, ...team.people]) {
-          await once('TeamMember', `team:${team.key}:member:${first}`, (id) => tx.teamMember.findUnique({ where: { id }, select: { id: true } }), (id) =>
+          await ctx.put(txc, 'TeamMember', `team:${team.key}:member:${first}`, (id) =>
             tx.teamMember.create({ data: { id, siteId: ctx.siteA1, teamId: made.id, employeeId: ctx.key(`employee:${first}`), isLead: first === team.lead, since: DAY('2025-01-07'), until: null, createdAt: joined, createdById: ownerId }, select: { id: true } }),
           )
         }
@@ -151,7 +149,7 @@ export async function run(ctx: ProtoContext): Promise<void> {
     const userId = ctx.key(`person:${person.first}`)
     await ctx.inTenant(
       (client) =>
-        once('StaffNoticeAck', `ack:staff:${person.first}`, (id) => client.staffNoticeAck.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        ctx.put(client, 'StaffNoticeAck', `ack:staff:${person.first}`, (id) =>
           client.staffNoticeAck.create({ data: { id, companyId: ctx.companyA, noticeId: facts.staff.id, userId, noticeVersion: facts.staff.version, locale: facts.staff.locale, noticeSha256: facts.staff.sha256, serverTime: joined, createdById: userId }, select: { id: true } }),
         ),
       userId,

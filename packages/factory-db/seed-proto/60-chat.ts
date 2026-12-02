@@ -139,10 +139,6 @@ const MARKS: readonly { readonly who: Who; readonly thread: string; readonly upT
 ]
 
 export async function run(ctx: ProtoContext): Promise<void> {
-  /** ONE row of the pack, written once: found by its id, else created (ChatMention, AuditLog are append-only: no upsert). */
-  const once = <T>(table: string, key: string, find: (id: string) => Promise<T | null>, create: (id: string) => Promise<T>): Promise<T> =>
-    ctx.put(table, key, async (id) => (await find(id)) ?? (await create(id)))
-
   // --- who and where: the Owner's people by e-mail, the pack's by key, Seed Racing by code, S2's orders by key -----------------
   const facts = await ctx.inTenant(async (client) => {
     const byMail = async (local: string): Promise<{ id: string; displayName: string }> => {
@@ -177,12 +173,12 @@ export async function run(ctx: ProtoContext): Promise<void> {
     for (const [key, group] of Object.entries(GROUPS)) {
       const made = ctx.ago({ minutes: group.min })
       const groupId = (
-        await once('ChatGroup', key, (id) => client.chatGroup.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        await ctx.put(client, 'ChatGroup', key, (id) =>
           client.chatGroup.create({ data: { id, companyId: facts.party.companyId, partyId: p1, name: group.name, tone: group.tone, icon: group.icon, createdById: person(group.maker).id, createdAt: made, updatedAt: made }, select: { id: true } }),
         )
       ).id
       for (const [index, first] of group.people.entries()) {
-        await once('ChatGroupMember', `${key}:member:${first}`, (id) => client.chatGroupMember.findUnique({ where: { id }, select: { id: true } }), (id) =>
+        await ctx.put(client, 'ChatGroupMember', `${key}:member:${first}`, (id) =>
           client.chatGroupMember.create({ data: { id, groupId, partyId: p1, userId: person(first).id, addedById: person(group.maker).id, addedAt: new Date(made.getTime() + index * 1000) }, select: { id: true } }),
         )
       }
@@ -204,8 +200,9 @@ export async function run(ctx: ProtoContext): Promise<void> {
 
     await ctx.inTenant((client) =>
       client.$transaction(async (tx) => {
+      const txc = tx as unknown as FactoryClient // ctx.put / ctx.putFile take the scoped client: the transaction's has the same tables
         const threadId = (
-          await once('Thread', chat.key, (id) => tx.thread.findUnique({ where: { id }, select: { id: true } }), (id) =>
+          await ctx.put(txc, 'Thread', chat.key, (id) =>
             tx.thread.create({ data: { id, companyId: scope.companyId, siteId: scope.siteId, partyId: p1, recordType: scope.recordType, recordId: scope.recordId, replyToken: replyToken(chat.key), lastMessageAt: last, createdAt: first, updatedAt: last, createdById: person(chat.lines[0]!.from).id }, select: { id: true } }),
           )
         ).id
@@ -216,7 +213,7 @@ export async function run(ctx: ProtoContext): Promise<void> {
           const customer = line.from === 'bianca'
           const attachments: string[] = []
           if (line.file) {
-            const file = await ctx.putFile(tx as unknown as FactoryClient, {
+            const file = await ctx.putFile(txc, {
               lane: 's1',
               key: line.file.key,
               companyId: scope.companyId,
@@ -238,12 +235,12 @@ export async function run(ctx: ProtoContext): Promise<void> {
                 ? { id: '', threadId, partyId: p1, direction: 'INBOUND', audience: 'PARTNER', channel: 'PORTAL', authorKind: 'PARTY', authorName: writer.displayName, bodyText: line.text, attachmentFileIds: attachments, at, createdAt: at }
                 : { id: '', threadId, partyId: p1, direction: 'OUTBOUND', audience: 'PARTNER', channel: 'PORTAL', authorKind: 'USER', authorId: writer.id, authorName: writer.displayName, bodyText: line.text, attachmentFileIds: attachments, at, createdAt: at }
           const quoted = line.quotes ? messageIds.get(`msg:${chat.key}:${line.quotes}`) : undefined
-          const message = await once('Message', key, (id) => tx.message.findUnique({ where: { id }, select: { id: true } }), (id) =>
+          const message = await ctx.put(txc, 'Message', key, (id) =>
             tx.message.create({ data: { ...row, id, ...(quoted ? { replyToMessageId: quoted } : {}) }, select: { id: true } }),
           )
           messageIds.set(key, message.id)
           for (const who of line.mentions ?? []) {
-            await once('ChatMention', `${key}:mention:${who}`, (id) => tx.chatMention.findUnique({ where: { id }, select: { id: true } }), (id) =>
+            await ctx.put(txc, 'ChatMention', `${key}:mention:${who}`, (id) =>
               tx.chatMention.create({ data: { id, threadId, messageId: message.id, partyId: p1, userId: person(who).id, createdAt: at }, select: { id: true } }),
             )
           }
@@ -252,20 +249,19 @@ export async function run(ctx: ProtoContext): Promise<void> {
       }),
     )
 
-    // The customer's own posts: the audit row that makes each "mine" in the portal — written in her own portal scope (seed/audit.ts's
-    // way), looked for in the office scope (which reads every audit row of the tenant: a second run finds it and writes nothing).
+    // The customer's own posts: the audit row that makes each "mine" in the portal (partner/service.ts POST_ACTION). Found in the office
+    // scope (the portal role may only INSERT audit rows: no read, so no RETURNING either); written in her own portal scope with
+    // createMany, as seed/audit.ts writes partner rows. A second run finds it and writes nothing.
     for (const post of ownPosts) {
-      await once(
-        'AuditLog',
-        `${post.key}:audit`,
-        (id) => ctx.inTenant((client) => client.auditLog.findUnique({ where: { id }, select: { id: true } })),
-        (id) =>
-          ctx.db.withScope({ audience: 'partner', tenantId: ctx.tenantId, actorId: facts.people.bianca.id, partyId: p1 }, (client) =>
-            client.auditLog.create({
-              data: { id, companyId: scope.companyId, siteId: null, partyId: p1, at: post.at, audience: 'PARTNER', actorId: facts.people.bianca.id, action: 'portal.postMessage', recordType: 'Message', recordId: post.id, after: { recordType: scope.recordType, recordId: scope.recordId, direction: 'INBOUND', audience: 'PARTNER', channel: 'PORTAL' }, requestId: `proto-${post.key}` },
-              select: { id: true },
+      await ctx.inTenant((office) =>
+        ctx.put(office, 'AuditLog', `${post.key}:audit`, (id) =>
+          ctx.db.withScope({ audience: 'partner', tenantId: ctx.tenantId, actorId: facts.people.bianca.id, partyId: p1 }, (portal) =>
+            portal.auditLog.createMany({
+              data: [{ id, companyId: scope.companyId, siteId: null, partyId: p1, at: post.at, audience: 'PARTNER', actorId: facts.people.bianca.id, action: 'portal.postMessage', recordType: 'Message', recordId: post.id, after: { recordType: scope.recordType, recordId: scope.recordId, direction: 'INBOUND', audience: 'PARTNER', channel: 'PORTAL' }, requestId: `proto-${post.key}` }],
+              skipDuplicates: true,
             }),
           ),
+        ),
       )
     }
   }
@@ -276,7 +272,7 @@ export async function run(ctx: ProtoContext): Promise<void> {
       const threadId = ctx.key(mark.thread)
       const userId = person(mark.who).id
       const lastReadMessageId = messageIds.get(`msg:${mark.thread}:${mark.upTo}`)!
-      await once('ThreadRead', `read:${mark.thread}:${mark.who}`, (id) => client.threadRead.findUnique({ where: { id }, select: { id: true } }), (id) =>
+      await ctx.put(client, 'ThreadRead', `read:${mark.thread}:${mark.who}`, (id) =>
         client.threadRead.create({ data: { id, threadId, userId, key: `read:${threadId}:${userId}`, partyId: mark.who === 'bianca' ? p1 : null, lastReadMessageId, readAt: ctx.ago({ minutes: mark.min }) }, select: { id: true } }),
       )
     }
