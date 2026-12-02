@@ -24,6 +24,13 @@ import type { Capture, Flow } from './flow'
 type Json = Record<string, any>
 const FISCAL_KINDS = ['DDT', 'INVOICE', 'DEPOSIT_INVOICE', 'CREDIT_NOTE']
 
+/**
+ * owr-s1-29 (END RUN 6, the lead's pick A): a presigned address goes through the gateway (platform/files/store.ts presignDownload →
+ * platform/gateway/gateway.ts call): it writes the gateway's call ledger and the account's health, never a command's rows. The ledger IS
+ * the record of an outside call; the AuditLog is for commands. The same exact words for every presign below.
+ */
+const PRESIGN_WRITES = "writes only the gateway's call ledger (one IntegrationCall row per presigned address) and the store account's lastOkAt (at most once a minute): a presign is no command, the ledger is its record"
+
 /** Unsafe calls that write nothing by design (no command, so no audit row), each with its reason. */
 const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Capture) => boolean; readonly why: string }[] = [
   { path: /^\/local-files\?/, why: 'the bytes of a presigned upload go to the local file store (the FAKE R2), not a command' },
@@ -60,15 +67,19 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
   },
   // ---- End check (fx-6): the batch picture reads (factory-api modules/product/images/small-pictures.ts; B-SA-074 adds the work orders' one)
   // B-CQ-030 (cq W3): + the portal orders' and drafts' one (`/sales/order-requests/pictures`, Quotes & incoming's "Customer is writing").
-  { path: /^\/(sales\/(orders|quotes|inquiries|order-requests)|production\/work-orders)\/pictures$/, why: 'the small pictures of a page of records (a read in a POST, its record ids in the body): it answers, it writes nothing' },
+  { path: /^\/(sales\/(orders|quotes|inquiries|order-requests)|production\/work-orders)\/pictures$/, why: `the small pictures of a page of records (a read in a POST, its record ids in the body; small-pictures.ts smallAddresses): ${PRESIGN_WRITES}` },
   // ---- end fx-6
   // ---- owb-pd-f6: the product list's batch look read (its picture column reads it in every view since owb-pd4, StylesPage.tsx)
   { path: /^\/product\/pictures\/looks$/, why: "each product's main picture, picture count and colourways (modules/product/images/gallery.ts galleryLooks, a read in a POST, ≤ 60 style ids in the body): it answers, it writes nothing" },
   // ---- op-fx4: the order page's questions (th9-order-page runs them in the full flow for the first time)
   { path: /^\/sales\/orders\/[0-9a-f-]+\/amendments\/preview$/, why: "what an amendment would change and what each work order would do (modules/sales/orders/amend.ts previewAmendment): it answers, it writes nothing" },
   { path: /^\/shipping\/shipments\/elsewhere\/preview$/, why: 'what recording a shipment made elsewhere would say now (modules/shipping/elsewhere/elsewhere.ts previewElsewhere): nothing written' },
-  { path: /^\/sales\/orders\/[0-9a-f-]+\/files\/previews$/, why: "the order's file cards' previews (B-OP-050, a read in a POST, its file ids in the body): no command, no event, no audit row" },
+  { path: /^\/sales\/orders\/[0-9a-f-]+\/files\/previews$/, why: `the order's file cards' previews (B-OP-050, a read in a POST, its file ids in the body; order-files-previews.ts): ${PRESIGN_WRITES}` },
   // ---- end op-fx4
+  // ---- owr-s1-29 (END RUN 6: th9-order-page and th7-files run them in the full flow; each path read, the lead's pick A)
+  { path: /^\/production\/notes\/check$/, why: 'what "Note to N" / "Ask the supervisor" would do, read before Send (B-PR-43a, modules/production/notes/check.ts: only reads; notes.pg.vitest.test.ts:138 counts the messages before and after): a read, nothing written' },
+  { path: /^\/(portal\/)?chat\/thumbnails$/, why: `the small previews of a chat's pictures (owr-s1-3, platform/threads/chat/thumbnails.ts; a read in a POST, its file ids in the body): ${PRESIGN_WRITES}` },
+  // ---- end owr-s1-29
 ]
 const notAWrite = (capture: Capture) => NOT_WRITES.some((rule) => rule.path.test(capture.path) && (!rule.when || rule.when(capture)))
 
