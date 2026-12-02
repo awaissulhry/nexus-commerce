@@ -104,10 +104,6 @@
   background: var(--nds-success-soft);
   color: var(--nds-success-text);
 }
-.fw-bk-flag[data-tone='primary'] {
-  background: var(--nds-primary-soft);
-  color: var(--nds-primary);
-}
 /* owb-fl-lm6: the state in its group tone (Working cyan, Paused yellow, Waiting slate, Ready emerald; P `.fstate.t-<tone>`) */
 .fw-bk-flag.fw-bk-flag-tone {
   background: var(--fw-dept-bg);
