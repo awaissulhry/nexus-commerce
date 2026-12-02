@@ -211,7 +211,9 @@ describe('step 8 — the role chip\'s icon is lucide `user` for the team leader 
   })
 
   it('"Team leader: <name>" keeps its user-check (P `ic(\'usercheck\')` there)', () => {
-    expect(src('./me/view/MeView.tsx')).toMatch(/<UserCheck aria-hidden \/>\s*\{t\('me\.leaderIs', \{ name: leaderName \}\)\}/)
+    // Pin moved (owr-s5-40 step 2, P/floor.js:98 `FW('leaderIs')` + the name): in Urdu "Team leader" on two lines and the name once; in
+    // Italian and English the one line "Team leader: <name>" as before — the user-check before both.
+    expect(src('./me/view/MeView.tsx')).toMatch(/<UserCheck aria-hidden \/>\s*\{\/\*[^*]*\*\/\}\s*\{urdu \? \(\s*<>\s*\{fw\('me\.leaderRole'\)\}\s*<bdi>\{leaderName\}<\/bdi>\s*<\/>\s*\) : \(\s*t\('me\.leaderIs', \{ name: leaderName \}\)\s*\)\}/)
   })
 })
 

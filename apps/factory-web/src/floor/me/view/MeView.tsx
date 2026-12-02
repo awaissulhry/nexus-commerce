@@ -6,6 +6,7 @@ import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
+import { useFloorLanguage } from '../../../lib/floor-words/provider'
 import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../lib/people-picture/view/TeamChip'
@@ -45,6 +46,11 @@ import '../my-day.css'
  *               first — what (owr-s5-19: the basket's picture part and its name), from → where it went, the time, ONE tick "On this phone" or TWO ticks "At the office"; a
  *               refused one says why under it. A row opens nothing (P's row is no button): the queue's page stays the offline banner's
  *               "Open queue". None yet: the history icon and "Nothing yet. Your scans show here." (me/record.ts reads the queue)
+ * owr-s5-40 step 2 (look S5-8 (2); P/floor.js:93 floorMe FW): on an Urdu floor every word of the page is the Urdu word above its small
+ *   English word (lib/floor-words, the en catalogue's word): the role chip, "Team leader" before the leader's name, "I can work in", the
+ *   headings, My day's tiles and "Only you see this.", the settings' words (their value one word, as P's FWt), Tell the office, Change
+ *   person, the phone's jobs, Try again, "No team yet.", "Nothing yet. …". Names, departments (data), numbers and the screen reader's words
+ *   stay one; the Italian and English page is as before, byte for byte.
  */
 
 export type MeAction =
@@ -93,7 +99,7 @@ const DAY_LOOK: Readonly<Record<DayTile, { readonly icon: ReactNode; readonly wo
 }
 
 /** A settings tile: the icon, the word, its value under it (On / Off, a language). */
-function SetTile({ icon, label, value, pressed, onPress, popup }: { icon: ReactNode; label: string; value: string; pressed?: boolean; onPress: () => void; popup?: boolean }) {
+function SetTile({ icon, label, value, pressed, onPress, popup }: { icon: ReactNode; label: ReactNode; value: string; pressed?: boolean; onPress: () => void; popup?: boolean }) {
   return (
     <FloorButton size="lg" variant="secondary" className="fw-me-tile" icon={icon} aria-pressed={pressed} aria-haspopup={popup ? 'dialog' : undefined} onClick={onPress}>
       <span className="fw-me-tile-word">{label}</span>
@@ -119,7 +125,10 @@ function MeDeptChip({ dept }: { readonly dept: Department }) {
 
 export function MeView({ model, onAction }: { model: MeModel; onAction: (action: MeAction) => void }) {
   const t = useT('floor-help2')
-  const tf = useT('floor')
+  // owr-s5-40 step 2: the page's words as the floor's two lines in Urdu (one word in Italian and English)
+  const fw = useFloorWords('floor-help2')
+  const fwf = useFloorWords('floor')
+  const urdu = useFloorLanguage() === 'ur'
   const send = (action: MeAction) => onAction(action)
   const { profile } = model
   const team = profile?.team ?? null
@@ -132,7 +141,7 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
       <div className="fw-me-tiles" role="group" aria-label={t('me.title')}>
         {model.jobs.map((key) => (
           <FloorButton key={key} size="lg" variant="secondary" className="fw-me-tile" icon={TILE_ICON[key]} onClick={() => send({ type: 'job', key })}>
-            {tf(`tile.${key}`)}
+            {fwf(`tile.${key}`)}
           </FloorButton>
         ))}
       </div>
@@ -153,7 +162,7 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
               <span className="fw-me-chip">
                 {/* owr-s5-24 step 8 (look F7 (2); P/floor.js:97 `ic('user')` for both roles): the person mark, never a tick on it */}
                 <User aria-hidden />
-                {t(model.role === 'LEADER' ? 'me.leaderRole' : 'me.workerRole')}
+                {fw(model.role === 'LEADER' ? 'me.leaderRole' : 'me.workerRole')}
               </span>
               {model.department ? <MeDeptChip dept={model.department} /> : null}
             </div>
@@ -163,7 +172,7 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
         {model.state === 'failed' ? (
           <FloorState tone="warning" icon={<WifiOff />} title={t('me.failed')}>
             <FloorButton variant="secondary" onClick={() => send({ type: 'retry' })}>
-              {t('me.retry')}
+              {fw('me.retry')}
             </FloorButton>
           </FloorState>
         ) : null}
@@ -173,15 +182,23 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
             {leaderName ? (
               <span className="fw-me-chip">
                 <UserCheck aria-hidden />
-                {t('me.leaderIs', { name: leaderName })}
+                {/* owr-s5-40 (P/floor.js:98 `FW('leaderIs')` then the name, no ':' in Urdu): "Team leader" on two lines, the name once */}
+                {urdu ? (
+                  <>
+                    {fw('me.leaderRole')}
+                    <bdi>{leaderName}</bdi>
+                  </>
+                ) : (
+                  t('me.leaderIs', { name: leaderName })
+                )}
               </span>
             ) : null}
           </div>
         ) : null}
-        {model.state === 'ready' && !team ? <p className="fw-floor-muted">{t('me.noTeam')}</p> : null}
+        {model.state === 'ready' && !team ? <p className="fw-floor-muted">{fw('me.noTeam')}</p> : null}
         {model.state === 'ready' && model.departments.length > 0 ? (
           <div className="fw-me-can">
-            <h3 className="fw-me-can-head">{t('me.canWork')}</h3>
+            <h3 className="fw-me-can-head">{fw('me.canWork')}</h3>
             <div className="fw-me-depts">
               {model.departments.map((dept) => (
                 <MeDeptChip key={dept.id ?? dept.no} dept={dept} />
@@ -193,7 +210,7 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
 
       {model.jobsFirst ? jobs : null}
 
-      <HomeSection id="fw-me-day" words={t('me.myDay')} count={null} tone="cyan">
+      <HomeSection id="fw-me-day" words={fw('me.myDay')} count={null} tone="cyan">
         <button type="button" className="fw-me-day" aria-describedby="fw-me-day-note" onClick={() => send({ type: 'myday' })}>
           <span className="fw-me-days">
             {DAY_TILES.map((tile) => {
@@ -203,14 +220,14 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
               return count === null ? (
                 <span key={tile} className="fw-me-daytile">
                   {DAY_LOOK[tile].icon}
-                  {t(DAY_LOOK[tile].word)}
+                  {fw(DAY_LOOK[tile].word)}
                 </span>
               ) : (
                 <span key={tile} className={`fw-me-daytile ${departmentToneClass(dayToneOf(tile, count))}`} data-count="true">
                   <span className="fw-me-daynum">{count}</span>
                   <span className="fw-me-dayword">
                     {DAY_LOOK[tile].icon}
-                    {t(DAY_LOOK[tile].word)}
+                    {fw(DAY_LOOK[tile].word)}
                   </span>
                 </span>
               )
@@ -218,29 +235,29 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
           </span>
           <span className="fw-me-only" id="fw-me-day-note">
             <Lock aria-hidden />
-            {t('me.onlyYou')}
+            {fw('me.onlyYou')}
           </span>
         </button>
       </HomeSection>
 
-      <HomeSection id="fw-me-settings" words={t('me.settings')} count={null} tone="slate">
+      <HomeSection id="fw-me-settings" words={fw('me.settings')} count={null} tone="slate">
         <div className="fw-me-tiles" role="group" aria-labelledby="fw-me-settings">
-          <SetTile icon={<Languages />} label={t('me.language')} value={model.languageName} onPress={() => send({ type: 'language' })} />
-          <SetTile icon={<Maximize2 />} label={t('me.large')} value={t(model.settings.large ? 'me.on' : 'me.off')} pressed={model.settings.large} onPress={() => send({ type: 'large' })} />
-          <SetTile icon={model.settings.sound ? <Volume2 /> : <VolumeX />} label={t('me.sound')} value={t(model.settings.sound ? 'me.on' : 'me.off')} pressed={model.settings.sound} onPress={() => send({ type: 'sound' })} />
+          <SetTile icon={<Languages />} label={fw('me.language')} value={model.languageName} onPress={() => send({ type: 'language' })} />
+          <SetTile icon={<Maximize2 />} label={fw('me.large')} value={t(model.settings.large ? 'me.on' : 'me.off')} pressed={model.settings.large} onPress={() => send({ type: 'large' })} />
+          <SetTile icon={model.settings.sound ? <Volume2 /> : <VolumeX />} label={fw('me.sound')} value={t(model.settings.sound ? 'me.on' : 'me.off')} pressed={model.settings.sound} onPress={() => send({ type: 'sound' })} />
         </div>
       </HomeSection>
       <div className="fw-me-tiles">
         <FloorButton size="lg" variant="secondary" className="fw-me-tile" icon={<Lightbulb />} aria-haspopup="dialog" onClick={() => send({ type: 'tell' })}>
-          {t('me.tell')}
+          {fw('me.tell')}
         </FloorButton>
         <FloorButton size="lg" variant="secondary" className="fw-me-tile" icon={<Users />} onClick={() => send({ type: 'person' })}>
-          {t('me.person')}
+          {fw('me.person')}
         </FloorButton>
       </div>
       {model.jobsFirst ? null : jobs}
 
-      <HomeSection id="fw-me-record" words={t('me.record')} count={model.record.length} tone="slate">
+      <HomeSection id="fw-me-record" words={fw('me.record')} count={model.record.length} tone="slate">
         <div className="fw-me-card fw-me-log">
           {model.record.length > 0 ? (
             <ul className="fw-me-loglist" aria-label={t('me.record')}>
@@ -251,7 +268,7 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
           ) : (
             <p className="fw-me-logempty">
               <History aria-hidden />
-              {t('me.recordNone')}
+              {fw('me.recordNone')}
             </p>
           )}
         </div>
