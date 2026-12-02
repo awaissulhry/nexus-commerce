@@ -213,6 +213,15 @@ export async function orderFactsOf(db: Reader, input: { readonly workOrderId: st
   return { salesOrderId, salesOrderNumber: order?.number ?? null, salesOrderLineId: line ? (cell?.salesOrderLineId ?? null) : null, customerCode, floorRestricted: order?.floorRestricted ?? false, picture, teams }
 }
 
+/**
+ * The team a basket is with (the basket read's rule): the open team row that names it, else the order's team in charge.
+ * owr-s5-41: moved here from ./help-take.ts unchanged, so the terminal's take over (terminal/take-over.ts) reads the same rule without
+ * importing help-take.ts (which imports ./read.ts, which imports the terminal).
+ */
+export function basketTeamOf(teams: OrderFacts['teams'], bundleId: string): string | null {
+  return teams.find((team) => team.bundleIds.includes(bundleId))?.teamId ?? teams.find((team) => team.inCharge)?.teamId ?? null
+}
+
 /** The team a worker is in today (its employee's open TeamMember row), or null. */
 export async function teamOfWorker(db: Reader, workerId: string, today: Date): Promise<string | null> {
   const worker = await db.worker.findUnique({ where: { id: workerId }, select: { employeeId: true } })

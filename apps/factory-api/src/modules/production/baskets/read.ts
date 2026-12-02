@@ -12,7 +12,7 @@ import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundle
 import { standingTicks, stepMet } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { standingKey, standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
-import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
+import { openStretchOf, stretchesOf, takeOverOf } from '@nexus/factory-domain/production/terminal/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
@@ -40,7 +40,9 @@ import { basketPhotoCount } from './photo-count'
 // owr-s5-24 step 1: the name's rule lives in ./name (the floor note and the photo count read it too).
 import { refOfCode } from './name'
 import { addableDepartments } from './route-edits'
-import { asUnknownBasket, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, type OrderFacts, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
+// owr-s5-41: the take over's two teams — the basket's (basketTeamOf, the one rule) and the one the reader leads (./team.ts leaderTeam).
+import { leaderTeam } from './team'
+import { asUnknownBasket, basketTeamOf, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, type OrderFacts, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
 
 /**
  * GET /production/baskets/:bundleId (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; build/briefs/owb-fl1.md steps
@@ -233,7 +235,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     // owb-fl-lm8: what the basket is (the product's name, the part it carries) and who holds it now (the open stretch at its step).
     const label = (await basketWordsFor(db, [{ id: bundleId, workOrderId, quantity: card.bundle.quantity, part: own.part }])).get(bundleId)?.label ?? null
     const holderId = timing && timing.state !== 'NOT_STARTED' && timing.state !== 'REPORTED' ? (openStretchOf(stretchesOf(timingRows))?.workerId ?? null) : null
-    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, steps, ticks, workerTeam, given, helps, scanSubject, label, holderId }
+    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, timingRows, subject, steps, ticks, workerTeam, given, helps, scanSubject, label, holderId }
   })
   // owr-s5-2 step 5b: small parts by its product type or its profile's mark (a molded part) — the profile through the system view
   // (the floor role reads none); a yes or no of the basket the card already reached.
@@ -254,7 +256,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
         const gate = (await workerGatesFor(db, [card.workOrder.siteId])).at(card.workOrder.siteId)
         return gate.open ? gate.name(facts.holderId, await workerNames(db, [facts.holderId])) : null
       })
-  const basketTeamId = order.teams.find((team) => team.bundleIds.includes(bundleId))?.teamId ?? order.teams.find((team) => team.inCharge)?.teamId ?? null
+  const basketTeamId = basketTeamOf(order.teams, bundleId)
   const team = basketTeamId ? await caller.withClient((db: Reader) => teamLook(db, basketTeamId)) : null
 
   // Pick B: a hold still refuses the scan (the server's words, the database's triggers untouched).
@@ -267,6 +269,12 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       : null
 
   const lead = holds(actor, FLOOR_LEAD)
+  // owr-s5-41 (look W-6 `otherpaused`; P/fplus.js:137 floorDock): another worker's PAUSED work at the step here — the team leader of
+  // the basket's team may take it over with Start (the terminal's START, factory-domain takeOverOf: the same rule, the same facts). The
+  // team the reader leads today is read only then (the tenant's system view: the floor role reads no team).
+  const pausedByOther = floor !== null && lead && facts.scanSubject === 'WORKER' && facts.timing?.state === 'PAUSED' && !facts.timing.mine
+  const leaderTeamId = pausedByOther && floor ? ((await systemView(caller).withClient((db: Reader) => leaderTeam(db, floor, now)))?.id ?? null) : null
+  const mayTakeOver = pausedByOther && takeOverOf({ rows: facts.timingRows, subject: facts.subject, scanSubject: facts.scanSubject, takeOver: { lead, leaderTeamId, basketTeamId } }) !== null
   // owr-s5-6 (F2): another team's basket opens for the worker it was given to (by name, or taken with "Help: take it").
   const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
@@ -385,6 +393,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     designPageHref: floor && !hidden ? DESIGN_PAGE : null,
     can: {
       start: canScan && open && work.state !== 'WORKING' && (here.departmentId === null || here.sameDepartment) && !reportedForStart,
+      // owr-s5-41: Start on another worker's PAUSED basket takes it over — for the team leader of its team, where Start would stand.
+      takeOver: canScan && open && (here.departmentId === null || here.sameDepartment) && !reportedForStart && mayTakeOver,
       done: canScan && open,
       moveForward: holds(actor, PRODUCTION_BASKETS_MOVE) && hold === null && facts.place.operationId !== null && restricted === null,
       moveBack: holds(actor, PRODUCTION_BASKETS_ROUTE) && hold === null && restricted === null && stepStates(facts.route, facts.place).some((step) => step.state === 'DONE'),

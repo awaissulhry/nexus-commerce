@@ -238,7 +238,8 @@ describe('step 9 (b) — EVERY refusal of the floor\'s basket screens in the flo
   })
 
   it('the phone\'s own refusals keep their words (already the floor\'s): the Steps plan, a basket that stays, a quality photo', () => {
-    expect(PHONE_REFUSALS).toEqual(['leaderBack', 'packFirst', 'STAY', 'PHOTO'])
+    // owr-s5-41 moved this pin: + TAKE_OVER (a team leader's take over the server refused, in the floor's words for a leader).
+    expect(PHONE_REFUSALS).toEqual(['leaderBack', 'packFirst', 'STAY', 'PHOTO', 'TAKE_OVER'])
     for (const code of PHONE_REFUSALS) expect(problemWordsOf({ kind: 'refused', code, message: 'Floor words.', fix: null }, tb)).toBe('Floor words.')
     // a server code is never kept as it came
     for (const code of FLOOR_REFUSALS) expect(problemWordsOf({ kind: 'refused', code, message: RAW, fix: null }, tb), code).not.toBe(RAW)
