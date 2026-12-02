@@ -737,6 +737,9 @@ function OfficeDraftContainer() {
         // the confirmed order's right (orders.manage over it: the office read's may.confirm, else the session's), as the server asks.
         // owb-of-wf5: and the office changes and takes out its lines (the same right; the lines table's sentAdds).
         sentAdds: record?.request.status === 'SENT' && (office?.may.confirm ?? manages),
+        // owr-s2-fl6 (row 9 on a DRAFT; rec.js:385): the customer's own columns on a DRAFT's lines — orders.manage (the server's
+        // officeAddLineWriter for a DRAFT); the window and its port are row 9's (below).
+        draftColumns: record?.request.status === 'DRAFT' && manages,
         // owr-s2-fl4 (full list row 10; rec.js:117): Restrict on the floor — a DRAFT for orders.manage, a SENT order for the confirm right
         restrict:
           record && office
@@ -781,7 +784,7 @@ function OfficeDraftContainer() {
           onAdd: () => setPending(true),
           onDropPending: () => setPending(false),
         },
-        // owr-s2-fl2 (full list row 9): the customer's own columns on the Sent lines (the door: sentAdds)
+        // owr-s2-fl2 (full list row 9): the customer's own columns on the Sent lines (the door: sentAdds); owr-s2-fl6: and a DRAFT's (draftColumns)
         ownColumns: {
           onOwnValue: (rowId, columnId, value, version) => saveOwnValue(rowId, columnId, value, version),
           onColumns: () => {
