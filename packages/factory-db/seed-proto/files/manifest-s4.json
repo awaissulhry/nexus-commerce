@@ -1,8 +1,176 @@
 [
   {
-    "key": "pic:jacketBlue:FRONT",
+    "key": "file:suit-blueWhite:FRONT",
+    "path": "s4/blueWhite-front.png",
+    "originalName": "suit-blueWhite-front.png",
+    "contentType": "image/png",
+    "sizeBytes": 85663,
+    "sha256": "f668c650bea49b527d4f294e0db0f0d0b065c5357acd681784bf0fb59491fcca",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-blueWhite:BACK",
+    "path": "s4/blueWhite-back.png",
+    "originalName": "suit-blueWhite-back.png",
+    "contentType": "image/png",
+    "sizeBytes": 81789,
+    "sha256": "70874f3d9a558aa2cf1ef7d2cac0155b1ed571e8cfb73a4f8e4a431bd4c1eed7",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-teal:FRONT",
+    "path": "s4/teal-front.png",
+    "originalName": "suit-teal-front.png",
+    "contentType": "image/png",
+    "sizeBytes": 93482,
+    "sha256": "a9569d03e066dd4e52f749d97a8476780bf4442edac49c16187b0c2fc5c541af",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-teal:BACK",
+    "path": "s4/teal-back.png",
+    "originalName": "suit-teal-back.png",
+    "contentType": "image/png",
+    "sizeBytes": 90282,
+    "sha256": "0d110cf0accfcbc910f5e6bd778b72a93159fb18b459d8bc1a1da6c547ac262c",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-redBlack:FRONT",
+    "path": "s4/redBlack-front.png",
+    "originalName": "suit-redBlack-front.png",
+    "contentType": "image/png",
+    "sizeBytes": 86906,
+    "sha256": "cbf49386a05fbdcb0241fa3ea2884386296b9390b39dd339e155f7b51deae639",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-redBlack:BACK",
+    "path": "s4/redBlack-back.png",
+    "originalName": "suit-redBlack-back.png",
+    "contentType": "image/png",
+    "sizeBytes": 82415,
+    "sha256": "a2e5b52ba65d5654e5d45b12f0a5233795997b11c49b6a4798b632c37b3e8aea",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-gold:FRONT",
+    "path": "s4/gold-front.png",
+    "originalName": "suit-gold-front.png",
+    "contentType": "image/png",
+    "sizeBytes": 91014,
+    "sha256": "677802fa639c15e4d9a7c7acf6e0e6cdc31a106723db41f76709f5cd2c11b920",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-gold:BACK",
+    "path": "s4/gold-back.png",
+    "originalName": "suit-gold-back.png",
+    "contentType": "image/png",
+    "sizeBytes": 86435,
+    "sha256": "311bd32c8ad6ee7e7215a37c473a102a695688352757b5e02dec52c260b67489",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-neon:FRONT",
+    "path": "s4/neon-front.png",
+    "originalName": "suit-neon-front.png",
+    "contentType": "image/png",
+    "sizeBytes": 89191,
+    "sha256": "34b3875b85ac49c89ce67117e3f0501226511235f79254b0a0b53d3ddc4c583f",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-neon:BACK",
+    "path": "s4/neon-back.png",
+    "originalName": "suit-neon-back.png",
+    "contentType": "image/png",
+    "sizeBytes": 85590,
+    "sha256": "0926ea0b7d84086fe25d5ba66b1adf8351b4306dae92126d23253d40275725d8",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-orange:FRONT",
+    "path": "s4/orange-front.png",
+    "originalName": "suit-orange-front.png",
+    "contentType": "image/png",
+    "sizeBytes": 87171,
+    "sha256": "9ecdeb518e0768eaa745c7b7d4444329c335ab55bb086f8904d118fb39ee35d7",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-orange:BACK",
+    "path": "s4/orange-back.png",
+    "originalName": "suit-orange-back.png",
+    "contentType": "image/png",
+    "sizeBytes": 83092,
+    "sha256": "4702df4f89347104c92c53b378424aa51cd244dc86756346f8f8c33f9f8313e1",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-orange-volta:FRONT",
+    "path": "s4/orange-front.png",
+    "originalName": "suit-orange-volta-front.png",
+    "contentType": "image/png",
+    "sizeBytes": 87171,
+    "sha256": "9ecdeb518e0768eaa745c7b7d4444329c335ab55bb086f8904d118fb39ee35d7",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:suit-orange-volta:BACK",
+    "path": "s4/orange-back.png",
+    "originalName": "suit-orange-volta-back.png",
+    "contentType": "image/png",
+    "sizeBytes": 83092,
+    "sha256": "4702df4f89347104c92c53b378424aa51cd244dc86756346f8f8c33f9f8313e1",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:jacket-jacketBlue:FRONT",
     "path": "s4/jacketBlue-front.png",
-    "originalName": "jacketBlue-front.png",
+    "originalName": "jacket-jacketBlue-front.png",
     "contentType": "image/png",
     "sizeBytes": 50930,
     "sha256": "8c1ee5ab54bce3fa2fce7d205385689cdd4b139e3e63a62048f01dabd4a03395",
@@ -12,9 +180,9 @@
     }
   },
   {
-    "key": "pic:jacketBlue:BACK",
+    "key": "file:jacket-jacketBlue:BACK",
     "path": "s4/jacketBlue-back.png",
-    "originalName": "jacketBlue-back.png",
+    "originalName": "jacket-jacketBlue-back.png",
     "contentType": "image/png",
     "sizeBytes": 51146,
     "sha256": "fce168f5b5ea60f4c52f4a0f89fa293ff840b386725001a07ea7e09dfe09e898",
@@ -24,7 +192,31 @@
     }
   },
   {
-    "key": "pic:gloves:FRONT",
+    "key": "file:jacket-rain:FRONT",
+    "path": "s4/jacketBlue-front.png",
+    "originalName": "jacket-rain-front.png",
+    "contentType": "image/png",
+    "sizeBytes": 50930,
+    "sha256": "8c1ee5ab54bce3fa2fce7d205385689cdd4b139e3e63a62048f01dabd4a03395",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:jacket-rain:BACK",
+    "path": "s4/jacketBlue-back.png",
+    "originalName": "jacket-rain-back.png",
+    "contentType": "image/png",
+    "sizeBytes": 51146,
+    "sha256": "fce168f5b5ea60f4c52f4a0f89fa293ff840b386725001a07ea7e09dfe09e898",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:gloves:FRONT",
     "path": "s4/gloves-front.png",
     "originalName": "gloves-front.png",
     "contentType": "image/png",
@@ -36,7 +228,7 @@
     }
   },
   {
-    "key": "pic:gloves:BACK",
+    "key": "file:gloves:BACK",
     "path": "s4/gloves-back.png",
     "originalName": "gloves-back.png",
     "contentType": "image/png",
@@ -48,7 +240,31 @@
     }
   },
   {
-    "key": "pic:hoodie:FRONT",
+    "key": "file:gloves-2024:FRONT",
+    "path": "s4/gloves-front.png",
+    "originalName": "gloves-2024-front.png",
+    "contentType": "image/png",
+    "sizeBytes": 40321,
+    "sha256": "35539bead56afdb9d97ffd9519207a1ec42a3cf5b98ff7f45166530cc0338123",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:gloves-2024:BACK",
+    "path": "s4/gloves-back.png",
+    "originalName": "gloves-2024-back.png",
+    "contentType": "image/png",
+    "sizeBytes": 40548,
+    "sha256": "3b67f5994cb62810a72f352dbffff489809951cab9fe1c3b97ada72f554fb839",
+    "px": {
+      "width": 900,
+      "height": 1200
+    }
+  },
+  {
+    "key": "file:hoodie:FRONT",
     "path": "s4/hoodie-front.png",
     "originalName": "hoodie-front.png",
     "contentType": "image/png",
@@ -60,7 +276,7 @@
     }
   },
   {
-    "key": "pic:hoodie:BACK",
+    "key": "file:hoodie:BACK",
     "path": "s4/hoodie-back.png",
     "originalName": "hoodie-back.png",
     "contentType": "image/png",
@@ -72,7 +288,7 @@
     }
   },
   {
-    "key": "pic:tee:FRONT",
+    "key": "file:tee:FRONT",
     "path": "s4/tee-front.png",
     "originalName": "tee-front.png",
     "contentType": "image/png",
@@ -84,7 +300,7 @@
     }
   },
   {
-    "key": "pic:tee:BACK",
+    "key": "file:tee:BACK",
     "path": "s4/tee-back.png",
     "originalName": "tee-back.png",
     "contentType": "image/png",
@@ -96,7 +312,7 @@
     }
   },
   {
-    "key": "pic:slider:FRONT",
+    "key": "file:slider:FRONT",
     "path": "s4/slider-front.png",
     "originalName": "slider-front.png",
     "contentType": "image/png",
@@ -108,156 +324,12 @@
     }
   },
   {
-    "key": "pic:slider:BACK",
+    "key": "file:slider:BACK",
     "path": "s4/slider-back.png",
     "originalName": "slider-back.png",
     "contentType": "image/png",
     "sizeBytes": 41497,
     "sha256": "87bc229dd7514cef1b5344f448eaa2e2da476475aed8150827c6088da21de019",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:redBlack:FRONT",
-    "path": "s4/redBlack-front.png",
-    "originalName": "redBlack-front.png",
-    "contentType": "image/png",
-    "sizeBytes": 86906,
-    "sha256": "cbf49386a05fbdcb0241fa3ea2884386296b9390b39dd339e155f7b51deae639",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:redBlack:BACK",
-    "path": "s4/redBlack-back.png",
-    "originalName": "redBlack-back.png",
-    "contentType": "image/png",
-    "sizeBytes": 82415,
-    "sha256": "a2e5b52ba65d5654e5d45b12f0a5233795997b11c49b6a4798b632c37b3e8aea",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:blueWhite:FRONT",
-    "path": "s4/blueWhite-front.png",
-    "originalName": "blueWhite-front.png",
-    "contentType": "image/png",
-    "sizeBytes": 85663,
-    "sha256": "f668c650bea49b527d4f294e0db0f0d0b065c5357acd681784bf0fb59491fcca",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:blueWhite:BACK",
-    "path": "s4/blueWhite-back.png",
-    "originalName": "blueWhite-back.png",
-    "contentType": "image/png",
-    "sizeBytes": 81789,
-    "sha256": "70874f3d9a558aa2cf1ef7d2cac0155b1ed571e8cfb73a4f8e4a431bd4c1eed7",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:neon:FRONT",
-    "path": "s4/neon-front.png",
-    "originalName": "neon-front.png",
-    "contentType": "image/png",
-    "sizeBytes": 89191,
-    "sha256": "34b3875b85ac49c89ce67117e3f0501226511235f79254b0a0b53d3ddc4c583f",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:neon:BACK",
-    "path": "s4/neon-back.png",
-    "originalName": "neon-back.png",
-    "contentType": "image/png",
-    "sizeBytes": 85590,
-    "sha256": "0926ea0b7d84086fe25d5ba66b1adf8351b4306dae92126d23253d40275725d8",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:orange:FRONT",
-    "path": "s4/orange-front.png",
-    "originalName": "orange-front.png",
-    "contentType": "image/png",
-    "sizeBytes": 87171,
-    "sha256": "9ecdeb518e0768eaa745c7b7d4444329c335ab55bb086f8904d118fb39ee35d7",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:orange:BACK",
-    "path": "s4/orange-back.png",
-    "originalName": "orange-back.png",
-    "contentType": "image/png",
-    "sizeBytes": 83092,
-    "sha256": "4702df4f89347104c92c53b378424aa51cd244dc86756346f8f8c33f9f8313e1",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:teal:FRONT",
-    "path": "s4/teal-front.png",
-    "originalName": "teal-front.png",
-    "contentType": "image/png",
-    "sizeBytes": 93482,
-    "sha256": "a9569d03e066dd4e52f749d97a8476780bf4442edac49c16187b0c2fc5c541af",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:teal:BACK",
-    "path": "s4/teal-back.png",
-    "originalName": "teal-back.png",
-    "contentType": "image/png",
-    "sizeBytes": 90282,
-    "sha256": "0d110cf0accfcbc910f5e6bd778b72a93159fb18b459d8bc1a1da6c547ac262c",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:gold:FRONT",
-    "path": "s4/gold-front.png",
-    "originalName": "gold-front.png",
-    "contentType": "image/png",
-    "sizeBytes": 91014,
-    "sha256": "677802fa639c15e4d9a7c7acf6e0e6cdc31a106723db41f76709f5cd2c11b920",
-    "px": {
-      "width": 900,
-      "height": 1200
-    }
-  },
-  {
-    "key": "pic:gold:BACK",
-    "path": "s4/gold-back.png",
-    "originalName": "gold-back.png",
-    "contentType": "image/png",
-    "sizeBytes": 86435,
-    "sha256": "311bd32c8ad6ee7e7215a37c473a102a695688352757b5e02dec52c260b67489",
     "px": {
       "width": 900,
       "height": 1200

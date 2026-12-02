@@ -89,8 +89,18 @@ export const S4_PX = Object.freeze({ width: 900, height: 1200 })
 const BACKGROUND = '#e9edf2'
 const GARMENT_SHARE = 0.86
 
-/** The manifest key of a palette's picture (the products file finds its bytes by it): `pic:<palette>:<FRONT|BACK>`. */
-export const s4PictureKey = (palette, view) => `pic:${palette}:${view}`
+/**
+ * The pack's products and the palette each wears (seed-proto/20-products.ts writes them): one StoredFile per product and side, so the
+ * manifest has ONE row per product and side — `file:<product>:<FRONT|BACK>` (ctx.putFile's key = the manifest key = the file row's key)
+ * — and products of one palette point at the same PNG (the range's touring and rain jackets, the two gloves, Apex's and Volta's
+ * orange suits).
+ */
+export const S4_PRODUCTS = Object.freeze([
+  ['suit-blueWhite', 'blueWhite'], ['suit-teal', 'teal'], ['suit-redBlack', 'redBlack'], ['suit-gold', 'gold'], ['suit-neon', 'neon'], ['suit-orange', 'orange'], ['suit-orange-volta', 'orange'],
+  ['jacket-jacketBlue', 'jacketBlue'], ['jacket-rain', 'jacketBlue'], ['gloves', 'gloves'], ['gloves-2024', 'gloves'], ['hoodie', 'hoodie'], ['tee', 'tee'], ['slider', 'slider'],
+])
+/** The manifest key of a product's picture: `file:<product>:<FRONT|BACK>`. */
+export const s4PictureKey = (product, view) => `file:${product}:${view}`
 /** Its file name in seed-proto/files/s4/ and the name the picture carries. */
 export const s4FileName = (palette, view) => `${palette}-${view.toLowerCase()}.png`
 
@@ -113,7 +123,7 @@ async function run() {
   const root = join(here, '..', '..', 'seed-proto', 'files')
   const out = join(root, 's4')
   mkdirSync(out, { recursive: true })
-  const rows = []
+  const made = new Map()
   for (const palette of S4_PALETTES) {
     for (const { view } of S4_SIDES) {
       const png = await sharp(Buffer.from(s4PictureSvg(palette, view))).png({ compressionLevel: 9, palette: false }).toBuffer()
@@ -122,12 +132,19 @@ async function run() {
       const name = s4FileName(palette, view)
       const path = join(out, name)
       writeFileSync(path, png)
-      rows.push({ key: s4PictureKey(palette, view), path: relative(root, path), originalName: name, contentType: 'image/png', sizeBytes: png.length, sha256: createHash('sha256').update(png).digest('hex'), px: { width: S4_PX.width, height: S4_PX.height } })
+      made.set(`${palette}:${view}`, { path: relative(root, path), sizeBytes: png.length, sha256: createHash('sha256').update(png).digest('hex') })
       console.log(`${name.padEnd(22)} ${png.length} bytes`)
     }
   }
+  const rows = S4_PRODUCTS.flatMap(([product, palette]) =>
+    S4_SIDES.map(({ view }) => {
+      const png = made.get(`${palette}:${view}`)
+      if (!png) throw new Error(`${product}: no picture of palette ${palette}`)
+      return { key: s4PictureKey(product, view), path: png.path, originalName: `${product}-${view.toLowerCase()}.png`, contentType: 'image/png', sizeBytes: png.sizeBytes, sha256: png.sha256, px: { width: S4_PX.width, height: S4_PX.height } }
+    }),
+  )
   writeFileSync(join(root, 'manifest-s4.json'), `${JSON.stringify(rows, null, 2)}\n`)
-  console.log(`${rows.length} pictures · ${rows.reduce((sum, row) => sum + row.sizeBytes, 0)} bytes · manifest-s4.json`)
+  console.log(`${made.size} PNG · ${rows.length} manifest rows (one per product and side) · manifest-s4.json`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run()
