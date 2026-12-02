@@ -18,7 +18,8 @@ import type { Part } from '../record-model'
  *               resolution note: CALL_LIMITS.resolutionNote)
  *
  * Walls (the server's, said here so the screen never adds one back): the customer's chat gets ONE factory message — never a worker, a
- * basket number or who asked; the basket's code is the office's (the row and the window only). Not for an "access" ask (the server
+ * basket number or who asked; the basket's NAME ("B-0001J2", owr-s5-38 — never its card code "BN-…") is the office's (the row and the
+ * window only). Not for an "access" ask (the server
  * lists the five ask codes only). No price anywhere.
  */
 
@@ -31,6 +32,7 @@ export const floorAskSchema = z.object({
   to: z.enum(ASK_TO_KINDS),
   since: z.string(),
   state: z.enum(FLOOR_ASK_STATES),
+  /** The basket's NAME ("B-0001J2"; the server's basketNameOfCode, owr-s5-38), never its card code — the field keeps its old key. */
   basketCode: z.string().nullable(),
   about: z.string().nullable().catch(null),
   customerAskedAt: z.string().nullable().catch(null),
