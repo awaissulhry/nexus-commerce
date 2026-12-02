@@ -54,6 +54,18 @@ export function movableClock(start: string | Date = START): MovableClock {
   }
 }
 
+/**
+ * End-check fix (cp-fx3 #1748; owr-f1-scm087): a file whose office side (command() on core/time serverClock) runs on the system
+ * clock and whose link side on this harness clock (the office sign-in's, which linkCommand uses) calls this before each link
+ * request. The harness clock stands still between its moves (enrolTotp: 30 s); once real time passed it (a slow runner), a link
+ * answer closed the order's CONFIRM_PO request "before it was made" (PartnerTask guard: closedAt < createdAt → 409
+ * refusal/DATABASE_RULE). A supplier always answers after the office sent, as in production (one clock): the clock moves on to
+ * the system time when it is behind, never back (the sessions and codes it dated stay as they are).
+ */
+export function notBehindSystemClock(clock: MovableClock): void {
+  if (clock.now().getTime() < Date.now()) clock.set(new Date())
+}
+
 const GENEROUS = { max: 10_000, timeWindowMs: 60_000 }
 /**
  * The harness app's request budget (core/rate-limit.ts: the Owner's 300 a minute per person is the production number): a test

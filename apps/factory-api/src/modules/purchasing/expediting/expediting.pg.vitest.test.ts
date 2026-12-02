@@ -9,7 +9,7 @@ import { seed as seedPlanning } from '../../../../../../packages/factory-db/seed
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { textOf } from '../../../adapters/ses/fake'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
-import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { addUser, Browser, enrolTotp, notBehindSystemClock, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 
 /**
  * The expediting worklist, the demand each line serves and the chase (B-W2b-305; SCM-068, SCM-064) on the local stack: a
@@ -59,7 +59,11 @@ const tokenOf = (outboundId: string): string => {
   const mail = h.ses.mails.find((entry) => entry.outboundId === outboundId)
   return mail ? decodeURIComponent(/#token=(\S+)/.exec(textOf(mail.raw))?.[1] ?? '') : ''
 }
-const viaLink = (token: string, url: string, payload: unknown) => h.app.inject({ method: 'POST', url, headers: { 'x-factory-link': token, 'user-agent': 'SeedBrowser/1.0', 'idempotency-key': key() }, payload: payload as object })
+/** The supplier's browser: only the link's token. Never dated before the office's send (harness.ts notBehindSystemClock). */
+const viaLink = (token: string, url: string, payload: unknown) => {
+  notBehindSystemClock(h.clock)
+  return h.app.inject({ method: 'POST', url, headers: { 'x-factory-link': token, 'user-agent': 'SeedBrowser/1.0', 'idempotency-key': key() }, payload: payload as object })
+}
 
 async function draft(lines: readonly { itemId: string; colourId: string; quantity: string; uom: string; days: number }[]): Promise<Json> {
   let order = (await as('POST', '/purchasing/orders', { companyId: companyA, siteId: siteA1, partyId: P2 }, 201)).order
