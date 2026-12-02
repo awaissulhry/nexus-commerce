@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openRecordChat } from './_harness/ui' // owb-of-lm22 → owr-s1-4: the record's chat opens in the ONE chat panel
-import { openBandChat } from './_harness/portal-chat' // owb-po-f4b: the ONE helper for a portal record's band Chat
+import { openBandChat, portalBox } from './_harness/portal-chat' // owb-po-f4b: the ONE helper for a portal record's band Chat
 import { BRAND_ALPHA } from '../../src/lib/testing/two-brands'
 import { seen, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
@@ -190,7 +190,7 @@ export default defineStage({
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       await alpha.go(`/orders/${order.id}`)
       const dock = await openBandChat(alpha.page) // owb-po-f1f / f4b: the band's Chat → the top bar's Chat panel at the order
-      await dock.getByRole('textbox', { name: RTP('box'), exact: true }).fill(FROM_ALPHA)
+      await portalBox(dock, 'mention').fill(FROM_ALPHA) // owr-s1-26: an order's chat in the panel — the @ box
       await dock.getByRole('button', { name: RTP('send'), exact: true }).click()
       await seen(dock.getByText(FROM_ALPHA), 60_000)
       await flow.settle()
@@ -390,7 +390,7 @@ export default defineStage({
       await seen(ours, 60_000)
       await fromBubbleMenu(alpha.page, ours, CARD('menu.reply'))
       await seen(dock.getByRole('group', { name: startsWith(lead(BOX('link.replying'))) }))
-      const box = dock.getByRole('textbox', { name: RTP('box'), exact: true })
+      const box = portalBox(dock, 'mention')
       await expect(box, 'Reply puts the focus in the box').toBeFocused({ timeout: 30_000 })
       await box.fill(REPLY_FROM_ALPHA)
       await dock.getByRole('button', { name: RTP('send'), exact: true }).click()

@@ -4,7 +4,7 @@ import { expectNothingOf } from './_harness/brand-scan'
 import { COMPANY, seen, TENANT, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
-import { openBandChat } from './_harness/portal-chat' // owb-po-f4b: the draft's own page → its band's Chat → the top bar's Chat panel
+import { openBandChat, portalBox } from './_harness/portal-chat' // owb-po-f4b: the draft's own page → its band's Chat → the top bar's Chat panel
 import { words } from './_harness/words'
 
 /**
@@ -193,7 +193,7 @@ export default defineStage({
       // owb-po-f4b: the draft's own page; its band's Chat opens the draft's conversation in the top bar's Chat panel (owb-po6.4).
       await designer.go(`/orders/requests/${draftId}`)
       const thread = await openBandChat(page, 'keyboard')
-      await typeInto(thread.getByRole('textbox', { name: RTP('box'), exact: true }), ASK_WORDS)
+      await typeInto(portalBox(thread), ASK_WORDS) // owr-s1-26: its role settled by openBandChat
       const ask = thread.getByRole('checkbox', { name: PT('thread.designer.ask', { name: set.designerName }) })
       await keyOn(ask, 'Space')
       await expect(ask).toBeChecked()
