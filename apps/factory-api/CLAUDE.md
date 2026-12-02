@@ -105,6 +105,10 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
                                                 # bytes into this stack's store (FACTORY_LOCAL_FILES_DIR), through files.put
                                                 # (platform/files/seed-bytes); FACTORY_ENV local|test only; waits out the
                                                 # store account's rate limit (about 2 minutes on a fresh seed)
+    npm run first-company -w @nexus/factory-api -- --slug … --link-file <new file>  # GOLIVE step 2: the FIRST business of an
+                                                # empty database (tenant, company, system roles, the Owner invited with
+                                                # two-factor, the files account); the link only in --link-file (mode 600);
+                                                # dist: node dist/platform/admin/first-company/cli.js (platform/admin/first-company)
     npm run typecheck -w @nexus/factory-api     # B-W2b-F52: typecheck.mjs = `tsc --noEmit -p tsconfig.json`, the same
                                                 # program and options, parsed once and checked in batches of whole folders
                                                 # (a module; modules/sales by its parts, of-fx1s) with a fresh checker
