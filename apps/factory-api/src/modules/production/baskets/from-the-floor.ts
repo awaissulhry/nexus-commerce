@@ -8,7 +8,9 @@ import type { LateReason, LateState } from '@nexus/factory-domain/production/bas
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller } from '../../../core/command'
-import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+// owr-s5-31 step 1: the floor's own mark of a work order file (every floor upload of a work order is born with it).
+import { sharedWithFloorAt } from '../../../platform/files/floor-view'
 import { orderWallHolds } from '../../../platform/threads/order-wall'
 import { mayOnThread } from '../../../platform/threads/records'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
@@ -29,9 +31,10 @@ import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope'
  *     started   owr-s5-29 step 1 (P rec.js:449/472 `started ? floorSec(o) : ''`): the order is past the factory's yes — the order's
  *               own status, the rule of S2's Production now (flow-now.ts BEFORE: DRAFT, PENDING_APPROVAL); before it the card is
  *               not drawn and nothing else is read
- *     photos    the floor's photos of the order's work orders: a floor note's picture (a PHOTO of the work order the floor
- *               uploaded: shared with the site's floor, made by the system for the tablet), the quality step's photo (the same
- *               kind of file, named by its tick) and a problem's photo (a PHOTO of a help call on one of them); `shared` once a
+ *     photos    the floor's photos of the order's work orders: a floor note's picture (the basket's Photo button is one: a PHOTO of
+ *               the work order the floor uploaded, named by the note), the quality step's photo (the same kind of file, named by its
+ *               tick) and a problem's photo (a PHOTO of a help call on one of them) — owr-s5-31 step 1: ONLY the floor's own uploads
+ *               (no office maker, never a copy; see floorPhotoWhere for the mark and why); `shared` once a
  *               copy reached the customer (a PARTNER copy naming it as its source: today's POST /files/:fileId/use-on, sales or
  *               the owner — nothing else shares a floor photo). owr-s5-29 step 4: `kept` once the office kept it inside
  *               (StoredFile.keptInsideAt, below)
@@ -78,6 +81,8 @@ const BEFORE_THE_YES: readonly string[] = ['DRAFT', 'PENDING_APPROVAL']
 const ORDER_RECORD = 'SalesOrder'
 /** The audit action of a floor note (floornotes/notes.ts postFloorNote): its `after` names the message, the basket and the operation. */
 const FLOOR_NOTE_ACTION = 'production.postFloorNote'
+/** owr-s5-31 step 1: at most this many floor notes of the order's work orders are read, newest first (the card lists MAX_ROWS photos). */
+const MAX_NOTES = 500
 
 /** What a floor photo shows, as stored: the quality step's photo (its step's words) or a floor note's step; null: nothing stored. */
 export interface PhotoWhat {
@@ -87,38 +92,75 @@ export interface PhotoWhat {
 
 const textOf = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null)
 
-/**
- * owr-s5-29 step 1: what each photo shows and its basket, from what was stored with it (never guessed): the quality step's tick (its
- * photo), else the floor note that carried it (its audit row and message). A file neither names: none.
- */
-async function photoFacts(db: FactoryClient, photoIds: readonly string[], workOrderIds: readonly string[]): Promise<Map<string, { readonly what: PhotoWhat | null; readonly bundleId: string | null }>> {
-  const facts = new Map<string, { what: PhotoWhat | null; bundleId: string | null }>()
-  if (photoIds.length === 0) return facts
-  // The quality step's photo: its tick names the step (its words are the operation's checklist's) and the basket.
-  const ticks = await db.operationChecklistResult.findMany({ where: { fileId: { in: [...photoIds] } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { fileId: true, stepCode: true, workOrderOperationId: true, bundleId: true } })
-  const wordsOf = new Map<string, Map<string, string>>()
-  for (const operationId of new Set(ticks.map((tick) => tick.workOrderOperationId))) {
-    wordsOf.set(operationId, new Map((await stepsOfOperation(db, operationId)).map((step) => [step.code, step.words])))
-  }
-  for (const tick of ticks) {
-    if (tick.fileId) facts.set(tick.fileId, { what: { kind: 'QUALITY', words: wordsOf.get(tick.workOrderOperationId)?.get(tick.stepCode) ?? null }, bundleId: tick.bundleId })
-  }
-  // A floor note's picture: the note's audit row names its message, its basket and its operation; the message lists its files.
-  const rest = new Set(photoIds.filter((id) => !facts.has(id)))
-  if (rest.size === 0 || workOrderIds.length === 0) return facts
-  const notes = (
-    await db.auditLog.findMany({ where: { action: FLOOR_NOTE_ACTION, recordType: 'WorkOrder', recordId: { in: [...workOrderIds] } }, orderBy: [{ at: 'desc' }, { id: 'asc' }], take: MAX_ROWS * 2, select: { after: true } })
+/** owr-s5-31 step 1: the quality step's photo as its tick stored it (OperationChecklistResult.fileId): its step and its basket. */
+interface PhotoTick {
+  readonly fileId: string
+  readonly stepCode: string
+  readonly workOrderOperationId: string
+  readonly bundleId: string
+}
+
+/** owr-s5-31 step 1: a floor note as its audit row (production.postFloorNote) and its message stored it: the files it carried. */
+interface FloorNote {
+  readonly messageId: string
+  readonly bundleId: string | null
+  readonly operationId: string | null
+  readonly fileIds: readonly string[]
+}
+
+/** The order's floor as the reader sees it — the read's and Keep inside's ONE scope (orderFloor). */
+interface OrderFloor {
+  readonly workOrders: readonly { readonly id: string; readonly siteId: string }[]
+  readonly workOrderIds: string[]
+  readonly calls: readonly { readonly id: string; readonly workOrderId: string | null; readonly bundleId: string | null }[]
+  /** owr-s5-31 step 1: the floor's photo acts on those work orders — the quality step's ticks with a photo, oldest first … */
+  readonly ticks: readonly PhotoTick[]
+  /** … and the floor notes that carried files, newest first (at most MAX_NOTES). */
+  readonly notes: readonly FloorNote[]
+}
+
+/** owr-s5-31 step 1: the floor notes of these work orders that carried files (the note's audit row names its message; the message its files). */
+async function floorNotesOf(db: FactoryClient, workOrderIds: readonly string[]): Promise<FloorNote[]> {
+  if (workOrderIds.length === 0) return []
+  const rows = (
+    await db.auditLog.findMany({ where: { action: FLOOR_NOTE_ACTION, recordType: 'WorkOrder', recordId: { in: [...workOrderIds] } }, orderBy: [{ at: 'desc' }, { id: 'asc' }], take: MAX_NOTES, select: { after: true } })
   ).flatMap((row) => {
     const after = row.after && typeof row.after === 'object' && !Array.isArray(row.after) ? (row.after as Record<string, unknown>) : null
     const messageId = textOf(after?.messageId)
     return messageId && isUuid(messageId) ? [{ messageId, bundleId: textOf(after?.bundleId), operationId: textOf(after?.operationId) }] : []
   })
+  if (rows.length === 0) return []
+  const filesOf = new Map((await db.message.findMany({ where: { id: { in: rows.map((row) => row.messageId) } }, select: { id: true, attachmentFileIds: true } })).map((message) => [message.id, message.attachmentFileIds]))
+  return rows.flatMap((row) => {
+    const fileIds = filesOf.get(row.messageId) ?? []
+    return fileIds.length === 0 ? [] : [{ ...row, fileIds }]
+  })
+}
+
+/**
+ * owr-s5-29 step 1: what each photo shows and its basket, from what was stored with it (never guessed): the quality step's tick (its
+ * photo), else the floor note that carried it (its audit row and message). A file neither names: none. owr-s5-31 step 1: the ticks and
+ * the notes are the floor's own (orderFloor reads them once, for the read's scope and for this).
+ */
+async function photoFacts(db: FactoryClient, photoIds: readonly string[], floor: OrderFloor): Promise<Map<string, { readonly what: PhotoWhat | null; readonly bundleId: string | null }>> {
+  const facts = new Map<string, { what: PhotoWhat | null; bundleId: string | null }>()
+  if (photoIds.length === 0) return facts
+  const wanted = new Set(photoIds)
+  // The quality step's photo: its tick names the step (its words are the operation's checklist's) and the basket.
+  const ticks = floor.ticks.filter((tick) => wanted.has(tick.fileId))
+  const wordsOf = new Map<string, Map<string, string>>()
+  for (const operationId of new Set(ticks.map((tick) => tick.workOrderOperationId))) {
+    wordsOf.set(operationId, new Map((await stepsOfOperation(db, operationId)).map((step) => [step.code, step.words])))
+  }
+  for (const tick of ticks) facts.set(tick.fileId, { what: { kind: 'QUALITY', words: wordsOf.get(tick.workOrderOperationId)?.get(tick.stepCode) ?? null }, bundleId: tick.bundleId })
+  // A floor note's picture: the note's audit row names its message, its basket and its operation; the message lists its files.
+  const rest = new Set(photoIds.filter((id) => !facts.has(id)))
+  const notes = floor.notes.filter((note) => note.fileIds.some((fileId) => rest.has(fileId)))
   if (notes.length === 0) return facts
-  const filesOf = new Map((await db.message.findMany({ where: { id: { in: notes.map((note) => note.messageId) } }, select: { id: true, attachmentFileIds: true } })).map((message) => [message.id, message.attachmentFileIds]))
   const operationIds = [...new Set(notes.flatMap((note) => (note.operationId && isUuid(note.operationId) ? [note.operationId] : [])))]
   const nameOf = new Map((operationIds.length === 0 ? [] : await db.workOrderOperation.findMany({ where: { id: { in: operationIds } }, select: { id: true, name: true } })).map((operation) => [operation.id, operation.name]))
   for (const note of notes) {
-    for (const fileId of filesOf.get(note.messageId) ?? []) {
+    for (const fileId of note.fileIds) {
       if (!rest.has(fileId) || facts.has(fileId)) continue
       const step = note.operationId ? (nameOf.get(note.operationId) ?? null) : null
       facts.set(fileId, { what: step ? { kind: 'STEP', words: step } : null, bundleId: note.bundleId })
@@ -153,26 +195,58 @@ async function reachedOrder(caller: CommandCaller, actor: Actor, salesOrderId: s
   return order && can(actor, WORKORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? order : null
 }
 
-/** The order's work orders the reader sees (workorders.view: the brand wall) and their help calls — the read's and Keep inside's ONE scope. */
-async function orderFloor(db: FactoryClient, actor: Actor, orderId: string) {
-  const workOrders = await db.workOrder.findMany({ where: { AND: [workOrderWhere(actor, WORKORDERS_VIEW), { sizes: { some: { salesOrderLine: { is: { orderId } } } } }] }, select: { id: true } })
+/**
+ * The order's work orders the reader sees (workorders.view: the brand wall), their help calls and (owr-s5-31 step 1) the floor's photo
+ * acts on them: the quality step's ticks with a photo and the floor notes that carried files — the read's and Keep inside's ONE scope.
+ */
+async function orderFloor(db: FactoryClient, actor: Actor, orderId: string): Promise<OrderFloor> {
+  const workOrders = await db.workOrder.findMany({ where: { AND: [workOrderWhere(actor, WORKORDERS_VIEW), { sizes: { some: { salesOrderLine: { is: { orderId } } } } }] }, select: { id: true, siteId: true } })
   const workOrderIds = workOrders.map((workOrder) => workOrder.id)
-  const calls = workOrderIds.length === 0 ? [] : await db.helpCall.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, workOrderId: true, bundleId: true } })
-  return { workOrderIds, calls }
+  if (workOrderIds.length === 0) return { workOrders, workOrderIds, calls: [], ticks: [], notes: [] }
+  const calls = await db.helpCall.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, workOrderId: true, bundleId: true } })
+  const ticks = (
+    await db.operationChecklistResult.findMany({ where: { workOrderId: { in: workOrderIds }, fileId: { not: null } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { fileId: true, stepCode: true, workOrderOperationId: true, bundleId: true } })
+  ).flatMap((tick) => (tick.fileId ? [{ fileId: tick.fileId, stepCode: tick.stepCode, workOrderOperationId: tick.workOrderOperationId, bundleId: tick.bundleId }] : []))
+  return { workOrders, workOrderIds, calls, ticks, notes: await floorNotesOf(db, workOrderIds) }
 }
 
 /**
- * A floor photo of those work orders: a PHOTO the system made for the floor of one of them (a floor note's picture, the quality step's
- * photo: OFFICE + FLOOR, shared with its site's floor) or a problem's photo (a PHOTO of one of their help calls); AVAILABLE only.
+ * A floor photo of those work orders — owr-s5-31 step 1 (look10 S5-19 (1); the lead d3 12-02: "createdById null ALONE is too wide"):
+ * ONLY the floor's own uploads, by the narrowest mark the floor's paths store. Every one of them goes through the site's SYSTEM uploader
+ * (floornotes siteUploader, calls/floor.ts siteUploader), and the files platform writes `createdById` only for an office caller
+ * (platform/files/files.ts requestUpload and recordGeneratedFile), so a floor upload is born with:
+ *
+ *   kind PHOTO, AVAILABLE                  a picture the office may decide on (a floor note's short clip is a PHOTO too; a voice
+ *                                          message, AUDIO, is not)
+ *   createdById null                       no office maker: an office upload on the work order, shared with the floor or not, is out
+ *   sourceFileId null                      never a copy: an office "Use on" copy, a restored or renamed version (each names its
+ *                                          source) is out
+ *   and ONE of:
+ *   · a work order's file shared with the work order's own site floor (sharedWithFloorAt, the mark every floor upload of a work order
+ *     is born with: OFFICE + FLOOR, floorSiteId the site) that a floor PHOTO ACT names — the quality step's tick (photo.ts completePhoto:
+ *     OperationChecklistResult.fileId) or a floor note (floornotes/notes.ts postFloorNote, its audit row production.postFloorNote: the
+ *     basket's Photo button, the Operation screen's note, a photo for an office ask). The basket chat's photo is born the same way
+ *     (platform/threads/floor/write.ts) but its act is the chat (audit threads.postFloorChat): its one path is the chat, as the design's
+ *     chat photo carries no `fph` (P fplus.js:91 fphotosOf; only fphoto and qcPass make one). An upload no note named yet is not listed.
+ *   · a problem's photo: a PHOTO of one of their help calls (calls/floor.ts announceCallFile; an office file on a call has its maker)
+ *
+ * The read and Keep inside ask THIS where, so Keep inside answers "Photo not found." for every file the card does not list.
  */
-function floorPhotoWhere(floor: { readonly workOrderIds: readonly string[]; readonly calls: readonly { readonly id: string }[] }): Prisma.StoredFileWhereInput {
+function floorPhotoWhere(floor: OrderFloor): Prisma.StoredFileWhereInput {
+  const named = [...new Set([...floor.ticks.map((tick) => tick.fileId), ...floor.notes.flatMap((note) => note.fileIds)])]
+  const sites = new Map<string, string[]>()
+  for (const workOrder of floor.workOrders) sites.set(workOrder.siteId, [...(sites.get(workOrder.siteId) ?? []), workOrder.id])
+  const branches: Prisma.StoredFileWhereInput[] = [
+    ...(named.length === 0 ? [] : [...sites].map(([siteId, recordIds]): Prisma.StoredFileWhereInput => ({ recordType: 'WorkOrder', recordId: { in: recordIds }, id: { in: named }, ...sharedWithFloorAt(siteId) }))),
+    ...(floor.calls.length === 0 ? [] : [{ recordType: 'HelpCall', recordId: { in: floor.calls.map((call) => call.id) } }]),
+  ]
   return {
     kind: 'PHOTO',
     status: 'AVAILABLE',
-    OR: [
-      { recordType: 'WorkOrder', recordId: { in: [...floor.workOrderIds] }, createdById: SYSTEM_ACTOR_ID, floorSiteId: { not: null } },
-      ...(floor.calls.length > 0 ? [{ recordType: 'HelpCall', recordId: { in: floor.calls.map((call) => call.id) } }] : []),
-    ],
+    createdById: null,
+    sourceFileId: null,
+    // Nothing named and no help call: a where that matches no file.
+    OR: branches.length > 0 ? branches : [{ id: { in: [] } }],
   }
 }
 
@@ -193,9 +267,9 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
     const bundles = await db.bundle.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, code: true, workOrderId: true, status: true } })
     const codeOf = new Map(bundles.map((bundle) => [bundle.id, bundle.code]))
 
-    // Photos: the floor notes' pictures and the quality step's photos (made for the tablet by the system, shared with the site's floor)
-    // and problems' photos. owr-s5-29 step 4: + whether the office kept it inside (the office's own column; the floor and the partner
-    // roles have no grant on it).
+    // Photos: the floor notes' pictures and the quality step's photos (the floor's own uploads that a note or a tick names) and problems'
+    // photos (owr-s5-31 step 1: floorPhotoWhere). owr-s5-29 step 4: + whether the office kept it inside (the office's own column; the
+    // floor and the partner roles have no grant on it).
     const callOf = new Map(floor.calls.map((call) => [call.id, call]))
     const photos = await db.storedFile.findMany({
       where: floorPhotoWhere(floor),
@@ -207,7 +281,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
       photos.length === 0 ? [] : (await db.storedFile.findMany({ where: { sourceFileId: { in: photos.map((photo) => photo.id) }, visibility: { has: 'PARTNER' }, status: { not: 'DELETED' } }, select: { sourceFileId: true } })).map((row) => row.sourceFileId),
     )
     // owr-s5-29 step 1: what each photo shows and its basket, as stored.
-    const facts = await photoFacts(db, photos.filter((photo) => photo.recordType === 'WorkOrder').map((photo) => photo.id), workOrderIds)
+    const facts = await photoFacts(db, photos.filter((photo) => photo.recordType === 'WorkOrder').map((photo) => photo.id), floor)
 
     // Will be late: each warning, about its basket or the whole work order (then the work order's live baskets).
     const lates = await db.floorLateWarning.findMany({ where: { workOrderId: { in: workOrderIds } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: MAX_ROWS, select: { id: true, siteId: true, workOrderId: true, bundleId: true, days: true, reason: true, state: true, createdAt: true, version: true, workerId: true } })

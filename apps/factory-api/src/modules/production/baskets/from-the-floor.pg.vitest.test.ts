@@ -37,6 +37,15 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *            the floor roles never read keptInsideAt / keptInsideById and the floor never writes them (no column grant:
  *            ownership/files.json hiddenColumns, "permission denied" — as files-voice-duration.pg proves durationSeconds)
  *
+ * owr-s5-31 (build/briefs/owr-s5-31.md; look10 S5-19 (1), (3)):
+ *   step 1   ONLY the floor's own uploads are listed (from-the-floor.ts floorPhotoWhere): the floor's files are planted as its paths
+ *            store them — createdById NULL (the files platform writes a maker only for an office caller), never SYSTEM_ACTOR_ID, not a
+ *            copy, OFFICE + FLOOR at the work order's site — and named by their act (the Photo button's and the Operation screen's
+ *            floor note, the quality step's tick) or on a help call. Each floor kind IS listed; an office-made photo shared with the
+ *            floor, the basket chat's photo and voice message, the cutting hide's photo, an upload no note named, an office "Use on" copy
+ *            and a copy without a maker are NOT, and Keep inside on each answers 404 "Photo not found."
+ *   step 2   the photo's and the warning's basket is the floor's NAME ("B-0001J2", ./name basketNameOfCode), never the card code
+ *
  * Rows only an upload, a note or the floor reaches are planted by the owner with every trigger off (as the files PG tests do).
  */
 
@@ -122,8 +131,10 @@ let minutes = 0
 const nextMoment = (): string => new Date(Date.UTC(2026, 10, 30, 8, ++minutes)).toISOString()
 
 /**
- * A file planted by the owner, every NOT NULL column named: by default an AVAILABLE floor photo of WO-0001 the system made for A1's floor
- * (a floor note's picture or the quality step's photo: OFFICE + FLOOR, created by the system). `changes` override any column.
+ * A file planted by the owner, every NOT NULL column named: by default an AVAILABLE floor upload of WO-0001 for A1's floor, AS the floor's
+ * paths store it (owr-s5-31 step 1): OFFICE + FLOOR at A1, createdById NULL — the site's system uploader is no office caller, and
+ * platform/files/files.ts writes a maker only for one — and no source (not a copy). The file alone is not listed: a floor act names it
+ * (plantFloorPhoto, plantTick). `changes` override any column.
  */
 async function plantFile(changes: Record<string, unknown> = {}): Promise<string> {
   const id = newId()
@@ -145,7 +156,7 @@ async function plantFile(changes: Record<string, unknown> = {}): Promise<string>
     visibility: ['OFFICE', 'FLOOR'],
     floorSiteId: A.siteA1,
     priced: false,
-    createdById: SYSTEM_ACTOR_ID,
+    createdById: null,
     createdAt: nextMoment(),
     ...changes,
   }
@@ -182,6 +193,43 @@ async function plantNoteAudit(after: { readonly messageId: string; readonly bund
   )
 }
 
+/** owr-s5-31 step 1: a floor note on WO-0001's thread naming `files` — its message and its audit row, as postFloorNote writes them. */
+async function plantNote(files: readonly string[], about: { readonly bundleId: string | null; readonly operationId: string | null }): Promise<string> {
+  const messageId = await plantMessage(await threadOf('WorkOrder', A.wo1, null), files, { shared: false })
+  await plantNoteAudit({ messageId, ...about })
+  return messageId
+}
+
+/**
+ * owr-s5-31 step 1: a floor photo as the basket's Photo button makes it — the floor's upload (plantFile's default) and the floor note
+ * that names it: tile OTHER, the basket, no operation (floor/basket/photo/model.ts photoNotePayload). `changes` override the file's columns.
+ */
+async function plantFloorPhoto(changes: Record<string, unknown> = {}): Promise<string> {
+  const id = await plantFile(changes)
+  await plantNote([id], { bundleId: A.bundle1, operationId: null })
+  return id
+}
+
+/** The quality step's tick that names a photo (OperationChecklistResult.fileId: baskets/photo.ts completePhoto), on the QC operation. */
+async function plantTick(fileId: string, bundleId: string): Promise<void> {
+  await replica(
+    `INSERT INTO "OperationChecklistResult" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", "stepCode", outcome, "serverTime", "fileId") VALUES ($1, $2, $3, $4, $5, $6, 'PHOTO_FRONT', 'DONE', now(), $7)`,
+    [newId(), A.tenant, A.siteA1, A.wo1, A.qc, bundleId, fileId],
+  )
+}
+
+/** owr-s5-31 step 1: a problem the floor sent on a basket of WO-0001 (a help call at A1; its type and station: the seed's, else made up). */
+async function plantCall(bundleId: string): Promise<string> {
+  const id = newId()
+  const type = (await admin<{ id: string }>('SELECT id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY code LIMIT 1', [A.tenant, A.siteA1]))[0]?.id ?? newId()
+  const station = (await admin<{ id: string }>('SELECT id FROM "Station" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY id LIMIT 1', [A.tenant, A.siteA1]))[0]?.id ?? newId()
+  await replica(
+    `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "workOrderId", "bundleId", status, "sentAt", version, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, 'SENT', now(), 1, now(), now())`,
+    [id, A.tenant, A.siteA1, type, station, A.wo1, bundleId],
+  )
+  return id
+}
+
 beforeAll(async () => {
   h = await startHarness('from_the_floor')
   await seedCore({ db: h.database, namespace: ns })
@@ -214,18 +262,14 @@ describe('owr-s5-29 step 1 — what each photo shows, as stored (P fplus.js:195 
     )
     // The quality step's photo: the file and its tick (OperationChecklistResult.fileId), on basket 2.
     ids.quality = await plantFile()
-    await replica(
-      `INSERT INTO "OperationChecklistResult" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", "stepCode", outcome, "serverTime", "fileId") VALUES ($1, $2, $3, $4, $5, $6, 'PHOTO_FRONT', 'DONE', now(), $7)`,
-      [newId(), A.tenant, A.siteA1, A.wo1, A.qc, A.bundle2, ids.quality],
-    )
+    await plantTick(ids.quality, A.bundle2)
     // A floor note's picture at Op 20 on basket 1: the note's message lists the file, its audit row names the basket and the operation.
-    const thread = await threadOf('WorkOrder', A.wo1, null)
     ids.note = await plantFile()
-    await plantNoteAudit({ messageId: await plantMessage(thread, [ids.note], { shared: false }), bundleId: A.bundle1, operationId: A.sew })
+    await plantNote([ids.note], { bundleId: A.bundle1, operationId: A.sew })
     // A note that named the basket and no operation (the basket's Photo tile sends none).
     ids.noteNoStep = await plantFile()
-    await plantNoteAudit({ messageId: await plantMessage(thread, [ids.noteNoStep], { shared: false }), bundleId: A.bundle2, operationId: null })
-    // A floor photo nothing names (no tick, no note).
+    await plantNote([ids.noteNoStep], { bundleId: A.bundle2, operationId: null })
+    // A floor upload nothing names (no tick, no note).
     ids.plain = await plantFile()
   })
 
@@ -242,8 +286,10 @@ describe('owr-s5-29 step 1 — what each photo shows, as stored (P fplus.js:195 
     expect(photoOf(read, ids.noteNoStep)).toMatchObject({ what: null, basketCode: await codeOf(A.bundle2) })
   })
 
-  it('a floor photo nothing names: `what` null and no basket — never a guess', async () => {
-    expect(photoOf(await readAs('sales'), ids.plain)).toMatchObject({ what: null, basketCode: null })
+  // owr-s5-31 step 1 (pin moved to the new truth): a floor upload no tick and no note names is not one of the floor's photos for the office
+  // (an upload whose note never went, the basket chat's photo): it is not listed — before, it was listed with `what` null and no basket.
+  it('a floor upload nothing names (no tick, no note) is not listed — never a guess', async () => {
+    expect(photoOf(await readAs('sales'), ids.plain)).toBeUndefined()
   })
 
   it('the answer carries no price key and no customer name; step 2: "Changed on the floor" (`changes`) left it', async () => {
@@ -293,7 +339,7 @@ describe('owr-s5-29 step 1 — the photos the customer has (P round 36 W3-26: "x
     const before = await readAs('sales')
     expect(typeof before.customerPhotos.fromChat).toBe('number')
     // A floor photo shared with the customer: the PARTNER copy on the order (today's use-on writes it).
-    const floorPhoto = await plantFile()
+    const floorPhoto = await plantFloorPhoto()
     await plantFile({ recordType: 'SalesOrder', recordId: A.order, visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, partyId: A.p1, sourceFileId: floorPhoto, createdById: newId() })
     // The order's chat: two photos shared with the customer count; a held message, an erased one, an office note and an office-only
     // file of a shared message do not.
@@ -343,7 +389,7 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.
   const refusalOf = (body: Json): string => String(body.error?.issues?.[0]?.path ?? '')
 
   it('the office keeps a floor photo inside: the read says `kept` after a "reload" (no page memory), with its audit row; once — a second keep answers in words', async () => {
-    const photo = await plantFile()
+    const photo = await plantFloorPhoto()
     expect(photoOf(await readAs('sales'), photo)).toMatchObject({ kept: false, shared: false })
     const kept = await ok('sales', 'POST', keepUrl(photo), { salesOrderId: A.order })
     expect(kept).toMatchObject({ photo: { fileId: photo, kept: true }, replayed: false })
@@ -363,7 +409,7 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.
   })
 
   it('owr-s5-30: a keep writes ONE office row on the ORDER\'s Changes (FLOOR_PHOTO_KEPT, a lock; its after = the file id only), never a row the portal reads', async () => {
-    const photo = await plantFile()
+    const photo = await plantFloorPhoto()
     await ok('sales', 'POST', keepUrl(photo), { salesOrderId: A.order })
     const rows = await admin<{ audience: string; after: Json }>('SELECT audience, after FROM "AuditLog" WHERE action = $1 AND "recordType" = $2 AND "recordId" = $3 AND after->>\'fileId\' = $4', ['production.keepFloorPhoto', 'SalesOrder', A.order, photo])
     expect(rows).toHaveLength(1)
@@ -382,7 +428,7 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.
   })
 
   it('the same key again answers the first keep (replayed), nothing written twice', async () => {
-    const photo = await plantFile()
+    const photo = await plantFloorPhoto()
     const key = `ftf-keep-${run}`
     const send = () => app.inject({ method: 'POST', url: keepUrl(photo), headers: { 'x-test-session': 'sales', 'idempotency-key': key }, payload: { salesOrderId: A.order } })
     const first = await send()
@@ -394,7 +440,7 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.
   })
 
   it('a photo the customer has (a PARTNER copy names it) answers in words (409), and stays not kept', async () => {
-    const photo = await plantFile()
+    const photo = await plantFloorPhoto()
     await plantFile({ recordType: 'SalesOrder', recordId: A.order, visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, partyId: A.p1, sourceFileId: photo, createdById: newId() })
     const refused = await call('sales', 'POST', keepUrl(photo), { salesOrderId: A.order })
     expect(refused.statusCode, refused.body).toBe(409)
@@ -403,7 +449,7 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.
   })
 
   it('without files.manage: refused at the route (403); files.manage only over another customer: refused by the handler (403, in words); nothing kept', async () => {
-    const photo = await plantFile()
+    const photo = await plantFloorPhoto()
     expect((await call('noManage', 'POST', keepUrl(photo), { salesOrderId: A.order })).statusCode).toBe(403)
     const other = await call('manageOtherCustomer', 'POST', keepUrl(photo), { salesOrderId: A.order })
     expect(other.statusCode, other.body).toBe(403)
@@ -412,7 +458,7 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.
   })
 
   it('the brand wall: another customer\'s person, an order nobody reaches, a file that is not one of the order\'s floor photos — all "Photo not found." (404)', async () => {
-    const photo = await plantFile()
+    const photo = await plantFloorPhoto()
     const notFound = async (session: string, fileId: string, salesOrderId: string) => {
       const answer = await call(session, 'POST', keepUrl(fileId), { salesOrderId })
       expect(answer.statusCode, answer.body).toBe(404)
@@ -427,7 +473,7 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.
   })
 
   it('a floor device and a portal person are refused at the route (403)', async () => {
-    const photo = await plantFile()
+    const photo = await plantFloorPhoto()
     expect((await call('floor', 'POST', keepUrl(photo), { salesOrderId: A.order })).statusCode).toBe(403)
     expect((await call('portal', 'POST', keepUrl(photo), { salesOrderId: A.order })).statusCode).toBe(403)
     expect((await keptOf(photo)).keptInsideAt).toBeNull()
@@ -461,5 +507,76 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A; P fplus.
     const read = await readAs('sales')
     for (const photo of read.photos as Json[]) expect(typeof photo.kept).toBe('boolean')
     expect((read.photos as Json[]).some((photo) => photo.kept === true)).toBe(true)
+  })
+})
+
+describe('owr-s5-31 step 1 — ONLY the floor\'s own uploads reach the card (floorPhotoWhere: no office maker, never a copy, named by a floor act)', () => {
+  const keepUrl = (fileId: string) => `/production/baskets/from-the-floor/photos/${fileId}/keep`
+  const listed = { basket: '', quality: '', note: '', problem: '' }
+  const notListed: Record<string, string> = {}
+
+  beforeAll(async () => {
+    // Each floor kind, as its path stores it (plantFile's default: no maker, not a copy, OFFICE + FLOOR at A1):
+    // the basket's Photo button — a floor note (tile OTHER, the basket, no operation) names the upload;
+    listed.basket = await plantFloorPhoto()
+    // the quality step's photo — its tick names it (baskets/photo.ts);
+    listed.quality = await plantFile()
+    await plantTick(listed.quality, A.bundle2)
+    // the Operation screen's floor note — the basket and the operation;
+    listed.note = await plantFile()
+    await plantNote([listed.note], { bundleId: A.bundle2, operationId: A.sew })
+    // a problem's photo — a PHOTO of the floor's help call on basket 2 (calls/floor.ts announceCallFile: OFFICE + FLOOR at the call's site).
+    listed.problem = await plantFile({ recordType: 'HelpCall', recordId: await plantCall(A.bundle2) })
+
+    // NOT the floor's own (each named where a floor note could name it, so only the mark keeps it out):
+    // an office person's photo of the work order shared with A1's floor (files.ts requestUpload writes the office maker), named by a note;
+    notListed.officeShared = await plantFile({ createdById: newId() })
+    await plantNote([notListed.officeShared], { bundleId: A.bundle1, operationId: null })
+    // the basket chat's photo — the same upload, but its act is the chat (threads.postFloorChat): a message, no floor note's audit row;
+    notListed.chatPhoto = await plantFile()
+    await plantMessage(await threadOf('WorkOrder', A.wo1, null), [notListed.chatPhoto], { shared: false })
+    // the basket chat's voice message — another KIND: AUDIO of the work order, OFFICE + FLOOR, no maker (threads/floor/write.ts);
+    notListed.chatVoice = await plantFile({ kind: 'AUDIO', contentType: 'audio/webm', originalName: `made-up-voice-${run}.webm` })
+    await plantNote([notListed.chatVoice], { bundleId: A.bundle1, operationId: null })
+    // the cutting hide's photo — another RECORD: a PHOTO of a Hide, OFFICE + FLOOR, no maker (production/cutting/photos.ts);
+    notListed.hide = await plantFile({ recordType: 'Hide', recordId: newId() })
+    // an upload no note named yet (the Photo button's note still waits in the device's queue);
+    notListed.orphan = await plantFile()
+    // an office "Use on" copy on the work order, as platform/files/use-on.ts writes it: the office's, office only, naming its source;
+    notListed.useOn = await plantFile({ visibility: ['OFFICE'], floorSiteId: null, sourceFileId: listed.basket, createdById: newId() })
+    // a copy without a maker, shared with the floor and named by a note (a version restored by the system: versions.ts) — still a copy.
+    notListed.copy = await plantFile({ sourceFileId: listed.note })
+    await plantNote([notListed.copy], { bundleId: A.bundle1, operationId: null })
+  })
+
+  it('each floor kind IS listed: the basket\'s Photo button, the quality step\'s photo, the floor note\'s picture, the problem\'s photo', async () => {
+    const read = await readAs('sales')
+    expect(photoOf(read, listed.basket)).toMatchObject({ what: null, basketCode: await codeOf(A.bundle1), workOrderId: A.wo1, shared: false, kept: false })
+    expect(photoOf(read, listed.quality)).toMatchObject({ what: { kind: 'QUALITY' }, basketCode: await codeOf(A.bundle2), workOrderId: A.wo1 })
+    expect(photoOf(read, listed.note)).toMatchObject({ what: { kind: 'STEP' }, basketCode: await codeOf(A.bundle2), workOrderId: A.wo1 })
+    expect(photoOf(read, listed.problem)).toMatchObject({ what: null, basketCode: await codeOf(A.bundle2), workOrderId: A.wo1 })
+  })
+
+  it('none of the others is listed, and Keep inside on each answers 404 "Photo not found." — nothing kept', async () => {
+    const read = await readAs('sales')
+    for (const [name, fileId] of Object.entries(notListed)) {
+      expect(photoOf(read, fileId), name).toBeUndefined()
+      const answer = await call('sales', 'POST', keepUrl(fileId), { salesOrderId: A.order })
+      expect(answer.statusCode, `${name}: ${answer.body}`).toBe(404)
+      expect(answer.body, name).toContain('Photo not found.')
+      expect((await admin<{ keptInsideAt: Date | null }>('SELECT "keptInsideAt" FROM "StoredFile" WHERE id = $1', [fileId]))[0]!.keptInsideAt, name).toBeNull()
+    }
+  })
+
+  it('the files of the floor are as its paths store them: no maker, not a copy (never SYSTEM_ACTOR_ID: the file store writes none for the floor)', async () => {
+    const rows = await admin<{ id: string; createdById: string | null; sourceFileId: string | null }>('SELECT id, "createdById", "sourceFileId" FROM "StoredFile" WHERE id = ANY($1::uuid[])', [Object.values(listed)])
+    expect(rows).toHaveLength(4)
+    for (const row of rows) expect(row).toMatchObject({ createdById: null, sourceFileId: null })
+  })
+
+  it('Keep inside reaches a problem\'s photo as the card lists it (the help call\'s branch of the same where)', async () => {
+    const kept = await ok('sales', 'POST', keepUrl(listed.problem), { salesOrderId: A.order })
+    expect(kept).toMatchObject({ photo: { fileId: listed.problem, kept: true } })
+    expect(photoOf(await readAs('sales'), listed.problem)).toMatchObject({ kept: true })
   })
 })
