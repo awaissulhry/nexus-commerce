@@ -41,6 +41,10 @@ export const manifest = defineManifest({
   // which every reader of the card holds); the act's right is the handler's, on THAT order (./from-the-floor.ts mayDecideOnFloorPhoto:
   // files.upload + files.manage, OR orders.manage on the order) — so sales, who holds no files.manage, reaches the handler.
   'POST /production/baskets/from-the-floor/photos/:fileId/keep': { audiences: ['office'], permission: 'workorders.view', scope: 'record' },
+  // owr-s5-32 step 2: Share with the customer — THE NAMED EXCEPTION (./from-the-floor.ts shareFloorPhoto): the office only (a floor device, a
+  // portal and a link are refused here), the card's read right here; the act's right on THAT order in the handler (the same as Keep
+  // inside). The generic POST /files/:fileId/use-on keeps its own rule (platform/files: files.manage to share outside).
+  'POST /production/baskets/from-the-floor/photos/:fileId/share': { audiences: ['office'], permission: 'workorders.view', scope: 'record' },
   // owb-fl-lm4 (S5 LM round): the team leader's Team card — People missing today and ONE Ask the office for help (floor.lead, the
   // device's own site; the handler checks the worker leads a team there) — and the office's line of the open asks (production.calls
   // .view; Done is today's POST /production/calls/:callId/solve, production.calls.answer).

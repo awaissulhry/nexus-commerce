@@ -205,6 +205,19 @@ export const keepPhotoContract = defineContract({
   response: { 200: output({ photo: output({ fileId: id(), kept: z.boolean(), keptAt: instant() }), replayed: z.boolean() }) },
 })
 
+/**
+ * owr-s5-32 step 2 (the lead d3 "RIGHTS = A"; P fplus.js:213 fphShare): POST /production/baskets/from-the-floor/photos/:fileId/share — the
+ * named exception (./from-the-floor.ts shareFloorPhoto): ONE floor photo of the order shared with the order's own customer, once. The body
+ * names the order only — never a party, a record or a sharing (a strict body: anything else is a 400). 201 a new share (its copy on the
+ * order), 200 a resend of its key (`replayed`).
+ */
+const sharePhotoAnswer = output({ photo: output({ fileId: id(), shared: z.boolean(), copyFileId: id() }), replayed: z.boolean() })
+export const sharePhotoContract = defineContract({
+  params: input({ fileId: id() }),
+  body: input({ salesOrderId: id() }),
+  response: { 201: sharePhotoAnswer, 200: sharePhotoAnswer },
+})
+
 export const lateAnswerContract = defineContract({
   params: input({ id: id() }),
   body: input({ state: z.enum(['KEPT', 'CHANGED']), version: z.number().int().min(1).optional() }),
