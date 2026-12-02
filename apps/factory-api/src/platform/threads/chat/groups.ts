@@ -228,7 +228,16 @@ export async function createOfficeGroup(caller: CommandCaller, body: GroupInput 
     return { party: found, picks: new Set(await pickListIds(client, found.id)) }
   })
   const people = startingPeople(context.actorId, body.people, picks, OFFICE_DOOR)
-  const groupId = await makeGroup(caller, { partyId: party.id, companyId: party.companyId, name, tone: body.tone ?? 'blue', icon: body.icon ?? 'users', people, makerId: context.actorId }, idempotencyKey)
+  // owr-b-42 (plan row 14; the Owner's end list 12, his yes 2026-12-02): a customer of EVERY company (no company of its own) gives its
+  // new group the company of the page it is made on (the office web sends it: x-factory-company), as an order of that customer is
+  // one company's — so another company's people do not see it. The maker must hold the group right in THAT company too. No page
+  // company (a session with none): no company, as before. The customer's General stays the customer's one line (not touched).
+  const companyId = party.companyId ?? context.companyId ?? null
+  if (companyId !== party.companyId) {
+    const at = { companyId, partyId: party.id }
+    if (!(can(actor, THREADS_GROUPS_MANAGE_OWN, at) || can(actor, THREADS_GROUPS_MANAGE, at))) throw new NotFoundError(CUSTOMER_NOT_FOUND)
+  }
+  const groupId = await makeGroup(caller, { partyId: party.id, companyId, name, tone: body.tone ?? 'blue', icon: body.icon ?? 'users', people, makerId: context.actorId }, idempotencyKey)
   return answerOf(groupId, 1, await caller.withClient((client) => groupRow(client, officeRowReader(context), groupId)))
 }
 
