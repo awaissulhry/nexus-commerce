@@ -16,7 +16,7 @@ import type { Department } from '../../department/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { absAmount, euroWords } from '../decimal-sum'
 import { DeptDots } from '../../orders-sheet/view/DeptDots' // owr-s4-20d (K17): the ONE department bar part, read-only reuse
-import { addPieceHrefOf, equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayDeleteDraft, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
+import { equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayDeleteDraft, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type HrefAct, type PriceColumn, type PricesDoor, type SheetRow, type Totals } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 
 /**
@@ -41,7 +41,8 @@ export interface PricesContext {
   /** The department of a stage number (the line's "Where it is"). */
   readonly department: (no: number) => Department | null
   /** Where an order opens for an act: its page ("Open"), or the page that holds the act (Send…, Confirm, Withdraw, Ask to cancel). */
-  readonly hrefOf: (order: PriceOrder, act?: RowAct) => string
+  /** The row's own page; `act` asks it for an act (the act column's, or the "+": `add`, owr-s4-35). */
+  readonly hrefOf: (order: PriceOrder, act?: HrefAct) => string
   readonly onToggle: (orderKey: string) => void
   readonly onEqual: (order: PriceOrder, line: PriceLine) => void
   readonly onBack: (order: PriceOrder, line: PriceLine) => void
@@ -139,7 +140,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
     const shut = ctx.shut.has(key)
     const name = orderNameOf(order, ctx.door, t, locale) // owr-s4-16: a SENT order on the portal "Your order 7"
     const steps = orderStepsOf(order) // owr-s4-20d (K17)
-    const addPiece = mayAddPiece(order, ctx.door, ctx.acts) // owr-s4-21: the office's "+"
+    const addPiece = mayAddPiece(order, ctx.door, ctx.acts) // owr-s4-21: the "+"; owr-s4-35: also a DRAFT / SENT request (office), a DRAFT (portal)
     const onBin = ctx.onDeleteDraft && mayDeleteDraft(order, ctx.door, ctx.acts) ? ctx.onDeleteDraft : null // owr-s4-23: the draft's bin
     // owr-s4-23 (look S4 K22): the P row's own sizes (prices-sheet.css `.fw-prs-id.fw-prs-id-order`) — the C and totals rows keep theirs
     // owr-s4-26 (look round 5 part 4): `is-act` — the row holds an act ("+" or bin), so its name keeps the act's room (prices-sheet.css)
@@ -161,10 +162,12 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         {/* owr-s4-21 (prototype js/sheet.js:127 `canEditOrder … ibtn('sheetAddLine', o.id, 'plus', 'Add a piece to this order', 'ghost')`,
             css/v2.css:458 `.idc .ibtn{width:26px;height:26px}`, base.css:141 `.ibtn.ghost`): the office's "+" after the name and the bar,
             on a CONFIRMED order (`mayAddPiece`, core.js:496 canEditOrder) — a door to S2's `?tab=lines&add=1` (the order's Lines tab and
-            "Add a line" once). Not at the portal, not on a request row, not on a phone card (oplus.js:59). Its words are its name and its tip. */}
+            "Add a line" once). owr-s4-35 (full list row 1): also on a DRAFT or SENT request in the office and on a DRAFT at the portal — a
+            door to S2's `?draft=<id>&add=1` (each door's own `hrefOf(order, 'add')`). Not on a phone card (oplus.js:59). Its words are its
+            name and its tip. */}
         {addPiece && (
           <Button asChild size="sm" variant="quiet" className="icon fw-prs-add">
-            <Link href={addPieceHrefOf(ctx.hrefOf(order))} title={t('id.addPiece')} aria-label={t('id.addPiece')}>
+            <Link href={ctx.hrefOf(order, 'add')} title={t('id.addPiece')} aria-label={t('id.addPiece')}>
               <Plus size={16} aria-hidden />
             </Link>
           </Button>

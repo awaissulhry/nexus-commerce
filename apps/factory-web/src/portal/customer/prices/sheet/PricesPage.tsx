@@ -97,7 +97,7 @@ function Open() {
     },
     [api, load],
   )
-  const hrefOf = useCallback((order: Parameters<typeof portalOrderHref>[1]) => portalOrderHref(frame.prefix, order), [frame.prefix])
+  const hrefOf = useCallback((order: Parameters<typeof portalOrderHref>[1], act?: Parameters<typeof portalOrderHref>[2]) => portalOrderHref(frame.prefix, order, act), [frame.prefix])
   const acts = useMemo(() => portalActsOf(frame.me.permissions, frame.me.preview), [frame.me.permissions, frame.me.preview])
 
   return (
