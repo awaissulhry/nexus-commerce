@@ -4,6 +4,8 @@ import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+// owr-s5-35: the name of the copy the customer receives (the design's words in the order's language, never the floor's upload name).
+import { sharedPhotoName } from '@nexus/factory-domain/production/baskets/share-name'
 import type { LateReason, LateState } from '@nexus/factory-domain/production/baskets/signals'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -207,7 +209,7 @@ async function mayReadOrderChat(db: FactoryClient, context: OfficeContext, actor
 
 /** The order as the reader reaches it: workorders.view over its customer (the brand wall); else null. */
 async function reachedOrder(caller: CommandCaller, actor: Actor, salesOrderId: string) {
-  const order = isUuid(salesOrderId) ? await caller.withClient((db) => db.salesOrder.findUnique({ where: { id: salesOrderId }, select: { id: true, companyId: true, partyId: true, status: true } })) : null
+  const order = isUuid(salesOrderId) ? await caller.withClient((db) => db.salesOrder.findUnique({ where: { id: salesOrderId }, select: { id: true, companyId: true, partyId: true, status: true, language: true } })) : null
   return order && can(actor, WORKORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? order : null
 }
 
@@ -508,7 +510,11 @@ export async function shareFloorPhoto(caller: CommandCaller, fileId: string, bod
       ? await caller.withClient(async (db) => {
           const floor = await orderFloor(db, actor, order.id)
           if (floor.workOrderIds.length === 0) return null
-          return db.storedFile.findFirst({ where: { AND: [{ id: fileId }, floorPhotoWhere(floor)] }, select: { id: true, companyId: true, recordType: true, recordId: true, versionNo: true, priced: true } })
+          const found = await db.storedFile.findFirst({ where: { AND: [{ id: fileId }, floorPhotoWhere(floor)] }, select: { id: true, companyId: true, recordType: true, recordId: true, versionNo: true, priced: true, contentType: true } })
+          if (!found) return null
+          // owr-s5-35: what it shows, as stored (the card's title): the copy is named by it.
+          const what = found.recordType === 'WorkOrder' ? ((await photoFacts(db, [found.id], floor)).get(found.id)?.what ?? null) : null
+          return { ...found, what }
         })
       : null
   // Never another company's file, never a priced one: as unknown as a wrong id.
@@ -516,7 +522,10 @@ export async function shareFloorPhoto(caller: CommandCaller, fileId: string, bod
   // 2. The right on THIS order, in words.
   if (!mayDecideOnFloorPhoto(actor, order)) throw new ForbiddenError(SHARE_WORDS.needsRights)
   // The copy's bytes, outside the transaction (as use-on): the order's record, OFFICE + PARTNER, the order's own customer and company.
-  const prepared = await prepareFileCopy(processFiles(), caller, photo.id, { companyId: order.companyId, recordType: ORDER_RECORD, recordId: order.id, kind: 'PHOTO', visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, partyId: order.partyId })
+  // owr-s5-35 (the lead d3, pick A; P fplus.js:213 "Photo from the factory: <the step>"): the copy's NAME is the design's words in the
+  // ORDER's language + the step's stored words (share-name.ts) — never the floor's upload name (its basket code and time stamp).
+  const originalName = sharedPhotoName({ language: order.language, what: photo.what, contentType: photo.contentType })
+  const prepared = await prepareFileCopy(processFiles(), caller, photo.id, { companyId: order.companyId, recordType: ORDER_RECORD, recordId: order.id, kind: 'PHOTO', originalName, visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, partyId: order.partyId })
   const { result, replayed } = await command(caller, { name: SHARE_ACTION, idempotencyKey, input: { fileId, ...body } }, async (tools) => {
     const { tx } = tools
     await tx.$queryRaw`SELECT "id" FROM "StoredFile" WHERE "id" = ${fileId}::uuid FOR UPDATE`
