@@ -61,6 +61,7 @@
     "noMore": "Every team of the factory is on this order.",
     "noMatch": "No team matches “{query}”.",
     "noBoard": "The teams could not be read.",
+    "noSite": "This order names no site yet. Choose a site in the top bar to see its teams.",
     "worked": "worked for this customer",
     "why": "Why (not needed)",
     "whyHint": "For example: a big order, a short date",

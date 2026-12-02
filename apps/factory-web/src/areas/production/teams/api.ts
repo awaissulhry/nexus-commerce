@@ -139,6 +139,6 @@ const orderSiteSchema = z.object({
 export const getOrderSite = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<string | null> =>
   api.get(`/sales/orders/${seg(orderId)}`, { schema: orderSiteSchema, signal }).then(({ order }) => [...(order.chain?.workOrders ?? []), ...(order.lines ?? [])].map((row) => row.siteId ?? null).find((site) => site !== null) ?? null)
 
-/** The board of a site (a team works on one site); without a site the API answers the person's own sites. */
+/** The board of ONE site (a team works on one site); the API requires the site (teamsBoardContract): never ask it without one. */
 export const getTeamsBoard = (api: ApiClient, siteId: string | null, signal?: AbortSignal) =>
   api.get('/production/teams/board', { query: siteId ? { siteId } : {}, schema: boardSchema, signal })

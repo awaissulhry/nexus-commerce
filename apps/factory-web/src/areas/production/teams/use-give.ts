@@ -42,6 +42,8 @@ interface GiveState {
   readonly read: OrderTeams | null
   readonly board: TeamsBoard | null
   readonly boardFailed: boolean
+  /** owr-b-44: the order names no site yet and the top bar has "All sites" (the person has more than one): no board can be read. */
+  readonly noSite: boolean
   readonly draft: GiveDraft | null
   readonly query: string
   readonly busy: boolean
@@ -50,7 +52,10 @@ interface GiveState {
   readonly suggested: boolean
 }
 
-const CLOSED: GiveState = { open: false, orderId: null, orderNumber: null, phase: 'reading', problem: null, read: null, board: null, boardFailed: false, draft: null, query: '', busy: false, saveProblem: null, suggested: false }
+const CLOSED: GiveState = { open: false, orderId: null, orderNumber: null, phase: 'reading', problem: null, read: null, board: null, boardFailed: false, noSite: false, draft: null, query: '', busy: false, saveProblem: null, suggested: false }
+
+/** owr-b-44: the site whose board the window reads — the top bar's or the order's, else the person's ONE site, else none. */
+export const boardSiteOf = (siteId: string | null, sites: readonly string[] | undefined): string | null => siteId ?? (sites?.length === 1 ? sites[0]! : null)
 
 /** owb-ss-lm3c: an order with no team opens with the suggested team in its first row, once, as soon as both reads are there. */
 const suggestOnce = (state: GiveState, board: TeamsBoard | null): GiveState =>
@@ -59,8 +64,10 @@ const suggestOnce = (state: GiveState, board: TeamsBoard | null): GiveState =>
 export interface GiveOptions {
   /** The board the page already holds (the Teams page); absent: read here for the site (the order's part). */
   readonly board?: TeamsBoard | null
-  /** The site the board is read for when the page holds none (the top bar's; null = the person's sites). */
+  /** The site the board is read for when the page holds none (the top bar's; null = "All sites": the order's site is read). */
   readonly siteId?: string | null
+  /** owr-b-44: the person's sites — when the order names no site yet and the person has ONE site, its board is read. */
+  readonly sites?: readonly string[]
   readonly onSaved?: (answer: OrderTeams) => void
 }
 
@@ -84,12 +91,17 @@ export function useGiveWindow(api: ApiClient | null, options: GiveOptions = {}):
         .catch((error: unknown) => {
           if (id === readId.current) setState((current) => (current.orderId === orderId ? { ...current, phase: 'failed', problem: problemKeyOf(error, false), busy: false } : current))
         })
-      if (given) setState((current) => ({ ...current, board: given, boardFailed: false }))
+      if (given) setState((current) => ({ ...current, board: given, boardFailed: false, noSite: false }))
       else
         // owr-s3-26: with "All sites" in the top bar the board is read for the ORDER's site (the API reads one site's board).
+        // owr-b-44 (S5's look16 (3)): the board is NEVER asked without a site (teamsBoardContract requires one): an order that names no
+        // site yet reads the person's one site, else the window says to choose a site in the top bar — never "could not be read".
         (latest.current.siteId ? Promise.resolve(latest.current.siteId) : getOrderSite(api, orderId))
-          .then((siteId) => getTeamsBoard(api, siteId))
-          .then((board) => id === readId.current && setState((current) => suggestOnce({ ...current, board, boardFailed: false }, board)))
+          .then((siteId) => boardSiteOf(siteId, latest.current.sites))
+          .then((siteId) => {
+            if (siteId === null) return id === readId.current && setState((current) => ({ ...current, board: null, boardFailed: false, noSite: true }))
+            return getTeamsBoard(api, siteId).then((board) => id === readId.current && setState((current) => suggestOnce({ ...current, board, boardFailed: false, noSite: false }, board)))
+          })
           .catch(() => id === readId.current && setState((current) => ({ ...current, boardFailed: true })))
     },
     [api],
@@ -147,6 +159,7 @@ export function useGiveWindow(api: ApiClient | null, options: GiveOptions = {}):
       facts: state.draft && state.read ? rowFactsOf(state.draft, state.read, board) : new Map(),
       candidates: state.draft ? candidatesOf(state.draft, board, state.query) : [],
       boardFailed: !board && state.boardFailed,
+      noSite: !board && state.noSite,
       query: state.query,
       busy: state.busy,
       saveProblem: state.saveProblem,

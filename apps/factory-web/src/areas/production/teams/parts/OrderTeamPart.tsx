@@ -67,7 +67,7 @@ function OrderTeamContainer({ api, orderId }: { api: ApiClient; orderId: string 
     load()
   }, [load])
 
-  const give = useGiveWindow(api, { siteId: scope.siteId, onSaved: (answer) => setRead({ value: answer, problem: null, hidden: false }) })
+  const give = useGiveWindow(api, { siteId: scope.siteId, sites: scope.sites.map((site) => site.id), onSaved: (answer) => setRead({ value: answer, problem: null, hidden: false }) })
 
   const sendAsk = () => {
     if (ask.busy || askHeldOf(ask.why)) return
