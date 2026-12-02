@@ -7,6 +7,7 @@
     "printedWhy": "The work has started. To print a page or a card again, use Print again….",
     "notConfirmed": "Confirm the order first: then it waits for the print.",
     "designWaits": "The customer did not approve the design yet. You can print now.",
+    "designWaitsWhy": "The history keeps that you went on.",
     "sum": {
       "pages_one": "{count} page",
       "pages_other": "{count} pages",

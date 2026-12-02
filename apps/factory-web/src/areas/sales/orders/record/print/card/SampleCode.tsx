@@ -52,8 +52,8 @@ export function sampleCodeCellsOf(seed: string): readonly (readonly [number, num
 export interface SampleCodeProps {
   /** What the picture is drawn from (the order): the same seed, the same picture. */
   readonly seed: string
-  /** The picture's name, in words. */
-  readonly label: string
+  /** The picture's name, in words; none (owr-s3-24: a page tile, whose button names the act): drawn as decoration. */
+  readonly label?: string
 }
 
 export function SampleCode({ seed, label }: SampleCodeProps): ReactElement {
@@ -61,8 +61,8 @@ export function SampleCode({ seed, label }: SampleCodeProps): ReactElement {
     .map(([x, y]) => `M${x} ${y}h1v1h-1z`)
     .join('')
   return (
-    <svg className="fw-bcard-sample" viewBox="-1 -1 23 23" role="img" aria-label={label}>
-      <title>{label}</title>
+    <svg className="fw-bcard-sample" viewBox="-1 -1 23 23" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
+      {label ? <title>{label}</title> : null}
       <rect className="fw-bcard-sample-paper" x={-1} y={-1} width={SAMPLE_CODE_SIDE + 2} height={SAMPLE_CODE_SIDE + 2} />
       <path className="fw-bcard-sample-ink" d={cells} />
       {SAMPLE_CODE_EYES.map(([x, y]) => (

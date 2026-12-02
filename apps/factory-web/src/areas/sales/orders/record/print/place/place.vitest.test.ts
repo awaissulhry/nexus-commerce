@@ -57,9 +57,14 @@ describe('kept on the page, never under 20 mm', () => {
     expect(stoppedWhy({ xMm: 10, yMm: 10, sizeMm: 20 }, A4)).toBeNull()
   })
 
-  it('the usual place: top right, 20 mm, 10 mm from the edges (the domain\'s); an image\'s size by its shape', () => {
-    expect(usualPlaceOf(A4)).toEqual({ xMm: 180, yMm: 10, sizeMm: 20 })
-    expect(usualPlaceOf(ACROSS)).toEqual({ xMm: 267, yMm: 10, sizeMm: 20 })
+  // owr-s3-24 (the design's numbers, prototype core.js:403-405 qrSpot / qrOf): top right at 12.5 % of the width, 2.6 % of the width from
+  // the side, 13.5 % of the height from the top — 37 mm on an A4 across, 26 mm on an upright one; a measurement page bottom right at 17 %.
+  it('the usual place: the design\'s — top right, 12.5 % of the page\'s width (37 mm across, 26 mm upright); a measurement page bottom right, 17 %; an image\'s size by its shape', () => {
+    expect(usualPlaceOf(A4)).toEqual({ xMm: 178.3, yMm: 40.1, sizeMm: 26.3 })
+    expect(usualPlaceOf(ACROSS)).toEqual({ xMm: 252.2, yMm: 28.4, sizeMm: 37.1 })
+    expect(usualPlaceOf(A4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 227.1, sizeMm: 35.7 })
+    // never under 20 mm: a small page keeps the floor's smallest code
+    expect(usualPlaceOf({ widthMm: 100, heightMm: 150 }).sizeMm).toBe(20)
     expect(pageMmOfImage(1000, 1414)).toEqual({ widthMm: (297 * 1000) / 1414, heightMm: 297 })
     expect(pageMmOfImage(1414, 1000)).toEqual({ widthMm: 297, heightMm: (297 * 1000) / 1414 })
   })
@@ -99,11 +104,13 @@ describe('millimetres ↔ pixels, the drag, the corner, the slider, the keys', (
     expect(keyed({ xMm: 0, yMm: 0, sizeMm: 20 }, { kind: 'size', dMm: -1 }, A4).why).toEqual({ key: 'place.why.min', params: { min: 20 } })
   })
 
-  it('six quick places at the code\'s size, 10 mm from the edges (the middle centred)', () => {
-    expect(quickPlaceOf('TOP_LEFT', 20, A4)).toEqual({ xMm: 10, yMm: 10, sizeMm: 20 })
-    expect(quickPlaceOf('TOP_MIDDLE', 20, A4)).toEqual({ xMm: 95, yMm: 10, sizeMm: 20 })
-    expect(quickPlaceOf('BOTTOM_RIGHT', 30, A4)).toEqual({ xMm: 170, yMm: 257, sizeMm: 30 })
-    expect(quickPlaceOf('BOTTOM_LEFT', 5, A4)).toEqual({ xMm: 10, yMm: 267, sizeMm: 20 })
+  // owr-s3-24: the design's margins (prototype core.js:403 qrSpot): 2.6 % of the width from the side, 13.5 % of the height from the top,
+  // 11.5 % from the bottom.
+  it('six quick places at the code\'s size, at the design\'s margins (the middle centred)', () => {
+    expect(quickPlaceOf('TOP_LEFT', 20, A4)).toEqual({ xMm: 5.5, yMm: 40.1, sizeMm: 20 })
+    expect(quickPlaceOf('TOP_MIDDLE', 20, A4)).toEqual({ xMm: 95, yMm: 40.1, sizeMm: 20 })
+    expect(quickPlaceOf('BOTTOM_RIGHT', 30, A4)).toEqual({ xMm: 174.5, yMm: 232.8, sizeMm: 30 })
+    expect(quickPlaceOf('BOTTOM_LEFT', 5, A4)).toEqual({ xMm: 5.5, yMm: 242.8, sizeMm: 20 })
   })
 })
 
@@ -122,7 +129,7 @@ describe('the save', () => {
     expect(savedOf(rows, 'line-1', 'file-1', 2)?.xMm).toBe(50)
     expect(savedOf(rows, 'line-1', 'file-2', 1)).toBeNull()
     expect(startPlaceOf(row(1), A4)).toEqual({ xMm: 10, yMm: 10, sizeMm: 25 })
-    expect(startPlaceOf(null, A4)).toEqual({ xMm: 180, yMm: 10, sizeMm: 20 })
+    expect(startPlaceOf(null, A4)).toEqual({ xMm: 178.3, yMm: 40.1, sizeMm: 26.3 }) // owr-s3-24: the design's usual place
     expect(withSaved(rows, row(2, { xMm: 60, version: 3 })).map((entry) => [entry.page, entry.xMm])).toEqual([[1, 10], [2, 60]])
   })
 
@@ -185,9 +192,10 @@ describe('owr-s3-6 (COVERAGE O2; prototype ui.js qrModal): the measurement page 
 
   it('the usual place on a measurement page is bottom right (at the top it lay over the numbers); a saved place stays', () => {
     const a4 = { widthMm: 210, heightMm: 297 }
-    expect(usualPlaceOf(a4, 'MEASUREMENTS')).toEqual({ xMm: 180, yMm: 267, sizeMm: 20 })
-    expect(usualPlaceOf(a4)).toEqual({ xMm: 180, yMm: 10, sizeMm: 20 })
-    expect(startPlaceOf(null, a4, 'MEASUREMENTS')).toEqual({ xMm: 180, yMm: 267, sizeMm: 20 })
+    // owr-s3-24 (the design's numbers, prototype core.js:405 qrOf): bottom right at 17 % of the width, 11.5 % of the height from the bottom
+    expect(usualPlaceOf(a4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 227.1, sizeMm: 35.7 })
+    expect(usualPlaceOf(a4)).toEqual({ xMm: 178.3, yMm: 40.1, sizeMm: 26.3 })
+    expect(startPlaceOf(null, a4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 227.1, sizeMm: 35.7 })
     expect(startPlaceOf({ xMm: 20, yMm: 30, sizeMm: 25 }, a4, 'MEASUREMENTS')).toEqual({ xMm: 20, yMm: 30, sizeMm: 25 })
   })
 

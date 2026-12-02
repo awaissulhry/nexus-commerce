@@ -5,15 +5,22 @@ import type { Issue } from '../../core/errors'
  * ScanCodePlacement, wave owb-ssw). The office (production.print.start) or the Factory designer ON the order places the work order's QR
  * on a page of the line's design file: a square of at least 20 mm (the floor's cameras read it), wholly inside the page, its top left
  * corner measured from the page's top left corner, in millimetres. One place per line, file and page; left unplaced, the print puts it
- * at the usual place (top right, 20 mm). Pure: apps/factory-api modules/production/prints/placements.ts reads and writes the rows.
+ * at the usual place (USUAL_PLACE: top right, 12.5 % of the page's width). Pure: apps/factory-api modules/production/prints/placements.ts
+ * reads and writes the rows.
  */
 
 /** The smallest code the floor's cameras read, in millimetres. */
 export const MIN_CODE_MM = 20
 /** The largest page side taken (an A0 is 1189 mm), in millimetres. */
 export const MAX_PAGE_MM = 2000
-/** The usual place when none is saved: top right, 20 mm, 10 mm from the edges. */
-export const USUAL_PLACE = Object.freeze({ corner: 'TOP_RIGHT' as const, sizeMm: MIN_CODE_MM, marginMm: 10 })
+/**
+ * The usual place when none is saved, and the margins of the six quick places — owr-s3-24, the design's numbers (prototype core.js:399-406
+ * `qrSpot`, `qrOf`; the Owner's "exactly like the design", 2026-12-02): a design page's code TOP right at 12.5 % of the page's width (37 mm
+ * on an A4 across, 26 mm on an upright one); a measurement page's BOTTOM right at 17 % (36 mm on an upright A4), where no number stands;
+ * 2.6 % of the width from the side, 13.5 % of the height from the top, 11.5 % from the bottom. Never under MIN_CODE_MM. Until now: 20 mm,
+ * 10 mm from the edges (a builder's numbers, no design line).
+ */
+export const USUAL_PLACE = Object.freeze({ corner: 'TOP_RIGHT' as const, designShare: 0.125, measurementShare: 0.17, sideShare: 0.026, topShare: 0.135, bottomShare: 0.115 })
 
 export interface PlacementAsk {
   readonly page: number

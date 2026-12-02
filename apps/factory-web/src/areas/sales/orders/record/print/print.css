@@ -4,10 +4,13 @@
  */
 /* owb-ss-lm2a: the windows' root is `.fw-pwin` (not `.fw-print`, the root of the old office print view: its `min-height: 100vh` and page
    background leaked into these windows). owr-b-27: that view and its print.css went (owr-b-21, owr-b-25); the name stays `.fw-pwin`. */
+/* owr-s3-24 (look r30, measured beside the prototype's window `.mbody`, base.css:58 `body{…font-size:13px;line-height:1.45}` and the
+   modal body's 14 px between its parts): the window's words stand at 1.45 and its parts 14 px apart. */
 .fw-pwin {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-12);
+  gap: var(--nds-space-14);
+  line-height: 1.45;
   min-width: 0;
 }
 .fw-print-problems {
@@ -31,30 +34,48 @@
   color: var(--nds-text);
 }
 .fw-print-before > .fw-print-h3 { font-size: var(--nds-font-size-sm); }
+/* owr-s3-24 (office.js:165 `<div class="b" style="margin:12px 0 6px">The basket card</div>`): 12 px more above it, 6 px more below. */
+.fw-print-card-t { margin: var(--nds-space-12) 0 var(--nds-space-6); }
+/* owr-s3-24 (base.css:204 `.note .why{font-size:12px;opacity:.95;margin-top:2px}`, v2.css:35 `.b{font-weight:600}`): the design-waits
+   note — its bold line, then the why under it. */
+.fw-print-note-b { display: block; font-weight: var(--nds-font-weight-semibold); }
+.fw-print-why { display: block; margin-top: var(--nds-space-2); font-size: var(--nds-font-size-sm); opacity: 0.95; }
 .fw-print-mu,
 .fw-pwin-hint {
   margin: 0;
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-muted);
 }
+/* owr-s3-24 (prototype base.css:63 `.small{font-size:12px}` `.muted{color:var(--nds-text-2)}`; office.js:158, :163): a piece's line ("2 of
+   2 pages · code on 1") and a page's line ("code top right · 37 mm") are the design's `small muted` — 12 px in the second text colour. */
+.fw-print-ps-head .fw-print-mu,
+.fw-print-pg-name .fw-print-mu {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
 
 /* owb-ss-lm2a — Print and start the work as the prototype draws it (office.js modal 'cards', v2.css .printset / .printpg): the sentence
    of what prints, one bordered block a piece (its picture, its name, its pages line), a row of page tiles (the page drawn whole in a
    wide box with its code at its place; its name and the code in words), the sample basket card.
-   owr-s3-23 (look S2 round 7, P-1; office.js:161 `<p style="margin:0">` at the window's 13 px): the sentence of what prints is 13 px. */
+   owr-s3-23 (look S2 round 7, P-1; office.js:161 `<p style="margin:0">` at the window's 13 px): the sentence of what prints is 13 px.
+   owr-s3-24 (look r30; v2.css:754 `.printset{…border-radius:14px;padding:10px 12px;margin:10px 0…}`): a piece's block has the design's
+   14 px corner and its 10 px above and below — with the body's 14 px, 24 px from the sentence and the note, 34 px between two pieces. */
 .fw-print-sum { margin: 0; font-size: var(--nds-font-size-base); color: var(--nds-text); overflow-wrap: anywhere; }
 .fw-print-set-box {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
+  margin: var(--nds-space-10) 0;
   padding: var(--nds-space-10) var(--nds-space-12);
   border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-xl);
+  border-radius: var(--nds-radius-3xl);
   background: var(--nds-surface);
   min-width: 0;
 }
-.fw-print-ps-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); min-width: 0; }
-.fw-print-ps-name { font-size: var(--nds-font-size-sm); color: var(--nds-text); overflow-wrap: anywhere; }
+/* owr-s3-24 (v2.css:754 `.ps-head{…gap:8px…}`, office.js:163 `<b>` at 13 px): the piece's name 13 px bold. */
+.fw-print-ps-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.fw-print-ps-name { font-size: var(--nds-font-size-base); color: var(--nds-text); overflow-wrap: anywhere; }
+/* owr-s3-24 (ui.js itemPic 28, v2.css:62 `.pic{…border-radius:8px…}`): the piece's picture in an 8 px corner, no grey ground. */
 .fw-print-ps-pic {
   flex: none;
   width: 28px;
@@ -63,23 +84,24 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: var(--nds-radius-sm);
+  border-radius: var(--nds-radius-lg);
   border: 1px solid var(--nds-border-subtle);
-  background: var(--nds-surface-sunken);
+  background: transparent;
 }
 .fw-print-ps-pic > img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .fw-print-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--nds-space-12); min-width: 0; }
 @container fwroom (max-width: 520px) {
   .fw-print-row { grid-template-columns: minmax(0, 1fr); }
 }
+/* owr-s3-24 (v2.css:755 `.printpg{display:grid;gap:7px;…border-radius:12px;padding:8px…}`): a page's tile, 12 px corner, 7 px inside. */
 .fw-print-pg {
   display: grid;
-  gap: var(--nds-space-6);
+  gap: 7px;
   align-content: start;
   max-width: 440px;
   padding: var(--nds-space-8);
   border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-lg);
+  border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface-sunken);
   min-width: 0;
 }
@@ -97,15 +119,17 @@ button.fw-print-thumb { cursor: pointer; }
 button.fw-print-thumb:hover { box-shadow: 0 0 0 2px var(--nds-primary); }
 button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-print-fit { display: grid; place-items: center; aspect-ratio: 297 / 210; width: 100%; }
+/* owr-s3-24 (v2.css:718 `.mock{…background:#fff;…border-radius:4px;box-shadow:0 1px 2px rgb(0 0 0 / .14),0 10px 26px rgb(20 28 38 /
+   .16)…}`): the page is white paper in light and dark, no edge, a 4 px corner, the design's two shadows. */
 .fw-print-paper {
   position: relative;
   display: block;
   max-width: 100%;
   max-height: 100%;
   overflow: hidden;
-  background: var(--nds-surface);
-  border: 1px solid var(--nds-border-subtle);
-  box-shadow: var(--nds-shadow-card);
+  background: var(--nds-white);
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.14), 0 10px 26px rgb(var(--nds-shadow-rgb) / 0.16);
 }
 .fw-print-paper-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; }
 .fw-print-paper-wait {
@@ -120,19 +144,24 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
   color: var(--nds-text-muted);
   overflow-wrap: anywhere;
 }
+/* owr-s3-24 (v2.css:745 `.mk-qr{…padding:.45em .45em .3em;background:#fff;border:.12em solid #111827;border-radius:.4em;box-shadow:0 .1em
+   .5em rgb(0 0 0 / .18)}`, ui.js:220 qrLayer): the code on the page as the design draws it — a DRAWN code (card/SampleCode) on white
+   paper with a thin dark edge, a small corner and a soft shadow, the same in light and dark (it is printed paper). The padding is a share
+   of the page's width (the design's .45em of a page whose letters are 2.1 % of its width). */
 .fw-print-qrbox {
   position: absolute;
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--nds-surface);
-  border: 1px solid var(--nds-text);
+  display: block;
+  padding: 0.95%;
+  background: var(--nds-white);
+  border: 1px solid var(--nds-grey-900);
   border-radius: var(--nds-radius-xs);
-  color: var(--nds-text);
+  color: var(--nds-grey-900);
+  box-shadow: 0 1px 4px rgb(var(--nds-shadow-rgb) / 0.18);
 }
-.fw-print-qrbox > svg { width: 80%; height: 80%; }
-.fw-print-pg-name { display: grid; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); color: var(--nds-text); min-width: 0; overflow-wrap: anywhere; }
+.fw-print-qrbox > svg { display: block; width: 100%; height: 100%; }
+/* owr-s3-24 (v2.css:757 `.pp-name{display:grid}`, office.js:158 `<b>` 13 px and its `small muted` line): the page's name 13 px bold. */
+.fw-print-pg-name { display: grid; font-size: var(--nds-font-size-base); color: var(--nds-text); min-width: 0; overflow-wrap: anywhere; }
 .fw-print-set {
   display: flex;
   flex-direction: column;

@@ -112,7 +112,7 @@ export const sheetPageSchema = z.object({
   /** The work order number (the traveller's QR form). */
   qr: z.string(),
   workOrderNumber: z.string(),
-  /** null: the usual place, top right, 20 mm. */
+  /** null: the usual place (top right, 12.5 % of the page's width: the design's, place/model usualPlaceOf). */
   placement: z.object({ xMm: z.number(), yMm: z.number(), sizeMm: z.number() }).nullable(),
   printNo: z.number(),
 })

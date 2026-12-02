@@ -3,6 +3,7 @@
 import { Fragment, type ReactElement, type ReactNode } from 'react'
 import { AlertTriangle, CircleAlert, Printer, ScanLine } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
+import { Note } from '../../../../../../lib/note/Note'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -121,8 +122,13 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
   const firstPage = first?.pages.find((page) => page.kind === 'DESIGN') ?? first?.pages[0] ?? null
   return (
     <>
+      {/* owr-s3-24 (look r30; prototype office.js:160 `<div class="note warn">{alert}<div class="body"><div class="b">…</div><div class="why">The
+          history keeps that you went on.</div></div></div>`): the design's note (lib/note), its bold line, then its 12 px why. */}
       {preview.designWaits ? (
-        <Banner tone="warning" title={t('start.designWaits')} />
+        <Note tone="warn" icon={<AlertTriangle aria-hidden />}>
+          <b className="fw-print-note-b">{t('start.designWaits')}</b>
+          <span className="fw-print-why">{t('start.designWaitsWhy')}</span>
+        </Note>
       ) : null}
       {groups.mustFix.length > 0 ? (
         <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden />} title={t('start.mustFix', { count: groups.mustFix.length })}>
@@ -170,10 +176,12 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
           </div>
         </section>
       ))}
+      {/* owr-s3-24 (prototype office.js:164 `<div class="note info">{scan}<div class="body"><span class="b">…</span> …</div></div>`): the
+          design's note (lib/note) — a pale panel without the Banner's side bar, the bold first sentence, the rest after it. */}
       {sum.pages > 0 ? (
-        <Banner tone="info" icon={<ScanLine size={18} aria-hidden />}>
-          <b>{t('start.codeRule')}</b> {t('start.codeRuleWhy')} {model.mayPlace ? t('start.codeTap') : null} {placedByPerson > 0 ? t('start.placedByPerson', { count: placedByPerson }) : null}
-        </Banner>
+        <Note tone="info" icon={<ScanLine aria-hidden />} lead={t('start.codeRule')}>
+          {[t('start.codeRuleWhy'), model.mayPlace ? t('start.codeTap') : null, placedByPerson > 0 ? t('start.placedByPerson', { count: placedByPerson }) : null].filter(Boolean).join(' ')}
+        </Note>
       ) : null}
       {/* owr-s3-23 (look S2 round 7, P-7, honest UI): "The basket card" and its sample stand only while a card prints. An order whose
           sentence says "0 basket cards" (work released before, never printed) draws neither: the design has no card for nothing to
@@ -181,12 +189,12 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
           design draws one; its number stays the word "Basket 1" — the real number is made at the print. */}
       {sum.cards === null ? (
         <>
-          <h3 className="fw-print-h3">{t('start.card.title')}</h3>
+          <h3 className="fw-print-h3 fw-print-card-t">{t('start.card.title')}</h3>
           <p className="fw-print-mu">{t('start.cardsAtCutting')}</p>
         </>
       ) : sum.cards > 0 ? (
         <>
-          <h3 className="fw-print-h3">{t('start.card.title')}</h3>
+          <h3 className="fw-print-h3 fw-print-card-t">{t('start.card.title')}</h3>
           <BasketCardPrint
             code={<SampleCode seed={preview.orderId} label={t('start.card.codeLater')} />}
             basketNo={t('start.card.no')}
@@ -217,7 +225,7 @@ function PageTile({ page, label, mayPlace, onPlace }: { page: StartPageView; lab
   const where = t(`place.region.${code.region}`).toLocaleLowerCase(locale)
   // owr-s3-6 (COVERAGE O2): a measurement page's code is placed too (its own row; the window opens on that page).
   const placeable = mayPlace
-  const paper = <PageThumb drawn={page.drawn} fallback={A4_UPRIGHT} code={code.place} waiting={page.drawFailed ? t('sheet.pageFailed') : label} />
+  const paper = <PageThumb drawn={page.drawn} fallback={A4_UPRIGHT} code={code.place} waiting={page.drawFailed ? t('sheet.pageFailed') : label} codeSeed={page.key} />
   return (
     <div className="fw-print-pg">
       {placeable ? (

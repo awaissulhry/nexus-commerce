@@ -187,7 +187,7 @@ describe('owr-s3-23 P-6, P-7 — the window\'s body as drawn (the frame is a por
   it('cards print: "The basket card" and ONE sample — a drawn code named in words, the word "Basket 1", the customer CODE and the due day', () => {
     const html = body(modelOf('ready'))
     expect(textOf(html)).toContain('3 pages on 3 sheets and 13 basket cards print.')
-    expect(html).toContain('<h3 class="fw-print-h3">The basket card</h3><div class="fw-bcard">')
+    expect(html).toContain('<h3 class="fw-print-h3 fw-print-card-t">The basket card</h3><div class="fw-bcard">')
     expect(html.match(/<div class="fw-bcard">/g)).toHaveLength(1)
     const card = html.slice(html.indexOf('<div class="fw-bcard">'))
     expect(card).toMatch(/^<div class="fw-bcard"><div class="fw-bcard-code"><svg class="fw-bcard-sample" viewBox="-1 -1 23 23" role="img" aria-label="Each basket gets its own scan code at the print">/)
@@ -195,7 +195,7 @@ describe('owr-s3-23 P-6, P-7 — the window\'s body as drawn (the frame is a por
     expect(card).toContain('<div class="fw-bcard-no">Basket 1</div><div class="fw-bcard-l">Race suit</div><div class="fw-bcard-c">C-ALPHA · due ')
     expect(card.match(/<li class="fw-bcard-step fw-dept-tone-/g)).toHaveLength(6)
     const italian = body(modelOf('ready'), 'it')
-    expect(italian).toContain('<h3 class="fw-print-h3">La scheda cesto</h3><div class="fw-bcard">')
+    expect(italian).toContain('<h3 class="fw-print-h3 fw-print-card-t">La scheda cesto</h3><div class="fw-bcard">')
     expect(italian).toContain('aria-label="Ogni cesto riceve il suo codice alla stampa"')
     expect(italian).toContain('<div class="fw-bcard-no">Cesto 1</div>')
   })
@@ -225,14 +225,16 @@ describe('owr-s3-23 P-6, P-7 — the window\'s body as drawn (the frame is a por
 
   it('a site that prints its cards at cutting: the title and its one line, no sample (as before)', () => {
     const html = body(modelOf('at-cutting'))
-    expect(html).toContain('<h3 class="fw-print-h3">The basket card</h3><p class="fw-print-mu">Basket cards print at cutting on this site</p>')
-    expect(html).not.toContain('fw-bcard')
+    expect(html).toContain('<h3 class="fw-print-h3 fw-print-card-t">The basket card</h3><p class="fw-print-mu">Basket cards print at cutting on this site</p>')
+    // owr-s3-24: no card (the page tiles draw their codes with the sample's own picture, `fw-bcard-sample`, so the pin names the card)
+    expect(html).not.toContain('<div class="fw-bcard')
   })
 
   it('the view: the title stands in the two branches that draw something under it, and the last branch draws nothing', () => {
     const view = source('../view/PrintStartView.tsx')
-    expect(view.match(/<h3 className="fw-print-h3">\{t\('start\.card\.title'\)\}<\/h3>/g)).toHaveLength(2)
-    expect(view).toMatch(/\{sum\.cards === null \? \(\s*<>\s*<h3 className="fw-print-h3">\{t\('start\.card\.title'\)\}<\/h3>\s*<p className="fw-print-mu">\{t\('start\.cardsAtCutting'\)\}<\/p>\s*<\/>\s*\) : sum\.cards > 0 \? \(/)
+    // owr-s3-24: the title carries the design's room above and below it (office.js:165 `margin:12px 0 6px`): fw-print-card-t.
+    expect(view.match(/<h3 className="fw-print-h3 fw-print-card-t">\{t\('start\.card\.title'\)\}<\/h3>/g)).toHaveLength(2)
+    expect(view).toMatch(/\{sum\.cards === null \? \(\s*<>\s*<h3 className="fw-print-h3 fw-print-card-t">\{t\('start\.card\.title'\)\}<\/h3>\s*<p className="fw-print-mu">\{t\('start\.cardsAtCutting'\)\}<\/p>\s*<\/>\s*\) : sum\.cards > 0 \? \(/)
     expect(view).toMatch(/routeLabel=\{t\('start\.card\.route'\)\}\s*\/>\s*<\/>\s*\) : null\}/)
   })
 

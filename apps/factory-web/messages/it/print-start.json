@@ -7,6 +7,7 @@
     "printedWhy": "Il lavoro è avviato. Per stampare di nuovo una pagina o una scheda, usa Stampa di nuovo….",
     "notConfirmed": "Conferma prima l’ordine: poi aspetta la stampa.",
     "designWaits": "Il cliente non ha ancora approvato il design. Puoi stampare adesso.",
+    "designWaitsWhy": "Lo storico tiene che sei andato avanti.",
     "sum": {
       "pages_one": "{count} pagina",
       "pages_other": "{count} pagine",

@@ -6,7 +6,8 @@ import { MIN_CODE_MM, USUAL_PLACE } from '@nexus/factory-domain/production/print
  * size in mm, the code's square kept on the page and never under 20 mm (the drag, the corner, the slider and the keys all stop there, and
  * the line says why), millimetres ↔ pixels of the page drawn on screen, the six quick places, the keys (arrows 1 mm, Shift + arrows
  * 5 mm, + / − the size), and the body of `PUT /production/orders/:orderId/placements/:salesOrderLineId`. The domain's own numbers
- * (factory-domain production/print-start/placement: 20 mm, the usual place top right 10 mm from the edges). The words are `print-start`.
+ * (factory-domain production/print-start/placement: never under 20 mm; owr-s3-24: the usual place and the quick places' margins are the
+ * design's shares of the page). The words are `print-start`.
  */
 
 export { MIN_CODE_MM }
@@ -62,13 +63,15 @@ export function stoppedWhy(asked: Place, page: PageMm): Said | null {
 }
 
 /**
- * The usual place (where the print puts a code nobody placed): top right, 20 mm, 10 mm from the edges — owr-s3-6 (prototype core.js
- * qrOf, round 36 QA V1-04): BOTTOM right on a measurement page, where no number stands (at the top it lay over the numbers).
+ * The usual place (where the print puts a code nobody placed) — owr-s3-24, the design's (prototype core.js:403-405 `qrSpot`, `qrOf`):
+ * top right at 12.5 % of the page's width ("code top right · 37 mm" on an A4 across), 2.6 % of the width from the side, 13.5 % of the
+ * height from the top; owr-s3-6 (round 36 QA V1-04): BOTTOM right at 17 % on a measurement page, 11.5 % of the height from the bottom,
+ * where no number stands. Never under 20 mm (clampPlace).
  */
 export function usualPlaceOf(page: PageMm, kind: 'DESIGN' | 'MEASUREMENTS' = 'DESIGN'): Place {
-  const size = USUAL_PLACE.sizeMm
-  const yMm = kind === 'MEASUREMENTS' ? page.heightMm - USUAL_PLACE.marginMm - size : USUAL_PLACE.marginMm
-  return clampPlace({ xMm: page.widthMm - USUAL_PLACE.marginMm - size, yMm, sizeMm: size }, page)
+  const size = Math.max(MIN_CODE_MM, page.widthMm * (kind === 'MEASUREMENTS' ? USUAL_PLACE.measurementShare : USUAL_PLACE.designShare))
+  const yMm = kind === 'MEASUREMENTS' ? page.heightMm * (1 - USUAL_PLACE.bottomShare) - size : page.heightMm * USUAL_PLACE.topShare
+  return clampPlace({ xMm: page.widthMm * (1 - USUAL_PLACE.sideShare) - size, yMm, sizeMm: size }, page)
 }
 
 // ---- owr-s3-6 (COVERAGE O2): the pieces of the window and their pages (a design page, a measurement page) -------------------------
@@ -106,12 +109,15 @@ export const fileOfKind = (piece: Pick<PlacePieceFiles, 'design' | 'measurement'
 export const QUICK_PLACES = ['TOP_LEFT', 'TOP_MIDDLE', 'TOP_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_MIDDLE', 'BOTTOM_RIGHT'] as const
 export type QuickPlace = (typeof QUICK_PLACES)[number]
 
-/** A quick place at the code's size, 10 mm from the edges (the middle: centred). */
+/**
+ * A quick place at the code's size (the middle: centred) — owr-s3-24, the design's margins (prototype core.js:403 `qrSpot`): 2.6 % of the
+ * page's width from the side, 13.5 % of its height from the top, 11.5 % from the bottom.
+ */
 export function quickPlaceOf(spot: QuickPlace, sizeMm: number, page: PageMm): Place {
-  const margin = USUAL_PLACE.marginMm
   const size = Math.min(Math.max(MIN_CODE_MM, sizeMm), maxSizeOf(page))
-  const xMm = spot.endsWith('LEFT') ? margin : spot.endsWith('MIDDLE') ? (page.widthMm - size) / 2 : page.widthMm - margin - size
-  const yMm = spot.startsWith('TOP') ? margin : page.heightMm - margin - size
+  const side = page.widthMm * USUAL_PLACE.sideShare
+  const xMm = spot.endsWith('LEFT') ? side : spot.endsWith('MIDDLE') ? (page.widthMm - size) / 2 : page.widthMm - side - size
+  const yMm = spot.startsWith('TOP') ? page.heightMm * USUAL_PLACE.topShare : page.heightMm * (1 - USUAL_PLACE.bottomShare) - size
   return clampPlace({ xMm, yMm, sizeMm: size }, page)
 }
 

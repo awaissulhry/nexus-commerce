@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PrintSheetAnswer, SheetCard } from '../api'
-import { A4, CARD_MM, CARDS_PER_SHEET, cardSheetsOf, codeBoxOf, codePlaceOf, CODE_MIN_MM, frameOf, isPdf, printMarkOf, qrTextsOf, sheetPagesOf, sheetTitleOf, stepDepartmentOf } from './model'
+import { A4, CARD_MM, CARDS_PER_SHEET, cardSheetsOf, codeBoxOf, codePlaceOf, frameOf, isPdf, printMarkOf, qrTextsOf, sheetPagesOf, sheetTitleOf, stepDepartmentOf } from './model'
 
 /**
  * owb-ss4 step 4.2 (design plan § 4.1, § 5f, § 5zj B; settles L6, L8) — the ONE print sheet, pure: the page list (the work order number
@@ -44,16 +44,17 @@ describe('the design pages', () => {
     expect(isPdf('image/jpeg')).toBe(false)
   })
 
-  it('the code: none placed → top right, 20 mm, 10 mm in (the domain\'s); a placement is kept on the page and never under 20 mm', () => {
-    expect(codePlaceOf(null)).toEqual({ xMm: A4.widthMm - CODE_MIN_MM - 10, yMm: 10, sizeMm: 20 })
+  // owr-s3-24: the usual place is the design's (prototype core.js:403-405): 12.5 % of the width top right, a measurement page 17 % bottom right.
+  it('the code: none placed → the design\'s usual place (top right, 12.5 % of the width); a placement is kept on the page and never under 20 mm', () => {
+    expect(codePlaceOf(null)).toEqual({ xMm: 178.3, yMm: 40.1, sizeMm: 26.3 })
     expect(codePlaceOf({ xMm: 10, yMm: 250, sizeMm: 30 })).toEqual({ xMm: 10, yMm: 250, sizeMm: 30 })
     // owr-s3-6 (prototype core.js qrOf): a measurement page nobody placed carries its code bottom right, where no number stands
-    expect(codePlaceOf(null, A4, 'MEASUREMENTS')).toEqual({ xMm: A4.widthMm - CODE_MIN_MM - 10, yMm: A4.heightMm - CODE_MIN_MM - 10, sizeMm: 20 })
+    expect(codePlaceOf(null, A4, 'MEASUREMENTS')).toEqual({ xMm: 168.8, yMm: 227.1, sizeMm: 35.7 })
     expect(codePlaceOf({ xMm: 10, yMm: 250, sizeMm: 30 }, A4, 'MEASUREMENTS')).toEqual({ xMm: 10, yMm: 250, sizeMm: 30 })
     expect(codePlaceOf({ xMm: 200, yMm: -5, sizeMm: 12 })).toEqual({ xMm: 190, yMm: 0, sizeMm: 20 })
     expect(codePlaceOf({ xMm: 0, yMm: 290, sizeMm: 40 })).toEqual({ xMm: 0, yMm: 257, sizeMm: 40 })
     // owb-ss4b: in the page's OWN millimetres — an A4 across (297 × 210): the usual place is at its own top right.
-    expect(codePlaceOf(null, { widthMm: 297, heightMm: 210 })).toEqual({ xMm: 267, yMm: 10, sizeMm: 20 })
+    expect(codePlaceOf(null, { widthMm: 297, heightMm: 210 })).toEqual({ xMm: 252.2, yMm: 28.4, sizeMm: 37.1 })
   })
 
   it('owb-ss4b: the design page keeps its shape on the paper, and the code sits in per cent of the page', () => {
