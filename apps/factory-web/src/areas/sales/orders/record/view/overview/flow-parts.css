@@ -223,11 +223,6 @@
 .fw-mkv-line { display: grid; place-items: center; width: 62px; height: 62px; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); overflow: hidden; }
 .fw-mkv-line img { width: 100%; height: 100%; object-fit: contain; }
 
-/* owr-s2-where (prototype v2.css:60 `.pic`, :145 `.dtile .pics .pic{--s:30px}`, :66 `.pics`): a basket's picture in its department's
-   tile — a 30 px tile, an 8 px corner, a 1 px rule; the next one overlaps by 14 px. */
-.fw-flow-bpic { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; overflow: hidden; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); }
-.fw-flow-bpic + .fw-flow-bpic { margin-left: calc(-14px - var(--nds-space-4)); box-shadow: -2px 0 0 var(--nds-surface); }
-.fw-flow-bpic img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
 /* owr-s2-where (prototype q-order.css:38-51 `table.qstk.stack`, whereTable compact `data-stackw="430"`): in a room under 430 px each line
    becomes a small card — its picture and name on one row, "Where it is" and its chip under them — 8 px apart. */

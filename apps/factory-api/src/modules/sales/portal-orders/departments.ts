@@ -39,8 +39,8 @@ const MADE: ReadonlySet<string> = new Set(['READY', 'SHIPPED', 'DELIVERED', 'CLO
 const LIVE_WORK: ReadonlySet<string> = new Set(['RELEASED', 'IN_PROGRESS', 'ON_HOLD'])
 const DONE_WORK: ReadonlySet<string> = new Set(['COMPLETED', 'CLOSED'])
 
-/** The departments of a list of routes, each once, in the order they first come. */
-function mergedRoute(routes: readonly (readonly string[])[]): string[] {
+/** The departments of a list of routes, each once, in the order they first come (owr-s2-where-tiles: the portal's production read too). */
+export function mergedRoute(routes: readonly (readonly string[])[]): string[] {
   const out: string[] = []
   for (const route of routes) for (const id of route) if (!out.includes(id)) out.push(id)
   return out

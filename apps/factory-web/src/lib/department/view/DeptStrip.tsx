@@ -1,6 +1,7 @@
 'use client'
 
 import type { CSSProperties, ReactNode } from 'react'
+import { Shirt } from 'lucide-react'
 import { departmentIconOf } from '../icons'
 import { departmentToneClass, stripColumnsOf, type Department } from '../model'
 import { useDepartmentWords } from '../words'
@@ -13,6 +14,18 @@ export interface DeptTile {
   readonly count: number
   /** Up to four small pictures of what is there (the host's RecordPictures); absent: none. */
   readonly pictures?: ReactNode
+}
+
+/**
+ * owr-s2-where (prototype ui.js:73 deptStrip `basketPic(b, 30)`, v2.css:60 `.pic` + :66 `.pics`): the pictures of the baskets in ONE
+ * department (up to four), each a 30 px tile, the next overlapping by 14 px; a basket with no picture a quiet garment tile. Both doors.
+ */
+export function DeptPictures({ pictures }: { readonly pictures: readonly { readonly key: string; readonly src: string | null }[] }): ReactNode {
+  return pictures.slice(0, 4).map((picture) => (
+    <span key={picture.key} className="fw-dept-pic">
+      {picture.src ? <img src={picture.src} alt="" loading="lazy" /> : <Shirt size={15} aria-hidden />}
+    </span>
+  ))
 }
 
 export interface DeptStripProps {

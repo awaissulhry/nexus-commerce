@@ -8,6 +8,7 @@ import type { OrderLine } from '../../api'
 import type { LifeStep, LifeStepModel, OrderLife } from '../../overview/look'
 import { useOrderWords } from '../../words'
 import { Section, type SectionTone } from '../sections'
+import { DeptStrip, type DeptTile } from '../../../../../lib/department/view/DeptStrip' // owr-s2-where-tiles
 import { FileTag, MockCap, MockSheet, MockStage, MockStrip, MockThumb, type MockupSheets } from '../../../../../lib/mockup-view/MockupView' // owr-s2-where: the ONE face of a design page
 import './look.css'
 
@@ -34,6 +35,8 @@ export interface WhereLookModel {
   readonly info: string
   /** owr-s2-where: the lines' design pages drawn (by `mockup.fileId`); absent or null: none drawn yet. */
   readonly sheets?: MockupSheets | null
+  /** owr-s2-where-tiles: in production at + Progress, the order's departments with the pieces there (P/ui.js:70 deptStrip); null: none. */
+  readonly tiles?: readonly DeptTile[] | null
   /** The production read failed: said here with Try again (the rest of the tab works). */
   readonly failed: string | null
 }
@@ -89,6 +92,7 @@ export function WhereLook({ model, onPicture, onRetry, onOpenBig }: { model: Whe
             />
           ) : null}
           <NextBox model={model} />
+          {model.tiles && model.tiles.length > 0 ? <DeptStrip tiles={model.tiles} kind="pieces" /> : null}
           {model.where ? <WhereTable lines={model.lines} where={model.where} linesHref={model.linesHref} /> : null}
         </div>
       </div>

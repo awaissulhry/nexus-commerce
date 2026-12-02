@@ -240,6 +240,31 @@
   gap: var(--nds-space-4);
   min-width: 0;
 }
+/* owr-s2-where (prototype v2.css:60 `.pic`, :145 `.dtile .pics .pic{--s:30px}`, :66 `.pics`): a basket's picture in its department's
+   tile (both doors: DeptPictures) — a 30 px tile, an 8 px corner, a 1 px rule; the next one overlaps by 14 px. */
+.fw-dept-pic {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-dept-pic + .fw-dept-pic {
+  margin-left: calc(-14px - var(--nds-space-4));
+  box-shadow: -2px 0 0 var(--nds-surface);
+}
+.fw-dept-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
 .fw-dept-tile-none {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
