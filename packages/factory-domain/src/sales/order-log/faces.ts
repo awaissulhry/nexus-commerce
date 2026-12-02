@@ -183,8 +183,9 @@ export const ORDER_LOG_ACTIONS = [
   'CHANGED_ON_FLOOR',
   // owr-s5-29/30 (S5, S2's yes 2026-12-02): the office kept a floor photo inside (P fplus.js:215 fphKeep, internal) — office only.
   'FLOOR_PHOTO_KEPT',
-  // owr-s5-33 (S5, S2's yes 2026-12-02): the office shared a floor photo with the customer (P fplus.js:213 fphShare, NOT internal):
-  // the customer reads it too (on the ALLOW-list below; the factory wrote it, so never own-rows-only).
+  // owr-s5-33 (S5, S2's yes 2026-12-02): the office shared a floor photo with the customer (P fplus.js:213 fphShare). owr-s5-35 (S2's
+  // yes, look11): OFFICE words only — P's customer log shows a row only when P_WHAT names its `what` (core.js:458/460 portalSees),
+  // and P_WHAT has no 'Photo': never on the ALLOW-list below (the customer gets the photo itself, not a log row).
   'FLOOR_PHOTO_SHARED',
   'OTHER',
 ] as const
@@ -312,6 +313,7 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   // S5 owr-s5-33 (S2's yes 2026-12-02; P fplus.js:213 fphShare { what 'Photo', from 'From the floor', to 'Shared with the customer' }):
   // Share with the customer of a floor photo (production/baskets/from-the-floor.ts shareFloorPhoto). Its ONE row is the copy's own
   // audit row: the copy is a file of the order (FILE_PARENTS), so no second row on the order is written (it would show twice).
+  // owr-s5-35: an OFFICE row only (never on CUSTOMER_ALLOWED_ACTIONS: P's portalSees has no 'Photo').
   'production.shareFloorPhoto': 'FLOOR_PHOTO_SHARED',
 })
 
@@ -378,9 +380,6 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   // owr-s2-9b: the customer's own answer to the file that came (accepted, or asked again with its why).
   FILE_ASK_ACCEPT_ACTION,
   FILE_ASK_AGAIN_ACTION,
-  // owr-s5-33 (S2's yes 2026-12-02): a floor photo the factory shared with the customer (P fphShare, not internal). Its row is the
-  // copy's own (shared with the customer's party); the portal's log keeps a file's row only when that file is shared with it.
-  'production.shareFloorPhoto',
 ])
 
 /**
