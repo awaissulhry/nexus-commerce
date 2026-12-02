@@ -37,6 +37,7 @@ on:
       - 'turbo.json'
       - 'patches/**'
       - 'scripts/ci/check-image-secrets.sh'
+      - 'scripts/factory/typecheck-in-batches.mjs'
       - 'scripts/ci/check-factory-image-secrets.sh'
       - 'scripts/ci/factory-prisma-graph-only.sh'
       - '.github/workflows/factory-images.yml'

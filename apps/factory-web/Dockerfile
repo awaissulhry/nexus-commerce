@@ -44,13 +44,18 @@ COPY patches ./patches
 RUN npx --no-install patch-package \
  && npm run build --workspace=@nexus/shared
 
+# The type check first: `npm run typecheck` (next typegen, then typecheck.mjs: the same program and options as tsc, checked
+# in batches within a 7 GB heap; it needs scripts/factory/typecheck-in-batches.mjs). Any error stops the build here.
+# `next build`'s own whole-program check needs 12+ GB of heap (it ran out at 12 GB on the first GitHub run, 46776940193):
+# FACTORY_WEB_IMAGE_BUILD=1 skips only that check (next.config.ts), because it just ran.
+COPY scripts/factory/typecheck-in-batches.mjs ./scripts/factory/
+RUN cd apps/factory-web && npm run typecheck
+
 ARG FACTORY_API_URL=http://factory-api:8190
-# `next build` type-checks the whole app before it compiles (next.config.ts offers no way round it outside the browser
-# golden flow's own build, which keeps test seams and is never a deploy's build). That check is what needs the large
-# heap: the Owner's test server builds with 12-16 GB, `npm run typecheck` gives tsc 7 GB. 12 GB here: a GitHub runner
-# (ubuntu-latest) has 16 GB of memory, and Turbopack's own (native) memory and the system need the rest.
+# Then the build, without its own type check. 8 GB of heap is plenty for the compile; Turbopack's own (native) memory and
+# the system use the rest of the runner's 16 GB.
 RUN cd apps/factory-web \
- && NODE_OPTIONS=--max-old-space-size=12288 FACTORY_API_URL="$FACTORY_API_URL" node /app/node_modules/next/dist/bin/next build
+ && NODE_OPTIONS=--max-old-space-size=8192 FACTORY_WEB_IMAGE_BUILD=1 FACTORY_API_URL="$FACTORY_API_URL" node /app/node_modules/next/dist/bin/next build
 
 # No development dependency, no build cache, no test file.
 RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund \
