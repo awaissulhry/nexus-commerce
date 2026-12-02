@@ -174,7 +174,7 @@ export const LATE_STATES = ['OPEN', 'KEPT', 'CHANGED'] as const
 
 /**
  * owr-s5-29 step 2 (P fplus.js floorSec): `started` (the card only once the order is past the factory's yes), each photo's `what` (as
- * the server stored it: QUALITY + its step's words, STEP + the step's name; null or a kind this web does not know: "Photo"), each
+ * the server stored it: QUALITY + its step's words, STEP + the step's department (owr-s5-37); null or a kind this web does not know: "Photo"), each
  * warning's `by` (null: "The floor") and the photos the customer has. "Changed on the floor" left the card (S4's line routes show it
  * under each line's route: one path per change).
  */
@@ -194,7 +194,12 @@ export const fromTheFloorSchema = z.object({
       shared: z.boolean(),
       /** owr-s5-29 step 4: kept inside — the office decided the customer does not see it (stored by the server; absent: not decided). */
       kept: z.boolean().optional(),
-      what: z.object({ kind: z.string(), words: z.string().nullable().optional() }).nullable().optional(),
+      /**
+       * owr-s5-37 step 3: + `department` — a STEP is the department of the operation the floor named (the server's ONE step → department
+       * rule), its look as the board's columns read it: the card draws its NAME in the reader's language (departmentOf(…).name:
+       * nameI18n[locale] || name, the lead d3's pick A). Absent (an older server): the STEP's `words`.
+       */
+      what: z.object({ kind: z.string(), words: z.string().nullable().optional(), department: departmentSchema.nullable().optional() }).nullable().optional(),
     }),
   ),
   late: z.array(z.object({ id: z.string(), days: z.number(), reason: z.string(), state: z.string(), at: z.string(), basketCodes: z.array(z.string()), by: z.string().nullable().optional() })),
