@@ -4,10 +4,26 @@
  * code and the floor's time stamp): the copy is named by the design's words, in the ORDER's language (SalesOrder.language: "it" or
  * "en"; any other language reads English), then the step's own stored words — as the card's title says them: "Quality check · <the
  * step's words>", the step's name, or none — and the extension from the content type. Never a basket code, a time stamp or a worker.
+ *
+ * owr-s5-37 step 4 (the lead d3 2026-12-02, "B — follow the design", pick A; P fplus.js:195 `STG(m.step).en`, :213 fphShare "Photo from
+ * the factory: <the step>"): a STEP is the DEPARTMENT of the operation the floor named (from-the-floor.ts PhotoWhat.department), named
+ * in the copy's language as the office's card names it — the department's own stored words, nameI18n[language], else its name (the
+ * web's lib/department departmentOfAnswer `.name`; no second copy of any word): "Photo from the factory - Stitching" / "Foto dalla
+ * fabbrica - Cucitura", "… - Quality check" / "… - Controllo qualità". The copy's language is the one its first words take (it, else
+ * English), so the name never mixes two languages. Never the office's operation name. QUALITY unchanged.
  */
 
-/** What the photo shows, as stored (from-the-floor.ts PhotoWhat); null: nothing stored. */
-export type SharedPhotoWhat = { readonly kind: 'QUALITY' | 'STEP'; readonly words: string | null } | null
+/** The department of a STEP as stored (from-the-floor.ts PhotoWhat.department, factory-domain baskets/steps DepartmentLook): its names. */
+export interface SharedPhotoDepartment {
+  readonly name: string
+  readonly nameI18n: Readonly<Record<string, string>>
+}
+
+/**
+ * What the photo shows, as stored (from-the-floor.ts PhotoWhat); null: nothing stored. owr-s5-37 step 4: a STEP's `department` (absent
+ * or null: its stored words).
+ */
+export type SharedPhotoWhat = { readonly kind: 'QUALITY' | 'STEP'; readonly words: string | null; readonly department?: SharedPhotoDepartment | null } | null
 
 const WORDS = Object.freeze({
   en: { photo: 'Photo from the factory', quality: 'Quality check' },
@@ -36,10 +52,15 @@ const cleanWords = (text: string): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
+/** owr-s5-37 step 4: a department's name in a language — nameI18n[language], else its name (the office card's own rule). */
+const departmentNameIn = (department: SharedPhotoDepartment, language: 'en' | 'it'): string => department.nameI18n[language]?.trim() || department.name
+
 export function sharedPhotoName(input: { readonly language: string; readonly what: SharedPhotoWhat; readonly contentType: string }): string {
-  const words = input.language === 'it' ? WORDS.it : WORDS.en
+  const language = input.language === 'it' ? 'it' : 'en'
+  const words = WORDS[language]
   const what = input.what
-  const stepWords = what === null ? '' : what.kind === 'QUALITY' ? (what.words ? `${words.quality} · ${what.words}` : words.quality) : (what.words ?? '')
+  // owr-s5-37 step 4: a STEP is its department's name in the copy's language (no department: the stored words).
+  const stepWords = what === null ? '' : what.kind === 'QUALITY' ? (what.words ? `${words.quality} · ${what.words}` : words.quality) : what.department ? departmentNameIn(what.department, language) : (what.words ?? '')
   const step = cleanWords(stepWords)
   const base = (step ? `${words.photo} - ${step}` : words.photo).slice(0, MAX_BASE).trim()
   return `${base}.${EXTENSIONS[input.contentType.trim().toLowerCase()] ?? 'jpg'}`

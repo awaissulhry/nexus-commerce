@@ -51,6 +51,10 @@ import { KEEP_WORDS, SHARE_WORDS } from './from-the-floor'
  *                names none; the copy's party is the order's); a floor device and a portal refused at the route; a person without
  *                orders.manage on that order and without files.manage: 403 for both acts
  *
+ * owr-s5-37 step 4 (the lead d3 12-02, "B — follow the design", pick A): a step photo's copy is named by the step's DEPARTMENT in the
+ * order's language (nameI18n[language], else its name) — "Photo from the factory - Cutting" / "Foto dalla fabbrica - Taglio", "… -
+ * Quality check" / "… - Controllo qualità" — never the office's operation name ("Cut leather panels", "Final inspection").
+ *
  * Rows only an upload, a note or the floor reaches are planted by the owner with every trigger off (as the files PG tests do); the
  * floor photos are stored as the floor's paths store them (no maker, not a copy, OFFICE + FLOOR at A1) WITH their bytes in the store.
  */
@@ -344,18 +348,29 @@ describe('owr-s5-35 — the copy the customer receives is named by the design\'s
     }
   })
 
-  // owr-s5-37 step 2 (pin moved to the new truth): the step is the operation's DEPARTMENT ("Cutting"), never the office's operation name
-  // ("Cut leather panels") — before, the copy was "Photo from the factory - Cut leather panels.png".
-  it('a step\'s photo: "Photo from the factory - <the step\'s department>" on an English order, never the operation\'s name; the extension from the content type', async () => {
+  // owr-s5-37 steps 2 + 4 (pin moved to the new truth): the step is the operation's DEPARTMENT in the order's language ("Cutting" /
+  // "Taglio"), never the office's operation name ("Cut leather panels") — before, the copy was "Photo from the factory - Cut leather
+  // panels.png" (look12 S5-22 saw "Foto dalla fabbrica - Cut leather panels.jpg" on an Italian order).
+  it('a step\'s photo: "Photo from the factory - <the step\'s department>" in the order\'s language, never the operation\'s name; the extension from the content type', async () => {
     const was = await orderLanguage()
     try {
-      await setLanguage('en')
-      const { fileId, operation } = await plantStepPhoto({ originalName: floorName.replace('.jpg', '.png'), contentType: 'image/png' })
-      const answer = await ok('sales', 'POST', shareUrl(fileId), { salesOrderId: A.order }, 201)
-      const name = await copyName(answer.photo.copyFileId)
-      expect(name).toBe('Photo from the factory - Cutting.png')
-      expect(name).not.toContain(operation)
-      for (const part of parts) expect(name, part).not.toContain(part)
+      // Op 10 "Cut leather panels" → 2 Cutting (it "Taglio"); Op 30 "Final inspection" → 5 Quality check (it "Controllo qualità": the
+      // department's long name, never the chip's short "Quality" / "Qualità").
+      const cases = [
+        { seq: 10, language: 'en', expected: 'Photo from the factory - Cutting.png' },
+        { seq: 10, language: 'it', expected: 'Foto dalla fabbrica - Taglio.png' },
+        { seq: 30, language: 'en', expected: 'Photo from the factory - Quality check.png' },
+        { seq: 30, language: 'it', expected: 'Foto dalla fabbrica - Controllo qualità.png' },
+      ] as const
+      for (const { seq, language, expected } of cases) {
+        await setLanguage(language)
+        const { fileId, operation } = await plantStepPhoto({ originalName: floorName.replace('.jpg', '.png'), contentType: 'image/png' }, seq)
+        const answer = await ok('sales', 'POST', shareUrl(fileId), { salesOrderId: A.order }, 201)
+        const name = await copyName(answer.photo.copyFileId)
+        expect(name, `${seq} ${language}`).toBe(expected)
+        expect(name, `${seq} ${language}`).not.toContain(operation)
+        for (const part of parts) expect(name, `${seq} ${language}: ${part}`).not.toContain(part)
+      }
     } finally {
       await setLanguage(was)
     }

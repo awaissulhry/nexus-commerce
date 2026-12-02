@@ -554,6 +554,8 @@ export async function shareFloorPhoto(caller: CommandCaller, fileId: string, bod
   // The copy's bytes, outside the transaction (as use-on): the order's record, OFFICE + PARTNER, the order's own customer and company.
   // owr-s5-35 (the lead d3, pick A; P fplus.js:213 "Photo from the factory: <the step>"): the copy's NAME is the design's words in the
   // ORDER's language + the step's stored words (share-name.ts) — never the floor's upload name (its basket code and time stamp).
+  // owr-s5-37 step 4 (the lead d3, pick A): a STEP's words are its DEPARTMENT's name in the order's language (photo.what.department:
+  // nameI18n[language], else its name) — never the office's operation name.
   const originalName = sharedPhotoName({ language: order.language, what: photo.what, contentType: photo.contentType })
   const prepared = await prepareFileCopy(processFiles(), caller, photo.id, { companyId: order.companyId, recordType: ORDER_RECORD, recordId: order.id, kind: 'PHOTO', originalName, visibility: ['OFFICE', 'PARTNER'], floorSiteId: null, partyId: order.partyId })
   const { result, replayed } = await command(caller, { name: SHARE_ACTION, idempotencyKey, input: { fileId, ...body } }, async (tools) => {
