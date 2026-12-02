@@ -37,6 +37,8 @@ export const employeeOut = output({
   endDate: z.string().nullable(),
   department: z.string().nullable(),
   jobRole: z.string().nullable(),
+  /** owr-b-47: only in one person's read (and the answer of a change) for a reader with fields.personal.view; never in a list. */
+  phone: z.string().nullable().optional(),
   homeLine: refOut.nullable(),
   team: output({ id: id(), code: z.string(), name: z.string(), since: z.string() }).nullable(),
   isLead: z.boolean(),
@@ -179,6 +181,8 @@ const fields = {
   endDate: businessDate().nullable(),
   department: text().nullable(),
   jobRole: text().nullable(),
+  /** owr-b-47: a number the office may call; written only with fields.personal.view. */
+  phone: z.string().trim().max(EMPLOYEE_LIMITS.phone).nullable(),
   homeLineId: id().nullable(),
   contract: z.enum(EMPLOYEE_CONTRACTS).nullable(),
   weeklyMinutes: z.number().int().nullable(),
@@ -267,6 +271,8 @@ export const updateEmployeeContract = defineContract({
     endDate: fields.endDate.optional(),
     department: fields.department.optional(),
     jobRole: fields.jobRole.optional(),
+    /** owr-b-47: refused (403) unless the caller holds fields.personal.view on the person. */
+    phone: fields.phone.optional(),
     /** A move to another site of the same company: the home line is cleared unless one of the new site is given, the team membership ends. */
     siteId: id().optional(),
     homeLineId: fields.homeLineId.optional(),

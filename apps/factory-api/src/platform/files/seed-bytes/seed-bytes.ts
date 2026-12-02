@@ -107,44 +107,59 @@ export async function putSeedFileBytes(runtime: FilesRuntime, caller: CommandCal
       notSeeded += 1
       continue
     }
-    await patiently(() => runtime.storage.put(caller, row.storeAccountId, { key: row.storageKey, contentType: row.contentType, body, sha256 }))
+    const put = await putFileWithCopies(runtime, caller, row, body, patiently)
     written += 1
-    if (!isStrippable(row.contentType)) continue
-
-    // fix-thumbs-1 (B-TH-063): a seeded picture's stripped copy and small preview.
-    let thumbnailKey = row.thumbnailKey
-    if (!thumbnailKey) {
-      // No copy yet: the app's own job, with its command and audit row (it reads the bytes just put).
-      const { outcome, key } = await makeStrippedCopy(runtime, caller, row.id, { storeCall: patiently })
-      if (outcome === 'made') {
-        made += 1
-        thumbnails += 1
-        smallPreviews += 1
-        continue
-      }
-      if (outcome === 'store_unavailable' || outcome === 'missing') {
-        throw new Error(`The file store did not give back the bytes of seeded picture ${row.id} (${row.originalName}) to make its stripped copy and small preview (${outcome}); run seed:files again.`)
-      }
-      // Made meanwhile by the worker (`exists`): put again below, the same bytes. Anything else: no copy, as for an upload.
-      if (outcome !== 'exists' || !key) {
-        noCopy += 1
-        continue
-      }
-      thumbnailKey = key
-    }
-    // The picture names its copy: the copy and its small preview, the bytes strip-copy.ts makes, under its keys.
-    const stripped = stripImageMetadata(body, row.contentType)
-    if (!stripped.ok) {
-      noCopy += 1
-      continue
-    }
-    const copy = stripped.bytes
-    const copyKey = thumbnailKey
-    await patiently(() => runtime.storage.put(caller, row.storeAccountId, { key: copyKey, contentType: row.contentType, body: copy, sha256: sha256Of(copy) }))
-    thumbnails += 1
-    const small = makeSmallPreview(copy, row.contentType).bytes
-    await patiently(() => runtime.storage.put(caller, row.storeAccountId, { key: smallKeyOf(copyKey), contentType: row.contentType, body: small, sha256: sha256Of(small) }))
-    smallPreviews += 1
+    thumbnails += put.thumbnails
+    smallPreviews += put.smallPreviews
+    made += put.made
+    noCopy += put.noCopy
   }
   return { written, thumbnails, smallPreviews, made, noCopy, notSeeded }
+}
+
+/** The facts of a stored file the put needs. */
+export type PutRow = Pick<SeedFileRow, 'id' | 'originalName' | 'contentType' | 'storeAccountId' | 'storageKey' | 'thumbnailKey'>
+type SeedFileRow = { id: string; originalName: string; contentType: string; sizeBytes: bigint | number; sha256: string; storeAccountId: string; storageKey: string; thumbnailKey: string | null; sourceFileId: string | null }
+
+/** What one put made beside the file: its stripped copy and small preview (0 or 1 each), or none. */
+export interface PutCopies {
+  readonly thumbnails: number
+  readonly smallPreviews: number
+  readonly made: number
+  readonly noCopy: number
+}
+
+/**
+ * owr-b-48 (moved out of putSeedFileBytes unchanged, so the data pack's runner uses the same steps): puts ONE file's bytes (checked by the
+ * caller against the row's SHA-256) and, for a picture, its stripped copy and small preview — made by the app's own job
+ * (strip-copy.ts, with its command and audit row) when the row names none, else put again under the keys the row names.
+ */
+export async function putFileWithCopies(runtime: FilesRuntime, caller: CommandCaller, row: PutRow, body: Buffer, patiently: <T>(call: () => Promise<T>) => Promise<T>): Promise<PutCopies> {
+  const none = { thumbnails: 0, smallPreviews: 0, made: 0, noCopy: 0 }
+  const sha256 = sha256Of(body)
+  await patiently(() => runtime.storage.put(caller, row.storeAccountId, { key: row.storageKey, contentType: row.contentType, body, sha256 }))
+  if (!isStrippable(row.contentType)) return none
+
+  // fix-thumbs-1 (B-TH-063): a seeded picture's stripped copy and small preview.
+  let thumbnailKey = row.thumbnailKey
+  if (!thumbnailKey) {
+    // No copy yet: the app's own job, with its command and audit row (it reads the bytes just put).
+    const { outcome, key } = await makeStrippedCopy(runtime, caller, row.id, { storeCall: patiently })
+    if (outcome === 'made') return { thumbnails: 1, smallPreviews: 1, made: 1, noCopy: 0 }
+    if (outcome === 'store_unavailable' || outcome === 'missing') {
+      throw new Error(`The file store did not give back the bytes of seeded picture ${row.id} (${row.originalName}) to make its stripped copy and small preview (${outcome}); run seed:files again.`)
+    }
+    // Made meanwhile by the worker (`exists`): put again below, the same bytes. Anything else: no copy, as for an upload.
+    if (outcome !== 'exists' || !key) return { ...none, noCopy: 1 }
+    thumbnailKey = key
+  }
+  // The picture names its copy: the copy and its small preview, the bytes strip-copy.ts makes, under its keys.
+  const stripped = stripImageMetadata(body, row.contentType)
+  if (!stripped.ok) return { ...none, noCopy: 1 }
+  const copy = stripped.bytes
+  const copyKey = thumbnailKey
+  await patiently(() => runtime.storage.put(caller, row.storeAccountId, { key: copyKey, contentType: row.contentType, body: copy, sha256: sha256Of(copy) }))
+  const small = makeSmallPreview(copy, row.contentType).bytes
+  await patiently(() => runtime.storage.put(caller, row.storeAccountId, { key: smallKeyOf(copyKey), contentType: row.contentType, body: small, sha256: sha256Of(small) }))
+  return { thumbnails: 1, smallPreviews: 1, made: 0, noCopy: 0 }
 }
