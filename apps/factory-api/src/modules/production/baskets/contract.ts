@@ -97,6 +97,7 @@ export const WHO_ON_FLOOR = ['YOU', 'OFFICE', 'DEPARTMENT', 'SYSTEM'] as const
 export const basketView = output({
   /** A scan opened the page (`?via=scan`): the words of "another department" say so. */
   scanned: z.boolean(),
+  /** The scan card's refusal (an old ticket, a closed work order); owr-s5-43 step 1: null for a work order ON HOLD (`hold` and `basket.onHold` say it). */
   refusal: output({ code: z.string(), message: z.string() }).nullable(),
   basket: output({
     id: id(),
@@ -128,6 +129,11 @@ export const basketView = output({
     restricted: z.boolean(),
     /** owr-s5-6 (F4; P/floor.js `nPh`): how many photos the floor sent about it (problems' photos, the Photo button's), a number only. */
     photos: z.number().int(),
+    /**
+     * owr-s5-43 step 1 (F5; P/floor.js:14 fState → fHold): its work order is on hold — the head's ONE "On hold" chip in the place of the
+     * state. Such a basket answers as a basket (no `refusal`; `hold` says why) with every act held (`can`): it still cannot be worked.
+     */
+    onHold: z.boolean(),
   }),
   picture: pictureView.nullable(),
   route: output({
