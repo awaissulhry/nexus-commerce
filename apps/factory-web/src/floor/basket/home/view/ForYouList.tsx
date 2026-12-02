@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, History, Hourglass, Image as ImageIcon, MessageSquare, Play, TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type DepartmentTone } from '../../../../lib/department/model'
+import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
@@ -32,6 +33,10 @@ import './home.css'
  * card (P/fplus.js fCallCards: the picture opens the basket · "B-0405 · Damaged piece" · Told · 0 min · On my way · Solved) and an ask
  * that waits its purple card (P/fsteps.js fAskCards: picture · "B-0405" over "Patch missing" · who asked, where the site names workers ·
  * Asked · I take it · Answered); the buttons send today's call steps (the container's queue), held while one waits on this phone.
+ * owr-s5-40 step 2 (look S5-8 (2); P/fsteps.js:139 forYou `FW('forYou')`, P/fplus.js:109 news titles `FW(…)`, fCallCards / fAskCards `FL(kind)`,
+ * `FW(wk)`, `FW('onMyWay')`, `FW('solved')`, `FW('takeIt')`, `FW('askDone')`): on an Urdu floor the heading, a line's title, a reason's
+ * words, the state chip and the buttons are the Urdu word above its small English word (lib/floor-words); the office's words, the
+ * basket's name, a time and the minutes stay one.
  */
 
 const ITEM_LOOK: Readonly<Record<ForYouKind, { readonly tone: DepartmentTone; readonly icon: ReactNode }>> = {
@@ -103,10 +108,11 @@ export function ForYouList({
   readonly pending?: ForYouPending | null
 }) {
   const tb = useT(BASKET_NS)
-  const th = useT(HELP2_NAMESPACE)
+  const fw = useFloorWords(BASKET_NS)
+  const fwh = useFloorWords(HELP2_NAMESPACE)
   if (items.length === 0) return null
   return (
-    <HomeSection id="fw-bk-foryou" words={tb('homePage.forYou')} count={items.length} tone="yellow">
+    <HomeSection id="fw-bk-foryou" words={fw('homePage.forYou')} count={items.length} tone="yellow">
       <ul className="fw-fy-list" aria-label={tb('homePage.forYou')}>
         {items.map((item) => {
           const key = `${item.kind}:${item.bundleId ?? '-'}:${item.at}`
@@ -121,7 +127,7 @@ export function ForYouList({
           const picture = faceOf(item, pictureOf?.(item) ?? null)
           const when = item.kind === 'HANDOVER' && locale ? handoverTimeOf(item.at, locale) : ''
           const seen = item.kind === 'HANDOVER' && onSeen ? onSeen : null
-          const words = forYouWordsOf(item, th)
+          const words = forYouWordsOf(item, fwh)
           const body = (
             <>
               {picture ? (
@@ -133,7 +139,7 @@ export function ForYouList({
               )}
               <span className="fw-fy-text">
                 <span className="fw-fy-title">
-                  {tb(`item.${item.kind}`)}
+                  {fw(`item.${item.kind}`)}
                   {when ? (
                     <>
                       {' · '}
@@ -165,7 +171,7 @@ export function ForYouList({
                   {seen ? (
                     <span className="fw-fy-acts">
                       <FloorButton size="md" variant="secondary" className={`fw-fy-seen ${departmentToneClass('emerald')}`} icon={<Check />} onClick={() => seen(item)}>
-                        {tb('leader.seen')}
+                        {fw('leader.seen')}
                       </FloorButton>
                     </span>
                   ) : null}
@@ -189,11 +195,12 @@ export function ForYouList({
 function CallCard({ item, picture, onOpen, onAnswer, pending }: { readonly item: ForYouItem; readonly picture: ReactNode; readonly onOpen: (item: ForYouItem) => void; readonly onAnswer: (item: ForYouItem, step: 'ON_THE_WAY' | 'SOLVED') => void; readonly pending: ForYouPending | null }) {
   const tb = useT(BASKET_NS)
   const th = useT(HELP2_NAMESPACE)
+  const fwh = useFloorWords(HELP2_NAMESPACE)
   const problem = item.kind === 'PROBLEM'
   const look = ITEM_LOOK[item.kind]
   const chip = forYouChipOf(item)
   const acts = forYouActsOf(item)
-  const words = forYouWordsOf(item, th)
+  const words = forYouWordsOf(item, fwh)
   const asker = problem ? null : askerOf(item)
   const held = pending ? th('card.pending') : null
   const face = picture ?? (
@@ -227,7 +234,7 @@ function CallCard({ item, picture, onOpen, onAnswer, pending }: { readonly item:
           <span className="fw-fy-chips">
             <span className="fw-h2-chip" data-tone={chip.tone}>
               {CHIP_MARK[chip.mark]}
-              {th(chip.key)}
+              {fwh(chip.key)}
             </span>
             <span className="fw-h2-minutes">{th('card.minutes', { count: item.call?.minutes ?? 0 })}</span>
           </span>
@@ -242,7 +249,7 @@ function CallCard({ item, picture, onOpen, onAnswer, pending }: { readonly item:
       {!problem && chip ? (
         <span className="fw-h2-chip fw-fy-state" data-tone={chip.tone}>
           {CHIP_MARK[chip.mark]}
-          {th(chip.key)}
+          {fwh(chip.key)}
         </span>
       ) : null}
       {acts.length > 0 ? (
@@ -257,7 +264,7 @@ function CallCard({ item, picture, onOpen, onAnswer, pending }: { readonly item:
               heldReason={held}
               onClick={() => onAnswer(item, act.step)}
             >
-              {th(act.word)}
+              {fwh(act.word)}
             </FloorButton>
           ))}
         </span>

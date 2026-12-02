@@ -1,6 +1,7 @@
 'use client'
 
 import { PeoplePicture } from '../../lib/people-picture/view/PeoplePicture'
+import { useFloorWords } from '../../lib/floor-words/FloorWords'
 import { useT } from '../../lib/i18n/provider'
 import './row-words.css'
 
@@ -10,6 +11,7 @@ import './row-words.css'
  * "SEED-C1 · Race suit No. 19" / "Knee slider, molded · 20 pieces" (the customer's CODE where the row asks for it, what the basket
  * is, and its pieces when not one garment: the server's `label` and `pieces`), and the person who holds it now (letters + first
  * name, or "Mine"). The end of the line (the pieces) never shrinks: the name gives way first, as the prototype's `.flab`.
+ * owr-s5-40 step 2 (P/floor.js fbRow `FW('mine')`): "Mine" on an Urdu floor is the Urdu word above its small English word; a name stays one.
  */
 
 export interface SubLine {
@@ -48,11 +50,11 @@ export function usePiecesWord(): (count: number) => string {
  * the whole name (the basket page's facts, P/floor.js floorBasket `spec`).
  */
 export function WorkerMark({ name, mine, full }: { readonly name: string; readonly mine?: boolean; readonly full?: boolean }) {
-  const tb = useT('floor-basket')
+  const fw = useFloorWords('floor-basket')
   return (
     <span className="fw-rw-who">
       <PeoplePicture source={{ name }} size="sm" nameBeside />
-      <bdi>{mine ? tb('flag.mine') : full ? name : name.split(' ')[0]}</bdi>
+      <bdi>{mine ? fw('flag.mine') : full ? name : name.split(' ')[0]}</bdi>
     </span>
   )
 }

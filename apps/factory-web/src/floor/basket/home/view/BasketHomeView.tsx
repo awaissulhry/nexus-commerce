@@ -7,6 +7,7 @@ import { departmentToneClass, departmentToneOf } from '../../../../lib/departmen
 import { departmentIconOf } from '../../../../lib/department/icons'
 import type { HomeChain } from '../../../chains/model'
 import type { Translate } from '../../../../lib/i18n/messages'
+import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
 import type { BasketRow, ForYouItem } from '../../api'
 import { basketNameOf, deptOf, type DoneFlash, type HomeLists } from '../../model'
@@ -36,6 +37,10 @@ import '../../../chains/chain-pictures.css'
  * & out and Report an incident moved there (me/view/MeView.tsx); My day is Me's "My day" tiles. The department pick sits in the phone's
  * head on every page (frame/PhoneHeadHost.tsx); a tablet keeps its button in the top bar. An empty For you / Coming next is not
  * drawn. View only: the container reads and sends.
+ * owr-s5-40 step 2 (look S5-8 (2); P/floor.js floorHome `FW('scan')`, `FW('here')`, `FW('nothingHere')`, `FW('next')`, linesCard `FW('lines')`):
+ * on an Urdu floor the home's words are the Urdu word above its small English word (lib/floor-words) — Scan a basket, the headings, the
+ * empty line, Try again, the Chains caption, and the rows' chips (parts.tsx). Names, codes, a sentence with a value in it, the lines that
+ * say what is happening and the screen reader's words stay one. Italian and English: one line, byte for byte.
  */
 
 export interface BasketHomeViewModel {
@@ -72,6 +77,7 @@ export type BasketHomeAction =
 
 export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly model: BasketHomeViewModel; readonly onAction: (action: BasketHomeAction) => void; readonly onFrame?: (action: FrameAction) => void; readonly camera?: CameraScanner }) {
   const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   const t = useT('floor')
   const lists = model.lists
   const phone = Boolean(model.frame.phone)
@@ -101,7 +107,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
         ) : null}
         {phone && !model.scanField ? (
           <FloorButton size="lg" variant="primary" className={`fw-scanbtn ${department ? departmentToneClass(department.tone) : ''}`} icon={<ScanLine />} heldReason={model.scanHeld ? t('tile.held.notice') : null} onClick={() => onAction({ type: 'scanPage' })}>
-            {tb('homePage.scan')}
+            {fw('homePage.scan')}
           </FloorButton>
         ) : (
           <ScanInput
@@ -123,11 +129,11 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             {t('home.badgeRefused')}
           </p>
         ) : null}
-        <HomeSection id="fw-bk-here" words={tb('homePage.here')} count={lists ? lists.here.length : null} tone={department?.tone ?? null}>
+        <HomeSection id="fw-bk-here" words={fw('homePage.here')} count={lists ? lists.here.length : null} tone={department?.tone ?? null}>
           <HereBody model={model} changed={changed} rtl={rtl} onAction={onAction} />
         </HomeSection>
         {lists && lists.next.length > 0 ? (
-          <HomeSection id="fw-bk-next" words={tb('homePage.next')} count={lists.next.length} tone={deptOf(lists.next[0]!.step.department, model.locale)?.tone ?? null}>
+          <HomeSection id="fw-bk-next" words={fw('homePage.next')} count={lists.next.length} tone={deptOf(lists.next[0]!.step.department, model.locale)?.tone ?? null}>
             <ul className="fw-next" aria-label={tb('homePage.next')}>
               {lists.next.map((row) => {
                 // owb-fl-lm8 (G6; P/floor.js nextRows `fLab(b)`): what the basket is, else its customer's code.
@@ -155,13 +161,14 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
 
 function HereBody({ model, changed, rtl, onAction }: { readonly model: BasketHomeViewModel; readonly changed: ReadonlySet<string>; readonly rtl: boolean; readonly onAction: (action: BasketHomeAction) => void }) {
   const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   if (model.state === 'loading') return <FloorState tone="info" icon={<Package />} title={tb('homePage.loading')} busy />
   if (model.state === 'offline') return <FloorState tone="warning" icon={<CloudOff />} title={tb('homePage.offline')} />
   if (model.state === 'unavailable' || !model.lists) {
     return (
       <FloorState tone="danger" icon={<CircleAlert />} title={tb('homePage.unavailable')} alert>
         <FloorButton size="md" variant="secondary" icon={<RotateCcw />} onClick={() => onAction({ type: 'retry' })}>
-          {tb('homePage.retry')}
+          {fw('homePage.retry')}
         </FloorButton>
       </FloorState>
     )
@@ -170,7 +177,7 @@ function HereBody({ model, changed, rtl, onAction }: { readonly model: BasketHom
     return (
       <div className={`fw-hempty ${model.lists.next.length > 0 ? 'is-row' : ''}`}>
         <Package aria-hidden="true" />
-        <span>{model.pick.current ? tb('homePage.nothingHere') : tb('homePage.noDepartment')}</span>
+        <span>{model.pick.current ? fw('homePage.nothingHere') : fw('homePage.noDepartment')}</span>
       </div>
     )
   }
@@ -191,7 +198,7 @@ function HereBody({ model, changed, rtl, onAction }: { readonly model: BasketHom
  * chip of its own (never cut); with no step of its own, a cyan chip "steps done/steps".
  */
 function ChainPart({ chain, rtl, onOpen }: { readonly chain: HomeChain; readonly rtl: boolean; readonly onOpen: () => void }) {
-  const t = useT('floor')
+  const fw = useFloorWords('floor')
   const step = chain.step
   const tone = step ? departmentToneOf(step.department?.tone) : 'cyan'
   const StepIcon = step ? (departmentIconOf(step.department?.icon) ?? Route) : Route
@@ -199,7 +206,7 @@ function ChainPart({ chain, rtl, onOpen }: { readonly chain: HomeChain; readonly
     <section className="fw-hchain" aria-labelledby="fw-bk-chain">
       <h2 id="fw-bk-chain" className="fw-hchain-cap">
         <Route aria-hidden="true" />
-        {t('nav.chains')}
+        {fw('nav.chains')}
       </h2>
       <button type="button" className={`fw-bkc fw-bkc-chain ${departmentToneClass('cyan')}`} data-picture={chain.picture ? true : undefined} onClick={onOpen}>
         {chain.picture ? (

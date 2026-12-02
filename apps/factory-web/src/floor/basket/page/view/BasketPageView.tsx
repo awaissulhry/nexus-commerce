@@ -59,6 +59,11 @@ import '../../basket.css'
  * (the head) open the design as a WINDOW over this page — the instructions screen for this basket at its step, drawn in the floor's
  * one window (640 px on a tablet or a PC, a sheet on a phone) with Close — never the instructions page. The taps stay one.
  * owr-s5-20 step 7 (look W-82 (3) c): the window's body is the basket's DESIGN SHEET (../../design), not the instructions screen.
+ * owr-s5-40 step 2 (look S5-8 (2); P/floor.js:48 floorBasket FW): on an Urdu floor each word of the page is the Urdu word above its small
+ * English word (lib/floor-words): the chips, Design page, a hold's and the changed design's titles, Got it, See the design, the facts'
+ * words (Not decided yet, Photos, The customer says), a lock's and another department's title, Try again — and the parts it draws
+ * (the four tiles, the ask and problem cards, the quality card's title). Names, codes, the office's words, a sentence with a value in it
+ * and the screen reader's words stay one; the step bar stays one word (P stepBar FWt). Italian and English: one line, byte for byte.
  */
 
 export interface BasketPageViewModel {
@@ -119,6 +124,7 @@ export type BasketPageAction =
 
 export function BasketPageView({ model, onAction, onFrame }: { readonly model: BasketPageViewModel; readonly onAction: (action: BasketPageAction) => void; readonly onFrame?: (action: FrameAction) => void }) {
   const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   const ready = model.state === 'ready'
   // A worker in another department sees its number and where it goes, nothing of it (P: maySeeBasket); Take it here is in that card.
   const elsewhere = ready && model.view && model.read && !model.read.restricted && model.elsewhere && !model.leader ? model.view : null
@@ -131,7 +137,7 @@ export function BasketPageView({ model, onAction, onFrame }: { readonly model: B
         <FloorState tone="danger" icon={<CircleAlert />} title={model.refusal ?? tb('page.unavailable')} alert>
           {model.state === 'unavailable' ? (
             <FloorButton size="md" variant="secondary" icon={<RotateCcw />} onClick={() => onAction({ type: 'retry' })}>
-              {tb('page.retry')}
+              {fw('page.retry')}
             </FloorButton>
           ) : null}
         </FloorState>
@@ -145,6 +151,7 @@ export function BasketPageView({ model, onAction, onFrame }: { readonly model: B
 
 function Basket({ model, view, read, onAction }: { readonly model: BasketPageViewModel; readonly view: BasketView; readonly read: BasketRead; readonly onAction: (action: BasketPageAction) => void }) {
   const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   const ds = useDsWords()
   const chatOn = useFloorChatOn() // owr-s5-3: the 4th tile is Chat while the site's floor chat is ON
   const changed = () => onAction({ type: 'changed' })
@@ -186,7 +193,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           {read.designPageHref ? (
             // owb-fl-lm6 row 4: a long word ("Pagina del disegno") stays on one line beside the picture (smaller, as a long code is)
             <FloorButton size="md" variant="secondary" className="fw-bk-design" data-long={designWord.length > DESIGN_LONG || undefined} icon={<Maximize2 />} onClick={() => onAction({ type: 'designPage' })}>
-              {designWord}
+              {fw('page.designPage')}
             </FloorButton>
           ) : null}
         </div>
@@ -200,7 +207,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           <div className="fw-bk-needs" data-tone="danger" role="status">
             <TriangleAlert aria-hidden="true" />
             <div className="fw-bk-needs-text">
-              <span className="fw-bk-needs-title">{tb(`needs.hold.${view.hold.kind}`)}</span>
+              <span className="fw-bk-needs-title">{fw(`needs.hold.${view.hold.kind}`)}</span>
               <bdi>{view.hold.words}</bdi>
             </div>
           </div>
@@ -209,24 +216,24 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           <div className="fw-bk-needs" data-tone="warning">
             <ImageIcon aria-hidden="true" />
             <div className="fw-bk-needs-text">
-              <span className="fw-bk-needs-title">{tb('needs.changed')}</span>
+              <span className="fw-bk-needs-title">{fw('needs.changed')}</span>
               <bdi>{model.designWords}</bdi>
             </div>
             <span className="fw-bk-needs-acts">
               {model.designPending ? null : (
                 <span className="fw-bk-flag" data-tone="success">
                   <Check aria-hidden="true" />
-                  {tb('needs.gotIt')}
+                  {fw('needs.gotIt')}
                 </span>
               )}
               {read.designPageHref ? (
                 <FloorButton size="md" variant="secondary" icon={<Maximize2 />} onClick={() => onAction({ type: 'designPage' })}>
-                  {tb('needs.seeDesign')}
+                  {fw('needs.seeDesign')}
                 </FloorButton>
               ) : null}
               {model.designPending ? (
                 <FloorButton size="md" variant="secondary" className="fw-bk-got" icon={<Check />} onClick={() => onAction({ type: 'dock', action: 'sawDesign' })}>
-                  {tb('needs.gotIt')}
+                  {fw('needs.gotIt')}
                 </FloorButton>
               ) : null}
             </span>
@@ -290,7 +297,7 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
           <bdi>{basketNameOf(read.basket.code)}</bdi>
         </p>
       ) : null}
-      <h1 className="fw-bk-lock-title">{tb(`lock.${restricted}`)}</h1>
+      <h1 className="fw-bk-lock-title">{fw(`lock.${restricted}`)}</h1>
       {other && team ? (
         <span className="fw-bk-lock-teams">
           <TeamChip team={{ name: team.name, ...teamPictureOf(team) }} />
@@ -360,7 +367,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
       <p className="fw-bk-lock-id">
         <bdi>{basketNameOf(view.basket.code)}</bdi>
       </p>
-      <h1 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : tb('elsewhere.offRouteNoNext')) : tb('elsewhere.title')}</h1>
+      <h1 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h1>
       {!offRoute && bar?.now ? <StepName dept={bar.now.dept} name={bar.now.name} /> : null}
       {dock.kind === 'takeHere' ? (
         <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-dept-fill ${here ? departmentToneClass(here.tone) : ''}`} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'takeHere' })}>
@@ -386,11 +393,12 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
 /** A team leader who scanned it in another department: the line under the step bar (P/fsteps.js stepBar's `fwarn`). */
 function ElsewhereLine({ view, now, next }: { readonly view: BasketView; readonly now: StepBarStep | null; readonly next: StepBarStep | null }) {
   const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   const step = next ?? now
   return (
     <div className="fw-bk-else" role="status">
       <TriangleAlert aria-hidden="true" />
-      <p className="fw-bk-else-title">{view.here.onRoute ? tb('elsewhere.title') : step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : tb('elsewhere.offRouteNoNext')}</p>
+      <p className="fw-bk-else-title">{view.here.onRoute ? fw('elsewhere.title') : step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : fw('elsewhere.offRouteNoNext')}</p>
     </div>
   )
 }
@@ -409,6 +417,7 @@ function ownFactWords(fact: BasketOwnFact, locale: string, tb: Translate): strin
 /** The facts as ONE card of chips (P/floor.js floorBasket `spec`): the customer's code, the team, the label, the leather, the day. */
 function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZone?: string | undefined }) {
   const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   // owr-s5-4 step 1: the day in the floor's language (Urdu: ur-PK, Latin digits).
   const locale = useFloorFormatLocale()
   const { basket } = view
@@ -445,7 +454,7 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
         ) : (
           <li className="fw-bk-fact" data-open="">
             <Layers aria-hidden="true" />
-            {tb('facts.notDecided')}
+            {fw('facts.notDecided')}
           </li>
         )}
         {due ? (
@@ -465,7 +474,7 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
         {basket.photos ? (
           <li className="fw-bk-fact">
             <Camera aria-hidden="true" />
-            {tb('facts.photos')} <bdi>{basket.photos}</bdi>
+            {fw('facts.photos')} <bdi>{basket.photos}</bdi>
           </li>
         ) : null}
         {basket.smallParts || basket.quantity > 1 ? (
@@ -488,7 +497,7 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
         <p key={fact.columnId} className="fw-bk-says">
           <MessageSquare aria-hidden="true" />
           <span>
-            <b>{tb('facts.says')}</b> <bdi>{fact.value}</bdi>
+            <b>{fw('facts.says')}</b> <bdi>{fact.value}</bdi>
           </span>
         </p>
       ))}

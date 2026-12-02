@@ -46,12 +46,14 @@ const PREFIXES = ['brand', 'frame', 'mode', /* B-W2b-67 */ 'deviceMode', 'crew',
 // owb-fl-f1c: a floor file that speaks only its own catalogues (`useT('floor-help2')`, never `useT('floor')`) names keys of THOSE
 // catalogues, as the tasks do: its literal keys are held there, in it and en. A file that names `floor`, or no catalogue (its `t`
 // comes from its parent), is held in the floor catalogue as before.
+// Pin moved (owr-s5-40 step 2): a floor word drawn on two lines in Urdu goes through `useFloorWords('<catalogue>')` → `fw('<key>')`
+// (lib/floor-words); its catalogue and its keys are read as `useT` / `t` are, so the basket tiles stay held (never silently skipped).
 const catalogueOf = (source: string): string[] => {
-  const named = [...new Set([...source.matchAll(/\buseT\(\s*'([a-z0-9-]+)'\s*\)/g)].map((match) => match[1]!))]
+  const named = [...new Set([...source.matchAll(/\b(?:useT|useFloorWords)\(\s*'([a-z0-9-]+)'\s*\)/g)].map((match) => match[1]!))]
   return named.length === 0 || named.includes('floor') ? ['floor'] : named
 }
 const literalKeys = (): { readonly key: string; readonly catalogues: readonly string[] }[] => {
-  const pattern = new RegExp(`\\bt\\(\\s*'((?:${PREFIXES.join('|')})(?:\\.[A-Za-z0-9_]+)*)'`, 'g')
+  const pattern = new RegExp(`\\b(?:t|fw)\\(\\s*'((?:${PREFIXES.join('|')})(?:\\.[A-Za-z0-9_]+)*)'`, 'g')
   const keys = new Map<string, { readonly key: string; readonly catalogues: readonly string[] }>()
   const add = (key: string, catalogues: readonly string[]) => keys.set(`${catalogues.join(',')}|${key}`, { key, catalogues })
   for (const file of [...sources(DIR), ...sources(APP)]) {

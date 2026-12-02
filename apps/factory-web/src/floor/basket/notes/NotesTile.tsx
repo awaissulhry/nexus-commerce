@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Image as ImageIcon, StickyNote, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
+import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { Modal, useDsWords } from '../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -29,6 +30,8 @@ export interface NotesProps {
 
 export function NotesTile({ read }: NotesProps) {
   const t = useT('floor-help2')
+  // owr-s5-40 step 2: the tile's word on two lines on an Urdu floor (its name for a screen reader stays one: the aria-label)
+  const fw = useFloorWords('floor-help2')
   const [open, setOpen] = useState(false)
   const count = read.notes.length
   return (
@@ -42,7 +45,7 @@ export function NotesTile({ read }: NotesProps) {
         aria-label={count > 0 ? t('tile.notesCount', { count }) : t('tile.notes')}
         onClick={() => setOpen(true)}
       >
-        {t('tile.notes')}
+        {fw('tile.notes')}
         {count > 0 ? <span className="fw-h2-tile-count">{count}</span> : null}
       </FloorButton>
       <NotesWindow open={open} onClose={() => setOpen(false)} read={read} />

@@ -5,6 +5,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Languages, MapPin, Me
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
+import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { FLOOR_LOCALE_NAMES, type FloorLocale } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
@@ -27,6 +28,9 @@ import '../phone.css'
  * device's unread, P/floor.js:120 `.nb`, the same red number as the Board's) only while the site's floor chat is ON (phone-nav.ts).
  * owr-s5-4 F1 (P/floor.js floorApp `.nb` on the Board tab, in the tab row AND the bottom bar): the open problems of the floor's baskets
  * as a red number on Board (none: no number); its words for a screen reader ("3 open problems").
+ * owr-s5-40 step 2 (look S5-8 (2); P/floor.js:117–122 floorApp): on an Urdu floor the head's Back (`FW('back')`), the pill's "Department"
+ * when none is picked, and the tab row (`FW(k)`) are the Urdu word above its small English word (lib/floor-words). The bottom bar keeps
+ * ONE word, as P (`FWt(k)`); the department's name (data), the person's name, the language's own name and every aria-label stay one.
  */
 
 const PAGE_ICON: Readonly<Record<PhonePage, ReactNode>> = { home: <Package />, board: <Columns3 />, scan: <ScanLine />, chains: <Route />, chat: <MessageSquare />, me: <UserRound /> }
@@ -48,6 +52,8 @@ export interface PhoneHeadProps {
 export function PhoneHead({ nav, department, person, team, locale, locales, onBack, onDepartment, onLanguage }: PhoneHeadProps) {
   const t = useT('floor')
   const tb = useT('floor-basket')
+  const fw = useFloorWords('floor')
+  const fwb = useFloorWords('floor-basket')
   const rtl = locale === 'ur'
   const Icon = department ? departmentIconOf(department.icon) : null
   const other = locales.length === 2 ? (locales.find((option) => option !== locale) ?? null) : null
@@ -56,7 +62,7 @@ export function PhoneHead({ nav, department, person, team, locale, locales, onBa
     <div className="fw-fhead">
       {nav.back ? (
         <FloorButton size="sm" variant="quiet" className="fw-fhead-btn" icon={rtl ? <ChevronRight /> : <ChevronLeft />} aria-label={t('nav.back')} onClick={onBack}>
-          <span className="fw-fhead-word">{t('nav.back')}</span>
+          <span className="fw-fhead-word">{fw('nav.back')}</span>
         </FloorButton>
       ) : null}
       <FloorButton
@@ -77,7 +83,7 @@ export function PhoneHead({ nav, department, person, team, locale, locales, onBa
             <span className="fw-fhead-dname">{department.shortName}</span>
           </>
         ) : (
-          <span className="fw-fhead-dname">{tb('dept.none')}</span>
+          <span className="fw-fhead-dname">{fwb('dept.none')}</span>
         )}
         <ChevronDown className="fw-fhead-chev" aria-hidden="true" />
       </FloorButton>
@@ -121,11 +127,12 @@ function ProblemsCount({ page, problems }: { readonly page: PhonePage; readonly 
 /** The PC tab row: every page of this person, the open one marked. */
 export function PhoneTabs({ nav, onPage, problems }: { readonly nav: PhoneNav; readonly onPage: (page: PhonePage) => void; readonly problems?: number | null }) {
   const t = useT('floor')
+  const fw = useFloorWords('floor')
   return (
     <nav className="fw-ftabs" aria-label={t('nav.label')}>
       {nav.tabs.map((page) => (
         <FloorButton key={page} size="md" variant="secondary" className="fw-ftab" icon={PAGE_ICON[page]} aria-current={nav.current === page ? 'page' : undefined} onClick={() => onPage(page)}>
-          {t(page === 'board' ? 'nav.boardLong' : PAGE_WORD[page])}
+          {fw(page === 'board' ? 'nav.boardLong' : PAGE_WORD[page])}
           <ProblemsCount page={page} problems={problems} />
           {page === 'chat' ? <ChatCount count={nav.chatUnread} /> : null}
         </FloorButton>

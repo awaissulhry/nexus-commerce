@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react'
 import { departmentToneClass } from '../../../../lib/department/model'
-import { useT } from '../../../../lib/i18n/provider'
+import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import type { BasketRow } from '../../api'
 import { basketNameOf, deptOf } from '../../model'
 import { BASKET_NS, BasketPic, RowFlags, StateFlag, ToneFlag } from '../../parts'
@@ -19,9 +19,10 @@ import './home.css'
  * owb-fl-lm10 (look row 1): "New design" in the yellow group tone (P `.fstate.t-yellow`); the picture 80 px (home.css).
  * owr-s5-6 (F5): "On hold" in the place of the state; "Restricted" after Late.
  * owr-s5-17 (look row W-82 (4)): the number is the basket's NAME ("B-0001J1", model basketNameOf), never its card code.
+ * owr-s5-40 step 2 (P/floor.js fbRow `FW(…)`): on an Urdu floor every chip's word is the Urdu word above its small English word.
  */
 export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { readonly row: BasketRow; readonly locale: string; readonly now: number; readonly newDesign: boolean; readonly rtl?: boolean; readonly onOpen: () => void }) {
-  const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   const dept = deptOf(row.step.department, locale)
   const sub = subLineOf({ code: row.customerCode, label: row.label ?? null, pieces: row.pieces ?? null }, usePiecesWord())
   return (
@@ -40,7 +41,7 @@ export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { reado
           {row.flags.problem ? <RowFlags problem /> : null}
           {newDesign || row.flags.newDesign ? (
             <ToneFlag tone="yellow" icon={<ImageIcon />}>
-              {tb('flag.newDesign')}
+              {fw('flag.newDesign')}
             </ToneFlag>
           ) : null}
           {row.flags.late ? <RowFlags late /> : null}
