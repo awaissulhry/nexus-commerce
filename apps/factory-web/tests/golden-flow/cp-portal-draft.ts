@@ -35,6 +35,7 @@ const PT = words('portal')
 const RTP = words('record-thread-partner') // pt-w2 W2.4: the portal box's own words (the partner face's)
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const SIGN_IN = words('portal-signin')
+const CP = words('chat-panel') // owr-s1-27: "Your order {n}" — the customer's own number of an order, as the portal names it
 
 /** Brand Alpha's Designer (made up): starts and fills drafts, sees no price, never sends. */
 const DESIGNER = { name: 'Dora Alfieri', email: 'dora.alfieri.cp158@brand-alpha.example' }
@@ -224,8 +225,10 @@ export default defineStage({
       await expect(send, 'the Buyer may send it').not.toHaveAttribute('aria-disabled', 'true', { timeout: 60_000 })
       await keyOn(send)
       await expect.poll(async () => ((await flow.read(sales.page, `/sales/order-requests/${draftId}`)).request as { status: string }).status, { timeout: 60_000 }).toBe('SENT')
-      // The window stays and says so: "Your order · <subject> is with the factory."
-      await seen(page.getByText(new RegExp(`^${escape(DW('window.sentLine', { subject: '§' }).split('§')[0]!)}`)).first(), 60_000)
+      // The window stays and says so. owr-s1-27: a SENT request has its own "Your order n" (owr-s2-22, given at Send), and the window's
+      // heading names it — "Your order 12 is with the factory." (window.sentLineNumbered), never the office's number.
+      const yourOrder = escape(CP('order.portalTitle', { n: '§' })).replace('§', '\\d+')
+      await seen(page.getByRole('heading', { name: new RegExp(`^${escape(DW('window.sentLineNumbered', { number: '§' })).replace('§', yourOrder)}$`) }).first(), 60_000)
       await expectNothingOf(page, BRAND_BETA, [], 'Brand Alpha’s Buyer: the sent draft')
       await flow.shot(page, 'cp-draft-sent')
       await flow.settle()

@@ -48,6 +48,7 @@ const SUPPLIER = words('portal-supplier-orders')
 const BOX = words('record-thread-composer')
 const CHECK = words('record-thread-send')
 const HEAD = words('record-thread-head')
+const SALES = words('sales') // owr-s1-27: the quote page's chat label (record.dockLabel)
 const ASK = words('record-approvals')
 const SHARE = words('record-shares')
 const RTP = words('record-thread-partner') // pt-w2 W2.4: the portal box's own words (the partner face's)
@@ -71,11 +72,12 @@ type Made = { id: string; number: string }
 
 /**
  * How customer A's portal names its order (B-TH-275, plan §0.5): "Your order <its own number>" when the order has the customer's own
- * count, else "Your order <its own reference>" — never the office's series.
+ * count, else "Your order <its own reference>" — never the office's series. owr-s1-27: the band and the chat say it as
+ * "<that name> · <subject>" (owr-s2-36 `orderTitleWith`, both doors); this world's order has no subject: "· New order".
  */
 function ownOrderName(): RegExp {
   const [before, after] = PO('record.titleRef', { ref: '§' }).split('§')
-  return new RegExp(`^${escape(before!)}(?:\\d+|${escape(BRAND_ALPHA.customerRef)})${escape(after ?? '')}$`)
+  return new RegExp(`^${escape(before!)}(?:\\d+|${escape(BRAND_ALPHA.customerRef)})${escape(after ?? '')} · ${escape(PO('record.noSubject'))}$`)
 }
 
 /** The page shows nothing of `brand` nor the run's own words of it; a screenshot for the record. */
@@ -243,12 +245,13 @@ export default defineStage({
 
     await flow.step('the office opens the order on the record frame: A’s message docked; the reply (A’s contact only), a portal message, Ask and Share to Brand Alpha only', async () => {
       const { page } = sales
-      const party = BRAND_ALPHA.legalName
+      const party = BRAND_ALPHA.tradeName // owr-s1-27: the order chat's party is the order's short name (S2 #2485), as th8
       await sales.go(`/sales/orders/${run.order.id}`)
       await openRecordChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       const dock = officeDock(page)
       await seen(dock, 60_000)
-      await seen(dock.getByRole('group', { name: HEAD('label', { record: run.order.number }) }), 60_000)
+      // owr-s1-27: the panel's ONE head names the chat "<number> · <subject>" (owr-s1-4 PanelHead; owr-s2-36) — this order's own.
+      await seen(dock.getByRole('group', { name: new RegExp(`^${escape(run.order.number)} · `) }), 60_000)
       await seen(dock.getByText(FROM_ALPHA).first(), 60_000)
       // The thread holds this order's customer only: nothing of customer B anywhere on the page.
       expect(brandMarkersIn(await pageWords(page), BRAND_BETA), 'A’s order page shows customer B').toEqual([])
@@ -348,8 +351,10 @@ export default defineStage({
       await openRecordChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       const dock = officeDock(page)
       await seen(dock, 60_000)
-      // owr-s1-4 (moved): in the chat panel the thread's head is the panel's ONE row; its title names the quote.
-      await expect(dock.locator('.fw-cp-head .fw-cp-htitle').first()).toContainText(run.quote.number, { timeout: 60_000 })
+      // owr-s1-4 (moved): in the chat panel the thread's head is the panel's ONE row. owr-s1-27: a quote's chat is not a row of the chat
+      // list (orders, General, groups — prototype chat.js:11), so the head says the quote page's own label (owr-b-3 #2260); the band beside
+      // it names the quote.
+      await expect(dock.locator('.fw-cp-head .fw-cp-htitle').first()).toHaveText(SALES('record.dockLabel'), { timeout: 60_000 })
       // owr-s1-5 (moved, 5.5): "Customer sees it" offers the reply to this quote's customer only (its menu when both ways); then an office note.
       await seen(audienceChip(dock), 60_000)
       const customer = customerChip(dock).first()
