@@ -7,9 +7,9 @@ import it_ from '../../../../../../messages/it/production-baskets.json'
 import { messagesFor } from '../../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../../lib/i18n/provider'
 import type { ApiClient } from '../../../../../lib/api/client'
-import { fromTheFloorSchema, keepPhoto, type FromTheFloor } from '../../api'
+import { fromTheFloorSchema, keepPhoto, sharePhoto, type FromTheFloor } from '../../api'
 import { FromTheFloorView, type FromTheFloorActions, type FromTheFloorModel } from './FromTheFloorView'
-import { answerOf, oldestFirst, photoStateOf, photoTitleOf, shareAllOf, shareInOrder, toneOf, waitingCount } from './model'
+import { answerOf, mayDecideOf, oldestFirst, photoStateOf, photoTitleOf, shareAllOf, shareInOrder, toneOf, waitingCount } from './model'
 
 /**
  * owr-s5-29 (build/briefs/owr-s5-29.md; P/fplus.js:183-197 floorSec, rec.js:11 `sec`, rec.js:472; look S2-14 / M-86) — the office order's
@@ -240,5 +240,72 @@ describe('owr-s5-29 step 4 — Keep inside, STORED (the lead\'s pick A)', () => 
     const part = readFileSync(new URL('../FromTheFloorPart.tsx', import.meta.url), 'utf8')
     expect(part).toContain('onKeep: (fileId) => void run(fileId, () => keepPhoto(api, fileId, orderId))')
     expect(part).not.toContain('setKept')
+  })
+})
+
+describe('owr-s5-32 step 4 — Share / Keep inside follow the server\'s `mayDecide` for THIS order, never the session\'s permissions', () => {
+  const waiting = read({ photos: [photo('f1', 1), photo('f2', 2)] })
+  /** The same read as the server sends it without the field (an older server): parsed, `mayDecide` absent. */
+  const absent = fromTheFloorSchema.parse({ started: true, photos: [photo('f1', 1), photo('f2', 2)], late: [], customerPhotos: { fromFloor: 0, fromChat: 0 } })
+
+  it('mayDecide true: Share with the customer + Keep inside on each waiting photo, and Share all n', () => {
+    const text = textOf(draw(model({ ...waiting, mayDecide: true })))
+    expect(text).toContain('Share with the customer')
+    expect(text).toContain('Keep inside')
+    expect(text).toContain('Share all 2 with the customer')
+    expect(text).not.toContain('Waits for sales')
+  })
+
+  it('mayDecide false, or absent: "Waits for sales" on each waiting photo — no Share, no Keep inside, no Share all', () => {
+    expect(absent.mayDecide).toBeUndefined()
+    for (const value of [{ ...waiting, mayDecide: false }, absent]) {
+      const text = textOf(draw(model(value)))
+      expect(text).toContain('Waits for sales')
+      expect(text).not.toContain('Share with the customer')
+      expect(text).not.toContain('Keep inside')
+      expect(text).not.toContain('Share all')
+    }
+    expect([mayDecideOf({ ...waiting, mayDecide: true }), mayDecideOf({ ...waiting, mayDecide: false }), mayDecideOf(absent), mayDecideOf(null)]).toEqual([true, false, false, false])
+    expect(fromTheFloorSchema.parse({ ...waiting, mayDecide: false }).mayDecide).toBe(false)
+  })
+
+  it('the view model carries no permission: the part passes no canShare and no longer reads mayShare (the session decides only the late answer)', () => {
+    const part = readFileSync(new URL('../FromTheFloorPart.tsx', import.meta.url), 'utf8')
+    const view = readFileSync(new URL('./FromTheFloorView.tsx', import.meta.url), 'utf8')
+    const rules = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
+    expect(part).not.toMatch(/mayShare|canShare:/)
+    expect(part).toContain('model={{ state, read, canAnswer: mayAnswerLate(permissions), busy, problem }}')
+    expect(view).not.toContain('model.canShare')
+    expect(view).toContain('const decides = mayDecideOf(ready)')
+    expect(rules).not.toMatch(/export const mayShare/)
+  })
+
+  /** A made-up API client that keeps what each request sent (its method, path, body and key). */
+  const recorder = () => {
+    const sent: { method: string; path: string; body: unknown; key: string | undefined }[] = []
+    const api = {
+      request: async (method: string, path: string, options: { readonly body?: unknown; readonly idempotencyKey?: string }) => {
+        sent.push({ method, path, body: options.body, key: options.idempotencyKey })
+        return null
+      },
+    } as unknown as ApiClient
+    return { api, sent }
+  }
+
+  it('Share calls the S5 command once per tap — POST …/from-the-floor/photos/:fileId/share with the order only, its own key; never the generic use-on', async () => {
+    const { api, sent } = recorder()
+    await sharePhoto(api, 'file-1', 'order-1')
+    expect(sent).toEqual([{ method: 'POST', path: '/production/baskets/from-the-floor/photos/file-1/share', body: { salesOrderId: 'order-1' }, key: expect.any(String) }])
+    // The body names the order only (never a party, a record or a sharing), and the path is not use-on's.
+    expect(sent[0]!.path).not.toContain('use-on')
+  })
+
+  it('Share all n: the same call once per waiting photo, in the card\'s order, each with its own key', async () => {
+    const { api, sent } = recorder()
+    const ids = shareAllOf(read({ photos: [photo('f3', 3), photo('f1', 1), photo('f2', 2)], mayDecide: true }), true)!
+    expect(await shareInOrder(ids, (fileId) => sharePhoto(api, fileId, 'order-1'))).toEqual({ shared: 3, stopped: false, error: null })
+    expect(sent.map((request) => request.path)).toEqual(['f1', 'f2', 'f3'].map((fileId) => `/production/baskets/from-the-floor/photos/${fileId}/share`))
+    expect(sent.every((request) => request.method === 'POST')).toBe(true)
+    expect(new Set(sent.map((request) => request.key)).size).toBe(3)
   })
 })
