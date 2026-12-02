@@ -39,9 +39,10 @@ describe('F14 F15 F16 F17 — the marks and tags in DS tokens, the design\'s val
     const search = bare(read('./search/search.css'))
     expect(search).toContain(`.fw-cps-list mark { padding: 0 1px; border-radius: 3px; background: ${AMBER_200}; color: var(--nds-grey-900); }`)
     expect(search).not.toMatch(/mark \{[^}]*warning-soft/)
-    // The bubble's own @name: card.css holds one token per colour (tw- W1.2) — the nearest single token, the DS bright yellow.
+    // owr-s1-30 (the full list's row 4): the bubble's own @name on the SAME exact #fde68a as the found word.
     const card = bare(read('../record-thread/card/card.css'))
-    expect(card).toMatch(/\.fw-rt-mention\.is-me \{[^}]*background: var\(--nds-signal-yellow-dark\);/)
+    expect(card).toContain(`background: ${AMBER_200};`)
+    expect(card).toMatch(/\.fw-rt-mention\.is-me \{[^}]*background: color-mix\(in srgb, var\(--nds-signal-yellow-dark\) 50%, var\(--nds-white\)\);/)
   })
   it('a found file\'s solid tag as the bubble\'s: PDF the DS signal red (#dc2626), a sheet green-700, a picture blue-600, white letters', () => {
     const search = bare(read('./search/search.css'))

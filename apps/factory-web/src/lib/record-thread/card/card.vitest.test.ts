@@ -743,9 +743,14 @@ describe('tw- W1.2 — the bubble', () => {
     // the shadow token, once, on `.fw-rt-quick` only; the bubble and everything else still have no shadow and no raw colour.
     const quick = 'box-shadow: 0 1px 3px rgb(var(--nds-shadow-rgb) / 0.2);'
     expect(css.match(/^\.fw-rt-quick \{[^}]*\}/m)?.[0]).toContain(quick)
+    // owr-s1-30 (the full list's row 4, the Owner's yes 2026-12-02): the reader's own @name on the design's exact #fde68a — ONE mix of two
+    // global tokens, on `.fw-rt-mention.is-me` only; every other colour in these files stays one token.
+    const atMe = 'background: color-mix(in srgb, var(--nds-signal-yellow-dark) 50%, var(--nds-white));'
+    expect(css.match(/^\.fw-rt-mention\.is-me \{[^}]*\}/m)?.[0]).toContain(atMe)
+    expect(css.split('color-mix(')).toHaveLength(2)
     for (const file of ['./card.css', '../parts/parts.css']) {
       const text = readFileSync(new URL(file, import.meta.url), 'utf8')
-      expect(text.replace(quick, ''), file).not.toMatch(/rgba?\(|hsla?\(|color-mix\(|#[0-9a-f]{3,8}\b|box-shadow/i)
+      expect(text.replace(quick, '').replace(atMe, ''), file).not.toMatch(/rgba?\(|hsla?\(|color-mix\(|#[0-9a-f]{3,8}\b|box-shadow/i)
     }
   })
 
@@ -1136,10 +1141,10 @@ describe('owr-s1-7b — the @ marks in the bubbles (a note, and a message the cu
     expect(html).toContain('class="fw-rt-bub is-others is-tail is-atme"')
     expect(render(createElement(MessageRow, { message: { ...base, atMe: 'Bea Esempio', deleted: true }, context: {}, run }))).not.toContain('is-atme')
     const css = readFileSync(new URL('./card.css', import.meta.url), 'utf8')
-    // owr-s1-17 (look cv-C1; prototype v2.css:794): the 3 px start bar (logical, RTL too) in the DS yellow; the reader's own @name on the
-    // DS bright yellow with the dark ink, in both themes — one token per colour in this file (no color-mix, no box-shadow: tw- W1.2)
+    // owr-s1-17 (look cv-C1; prototype v2.css:794): the 3 px start bar (logical, RTL too) in the DS yellow; owr-s1-30: the reader's own
+    // @name on the design's exact #fde68a (the DS bright yellow half way to white) with the dark ink, in both themes
     expect(css).toContain('.fw-rt-bub.is-atme {\n  border-inline-start: 3px solid var(--nds-signal-yellow);')
-    expect(css).toMatch(/\.fw-rt-mention\.is-me \{[^}]*background: var\(--nds-signal-yellow-dark\);\s*color: var\(--nds-grey-900\);/)
+    expect(css).toMatch(/\.fw-rt-mention\.is-me \{[^}]*background: color-mix\(in srgb, var\(--nds-signal-yellow-dark\) 50%, var\(--nds-white\)\);\s*color: var\(--nds-grey-900\);/)
     expect(css).not.toMatch(/\.fw-rt-mention\.is-me \{[^}]*warning-soft/)
   })
   it('the office: the ids of messageView.mentions become names (a note or a reply in the portal); the reader among them → atMe', () => {
