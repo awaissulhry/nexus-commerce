@@ -346,6 +346,13 @@
   font-size: 13px;
 }
 
+/* owr-s5-39 step 1 (look S5-6 (1); P v2.css:655 `.wtx{unicode-bidi:plaintext}`): a message's words take their direction from their own
+   first letter, so an English message in an Urdu chat keeps its full stop at its END ("Please finish it first.") and an Urdu one stays
+   right to left in an English chat. The floor chat's bubbles only: S1's lib/record-thread card.css stays as it is. */
+.fw-fchat .fw-rt-body {
+  unicode-bidi: plaintext;
+}
+
 /* owr-s5-28 step 5 (look S5-4 (3): a run's first face 40 / P 30 px, letters 10.5 / P 11.4, and on the tablet the bubble covered the face's
    right edge; P chat.js:59 `avatar(f, 30)` — its inline --s:30px wins over v2.css:553 `.fl .wb .av{--s:40px}` —, v2.css:517 `.wb{gap:8px}`,
    :518 `.wb .av{margin-top:1px}`, measured on :8765 PC, tablet and phone: 30 × 30, letters 11.4, the bubble 8 px after the face, the face
