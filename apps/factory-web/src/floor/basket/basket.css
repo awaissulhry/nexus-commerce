@@ -696,6 +696,11 @@ button.fw-bk-stepbar:focus-visible {
   border-radius: var(--nds-radius-3xl);
   font-size: 1.3125rem;
   font-weight: var(--nds-font-weight-extrabold);
+  /* owr-s5-43 step 3 (look F2 (3); P v2.css:629 `.bigbtn`): the button's glow in its own colour (34 %) and a thin light line on its top
+     edge (20 %), in light and dark — DS tokens only (the department's or the ask's solid step; the words' white) */
+  box-shadow:
+    0 8px 22px color-mix(in srgb, var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-grid-tone-purple-fg))) 34%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--fw-dept-on, var(--nds-white)) 20%, transparent);
 }
 .fw-bk-big .nds-floor-btn-label {
   display: inline-flex;
@@ -797,6 +802,13 @@ button.fw-bk-stepbar:focus-visible {
   font-weight: var(--nds-font-weight-extrabold);
   white-space: nowrap;
 }
+/* owr-s5-43 step 3 (look F2 (2); P v2.css:331 `.bigbtn .nx{background:#fff;color:var(--t2-solid)}`): on a button in a department's colour
+   (Help: take it, Take it here — the card's and the dock's) the pill is WHITE in light and dark, its words the department's solid step;
+   the Done's pill is BASE's floor rule (shell/base.css), the Undo bar's stays as it is */
+.fw-bk-dept-fill .fw-bk-nx {
+  background: var(--nds-white);
+  color: var(--fw-dept-solid, var(--fw-dept-fg));
+}
 .fw-bk-nx-dn {
   display: inline-flex;
   flex: none;
@@ -857,7 +869,9 @@ button.fw-bk-stepbar:focus-visible {
 }
 
 /* ── a lock and another department: ONE centred card (P `.flock`, `.flock.felse`) ──────────────────────────────────────── */
-.fw-bk-lock {
+/* owr-s5-43 step 3 (look F2 (3); P v2.css:741 `.flock{padding:34px 18px}`): one class above `.fw-bk-card`, so the PC's card padding
+   (16 px, the container rule below) never takes the card's room: the icon 34 px under its top and the button 34 px over its foot */
+.fw-bk-card.fw-bk-lock {
   justify-items: center;
   gap: var(--nds-space-14);
   padding: 2.125rem var(--nds-space-18);
