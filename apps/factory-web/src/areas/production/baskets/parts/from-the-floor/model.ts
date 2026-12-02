@@ -1,6 +1,8 @@
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise'
 import type { SectionTone } from '../../../../../lib/record-sections/Kit'
 import type { FloorPhoto, FromTheFloor, LateWarning } from '../../api'
+// owr-s5-37 step 3: a department in the page's language — the board's ONE rule (lib/department departmentOfAnswer).
+import { departmentOf } from '../../model'
 
 /**
  * owb-fl9 step 4, owr-s5-29 step 2 — "From the floor" on the office order's Production tab as the design's card (P/fplus.js:183-197
@@ -11,7 +13,8 @@ import type { FloorPhoto, FromTheFloor, LateWarning } from '../../api'
  *   answer     n > 0 "n things wait for a decision." · something came, nothing waits "Nothing waits." · nothing at all "Nothing yet. A photo
  *              from the floor comes here. You share it with one tap." — then, where the design says it, the photos the customer has
  *   late       the open warnings (The date holds / Change the promise…), then the answered ones as quiet lines with their flag
- *   photos     each with what it shows (as stored), its basket and time: waits → Share with the customer / Keep inside (who may decide)
+ *   photos     each with what it shows (as stored; a step: its department's name in the reader's language, owr-s5-37), its basket and
+ *              time: waits → Share with the customer / Keep inside (who may decide)
  *              or "Waits for sales"; shared → "The customer sees it"; kept → "Kept inside"
  *   order      as the floor sent them, oldest first (the design's lists keep their order of arrival)
  */
@@ -112,14 +115,22 @@ export async function shareInOrder(fileIds: readonly string[], share: (fileId: s
 
 /**
  * A photo's title (P fplus.js:195): the quality step's photo "Quality check · <its step's words>" ("Quality check" without words), a floor
- * note's step by its name; nothing stored (or a kind this web does not know): "Photo" — never a guess.
+ * note's step; nothing stored (or a kind this web does not know): "Photo" — never a guess.
+ * owr-s5-37 step 3 (the lead d3 12-02, "B — follow the design", pick A; P fplus.js:195 `STG(m.step).en`: the department's name): a floor
+ * note's step is its DEPARTMENT's long name in the READER's language — the server's `department` drawn by the board's rule
+ * (../../model departmentOf → lib/department departmentOfAnswer `.name`: nameI18n[locale], else its name): "Stitching" / "Cucitura",
+ * "Quality check" / "Controllo qualità" — never the chip's short word, never the office's operation name. A STEP without `department`
+ * (an older server): its `words`. The floor's step bar keeps its short word (not changed here).
  */
 export type PhotoTitle = { readonly kind: 'quality'; readonly view: string | null } | { readonly kind: 'step'; readonly step: string } | { readonly kind: 'photo' }
 
-export function photoTitleOf(what: FloorPhoto['what']): PhotoTitle {
+export function photoTitleOf(what: FloorPhoto['what'], locale: string): PhotoTitle {
   const words = what?.words?.trim() || null
   if (what?.kind === 'QUALITY') return { kind: 'quality', view: words }
-  if (what?.kind === 'STEP' && words) return { kind: 'step', step: words }
+  if (what?.kind === 'STEP') {
+    const step = what.department ? departmentOf(what.department, locale).name.trim() || words : words
+    if (step) return { kind: 'step', step }
+  }
   return { kind: 'photo' }
 }
 

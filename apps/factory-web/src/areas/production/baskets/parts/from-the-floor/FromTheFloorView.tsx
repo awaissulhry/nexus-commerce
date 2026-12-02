@@ -183,7 +183,8 @@ function LateRow({ late, open, children }: { late: LateWarning; open: boolean; c
 function PhotoRow({ photo, children }: { photo: FloorPhoto; children?: ReactNode }) {
   const t = useT(BASKETS_NAMESPACE)
   const locale = useLocale()
-  const title = photoTitleOf(photo.what)
+  // owr-s5-37 step 3: a step is its department's name in the reader's language (the board's rule).
+  const title = photoTitleOf(photo.what, locale)
   const words = title.kind === 'quality' ? (title.view ? t('floor.qualityView', { view: title.view }) : t('floor.quality')) : title.kind === 'step' ? title.step : t('floor.photo')
   return (
     <li className="fw-ff-ph">

@@ -7,7 +7,7 @@ import it_ from '../../../../../../messages/it/production-baskets.json'
 import { messagesFor } from '../../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../../lib/i18n/provider'
 import type { ApiClient } from '../../../../../lib/api/client'
-import { fromTheFloorSchema, keepPhoto, sharePhoto, type FromTheFloor } from '../../api'
+import { fromTheFloorSchema, keepPhoto, sharePhoto, type DepartmentRow, type FromTheFloor } from '../../api'
 import { FromTheFloorView, type FromTheFloorActions, type FromTheFloorModel } from './FromTheFloorView'
 import { answerOf, mayDecideOf, oldestFirst, photoStateOf, photoTitleOf, shareAllOf, shareInOrder, toneOf, waitingCount } from './model'
 
@@ -15,6 +15,10 @@ import { answerOf, mayDecideOf, oldestFirst, photoStateOf, photoTitleOf, shareAl
  * owr-s5-29 (build/briefs/owr-s5-29.md; P/fplus.js:183-197 floorSec, rec.js:11 `sec`, rec.js:472; look S2-14 / M-86) — the office order's
  * Production tab › "From the floor" as the design's card: its count, tone and ONE answer line, the late rows, the photo rows with what each
  * shows, and the acts each reader may use. Pure model + the view drawn to a string (no network). Written, not run (Owner rule).
+ *
+ * owr-s5-37 step 3 (the lead d3 12-02, "B — follow the design", pick A; P fplus.js:195 `STG(m.step).en`): a floor note's step is titled by
+ * its DEPARTMENT's long name in the reader's language (the server's `what.department`, drawn by the board's rule: nameI18n[locale] ||
+ * name) — "Stitching" / "Cucitura", "Quality check" / "Controllo qualità"; the pins that said a step by its name ("Sewing") moved to it.
  */
 
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 26, 8, minute)).toISOString()
@@ -23,6 +27,11 @@ const late = (id: string, minute: number, more: Partial<FromTheFloor['late'][num
 // owr-s5-32 step 4 (pin moved to the new truth): who may decide is the read's `mayDecide` (the server's word) — true by default here, as
 // `canShare: true` was in the view model before.
 const read = (more: Partial<FromTheFloor> = {}): FromTheFloor => ({ started: true, mayDecide: true, photos: [], late: [], customerPhotos: { fromFloor: 0, fromChat: 0 }, ...more })
+// owr-s5-37 step 3: two departments as the server sends their look (the seed's names: the long name, the chip's short one, the it name).
+const STITCHING: DepartmentRow = { id: 'dept-4', number: 4, name: 'Stitching', shortName: 'Stitching', nameI18n: { en: 'Stitching', it: 'Cucitura' }, tone: 'cyan', icon: 'shirt' }
+const QUALITY_DEPT: DepartmentRow = { id: 'dept-5', number: 5, name: 'Quality check', shortName: 'Quality', nameI18n: { en: 'Quality check', it: 'Controllo qualità' }, tone: 'purple', icon: 'shield-check' }
+/** A floor note's step as the server sends it (owr-s5-37 step 2): STEP, the department's stored name, its look. */
+const stepOf = (department: DepartmentRow) => ({ kind: 'STEP', words: department.name, department })
 
 const NO_ACTS: FromTheFloorActions = { onShare: () => undefined, onShareAll: () => undefined, onKeep: () => undefined, onHolds: () => undefined, onChange: () => undefined, onRetry: () => undefined }
 const model = (value: FromTheFloor | null, more: Partial<FromTheFloorModel> = {}): FromTheFloorModel => ({ state: value ? 'ready' : 'loading', read: value, canAnswer: true, busy: null, problem: null, ...more })
@@ -58,13 +67,31 @@ describe('owr-s5-29 step 2 — the card\'s count, tone and answer (P fplus.js:18
     expect(answerOf(read({ photos: [photo('f2', 2, { shared: true })], customerPhotos: { fromFloor: 1, fromChat: null } })).withCustomer).toEqual({ kind: 'shared', count: 1 })
   })
 
-  it('what a photo shows, as stored: "Quality check · <step words>", the step\'s name, or "Photo" — never a guess', () => {
-    expect(photoTitleOf({ kind: 'QUALITY', words: 'Photo of the front' })).toEqual({ kind: 'quality', view: 'Photo of the front' })
-    expect(photoTitleOf({ kind: 'QUALITY', words: null })).toEqual({ kind: 'quality', view: null })
-    expect(photoTitleOf({ kind: 'STEP', words: 'Sewing' })).toEqual({ kind: 'step', step: 'Sewing' })
-    expect(photoTitleOf({ kind: 'STEP', words: null })).toEqual({ kind: 'photo' })
-    expect(photoTitleOf({ kind: 'SOMETHING_NEW', words: 'x' })).toEqual({ kind: 'photo' })
-    expect(photoTitleOf(null)).toEqual({ kind: 'photo' })
+  // owr-s5-37 step 3 (pin moved to the new truth): a step is its DEPARTMENT's name in the reader's language — before, the step's name as
+  // the server sent it ({ kind: 'STEP', words: 'Sewing' } → "Sewing").
+  it('what a photo shows, as stored: "Quality check · <step words>", the step\'s department, or "Photo" — never a guess', () => {
+    for (const locale of ['en', 'it']) {
+      expect(photoTitleOf({ kind: 'QUALITY', words: 'Photo of the front' }, locale)).toEqual({ kind: 'quality', view: 'Photo of the front' })
+      expect(photoTitleOf({ kind: 'QUALITY', words: null }, locale)).toEqual({ kind: 'quality', view: null })
+      expect(photoTitleOf({ kind: 'STEP', words: null }, locale)).toEqual({ kind: 'photo' })
+      expect(photoTitleOf({ kind: 'SOMETHING_NEW', words: 'x' }, locale)).toEqual({ kind: 'photo' })
+      expect(photoTitleOf(null, locale)).toEqual({ kind: 'photo' })
+    }
+  })
+
+  it('owr-s5-37 step 3: a step is its department\'s LONG name in the reader\'s language — "Stitching" / "Cucitura", "Quality check" / "Controllo qualità"', () => {
+    expect(photoTitleOf(stepOf(STITCHING), 'en')).toEqual({ kind: 'step', step: 'Stitching' })
+    expect(photoTitleOf(stepOf(STITCHING), 'it')).toEqual({ kind: 'step', step: 'Cucitura' })
+    // The long name (P STG(m.step).en), never the chip's short word ("Quality" / "Qualità").
+    expect(photoTitleOf(stepOf(QUALITY_DEPT), 'en')).toEqual({ kind: 'step', step: 'Quality check' })
+    expect(photoTitleOf(stepOf(QUALITY_DEPT), 'it')).toEqual({ kind: 'step', step: 'Controllo qualità' })
+    // A department with no name in the reader's language: its name.
+    expect(photoTitleOf(stepOf({ ...STITCHING, nameI18n: { en: 'Stitching' } }), 'it')).toEqual({ kind: 'step', step: 'Stitching' })
+    expect(photoTitleOf({ kind: 'STEP', words: 'Stitching', department: { ...STITCHING, nameI18n: null } }, 'it')).toEqual({ kind: 'step', step: 'Stitching' })
+    // The department wins over the words: the card never says the office's operation name.
+    expect(photoTitleOf({ kind: 'STEP', words: 'Sew and assemble the body', department: STITCHING }, 'en')).toEqual({ kind: 'step', step: 'Stitching' })
+    // An older server (no department): the STEP's words.
+    expect(photoTitleOf({ kind: 'STEP', words: 'Stitching' }, 'it')).toEqual({ kind: 'step', step: 'Stitching' })
   })
 
   it('oldest first, as the floor sent them (ties by id)', () => {
@@ -75,12 +102,16 @@ describe('owr-s5-29 step 2 — the card\'s count, tone and answer (P fplus.js:18
     const parsed = fromTheFloorSchema.parse({ ...read({ photos: [photo('f1', 1, { what: { kind: 'SOMETHING_NEW', words: 'x' } })] }), extra: true })
     expect(parsed.photos[0]!.what).toEqual({ kind: 'SOMETHING_NEW', words: 'x' })
     expect(() => fromTheFloorSchema.parse({ photos: [], late: [] })).toThrow()
+    // owr-s5-37 step 3: a STEP's department parses as the server sends it (the board's department shape).
+    const step = fromTheFloorSchema.parse(read({ photos: [photo('s1', 1, { what: stepOf(STITCHING) })] }))
+    expect(step.photos[0]!.what).toEqual({ kind: 'STEP', words: 'Stitching', department: STITCHING })
   })
 })
 
 describe('owr-s5-29 step 2 — the card drawn (look S2-14 / M-86)', () => {
   const full = read({
-    photos: [photo('q1', 1, { what: { kind: 'QUALITY', words: 'Photo of the front' } }), photo('s1', 2, { what: { kind: 'STEP', words: 'Sewing' }, shared: true }), photo('k1', 3, { kept: true, basketCode: null })],
+    // owr-s5-37 step 3 (pin moved): the step photo carries its department (was { kind: 'STEP', words: 'Sewing' }).
+    photos: [photo('q1', 1, { what: { kind: 'QUALITY', words: 'Photo of the front' } }), photo('s1', 2, { what: stepOf(STITCHING), shared: true }), photo('k1', 3, { kept: true, basketCode: null })],
     late: [late('l1', 4, { days: 2 }), late('l2', 5, { days: 1, state: 'KEPT', by: 'Mara Example' })],
     customerPhotos: { fromFloor: 1, fromChat: 2 },
   })
@@ -98,7 +129,7 @@ describe('owr-s5-29 step 2 — the card drawn (look S2-14 / M-86)', () => {
     expect(text).toContain('The floor said: about 1 day late. Material missing · basket B-0402')
     expect(text).toContain('Mara Example ·')
     expect(text).toContain('Quality check · Photo of the front')
-    expect(text).toContain('Sewing')
+    expect(text).toContain('Stitching')
     expect(text).toContain('The customer sees it')
     expect(text).toContain('Kept inside')
     expect(text).toContain('Share with the customer')
@@ -124,7 +155,7 @@ describe('owr-s5-29 step 2 — the card drawn (look S2-14 / M-86)', () => {
 
   it('order: the open warning, the answered one, then the photos oldest first', () => {
     const text = textOf(draw(model(full)))
-    const order = ['The floor says:', 'The floor said:', 'Quality check · Photo of the front', 'Sewing', 'Kept inside'].map((words) => text.indexOf(words))
+    const order = ['The floor says:', 'The floor said:', 'Quality check · Photo of the front', 'Stitching', 'Kept inside'].map((words) => text.indexOf(words))
     expect(order.every((index) => index >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
   })
@@ -155,6 +186,9 @@ describe('owr-s5-29 step 2 — the card drawn (look S2-14 / M-86)', () => {
     expect(text).toContain('2 cose aspettano una decisione.')
     expect(text).toContain('cesto B-0402')
     expect(text).toContain('Controllo qualità · Photo of the front')
+    // owr-s5-37 step 3: the step photo's title is its department in Italian.
+    expect(text).toContain('Cucitura')
+    expect(text).not.toContain('Stitching')
   })
 
   it('every word the card uses is in en AND it; the old words are gone', () => {

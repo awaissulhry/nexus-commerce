@@ -170,6 +170,10 @@ export const teamContract = defineContract({
  * owr-s5-29 step 2: `changes` ("Changed on the floor") left the answer — the design draws it under each line's route (S4's line routes).
  * owr-s5-32 step 4: + `mayDecide` — this reader may Share with the customer / Keep inside a floor photo of THIS order (the commands' own
  * rule: files.upload + files.manage, or orders.manage on the order); the web draws the two acts from it, never from the session.
+ * owr-s5-37 step 2 (the lead d3 12-02, "B — follow the design", pick A; P fplus.js:195 `STG(m.step).en`): + each photo's `what.department`
+ * — a STEP is the DEPARTMENT of the operation the floor named (S5's ONE step → department rule), as the floor's chips read it (this file's
+ * `departmentLook`): the card draws its name in the reader's language (nameI18n[locale] || name); `words` is its stored name. QUALITY:
+ * null. An operation with no department: `what` null. Additive: one field.
  */
 export const fromTheFloorContract = defineContract({
   querystring: input({ salesOrderId: id() }),
@@ -188,7 +192,7 @@ export const fromTheFloorContract = defineContract({
           shared: z.boolean(),
           /** owr-s5-29 step 4: the office kept it inside (StoredFile.keptInsideAt; stored, never page memory). */
           kept: z.boolean(),
-          what: output({ kind: z.enum(['QUALITY', 'STEP']), words: z.string().nullable() }).nullable(),
+          what: output({ kind: z.enum(['QUALITY', 'STEP']), words: z.string().nullable(), department: departmentLook.nullable() }).nullable(),
         }),
       ),
       /** owr-s5-31 step 2: `basketCodes` are the baskets' NAMES as the floor says them ("B-0001J2"), as each photo's `basketCode`. */

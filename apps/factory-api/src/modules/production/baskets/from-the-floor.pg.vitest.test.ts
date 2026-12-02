@@ -48,6 +48,14 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *            and a copy without a maker are NOT, and Keep inside on each answers 404 "Photo not found."
  *   step 2   the photo's and the warning's basket is the floor's NAME ("B-0001J2", ./name basketNameOfCode), never the card code
  *
+ * owr-s5-37 (build/briefs/owr-s5-37.md; the lead d3 12-02 "B — follow the design", pick A; P fplus.js:195 `STG(m.step).en`):
+ *   step 2   a floor note's picture that names an operation is titled by that operation's DEPARTMENT (S5's ONE step → department rule,
+ *            store stepDepartmentsOf): `what` = { kind STEP, words = the department's stored name, department = its look as the floor's
+ *            chips read it } — never the office's operation name (pins of owr-s5-29 step 1 and owr-s5-31 step 1 moved to it): Op 20
+ *            "Sew and assemble the body" → 4 Stitching (it "Cucitura"), Op 30 "Final inspection" → 5 "Quality check" (it "Controllo
+ *            qualità": the department's long name, never the chip's short "Quality"); an operation with no department (a subcontracted
+ *            extra step) → null; QUALITY unchanged (department null)
+ *
  * Rows only an upload, a note or the floor reaches are planted by the owner with every trigger off (as the files PG tests do).
  */
 
@@ -69,6 +77,9 @@ const A = {
   bundle2: idOf('production:bundle:WO-0001:2'),
   sew: idOf('production:WO-0001:operation:20'),
   qc: idOf('production:WO-0001:operation:30'),
+  // owr-s5-37 step 2: an extra step of WO-0001 done outside (a SUBCONTRACT work centre, no routing step, no library operation): no department.
+  outside: newId(),
+  outsideCentre: newId(),
 }
 
 const office = (permissions: Permission[], parties: Grant['parties'] = 'all'): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties }] })
@@ -215,6 +226,25 @@ async function plantFloorPhoto(changes: Record<string, unknown> = {}): Promise<s
   return id
 }
 
+/** owr-s5-37 step 2: a department of the seed by its number, as the read sends its look (the floor's chips' columns). */
+async function departmentNo(number: number): Promise<Json> {
+  return (await admin('SELECT id, number, name, "shortName", tone, icon, "nameI18n" FROM "Department" WHERE "tenantId" = $1 AND number = $2', [A.tenant, number]))[0]!
+}
+
+/**
+ * owr-s5-37 step 2: an extra step of WO-0001 that no department takes — done outside: a SUBCONTRACT work centre of A1 (factory-domain
+ * departments/kinds: SUBCONTRACT → OUTSIDE), no routing step (routingSeq null), no library operation; not scanned (the basket's route
+ * does not show it). Every NOT NULL column named.
+ */
+async function plantOutsideStep(): Promise<void> {
+  await replica(`INSERT INTO "WorkCentre" (id, "tenantId", "companyId", "siteId", code, name, kind) VALUES ($1, $2, $3, $4, $5, 'Made-up workshop', 'SUBCONTRACT')`, [A.outsideCentre, A.tenant, A.companyA, A.siteA1, `OUT-${run}`])
+  const revision = (await admin<{ styleRevisionId: string }>('SELECT "styleRevisionId" FROM "WorkOrder" WHERE id = $1', [A.wo1]))[0]!.styleRevisionId
+  await replica(
+    `INSERT INTO "WorkOrderOperation" (id, "tenantId", "siteId", "workOrderId", "styleRevisionId", seq, "routingSeq", "operationId", code, name, "standardMinutes", "scanRequired", "workCentreId") VALUES ($1, $2, $3, $4, $5, 90, NULL, NULL, 'X-OUT-90', 'Made-up outside step', 1, false, $6)`,
+    [A.outside, A.tenant, A.siteA1, A.wo1, revision, A.outsideCentre],
+  )
+}
+
 /** The quality step's tick that names a photo (OperationChecklistResult.fileId: baskets/photo.ts completePhoto), on the QC operation. */
 async function plantTick(fileId: string, bundleId: string): Promise<void> {
   await replica(
@@ -256,8 +286,8 @@ afterAll(async () => {
   await h?.close()
 }, 60_000)
 
-describe('owr-s5-29 step 1 — what each photo shows, as stored (P fplus.js:195 "Quality check · front" / the step\'s name)', () => {
-  const ids = { quality: '', note: '', noteNoStep: '', plain: '' }
+describe('owr-s5-29 step 1 — what each photo shows, as stored (P fplus.js:195 "Quality check · front" / the step\'s department)', () => {
+  const ids = { quality: '', note: '', noteNoStep: '', plain: '', noteQc: '', noteOutside: '' }
 
   beforeAll(async () => {
     // The quality step's checklist, typed in its routing step (as baskets.pg.vitest.test.ts sets it): a photo step on the QC operation.
@@ -276,19 +306,54 @@ describe('owr-s5-29 step 1 — what each photo shows, as stored (P fplus.js:195 
     await plantNote([ids.noteNoStep], { bundleId: A.bundle2, operationId: null })
     // A floor upload nothing names (no tick, no note).
     ids.plain = await plantFile()
+    // owr-s5-37 step 2: a floor note's picture at Op 30 (the quality operation, its department's long name differs from its short one) —
+    // a STEP, not the quality step's photo (no tick names it) …
+    ids.noteQc = await plantFile()
+    await plantNote([ids.noteQc], { bundleId: A.bundle1, operationId: A.qc })
+    // … and one at an extra step done outside, which no department takes.
+    await plantOutsideStep()
+    ids.noteOutside = await plantFile()
+    await plantNote([ids.noteOutside], { bundleId: A.bundle2, operationId: A.outside })
   })
 
   it('the quality step\'s photo: QUALITY with its step\'s words ("Photo of the front"), and its basket', async () => {
     const read = await readAs('sales')
     expect(read.started).toBe(true)
-    expect(photoOf(read, ids.quality)).toMatchObject({ what: { kind: 'QUALITY', words: 'Photo of the front' }, basketCode: await nameOf(A.bundle2), shared: false })
+    // owr-s5-37 step 2: QUALITY unchanged — its step's words; no department.
+    expect(photoOf(read, ids.quality)).toMatchObject({ what: { kind: 'QUALITY', words: 'Photo of the front', department: null }, basketCode: await nameOf(A.bundle2), shared: false })
   })
 
-  it('a floor note\'s picture: STEP with the operation the note named, and the note\'s basket; a note with no operation: null and its basket', async () => {
+  // owr-s5-37 step 2 (pin moved to the new truth): the STEP is the DEPARTMENT of the operation the note named — before, the operation's
+  // name ("Sew and assemble the body").
+  it('a floor note\'s picture: STEP with the DEPARTMENT of the operation the note named (never the operation\'s name), and the note\'s basket; a note with no operation: null and its basket', async () => {
     const read = await readAs('sales')
     const sewName = (await admin<{ name: string }>('SELECT name FROM "WorkOrderOperation" WHERE id = $1', [A.sew]))[0]!.name
-    expect(photoOf(read, ids.note)).toMatchObject({ what: { kind: 'STEP', words: sewName }, basketCode: await nameOf(A.bundle1) })
+    const stitching = await departmentNo(4)
+    expect(photoOf(read, ids.note)).toMatchObject({
+      what: { kind: 'STEP', words: 'Stitching', department: { id: stitching.id, number: 4, name: 'Stitching', shortName: 'Stitching', tone: stitching.tone, icon: stitching.icon, nameI18n: { en: 'Stitching', it: 'Cucitura' } } },
+      basketCode: await nameOf(A.bundle1),
+    })
+    expect(Object.keys(photoOf(read, ids.note)!.what).sort()).toEqual(['department', 'kind', 'words'])
+    expect(Object.keys(photoOf(read, ids.note)!.what.department).sort()).toEqual(['icon', 'id', 'name', 'nameI18n', 'number', 'shortName', 'tone'])
+    expect(JSON.stringify(photoOf(read, ids.note))).not.toContain(sewName)
     expect(photoOf(read, ids.noteNoStep)).toMatchObject({ what: null, basketCode: await nameOf(A.bundle2) })
+  })
+
+  it('owr-s5-37 step 2: Op 30 "Final inspection" → 5 "Quality check", its long name in each language (it "Controllo qualità"), never the operation\'s name', async () => {
+    const read = await readAs('sales')
+    const qcName = (await admin<{ name: string }>('SELECT name FROM "WorkOrderOperation" WHERE id = $1', [A.qc]))[0]!.name
+    const quality = await departmentNo(5)
+    expect(photoOf(read, ids.noteQc)).toMatchObject({
+      what: { kind: 'STEP', words: 'Quality check', department: { id: quality.id, number: 5, name: 'Quality check', shortName: 'Quality', nameI18n: { en: 'Quality check', it: 'Controllo qualità' } } },
+      basketCode: await nameOf(A.bundle1),
+    })
+    expect(JSON.stringify(photoOf(read, ids.noteQc))).not.toContain(qcName)
+  })
+
+  it('owr-s5-37 step 2: an operation no department takes (an extra step done outside) → `what` null (the card says "Photo"), its basket kept', async () => {
+    const read = await readAs('sales')
+    expect(photoOf(read, ids.noteOutside)).toMatchObject({ what: null, basketCode: await nameOf(A.bundle2) })
+    expect(JSON.stringify(photoOf(read, ids.noteOutside))).not.toContain('Made-up outside step')
   })
 
   // owr-s5-31 step 1 (pin moved to the new truth): a floor upload no tick and no note names is not one of the floor's photos for the office
@@ -563,7 +628,8 @@ describe('owr-s5-31 step 1 — ONLY the floor\'s own uploads reach the card (flo
     const read = await readAs('sales')
     expect(photoOf(read, listed.basket)).toMatchObject({ what: null, basketCode: await nameOf(A.bundle1), workOrderId: A.wo1, shared: false, kept: false })
     expect(photoOf(read, listed.quality)).toMatchObject({ what: { kind: 'QUALITY' }, basketCode: await nameOf(A.bundle2), workOrderId: A.wo1 })
-    expect(photoOf(read, listed.note)).toMatchObject({ what: { kind: 'STEP' }, basketCode: await nameOf(A.bundle2), workOrderId: A.wo1 })
+    // owr-s5-37 step 2 (pin moved): the floor note's step is its department (Op 20 → 4 Stitching).
+    expect(photoOf(read, listed.note)).toMatchObject({ what: { kind: 'STEP', words: 'Stitching', department: { number: 4 } }, basketCode: await nameOf(A.bundle2), workOrderId: A.wo1 })
     expect(photoOf(read, listed.problem)).toMatchObject({ what: null, basketCode: await nameOf(A.bundle2), workOrderId: A.wo1 })
   })
 
