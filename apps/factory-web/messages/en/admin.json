@@ -1807,6 +1807,7 @@
     "purchasing_manage": "Make and edit draft purchase orders",
     "purchasing_send": "Send a purchase order to its supplier",
     "purchasing_sources_manage": "Manage supplier prices and approved sources",
+    "purchasing_supplier_override": "Send a purchase order anyway to a supplier on hold, blocked, inactive or still a prospect, with a reason kept in the history; never to an archived one",
     "purchasing_suppliers_status": "Set where a supplier stands with us (prospect, approved, approved with conditions, on hold, blocked, inactive) with the reason",
     "purchasing_bank_view": "See a supplier's bank accounts masked, which one payments use, and the changes waiting for their call-back and second check",
     "purchasing_bank_propose": "Propose a supplier's new bank account from its letter (with step-up); payments keep using the old one until a call-back and a second check",

@@ -106,7 +106,7 @@ export async function recordSupplierDate(caller: CommandCaller, orderId: string,
       const problem = moveDateProblem(status)
       if (problem) throw new InvalidStateError(problem)
       const from = delivery ? dayOf(delivery.confirmedDate) : dayOf(line.confirmedDate)
-      if (from === null) throw new InvalidStateError(`Line ${line.seq} has no confirmed day yet: the supplier confirms the order first (its link, the portal, or "Record a confirmation").`)
+      if (from === null) throw new InvalidStateError(`Line ${line.seq} has no confirmed day yet: the supplier confirms the order first (its link, the portal, or "Record the supplier's confirmation" on the order).`)
       const problems = dateChangeProblems(from, { toDate: body.date, source: body.source, reason: body.reason, supplierContactName: body.supplierContactName, changedAt }, now)
       if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
       ids.push(await recordMove(tools, current, { line, delivery, fromDate: from, toDate: body.date }, body, changedAt, blank(body.reason)!))

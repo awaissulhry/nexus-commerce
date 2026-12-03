@@ -90,8 +90,9 @@ export const events = [
   defineEvent({
     type: 'purchase_order.sent',
     context: 'purchasing',
-    description: 'A purchase order was sent to its supplier: its PDF stored, a one-off confirm link made and the mail queued on its thread.',
-    payload: z.strictObject({ ...base, revision: z.number().int().min(1), partyId: z.uuid(), documentFileId: z.uuid(), linkId: z.uuid(), outboundId: z.uuid() }),
+    // owr-ov-f1 (BLOCKS F6): marked sent outside the app (by phone, WhatsApp, the supplier's own PDF): no link, no mail, `outside`.
+    description: 'A purchase order was sent to its supplier: its PDF stored, a one-off confirm link made and the mail queued on its thread (or marked sent outside the app: no link, no mail).',
+    payload: z.strictObject({ ...base, revision: z.number().int().min(1), partyId: z.uuid(), documentFileId: z.uuid(), linkId: z.uuid().nullable(), outboundId: z.uuid().nullable(), outside: z.boolean().optional() }),
     live,
   }),
   defineEvent({

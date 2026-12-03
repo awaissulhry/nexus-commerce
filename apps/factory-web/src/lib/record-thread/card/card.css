@@ -902,6 +902,11 @@ button.fw-rt-corr {
   color: var(--nds-grid-tone-orange-fg);
 }
 
+/* owr-s1-c3 (finish audit CHAT row 6; prototype chat.js:62): an office note's tag "Office note", on the yellow note bubble. */
+.fw-rt-waud.is-yellow {
+  color: var(--nds-grid-tone-yellow-fg);
+}
+
 .fw-rt-tile.is-photo {
   padding: 0;
   overflow: hidden;

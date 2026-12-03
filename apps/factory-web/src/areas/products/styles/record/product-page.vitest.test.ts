@@ -5,7 +5,7 @@ import { demoProtectors } from './protectors/fixtures'
 import { protectorsHeld } from './protectors/protectors-model'
 import { demoSpec } from './spec/fixtures'
 import { cellProblemOf, specHeld } from './spec/spec-model'
-import { abilitiesOf, bandPrimaryOf, grainsOf, mayEditDraftParts, mayEditFacts, startRevisionHeld, STYLE_TABS, tabsFor } from '../model'
+import { abilitiesOf, bandPrimaryOf, grainsOf, mayEditDraftParts, mayEditFacts, mayEditSizes, startRevisionHeld, STYLE_TABS, tabsFor } from '../model'
 import { productSheetOf } from '../sheet/sheet-model'
 import { existsSync, readFileSync } from 'node:fs'
 import * as productModel from './product-model'
@@ -86,6 +86,14 @@ describe('step 4.2 — the designer edits only while the revision is a DRAFT (S4
     expect(mayEditFacts({ ...style, status: 'ARCHIVED' }, abilitiesOf(OWNER))).toBe(false)
     expect(mayEditFacts(noDraft, abilitiesOf(OWNER))).toBe(true)
     expect(mayEditFacts(style, abilitiesOf(SALES))).toBe(false)
+  })
+  // owr-s4-f10 (finish walk W4; prototype prod.js:71-73): how it is sized needs a draft — a released revision freezes it, the owner too.
+  it('how it is sized (made to measure, the range, the base size): only while the newest revision is a draft, for the owner too', () => {
+    expect(mayEditSizes(style, abilitiesOf(OWNER))).toBe(true)
+    expect(mayEditSizes(style, abilitiesOf(DESIGNER))).toBe(true)
+    expect(mayEditSizes(noDraft, abilitiesOf(OWNER))).toBe(false)
+    expect(mayEditSizes({ ...style, revisions: [] }, abilitiesOf(OWNER))).toBe(true)
+    expect(mayEditSizes(style, abilitiesOf(SALES))).toBe(false)
   })
   it('the draft parts (size table, how to measure, protectors): the BOM right or the designer\'s', () => {
     expect(mayEditDraftParts(abilitiesOf(DESIGNER))).toBe(true)

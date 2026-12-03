@@ -88,6 +88,11 @@ export const updateStyleBody = input(editable)
     /** The version the change was made on (COL-078). */
     version: version(),
     code: styleCode().optional(),
+    /**
+     * owr-s4-f10 (finish walk W4; the Owner 2026-12-04): "Change anyway" — the written reason (3 to 500 characters) that changes how a
+     * product with a released revision is sized (made to measure, the range, its scale, the base size); kept in the audit row.
+     */
+    overrideReason: z.string().trim().min(3).max(500).optional(),
   })
 export type UpdateStyleBody = z.output<typeof updateStyleBody>
 

@@ -26,7 +26,8 @@
     "email": "Email",
     "portal": "Portale",
     "toEmail": "Email a {party}",
-    "toPortal": "Nel portale · {party}"
+    "toPortal": "Nel portale · {party}",
+    "noteTag": "Nota d'ufficio"
   },
   "delivery": {
     "QUEUED": "In attesa di invio",

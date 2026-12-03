@@ -7,6 +7,7 @@ import { useLocale, useT } from '../../../i18n/provider'
 import type { ChatInfoAnswer } from '../../index'
 import { dayOf, dayWord, timeOf } from '../../../record-thread/parts/time'
 import { CHAT_PROFILE_NS, doorKey, faceName, fileTagOf, lockedKey, mediaCount, mediaFileOf, mediaTabKey, MEDIA_KINDS, type ChatDoor, type MediaItem, type MediaKind } from '../model'
+import { voiceLengthOf } from '../../search/model' // owr-s1-c4
 import '../profile.css'
 
 /**
@@ -148,6 +149,7 @@ export function MediaTabs({ model, actions = {} }: { readonly model: MediaTabsMo
                         <>
                           <Mic size={13} aria-hidden />
                           {t('info.voiceMessage')}
+                          {voiceLengthOf(item.file) ? ` · ${voiceLengthOf(item.file)}` : null /* owr-s1-c4 (row 8): "Voice message · 0:11" */}
                         </>
                       ) : locked ? (
                         t(doorKey(model.door, 'info', locked))

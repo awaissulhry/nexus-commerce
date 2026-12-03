@@ -64,6 +64,8 @@ export interface CostNowModel {
   /** owb-pd-lm6: the record's Materials and Route tabs (the head's buttons, prototype `sbtn('tab', …)`); null: not in a record.
    *  owr-s4-15c (SP-16): + Overview & variants, where a colourway is added (the door under "no colourway yet"). */
   readonly tabs?: { readonly materials: string; readonly route: string; readonly overview?: string } | null
+  /** owr-s4-f10 (finish walk W2; prototype cost.js:55-56): a made-to-measure product, costed in its middle size (the answer says so). */
+  readonly mtm?: boolean
 }
 
 export function CostNowCard({
@@ -108,7 +110,7 @@ export function CostNowCard({
     ...(ratesDoor ? [<Fragment key="rates">{ratesDoor}</Fragment>] : []),
   ]
   return (
-    <Section id="ct-now" icon={<ChartColumn />} tone="slate" title={t('now.title')} buttons={doors} info={<p>{cost ? t('now.intro', { size: cost.size }) : t('now.introNoSize')}</p>}>
+    <Section id="ct-now" icon={<ChartColumn />} tone="slate" title={t('now.title')} buttons={doors} answer={model.mtm ? t('now.mtm') : undefined} info={<p>{cost ? t(model.mtm ? 'now.introMtm' : 'now.intro', { size: cost.size }) : t('now.introNoSize')}</p>}>
       {model.state === 'reading' && (
         <div className="fw-ct-body" aria-busy="true">
           <Skeleton height={28} />

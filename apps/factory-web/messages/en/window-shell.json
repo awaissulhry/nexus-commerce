@@ -2,5 +2,12 @@
   "cancel": "Cancel",
   "close": "Close",
   "busy": "Working on it…",
-  "minimise": "Minimise"
+  "minimise": "Minimise",
+  "override": {
+    "title": "Do it anyway?",
+    "lead": "This usually stops here:",
+    "reason": "Why",
+    "reasonHint": "It stays in the history, with your name.",
+    "reasonFirst": "Write a reason first (3 characters or more)."
+  }
 }

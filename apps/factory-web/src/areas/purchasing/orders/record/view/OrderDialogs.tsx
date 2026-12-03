@@ -8,7 +8,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayAt, quantity } from '../../../../_shared/buying/model'
 import type { PurchaseOrder } from '../../api'
-import type { DetailsDraft, LineDraft, OrderRecordActions, OrderRecordModel } from '../../model'
+import { confirmableLines, type ConfirmationDraft, type DetailsDraft, type LineDraft, type OrderRecordActions, type OrderRecordModel } from '../../model'
 import { useSay } from './DailyDialogs'
 
 const dateLocale = (locale: string) => (locale === 'it' ? 'it-IT' : 'en-GB')
@@ -37,6 +37,8 @@ export function OrderDialogs({ order, model, actions }: { order: PurchaseOrder; 
       return <Review order={order} model={model} actions={actions} />
     case 'supplierView':
       return <SupplierCopy order={order} model={model} actions={actions} />
+    case 'confirmation':
+      return <Confirmation order={order} model={model} actions={actions} draft={dialog.draft} />
     default:
       // B-W2a-69's daily dialogs (DailyDialogs.tsx).
       return null
@@ -360,6 +362,71 @@ function Review({ order, model, actions }: { order: PurchaseOrder; model: OrderR
             <Textarea rows={3} maxLength={1000} value={dialog.note} onChange={(event) => actions?.onDialog?.({ kind: 'refuse', note: event.target.value })} autoFocus />
           </Field>
         )}
+        <Problem model={model} />
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * owr-ov-f1 (design/finish-audit-2026-12-03 BLOCKS F15): "Record the supplier's confirmation" — the supplier confirmed by e-mail,
+ * on its own PDF or by phone. Who confirmed, its reference, a note, and per open line its quantity and date (as asked until the
+ * person changes them: then the supplier's own). The order becomes confirmed (channel: the office); its goods are expected.
+ */
+function Confirmation({ order, model, actions, draft }: { order: PurchaseOrder; model: OrderRecordModel; actions?: OrderRecordActions; draft: ConfirmationDraft }) {
+  const t = useT('buying')
+  const locale = useLocale()
+  const set = (patch: Partial<ConfirmationDraft>) => actions?.onDialog?.({ kind: 'confirmation', draft: { ...draft, ...patch } })
+  const setLine = (lineId: string, patch: Partial<{ quantity: string; date: string }>) => {
+    const line = draft.lines[lineId] ?? { quantity: '', date: '' }
+    set({ lines: { ...draft.lines, [lineId]: { ...line, ...patch } } })
+  }
+  const lines = confirmableLines(order)
+  return (
+    <Modal
+      open
+      onClose={() => actions?.onDialog?.(null)}
+      title={t('po.confirmOffice.title', { supplier: order.supplier.name })}
+      size="lg"
+      footer={<Footer model={model} actions={actions} label={t('po.confirmOffice.confirm')} held={model.can.poSend ? null : t('held.noSend')} onConfirm={() => actions?.onRecordConfirmation?.()} />}
+    >
+      <div className="fw-by-dialog">
+        <p className="fw-by-hint">{t('po.confirmOffice.body')}</p>
+        <div className="fw-by-fields">
+          <Field label={t('po.confirmOffice.byName')}>
+            <Input size="sm" value={draft.byName} maxLength={200} onChange={(event) => set({ byName: event.target.value })} autoFocus />
+          </Field>
+          <Field label={t('po.answer.theirRef')}>
+            <Input size="sm" value={draft.supplierRef} maxLength={60} onChange={(event) => set({ supplierRef: event.target.value })} />
+          </Field>
+        </div>
+        <SummaryTable
+          label={t('po.confirmOffice.lines')}
+          density="compact"
+          stackOnPhone
+          columns={[t('po.col.seq'), t('po.col.material'), t('po.confirmOffice.quantity'), t('po.confirmOffice.date')]}
+          align={['right', 'left', 'left', 'left']}
+          rows={lines.map((line) => {
+            const given = draft.lines[line.id] ?? { quantity: line.quantity, date: line.needDate }
+            const label = `${line.seq} · ${line.item.code}`
+            return {
+              id: line.id,
+              cells: [
+                String(line.seq),
+                `${line.item.code} ${line.item.name}${line.colour ? ` · ${line.colour.name}` : ''}`,
+                <span key="q" className="fw-by-actions">
+                  <Input size="sm" inputMode="decimal" value={given.quantity} onChange={(event) => setLine(line.id, { quantity: event.target.value })} aria-label={t('po.confirmOffice.quantityOf', { line: label })} />
+                  {t(`uom.${line.uom}`)}
+                </span>,
+                <DateField key="d" value={given.date} onChange={(value) => setLine(line.id, { date: value })} locale={dateLocale(locale)} min={model.today} ariaLabel={t('po.confirmOffice.dateOf', { line: label })} />,
+              ],
+            }
+          })}
+        />
+        <p className="fw-by-hint">{t('po.confirmOffice.asAskedHint')}</p>
+        <Field label={t('po.confirmOffice.note')}>
+          <Textarea rows={3} maxLength={1000} value={draft.note} onChange={(event) => set({ note: event.target.value })} />
+        </Field>
         <Problem model={model} />
       </div>
     </Modal>

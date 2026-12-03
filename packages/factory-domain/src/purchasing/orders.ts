@@ -216,6 +216,11 @@ export interface SendCheck {
   readonly severity: CheckSeverity
   readonly path: string
   readonly message: string
+  /**
+   * owr-ov-f1 (the override kit; ./send-overrides.ts): a stop (BLOCKS) this person may pass with "Do it anyway…" and a reason;
+   * set only by sendOverrides (left out: not asked).
+   */
+  readonly overridable?: boolean | undefined
 }
 
 export interface SendLineFacts {

@@ -735,7 +735,8 @@
       "buyer": "The supplier proposed changes: your decision",
       "goods": "Confirmed · the goods are first needed on {date}",
       "goodsNoDate": "Confirmed · waiting for the goods",
-      "rest": "Partly received · the rest is still expected"
+      "rest": "Partly received · the rest is still expected",
+      "supplierOutside": "Placed outside the app · waiting for the supplier's confirmation: record it when it comes"
     },
     "step": {
       "send": "Send to supplier",
@@ -899,7 +900,8 @@
       "notUsed": "not used",
       "evidence": "What happened on the link",
       "noEvidence": "Nothing yet.",
-      "typedAs": "typed \"{name}\""
+      "typedAs": "typed \"{name}\"",
+      "waitingOutside": "Placed with {supplier} outside the app: record its confirmation when it comes."
     },
     "link": {
       "LIVE": "Open",
@@ -1043,6 +1045,37 @@
       "cancelledDraft": "The draft is cancelled.",
       "accepted": "Accepted: the order is confirmed with their dates, and they are mailed.",
       "refused": "Refused: the order waits again. Send a new link or cancel it."
+    },
+    "outside": {
+      "hint": "Placed by phone, WhatsApp or on the supplier's own PDF? Mark it as sent: nothing is e-mailed, our PDF is kept, and its goods can be received.",
+      "open": "Mark as sent (outside the app)…",
+      "act": "Mark as sent",
+      "done": "{number} is marked as sent: nothing was e-mailed. Record the supplier's confirmation when it comes."
+    },
+    "override": {
+      "send": "Send the order",
+      "LINE_NOT_PRICED": "A line has no price: the order goes as it is and the price follows (the supplier's invoice is matched later).",
+      "REQUESTED_DATE_PAST": "The requested delivery date is in the past: the order goes with it as it is.",
+      "NEED_DATE_PAST": "A line's need date is in the past: the order goes with it as it is.",
+      "DELIVERY_DATE_PAST": "A delivery of a line is asked for a day in the past: the order goes with it as it is.",
+      "SUPPLIER_NOT_ACTIVE": "The supplier is on hold, blocked, inactive or still a prospect: no order goes to it without a reason.",
+      "SENT_OUTSIDE": "Nothing goes to the supplier from here: no e-mail and no confirm link. Say in the reason how you placed the order (by phone, WhatsApp, the supplier's own PDF)."
+    },
+    "confirmOffice": {
+      "open": "Record the supplier's confirmation…",
+      "title": "Record the confirmation of {supplier}",
+      "body": "The supplier confirmed by e-mail, on its own PDF or by phone. Change a quantity or a date only where it said otherwise; keep its PDF in the order's files.",
+      "byName": "Who confirmed it",
+      "lines": "What the supplier confirmed",
+      "quantity": "Quantity",
+      "date": "Date",
+      "quantityOf": "Quantity of line {line}",
+      "dateOf": "Date of line {line}",
+      "asAskedHint": "A line left as it is is confirmed as asked.",
+      "note": "Note",
+      "confirm": "Record the confirmation",
+      "done": "The supplier's confirmation is recorded.",
+      "refused": "The order changed meanwhile (the supplier may have answered its link): it is read again."
     }
   },
   "rc": {

@@ -11,7 +11,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { DocumentSendView } from '../../../../_shared/document-send/view/DocumentSendView'
 import { dayAt } from '../../../../_shared/buying/model'
 import type { PurchaseOrder } from '../../api'
-import { cancelHeld, isWideTab, journeyIndex, nextStep, previewPdf, RECORD_TABS, STATUS_TONE, type OrderRecordActions, type OrderRecordModel, type OrderTab } from '../../model'
+import { cancelHeld, isWideTab, journeyIndex, nextStep, placedOutside, previewPdf, RECORD_TABS, STATUS_TONE, type OrderRecordActions, type OrderRecordModel, type OrderTab } from '../../model'
 import { changeHeld, confirmByHeld, remindHeld } from '../../daily-model'
 import { AnswerTab } from './AnswerTab'
 import { DailyDialogs, SendExtraFields, useSay } from './DailyDialogs'
@@ -347,6 +347,7 @@ function ReadyOrder({ order, model, actions, thread, fields, invoices }: { order
               <>
                 <SendApprovalNote model={depth} />
                 <SendExtraFields order={order} model={model} actions={actions} defaultConfirmBy={model.sendFacts?.confirmBy ?? null} changes={model.sendFacts?.changes ?? null} />
+                {model.can.poSend && <MarkSentOutside model={model} actions={actions} />}
               </>
             )
           }
@@ -356,13 +357,32 @@ function ReadyOrder({ order, model, actions, thread, fields, invoices }: { order
   )
 }
 
+/**
+ * owr-ov-f1 (design/finish-audit-2026-12-03 BLOCKS F6): the order was placed by phone, WhatsApp or on the supplier's own PDF —
+ * "Mark as sent (outside the app)…": no e-mail and no link; the "Do it anyway…" window asks how it was placed (the reason).
+ */
+function MarkSentOutside({ model, actions }: { model: OrderRecordModel; actions?: OrderRecordActions }) {
+  const t = useT('buying')
+  return (
+    <div className="fw-by-stack">
+      <span className="fw-by-hint">{t('po.outside.hint')}</span>
+      <span>
+        <Button size="sm" variant="quiet" heldReason={model.send?.sending ? t('held.busy') : null} onClick={() => actions?.onSend?.onMarkOutside?.()}>
+          {t('po.outside.open')}
+        </Button>
+      </span>
+    </div>
+  )
+}
+
 /** What the order waits for, and who: the supplier's answer (until the link's day), the buyer's decision, the goods. */
 function waitWords(order: PurchaseOrder, linkUntil: string | null): { key: string; params?: Record<string, string | number> } | null {
   switch (order.status) {
     case 'DRAFT':
       return { key: 'po.waits.draft' }
     case 'SENT':
-      return linkUntil ? { key: 'po.waits.supplierUntil', params: { date: linkUntil } } : { key: 'po.waits.supplierNoLink' }
+      // owr-ov-f1 (BLOCKS F6): placed outside the app, its confirmation is recorded by the office.
+      return linkUntil ? { key: 'po.waits.supplierUntil', params: { date: linkUntil } } : placedOutside(order) ? { key: 'po.waits.supplierOutside' } : { key: 'po.waits.supplierNoLink' }
     case 'CHANGES_PROPOSED':
       return { key: 'po.waits.buyer' }
     case 'CONFIRMED':
