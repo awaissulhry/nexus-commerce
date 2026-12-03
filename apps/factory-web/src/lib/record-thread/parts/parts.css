@@ -119,9 +119,10 @@
    top bar. Here the office's (shell/office/office-shell.css `.fw-avatar`: blue); the portal re-points it to its emerald
    (portal/shell/portal-shell.css), as the design's Bianca (prototype core.js:79 `tone:'emerald'`). */
 .fw-rt-tone-own {
-  --fw-rt-tone-bg: var(--nds-grid-tone-blue-bg);
-  --fw-rt-tone-fg: var(--nds-grid-tone-blue-fg);
-  --fw-rt-tone-rule: var(--nds-grid-tone-blue-rule);
+  /* owr-b-62 (FINISH row 4): the person's OWN colour (lib/people-picture/person-tone.css), the top bar's; blue only without it */
+  --fw-rt-tone-bg: var(--fw-person-bg, var(--nds-grid-tone-blue-bg));
+  --fw-rt-tone-fg: var(--fw-person-fg, var(--nds-grid-tone-blue-fg));
+  --fw-rt-tone-rule: var(--fw-person-rule, var(--nds-grid-tone-blue-rule));
 }
 
 /* Words only a screen reader reads (a live line, a field's name). */

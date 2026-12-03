@@ -231,8 +231,9 @@ body:has(.fw-office) > .fw-skip {
   width: var(--nds-space-24);
   height: var(--nds-space-24);
   border-radius: var(--nds-radius-round);
-  background: var(--nds-grid-tone-blue-bg);
-  color: var(--nds-grid-tone-blue-fg);
+  /* owr-b-62 (FINISH row 4): the person's OWN colour (lib/people-picture/person-tone.css), blue only without it */
+  background: var(--fw-person-bg, var(--nds-grid-tone-blue-bg));
+  color: var(--fw-person-fg, var(--nds-grid-tone-blue-fg));
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-bold);
 }

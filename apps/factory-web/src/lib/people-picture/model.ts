@@ -94,6 +94,9 @@ export function iconOf(id: string | null | undefined): PictureIcon | null {
  * owb-ss-lm3b (look match; prototype uPic / avatar: every picture with no colour of its own still has one, kept by its name) — the tone
  * of a name: the same name always the same of the 10 tones; no name → slate.
  */
+/** owr-b-62 (FINISH row 4): the shell's class for the signed-in person's own colour (person-tone.css): their name's colour. */
+export const personToneClass = (name: string | null | undefined): string => `fw-person-${toneOfName(name)}`
+
 export function toneOfName(name: string | null | undefined): PictureTone {
   const text = (name ?? '').trim()
   if (!text) return 'slate'

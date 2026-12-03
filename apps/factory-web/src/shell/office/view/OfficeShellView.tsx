@@ -21,6 +21,8 @@ import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel }
 import { MFA_HINT_ID } from '../mfa-hint'
 import { areaTabHref, phoneBarOf, type LastPages } from '../phone-bar'
 import '../office-shell.css'
+import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
+import { personToneClass } from '../../../lib/people-picture/model'
 // ---- B-TH-213: the record band slot (a record page draws its band in the area band row) ----
 import { BandSlotContext, useBandSlotHost } from '../band-slot'
 // B-W2b-F41: the rail's and the area navigation's own words (the ds-words catalogue).
@@ -280,7 +282,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
 
   if (frame === 'window') {
     return (
-      <div className="fw-office fw-window">
+      <div className={`fw-office fw-window ${personToneClass(model.user.displayName)}`}>
         {/* owr-b-12 (12.5 B-1): the skip link in the reader's language (the root layout's, in the request's, is hidden while the office shows). */}
         <a href="#main-content" className="fw-skip">
           {t('a11y.skipToContent')}
@@ -344,7 +346,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
 
   return (
     <OfficeChatPanelHost prefix={prefix}>
-    <div className="fw-office">
+    <div className={`fw-office ${personToneClass(model.user.displayName)}`}>
       {/* owr-b-12 (12.5 B-1; as the portal's owb-po-lm6): the skip link in the READER's language — the root layout's is drawn by the server in
           the request's language ("Vai al contenuto" on an English page); it is hidden while the office is shown (office-shell.css). */}
       <a href="#main-content" className="fw-skip">
