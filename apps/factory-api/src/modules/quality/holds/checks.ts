@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { blockedWords, workOrderOnHoldWords, type BlockingHold, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
+import { heldByQuality } from '@nexus/factory-domain/inventory/issue/overrides'
 import type { CommandTx } from '../../../core/command'
 import type { RequestContext } from '../../../core/context'
 import { reasonWords } from '../../../platform/reasons/service'
@@ -108,23 +109,41 @@ export async function holdOnScan(tx: Tx, context: RequestContext, subject: { rea
 
 /** An issue of stock to a work order: a hold of the lot, the hide or the work order; the work order ON_HOLD. */
 export async function holdOnIssue(tx: Tx, context: RequestContext, subject: { readonly lotId: string | null; readonly hideId: string | null; readonly workOrderId: string | null }): Promise<string | null> {
+  return (await issueHoldOf(tx, context, subject))?.words ?? null
+}
+
+/**
+ * holdOnIssue's hold with whether a person may issue under it with a reason (owr-ov-f, design/finish-audit-2026-12-03 BLOCKS
+ * F23; the override kit, code QUALITY_HOLD, the right quality.holds.release): a quality hold of the lot, the hide or the work
+ * order — the hold stays open — but not a work order a production or customer hold put ON_HOLD, nor one a quality hold put on
+ * hold from another state than RELEASED or IN_PROGRESS (the database's StockMove_work_order_check refuses those).
+ */
+export async function issueHoldOf(
+  tx: Tx,
+  context: RequestContext,
+  subject: { readonly lotId: string | null; readonly hideId: string | null; readonly workOrderId: string | null },
+): Promise<{ readonly words: string; readonly passable: boolean } | null> {
   const tenantId = tenantOf(context)
   await waitForHolds(tx, tenantId, [subject.lotId, subject.hideId, subject.workOrderId])
+  const workOrder = subject.workOrderId
+    ? await tx.workOrder.findUnique({ where: { id: subject.workOrderId }, select: { number: true, status: true, holdReason: true, holdRecordType: true, heldFromStatus: true } })
+    : null
+  // A work order ON_HOLD is passed only when a quality hold put it there from RELEASED or IN_PROGRESS.
+  const orderPassable = !workOrder || workOrder.status !== 'ON_HOLD' || heldByQuality(workOrder)
   const lotHold = (await activeHoldsOf(tx, 'Lot', [subject.lotId]))[0]
   if (lotHold) {
     const lot = await tx.lot.findUnique({ where: { id: subject.lotId! }, select: { code: true } })
-    return blockedWords(await blocking(tx, lotHold, 'Lot', lot?.code ?? ''), 'its stock is not issued')
+    return { words: blockedWords(await blocking(tx, lotHold, 'Lot', lot?.code ?? ''), 'its stock is not issued'), passable: orderPassable }
   }
   const hideHold = (await activeHoldsOf(tx, 'Hide', [subject.hideId]))[0]
   if (hideHold) {
     const hide = await tx.hide.findUnique({ where: { id: subject.hideId! }, select: { code: true } })
-    return blockedWords(await blocking(tx, hideHold, 'Hide', hide?.code ?? ''), 'it is not issued')
+    return { words: blockedWords(await blocking(tx, hideHold, 'Hide', hide?.code ?? ''), 'it is not issued'), passable: orderPassable }
   }
   if (!subject.workOrderId) return null
-  const workOrder = await tx.workOrder.findUnique({ where: { id: subject.workOrderId }, select: { number: true, status: true, holdReason: true } })
   const orderHold = (await activeHoldsOf(tx, 'WorkOrder', [subject.workOrderId]))[0]
-  if (orderHold) return blockedWords(await blocking(tx, orderHold, 'WorkOrder', workOrder?.number ?? ''), 'nothing is issued to it')
-  if (workOrder?.status === 'ON_HOLD') return workOrderOnHoldWords(workOrder.number, workOrder.holdReason, 'nothing is issued to it')
+  if (orderHold) return { words: blockedWords(await blocking(tx, orderHold, 'WorkOrder', workOrder?.number ?? ''), 'nothing is issued to it'), passable: orderPassable }
+  if (workOrder?.status === 'ON_HOLD') return { words: workOrderOnHoldWords(workOrder.number, workOrder.holdReason, 'nothing is issued to it'), passable: heldByQuality(workOrder) }
   return null
 }
 

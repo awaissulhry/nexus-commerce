@@ -139,6 +139,18 @@ describe('issuing against reservations', () => {
     expect(issueConflict(STOCK, lotHeld, mine, { lotId: 'L1', hideId: 'H1', baseQuantity: '50' }, words)).toMatch(/^TEST-LEATHER BLK: only 30\.0000 FT2 is free at this site/)
   })
 
+  // owr-ov-f (BLOCKS F22, F23): passed under concession or a quality hold, an issue takes its own lot's held stock.
+  it('lets an issue passed under concession take its own held hide; held stock is never free otherwise', () => {
+    const others = [reservation({ id: 'R7', workOrderId: 'WO-B', quantity: '90' })]
+    // H3 (lot L2, held): no reservation stands on it, yet without the concession it is not free (the others hold the rest).
+    expect(issueConflict(STOCK, others, mine, { lotId: 'L2', hideId: 'H3', baseQuantity: '30' }, words)).toMatch(/is free/)
+    expect(issueConflict(STOCK, others, mine, { lotId: 'L2', hideId: 'H3', baseQuantity: '30' }, words, { takesHeld: true })).toBeNull()
+    // Never more than the held hide itself, and never another demand's hide.
+    expect(issueConflict(STOCK, others, mine, { lotId: 'L2', hideId: 'H3', baseQuantity: '31' }, words, { takesHeld: true })).toMatch(/is free/)
+    const hide = [reservation({ id: 'R6', workOrderId: 'WO-B', kind: 'HIDE', lotId: 'L2', hideId: 'H3', quantity: '30' })]
+    expect(issueConflict(STOCK, hide, mine, { lotId: 'L2', hideId: 'H3', baseQuantity: '30' }, words, { takesHeld: true })).toMatch(/^Hide HD-1 is reserved for work order WO-B/)
+  })
+
   it('takes its own reserved stock, and stock of a done demand', () => {
     const own = [reservation({ id: 'R1', lotId: 'L1', quantity: '90' })]
     expect(issueConflict(STOCK, own, mine, { lotId: 'L1', hideId: 'H1', baseQuantity: '50' }, words)).toBeNull()

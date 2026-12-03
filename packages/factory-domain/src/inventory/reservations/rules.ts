@@ -206,6 +206,10 @@ export interface IssuedStock {
 /**
  * Why an issue to a demand may not take this stock, or null: a hide another demand holds; more than the stock the other
  * demands leave free, for the item and colour or for the lot. `mine` tells the issuing demand's own reservations.
+ *
+ * owr-ov-f (design/finish-audit-2026-12-03 BLOCKS F22, F23; the override kit): `takesHeld` — the issue was let through under
+ * concession or under a quality hold, so it takes its own lot's (or hide's) held stock: that part is free for it (no other
+ * demand's reservation stands on held stock; one naming this very lot still does), the item's other stock as before.
  */
 export function issueConflict(
   stock: readonly StockPart[],
@@ -213,6 +217,7 @@ export function issueConflict(
   mine: (reservation: HeldReservation) => boolean,
   issue: IssuedStock,
   words: { readonly label: string; readonly baseUom: string; readonly lotCode: string | null; readonly hideCode: string | null; readonly holderOf: (reservation: HeldReservation) => string },
+  options: { readonly takesHeld?: boolean } = {},
 ): string | null {
   const others = reservations.filter((reservation) => reservation.demandOpen && !mine(reservation))
   const text = (value: Decimal) => `${quantityText(value)} ${words.baseUom}`
@@ -222,15 +227,19 @@ export function issueConflict(
     if (holder) return `Hide ${words.hideCode} is reserved for ${words.holderOf(holder)}: issue another hide, or release that reservation first.`
   }
   const holders = (list: readonly HeldReservation[]) => [...new Set(list.map(words.holderOf))].slice(0, 3).join(', ')
+  const own = (part: StockPart): boolean => (issue.hideId ? part.hideId === issue.hideId : issue.lotId !== null && part.lotId === issue.lotId)
+  const heldOwn = options.takesHeld ? stock.filter((part) => part.held && own(part)).reduce<Decimal>((sum, part) => sum.plus(dec(part.onHand)), ZERO) : ZERO
   const whole = availabilityOf(stock, reservations, { excluding: mine })
-  if (quantity.greaterThan(whole.available)) {
-    const free = Dec.max(ZERO, whole.available)
+  const wholeFree = heldOwn.isZero() ? whole.available : Dec.max(ZERO, whole.available).plus(heldOwn)
+  if (quantity.greaterThan(wholeFree)) {
+    const free = Dec.max(ZERO, wholeFree)
     return `${words.label}: only ${text(free)} is free at this site; the rest is reserved for ${holders(others)}. Issue at most ${text(free)}, or release a reservation first.`
   }
   if (issue.lotId) {
     const lot = availabilityOf(stock, reservations, { lotId: issue.lotId, excluding: mine })
-    if (quantity.greaterThan(lot.available)) {
-      const free = Dec.max(ZERO, lot.available)
+    const lotFree = lot.available.plus(heldOwn)
+    if (quantity.greaterThan(lotFree)) {
+      const free = Dec.max(ZERO, lotFree)
       return `Lot ${words.lotCode}: only ${text(free)} is free; the rest is reserved for ${holders(others.filter((reservation) => reservation.lotId === issue.lotId))}. Take another lot, or release a reservation first.`
     }
   }

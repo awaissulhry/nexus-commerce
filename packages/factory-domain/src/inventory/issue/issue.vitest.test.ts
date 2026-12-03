@@ -19,7 +19,7 @@ const base: IssueFacts = {
 
 describe('issue (SCM-215): only usable stock of the work order, up to what it still needs', () => {
   it('issues a released hide whole, with what it measures on hand', () => {
-    expect(issueDecision(base)).toEqual({ ok: true, baseQuantity: '53.2000', overIssue: false, toIssue: '110.0000' })
+    expect(issueDecision(base)).toEqual({ ok: true, baseQuantity: '53.2000', overIssue: false, toIssue: '110.0000', warnings: [] })
     // A hide is never cut to fit: the last hide may cover more than the need, and that is no over-issue.
     expect(issueDecision({ ...base, line: { planned: '110', issued: '100' } })).toMatchObject({ ok: true, baseQuantity: '53.2000', overIssue: false })
     expect(issueDecision({ ...base, workOrder: { number: 'WO-00001', status: 'IN_PROGRESS' } })).toMatchObject({ ok: true })
@@ -53,6 +53,21 @@ describe('issue (SCM-215): only usable stock of the work order, up to what it st
     expect(!refused.ok && refused.refusal.message).toContain('no chromium VI test result yet')
   })
 
+  // owr-ov-f (BLOCKS F40, a bug): the law only where it applies.
+  it('names the law only for chromium VI and a PPE part', () => {
+    const words = (facts: Partial<IssueFacts>) => {
+      const decision = issueDecision({ ...base, ...facts })
+      return decision.ok ? '' : decision.refusal.message
+    }
+    const lot = (qualityStatus: PickLot['qualityStatus'], crViStatus: PickLot['crViStatus'], requiresCrViTest = true) => ({ ...RELEASED, qualityStatus, crViStatus, requiresCrViTest })
+    expect(words({ lot: lot('QUARANTINE', 'PENDING') })).toBe('Lot L-1: no chromium VI test result yet. Only released stock is issued (REACH Annex XVII entry 47: chromium VI).')
+    expect(words({ lot: lot('QUARANTINE', 'NOT_REQUIRED', false) })).toBe('Lot L-1: on quality hold. Only released stock is issued.')
+    expect(words({ lot: lot('BLOCKED', 'PASS') })).toBe('Lot L-1: blocked after release. Only released stock is issued.')
+    expect(words({ lot: lot('REJECTED', 'NOT_REQUIRED', false), ppe: true })).toBe('Lot L-1: rejected. Only released stock is issued (a PPE part: Reg. (EU) 2016/425).')
+    // Chromium VI first: the law that keeps it.
+    expect(words({ lot: lot('BLOCKED', 'PENDING'), ppe: true })).toContain('(REACH Annex XVII entry 47: chromium VI)')
+  })
+
   it('refuses a used-up hide and stock that is not on hand', () => {
     expect(issueDecision({ ...base, hide: { code: 'H-1', state: 'CONSUMED' } })).toMatchObject({ ok: false, refusal: { code: 'HIDE_USED_UP' } })
     expect(issueDecision({ ...base, hide: { code: 'H-1', state: 'SCRAPPED' } })).toMatchObject({ ok: false, refusal: { code: 'HIDE_USED_UP' } })
@@ -63,7 +78,7 @@ describe('issue (SCM-215): only usable stock of the work order, up to what it st
 
   it('defaults a lot to what the work order still needs, up to what is on hand', () => {
     const lining = { ...base, label: 'LINING GRY', baseUom: 'M', hide: null, lot: { ...RELEASED, requiresCrViTest: false, crViStatus: 'NOT_REQUIRED' as const }, line: { planned: '12.5', issued: '2.5' } }
-    expect(issueDecision({ ...lining, onHand: '40' })).toEqual({ ok: true, baseQuantity: '10.0000', overIssue: false, toIssue: '10.0000' })
+    expect(issueDecision({ ...lining, onHand: '40' })).toEqual({ ok: true, baseQuantity: '10.0000', overIssue: false, toIssue: '10.0000', warnings: [] })
     expect(issueDecision({ ...lining, onHand: '4' })).toMatchObject({ ok: true, baseQuantity: '4.0000', overIssue: false })
     expect(issueDecision({ ...lining, onHand: '40', requested: '3' })).toMatchObject({ ok: true, baseQuantity: '3.0000', overIssue: false })
     expect(issueDecision({ ...lining, onHand: '4', requested: '5' })).toMatchObject({ ok: false, refusal: { code: 'MORE_THAN_ON_HAND' } })
@@ -85,6 +100,47 @@ describe('issue (SCM-215): only usable stock of the work order, up to what it st
     // A hide when the line is covered is an over-issue too.
     expect(issueDecision({ ...base, line: { planned: '110', issued: '110' } })).toMatchObject({ ok: false, refusal: { code: 'OVER_ISSUE' } })
     expect(issueDecision({ ...base, line: { planned: '110', issued: '110' }, overIssueReason: 'Shade mismatch on a front' })).toMatchObject({ ok: true, overIssue: true })
+  })
+})
+
+// owr-ov-f (design/finish-audit-2026-12-03 BLOCKS F22, F23, F26, F27; the override kit): what the caller may pass is a warning.
+describe('issue: the stops a person may pass with a reason', () => {
+  const lot = (qualityStatus: PickLot['qualityStatus'], crViStatus: PickLot['crViStatus'], requiresCrViTest = true) => ({ ...RELEASED, qualityStatus, crViStatus, requiresCrViTest })
+  const all = { lateIssue: true, qualityHold: true, lotConcession: true, offPlan: true }
+  const codes = (facts: Partial<IssueFacts>) => {
+    const decision = issueDecision({ ...base, passable: all, ...facts })
+    return decision.ok ? decision.warnings.map((warning) => warning.code) : `refused ${decision.refusal.code}`
+  }
+
+  it('F22: a plain quarantine or block under concession; never chromium VI, REJECTED or a PPE part', () => {
+    expect(codes({ lot: lot('QUARANTINE', 'NOT_REQUIRED', false) })).toEqual(['LOT_QUARANTINE'])
+    expect(codes({ lot: lot('BLOCKED', 'PASS') })).toEqual(['LOT_BLOCKED'])
+    expect(codes({ lot: lot('QUARANTINE', 'PENDING') })).toBe('refused CR_VI_PENDING')
+    expect(codes({ lot: lot('BLOCKED', 'FAIL') })).toBe('refused CR_VI_FAILED')
+    expect(codes({ lot: lot('BLOCKED', 'PENDING') })).toBe('refused BLOCKED')
+    expect(codes({ lot: lot('REJECTED', 'PASS') })).toBe('refused REJECTED')
+    expect(codes({ lot: lot('QUARANTINE', 'NOT_REQUIRED', false), ppe: true })).toBe('refused QUALITY_HOLD')
+    // Without the right: refused as before.
+    expect(issueDecision({ ...base, lot: lot('QUARANTINE', 'NOT_REQUIRED', false), passable: { ...all, lotConcession: false } })).toMatchObject({ ok: false, refusal: { code: 'QUALITY_HOLD' } })
+    const passed = issueDecision({ ...base, passable: all, lot: lot('QUARANTINE', 'NOT_REQUIRED', false) })
+    expect(passed.ok && passed.warnings[0]).toEqual({ code: 'LOT_QUARANTINE', words: 'Lot L-1: on quality hold. Only released stock is issued.', overridable: true })
+  })
+
+  it('F26: a late issue to a COMPLETED work order, never CLOSED, CANCELLED or DRAFT; F23: one a quality hold put on hold', () => {
+    expect(codes({ workOrder: { number: 'WO-00001', status: 'COMPLETED' } })).toEqual(['LATE_ISSUE'])
+    for (const status of ['CLOSED', 'CANCELLED', 'DRAFT'] as const) expect(codes({ workOrder: { number: 'WO-00001', status } })).toBe('refused WORK_ORDER_NOT_OPEN')
+    expect(codes({ workOrder: { number: 'WO-00001', status: 'ON_HOLD', heldByQuality: true } })).toEqual(['QUALITY_HOLD'])
+    // A production or customer hold: a stop.
+    expect(codes({ workOrder: { number: 'WO-00001', status: 'ON_HOLD', heldByQuality: false } })).toBe('refused WORK_ORDER_NOT_OPEN')
+    expect(issueDecision({ ...base, workOrder: { number: 'WO-00001', status: 'COMPLETED' }, passable: { qualityHold: true } })).toMatchObject({ ok: false, refusal: { code: 'WORK_ORDER_NOT_OPEN' } })
+  })
+
+  it('F27: material the work order does not plan, or another colour of it, with how much; all of it beyond the plan', () => {
+    const lining = { ...base, label: 'LINING RED', baseUom: 'M', hide: null, lot: null, onHand: '40', line: null }
+    expect(issueDecision({ ...lining, passable: all })).toMatchObject({ ok: false, refusal: { code: 'OVER_ISSUE', message: 'Work order WO-00001 does not plan LINING RED: say how much of it is issued.' } })
+    expect(issueDecision({ ...lining, passable: all, requested: '3' })).toMatchObject({ ok: true, baseQuantity: '3.0000', overIssue: true, warnings: [{ code: 'OTHER_COLOUR' }] })
+    expect(issueDecision({ ...lining, materialPlanned: false, passable: all, requested: '3' })).toMatchObject({ ok: true, overIssue: true, warnings: [{ code: 'NOT_IN_WORK_ORDER' }] })
+    expect(issueDecision({ ...lining, requested: '3' })).toMatchObject({ ok: false, refusal: { code: 'OTHER_COLOUR' } })
   })
 })
 

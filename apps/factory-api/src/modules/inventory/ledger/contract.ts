@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { amountMinor, businessDate, currency, defineContract, id, input, instant, output, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { amountMinor, businessDate, currency, defineContract, id, input, instant, output, overrideField, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { STOCK_MOVE_REASONS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { VALUATION_METHODS } from '@nexus/factory-domain/inventory/ledger/valuation'
 import { MAX_WRITE_OFF_LINES } from '@nexus/factory-domain/inventory/ledger/write-off'
@@ -120,6 +120,8 @@ export const transferContract = defineContract({
     periodLockOverride: periodLockOverride.optional(),
     /** B-W2b-314: office only (a floor move counts on the day it is entered). */
     postingDate: postingDate(),
+    /** owr-ov-f (BLOCKS F33): out of or into a blocked place anyway, with a reason (office, inventory.counts.manage). */
+    override: overrideField().optional(),
   }),
   response: oneMove,
 })
@@ -136,6 +138,8 @@ export const scrapContract = defineContract({
     /** B-W2b-22: why it goes into a soft-locked month. */
     periodLockOverride: periodLockOverride.optional(),
     postingDate: postingDate(),
+    /** owr-ov-f (BLOCKS F33): out of a blocked place anyway, with a reason (inventory.counts.manage). */
+    override: overrideField().optional(),
   }),
   response: oneMove,
 })

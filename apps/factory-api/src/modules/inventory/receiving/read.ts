@@ -15,7 +15,7 @@ import { stationPrinterOf } from '../../production/bundles/store'
 import { stockContextOf } from '../ledger/access'
 import { byId, dec, HIDE_COLUMNS, ids, LOT_COLUMNS, readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, RECEIPT_LINE_COLUMNS, type Reader } from '../receipts/store'
 // B-W2b-GF5 (G140): the tablet shows the tolerance the receipt decides with (the line's own, else the delivery tolerance).
-import { differenceTolerance, lineTolerancesOf, toleranceShown, underShown } from '../../purchasing/receiving'
+import { differenceTolerance, lineTolerancesOf, receivingOrderWhere, toleranceShown, underShown } from '../../purchasing/receiving'
 
 /**
  * What a goods-in tablet reads (B-W1-33; A2 SCR-092): the orders its site expects goods against, one order with what is
@@ -25,7 +25,6 @@ import { differenceTolerance, lineTolerancesOf, toleranceShown, underShown } fro
  * orders the floor found itself. Nothing here is money.
  */
 
-const RECEIVING = ['SENT', 'CONFIRMED', 'PARTLY_RECEIVED'] as const
 const day = (value: Date | null): string | null => (value === null ? null : businessDate(value, 'UTC'))
 
 /** The floor session, with inventory.receive at its own site (else 403: the tile is not shown without it). */
@@ -63,7 +62,8 @@ export async function listExpected(caller: CommandCaller, query: { readonly code
       code && !found
         ? []
         : await client.purchaseOrder.findMany({
-            where: { status: { in: [...RECEIVING] }, ...(found ? { id: found.id } : {}) },
+            // owr-ov-fmig (BLOCKS F13): a revision being changed takes goods too.
+            where: { ...receivingOrderWhere(), ...(found ? { id: found.id } : {}) },
             select: { id: true, companyId: true, number: true, status: true, partyId: true, requestedDate: true },
             orderBy: { number: 'asc' },
             take: 200,
@@ -113,7 +113,7 @@ export async function expectedOrder(caller: CommandCaller, orderId: string) {
   const context = receiverOf(caller)
   const read = await caller.withClient(async (client) => {
     const order = isUuid(orderId)
-      ? await client.purchaseOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, siteId: true, number: true, status: true, version: true, partyId: true, requestedDate: true } })
+      ? await client.purchaseOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, siteId: true, number: true, status: true, version: true, revision: true, partyId: true, requestedDate: true } })
       : null
     if (!order) return null
     const { lines, received } = await readOrderLines(client, order.id)
@@ -126,7 +126,7 @@ export async function expectedOrder(caller: CommandCaller, orderId: string) {
   })
   if (!read || !can(actorOf(context), INVENTORY_RECEIVE, { companyId: read.order.companyId, siteId: read.order.siteId })) throw new NotFoundError('Purchase order not found.')
   const names = await supplierNames(caller, context, [read.order.partyId])
-  const problem = receivingProblem(read.order.status)
+  const problem = receivingProblem(read.order.status, read.order.revision)
   return {
     serverTime: toUtcIso(serverClock.now()),
     order: { id: read.order.id, number: read.order.number, status: read.order.status, version: read.order.version, supplier: { id: read.order.partyId, name: names.get(read.order.partyId) ?? '' }, requestedDate: day(read.order.requestedDate) },

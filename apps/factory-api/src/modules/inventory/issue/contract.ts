@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { businessDate, defineContract, id, input, instant, output, quantity } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import { ITEM_TRACKINGS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { HIDE_STATES } from '@nexus/factory-domain/inventory/issue/rules'
@@ -203,6 +203,11 @@ export const issueContract = defineContract({
     /** When it happened, by the device's clock. Default now. */
     occurredAt: instant().optional(),
     periodLockOverride: periodLockOverride.optional(),
+    /**
+     * owr-ov-f (BLOCKS F22, F23, F26, F27, F33; the office): the warnings passed and why — a lot in quarantine or blocked, an
+     * open quality hold, a completed work order, material it does not plan, a blocked place. Each with its right.
+     */
+    override: overrideField().optional(),
   }),
   response: {
     201: output({

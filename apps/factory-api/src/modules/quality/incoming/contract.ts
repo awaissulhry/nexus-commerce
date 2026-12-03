@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CHECK_OUTCOMES, INCOMING_LIMITS, MARK_KINDS, NEXT_STEPS, UNIT_DECISIONS } from '@nexus/factory-domain/quality/incoming/rules'
 import { CERTIFICATE_CHECKS, COMPONENT_KINDS, COMPONENT_LIMITS, ROLL_UNIT_LIMITS } from '@nexus/factory-domain/quality/incoming/units'
 import { planView, resultView } from '../aql/contract'
@@ -438,6 +438,8 @@ export const decideContract = defineContract({
     note: z.string().max(INCOMING_LIMITS.note * 2).nullish(),
     /** B-W2b-111: goods back from a workshop: the receipt lines (bundles) rejected; the quantities follow from them. */
     rejectedLines: z.array(id()).max(400).optional(),
+    /** owr-ov-f (BLOCKS F25): the whole lot accepted under concession — INCOMING_CRITICAL, INCOMING_MANDATORY_MISSING. */
+    override: overrideField().optional(),
   }),
   response: { 200: incomingView },
 })

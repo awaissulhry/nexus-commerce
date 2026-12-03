@@ -1,5 +1,9 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { lawWords, lotLawOf, NOT_ON_THE_LINE, OTHER_COLOUR } from '@nexus/factory-domain/inventory/issue/overrides'
+import { INVENTORY_SUBSTITUTION_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -9,6 +13,8 @@ import { askAnswer, noApproverWords, stillOpen, SUBSTITUTION_LIMITS, tooMuchRefu
 import { NOT_COUNTED_WORDS, usabilityOf } from '@nexus/factory-domain/planning/usable'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { askApproval, type Requester } from '../../../platform/approvals/engine'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { stockContextOf, type StockContext } from '../ledger/access'
@@ -16,7 +22,7 @@ import { lockWorkOrderIssues, readPickHeader } from '../issue/store'
 import { heldByQualityHolds } from '../../quality/holds/stock'
 import { certificateCovering } from '../../quality/lab/store'
 import { loadLine, ratioOf, standingOf } from './options'
-import { changed, refuse, substitutionViews, SUBSTITUTION_COLUMNS, unitsOf } from './store'
+import { changed, readItemsOf, refuse, substitutionViews, SUBSTITUTION_COLUMNS, unitsOf } from './store'
 import { mayPick } from '../issue/picking' // B-PR-10
 
 /**
@@ -35,6 +41,13 @@ import { mayPick } from '../issue/picking' // B-PR-10
  *      MATERIAL_SUBSTITUTION): a rule that holds → the request names it (approvalTaskId), the substitution waits; no rule →
  *      approved at once when nobody's yes is needed, else refused (NO_APPROVER: nobody could decide it) and nothing is kept
  *   5. its audit row and inventory.substitution_changed (ASKED; APPROVED too when approved at once)
+ *
+ * owr-ov-f (design/finish-audit-2026-12-03 BLOCKS F27; the override kit; the office with inventory.substitution.override): another
+ * material that is no alternate of the line (NOT_ON_THE_LINE), or the line's untracked material in another colour than the
+ * work order plans (OTHER_COLOUR), is a warning — 409 `override/<CODE>` without `override`; with it, the substitution is
+ * approved at once by the override (no approval asked, nobody named as its decider: the reason is on its audit row and the
+ * database reads the code). Another material outside its certificate stays a stop, an alternate or not (F21), and so do a
+ * work order that is done, a lot not usable and more than is left of the line. The floor asks as before.
  * A floor worker asks through the tenant's system caller (the approval engine writes in an office or system command): the
  * request names the worker, never the tablet's user; the floor's own rights are checked first.
  */
@@ -51,11 +64,13 @@ export interface AskInput {
   readonly reasonCode?: string | undefined
   readonly reason: string
   readonly note?: string | undefined
+  /** owr-ov-f (BLOCKS F27): "Do it anyway…" — the office's warnings passed and why. */
+  readonly override?: OverrideInput | undefined
 }
 
 const OPEN_STATUSES = ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD']
 
-async function askInCommand(tools: CommandTools, context: StockContext, body: AskInput, requester: Requester) {
+async function askInCommand(tools: CommandTools, context: StockContext, body: AskInput, requester: Requester, offers = false) {
   const { tx, now } = tools
   const tenantId = (tools.context as { tenantId: string }).tenantId
   await lockWorkOrderIssues(tx, tenantId, body.workOrderId)
@@ -63,15 +78,28 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
   const { header, line, own, site } = loaded
   if (!OPEN_STATUSES.includes(header.status)) refuse({ code: 'NOT_OPEN', message: `Work order ${header.number} is ${header.status.toLowerCase().replace('_', ' ')}: a substitute is asked for a work order that is not done.` })
 
+  // owr-ov-f (F27): what the office person may pass with a reason (inventory.substitution.override), as warnings.
+  const mayOverride = offers && context.audience === 'office' && can(actorOf(context), INVENTORY_SUBSTITUTION_OVERRIDE, { companyId: header.companyId, siteId: header.siteId })
+  const checks: CheckResult[] = []
+
   // 2. What stands in.
   const kind: SubstituteKind = body.toItemId === line.itemId ? 'OWN_MATERIAL' : 'ALTERNATE'
   const alternate = kind === 'ALTERNATE' ? loaded.alternates.find((row) => row.itemId === body.toItemId) : null
   if (kind === 'ALTERNATE' && !alternate) {
     const named = loaded.alternates.map((row) => `${row.priority}. ${loaded.items.get(row.itemId)?.code ?? '?'}`)
-    refuse({ code: 'NOT_ON_THE_LINE', message: `That material is not an alternate of line ${line.seq} (${own.code})${named.length > 0 ? `: its alternates are ${named.join(', ')}` : ': the line has no alternates'}. Another lot of ${own.code} needs its lot named.` })
+    const refusal = { code: 'NOT_ON_THE_LINE', message: `That material is not an alternate of line ${line.seq} (${own.code})${named.length > 0 ? `: its alternates are ${named.join(', ')}` : ': the line has no alternates'}. Another lot of ${own.code} needs its lot named.` } as const
+    if (!mayOverride) refuse(refusal)
+    checks.push({ code: NOT_ON_THE_LINE, words: refusal.message, overridable: true })
   }
-  const item = kind === 'OWN_MATERIAL' ? own : loaded.items.get(body.toItemId)!
-  if (kind === 'OWN_MATERIAL' && !body.toLotId) throw new ValidationError(`Another lot of ${own.code}: name the lot.`, [{ path: 'body/toLotId', message: 'Name the lot of the line’s own material that stands in.' }])
+  // owr-ov-f (F27): another material than the line's and its alternates' is read here.
+  const item = kind === 'OWN_MATERIAL' ? own : (loaded.items.get(body.toItemId) ?? (await readItemsOf(tx, [body.toItemId])).get(body.toItemId))
+  if (!item) throw new ValidationError('Not a material of this business.', [{ path: 'body/toItemId', message: 'A material of the item library.' }])
+  if (kind === 'OWN_MATERIAL' && !body.toLotId) {
+    // owr-ov-f (F27): the line's untracked material in another colour than the work order plans, with a reason.
+    const otherColour = own.tracking === 'NONE' && typeof body.toItemColourId === 'string' && !line.colourIds.includes(body.toItemColourId)
+    if (!(otherColour && mayOverride)) throw new ValidationError(`Another lot of ${own.code}: name the lot.`, [{ path: 'body/toLotId', message: 'Name the lot of the line’s own material that stands in.' }])
+    checks.push({ code: OTHER_COLOUR, words: `${own.code} in another colour than work order ${header.number} plans for line ${line.seq}: it stands in only with a reason.`, overridable: true })
+  }
   const lot = body.toLotId ? await tx.lot.findUnique({ where: { id: body.toLotId }, select: { id: true, code: true, siteId: true, itemId: true, itemColourId: true, qualityStatus: true, requiresCrViTest: true, crViStatus: true } }) : null
   if (body.toLotId && (!lot || lot.siteId !== header.siteId || lot.itemId !== item.id)) throw new ValidationError(`Not a lot of ${item.code} at ${site.code}.`, [{ path: 'body/toLotId', message: `A lot of ${item.code} at ${site.code}.` }])
   let colourId: string | null = alternate?.itemColourId ?? (body.toItemColourId !== undefined ? body.toItemColourId : (lot?.itemColourId ?? null))
@@ -89,7 +117,8 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
   if (lot) {
     const usability = usabilityOf(lot)
     const held = await heldByQualityHolds(tx, { lotIds: [lot.id], hideIds: [] })
-    if (!usability.usable) refuse({ code: 'LOT_NOT_USABLE', message: `Lot ${lot.code}: ${NOT_COUNTED_WORDS[usability.reason]}. Only released stock stands in (REACH Annex XVII entry 47: chromium VI).` })
+    // owr-ov-f (BLOCKS F40, a bug): the law only where it applies (chromium VI, a PPE part).
+    if (!usability.usable) refuse({ code: 'LOT_NOT_USABLE', message: `Lot ${lot.code}: ${NOT_COUNTED_WORDS[usability.reason]}. Only released stock stands in${lawWords(lotLawOf(lot, item.isPpeComponent))}.` })
     if (held.lots.has(lot.id)) refuse({ code: 'LOT_NOT_USABLE', message: `Lot ${lot.code} is on a quality hold: it stands in once quality releases it.` })
   }
 
@@ -101,8 +130,10 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
 
   // 3. The rule, with the work order's facts.
   const today = businessDate(now)
-  const certificateRequired = alternate ? alternate.certificateCheck || own.isPpeComponent || item.isPpeComponent : false
-  const certificate = alternate && certificateRequired ? await certificateCovering(tx, { itemId: item.id, companyId: header.companyId }, today) : null
+  // owr-ov-f (F27, F21): another material outside its certificate never stands in for a PPE line or as a PPE part — an alternate
+  // or not (the override's). Another lot of the line's own material is the same certified item as the line.
+  const certificateRequired = kind === 'ALTERNATE' && ((alternate?.certificateCheck ?? false) || own.isPpeComponent || item.isPpeComponent)
+  const certificate = certificateRequired ? await certificateCovering(tx, { itemId: item.id, companyId: header.companyId }, today) : null
   const ownShort = new Dec(line.short).gt(ZERO)
   const answer = askAnswer({
     kind,
@@ -111,6 +142,7 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
     certificateRequired,
     certificate: certificate ? { number: certificate.number, validTo: certificate.validTo } : null,
     ownShort,
+    substituteCode: item.code,
   })
   refuse(answer.refusal)
   const onlyShort = alternate?.allowedWhen === 'WHEN_SHORT'
@@ -119,6 +151,8 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
   const standing = await standingOf(tx, loaded)
   const open = stillOpen({ toIssue: line.toIssue, short: line.short, standing: quantityText(standing), onlyShort })
   refuse(tooMuchRefusal({ asked: ratio.times(base.baseQuantity), open, ownCode: own.code, baseUom: own.baseUom, onlyShort }))
+  // owr-ov-f (F27): the warnings passed with the person's reason, or refused 409 `override/<CODE>` (before anything is written).
+  const overridden = (await passChecks(tools, checks, body.override)).length > 0
 
   // 4. The record, then its yes.
   const reason = body.reason.trim()
@@ -149,11 +183,12 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
     createdById,
   }
   await tx.materialSubstitution.create({ data, select: { id: true } })
-  const asked = await askApproval(tools, { kind: 'MATERIAL_SUBSTITUTION', recordId: id, requester, note: reason })
+  // owr-ov-f (F27): overridden, it is approved at once by the override (no yes asked; nobody is named as its decider).
+  const asked = overridden ? ({ asked: false } as const) : await askApproval(tools, { kind: 'MATERIAL_SUBSTITUTION', recordId: id, requester, note: reason })
   let approvedAtOnce = false
   if (asked.asked) {
     await tx.materialSubstitution.update({ where: { id }, data: { approvalTaskId: asked.taskId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-  } else if (answer.needsPerson) {
+  } else if (answer.needsPerson && !overridden) {
     refuse({ code: 'NO_APPROVER', message: noApproverWords(alternate ? `Alternate ${alternate.priority} (${item.code})` : `Another lot of ${own.code}`) })
   } else {
     // Nobody's yes is needed (an ALWAYS alternate, a WHEN_SHORT one while short) and no rule asks one: approved at once.
@@ -215,6 +250,7 @@ export async function askSubstitute(caller: CommandCaller, body: AskInput, idemp
     )
     return result
   }
-  const { result } = await command(caller, { name: 'inventory.substitute', idempotencyKey, input: body }, (tools) => askInCommand(tools, context, body, { userId: context.actorId }))
+  // owr-ov-f (F27): the office's ask offers "Do it anyway…" (askInCommand checks the right).
+  const { result } = await command(caller, { name: 'inventory.substitute', idempotencyKey, input: body }, (tools) => askInCommand(tools, context, body, { userId: context.actorId }, true))
   return result
 }

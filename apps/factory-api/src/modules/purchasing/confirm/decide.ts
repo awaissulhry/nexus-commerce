@@ -12,6 +12,7 @@ import { substituteAcceptProblem } from '@nexus/factory-domain/purchasing/portal
 import { reopenConfirmTask } from '../portal-orders/tasks'
 import { dayOf, dayValue, officeContextOf, officeOrder, quantityText, senderOf } from '../store'
 import { confirmScheduleAsAsked } from '../po-depth/hooks'
+import { refreshReceiptProgress } from '../receiving'
 
 /**
  * The buyer's decision on a supplier's proposed changes (B-W1-31; SCM-086; Owner question P2, answer A: the buyer always
@@ -176,6 +177,8 @@ export async function acceptProposal(caller: CommandCaller, orderId: string, bod
       siteId: current.siteId,
       payload: { purchaseOrderId: current.id, number: current.number, partyId: current.partyId, channel: channel.confirmedVia, linkId: proposal.proposalLinkId, lines: lines.length, proposalAccepted: true },
     })
+    // owr-ov-fmig (BLOCKS F14): goods received while the proposal waited — the order's progress again, from its receipts.
+    await refreshReceiptProgress(tools, current.id)
     return { ...(await detailInCommand(tools, current.id)), supplierTold: outboundId !== null }
   })
 }
@@ -208,6 +211,8 @@ export async function refuseProposal(caller: CommandCaller, orderId: string, bod
       after: { status: 'SENT', decision: 'REFUSED', via: proposal.proposalLinkId ? 'LINK' : 'PORTAL', proposedAt: proposal.proposedAt ? toUtcIso(proposal.proposedAt) : null, linkId: proposal.proposalLinkId, personId: proposal.proposedByUserId },
     })
     tools.emit({ type: 'purchase_order.proposal_refused', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { purchaseOrderId: current.id, number: current.number, partyId: current.partyId } })
+    // owr-ov-fmig (BLOCKS F14): goods received while the proposal waited — the order's progress again (its confirm request closes).
+    await refreshReceiptProgress(tools, current.id)
     return { ...(await detailInCommand(tools, current.id)), next: 'Nothing is confirmed. Send the supplier a new link with your words, or cancel the order: the supplier is told either way.' }
   })
 }

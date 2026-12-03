@@ -65,6 +65,8 @@ const SESSIONS: Record<string, SessionContext> = {
   viewer: office([grant(['quality.holds.view'])]),
   companyB: office([grant(['quality.holds.view', 'quality.holds.place', 'quality.holds.release'], { companies: [A.companyB] })]),
   picker: office([grant(['inventory.issue', 'inventory.stock.view'])]),
+  // owr-ov-f (BLOCKS F23): issues, and may pass a quality hold with a reason.
+  releaser: office([grant(['inventory.issue', 'inventory.issue.over', 'inventory.stock.view', 'quality.holds.view', 'quality.holds.release'])]),
   packer: office([grant(['shipping.pack', 'shipping.view'])]),
   floor: {
     audience: 'floor',
@@ -188,6 +190,38 @@ describe('what a hold blocks, in words', () => {
     expect(paths(lot)).toEqual(['refusal/QUALITY_HOLD'])
     const hide = await refused('floor', 'POST', `/inventory/picking/work-orders/${A.wo1}/issue`, { hideId: A.hideH2 }, 409)
     expect(hide.message).toBe(`Hide SEED-HIDE-0002 is on hold (Quality check, since ${seedDayText('2026-11-21', 'en')}): it is not issued until quality releases the hold.`) // B-W2b-F53
+  })
+
+  // owr-ov-f (design/finish-audit-2026-12-03 BLOCKS F23; the override kit): issued under the hold with a reason, through the
+  // database's StockMove_awaits_quality_hold (QUALITY_HOLD); the hold stays open. The floor is refused as before.
+  it('an office person with quality.holds.release issues the held lot with a reason; the hold stays ACTIVE', async () => {
+    const reason = 'Made-up: quality checked this roll by hand'
+    // A made-up lot of the same lining, at the same place, that no work order's reservation holds; then its hold.
+    const [source] = await admin<Json>(
+      `SELECT l."companyId", l."itemColourId", m."toLocationId", i."baseUom"::text AS uom FROM "Lot" l JOIN "Item" i ON i.id = l."itemId" JOIN "StockMove" m ON m."lotId" = l.id WHERE l.id = $1 AND m."toLocationId" IS NOT NULL ORDER BY m.id LIMIT 1`,
+      [lining.id],
+    )
+    const lot = { id: newId(), code: `OV-HOLD-${run}` }
+    await admin(
+      `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "qualityStatus", "qualityDecidedAt", "requiresCrViTest", "crViStatus", "receivedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, 'RELEASED', now(), false, 'NOT_REQUIRED', now() - interval '2 days')`,
+      [lot.id, A.tenant, source!.companyId, A.siteA1, lining.itemId, source!.itemColourId, lot.code],
+    )
+    await admin(
+      `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "toLocationId", quantity, uom, "baseQuantity", "idempotencyKey", "occurredAt", note) VALUES ($1, $2, $3, $4, 'OPENING', $5, $6, $7, $8, '20', $9::text::"Uom", '20', $10, now() - interval '2 days', 'Made-up opening stock')`,
+      [newId(), A.tenant, source!.companyId, A.siteA1, lining.itemId, source!.itemColourId, lot.id, source!.toLocationId, source!.uom, `ov-hold-${run}`],
+    )
+    await ok('placer', 'POST', '/quality/holds', { subjectType: 'Lot', subjectIds: [lot.id], reasonCode: 'QUALITY_CHECK' }, 201)
+    const body = { lotId: lot.id, quantity: '0.5000', overIssueReason: 'Made-up: a recut' }
+    const warned = await refused('releaser', 'POST', `/inventory/picking/work-orders/${A.wo1}/issue`, body, 409)
+    expect(paths(warned)).toEqual(['override/QUALITY_HOLD'])
+    expect(warned.message).toMatch(new RegExp(`^Lot ${lot.code} is on hold \\(Quality check`))
+    const issued = await ok('releaser', 'POST', `/inventory/picking/work-orders/${A.wo1}/issue`, { ...body, override: { reason, codes: ['QUALITY_HOLD'] } }, 201)
+    expect(issued.issue).toMatchObject({ lotId: lot.id, baseQuantity: '0.5000' })
+    const audit = await admin<Json>(`SELECT after->'overridden' AS overridden FROM "AuditLog" WHERE action = 'inventory.issue' AND "recordId" = $1 AND after ? 'overridden'`, [A.wo1])
+    expect(audit).toEqual([{ overridden: { codes: ['QUALITY_HOLD'], reason } }])
+    expect(await admin(`SELECT status::text FROM "QualityHold" WHERE status = 'ACTIVE' AND $1 = ANY("subjectIds")`, [lot.id])).toEqual([{ status: 'ACTIVE' }])
+    // The floor, with the same words, is refused as before (no floor form of the window yet).
+    expect(paths(await refused('floor', 'POST', `/inventory/picking/work-orders/${A.wo1}/issue`, { hideId: A.hideH2, override: { reason, codes: ['QUALITY_HOLD'] } }, 409))).toEqual(['refusal/QUALITY_HOLD'])
   })
 })
 

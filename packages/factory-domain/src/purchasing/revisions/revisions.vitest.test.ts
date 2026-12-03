@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerOfState, changeProblem, changeWords, counterProblem, priceDiff, revisionDiff, revisionMailOpening, revisionPricesOf, type RevisionLine, type RevisionState } from './revisions'
+import { answerOfState, changeCheck, changeProblem, changeWords, counterProblem, priceDiff, revisionDiff, revisionMailOpening, revisionPricesOf, type RevisionLine, type RevisionState } from './revisions'
 
 /** Made-up states of one order (hand-checked diffs). */
 const line = (over: Partial<RevisionLine> = {}): RevisionLine => ({
@@ -36,6 +36,13 @@ describe('when a revision may start', () => {
     expect(changeProblem('PARTLY_RECEIVED')).toMatch(/^Goods were received against this order: it is not changed any more/)
     expect(changeProblem('DRAFT')).toBe('The order is a draft: change it and send it.')
     expect(changeProblem('CANCELLED')).toBe('The order is cancelled already.')
+    // owr-ov-fmig (BLOCKS F12): once goods came, a change passes with a reason (CHANGE_AFTER_GOODS); the rest as before.
+    expect(changeCheck('SENT', false)).toBeNull()
+    expect(changeCheck('SENT', true)).toEqual({ code: 'CHANGE_AFTER_GOODS', words: changeProblem('PARTLY_RECEIVED'), overridable: true })
+    expect(changeCheck('PARTLY_RECEIVED', true)?.code).toBe('CHANGE_AFTER_GOODS')
+    expect(changeCheck('RECEIVED', false)?.overridable).toBe(true)
+    expect(changeCheck('CLOSED', true)).toEqual({ code: 'ORDER_NOT_CHANGED', words: 'The order is closed already.', overridable: false })
+    expect(changeCheck('CHANGES_PROPOSED', true)?.overridable).toBe(false)
     expect(counterProblem('CHANGES_PROPOSED')).toBeNull()
     expect(counterProblem('SENT')).toMatch(/change it instead/)
   })
