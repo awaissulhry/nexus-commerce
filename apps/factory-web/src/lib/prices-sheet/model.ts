@@ -491,6 +491,8 @@ export type MainAct = 'open' | 'send' | 'confirm'
 /** The customer's second act, an icon: Withdraw a draft or a sent order; ask the factory to cancel after Confirm. */
 export type SideAct = 'withdraw' | 'askCancel'
 export type RowAct = MainAct | SideAct
+/** owr-s4-f7 (PORTAL H11): the acts the portal's Prices sheet does IN PLACE (S2's Orders sheet mechanics), not through a link. */
+export type InPlaceAct = 'send' | 'withdraw' | 'askCancel'
 
 /** Who may do which act (the door reads it from the person's rights; the act itself lives on today's order page, through its door). */
 export interface ActMay {
@@ -525,7 +527,8 @@ export function mainActOf(order: Pick<PriceOrder, 'kind' | 'life'>, door: Prices
 /** The customer's icon act (S2's `sideActOf`): Withdraw before Confirm; ask to cancel while confirmed, in production or ready. */
 export function sideActOf(order: Pick<PriceOrder, 'life'>, door: PricesDoor, may: ActMay): SideAct | null {
   if (door !== 'portal') return null
-  if (isLife(order, 'DRAFT', 'SENT') && may.withdraw) return 'withdraw'
+  // owr-s4-f7 (PORTAL H11): the "×" of a SENT order only, as S2's Orders sheet (a draft has its bin; withdrawing is for a sent order).
+  if (isLife(order, 'SENT') && may.withdraw) return 'withdraw'
   if (isLife(order, 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP') && may.askCancel) return 'askCancel'
   return null
 }
