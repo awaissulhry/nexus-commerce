@@ -12,7 +12,7 @@ import { FRAME_NS } from './model'
  */
 const CACHE = new Map<string, Translate>()
 
-/** Back's words: the place's word; a customer page of the record's own customer says its name; `fallback` when nothing before is known. */
+/** Back's words: the place's own name (place-names.ts; P ui.js:306-311), else its kind's word; `fallback` when nothing before is known. */
 export function useBackWords(): (place: BackPlace | null, fallback: string) => string {
   const locale = useLocale()
   const reader = useReader()
@@ -25,5 +25,5 @@ export function useBackWords(): (place: BackPlace | null, fallback: string) => s
     }
     return found
   }, [locale, reader])
-  return (place, fallback) => (!place ? fallback : place.kind === 'customer' && place.name ? place.name : words(`backTo.${place.kind}`))
+  return (place, fallback) => (!place ? fallback : (place.name ?? words(`backTo.${place.kind}`)))
 }
