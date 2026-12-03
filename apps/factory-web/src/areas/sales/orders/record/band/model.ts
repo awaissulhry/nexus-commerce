@@ -102,7 +102,8 @@ export function lifeOfOrder(order: { readonly status: OrderStatusFacts['status']
  */
 export const BAND_TAGS = ['CUSTOMER_ON_HOLD', 'DESIGN', 'RESTRICTED', 'PROBLEMS', 'REMAKE'] as const
 export type BandTagKind = (typeof BAND_TAGS)[number]
-export type DesignState = 'WAITS' | 'APPROVED' | 'CHANGE'
+/** owr-s2-f1 (finish row 2; prototype office.js:74 DESIGN_WORD `help`): HELP = "The designer helps" — given to the customer's designer, no approval asked yet. */
+export type DesignState = 'HELP' | 'WAITS' | 'APPROVED' | 'CHANGE'
 
 export interface TagFacts {
   readonly life: OrderLife
@@ -116,18 +117,20 @@ export interface TagFacts {
 export interface BandTag {
   readonly kind: BandTagKind
   readonly tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+  /** owr-s2-f1: a design tone the five semantic tones have not (the design's pink, "The designer helps"): a class on the Tag. */
+  readonly className?: string
   /** The tag's words in the flow catalogue (`tag.*`) and their values. */
   readonly key: string
   readonly params?: Readonly<Record<string, number>>
 }
 
-const DESIGN_TONE: Readonly<Record<DesignState, BandTag['tone']>> = Object.freeze({ WAITS: 'info', APPROVED: 'success', CHANGE: 'warning' })
+const DESIGN_TONE: Readonly<Record<DesignState, BandTag['tone']>> = Object.freeze({ HELP: 'neutral', WAITS: 'info', APPROVED: 'success', CHANGE: 'warning' })
 
 /** The tags in the design's order; a fact not known (absent) draws nothing. */
 export function bandTagsOf(facts: TagFacts): BandTag[] {
   const out: BandTag[] = []
   if (facts.customerOnHold && (facts.life === 'DRAFT' || facts.life === 'SENT')) out.push({ kind: 'CUSTOMER_ON_HOLD', tone: 'danger', key: 'tag.CUSTOMER_ON_HOLD' })
-  if (facts.design) out.push({ kind: 'DESIGN', tone: DESIGN_TONE[facts.design], key: `tag.DESIGN_${facts.design}` })
+  if (facts.design) out.push({ kind: 'DESIGN', tone: DESIGN_TONE[facts.design], key: `tag.DESIGN_${facts.design}`, ...(facts.design === 'HELP' ? { className: 'fw-band-tag-pink' } : {}) })
   if (facts.restricted) out.push({ kind: 'RESTRICTED', tone: 'danger', key: 'tag.RESTRICTED' })
   if ((facts.problems ?? 0) > 0) out.push({ kind: 'PROBLEMS', tone: 'danger', key: 'tag.PROBLEMS', params: { count: facts.problems ?? 0 } })
   if (facts.remake) out.push({ kind: 'REMAKE', tone: 'neutral', key: 'tag.REMAKE' })
@@ -186,6 +189,8 @@ export interface OrderFlowModel {
    * running, a refusal in words.
    */
   readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }
+  /** owr-s2-f1 (finish row 3): "Give the graphics to the designer" — a give running, its refusal in words (e.g. no factory designer). */
+  readonly give?: { readonly busy: boolean; readonly problem: string | null }
   /**
    * owr-s2-41 step 3 (lead 04's decision (a); prototype rec.js:74 + core.js:486 `membersOf`): the people on the order = the order chat's
    * members, S1's ONE people read (./use-order-members.ts) — the band's faces read the same. Absent or null: not read (a design case).
@@ -202,6 +207,8 @@ export interface OrderFlowActions {
   onZip?: () => void
   /** owb-of7: Send the design for approval (ONE `POST /approvals-out`, kind ARTWORK, the order's picture as the mockup). */
   onSendDesign?: () => void
+  /** owr-s2-f1 (finish row 3): "Give the graphics to the designer" — ONE press, to the customer's Factory designer. */
+  onGiveDesigner?: () => void
 }
 
 /** owb-of7 step 2: the design's state from the order's approval requests — the latest ARTWORK or PROOF one (withdrawn, expired: none). */
@@ -213,6 +220,12 @@ export function designStateOf(requests: readonly { readonly kind: string; readon
   if (latest.status === 'APPROVED_WITH_CHANGES' || latest.status === 'REFUSED') return 'CHANGE'
   return null
 }
+
+/**
+ * owr-s2-f1 (finish row 2; prototype core.js:746 designHelp, office.js:74): the band's design state — the approvals' state (designStateOf),
+ * else HELP while the customer's Factory designer is on the order (the server's `withDesigner`, designer-helps.ts), else none.
+ */
+export const designWithHelpOf = (approvals: DesignState | null, withDesigner: boolean | null | undefined): DesignState | null => approvals ?? (withDesigner ? 'HELP' : null)
 
 /**
  * owb-of7 step 2 + owb-b8 (the Owner's pick (b) of 2026-11-28): who may send the design for approval — partners.approvals.ask AND the

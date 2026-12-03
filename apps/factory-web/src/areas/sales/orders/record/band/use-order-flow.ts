@@ -17,8 +17,8 @@ import { flowWordsFor } from '../flow-words'
 import { romeToday } from '../../model'
 import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
-import { answerPaymentNotice, downloadOrderZip, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
-import { designDueOf, designStateOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
+import { designDueOf, designStateOf, designWithHelpOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 
 /** The statuses whose orders may have a leg at our warehouse (S3's warehouse way): the legs are read only then. */
@@ -207,6 +207,19 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     [api, order, restrict.busy, onReload],
   )
 
+  // owr-s2-f1 (finish row 3): Give the graphics to the designer — one press; the order is read again (withDesigner: the band says HELP).
+  const [give, setGive] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null })
+  const onGiveDesigner = useCallback(() => {
+    if (!orderId || give.busy) return
+    setGive({ busy: true, problem: null })
+    giveToCustomersDesigner(api, { kind: 'ORDER', id: orderId })
+      .then(() => {
+        setGive({ busy: false, problem: null })
+        onReload()
+      })
+      .catch((error: unknown) => setGive({ busy: false, problem: isApiError(error) && error.message ? error.message : 'give.failed' }))
+  }, [api, orderId, give.busy, onReload])
+
   if (!order) return { model: null, actions: {} }
   return {
     model: {
@@ -220,9 +233,11 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       log,
       notices: { rows: notices, busy: noticeAct.busy, problem: noticeAct.problem, may: permissions.includes('payments.record') },
       zip,
-      design: { state: design.state, may: mayDesign, held: !pictureFileId ? 'design.noPicture' : design.state === 'WAITS' ? 'design.waits' : null, busy: design.busy, problem: design.problem },
+      // owr-s2-f1 (finish row 2): no approval yet and the customer's designer on it = HELP, "The designer helps".
+      design: { state: designWithHelpOf(design.state, order?.withDesigner), may: mayDesign, held: !pictureFileId ? 'design.noPicture' : design.state === 'WAITS' ? 'design.waits' : null, busy: design.busy, problem: design.problem },
       members, // owr-s2-41 step 3
+      give, // owr-s2-f1
     },
-    actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign },
+    actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign, onGiveDesigner },
   }
 }

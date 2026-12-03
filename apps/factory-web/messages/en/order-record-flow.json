@@ -19,6 +19,7 @@
   },
   "tag": {
     "CUSTOMER_ON_HOLD": "Customer on hold",
+    "DESIGN_HELP": "The designer helps",
     "DESIGN_WAITS": "Waits for the customer’s approval",
     "DESIGN_APPROVED": "Design approved",
     "DESIGN_CHANGE": "The customer asks a change",
@@ -33,7 +34,9 @@
     "count_other": "People · {count}",
     "window": "People on {number}",
     "add": "Add people",
-    "designer": "Give the graphics to the designer"
+    "designer": "Give the graphics to the designer",
+    "giving": "Giving it to the designer…",
+    "giveFailed": "It could not be given to the designer. Try again."
   },
   "mockup": {
     "alt": "The mockup of {number}",
@@ -163,6 +166,7 @@
     "failed": "The design could not be sent. Try again.",
     "question": "Please approve the design of order {number}. The work goes on meanwhile; your approval makes it sure.",
     "state": {
+      "HELP": "Design: the designer helps",
       "WAITS": "Design: waits for the customer’s approval",
       "APPROVED": "Design approved",
       "CHANGE": "Design: the customer asks a change"

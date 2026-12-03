@@ -55,6 +55,7 @@ import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-colu
 import { orderMoneyFactsOf } from './later-columns'
 // owr-s2-2 (web B's ask, Order facts › Material): a line's material through S4's ONE reader of an order line's leather.
 import { orderLineLeathers } from '../../pricing/agreed-or-list'
+import { designerFollowed } from './designer-helps' // owr-s2-f1 (finish rows 2, 3): the order's "withDesigner"
 
 /**
  * The order record as the office reads it (A2 SCR-039; the design's Order record): the header with its dates (the
@@ -799,13 +800,20 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   }
 }
 
-/** owb-of1: the order's chosen picture (null: the first line's design picture) and its floor restriction ({ by, at } or null). */
-async function workflowFactsOf(db: Reader, orderId: string): Promise<{ pictureFileId: string | null; restricted: { by: string; at: string } | null }> {
-  const row = await db.salesOrder.findUnique({ where: { id: orderId }, select: { pictureFileId: true, floorRestricted: true, floorRestrictedAt: true, floorRestrictedById: true } })
-  if (!row) return { pictureFileId: null, restricted: null }
-  if (!row.floorRestricted || row.floorRestrictedAt === null) return { pictureFileId: row.pictureFileId, restricted: null }
+/**
+ * owb-of1: the order's chosen picture (null: the first line's design picture) and its floor restriction ({ by, at } or null).
+ * owr-s2-f1 (finish audit OFFICE-ORDERS rows 2, 3; prototype rec.js:104 `!o.design`, office.js:74 "The designer helps"): `withDesigner`
+ * — the customer's Factory designer (or backup) follows the order or the request it came from (designer-helps.ts designerFollowed,
+ * the ONE rule of the sheet's "With the designer" and the Draft band's). Ids only: never who the designer is.
+ */
+async function workflowFactsOf(db: Reader, orderId: string): Promise<{ pictureFileId: string | null; restricted: { by: string; at: string } | null; withDesigner: boolean }> {
+  const row = await db.salesOrder.findUnique({ where: { id: orderId }, select: { partyId: true, pictureFileId: true, floorRestricted: true, floorRestrictedAt: true, floorRestrictedById: true } })
+  if (!row) return { pictureFileId: null, restricted: null, withDesigner: false }
+  const requests = await db.portalOrderRequest.findMany({ where: { salesOrderId: orderId }, select: { id: true } })
+  const withDesigner = (await designerFollowed(db, [{ id: orderId, partyId: row.partyId, orderId, requestIds: requests.map((request) => request.id) }])).has(orderId)
+  if (!row.floorRestricted || row.floorRestrictedAt === null) return { pictureFileId: row.pictureFileId, restricted: null, withDesigner }
   const by = row.floorRestrictedById ? await db.user.findUnique({ where: { id: row.floorRestrictedById }, select: { displayName: true } }) : null
-  return { pictureFileId: row.pictureFileId, restricted: { by: by?.displayName ?? '', at: toUtcIso(row.floorRestrictedAt) } }
+  return { pictureFileId: row.pictureFileId, restricted: { by: by?.displayName ?? '', at: toUtcIso(row.floorRestrictedAt) }, withDesigner }
 }
 
 export type OrderView = Awaited<ReturnType<typeof orderView>>

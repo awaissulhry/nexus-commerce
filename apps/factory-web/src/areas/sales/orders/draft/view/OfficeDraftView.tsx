@@ -41,11 +41,11 @@ import type { SaveOrderPicture } from '../../../../../lib/record-picture/api'
 import type { PictureChoice } from '../../../../../lib/record-picture/order-picture'
 import type { PictureUpload } from '../../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import type { RequestBand } from '../../record/band/api'
-import { BandPeople, BandPicture, useBackWords } from '../../record/band/view/BandParts'
+import { BandPeople, BandPicture, BandTags, useBackWords } from '../../record/band/view/BandParts'
 import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
 import { DraftTab } from './DraftTab' // owr-s2-4 (C-O7)
 import type { RecordTab } from '../../model' // owr-s2-4 (C-O7)
-import { textCardOf } from '../../record/band/model'
+import { bandTagsOf, textCardOf } from '../../record/band/model'
 import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
 import { useFlowWords } from '../../record/flow-words'
@@ -107,6 +107,11 @@ export interface OfficeDraftModel {
   restrict?: { readonly now: { readonly by: string; readonly at: string } | null; readonly may: boolean; readonly busy: boolean; readonly onRestrict: (restricted: boolean) => void } | null
   /** owb-of5: the band of a Draft or Sent order (owb-of1's read; null: not read, or before of1 — the band reads the draft itself). */
   band?: RequestBand | null
+  /**
+   * owr-s2-f1 (finish row 3; prototype rec.js:104 + core.js:746): "Give the graphics to the designer" — ONE press to the customer's
+   * Factory designer; held while it runs, its refusal in words. Null: this reader may not, or not read.
+   */
+  designerGive?: { readonly busy: boolean; readonly problem: string | null; readonly onGive: () => void } | null
   /** owr-s2-38 step 1 (S2-17): this reader puts people on the order (orders.manage): People's "+ Add people" (the thread's Followers). */
   mayPeople?: boolean
   /** owb-of5: the band's picture — the batch read, the save door (null: this reader may not change it), the draft's files that may be it. */
@@ -370,6 +375,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             mayAddPeople={model.mayPeople === true /* owr-s2-38 step 1 (S2-17): "+ Add people" */}
             onPeopleChanged={actions?.onPeopleChanged}
             {...(model.band?.withDesigner !== undefined ? { withDesigner: model.band.withDesigner } : {}) /* owr-s2-fl2 row 7 */}
+            designerGive={model.designerGive ?? null /* owr-s2-f1 row 3: one press */}
             restrict={model.restrict ?? null /* owr-s2-fl4 row 10 */}
             styles={model.office?.request.styles ?? [] /* owr-s2-27b: the style drafts made from this order, in Linked records */}
           />
@@ -381,6 +387,9 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
     linesBody
   )
   // ---- end owb-of-lm14
+  // owr-s2-f1 (finish row 1; prototype rec.js:81): the Draft / Sent band's flags as the confirmed band's — Customer on hold, the design
+  // (HELP while the customer's Factory designer is on it: no design approval is asked on a Draft or Sent order), Restricted.
+  const bandTags = bandTagsOf({ life: life.life, customerOnHold: model.band?.customerOnHold === true, design: model.band?.withDesigner ? 'HELP' : null, restricted: !!model.restrict?.now /* the office read's flag (A2) */ })
   return (
     <RecordFrame
       recordType="PortalOrderRequest"
@@ -399,7 +408,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         // owb-of-lm20 (LOOK MATCH; prototype bandHTML): on the real page the design band — the customer in plain words after the title.
         // owr-b-3 (F1, D12, W12): `doorsOnPage` — Live sits in Where it is now (BandDoors; owr-s2-25: no Print, no Keyboard line);
         // `chatInBand` — the design draws Chat in the Draft/Sent band.
-        ...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name } : { meta: model.customer ? <span className="fw-od-quiet">{model.customer.name}</span> : undefined }),
+        ...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name, ...(bandTags.length > 0 ? { meta: <BandTags tags={bandTags} /> } : {}) } : { meta: model.customer ? <span className="fw-od-quiet">{model.customer.name}</span> : undefined }),
         // owb-of5 (L9): ONE state chip — the order's life (Draft · Sent …) through the base's orderLifeOf and StateChip.
         status: <StateChip life={life.life} note={life.note} />,
         ...(model.picture

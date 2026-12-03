@@ -264,8 +264,12 @@ export function RestrictDoor({ restricted, busy, onRestrict, short = false }: { 
   )
 }
 
-/** People's two doors (prototype: Add people · Give the graphics to the designer): the conversation's followers, where it lives. */
-export function PeopleDoors({ onFollowers, designer }: { readonly onFollowers: () => void; /** "Give the graphics to the designer": sales, before the print. */ readonly designer: boolean }) {
+/**
+ * People's two doors (prototype: Add people · Give the graphics to the designer). Add people: the conversation's followers, where it
+ * lives. owr-s2-f1 (finish row 3; prototype core.js:746 designHelp): Give the graphics to the designer is ONE press (`onGive`: to the
+ * customer's Factory designer), held while it runs, its refusal in words under the doors; it is gone once the design work is on.
+ */
+export function PeopleDoors({ onFollowers, designer, onGive, give }: { readonly onFollowers: () => void; /** "Give the graphics to the designer": sales, before the print. */ readonly designer: boolean; readonly onGive?: () => void; readonly give?: { readonly busy: boolean; readonly problem: string | null } | null }) {
   const f = useFlowWords()
   return (
     <div className="fw-flow-peopledoors">
@@ -273,10 +277,15 @@ export function PeopleDoors({ onFollowers, designer }: { readonly onFollowers: (
       <Button size="sm" variant="secondary" onClick={onFollowers}>
         <Plus size={14} aria-hidden /> {f('people.add')}
       </Button>
-      {designer ? (
-        <Button size="sm" variant="secondary" onClick={onFollowers}>
+      {designer && onGive ? (
+        <Button size="sm" variant="secondary" heldReason={give?.busy ? f('people.giving') : null} onClick={onGive}>
           <ImageIcon size={14} aria-hidden /> {f('people.designer')}
         </Button>
+      ) : null}
+      {designer && give?.problem ? (
+        <p className="fw-pt-sub" role="alert">
+          {give.problem === 'give.failed' ? f('people.giveFailed') : give.problem}
+        </p>
       ) : null}
     </div>
   )

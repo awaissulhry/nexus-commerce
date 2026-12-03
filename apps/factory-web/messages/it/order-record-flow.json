@@ -19,6 +19,7 @@
   },
   "tag": {
     "CUSTOMER_ON_HOLD": "Cliente in sospeso",
+    "DESIGN_HELP": "Il designer aiuta",
     "DESIGN_WAITS": "Attende l’approvazione del cliente",
     "DESIGN_APPROVED": "Grafica approvata",
     "DESIGN_CHANGE": "Il cliente chiede una modifica",
@@ -33,7 +34,9 @@
     "count_other": "Persone · {count}",
     "window": "Persone su {number}",
     "add": "Aggiungi persone",
-    "designer": "Affida la grafica al designer"
+    "designer": "Affida la grafica al designer",
+    "giving": "Lo affidiamo al designer…",
+    "giveFailed": "Non è stato possibile affidarlo al designer. Riprova."
   },
   "mockup": {
     "alt": "Il mockup di {number}",
@@ -163,6 +166,7 @@
     "failed": "Non è stato possibile inviare la grafica. Riprova.",
     "question": "Vi chiediamo di approvare la grafica dell’ordine {number}. Il lavoro intanto va avanti; la vostra approvazione lo rende sicuro.",
     "state": {
+      "HELP": "Grafica: il designer aiuta",
       "WAITS": "Grafica: attende l’approvazione del cliente",
       "APPROVED": "Grafica approvata",
       "CHANGE": "Grafica: il cliente chiede una modifica"
