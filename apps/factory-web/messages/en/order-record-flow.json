@@ -349,6 +349,8 @@
       "where": "Where it is",
       "howFar": "How far",
       "worker": "Worker",
+      "someone": "Someone is on it",
+      "shipped": "Shipped",
       "open": "Open",
       "stepOf": "Step {k} of {n}",
       "allDone_one": "All {n} step done",

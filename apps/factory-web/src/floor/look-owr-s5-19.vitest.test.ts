@@ -79,9 +79,10 @@ describe('step 2 — a floor window names the basket by its NAME, never its card
       ],
     } as unknown as BasketTeam
     expect(givePeopleOf(team, 'bnd-1', (n) => `Person ${n}`)).toEqual([
-      { key: 'w-1', label: 'Petra Printer', holds: 'B-0001J2', current: true },
-      { key: 'w-2', label: 'Omar Operator', holds: 'B-0002', current: false },
-      { key: 'w-3', label: 'Stan Stitcher', holds: null, current: false },
+      // owr-s5-f3 (pin moved; look18 N2): + `elsewhere` (works another team's basket, never named)
+      { key: 'w-1', label: 'Petra Printer', holds: 'B-0001J2', current: true, elsewhere: false },
+      { key: 'w-2', label: 'Omar Operator', holds: 'B-0002', current: false, elsewhere: false },
+      { key: 'w-3', label: 'Stan Stitcher', holds: null, current: false, elsewhere: false },
     ])
     // On the narrowest phones the row keeps the name: a 10 px gap and 16 px words (P q-floor.css:74).
     expect(src('./leader/leader.css')).toContain('@media (max-width: 379px) {\n  .fw-ld-who-row > .nds-floor-btn-label {\n    gap: var(--nds-space-10);\n  }\n  .fw-ld-who-name {\n    font-size: 16px;\n  }\n}')

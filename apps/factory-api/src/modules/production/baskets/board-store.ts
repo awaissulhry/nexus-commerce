@@ -32,6 +32,12 @@ import { basketMaterialsFor, basketTeamsOf, basketWordsFor, designChangedOf, ord
 
 export const BASKETS_MAX = 600
 const LIVE_WORK = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
+/**
+ * owr-s5-f3 (FLOOR finish plan row 19; S2's walk of 0106 / 0111; P core.js:218, :227 + rec.js productionTab): work that is done. An
+ * ORDER's own read (`finished`) still shows its baskets — every one at Ready to ship, all its steps done — so a ready or delivered order
+ * never says "No basket yet. Print and start the work"; the boards and the floor read live work only, as before.
+ */
+const FINISHED_WORK = ['COMPLETED', 'CLOSED'] as const
 
 /** A department as the board draws it (the base's look) and orders it. */
 export interface BoardDepartment extends DepartmentLook {
@@ -149,7 +155,9 @@ const groupBy = <Row, Key>(rows: readonly Row[], key: (row: Row) => Key): Map<Ke
 }
 
 /** The ACTIVE baskets of released work matching `where`, oldest first: the ones the board reads. */
-const liveBaskets = (where: Prisma.BundleWhereInput): Prisma.BundleWhereInput => ({ AND: [where, { status: 'ACTIVE' }, { workOrder: { status: { in: [...LIVE_WORK] } } }] })
+const liveBaskets = (where: Prisma.BundleWhereInput, finished = false): Prisma.BundleWhereInput => ({
+  AND: [where, { status: 'ACTIVE' }, { workOrder: { status: { in: finished ? [...LIVE_WORK, ...FINISHED_WORK] : [...LIVE_WORK] } } }],
+})
 const OLDEST_FIRST: Prisma.BundleOrderByWithRelationInput[] = [{ createdAt: 'asc' }, { id: 'asc' }]
 
 /** owb-fl-lm9: the ids of the baskets basketFacts reads (the same baskets, order and limit), for a count without the facts. */
@@ -158,9 +166,9 @@ export async function liveBasketIds(db: Reader, where: Prisma.BundleWhereInput):
 }
 
 /** The facts of the ACTIVE baskets of released work matching `where` (see the file's head). */
-export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, now: Date, reads: SmallPartsReads = {}): Promise<{ readonly facts: BasketFact[]; readonly departments: BoardDepartment[]; readonly more: boolean }> {
+export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, now: Date, reads: SmallPartsReads = {}, finished = false): Promise<{ readonly facts: BasketFact[]; readonly departments: BoardDepartment[]; readonly more: boolean }> {
   const found = await db.bundle.findMany({
-    where: liveBaskets(where),
+    where: liveBaskets(where, finished),
     orderBy: OLDEST_FIRST,
     take: BASKETS_MAX + 1,
     select: BUNDLE,
@@ -210,8 +218,11 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
     const place = basketPlace(route, standing, bundle.id, (moves.get(bundle.id) ?? []) as MoveFact[])
     const steps = stepStates(route, place)
     const scanned = steps.filter((step) => step.state !== 'SKIPPED')
-    const department = place.operationId ? (departmentOf.get(place.operationId) ?? null) : null
-    const rows = place.operationId ? ((timingOf.get(`${bundle.id}|${place.operationId}`) ?? []) as TimingRow[]) : []
+    // owr-s5-f3 (row 19): a basket of finished work stands at Ready to ship, every step done, nobody on it (FINISHED_WORK above).
+    const done = (FINISHED_WORK as readonly string[]).includes(bundle.workOrder.status)
+    const operationId = done ? null : place.operationId
+    const department = operationId ? (departmentOf.get(operationId) ?? null) : null
+    const rows = operationId ? ((timingOf.get(`${bundle.id}|${operationId}`) ?? []) as TimingRow[]) : []
     const open = openStretchOf(stretchesOf(rows))
     const salesOrderId = bundle.workOrderSize.salesOrderLine?.orderId ?? null
     const teamRows = salesOrderId ? orderTeams.filter((row) => row.salesOrderId === salesOrderId) : []
@@ -231,14 +242,14 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       salesOrderId,
       salesOrderLineId: bundle.workOrderSize.salesOrderLine?.id ?? null,
       customerCode: codes.get(bundle.workOrderId) ?? null,
-      operationId: place.operationId,
+      operationId,
       how: place.how,
       department,
-      ready: place.operationId === null,
+      ready: operationId === null,
       routeDepartmentIds: [...new Set(scannedOperations(route).flatMap((operation) => (departmentOf.get(operation.id) ? [departmentOf.get(operation.id)!.id] : [])))],
       state: open?.open === 'RUNNING' ? 'WORKING' : open?.open === 'PAUSED' ? 'PAUSED' : 'WAITING',
       workerId: open?.workerId ?? null,
-      progress: { done: scanned.filter((step) => step.state === 'DONE').length, total: scanned.length },
+      progress: { done: done ? scanned.length : scanned.filter((step) => step.state === 'DONE').length, total: scanned.length },
       finishedAt: last ? (standing.get(standingKey(bundle.id, last.id))?.serverTime ?? null) : null,
       first: flagged.has(bundle.id),
       late: late ? { id: late.id, days: late.days, reason: late.reason as LateReason, state: late.state as LateState } : null,

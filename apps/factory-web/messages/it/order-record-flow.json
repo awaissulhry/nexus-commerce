@@ -349,6 +349,8 @@
       "where": "Dove si trova",
       "howFar": "A che punto",
       "worker": "Operaio",
+      "someone": "Qualcuno ci lavora",
+      "shipped": "Spedito",
       "open": "Apri",
       "stepOf": "Passo {k} di {n}",
       "allDone_one": "{n} passo fatto",

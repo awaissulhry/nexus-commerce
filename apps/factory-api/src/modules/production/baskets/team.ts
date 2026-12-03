@@ -18,6 +18,7 @@ import { FLOOR_LEAD, orderPictures, rowOf } from './board'
 import { basketFacts, ofTeamOrders, onlyTeamBaskets } from './board-store'
 // owr-s5-19 step 8: the phone's department and the "design changed" notes, as the worker's home reads them (./home.ts).
 import { departmentLooks, designNotesOf, designWordsOf, hereOfDevice } from './store'
+import { openWorkOf } from '../terminal/timing'
 // owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
@@ -219,9 +220,26 @@ export async function teamHome(caller: CommandCaller) {
     ]
 
     // Who has what: a name and a basket only where the site names workers (the names read above).
+    const heldOf = (workerId: string) => (subject === 'WORKER' ? (facts.find((fact) => fact.workerId === workerId && fact.state !== 'WAITING') ?? null) : null)
+    // owr-s5-f3 (look18 N2; P fsteps.js:145 whoHas): a person who holds none of this team's baskets but works ANOTHER team's basket now
+    // is not "Free" — `elsewhere`, and that basket is never named (the lead 12-03: no code, no fact; 0103 may be restricted). The worker's
+    // own open work at the site (terminal/timing openWorkOf, the rule that refuses a second Start), read in the system view as this read.
+    const elsewhere = new Set<string>()
+    if (subject === 'WORKER') {
+      const ours = new Set(facts.map((fact) => fact.bundleId))
+      for (const worker of workers.filter((one) => !heldOf(one.id))) {
+        const open = await openWorkOf(db, context.siteId, { workerId: worker.id, stationId: null }, now)
+        if (open.some((entry) => !ours.has(entry.bundleId))) elsewhere.add(worker.id)
+      }
+    }
     const people = workers.map((worker, index) => {
-      const held = subject === 'WORKER' ? (facts.find((fact) => fact.workerId === worker.id && fact.state !== 'WAITING') ?? null) : null
-      return { key: subject === 'WORKER' ? worker.id : `member-${index + 1}`, name: subject === 'WORKER' ? (names.get(worker.id) ?? null) : null, holds: held ? { bundleId: held.bundleId, code: held.code } : null }
+      const held = heldOf(worker.id)
+      return {
+        key: subject === 'WORKER' ? worker.id : `member-${index + 1}`,
+        name: subject === 'WORKER' ? (names.get(worker.id) ?? null) : null,
+        holds: held ? { bundleId: held.bundleId, code: held.code } : null,
+        elsewhere: elsewhere.has(worker.id),
+      }
     })
 
     return {
