@@ -1,6 +1,9 @@
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { printProblems, type ExtraProblem, type WorkOrderChecks } from '@nexus/factory-domain/production/print-start/checks'
+// owr-ov-b1 (BLOCKS B27; the override kit): the basket limit said before the press; the release's stops this person may pass.
+import { MAX_BASKETS_AT_PRINT, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
+import { releaseRightsOf } from '../work-orders/release'
 import { printStartState, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -58,7 +61,6 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     const credit = await planCredit(db, { step: 'RELEASE', partyId: order.partyId, companyId: order.companyId, now: serverClock.now(), askers: [context.actorId] })
     if (credit?.result === 'HOLD') extras.push({ code: 'CREDIT_HOLD', workOrderNumber: null, words: credit.words })
     else if (credit?.result === 'WARN') extras.push({ code: 'CREDIT_WARN', workOrderNumber: null, words: credit.words })
-    const answer = printProblems(checks, extras)
 
     // The baskets, where the making site makes them at print (a work order still to make: its group's site).
     const switches = await basketsAtPrintBySite(db, [...workOrders.map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))])
@@ -72,6 +74,10 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       if (!group.siteId || !switches.get(group.siteId)) continue
       for (const line of group.lines) basketsByLine.set(line.salesOrderLineId, (basketsByLine.get(line.salesOrderLineId) ?? 0) + line.sizes.reduce((sum, size) => sum + size.quantity, 0))
     }
+    // owr-ov-b1 (BLOCKS B27): more baskets than one print makes — the press refuses it; the window says it now, before the press.
+    const basketCount = [...basketsByLine.values()].reduce((sum, count) => sum + count, 0)
+    if (!first && basketCount > MAX_BASKETS_AT_PRINT) extras.push({ code: 'BASKETS', workOrderNumber: null, words: tooManyBasketsWords(basketCount) })
+    const answer = printProblems(checks, extras, releaseRightsOf(context, order.companyId))
     const files = await designFilesOf(db, lines)
     // owb-ss-lm2a: the measurement page only for a reader of measurements over the order (as the print sheet).
     const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
@@ -118,7 +124,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       problems: answer.problems.map((problem) => ({ ...problem })),
       refused: answer.refused,
       needsMaterialReason: answer.needsMaterialReason,
-      needsMeasurementReason: answer.needsMeasurementReason, // owr-print-override
+      overrideCodes: [...answer.overrideCodes], // owr-print-override, owr-ov-b1
       baskets: { count: basketLines.reduce((sum, line) => sum + line.baskets, 0), lines: basketLines },
       pages,
       // owb-ss2b: the design pages that carry a saved place (ScanCodePlacement) — "0 of 3 placed" never stops the print.

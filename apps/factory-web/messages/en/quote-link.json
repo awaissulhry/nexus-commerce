@@ -119,8 +119,7 @@
     "kind": "Kind",
     "copy": "Copy {what}",
     "copyShort": "Copy",
-    "noBank": "The bank details follow by email.",
-    "production": "Production starts when the deposit is received."
+    "noBank": "The bank details follow by email."
   },
   "decline": {
     "title": "Decline this quote",

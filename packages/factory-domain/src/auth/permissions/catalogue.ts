@@ -212,6 +212,8 @@ import { PLANNING_BACKLOG_DEFINITIONS, PLANNING_BACKLOG_PERMISSIONS } from '../.
 import { PLANNING_SUBCONTRACT_DEFINITIONS, PLANNING_SUBCONTRACT_PERMISSIONS } from '../../planning/subcontract-capacity/permissions'
 // B-W2b-311: suppliers in depth (purchasing.suppliers.status).
 import { SUPPLIERS_DEPTH_DEFINITIONS, SUPPLIERS_DEPTH_PERMISSIONS } from '../../purchasing/suppliers-depth/permissions'
+// owr-ov-f: the rights flow F's overrides name (areas `inventory`, `quality`).
+import { FLOW_F_OVERRIDE_DEFINITIONS, FLOW_F_OVERRIDE_PERMISSIONS } from '../../inventory/overrides/permissions'
 // B-W2b-292: the warehouse task inbox (inventory.tasks.manage: tasks by hand, handed out, changed, cancelled).
 import { INVENTORY_TASKS_DEFINITIONS, INVENTORY_TASKS_PERMISSIONS } from '../../inventory/tasks/permissions'
 // B-W2b-331: subcontracting in depth (purchasing.subcontract.terms | balance | cost).
@@ -1074,6 +1076,8 @@ export const FACTORY_PERMISSIONS = permissionRegistry([
   PLANNING_SUBCONTRACT_DEFINITIONS,
   // B-W2b-311: suppliers in depth (area `purchasing`, declared above).
   SUPPLIERS_DEPTH_DEFINITIONS,
+  // owr-ov-f: flow F's overrides (areas `inventory`, `quality`, declared above).
+  FLOW_F_OVERRIDE_DEFINITIONS,
   // B-W2b-292: the warehouse task inbox (area `inventory`).
   INVENTORY_TASKS_DEFINITIONS,
   // B-W2b-331: subcontracting in depth (area `purchasing`, declared above).
@@ -1542,6 +1546,8 @@ for (const name of PLANNING_ACTIONS_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDecl
 for (const name of PLANNING_SUBCONTRACT_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // B-W2b-311: suppliers in depth.
 for (const name of SUPPLIERS_DEPTH_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
+// owr-ov-f: flow F's overrides.
+for (const name of FLOW_F_OVERRIDE_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // B-W2b-292: the warehouse task inbox.
 for (const name of INVENTORY_TASKS_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // B-W2b-331: subcontracting in depth.

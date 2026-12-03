@@ -49,15 +49,17 @@
       "CUSTOMER": "The promised date was set"
     },
     "fileShared": {
-      "FACTORY": "The factory shared a file",
-      "CUSTOMER": "Your team shared a file"
+      "FACTORY": "The factory added a file",
+      "CUSTOMER": "Your team added a file"
     },
     "detail": {
       "words": ": {words}",
       "pieces_one": ", {count} piece",
       "pieces_other": ", {count} pieces",
       "count_one": " · {count} change",
-      "count_other": " · {count} changes"
+      "count_other": " · {count} changes",
+      "dates": ": {from} → {to}",
+      "quoted": " “{words}”"
     },
     "personAdded": {
       "FACTORY": "The factory added {whom}",
@@ -78,9 +80,12 @@
       "lineTakenOut": "{who} took out a line",
       "ownColumnAdded": "{who} added one of your columns",
       "promiseSet": "{who} set the promised date",
-      "fileShared": "{who} shared a file",
+      "fileShared": "{who} added a file",
       "personAdded": "{who} added {whom}",
-      "personTakenOut": "{who} removed {whom}"
+      "personTakenOut": "{who} removed {whom}",
+      "promiseChanged": "{who} changed the promised date",
+      "ownColumnNamed": "{who} added the column “{column}” to the lines",
+      "fileAskedAgain": "{who} asked again for the file"
     },
     "mine": {
       "pictureSet": "You changed the picture of the order",
@@ -89,9 +94,24 @@
       "lineTakenOut": "You took out a line",
       "ownColumnAdded": "You added one of your columns",
       "promiseSet": "You set the promised date",
-      "fileShared": "You shared a file",
+      "fileShared": "You added a file",
       "personAdded": "You added {whom}",
-      "personTakenOut": "You removed {whom}"
+      "personTakenOut": "You removed {whom}",
+      "promiseChanged": "You changed the promised date",
+      "ownColumnNamed": "You added the column “{column}” to the lines",
+      "fileAskedAgain": "You asked again for the file"
+    },
+    "promiseChanged": {
+      "FACTORY": "The factory changed the promised date",
+      "CUSTOMER": "The promised date was changed"
+    },
+    "ownColumnNamed": {
+      "FACTORY": "The factory added the column “{column}” to the lines",
+      "CUSTOMER": "Your team added the column “{column}” to the lines"
+    },
+    "fileAskedAgain": {
+      "FACTORY": "The factory asked again for the file",
+      "CUSTOMER": "Your team asked again for the file"
     }
   }
 }

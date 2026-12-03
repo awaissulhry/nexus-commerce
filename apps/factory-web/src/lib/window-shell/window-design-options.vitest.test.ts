@@ -113,10 +113,11 @@ describe('owr-b-18 18.1 — the design\'s window widths', () => {
 
   it('no width: the factory Modal hands the DS the window\'s own props — byte-equal to the DS Modal given them (today)', () => {
     const props = { open: true, onClose: close, title: 'Delete Rita Roma?', subtitle: 'Brand Alpha', size: 'md' as const, className: 'fw-bk-win', sheet: true }
-    const mine = render(h(Modal, props, BODY))
+    // owr-b-63: icon={null} — this is about the width (the props pass untouched); the title's own tile is window-icons.vitest's
+    const mine = render(h(Modal, { ...props, icon: null }, BODY))
     expect(lastHanded().className).toBe('fw-bk-win')
     expect(mine).toBe(render(h(DsModal, props, BODY)))
-    const plain = render(h(Modal, { open: true, onClose: close, title: 'Print again' }, BODY))
+    const plain = render(h(Modal, { open: true, onClose: close, title: 'Print again', icon: null }, BODY))
     expect(lastHanded().className).toBeUndefined()
     expect(plain).toBe(render(h(DsModal, { open: true, onClose: close, title: 'Print again' }, BODY)))
   })

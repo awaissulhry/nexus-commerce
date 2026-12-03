@@ -74,33 +74,25 @@ const CLOSE_STATUSES: readonly OrderStatus[] = Object.freeze(['SHIPPED', 'DELIVE
  * of each status and finds the same commands and holds):
  *   Waiting for a yes → Confirm or refuse… (who decides is said in the window: the order read's open yes, F-OP-101) · Cancel order…
  *                       (B-OO-003: CANCEL_STATUSES holds a waiting order too)
- *   Confirmed         → Make work orders (the production manager's right; held while production waits for the deposit) · Cancel order…
+ *   Confirmed         → Make work orders (the production manager's right; never held for the deposit: owr-s2-f15dep) · Cancel order…
  *   In production     → Mark ready… · Cancel order…
  *   Ready             → Cancel order…
  *   Shipped, Delivered → Close order… (with the right to manage or close orders; "not settled" is the window's, from the read)
  * Partly shipped, Closed, Cancelled: nothing (a system move or a final state).
  * F-CW-204 (customer Work tab; 10-design §5; lead settle S9): a step the reader has NO RIGHT for is not in the menu at all — Make work
  * orders without workorders.manage, Mark ready… and Cancel order… without orders.manage, Close order… without orders.manage or
- * orders.close (each was drawn greyed with "needs the right" before). A step a STATE holds keeps its place and its words (the
- * deposit that production waits for). The window's own guard still says the right (windowHeldOf): it never opens without it.
+ * orders.close (each was drawn greyed with "needs the right" before). The window's own guard still says the right (windowHeldOf): it never opens without it.
  */
 // cw fx5 (walk W-21; S9): Confirm or refuse… is a decision — drawn only for a reader who may decide a yes (`decide`: approvals.decide,
 // the host says it; absent: as before). A reader without it keeps the read-only doors of the row (its chips).
-export function rowStepsOf(row: Pick<OrderRow, 'status' | 'deposit'>, can: Pick<OrderAbilities, 'manage' | 'close' | 'makeWorkOrders'>, decide = true): RowStep[] {
+export function rowStepsOf(row: Pick<OrderRow, 'status'>, can: Pick<OrderAbilities, 'manage' | 'close' | 'makeWorkOrders'>, decide = true): RowStep[] {
   const steps: RowStep[] = []
   if (row.status === 'PENDING_APPROVAL' && decide) steps.push({ command: 'confirm', held: null })
-  if (row.status === 'CONFIRMED' && can.makeWorkOrders) steps.push({ command: 'make', held: makeHeldOfRow(row) })
+  if (row.status === 'CONFIRMED' && can.makeWorkOrders) steps.push({ command: 'make', held: null })
   if (row.status === 'IN_PRODUCTION' && can.manage) steps.push({ command: 'ready', held: null })
   if (CLOSE_STATUSES.includes(row.status) && (can.manage || can.close)) steps.push({ command: 'close', held: null })
   if (CANCEL_STATUSES.includes(row.status) && can.manage) steps.push({ command: 'cancel', held: null })
   return steps
-}
-
-/** Make work orders from the row, for a reader who may make them: the deposit gate (the row's deposit is the gate's state). */
-function makeHeldOfRow(row: Pick<OrderRow, 'deposit'>): Words | null {
-  if (row.deposit.state === 'OPEN') return orders('held.deposit', { date: row.deposit.dueDate ?? '' })
-  if (row.deposit.state === 'MISSING') return orders('held.depositMissing')
-  return null
 }
 
 /** The order's own yes (F-OP-101's door): the decide door when this reader decides one, else the first (selfAsked / whoDecides). */

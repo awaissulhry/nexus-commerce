@@ -178,6 +178,9 @@ describe('hold and release a shipment (LOG-017)', () => {
     await refused('companyB', 'POST', `/shipping/shipments/${ids.s1}/holds`, { reason: 'QUALITY' }, 404)
     const events = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'shipment.hold_placed' AND subject = $1`, [ids.s1])
     expect(events[0]!.n).toBe(1)
+    // owr-s3-fin2 (finish audit row 25; prototype ship.js:138 the red "On hold" flag): the list row says a hold is in force
+    const listed = ((await ok('warehouse', 'GET', `/shipping/shipments?salesOrderId=${shippingA.quality.production.salesOrderId}`)).shipments as Json[]).find((row) => row.id === ids.s1)!
+    expect(listed).toMatchObject({ held: true, leg: null })
   })
 
   it('lets the desk release its own kinds, and only finance a credit hold, each with words', async () => {
@@ -192,6 +195,7 @@ describe('hold and release a shipment (LOG-017)', () => {
     const request = released.holds.holds.find((row: Json) => row.reason === 'CUSTOMER_REQUEST')
     const free = await ok('warehouse', 'POST', `/shipping/shipments/${ids.s1}/holds/${request.id}/release`, { words: 'The customer said ship it.' })
     expect(free.holds).toMatchObject({ held: false, reasons: [] })
+    expect(((await ok('warehouse', 'GET', `/shipping/shipments?salesOrderId=${shippingA.quality.production.salesOrderId}`)).shipments as Json[]).find((row) => row.id === ids.s1)).toMatchObject({ held: false }) // owr-s3-fin2
     expect(free.holds.holds.map((row: Json) => [row.reason, row.inForce, row.releaseWords])).toEqual(expect.arrayContaining([['CREDIT', false, 'The customer paid the open invoice.'], ['CUSTOMER_REQUEST', false, 'The customer said ship it.']]))
   })
 

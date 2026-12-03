@@ -1,12 +1,15 @@
 'use client'
 
-import type { ReactElement, ReactNode } from 'react'
+import { Fragment, type ReactElement, type ReactNode } from 'react'
+import Link from 'next/link'
 import { ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, History, Info, Layers, List, Lock, MessageSquare, MoreHorizontal, Pencil, Plus, Route, Search, SlidersVertical, Tag as TagIcon, TriangleAlert, Undo2, Users, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DEFAULT_TIME_ZONE, formatTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+// owr-s3-fin3 (finish audit row 21; prototype rules.js:130 `.note.info`): the design's note, as this area's windows draw it.
+import { Note } from '../../../../lib/note/Note'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
@@ -49,6 +52,11 @@ export interface OrderStructuresViewModel {
   readonly changesProblem?: string | null
   /** owr-s3-5: the factory's departments (a structure's own route as chips); absent: the route says its words only. */
   readonly departments?: readonly Department[]
+  /**
+   * owr-s3-fin3 (finish audit row 21; prototype rules.js:130): the routes made on ONE product for ONE customer, read before these rules —
+   * each its words ("{product} · {customer}") and the address of the product's routing; none, or not read: no note (as the prototype).
+   */
+  readonly customerRoutes?: readonly { readonly id: string; readonly words: string; readonly href: string }[] | null
 }
 
 export interface OrderStructuresViewActions {
@@ -208,6 +216,7 @@ export function OrderStructuresView({ model, actions }: { model: OrderStructures
           </div>
           <StructuresSection model={model} actions={actions} />
           <ChangesSection model={model} actions={actions} />
+          <CustomerRoutesNote routes={model.customerRoutes} />
         </>
       )}
     </div>
@@ -648,5 +657,31 @@ function ChangesSection({ model, actions }: { model: OrderStructuresViewModel; a
         ))}
       </ul>
     </Section>
+  )
+}
+
+/**
+ * owr-s3-fin3 (finish audit row 21; prototype rules.js:130 — the page's LAST block, after "Changes"): `<div class="note info">{route
+ * icon}<div class="body"><span class="b">2 routes made on ONE product for ONE customer are read before these rules:</span> {links joined
+ * by ", "}.</div></div>`, each link "{product} · {customer}" opening the product's routing (the design's `.linkbtn`, base.css:143: the
+ * link colour, 600 — the note's own 600 class). Drawn only when at least one such route is read.
+ */
+function CustomerRoutesNote({ routes }: { routes: OrderStructuresViewModel['customerRoutes'] }): ReactElement | null {
+  const t = useT(ORDER_STRUCTURES_NS)
+  if (!routes || routes.length === 0) return null
+  return (
+    <Note tone="info" icon={<Route aria-hidden />} lead={t('customerRoutes.lead', { count: routes.length })}>
+      {routes.map((route, index) => (
+        <Fragment key={route.id}>
+          {index > 0 ? ', ' : null}
+          <Button variant="link" inline wrap asChild>
+            <Link href={route.href}>
+              <span className="fw-note-lead">{route.words}</span>
+            </Link>
+          </Button>
+        </Fragment>
+      ))}
+      .
+    </Note>
   )
 }

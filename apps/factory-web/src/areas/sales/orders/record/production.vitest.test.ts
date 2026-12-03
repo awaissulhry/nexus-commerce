@@ -221,15 +221,12 @@ describe('F-OP-112: Make work orders… in place — the style step, the next st
     expect(nextStyleOf(null, JKT.id)).toBeNull()
   })
 
-  it('held in words, never hidden: no right to make work orders, a confirmed order\'s deposit waiting or missing; in production only the right', async () => {
+  it('held in words, never hidden: only no right to make work orders — the deposit never holds it (owr-s2-f15dep, P rec.js:458)', async () => {
     const { makeHeldOf } = await import('./production')
-    const { canOf, order, PAID } = await import('../_demo/fixtures')
-    expect(makeHeldOf(order('CONFIRMED'), canOf('sales'))).toEqual({ key: 'held.noWorkOrders' })
-    expect(makeHeldOf(order('CONFIRMED'), canOf('owner'))).toEqual({ key: 'held.deposit', params: { date: '2026-11-04' } })
-    expect(makeHeldOf(order('CONFIRMED', { chain: { ...order().chain, depositRequests: [] } }), canOf('owner'))).toEqual({ key: 'held.depositMissing' })
-    expect(makeHeldOf(order('CONFIRMED', { chain: { ...order().chain, depositRequests: [PAID] } }), canOf('manager'))).toBeNull()
-    expect(makeHeldOf(order('IN_PRODUCTION'), canOf('manager'))).toBeNull()
-    expect(makeHeldOf(order('IN_PRODUCTION'), canOf('sales'))).toEqual({ key: 'held.noWorkOrders' })
+    const { canOf } = await import('../_demo/fixtures')
+    expect(makeHeldOf(canOf('sales'))).toEqual({ key: 'held.noWorkOrders' })
+    expect(makeHeldOf(canOf('owner'))).toBeNull()
+    expect(makeHeldOf(canOf('manager'))).toBeNull()
   })
 
   it('the order as the dialog\'s one choice: its number, customer, PO, state and pieces', async () => {

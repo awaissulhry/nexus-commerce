@@ -230,6 +230,33 @@ describe('reservations', () => {
     expect(await update(`"issuedQuantity" = 4, status = 'ISSUED', "issuedAt" = now()`)).toBe(1)
     expect(await status('Reservation', id)).toBe('ISSUED')
   })
+
+  it('owr-ov-f (BLOCKS F30): stock reserved for another order, taken on the floor with its reason (RESERVED_FOR_OTHER), lowers or releases that reservation; nothing else of it changes', async () => {
+    const id = await reserve({ kind: 'QUANTITY', itemId: A.protector, quantity: '4' })
+    /** The floor's UPDATE in one transaction; with codes, after the override kit's factory_override_allow(codes, a reason). */
+    const update = (codes: readonly string[], set: string) =>
+      as(floor(), (client) =>
+        client.$transaction(async (tx) => {
+          if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'Needed now for another order (made-up).') AS ok`)
+          return tx.$executeRawUnsafe(`UPDATE "Reservation" SET ${set} WHERE id = $1::uuid`, id)
+        }),
+      )
+    await expect(update([], `quantity = 3`)).rejects.toThrow(/a floor session records only what was issued/)
+    await expect(update(['LOT_BLOCKED', 'QUALITY_HOLD'], `quantity = 3`)).rejects.toThrow(/a floor session records only what was issued/)
+    expect(await update(['RESERVED_FOR_OTHER'], `quantity = 3`)).toBe(1)
+    // Only lowered, only the quantity or the release: never raised, never another note or work order.
+    await expect(update(['RESERVED_FOR_OTHER'], `quantity = 5`)).rejects.toThrow(/a floor session records only what was issued/)
+    await expect(update(['RESERVED_FOR_OTHER'], `note = 'Taken for WO-0002'`)).rejects.toThrow(/a floor session records only what was issued/)
+    await expect(update(['RESERVED_FOR_OTHER'], `"workOrderId" = '${A.wo2}'::uuid`)).rejects.toThrow(/a floor session records only what was issued|never change/)
+    // Never below what was issued against it.
+    expect(await update([], `"issuedQuantity" = 1`)).toBe(1)
+    await expect(update(['RESERVED_FOR_OTHER'], `quantity = 0.5`)).rejects.toThrow(/0 up to all of it/)
+    // Released while WO-0001 still needs it: with when and why, and the reason passes the system release too.
+    const release = `status = 'RELEASED', "releasedAt" = now(), "releaseReason" = 'Taken for another order'`
+    await expect(update([], release)).rejects.toThrow(/a floor session records only what was issued/)
+    expect(await update(['RESERVED_FOR_OTHER'], release)).toBe(1)
+    expect(await status('Reservation', id)).toBe('RELEASED')
+  })
 })
 
 // --- counts ---------------------------------------------------------------------------------------------------------

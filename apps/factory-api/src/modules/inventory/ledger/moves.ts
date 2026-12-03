@@ -1,5 +1,6 @@
 import type { FactoryClient, Prisma, StockMoveReason, Uom } from '@nexus/factory-db'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -115,6 +116,8 @@ export interface TransferInput extends StockInput {
   readonly toLocationId: string
   readonly note?: string | null | undefined
   readonly occurredAt?: string | undefined
+  /** owr-ov-f (BLOCKS F33): a blocked place passed with a reason (the office; postMoves checks the right). */
+  readonly override?: OverrideInput | undefined
 }
 
 /** inventory.transfer: stock from one location of a site to another (office; a floor device at its own site). */
@@ -136,7 +139,14 @@ export async function transfer(caller: CommandCaller, body: TransferInput, idemp
     caller,
     { name: 'inventory.transfer', idempotencyKey, input: body, ...(context.audience === 'floor' && occurredAt ? { deviceTime: occurredAt } : {}) },
     async (tools) => {
-      const [move] = await postMoves(tools, [draft], { key: keyFor('inventory.transfer', idempotencyKey), issuePath: () => 'body', periodLockOverride: body.periodLockOverride, postingDate: body.postingDate })
+      const [move] = await postMoves(tools, [draft], {
+        key: keyFor('inventory.transfer', idempotencyKey),
+        issuePath: () => 'body',
+        periodLockOverride: body.periodLockOverride,
+        postingDate: body.postingDate,
+        // owr-ov-f (F33): the office may pass a blocked place with a reason; the floor is refused as before.
+        ...(context.audience === 'office' ? { override: body.override ?? null } : {}),
+      })
       return { move: view(move!) }
     },
   )
@@ -147,6 +157,8 @@ export interface ScrapInput extends StockInput {
   readonly siteId: string
   readonly fromLocationId: string
   readonly note: string
+  /** owr-ov-f (BLOCKS F33): a blocked place passed with a reason (postMoves checks the right). */
+  readonly override?: OverrideInput | undefined
 }
 
 /** inventory.scrap: stock out of the site as scrap, with the reason (SCM-193). */
@@ -155,7 +167,7 @@ export async function scrap(caller: CommandCaller, body: ScrapInput, idempotency
   const site = await siteFor(caller, body.siteId, INVENTORY_SCRAP, 'body/siteId')
   const draft: MoveDraft = { siteId: site.id, reason: 'SCRAP', ...stockOf(body), fromLocationId: body.fromLocationId, note: body.note }
   const { result } = await command(caller, { name: 'inventory.scrap', idempotencyKey, input: body }, async (tools) => {
-    const [move] = await postMoves(tools, [draft], { key: keyFor('inventory.scrap', idempotencyKey), issuePath: () => 'body', periodLockOverride: body.periodLockOverride, postingDate: body.postingDate })
+    const [move] = await postMoves(tools, [draft], { key: keyFor('inventory.scrap', idempotencyKey), issuePath: () => 'body', periodLockOverride: body.periodLockOverride, postingDate: body.postingDate, override: body.override ?? null })
     return { move: view(move!) }
   })
   return result

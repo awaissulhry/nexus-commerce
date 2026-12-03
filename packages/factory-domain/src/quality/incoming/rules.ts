@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import type { CheckResult, OverrideInput } from '../../core/overrides'
 import { isAreaUom } from '../../inventory/hides/area'
 import { Dec, type Decimal } from '../../tax/decimal'
 import type { AqlDefectClass } from '../aql/sampling'
@@ -14,7 +15,8 @@ import type { AqlDefectClass } from '../aql/sampling'
  * marks, the found counts from the marks (a hide counts once, under its worst defect class), the tally of the sample's
  * decisions, the decision's rules (accepted + rejected + to sort = the lot; never fewer than the sample says; the units
  * outside the sample are accepted only on a whole sample; the whole lot never accepted over a critical defect, a failed
- * critical check or a missing mandatory check; the reason exactly when the whole lot goes against the computed result),
+ * critical check or a missing mandatory check — owr-ov-f: but under concession, with a reason (concessionChecks); the
+ * reason exactly when the whole lot goes against the computed result),
  * the plan check results by type, and the words of the sample and of what comes after the decision. The lot itself is
  * released or rejected by a person with the quality role who types its code, never its receiver (Owner answer W3).
  */
@@ -238,8 +240,18 @@ export function isOverride(shape: DecisionShape, computed: Pick<Computed, 'resul
   return (shape === 'WHOLE_ACCEPTED' && computed.result === 'FAIL') || (shape === 'WHOLE_REJECTED' && computed.result === 'PASS')
 }
 
+export interface DecisionOptions {
+  /**
+   * owr-ov-f (BLOCKS F25, the decide half): the person may accept the whole lot under concession (the office, with
+   * quality.lots.release). A critical finding and a missing mandatory check are then not problems here but warnings passed with
+   * a reason (`concessionChecks`); with such a warning and no reason of the inspector's, the override's reason becomes it
+   * (`inspectorReason`). Left out (the floor, until its window lands; the office without the right): both refuse as today.
+   */
+  readonly concession?: boolean | undefined
+}
+
 /** What keeps the decision from being signed, in words (paths `accepted`, `rejected`, `toSort`, `overrideReason`, `hides`). */
-export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts): Issue[] {
+export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts, options: DecisionOptions = {}): Issue[] {
   const problems: Issue[] = []
   const lot = new Dec(facts.lotSize)
   const values: Record<'accepted' | 'rejected' | 'toSort', Decimal | null> = { accepted: quantityOf(draft.accepted), rejected: quantityOf(draft.rejected), toSort: quantityOf(draft.toSort) }
@@ -270,13 +282,15 @@ export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts): Is
   if (facts.byHide && shape === 'PARTIAL' && facts.computed.result === 'FAIL' && accepted.greaterThan(facts.tally.accepted)) {
     problems.push({ path: 'accepted', message: `The sample fails (${facts.computed.reasons.join(' ')}): accept only the ${facts.tally.accepted} hides inspected and accepted; reject or sort the rest.` })
   }
-  if (shape === 'WHOLE_ACCEPTED') {
+  const conceded = options.concession === true && shape === 'WHOLE_ACCEPTED' && (facts.computed.hard.length > 0 || facts.mandatoryMissing.length > 0)
+  if (shape === 'WHOLE_ACCEPTED' && options.concession !== true) {
     if (facts.computed.hard.length > 0) problems.push({ path: 'accepted', message: `The whole lot is never accepted here: ${facts.computed.hard.join(' ')}` })
     if (facts.mandatoryMissing.length > 0) problems.push({ path: 'accepted', message: `Answer the mandatory checks before accepting the whole lot: ${facts.mandatoryMissing.join(', ')}.` })
   }
   const reason = draft.overrideReason?.trim() ?? ''
   if (isOverride(shape, facts.computed)) {
-    if (reason.length < INCOMING_LIMITS.reasonMin) {
+    // Under concession the override's reason is the inspector's when none is written here (inspectorReason).
+    if (reason.length < INCOMING_LIMITS.reasonMin && !(conceded && reason.length === 0)) {
       problems.push({
         path: 'overrideReason',
         message:
@@ -291,6 +305,64 @@ export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts): Is
   if (reason.length > INCOMING_LIMITS.reason) problems.push({ path: 'overrideReason', message: `At most ${INCOMING_LIMITS.reason} characters.` })
   if ((draft.note ?? '').length > INCOMING_LIMITS.note) problems.push({ path: 'note', message: `At most ${INCOMING_LIMITS.note} characters.` })
   return problems
+}
+
+// ---- owr-ov-f: the whole lot accepted under concession (BLOCKS F25, the decide half; the override kit) -----------------------
+
+/**
+ * The Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden." The whole lot accepted over what the
+ * rules never let pass alone is a warning a person with quality.lots.release passes with a reason ("Do it anyway…"; the kit,
+ * core/overrides.ts), kept on the decision's audit row (`after.overridden`) and, where the rules say FAIL, as the inspector's
+ * reason on the inspection. The database reads the same override (…_owr_ov_f_overrides_guards, IncomingInspection):
+ *
+ *   INCOMING_CRITICAL           a unit of the sample with a critical defect, or a failed critical check
+ *   INCOMING_MANDATORY_MISSING  a mandatory check of the plan with no result
+ *
+ * The finding stays on the inspection; the lot is still released by the quality role, and a PPE part still waits for its
+ * certificate there (Reg. (EU) 2016/425, BLOCKS F21), chromium VI for its result (REACH). A split never needs one.
+ */
+export const INCOMING_CRITICAL = 'INCOMING_CRITICAL'
+export const INCOMING_MANDATORY_MISSING = 'INCOMING_MANDATORY_MISSING'
+
+export interface ConcessionFacts extends Pick<DecisionFacts, 'lotSize' | 'computed' | 'mandatoryMissing'> {
+  /** Units of the sample with a critical defect. */
+  readonly critical: number
+  /** Critical checks of the plan that failed, by name. */
+  readonly failedCritical: readonly string[]
+}
+
+/** The warnings of accepting the whole lot (none for a split or a rejection), in the order the database asks them. */
+export function concessionChecks(draft: Pick<DecisionDraft, 'accepted' | 'rejected'>, facts: ConcessionFacts): CheckResult[] {
+  if (decisionShape(draft, facts.lotSize) !== 'WHOLE_ACCEPTED') return []
+  const checks: CheckResult[] = []
+  if (facts.mandatoryMissing.length > 0) {
+    checks.push({
+      code: INCOMING_MANDATORY_MISSING,
+      words: `Answer the mandatory checks before accepting the whole lot: ${facts.mandatoryMissing.join(', ')}. Under concession, with your reason, it is accepted without them; they stay unanswered on the inspection.`,
+      overridable: true,
+    })
+  }
+  if (facts.computed.hard.length > 0) {
+    const found = [
+      ...(facts.critical > 0 ? [`${units(facts.critical)} of the sample with a critical defect`] : []),
+      ...(facts.failedCritical.length > 0 ? [`the failed critical ${facts.failedCritical.length === 1 ? 'check' : 'checks'} ${facts.failedCritical.join(', ')}`] : []),
+    ]
+    checks.push({
+      code: INCOMING_CRITICAL,
+      words: `The whole lot is accepted over ${found.length > 0 ? found.join(' and ') : facts.computed.hard.join(' ')} only under concession, with your reason; the finding stays on the inspection.`,
+      overridable: true,
+    })
+  }
+  return checks
+}
+
+/**
+ * The inspector's reason the inspection keeps: only when the whole lot is decided against the computed result (the
+ * database's rule), the one written for the decision, else the reason of the override that passed it (null otherwise).
+ */
+export function inspectorReason(draft: DecisionDraft, facts: Pick<DecisionFacts, 'lotSize' | 'computed'>, override?: OverrideInput | null): string | null {
+  if (!isOverride(decisionShape(draft, facts.lotSize), facts.computed)) return null
+  return draft.overrideReason?.trim() || override?.reason.trim() || null
 }
 
 /** Why an inspection is cancelled: at least a few words. */

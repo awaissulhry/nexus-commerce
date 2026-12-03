@@ -58,7 +58,7 @@ describe('the order on RecordFrame', () => {
   })
 
   it('R-ACT: the thread’s "⋯" is reachable on every tab (Activity’s tools moved there)', () => {
-    for (const id of ['held-deposit', 'thread-docked', 'money-new', 'w2a-margin']) expect(draw(id), id).toContain('aria-label="Thread tools"')
+    for (const id of ['confirmed-new', 'thread-docked', 'money-new', 'w2a-margin']) expect(draw(id), id).toContain('aria-label="Thread tools"')
   })
 
   // ---- F-SA-230: the tabs re-cut without losing anything ----
@@ -649,11 +649,10 @@ describe('F-OP-134 — one acts hook per tab, mounted by the container, never by
 describe('F-OP-210 — the tabs and the in-page moves keep `thread=`', () => {
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   const BASE = '/w/DEMO/sales/orders/o1'
-  it('the tabs: tabHref and the factory TabLink (no prefetch: a pick re-writes every tab\'s href); the band\'s Money and Changes links too', () => {
+  it('the tabs: tabHref and the factory TabLink (no prefetch: a pick re-writes every tab\'s href); the band\'s Changes link too (its Money link went with the deposit banners: owr-s2-f15dep)', () => {
     const view = source('./view/OrderRecordView.tsx')
     expect(view).toContain('href: tabHref(recordHref, tab, search), // F-OP-210')
     expect(view).toContain('linkAs={TabLink}')
-    expect(view).toContain("<TabLink href={tabHref(recordHref, 'money', search) /* F-OP-210 */}>")
     // F-OC-203 (W2): the band's "Revision N" lands on the Customer's agreement.
     expect(view).toContain("<TabLink href={`${tabHref(recordHref, 'changes', search)}#confirmation` /* F-OP-210 · F-OC-203: the Customer's agreement */}>")
     expect(view).not.toMatch(/\$\{recordHref\}\?tab=/)
@@ -893,7 +892,7 @@ describe('F-OL-02: Lines for the production manager (no orders.manage) — plain
 
 // ---- F-OO-111 (10-design §1.7 BC-1, BC-2; Owner D5): on Overview the yes and deposit banners step back — section 1's strips say the
 // same with the same doors; on every other tab they stay; every band tag stays. "Who answers the customer…" is held without threads.post.
-describe('F-OO-111 — the yes and deposit banners step back on Overview (present on Lines); the ⋯ "Who answers the customer…" held in words', () => {
+describe('F-OO-111 — the yes banner steps back on Overview (present on Lines; no deposit banner: owr-s2-f15dep); the ⋯ "Who answers the customer…" held in words', () => {
   type Case = { role: string; record: { tab: string } & Record<string, unknown> }
   const caseOf = (id: string) => designScreen.cases.find((item) => item.id === id)!.model as unknown as Case
   const onTab = (model: Case, tab: string) => ({ ...model, record: { ...model.record, tab } })
@@ -913,8 +912,8 @@ describe('F-OO-111 — the yes and deposit banners step back on Overview (presen
     }
   })
 
-  // F-OM-fx3 (W-04): absent on Money too — the tab's head is its one answer there.
-  it('the deposit banners (open, overdue, not asked): absent on Overview and Money, present on Lines', () => {
+  // owr-s2-f15dep (the Owner's word 2026-12-03, P rec.js:458): an open deposit is money, never a stop — no deposit banner on any tab.
+  it('no deposit banner (open, overdue, not asked) on Overview, Lines or Money', () => {
     const open = caseOf('f-oo-105-deposit')
     const record = open.record as unknown as { order: { value: ReturnType<typeof order> } }
     const value = record.order.value
@@ -923,20 +922,20 @@ describe('F-OO-111 — the yes and deposit banners step back on Overview (presen
     for (const locale of ['en', 'it'] as const) {
       for (const [model, words] of [[open, DEPOSIT_OPEN], [overdue, DEPOSIT_OPEN], [missing, DEPOSIT_MISSING]] as const) {
         expect(textOf(drawn(model, locale)), `${words.en} ${locale} overview`).not.toContain(words[locale])
-        expect(textOf(drawn(onTab(model as Case, 'lines'), locale)), `${words.en} ${locale} lines`).toContain(words[locale])
+        expect(textOf(drawn(onTab(model as Case, 'lines'), locale)), `${words.en} ${locale} lines`).not.toContain(words[locale])
         expect(textOf(drawn(onTab(model as Case, 'money'), locale)), `${words.en} ${locale} money`).not.toContain(words[locale])
       }
     }
   })
 
-  it('only the yes and deposit banners step back: every band tag stays on Overview (D5), the other notices keep their place', () => {
+  it('only the yes banner steps back: every band tag stays on Overview (D5), the other notices keep their place', () => {
     const view_ = readFileSync(new URL('./view/OrderRecordView.tsx', import.meta.url), 'utf8')
     expect(view_).toContain("const notOverview = model.tab !== 'overview'")
-    // Its declaration and exactly four banners that read it: the deposit open (overdue, waiting), the deposit not asked, the yes.
-    expect(view_.match(/notOverview/g)?.length).toBe(5)
-    // F-OM-fx3 (W-04): the deposit (3), cancelled and closed notices step back on Money (its head says them): its declaration + 5.
+    // Its declaration and exactly one banner that reads it: the yes (no deposit banner: owr-s2-f15dep).
+    expect(view_.match(/notOverview/g)?.length).toBe(2)
+    // F-OM-fx3 (W-04): the cancelled and closed notices step back on Money (its head says them): its declaration + 2.
     expect(view_).toContain("const notMoney = model.tab !== 'money'")
-    expect(view_.match(/notMoney/g)?.length).toBe(6)
+    expect(view_.match(/notMoney/g)?.length).toBe(3)
     for (const kept of ["{order.customerRef && <Tag tone=\"neutral\">{t('record.customerRef', { ref: order.customerRef })}</Tag>}", "{!order.chain.quote && !model.madeFrom && !model.madeFromReading && <Tag tone=\"neutral\">{t('record.typed')}</Tag>}", '{model.depth && <DepthPills model={model.depth} />}', '{model.reviewBanner}', '<RequestBandNotices order={order} model={model} />']) expect(view_, kept).toContain(kept)
     // The customer PO tag still drawn on Overview (the band serves every tab).
     expect(textOf(draw('overview'))).toContain('Customer PO PO-ESEMPIO-88')

@@ -12,7 +12,7 @@ import { ChatPeopleHostProvider, NO_PEOPLE_HOST } from '../profile/host'
 import { DEMO_PEOPLE, HIDDEN } from '../profile/fixtures'
 import { NewGroupButton, NewGroupForm } from './containers'
 import { designScreen, type GroupsCase } from './fixtures'
-import { chipsOf, groupNameOf, mayMakeGroups, nameOk, picksToSend, startBody, startHeld, startRefusalKey, togglePick } from './model'
+import { chipsOf, groupNameOf, mayMakeGroups, mayPickPeople, nameOk, picksToSend, startBody, startHeld, startRefusalKey, togglePick } from './model'
 import { NewGroupButtonView } from './view/NewGroupButton'
 import { NewGroupFormView, type NewGroupFormModel } from './view/NewGroupForm'
 
@@ -43,6 +43,15 @@ describe('who sees New group (BASE-LANDED rights; never a role name)', () => {
   })
   it('the floor never (the floor has no groups)', () => {
     expect(mayMakeGroups('floor', ['threads.groups.manage', 'portal.chatGroups.manage'])).toBe(false)
+  })
+  it('owr-s1-c5 (P chat.js:112): every customer person — portal.chatGroups.start opens New group; "Who is in it?" stays the buyer\'s', () => {
+    expect(mayMakeGroups('portal', ['threads.read', 'portal.chatGroups.start'])).toBe(true)
+    expect(mayPickPeople('portal', ['threads.read', 'portal.chatGroups.start'])).toBe(false)
+    expect(mayPickPeople('portal', ['portal.chatGroups.manage', 'portal.chatGroups.start'])).toBe(true)
+    expect(mayPickPeople('office', ['threads.groups.manageOwn'])).toBe(true)
+    expect(mayPickPeople('office', ['threads.read'])).toBe(false)
+    expect(mayMakeGroups('office', ['portal.chatGroups.start'])).toBe(false)
+    expect(mayPickPeople('floor', ['portal.chatGroups.manage'])).toBe(false)
   })
 })
 
@@ -152,7 +161,7 @@ describe('the button and the form, drawn', () => {
 describe('the containers (server render: the first state)', () => {
   const nav = (newGroup: boolean): ChatNav => ({ view: { kind: 'list' }, door: 'portal', openChat: () => {}, openInfo: () => {}, openPerson: () => {}, openFind: () => {}, openList: () => {}, back: () => {}, close: () => {}, refresh: () => {}, newGroup, setNewGroup: () => {} })
   const api = {} as ChatPanelApi
-  const host = { ...NO_PEOPLE_HOST, mayMakeGroups: true }
+  const host = { ...NO_PEOPLE_HOST, mayMakeGroups: true, mayPickPeople: true }
   const inPanel = (node: ReturnType<typeof createElement>, may = true, pressed = false) =>
     render(createElement(ChatNavContext.Provider, { value: nav(pressed) }, createElement(ChatPeopleHostProvider, { value: may ? host : NO_PEOPLE_HOST }, node)))
 
@@ -167,6 +176,16 @@ describe('the containers (server render: the first state)', () => {
     expect(textOf(inPanel(createElement(NewGroupForm, { door: 'office', api, onDone: () => {} })))).toContain('Reading the customers…')
     expect(textOf(inPanel(createElement(NewGroupForm, { door: 'portal', api, onDone: () => {} })))).toContain('Reading the people…')
     expect(inPanel(createElement(NewGroupForm, { door: 'floor', api, onDone: () => {} }))).toBe('')
+  })
+  it('owr-s1-c5: a portal person who is not the buyer gets the name and Start only — no pick list read, no "Who is in it?", no note', () => {
+    const alone = render(createElement(ChatNavContext.Provider, { value: nav(true) }, createElement(ChatPeopleHostProvider, { value: { ...NO_PEOPLE_HOST, mayMakeGroups: true, mayPickPeople: false } }, createElement(NewGroupForm, { door: 'portal', api, onDone: () => {} }))))
+    expect(textOf(alone)).toContain('Start')
+    expect(textOf(alone)).not.toContain('Reading the people…')
+    expect(textOf(alone)).not.toContain('Who is in it?')
+    expect(textOf(alone)).not.toContain('You pick from')
+    // The view alone, the same.
+    expect(textOf(formHtml({ door: 'portal', pickPeople: false }))).not.toContain('Who is in it?')
+    expect(textOf(formHtml({ door: 'portal' }))).toContain('Who is in it?')
   })
   it('Start → createGroup → the list reads again (onDone) and the panel opens the new group; the toast says so (source pin)', () => {
     const source = readFileSync(new URL('./containers.tsx', import.meta.url), 'utf8')

@@ -10,8 +10,9 @@ import { NONE, type Reader, type PersonFacts } from './type' // B-CP-075
  *                    (listed); measurement profiles KEPT for the guarantee (MEASUREMENTS; their photos go on their own date)
  *   personalValues   CONTACT of a person party (a rider): the custom values marked personal (fields.personal.view, B-W2b-421)
  *                    DELETED; in the package with their field
- *   workRecords      WORKER: attendance, clock events, absences, overtime, skills, training, scans, the leaver case (listed:
- *                    employment records the law keeps with the employee); the notice acknowledgements KEPT (NOTICE_PROOF)
+ *   workRecords      WORKER: attendance, clock events, absences, overtime, skills, the departments they can work in (owr-s3-fin4),
+ *                    training, scans, the leaver case (listed: employment records the law keeps with the employee); the notice
+ *                    acknowledgements KEPT (NOTICE_PROOF)
  *   accountRecords   USER: sessions, roles held, the staff notice acknowledgements KEPT (NOTICE_PROOF)
  *   rosterRecords    B-CP-075: CONTACT of a customer: the people its portal draft orders name by the same name (a rider, a team member:
  *                    name, number, how measured); listed, and KEPT (CUSTOMER) — the customer's order requests name them, and the
@@ -100,12 +101,14 @@ export const workRecords: PersonSource = {
     const workerIds = [...person.workerIds]
     const take = ROWS + 1
     const byEmployee = employeeId ? { employeeId } : { employeeId: '00000000-0000-0000-0000-000000000000' }
-    const [days, clock, absences, overtime, skills, training, scans, leavers, acks] = await Promise.all([
+    const [days, clock, absences, overtime, skills, departments, training, scans, leavers, acks] = await Promise.all([
       db.attendanceDay.findMany({ where: byEmployee, select: { id: true, date: true, status: true, firstInAt: true, lastOutAt: true, presentMinutes: true, breakMinutes: true, ordinaryMinutes: true, overtimeMinutes: true, nightMinutes: true, holidayMinutes: true, absenceMinutes: true }, orderBy: { date: 'asc' }, take }),
       db.clockEvent.findMany({ where: { OR: [byEmployee, { workerId: { in: workerIds } }] }, select: { id: true, kind: true, source: true, occurredAt: true, offSite: true, reason: true }, orderBy: { occurredAt: 'asc' }, take }),
       db.absenceEntry.findMany({ where: byEmployee, select: { id: true, date: true, minutes: true, code: { select: { code: true } } }, orderBy: { date: 'asc' }, take }),
       db.overtimeEntry.findMany({ where: byEmployee, select: { id: true, date: true, status: true, approvedAt: true, rejectedAt: true }, orderBy: { date: 'asc' }, take }),
       db.employeeSkill.findMany({ where: byEmployee, select: { id: true, since: true, assessedAt: true, traineeUntil: true, signedOffOn: true, removedAt: true, skill: { select: { code: true } } }, orderBy: { since: 'asc' }, take }),
+      // owr-s3-fin4: the departments the person can work in (EmployeeDepartment, owr-s3-fin3) — each on and off, by its department
+      db.employeeDepartment.findMany({ where: byEmployee, select: { id: true, since: true, until: true, department: { select: { number: true, name: true } } }, orderBy: [{ since: 'asc' }, { id: 'asc' }], take }),
       db.trainingRecord.findMany({ where: byEmployee, select: { id: true, completedOn: true, hours: true, validUntil: true, course: { select: { code: true } } }, orderBy: { completedOn: 'asc' }, take }),
       db.operationScan.findMany({ where: { workerId: { in: workerIds } }, select: { id: true, kind: true, serverTime: true, goodQuantity: true, scrapQuantity: true, reworkQuantity: true, workOrderId: true }, orderBy: { serverTime: 'asc' }, take }),
       db.leaverCase.findMany({ where: byEmployee, select: { id: true, lastWorkingDay: true, status: true, startedAt: true, closedAt: true }, orderBy: { startedAt: 'asc' }, take }),
@@ -118,6 +121,7 @@ export const workRecords: PersonSource = {
         section('absences', 'Absences', absences),
         section('overtime', 'Overtime', overtime),
         section('skills', 'Skills', skills),
+        section('departments', 'Departments the person can work in', departments),
         section('training', 'Training records', training),
         section('scans', 'Work recorded by scan', scans),
         section('leaving', 'Leaving', leavers),

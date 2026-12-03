@@ -1,0 +1,33 @@
+/*
+ * The team leader's override pop-up (view/OverrideDialog.tsx): layout only, inside the DS Modal. It comes with the dialog, so every screen
+ * that draws it has it — the tablet's Operation screen and the phone's basket page (owr-s5-ov-c2a, BLOCKS.md C35; moved here from
+ * ../scans.css as it was). Sizes read the floor tier's `--nds-density-*` tokens. No raw colour.
+ */
+
+/* ── the override pop-up: one job, top to bottom ─────────────────────────────────────────────────────────────────────────── */
+.fw-scans-override {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-density-gap);
+}
+
+.fw-scans-override-why {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-density-gap);
+  font-weight: var(--nds-font-weight-bold);
+}
+/* The PIN beside what it signs: a tablet shows all of it without scrolling; a phone stacks them. */
+.fw-scans-override-sign {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--nds-density-gap);
+  align-items: start;
+}
+@media (max-width: 640px) {
+  .fw-scans-override-sign {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

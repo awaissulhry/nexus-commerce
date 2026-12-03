@@ -61,6 +61,8 @@ import { PLANNING_BACKLOG_ADDS } from '../../planning/backlog/permissions'
 import { PLANNING_SUBCONTRACT_ADDS } from '../../planning/subcontract-capacity/permissions'
 // B-W2b-311: suppliers in depth (the buyer and quality set a supplier's status).
 import { SUPPLIERS_DEPTH_ADDS } from '../../purchasing/suppliers-depth/permissions'
+// owr-ov-f: flow F's overrides (the warehouse, the buyer, the production manager, the planner, the quality inspector).
+import { FLOW_F_OVERRIDE_ADDS } from '../../inventory/overrides/permissions'
 // B-W2b-292: the warehouse task inbox (the warehouse hands out the floor's tasks).
 import { INVENTORY_TASKS_ADDS } from '../../inventory/tasks/permissions'
 // B-W2b-331: subcontracting in depth (the buyer: terms, balance, cost; the warehouse: balance).
@@ -1109,6 +1111,8 @@ const addedFor = (key: string, audience: RoleAudience): Permission[] => [...(aud
   ...(audience === 'office' ? (PLANNING_BACKLOG_ADDS[key] ?? []) : []),
   // B-W2b-311
   ...(audience === 'office' ? (SUPPLIERS_DEPTH_ADDS[key] ?? []) : []),
+  // owr-ov-f
+  ...(audience === 'office' ? (FLOW_F_OVERRIDE_ADDS[key] ?? []) : []),
   // B-W2b-292
   ...(audience === 'office' ? (INVENTORY_TASKS_ADDS[key] ?? []) : []),
   // B-W2b-331

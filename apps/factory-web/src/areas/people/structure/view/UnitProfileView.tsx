@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { ArrowRightLeft, ChevronRight, Factory, Flag, History, Layers, List, Lock, Pencil, Plus, Route, ShieldCheck, ShoppingBag, UserCheck, Users } from 'lucide-react'
+import { ArrowRightLeft, ChevronRight, Clock, Factory, Flag, History, Layers, List, Lock, Pencil, Plus, Route, ShieldCheck, ShoppingBag, UserCheck, Users } from 'lucide-react'
 import { ORDER_LIFE, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -11,7 +11,11 @@ import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { Note } from '../../../../lib/note/Note'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { lifeChipOf } from '../../../../lib/order-cells/model'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
+import { useCellWords } from '../../../../lib/order-cells/words'
+import type { ReadPictures } from '../../../../lib/record-picture/cache'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { Quiet, Section } from '../../../../lib/record-sections/Kit'
@@ -58,6 +62,8 @@ export interface UnitProfileModel {
    * people.skills.view; never a level) and today's loan (people.view); null: not read or no right (the cell says "—"). */
   readonly canWorkIn?: ReadonlyMap<string, readonly Department[]> | null
   readonly loans?: ReadonlyMap<string, { readonly to: string; readonly until: string }> | null
+  /** owr-s3-fin3 (org.js:150 `orderPic(o, 40)`): reads the order pictures of the Work tab; absent: placeholders. */
+  readonly readPictures?: ReadPictures | null
 }
 
 export interface UnitProfileActions {
@@ -163,6 +169,8 @@ export function UnitProfileView({ model, actions }: { model: UnitProfileModel; a
       {unit?.closed ? (
         // owr-s3-10 (owr-b-13 13.2; prototype org.js:158 `.note.info.rnote`): the lock, "This unit is closed." in bold, then the rest.
         <Note tone="info" icon={<Lock aria-hidden />} lead={t('profile.closedLead')}>
+          {/* owr-s3-fin2 (audit row 13; org.js:158): "It was merged into X." */}
+          {record?.mergedInto ? `${t('profile.mergedInto', { name: record.mergedInto.name })} ` : null}
           {t('profile.closedMore')}
         </Note>
       ) : null}
@@ -230,12 +238,30 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
   const locale = useLocale()
   const node = model.node
   const own = record.members.length
+  // owr-s3-fin2 (audit row 10; org.js:132 `cover`, :136): the departments its own people can work in (the leader too), once each, by
+  // number; none known: no row
+  const cover = [...new Map(record.members.flatMap((row) => model.canWorkIn?.get(row.employeeId) ?? []).map((dept) => [dept.id ?? `no-${dept.no}`, dept] as const)).values()].sort((a, b) => a.no - b.no)
   const items = [
     { label: t('glance.kind'), value: record.takesOrders ? t('unit.team') : (record.kindWord ?? '—') },
-    { label: t('glance.under'), value: model.chain[0]?.name ?? t('glance.top') },
+    // owr-s3-fin2 (audit row 10; org.js:136): "Nothing: it is the top"
+    { label: t('glance.under'), value: model.chain[0]?.name ?? t('glance.topNothing') },
     { label: t('glance.people'), value: node && node.total !== own ? t('glance.peopleUnder', { count: node.total, own, under: node.total - own }) : String(own) },
     ...(node && node.children.length ? [{ label: t('glance.units'), value: String(node.children.length) }] : []),
     ...(record.takesOrders || record.worksFor.length ? [{ label: t('glance.worksFor'), value: record.worksFor.length ? record.worksFor.map((party) => party.name).join(' · ') : t('glance.allCustomers') }] : []),
+    ...(cover.length
+      ? [
+          {
+            label: t('person.canWorkIn'),
+            value: (
+              <span className="fw-fs-depts">
+                {cover.map((dept) => (
+                  <DeptChip key={dept.id ?? dept.no} dept={dept} />
+                ))}
+              </span>
+            ),
+          },
+        ]
+      : []),
     ...(record.standIn ? [{ label: t('glance.standIn'), value: record.standIn.until ? t('glance.standInUntil', { name: record.standIn.name, date: formatDate(record.standIn.until, { locale }) }) : record.standIn.name }] : []),
     ...(record.takesOrders ? [{ label: t('glance.newOrders'), value: record.takesNewOrders ? t('glance.takesNew') : t('glance.takesNoNew') }] : []),
     ...(record.takesOrders && record.maxBaskets !== null ? [{ label: t('glance.max'), value: t('glance.maxN', { count: record.maxBaskets }) }] : []),
@@ -245,6 +271,9 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
   const leader = record.leader ? (record.members.find((row) => row.employeeId === record.leader!.employeeId) ?? null) : null
   const people = [...record.members].sort((a, b) => Number(b.isLeader) - Number(a.isLeader))
   const open = openOrdersOf(record)
+  // owr-s3-fin2 (audit row 11): the team's figures as the Teams board counts them; none below the smallest group or for a reader who
+  // does not see the board
+  const figures = record.load && record.load.inWork !== null ? { inWork: record.load.inWork, late: record.load.late ?? 0 } : null
   return (
     <>
       <div className="fw-fs-grid2">
@@ -307,9 +336,26 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
           count={open || null}
           answer={
             <>
+              {/* owr-s3-fin2 (audit row 11; org.js:140): "N orders · N baskets in work · N late" — the Teams board's own figures, none
+                  for a team below the smallest group (worker privacy) */}
               <b>{t('work.ordersN', { count: open })}</b>
-              {'.'}
-              {own < 3 ? ` ${t('work.small')}` : null}
+              {figures ? (
+                <>
+                  {` · ${t('work.basketsInWork', { count: figures.inWork })}`}
+                  {figures.late ? (
+                    <>
+                      {' · '}
+                      <b>{t('work.lateN', { count: figures.late })}</b>
+                    </>
+                  ) : null}
+                  {'.'}
+                </>
+              ) : (
+                <>
+                  {'.'}
+                  {(record.load ? record.load.inWork === null : own < 3) ? ` ${t('work.small')}` : null}
+                </>
+              )}
             </>
           }
           buttons={[
@@ -453,24 +499,49 @@ function PeopleTab({ model, record, actions }: { model: UnitProfileModel; record
 
 const isLife = (state: string): state is OrderLife => (ORDER_LIFE as readonly string[]).includes(state)
 
+/**
+ * owr-s3-fin3 (org.js:150 → teams.js:55 teamWords): one team → its name; several sharing the baskets → "A: N baskets · B: N baskets";
+ * several together → "A + B together · A is in charge".
+ */
+function teamWordsOf(t: (key: string, params?: Record<string, string | number>) => string, teams: readonly { readonly name: string; readonly inCharge: boolean; readonly share: number | null }[]): string | null {
+  if (teams.length === 0) return null
+  if (teams.length === 1) return teams[0]!.name
+  if (teams.some((team) => team.share !== null)) return teams.map((team) => t('work.teamShare', { team: team.name, count: team.share ?? 0 })).join(' · ')
+  return t('work.together', { teams: teams.map((team) => team.name).join(' + '), team: (teams.find((team) => team.inCharge) ?? teams[0]!).name })
+}
+
 function WorkTab({ model, record }: { model: UnitProfileModel; record: UnitRecord }): ReactElement {
   const t = useT(STRUCTURE_NS)
+  const cells = useCellWords()
   const open = record.work.filter((order) => !['SHIPPED', 'DELIVERED', 'WITHDRAWN'].includes(order.state))
   const before = record.work.filter((order) => ['SHIPPED', 'DELIVERED', 'WITHDRAWN'].includes(order.state))
   const list = (orders: UnitRecord['work']) => (
     <ul className="fw-fs-chain">
-      {orders.map((order) => (
-        <li key={order.orderId}>
-          <Link className="fw-fs-chain-l" href={`${model.prefix}/sales/orders/${encodeURIComponent(order.orderId)}?tab=production`}>
-            <span className="fw-fs-card-t">
-              <span className="fw-fs-card-name">{order.number}</span>
-              <span className="fw-fs-card-sub">{order.customerCode}</span>
-            </span>
-            {isLife(order.state) ? <StateChip life={order.state} /> : null}
-            <ChevronRight size={16} aria-hidden />
-          </Link>
-        </li>
-      ))}
+      {orders.map((order) => {
+        // owr-s3-fin3 (finish audit row 12; org.js:150 card): the order's picture, "number · subject", "customer · its life (in production:
+        // the department it is in) · its teams", and the red Late flag
+        const life = isLife(order.state) ? lifeChipOf({ life: order.state, note: null }).word : null
+        const lifeWords = life ? `${cells.life(life.key, life.params)}${order.state === 'IN_PRODUCTION' && order.now ? ` · ${order.now}` : ''}` : null
+        const sub = order.customerName !== undefined ? [order.customerName || order.customerCode, lifeWords, teamWordsOf(t, order.teams ?? [])].filter(Boolean).join(' · ') : order.customerCode
+        return (
+          <li key={order.orderId}>
+            <Link className="fw-fs-chain-l" href={`${model.prefix}/sales/orders/${encodeURIComponent(order.orderId)}?tab=production`}>
+              <RecordPicture source="order" recordId={order.orderId} number={order.number} size="line" read={model.readPictures ?? null} />
+              <span className="fw-fs-card-t">
+                <span className="fw-fs-card-name">{[order.number, order.subject].filter(Boolean).join(' · ')}</span>
+                <span className="fw-fs-card-sub">{sub}</span>
+              </span>
+              {order.customerName === undefined && isLife(order.state) ? <StateChip life={order.state} /> : null}
+              {order.late ? (
+                <Tag tone="danger" className={chipClassOf('danger')}>
+                  <Clock size={12} aria-hidden /> {t('work.late')}
+                </Tag>
+              ) : null}
+              <ChevronRight size={16} aria-hidden />
+            </Link>
+          </li>
+        )
+      })}
     </ul>
   )
   return (

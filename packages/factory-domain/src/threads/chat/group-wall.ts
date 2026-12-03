@@ -33,7 +33,10 @@ export const GROUP_WRITE_PERMISSIONS: ReadonlySet<string> = new Set(['threads.po
 
 /** The office rights that read every group of the customers they reach (D2 a: sales and the owner). */
 export const OFFICE_GROUP_READERS: readonly Permission[] = Object.freeze([THREADS_GROUPS_MANAGE_OWN, THREADS_GROUPS_MANAGE])
-/** The portal right that reads every group of its own organisation (D2 a: the customer's buyer). */
+/**
+ * The portal right that reads every group of its own organisation (D2 a: the customer's buyer). Never portal.chatGroups.start
+ * (owr-s1-c5): a person who starts a group of their own reads only the groups they are in (the membership above).
+ */
 export const PORTAL_GROUP_READERS: readonly Permission[] = Object.freeze([PORTAL_CHAT_GROUPS_MANAGE])
 
 /** Whether the actor reads every group at this scope by its role (sales, the owner, the customer's buyer), member or not. */

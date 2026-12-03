@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../api/client'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
-import { mayMakeGroups } from '../groups/model'
+import { mayMakeGroups, mayPickPeople } from '../groups/model'
 import type { ChatPeopleHost } from './host'
 import { peopleByCustomerHref } from './model'
 
@@ -42,6 +42,7 @@ export function chatPeopleHostOf(input: {
 }): ChatPeopleHost {
   return {
     mayMakeGroups: mayMakeGroups(input.door, input.permissions),
+    mayPickPeople: mayPickPeople(input.door, input.permissions),
     peopleByCustomerHref: input.door === 'office' ? peopleByCustomerHref(input.companyCode ?? null, input.permissions) : null,
     uploadGroupPhoto: groupPhotoUploaderOf(input.client, input.door),
   }

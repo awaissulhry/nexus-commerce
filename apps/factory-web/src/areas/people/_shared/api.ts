@@ -285,7 +285,8 @@ export type Loan = z.infer<typeof loanOut>
 
 export const listLoans = (api: ApiClient, query: { siteId?: string | null; employeeId?: string | null; lineId?: string | null }) =>
   api.get('/people/loans', { query: clean({ siteId: query.siteId, employeeId: query.employeeId, lineId: query.lineId }), schema: z.object({ loans: z.array(loanOut), date: z.string() }) })
-export const createLoan = (api: ApiClient, body: { employeeId: string; toLineId: string; toTeamId?: string | null; startsAt: string; endsAt: string; reason: string }) =>
+/** owr-s3-fin2 (prototype teams.js:147): `replaces` — the person's running or planned loan this one replaces, in the same command. */
+export const createLoan = (api: ApiClient, body: { employeeId: string; toLineId: string; toTeamId?: string | null; startsAt: string; endsAt: string; reason: string; replaces?: { loanId: string; version: number } }) =>
   api.post('/people/loans', { body, schema: z.object({ loan: loanOut }), idempotencyKey: newIdempotencyKey() }).then((answer) => answer.loan)
 export const endLoan = (api: ApiClient, loanId: string, body: { version: number }) =>
   api.post(`/people/loans/${seg(loanId)}/end`, { body, schema: z.object({ loan: loanOut }), idempotencyKey: newIdempotencyKey() }).then((answer) => answer.loan)

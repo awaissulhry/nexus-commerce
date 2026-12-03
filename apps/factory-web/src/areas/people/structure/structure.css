@@ -803,6 +803,13 @@
   height: 72px;
   font-size: var(--nds-font-size-xl);
 }
+/* owr-s3-fin3 (prototype org.js:177 `btn sm tone t-<tone>`, v2.css:101 `.btn.tone`): a department the person can work in, pressed — the
+   department's solid step with white words (the plain button when not pressed) */
+.nds-btn.fw-fs-dept.is-on {
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-white));
+}
 /* owr-s3-fin1 (prototype org.js:177 `row wrap`, v2.css:32-33 `.row` gap 8px): the departments a person can work in, a chip each */
 .fw-fs-depts {
   display: flex;

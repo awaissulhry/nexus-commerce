@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowRightLeft, Clock, Eye, HelpCircle, Lock, Pause, Pen
 import { Banner } from '@nexus/ui/components'
 import { Button, InfoTip, Skeleton, Tag } from '@nexus/ui/primitives'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
-import { useT } from '../../../../lib/i18n/provider'
+import { useScopedT, useT } from '../../../../lib/i18n/provider'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
@@ -36,6 +36,8 @@ import '../teams.css'
  * window's since owr-s3-16. A column's marks stand where the design puts them, in small letters: over its limit · takes no new order
  * after the baskets, n missing today · n late after the people. A card: Late (red), "2 teams · in charge" (violet), "split · 3
  * baskets" (blue, the design's swap). The answer line's "You read this page" (slate).
+ * owr-s3-fin3 (finish audit row 19; prototype teams.js:71 + :154 teamNew, :64 the pencil → org.js:285 unitEditOpen): "New team…" and a
+ * column's pencil are buttons that ask the page (`onNewTeam`, `onEditTeam`): the page opens the unit window over the board, no link away.
  */
 
 export interface TeamsBoardViewModel {
@@ -47,10 +49,8 @@ export interface TeamsBoardViewModel {
   readonly board: BoardModel | null
   /** "All sites" with several: the sites to choose from (a team works on one site). */
   readonly sites: readonly { readonly id: string; readonly name: string }[]
-  /** A done loan or save, in words. */
+  /** A done loan or save, in words (owr-s3-fin3: a key may name its namespace, `factory-structure:notice.saved`). */
   readonly notice: Words | null
-  /** Where "New team…" goes (People › Factory structure). */
-  readonly newTeamHref: string
   /** The page's batch read of the orders' pictures (none: the placeholder). */
   readonly readPictures?: ReadPictures | null
 }
@@ -60,6 +60,10 @@ export interface TeamsBoardViewActions {
   readonly onSite: (siteId: string) => void
   readonly onGive: (card: CardModel) => void
   readonly onLend: (member: MemberModel, teamId: string) => void
+  /** owr-s3-fin3 (teams.js:154 teamNew): "New team…" — the page opens "A new unit" as a team over the board. */
+  readonly onNewTeam: () => void
+  /** owr-s3-fin3 (teams.js:64 → org.js:285 unitEditOpen): a column's pencil — the page opens "Edit the profile" of the team over the board. */
+  readonly onEditTeam: (teamId: string) => void
   readonly onDismissNotice: () => void
 }
 
@@ -69,6 +73,8 @@ const LOAD_MARKS: readonly MarkCode[] = ['OVER_LIMIT', 'NO_NEW_ORDERS']
 
 export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardViewModel; actions?: TeamsBoardViewActions; /** owb-ss-lm3g: the page's "Asked by a team leader" part (S5's TeamAsksPart), after the answer line and the readers' note. */ asks?: ReactNode }): ReactElement {
   const t = useT(BOARD_NS)
+  // owr-s3-fin3: the notice in the board's words, or in the namespace its key names (the unit window's "The profile is saved.")
+  const tNotice = useScopedT(BOARD_NS)
   const room = useRoomWidth(roomOf, 'wide')
   const board = model.board
   const narrow = room.value === 'narrow'
@@ -98,11 +104,9 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
         </p>
         <span className="fw-fs-ans-c">
           {model.rights.newTeam ? (
-            <Button size="sm" asChild>
-              <Link href={model.newTeamHref}>
-                <Plus size={14} aria-hidden />
-                {t('head.newTeam')}
-              </Link>
+            <Button size="sm" onClick={() => actions?.onNewTeam()}>
+              <Plus size={14} aria-hidden />
+              {t('head.newTeam')}
             </Button>
           ) : model.rights.give ? null : (
             <Tag tone="neutral" className={chipClassOf('neutral')}>
@@ -122,7 +126,7 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
       {model.notice ? (
         <Banner
           tone="success"
-          title={t(model.notice.key, model.notice.params)}
+          title={tNotice(model.notice.key, model.notice.params)}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice()}>
               {t('notice.dismiss')}
@@ -216,10 +220,8 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
               </span>
             </Link>
             {model.rights.newTeam ? (
-              <Button size="sm" variant="quiet" className="icon" asChild>
-                <Link href={`${profile}&edit=1`} aria-label={t('column.edit', { team: team.name })} title={t('column.edit', { team: team.name })}>
-                  <Pencil size={16} aria-hidden />
-                </Link>
+              <Button size="sm" variant="quiet" className="icon" onClick={() => actions?.onEditTeam(team.id)} aria-label={t('column.edit', { team: team.name })} title={t('column.edit', { team: team.name })}>
+                <Pencil size={16} aria-hidden />
               </Button>
             ) : null}
           </>
@@ -320,7 +322,8 @@ function OrderCard({ card, hasTeam, model, onGive }: { card: CardModel; hasTeam:
   // owb-ss-lm3f (S3 lead: an office page): "SEED-SO-0107 · Race suits 2027" / "Seed Racing · not started" for a reader with orders.view;
   // a reader without it reads the customer CODE and no subject.
   const title = [card.number, card.subject].filter(Boolean).join(' · ')
-  const sub = [card.customerName ?? card.customerCode, card.started ? (card.baskets !== null ? t('card.baskets', { count: card.baskets }) : null) : t('card.notStarted')].filter(Boolean).join(' · ')
+  // owr-s3-fin2 (audit row 15; teams.js:61): not started · on a chain · its baskets
+  const sub = [card.customerName ?? card.customerCode, card.started ? (card.onChain ? t('card.onChain') : card.baskets !== null ? t('card.baskets', { count: card.baskets }) : null) : t('card.notStarted')].filter(Boolean).join(' · ')
   return (
     <div className="fw-tm-card">
       <Link className="fw-tm-card-main" href={orderHref(model.prefix, card.orderId)}>

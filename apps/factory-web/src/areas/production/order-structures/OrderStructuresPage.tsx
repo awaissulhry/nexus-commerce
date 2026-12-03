@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import { departmentOfAnswer, type DepartmentAnswer } from '../../../lib/department/model'
 import { keptDepartments, resetDepartments, wantDepartments } from '../../../lib/department/use-departments'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -15,6 +16,8 @@ import { readTemplates } from '../../products/styles/routing/builder/api'
 import { MANAGE_RIGHT } from '../../products/styles/routing/builder/manage'
 import { stepsOut, type BuilderState } from '../../products/styles/routing/builder/model'
 import { closeRule, closeStructure, createStructure, getChanges, getRules, getStructures, officePeople, orderRules, patchRule, patchStructure, type ChangesRead, type RuleRow, type RulesRead, type StructureRow, type StructuresRead } from './api'
+// owr-s3-fin3 (finish audit row 21; prototype rules.js:130): the routes made on ONE product for ONE customer, read before the rules.
+import { getCustomerRoutes, type CustomerRoute } from './api'
 import {
   aboveIds,
   moveRuleIds,
@@ -59,6 +62,9 @@ function OrderStructuresContainer() {
   const [structures, setStructures] = useState<{ value: StructuresRead | null; problem: string | null }>({ value: null, problem: null })
   const [rules, setRules] = useState<{ value: RulesRead | null; problem: string | null }>({ value: null, problem: null })
   const [changes, setChanges] = useState<{ value: ChangesRead | null; problem: string | null }>({ value: null, problem: null })
+  // owr-s3-fin3 (finish audit row 21; prototype rules.js:130): null — not read, or could not be read: the page draws no note (as P with none).
+  const [customerRoutes, setCustomerRoutes] = useState<readonly CustomerRoute[] | null>(null)
+  const prefix = usePathname().replace(/\/production\/order-structures\/?$/, '')
   const [customers, setCustomers] = useState<readonly { id: string; name: string }[] | null>(null)
   const [notice, setNotice] = useState<Words | null>(null)
   const [moving, setMoving] = useState<string | null>(null)
@@ -75,6 +81,9 @@ function OrderStructuresContainer() {
     getChanges(api)
       .then((value) => id === readId.current && setChanges({ value, problem: null }))
       .catch((error: unknown) => id === readId.current && setChanges({ value: null, problem: problemKeyOf(error, false) }))
+    getCustomerRoutes(api)
+      .then((value) => id === readId.current && setCustomerRoutes(value))
+      .catch(() => id === readId.current && setCustomerRoutes(null))
   }, [api])
   useEffect(() => load(), [load])
   useEffect(() => {
@@ -259,6 +268,9 @@ function OrderStructuresContainer() {
           changes: changes.value,
           changesProblem: changes.problem,
           departments,
+          // owr-s3-fin3 (finish audit row 21; prototype rules.js:130 `office|product|…|operations`): "{product} · {customer}", opening the
+          // product's routing at the revision the route belongs to.
+          customerRoutes: customerRoutes?.map((route) => ({ id: route.id, words: `${route.style.name} · ${route.party.name}`, href: `${prefix}/products/styles/${encodeURIComponent(route.style.id)}?tab=routing&rev=${encodeURIComponent(route.revisionId)}` })) ?? null,
         }}
         actions={{
           onRetry: load,

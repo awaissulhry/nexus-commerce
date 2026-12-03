@@ -38,8 +38,8 @@ type Translate = (key: string, params?: Readonly<Record<string, string | number>
  * its board size, fit not crop: 64 px, 72 from 1680 px wide, 48 on a phone), then the number and the deposit, the customer, the
  * label on the garment (only when it adds something: not the customer's own label), the pieces and the promise (late in red), and
  * on one line the reader's new messages (a door to the thread), "Priority · <level>" (only when not Normal) and "Urgent
- * (customer)" (the customer's own mark). The shipped bar only in Ready · Partly shipped · Shipped. The verb is held with why
- * instead of hidden. Lanes are 260 px wide and scroll sideways inside the card (an empty lane 160 px; they snap at a lane's
+ * (customer)" (the customer's own mark). The shipped bar only in Ready · Partly shipped · Shipped. The verb is never held for the
+ * deposit (owr-s2-f15dep: production never waits for it, P rec.js:458). Lanes are 260 px wide and scroll sideways inside the card (an empty lane 160 px; they snap at a lane's
  * start), one under the other on a phone. A lane reads its own new-message counts (≤ 50 rows each).
  *
  * F-SA-214 (sales page plan N8 / N7; 12-lists-board §3.1, §3.4, §3.5): the first lane is Waiting for approval; its cards say why
@@ -63,8 +63,8 @@ export interface CardFacts {
   /** The customer's own mark (P15: "Urgent (customer)"; bare "Urgent" is the factory rush). */
   readonly customerUrgent: boolean
   readonly shippedBar: boolean
-  /** The card's one verb: a link, or held with its reason; null: none here (another lane, or no right). */
-  readonly verb: { readonly kind: 'makeWorkOrders' | 'createShipment'; readonly held: string | null } | null
+  /** The card's one verb: a link; null: none here (another lane, or no right). */
+  readonly verb: { readonly kind: 'makeWorkOrders' | 'createShipment' } | null
 }
 
 /** What a card shows (pure: the board's test reads it). */
@@ -77,12 +77,11 @@ export function cardFacts(row: OrderRow, can: Pick<OrderAbilities, 'makeWorkOrde
     else labels.push({ kind: 'named', name: brand.name })
   }
   const level = row.priority?.level ?? 'NORMAL'
-  const waitsForDeposit = row.deposit.state === 'OPEN' || row.deposit.state === 'MISSING'
   const verb =
     row.status === 'CONFIRMED' && can.makeWorkOrders
-      ? { kind: 'makeWorkOrders' as const, held: waitsForDeposit ? 'board.held.deposit' : null }
+      ? { kind: 'makeWorkOrders' as const }
       : row.status === 'READY' && can.createShipment
-        ? { kind: 'createShipment' as const, held: null }
+        ? { kind: 'createShipment' as const }
         : null
   return {
     labels,
@@ -366,11 +365,7 @@ function BoardCard({ row, model, actions, newMessages, onPicture }: { row: Order
       )}
       {facts.verb && (
         <div className="fw-so-card-span fw-so-card-verb">
-          {facts.verb.held ? (
-            <Button size="sm" variant="secondary" heldReason={t(facts.verb.held)}>
-              {t('step.makeWorkOrders')}
-            </Button>
-          ) : facts.verb.kind === 'makeWorkOrders' ? (
+          {facts.verb.kind === 'makeWorkOrders' ? (
             <Button size="sm" variant="secondary" asChild>
               <Link href={`${model.prefix}/production/work-orders?new=1&order=${encodeURIComponent(row.number)}`}>{t('step.makeWorkOrders')}</Link>
             </Button>

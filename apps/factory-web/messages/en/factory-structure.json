@@ -37,7 +37,9 @@
       "GENERAL_MANAGER": "With a general manager: the levels are set again."
     },
     "lent": "{name} works with {team} until {date}.",
-    "takenOut": "The leaver steps for {name} started. The history stays."
+    "takenOut": "The leaver steps for {name} started. The history stays.",
+    "role": "{name}: {role}.",
+    "roleMade": "The role “{name}” is made."
   },
   "tools": {
     "view": "View",
@@ -69,6 +71,7 @@
     "history": "History"
   },
   "profile": {
+    "mergedInto": "It was merged into {name}.",
     "backToStructure": "Factory structure",
     "edit": "Edit the profile…",
     "move": "Move…",
@@ -184,6 +187,7 @@
     "kind": "Kind",
     "under": "Under",
     "top": "the top",
+    "topNothing": "Nothing: it is the top",
     "people": "People",
     "peopleUnder_one": "{count} ({own} in it, {under} under it)",
     "peopleUnder_other": "{count} ({own} in it, {under} under it)",
@@ -216,6 +220,13 @@
     "allPeople": "All people"
   },
   "work": {
+    "late": "Late",
+    "together": "{teams} together · {team} is in charge",
+    "teamShare_one": "{team}: {count} basket",
+    "teamShare_other": "{team}: {count} baskets",
+    "basketsInWork_one": "{count} basket in work",
+    "basketsInWork_other": "{count} baskets in work",
+    "lateN": "{count} late",
     "now": "Orders now",
     "before": "Orders before",
     "noneTeam": "No order now. Give one on the Teams page.",
@@ -252,6 +263,7 @@
     "answersToNobody": "Answers to nobody: the top.",
     "facts": "Facts",
     "privacy": "No figure about the work of one person is kept here: no speed, no count, no rank.",
+    "privacyFloor": "The floor sees a customer code, never the name of the customer.",
     "editTitle": "Edit the profile",
     "role": "The role",
     "roleHint": "Your own word is fine (for example: Machine technician).",
@@ -292,7 +304,9 @@
     "ownFactsNone": "No fact yet. A fact is a field you make once in Admin › Fields & lists (Employee); then it is typed here.",
     "addOwnFact": "Add your own fact",
     "phoneOptional": "Phone (not needed)",
-    "sinceOptional": "With us since (not needed)"
+    "sinceOptional": "With us since (not needed)",
+    "changeRoleField": "Change the role",
+    "roleOf": "The role of {name}"
   },
   "move": {
     "refused": {
@@ -438,5 +452,24 @@
     "held": {
       "day": "Choose the last working day."
     }
+  },
+  "role": {
+    "new": {
+      "title": "A new role",
+      "sub": "Your own word for a job.",
+      "name": "The name of the role",
+      "namePlaceholder": "For example: Machine technician",
+      "like": "Its rights in the software are like",
+      "likeLabel": "Rights like",
+      "does": "What this role does (not needed)",
+      "doesLabel": "What this role does",
+      "doesPlaceholder": "For example: keeps the machines running",
+      "note": "A role is a word. What a person may open and change comes from the role it is like.",
+      "make": "Make the role",
+      "reading": "Reading the roles it may be like…",
+      "nameFirst": "Type the name of the role first.",
+      "taken": "This role is there already. Type another name."
+    },
+    "own": "Your own role. Its rights are like: {like}."
   }
 }

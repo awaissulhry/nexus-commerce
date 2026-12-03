@@ -1,12 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
+import { useT } from '../../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
 import { printAgain, printSheet, printStartPreview, readPlacements, type Placement, type PrintPreview, type SheetCard } from './api'
-import { againBodyOf, againCardsOf, againFormOf, againFormOnlyOf, againHeldOf, againPagesOf, againPagesWith, mayPrintOf, measurementKey, pageKey, PRINT_NS, toggledIn, type AgainForm, type AgainPage } from './model'
+import { againBodyOf, againCardsOf, againDoneOf, againFormOf, againFormOnlyOf, againHeldOf, againPagesOf, againPagesWith, mayPrintOf, measurementKey, pageKey, PRINT_NS, toggledIn, type AgainForm, type AgainPage } from './model'
 import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
 import { PrintSheet } from './sheet/PrintSheet'
@@ -65,7 +67,11 @@ const EMPTY: AgainForm = Object.freeze({ pages: new Set<string>(), cards: new Se
 function Container({ open, onClose, companyId, orderId, pageOnly = null }: PrintAgainWindowProps): ReactElement {
   const api = useOfficeApi()
   const session = useOfficeSession()
+  const t = useT('print-start')
+  const { toast } = useToast()
   const may = useMemo(() => mayPrintOf(session.permissions), [session.permissions])
+  // owr-s3-fin2 (finish audit row 49; app.js:165): what the print again did, said when its sheet closes
+  const [done, setDone] = useState<string | null>(null)
   const [pages, setPages] = useState<AgainPage[] | null>(null)
   const [cards, setCards] = useState<SheetCard[] | null>(null)
   const [cardsMissing, setCardsMissing] = useState(false)
@@ -157,6 +163,7 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
     setProblem(null)
     try {
       const answer = await printAgain(api, orderId, body, key.current.key)
+      setDone(againDoneOf(answer, t))
       setPrintId(answer.printId)
     } catch (error) {
       const said = writeProblem(error)
@@ -166,8 +173,19 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
     }
   }
 
-  // Printed: the sheet of that print over the page; closing it closes the window.
-  if (printId) return <PrintSheet api={api} orderId={orderId} printId={printId} onClose={onClose} />
+  // Printed: the sheet of that print over the page; closing it closes the window (owr-s3-fin2, row 49: and says what it did).
+  if (printId)
+    return (
+      <PrintSheet
+        api={api}
+        orderId={orderId}
+        printId={printId}
+        onClose={() => {
+          if (done) toast(done, 'success')
+          onClose()
+        }}
+      />
+    )
 
   const model: PrintAgainViewModel = {
     open,

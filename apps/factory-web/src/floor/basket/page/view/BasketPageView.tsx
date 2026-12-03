@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowLeft, ArrowRight, Calendar, Camera, Check, CircleAlert, CloudOff, Hand, Hourglass, Image as ImageIcon, Layers, Lock, Maximize2, MessageSquare, Package, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
-import { FloorButton } from '@nexus/ui/floor'
+import { FloorButton, type CameraScanner } from '@nexus/ui/floor'
 import { Field } from '@nexus/ui/components'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -33,6 +33,8 @@ import { HoldFlag, RestrictedFlag } from '../../hold-flags'
 // owr-s5-15: "Ask the team leader" on a locked basket is ONE tap; the yellow "Asked" chip in its place.
 import { lockFootOf } from '../../access'
 import { DesignWindow } from '../../design/DesignWindow' // owr-s5-20 step 7: the design sheet
+// owr-s5-ov-c2a (C35): the team leader's override — the tablet's own pop-up (PIN and a reason), never a copy.
+import { OverrideDialog, type OverrideAction, type OverrideModel } from '../../../tasks/scans/view/OverrideDialog'
 import '../../team-take.css'
 import '../../basket.css'
 
@@ -65,6 +67,9 @@ import '../../basket.css'
  * words (Not decided yet, Photos, The customer says), a lock's and another department's title, Try again — and the parts it draws
  * (the four tiles, the ask and problem cards, the quality card's title). Names, codes, the office's words, a sentence with a value in it
  * and the screen reader's words stay one; the step bar stays one word (P stepBar FWt). Italian and English: one line, byte for byte.
+ * owr-s5-ov-c2a (BLOCKS.md C35): a refused Done or Start a team leader may override — the dock's "Override (team leader)" opens the
+ * tablet's override pop-up over the page (tasks/scans/view/OverrideDialog: the reason, the team leader's badge by the phone's camera,
+ * their PIN); signed, the act goes through and the page goes on as after that act.
  */
 
 export interface BasketPageViewModel {
@@ -103,6 +108,11 @@ export interface BasketPageViewModel {
    * warning, a reason field and "Take it anyway" (as Give to… asks its reason); the words typed so far. Null or absent: closed.
    */
   readonly takeAnyway?: { readonly words: string } | null
+  /**
+   * owr-s5-ov-c2a (C35): the team leader's override pop-up over the page — what is signed (the basket's name, its step in words, the good
+   * of a Done), what is overridden (in the floor's words), the reason, who signs. Null or absent: closed.
+   */
+  readonly override?: OverrideModel | null
   readonly online: boolean
   readonly timeZone?: string
   /** owr-s5-15: this page sent the locked basket's one-tap ask (the "Asked" chip until the read says it too). */
@@ -131,8 +141,21 @@ export type BasketPageAction =
   | { readonly type: 'takeAnywayClose' }
   // owr-s5-15: the ONE tap "Ask the team leader" on a locked basket (P/floor.js:53).
   | { readonly type: 'askAccess' }
+  // owr-s5-ov-c2a (C35): a step of the team leader's override pop-up (its reason, the badge or name, the PIN's sign, Cancel).
+  | { readonly type: 'override'; readonly action: OverrideAction }
 
-export function BasketPageView({ model, onAction, onFrame }: { readonly model: BasketPageViewModel; readonly onAction: (action: BasketPageAction) => void; readonly onFrame?: (action: FrameAction) => void }) {
+export function BasketPageView({
+  model,
+  onAction,
+  onFrame,
+  camera,
+}: {
+  readonly model: BasketPageViewModel
+  readonly onAction: (action: BasketPageAction) => void
+  readonly onFrame?: (action: FrameAction) => void
+  /** owr-s5-ov-c2a: the phone's camera for the team leader's badge in the override pop-up. */
+  readonly camera?: CameraScanner
+}) {
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS)
   const ready = model.state === 'ready'
@@ -158,6 +181,8 @@ export function BasketPageView({ model, onAction, onFrame }: { readonly model: B
       {ready && model.read?.restricted && !elsewhere ? <Locked model={model} read={model.read} restricted={model.read.restricted} onAction={onAction} /> : null}
       {elsewhere ? <Elsewhere model={model} view={elsewhere} onAction={onAction} /> : null}
       {ready && model.view && model.read && !model.read.restricted && !elsewhere ? <Basket model={model} view={model.view} read={model.read} onAction={onAction} /> : null}
+      {/* owr-s5-ov-c2a (C35): the lines come in the floor's words already (the page's refusal words) */}
+      <OverrideDialog model={model.override ?? null} send={(action) => onAction({ type: 'override', action })} words={(_code, message) => message} {...(camera ? { camera } : {})} />
     </FloorFrameView>
   )
 }

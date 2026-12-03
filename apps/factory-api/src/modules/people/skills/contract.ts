@@ -266,8 +266,6 @@ export const employeeSkillsContract = defineContract({
   response: {
     200: output({
       employee: output({ id: id(), name: z.string(), companyId: id(), siteId: id(), status: z.enum(['ACTIVE', 'LEFT']) }),
-      /** owr-s3-fin1 (prototype org.js:176-177 "Can work in"): the open departments of the operations of the skills held now, in the factory's order. */
-      departments: z.array(output({ id: id(), number: z.number().int(), name: z.string(), shortName: z.string(), nameI18n: z.record(z.string(), z.string()), tone: z.string(), icon: z.string() })),
       levels: z.array(levelOut),
       authorisations: z.array(authorisationOut),
       history: output({ levels: z.array(levelOut), authorisations: z.array(authorisationOut) }),

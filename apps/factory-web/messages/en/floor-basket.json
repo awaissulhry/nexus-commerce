@@ -124,6 +124,7 @@
     "takeHere": "Take it here",
     "changeStep": "Change the step",
     "askLeader": "Ask your team leader",
+    "override": "Override (team leader)",
     "sendBack": "Not good: send back to {dept}",
     "qcFirst": "First tick the {points} and take the {photos}.",
     "qcFirstPoints": "First tick the {points}.",

@@ -3,7 +3,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../../lib/i18n/messages'
 import { canOf, deposit, order, PAID, SCHEDULE, SCHEDULE_NONE, SCHEDULE_OPEN, SENT_LINK, SETTLEMENT_SHIPPED, TD02, TODAY } from '../../_demo/fixtures' // F-OM-fx5w: + SETTLEMENT_SHIPPED
 import type { DepositRequest, Milestone, Order, Schedule, Settlement } from '../../api' // F-OM-fx5w: + Settlement
-import { depositGate } from '../../model'
+import { depositStateOf } from '../../model'
 import { stepAbilitiesOf, type StepAbilities } from '../schedule/model'
 import { MONEY_PLAN_ACTS, MONEY_PLAN_REFUSAL_WORDS } from '@nexus/factory-domain/sales/orders/money-plan'
 import { planHistoryHref, planOf, planRefusalOf, softLockedOf, type PlanRow } from './plan'
@@ -38,7 +38,7 @@ describe('F-OM-103: one row per step, and per request no step names', () => {
     expect(first.title).toEqual({ key: 'moneyTab.plan.title', words: { kind: { key: 'moneyTab.plan.kind.DEPOSIT' }, share: { key: 'moneyTab.plan.share', pcts: { share: '30' } } } })
     expect(first.pill).toEqual({ word: { key: 'moneyTab.plan.pill.OPEN' }, tone: 'warning' })
     expect(first.due).toEqual({ key: 'moneyTab.plan.due.on', days: { date: '2026-11-04' } })
-    expect(first.notes.map((note) => note.word.key)).toEqual(['moneyTab.plan.note.productionWaits'])
+    expect(first.notes.map((note) => note.word.key)).toEqual([]) // owr-s2-f15dep: no "production waits" note
     expect(first.unfolds && first.openAtFirst).toBe(true)
     expect(balance.anchor).toBe(`about-Step-${SCHEDULE.steps[1]!.id}`)
     expect(balance.notes.map((note) => note.word.key)).toEqual(['moneyTab.plan.note.holdsShipment'])
@@ -54,7 +54,7 @@ describe('F-OM-103: one row per step, and per request no step names', () => {
     expect(row.anchor).toBe('about-DepositRequest-extra-1')
     expect(row.fromChange).toEqual({ amendmentId: 'a1', revision: 1 })
     expect(row.title.words?.share).toEqual({ key: 'moneyTab.plan.shareOfChange', pcts: { share: '30' } })
-    expect(row.notes.map((note) => note.word.key)).toEqual(['moneyTab.plan.note.extraWaits'])
+    expect(row.notes.map((note) => note.word.key)).toEqual([]) // owr-s2-f15dep: no "new work orders wait" note
     // Its page never sent: Send the page is its ONE act (Record a payment in its ⋯).
     expect(acts(row)).toEqual(['send', 'record', 'waive'])
     // The paid deposit is done: folded, no act.
@@ -396,7 +396,7 @@ describe('F-OM-103: the words', () => {
       ...['DEPOSIT', 'EXTRA', 'BEFORE_SHIPPING', 'ON_INVOICE', 'ON_DELIVERY'].flatMap((kind) => [`kind.${kind}`, `next.${kind}`]),
       ...['OPEN', 'PART', 'PAID', 'WAIVED', 'OVERDUE', 'NOT_ASKED', 'CANCELLED' /* F-OM-fx3 */].map((pill) => `pill.${pill}`),
       ...['waived', 'paidWithInvoices', 'paidOn', 'paid', 'asInvoice', 'onDelivery', 'overdueSince', 'on', 'beforeGoodsLeave', 'withInvoice', 'notOwed' /* F-OM-fx3 */].map((due) => `due.${due}`),
-      ...['productionWaits', 'extraWaits', 'holdsShipment', 'paidWithInvoice', 'owedOnInvoice', 'owedOnInvoiceWords' /* F-OM-fx3 */].map((note) => `note.${note}`),
+      ...['holdsShipment', 'paidWithInvoice', 'owedOnInvoice', 'owedOnInvoiceWords' /* F-OM-fx3 */].map((note) => `note.${note}`),
       ...['send', 'sendAgain', 'payInvoice', 'waive', ...MONEY_PLAN_ACTS].map((act) => `act.${act}`),
       ...['moneyPlaced', 'noRest' /* F-OM-fx3 (W-16) */, 'dayFromInvoice', 'final', 'nothingFree'].map((held) => `held.${held}`),
       ...[...MONEY_PLAN_ACTS, 'OTHER'].map((act) => `byHand.what.${act}`),
@@ -428,10 +428,10 @@ describe('F-OM-fx5w: the walk\'s gaps in Payments', () => {
     // Without the plan read's change: still the extra deposit (the order's terms ask none).
     expect(kinds(plan(value, { schedule: SCHEDULE_NONE }).rows)).toEqual(['EXTRA'])
     // The web's deposit state: none needed (owr-s2-f15dep: the release has no deposit gate any more).
-    expect(depositGate(value).state).toBe('NOT_NEEDED')
-    // With a deposit required the same extra deposit holds new work orders: the note stays.
+    expect(depositStateOf(value).state).toBe('NOT_NEEDED')
+    // With a deposit required the same extra deposit holds nothing either (owr-s2-f15dep): no note.
     const required = plan(withRequests(order('IN_PRODUCTION'), [PAID, EXTRA]), { schedule: { ...SCHEDULE, requests: fromChange } })
-    expect(required.rows.find((row) => row.kind === 'EXTRA')!.notes.map((note) => note.word.key)).toEqual(['moneyTab.plan.note.extraWaits'])
+    expect(required.rows.find((row) => row.kind === 'EXTRA')!.notes.map((note) => note.word.key)).toEqual([])
   })
 
   it('N3: no step, invoiced and part paid — the answer names the open invoice (never "nothing is open yet"); amounts with the price grain only', () => {

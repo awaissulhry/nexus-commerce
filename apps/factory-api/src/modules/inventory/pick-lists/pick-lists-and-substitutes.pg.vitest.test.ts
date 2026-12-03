@@ -49,7 +49,7 @@ const one = async <T = Json>(sql: string, values: unknown[] = []): Promise<T> =>
 const grant = (permissions: readonly Permission[], scope: Partial<Grant> = {}): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all', ...scope })
 
 const A = { tenant: '', companyA: '', siteA1: '', siteB1: '', worker: '', device: '', b1Device: '', b1Worker: '' }
-const PEOPLE = { picker: newId(), approver: newId(), boss: newId() }
+const PEOPLE = { picker: newId(), approver: newId(), boss: newId(), overrider: newId() }
 const W = { wo1: '', wo3: '', revision: '', line20: '', line30: '' }
 const I = { lining: '', grey: '', liningAlt: '', protector: '', protectorAlt: '' }
 const P = { store01: '', pickFace: '', bulk: '' }
@@ -135,7 +135,7 @@ beforeAll(async () => {
   L.altLining = await addLot(I.liningAlt, null, `W298-LIN-${run}`, '30', P.bulk)
   L.altLiningQuarantine = await addLot(I.liningAlt, null, `W298-LINQ-${run}`, '10', P.bulk, 'QUARANTINE')
   L.altProtector = await addLot(I.protectorAlt, null, `W298-PRO-${run}`, '20', P.pickFace)
-  const NAMES = { picker: 'Made-up Picker', approver: 'Made-up Approver', boss: 'Made-up Boss' }
+  const NAMES = { picker: 'Made-up Picker', approver: 'Made-up Approver', boss: 'Made-up Boss', overrider: 'Made-up Overrider' }
   for (const [person, userId] of Object.entries(PEOPLE) as Array<[keyof typeof PEOPLE, string]>) {
     await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [userId, A.tenant, `w2b298-${person}-${run}@example.com`, NAMES[person]])
   }
@@ -147,6 +147,8 @@ beforeAll(async () => {
     approver: { audience: 'office', tenantId: A.tenant, actorId: PEOPLE.approver, grants: [grant(OFFICE)] },
     boss: { audience: 'office', tenantId: A.tenant, actorId: PEOPLE.boss, grants: [grant([...OFFICE, 'inventory.issue.over'])] },
     viewer: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(['inventory.stock.view'])] },
+    // owr-ov-f (BLOCKS F27): may use a material that is no alternate of the line, with a reason.
+    overrider: { audience: 'office', tenantId: A.tenant, actorId: PEOPLE.overrider, grants: [grant([...OFFICE, 'inventory.issue.over', 'inventory.substitution.override'])] },
   }
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
@@ -342,5 +344,37 @@ describe('use a substitute (MES-139; PK1:01)', () => {
     expect(await applyQueued(floorCaller(), pick, { key: `${A.device}.${pick.clientEventId}` })).toMatchObject({ status: 'accepted', result: { type: 'StockMove' } })
     // Another site's tablet does not find the substitute.
     await no('b1tablet', 'POST', `/inventory/substitutions/${lining.id}/issue`, {}, 404)
+  })
+})
+
+// owr-ov-f (design/finish-audit-2026-12-03 BLOCKS F27; the override kit): another material that is no alternate of the line, used
+// with a reason — approved at once by the override (no yes asked, nobody named as its decider), through the database's
+// MaterialSubstitution_guard (NOT_ON_THE_LINE); issued later in its own command without asking again.
+describe('a substitute that is no alternate, with a reason (owr-ov-f, F27)', () => {
+  it('the office with inventory.substitution.override asks it with a reason and it is approved at once; a lot not usable and the floor stay refused', async () => {
+    const reason = 'Made-up: the contrast thread does for the hidden seams'
+    const thread = (await one<Json>(`SELECT id FROM "Item" WHERE "tenantId" = $1 AND code = 'SEED-THR-530'`, [A.tenant])).id as string
+    const colour = ((await admin<Json>(`SELECT id FROM "ItemColour" WHERE "itemId" = $1 ORDER BY code LIMIT 1`, [thread]))[0]?.id ?? null) as string | null
+    const threadLot = await addLot(thread, colour, `OV-THR-${run}`, '50', P.bulk)
+    const threadQuarantine = await addLot(thread, colour, `OV-THRQ-${run}`, '50', P.bulk, 'QUARANTINE')
+    const body = ask({ bomLineId: W.line20, toItemId: thread, ...(colour ? { toItemColourId: colour } : {}), quantity: '0.5', reason })
+    // Without the right, and on the floor: as before.
+    expect(paths(await no('picker', 'POST', '/inventory/substitutions', body, 409))).toEqual(['refusal/NOT_ON_THE_LINE'])
+    expect(paths(await no('tablet', 'POST', '/inventory/substitutions', { ...body, override: { reason, codes: ['NOT_ON_THE_LINE'] } }, 409))).toEqual(['refusal/NOT_ON_THE_LINE'])
+    // With the right: the warning; a lot that is not usable stays a stop (F40: no law in its words).
+    expect(paths(await no('overrider', 'POST', '/inventory/substitutions', body, 409))).toEqual(['override/NOT_ON_THE_LINE'])
+    const quarantined = await no('overrider', 'POST', '/inventory/substitutions', { ...body, toLotId: threadQuarantine, override: { reason, codes: ['NOT_ON_THE_LINE'] } }, 409)
+    expect(quarantined.issues).toEqual([{ path: 'refusal/LOT_NOT_USABLE', message: `Lot OV-THRQ-${run}: on quality hold. Only released stock stands in.` }])
+    // With the reason: approved at once.
+    const asked = await ok('overrider', 'POST', '/inventory/substitutions', { ...body, override: { reason, codes: ['NOT_ON_THE_LINE'] } }, 201)
+    expect(asked).toMatchObject({ approvedAtOnce: true, approval: { asked: false }, substitution: { status: 'APPROVED', kind: 'ALTERNATE', ruleAnswer: { may: false, held: ['NEEDS_APPROVAL'] } } })
+    const row = await one<Json>(`SELECT status::text, "alternateId", "toLotId", "decidedById", "approvalTaskId", "requestedById" FROM "MaterialSubstitution" WHERE id = $1`, [asked.substitution.id])
+    expect(row).toEqual({ status: 'APPROVED', alternateId: null, toLotId: null, decidedById: null, approvalTaskId: null, requestedById: PEOPLE.overrider })
+    expect(await admin<Json>(`SELECT after->'overridden' AS overridden, reason FROM "AuditLog" WHERE action = 'inventory.substitute' AND "recordId" = $1`, [asked.substitution.id])).toEqual([{ overridden: { codes: ['NOT_ON_THE_LINE'], reason }, reason }])
+    // Issued later with a lot named at the shelf, in another transaction: the substitution takes that lot without the code.
+    const issued = await ok('overrider', 'POST', `/inventory/substitutions/${asked.substitution.id}/issue`, { version: asked.substitution.version, lotId: threadLot }, 201)
+    expect(issued).toMatchObject({ issued: '0.5000', substitution: { status: 'ISSUED' } })
+    expect(await one<Json>(`SELECT status::text, "toLotId" FROM "MaterialSubstitution" WHERE id = $1`, [asked.substitution.id])).toEqual({ status: 'ISSUED', toLotId: threadLot })
+    expect(await admin<Json>(`SELECT "lotId" FROM "StockMove" WHERE id = ANY($1::uuid[])`, [issued.moveIds])).toEqual([{ lotId: threadLot }])
   })
 })

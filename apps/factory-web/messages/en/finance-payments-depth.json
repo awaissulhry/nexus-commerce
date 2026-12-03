@@ -946,10 +946,10 @@
     "waitsNoLevel": "Waits for a person: the customer has no trusted level."
   },
   "unlock": {
-    "done": "Deposit paid in full: production of {order} is unlocked.",
-    "donePlain": "Deposit paid in full: the order's production is unlocked.",
-    "note": "A deposit paid in full unlocks the production of {order} at once; the planners are told.",
-    "notePlain": "A deposit paid in full unlocks the order's production at once; the planners are told.",
+    "done": "Deposit paid in full on {order}.",
+    "donePlain": "Deposit paid in full on the order.",
+    "note": "This payment pays the deposit of {order} in full; the planners are told.",
+    "notePlain": "This payment pays the order's deposit in full; the planners are told.",
     "openWorkOrders": "Open its work orders"
   },
   "writeOff": {

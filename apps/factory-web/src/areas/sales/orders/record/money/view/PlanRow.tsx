@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { Banknote, Check, CircleAlert, Clock, Factory, Hand, Hourglass, Info, Receipt, Send, SlidersVertical, Truck, X } from 'lucide-react'
+import { Banknote, Check, CircleAlert, Clock, Hand, Hourglass, Info, Receipt, Send, SlidersVertical, Truck, X } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Button, ExpandToggle, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -75,7 +75,7 @@ export function PlanRowView({ row, order, model, actions, say, final }: { row: P
     )
   ) : null
 
-  const noteIcon = (tone: 'warning' | 'neutral', key: string) => (key.includes('production') || key.includes('extraWaits') || key.includes('depositMissing') ? <Factory size={13} aria-hidden /> : key.includes('holdsShipment') ? <Truck size={13} aria-hidden /> : tone === 'neutral' ? <Receipt size={13} aria-hidden /> : null)
+  const noteIcon = (tone: 'warning' | 'neutral', key: string) => (key.includes('holdsShipment') ? <Truck size={13} aria-hidden /> : tone === 'neutral' ? <Receipt size={13} aria-hidden /> : null)
   // owr-s2-37a step 4 (look round 6 S2-15; prototype rec.js:664-665 stepRow `.reqrow.payrow`): on the design face ONE row a step — its state
   // mark · "<b>Deposit · 30 %</b> · <b>€ 324</b>" with the due words small under it · the state chip · the ONE act · the row's own menu (the
   // other acts, kept: D12). The row with "Record a payment…" is the reader's turn (`.mine`). A request still unfolds to its steps and payments.

@@ -117,9 +117,13 @@ describe('the shipments part: Open · Shipped · Arrived · All', () => {
 
   it('a row in a few words: the orders it carries (the first alone on an older answer), the day it left else was made', () => {
     const row = { id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', partyName: 'Brand Alpha', salesOrderId: 'so-1', salesOrderNumber: 'SO-2026-0101', garments: 8, parcels: 2, carrierName: 'GLS', carrierCode: 'gls', shippedAt: '2026-11-25T09:00:00.000Z', createdAt: '2026-11-24T09:00:00.000Z' } as unknown as ShipmentRow
-    expect(shipmentLinesOf([row])).toEqual([{ id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 8, parcels: 2, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', place: null, leftAt: '2026-11-25T09:00:00.000Z', tracking: [] }])
-    // owb-ss-lm1a (ship.js shRow): where it goes and its tracking numbers
-    expect(shipmentLinesOf([{ ...row, shipTo: { city: 'Milan', country: 'IT' }, trackingNumbers: ['1Z999'] } as unknown as ShipmentRow])[0]).toMatchObject({ place: 'Milan, IT', tracking: ['1Z999'] })
+    expect(shipmentLinesOf([row])).toEqual([{ id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 8, parcels: 2, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', to: { kind: 'customer', name: 'Brand Alpha' }, leftAt: '2026-11-25T09:00:00.000Z', tracking: [], held: false, leg: null, expectedAt: null, arrivedAt: null, deliveredAt: null }])
+    // owb-ss-lm1a (ship.js shRow): its tracking numbers; owr-s3-fin2 (row 25; ship.js:56 destWord): where it goes — the customer's short
+    // name, our warehouse, or straight to the brand's customer
+    expect(shipmentLinesOf([{ ...row, shipTo: { city: 'Milan', country: 'IT' }, trackingNumbers: ['1Z999'] } as unknown as ShipmentRow])[0]).toMatchObject({ to: { kind: 'customer', name: 'Brand Alpha' }, tracking: ['1Z999'] })
+    expect(shipmentLinesOf([{ ...row, partyTradeName: 'Alpha' } as unknown as ShipmentRow])[0]!.to).toEqual({ kind: 'customer', name: 'Alpha' })
+    expect(shipmentLinesOf([{ ...row, leg: { warehouseName: 'Milan warehouse', state: 'AT_OUR_WAREHOUSE', arrivedAt: '2026-11-26T09:00:00.000Z', forwardedAt: null } } as unknown as ShipmentRow])[0]).toMatchObject({ to: { kind: 'warehouse', name: 'Milan warehouse' }, leg: 'AT_OUR_WAREHOUSE', arrivedAt: '2026-11-26T09:00:00.000Z' })
+    expect(shipmentLinesOf([{ ...row, deliverDirectly: true, shipTo: { city: 'Torino', country: 'IT', name: 'Rider Shop' }, held: true } as unknown as ShipmentRow])[0]).toMatchObject({ to: { kind: 'direct', name: 'Rider Shop' }, held: true })
     const two = { ...row, salesOrders: [{ id: 'so-1', number: 'SO-2026-0101', customerRef: null }, { id: 'so-2', number: 'SO-2026-0102', customerRef: null }], shippedAt: null, carrierName: null } as unknown as ShipmentRow
     expect(shipmentLinesOf([two])[0]).toMatchObject({ orders: ['SO-2026-0101', 'SO-2026-0102'], carrier: 'gls', at: '2026-11-24T09:00:00.000Z', leftAt: null })
   })

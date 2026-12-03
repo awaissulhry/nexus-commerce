@@ -17,6 +17,8 @@ export const manifest = defineManifest({
   'GET /production/order-structures': either,
   'GET /production/order-structures/people': manage,
   'GET /production/order-structures/changes': either,
+  // owr-s3-fin3 (finish audit row 21; prototype rules.js:130): the routes made on ONE product for ONE customer, read before the rules.
+  'GET /production/order-structures/customer-routes': either,
   'POST /production/order-structures': manage,
   'PATCH /production/order-structures/:structureId': manage,
   'POST /production/order-structures/:structureId/close': manage,

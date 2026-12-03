@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { amountMinor, businessDate, defineContract, id, input, instant, output, quantity } from '@nexus/factory-domain/core/contracts'
+import { amountMinor, businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import { HIDE_STATES } from '@nexus/factory-domain/inventory/issue/rules'
 import { ITEM_TRACKINGS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { DIFFERENCES, GOODS_RECEIPT_STATUSES, HOLD_REASONS, RECEIPT_LIMITS, RECEIPT_NOTE_CODES, REVERSAL_BLOCKERS } from '@nexus/factory-domain/inventory/receipts/rules'
@@ -80,6 +80,16 @@ export const lineInput = input({
   /** More than the order line's tolerance allows came: why it is taken. */
   differenceReason: text().optional(),
   note: text().nullish(),
+})
+
+/**
+ * owr-ov-fmig (BLOCKS F20; the office): what came, when it is not the order line's article or colour: received against the line
+ * as its substitute with a reason (`override` RECEIVE_OTHER_ARTICLE | RECEIVE_OTHER_COLOUR; inventory.receive.override). Another
+ * article keeps the line's base unit. Left out: the order line's article and colour.
+ */
+export const officeLineInput = lineInput.extend({
+  itemId: id().optional(),
+  itemColourId: id().nullish(),
 })
 
 // ---- views -------------------------------------------------------------------------------------------------------------------
@@ -246,10 +256,16 @@ export const recordReceiptContract = defineContract({
     /** When the goods arrived. Default now; never in the future. */
     receivedAt: instant().optional(),
     note: text(1000).nullish(),
-    lines: z.array(lineInput).min(1).max(RECEIPT_LIMITS.lines),
+    lines: z.array(officeLineInput).min(1).max(RECEIPT_LIMITS.lines),
     periodLockOverride: periodLockOverride.optional(),
     /** B-W2b-182: the supplier's SENT ship notice of this order it was prefilled from: RECEIVED once the receipt posts. */
     shipNoticeId: id().optional(),
+    /**
+     * owr-ov-fmig (the override kit): "Do it anyway…" — the stops passed with a reason: RECEIVE_ORDER_CHANGES_PROPOSED
+     * (inventory.receive), RECEIVE_ORDER_DECLINED | _RECEIVED | _CLOSED, RECEIVE_LINE_ENDED, RECEIVE_OTHER_ARTICLE |
+     * _COLOUR (inventory.receive.override), PPE_CERTIFICATE_NOT_BY_LOT (inventory.receive). Without it: 409 override/<CODE>.
+     */
+    override: overrideField().optional(),
   }),
   response: {
     201: recordAnswer,

@@ -67,17 +67,23 @@ export const readOrder = async (client: Client, orderId: string): Promise<OrderR
 export const seesOrderTeams = (context: OfficeContext, scope: OrderScope): boolean => mayOn(context, ORDERS_VIEW, scope) || mayOn(context, PRODUCTION_TEAMS_ASSIGN, scope)
 
 /** Late: its promise day is before today and it has not left. */
-const isLate = (order: Pick<OrderRow, 'status' | 'promiseDate'>, today: BusinessDate): boolean => order.promiseDate !== null && !isDone(order.status) && dayOf(order.promiseDate) < today
+export const isLate = (order: Pick<OrderRow, 'status' | 'promiseDate'>, today: BusinessDate): boolean => order.promiseDate !== null && !isDone(order.status) && dayOf(order.promiseDate) < today
 
-/** The baskets of these orders: per order its ACTIVE baskets in work (work order released or in progress) and how many it makes. */
-export async function basketsOfOrders(client: Client, orderIds: readonly string[]): Promise<Map<string, { readonly inWork: readonly { readonly id: string; readonly siteId: string }[]; readonly planned: number }>> {
-  const result = new Map<string, { inWork: { id: string; siteId: string }[]; planned: number }>()
+/** A work order on a chain: live (as chains/chains.ts LIVE_WORK) and placed on a line by the allocation board. */
+const ON_A_CHAIN: readonly string[] = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD']
+
+/**
+ * The baskets of these orders: per order its ACTIVE baskets in work (work order released or in progress) and how many it makes.
+ * owr-s3-fin2 (finish audit row 15; prototype teams.js:61 "on a chain"): `onChain` — a live work order of the order runs on a line.
+ */
+export async function basketsOfOrders(client: Client, orderIds: readonly string[]): Promise<Map<string, { readonly inWork: readonly { readonly id: string; readonly siteId: string }[]; readonly planned: number; readonly onChain: boolean }>> {
+  const result = new Map<string, { inWork: { id: string; siteId: string }[]; planned: number; onChain: boolean }>()
   if (orderIds.length === 0) return result
   // A fee line (tooling, set-up, freight) makes nothing: only the lines that make garments count.
   const lines = await client.salesOrderLine.findMany({ where: { orderId: { in: [...orderIds] }, kind: { not: 'FEE' } }, select: { id: true, orderId: true, quantity: true } })
   const sizes = lines.length === 0 ? [] : await client.workOrderSize.findMany({ where: { salesOrderLineId: { in: lines.map((line) => line.id) } }, select: { workOrderId: true, salesOrderLineId: true, quantity: true } })
   const workOrderIds = [...new Set(sizes.map((size) => size.workOrderId))]
-  const workOrders = workOrderIds.length === 0 ? [] : await client.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, status: true, styleId: true } })
+  const workOrders = workOrderIds.length === 0 ? [] : await client.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, status: true, styleId: true, lineId: true } })
   const styleIds = [...new Set(workOrders.map((order) => order.styleId))]
   const smallPartsOf = new Map(styleIds.length === 0 ? [] : (await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, productType: true, productTypeProfile: { select: { smallParts: true } } } })).map((style) => [style.id, isSmallPartsType(style.productType as string, style.productTypeProfile?.smallParts)]))
   const live = workOrders.filter((order) => order.status !== 'CANCELLED')
@@ -94,7 +100,8 @@ export async function basketsOfOrders(client: Client, orderIds: readonly string[
       .filter((size) => workOrderOf.get(size.workOrderId)?.status !== 'CANCELLED')
       .reduce((sum, size) => sum + (smallPartsOf.get(workOrderOf.get(size.workOrderId)?.styleId ?? '') === true ? 1 : size.quantity), 0)
     const fromLines = lines.filter((line) => line.orderId === orderId).reduce((sum, line) => sum + Number(line.quantity), 0)
-    result.set(orderId, { inWork: inWork.map((bundle) => ({ id: bundle.id, siteId: bundle.siteId })), planned: ownBundles.length > 0 ? ownBundles.length : fromCells > 0 ? fromCells : fromLines })
+    const onChain = [...ownWorkOrders].some((id) => { const order = workOrderOf.get(id); return order !== undefined && order.lineId !== null && ON_A_CHAIN.includes(order.status) })
+    result.set(orderId, { inWork: inWork.map((bundle) => ({ id: bundle.id, siteId: bundle.siteId })), planned: ownBundles.length > 0 ? ownBundles.length : fromCells > 0 ? fromCells : fromLines, onChain })
   }
   return result
 }
@@ -255,6 +262,7 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
       late: isLate(order, today),
       started: order.status !== 'CONFIRMED',
       share: teamShown ? share : null,
+      onChain: baskets.get(order.id)?.onChain ?? false,
     })
     const noTeam = {
       team: null,

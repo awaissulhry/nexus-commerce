@@ -175,7 +175,7 @@ describe('F-OM-201: the windows on the page', () => {
   })
 
   it('the words of every window, refusal and field exist in both languages', () => {
-    const happens: Record<MoneyPlanAct, readonly string[]> = { REPLACE_DEPOSIT: ['replaced', 'asked', 'waits'], MOVE_DUE: ['together', 'overdue'], ASK_AGAIN: ['asked', 'waits'], ADD_STEP: ['taken', 'request'], CHANGE_STEP: ['rest', 'request'], REMOVE_STEP: ['earlier', 'rest'], RENAME_STEP: ['printed'], UNDO_OPEN: ['cancelled', 'shipment'], CHANGE_TERMS: ['remade', 'total'], ACCEPT_SHORT: ['paid', 'owed', 'td02'] }
+    const happens: Record<MoneyPlanAct, readonly string[]> = { REPLACE_DEPOSIT: ['replaced', 'asked'], MOVE_DUE: ['together', 'overdue'], ASK_AGAIN: ['asked'], ADD_STEP: ['taken', 'request'], CHANGE_STEP: ['rest', 'request'], REMOVE_STEP: ['earlier', 'rest'], RENAME_STEP: ['printed'], UNDO_OPEN: ['cancelled', 'shipment'], CHANGE_TERMS: ['remade', 'total'], ACCEPT_SHORT: ['paid', 'owed', 'td02'] }
     const keys = [
       ...MONEY_PLAN_ACTS.flatMap((act) => [`hand.${act}.go`, `hand.${act}.never`, ...happens[act].map((key) => `hand.${act}.happens.${key}`), ...(act === 'MOVE_DUE' ? ['hand.MOVE_DUE.toldLive', 'hand.MOVE_DUE.toldNone'] : [`hand.${act}.told`]), ...(act === 'ACCEPT_SHORT' ? ['hand.ACCEPT_SHORT.title', 'hand.ACCEPT_SHORT.titleWords'] : [`hand.${act}.title`])]),
       'hand.ASK_AGAIN.holds', 'hand.ACCEPT_SHORT.goWords', 'hand.REMOVE_STEP.happens.noDeposit',
@@ -186,7 +186,7 @@ describe('F-OM-201: the windows on the page', () => {
       ...['BANK_CHARGES', 'ROUNDING', 'OTHER'].map((why) => `hand.why.${why}`),
       ...['whatHappens', 'customer', 'neverLabel', 'reason', 'whyHint', 'who', 'whoCode', 'thePlan', 'ba.title', 'ba.now', 'ba.after', 'ba.none', 'ba.new', 'ba.removed', 'ba.reading', 'ba.failed', 'ba.waits'].map((key) => `hand.${key}`),
       'stepUp.plan', 'stepUp.terms', 'notice.planChanged', 'notice.undone',
-      'undo.title', 'undo.go', 'undo.happens.reversed', 'undo.happens.open', 'undo.happens.production', 'undo.told', 'undo.never',
+      'undo.title', 'undo.go', 'undo.happens.reversed', 'undo.happens.open', 'undo.told', 'undo.never',
       'lock.label', 'lock.hint', 'lock.problem', 'payment.undo', 'payment.open', 'payment.copyRef', 'payment.more', 'payments.more',
       'link.contact', 'link.contactHint', 'link.usual', 'link.option',
       // F-OM-fx3 (W-11, W-14): the deposit as it is now, the tolerance, the who line, the TD02 under a payment.

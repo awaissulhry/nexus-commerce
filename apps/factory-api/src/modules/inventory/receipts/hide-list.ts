@@ -55,7 +55,7 @@ export const text = (value: CellValue | undefined): string | null => (value === 
 
 /** The order a list names (by number, in the company) with its leather lines' facts, read only. */
 export async function orderOf(client: Reader, companyId: string, number: string) {
-  const order = await client.purchaseOrder.findFirst({ where: { companyId, number: { equals: number, mode: 'insensitive' } }, select: { id: true, number: true, companyId: true, siteId: true, status: true, partyId: true } })
+  const order = await client.purchaseOrder.findFirst({ where: { companyId, number: { equals: number, mode: 'insensitive' } }, select: { id: true, number: true, companyId: true, siteId: true, status: true, revision: true, partyId: true } })
   if (!order) return null
   const { lines, received } = await readOrderLines(client, order.id)
   const items = await readItems(client, lines.map((line) => line.itemId))
@@ -136,7 +136,8 @@ async function checkList(client: CommandTx, rows: readonly CheckRow[], companyId
   const before = await receivedHides(client, facts.order.id, rows.map((row) => String(row.key.tanneryNumber ?? row.values.tanneryNumber)))
   const fresh = rows.map((row) => !before.has(String(row.key.tanneryNumber ?? row.values.tanneryNumber)))
   const allFresh = (issue: RowIssue) => answers.forEach((list, index) => (fresh[index] ? list.push(issue) : undefined))
-  const problem = receivingProblem(facts.order.status as PurchaseOrderStatus)
+  // owr-ov-fmig (BLOCKS F13): a revision being changed takes goods too; the other stops are passed only on a receipt, not here.
+  const problem = receivingProblem(facts.order.status as PurchaseOrderStatus, facts.order.revision)
   if (problem) allFresh({ column: 'order', message: `${facts.order.number}: ${problem}` })
   if (!can(actor, INVENTORY_RECEIVE, { companyId: facts.order.companyId, siteId: facts.order.siteId })) allFresh({ column: 'order', message: `Receiving goods at the site of ${facts.order.number} needs the right to receive goods there.` })
   // An order that receives nothing now (or not by this person): its lines are not judged.

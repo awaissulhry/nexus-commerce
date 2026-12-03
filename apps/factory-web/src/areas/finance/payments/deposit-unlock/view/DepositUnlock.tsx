@@ -7,10 +7,9 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { PAY_DEPTH, PAY_DEPTH_NAMESPACES } from '../../riba/depth'
 
 /**
- * "Deposit paid unlocks production" (design finance.payments pop:record "… and 'Deposit paid unlocks production' (W2b)",
- * page.conn "Production — Deposit paid unlocks the order"; B-W2b-402 FIN-128): in Record a payment, when the payment pays an
- * order's deposit in full, the words that say what follows — the order's work orders may be released (the work orders'
- * deposit gate reads the request paid at once; the planners are told). Words only: nothing more is written.
+ * "Deposit paid" (design finance.payments pop:record (W2b), page.conn; B-W2b-402 FIN-128): in Record a payment, when the payment
+ * pays an order's deposit in full, the words that say what follows — the deposit is paid and the planners are told. owr-s2-f15dep
+ * (the Owner's word 2026-12-03): production never waits for a deposit, so nothing is "unlocked". Words only: nothing more is written.
  */
 export function DepositUnlockNote({ orderNumber }: { orderNumber: string | null }) {
   return (
@@ -30,8 +29,8 @@ function Note({ orderNumber }: { orderNumber: string | null }) {
 }
 
 /**
- * The recorded payment's line when it paid a deposit (page.conn "Production — Deposit paid unlocks the order"): production of
- * the order is unlocked, with its work orders one click away for a person who may see them.
+ * The recorded payment's line when it paid a deposit (page.conn): the deposit of the order is paid, with its work orders one click
+ * away for a person who may see them.
  */
 export function DepositUnlocked({ prefix, orderNumber, workOrders }: { prefix: string; orderNumber: string | null; workOrders: boolean }) {
   return (

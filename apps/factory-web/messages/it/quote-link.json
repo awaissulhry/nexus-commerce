@@ -119,8 +119,7 @@
     "kind": "Tipo",
     "copy": "Copia {what}",
     "copyShort": "Copia",
-    "noBank": "Le coordinate bancarie seguono per email.",
-    "production": "La produzione inizia quando l'acconto è ricevuto."
+    "noBank": "Le coordinate bancarie seguono per email."
   },
   "decline": {
     "title": "Rifiutate questo preventivo",

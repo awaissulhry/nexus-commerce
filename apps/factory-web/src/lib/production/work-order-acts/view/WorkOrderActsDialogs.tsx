@@ -19,6 +19,7 @@ import { SplitDialog } from '../../../../areas/production/work-orders/every-shif
 import { SHIFT_NAMESPACE } from '../../../../areas/production/work-orders/every-shift/model'
 import { CloseParts } from '../../../../areas/production/work-orders/close/view/CloseParts'
 import { cancelHeld } from '../model'
+import { DoItAnywayWindow } from '../../../window-shell/view/DoItAnywayWindow' // owr-ov-b1
 
 /** Words are the order page's (`orders` wo.*); a phrase may name another catalogue (`production:error.changed`). */
 const NS = 'orders'
@@ -88,7 +89,11 @@ function ActsDialogs({ model, actions }: { model: WorkOrderActsModel; actions?: 
       return <LiftHoldDialog holdId={null} parts={parts} onCancel={close} onLift={actions?.onLiftHold} onRetry={() => actions?.onRetryDialog?.()} />
     case 'release':
       return dialog.workOrder.value ? (
-        <ReleaseDialog workOrder={dialog.workOrder.value} check={dialog.check ?? { value: null, problem: null }} busy={dialog.busy} problem={dialog.problem} listChecks onCancel={close} onRelease={actions?.onRelease} onRetry={() => actions?.onRetryDialog?.()} />
+        <>
+          <ReleaseDialog workOrder={dialog.workOrder.value} check={dialog.check ?? { value: null, problem: null }} busy={dialog.busy} problem={dialog.problem} listChecks onCancel={close} onRelease={actions?.onRelease} onRetry={() => actions?.onRetryDialog?.()} />
+          {/* owr-ov-b1 (the override kit, BLOCKS B13, B14, B16): the release's passable stops, with a reason kept in the history. */}
+          <ReleaseAnyway dialog={dialog} actions={actions} />
+        </>
       ) : (
         <ReadingDialog dialog={dialog} actions={actions} />
       )
@@ -292,3 +297,17 @@ function OrderHoldDialog({ model, open, actions }: { model: WorkOrderActsModel; 
   return <HoldDialog numbers={[...plan.numbers]} workOrderIds={[...plan.ids]} parts={parts} onCancel={() => actions?.onCloseOrderHold?.()} onPlace={actions?.onPlaceOrderHold} notes={notes} heldBy={plan.ids.length === 0 && plan.held ? words(plan.held.words) : null} />
 }
 // ---- end F-OO-108
+
+/** owr-ov-b1: "Do it anyway…" over Release… — the stops this person may pass, a reason, "Release anyway". */
+function ReleaseAnyway({ dialog, actions }: { dialog: ActsDialog; actions?: WorkOrderActsActions }) {
+  const t = useScopedT('production')
+  return (
+    <DoItAnywayWindow
+      open={Boolean(dialog.anyway)}
+      onClose={() => actions?.onCloseAnyway?.()}
+      warnings={dialog.anyway?.warnings ?? []}
+      act={{ words: t('release.anyway'), run: (override) => actions?.onReleaseAnyway?.(override), busy: dialog.busy }}
+    />
+  )
+}
+

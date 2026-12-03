@@ -96,6 +96,8 @@ model Employee {
   skills              EmployeeSkill[]        @relation("EmployeeSkillHolder")
   trainedSkills       EmployeeSkill[]        @relation("EmployeeSkillTrainer")
   machineAuthorisations MachineAuthorisation[]
+  // owr-s3-fin3: the departments the person can work in (EmployeeDepartment below).
+  canWorkIn           EmployeeDepartment[]
   // W2b plantcare.prisma, plant.prisma (wave 14/16): the routing rules that send machine requests to them or escalate to
   // them, the requests routed to them.
   routingRulesAsTechnician   RequestRoutingRule[] @relation("RequestRoutingRuleTechnician")
@@ -330,6 +332,34 @@ model TeamMember {
 
   @@index([tenantId, teamId])
   @@index([tenantId, employeeId])
+}
+
+/// owr-s3-fin3 (finish audit row 6, "Way B"; prototype org.js:176-177 "Can work in", :328 personSkill): a department a person can
+/// work in, pressed on by the office (people.employees.manage) on the person's profile — from `since`; pressed off: `until` (the row
+/// stays: who and when, nothing deleted). One row in force per person and department (the command's lock; two presses of the same
+/// person wait for each other). NOT a skill and not a level: the qualification check, pay, efficiency and instructions stay on the
+/// skills (skills.prisma), untouched. The floor never reads this table: the Me page's "I can work in" is the API's read of the
+/// signed-in worker's own rows.
+model EmployeeDepartment {
+  id           String    @id @db.Uuid
+  tenantId     String    @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  employeeId   String    @db.Uuid
+  /// A department of the tenant (its company's, or the whole factory's).
+  departmentId String    @db.Uuid
+  /// Pressed on: when and by whom.
+  since        DateTime  @db.Timestamptz(3)
+  createdById  String?   @db.Uuid
+  /// Pressed off: when and by whom (the API sets both; a row pressed off stays as it is).
+  until        DateTime? @db.Timestamptz(3)
+  endedById    String?   @db.Uuid
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+
+  employee   Employee   @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  department Department @relation(fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, employeeId, departmentId, since])
+  @@index([tenantId, employeeId])
+  @@index([tenantId, departmentId])
 }
 
 /// A person lent to another line of their site for some hours or days (MES-210; design "Loan to another line"): from

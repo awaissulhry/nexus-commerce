@@ -25,7 +25,7 @@ const PREVIEW: PrintPreview = {
   problems: [],
   refused: false,
   needsMaterialReason: false,
-  needsMeasurementReason: false,
+  overrideCodes: [],
   baskets: { count: 13, lines: [{ salesOrderLineId: 'line-1', label: 'Race suit', baskets: 12 }, { salesOrderLineId: 'line-2', label: 'Gloves', baskets: 1 }] },
   pages: [
     // owr-s3-25 (25A, 26A): the race suit's work order is still to make (the design's form of the number); the gloves' is made (its number).
@@ -71,7 +71,7 @@ const model = (preview: PrintPreview, reason = '', over: Partial<PrintStartViewM
   ...over,
 })
 const MATERIAL = { code: 'MATERIAL', class: 'WARN' as const, workOrderNumber: 'WO-2026-0042', words: 'Not enough leather in stock for WO-2026-0042.' }
-const DEPOSIT = { code: 'DEPOSIT', class: 'MONEY' as const, workOrderNumber: null, words: 'The deposit of this order is not paid yet.' }
+const CREDIT = { code: 'CREDIT_HOLD', class: 'MONEY' as const, workOrderNumber: null, words: 'The customer is on credit hold.' } // owr-s2-f15dep: MONEY = the credit hold only
 
 export const designScreen = defineDesignScreen<PrintStartViewModel>({
   screen: 'SCR-owb-print-start',
@@ -81,7 +81,7 @@ export const designScreen = defineDesignScreen<PrintStartViewModel>({
     { id: 'ready', label: 'Ready: two pieces, one page placed by a person', model: model(PREVIEW), note: 'A tap on a design page opens Place the scan code at that piece.' },
     { id: 'design-waits', label: 'The design waits for the customer', model: model({ ...PREVIEW, designWaits: true }), note: 'A warning: it never stops the print.' },
     { id: 'warn', label: 'A material warning asks for a reason', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }), note: 'The act waits until 3 characters are typed.' },
-    { id: 'refused', label: 'Refused: must be fixed first', model: model({ ...PREVIEW, problems: [DEPOSIT, MATERIAL], refused: true }), note: 'Must be fixed first · Warnings, in words.' },
+    { id: 'refused', label: 'Refused: must be fixed first', model: model({ ...PREVIEW, problems: [CREDIT, MATERIAL], refused: true }), note: 'Must be fixed first · Warnings, in words.' },
     { id: 'at-cutting', label: 'Basket cards print at cutting on this site', model: model({ ...PREVIEW, basketsAtPrint: false, baskets: { count: 0, lines: [] } }) },
     // owr-s3-23 (look S2 round 7, P-7): work released before and never printed — no page, no basket to make.
     { id: 'no-cards', label: 'Nothing to print: 0 pages and 0 basket cards', model: model({ ...PREVIEW, pages: [], placed: { done: 0, of: 0 }, baskets: { count: 0, lines: [] } }, '', { pieces: [], sampleSteps: [] }), note: 'The sentence says 0 basket cards, so no sample card is drawn.' },

@@ -51,6 +51,7 @@ import { useFlowWords } from '../../flow-words' // owr-s2-4 step 3 (O10)
 import { LineMenuButton, type LineMenu } from '../LineMenu'
 import { money } from '../../../../quotes/model' // owr-s2-37a step 2: "€ 560" as the design writes money (eur())
 import { currencyMarkOf } from '../../lines-charge' // owr-s2-37a step 2: the "€" before the price field
+import { OwnCell, useLinesWords, type LineRow, type OrderLinesActions, type OwnColumn } from '../../../../../../lib/order-lines' // owr-s2-f2a: S1's ONE own cell
 
 /**
  * F-OL-02 (Order LINES lane; 10-design-tab §3–§8) — one style's card: its head (the picture opens large, the name opens the style,
@@ -81,6 +82,20 @@ export interface LinesCtx {
   readonly colleague: string | null
   /** F-OL-09: the server's figures of THIS draft once its preview answered (price readers); null: the client estimate fills the gap. */
   readonly figures: ServerFigures | null
+  /** owr-s2-f2a (finish row 5): the customer's own columns on the order; absent: none drawn. */
+  readonly own?: LinesOwn
+}
+
+/**
+ * owr-s2-f2a (finish row 5; prototype rec.js:372, oplus.js:24): the customer's own columns on a confirmed order's lines — the columns
+ * in order, each saved line's values as the ONE lines table's row (`orderLineRowsOf`), why they are held (null: a value saves at once,
+ * through `actions.onOwnValue`), and the writes. A new or removed row reads "—".
+ */
+export interface LinesOwn {
+  readonly columns: readonly OwnColumn[]
+  readonly rows: ReadonlyMap<string, LineRow>
+  readonly held: string | null
+  readonly actions?: OrderLinesActions
 }
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
@@ -157,7 +172,7 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
   // today's per-size editor for the card (its first box focused). A card the draft changed opens on the per-size editor by itself.
   const [perSize, setPerSize] = useState<string | null>(null)
   const oneSizes = !!model.flow && perSize === null && !cardChangedOf(card, ctx.draft)
-  const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow /* owr-s2-16b: the design's Material column */, !!model.flow /* owr-s2-30: the notes icon at the row's end */)
+  const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow /* owr-s2-16b: the design's Material column */, !!model.flow /* owr-s2-30: the notes icon at the row's end */, ctx.own?.columns ?? [] /* owr-s2-f2a */)
   const locks = locksOfCard(card, ctx.freeze)
   useEffect(() => {
     if (perSize === null) return
@@ -222,7 +237,7 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
  * out of its cell. The colour column takes the rest and never goes under COLOUR_MIN: on a narrow screen the table scrolls inside its
  * card (the colour column and the row's ⋯ stay in view), instead of crushing the colour names.
  */
-const COL_WIDTH: Readonly<Record<Exclude<Column['key'], 'colour'>, number>> = Object.freeze({ size: 64, sizes: 200, pieces: 64, material: 140 /* owr-s2-16b */, unitPrice: 150 /* owr-s2-16b: room for its "agreed" tag; owr-s2-30: the tag before the box, on its line (prototype rec.js:378) */, lineTotal: 108, readyBy: 92, notes: 44 /* owr-s2-30 */, more: 44 })
+const COL_WIDTH: Readonly<Record<Exclude<Column['key'], 'colour'>, number>> = Object.freeze({ size: 64, sizes: 200, pieces: 64, material: 140 /* owr-s2-16b */, own: 128 /* owr-s2-f2a (prototype rec.js:364) */, unitPrice: 150 /* owr-s2-16b: room for its "agreed" tag; owr-s2-30: the tag before the box, on its line (prototype rec.js:378) */, lineTotal: 108, readyBy: 92, notes: 44 /* owr-s2-30 */, more: 44 })
 const COLOUR_MIN = 160
 const tableMinWidth = (columns: readonly Column[]): number => columns.reduce((sum, column) => sum + (column.key === 'colour' ? COLOUR_MIN : COL_WIDTH[column.key]), 0)
 
@@ -354,6 +369,13 @@ function HeadCell({ column, ctx }: { column: Column; ctx: LinesCtx }) {
       return <SizesHead />
     case 'material':
       return <MaterialHead />
+    case 'own':
+      // owr-s2-f2a (finish row 5; prototype rec.js:379 `own.map((c) => <th>${c.name}</th>)`): the customer's own column, by its name.
+      return (
+        <th scope="col" className="fw-lt-own">
+          {column.own?.name}
+        </th>
+      )
     case 'pieces':
       return (
         <th scope="col" className="fw-lt-num">
@@ -559,6 +581,8 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen, onPer
     }
     case 'material':
       return <MaterialCell row={row} ctx={ctx} />
+    case 'own':
+      return <OwnFactCell column={column} row={row} ctx={ctx} />
     case 'notes':
       // owr-s2-30 (look round 5 S2-13; prototype rec.js:375 `lacts`): the line's notes icon at the row's end — it opens the notes fold.
       return (
@@ -634,6 +658,21 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen, onPer
         </td>
       )
   }
+}
+
+/**
+ * owr-s2-f2a (finish row 5; prototype rec.js:372 `cell(i, 'x.' + c.id, …, { lc: c, lock: !lcMay(o.cust) })`): one own column's value of a
+ * saved line — S1's ONE cell (a select for yes / no and a choice, a field else; held: the value as words). A new or removed row: "—".
+ */
+function OwnFactCell({ column, row, ctx }: { column: Column; row: CardRow; ctx: LinesCtx }) {
+  const words = useLinesWords()
+  const own = column.own
+  const line = row.kind === 'line' && !row.removed ? (ctx.own?.rows.get(row.line.id) ?? null) : null
+  return (
+    <td className="fw-lt-fact fw-lt-own" data-label={own?.name}>
+      {line && own ? <OwnCell column={own} row={line} seq={line.seq} held={ctx.own?.held ?? null} words={words} actions={ctx.own?.actions} /> : <span className="fw-lt-muted">—</span>}
+    </td>
+  )
 }
 
 /** A line's pieces with my cells (a removed line: its pieces as saved). */

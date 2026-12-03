@@ -423,7 +423,7 @@ describe('owr-: the rest\'s rights — D11\'s seven lines, the chat groups (R25,
   const partnerHolders = (name: string) => PARTNER_ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as Permission)).map((entry) => entry.key).sort()
   const anyHolders = (name: string) => SYSTEM_ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as Permission)).map((entry) => entry.key)
   const OFFICE_NEW = ['production.baskets.takeBackOwn', 'threads.groups.manage', 'threads.groups.manageOwn', 'threads.erased.read']
-  const PORTAL_NEW = ['portal.chatGroups.manage', 'portal.orderPeople.manage', 'portal.brandCustomers.view', 'portal.brandCustomers.manage']
+  const PORTAL_NEW = ['portal.chatGroups.manage', 'portal.chatGroups.start', 'portal.orderPeople.manage', 'portal.brandCustomers.view', 'portal.brandCustomers.manage']
 
   it('declares each new right once, in its area, with its risk; only the take-back is shared with the floor', () => {
     expect(OFFICE_NEW.map((name) => [name, FACTORY_PERMISSIONS.get(name)?.area, FACTORY_PERMISSIONS.get(name)?.risk, FACTORY_PERMISSIONS.get(name)?.partner ?? false])).toEqual([
@@ -435,6 +435,7 @@ describe('owr-: the rest\'s rights — D11\'s seven lines, the chat groups (R25,
     ])
     expect(PORTAL_NEW.map((name) => [name, FACTORY_PERMISSIONS.get(name)?.area, FACTORY_PERMISSIONS.get(name)?.risk, FACTORY_PERMISSIONS.get(name)?.partner])).toEqual([
       ['portal.chatGroups.manage', 'portal', 'write', true],
+      ['portal.chatGroups.start', 'portal', 'write', true],
       ['portal.orderPeople.manage', 'portal', 'write', true],
       ['portal.brandCustomers.view', 'portal', 'read', true],
       ['portal.brandCustomers.manage', 'portal', 'write', true],
@@ -498,6 +499,14 @@ describe('owr-: the rest\'s rights — D11\'s seven lines, the chat groups (R25,
       for (const name of ['threads.groups.manage', 'threads.groups.manageOwn']) expect(templateOf(key)?.permissions ?? [], `${key} ${name}`).not.toContain(name)
     }
     expect(partnerHolders('portal.chatGroups.manage')).not.toContain('customer-designer')
+  })
+
+  it('owr-s1-c5 (finish audit CHAT row 10): every customer role starts a group of its own — never a supplier, workshop, guest, office or floor role', () => {
+    expect(partnerHolders('portal.chatGroups.start')).toEqual(['customer-admin', 'customer-buyer', 'customer-designer', 'customer-finance', 'customer-production', 'customer-quality', 'customer-viewer'])
+    for (const key of ['supplier-orders', 'supplier-invoices', 'supplier-quality', 'supplier-admin', 'subcontractor-jobs', 'subcontractor-admin', 'guest-accountant', 'partner-comment', 'partner-upload', 'partner-approve']) expect(partnerHolders('portal.chatGroups.start'), key).not.toContain(key)
+    expect(holders('portal.chatGroups.start')).toEqual([])
+    // It is no reader of every group: portal.chatGroups.manage stays the Buyer's (and the Admin's) alone.
+    expect(partnerHolders('portal.chatGroups.manage')).toEqual(['customer-admin', 'customer-buyer'])
   })
 
   it('D1 a: nobody but the Owner holds threads.erased.read — no office, floor or partner template', () => {

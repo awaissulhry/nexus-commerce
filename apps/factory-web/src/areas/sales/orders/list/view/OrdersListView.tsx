@@ -461,11 +461,11 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
               />
             ),
           },
-          whereItIs: { role: 'subtitle' as const, draw: (row: OrderRow) => <QCardChips row={row} t={t} s={s} prefix={model.prefix} doorHref={latest.current.model.doorHref} today={model.today} /> },
+          whereItIs: { role: 'subtitle' as const, draw: (row: OrderRow) => <QCardChips row={row} t={t} s={s} prefix={model.prefix} doorHref={latest.current.model.doorHref} /> },
           ...Object.fromEntries(['picture', 'customer', 'subject', 'status', 'brand', 'promised', 'urgency', 'customerUrgency', 'madeToMeasure', 'newMessages', 'more'].map((id) => [id, hidden])),
         }
       }
-      const where = (row: OrderRow, half: 'chips' | 'pieces') => <WhereItIsCell row={row} t={t} s={s} half={half} mark={latest.current.model.marks?.[row.id]} prefix={model.prefix} doorHref={latest.current.model.doorHref} today={model.today} />
+      const where = (row: OrderRow, half: 'chips' | 'pieces') => <WhereItIsCell row={row} t={t} s={s} half={half} mark={latest.current.model.marks?.[row.id]} prefix={model.prefix} doorHref={latest.current.model.doorHref} />
       return {
         ...base,
         picture: { role: 'hidden' as const }, // drawn in the block below, at its left (the card's top row is the number and ⋯)
@@ -1529,7 +1529,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     whereTextOf(row, { status: (status) => t(`status.${status}`), stage: (stage) => pw(`parts.stage.${stage}`), health: (chip) => pw(`parts.health.${chip}`), byHand: (stage) => t('list.byHand.phone', { stage }) })
   // F-CW-102: the chips cell — the host's marks and review door (chip 3), today (a deposit overdue), a dense cell beside the dock.
   const WhereCell = ({ data }: ICellRendererParams<OrderRow>) =>
-    data ? <WhereItIsCell row={data} t={t} s={s} statusShown={statusShown /* F-CP-107 (cp-fx16) */} waitingShown={waitingShown && !phone /* cw fx5 (W-29) */} mark={latest.current.model.marks?.[data.id]} prefix={prefix} doorHref={latest.current.model.doorHref} today={model.today} now={now} dense={!!model.preset?.dense} line={design /* owr-s2-34: the design's ONE line */} /> : null
+    data ? <WhereItIsCell row={data} t={t} s={s} statusShown={statusShown /* F-CP-107 (cp-fx16) */} waitingShown={waitingShown && !phone /* cw fx5 (W-29) */} mark={latest.current.model.marks?.[data.id]} prefix={prefix} doorHref={latest.current.model.doorHref} now={now} dense={!!model.preset?.dense} line={design /* owr-s2-34: the design's ONE line */} /> : null
   const WaitingCell = ({ data }: ICellRendererParams<OrderRow>) => (data ? <WaitingOnCell row={lockedNameNow() ? { ...data, partyName: lockedNameNow()! } : data /* cw fx5 (W-8) */} mark={latest.current.model.marks?.[data.id]} prefix={prefix} doorHref={latest.current.model.doorHref} s={s} now={now} /> : null)
   const SupervisorColumn = ({ data }: ICellRendererParams<OrderRow>) => (data && m ? <SupervisorCell row={data} s={s} marks={m} /> : null)
   // ---- end F-SA-275
