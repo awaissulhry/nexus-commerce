@@ -109,12 +109,26 @@ export function pictureFileProblem(file: FileFacts | null, target: { readonly co
   return null
 }
 
-/** The records whose files may be an order's picture: the order, its lines, its request(s) and their lines. */
-async function orderOwnRecords(db: Reader, orderId: string): Promise<Set<string>> {
+/**
+ * The order's OWN records (ONE rule): the order, its lines, its request(s) and their lines — whose files may be the order's picture,
+ * and (owr-s2-fl8) go with an approval asked on the order (platform/approvals-out/samples.ts: "Send the design for approval" sends the
+ * order's picture, often a LINE's design page; the approval's own walls stay — priced, measurement sheets).
+ */
+export async function orderOwnFileRecords(db: Reader, orderId: string): Promise<{ readonly type: string; readonly id: string }[]> {
   const lines = await db.salesOrderLine.findMany({ where: { orderId }, select: { id: true } })
   const requests = await db.portalOrderRequest.findMany({ where: { salesOrderId: orderId }, select: { id: true } })
   const requestLines = requests.length > 0 ? await db.portalOrderRequestLine.findMany({ where: { requestId: { in: requests.map((row) => row.id) } }, select: { id: true } }) : []
-  return new Set([orderId, ...lines.map((row) => row.id), ...requests.map((row) => row.id), ...requestLines.map((row) => row.id)])
+  return [
+    { type: 'SalesOrder', id: orderId },
+    ...lines.map((row) => ({ type: 'SalesOrderLine', id: row.id })),
+    ...requests.map((row) => ({ type: 'PortalOrderRequest', id: row.id })),
+    ...requestLines.map((row) => ({ type: 'PortalOrderRequestLine', id: row.id })),
+  ]
+}
+
+/** The ids of the order's own records (the picture rule checks the file's record id). */
+async function orderOwnRecords(db: Reader, orderId: string): Promise<Set<string>> {
+  return new Set((await orderOwnFileRecords(db, orderId)).map((record) => record.id))
 }
 
 /** The records whose files may be a request's picture: the request and its lines. */
