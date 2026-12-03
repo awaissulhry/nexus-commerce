@@ -35,6 +35,9 @@ export type ThreadHead = z.infer<typeof headSchema>
 // unknown one is said plainly, never a failed read): the card and the feed name each in words.
 const skippedSchema = z.object({ name: z.string(), contentType: z.string(), sizeBytes: z.number().int(), reason: z.string() })
 export const officeMessageSchema = messageSchema.extend({
+  // owr-s1-c2 (S5's look18 N10): the thread the message is on — an order chat also shows its work orders' floor notes, and a read mark
+  // names a message of the order's OWN thread only (else the server answers 400).
+  threadId: z.string().optional(),
   erased: z.boolean().optional(),
   // ---- owr-s1-5 (S1-contract § 3–4; owr-s1-2 / -3): deleted for everyone (`deleted.at`; the owner's `byName` and `deletedText`, D1 a), a floor
   // note of the order's work order (`withFloor=true`), the writer's profile key. Optional: an older API never breaks the read.

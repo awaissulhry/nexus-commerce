@@ -63,9 +63,11 @@ import { shownFactoryAuthorsFor } from '../chat/faces'
 // ---- end owr-s1-1
 // ---- owr-s1-2: a quiet line's person as a face; never their id as an argument.
 import { authorFacesFor } from '../chat/faces'
-import { portalQuietArgs, quietWhomOf } from '@nexus/factory-domain/threads/quiet-lines'
+import { portalQuietArgs, quietActorOf, quietWhomOf } from '@nexus/factory-domain/threads/quiet-lines'
 import type { Face, FaceReader } from '@nexus/factory-domain/threads/chat/faces'
 import { PERSON_QUIET_KEYS } from '../threads'
+import { LINE_QUIET_KEYS, quietLineIdOf, quietLineWordsOf, type QuietLineWords } from '../threads' // owr-s1-c2
+import type { FaceBook } from '../chat/faces' // owr-s1-c2
 import { deletionsOf, maskedMessage, notHiddenFor } from '../chat/deleted' // R18: deleted for everyone / for me
 // ---- end owr-s1-2
 // ---- owr-s1-3 (S1 the chat, server B): @ mentions in a portal post (s3.2) and voice messages from the composer (s3.3).
@@ -215,13 +217,57 @@ export async function minePosts(request: FastifyRequest, caller: PartnerCaller, 
   return new Set(audits.map((row) => row.recordId))
 }
 
+// ---- owr-s1-c2 (finish audit CHAT row 2 + the walk's W3; prototype chat.js:47 sysLine, core.js:491, ui.js:97 msgFace) ---------------
+/**
+ * What the portal's feed may name, read ONCE per page in the tenant's scope after the partner's own read (as the faces): `whos` — the
+ * people who made the page's quiet lines that THE face rule names for this reader (the reader, the customer's own people, an office
+ * person given to the customer; a hidden face, a floor worker or the system: absent, the side's words); `lines` — the lines the quiet
+ * lines name (words and pieces, never a price; this thread's sales order only); `roles` — a NAMED factory writer's role in words.
+ */
+interface PortalNamed {
+  readonly whos: ReadonlyMap<string, { readonly name: string; readonly you: boolean }>
+  readonly lines: ReadonlyMap<string, QuietLineWords>
+  readonly roles: ReadonlyMap<string, { readonly en: string; readonly it: string }>
+}
+const NO_NAMED: PortalNamed = { whos: new Map(), lines: new Map(), roles: new Map() }
+
+/** The faces the page's quiet lines may name (see PortalNamed). */
+function namedWhos(book: FaceBook | null, actorIds: readonly string[]): Map<string, { name: string; you: boolean }> {
+  return new Map(actorIds.flatMap((userId) => {
+    const face = book?.of(userId)
+    return face && !face.hidden && face.name ? [[userId, { name: face.name, you: face.you }] as const] : [] // the name only: never an id
+  }))
+}
+
+/** A named factory writer's role by message (its face key `u:<id>` in this answer); a customer's person or "The factory": none. */
+function namedRoles(book: FaceBook | null, keys: ReadonlyMap<string, string | null>): Map<string, { en: string; it: string }> {
+  const out = new Map<string, { en: string; it: string }>()
+  for (const [messageId, key] of keys) {
+    if (!key?.startsWith('u:')) continue
+    const face = book?.of(key.slice(2))
+    if (face && face.side === 'FACTORY' && !face.hidden && face.role) out.set(messageId, { en: face.role.en, it: face.role.it })
+  }
+  return out
+}
+
+/** The lines the page's quiet lines name, in the tenant's scope (the office's own reader); fails closed (no words) on any error. */
+async function portalQuietLines(request: FastifyRequest, tenantId: string, ref: RecordRef, rows: readonly MessageRow[]): Promise<Map<string, QuietLineWords>> {
+  if (ref.type !== 'SalesOrder' || !rows.some((row) => quietLineIdOf(row) !== null)) return new Map()
+  try {
+    return await systemCallerOf(request)(tenantId).withClient((db) => quietLineWordsOf(db, { recordType: ref.type, recordId: ref.id }, rows))
+  } catch {
+    return new Map()
+  }
+}
+// ---- end owr-s1-c2
+
 /**
  * owr-s1-1 step 4 (THE face rule, S1-contract § 0): a message of ours names its writer only when they are given to this customer (an
  * open pool row: `shown`, read in the tenant's scope after the partner read); a system message, a nameless one and one of an office
  * person not given to the customer answer `name: null, hidden: true` (the web draws "The factory") — old messages too. The party's own
  * messages keep their writer's name. `shown` null: not read — every factory name stays hidden (fails closed).
  */
-function messageViewOf(_caller: PartnerCaller, row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, mine: ReadonlySet<string>, links: MessageLinks = NO_LINKS, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = new Map(), /* owr-s1-1 */ shown: ReadonlySet<string> | null = null, /* owr-s1-2 */ whoms: ReadonlyMap<string, Face> | null = null, /* owr-s1-2 */ faceKeys: ReadonlyMap<string, string | null> | null = null): PartnerMessageView {
+function messageViewOf(_caller: PartnerCaller, row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, mine: ReadonlySet<string>, links: MessageLinks = NO_LINKS, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = new Map(), /* owr-s1-1 */ shown: ReadonlySet<string> | null = null, /* owr-s1-2 */ whoms: ReadonlyMap<string, Face> | null = null, /* owr-s1-2 */ faceKeys: ReadonlyMap<string, string | null> | null = null, /* owr-s1-c2 */ portalNamed: PortalNamed = NO_NAMED): PartnerMessageView {
   const side = sideOf(row.direction)
   const linked = (id: string | null) => (id ? (links.linked.get(id) ?? null) : null) // B-TH-050
   const named = side !== 'COMPANY' || (shown?.has(row.id) ?? false) // owr-s1-1
@@ -229,14 +275,26 @@ function messageViewOf(_caller: PartnerCaller, row: MessageRow, attachments: Rea
   // person's id never reaches the portal as an argument.
   const event = feedEventOf(row, quiet)
   const whomId = quietWhomOf(row)
+  const actorId = event ? quietActorOf(row) : null // owr-s1-c2
+  const lineId = event ? quietLineIdOf(row) : null // owr-s1-c2
   return {
     id: row.id,
     side,
-    event: event ? { ...event, args: portalQuietArgs(event.args), ...(PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (whoms?.get(whomId) ?? null) : null } : {}) } : null, // owb- po2.3
+    event: event
+      ? {
+          ...event,
+          args: portalQuietArgs(event.args),
+          ...(PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (whoms?.get(whomId) ?? null) : null } : {}),
+          // owr-s1-c2: who made the change, when THE face rule names them for this reader (else null: the side's words).
+          who: actorId ? (portalNamed.whos.get(actorId) ?? null) : null,
+          ...(LINE_QUIET_KEYS.has(event.key) ? { line: lineId ? (portalNamed.lines.get(lineId) ?? null) : null } : {}),
+        }
+      : null, // owb- po2.3
     channel: row.channel,
     author: { name: named ? row.authorName : null, mine: mine.has(row.id), hidden: !named },
     // owr-s1-2: the writer's Face key for this reader (THE face rule: `factory:<n>` for a factory person not given to the customer).
     authorFaceKey: faceKeys?.get(row.id) ?? null,
+    authorRole: portalNamed.roles.get(row.id) ?? null, // owr-s1-c2 (walk W3): a named factory writer's role
     body: row.bodyText,
     bodyHtml: row.bodyHtml,
     attachments: row.attachmentFileIds.flatMap((fileId) => {
@@ -331,22 +389,25 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   // owr-s1-2: ONE face book of the answer, in the tenant's scope after the read — the writers' keys (the quotes' too) and the people the
   // page's quiet lines added or took out (THE face rule).
   const whomIds = [...new Set(read.shown.flatMap((row) => quietWhomOf(row) ?? []))]
+  const actorIds = [...new Set(read.shown.flatMap((row) => quietActorOf(row) ?? []))] // owr-s1-c2: who made each quiet line
   const faced = await authorFacesFor(request as CommandCaller, caller.context.tenantId, portalFaceReaderOf(caller), [
     ...read.shown.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: row.channel, quiet: row.eventKey !== null })),
     ...quoted.map((source) => ({ id: source.id, authorKind: source.authorKind, authorName: source.authorName, channel: source.channel })),
-  ], whomIds)
+  ], [...new Set([...whomIds, ...actorIds])])
   const whoms = new Map(whomIds.flatMap((userId) => {
     const face = faced.book?.of(userId)
     return face ? [[userId, face] as const] : []
   }))
   const links = finishedLinks(read.links, { erased, mine, walled, shown: shownNames })
+  // owr-s1-c2: who made each quiet line, the lines they name, the named factory writers' roles (one tenant read for the lines).
+  const named: PortalNamed = { whos: namedWhos(faced.book, actorIds), lines: await portalQuietLines(request, caller.context.tenantId, ref, read.shown), roles: namedRoles(faced.book, faced.keys) }
   // ---- end tw-s S.1
   const mentionFaces = read.named.size === 0 ? new Map() : await portalMentionFacesOf(chatReaderOf(request), read.named) // owr-s1-3 s3.2
   return {
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
     // owr-s1-3's @ faces first, then owr-s1-2's blank of a deleted message (its @ too) and the quoted writers' Face keys.
-    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}) }, read.gone.get(row.id), null), faced.keys)),
+    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}) }, read.gone.get(row.id), null), faced.keys)),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,

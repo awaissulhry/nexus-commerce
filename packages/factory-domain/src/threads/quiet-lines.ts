@@ -7,9 +7,12 @@
  *
  * A quiet line is a SYSTEM message shared with the customer (audience PARTNER) carrying `eventKey` (one of QUIET_LINE_KEYS) and
  * `eventArgs` (ids and short values only, never words: the web draws them in EN/IT; ONE JSON object — the database's guard G12).
- * `eventArgs.by` says which side caused it (CUSTOMER or FACTORY). owb-po-f1b: `eventArgs.actorId` keeps the person who caused it, for
- * the OFFICE feed only (it names them: `who`); `feedEventOf` never answers it, so the portal never reads who. The keys below are the
- * list the web may copy.
+ * `eventArgs.by` says which side caused it (CUSTOMER or FACTORY). owb-po-f1b: `eventArgs.actorId` keeps the person who caused it;
+ * `feedEventOf` never answers it (no reader reads the id). The OFFICE feed names them (`who`). owr-s1-c2 (finish audit CHAT row 2, the
+ * lead's word 12-03; prototype chat.js:47 sysLine, core.js:491): the PORTAL's feed names them too, as a face, ONLY when THE face rule
+ * names that person for the portal reader — the reader ("You …"), the customer's own people, an office person the owner gave to the
+ * customer; anyone else (an office person not given to it, a floor worker, the system) stays the side ("The factory"). The keys below
+ * are the list the web may copy.
  */
 
 // owr-s1-2 (S1 THE CHAT, S1-contract § 1 "Quiet lines"): + a person added to / taken out of a chat (an order's or a group's people);

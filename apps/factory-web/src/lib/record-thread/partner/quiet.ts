@@ -4,7 +4,8 @@ import { isQuietLineKey, QUIET_SIDES, type QuietLineKey } from '@nexus/factory-d
  * owb-po6.4 (design § 5zi F "a change that speaks in the chat"; R61 a) — a quiet line in the customer's conversation: a small line in the
  * middle, with its time, no bubble, no face. Its words come from the event's key and args (`event: { key, args, count }`, server po2.3;
  * the keys are the domain's ONE list `QUIET_LINE_KEYS`), never from the stored English body. The side is said, never a person: "The
- * factory" (any office person) or "Your team" (`args.by`: FACTORY | CUSTOMER). An unknown key draws nothing. Pure.
+ * factory" (any office person) or "Your team" (`args.by`: FACTORY | CUSTOMER) — owr-s1-c2: or the person, when the read names them
+ * (`who`). An unknown key draws nothing. Pure.
  */
 
 export interface QuietEvent {
@@ -14,6 +15,17 @@ export interface QuietEvent {
   readonly count: number
   /** owr-s1-5 (owr-s1-2 `quiet.personAdded` / `quiet.personTakenOut`): the person added or taken out — a Face; null / absent: none. */
   readonly whom?: QuietFace | null | undefined
+}
+
+/** owr-s1-c2: the portal's event — it may also name who made the change and the line (the office's `who` is a name: OfficeQuietEvent). */
+export interface PortalQuietEvent extends QuietEvent {
+  /**
+   * owr-s1-c2 (finish audit CHAT row 2; prototype chat.js:47 sysLine): who made the change, when the portal may name them — the reader
+   * (`you`), the customer's own people, an office person given to the customer (the server's face rule); null / absent: the side.
+   */
+  readonly who?: QuietFace | null | undefined
+  /** owr-s1-c2: a line's quiet line names the line (its words and pieces, never a price); null / absent: none. */
+  readonly line?: { readonly words: string; readonly pieces: number } | null | undefined
 }
 
 /** owr-s1-5: the face a person line names (S1-contract § 1 Face: the name, the reader, a factory person not given to the brand). */
@@ -36,12 +48,21 @@ export function whomOf(whom: QuietFace | null | undefined, t: Words): string | n
 
 type Words = (key: string, params?: Readonly<Record<string, string | number>>) => string
 
-/** The line's words in the reader's language, or null (an unknown key, a side the read does not name: nothing is drawn). */
-export function quietLineOf(event: QuietEvent | null | undefined, t: Words): string | null {
+/**
+ * The line's words in the reader's language, or null (an unknown key: nothing is drawn). owr-s1-c2 (prototype chat.js:47 sysLine,
+ * core.js:491): the person who made it when the read names them — "You added Sam Sales", "Sam Sales added a line: Race suit, 1 piece"
+ * — else the side ("The factory added a line" · "Your team …"); a line's own words when the read sends them.
+ */
+export function quietLineOf(event: PortalQuietEvent | null | undefined, t: Words): string | null {
   if (!event || !isQuietLineKey(event.key)) return null
   const key: QuietLineKey = event.key
+  const suffix = key.slice('quiet.'.length)
   const whom = whomOf(event.whom, t) // owr-s1-5
-  return [t(`quiet.${key.slice('quiet.'.length)}.${sideOf(event)}`, whom !== null ? { whom } : undefined), ...detailsOf(event, t)].join('')
+  const params = whom !== null ? { whom } : undefined
+  const who = event.who && !event.who.hidden && event.who.name ? event.who : null
+  const head = who?.you ? t(`quiet.mine.${suffix}`, params) : who ? t(`quiet.named.${suffix}`, { who: who.name!, ...(params ?? {}) }) : t(`quiet.${suffix}.${sideOf(event)}`, params)
+  const named = event.line ? { ...event, args: { ...event.args, words: event.line.words, pieces: event.line.pieces } } : event
+  return [head, ...detailsOf(named, t)].join('')
 }
 
 /** owb-f1d: the office's event carries `who` (server f1b, office feed only): the person who made the change, or null (the side then). */

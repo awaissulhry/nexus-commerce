@@ -154,6 +154,17 @@ export const quietEventView = output({
    */
   whom: faceView.nullable().optional(),
 })
+/**
+ * owr-s1-c2 (finish audit CHAT row 2; prototype chat.js:47 sysLine, core.js:491): the PORTAL's quiet line names who made the change
+ * when THE face rule lets the portal name them — the reader (`you`: "You …"), one of the customer's own people, an office person the
+ * owner gave to the customer — as a face (`who`); anyone else (an office person not given to it, a floor worker, the system): null, the
+ * side's words ("The factory"). Only the name and `you` — no id. A line's quiet line names the line (its words and pieces, never a price), as the office's does.
+ */
+export const portalQuietEventView = quietEventView.extend({
+  /** The name and whether it is the reader — never an id, never a face key (the portal draws "You …" or "<name> …"). */
+  who: output({ name: z.string(), you: z.boolean() }).nullable().optional(),
+  line: output({ words: z.string(), pieces: z.number().int() }).nullable().optional(),
+})
 /** owb-po-f1b: the office's quiet line also names the person who caused it (`who`: their display name; null when none was kept). The
  * portal's feed answers `quietEventView` (partner/contract.ts): never `who`. */
 export const officeQuietEventView = quietEventView.extend({
