@@ -349,6 +349,7 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
         draft={model.releaseDraft ?? { quantity: '', serialIds: [], note: '' }}
         overridden={inspection.overridden}
         canRelease={model.can.garmentsRelease}
+        canPassPapers={model.can.passPapers}
         busy={model.busy}
         problem={dialog?.kind === 'release' ? model.dialogProblem : null}
         lines={model.dialogLines}

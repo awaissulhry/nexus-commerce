@@ -46,14 +46,16 @@ describe('the checklist in four groups (QHS-050)', () => {
 describe('the bench plan: every garment of the lot (the AQL sample is W2b)', () => {
   it('takes the finished garments not yet released as the lot, the whole lot when it is small', () => {
     expect(suggestedLot({ finished: 48, released: 6, pieces: 50 })).toBe(42)
-    expect(suggestedLot({ finished: null, released: 0, pieces: 50 })).toBe(1)
+    // owr-ov-d1 (BLOCKS D1): a routing with no scanned operation counts the pieces as finished (before: a lot of 1, then refused).
+    expect(suggestedLot({ finished: null, released: 0, pieces: 50 })).toBe(50)
+    expect(suggestedLot({ finished: null, released: 8, pieces: 50 })).toBe(42)
     // No table is claimed in W1: the whole lot, no defect accepted, until the inspector states the customer's plan.
     expect(suggestedPlan(6)).toEqual({ lotSize: 6, sampleSize: 6, inspectionLevel: '100%', aqlMajor: '0', aqlMinor: '0', acceptMajor: 0, acceptMinor: 0 })
     expect(suggestedPlan(1000)).toMatchObject({ sampleSize: 1000, acceptMajor: 0, acceptMinor: 0 })
   })
 
   it('every plan passes the domain\'s plan rules; the sample follows the lot, the acceptance numbers stay within it', () => {
-    for (const lot of [1, 2, 9, 30, 120, 600, 5000]) expect(planProblems(suggestedPlan(lot), { pieces: lot, finished: lot }), String(lot)).toEqual([])
+    for (const lot of [1, 2, 9, 30, 120, 600, 5000]) expect(planProblems(suggestedPlan(lot), { pieces: lot }), String(lot)).toEqual([])
     const plan = withPlanValue(withPlanValue(suggestedPlan(48), 'acceptMinor', 2), 'lotSize', 5)
     expect(plan).toMatchObject({ lotSize: 5, sampleSize: 5, acceptMinor: 2 })
     expect(withPlanValue(plan, 'acceptMajor', 9).acceptMajor).toBe(5)
@@ -110,7 +112,8 @@ describe('Hold lot at the bench (B-W2a-75; design floor.final "Hold lot": a reas
   it('holds the open inspection\'s lot, else the finished garments not yet released (at least one)', () => {
     expect(holdQuantity({ lotSize: 24 }, { finished: 48, released: 0, pieces: 48 })).toBe(24)
     expect(holdQuantity(null, { finished: 48, released: 12, pieces: 48 })).toBe(36)
-    expect(holdQuantity(null, { finished: null, released: 0, pieces: 10 })).toBe(1)
+    // owr-ov-d1 (BLOCKS D1): no scanned operation — the pieces count as finished.
+    expect(holdQuantity(null, { finished: null, released: 0, pieces: 10 })).toBe(10)
   })
 })
 

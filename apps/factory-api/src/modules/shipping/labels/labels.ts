@@ -1,5 +1,6 @@
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { LABEL_CONTENT_TYPES, type CarrierLabel } from '@nexus/factory-domain/ports/carrier'
@@ -33,7 +34,9 @@ import { labelFilesOf, labelsView, latestStatuses, readLabelFacts, readLabelParc
 import { collectedProblems, voidAllPlan, voidAllProblems, voidOutcomeWords } from '@nexus/factory-domain/shipping/shipments/void'
 import { expectedDeliveryOf, shipmentEtaOf, trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking'
 import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
-import { assertCarrierRules } from '../validate/validate'
+import { carrierRuleChecks } from '../validate/validate'
+// owr-ov-d1 (BLOCKS D41): the override kit — the carrier pre-check is a warning, "Buy anyway, the carrier decides".
+import { passChecks } from '../../../platform/overrides/overrides'
 // B-W2b-400 (LOG-033, LOG-038, LOG-041, LOG-042): the booking (who the carrier bills, the services, the values).
 import { auditBooking, bookingForBuy, withBooking } from '../services/booking'
 
@@ -61,6 +64,8 @@ export interface BuyBody {
   readonly version?: number | undefined
   /** Only these parcels (default: every parcel without a label). */
   readonly parcelIds?: readonly string[] | undefined
+  /** owr-ov-d1 (BLOCKS D41): "Buy anyway, the carrier decides" — our carrier pre-check passed with the reason (the override kit). */
+  readonly override?: OverrideInput | undefined
 }
 
 export interface BuyAnswer extends LabelsView {
@@ -108,8 +113,11 @@ export async function buyLabels(runtime: { carrier: CarrierRuntime; files: Files
   const todo = parcelsToLabel(read.parcels).filter((parcel) => body.parcelIds === undefined || body.parcelIds.includes(parcel.id))
   const fields = buyFieldProblems(read.facts, todo)
   if (fields.length > 0) throw new ValidationError(fields.length === 1 ? fields[0]!.message : 'The labels cannot be bought as the shipment stands.', fields)
-  // B-W2b-390 (LOG-045): every parcel checked against its carrier's rules before anything is bought (409 in words).
-  assertCarrierRules(read.facts, todo)
+  // B-W2b-390 (LOG-045): every parcel checked against its carrier's rules before anything is bought (409 in words) —
+  // owr-ov-d1 (BLOCKS D41): warnings (`override/CARRIER_<CODE>`) until the office says why; the command below records them.
+  const carrierChecks = carrierRuleChecks(read.facts, todo)
+  const unpassed = overrideOutcome(carrierChecks, body.override).refused
+  if (unpassed.length > 0) throw new OverrideNeededError(unpassed)
   // B-W2b-390 (LOG-035): a site in test mode has its labels made by the TEST carrier: no account, nothing sent or charged.
   const testMode = read.facts.testMode === true
   const accountId = testMode ? null : read.accountId!
@@ -175,6 +183,8 @@ export async function buyLabels(runtime: { carrier: CarrierRuntime; files: Files
         // B-W2b-390: TEST labels are recorded only while the site is still in test mode (read under a share lock: a switch
         // to live labels waits for this command, or this command reads the switch and records nothing).
         if (testMode) await assertStillInTestMode(tools, current.siteId)
+        // owr-ov-d1 (BLOCKS D41): every audit row of the buy carries the warnings passed and the reason.
+        await passChecks(tools, carrierChecks, body.override)
         const recorded = await recordBought(tools, current, accountId, bought)
         surplus = recorded.surplus
         // B-W2b-400: who the carrier billed and which services the labels carried.

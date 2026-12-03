@@ -1,4 +1,4 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { isLabelled, parcelsToLabel, type LabelFacts, type LabelParcel } from '@nexus/factory-domain/shipping/labels/labels'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import { carrierRuleProblems, checkShipment, type CheckFacts, type CheckProblem } from '@nexus/factory-domain/shipping/validate/rules'
@@ -14,17 +14,11 @@ import { readShipment } from '../store'
  *   read    office and floor (shipping.pack): each parcel without a label checked against its carrier's rules (postal codes,
  *           the recipient's phone, weight, sizes) and the shipment's own fields (the addresses, the service); every
  *           problem with its code and words; `printable` when a label may be bought now
- *   buy     labels.ts calls assertCarrierRules after W1's field checks and before any carrier (or the TEST carrier): a
- *           parcel the carrier's rules refuse stops the whole buy with a 409 in words (`refusal/<CODE>` per problem):
- *           nothing is bought for a shipment that cannot leave complete
+ *   buy     labels.ts reads carrierRuleChecks after W1's field checks and before any carrier (or the TEST carrier): a
+ *           parcel the carrier's rules would refuse stops the whole buy with a 409 in words — owr-ov-d1 (BLOCKS D41): as
+ *           WARNINGS (`override/CARRIER_<CODE>`, the override kit): our limits are starting values (`verified: false`),
+ *           so the office may "Buy anyway, the carrier decides" with a reason; nothing is bought until then
  */
-
-const conflictOf = (problems: readonly CheckProblem[]): DomainError =>
-  new DomainError(
-    'conflict',
-    problems.length === 1 ? problems[0]!.words : `The carrier would refuse these parcels: ${problems.map((problem) => problem.words).join(' ')}`,
-    problems.map((problem) => ({ path: `refusal/${problem.code}`, message: problem.words })),
-  )
 
 /** The check's facts from the buy's facts (the parcels to label now). */
 const checkFactsOf = (facts: LabelFacts, parcels: readonly LabelParcel[]): CheckFacts => ({
@@ -35,10 +29,14 @@ const checkFactsOf = (facts: LabelFacts, parcels: readonly LabelParcel[]): Check
   parcels,
 })
 
-/** B-W2b-390 (LOG-045): refuses a buy (409 in words) when the carrier's rules would refuse one of the parcels. */
-export function assertCarrierRules(facts: LabelFacts, parcels: readonly LabelParcel[]): void {
-  const problems = carrierRuleProblems(checkShipment(checkFactsOf(facts, parcels)))
-  if (problems.length > 0) throw conflictOf(problems)
+/**
+ * B-W2b-390 (LOG-045) → owr-ov-d1 (BLOCKS D41): what the carrier's rules would refuse, as warnings the office may pass with a
+ * reason (core/overrides CheckResult; one per kind of problem, `CARRIER_<CODE>`, its parcels' words together). Empty: none.
+ */
+export function carrierRuleChecks(facts: LabelFacts, parcels: readonly LabelParcel[]): CheckResult[] {
+  const byCode = new Map<string, CheckProblem[]>()
+  for (const problem of carrierRuleProblems(checkShipment(checkFactsOf(facts, parcels)))) byCode.set(problem.code, [...(byCode.get(problem.code) ?? []), problem])
+  return [...byCode].map(([code, problems]) => ({ code: `CARRIER_${code}`, words: problems.map((problem) => problem.words).join(' '), overridable: true }))
 }
 
 /** Why no carrier label applies to the shipment (null: one does). */

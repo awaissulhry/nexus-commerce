@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { DDT_FREIGHT, DDT_REASONS, DOCUMENT_LANGUAGES, REFERENCE_KINDS } from '@nexus/factory-domain/documents/model'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { DDT_SOURCE_TYPES, MAX_OTHER_GOODS } from '@nexus/factory-domain/shipping/ddt/sources'
@@ -60,6 +60,8 @@ const ddtRequest = input({
   periodLockOverride: periodLockOverride.optional(),
   /** owb- (S3 ss1 step 1.4): with `ship`, the warnings the person saw and goes on with (PAYMENT_DUE_AT_SHIP: a payment due). */
   overrides: overridesSchema,
+  /** owr-ov-d1 (BLOCKS D15): with `ship`, "The papers travel" — PPE papers not on file passed with the reason (the override kit). */
+  override: overrideField().optional(),
 })
 
 const address = output({ line1: z.string(), line2: z.string().nullable().optional(), postalCode: z.string(), city: z.string(), province: z.string().nullable().optional(), country: z.string() })
@@ -173,7 +175,9 @@ export const shipContract = defineContract({
   // back) and why, when more than 15 minutes back (3 to 500 characters).
   // owb- (S3 ss1 step 1.4; settle L2): + the warnings passed on (`overrides`): a payment due before shipping is a 409 of warnings
   // (issue path warning/PAYMENT_DUE_AT_SHIP) until the body names it; the way to our own warehouse first never asks it.
-  body: input({ version, periodLockOverride: periodLockOverride.optional(), shippedAt: instant().optional(), reason: z.string().trim().max(500).nullish(), overrides: overridesSchema }),
+  // owr-ov-d1 (BLOCKS D15): + `override` — "The papers travel": PPE papers not on file passed with the reason (the override kit;
+  // compliance.gates.override).
+  body: input({ version, periodLockOverride: periodLockOverride.optional(), shippedAt: instant().optional(), reason: z.string().trim().max(500).nullish(), overrides: overridesSchema, override: overrideField().optional() }),
   response: { 200: oneShipment },
 })
 

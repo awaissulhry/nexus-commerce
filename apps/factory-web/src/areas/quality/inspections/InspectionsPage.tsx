@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+// owr-ov-d1 (BLOCKS D2): the override kit's window — "Inspect anyway" over a lot above the garments scanned as finished.
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
@@ -166,6 +170,7 @@ function InspectionsContainer() {
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const request = useRef<AbortController | null>(null)
   const createKey = useRef<string | null>(null)
+  const [createWarnings, setCreateWarnings] = useState<readonly OverrideWarning[] | null>(null)
   const reverseKey = useRef<string | null>(null)
   const ruleKey = useRef<string | null>(null)
   const kind = viewKind(view)
@@ -406,7 +411,7 @@ function InspectionsContainer() {
     }
   }, [api, returnDraft, returnRecord?.value])
 
-  const create = useCallback(async () => {
+  const create = useCallback(async (override?: OverrideInput) => {
     // B-W2b-127 (design qi-new "In-line (W2b)"): an OPEN in-process check the line tablet answers; it opens its record.
     if (newDraft.kind === 'INLINE') {
       setBusy(true)
@@ -443,14 +448,23 @@ function InspectionsContainer() {
     try {
       const inspection = await openInspection(
         api,
-        { workOrderId: newDraft.workOrderId, ...sampling, note: newDraft.note.trim() || null, ...(newDraft.assignee ? assigneeBody(newDraft.assignee) : {}), ...(newDraft.dueAt ? { dueAt: newDraft.dueAt } : {}) },
+        { workOrderId: newDraft.workOrderId, ...sampling, note: newDraft.note.trim() || null, ...(newDraft.assignee ? assigneeBody(newDraft.assignee) : {}), ...(newDraft.dueAt ? { dueAt: newDraft.dueAt } : {}), ...(override ? { override } : {}) },
         createKey.current,
       )
       createKey.current = null
+      setCreateWarnings(null)
       setDialog(null)
       setNewDraft(NEW_DRAFT)
       router.push(`${prefix}/quality/inspections/${encodeURIComponent(inspection.id)}?tab=checks`)
     } catch (error) {
+      // owr-ov-d1 (BLOCKS D2): warnings that may be passed open "Do it anyway…"; the press sends it again with the reason.
+      const warnings = overrideWarningsOf(error)
+      if (warnings) {
+        createKey.current = null
+        setCreateWarnings(warnings)
+        return
+      }
+      setCreateWarnings(null)
       if (!isApiError(error) || error.kind !== 'conflict') createKey.current = null
       setDialogProblem(isApiError(error) && (error.kind === 'conflict' || error.kind === 'invalid') ? 'new.problem.refused' : problemKey(error))
       if (isApiError(error)) setDialogLines(error.issues.map((issue) => issue.message ?? '').filter(Boolean))
@@ -865,6 +879,12 @@ function InspectionsContainer() {
         onDueClose: () => setDue(null),
         onDueCell: (row, dueAt) => void dueCell(row, dueAt),
       }}
+    />
+    <DoItAnywayWindow
+      open={createWarnings !== null}
+      onClose={() => setCreateWarnings(null)}
+      warnings={createWarnings ?? []}
+      act={{ words: t('new.create'), run: (override) => void create(override), busy }}
     />
     <PlaceHold
       open={hold !== null}

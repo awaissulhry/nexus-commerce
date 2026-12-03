@@ -25,6 +25,7 @@ import {
   impactLines,
   NEW_DRAFT,
   newProblems,
+  lotOverFinished,
   nextLimit,
   recordAbilities,
   releaseHeld,
@@ -130,6 +131,10 @@ describe('the record: held reasons before the click, the sign and release drafts
     expect(releaseHeld(FINAL.cells[2]!, OWNER)).toEqual({ key: 'held.gateOpen', params: { count: 2, check: 'LABELS' } })
     expect(releaseHeld(FINAL_SECOND.cells[1]!, OWNER)).toEqual({ key: 'held.gateOpen', params: { count: 1, check: 'SECOND_PERSON' } })
     expect(releaseHeld(FINAL.cells[1]!, VIEWER)).toEqual({ key: 'held.noRelease' })
+    // owr-ov-d1 (BLOCKS D15): PPE papers not on file hold the release only for who may not pass them ("The papers travel").
+    const papers = { ...FINAL.cells[1]!, checks: FINAL.cells[1]!.checks.map((check) => (check.code === 'DOCUMENTS' ? { ...check, state: 'OPEN' as const } : check)) }
+    expect(releaseHeld(papers, OWNER)).toEqual({ key: 'held.gateOpen', params: { count: 1, check: 'DOCUMENTS' } })
+    expect(releaseHeld(papers, { ...OWNER, passPapers: true })).toBeNull()
     expect(releaseProblems({ quantity: '9', serialIds: [], note: '' }, FINAL.cells[1]!)).toEqual(['release.problem.tooMany'])
     expect(releaseProblems({ quantity: '0', serialIds: [], note: '' }, FINAL.cells[1]!)).toEqual(['release.problem.quantity'])
   })
@@ -174,13 +179,21 @@ describe('the release rule (Owner answer Q1): loosening asks a reason, then a co
 })
 
 describe('New inspection', () => {
-  it('the lot fits the finished garments; the sample fits the lot; acceptance numbers whole', () => {
+  it('the lot fits the pieces; the sample fits the lot; acceptance numbers whole', () => {
     expect(finishedOf(WO_CELLS)).toBe(24)
     expect(newProblems(NEW_DRAFT, null)).toEqual(['new.problem.workOrder'])
-    const draft = { ...NEW_DRAFT, workOrderId: 'x', lotSize: '30', sampleSize: '40', acceptMajor: '0', acceptMinor: '' }
-    expect(newProblems(draft, 24)).toEqual(['new.problem.lotOverFinished', 'new.problem.sampleOverLot', 'new.problem.accept'])
-    expect(newProblems({ ...draft, lotSize: '24', sampleSize: '5', acceptMinor: '1' }, 24)).toEqual([])
-    expect(newProblems({ ...draft, lotSize: '5', sampleSize: '6', acceptMinor: '1' }, 24)).toEqual(['new.problem.sampleOverLot'])
+    const draft = { ...NEW_DRAFT, workOrderId: 'x', lotSize: '41', sampleSize: '50', acceptMajor: '0', acceptMinor: '' }
+    expect(newProblems(draft, WO_CELLS.pieces)).toEqual(['new.problem.lotOverPieces', 'new.problem.sampleOverLot', 'new.problem.accept'])
+    expect(newProblems({ ...draft, lotSize: '24', sampleSize: '5', acceptMinor: '1' }, WO_CELLS.pieces)).toEqual([])
+    expect(newProblems({ ...draft, lotSize: '5', sampleSize: '6', acceptMinor: '1' }, WO_CELLS.pieces)).toEqual(['new.problem.sampleOverLot'])
+  })
+
+  it('owr-ov-d1 (BLOCKS D2): a lot above the garments scanned as finished is a warning, never a hold; no scanned step is none (D1)', () => {
+    const draft = { ...NEW_DRAFT, workOrderId: 'x', lotSize: '30', sampleSize: '5', acceptMajor: '0', acceptMinor: '1' }
+    expect(newProblems(draft, WO_CELLS.pieces)).toEqual([])
+    expect(lotOverFinished(draft, finishedOf(WO_CELLS))).toBe(6)
+    expect(lotOverFinished({ lotSize: '24' }, 24)).toBeNull()
+    expect(lotOverFinished(draft, null)).toBeNull()
   })
 })
 

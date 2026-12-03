@@ -373,7 +373,8 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
         maker: t('gate.start'),
       }
       const heldOf = (main: OrderModel['main']): string | null => {
-        if (main === 'othersOpen') return t('gate.held.othersOpen')
+        // owr-ov-d1 (BLOCKS D5): another inspector's open inspection no longer holds Start (a warning line says it).
+        if (main === 'othersOpen') return !model.can.record ? t('role.record') : order.made ? t('maker.made') : model.online ? null : t('offline.held')
         if (main === 'maker') return t('maker.made')
         if (main === null) return model.can.record ? t('gate.held.nothing') : t('role.record')
         if (!model.online && main !== 'release') return t('offline.held')
@@ -388,6 +389,11 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
             </TaskLine>
           ) : null}
           <HoldLines order={order} t={t} time={time} />
+          {order.main === 'othersOpen' && order.open ? (
+            <TaskLine tone="warning" icon={<ShieldAlert />}>
+              {t('gate.othersOpen', { label: order.open.label })}
+            </TaskLine>
+          ) : null}
           <OrderCard order={order} t={t} />
           {order.made ? (
             <TaskLine tone="danger" icon={<UserRoundX />}>

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { DEFECT_CLASSES, INSPECTION_RESULTS, INSPECTION_STATUSES } from '@nexus/factory-domain/quality/final/rules'
 import { CHECK_STATES, FOUR_EYES_RULES, RELEASE_CHECKS, REVERSAL_REASONS, SECOND_PERSON_REASONS, SERIALS_TO } from '@nexus/factory-domain/quality/release/rules'
 import { RETURN_CAUSES, RETURN_GRADES } from '@nexus/factory-domain/sales/returns/rules'
@@ -236,6 +237,8 @@ export interface ReleaseBody {
   readonly quantity: number
   readonly serialIds?: readonly string[]
   readonly note?: string | null
+  /** owr-ov-d1 (BLOCKS D15): "The papers travel" — PPE papers not on file passed with the reason (compliance.gates.override). */
+  readonly override?: OverrideInput
 }
 
 const releaseAnswerSchema = z.object({ release: releaseSchema, words: z.string() })
@@ -348,6 +351,8 @@ export async function openInspection(
     assigneeWorkerId?: string | null
     /** B-W2b-17: by when it is due (office). */
     dueAt?: string | null
+    /** owr-ov-d1 (BLOCKS D2): "Inspect anyway" — a lot above the garments scanned as finished, with the reason (the override kit). */
+    override?: OverrideInput
   },
   key: string,
 ): Promise<Inspection> {

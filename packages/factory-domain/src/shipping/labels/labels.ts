@@ -57,6 +57,8 @@ export interface LabelFacts {
     readonly shipTo: unknown
     readonly carrierCode: string | null
     readonly serviceCode: string | null
+    /** owr-ov-d1 (BLOCKS D39): false — the goods travel without a DDT (an immediate invoice goes with them); absent: a DDT travels. */
+    readonly ddtRequired?: boolean
   }
   /** The site's shipping settings' sender address, or null when the site has none. */
   readonly sender: unknown
@@ -150,12 +152,16 @@ export function accountProblems(account: LabelAccount | null, companyId: string,
   return []
 }
 
-/** The state problems of a buy (409): PACKED, carried by a carrier, with a live DDT, through a usable account. */
+/**
+ * The state problems of a buy (409): PACKED, carried by a carrier, with a live DDT — owr-ov-d1 (BLOCKS D39): unless the goods
+ * travel without one (an immediate invoice: no DDT is ever issued for them, so before, they could never get a label) —
+ * through a usable account.
+ */
 export function buyStateProblems(facts: LabelFacts): Issue[] {
   const problems: Issue[] = []
   if (facts.shipment.status !== 'PACKED') problems.push({ path: 'state', message: `The shipment is ${facts.shipment.status}; carrier labels are bought while it is PACKED (pack it first; once it left, nothing changes).` })
   if (facts.shipment.transportBy !== 'CARRIER') problems.push({ path: 'state', message: 'The goods do not travel with a carrier (own van or customer pickup): no carrier label is needed.' })
-  if (facts.liveDdtNumber === null) problems.push({ path: 'state', message: 'The shipment has no live DDT: issue the DDT first (a label is bought only for goods the DDT declares).' })
+  if (facts.liveDdtNumber === null && facts.shipment.ddtRequired !== false) problems.push({ path: 'state', message: 'The shipment has no live DDT: issue the DDT first (a label is bought only for goods the DDT declares).' })
   // B-W2b-390 (LOG-122): a carrier booked by hand takes no label (a Sendcloud label and a typed tracking number never both).
   if (facts.manualTrackingNumber) problems.push({ path: 'state', message: 'The carrier of this shipment is booked by hand (its tracking number typed): no label is bought here. Clear the typed tracking number first.' })
   // B-OS-022: nor beside a parcel's number typed by hand (one shipment, one carrier; the database keeps them apart per parcel).

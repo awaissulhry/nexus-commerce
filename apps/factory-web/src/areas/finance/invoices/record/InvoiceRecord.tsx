@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+// owr-ov-d1 (BLOCKS D54): the override kit's window — a blocked customer's invoice or credit note issued with the reason.
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadLink } from '../../../../record-panels/api'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -91,12 +95,14 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
   const dialogRef = useRef<RecordDialog | null>(null)
   dialogRef.current = dialog
   const [busy, setBusy] = useState(false)
+  const [issueAsk, setIssueAsk] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly send: boolean } | null>(null)
   const [notice, setNotice] = useState<InvoiceRecordModel['notice']>(null)
   const [dialogProblem, setDialogProblem] = useState<InvoiceRecordModel['dialogProblem']>(null)
   const [resendProblems, setResendProblems] = useState<InvoiceRecordModel['resendProblems']>(null)
   const [changed, setChanged] = useState<{ at: string } | null>(null)
   const { stepUp, guard, ensureFresh, submitStepUp, cancelStepUp } = useStepUp(api)
   const w = useT(DEPTH)
+  const t = useT('finance') // owr-ov-d1 (BLOCKS D54): the act's own words in the "Do it anyway…" window
   const [debitOpen, setDebitOpen] = useState(false)
 
   const loadParts = useCallback(
@@ -256,7 +262,43 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
   const record = value && readsThreads ? { type: 'Invoice', id: value.id, companyId: value.companyId, siteId: null } : null
   const title = value ? `${value.number ?? value.docType} · ${value.party.legalName}` : ''
 
+  /**
+   * Check and issue (then send to SDI, when asked). owr-ov-d1 (BLOCKS D54): a blocked customer answers warnings that may be
+   * passed — "Do it anyway…" opens, and its press issues again with the reason (the override kit).
+   */
+  const issue = (send: boolean, override?: OverrideInput) => {
+    // One key per write, kept for its repeat after the code: the API answers the second from its receipt.
+    const issueKey = newIdempotencyKey()
+    const sendKey = newIdempotencyKey()
+    void write(async () => {
+      await ensureFresh('stepUp.sentence.issue')
+      let issued: Awaited<ReturnType<typeof issueInvoice>>
+      try {
+        issued = await guard('stepUp.sentence.issue', () => issueInvoice(api, invoiceId, version(), issueKey, override))
+      } catch (error) {
+        const warnings = overrideWarningsOf(error)
+        if (!warnings) throw error
+        setIssueAsk({ warnings, send })
+        return null
+      }
+      setIssueAsk(null)
+      const number = issued.invoice.number ?? '—'
+      if (!send) {
+        setNotice({ tone: issued.filesPending ? 'warning' : 'success', words: { key: issued.filesPending ? 'notice.issuedFilesPending' : 'notice.issued', params: { number } } })
+        return issued.invoice
+      }
+      try {
+        await sendNow(sendKey)
+        setNotice({ tone: 'success', words: { key: 'notice.issuedSent', params: { number } } })
+      } catch (error) {
+        setNotice({ tone: 'warning', words: { key: isStepUpCancelled(error) ? 'notice.issuedNotSent' : 'notice.issuedSendFailed', params: { number } } })
+      }
+      return null
+    }, null)
+  }
+
   return (
+    <>
     <InvoiceRecordView
       model={model}
       depth={depth}
@@ -271,27 +313,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
           setDialogProblem(null)
           setResendProblems(null)
         },
-        onIssue: ({ send }) => {
-          // One key per write, kept for its repeat after the code: the API answers the second from its receipt.
-          const issueKey = newIdempotencyKey()
-          const sendKey = newIdempotencyKey()
-          void write(async () => {
-            await ensureFresh('stepUp.sentence.issue')
-            const issued = await guard('stepUp.sentence.issue', () => issueInvoice(api, invoiceId, version(), issueKey))
-            const number = issued.invoice.number ?? '—'
-            if (!send) {
-              setNotice({ tone: issued.filesPending ? 'warning' : 'success', words: { key: issued.filesPending ? 'notice.issuedFilesPending' : 'notice.issued', params: { number } } })
-              return issued.invoice
-            }
-            try {
-              await sendNow(sendKey)
-              setNotice({ tone: 'success', words: { key: 'notice.issuedSent', params: { number } } })
-            } catch (error) {
-              setNotice({ tone: 'warning', words: { key: isStepUpCancelled(error) ? 'notice.issuedNotSent' : 'notice.issuedSendFailed', params: { number } } })
-            }
-            return null
-          }, null)
-        },
+        onIssue: ({ send }) => issue(send),
         onSend: () => {
           const key = newIdempotencyKey()
           void write(
@@ -419,5 +441,12 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
         onStepUpCancel: cancelStepUp,
       }}
     />
+    <DoItAnywayWindow
+      open={issueAsk !== null}
+      onClose={() => setIssueAsk(null)}
+      warnings={issueAsk?.warnings ?? []}
+      act={{ words: t(issueAsk?.send ? 'issue.go' : 'issue.goOnly'), run: (override) => issueAsk && issue(issueAsk.send, override), busy }}
+    />
+    </>
   )
 }
