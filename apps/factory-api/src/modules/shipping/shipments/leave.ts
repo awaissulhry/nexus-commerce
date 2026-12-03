@@ -38,6 +38,11 @@ export interface LeaveOptions {
    * no longer holds a shipment (running orders ship), so only the credit hold is overridden here.
    */
   readonly elsewhere?: { readonly holdsOverridden: boolean } | undefined
+  /**
+   * owr-ov-d2 (BLOCKS D43): the leaving command checked the customer's collection already, with the other leaving checks (as
+   * a warning of the override kit, ddt.ts): it is not asked again here.
+   */
+  readonly collectionChecked?: boolean | undefined
   /** When the goods left (the audit names it beside the recording time; stock and cost of sales post now, D5). */
   readonly shippedAt?: Date | undefined
 }
@@ -50,7 +55,7 @@ export async function whenShipped(tools: CommandTools, shipment: ShipmentHeader,
   // account-hold refusal here is gone. The credit gate below stays as it is.
   // B-W2b-395 (LOG-053): the customer collecting: who collected, the plate and the signed DDT first (409 in words).
   // B-OP-032: not for goods recorded as made elsewhere (they left with their paper DDT, signed outside Nexus).
-  if (!options.elsewhere) await assertCollectedInCommand(tools, shipment)
+  if (!options.elsewhere && !options.collectionChecked) await assertCollectedInCommand(tools, shipment)
   // B-W2b-304: over the credit limit where the company holds, the shipment waits for a yes (409 in words; the caller's
   // withCreditHolds writes the hold and asks for the yes after the rollback).
   if (!overridden) await creditGateInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] })

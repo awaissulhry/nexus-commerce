@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -315,12 +316,13 @@ async function cellsFor(
  * Adds garments to the shipment's lines: each cell's unpacked line grows, or a new line is made. Under the cells'
  * shipping locks, with a 409 before any write when a cell has not that many released garments left.
  */
-async function addGarments(tools: CommandTools, shipment: { id: string; siteId: string; partyId: string; companyId: string }, byCell: ReadonlyMap<string, { quantity: number }>, cells: ReadonlyMap<string, ShippableCell>) {
+async function addGarments(tools: CommandTools, shipment: { id: string; siteId: string; partyId: string; companyId: string }, byCell: ReadonlyMap<string, { quantity: number }>, cells: ReadonlyMap<string, ShippableCell>, override?: OverrideInput /* owr-ov-d2 (BLOCKS D23) */) {
   const { tx, context } = tools
   const more = new Map([...byCell].map(([cellId, entry]) => [cellId, entry.quantity]))
   await reserveReleased(tx, tenantOf(context), more, new Map([...cells].map(([cellId, cell]) => [cellId, cellLabel(cell)])))
-  // B-W2a-48 (LOG-004 with SAL-210): never more than the order line ordered of a size, nothing of a line closed short.
-  await assertOrderCaps(tx, tenantOf(context), [...more].map(([cellId, garments]) => ({ salesOrderLineId: cells.get(cellId)!.salesOrderLineId, size: cells.get(cellId)!.size, more: garments })))
+  // B-W2a-48 (LOG-004 with SAL-210): nothing of a line closed short; more than the order line ordered of a size — owr-ov-d2
+  // (BLOCKS D23): overs, a warning passed with a reason.
+  await assertOrderCaps(tools, tenantOf(context), [...more].map(([cellId, garments]) => ({ salesOrderLineId: cells.get(cellId)!.salesOrderLineId, size: cells.get(cellId)!.size, more: garments })), override)
   const unpacked = new Map(
     (await tx.shipmentLine.findMany({ where: { shipmentId: shipment.id, workOrderSizeId: { in: [...more.keys()] }, parcelId: null }, select: { id: true, workOrderSizeId: true, quantity: true } })).map((line) => [line.workOrderSizeId, line]),
   )
@@ -416,6 +418,8 @@ export interface CreateShipmentInput {
   readonly lines?: readonly { readonly workOrderSizeId: string; readonly quantity: number }[] | undefined
   /** owb- (S3 ss1 step 1.2): the customer (default) or one of our warehouses first (its leg is planned in the same command). */
   readonly destination?: { readonly kind: 'CUSTOMER' } | { readonly kind: 'OUR_WAREHOUSE'; readonly siteId: string } | undefined
+  /** owr-ov-d2 (BLOCKS D23): overs — more of a size than its order line ordered — with the reason (the override kit). */
+  readonly override?: OverrideInput | undefined
 }
 
 /**
@@ -503,7 +507,7 @@ export async function createShipment(caller: CommandCaller, body: CreateShipment
     const scope = { id, number: number.formatted, companyId: order.companyId, siteId, partyId: order.partyId }
     // owb- (S3 ss1): the leg through our warehouse, with its DRAFT (the leg's guard: a shipment of its customer and site).
     if (warehouseSiteId) await planLegInCommand(tools, scope, warehouseSiteId)
-    const added = byCell.size > 0 ? await addGarments(tools, scope, byCell, cells) : []
+    const added = byCell.size > 0 ? await addGarments(tools, scope, byCell, cells, body.override) : []
     const garments = added.reduce((sum, line) => sum + line.quantity, 0)
     tools.audit({
       recordType: 'Shipment',
@@ -534,7 +538,7 @@ async function onShipment<Result>(
   return result
 }
 
-export async function addLines(caller: CommandCaller, shipmentId: string, body: { version?: number | undefined; lines: readonly { workOrderSizeId: string; quantity: number }[] }, idempotencyKey?: string) {
+export async function addLines(caller: CommandCaller, shipmentId: string, body: { version?: number | undefined; lines: readonly { workOrderSizeId: string; quantity: number }[]; /* owr-ov-d2 (BLOCKS D23) */ override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const shipment = await shipmentToPlan(caller, shipmentId) // owb- (S3 ss1): plan OR manage
   const byCell = garmentsByCell(body.lines)
   // B-OP-040: the orders it carries now, and what another order of the customer would join (B-OP-047: N6 on).
@@ -544,7 +548,7 @@ export async function addLines(caller: CommandCaller, shipmentId: string, body: 
   return onShipment(caller, shipment, { name: 'shipping.addLines', idempotencyKey, input: { shipmentId, ...body }, version: body.version }, async (tools) => {
     const current = await lockedStatus(tools, shipment.id, ['DRAFT'], 'its lines change')
     const before = await ordersOfShipment(tools.tx, current) // B-OP-040
-    const added = await addGarments(tools, current, byCell, cells)
+    const added = await addGarments(tools, current, byCell, cells, body.override)
     tools.audit({ recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { lines: added } })
     changed(tools, current, current.status, 'lines')
     ordersChanged(tools, current, before, await ordersOfShipment(tools.tx, current)) // B-OP-040
@@ -561,7 +565,7 @@ async function lineOf(tx: CommandTx, shipmentId: string, lineId: string) {
 }
 
 /** shipping.plan or shipping.manage (owb-): a line's garments, more (released ones only) or fewer (never below the serials it holds). */
-export async function changeLine(caller: CommandCaller, shipmentId: string, lineId: string, body: { version?: number | undefined; quantity: number }, idempotencyKey?: string) {
+export async function changeLine(caller: CommandCaller, shipmentId: string, lineId: string, body: { version?: number | undefined; quantity: number; /* owr-ov-d2 (BLOCKS D23) */ override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const shipment = await shipmentToPlan(caller, shipmentId) // owb- (S3 ss1): plan OR manage
   return onShipment(caller, shipment, { name: 'shipping.changeLine', idempotencyKey, input: { shipmentId, lineId, ...body }, version: body.version }, async (tools) => {
     const current = await lockedStatus(tools, shipment.id, ['DRAFT'], 'its lines change')
@@ -573,8 +577,8 @@ export async function changeLine(caller: CommandCaller, shipmentId: string, line
     if (body.quantity > line.quantity && line.workOrderSize.workOrder.kind === 'REPAIR') throw new InvalidStateError(repairCellWords(line.workOrderSize.workOrder.number))
     if (body.quantity > line.quantity) {
       await reserveReleased(tools.tx, tenantOf(tools.context), new Map([[line.workOrderSizeId, body.quantity - line.quantity]]), new Map([[line.workOrderSizeId, label]]))
-      // B-W2a-48: the order line's size and its short close hold too.
-      await assertOrderCaps(tools.tx, tenantOf(tools.context), await capRequestsOf(tools.tx, new Map([[line.workOrderSizeId, body.quantity - line.quantity]])))
+      // B-W2a-48: the order line's size and its short close hold too (owr-ov-d2 (BLOCKS D23): overs with a reason).
+      await assertOrderCaps(tools, tenantOf(tools.context), await capRequestsOf(tools.tx, new Map([[line.workOrderSizeId, body.quantity - line.quantity]])), body.override)
     } else await lockCells(tools.tx, tenantOf(tools.context), [line.workOrderSizeId])
     if (body.quantity !== line.quantity) await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: body.quantity, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: 'ShipmentLine', recordId: line.id, companyId: current.companyId, siteId: current.siteId, before: { quantity: line.quantity }, after: { quantity: body.quantity } })

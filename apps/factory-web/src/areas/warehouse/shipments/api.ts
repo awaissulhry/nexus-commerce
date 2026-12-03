@@ -402,12 +402,14 @@ export function updateShipment(api: ApiClient, id: string, body: DeliveryBody): 
   return api.request('PATCH', `/shipping/shipments/${enc(id)}`, { body, schema: oneShipment }).then((answer) => answer.shipment)
 }
 
-export function addLines(api: ApiClient, id: string, version: number, lines: { workOrderSizeId: string; quantity: number }[]): Promise<Shipment> {
-  return api.post(`/shipping/shipments/${enc(id)}/lines`, { body: { version, lines }, schema: oneShipment }).then((answer) => answer.shipment)
+/** owr-ov-d2 (BLOCKS D23): `override` — overs (more of a size than its order line ordered), with the reason (the override kit). */
+export function addLines(api: ApiClient, id: string, version: number, lines: { workOrderSizeId: string; quantity: number }[], override?: OverrideInput): Promise<Shipment> {
+  return api.post(`/shipping/shipments/${enc(id)}/lines`, { body: { version, lines, ...(override ? { override } : {}) }, schema: oneShipment }).then((answer) => answer.shipment)
 }
 
-export function changeLine(api: ApiClient, id: string, lineId: string, version: number, quantity: number): Promise<Shipment> {
-  return api.request('PATCH', `/shipping/shipments/${enc(id)}/lines/${enc(lineId)}`, { body: { version, quantity }, schema: oneShipment }).then((answer) => answer.shipment)
+/** owr-ov-d2 (BLOCKS D23): `override` — overs, with the reason (the override kit). */
+export function changeLine(api: ApiClient, id: string, lineId: string, version: number, quantity: number, override?: OverrideInput): Promise<Shipment> {
+  return api.request('PATCH', `/shipping/shipments/${enc(id)}/lines/${enc(lineId)}`, { body: { version, quantity, ...(override ? { override } : {}) }, schema: oneShipment }).then((answer) => answer.shipment)
 }
 
 export function removeLine(api: ApiClient, id: string, lineId: string, version: number): Promise<Shipment> {

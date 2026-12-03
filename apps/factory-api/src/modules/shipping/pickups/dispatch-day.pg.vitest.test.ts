@@ -365,7 +365,9 @@ describe("the customer's own carrier collects (LOG-053; EXW / FCA)", () => {
     const empty = await ok('viewer', 'GET', url)
     expect(empty).toMatchObject({ applies: true, collectedByName: null, vehiclePlate: null, signature: null, missing: ['NAME', 'PLATE', 'SIGNATURE'], may: { record: { allowed: true }, leave: { allowed: false, refusal: { code: 'INCOMPLETE' } } }, ddt: { number: expect.any(String) } })
     expect(empty.incoterm).toMatchObject({ fits: expect.any(Boolean) })
-    const blocked = await refusedFor('desk', 'POST', `/shipping/shipments/${sc.id}/ship`, {}, 'INCOMPLETE')
+    // owr-ov-d2 (BLOCKS D43): a warning of the override kit now ("Let it go, the signature follows": the next test passes it).
+    const blocked = await refused('desk', 'POST', `/shipping/shipments/${sc.id}/ship`, {}, 409)
+    expect(blocked.issues[0].path).toBe('override/COLLECTION_INCOMPLETE')
     expect(blocked.message).toMatch(/Still missing: who collected, the vehicle's plate, the DDT signed by the driver\.$/)
 
     expect((await refused('desk', 'PUT', url, { vehiclePlate: 'AB/12' }, 400)).issues[0].path).toBe('body/vehiclePlate')
@@ -391,5 +393,22 @@ describe("the customer's own carrier collects (LOG-053; EXW / FCA)", () => {
     // A carrier shipment has no collection to record.
     await refusedFor('desk', 'PUT', `/shipping/shipments/${S.sa}/collection`, { vehiclePlate: 'AB123CD' }, 'LEFT')
     expect((await ok('viewer', 'GET', `/shipping/shipments/${S.sa}/collection`)).applies).toBe(false)
+  })
+})
+
+// ---- owr-ov-d2 (BLOCKS D43; the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden") ---------------
+describe("owr-ov-d2 (BLOCKS D43): the customer's carrier collects without who, the plate or the signed DDT — with a reason", () => {
+  it('"Let it go, the signature follows": refused without a reason, gone with one (the audit keeps it); the parts are not added after it left', async () => {
+    const collect = await packedShipment('RED-50', { transportBy: 'RECIPIENT' })
+    const ship = `/shipping/shipments/${collect.id}/ship`
+    const warned = await refused('desk', 'POST', ship, {}, 409)
+    expect(warned).toMatchObject({ code: 'conflict', issues: [{ path: 'override/COLLECTION_INCOMPLETE', message: expect.stringMatching(/Still missing: who collected, the vehicle's plate, the DDT signed by the driver\.$/) }] })
+    expect((await refused('desk', 'POST', ship, { override: { reason: 'ok', codes: ['COLLECTION_INCOMPLETE'] } }, 400)).issues[0].path).toBe('body/override/reason')
+    const reason = "The driver left in a hurry: his name and the signed DDT follow by mail (made-up)."
+    expect((await ok('desk', 'POST', ship, { override: { reason, codes: ['COLLECTION_INCOMPLETE'] } })).shipment.status).toBe('SHIPPED')
+    const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND after->>'status' = 'SHIPPED'`, [collect.id])
+    expect(row).toMatchObject({ reason, after: { overridden: { codes: ['COLLECTION_INCOMPLETE'], reason } } })
+    // Not in this change (it needs the shipment guard to change: a migration): the parts recorded after the goods left.
+    await refusedFor('desk', 'PUT', `/shipping/shipments/${collect.id}/collection`, { collectedByName: 'Made-up Driver' }, 'LEFT')
   })
 })

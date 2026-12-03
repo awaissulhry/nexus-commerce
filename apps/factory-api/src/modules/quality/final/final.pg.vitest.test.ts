@@ -454,12 +454,15 @@ describe('the release gate (QHS-051, QHS-058, PLT-097)', () => {
     // 52: one label printed, two asked; no DoC or leaflet on file yet.
     const both = await inspector1.browser.post('/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main', '52'), quantity: 2 })
     expect(both.status).toBe(409)
-    expect(checksOf(both.body.error)).toEqual(['LABELS', 'DOCUMENTS'])
-    expect(both.body.error.issues.find((issue: Json) => issue.path === 'checks/DOCUMENTS').message).toMatch(/Declaration of Conformity/)
+    // owr-ov-d1/d2 (BLOCKS D15, D13): for the quality inspector (the role may pass a gate) the papers and a batch style's labels
+    // applied outside Nexus are warnings that ask the reason; one who releases without the gate right meets the stop as before.
+    expect(pathsOf(both.body.error)).toEqual(['override/GARMENT_LABELS_OUTSIDE', 'override/PPE_PAPERS_NOT_ON_FILE'])
+    expect(both.body.error.issues.find((issue: Json) => issue.path === 'override/PPE_PAPERS_NOT_ON_FILE').message).toMatch(/Declaration of Conformity/)
+    expect(checksOf(await refused('releaser', 'POST', '/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main', '52'), quantity: 2 }, 409))).toEqual(['LABELS', 'DOCUMENTS'])
     // The signed DoC and leaflet of the work order's revision, in the label's languages.
     const revisionId = (await admin<{ r: string }>('SELECT "styleRevisionId"::text AS r FROM "WorkOrder" WHERE id = $1', [WO.main.id]))[0]!.r
     for (const language of ['it', 'en']) await fileTravelDocuments(app, 'docs', A.style, revisionId, language)
-    expect(checksOf((await inspector1.browser.post('/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main', '52'), quantity: 2 })).body.error)).toEqual(['LABELS'])
+    expect(pathsOf((await inspector1.browser.post('/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main', '52'), quantity: 2 })).body.error)).toEqual(['override/GARMENT_LABELS_OUTSIDE'])
     // The certificate suspended: refused in the gate's words.
     await admin(`UPDATE "Certificate" SET status = 'SUSPENDED' WHERE id = $1`, [quality.certificateId])
     const suspended = await inspector1.browser.post('/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main'), quantity: 1 })
@@ -1066,6 +1069,15 @@ describe('owr-ov-d1 (BLOCKS D1 + D2): the lot against the garments scanned as fi
     // Recording it again (the lot unchanged) is not asked again.
     const recorded = await inspector2.browser.send('PATCH' as 'POST', `/quality/inspections/${opened.id}`, { version: opened.version, note: 'Counted on the table.' })
     expect(recorded.status, JSON.stringify(recorded.body)).toBe(200)
+    // owr-ov-d2 (D2 after the opening): a NEW lot still above the garments scanned as finished asks again; with the reason it is kept.
+    const patch = (body: Json) => inspector2.browser.send('PATCH' as 'POST', `/quality/inspections/${opened.id}`, { version: recorded.body.inspection.version, lotSize: 1, sampleSize: 1, ...body })
+    const again = await patch({})
+    expect([again.status, pathsOf(again.body.error)]).toEqual([409, [`override/${code}`]])
+    const kept = await patch({ override: { reason: 'One of the two is a sample kept back (made-up).', codes: [code] } })
+    expect(kept.status, JSON.stringify(kept.body)).toBe(200)
+    expect(kept.body.inspection.plan).toMatchObject({ lotSize: 1 })
+    const [patched] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'Inspection' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [opened.id])
+    expect(patched).toMatchObject({ reason: 'One of the two is a sample kept back (made-up).', after: { lotSize: 1, overridden: { codes: [code] } } })
   })
 
   it('D1: a routing with no scanned operation counts the pieces as finished — inspected without a stop (before: never inspected, never shipped)', async () => {
@@ -1080,5 +1092,43 @@ describe('owr-ov-d1 (BLOCKS D1 + D2): the lot against the garments scanned as fi
     expect(opened).toMatchObject({ status: 'OPEN', plan: expect.objectContaining({ lotSize: 2 }) })
     const [row] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Inspection' AND "recordId" = $1`, [opened.id])
     expect(row!.after.overridden).toBeUndefined()
+  })
+
+  it('owr-ov-d2 (BLOCKS D13): a batch style\'s labels applied outside Nexus — released with the reason, kept on the release', async () => {
+    // D1's inspection of the work order signed PASS (no garment label is printed for it in Nexus).
+    const [open] = await admin<{ id: string; version: number }>(`SELECT id::text, version FROM "Inspection" WHERE "workOrderId" = $1 AND status = 'OPEN' AND "inspectorUserId" = $2`, [WO.unscanned.id, inspector1.id])
+    await stepped(inspector1)
+    await as(inspector1.browser, 'POST', `/quality/inspections/${open!.id}/decide`, { version: open!.version, result: 'PASS', checklist: allOk() })
+    const body = { inspectionId: open!.id, workOrderSizeId: cellOf('unscanned'), quantity: 1 }
+    const before = (await releasesOf(WO.unscanned.id)).length
+    // Who releases without the gate right is asked too (it is the release's own warning): the labels, and why.
+    const warned = await refused('releaser', 'POST', '/quality/releases', body, 409)
+    expect(warned.issues).toEqual([{ path: 'override/GARMENT_LABELS_OUTSIDE', message: expect.stringContaining('more label(s) are printed') }])
+    await stepped(inspector2)
+    const reason = 'The labels were sewn in at the subcontractor, printed on their own machine (made-up).'
+    const answer = await release(inspector2, { ...body, override: { reason, codes: ['GARMENT_LABELS_OUTSIDE'] } })
+    expect(answer.release).toMatchObject({ quantity: 1 })
+    expect((await releasesOf(WO.unscanned.id)).length).toBe(before + 1)
+    const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'QualityRelease' AND "recordId" = $1`, [answer.release.id])
+    expect(row).toMatchObject({ reason, after: { overridden: { codes: ['GARMENT_LABELS_OUTSIDE'], reason } } })
+  })
+
+  it('owr-ov-d2 (BLOCKS D10): an inspection hold released without the re-inspection — with the reason; a maker still never releases it', async () => {
+    // The hold placed from WO.failed's FAILED inspection (the test "Failed - not decided"); nothing passed since.
+    const [hold] = await admin<{ id: string; version: number }>(`SELECT id::text, version FROM "QualityHold" WHERE "sourceType" = 'Inspection' AND status = 'ACTIVE' AND $1::uuid = ANY("subjectIds")`, [WO.failed.id])
+    const url = `/quality/holds/${hold!.id}/release`
+    await stepped(inspector2)
+    const warned = await inspector2.browser.post(url, { version: hold!.version })
+    expect([warned.status, pathsOf(warned.body.error)]).toEqual([409, ['override/HOLD_REINSPECTION_OPEN']])
+    // A KEEP neighbour (BLOCKS D4, four eyes): the maker of the garments is refused, a reason or not.
+    await stepped(maker)
+    const byMaker = await maker.browser.post(url, { version: hold!.version, override: { reason: 'Sorted out by hand (made-up).', codes: ['HOLD_REINSPECTION_OPEN'] } })
+    expect([byMaker.status, pathsOf(byMaker.body.error)]).toEqual([409, expect.arrayContaining(['release/NOT_MAKER'])])
+    const reason = 'The two stitches were sorted out by hand, garment by garment (made-up).'
+    const released = await inspector2.browser.post(url, { version: hold!.version, override: { reason, codes: ['HOLD_REINSPECTION_OPEN'] } })
+    expect(released.status, JSON.stringify(released.body)).toBe(200)
+    expect(released.body.hold).toMatchObject({ status: 'RELEASED' })
+    const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'QualityHold' AND "recordId" = $1 AND after->>'status' = 'RELEASED'`, [hold!.id])
+    expect(row).toMatchObject({ reason, after: { overridden: { codes: ['HOLD_REINSPECTION_OPEN'], reason } } })
   })
 })

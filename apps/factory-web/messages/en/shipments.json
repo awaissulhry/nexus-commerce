@@ -266,7 +266,6 @@
     "packing_other": "{count} packing checks open: see Cartons",
     "noIssue": "Needs the right to issue DDTs",
     "noBuy": "Needs the right to buy labels",
-    "ddtFirst": "Issue the DDT first: the label never leaves before the law's paper",
     "documents_one": "{count} document must be on file before the goods leave",
     "documents_other": "{count} documents must be on file before the goods leave",
     "noAnnul": "Needs the right to annul DDTs",

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Prisma, WorkOrderStatus as DbWorkOrderStatus } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
@@ -10,9 +11,9 @@ import { QUALITY_HOLDS_PLACE, QUALITY_HOLDS_RELEASE, QUALITY_HOLDS_VIEW } from '
 import {
   GARMENT_SUBJECTS,
   HOLD_LIMITS,
+  holdReleaseStops,
   placeProblems,
   placedByKind,
-  releasable,
   releaseChecks,
   releaseRefusal,
   releaseStatement,
@@ -27,6 +28,8 @@ import {
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
+// owr-ov-d2 (BLOCKS D10): the override kit — the re-inspection is a warning, passed with the releaser's reason.
+import { passChecks } from '../../../platform/overrides/overrides'
 import { reasonFor } from '../../../platform/reasons/service'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { identityOf, madeAny } from '../final/facts'
@@ -503,6 +506,8 @@ export interface ReleaseHoldBody {
   readonly version: number
   readonly note?: string | null | undefined
   readonly notMakerStatement?: boolean | undefined
+  /** owr-ov-d2 (BLOCKS D10): released without the re-inspection, with the reason (the override kit). */
+  readonly override?: OverrideInput | undefined
 }
 
 /** POST /quality/holds/:holdId/release (the route asks the office's step-up first). */
@@ -515,7 +520,11 @@ export async function releaseHold(caller: CommandCaller, holdId: string, body: R
     const { tx, now } = tools
     const current = await lockActiveHold(tools, row.id, body.version)
     const checks = await releaseChecksFor(tx, current, { userId: context.actorId }, body.notMakerStatement === true)
-    if (!releasable(checks)) throw new ReleaseRefusedError(checks)
+    // owr-ov-d2 (BLOCKS D10): the re-inspection not yet signed is a warning (409 override/HOLD_REINSPECTION_OPEN until the
+    // releaser says why: the defects sorted out by hand); every other check refuses as before.
+    const split = holdReleaseStops(checks)
+    if (split.stops.length > 0) throw new ReleaseRefusedError(checks)
+    await passChecks(tools, split.warnings, body.override)
     const note = body.note?.trim() || null
     const signature = createHash('sha256')
       .update(releaseStatement({ holdId: current.id, subjectType: current.subjectType as HoldSubjectType, subjectIds: current.subjectIds, releasedBy: `user ${context.actorId}`, releasedAt: toUtcIso(now), checks, note }))

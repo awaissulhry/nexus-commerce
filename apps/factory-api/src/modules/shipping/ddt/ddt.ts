@@ -40,6 +40,8 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 // owr-ov-d1 (BLOCKS D15): the override kit — PPE papers not on file are a warning, "The papers travel", with a reason.
 import { passChecks } from '../../../platform/overrides/overrides'
+// owr-ov-d2 (BLOCKS D43): the customer's collection is a leaving warning too.
+import { collectionChecksOf } from '../collection/collection'
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { shipmentDetail, officeShipment } from '../shipments/shipments'
@@ -197,11 +199,17 @@ export async function shipGoods(tools: CommandTools, shipment: ShipmentHeader, o
  * kit (`override/PPE_PAPERS_NOT_ON_FILE`) that a person with compliance.gates.override over the shipment passes with a reason
  * ("The papers travel": attested, in the audit row's `after.overridden`); for anyone else a stop (`check/…`) as before.
  */
-async function assertDocumentsTravel(tools: CommandTools, shipmentId: string, papers: { readonly mayPass: boolean; readonly override?: OverrideInput | undefined }): Promise<void> {
-  const blockers = await shipmentDocumentBlockers(tools.tx, shipmentId)
-  await passChecks(tools, blockers.length > 0 ? [{ code: PAPERS_NOT_ON_FILE, words: blockers.map((check) => check.message).join(' '), overridable: papers.mayPass }] : [], papers.override)
+async function assertDocumentsTravel(tools: CommandTools, shipment: ShipmentHeader, papers: { readonly mayPass: boolean; readonly override?: OverrideInput | undefined }): Promise<void> {
+  const blockers = await shipmentDocumentBlockers(tools.tx, shipment.id)
+  // owr-ov-d2 (BLOCKS D43): with the customer's collection (who, the plate, the signed DDT), all the leaving warnings at once —
+  // one window, one reason (shipGoods then skips its own collection check: `collectionChecked`).
+  const checks = [
+    ...(blockers.length > 0 ? [{ code: PAPERS_NOT_ON_FILE, words: blockers.map((check) => check.message).join(' '), overridable: papers.mayPass }] : []),
+    ...(await collectionChecksOf(tools, shipment)),
+  ]
+  await passChecks(tools, checks, papers.override)
   // B-W2b-254: then the requirements that block the shipment (a refusal is a 409 in words; withGateRecords writes its GateEvent).
-  await shipmentGate(tools, shipmentId)
+  await shipmentGate(tools, shipment.id)
 }
 
 const shipmentState = async (tools: CommandTools, shipmentId: string) => {
@@ -241,7 +249,7 @@ export async function issueDdt(files: FilesRuntime, caller: CommandCaller, shipm
       const facts = await readDdtFacts(tools.tx, current, company)
       const state = issueStateProblems(current.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body))
       if (state.length > 0) throw new InvalidStateError(state.join(' '))
-      if (body.ship === true) await assertDocumentsTravel(tools, current.id, { mayPass: mayOn(context, GATES_OVERRIDE, shipment), override: body.override })
+      if (body.ship === true) await assertDocumentsTravel(tools, current, { mayPass: mayOn(context, GATES_OVERRIDE, shipment), override: body.override })
       // owb- (S3 ss1 step 1.4; settle L2): the goods leave now — to the customer, a payment due is a warning passed on (409 until then);
       // to our own warehouse first, none (the goods stay ours).
       const passed = body.ship === true ? checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: Boolean(facts.warehouseLeg) }), body.overrides) : []
@@ -292,7 +300,7 @@ export async function issueDdt(files: FilesRuntime, caller: CommandCaller, shipm
       })
       // owb- (S3 ss1): a SHIPPED shipment's DDT is a replacement only when none is live (else it is the sale DDT of Send on).
       const replacement = current.status === 'SHIPPED' && facts.liveDdtNumber === null
-      const shipped = body.ship === true ? await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride }) : null
+      const shipped = body.ship === true ? await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, collectionChecked: true /* owr-ov-d2 */ }) : null
       tools.audit({
         recordType: 'Ddt',
         recordId: id,
@@ -507,7 +515,7 @@ export async function shipShipment(
     const current = await lockedStatus(tools, shipment.id, ['PACKED'], 'it leaves')
     const facts = { ...(await shipmentFacts(tools.tx, current.id)), ddtRequired: current.ddtRequired }
     assertTransition(shipmentMachine, current.status, 'SHIPPED', facts)
-    await assertDocumentsTravel(tools, current.id, { mayPass: mayPassPapers, override: body.override })
+    await assertDocumentsTravel(tools, current, { mayPass: mayPassPapers, override: body.override })
     const live = await liveDdtOf(tools.tx, current.id)
     // ── B-OS-014: handed over at a time the office types (not ahead of now, not before packing nor the DDT; a reason when past) ──
     const reason = body.reason?.trim() ? body.reason.trim() : null
@@ -522,7 +530,7 @@ export async function shipShipment(
     // owb- (S3 ss1 step 1.4; settle L2, R39 (a)): to the customer, an open before-shipping payment step is a warning passed on (409
     // in words until the body's `overrides` names it; then this row keeps `passedWarnings`); to our own warehouse first, none.
     const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: (await legOf(tools.tx, current.id)) !== null }), body.overrides)
-    const serials = await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, ...(shippedAt ? { shippedAt } : {}) /* B-OS-014 */ })
+    const serials = await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, ...(shippedAt ? { shippedAt } : {}) /* B-OS-014 */, collectionChecked: true /* owr-ov-d2 */ })
     tools.audit({
       recordType: 'Shipment',
       recordId: current.id,

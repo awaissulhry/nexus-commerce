@@ -8,6 +8,7 @@ import {
   releasable,
   releaseChecks,
   releaseRefusalIssues,
+  releaseStops,
   releaseSummary,
   reversalHolds,
   reversalImpact,
@@ -84,6 +85,17 @@ describe('the release gate', () => {
     expect(open(facts({ tracking: 'SERIAL', quantity: 2, serials: { named: 2, problems: [], available: 3 }, labels: { printed: 2 } }))).toEqual([])
     expect(open(facts({ tracking: 'SERIAL', quantity: 2, serials: { named: 2, problems: ['SN-X is VOID.'], available: 3 }, labels: { printed: 2 } }))).toEqual(['SERIALS'])
     expect(open(facts({ tracking: 'SERIAL', quantity: 2, serials: { named: 2, problems: [], available: 3 }, labels: { printed: 1 } }))).toEqual(['LABELS'])
+  })
+
+  it('owr-ov-d1/d2 (BLOCKS D15, D13): the papers and a batch style\'s labels applied outside Nexus are warnings; every other check a stop', () => {
+    const labels = releaseChecks(facts({ labels: { printed: 3 } }))
+    expect(open(facts({ labels: { printed: 3 } }))).toEqual(['LABELS'])
+    expect(releaseStops(labels, { papers: false, labelsOutside: true })).toEqual({ stops: [], warnings: [{ code: 'GARMENT_LABELS_OUTSIDE', words: expect.stringContaining('more label(s) are printed'), overridable: true }] })
+    // A serial's label stays a stop (traceability): the API passes labelsOutside only for a batch style.
+    expect(releaseStops(labels, { papers: true, labelsOutside: false }).stops.map((check) => check.code)).toEqual(['LABELS'])
+    const papers = releaseChecks(facts({ documents: [{ code: 'DECLARATION_OF_CONFORMITY', message: 'No signed DoC (made-up).' }] }))
+    expect(releaseStops(papers, { papers: true, labelsOutside: true }).warnings.map((warning) => warning.code)).toEqual(['PPE_PAPERS_NOT_ON_FILE'])
+    expect(releaseStops(papers, { papers: false, labelsOutside: true }).stops.map((check) => check.code)).toEqual(['DOCUMENTS'])
   })
 })
 

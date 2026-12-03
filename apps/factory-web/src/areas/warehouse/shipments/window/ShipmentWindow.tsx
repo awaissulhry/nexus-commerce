@@ -11,7 +11,8 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { WithMessages } from '../../../../record-panels/i18n'
-// owr-ov-d1 (BLOCKS D15): the override kit's window — "The papers travel" when PPE papers are not on file.
+// owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (D43): the override kit's window — the goods leave past a warning ("The papers travel"; the
+// customer's collection without who, the plate or the signed DDT) with a reason.
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { warehouseLegs, markArrived, type Leg } from '../../../sales/orders/record/shipments/legs/api'
@@ -106,7 +107,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ShipmentWindowModel['problem']>(null)
   const [warnings, setWarnings] = useState<OrderWarningKind[] | null>(null)
-  const [papers, setPapers] = useState<readonly OverrideWarning[] | null>(null)
+  const [leaving, setLeaving] = useState<readonly OverrideWarning[] | null>(null)
   // The row's "Ship it": once, when the shipment is read — nothing is drawn while it waits and runs; refused or warned, the window shows.
   const [drawn, setDrawn] = useState<'wait' | 'running' | 'shown'>(shipAtOnce || deliverAtOnce ? 'wait' : 'shown')
   const fired = useRef(false)
@@ -155,7 +156,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       const found = warningsOf(error)
       const passable = found ? null : overrideWarningsOf(error) // owr-ov-d1 (BLOCKS D15)
       if (found) setWarnings(found)
-      else if (passable) setPapers(passable)
+      else if (passable) setLeaving(passable)
       else {
         const said = writeProblem(error)
         setProblem({ key: said.key, detail: said.detail ?? null })
@@ -182,7 +183,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     }, t('done.shipped', { number: reads?.shipment.number ?? '' }))
     if (ok) {
       setWarnings(null)
-      setPapers(null)
+      setLeaving(null)
       onClose()
     }
     return ok
@@ -350,9 +351,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       }}
     />
     <DoItAnywayWindow
-      open={papers !== null}
-      onClose={() => setPapers(null)}
-      warnings={papers ?? []}
+      open={leaving !== null}
+      onClose={() => setLeaving(null)}
+      warnings={leaving ?? []}
       act={{ words: s('step.handOver'), run: (override) => void ship(false, override), busy }}
     />
     </>

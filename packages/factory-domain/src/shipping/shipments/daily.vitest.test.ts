@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contentsKey, currentPackingList, nextPackingList, packingListNumber, packingListProblems } from '../packing/versions'
-import { backorderTotals, backorderWords, closedShortAtShipProblems, orderCapProblems, sizeBackorder } from './backorder'
+import { backorderTotals, backorderWords, closedShortAtShipProblems, orderCapChecks, orderCapProblems, sizeBackorder } from './backorder'
 import { freightByRule, freightChargeProblems, freightRuleProblems, type FreightFacts } from './freight'
 import { cellInStock, onShipmentsFromRelease, takeFromStock } from './stock'
 import { collectedProblems, voidAllPlan, voidAllProblems, voidOutcomeWords } from './void'
@@ -32,6 +32,9 @@ describe('partial shipments and the backorder (LOG-004)', () => {
     expect(orderCapProblems(facts, 2)).toEqual(['Order line 10 (JKT BLK), size 52: 2 ordered and 1 on shipments already, so 1 more can ship; 2 asked.'])
     expect(orderCapProblems({ ...facts, closedShort: true, closeShortReason: 'customer cancelled the rest' }, 1)[0]).toMatch(/closed short \(customer cancelled the rest\): what is left of it will not ship/)
     expect(orderCapProblems({ ...facts, closedShort: true }, 0)).toEqual([])
+    // owr-ov-d2 (BLOCKS D23): overs are a warning passed with a reason; a line closed short stays a stop.
+    expect(orderCapChecks(facts, 2)).toEqual([{ code: 'SHIP_OVER_ORDERED', words: expect.stringContaining('so 1 more can ship; 2 asked'), overridable: true }])
+    expect(orderCapChecks({ ...facts, closedShort: true }, 1)).toEqual([{ code: 'ORDER_LINE_CLOSED_SHORT', words: expect.stringContaining('closed short'), overridable: false }])
   })
 
   it('a packed shipment of a line closed after packing does not leave', () => {

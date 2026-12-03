@@ -363,7 +363,8 @@ export async function openInspection(
 export async function patchInspection(
   api: ApiClient,
   inspectionId: string,
-  body: Partial<PlanBody> & { version: number; checklist?: readonly ChecklistAnswerBody[]; note?: string | null; notMakerStatement?: boolean },
+  // owr-ov-d2 (BLOCKS D2): `override` — a new lot above the garments scanned as finished, with the reason (the override kit).
+  body: Partial<PlanBody> & { version: number; checklist?: readonly ChecklistAnswerBody[]; note?: string | null; notMakerStatement?: boolean; override?: OverrideInput },
 ): Promise<Inspection> {
   return (await api.request('PATCH', `/quality/inspections/${encodeURIComponent(inspectionId)}`, { body, schema: inspectionAnswer, idempotencyKey: newIdempotencyKey() })).inspection
 }

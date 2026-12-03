@@ -320,6 +320,34 @@ describe("a sample round's charge and an order's fees, invoiced once; a fee cred
     expect((await refused('POST', '/invoicing/invoices/from-sample-round', { sampleRoundId: rounds[0]!.id }, 409)).message).toBe('Sample round SEED-SR-0002 is internal: it has no customer to charge.')
   })
 
+  it("owr-ov-d2 (BLOCKS D59): a cancelled order's fees are invoiced only with a reason (a design fee can still be due); the audit keeps it", async () => {
+    const url = `/invoicing/orders/${S.so1}/fees/invoice`
+    const [was] = await admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [S.so1])
+    // The order cancelled (a made-up fact, past its guard; put back after).
+    const setStatus = async (status: string) => {
+      await admin('SET session_replication_role = replica')
+      try {
+        await admin(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, [S.so1, status])
+      } finally {
+        await admin('SET session_replication_role = DEFAULT')
+      }
+    }
+    await setStatus('CANCELLED')
+    try {
+      const warned = await refused('POST', url, {}, 409)
+      expect(warned.issues).toEqual([{ path: 'override/ORDER_CANCELLED_FEES', message: expect.stringContaining('is cancelled: its fees are invoiced only with your reason') }])
+      const reason = 'The design work was done before the cancellation: the fee is due (made-up).'
+      const made = (await as('POST', url, { override: { reason, codes: ['ORDER_CANCELLED_FEES'] } }, 201)).invoice
+      expect(made.lines).toEqual([expect.objectContaining({ salesOrderLineId: S.feeSo1 })])
+      const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'invoices.fromOrderFees' AND "recordId" = $1`, [made.id])
+      expect(row).toMatchObject({ reason, after: { overridden: { codes: ['ORDER_CANCELLED_FEES'], reason } } })
+      // Back as it was: the draft deleted (the next test invoices the fee itself).
+      await as('DELETE', `/invoicing/invoices/${made.id}?version=${made.version}`)
+    } finally {
+      await setStatus(was!.status)
+    }
+  })
+
   it("invoices an order's fee on its own, then credits it against the bulk order with a credit note; the credit is given at its issue", async () => {
     const order = (await admin<{ id: string; party: string }>(`SELECT id, "partyId" AS party FROM "SalesOrder" WHERE id = $1`, [S.so1]))[0]!
     S.feeLine = S.feeSo1

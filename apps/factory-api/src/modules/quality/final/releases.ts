@@ -130,7 +130,9 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   // owr-ov-d1 (BLOCKS D15): the papers (DOCUMENTS) are a warning for whoever may pass them (compliance.gates.override); every
   // other open check stops the release as before (with the papers listed too).
   const mayPassPapers = mayOn(context, GATES_OVERRIDE, header)
-  const split = releaseStops(before.checks, mayPassPapers)
+  // owr-ov-d2 (BLOCKS D13): a batch style's garment labels sewn or printed outside Nexus — a warning for who releases.
+  const may = (tracking: string) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH' })
+  const split = releaseStops(before.checks, may(before.facts.tracking))
   if (split.stops.length > 0) {
     await recordRefusals(caller, compliance.pending, options.idempotencyKey)
     throw new ReleaseRefusedError(before.checks)
@@ -164,9 +166,9 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
       documents: pre.documents ?? (await documentBlockers(tx, header)),
       today: businessDate(now),
     })
-    const inside = releaseStops(gate.checks, mayPassPapers)
+    const inside = releaseStops(gate.checks, may(gate.facts.tracking))
     if (inside.stops.length > 0) throw new ReleaseRefusedError(gate.checks)
-    // owr-ov-d1 (BLOCKS D15): every audit row of the release carries the papers passed and the reason (after.overridden).
+    // owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (D13): every audit row of the release carries the warnings passed and the reason.
     await passChecks(tools, inside.warnings, body.override)
     const id = newId()
     const signer = signerOf(context)

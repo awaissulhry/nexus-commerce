@@ -242,12 +242,15 @@ export const needsStatement = (detail: Pick<HoldDetail, 'release'>): boolean => 
 
 // ---- what this person may do (held with the reason before the click) ---------------------------------------------------------
 
-/** Releasing ONE hold: the reason it is held now (a `holds` key with params), or null. `detail`: its checks when read. */
+/**
+ * Releasing ONE hold: the reason it is held now (a `holds` key with params), or null. `detail`: its checks when read.
+ * owr-ov-d2 (BLOCKS D10): the re-inspection not yet signed holds nothing here — the release asks why ("Do it anyway…").
+ */
 export function releaseHeld(hold: Pick<Hold, 'status'>, detail: Pick<HoldDetail, 'release'> | null, can: Pick<QualityCan, 'holdsRelease'>): { key: string; params?: Record<string, string | number> } | null {
   if (!can.holdsRelease) return { key: 'held.noRelease' }
   if (hold.status !== 'ACTIVE') return { key: 'held.notActive' }
   if (detail && !detail.release.mayRelease) return { key: 'held.noReleaseHere' }
-  const open = detail ? firstOpenCheck(detail) : null
+  const open = detail ? (detail.release.checks.find((check) => !check.ok && check.key !== 'STATEMENT' && check.key !== 'REINSPECTION')?.key ?? null) : null
   if (open) return { key: `held.check.${open}` }
   return null
 }
