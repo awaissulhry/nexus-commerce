@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { addDropped, contentTypeOf, draftOfRecordFile, kindOf, sendable, uploadAudience, type DraftFile, type RecordFile } from '../../../lib/record-thread/attachments/model'
+import { addDropped, contentTypeOf, draftOfRecordFile, kindOf, sendable, sendAtOnceStep, trayHeld, uploadAudience, type DraftFile, type RecordFile } from '../../../lib/record-thread/attachments/model'
 import { messageLink, type CardMessage } from '../../../lib/record-thread/card/model'
 // tw- W1.4 (THE THREAD REBUILD): Reply on every message keeps the audience (D4), its bar's words; the jump's pages, words and flash.
 import { excerptOf, replyWay } from '../../../lib/record-thread/card/model'
@@ -13,7 +13,7 @@ import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../
 import { barPinsOf } from '../../../lib/record-thread/head/pins-bar' // tw- W2.1: the pinned bar (Z14: every host)
 import { cardDepth, copyTextOf } from '../../../lib/record-thread/card/model' // B-TH-255; tw- W2.2: Copy text
 import { askRemindMe } from '../../../shell/panels/remind-me/model' // tw- W2.2: a message's Remind me
-import { startDraft, switchMode, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
+import { heldReason, startDraft, switchMode, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
 // TH-1c's helpers (B-TH-208) and pop-ups (B-TH-211): the draft kept on this device, @mentions, the leave guard.
 import { draftKey, mentionsIn, readDraft, withMentionWords, writeDraft, type LocalDraft } from '../../../lib/record-thread/helpers/model'
 // owr-s1-7b (7.2): in the chat panel a message the customer reads names the people of the chat (the host's ChatMentions).
@@ -196,6 +196,9 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const uploads = useRef(new Map<string, File>())
   const workRef = useRef(work)
   workRef.current = work
+  // owr-s1-c1 (finish audit CHAT row 1; prototype chat.js:141, core.js:602-605): the files chosen with the paperclip's Document · Photos
+  // or the camera, waiting for their upload to end; then the message goes at once, as the Send button would send it.
+  const sendAtOnce = useRef(new Set<string>())
 
   const party = host.party ?? null
   const partyId = party?.id ?? server.thread?.partyId ?? null
@@ -750,7 +753,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     }
   }
 
-  const addFiles = (dropped: File[], sheet = false) => {
+  const addFiles = (dropped: File[], sheet = false, atOnce = false) => {
     const audience = uploadAudience(workRef.current.draft.mode, can.share, partyId !== null)
     let current = workRef.current.files
     let leftOut = 0
@@ -765,6 +768,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     if (leftOut > 0) setNotice({ ns: 'record-thread-attach', key: 'notice.leftOut', params: { count: leftOut }, tone: 'warning' })
     for (const [row, file] of added) {
       if (row.phase !== 'uploading') continue
+      // owr-s1-c1: a chat message's file, chosen to go at once, is sent when its upload is done (never an e-mail's: To + the check).
+      if (atOnce && !sheet && workRef.current.draft.mode !== 'reply') sendAtOnce.current.add(row.key)
       uploads.current.set(row.key, file)
       void upload(row, file)
     }
@@ -998,6 +1003,22 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     void go()
   }
 
+  // owr-s1-c1 (finish audit CHAT row 1; prototype chat.js:141 "Send a photo" / "Send a file (PDF, Excel)", core.js:602-605 chatPost):
+  // in a chat (to the customer, an office note, for the floor) a file chosen with the paperclip's Document · Photos or the camera does
+  // not wait in the tray — when every such upload has ended, the message goes at once with the chip that is on and the words typed
+  // (P: a photo's caption). The same holds as the Send button's (offline, sending, too long, a price in a floor note, a file this
+  // audience may not get: trayHeld): then the files stay in the tray and the box says why. A failed upload stays in the tray too.
+  // An e-mail (Reply) keeps its tray: it needs To and the send check.
+  // Runs on the files' phases only: send() reads the latest work itself.
+  useEffect(() => {
+    const step = sendAtOnceStep(work.files, sendAtOnce.current)
+    if (step === 'none' || step === 'wait') return
+    sendAtOnce.current.clear()
+    if (step === 'stop' || work.draft.mode === 'reply') return
+    if (heldReason(work.draft, context, { sending, hasFiles: true }) || trayHeld(work.files, work.draft.mode)) return
+    send()
+  }, [work.files])
+
   // ── B-TH-229 (T1-F04): reading marks the thread read for this person, forward only and once per message; the server's own mark
   // is known first, so an older message never sends. Office people only (this container); never the floor; no "seen by" list.
   const marker = useMemo(
@@ -1134,6 +1155,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     },
     onMakeCustomer: host.onMakeCustomer,
     onFiles: addFiles,
+    onFilesNow: (files: File[]) => addFiles(files, false, true), // owr-s1-c1
     onRemoveFile: (fileKey) => {
       uploads.current.delete(fileKey)
       setWork((now) => ({ ...now, files: now.files.filter((file) => file.key !== fileKey) }))
