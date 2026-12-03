@@ -85,18 +85,21 @@ export async function orderPictures(caller: CommandCaller, db: Reader, orders: r
   return out
 }
 
-/** Who may be named on a card, by site: the office per the worker gate, the floor per its scanSubject. */
-async function namerOf(db: Reader, context: BoardContext, facts: readonly BasketFact[]): Promise<(fact: BasketFact) => string | null> {
+/**
+ * Who may be named on a card, by site: the office per the worker gate, the floor per its scanSubject. owr-s5-f3 (row 20): `hidden` — a
+ * person works it but the office's gate keeps the name (the card's `workerHidden`); the floor hides nobody this way.
+ */
+async function namerOf(db: Reader, context: BoardContext, facts: readonly BasketFact[]): Promise<{ readonly name: (fact: BasketFact) => string | null; readonly hidden: (fact: BasketFact) => boolean }> {
   const workerIds = facts.map((fact) => fact.workerId)
   if (context.audience === 'floor') {
-    if ((await scanSubjectFor(db, context.siteId)) !== 'WORKER') return () => null
+    if ((await scanSubjectFor(db, context.siteId)) !== 'WORKER') return { name: () => null, hidden: () => false }
     const names = await workerNames(db, workerIds)
-    return (fact) => (fact.workerId ? (names.get(fact.workerId) ?? null) : null)
+    return { name: (fact) => (fact.workerId ? (names.get(fact.workerId) ?? null) : null), hidden: () => false }
   }
   const gates = await workerGatesFor(db, facts.map((fact) => fact.siteId))
   const open = facts.filter((fact) => gates.at(fact.siteId).open)
   const names = await workerNames(db, open.map((fact) => fact.workerId))
-  return (fact) => gates.at(fact.siteId).name(fact.workerId, names)
+  return { name: (fact) => gates.at(fact.siteId).name(fact.workerId, names), hidden: (fact) => gates.at(fact.siteId).hidden(fact.workerId) }
 }
 
 /**
@@ -158,19 +161,20 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
       teamScope = team ? { id: team.id, rows } : null
     }
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
-    const { facts: reached, departments, more } = await basketFacts(db, { AND: filters }, now, { profiles: true })
+    // owr-s5-f3 (row 19): an order's own read also shows the baskets of its finished work (at Ready to ship); a board never.
+    const { facts: reached, departments, more } = await basketFacts(db, { AND: filters }, now, { profiles: true }, Boolean(query.salesOrderId))
     // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): the leader's "My team" (and a team's board in the office) holds
     // the team's OWN baskets only — a basket another team's row names (a split) leaves it, though this team's row of the whole order
     // reached it. "Whole floor" (scope floor) is unchanged.
     const all = teamScope ? await onlyTeamBaskets(db, teamScope.id, teamScope.rows, reached) : reached
     const facts = query.departmentId ? all.filter((fact) => fact.department?.id === query.departmentId) : all
     const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), context.audience)
-    const nameOf = await namerOf(db, context, facts)
+    const namer = await namerOf(db, context, facts)
     // The customer's name: the office only, and only for the customers it reaches (the scope above already left the others out).
     const partyIds = context.audience === 'office' ? [...new Set(facts.flatMap((fact) => (fact.partyId ? [fact.partyId] : [])))] : []
     const parties = new Map((partyIds.length === 0 ? [] : await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, legalName: true, tradeName: true } })).map((party) => [party.id, party.tradeName ?? party.legalName]))
     const cards = facts.map((fact) => {
-      const name = nameOf(fact)
+      const name = namer.name(fact)
       // owb-fl-lm8: `mine` — the floor reader's own basket (the office reads nobody's as its own).
       const mine = context.audience === 'floor' && fact.workerId !== null && fact.workerId === context.actorId
       return {
@@ -183,6 +187,8 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
         material: fact.material,
         // owr-ord-fin1: the order line of its cell (the order page's "Progress by line" finds a line's basket and worker by it).
         salesOrderLineId: fact.salesOrderLineId,
+        // owr-s5-f3 (row 20): someone is on it, the name kept by the site's PERFORMANCE gate.
+        workerHidden: namer.hidden(fact),
         departmentId: fact.department?.id ?? null,
         ready: fact.ready,
         routeDepartmentIds: fact.routeDepartmentIds,

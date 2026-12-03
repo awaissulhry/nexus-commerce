@@ -44,5 +44,16 @@
     "showOnPage": "Show on the page",
     "showInThread": "Show in the thread",
     "notInThread": "This change is not in the thread's history."
+  },
+  "backTo": {
+    "orders": "Orders",
+    "customer": "Customer",
+    "customers": "Customers",
+    "designDesk": "Design desk",
+    "incoming": "Incoming",
+    "readyToShip": "Ready to ship",
+    "today": "Today",
+    "order": "Order",
+    "page": "Back"
   }
 }

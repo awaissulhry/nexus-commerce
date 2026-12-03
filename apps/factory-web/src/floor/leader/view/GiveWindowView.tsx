@@ -33,6 +33,8 @@ export interface GivePerson {
   readonly current: boolean
   /** The colour of the basket the person holds (its department's). */
   readonly holdsTone?: DepartmentTone
+  /** owr-s5-f3 (look18 N2): holds none of this team's but works another team's basket now (never named). */
+  readonly elsewhere?: boolean
 }
 
 export interface GiveWindowModel {
@@ -84,6 +86,8 @@ export function GiveWindowView({ model, onAction }: { readonly model: GiveWindow
                         <ToneChip tone={person.holdsTone ?? 'slate'}>
                           <bdi>{person.holds}</bdi>
                         </ToneChip>
+                      ) : person.elsewhere ? (
+                        <ToneChip tone="slate">{tb('give.elsewhere')}</ToneChip>
                       ) : (
                         <ToneChip tone="emerald" icon={<Check />}>
                           {tb('give.free')}

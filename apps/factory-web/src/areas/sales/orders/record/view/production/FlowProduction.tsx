@@ -9,6 +9,7 @@ import type { Department } from '../../../../../../lib/department/model'
 import type { BasketCard } from '../../../../../../lib/production/baskets-board'
 import { useFlowWords } from '../../flow-words'
 import './flow-production.css'
+import { basketNameOf } from '../../../../../../lib/production/basket-name'
 
 /**
  * owb-of6 step 1 (design plan § 5k; prototype rec.js productionTab) — the Production tab's new doors and the basket rows, drawn in
@@ -60,7 +61,20 @@ export const basketStateKeyOf = (state: string | null | undefined): string | nul
  * it to, Problem solved, Print its card and pages again…) — the Baskets board's own (production/baskets/BasketWindowHost), never the
  * work order's page; the button says "Move or give…" for who may move or give a basket, "Open" for the others.
  */
-export function BasketRows({ baskets, mayMove, onOpen }: { readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[]; /** owr-ord-fin1: who may move or give a basket ("Move or give…"; else "Open"). */ readonly mayMove: boolean; /** owr-ord-fin1: open the basket window. */ readonly onOpen: (card: BasketCard) => void }) {
+export function BasketRows({
+  baskets,
+  mayMove,
+  onOpen,
+  shipped = false,
+}: {
+  readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[]
+  /** owr-ord-fin1: who may move or give a basket ("Move or give…"; else "Open"). */
+  readonly mayMove: boolean
+  /** owr-ord-fin1: open the basket window. */
+  readonly onOpen: (card: BasketCard) => void
+  /** owr-s5-f3 (row 19; P rec.js productionTab `b.shipped ? lifeChip({ life:'shipped' })`): the order went out whole — a ready basket says Shipped. */
+  readonly shipped?: boolean
+}) {
   const f = useFlowWords()
   const openWords = mayMove ? f('owr.baskets.moveOrGive') : f('owr.baskets.open')
   return (
@@ -87,7 +101,8 @@ export function BasketRows({ baskets, mayMove, onOpen }: { readonly baskets: rea
                 <td className="fw-flow-btable-code">
                   {card.code ? (
                     <Button size="sm" variant="link" inline className="fw-flow-btable-codebtn" onClick={() => onOpen(card)}>
-                      {card.code}
+                      {/* owr-s5-f3 (look18 N4; P rec.js productionTab "B-0405"): the basket's name, as the floor and the printed card */}
+                      {basketNameOf(card.code)}
                     </Button>
                   ) : (
                     '—'
@@ -96,7 +111,7 @@ export function BasketRows({ baskets, mayMove, onOpen }: { readonly baskets: rea
                 <td data-label={f('owr.baskets.piece')}>{card.label ?? '—'}</td>
                 <td data-label={f('owr.baskets.where')}>
                   <span className="fw-flow-btable-where">
-                    {dept ? <DeptChip dept={dept} /> : <Tag tone="success">{f('baskets.ready')}</Tag>}
+                    {dept ? <DeptChip dept={dept} /> : <Tag tone="success">{f(shipped ? 'owr.baskets.shipped' : 'baskets.ready')}</Tag>}
                     {dept && state ? <Tag tone={card.state?.toUpperCase() === 'WORKING' ? 'info' : card.state?.toUpperCase() === 'PAUSED' ? 'warning' : 'neutral'}>{f(state)}</Tag> : null}
                     {card.late ? <Tag tone="danger">{f('baskets.late', { count: card.late.days, days: card.late.days })}</Tag> : null}
                     {card.byHand ? <Tag tone="neutral">{f('baskets.byHand')}</Tag> : null}
@@ -106,10 +121,11 @@ export function BasketRows({ baskets, mayMove, onOpen }: { readonly baskets: rea
                   <ProgressBar value={far.pct} height={6} ariaLabel={f('owr.baskets.howFar')} />
                   <small>{far.words ? (far.words.kind === 'done' ? f('owr.baskets.allDone', { count: far.words.n, n: far.words.n }) : f('owr.baskets.stepOf', { k: far.words.k, n: far.words.n })) : '—'}</small>
                 </td>
-                <td data-label={f('owr.baskets.worker')}>{card.worker?.name ?? '—'}</td>
+                {/* owr-s5-f3 (row 20; the lead 12-03 (a)): a basket someone works while the law keeps the name says so — never "—" */}
+                <td data-label={f('owr.baskets.worker')}>{card.worker?.name ?? (card.workerHidden ? f('owr.baskets.someone') : '—')}</td>
                 <td className="fw-flow-btable-open">
                   {card.code ? (
-                    <Button size="sm" variant="secondary" onClick={() => onOpen(card)} aria-label={`${openWords} · ${card.code}`}>
+                    <Button size="sm" variant="secondary" onClick={() => onOpen(card)} aria-label={`${openWords} · ${basketNameOf(card.code)}`}>
                       <ChevronRight size={14} aria-hidden /> {openWords}
                     </Button>
                   ) : null}

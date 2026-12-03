@@ -174,7 +174,8 @@ export function LeaderHome() {
   const people: LeaderPerson[] = team
     ? givePeopleOf(team, '', words).map(({ key, label }) => {
         const holds = team.people.find((one) => one.key === key)?.holds ?? null
-        return { key, label, holds: holds ? { code: holds.code, tone: deptOfBasket(team, holds.bundleId, locale)?.tone ?? 'slate' } : null }
+        const elsewhere = team.people.find((one) => one.key === key)?.elsewhere ?? false
+        return { key, label, holds: holds ? { code: holds.code, tone: deptOfBasket(team, holds.bundleId, locale)?.tone ?? 'slate' } : null, elsewhere }
       })
     : []
   // owr-s5-6 (F3): the note goes to the team's line, written with today's right for handover notes.

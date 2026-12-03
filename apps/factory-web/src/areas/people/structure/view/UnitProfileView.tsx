@@ -17,7 +17,8 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { Quiet, Section } from '../../../../lib/record-sections/Kit'
 import { chipClassOf, flagClassOf } from '../../../_shared/record-frame/band-chip' // owr-s3-14: the ONE band chip way (D12)
 import type { HistoryRow, UnitRecord, UnitRow } from '../api'
-import { openOrdersOf, STRUCTURE_NS, structureHref, unitTabsOf, type UnitNode, type UnitTab, type Words } from '../model'
+import { openOrdersOf, STRUCTURE_NS, structureHref, unitNamedIn, unitTabsOf, type UnitNode, type UnitTab, type Words } from '../model'
+import { RecordBackLink } from '../../../../lib/record-frame/BackLink'
 import { PageBand } from '../parts/PageBand'
 import '../structure.css'
 
@@ -89,7 +90,15 @@ export function UnitProfileView({ model, actions }: { model: UnitProfileModel; a
       {unit ? (
         <PageBand
           inPage
-          back={<Link href={back}>{up ? up.name : t('profile.backToStructure')}</Link>}
+          // owr-b-56 (FINISH row 1): Back goes where the person came from; none before: the unit above it.
+          back={
+            <RecordBackLink
+              prefix={model.prefix}
+              here={structureHref(model.path, { unit: unit?.id ?? null })}
+              fallback={{ href: back, word: up ? up.name : t('profile.backToStructure') }}
+              nameOf={(place) => unitNamedIn(place.href, model.chain)}
+            />
+          }
           picture={<PeoplePicture source={sourceOfPicture(unit.name, unit.picture, 'team')} nameBeside />}
           title={unit.name}
           kind={unit.takesOrders ? t('unit.team') : (unit.kindWord ?? t('unit.unit'))}

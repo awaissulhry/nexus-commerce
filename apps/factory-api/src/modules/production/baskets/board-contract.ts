@@ -77,6 +77,12 @@ export const basketCard = basketRow.extend({
    * belongs to; null: no line. An id only, never a price.
    */
   salesOrderLineId: id().nullable(),
+  /**
+   * owr-s5-f3 (FLOOR finish plan row 20; the lead 12-03 (a)): someone works the basket now, but the site's PERFORMANCE gate is not open
+   * (people/privacy/worker-gate), so `worker` is null by law — the order page says "Someone is on it", never who. False: nobody on it,
+   * or the name is given; the floor never (it names per its scan subject).
+   */
+  workerHidden: z.boolean(),
 })
 
 export const boardContract = defineContract({
@@ -150,8 +156,12 @@ export const teamContract = defineContract({
           due: businessDate().nullable(),
         }),
       ),
-      /** Who has what: the team's people and the basket they hold now (names only where the site names workers). */
-      people: z.array(output({ key: z.string(), name: z.string().nullable(), holds: output({ bundleId: id(), code: z.string() }).nullable() })),
+      /**
+       * Who has what: the team's people and the basket they hold now (names only where the site names workers). owr-s5-f3 (look18 N2;
+       * P fsteps.js:145 whoHas): `elsewhere` — the person holds no basket of this team but works one of ANOTHER team now (running or
+       * paused); that basket is never named (no code, no fact of it: the other team's work stays its own, the lead 12-03).
+       */
+      people: z.array(output({ key: z.string(), name: z.string().nullable(), holds: output({ bundleId: id(), code: z.string() }).nullable(), elsewhere: z.boolean() })),
       /** Team members not signed in to any device now (a count, never who); owb-fl-lm4: the leader's own number for today once set. */
       missing: z.number().int(),
       /** owb-fl-lm4: `missing` is the leader's number for today (− / + on the Team card), not the counted one. */

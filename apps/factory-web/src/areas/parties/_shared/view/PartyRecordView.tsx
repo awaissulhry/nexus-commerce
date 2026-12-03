@@ -8,6 +8,7 @@ import { Button, Skeleton } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { RecordBackLink } from '../../../../lib/record-frame/BackLink'
 import type { Party, PartyRow } from '../api'
 import {
   countryName,
@@ -19,6 +20,7 @@ import {
   partyDraftOf,
   partyName,
   partyProblems,
+  recordHref,
   recordTabs,
   sideHref,
   SIDES,
@@ -208,7 +210,8 @@ export function usePartyBand(model: PartyRecordModel, party: Party, actions?: Pa
   const locale = useLocale()
   const side = model.side
   const config = SIDES[side]
-  const backLink = <Link href={sideHref(model.prefix, config)}>{t(`${side}.title`)}</Link>
+  // owr-b-56 (FINISH row 1): Back goes where the person came from (an order, Today…); none before: the list.
+  const backLink = <RecordBackLink prefix={model.prefix} here={recordHref(model.prefix, config, party.id)} fallback={{ href: sideHref(model.prefix, config), word: t(`${side}.title`) }} />
   const open = (dialog: Parameters<NonNullable<PartyRecordActions['onDialog']>>[0]) => actions?.onDialog?.(dialog)
   const can = model.can
   const viesHeld = !can.vies ? t('held.vies') : party.status === 'ARCHIVED' ? t('held.archived') : model.viesRunning ? t('vies.checking') : null
