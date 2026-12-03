@@ -6,8 +6,8 @@ import type { ApprovalTaskKind } from '../approvals/rules' // B-OO-011
  *
  *   the customer   an approval asked of it is open (sample, PP, size set, TOP, colour, leather, fabric, trims, artwork,
  *                  proof, concession, a revised order to confirm); a task of ours waits for it (a new date to answer, how
- *                  to ship); the deposit is unpaid while it holds the release; material it supplies has not all come; it
- *                  asked for a pause that holds
+ *                  to ship); material it supplies has not all come; it asked for a pause that holds (owr-s2-f15dep, the
+ *                  Owner's word 2026-12-03: an open deposit is never a blocker — production does not wait for it)
  *   a supplier     a material is short and its purchase comes after the need, or a trims gate waits for the goods
  *   a workshop     an operation is out at a subcontractor and the pieces are not back
  *   us             a request of the customer waits for our answer; a gate we own, a release check, a quality hold or
@@ -24,7 +24,6 @@ export type WaitingOn = (typeof WAITING_ON)[number]
 export const BLOCKER_KINDS = [
   'APPROVAL',
   'PARTNER_TASK',
-  'DEPOSIT',
   'CUSTOMER_MATERIAL',
   'BRAND_PAUSE',
   'MATERIAL_SHORT',
@@ -44,7 +43,6 @@ export type BlockerKind = (typeof BLOCKER_KINDS)[number]
 export const BLOCKER_OWNER: Readonly<Record<BlockerKind, WaitingOn>> = Object.freeze({
   APPROVAL: 'BRAND',
   PARTNER_TASK: 'BRAND',
-  DEPOSIT: 'BRAND',
   CUSTOMER_MATERIAL: 'BRAND',
   BRAND_PAUSE: 'BRAND',
   MATERIAL_SHORT: 'SUPPLIER',
@@ -107,7 +105,7 @@ export function waitingOn(blockers: readonly Blocker[]): Waiting {
 /**
  * Where the order page shows each thing the order waits for, decided once here (the web stamps it, the office read uses it):
  *
- *   HOLD     something stops the work: the deposit, the customer's pause, our production hold, a quality hold, a nonconformance,
+ *   HOLD     something stops the work: the customer's pause, our production hold, a quality hold, a nonconformance,
  *            the release check — Where it is now
  *   DATE     something has a day: a gate, a short material, work out at a workshop, the customer's own material, and a new date
  *            the customer refused (BRAND_REQUEST · REPROMISE: answered with the promise, so it leaves the Changes badge) — Next dates
@@ -124,7 +122,6 @@ export type BlockerPlace = (typeof BLOCKER_PLACES)[number]
 export const BLOCKER_PLACE: Readonly<Record<BlockerKind, BlockerPlace>> = Object.freeze({
   APPROVAL: 'REQUEST',
   PARTNER_TASK: 'REQUEST',
-  DEPOSIT: 'HOLD',
   CUSTOMER_MATERIAL: 'DATE',
   BRAND_PAUSE: 'HOLD',
   MATERIAL_SHORT: 'DATE',

@@ -574,15 +574,15 @@ describe('phase: the list, the totals and the file hold the same rows, and the b
     expect(await numbers('all', 'phase=NOT_STARTED')).toContain('T-CW-C1-PREP')
   })
 
-  it('notSent: the two exact whys inside Not sent — waiting for a yes, and confirmed with the deposit still open (the deposit tile counts every state)', async () => {
+  // owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype"): an open deposit is never a why of "Not sent" — production does
+  // not wait for it; the deposit tile (money) still counts every open deposit.
+  it('notSent: the one exact why inside Not sent — waiting for a yes; the deposit tile counts every open deposit (money, never a why)', async () => {
     const board = await ok('all', '/sales/orders/board')
-    const waitsForDeposit = await confirmedDepositOpen()
-    expect(waitsForDeposit).toBeGreaterThan(0) // T-CW-C1-DEP
-    expect(board.notSent).toEqual({ waitsForYes: await waitingForYes(), waitsForDeposit })
-    expect(board.notSent.waitsForYes + board.notSent.waitsForDeposit).toBeLessThanOrEqual(countOf(board, 'NOT_SENT'))
-    // T-CW-C1-CUT is in production with its deposit request still open: the tile counts it, the why of "Not sent" does not.
+    expect(await confirmedDepositOpen()).toBeGreaterThan(0) // T-CW-C1-DEP
+    expect(board.notSent).toEqual({ waitsForYes: await waitingForYes() })
+    expect(board.notSent.waitsForYes).toBeLessThanOrEqual(countOf(board, 'NOT_SENT'))
     const tile = (board.tiles as Json[]).find((entry) => entry.key === 'waitingForDeposit')!.count as number
-    expect(tile).toBeGreaterThan(board.notSent.waitsForDeposit)
+    expect(tile).toBeGreaterThanOrEqual(await confirmedDepositOpen())
     expect(await numbers('all', 'deposit=OPEN')).toEqual(expect.arrayContaining(['T-CW-C1-CUT', 'T-CW-C1-DEP']))
     // Counts only: the picture holds no amount.
     expect(JSON.stringify({ byPhase: board.byPhase, notSent: board.notSent })).not.toMatch(/amount|net|gross|price/i)
@@ -605,13 +605,13 @@ describe('phase: the list, the totals and the file hold the same rows, and the b
       expect(await fileNumbers('onlyR1', `phase=${phase}&rows=all`), phase).toEqual(mine[phase])
       expect((await ok('onlyR1', `/sales/orders/summary?phase=${phase}`)).all.orders.count, phase).toBe(mine[phase].length)
     }
-    expect(board.notSent).toEqual({ waitsForYes: await waitingForYes(R1), waitsForDeposit: await confirmedDepositOpen(R1) })
+    expect(board.notSent).toEqual({ waitsForYes: await waitingForYes(R1) })
     expect(board.notSent.waitsForYes).toBe(1) // T-CW-R1-YES; SEED-C1's T-CW-C1-YES is not counted
     expect(JSON.stringify(board)).not.toContain(C1)
-    // Naming the other customer: every phase 0, both whys 0, no row, no file row.
+    // Naming the other customer: every phase 0, the why 0, no row, no file row.
     const other = await ok('onlyR1', `/sales/orders/board?partyId=${C1}`)
     expect((other.byPhase as Json[]).map((entry) => entry.count)).toEqual(ORDER_PHASES.map(() => 0))
-    expect(other.notSent).toEqual({ waitsForYes: 0, waitsForDeposit: 0 })
+    expect(other.notSent).toEqual({ waitsForYes: 0 })
     expect(await numbers('onlyR1', `phase=IN_PRODUCTION&partyId=${C1}`)).toEqual([])
     expect((await ok('onlyR1', `/sales/orders/summary?phase=IN_PRODUCTION&partyId=${C1}`)).all.orders.count).toBe(0)
     expect(await fileNumbers('onlyR1', `phase=IN_PRODUCTION&rows=all&party=${C1}`)).toEqual([])

@@ -94,7 +94,15 @@
     "askLeader": "Ask the team leader",
     "helpTake": "Help: take it",
     "pickDepartment": "Pick your department first.",
-    "asked": "Asked"
+    "asked": "Asked",
+    "takeAnyway": {
+      "title": "Take it anyway?",
+      "warning": "Your skills do not fully cover this step yet. Say why you take it anyway: the reason is kept with the take.",
+      "reason": "Why",
+      "send": "Take it anyway",
+      "back": "Back",
+      "needsReason": "Write why first."
+    }
   },
   "stepBar": {
     "step": "Step {at} / {total}",

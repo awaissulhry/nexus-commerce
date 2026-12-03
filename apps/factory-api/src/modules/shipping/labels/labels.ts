@@ -8,6 +8,7 @@ import {
   buyFieldProblems,
   buyStateProblems,
   isLabelled,
+  labelBeforeDdtCheck,
   labelFileName,
   labelFormatsFor,
   labelRequestOf,
@@ -115,7 +116,9 @@ export async function buyLabels(runtime: { carrier: CarrierRuntime; files: Files
   if (fields.length > 0) throw new ValidationError(fields.length === 1 ? fields[0]!.message : 'The labels cannot be bought as the shipment stands.', fields)
   // B-W2b-390 (LOG-045): every parcel checked against its carrier's rules before anything is bought (409 in words) —
   // owr-ov-d1 (BLOCKS D41): warnings (`override/CARRIER_<CODE>`) until the office says why; the command below records them.
-  const carrierChecks = carrierRuleChecks(read.facts, todo)
+  // owr-ov-d2 (BLOCKS D39, its second half): a label before the DDT the goods need is a warning too (`LABEL_BEFORE_DDT`).
+  const beforeDdt = todo.length > 0 ? labelBeforeDdtCheck(read.facts) : null
+  const carrierChecks = [...(beforeDdt ? [beforeDdt] : []), ...carrierRuleChecks(read.facts, todo)]
   const unpassed = overrideOutcome(carrierChecks, body.override).refused
   if (unpassed.length > 0) throw new OverrideNeededError(unpassed)
   // B-W2b-390 (LOG-035): a site in test mode has its labels made by the TEST carrier: no account, nothing sent or charged.

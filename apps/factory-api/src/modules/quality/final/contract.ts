@@ -308,6 +308,8 @@ export const updateInspectionContract = defineContract({
     checklist: z.array(checklistAnswer).max(CHECKLIST_CODES.length * 2).optional(),
     note: note().nullable().optional(),
     notMakerStatement: z.boolean().optional(),
+    /** owr-ov-d2 (BLOCKS D2): a new lot above the garments scanned as finished, with the reason (the override kit). */
+    override: overrideField().optional(),
   }),
   response: { 200: inspectionAnswer },
 })

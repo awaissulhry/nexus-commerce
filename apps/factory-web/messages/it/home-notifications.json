@@ -285,7 +285,7 @@
       },
       "payments": {
         "received": "Pagamento ricevuto da {record}{figure}",
-        "depositPaid": "Acconto pagato sull’ordine {record}: la produzione può partire"
+        "depositPaid": "Acconto pagato sull’ordine {record}"
       },
       "money": {
         "sdiRejected": "La fattura {record} è stata scartata dallo SDI: correggila e inviala di nuovo con lo stesso numero e la stessa data",

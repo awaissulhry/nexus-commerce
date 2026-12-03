@@ -285,7 +285,7 @@
       },
       "payments": {
         "received": "Payment received from {record}{figure}",
-        "depositPaid": "Deposit paid on order {record}: production may start"
+        "depositPaid": "Deposit paid on order {record}"
       },
       "money": {
         "sdiRejected": "Invoice {record} was rejected by SDI: fix it and send it again with the same number and date",

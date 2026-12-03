@@ -12,7 +12,9 @@
  */
 
 // B-OF-034 (order files tab): + ASKED_FILE, the photo an office ask for a file asked for ("Photo for an ask"; the note names the ask).
-export const FLOOR_NOTE_TILE_CODES = ['MATERIAL_DIFFERS', 'MEASURE_DIFFERS', 'COLOUR_DIFFERS', 'STITCHING_DIFFERS', 'DAMAGED', 'PART_MISSING', 'OTHER', 'ASKED_FILE'] as const
+// owr-s5-f4 (FLOOR finish plan row 8; P fplus.js:212 fphoto `text: 'Photo: ' + STG(b.stage)`): + PHOTO, the basket's Photo button's OWN
+// tile — never offered among the note tiles (FLOOR_NOTE_TILES leaves it out); its note says "Photo: ‹the department's short name›".
+export const FLOOR_NOTE_TILE_CODES = ['MATERIAL_DIFFERS', 'MEASURE_DIFFERS', 'COLOUR_DIFFERS', 'STITCHING_DIFFERS', 'DAMAGED', 'PART_MISSING', 'OTHER', 'ASKED_FILE', 'PHOTO'] as const
 export type FloorNoteTileCode = (typeof FLOOR_NOTE_TILE_CODES)[number]
 
 export interface FloorNoteTile {
@@ -35,6 +37,15 @@ export const FLOOR_NOTE_TILES: readonly FloorNoteTile[] = Object.freeze([
   { code: 'ASKED_FILE', label: { it: 'Foto per una richiesta', en: 'Photo for an ask' }, needsDetail: false },
 ])
 
+/**
+ * owr-s5-f4 (row 8): the basket's Photo button — a tile of its own, not one of the note tiles above (a note window never offers it). No
+ * words: the photo is the note (required, noteProblem); the step it was taken at names it (noteText).
+ */
+export const PHOTO_NOTE_TILE: FloorNoteTile = Object.freeze({ code: 'PHOTO', label: { it: 'Foto', en: 'Photo' }, needsDetail: false })
+
+/** A tile by its code: the note tiles, and the Photo button's own. */
+const tileOf = (code: FloorNoteTileCode): FloorNoteTile => (code === 'PHOTO' ? PHOTO_NOTE_TILE : FLOOR_NOTE_TILES.find((entry) => entry.code === code)!)
+
 /** The reminder at the moment of the picture (design: "Keep faces out of the picture"; PLAN: photos never show faces). */
 export const NO_FACES_REMINDER = Object.freeze({ code: 'NO_FACES', it: "Tieni i volti fuori dall'inquadratura.", en: 'Keep faces out of the picture.' })
 
@@ -43,17 +54,25 @@ export const FLOOR_NOTE_LIMITS = Object.freeze({ noteMax: 500, filesPerNote: 4, 
 /** A clip, by its content type (platform/files keeps which types are taken). */
 export const isClip = (contentType: string): boolean => contentType.trim().toLowerCase().startsWith('video/')
 
-/** The note's text on the thread: what differs, where, and the worker's words. */
-export function noteText(input: { readonly tileCode: FloorNoteTileCode; readonly note: string | null; readonly bundleCode: string | null; readonly operation: { readonly seq: number; readonly name: string } | null }): string {
-  const tile = FLOOR_NOTE_TILES.find((entry) => entry.code === input.tileCode)!
+/**
+ * The note's text on the thread: what differs, where, and the worker's words. owr-s5-f4 (row 8; P fplus.js:212 fphoto): the Photo button's
+ * note says the photo and the step it was taken at — "Photo: Patch & print", the department's ONE short name (`department`, as every chip
+ * says it); no step known: "Photo". The basket is not in its words (the note's audit row names it: the photo count and From the floor
+ * read it there).
+ */
+export function noteText(input: { readonly tileCode: FloorNoteTileCode; readonly note: string | null; readonly bundleCode: string | null; readonly operation: { readonly seq: number; readonly name: string } | null; readonly department?: string | null }): string {
+  const tile = tileOf(input.tileCode)
+  if (input.tileCode === 'PHOTO') return `${tile.label.en}${input.department ? `: ${input.department}` : ''}${input.note ? ` (${input.note})` : ''}`
   const place = [input.bundleCode, input.operation ? `Op ${input.operation.seq} ${input.operation.name}` : null].filter((part) => part !== null).join(' at ')
   return `${tile.label.en}${place ? ` (${place})` : ''}${input.note ? `: ${input.note}` : ''}`
 }
 
 /** Why the note cannot be posted as it is, in words (null: it can). */
 export function noteProblem(input: { readonly tileCode: FloorNoteTileCode; readonly note: string | null; readonly files: number }): string | null {
-  const tile = FLOOR_NOTE_TILES.find((entry) => entry.code === input.tileCode)!
+  const tile = tileOf(input.tileCode)
   // B-OF-034: a photo for an ask is the photo.
   if (input.tileCode === 'ASKED_FILE' && input.files === 0) return 'A photo for an ask needs the photo.'
+  // owr-s5-f4 (row 8): the Photo button's note is its photo.
+  if (input.tileCode === 'PHOTO' && input.files === 0) return 'A photo note needs the photo.'
   return tile.needsDetail && !input.note && input.files === 0 ? 'With "Other" say what differs in a few words, or add a photo.' : null
 }

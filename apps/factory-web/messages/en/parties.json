@@ -237,9 +237,7 @@
         "groupOnTip": "Showing: {group}. Press again to show all orders.",
         "why": {
           "yes_one": "{count} waits for a yes",
-          "yes_other": "{count} wait for a yes",
-          "deposit_one": "{count} waits for the deposit",
-          "deposit_other": "{count} wait for the deposit"
+          "yes_other": "{count} wait for a yes"
         },
         "before": {
           "label": "Before an order:",

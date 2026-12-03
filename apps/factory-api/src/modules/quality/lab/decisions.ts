@@ -1,7 +1,9 @@
 import { DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
-import { blockProblem, checklistRefusal, clearHoldProblem, codeMatches, reasonProblem, rejectProblem, releaseChecklist, type ChecklistMode } from '@nexus/factory-domain/quality/lab/rules'
+import { blockProblem, checklistRefusal, clearHoldProblem, codeMatches, reasonProblem, rejectProblem, releaseChecklist, releaseOverrides, type ChecklistMode } from '@nexus/factory-domain/quality/lab/rules'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { checklistFactsOf, checklistOf, lotView } from './read'
@@ -37,18 +39,27 @@ async function afterDecision(tools: CommandTools, context: OfficeContext, lotId:
   return { lot: await lotView(tools.tx, updated), checklist: await checklistOf(tools.tx, context.tenantId, updated, businessDate(tools.now), context.actorId) }
 }
 
-async function checkedRelease(tools: CommandTools, context: OfficeContext, lot: LotRow, mode: ChecklistMode) {
+/**
+ * The checklist, all passed. owr-ov-f2 (BLOCKS F25, the override kit): the incoming inspection still open is a stop passed with
+ * a reason (409 `override/LOT_INCOMING_OPEN` without one); any other open check is refused as today (`checks/<CODE>`).
+ */
+async function checkedRelease(tools: CommandTools, context: OfficeContext, lot: LotRow, mode: ChecklistMode, override?: OverrideInput) {
   const facts = await checklistFactsOf(tools.tx, context.tenantId, lot, businessDate(tools.now), context.actorId)
   const list = releaseChecklist(facts, mode)
-  if (!list.ready) {
+  if (list.ready) return { list, concession: false }
+  const sorted = releaseOverrides(list)
+  if (sorted.hard.length > 0) {
     const refusal = checklistRefusal(list, lot.code)
     throw new DomainError('invalid_state', refusal.message, refusal.issues)
   }
-  return list
+  return { list, concession: (await passChecks(tools, sorted.warnings, override)).length > 0 }
 }
 
+/** owr-ov-f2 (BLOCKS F25): the lot's quality note of a release under concession (at most 500 characters, as every note). */
+const concessionNote = (reason: string): string => `Released under concession before its incoming inspection was decided: ${reason}`.slice(0, 500)
+
 /** POST /quality/lots/:lotId/release {version, confirmCode, note?}. */
-export async function releaseLot(caller: CommandCaller, lotId: string, body: { readonly version: number; readonly confirmCode: string; readonly note?: string | null | undefined }, idempotencyKey?: string) {
+export async function releaseLot(caller: CommandCaller, lotId: string, body: { readonly version: number; readonly confirmCode: string; readonly note?: string | null | undefined; readonly override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_RELEASE)
   assertCode(lot, body.confirmCode)
@@ -56,8 +67,8 @@ export async function releaseLot(caller: CommandCaller, lotId: string, body: { r
   if (note && note.length > 500) throw new ValidationError('The release is not valid.', [{ path: 'body/note', message: 'At most 500 characters.' }])
   const { result } = await command(caller, { name: 'quality.lots.release', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
-    const list = await checkedRelease(tools, context, current, 'RELEASE')
-    const qualityNote = note ?? 'Released by the quality role: every check of the release checklist passed.'
+    const { list, concession } = await checkedRelease(tools, context, current, 'RELEASE', body.override)
+    const qualityNote = note ?? (concession ? concessionNote(body.override!.reason.trim()) : 'Released by the quality role: every check of the release checklist passed.')
     await tools.tx.lot.update({ where: { id: current.id }, data: { qualityStatus: 'RELEASED', qualityNote, qualityDecidedAt: tools.now, qualityDecidedById: context.actorId }, select: { id: true } })
     tools.audit({
       recordType: 'Lot',
@@ -74,7 +85,7 @@ export async function releaseLot(caller: CommandCaller, lotId: string, body: { r
 }
 
 /** POST /quality/lots/:lotId/unblock {version, reason}. */
-export async function unblockLot(caller: CommandCaller, lotId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
+export async function unblockLot(caller: CommandCaller, lotId: string, body: { readonly version: number; readonly reason: string; readonly override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_RELEASE)
   const problems = issuesAt([reasonProblem(body.reason)])
@@ -82,7 +93,7 @@ export async function unblockLot(caller: CommandCaller, lotId: string, body: { r
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'quality.lots.unblock', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
-    const list = await checkedRelease(tools, context, current, 'UNBLOCK')
+    const { list } = await checkedRelease(tools, context, current, 'UNBLOCK', body.override)
     await tools.tx.lot.update({ where: { id: current.id }, data: { qualityStatus: 'RELEASED', qualityNote: reason, qualityDecidedAt: tools.now, qualityDecidedById: context.actorId }, select: { id: true } })
     tools.audit({
       recordType: 'Lot',

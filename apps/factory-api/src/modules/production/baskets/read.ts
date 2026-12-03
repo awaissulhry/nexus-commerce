@@ -415,7 +415,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       // owr-s5-41: Start on another worker's PAUSED basket takes it over — for the team leader of its team, where Start would stand.
       takeOver: canScan && open && (here.departmentId === null || here.sameDepartment) && !reportedForStart && mayTakeOver,
       done: canScan && open,
-      moveForward: holds(actor, PRODUCTION_BASKETS_MOVE) && hold === null && facts.place.operationId !== null && restricted === null,
+      // owr-s5-f4 (look18 N5; P floor.js:50-53 `felse`): another team's basket that stands in ANOTHER department is the card "This basket
+      // is in another department" with Take it here (P `bring`; the move itself was never the team's); here, "Help: take it" as before.
+      moveForward: holds(actor, PRODUCTION_BASKETS_MOVE) && hold === null && facts.place.operationId !== null && (restricted === null || (restricted === 'OTHER_TEAM' && here.departmentId !== null && !here.sameDepartment)),
       moveBack: holds(actor, PRODUCTION_BASKETS_ROUTE) && hold === null && restricted === null && stepStates(facts.route, facts.place).some((step) => step.state === 'DONE'),
       route: holds(actor, PRODUCTION_BASKETS_ROUTE) && restricted === null,
       give: floor !== null && lead,

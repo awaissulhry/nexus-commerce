@@ -12,7 +12,12 @@ import { lineAudit, linesChanged, insertLine, itemFor, removeLines } from './lin
 import { assertBuyable, insertDraft } from './orders'
 import { requestIdOf, type RequestHoldCode } from '@nexus/factory-domain/purchasing/requests/requests'
 import { buildRequests, planRaws, type Built } from './requests/build'
-import { assertMay, officeContextOf, ORDER_COLUMNS, PARTY_COLUMNS, readOrder, type OrderRow, type Reader } from './store'
+import { assertMay, mayOn, officeContextOf, ORDER_COLUMNS, PARTY_COLUMNS, readOrder, type OrderRow, type Reader } from './store'
+// owr-ov-f2 (BLOCKS F1, F9 the draft side; the override kit): the holds of a Draft PO passed with a reason.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { draftChecksOf, oneCheckPerCode, passableHold, passedHolds, type DraftHoldFacts } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
+import { PURCHASING_SUPPLIER_OVERRIDE } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
+import { passChecks } from '../../platform/overrides/overrides'
 // B-W2b-347: plan and request lines go on production orders only.
 import { assertTakesPlanLines, productionOrderWhere } from './sample-orders/store'
 
@@ -41,6 +46,8 @@ export interface DraftFromPlanInput {
   readonly lines: readonly { readonly id: string; readonly version: number; readonly supplierId?: string | undefined }[]
   /** Per supplier: the draft to add to, or null for a new one. Default: its open draft at the site, else a new one. */
   readonly into?: readonly { readonly supplierId: string; readonly purchaseOrderId: string | null }[] | undefined
+  /** owr-ov-f2 (BLOCKS F1, F9): a supplier that is no approved source, or whose standing stops it, passed with a reason. */
+  readonly override?: OverrideInput | undefined
 }
 
 /** One purchase order line to draft into a supplier's draft. */
@@ -103,7 +110,15 @@ export const openDraftOf = (db: Reader, scope: { readonly companyId: string; rea
  * their suppliers' drafts, one draft per company, site and supplier, groups in a fixed order (the advisory locks are
  * taken in it). Each line is audited with `action`; each order touched gets purchasing's lines_changed.
  */
-export async function draftLines(tools: CommandTools, context: OfficeContext, lines: readonly DraftLine[], into: readonly DraftInto[], action: 'purchasing.draftFromPlan' | 'purchasing.convertRequests') {
+export async function draftLines(
+  tools: CommandTools,
+  context: OfficeContext,
+  lines: readonly DraftLine[],
+  into: readonly DraftInto[],
+  action: 'purchasing.draftFromPlan' | 'purchasing.convertRequests',
+  /** owr-ov-f2 (BLOCKS F9): the suppliers whose standing the person passed with a reason (passDraftHolds). */
+  options: { readonly standingPassed?: ReadonlySet<string> | undefined } = {},
+) {
   const { tx } = tools
   const groups = new Map<string, DraftLine[]>()
   for (const line of lines) {
@@ -118,7 +133,7 @@ export async function draftLines(tools: CommandTools, context: OfficeContext, li
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.purchase-draft', ${context.tenantId}::uuid, ${siteId}::uuid, ${supplierId}::uuid), 0))`
     const party = await tx.party.findUnique({ where: { id: supplierId }, select: PARTY_COLUMNS })
     if (!party || (party.companyId !== null && party.companyId !== companyId)) throw new NotFoundError('Supplier not found.')
-    assertBuyable(party, 'body/lines')
+    assertBuyable(party, 'body/lines', { standingPassed: options.standingPassed?.has(party.id) })
 
     const named = into.find((entry) => entry.supplierId === supplierId && (entry.siteId === undefined || entry.siteId === siteId))
     let order: OrderRow | null = null
@@ -192,6 +207,33 @@ export function draftLineOf(built: Built, path: string, audit: Record<string, un
   }
 }
 
+/** owr-ov-f2: what a request's hold is, for the override kit (draft-overrides.ts). */
+export function holdFactsOf(context: OfficeContext, built: Built): DraftHoldFacts {
+  const supplier = built.supplier
+  return {
+    hold: built.hold,
+    supplierName: supplier ? (supplier.tradeName ?? supplier.legalName) : null,
+    materialCode: built.item.code,
+    notApproved: supplier !== null && built.approvedSupplierIds.length > 0 && !built.approvedSupplierIds.includes(supplier.id),
+    supplierOverride: supplier !== null && mayOn(context, PURCHASING_SUPPLIER_OVERRIDE, { companyId: built.companyId, siteId: built.siteId, partyId: supplier.id }),
+  }
+}
+
+/**
+ * owr-ov-f2 (design/finish-audit-2026-12-03 BLOCKS F1, F9 the draft side; the override kit), inside the draft's command: a hold
+ * that stays hard is refused as today (draftLineOf with the flow's own `passing`, or draftLines' assertBuyable), before any
+ * reason is asked; the ones this person may pass — a supplier that is no approved source of the material, its standing
+ * (purchasing.supplier.override) — go through passChecks (409 `override/<CODE>` without a reason; the reason on the audit
+ * rows). Returns the holds the draft then takes and the suppliers whose standing was passed.
+ */
+export async function passDraftHolds(tools: CommandTools, context: OfficeContext, entries: readonly { readonly built: Built; readonly path: string }[], override: OverrideInput | undefined, passing: readonly RequestHoldCode[]): Promise<{ readonly passing: RequestHoldCode[]; readonly standingPassed: Set<string> }> {
+  const read = entries.map((entry) => ({ ...entry, facts: holdFactsOf(context, entry.built) }))
+  for (const entry of read) if (entry.built.hold && !passableHold(entry.facts)) draftLineOf(entry.built, entry.path, {}, passing)
+  const passed = passedHolds(await passChecks(tools, oneCheckPerCode(read.flatMap((entry) => draftChecksOf(entry.facts))), override))
+  const standing = passed.includes('SUPPLIER_BLOCKED') ? read.filter((entry) => entry.built.hold?.code === 'SUPPLIER_BLOCKED').map((entry) => entry.built.supplier!.id) : []
+  return { passing: passed, standingPassed: new Set(standing) }
+}
+
 /**
  * The holds a Draft PO from the plan leaves to W1's own refusals, in W1's words: a supplier that cannot take an order
  * (draftLines' assertBuyable) and a line that is not open (planning's hook: "ordered already", "set aside").
@@ -217,17 +259,22 @@ export async function draftFromPlan(caller: CommandCaller, body: DraftFromPlanIn
     // The supplier: the caller's, else the plan line's (the material's default), else the queue's choice.
     const choices = new Map(body.lines.map((line) => [requestIdOf('PLAN', line.id), { supplierId: line.supplierId ?? rawOf.get(line.id)!.row.supplierId }]))
     const built = new Map((await buildRequests(tx, raws, { today: businessDate(tools.now), choices, triggeredOnly: false })).map((entry) => [entry.refId, entry]))
-    const drafts = body.lines.map((line, index) => {
+    const asked = body.lines.map((line, index) => {
       const request = built.get(line.id)!
       if (!request.supplier) {
         throw new ValidationError(`Pick a supplier first: ${request.item.code} has none.`, [{ path: `body/lines/${index}/supplierId`, message: 'Required: the material has no default supplier.' }])
       }
       assertMay(context, PURCHASING_MANAGE, { companyId: request.companyId, siteId: request.siteId, partyId: request.supplier.id }, 'Plan line')
       if (request.plan!.runStatus !== 'DONE') throw new ConflictError('A newer plan replaced this one: draft the lines of the latest plan.')
-      const audit = { requirementId: request.refId, runId: request.plan!.runId, quantityFrom: request.quantityFrom, sourceId: request.source?.id ?? null }
-      return { ...draftLineOf({ ...request, version: line.version }, `body/lines/${index}`, audit, PLAN_PASSING), key: request.refId }
+      return { line, request, path: `body/lines/${index}` }
     })
-    const { orders, made } = await draftLines(tools, context, drafts, body.into ?? [], 'purchasing.draftFromPlan')
+    // owr-ov-f2 (BLOCKS F1, F9): the holds passed with a reason (the hard ones refused as today first).
+    const passed = await passDraftHolds(tools, context, asked.map(({ request, path }) => ({ built: request, path })), body.override, PLAN_PASSING)
+    const drafts = asked.map(({ line, request, path }) => {
+      const audit = { requirementId: request.refId, runId: request.plan!.runId, quantityFrom: request.quantityFrom, sourceId: request.source?.id ?? null }
+      return { ...draftLineOf({ ...request, version: line.version }, path, audit, [...PLAN_PASSING, ...passed.passing]), key: request.refId }
+    })
+    const { orders, made } = await draftLines(tools, context, drafts, body.into ?? [], 'purchasing.draftFromPlan', { standingPassed: passed.standingPassed })
     return {
       orders: orders.map((order) => ({ id: order.id, number: order.number, created: order.created, lineIds: order.lineIds, lineCount: order.lineCount })),
       lines: made.map((entry) => ({ requirementId: entry.key, purchaseOrderId: entry.purchaseOrderId, purchaseOrderLineId: entry.purchaseOrderLineId })),

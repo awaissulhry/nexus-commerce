@@ -10,7 +10,7 @@ import { SO2_BLOCKERS } from '../fixtures' // F-OP-301
 import { CONFIRMED_READ, HEADLINE, LINES, PRODUCTION_READ } from './fixtures'
 import { GATE, PEOPLE } from './fixtures' // F-OO-208
 import { datesSchema, peopleSchema, productionSchema } from './api' // F-OO-208
-import { orderSchema, type Order } from '../../api' // F-OO-208
+import { orderSchema, type DepositRequest, type Order } from '../../api' // F-OO-208
 import { mergeRead } from './model' // F-OO-100: each section's own rules are tested in its file (where, progress, people, dates, linked, facts)
 import { changesBadgeOf, changesDotOf, rowWordsOf, waitingCardOf, waitingOf, type WaitingRow } from './model' // F-OP-103 (F-OO-202: whoActsNextOf is gone)
 import { orderWaitingOf } from './model' // F-OP-301
@@ -101,13 +101,23 @@ describe('the Overview cases draw in both languages, never a 0 for a step not co
 })
 
 // ---- F-SA-233: People, Next dates, Requests & changes, Linked records, Order facts ------------------------------------------------
+/** owr-s2-f15dep: an open deposit request of the order (made up). */
+const DEPOSIT_OPEN = { id: 'd-1', quoteVersionId: null, orderId: 'o-1', kind: 'ACCONTO', depositPct: '30', currency: 'EUR', dueDate: '2026-11-04', fiscalDocument: 'TD02', fiscalRule: 'r', status: 'OPEN', paidAt: null, createdAt: '2026-10-28T15:00:00Z', link: null, stepKind: 'DEPOSIT', version: 1 } as DepositRequest
+
 describe('Overview’s facts (F-SA-233)', () => {
-  // F-OO-202: rewritten — the deposit is a hold (Where it is now's strip), so the card lists no row of it: it holds requests only.
   // F-OO-205: rewritten — no "latest change" on the card any more (Changes › History tells it): the card reads nothing of the order.
+  // owr-s2-f15dep (the Owner's word 2026-12-03, P rec.js:458 + :519): an open deposit is never a hold — each open payment step is a
+  // request row on the customer ("The deposit is open" / "… part paid" / "The rest of the payment is open"); none open: no row.
   it('requests & changes: the ONE waiting list\'s request rows on us and on the customer (F-OP-103) and still to do — no latest amendment', () => {
-    const rows = waitingOf(CONFIRMED_READ, { requests: [], approvals: [], recordPayment: false, locale: 'en' })
-    expect(rows).toMatchObject([{ kind: 'DEPOSIT', on: 'BRAND', place: 'HOLD' }])
-    expect(waitingCardOf(rows, CONFIRMED_READ)).toEqual({ onUs: [], onCustomer: [], still: [], nothing: true })
+    expect(waitingOf(CONFIRMED_READ, { requests: [], approvals: [], recordPayment: false, locale: 'en' })).toEqual([])
+    const rows = waitingOf(CONFIRMED_READ, { requests: [], approvals: [], recordPayment: false, deposits: [DEPOSIT_OPEN, { ...DEPOSIT_OPEN, id: 'd-paid', status: 'PAID' }], locale: 'en' })
+    expect(rows).toMatchObject([{ kind: 'DEPOSIT', on: 'BRAND', place: 'REQUEST', since: '2026-10-28T15:00:00Z', ref: { type: 'DepositRequest', id: 'd-1' }, words: { kind: 'phrase', phrase: { key: 'waiting.deposit.open' } }, door: { kind: 'tab', tab: 'money', anchor: 'payments' } }])
+    expect(waitingCardOf(rows, CONFIRMED_READ)).toMatchObject({ onUs: [], onCustomer: [{ kind: 'DEPOSIT' }], nothing: false })
+    const part = waitingOf(null, { requests: [], approvals: [], recordPayment: true, deposits: [{ ...DEPOSIT_OPEN, amount: 300, paidAmount: 100 }, { ...DEPOSIT_OPEN, id: 'r-1', stepKind: 'BEFORE_SHIPPING' }], locale: 'en' })
+    expect(part.map((row) => [row.kind, row.words.kind === 'phrase' ? row.words.phrase.key : null, row.door])).toEqual([
+      ['DEPOSIT', 'waiting.deposit.part', { kind: 'payment', requestId: 'd-1' }],
+      ['REST', 'waiting.rest.open', { kind: 'payment', requestId: 'r-1' }],
+    ])
     expect(waitingCardOf([], null)).toEqual({ onUs: [], onCustomer: [], still: [], nothing: true })
   })
 
@@ -156,7 +166,6 @@ describe('F-OP-103: the ONE waiting list — every blocker and open yes is one r
     blocker('BRAND_REQUEST', 'US', '2026-11-12T09:00:00Z', { type: 'ApprovalRequest', id: 'a-refused' }, 'REPROMISE'),
     blocker('APPROVAL', 'BRAND', '2026-11-14T09:00:00Z', { type: 'ApprovalRequest', id: 'a-1' }),
     blocker('PARTNER_TASK', 'BRAND', '2026-11-15T09:00:00Z', { type: 'PartnerTask', id: 'pt-1' }),
-    blocker('DEPOSIT', 'BRAND', '2026-10-28T15:00:00Z', { type: 'DepositRequest', id: 'd-1' }),
     blocker('BRAND_PAUSE', 'BRAND', '2026-11-13T09:00:00Z', { type: 'WorkOrder', id: 'wo-1' }),
     blocker('QUALITY_HOLD', 'US', '2026-11-11T09:00:00Z', { type: 'WorkOrder', id: 'wo-2' }),
     blocker('NO_MOVE', 'US', null, null),
@@ -194,9 +203,10 @@ describe('F-OP-103: the ONE waiting list — every blocker and open yes is one r
     const counter = waitingOf(headlineWith([blocker('APPROVAL', 'BRAND', '2026-11-13T09:00:00Z', { type: 'OrderChangeRequest', id: 'r-open' })]), inputs)[0]!
     expect(counter.door).toMatchObject({ kind: 'open', requestId: 'r-open', request: { id: 'r-open' } })
     expect(waitingOf(headlineWith([blocker('APPROVAL', 'BRAND', null, { type: 'OrderChangeRequest', id: 'r-open' })]), { ...inputs, requests: null })[0]!.door).toEqual({ kind: 'open', requestId: 'r-open', request: null })
-    expect(byKind(rows, 'DEPOSIT')[0]!.door).toEqual({ kind: 'payment', requestId: 'd-1' })
+    // owr-s2-f15dep: the open deposit's row (from the order's requests, never a blocker) — Record the payment for who may;
     // F-OM-104 (P0-B11): without the payment right the door lands on Money › Payments (the deposit is the plan's first step).
-    expect(byKind(waitingOf(all, { ...inputs, recordPayment: false }), 'DEPOSIT')[0]!.door).toEqual({ kind: 'tab', tab: 'money', anchor: 'payments' })
+    expect(byKind(waitingOf(all, { ...inputs, deposits: [DEPOSIT_OPEN] }), 'DEPOSIT')[0]!.door).toEqual({ kind: 'payment', requestId: 'd-1' })
+    expect(byKind(waitingOf(all, { ...inputs, recordPayment: false, deposits: [DEPOSIT_OPEN] }), 'DEPOSIT')[0]!.door).toEqual({ kind: 'tab', tab: 'money', anchor: 'payments' })
     // F-OP-116: the customer's pause on a work order the reader reaches is lifted in place (F-OP-114's Lift); no ref: Production › holds.
     expect(byKind(rows, 'BRAND_PAUSE')[0]!.door).toEqual({ kind: 'lift', workOrderId: 'wo-1' })
     expect(byKind(waitingOf(headlineWith([blocker('BRAND_PAUSE', 'BRAND', null, null)]), inputs), 'BRAND_PAUSE')[0]!.door).toEqual({ kind: 'tab', tab: 'production', anchor: 'holds' })
@@ -229,13 +239,12 @@ describe('F-OP-103: the ONE waiting list — every blocker and open yes is one r
     const known = since.filter((value): value is string => value !== null)
     expect(known).toEqual([...known].sort())
     expect(since.slice(-2)).toEqual([null, null])
-    expect(rows[0]).toMatchObject({ kind: 'DEPOSIT', since: '2026-10-28T15:00:00Z', place: 'HOLD' })
     const card = waitingCardOf(rows, null)
     expect(card.onUs.map((row) => [row.kind, row.sub])).toEqual([['BRAND_REQUEST', 'PROBLEM'], ['YES', null], ['BRAND_REQUEST', 'COUNTER'], ['BRAND_REQUEST', 'COUNTER'], ['BRAND_REQUEST', 'REQUEST']])
     expect(card.onCustomer.map((row) => row.kind)).toEqual(['APPROVAL', 'PARTNER_TASK'])
     // A supplier's or a workshop's wait is a date (Next dates): in neither count.
     expect([...card.onUs, ...card.onCustomer].some((row) => row.on === 'SUPPLIER' || row.on === 'WORKSHOP')).toBe(false)
-    expect(rows.filter((row) => row.place === 'HOLD').map((row) => row.kind)).toEqual(['DEPOSIT', 'QUALITY_HOLD', 'BRAND_PAUSE', 'NO_MOVE'])
+    expect(rows.filter((row) => row.place === 'HOLD').map((row) => row.kind)).toEqual(['QUALITY_HOLD', 'BRAND_PAUSE', 'NO_MOVE'])
     expect(rows.filter((row) => row.place === 'DATE').map((row) => [row.kind, row.sub])).toEqual([['SUBCONTRACT', null], ['GATE', null], ['BRAND_REQUEST', 'REPROMISE'], ['MATERIAL_SHORT', null]])
   })
 
@@ -243,7 +252,7 @@ describe('F-OP-103: the ONE waiting list — every blocker and open yes is one r
     const rows = waitingOf(all, inputs)
     const card = waitingCardOf(rows, { ...PRODUCTION_READ, changes: { openRequests: [], stillToDo: { rows: [{ kind: 'WORK_ORDER_CHANGE', ref: null, words: { en: 'x', it: 'x' }, since: '2026-11-17T13:02:00Z', waitingOn: 'PLANNER', mayAct: true, requestId: null }], count: 1, workOrdersLeftOut: 0 } } })
     expect(changesBadgeOf(card)).toBe(card.onUs.length + card.onCustomer.length + 1)
-    // F-OO-202: 4 requests on us, 2 on the customer, 1 still — never a hold or a date (of the 14 rows only the 6 requests count; it was 13).
+    // F-OO-202: 4 requests on us, 2 on the customer, 1 still — never a hold or a date (of the 13 rows only the 6 requests count; owr-s2-f15dep: no deposit blocker).
     expect(changesBadgeOf(card)).toBe(rows.filter((row) => row.place === 'REQUEST').length + 1)
     expect(changesBadgeOf(card)).toBe(7)
     expect(changesBadgeOf(waitingCardOf([], null))).toBe(0)
@@ -925,7 +934,7 @@ describe('F-OO-202: one waiting call, each row in its place — holds to Where i
     }
     const placeOfRow = (kind: string, sub: string | null = null) => state.rows.find((row) => row.kind === kind && row.sub === sub)!.place
     // The review's settled map (F3, F15): holds stop the work, dates have a day, requests need an answer.
-    for (const kind of ['DEPOSIT', 'BRAND_PAUSE', 'QUALITY_HOLD', 'NONCONFORMANCE', 'RELEASE_CHECK', 'NO_MOVE']) expect(placeOfRow(kind), kind).toBe('HOLD')
+    for (const kind of ['BRAND_PAUSE', 'QUALITY_HOLD', 'NONCONFORMANCE', 'RELEASE_CHECK', 'NO_MOVE']) expect(placeOfRow(kind), kind).toBe('HOLD')
     for (const kind of ['GATE', 'MATERIAL_SHORT', 'SUBCONTRACT', 'CUSTOMER_MATERIAL']) expect(placeOfRow(kind), kind).toBe('DATE')
     for (const kind of ['APPROVAL', 'PARTNER_TASK']) expect(placeOfRow(kind), kind).toBe('REQUEST')
     expect(['REQUEST', 'COUNTER', 'PROBLEM', 'REPROMISE'].map((sub) => placeOfRow('BRAND_REQUEST', sub))).toEqual(['REQUEST', 'REQUEST', 'REQUEST', 'DATE'])
@@ -942,8 +951,7 @@ describe('F-OO-202: one waiting call, each row in its place — holds to Where i
       blocker('BRAND_REQUEST', 'US', '2026-11-18T09:00:00Z', { type: 'OrderChangeRequest', id: 'r-open' }, 'REQUEST'),
       blocker('BRAND_REQUEST', 'US', '2026-11-12T09:00:00Z', { type: 'ApprovalRequest', id: 'a-refused' }, 'REPROMISE'),
       blocker('APPROVAL', 'BRAND', '2026-11-14T09:00:00Z', { type: 'ApprovalRequest', id: 'a-1' }),
-      blocker('DEPOSIT', 'BRAND', '2026-10-28T15:00:00Z', { type: 'DepositRequest', id: 'd-1' }),
-      blocker('BRAND_PAUSE', 'BRAND', '2026-11-13T09:00:00Z', { type: 'WorkOrder', id: 'wo-1' }),
+        blocker('BRAND_PAUSE', 'BRAND', '2026-11-13T09:00:00Z', { type: 'WorkOrder', id: 'wo-1' }),
       blocker('BRAND_PAUSE', 'BRAND', '2026-11-13T09:00:00Z', { type: 'WorkOrder', id: 'wo-2' }),
       blocker('QUALITY_HOLD', 'US', '2026-11-11T09:00:00Z', { type: 'WorkOrder', id: 'wo-3' }),
       blocker('GATE', 'US', '2026-11-09T09:00:00Z', { type: 'OrderGate', id: 'g-1' }),
@@ -959,7 +967,7 @@ describe('F-OO-202: one waiting call, each row in its place — holds to Where i
     expect(state.card.onUs.map((row) => [row.kind, row.place])).toEqual([['YES', 'REQUEST'], ['BRAND_REQUEST', 'REQUEST']])
     expect(state.card.onCustomer.map((row) => row.kind)).toEqual(['APPROVAL'])
     // No folding here (F-OO-104 groups the holds into one strip per kind): the customer's pause on two work orders is two rows, oldest first.
-    expect(state.holds.map((row) => [row.kind, row.ref?.id ?? null])).toEqual([['DEPOSIT', 'd-1'], ['YES', null], ['QUALITY_HOLD', 'wo-3'], ['BRAND_PAUSE', 'wo-1'], ['BRAND_PAUSE', 'wo-2']])
+    expect(state.holds.map((row) => [row.kind, row.ref?.id ?? null])).toEqual([['YES', null], ['QUALITY_HOLD', 'wo-3'], ['BRAND_PAUSE', 'wo-1'], ['BRAND_PAUSE', 'wo-2']])
     expect(state.dates.map((row) => [row.kind, row.sub])).toEqual([['SUBCONTRACT', null], ['GATE', null], ['BRAND_REQUEST', 'REPROMISE'], ['MATERIAL_SHORT', null]])
     // changesBadgeOf = request rows + Still to do: 2 on us + 1 on the customer + 1 still (the credit yes, the holds and the dates are not in it).
     expect(changesBadgeOf(state.card)).toBe(4)

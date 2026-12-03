@@ -266,7 +266,6 @@
     "packing_other": "{count} controlli di imballo aperti: vedi Colli",
     "noIssue": "Serve il permesso di emettere DDT",
     "noBuy": "Serve il permesso di comprare etichette",
-    "ddtFirst": "Emetti prima il DDT: l'etichetta non parte mai prima del documento di legge",
     "documents_one": "{count} documento deve essere in archivio prima che la merce parta",
     "documents_other": "{count} documenti devono essere in archivio prima che la merce parta",
     "noAnnul": "Serve il permesso di annullare DDT",

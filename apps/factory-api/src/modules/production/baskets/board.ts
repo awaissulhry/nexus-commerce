@@ -181,6 +181,8 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
         ...rowOf(fact, pictures, name ? { name, mine } : null),
         customer: { code: fact.customerCode, name: fact.partyId ? (parties.get(fact.partyId) ?? null) : null },
         team: fact.team,
+        // owr-s5-f4 (look18 N11; P ui.js:105 basketTeamBadges): every team the basket is with (two teams together: both marks).
+        teams: [...fact.teams],
         progress: fact.progress,
         late: fact.late ? { days: fact.late.days, reason: fact.late.reason, state: fact.late.state } : null,
         // owb-fl-lm11 (look rows 26, 28): what it is made of (the order page's Material); null: it names nothing.

@@ -319,7 +319,7 @@ describe('F-SA-276: words in both languages', () => {
         'customers.work.search',
       ]
       for (const key of work) expect(t(key, { customer: 'Brand Alpha', count: 2, group: 'x' }), `${locale} ${key}`).not.toBe(key)
-      for (const key of ['customers.work.band.why.yes', 'customers.work.band.why.deposit', 'customers.work.emptyDrafts']) for (const count of [1, 2]) expect(t(key, { count }), `${locale} ${key} ${count}`).toContain(String(count))
+      for (const key of ['customers.work.band.why.yes', 'customers.work.emptyDrafts']) for (const count of [1, 2]) expect(t(key, { count }), `${locale} ${key} ${count}`).toContain(String(count))
       const row = [
         ...['NOT_SENT', 'NOT_STARTED', 'DONE'].map((phase) => `phase.${phase}`),
         ...['NOT_SENT', 'NOT_STARTED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DONE', 'CANCELLED'].map((phase) => `phase.note.${phase}`),

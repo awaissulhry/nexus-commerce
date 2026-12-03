@@ -1,5 +1,6 @@
 import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
   collectionProblems,
@@ -156,6 +157,21 @@ export async function downloadCollectionSignature(files: FilesRuntime, caller: C
  * only with who collected, the plate and the signed DDT (409 refusal/INCOMPLETE in words: the whole command rolls back). Its
  * delivery at that moment follows by the worker (delivered.ts). Any other shipment: nothing.
  */
+/** owr-ov-d2 (BLOCKS D43): the code of goods the customer collects leaving without who, the plate or the signed DDT. */
+export const COLLECTION_INCOMPLETE = 'COLLECTION_INCOMPLETE'
+
+/**
+ * owr-ov-d2 (BLOCKS D43; the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden"): for the leaving
+ * command, what of the customer's collection is missing as a WARNING of the override kit ("Let it go, the signature follows",
+ * passed with a reason by who may ship). Empty: nothing missing, or not a collection.
+ */
+export async function collectionChecksOf(tools: Pick<CommandTools, 'tx'>, shipment: Pick<ShipmentHeader, 'id' | 'transportBy'>): Promise<CheckResult[]> {
+  if (shipment.transportBy !== 'RECIPIENT') return []
+  const row = await tools.tx.shipment.findUniqueOrThrow({ where: { id: shipment.id }, select: { status: true, ...COLLECTION_SELECT } })
+  const refusal = leaveRefusal({ status: row.status as ShipmentStatus, transportBy: 'RECIPIENT', collectedByName: row.collectedByName, vehiclePlate: row.vehiclePlate, signatureFileId: row.collectionSignatureFileId })
+  return refusal ? [{ code: COLLECTION_INCOMPLETE, words: refusal.message, overridable: true }] : []
+}
+
 export async function assertCollectedInCommand(tools: Pick<CommandTools, 'tx'>, shipment: Pick<ShipmentHeader, 'id' | 'transportBy'>): Promise<void> {
   if (shipment.transportBy !== 'RECIPIENT') return
   const row = await tools.tx.shipment.findUniqueOrThrow({ where: { id: shipment.id }, select: { status: true, ...COLLECTION_SELECT } })

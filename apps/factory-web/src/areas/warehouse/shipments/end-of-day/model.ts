@@ -1,4 +1,5 @@
 import { isApiError } from '../../../../lib/api/errors'
+import { overrideWarningsOf } from '../../../../lib/window-shell/override'
 import { refusalOf, words, type Read, type Words } from '../queue/shared/depth'
 import type { DispatchAbilities } from '../pickup/dispatch'
 import type { CarrierDay, CloseOutcome, EndOfDay } from './api'
@@ -136,7 +137,9 @@ export interface HandOverOutcome {
 /** A refused hand-over in words: the API's code when it names one, else what kind of refusal it was. */
 export function handOverRefusal(error: unknown): Words {
   const code = refusalOf(error)
-  if (code === 'INCOMPLETE') return words('handOver.why.collects')
+  // owr-ov-d2 (BLOCKS D43): the collection's missing parts are a warning of the override kit now (passed one by one on the
+  // shipment, with a reason); the bulk hand-over names them as before.
+  if (code === 'INCOMPLETE' || overrideWarningsOf(error)?.some((warning) => warning.code === 'COLLECTION_INCOMPLETE')) return words('handOver.why.collects')
   if (code === 'ON_HOLD' || code === 'QUALITY_HOLD') return words('handOver.why.held')
   if (!isApiError(error)) return words('handOver.why.failed')
   if (error.kind === 'conflict' || error.kind === 'invalid') return words('handOver.why.notReady')

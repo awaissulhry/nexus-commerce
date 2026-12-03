@@ -39,6 +39,15 @@ const LIVE_WORK = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
  */
 const FINISHED_WORK = ['COMPLETED', 'CLOSED'] as const
 
+/** A team as a board card draws it (its name and picture). */
+export interface BasketTeamLook {
+  readonly id: string
+  readonly name: string
+  readonly pictureKind: string
+  readonly pictureIcon: string | null
+  readonly pictureColour: string | null
+}
+
 /** A department as the board draws it (the base's look) and orders it. */
 export interface BoardDepartment extends DepartmentLook {
   readonly seq: number
@@ -76,7 +85,13 @@ export interface BasketFact {
   readonly first: boolean
   readonly late: { readonly id: string; readonly days: number; readonly reason: LateReason; readonly state: LateState } | null
   readonly problem: { readonly callId: string; readonly typeCode: string; readonly minutes: number; readonly escalated: boolean } | null
-  readonly team: { readonly id: string; readonly name: string; readonly pictureKind: string; readonly pictureIcon: string | null; readonly pictureColour: string | null } | null
+  readonly team: BasketTeamLook | null
+  /**
+   * owr-s5-f4 (look18 N11; P ui.js:105 basketCard `basketTeamBadges`, P teams.js:41 teamsOfBasket): EVERY team the basket is with — the open
+   * rows that name it (a split: its own team only), else the team in charge and every row of the whole order (two teams together: both) —
+   * by ./store basketTeamsOf, the rule "My team" keeps its own baskets by (owr-s5-43). In charge first. None: [].
+   */
+  readonly teams: readonly BasketTeamLook[]
   /** owb-fl-lm8: what the basket is (the product's name and the part it carries) and its pieces when not one garment. */
   readonly label: string | null
   readonly pieces: number | null
@@ -165,6 +180,9 @@ export async function liveBasketIds(db: Reader, where: Prisma.BundleWhereInput):
   return (await db.bundle.findMany({ where: liveBaskets(where), orderBy: OLDEST_FIRST, take: BASKETS_MAX, select: { id: true } })).map((row) => row.id)
 }
 
+/** A team row's look as the cards draw it. */
+const teamLookOf = (team: { readonly id: string; readonly name: string; readonly pictureKind: unknown; readonly pictureIcon: string | null; readonly pictureColour: string | null }): BasketTeamLook => ({ id: team.id, name: team.name, pictureKind: team.pictureKind as string, pictureIcon: team.pictureIcon, pictureColour: team.pictureColour })
+
 /** The facts of the ACTIVE baskets of released work matching `where` (see the file's head). */
 export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, now: Date, reads: SmallPartsReads = {}, finished = false): Promise<{ readonly facts: BasketFact[]; readonly departments: BoardDepartment[]; readonly more: boolean }> {
   const found = await db.bundle.findMany({
@@ -204,7 +222,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
     : await db.orderTeam.findMany({
         where: { salesOrderId: { in: salesOrderIds }, endedAt: null },
         orderBy: [{ inCharge: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
-        select: { salesOrderId: true, bundleIds: true, team: { select: { id: true, name: true, pictureKind: true, pictureIcon: true, pictureColour: true } } },
+        select: { salesOrderId: true, bundleIds: true, inCharge: true, team: { select: { id: true, name: true, pictureKind: true, pictureIcon: true, pictureColour: true } } },
       })
   const codes = await customerCodesOf(db, workOrderIds)
   // owr-s5-2 step 5b: a molded part's profile mark, where the caller's reader may read the profile (the system view, the office).
@@ -227,6 +245,12 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
     const salesOrderId = bundle.workOrderSize.salesOrderLine?.orderId ?? null
     const teamRows = salesOrderId ? orderTeams.filter((row) => row.salesOrderId === salesOrderId) : []
     const team = (teamRows.find((row) => row.bundleIds.includes(bundle.id)) ?? teamRows.find((row) => row.bundleIds.length === 0))?.team ?? null
+    // owr-s5-f4 (look18 N11): every team it is with (two teams together: both), in charge first (the rows' order).
+    const teamIds = basketTeamsOf(teamRows.map((row) => ({ teamId: row.team.id, inCharge: row.inCharge, bundleIds: row.bundleIds })), bundle.id)
+    const teams = teamIds.flatMap((id) => {
+      const row = teamRows.find((one) => one.team.id === id)
+      return row ? [teamLookOf(row.team)] : []
+    })
     const late = lates.find((row) => row.workOrderId === bundle.workOrderId && (row.bundleId === null || row.bundleId === bundle.id)) ?? null
     const problem = problems.find((row) => row.bundleId === bundle.id) ?? null
     const last = scannedOperations(route).at(-1) ?? null
@@ -254,7 +278,8 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       first: flagged.has(bundle.id),
       late: late ? { id: late.id, days: late.days, reason: late.reason as LateReason, state: late.state as LateState } : null,
       problem: problem ? { callId: problem.id, typeCode: problem.type.code, minutes: minutesOpen(problem.sentAt, now), escalated: problem.escalatedAt !== null } : null,
-      team: team ? { id: team.id, name: team.name, pictureKind: team.pictureKind as string, pictureIcon: team.pictureIcon, pictureColour: team.pictureColour } : null,
+      team: team ? teamLookOf(team) : null,
+      teams,
       label: words.get(bundle.id)?.label ?? null,
       pieces: words.get(bundle.id)?.pieces ?? null,
       newDesign: changed.has(bundle.workOrderId),

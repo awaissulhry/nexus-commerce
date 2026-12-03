@@ -16,6 +16,7 @@ import { endCrew, fetchFloorState, leaveCrew, signIn, signOut as apiSignOut, typ
 import { FloorFrameView, type FrameAction, type FrameModel } from './frame/view/FloorFrameView'
 import { FloorState } from './frame/view/FloorState'
 import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, modeOf } from './model'
+import { forgetSessionLocales, keepSessionLocale, readSessionLocale, sessionKeyOf, sessionLocaleMemory } from './session-locale'
 import { FLOOR_PAGES, FloorMoves, PREFETCH_EVERY_MS, serverAnswers } from './moves'
 import { numberKindsOf } from './queue/actions'
 import { FloorQueue, type QueueSnapshot } from './queue/queue'
@@ -221,6 +222,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [picked, setPicked] = useState<FloorLocale | null>(null)
   const [sessionLocale, setSessionLocale] = useState<FloorLocale | null>(null)
+  // owr-s5-f4 (look18 N6): the session's language is kept in the tab for THIS session (./session-locale), so a reload keeps it.
+  const sessionMemory = useMemo(() => sessionLocaleMemory(), [])
   const [signedOut, setSignedOut] = useState<SignedOutWhy>(null)
   const [ui, setUi] = useState<{ menu: boolean; help: boolean; language: boolean }>({ menu: false, help: false, language: false })
   const [pendingSwitch, setPendingSwitch] = useState<string | null>(null)
@@ -243,6 +246,14 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
   const device = load.status === 'ready' ? load.device : null
   const me = load.status === 'ready' ? load.me : null
+  const sessionKey = me ? sessionKeyOf(me) : null
+  // owr-s5-f4 (look18 N6; floor.json languageDialog.signedIn "until you sign out"): after a reload (or a crew switch) the language this
+  // session chose comes back; another session (another person, a new sign-in) reads none; nobody signed in: nothing stays.
+  useEffect(() => {
+    if (load.status !== 'ready') return
+    if (sessionKey === null) return forgetSessionLocales(sessionMemory)
+    setSessionLocale(readSessionLocale(sessionMemory, sessionKey))
+  }, [load.status, sessionKey, sessionMemory])
   const undo = useSyncExternalStore(undoStore.subscribe, undoStore.getSnapshot, undoStore.getSnapshot)
   const undoPerson = me?.worker.id ?? null
   // owb-fl6: another person on the device sees nothing of the one before.
@@ -361,6 +372,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     if (next === null) {
       setSignedOut(why)
       setSessionLocale(null)
+      forgetSessionLocales(sessionMemory) // owr-s5-f4 (N6): never kept after sign-out
       setSwitched(null)
       setArriving(false)
       setCrewStep(null)
@@ -369,7 +381,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       setCrewLeft(null)
     }
     setUi({ menu: false, help: false, language: false })
-  }, [])
+  }, [sessionMemory])
 
   const signOut = useCallback(
     async (why: Exclude<SignedOutWhy, null>) => {
@@ -561,7 +573,10 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
           case 'language':
             return setUi((current) => ({ ...current, language: action.open }))
           case 'locale':
-            if (me) return setSessionLocale(action.locale)
+            if (me) {
+              keepSessionLocale(sessionMemory, sessionKeyOf(me), action.locale) // owr-s5-f4 (N6)
+              return setSessionLocale(action.locale)
+            }
             writeCookie(LOCALE_COOKIE, action.locale)
             return setPicked(action.locale)
           case 'sign-out':
@@ -597,7 +612,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, online, queue, moveHeld, ui, idle, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab],
+    [device, me, online, queue, moveHeld, ui, idle, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {

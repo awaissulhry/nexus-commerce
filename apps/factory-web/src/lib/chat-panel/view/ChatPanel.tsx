@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import { useLocale, useT } from '../../i18n/provider'
+import { createTranslator, messagesFor } from '../../i18n/messages' // owr-s1-c4b
 import type { ReadPictures } from '../../record-picture/cache'
 import { RECORD_PICTURE_NS } from '../../record-picture/view/RecordPicture'
 import { PanelPlaceContext, type PanelPlace } from '../../record-thread/head/panel-place'
@@ -83,7 +84,12 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
   const aside = useRef<HTMLElement>(null)
   const floor = isFloor(door)
   const today = dayOf(new Date())
-  const rows = useMemo(() => (list.state === 'ready' ? listRowsOf(list.rows, tab, door, { t, life, locale, today }) : []), [list, tab, door, t, life, locale, today])
+  // owr-s1-c4b: a quiet line's words in the list — the office's card words, the portal's own (the chat's quiet line, word for word).
+  const quiet = useMemo(() => {
+    const quietNs = door === 'portal' ? 'record-thread-partner' : 'record-thread-card'
+    return createTranslator(locale, messagesFor(locale, [quietNs])[quietNs] ?? {})
+  }, [door, locale])
+  const rows = useMemo(() => (list.state === 'ready' ? listRowsOf(list.rows, tab, door, { t, life, locale, today, quiet }) : []), [list, tab, door, t, life, locale, today, quiet])
 
   // ---- the place of the chat shown (rt/head/panel-place): its words from the list's row when the list holds it (else the label the
   // frame or the row gave), its picture, and the doors the built parts allow (info and faces: web B's profile; Search: web B's search).

@@ -452,7 +452,6 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
       ['WORK_CENTRES', 'OK'],
       ['BOM', 'OK'],
       ['CELLS', 'OK'],
-      ['DEPOSIT', 'NOT_REQUIRED'],
       ['MATERIAL', 'OK'],
       ['BATCH_NUMBER', 'OK'],
       // B-W2a-46 (MES-004): no hold names it.
@@ -512,23 +511,12 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     expect((await ok('planner', 'PATCH', url, { dueDate: '2026-12-01', priority: 2 })).workOrder).toMatchObject({ dueDate: '2026-12-01', priority: 2 })
   })
 
-  it('holds the release while the order waits for its deposit, and releases once it is paid (the deposit gate)', async () => {
+  // owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype", rec.js:458): production never waits for the deposit.
+  it('releases while the order\'s deposit is still open: no deposit check (the deposit stays open money)', async () => {
     const { order, workOrder } = await draft([{ colour: 'BLK', sizes: { '50': 1 } }], { depositRequired: true, deposit: 'OPEN' })
-    const error = await (async () => {
-      const response = await release(workOrder.id)
-      expect(response.statusCode, response.body).toBe(409)
-      return response.json().error
-    })()
-    expect(error).toEqual({
-      code: 'invalid_state',
-      message: `Work order ${workOrder.number} cannot be released yet: 1 problem(s) to fix first (deposit).`,
-      requestId: expect.any(String),
-      issues: [{ path: `orders/${order.orderId}/deposit`, message: `${order.number} waits for its deposit (due 2026-11-20): production starts when it is paid or waived.` }],
-    })
-    expect((await admin(`SELECT status FROM "WorkOrder" WHERE id = $1`, [workOrder.id]))[0]).toEqual({ status: 'DRAFT' })
-    await admin(`UPDATE "DepositRequest" SET status = 'PAID', "paidAt" = now() WHERE id = $1`, [order.depositId])
-    expect(checkOf(await releaseCheck(workOrder.id), 'DEPOSIT')).toMatchObject({ state: 'OK', message: `${order.number}'s deposit is paid.` })
+    expect(checkOf(await releaseCheck(workOrder.id), 'DEPOSIT')).toBeUndefined()
     expect((await release(workOrder.id)).statusCode).toBe(200)
+    expect((await admin(`SELECT status FROM "DepositRequest" WHERE id = $1`, [order.depositId]))[0]).toEqual({ status: 'OPEN' })
   })
 
   it('refuses a cell no valid certificate covers (size 54), naming the cell', async () => {

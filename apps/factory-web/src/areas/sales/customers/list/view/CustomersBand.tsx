@@ -37,7 +37,7 @@ export function bandHintOf(group: PartyWorkGroup, band: PartyWorkBand, words: Cu
     return `${c('band.hint.needs', { count: customers, what })} ${press}`
   }
   const ordersWords = c('band.orders', { count: entry?.orders ?? 0 }).replace(/^·\s*/, '')
-  const why = group === 'NOT_SENT' ? `: ${[words.p('customers.work.band.why.yes', { count: band.notSent.waitsForYes }), words.p('customers.work.band.why.deposit', { count: band.notSent.waitsForDeposit })].join(' · ')}` : ''
+  const why = group === 'NOT_SENT' ? `: ${words.p('customers.work.band.why.yes', { count: band.notSent.waitsForYes })}` : ''
   return `${c('band.hint.group', { count: customers, group: groupName(group, words), orders: `${ordersWords}${why}` })} ${press}`
 }
 

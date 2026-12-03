@@ -13,12 +13,11 @@ import { arrangeParties, compareNeeds, compareRowKeys, inWorkGroup, needsKeyOf, 
 
 const ZERO: Record<OrderPhase, number> = { NOT_SENT: 0, NOT_STARTED: 0, IN_PRODUCTION: 0, READY: 0, SHIPPED: 0, DONE: 0, CANCELLED: 0 }
 
-const work = (patch: { phases?: Partial<Record<OrderPhase, number>>; requests?: number; replies?: number; late?: number; waitsForYes?: number; waitsForDeposit?: number; best?: PartyWork['best']; firstRequestId?: string | null } = {}): PartyWork => ({
+const work = (patch: { phases?: Partial<Record<OrderPhase, number>>; requests?: number; replies?: number; late?: number; waitsForYes?: number; best?: PartyWork['best']; firstRequestId?: string | null } = {}): PartyWork => ({
   phases: { ...ZERO, ...patch.phases },
   waiting: { requests: patch.requests ?? 0, replies: patch.replies ?? 0, late: patch.late ?? 0 },
   firstRequestId: patch.firstRequestId ?? null,
   waitsForYes: patch.waitsForYes ?? 0,
-  waitsForDeposit: patch.waitsForDeposit ?? 0,
   best: patch.best ?? null,
 })
 
@@ -43,7 +42,7 @@ describe('the band\'s groups (B-CL-002)', () => {
     expect(inWorkGroup(work({ replies: 2 }), 'NEEDS_US')).toBe(true)
     expect(inWorkGroup(work({ late: 1 }), 'NEEDS_US')).toBe(true)
     // Waiting for a yes or for the deposit is not "needs us" (the Work strip's group "us" is requests, replies and late).
-    expect(inWorkGroup(work({ waitsForYes: 3, waitsForDeposit: 1, phases: { NOT_SENT: 4 } }), 'NEEDS_US')).toBe(false)
+    expect(inWorkGroup(work({ waitsForYes: 3, phases: { NOT_SENT: 4 } }), 'NEEDS_US')).toBe(false)
     for (const group of PARTY_WORK_GROUPS.slice(1) as Exclude<PartyWorkGroup, 'NEEDS_US'>[]) {
       expect(inWorkGroup(work({ phases: { [group]: 1 } as Partial<Record<OrderPhase, number>> }), group), group).toBe(true)
       expect(inWorkGroup(work(), group), group).toBe(false)
@@ -90,7 +89,7 @@ describe('the band: sums over the view\'s customers (B-CL-002)', () => {
   it('counts customers per group and the phase\'s orders, 0 as 0; Needs us and Not sent sum their parts; limited and partial travel', () => {
     const known = facts(
       {
-        a: work({ phases: { NOT_SENT: 2, IN_PRODUCTION: 1 }, requests: 1, late: 1, waitsForYes: 1, waitsForDeposit: 1 }),
+        a: work({ phases: { NOT_SENT: 2, IN_PRODUCTION: 1 }, requests: 1, late: 1, waitsForYes: 1 }),
         b: work({ phases: { IN_PRODUCTION: 3, DONE: 7 }, replies: 2 }),
         c: work({ phases: { CANCELLED: 4 } }),
         outside: work({ phases: { READY: 9 }, requests: 5 }),
@@ -108,7 +107,7 @@ describe('the band: sums over the view\'s customers (B-CL-002)', () => {
       { group: 'DONE', customers: 1, orders: 7 },
     ])
     expect(band.needsUs).toEqual({ requests: 1, replies: 2, late: 1, repliesComplete: false })
-    expect(band.notSent).toEqual({ waitsForYes: 1, waitsForDeposit: 1 })
+    expect(band.notSent).toEqual({ waitsForYes: 1 })
     expect(band.limited).toBe(true)
     // A customer outside the view's ids never counts (its READY 9 and its 5 requests are not in any number).
     expect(JSON.stringify(band)).not.toContain('9')

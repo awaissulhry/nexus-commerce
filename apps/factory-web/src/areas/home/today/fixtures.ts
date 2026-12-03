@@ -91,7 +91,7 @@ const ROWS = {
     group: 'NOW',
     siteId: SITE,
     record: { type: 'WorkOrder', id: id(2), label: 'WO-00098' },
-    said: workOrderHeldWords({ number: 'WO-00098', style: 'DEMO-JKT-02', checks: ['DEPOSIT', 'MATERIAL'], orders: ['SO-2026-0042'] }),
+    said: workOrderHeldWords({ number: 'WO-00098', style: 'DEMO-JKT-02', checks: ['MATERIAL'], orders: ['SO-2026-0042'] }),
     act: 'workorders.release',
     due: { date: '2026-10-30', days: 1, word: 'SOON' },
   }),

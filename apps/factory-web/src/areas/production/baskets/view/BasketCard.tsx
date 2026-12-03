@@ -9,6 +9,7 @@ import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture
 import type { BoardCard } from '../api'
 import { BASKETS_NAMESPACE, cardPictureOf, cardStateOf, cardWhatOf, cardWhoOf, hasProblem, isLate, type CardState } from '../model'
 import { basketNameOf } from '../../../../lib/production/basket-name'
+import { basketTeamsOf } from '../../../../lib/production/basket-teams'
 
 /**
  * owb-fl9 step 1, owb-fl-lm3b (look match: P/ui.js basketCard, the office door; P/css/q-office.css `.office .board .bb .bcard`) — one
@@ -51,7 +52,10 @@ export function BasketCard({ card, ready, onOpen }: { card: BoardCard; ready: bo
       {what ? <bdi className="fw-bb-what">{what}</bdi> : null}
       <span className="fw-bb-who">{cardWhoOf(card, t('card.leatherNone'))}</span>
       <span className="fw-bb-chips">
-        {card.team ? <PeoplePicture source={{ name: card.team.name, who: 'team', kind: card.team.pictureKind ?? null, icon: card.team.pictureIcon ?? null, colour: card.team.pictureColour ?? null }} size="sm" /> : null}
+        {/* owr-s5-f4 (look18 N11; P ui.js:105 basketTeamBadges): every team the basket is with — two teams together draw both marks */}
+        {basketTeamsOf(card).map((team) => (
+          <PeoplePicture key={team.id} source={{ name: team.name, who: 'team', kind: team.pictureKind ?? null, icon: team.pictureIcon ?? null, colour: team.pictureColour ?? null }} size="sm" />
+        ))}
         {card.flags?.first ? (
           <BoardFlag tone="violet" icon={<Pin />}>
             {t('card.first')}

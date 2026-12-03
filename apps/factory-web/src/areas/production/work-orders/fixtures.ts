@@ -148,7 +148,7 @@ const REVIEW_ROWS = drafts.map((row) => ({ id: row.id, number: row.number, style
 const released = OPEN_ROWS.find((row) => row.status === 'RELEASED') ?? OPEN_ROWS[2]!
 const PREVIEW: ReleasePreviewRow[] = [
   { id: drafts[0]!.id, label: drafts[0]!.number, version: 1, changes: [{ field: 'status', now: 'DRAFT', next: 'RELEASED' }], refusal: null },
-  { id: drafts[1]!.id, label: drafts[1]!.number, version: 1, changes: [], refusal: { code: 'held', field: 'status', status: 'DRAFT', reasons: ['DEPOSIT', 'MATERIAL'] } },
+  { id: drafts[1]!.id, label: drafts[1]!.number, version: 1, changes: [], refusal: { code: 'held', field: 'status', status: 'DRAFT', reasons: ['MATERIAL'] } },
   { id: released.id, label: released.number, version: 3, changes: [], refusal: null },
 ]
 const RUSH_ROWS = OPEN_ROWS.map((row, index) => (index % 3 === 0 ? { ...row, rush: true, priority: index + 2 } : row))

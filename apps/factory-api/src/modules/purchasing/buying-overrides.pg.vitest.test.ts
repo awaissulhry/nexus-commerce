@@ -292,12 +292,25 @@ describe("F9: the supplier's standing", () => {
     expect(answer.order.status).toBe('SENT')
     expect((await auditOf(order.id, 'purchasing.send')).after).toMatchObject({ overridden: { codes: ['SUPPLIER_NOT_ACTIVE'], reason: 'The only tannery with this colour this week' } })
 
+    // owr-ov-f2 (BLOCKS F9, the draft side): a new draft for the supplier on hold — refused as today without the right; the
+    // buyer holds it: 409 override/SUPPLIER_NOT_ACTIVE without a reason, a draft with one (the reason on its audit row).
+    const newDraft = { companyId: companyA, siteId: siteA1, partyId: P2 }
+    const noRight = await wall('sender', 'POST', '/purchasing/orders', { ...newDraft, override: { reason: REASON, codes: ['SUPPLIER_NOT_ACTIVE'] } }, 409)
+    expect(noRight.error.message).toMatch(/is on hold as a supplier .*no new purchase order goes to it/)
+    expect(noRight.error.issues.some((issue: Json) => String(issue.path).startsWith('override/'))).toBe(false)
+    expect((await refusedAs('POST', '/purchasing/orders', newDraft, 409)).issues).toEqual([{ path: 'override/SUPPLIER_NOT_ACTIVE', message: expect.stringMatching(/is on hold as a supplier .*Late deliveries under review/) }])
+    const held = (await as('POST', '/purchasing/orders', { ...newDraft, override: { reason: 'Samples only, agreed with the owner', codes: ['SUPPLIER_NOT_ACTIVE'] } }, 201)).order
+    expect(held).toMatchObject({ status: 'DRAFT', partyId: P2 })
+    expect((await auditOf(held.id, 'purchasing.create')).after).toMatchObject({ overridden: { codes: ['SUPPLIER_NOT_ACTIVE'], reason: 'Samples only, agreed with the owner' } })
+
     // KEEP: an archived supplier is restored first, whoever asks.
     await admin(`UPDATE "Party" SET status = 'ARCHIVED' WHERE id = $1`, [P2])
     try {
       const archived = await refusedAs('POST', `${orderUrl(spare.id)}/send`, { version: spare.version, override: { reason: REASON, codes: ['SUPPLIER_NOT_ACTIVE'] } }, 409)
       expect(archived.message).toMatch(/^The order cannot be sent yet\. .* is archived/)
       expect(archived.issues.some((issue: Json) => String(issue.path).startsWith('override/'))).toBe(false)
+      // …and gets no new draft either (BLOCKS F9: ARCHIVED stays a stop).
+      expect((await refusedAs('POST', '/purchasing/orders', { ...newDraft, override: { reason: REASON, codes: ['SUPPLIER_NOT_ACTIVE'] } }, 409)).message).toMatch(/is archived: no purchase order goes to it/)
     } finally {
       await admin(`UPDATE "Party" SET status = 'ACTIVE' WHERE id = $1`, [P2])
     }

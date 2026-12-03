@@ -1,0 +1,54 @@
+/* owr-b-62 (FINISH row 4; P ui.js:21 `avatar` + core.js:79-85: each person's face in their OWN colour) — the signed-in person's colour,
+   ONE for the top bar's letters and their own face in the chat, a band, a window's card: the name's own colour (model.ts `toneOfName`),
+   the same as their picture everywhere else. The shell carries `fw-person-<tone>`; the rule sits on the root, so a window or menu drawn
+   outside the shell (a portal at the body) takes it too. Without it: the old colours (office blue, portal emerald). */
+:root:has(.fw-person-emerald) {
+  --fw-person-bg: var(--nds-grid-tone-emerald-bg);
+  --fw-person-fg: var(--nds-grid-tone-emerald-fg);
+  --fw-person-rule: var(--nds-grid-tone-emerald-rule);
+}
+:root:has(.fw-person-orange) {
+  --fw-person-bg: var(--nds-grid-tone-orange-bg);
+  --fw-person-fg: var(--nds-grid-tone-orange-fg);
+  --fw-person-rule: var(--nds-grid-tone-orange-rule);
+}
+:root:has(.fw-person-pink) {
+  --fw-person-bg: var(--nds-grid-tone-pink-bg);
+  --fw-person-fg: var(--nds-grid-tone-pink-fg);
+  --fw-person-rule: var(--nds-grid-tone-pink-rule);
+}
+:root:has(.fw-person-purple) {
+  --fw-person-bg: var(--nds-grid-tone-purple-bg);
+  --fw-person-fg: var(--nds-grid-tone-purple-fg);
+  --fw-person-rule: var(--nds-grid-tone-purple-rule);
+}
+:root:has(.fw-person-blue) {
+  --fw-person-bg: var(--nds-grid-tone-blue-bg);
+  --fw-person-fg: var(--nds-grid-tone-blue-fg);
+  --fw-person-rule: var(--nds-grid-tone-blue-rule);
+}
+:root:has(.fw-person-red) {
+  --fw-person-bg: var(--nds-grid-tone-red-bg);
+  --fw-person-fg: var(--nds-grid-tone-red-fg);
+  --fw-person-rule: var(--nds-grid-tone-red-rule);
+}
+:root:has(.fw-person-cyan) {
+  --fw-person-bg: var(--nds-grid-tone-cyan-bg);
+  --fw-person-fg: var(--nds-grid-tone-cyan-fg);
+  --fw-person-rule: var(--nds-grid-tone-cyan-rule);
+}
+:root:has(.fw-person-yellow) {
+  --fw-person-bg: var(--nds-grid-tone-yellow-bg);
+  --fw-person-fg: var(--nds-grid-tone-yellow-fg);
+  --fw-person-rule: var(--nds-grid-tone-yellow-rule);
+}
+:root:has(.fw-person-slate) {
+  --fw-person-bg: var(--nds-grid-tone-slate-bg);
+  --fw-person-fg: var(--nds-grid-tone-slate-fg);
+  --fw-person-rule: var(--nds-grid-tone-slate-rule);
+}
+:root:has(.fw-person-indigo) {
+  --fw-person-bg: var(--nds-grid-tone-indigo-bg);
+  --fw-person-fg: var(--nds-grid-tone-indigo-fg);
+  --fw-person-rule: var(--nds-grid-tone-indigo-rule);
+}

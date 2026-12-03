@@ -979,8 +979,8 @@ describe('F-OO-111 — the yes and deposit banners step back on Overview (presen
 
 // ---- Z02 cleanups (lead notes 7, 8; nothing unused may stay) -------------------------------------------------------------------------
 describe('Z02 cleanups — the waiting call reads the open yeses only; no date row opens Changes; the credit Check dialog holds nothing typed', () => {
-  it('orderWaitingOf takes the order\'s open yeses only (the amendments left the card with F-OO-205)', () => {
-    expectTypeOf<Parameters<typeof orderWaitingOf>[0]>().toEqualTypeOf<Pick<Order, 'openApprovals'>>()
+  it('orderWaitingOf takes the order\'s open yeses and its deposit requests only (the amendments left the card with F-OO-205; the deposit row: owr-s2-f15dep)', () => {
+    expectTypeOf<Parameters<typeof orderWaitingOf>[0]>().toEqualTypeOf<Pick<Order, 'openApprovals'> & { readonly chain?: Pick<Order['chain'], 'depositRequests'> }>()
   })
 
   it('a Next dates wait opens Production or Money, never Changes (no DATE row makes it since W08)', () => {

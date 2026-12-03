@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import type { CheckResult } from '../../core/overrides'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { LEGAL_CR_VI_LIMIT } from '../../inventory/receipts/rules'
 import { Dec, parseDecimal, type Decimal, type DecimalInput } from '../../tax/decimal'
@@ -358,6 +359,12 @@ export interface Check {
   readonly words: string
   /** How to clear it (OPEN only): what to do, and where. */
   readonly fix: string | null
+  /**
+   * owr-ov-f2 (BLOCKS F25, the override kit): an OPEN check a holder of the release right passes with a reason (left out: no).
+   * Only the incoming inspection still open; Cr VI, a PPE certificate, the documents, the four eyes and the inspection's own
+   * results stay hard.
+   */
+  readonly overridable?: boolean | undefined
 }
 
 export interface ReleaseFacts {
@@ -410,7 +417,8 @@ const unitOf = (amount: string, uom: string): string => (uom === 'HIDE' ? (amoun
 function incomingCheck(incoming: IncomingReleaseFacts | null, mode: ChecklistMode): Check {
   if (incoming === null) return notNeeded('INCOMING', 'No incoming inspection is recorded for this lot.')
   const n = incoming.number
-  if (incoming.status === 'OPEN') return open('INCOMING', `Incoming inspection ${n} is still open: the lot waits for its decision.`, 'Finish and sign the incoming inspection first (Quality › Inspections).')
+  // owr-ov-f2 (BLOCKS F25): passed with a reason ("release under concession"); the inspection stays open.
+  if (incoming.status === 'OPEN') return { ...open('INCOMING', `Incoming inspection ${n} is still open: the lot waits for its decision.`, 'Finish and sign the incoming inspection first (Quality › Inspections).'), overridable: true }
   switch (incoming.step) {
     case 'REJECT':
       return open('INCOMING', `Incoming inspection ${n} rejected the whole lot: it is never released.`, mode === 'RELEASE' ? 'Reject the lot: it goes back to the supplier.' : 'Reject the lot.')
@@ -565,6 +573,23 @@ export function releaseChecklist(facts: ReleaseFacts, mode: ChecklistMode = 'REL
     ready: opened.length === 0,
     words: opened.length === 0 ? `Ready to ${verb.toLowerCase()}` : `${verb} · ${opened.length} ${opened.length === 1 ? 'check' : 'checks'} open`,
   }
+}
+
+/**
+ * owr-ov-f2 (design/finish-audit-2026-12-03 BLOCKS F25; the Owner 2026-12-04: "everything should be able to be overridden"): the
+ * open checks sorted for the override kit — the hard ones (refused as today, `checklistRefusal`) and the warning a holder of
+ * the release right passes with a reason: the incoming inspection still open (LOT_INCOMING_OPEN, "release under
+ * concession": the inspection stays open and its finding on the record). A lot the inspection rejected, or what it did not
+ * accept still in the lot, Cr VI (REACH), a PPE certificate (Reg. (EU) 2016/425) and the four eyes never pass.
+ */
+export const LOT_INCOMING_OPEN = 'LOT_INCOMING_OPEN'
+
+export function releaseOverrides(list: Checklist): { readonly hard: Check[]; readonly warnings: CheckResult[] } {
+  const hard = list.open.filter((check) => !check.overridable)
+  const warnings: CheckResult[] = list.open
+    .filter((check) => check.overridable && check.code === 'INCOMING')
+    .map((check) => ({ code: LOT_INCOMING_OPEN, words: `${check.words} Released under concession, it is usable at once; the inspection stays open and its finding stays on the lot.`, overridable: true }))
+  return { hard, warnings }
 }
 
 /** The refusal of a release (or unblock) with every open check, in words (issue paths `checks/<CODE>`). */

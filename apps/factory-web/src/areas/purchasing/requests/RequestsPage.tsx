@@ -5,6 +5,10 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { parseRequestId } from '@nexus/factory-domain/purchasing/requests/requests'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+// owr-ov-f2 (the override kit, BLOCKS F1, F9): a hold the person may pass asks why in the ONE window.
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
 import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -16,6 +20,7 @@ import { convertRequests, getRequest, listRequests, previewConversion, rejectPla
 import {
   convertRefusal,
   convertRequestsOf,
+  draftWarningsInWords,
   filtersOf,
   intoBody,
   openOf,
@@ -236,12 +241,15 @@ function QueueContainer() {
     },
     [chosen, preview],
   )
-  const confirmDraft = useCallback(async () => {
+  // owr-ov-f2 (BLOCKS F1, F9): the warnings the Draft POs wait on for a reason.
+  const [override, setOverride] = useState<OverrideWarning[] | null>(null)
+  const confirmDraft = useCallback(async (passed?: OverrideInput) => {
     const current = draft
     if (!current || current.busy || current.preview.status !== 'ready') return
     setDraft({ ...current, busy: true, problem: null })
     try {
-      const result = await convertRequests(api, { requests: convertRequestsOf(rowsOf(current.requestIds), current.suppliers), into: intoBody(current.preview.value.cards, current.into) }, draftKey.current)
+      const result = await convertRequests(api, { requests: convertRequestsOf(rowsOf(current.requestIds), current.suppliers), into: intoBody(current.preview.value.cards, current.into), ...(passed ? { override: passed } : {}) }, draftKey.current)
+      setOverride(null)
       setDraft((state) => (state ? { ...state, busy: false, result } : state))
       setNotice({ tone: 'success', words: phrase('notice.drafted', { lines: result.lines.length, count: result.orders.length }), orders: result.orders.map((order) => ({ id: order.id, number: order.number })) })
       void load()
@@ -249,13 +257,21 @@ function QueueContainer() {
     } catch (error) {
       // Changed meanwhile or refused: read the preview again with what holds now (a new key: a new attempt).
       draftKey.current = newIdempotencyKey()
+      // owr-ov-f2: only holds the person may pass: the window asks why (the preview's cards already say them).
+      const warnings = overrideWarningsOf(error)
+      if (warnings) {
+        setDraft((state) => (state ? { ...state, busy: false } : state))
+        setOverride(draftWarningsInWords(warnings, (code) => t(`warning.${code}`)))
+        return
+      }
+      setOverride(null)
       setDraft((state) => (state ? { ...state, busy: false, problem: convertRefusal(error) } : state))
       if (isApiError(error) && (error.kind === 'conflict' || error.kind === 'invalid')) {
         void load()
         void preview(current.requestIds, current.suppliers)
       }
     }
-  }, [api, draft, load, loadCounts, preview, rowsOf])
+  }, [api, draft, load, loadCounts, preview, rowsOf, t])
 
   // "Reject with reason": the plan lines set aside in planning (a reorder row has no row to reject); B-W2b-332: an asked
   // request refused with the reason's words (and the note), POST /purchasing/ask-to-buy/reject.
@@ -397,6 +413,13 @@ function QueueContainer() {
       }}
     />
     {ask.element}
+    {/* owr-ov-f2 (the override kit, BLOCKS F1, F9): the Draft POs' holds this person may pass, with a reason kept in the history. */}
+    <DoItAnywayWindow
+      open={override !== null}
+      onClose={() => setOverride(null)}
+      warnings={override ?? []}
+      act={{ words: t('draft.confirm', { count: draft?.preview.status === 'ready' ? draft.preview.value.cards.length : 1 }), run: (passed) => void confirmDraft(passed), busy: draft?.busy ?? false }}
+    />
     </>
   )
 }

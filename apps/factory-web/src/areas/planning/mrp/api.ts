@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { BRIDGE_STEPS } from '@nexus/factory-domain/planning/explain'
 import { DECISIONS, RUN_STATUSES, SET_ASIDE_REASONS } from '@nexus/factory-domain/planning/decisions'
 import { REQUIREMENT_ACTIONS, WARNING_CODES } from '@nexus/factory-domain/planning/explode'
@@ -234,6 +235,8 @@ export type Drafted = z.infer<typeof draftedSchema>
 export interface DraftBody {
   lines: { id: string; version: number; supplierId?: string }[]
   into?: { supplierId: string; purchaseOrderId: string | null }[]
+  /** owr-ov-f2 (BLOCKS F1, F9): a supplier that is no approved source, or whose standing stops it, passed with a reason. */
+  override?: OverrideInput
 }
 
 export function draftFromPlan(api: ApiClient, body: DraftBody): Promise<Drafted> {

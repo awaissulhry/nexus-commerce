@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { useT } from '../../../../lib/i18n/provider'
+// owr-ov-f2 (the override kit, BLOCKS F37): a stop of the issue the person may pass opens the ONE "Do it anyway…" window.
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -32,7 +37,7 @@ import {
   workshopStock,
   type SubcontractOrder,
 } from '../api'
-import { subcontractCan, words, type Words } from '../model'
+import { issueWarningsInWords, subcontractCan, words, type Words } from '../model'
 import {
   addOperationProblem,
   cellKey,
@@ -115,6 +120,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const [pdf, setPdf] = useState<DdtPdf | null>(null)
   const dialogKey = useRef<string | null>(null)
   const today = todayIn(TIME_ZONE)
+  // owr-ov-f2 (BLOCKS F37): the issue's stops this person may pass with a reason (no fee, no return date, a workshop on hold).
+  const [override, setOverride] = useState<OverrideWarning[] | null>(null)
+  const so = useT('subcontract-order')
 
   const setDialog = useCallback((next: RecordDialog | null) => {
     // A dialog that opens takes a fresh Idempotency-Key; edits within it keep the same one.
@@ -206,10 +214,40 @@ function RecordContainer({ orderId }: { orderId: string }) {
 
   // ---- the band's acts -------------------------------------------------------------------------------------------------------
 
+  /**
+   * owr-ov-f2 (BLOCKS F37): Send to the workshop. Its stops a person may pass come back as warnings (409 `override/<CODE>`): the
+   * "Do it anyway…" window asks why, and the issue goes again with the reason; any other refusal is said as before.
+   */
+  const issue = useCallback(
+    async (passed?: OverrideInput) => {
+      if (busy) return
+      setBusy(true)
+      setNotice(null)
+      const key = dialogKey.current ?? newIdempotencyKey()
+      try {
+        setValue(await actOn(api, orderId, 'issue', version(), passed ? { override: passed } : {}, key))
+        setOverride(null)
+        setNotice({ tone: 'success', words: words('notice.issued') })
+      } catch (error) {
+        dialogKey.current = newIdempotencyKey()
+        const warnings = overrideWarningsOf(error)
+        if (warnings) {
+          setOverride(issueWarningsInWords(warnings, (code) => so(`override.${code}`)))
+          return
+        }
+        setOverride(null)
+        setNotice({ tone: 'danger', words: kindWords(error) })
+        if (isApiError(error) && error.kind === 'conflict') void load()
+      } finally {
+        setBusy(false)
+      }
+    },
+    [api, busy, load, orderId, setValue, so],
+  )
+
   const act = useCallback(
-    (name: 'issue' | 'reopen') =>
-      void write((key) => actOn(api, orderId, name, version(), {}, key), words(name === 'issue' ? 'notice.issued' : 'notice.reopened')),
-    [api, orderId, write],
+    (name: 'issue' | 'reopen') => (name === 'issue' ? void issue() : void write((key) => actOn(api, orderId, name, version(), {}, key), words('notice.reopened'))),
+    [api, issue, orderId, write],
   )
 
   const cancel = useCallback(() => {
@@ -544,45 +582,49 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const title = value ? `${value.number} · ${value.workshop.name}` : ''
 
   return (
-    <SubcontractRecordView
-      model={model}
-      thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.workshop.id, name: value.workshop.name }} partyRole="supplier" /> : null}
-      actions={{
-        onRetry: () => void load(),
-        onReload: () => void load(),
-        onDismissNotice: () => setNotice(null),
-        onDialog: (next) => {
-          if (!next) setDialogProblem(null)
-          setDialog(next)
-        },
-        onAct: act,
-        onCancel: cancel,
-        onClose: close,
-        onOpenSend: openSend,
-        onSend: () => void send(),
-        onOpenReceive: () => openReceive(),
-        onOpenReceiveWith: (shape) => openReceive(shape),
-        onReceive: () => void receive(),
-        onCell: (operationId, field, typed) => void saveCell(operationId, field, typed),
-        onOpenSizes: openSizes,
-        onSaveSizes: () => void saveSizes(),
-        onOpenAddOperation: openAddOperation,
-        onAddOperation: saveAddOperation,
-        onRemoveOperation: removeOperationNow,
-        onOpenKitLine: openKitLine,
-        kitLine: { onQuery: searchMaterials, onMaterial: pickMaterial, onSave: saveKitLine },
-        onPlanKit: planKitNow,
-        onRemoveKit: () => void removeKit(),
-        onReturnLine: returnLine,
-        onOpenDdt: (ddtId) => void openDdt(ddtId),
-        onPrintAgain: (ddtId) => void printAgain(ddtId),
-        onAnnul: annul,
-        onShowPdf: (ddtId) => void showPdf(ddtId),
-        onCopyNumber: () => {
-          const number = current.current?.number
-          if (number) void navigator.clipboard?.writeText(number).then(() => setNotice({ tone: 'info', words: words('notice.copied', { number }) })).catch(() => undefined)
-        },
-      }}
-    />
+    <>
+      <SubcontractRecordView
+        model={model}
+        thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.workshop.id, name: value.workshop.name }} partyRole="supplier" /> : null}
+        actions={{
+          onRetry: () => void load(),
+          onReload: () => void load(),
+          onDismissNotice: () => setNotice(null),
+          onDialog: (next) => {
+            if (!next) setDialogProblem(null)
+            setDialog(next)
+          },
+          onAct: act,
+          onCancel: cancel,
+          onClose: close,
+          onOpenSend: openSend,
+          onSend: () => void send(),
+          onOpenReceive: () => openReceive(),
+          onOpenReceiveWith: (shape) => openReceive(shape),
+          onReceive: () => void receive(),
+          onCell: (operationId, field, typed) => void saveCell(operationId, field, typed),
+          onOpenSizes: openSizes,
+          onSaveSizes: () => void saveSizes(),
+          onOpenAddOperation: openAddOperation,
+          onAddOperation: saveAddOperation,
+          onRemoveOperation: removeOperationNow,
+          onOpenKitLine: openKitLine,
+          kitLine: { onQuery: searchMaterials, onMaterial: pickMaterial, onSave: saveKitLine },
+          onPlanKit: planKitNow,
+          onRemoveKit: () => void removeKit(),
+          onReturnLine: returnLine,
+          onOpenDdt: (ddtId) => void openDdt(ddtId),
+          onPrintAgain: (ddtId) => void printAgain(ddtId),
+          onAnnul: annul,
+          onShowPdf: (ddtId) => void showPdf(ddtId),
+          onCopyNumber: () => {
+            const number = current.current?.number
+            if (number) void navigator.clipboard?.writeText(number).then(() => setNotice({ tone: 'info', words: words('notice.copied', { number }) })).catch(() => undefined)
+          },
+        }}
+      />
+      {/* owr-ov-f2 (the override kit, BLOCKS F37): the issue's stops this person may pass, with a reason kept in the history. */}
+      <DoItAnywayWindow open={override !== null} onClose={() => setOverride(null)} warnings={override ?? []} act={{ words: so('band.act.issue'), run: (passed) => void issue(passed), busy }} />
+    </>
   )
 }

@@ -295,16 +295,23 @@ export const openChecks = (checks: readonly ReleaseCheck[]): ReleaseCheck[] => c
 export const PAPERS_NOT_ON_FILE = 'PPE_PAPERS_NOT_ON_FILE'
 
 /**
- * owr-ov-d1 (BLOCKS D15): a release's open checks, split — the papers (DOCUMENTS) as a warning when the person may pass them
- * (`mayPassPapers`: compliance.gates.override), every other open check a stop as before (QUANTITY, the certificate (law), the
- * lots, four eyes …).
+ * owr-ov-d2 (BLOCKS D13): batch garments whose labels were sewn or printed outside Nexus — fewer labels printed in Nexus than
+ * garments released: a WARNING ("Labels applied outside Nexus", with a reason, recorded on the release). A serial's label
+ * stays a stop (traceability, BLOCKS D12).
  */
-export function releaseStops(checks: readonly ReleaseCheck[], mayPassPapers: boolean): { readonly stops: ReleaseCheck[]; readonly warnings: CheckResult[] } {
+export const LABELS_OUTSIDE = 'GARMENT_LABELS_OUTSIDE'
+
+/**
+ * owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (BLOCKS D13): a release's open checks, split — warnings the person may pass with a reason:
+ * the papers (DOCUMENTS) when `may.papers` (compliance.gates.override), the garment labels of a BATCH style (`may.labelsOutside`:
+ * who may release); every other open check a stop as before (QUANTITY, the serials, the certificate (law), the lots, four eyes …).
+ */
+export function releaseStops(checks: readonly ReleaseCheck[], may: { readonly papers: boolean; readonly labelsOutside: boolean }): { readonly stops: ReleaseCheck[]; readonly warnings: CheckResult[] } {
   const open = openChecks(checks)
-  const papers = mayPassPapers ? open.filter((check) => check.code === 'DOCUMENTS') : []
+  const passed = open.filter((check) => (check.code === 'DOCUMENTS' && may.papers) || (check.code === 'LABELS' && may.labelsOutside))
   return {
-    stops: open.filter((check) => !papers.includes(check)),
-    warnings: papers.map((check) => ({ code: PAPERS_NOT_ON_FILE, words: check.message, overridable: true })),
+    stops: open.filter((check) => !passed.includes(check)),
+    warnings: passed.map((check) => ({ code: check.code === 'DOCUMENTS' ? PAPERS_NOT_ON_FILE : LABELS_OUTSIDE, words: check.message, overridable: true })),
   }
 }
 

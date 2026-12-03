@@ -53,6 +53,19 @@ export const lastLineSchema = z.object({
   kind: z.enum(LAST_KINDS),
   excerpt: z.string().nullable(),
   fileName: z.string().nullable().catch(null),
+  // owr-s1-c4b (finish audit CHAT row 5): the last line is a quiet line — its key, args, who (name + you), whom, line (else absent).
+  event: z
+    .object({
+      key: z.string(),
+      args: z.record(z.string(), z.union([z.string(), z.number()])),
+      count: z.number().int().min(1),
+      who: z.object({ name: z.string(), you: z.boolean() }).nullable().optional(),
+      whom: z.object({ name: z.string().nullable(), you: z.boolean().optional(), hidden: z.boolean().optional() }).nullable().optional(),
+      line: z.object({ words: z.string(), pieces: z.number().int() }).nullable().optional(),
+    })
+    .nullable()
+    .optional()
+    .catch(undefined),
 })
 
 export const conversationRowSchema = z.object({

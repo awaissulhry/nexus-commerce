@@ -10,3 +10,12 @@ export function basketNameOf(code: string): string {
   const parts = code.split('-')
   return parts.length >= 3 && parts[2] ? `B-${parts[2]}` : code
 }
+
+/**
+ * owr-s5-f4 (FLOOR finish plan row 8, the office chat's tag "For the floor · B-0405"): the running part ALONE ("BN-NZ-0405-1" → "0405"), for
+ * words that write the "B-" themselves; a code of another shape stays as it is.
+ */
+export function basketRefOf(code: string): string {
+  const parts = code.split('-')
+  return parts.length >= 3 && parts[2] ? parts[2] : code
+}

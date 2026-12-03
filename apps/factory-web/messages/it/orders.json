@@ -1680,11 +1680,6 @@
         "noRight": "Aprire il controllo richiede il diritto di vedere le misure",
         "several": "Ogni capo apre il suo controllo nell'avviso sopra le schede"
       },
-      "deposit": {
-        "waiting": "Acconto non ancora pagato · scade il {date}",
-        "overdue": "Acconto scaduto dal {date}",
-        "open": "Acconto non ancora pagato"
-      },
       "quality": "Blocco qualità — {reasons}",
       "qualityPlain": "Blocco qualità",
       "production": "Fermo di produzione — {reasons}",
@@ -2187,6 +2182,14 @@
       "production": "Produzione ›",
       "money": "Importi ›",
       "changes": "Modifiche ›"
+    },
+    "deposit": {
+      "open": "L'acconto è aperto",
+      "part": "L'acconto è pagato in parte"
+    },
+    "rest": {
+      "open": "Il resto del pagamento è aperto",
+      "part": "Il resto del pagamento è pagato in parte"
     }
   },
   "doors": {

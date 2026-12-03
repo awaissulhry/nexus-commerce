@@ -485,6 +485,15 @@
 .fw-prs-dept[data-door='office'] > .fw-dept-chip {
   font-size: var(--nds-font-size-sm); /* 12px */
 }
+/* owr-s4-f6 (row 17; prototype sheet.js:105): the office's red problem flag beside the slowest basket's department */
+.fw-prs-dept {
+  align-items: center;
+  gap: 4px;
+}
+.fw-prs-problem {
+  flex: none;
+  color: var(--nds-danger);
+}
 /* "≠ € 40" (prototype .eq.no): a red chip, a button that opens the window */
 .fw-prs-neq {
   display: inline-flex;

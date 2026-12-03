@@ -197,7 +197,9 @@
     "NO_PRICE": "Nessun prezzo registrato per questo fornitore: scrivilo sull’ordine prima di inviarlo.",
     "ORDER_BY_PASSED": "Il giorno per ordinare è passato: la merce può arrivare dopo la data di necessità.",
     "NO_LEAD_TIME": "Nessun tempo di consegna registrato: il giorno per ordinare è la data di necessità.",
-    "SOURCE_UNIT_NOT_CONVERTED": "Il materiale non converte più l’unità del fornitore: si compra nella sua unità d’acquisto."
+    "SOURCE_UNIT_NOT_CONVERTED": "Il materiale non converte più l’unità del fornitore: si compra nella sua unità d’acquisto.",
+    "SOURCE_NOT_APPROVED": "Il fornitore non è una fonte approvata di questo materiale: si mette in bozza con un motivo.",
+    "SUPPLIER_NOT_ACTIVE": "Il fornitore è sospeso, bloccato o inattivo: si mette in bozza con un motivo."
   },
   "row": {
     "menu": "Altro per {material}",

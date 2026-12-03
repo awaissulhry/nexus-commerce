@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-// owr-ov-d1 (BLOCKS D15): the override kit's window — "The papers travel" when PPE papers are not on file.
+// owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (D13): the override kit's window — "The papers travel"; labels applied outside Nexus.
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { formatTime } from '../../../../lib/i18n/format'
@@ -119,7 +119,8 @@ function Container({ inspectionId }: { inspectionId: string }) {
   const [dialogLines, setDialogLines] = useState<readonly string[]>([])
   const [signDraft, setSignDraft] = useState<SignDraft | undefined>(undefined)
   const [releaseDraft, setReleaseDraft] = useState<ReleaseDraft | undefined>(undefined)
-  const [releasePapers, setReleasePapers] = useState<readonly OverrideWarning[] | null>(null)
+  const [releaseAsk, setReleaseAsk] = useState<readonly OverrideWarning[] | null>(null)
+  const [planAsk, setPlanAsk] = useState<readonly OverrideWarning[] | null>(null)
   const [planDraft, setPlanDraft] = useState<PlanDraft | undefined>(undefined)
   const [cancelReason, setCancelReason] = useState('')
   // W2a (B-W2a-67): Defects & photos, Assign inspector, Place hold, Create NCR (opens B-W2a-68's New NCR).
@@ -335,16 +336,16 @@ function Container({ inspectionId }: { inspectionId: string }) {
         ),
       )
       releaseKey.current = null
-      setReleasePapers(null)
+      setReleaseAsk(null)
       setDialog(null)
       setNotice({ key: 'release.done', tone: 'success', params: { count: answerRelease.release.quantity, number: answerRelease.release.releaseNumber ?? answerRelease.release.number } })
       void load()
     } catch (error) {
-      const papers = isStepUpCancelled(error) ? null : overrideWarningsOf(error) // owr-ov-d1 (BLOCKS D15): "The papers travel"
+      const papers = isStepUpCancelled(error) ? null : overrideWarningsOf(error) // owr-ov-d1/d2 (BLOCKS D15, D13): warnings passed with a reason
       if (isStepUpCancelled(error)) setDialogProblem('stepUp.cancelled')
       else if (papers) {
         releaseKey.current = null
-        setReleasePapers(papers)
+        setReleaseAsk(papers)
       } else {
         releaseKey.current = null
         const lines = refusalLines(error, 'checks')
@@ -359,17 +360,21 @@ function Container({ inspectionId }: { inspectionId: string }) {
     }
   }, [api, dialog, guard, inspectionId, load, read.value, releaseDraft, t])
 
-  const savePlan = useCallback(async () => {
+  const savePlan = useCallback(async (override?: OverrideInput) => {
     if (!planDraft || version.current === null) return
     setBusy(true)
     setDialogProblem(null)
     try {
-      const inspection = await patchInspection(api, inspectionId, { version: version.current, ...planBody(planDraft) })
+      const inspection = await patchInspection(api, inspectionId, { version: version.current, ...planBody(planDraft), ...(override ? { override } : {}) })
       version.current = inspection.version
       setRead((current) => (current.value ? ready({ ...current.value, inspection }) : current))
+      setPlanAsk(null)
       setDialog(null)
       setNotice({ key: 'plan.saved', tone: 'success' })
     } catch (error) {
+      // owr-ov-d2 (BLOCKS D2): a new lot above the garments scanned as finished — "Do it anyway…" asks why, then saves it.
+      const warnings = overrideWarningsOf(error)
+      if (warnings) return void setPlanAsk(warnings)
       setDialogProblem(isApiError(error) && error.kind === 'invalid' ? 'plan.problem.refused' : problemKey(error))
       if (isApiError(error) && error.kind === 'conflict') void load()
     } finally {
@@ -582,10 +587,16 @@ function Container({ inspectionId }: { inspectionId: string }) {
       }}
     />
     <DoItAnywayWindow
-      open={releasePapers !== null}
-      onClose={() => setReleasePapers(null)}
-      warnings={releasePapers ?? []}
+      open={releaseAsk !== null}
+      onClose={() => setReleaseAsk(null)}
+      warnings={releaseAsk ?? []}
       act={{ words: t('release.confirm', { count: Number(releaseDraft?.quantity) || 0 }), run: (override) => void release(override), busy }}
+    />
+    <DoItAnywayWindow
+      open={planAsk !== null}
+      onClose={() => setPlanAsk(null)}
+      warnings={planAsk ?? []}
+      act={{ words: t('plan.save'), run: (override) => void savePlan(override), busy }}
     />
     <PlaceHold
       open={hold !== null}

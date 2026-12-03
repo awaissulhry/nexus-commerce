@@ -320,5 +320,8 @@
       "office": "Qui elimini solo una bozza iniziata in ufficio; il cliente elimina le proprie.",
       "portal": "La elimina solo il collega che ha iniziato questa bozza o chi può inviare ordini."
     }
+  },
+  "where": {
+    "problem": "Un cesto di questo pezzo ha un problema"
   }
 }

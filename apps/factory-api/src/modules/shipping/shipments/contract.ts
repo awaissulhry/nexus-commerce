@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { JOIN_PROBLEM_CODES, MAX_LINES_PER_REQUEST } from '@nexus/factory-domain/shipping/shipments'
 import { fileView } from '../../../platform/files/contract'
@@ -199,6 +199,8 @@ export const createShipmentContract = defineContract({
      * shipment's ship-to is the warehouse's address and its leg is planned in the same command.
      */
     destination: z.discriminatedUnion('kind', [input({ kind: z.literal('CUSTOMER') }), input({ kind: z.literal('OUR_WAREHOUSE'), siteId: id() })]).optional(),
+    /** owr-ov-d2 (BLOCKS D23): overs — more of a size than its order line ordered — with the reason (the override kit). */
+    override: overrideField().optional(),
   }),
   // owb- (S3 ss1): + the leg planned with it (null: straight to the customer).
   response: { 201: output({ shipment: shipmentSchema, leg: output({ warehouseSiteId: id() }).nullable() }) },
@@ -221,13 +223,15 @@ export const updateShipmentContract = defineContract({
 
 export const addLinesContract = defineContract({
   params: shipmentParams,
-  body: input({ version, lines: z.array(lineInput).min(1).max(MAX_LINES_PER_REQUEST) }),
+  // owr-ov-d2 (BLOCKS D23): `override` — overs, with the reason (the override kit).
+  body: input({ version, lines: z.array(lineInput).min(1).max(MAX_LINES_PER_REQUEST), override: overrideField().optional() }),
   response: { 200: oneShipment },
 })
 
 export const changeLineContract = defineContract({
   params: lineParams,
-  body: input({ version, quantity: garments() }),
+  // owr-ov-d2 (BLOCKS D23): `override` — overs, with the reason (the override kit).
+  body: input({ version, quantity: garments(), override: overrideField().optional() }),
   response: { 200: oneShipment },
 })
 

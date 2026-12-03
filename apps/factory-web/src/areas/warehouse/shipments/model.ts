@@ -335,7 +335,7 @@ export function nextStep(facts: RecordFacts, can: ShippingAbilities): NextStep {
   }
   if (shipment.status !== 'PACKED') return { kind: null, held: null }
   if (shipment.ddtRequired && !facts.ddt) return { kind: 'issueDdt', held: can.issueDdt ? null : phrase('held.noIssue') }
-  if (labelsMissing(facts)) return { kind: 'buyLabels', held: can.buyLabels ? (facts.ddt || !shipment.ddtRequired ? null : phrase('held.ddtFirst')) : phrase('held.noBuy') }
+  if (labelsMissing(facts)) return { kind: 'buyLabels', held: can.buyLabels ? null : phrase('held.noBuy') }
   if (!can.manage) return { kind: 'handOver', held: phrase('held.noManage') }
   // owr-ov-d1 (BLOCKS D15): the papers not on file hold the hand-over only for who may not pass them ("The papers travel": the
   // press answers a warning, the reason is asked).

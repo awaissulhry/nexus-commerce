@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ISSUE_OVERRIDE_CODES,
+  issueChecks,
   backProblems,
   cancelProblems,
   canMove,
@@ -113,6 +115,26 @@ describe('issue, back to draft, cancel, close: in words', () => {
     expect(problems.join(' ')).toContain('not active')
     expect(problems.join(' ')).toContain('ON_HOLD')
     expect(issueProblems(facts({ operations: [] }))[0]).toContain('no operation')
+  })
+  // owr-ov-f2 (BLOCKS F37, the override kit): no fee, no return date and a workshop on hold are passed with a reason.
+  it('sorts the issue: no fee, no return date (and a workshop on hold, for its right) are warnings; the rest stays hard', () => {
+    const gaps = facts({ operations: [{ seq: 10, code: 'CUC', pieces: 5, pricePerPiece: '0', piecesSent: 0 }, { seq: 20, pieces: 5, pricePerPiece: '0', piecesSent: 0 }], expectedBackDate: null })
+    expect(issueChecks(gaps, { supplierOverride: false })).toEqual({
+      hard: [],
+      warnings: [
+        { code: ISSUE_OVERRIDE_CODES.fee, words: 'Line 10 (CUC), Line 20 have no fee per piece: the fee follows (the workshop’s invoice is booked as its fee).', overridable: true },
+        { code: ISSUE_OVERRIDE_CODES.date, words: expect.stringContaining('no return date'), overridable: true },
+      ],
+    })
+    // On hold as a supplier: a warning for the holder of purchasing.supplier.override, a stop for everyone else.
+    const onHold = facts({ workshopActive: false, workshopOnHold: true })
+    expect(issueChecks(onHold, { supplierOverride: true })).toMatchObject({ hard: [], warnings: [{ code: ISSUE_OVERRIDE_CODES.standing }] })
+    expect(issueChecks(onHold, { supplierOverride: false }).hard[0]).toContain('not active')
+    // A blocked or archived party, a work order on hold, no operation: hard, whoever asks.
+    expect(issueChecks(facts({ workshopActive: false }), { supplierOverride: true }).hard[0]).toContain('not active')
+    expect(issueChecks(facts({ workOrderStatus: 'ON_HOLD' }), { supplierOverride: true }).hard[0]).toContain('ON_HOLD')
+    expect(issueChecks(facts({ operations: [] }), { supplierOverride: true }).hard[0]).toContain('no operation')
+    expect(issueChecks(facts(), { supplierOverride: false })).toEqual({ hard: [], warnings: [] })
   })
   it('takes an issued order back, or cancels it, only while nothing is out', () => {
     expect(reopenProblems(facts({ status: 'ISSUED' }))).toEqual([])

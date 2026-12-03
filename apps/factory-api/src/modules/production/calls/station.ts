@@ -10,6 +10,7 @@ import { hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 import { bodyIssue, floorOf, refuse } from './access'
 import type { SendBody } from './contract'
 import { endWaitingInCommand, startWaitingInCommand } from './waiting'
+import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
 import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, type CallRow, type SiteRow, type StationRow, type TypeRow } from './store'
 // owb-fl3 (S5 server B; settle 2): a phone's call goes to its department pick's station; its words when there is none.
 // owr-s5-15: the locked basket's one-tap ask (ASK_ACCESS): it names its basket and its asker; only the team leader answers it.
@@ -117,12 +118,15 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   if (before) return answer(before, false, true)
 
   const place = await placeOf(caller, context)
-  const stationId = body.stationId ?? place.stationId
-  // owb-fl3: a phone with no department pick (or a department with no station at the site) is told so in its own words.
+  // owr-s5-ov-c1 (BLOCKS.md C51, BUG): a sender with no station (a phone with no department pick, a department with no station, a tablet
+  // at no station) is no longer refused: the call goes to the site's team leaders (./routed-station.ts routedStationOf). Only a site with
+  // nothing to route to keeps today's words (owb-fl3: the phone's own).
+  const stationId = body.stationId ?? place.stationId ?? (await routedStationOf(caller, context, { bundleId: body.bundleId ?? null }))
   if (!stationId) refuse(noStationRefusal(place, CALL_REFUSALS.NO_STATION))
   const station = await caller.withClient((db) => stationOf(db, stationId!))
   if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
-  if (stationId !== place.stationId && !can(actorOf(context), 'floor.lead', { companyId: station.companyId, siteId: station.siteId })) refuse(CALL_REFUSALS.OTHER_STATION)
+  // Another station NAMED by the sender: the team leader's only (MES-137); a routed call names none.
+  if (body.stationId !== undefined && body.stationId !== place.stationId && !can(actorOf(context), 'floor.lead', { companyId: station.companyId, siteId: station.siteId })) refuse(CALL_REFUSALS.OTHER_STATION)
   const type = isUuid(body.typeId) ? await caller.withClient((db) => readType(db, body.typeId)) : null
   if (!type || type.siteId !== context.siteId) throw new NotFoundError('Help-call type not found at this site.')
   // owb-fl-lm4: a team ask goes from the Team card (POST /production/baskets/team/ask), which names the team.

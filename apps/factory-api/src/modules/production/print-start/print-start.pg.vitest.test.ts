@@ -34,7 +34,7 @@ import { localKeyProvider } from '../../../platform/secrets/local'
  * the work order and bundle guards, OrderPrint's append-only and check triggers are real), the factory-db shipping seed (its
  * released WO-0001 shows the style is ready to make), three made-up copies of SEED-SO-0002 for the same customer (made-up facts,
  * as consolidate.pg's copies): SO-PRINT-ON (site A1, which the seed turns baskets at print ON), SO-PRINT-OFF (its lines at a
- * second plant with the switch off) and SO-PRINT-DEPOSIT (a deposit asked and not paid); the andon seed's floor call types (PAPER, the
+ * second plant with the switch off) and SO-PRINT-DEPOSIT (a deposit asked and not paid: owr-s2-f15dep, it never stops the print); the andon seed's floor call types (PAPER, the
  * call "Print again" solves). Every name and number is made up.
  * WRITTEN, NOT RUN (Owner rule: tests at the end). Run with `node scripts/factory/run-pg-tests.mjs print-start`.
  */
@@ -133,9 +133,10 @@ beforeAll(async () => {
   await force(`INSERT INTO "WorkCentre" SELECT (jsonb_populate_record(NULL::"WorkCentre", to_jsonb(x) || jsonb_build_object('id', ${v4('x.id', 'a2')}, 'siteId', $1::uuid))).* FROM "WorkCentre" x WHERE x."siteId" = $2`, [PLANT2, A.siteA1])
   await force(`INSERT INTO "ProductionSettings" SELECT * FROM jsonb_populate_record(NULL::"ProductionSettings", (SELECT to_jsonb(p) || jsonb_build_object('id', $1::uuid, 'siteId', $1::uuid, 'basketsAtPrint', false) FROM "ProductionSettings" p WHERE id = $2)) ON CONFLICT DO NOTHING`, [PLANT2, A.siteA1])
   await force(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE "orderId" = $1`, [ids.off, PLANT2])
-  // SO-PRINT-DEPOSIT asks a deposit that is not paid (the release's DEPOSIT check refuses).
+  // SO-PRINT-DEPOSIT asks a deposit that is not paid (owr-s2-f15dep, the Owner's word 2026-12-03: production never waits for it).
   await force(`UPDATE "SalesOrder" SET "depositRequired" = true WHERE id = $1`, [ids.deposit])
   // owr-s3-27: SO-PRINT-HONEST asks a deposit that is not paid AND 200 pieces a size (no stock covers its materials: MATERIAL short).
+  // owr-s2-f15dep: only the material speaks; the open deposit is no problem of the print.
   ids.honest = await orderId('SO-PRINT-HONEST')
   await force(`UPDATE "SalesOrder" SET "depositRequired" = true WHERE id = $1`, [ids.honest])
   await force(`UPDATE "SalesOrderLineSize" SET quantity = 200 WHERE quantity > 0 AND "lineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, [ids.honest])
@@ -217,14 +218,13 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
   const said = (problems: Problem[]) => problems.map((problem) => ({ code: problem.code, words: problem.words }))
   const byWords = (a: { code: string; words: string }, b: { code: string; words: string }) => a.code.localeCompare(b.code) || a.words.localeCompare(b.words)
 
-  it('an order the press refuses for its deposit and its materials: the preview says refused and lists EXACTLY the press\'s problems, in its words', async () => {
+  it('an order with an open deposit and short materials: the preview lists EXACTLY the press\'s problems, in its words — the material, never the deposit (owr-s2-f15dep)', async () => {
     const before = await admin<{ next: string }>(`SELECT sum("nextValue")::text AS next FROM "NumberSeries" WHERE kind = 'WORK_ORDER'`)
     const preview = await ok('sales', 'GET', `/production/orders/${ids.honest}/print-start`)
     expect(preview.state).toBe('READY') // not printed yet …
-    expect(preview.refused).toBe(true) // … and the press would refuse it: the window holds the act and says why
-    expect(preview.needsMaterialReason).toBe(true)
+    expect(preview.needsMaterialReason).toBe(true) // … and the press asks a reason for the material
     const listed = said(preview.problems as Problem[]).sort(byWords)
-    expect(listed.map((problem) => problem.code)).toContain('DEPOSIT')
+    expect(listed.map((problem) => problem.code)).not.toContain('DEPOSIT')
     expect(listed.map((problem) => problem.code)).toContain('MATERIAL')
     // the work orders the print would make have no number yet: their problems name none
     expect((preview.problems as Problem[]).every((problem) => problem.workOrderNumber === null)).toBe(true)
@@ -232,9 +232,7 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
     expect(await workOrdersOf(ids.honest)).toEqual([])
     expect(await admin<{ next: string }>(`SELECT sum("nextValue")::text AS next FROM "NumberSeries" WHERE kind = 'WORK_ORDER'`)).toEqual(before)
     expect(await admin(`SELECT 1 FROM "AuditLog" WHERE action = 'production.printStartPreview'`)).toEqual([])
-    // the press answers the same list (with a reason for the material: the deposit alone refuses; without one: the same problems)
-    const withReason = await refused('sales', 'POST', start(ids.honest), { version: await versionOf(ids.honest), materialReason: 'Test: leather on its way' }, 409)
-    expect(pressed(withReason.issues).sort(byWords)).toEqual(listed)
+    // the press without a reason for the material answers the same list
     const without = await refused('sales', 'POST', start(ids.honest), { version: await versionOf(ids.honest) }, 409)
     expect(pressed(without.issues).sort(byWords)).toEqual(listed)
     expect(await workOrdersOf(ids.honest)).toEqual([])
@@ -249,14 +247,13 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
 })
 
 describe('2.2 print and start (sales, without workorders.manage)', () => {
-  it('a DEPOSIT refusal rolls back the drafts, the baskets and the print: 409 with every problem as an issue', async () => {
-    const error = await refused('sales', 'POST', start(ids.deposit), { version: await versionOf(ids.deposit), materialReason: 'Test: leather on its way' }, 409)
-    expect(error.issues.map((issue: Json) => issue.path)).toContain('problem/DEPOSIT')
-    expect(await workOrdersOf(ids.deposit)).toEqual([])
-    expect(await basketsOf(ids.deposit)).toEqual([])
-    expect(await admin(`SELECT 1 FROM "OrderPrint" WHERE "salesOrderId" = $1`, [ids.deposit])).toEqual([])
-    // owr-s2-reprint (M-118): a refused print leaves the order's first-print fact empty
-    expect((await ok('sales', 'GET', `/sales/orders/${ids.deposit}`)).order.chain.printedAt).toBeNull()
+  // owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype", rec.js:458): an open deposit never stops the print. The order
+  // is not pressed here: the print sheet's test below reads it as never printed.
+  it('an open deposit is no problem of the print: the preview names no DEPOSIT', async () => {
+    const preview = await ok('sales', 'GET', `/production/orders/${ids.deposit}/print-start`)
+    expect(preview.state).toBe('READY')
+    expect((preview.problems as { code: string }[]).map((problem) => problem.code)).not.toContain('DEPOSIT')
+    expect((await admin(`SELECT status FROM "DepositRequest" WHERE "orderId" = $1`, [ids.deposit])).every((row) => row.status !== 'PAID')).toBe(true)
   })
 
   it('switch on: the work orders released, one basket a piece, all made at print, no bundle_created; the FIRST print; the event', async () => {

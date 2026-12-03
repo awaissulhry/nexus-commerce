@@ -267,15 +267,16 @@ export const GATE_CODES: readonly ReleaseCheckCode[] = ['WORK_ORDER', 'INSPECTIO
 
 /**
  * The checks that hold a cell's release: the open ones but QUANTITY (the dialog's own) — owr-ov-d1 (BLOCKS D15): and but the
- * papers (DOCUMENTS) for who may pass them ("The papers travel": the release asks for the reason, the override kit).
+ * papers (DOCUMENTS) for who may pass them ("The papers travel"); owr-ov-d2 (BLOCKS D13): and but a batch style's garment
+ * labels (applied outside Nexus). The release then asks for the reason (the override kit).
  */
-export const holdingChecks = <Check extends Pick<FinalCell['checks'][number], 'state' | 'code'>>(checks: readonly Check[], can: Pick<QualityCan, 'passPapers'>): Check[] =>
-  checks.filter((check) => check.state === 'OPEN' && check.code !== 'QUANTITY' && !(check.code === 'DOCUMENTS' && can.passPapers))
+export const holdingChecks = (cell: Pick<FinalCell, 'checks' | 'readySerials'>, can: Pick<QualityCan, 'passPapers'>): FinalCell['checks'][number][] =>
+  cell.checks.filter((check) => check.state === 'OPEN' && check.code !== 'QUANTITY' && !(check.code === 'DOCUMENTS' && can.passPapers) && !(check.code === 'LABELS' && !isSerialCell(cell)))
 
 /** A cell's release, said before the click: the first open check (its code), or nothing to release, or no right. */
-export function releaseHeld(cell: Pick<FinalCell, 'releasable' | 'checks'>, can: Pick<QualityCan, 'garmentsRelease' | 'passPapers'>): { key: string; params?: Record<string, string | number> } | null {
+export function releaseHeld(cell: Pick<FinalCell, 'releasable' | 'checks' | 'readySerials'>, can: Pick<QualityCan, 'garmentsRelease' | 'passPapers'>): { key: string; params?: Record<string, string | number> } | null {
   if (!can.garmentsRelease) return { key: 'held.noRelease' }
-  const open = holdingChecks(cell.checks, can)
+  const open = holdingChecks(cell, can)
   if (cell.releasable === 0) return { key: 'held.nothingToRelease' }
   if (open.length > 0) return { key: 'held.gateOpen', params: { count: open.length, check: open[0]!.code } }
   return null

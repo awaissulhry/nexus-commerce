@@ -331,7 +331,8 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     expect(recorded).toMatchObject({ result: { verdict: 'PASS' }, checklist: { ready: false, open: [expect.objectContaining({ code: 'INCOMING', state: 'OPEN' })] } })
     lot = recorded.lot
     expect(pathsOf((await ok(P.inspector, 'POST', `${base}/release`, { version: lot.version, confirmCode: 'NOT-THE-LOT' }, 400)).error)).toContain('body/confirmCode')
-    expect(pathsOf((await ok(P.inspector, 'POST', `${base}/release`, { version: lot.version, confirmCode: lot.code }, 409)).error)).toEqual(['checks/INCOMING'])
+    // owr-ov-f2 (BLOCKS F25): the open inspection is a stop passed with a reason ("release under concession"); not passed here.
+    expect(pathsOf((await ok(P.inspector, 'POST', `${base}/release`, { version: lot.version, confirmCode: lot.code }, 409)).error)).toEqual(['override/LOT_INCOMING_OPEN'])
     expect((await ok(P.inspector, 'GET', base)).lot.qualityStatus).toBe('QUARANTINE')
     await settle()
   })

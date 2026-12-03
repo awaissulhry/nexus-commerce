@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
 import { HOLD_NEXT_STEPS } from '@nexus/factory-domain/quality/holds/depth'
 import { HOLD_LIMITS, HOLD_QUARANTINE, HOLD_SOURCE_TYPES, HOLD_STATUSES, HOLD_SUBJECT_TYPES, RELEASE_CHECKS } from '@nexus/factory-domain/quality/holds/rules'
@@ -175,6 +175,8 @@ export const releaseContract = defineContract({
     note: z.string().max(HOLD_LIMITS.note * 2).nullable().optional(),
     /** "I made none of these garments" where the floor records name stations only. */
     notMakerStatement: z.boolean().optional(),
+    /** owr-ov-d2 (BLOCKS D10): released without the re-inspection — the defects sorted out by hand — with the reason (the kit). */
+    override: overrideField().optional(),
   }),
   response: { 200: output({ hold: holdView, workOrdersLifted: z.array(workOrderMove.extend({ to: woStatus })), checks: z.array(check) }) },
 })

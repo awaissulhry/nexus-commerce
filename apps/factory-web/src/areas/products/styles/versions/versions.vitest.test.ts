@@ -139,16 +139,21 @@ describe('the Release modal on the gate', () => {
     expect(releaseGateHeld(ready({ mode: 'widen', pick: { colourwayIds: [], sizes: pickOf(gate, 'planned').sizes } }, gate), style, { release: true })).toBeNull()
   })
   // owr-s4-f10 (the Owner, 2026-12-04): "Release anyway" — only when every blocker may be overridden (NO_CE_CLASS), with the right.
-  it('"Release anyway" is offered past NO_CE_CLASS only, to a person who releases, on a draft', () => {
-    const style = demoStyle()
+  // owr-s4-ea (BLOCKS.md E1–E4 + F10; the override kit): "Release as is…" past stops that may be passed, to a holder of the override right.
+  it('"Release as is…" is offered when every stop may be passed, to a person who holds product.release.override, on a draft', () => {
     const blocked = demoGate()
     const template = blocked.items.flatMap((entry) => entry.findings)[0]!
     const onlyCe = { ...blocked, releasable: false, blockers: [{ ...template, code: 'NO_CE_CLASS' as const, severity: 'BLOCKER' as const }] }
-    expect(releaseAnywayOf(ready({}, onlyCe), { release: true })).toBe(true)
-    expect(releaseAnywayOf(ready({}, onlyCe), { release: false })).toBe(false)
-    expect(releaseAnywayOf(ready({ mode: 'widen' }, onlyCe), { release: true })).toBe(false)
-    expect(releaseAnywayOf(ready(), { release: true })).toBe(false)
-    void style
+    const both = { ...onlyCe, blockers: [...onlyCe.blockers, { ...template, code: 'NO_STEPS' as const, severity: 'BLOCKER' as const }] }
+    const hard = { ...onlyCe, blockers: [...onlyCe.blockers, { ...template, code: 'NO_SCAN_POINT' as const, severity: 'BLOCKER' as const }] }
+    const may = { release: true, releaseOverride: true }
+    expect(releaseAnywayOf(ready({}, onlyCe), may)).toBe(true)
+    expect(releaseAnywayOf(ready({}, both), may)).toBe(true)
+    expect(releaseAnywayOf(ready({}, hard), may)).toBe(false)
+    expect(releaseAnywayOf(ready({}, onlyCe), { release: true, releaseOverride: false })).toBe(false)
+    expect(releaseAnywayOf(ready({}, onlyCe), { release: false, releaseOverride: true })).toBe(false)
+    expect(releaseAnywayOf(ready({ mode: 'widen' }, onlyCe), may)).toBe(false)
+    expect(releaseAnywayOf(ready(), may)).toBe(false)
   })
   it('"Release revision N" is held with the first reason, in order', () => {
     const style = demoStyle()

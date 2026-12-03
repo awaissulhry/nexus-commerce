@@ -25,7 +25,7 @@ describe('L1 (look r1) — the portal top bar\'s person: the name 16 px in the t
   })
   it('the letters: v2.css:67 `.av{border:1px solid var(--t-rule)}` in the emerald tone, inside the 26 px', () => {
     const rule = ruleOf(css, '.fw-pavatar')
-    expect(rule).toContain('border: 1px solid var(--nds-grid-tone-emerald-rule);')
+    expect(rule).toContain('border: 1px solid var(--fw-person-rule, var(--nds-grid-tone-emerald-rule));') // owr-b-62: the person's own colour
     expect(rule).toContain('box-sizing: border-box;')
   })
 })

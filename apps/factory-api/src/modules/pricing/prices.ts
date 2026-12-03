@@ -29,6 +29,7 @@ import { PORTAL_PRICE_WORDS } from '../sales/brand-prices/portal'
 import { mayOn } from '../sales/orders/access' // owr-s4-20d: the office orders sheet's production wall (orders.view OR workorders.view)
 import { portalReader, type PortalReader } from '../sales/portal-orders/access'
 import { orderDepartmentsIn, orderDepartmentsOf, type OrderDepartment } from '../sales/portal-orders/departments' // owr-s4-20d: S2's ONE rule
+import { basketFacts } from '../production/baskets/board-store' // owr-s4-f6: each line's slowest basket (S5's facts)
 import { linePicturesFor } from '../sales/portal-orders/line-pictures'
 import { shareLevelOf } from '../sales/portal-orders/store' // owr-s4-20d: the customer's share level (S2's ONE read of it)
 import { systemCallerOf } from '../../platform/files/files'
@@ -410,6 +411,43 @@ export function pricesViewOf(built: readonly BuiltOrder[], tab: PricesTab, q: st
  * A DRAFT or SENT row (a request, not an order) has none (null). Only the ORDER rows the answer shows are read (the rule reads per
  * order): never in the count, the writes' answers or the KPIs, which need no bar.
  */
+/**
+ * owr-s4-f6 (PRODUCTS row 17; prototype sheet.js:105 `where` on a piece row): each order line's SLOWEST basket (the least of its route
+ * done: progress done / total) — the department number it is at, and whether one of the line's baskets has an open problem (S5's
+ * basketFacts: the ACTIVE baskets of released work, each at its step's department). Lines without a basket in work: none.
+ */
+async function lineWhereIn(client: Reader, orders: readonly Pick<BuiltOrder, 'id' | 'partyId'>[], now: Date): Promise<Map<string, { department: number | null; problem: boolean }>> {
+  const out = new Map<string, { department: number | null; problem: boolean }>()
+  if (orders.length === 0) return out
+  const { facts } = await basketFacts(client, { workOrder: { partyId: { in: [...new Set(orders.map((order) => order.partyId))] } }, workOrderSize: { salesOrderLine: { orderId: { in: orders.map((order) => order.id) } } } }, now)
+  const far = (fact: (typeof facts)[number]) => fact.progress.done / (fact.progress.total || 1)
+  const byLine = new Map<string, (typeof facts)[number][]>()
+  for (const fact of facts) if (fact.salesOrderLineId && !fact.ready) byLine.set(fact.salesOrderLineId, [...(byLine.get(fact.salesOrderLineId) ?? []), fact])
+  for (const [lineId, baskets] of byLine) {
+    const slowest = baskets.reduce((a, b) => (far(b) < far(a) ? b : a))
+    out.set(lineId, { department: slowest.department?.number ?? null, problem: baskets.some((fact) => fact.problem !== null) })
+  }
+  return out
+}
+
+/** owr-s4-f6: each shown ORDER line's slowest basket; the portal never gets the problem flag. */
+export function withLineWhere(view: PricesView, where: ReadonlyMap<string, { department: number | null; problem: boolean }>, door: 'office' | 'portal'): PricesView {
+  return {
+    ...view,
+    orders: view.orders.map((order) =>
+      order.kind !== 'ORDER'
+        ? order
+        : {
+            ...order,
+            lines: order.lines.map((line) => {
+              const found = where.get(line.lineId)
+              return { ...line, where: { stage: line.where?.stage ?? null, department: found?.department ?? null, ...(door === 'office' ? { problem: found?.problem ?? false } : {}) } }
+            }),
+          },
+    ),
+  }
+}
+
 export function withDepartments(view: PricesView, departments: ReadonlyMap<string, OrderDepartment[] | null>): PricesView {
   return { ...view, orders: view.orders.map((order) => ({ ...order, departments: order.kind === 'ORDER' ? (departments.get(order.id) ?? null) : null })) }
 }
@@ -425,6 +463,20 @@ async function officeDepartments(caller: CommandCaller, context: OfficeContext, 
   const seen = orders.filter((order) => mayOn(context, ORDERS_VIEW, order) || mayOn(context, WORKORDERS_VIEW, order))
   if (seen.length === 0) return new Map()
   return caller.withClient((client) => orderDepartmentsIn(client, seen.map((order) => ({ id: order.id, partyId: order.partyId, status: order.life })), now))
+}
+
+/** owr-s4-f6: the office's piece rows — behind the same production wall as its bars. */
+async function officeLineWhere(caller: CommandCaller, context: OfficeContext, orders: readonly BuiltOrder[], now: Date) {
+  const seen = orders.filter((order) => mayOn(context, ORDERS_VIEW, order) || mayOn(context, WORKORDERS_VIEW, order))
+  return caller.withClient((client) => lineWhereIn(client, seen, now))
+}
+
+/** owr-s4-f6: the portal's piece rows — from share level PROGRESS on (a "Status" customer: the order's life only, P sheet.js:105), its own orders. */
+async function portalLineWhere(reader: PortalReader, orders: readonly BuiltOrder[], now: Date) {
+  if (orders.length === 0) return new Map<string, { department: number | null; problem: boolean }>()
+  if (!shares(await reader.inTenant((client) => shareLevelOf(client, reader.session.partyId)), 'progress')) return new Map<string, { department: number | null; problem: boolean }>()
+  const own = orders.filter((order) => order.partyId === reader.session.partyId)
+  return reader.inTenant((client) => lineWhereIn(client, own, now))
 }
 
 /** The portal's bars: from share level PROGRESS on, the session's party's own orders only (the portal orders list's read). */
@@ -509,8 +561,9 @@ export async function readOfficePrices(request: FastifyRequest, query: OfficePri
   const shown = pricesViewOf(await withPictures(built, <T>(work: (client: FactoryClient) => Promise<T>) => request.withClient(work), systemCallerOf(request)(context.tenantId)), query.tab ?? 'all', query.q)
   // owr-s4-23 (S2's yes 2026-12-01): each shown DRAFT row says whether this person may delete it (S2's office discard rule).
   const view = withDiscards(shown, await officeDiscards(request, scope.actor, shown, built))
-  // owr-s4-20d (K17): each shown ORDER row's department bar, behind the order's production wall.
-  return withDepartments(view, await officeDepartments(request, context, shownOrders(view, built), serverClock.now()))
+  // owr-s4-20d (K17): each shown ORDER row's department bar, behind the order's production wall; owr-s4-f6: each piece row's slowest basket.
+  const now = serverClock.now()
+  return withLineWhere(withDepartments(view, await officeDepartments(request, context, shownOrders(view, built), now)), await officeLineWhere(request, context, shownOrders(view, built), now), 'office')
 }
 
 /** GET /portal/pricing/prices (see the module's head). */
@@ -519,8 +572,10 @@ export async function readPortalPrices(app: FastifyInstance, request: FastifyReq
   const scope = portalPricesScope(reader)
   const built = await reader.inTenant((client) => buildPriceOrders(client, scope, portalDay(app)))
   const view = pricesViewOf(await withPictures(built, reader.inTenant, systemCallerOf(request)(reader.session.tenantId)), query.tab ?? 'all', query.q)
-  // owr-s4-20d (K17): each shown ORDER row's department bar, as the portal orders list reads it (share level, the party's own orders).
-  return withDepartments(view, await portalDepartments(reader, shownOrders(view, built), appClock(app).now()))
+  // owr-s4-20d (K17): each shown ORDER row's department bar, as the portal orders list reads it (share level, the party's own orders);
+  // owr-s4-f6: each piece row's slowest basket, from share level PROGRESS on.
+  const now = appClock(app).now()
+  return withLineWhere(withDepartments(view, await portalDepartments(reader, shownOrders(view, built), now)), await portalLineWhere(reader, shownOrders(view, built), now), 'portal')
 }
 
 /** GET /pricing/prices/not-equal (the office's red count; see the module's head). */

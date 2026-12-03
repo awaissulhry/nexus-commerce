@@ -37,13 +37,13 @@ const AT = '2026-11-24T08:00:00.000Z'
 
 const party = (over: Partial<Party> = {}): Party => ({ ...MODA, legalName: 'Seed Customer One S.r.l.', tradeName: 'Seed Racing', status: 'ACTIVE', blocked: null, warnings: [], invoiceBlocked: false, internalNote: null, createdAt: '2025-10-28T09:00:00.000Z', updatedAt: '2026-11-20T09:00:00.000Z', ...over })
 
-const board = (byStatus: Readonly<Record<string, number>>, over: { late?: number; waitsForYes?: number; waitsForDeposit?: number } = {}): WorkReads['board'] => ({
+const board = (byStatus: Readonly<Record<string, number>>, over: { late?: number; waitsForYes?: number } = {}): WorkReads['board'] => ({
   status: 'ready',
   value: {
     byStatus: Object.entries(byStatus).map(([status, count]) => ({ status, count })),
     lanes: [],
     tiles: [{ key: 'late', count: over.late ?? 0, filter: {} }],
-    notSent: { waitsForYes: over.waitsForYes ?? 0, waitsForDeposit: over.waitsForDeposit ?? 0 },
+    notSent: { waitsForYes: over.waitsForYes ?? 0 },
     asOf: AT,
   } as never,
 })

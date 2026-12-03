@@ -67,7 +67,7 @@ describe('who may do what (the API checks every call again)', () => {
 describe('the band: the next step, held with its reason', () => {
   const manager = canOf('manager')
   it('a draft: held by its open checks; only a short material lets the planner release with a reason; no right: held', () => {
-    expect(nextStep(workOrder('DRAFT'), manager, releaseCheck('blocked'), null)).toEqual({ kind: 'release', held: { key: 'held.checksOpen', params: { count: 4 } } })
+    expect(nextStep(workOrder('DRAFT'), manager, releaseCheck('blocked'), null)).toEqual({ kind: 'release', held: { key: 'held.checksOpen', params: { count: 3 } } }) // owr-s2-f15dep: no DEPOSIT check
     expect(nextStep(workOrder('DRAFT'), manager, releaseCheck('material'), null)).toEqual({ kind: 'release', held: null })
     expect(nextStep(workOrder('DRAFT'), manager, releaseCheck('ready'), null)).toEqual({ kind: 'release', held: null })
     expect(nextStep(workOrder('DRAFT'), canOf('sales'), releaseCheck('ready'), null).held).toEqual({ key: 'held.noRelease' })
@@ -84,12 +84,12 @@ describe('the band: the next step, held with its reason', () => {
 })
 
 describe('the release check in this app’s words (never the API’s sentences)', () => {
-  it('each problem by where it is: the cell, the order, the material with its held stock, the kind of work centre', () => {
+  it('each problem by where it is: the cell, the material with its held stock, the kind of work centre (owr-s2-f15dep: no deposit check)', () => {
     const items = checkItems(releaseCheck('blocked'), workOrder('DRAFT'))
     const byCode = Object.fromEntries(items.map((item) => [item.code, item]))
     expect(byCode.REVISION!.words).toEqual({ key: 'check.REVISION.OK', params: expect.objectContaining({ revision: 3 }) })
     expect(byCode.CERTIFICATE!.problems).toEqual([{ key: 'problem.certificate', params: { cell: 'RED 52' } }])
-    expect(byCode.DEPOSIT!.problems).toEqual([{ key: 'problem.deposit', params: { order: 'SO-DEMO-0042' } }])
+    expect(byCode).not.toHaveProperty('DEPOSIT')
     expect(byCode.WORK_CENTRES!.problems).toEqual([{ key: 'problem.workCentre', params: { kind: 'kind.FINISHING', site: 'STAB-N' } }])
     expect(byCode.MATERIAL!.problems).toEqual([
       { key: 'problem.material.short', params: { material: 'Pelle nappa demo ROSSO', short: '208.96', uom: 'FT2', needed: '288.96', available: '80.00' } },
@@ -104,8 +104,8 @@ describe('the release check in this app’s words (never the API’s sentences)'
     expect(items.every((item) => item.problems.length === 0)).toBe(true)
   })
   it('the release refusal names its checks by the issue paths', () => {
-    const refused = new ApiError('conflict', 409, 'invalid_state', 'x', null, [{ path: 'orders/a/deposit' }, { path: 'materials/b/c' }, { path: 'cells/d/certificate' }, { path: 'checks/WORK_CENTRES/SEWING' }])
-    expect(releaseRefusalCodes(refused).sort()).toEqual(['CERTIFICATE', 'DEPOSIT', 'MATERIAL', 'WORK_CENTRES'])
+    const refused = new ApiError('conflict', 409, 'invalid_state', 'x', null, [{ path: 'materials/b/c' }, { path: 'cells/d/certificate' }, { path: 'checks/WORK_CENTRES/SEWING' }])
+    expect(releaseRefusalCodes(refused).sort()).toEqual(['CERTIFICATE', 'MATERIAL', 'WORK_CENTRES'])
     expect(releaseRefusalCodes(new ApiError('forbidden', 403, 'forbidden', 'x'))).toEqual([])
   })
 })

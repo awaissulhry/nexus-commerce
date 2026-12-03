@@ -150,7 +150,6 @@ describe('B-OO-007: after production only the requests wait; a first promise is 
   const every: Blocker[] = [
     { kind: 'NO_MOVE', since: at, ref: { type: 'WorkOrder', id: 'wo-1' } },
     { kind: 'BRAND_PAUSE', since: at, ref: { type: 'WorkOrder', id: 'wo-2' } },
-    { kind: 'DEPOSIT', since: at, ref: null },
     { kind: 'GATE', since: at, ref: { type: 'OrderGate', id: 'g-1' } },
     { kind: 'MATERIAL_SHORT', since: null, ref: null },
     { kind: 'BRAND_REQUEST', since: at, ref: { type: 'ApprovalRequest', id: 'a-1' }, sub: 'REPROMISE' },

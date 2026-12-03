@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output } from '../../core/contracts'
+import { id, input, instant, output, overrideField } from '../../core/contracts'
 import { fitsDecimal } from '../../core/money'
 import { ITEM_KINDS, MATERIAL_STATUSES } from '../materials/rules'
 import { sizeCode } from '../sizes/contracts'
@@ -138,11 +138,10 @@ export const releaseBody = input({
   version: version(),
   changeNote: text(2000).optional(),
   /**
-   * owr-s4-f10 (the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): "Release anyway" — the written
-   * reason (3 to 500 characters) that releases a draft held only by business checks that may be overridden (release/gate.ts
-   * OVERRIDABLE_FINDINGS: no CE class); kept in the revision's audit row. Never for a wall, money or the database's own rules.
+   * owr-s4-ea (BLOCKS.md E1–E4 + F10's CE class; the override kit): "Release as is" — the reason and the codes of the release's
+   * checks that may be passed (release/gate.ts RELEASE_OVERRIDABLE), held by product.release.override; the audit keeps them.
    */
-  overrideReason: z.string().trim().min(3).max(500).optional(),
+  override: overrideField().optional(),
 })
 export type ReleaseBody = z.output<typeof releaseBody>
 

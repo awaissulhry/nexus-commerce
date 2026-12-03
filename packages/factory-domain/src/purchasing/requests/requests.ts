@@ -219,6 +219,9 @@ export interface HoldFacts {
   readonly approved: boolean
 }
 
+/** The words of a supplier that is not an approved source of the material (BLOCKS F1). */
+export const notApprovedWords = (supplierName: string, materialCode: string): string => `${supplierName} is not an approved source of ${materialCode}: pick one of its sources, or add this supplier to them first.`
+
 /** Why the request cannot be drafted into a purchase order now; null when it can. */
 export function holdOf(facts: HoldFacts): RequestHold | null {
   if (!facts.latest) return { code: 'PLAN_REPLACED', message: 'A newer plan replaced this one: draft the lines of the latest plan.' }
@@ -233,12 +236,16 @@ export function holdOf(facts: HoldFacts): RequestHold | null {
   if (supplier.status === 'BLOCKED') return { code: 'SUPPLIER_BLOCKED', message: `${supplier.name} is blocked: pick another approved source.` }
   if (supplier.status === 'ARCHIVED') return { code: 'SUPPLIER_ARCHIVED', message: `${supplier.name} is archived: pick another approved source.` }
   if (supplier.newOrderProblem) return { code: 'SUPPLIER_BLOCKED', message: supplier.newOrderProblem }
-  if (!facts.approved) return { code: 'NOT_APPROVED', message: `${supplier.name} is not an approved source of ${facts.material.code}: pick one of its sources, or add this supplier to them first.` }
+  if (!facts.approved) return { code: 'NOT_APPROVED', message: notApprovedWords(supplier.name, facts.material.code) }
   return null
 }
 
 /** What the buyer should know before drafting, never blocking. */
-export const REQUEST_WARNINGS = ['SUPPLIER_PROSPECT', 'NO_PRICE', 'ORDER_BY_PASSED', 'NO_LEAD_TIME', 'SOURCE_UNIT_NOT_CONVERTED'] as const
+/**
+ * owr-ov-f2 (BLOCKS F1, F9): SOURCE_NOT_APPROVED and SUPPLIER_NOT_ACTIVE are holds this person may pass with a reason
+ * (draft-overrides.ts): "Draft POs for n" shows them on the card's line, and the draft asks why ("Do it anyway…").
+ */
+export const REQUEST_WARNINGS = ['SUPPLIER_PROSPECT', 'NO_PRICE', 'ORDER_BY_PASSED', 'NO_LEAD_TIME', 'SOURCE_UNIT_NOT_CONVERTED', 'SOURCE_NOT_APPROVED', 'SUPPLIER_NOT_ACTIVE'] as const
 export type RequestWarningCode = (typeof REQUEST_WARNINGS)[number]
 
 export const WARNING_WORDS: Readonly<Record<RequestWarningCode, string>> = Object.freeze({
@@ -247,6 +254,8 @@ export const WARNING_WORDS: Readonly<Record<RequestWarningCode, string>> = Objec
   ORDER_BY_PASSED: 'The day to order by has passed: the goods may come after the need date.',
   NO_LEAD_TIME: 'No lead time on record: the day to order by is the need date itself.',
   SOURCE_UNIT_NOT_CONVERTED: "The material no longer converts the supplier's unit: bought in the material's own purchase unit.",
+  SOURCE_NOT_APPROVED: 'The supplier is not an approved source of the material: it is drafted only with a reason.',
+  SUPPLIER_NOT_ACTIVE: 'The supplier is on hold, blocked or inactive: it is drafted only with a reason.',
 })
 
 // ---- the queue --------------------------------------------------------------------------------------------------------

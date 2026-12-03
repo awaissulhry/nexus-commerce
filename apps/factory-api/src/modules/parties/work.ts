@@ -28,8 +28,6 @@ export interface PartyWork {
   readonly firstRequestId: string | null
   /** Orders waiting for a yes (PENDING_APPROVAL). */
   readonly waitsForYes: number
-  /** Orders confirmed whose deposit is still open (inside Not sent). */
-  readonly waitsForDeposit: number
   /** Its most urgent OPEN order (not shipped yet; T31) by our rule (level, priority number, promise); null: none. */
   readonly best: { readonly level: PriorityLevel; readonly priority: number; readonly promise: string | null } | null
 }
@@ -143,7 +141,7 @@ export function workBandOf(ids: readonly string[], facts: PartyWorkFacts): Party
       orders: group === 'NEEDS_US' ? null : sum((work) => work.phases[group]),
     })),
     needsUs: { requests: sum((work) => work.waiting.requests), replies: sum((work) => work.waiting.replies), late: sum((work) => work.waiting.late), repliesComplete: facts.repliesComplete },
-    notSent: { waitsForYes: sum((work) => work.waitsForYes), waitsForDeposit: sum((work) => work.waitsForDeposit) },
+    notSent: { waitsForYes: sum((work) => work.waitsForYes) },
     limited: facts.limited,
   }
 }

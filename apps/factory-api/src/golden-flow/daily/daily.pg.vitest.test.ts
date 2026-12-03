@@ -386,7 +386,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     expect(check.releasable).toBe(false)
     expect(mBlocked(check)).toEqual(['MATERIAL'])
     expect(mCheckOf(check, 'HOLDS')).toMatchObject({ state: 'OK', problems: [] })
-    expect(mCheckOf(check, 'DEPOSIT').state).not.toBe('BLOCKED')
+    expect(mCheckOf(check, 'DEPOSIT')).toBeUndefined() // owr-s2-f15dep: production never waits for the deposit
     expect((mCheckOf(check, 'MATERIAL').problems as Json[]).map((problem) => problem.path)).toContain(mLeatherPath())
     const blk = (check.readiness.materials as Json[]).find((entry) => entry.itemId === mLeather() && entry.itemColourId === mBlk())
     expect(blk!.word).not.toBe('EXPECTED')

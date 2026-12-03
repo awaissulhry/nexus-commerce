@@ -56,6 +56,8 @@ const SESSIONS: Record<string, SessionContext> = {
   sales: office(['product.styles.view', 'quotes.view'] as Permission[]),
   // Reads the BOM and the gate; does not release.
   viewer: office(['product.bom.view', 'product.styles.view'] as Permission[]),
+  // owr-s4-ea (BLOCKS.md E1–E4): releases, and "Release as is" past the stops that may be passed.
+  asIs: office([...OFFICE, 'product.release.override'] as Permission[]),
 }
 
 type Json = Record<string, any>
@@ -338,12 +340,44 @@ describe('Release anyway (owr-s4-f10)', () => {
     expect(gate.items.find((item: Json) => item.code === 'ATTRIBUTES')).toMatchObject({ state: 'BLOCKED', fix: 'compliance' })
     const url = `/product/styles/${jacket}/revisions/${draft.id}/release`
     const row = await revisionRow(jacket, draft.revision)
+    // owr-s4-ea (the override kit): the 409 lists the stop to pass; a reason too short, or a person without product.release.override, is refused.
     const refused = await no('manager', 'POST', url, { version: row.version }, 409)
-    expect(JSON.stringify(refused)).toContain('No CE class is chosen yet')
-    await no('manager', 'POST', url, { version: row.version, overrideReason: 'ok' }, 400)
-    const released = (await ok('manager', 'POST', url, { version: row.version, overrideReason: 'Class certificate on its way (made up).' })).bom
+    expect(refused).toMatchObject({ code: 'conflict', issues: [{ path: 'override/NO_CE_CLASS', message: 'No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.' }] })
+    const reason = 'Class certificate on its way (made up).'
+    await no('asIs', 'POST', url, { version: row.version, override: { reason: 'ok', codes: ['NO_CE_CLASS'] } }, 400)
+    await no('manager', 'POST', url, { version: row.version, override: { reason, codes: ['NO_CE_CLASS'] } }, 403)
+    const released = (await ok('asIs', 'POST', url, { version: row.version, override: { reason, codes: ['NO_CE_CLASS'] } })).bom
     expect(released.revision.status).toBe('RELEASED')
     const audit = await one<{ after: Json }>('SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = $2', [draft.id, 'product.release.gate'])
-    expect(audit.after.releasedAnyway).toEqual({ reason: 'Class certificate on its way (made up).', findings: [{ code: 'NO_CE_CLASS', message: 'No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.' }] })
+    expect(audit.after.overridden).toEqual({ codes: ['NO_CE_CLASS'], reason })
+  })
+})
+
+// owr-s4-ea (BLOCKS.md E1, E4; the lead's yes 2026-12-04): a draft with no BOM line and no routing step — "Release as is" with a reason;
+// ONE scanned "Make" step goes on the revision so its work orders keep a scan point (E6 stays hard).
+describe('Release as is (owr-s4-ea)', () => {
+  it('every stop may be passed: refused without a reason (409, each override/…); released with one, one scanned "Make" step, the audit keeps it', async () => {
+    const seedRow = await one<{ companyId: string | null; sizeScaleId: string }>('SELECT "companyId", "sizeScaleId" FROM "Style" WHERE id = $1', [jacket])
+    const created = (
+      await ok('asIs', 'POST', '/product/styles', { companyId: seedRow.companyId, code: `AS-IS-${run}`.slice(0, 24).toUpperCase(), name: 'As-is jacket (made up)', productType: 'JACKET', sizeScaleId: seedRow.sizeScaleId, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)
+    ).style
+    const draft = (await ok('asIs', 'POST', `/product/styles/${created.id}/revisions`, { changeNote: 'As is (made up).' }, 201)).revision
+    const { gate } = await ok('viewer', 'GET', `/product/styles/${created.id}/revisions/${draft.id}/release-gate`)
+    const codes = [...new Set((gate.blockers as Json[]).map((blocker) => blocker.code as string))]
+    expect(codes).toEqual(expect.arrayContaining(['NO_LINES', 'NO_STEPS', 'NO_LEATHER']))
+    const url = `/product/styles/${created.id}/revisions/${draft.id}/release`
+    const row = await revisionRow(created.id, draft.revision)
+    const refused = await no('asIs', 'POST', url, { version: row.version }, 409)
+    expect((refused.issues as Json[]).every((issue) => String(issue.path).startsWith('override/'))).toBe(true)
+    const reason = 'The spec is in the customer\'s PDF (made up).'
+    const released = (await ok('asIs', 'POST', url, { version: row.version, override: { reason, codes } })).bom
+    expect(released.revision.status).toBe('RELEASED')
+    const steps = await admin<Json>('SELECT name, "scanRequired", "standardMinutes"::text AS minutes FROM "RoutingOperation" WHERE "revisionId" = $1', [draft.id])
+    expect(steps).toHaveLength(1)
+    expect(steps[0]).toMatchObject({ name: 'Make', scanRequired: true })
+    expect(Number(steps[0]!.minutes)).toBe(0)
+    const audit = await one<{ after: Json }>('SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = $2', [draft.id, 'product.release.gate'])
+    expect(audit.after.overridden.reason).toBe(reason)
+    expect([...audit.after.overridden.codes].sort()).toEqual([...codes].sort())
   })
 })

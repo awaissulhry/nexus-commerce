@@ -26,7 +26,7 @@ import { BasketPageView, type BasketPageAction } from './view/BasketPageView'
 import { undoStore } from '../undo/store'
 import { doneEntryOf } from '../undo/done'
 // owr-s5-6 (F2): "Help: take it" on another team's basket.
-import { helpTakeBasket } from '../help-take'
+import { helpTakeBasket, takeNeedsReason, takeReasonReady } from '../help-take'
 import { useUndoChanges } from '../undo/use-undo'
 // owr-s5-15: the locked basket's ONE-tap "Ask the team leader" (today's raise), and the read again when the team leader answers.
 import { useLiveChanges } from '../../../record-panels/live'
@@ -88,6 +88,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   // owr-s5-17 (look row W-82 (3)): the design window over this page (the instructions screen as the floor's window).
   const [designOpen, setDesignOpen] = useState(false)
   const [photo, setPhoto] = useState<{ readonly code: string; readonly words: string } | null>(null)
+  // owr-s5-ov-c1 (C47): the Help: take it window, open when the take answered that a skill warning needs the worker's reason.
+  const [takeAnyway, setTakeAnyway] = useState<{ readonly words: string } | null>(null)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
   // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
   const [qcSaid, setQcSaid] = useState<string | null>(null)
@@ -270,13 +272,22 @@ export function BasketPage({ code }: { readonly code: string }) {
     })
 
   // owr-s5-6 (F2; R44 (a)): another team's basket, ONE take (online); then the basket reads again and opens (given by name).
-  const helpTake = () =>
+  // owr-s5-ov-c1 (BLOCKS.md C47): a skill WARNING is no refusal — the take's answer opens the Help: take it window, which asks why and
+  // sends the take again with the reason (as Give to…); a hold or an authorisation stays a refusal in the floor's words.
+  const helpTake = (reason?: string) =>
     act(async () => {
       const bundleId = load.state === 'ready' ? (load.read.basket?.id ?? null) : null
       if (!bundleId) return { kind: 'unavailable' }
       if (!online) return { kind: 'offline' }
-      const answer = await helpTakeBasket(api, bundleId)
-      if (!answer.ok) return answer.problem
+      const answer = await helpTakeBasket(api, bundleId, reason)
+      if (!answer.ok) {
+        if (takeNeedsReason(answer.problem) && reason === undefined) {
+          setTakeAnyway({ words: '' })
+          return null
+        }
+        return answer.problem
+      }
+      setTakeAnyway(null)
       feedback('success')
       await read(scanned)
       return null
@@ -399,6 +410,14 @@ export function BasketPage({ code }: { readonly code: string }) {
         return void read(scanned)
       case 'helpTake':
         return void helpTake()
+      // owr-s5-ov-c1 (C47): the Help: take it window's words, its send (with the reason) and its Back.
+      case 'takeAnywayWords':
+        return setTakeAnyway({ words: action.words })
+      case 'takeAnyway':
+        return takeAnyway && takeReasonReady(takeAnyway.words) ? void helpTake(takeAnyway.words) : undefined
+      case 'takeAnywayClose':
+        setProblem(null)
+        return setTakeAnyway(null)
       case 'askAccess':
         return void askAccess()
     }
@@ -431,6 +450,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         askOpen,
         design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,
         photo,
+        takeAnyway,
         online,
         accessAsked,
         accessAskedAt,

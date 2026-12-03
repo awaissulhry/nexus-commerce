@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { useT } from '../../../../lib/i18n/provider'
+// owr-ov-f2 (the override kit, BLOCKS F25): a release over the incoming inspection still open asks why in the ONE window.
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { StoreError } from '../../../../record-panels/store'
@@ -60,6 +65,9 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   const [dialogLines, setDialogLines] = useState<readonly string[]>([])
   const [answer, setAnswer] = useState<Pick<RecordAnswer, 'effect' | 'trace'> | null>(null)
+  // owr-ov-f2 (BLOCKS F25): the decision waiting for its reason, with the warnings it may pass.
+  const [override, setOverride] = useState<{ decision: LotDecision; warnings: OverrideWarning[] } | null>(null)
+  const t = useT('lab')
   const [blocked, setBlocked] = useState<readonly WorkOrderUse[] | null>(null)
   const resultFile = useRef<PickedFile | null>(null)
   const documentFile = useRef<PickedFile | null>(null)
@@ -190,19 +198,27 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
     }
   }
 
-  const decide = async (decision: LotDecision) => {
+  const decide = async (decision: LotDecision, passed?: OverrideInput) => {
     const lot = value?.lot
     if (!lot) return
     setBusy(true)
     setDialogProblem(null)
     setDialogLines([])
     try {
-      const done = await decideLot(api, lot.id, decision, { version: lot.version, confirmCode: decideDraft.code.trim(), reason: decideDraft.reason.trim() })
+      const done = await decideLot(api, lot.id, decision, { version: lot.version, confirmCode: decideDraft.code.trim(), reason: decideDraft.reason.trim(), ...(passed ? { override: passed } : {}) })
+      setOverride(null)
       setBlocked(decision === 'block' ? (done.trace?.workOrders ?? []) : null)
       setNotice({ key: `done.${decision}`, params: { code: lot.code }, tone: decision === 'reject' || decision === 'block' ? 'warning' : 'success' })
       setDialog(null)
       await load()
     } catch (error) {
+      // owr-ov-f2 (BLOCKS F25): only stops the person may pass (the inspection still open): the window asks why, in our words.
+      const warnings = overrideWarningsOf(error)
+      if (warnings) {
+        setOverride({ decision, warnings: warnings.map((warning) => (warning.code === 'LOT_INCOMING_OPEN' ? { ...warning, words: t('override.LOT_INCOMING_OPEN') } : warning)) })
+        return
+      }
+      setOverride(null)
       const checks = refusalLines(error, 'checks')
       if (checks.length > 0) {
         setDialogProblem('decide.problem.checks')
@@ -265,55 +281,64 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
   // ---- end B-TH-267
 
   return (
-    <LotRecordView
-      model={{
-        prefix,
-        tab,
-        detail,
-        can,
-        me: session.user.id,
-        today: today(),
-        asOf,
-        live,
-        notice,
-        dialog,
-        resultDraft,
-        documentDraft,
-        decideDraft,
-        busy,
-        dialogProblem,
-        dialogLines,
-        answer,
-        blocked,
-        personId: session.user.id /* B-TH-267 */,
-        // B-W2b-288 (FU2:03)
-        costGrain: holdsCostGrain(session.permissions),
-      }}
-      thread={thread}
-      actions={{
-        onDialog: openDialog,
-        onResultDraft: setResultDraft,
-        onResultFile: (file) =>
-          void pickedFile(file).then((picked) => {
-            resultFile.current = picked
-            setResultDraft((current) => ({ ...current, fileName: picked.name }))
-          }),
-        onSaveResult: () => void saveResult(),
-        onDocumentDraft: setDocumentDraft,
-        onDocumentFile: (file) =>
-          void pickedFile(file).then((picked) => {
-            documentFile.current = picked
-            setDocumentDraft((current) => ({ ...current, fileName: picked.name }))
-          }),
-        onSaveDocument: () => void saveDocument(),
-        onDecideDraft: setDecideDraft,
-        onDecide: (decision) => void decide(decision),
-        onDownload: (fileId) => void download(fileId),
-        onCopy: (text) => void copy(text),
-        onRetry: () => void load(),
-        onDismissNotice: () => setNotice(null),
-      }}
-    />
+    <>
+      <LotRecordView
+        model={{
+          prefix,
+          tab,
+          detail,
+          can,
+          me: session.user.id,
+          today: today(),
+          asOf,
+          live,
+          notice,
+          dialog,
+          resultDraft,
+          documentDraft,
+          decideDraft,
+          busy,
+          dialogProblem,
+          dialogLines,
+          answer,
+          blocked,
+          personId: session.user.id /* B-TH-267 */,
+          // B-W2b-288 (FU2:03)
+          costGrain: holdsCostGrain(session.permissions),
+        }}
+        thread={thread}
+        actions={{
+          onDialog: openDialog,
+          onResultDraft: setResultDraft,
+          onResultFile: (file) =>
+            void pickedFile(file).then((picked) => {
+              resultFile.current = picked
+              setResultDraft((current) => ({ ...current, fileName: picked.name }))
+            }),
+          onSaveResult: () => void saveResult(),
+          onDocumentDraft: setDocumentDraft,
+          onDocumentFile: (file) =>
+            void pickedFile(file).then((picked) => {
+              documentFile.current = picked
+              setDocumentDraft((current) => ({ ...current, fileName: picked.name }))
+            }),
+          onSaveDocument: () => void saveDocument(),
+          onDecideDraft: setDecideDraft,
+          onDecide: (decision) => void decide(decision),
+          onDownload: (fileId) => void download(fileId),
+          onCopy: (text) => void copy(text),
+          onRetry: () => void load(),
+          onDismissNotice: () => setNotice(null),
+        }}
+      />
+      {/* owr-ov-f2 (the override kit, BLOCKS F25): released under concession while the incoming inspection is open. */}
+      <DoItAnywayWindow
+        open={override !== null}
+        onClose={() => setOverride(null)}
+        warnings={override?.warnings ?? []}
+        act={{ words: t(override?.decision === 'unblock' ? 'decide.unblock.confirm' : 'decide.release.confirm', { code: value?.lot.code ?? '' }), run: (passed) => void decide(override?.decision ?? 'release', passed), busy }}
+      />
+    </>
   )
 }
 

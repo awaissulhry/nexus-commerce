@@ -9,8 +9,11 @@ import type { HelpRead } from '../help/api'
 
 export const PHOTO_NOTE_KIND = 'production.floorNote.post'
 
-/** "Other" with a photo: the photo says what (floornotes rules: Other needs words or a photo). */
-export const PHOTO_TILE_CODE = 'OTHER'
+/**
+ * owr-s5-f4 (FLOOR finish plan row 8; P fplus.js:212 fphoto "Photo: Patch & print"): the Photo button's OWN tile (floornotes rules PHOTO,
+ * never offered among the note tiles; its photo required) — the note says "Photo: ‹the step's department›", no longer "Other (B-… at Op …)".
+ */
+export const PHOTO_TILE_CODE = 'PHOTO'
 
 /** Why the photo cannot go now: no network (the window says it in words), else null. */
 export const photoHeld = (online: boolean): 'offline' | null => (online ? null : 'offline')

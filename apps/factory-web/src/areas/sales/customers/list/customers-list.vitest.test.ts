@@ -312,7 +312,7 @@ describe('F-CL-202: the chips — strongest first, zero no chip, the Work tab’
 })
 
 describe('F-CL-301 (walk W-10): the band hints say one and many in each language', () => {
-  const band = (customers: number, n: number): PartyWorkBand => ({ groups: [{ group: 'NEEDS_US', customers, orders: null }, { group: 'NOT_STARTED', customers, orders: n }], needsUs: { requests: n, replies: n, late: n, repliesComplete: true }, notSent: { waitsForYes: 0, waitsForDeposit: 0 }, limited: false })
+  const band = (customers: number, n: number): PartyWorkBand => ({ groups: [{ group: 'NEEDS_US', customers, orders: null }, { group: 'NOT_STARTED', customers, orders: n }], needsUs: { requests: n, replies: n, late: n, repliesComplete: true }, notSent: { waitsForYes: 0 }, limited: false })
   const wordsIn = (locale: (typeof LOCALES)[number]) => {
     const of = (ns: string) => createTranslator(locale, CATALOGUE[locale][ns] ?? {})
     return { c: of('customers-list'), ord: of('orders'), sheet: of('orders-sheet'), p: of('parties') }
@@ -348,7 +348,7 @@ describe('F-CL-202: Next promise and the cells without facts', () => {
     expect(factsState({ work: ZERO, reading: false, problem: null, words })).toBeNull()
   })
   it('the band: seven groups in order, a group the answer lacks is a quiet 0, Cancelled never', () => {
-    const groups = bandGroupsOf({ groups: [{ group: 'IN_PRODUCTION', customers: 8, orders: 14 }], needsUs: { requests: 0, replies: 0, late: 0, repliesComplete: true }, notSent: { waitsForYes: 0, waitsForDeposit: 0 }, limited: false })
+    const groups = bandGroupsOf({ groups: [{ group: 'IN_PRODUCTION', customers: 8, orders: 14 }], needsUs: { requests: 0, replies: 0, late: 0, repliesComplete: true }, notSent: { waitsForYes: 0 }, limited: false })
     expect(groups.map((entry) => entry.group)).toEqual(['NEEDS_US', 'NOT_SENT', 'NOT_STARTED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DONE'])
     expect(groups.find((entry) => entry.group === 'IN_PRODUCTION')).toEqual({ group: 'IN_PRODUCTION', customers: 8, orders: 14 })
     expect(groups.find((entry) => entry.group === 'NEEDS_US')).toEqual({ group: 'NEEDS_US', customers: 0, orders: null })
@@ -464,7 +464,7 @@ describe('every customers-list word the code names exists in it and en', () => {
 describe('F-CL-202: the reused words of the band and the chips exist in it and en', () => {
   it('parties, orders, the sheet, the levels, "+n more"', () => {
     const reused: Readonly<Record<string, readonly string[]>> = {
-      parties: ['customers.work.tile.requests', 'customers.work.tile.replies', 'customers.work.tile.late', 'customers.work.tile.deposit', 'numbers.openQuotes', 'customers.work.band.why.yes_one', 'customers.work.band.why.yes_other', 'customers.work.band.why.deposit_one', 'customers.work.band.why.deposit_other', 'customers.tab.work', 'customers.intro'],
+      parties: ['customers.work.tile.requests', 'customers.work.tile.replies', 'customers.work.tile.late', 'customers.work.tile.deposit', 'numbers.openQuotes', 'customers.work.band.why.yes_one', 'customers.work.band.why.yes_other', 'customers.tab.work', 'customers.intro'],
       orders: ['rows.PENDING_APPROVAL', 'rows.IN_PRODUCTION', 'rows.READY', 'rows.SHIPPED'],
       'orders-sheet': ['urgency.bare', 'urgency.priority', 'phase.NOT_SENT', 'phase.NOT_STARTED', 'phase.DONE', 'col.picture'],
       'sales-orders-depth': ['priority.level.URGENT', 'priority.level.HIGH'],
