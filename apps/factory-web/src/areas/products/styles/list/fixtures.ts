@@ -1,6 +1,6 @@
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { BRANDS, CAN, COMPANY_ID, GRAINS, PREFIX, ROWS, SCALES, SIZES } from '../demo/fixtures'
-import type { NewStyleDraft, StylesListViewModel } from './list-model'
+import type { NewStyleDraft, StylesListViewModel, TypeChip } from './list-model'
 import { StylesListView } from './view/StylesListView'
 
 /**
@@ -10,11 +10,22 @@ import { StylesListView } from './view/StylesListView'
  */
 
 const open = ROWS.filter((row) => row.status !== 'ARCHIVED')
+/** owr-s4-f1 (finish row 1): the factory's own product types, as the prototype's (core.js:201 KIND_WORD) — made-up ids. */
+const typeId = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`
+const TYPES: readonly TypeChip[] = [
+  { id: typeId(1), name: 'Race suit', productType: 'SUIT' },
+  { id: typeId(2), name: 'Jacket', productType: 'JACKET' },
+  { id: typeId(3), name: 'Gloves', productType: 'GLOVES' },
+  { id: typeId(4), name: 'Hoodie', productType: 'OTHER' },
+  { id: typeId(5), name: 'T-shirt', productType: 'OTHER' },
+  { id: typeId(6), name: 'Molded part', productType: 'OTHER' },
+]
 const base: StylesListViewModel = {
   prefix: PREFIX,
   can: CAN.owner,
   grains: GRAINS.owner,
   filters: { view: 'open', q: '', type: '', ppe: '' },
+  types: TYPES,
   rows: { items: open, more: false, count: open.length, problem: null },
   tiles: { open: 8, drafts: 2, waiting: 2, active: 6, archived: 1 },
   updates: 0,
@@ -27,6 +38,7 @@ const draft: NewStyleDraft = {
   companyId: COMPANY_ID,
   name: '',
   productType: 'JACKET',
+  productTypeProfileId: TYPES[1]!.id,
   season: '',
   brandPartyId: null,
   range: { sizeScaleId: SCALES[0]!.id, sizes: [], baseSize: null },
@@ -63,20 +75,20 @@ export const designScreen = defineDesignScreen<StylesListViewModel>({
     { id: 'prices', label: 'owb-pd4: agreed price and margin', model: base, note: 'The agreed price range over every customer (price grain) and the margin from the kept cost, or "rough standard of its kind" (margin grain); "No agreed price" and "—" when none.' },
     { id: 'designer', label: 'owb-pd4: the designer', model: { ...base, can: CAN.designer, grains: GRAINS.production }, note: 'New product (product.drafts.edit); no Duplicate, no Archive; no money columns.' },
     { id: 'phone', label: 'W2a: phone card list', model: { ...base, phone: true }, note: 'owb-pd-lm1: below 720 px (375 px: no sideways scroll) each row is a card — box, picture, name and code, then Type │ Status, Revision │ Sizes, Protection │ Orders, Agreed price │ Margin with their grains; the chips above wrap.' },
-    { id: 'phone-empty', label: 'W2a: phone, nothing matches', model: { ...base, phone: true, filters: { view: 'open', q: '', type: 'VEST', ppe: '' }, rows: { items: [], more: false, count: 0, problem: null } } },
+    { id: 'phone-empty', label: 'W2a: phone, nothing matches', model: { ...base, phone: true, filters: { view: 'open', q: '', type: TYPES[5]!.id, ppe: '' }, rows: { items: [], more: false, count: 0, problem: null } } },
     { id: 'phone-error', label: 'W2a: phone, could not load', model: { ...base, phone: true, rows: { items: null, more: false, count: null, problem: 'problem.read.unavailable' } } },
     { id: 'selected', label: 'Two rows selected', model: { ...base, selected: [ROWS[1]!.id, ROWS[3]!.id] }, note: 'owb-pd-wf1: the bulk bar comes above the table; owr-s4-11: Export the list (CSV) and Archive as the design, then Set season and Add to project (kept); the header box is mixed.' },
     { id: 'selected-held', label: 'Selection with an archived style', model: { ...base, filters: { ...base.filters, view: 'all' }, rows: { items: ROWS, more: false, count: ROWS.length, problem: null }, selected: [ROWS[2]!.id, ROWS[8]!.id] }, note: 'Archive is held: one of them is archived already.' },
     { id: 'tile-waiting', label: 'Chip: ready for release', model: { ...base, filters: { ...base.filters, view: 'waiting' }, rows: { items: ROWS.filter((row) => row.draftRevision !== null && row.status !== 'ARCHIVED'), more: false, count: 3, problem: null } }, note: 'The pressed tile is the saved filter; its chip shows in the filter row.' },
-    { id: 'filtered', label: 'Filtered: trousers', model: { ...base, filters: { view: 'open', q: '', type: 'TROUSERS', ppe: '' }, rows: { items: ROWS.filter((row) => row.code === 'DEMO-PNT-01'), more: false, count: 1, problem: null } } },
+    { id: 'filtered', label: 'Filtered: gloves', model: { ...base, filters: { view: 'open', q: '', type: TYPES[2]!.id, ppe: '' }, rows: { items: open.filter((row) => row.productType === 'GLOVES'), more: false, count: open.filter((row) => row.productType === 'GLOVES').length, problem: null } } },
     { id: 'many', label: 'More than a page', model: { ...base, rows: { items: open, more: true, count: 134, problem: null } }, note: 'owb-pd-wf1: the head counts 134; Show more under the table (the keys are in the head\'s ⓘ).' },
     { id: 'updates', label: 'Live changes waiting', model: { ...base, updates: 3 }, note: 'Rows never move under the cursor: "3 updates · Show".' },
     { id: 'notice', label: 'After archiving two', model: { ...base, notice: { key: 'notice.archivedMany', tone: 'success', params: { count: 2 } } } },
     { id: 'new-style', label: 'A new product', model: { ...base, newStyle: newStyle(draft) }, note: 'owb-pd-lm1 + owb-pd-wf1 (prototype productModal): its name, the type and who it is for as chips — nothing else (no Code field, no "start from" foot); "Make the draft" held until a name is typed; ⌘↵ makes it.' },
     { id: 'new-style-filled', label: 'A new product, filled', model: { ...base, newStyle: newStyle(filled) }, note: 'owb-pd-wf1: the code is made from the name (GIACCA-ADVENTURE-DEMO; taken, the next try -2 … -9); Product facts › Change gives it another.' },
-    { id: 'new-style-gloves', label: 'New style: gloves', model: { ...base, newStyle: newStyle({ ...filled, name: 'Guanto Estivo Demo', productType: 'GLOVES', range: { sizeScaleId: SCALES[1]!.id, sizes: ['S', 'M', 'L', 'XL'], baseSize: 'L' }, ppe: { ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 13594:2015', ppeClass: '1KP' } }) }, note: 'Gloves are offered EN 13594 only, with its levels.' },
+    { id: 'new-style-gloves', label: 'New style: gloves', model: { ...base, newStyle: newStyle({ ...filled, name: 'Guanto Estivo Demo', productType: 'GLOVES', productTypeProfileId: TYPES[2]!.id, range: { sizeScaleId: SCALES[1]!.id, sizes: ['S', 'M', 'L', 'XL'], baseSize: 'L' }, ppe: { ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 13594:2015', ppeClass: '1KP' } }) }, note: 'Gloves are offered EN 13594 only, with its levels.' },
     { id: 'new-style-refused', label: 'A new product: the name refused', model: { ...base, newStyle: newStyle(filled, { problem: 'problem.write.invalid', refused: ['name'] }) }, note: 'owb-pd-wf1: the window has no Code field, so a refusal it can show is about what it asks (a taken code is tried again by itself).' },
-    { id: 'no-match', label: 'Nothing matches', model: { ...base, filters: { view: 'open', q: '', type: 'VEST', ppe: '' }, rows: { items: [], more: false, count: 0, problem: null } } },
+    { id: 'no-match', label: 'Nothing matches', model: { ...base, filters: { view: 'open', q: '', type: TYPES[5]!.id, ppe: '' }, rows: { items: [], more: false, count: 0, problem: null } } },
     { id: 'empty', label: 'No styles yet', model: { ...base, rows: { items: [], more: false, count: 0, problem: null }, tiles: { drafts: 0, waiting: 0, active: 0, archived: 0 } } },
     { id: 'empty-sales', label: 'No styles yet (sales)', model: { ...base, can: CAN.sales, rows: { items: [], more: false, count: 0, problem: null }, tiles: { drafts: 0, waiting: 0, active: 0, archived: 0 } } },
     { id: 'loading', label: 'Loading', model: { ...base, rows: { items: null, more: false, count: null, problem: null }, tiles: { drafts: null, waiting: null, active: null, archived: null } } },

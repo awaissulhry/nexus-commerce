@@ -16,7 +16,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import type { ProductRow, StyleRow } from '../../api'
 import { settlePpe } from '../../forms'
 import { decimalText } from '../../model'
-import { agreedText, CHIP_TYPES, CHIP_VIEWS, codeFromName, isStyleCode, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, withTypeChoice, type ListWords, type NewStyleModel, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
+import { agreedText, CHIP_VIEWS, KIND_CHIPS, codeFromName, isStyleCode, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, withTypeChoice, type ListWords, type NewStyleModel, type TypeChip, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
 import { usePhoneList } from '../use-phone'
 // owb-pd-lm1 (look match A1): the page's head in the shell's band row. owb-pd-wf1 (walk W9): the card's head with the section kit's
 // marks (its tile, its count, its one ⓘ) and the sentence on the title's line, as the prototype's.
@@ -258,9 +258,10 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       <FilterChip pressed={choice === 'family:FOR_CUSTOMER'} onClick={() => pick('family:FOR_CUSTOMER')}>
         {t('family.forCustomer')}
       </FilterChip>
-      {CHIP_TYPES.map((type) => (
-        <FilterChip key={type} pressed={choice === `type:${type}`} onClick={() => pick(`type:${type}`)}>
-          {t(`productType.${type}`)}
+      {/* owr-s4-f1 (finish row 1): the factory's own product types, by name (data) — "Race suit", "Hoodie", "Molded part" … */}
+      {(model.types ?? []).map((type) => (
+        <FilterChip key={type.id} pressed={choice === `type:${type.id}`} onClick={() => pick(`type:${type.id}`)}>
+          {type.name}
         </FilterChip>
       ))}
     </div>
@@ -349,7 +350,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       )}
       </ListCard>
 
-      {model.newStyle && <NewStyleDialog model={model.newStyle} actions={actions} />}
+      {model.newStyle && <NewStyleDialog model={model.newStyle} types={model.types} actions={actions} />}
       {dialog === 'archive' && <ArchiveManyDialog rows={picked} busy={model.busy} actions={actions} onDone={() => setSelected([])} onClose={() => setDialog(null)} />}
       {/* B-W2b-237 */}
       {dialog === 'season' && (
@@ -514,7 +515,7 @@ function ListHead({ title, actions }: { title: string; actions: ReactNode }) {
  * spot (the name field, else one line), as the design's sayBad; only a running write holds it. The width is the frame's `md` (560):
  * the closest of the window frame's sizes to the design's 520 (none is 520; never a hand-fixed width).
  */
-function NewStyleDialog({ model, actions }: { model: NewStyleModel; actions?: StylesListActions }) {
+function NewStyleDialog({ model, types, actions }: { model: NewStyleModel; types: readonly TypeChip[] | null | undefined; actions?: StylesListActions }) {
   const t = useT('products')
   const draft = model.draft
   const [tried, setTried] = useState(false)
@@ -577,7 +578,10 @@ function NewStyleDialog({ model, actions }: { model: NewStyleModel; actions?: St
         </Field>
         <Field label={t('newStyle.type')}>
           <span className="fw-stl-chips fw-st-winchips" role="group" aria-label={t('newStyle.type')}>
-            {CHIP_TYPES.map((type) => chip(draft.productType === type, t(`productType.${type}`), () => set({ productType: type, ppe: settlePpe(draft.ppe, type) }), type))}
+            {/* owr-s4-f1 (finish row 1): the factory's own product types; the API's kinds only while it has none. */}
+            {types && types.length > 0
+              ? types.map((type) => chip(draft.productTypeProfileId === type.id, type.name, () => set({ productTypeProfileId: type.id, productType: type.productType, ppe: settlePpe(draft.ppe, type.productType) }), type.id))
+              : KIND_CHIPS.map((type) => chip(draft.productTypeProfileId === null && draft.productType === type, t(`productType.${type}`), () => set({ productTypeProfileId: null, productType: type, ppe: settlePpe(draft.ppe, type) }), type))}
           </span>
         </Field>
         {model.brands && (

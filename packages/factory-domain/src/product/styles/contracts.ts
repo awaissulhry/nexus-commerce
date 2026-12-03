@@ -153,6 +153,8 @@ export const listStylesQuery = input({
   /** OPEN: DRAFT and ACTIVE. */
   status: z.enum([...STYLE_STATUSES, 'OPEN', 'ALL']).default('OPEN'),
   productType: listOf(PRODUCT_TYPES, 'product types'),
+  /** owr-s4-f1 (finish row 1; B-W2b-221): only the styles of this product type of the factory's own (the list's type chips). */
+  productTypeProfileId: id().optional(),
   ppeCategory: listOf(PPE_CATEGORIES, 'PPE categories'),
   season: z.string().trim().max(20).optional(),
   brandPartyId: id().optional(),

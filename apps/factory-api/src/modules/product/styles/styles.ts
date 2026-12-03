@@ -101,6 +101,8 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
         }
       : {},
     query.productType ? { productType: { in: query.productType } } : {},
+    // owr-s4-f1 (finish row 1): the factory's own product type (the list's type chips).
+    query.productTypeProfileId ? { productTypeProfileId: query.productTypeProfileId } : {},
     query.ppeCategory ? { ppeCategory: { in: query.ppeCategory } } : {},
     query.season ? { season: { equals: query.season, mode: 'insensitive' } } : {},
     query.brandPartyId ? { brandPartyId: query.brandPartyId } : {},
