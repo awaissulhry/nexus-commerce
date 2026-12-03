@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { nextRange, scanCodes } from '@nexus/factory-domain/numbering/blocks'
 import { basketsAtPrint, isSmallPartsType } from '@nexus/factory-domain/production/baskets/at-print'
 import type { FactoryClient } from '../src/client'
@@ -431,6 +432,92 @@ export async function writeScans(ctx: ProtoContext, client: FactoryClient, plan:
   }
 }
 
+/** A reply token like the API's (26 lower-case base32 characters), derived from the key (as 60-chat and seed/threads.ts). */
+function replyToken(key: string): string {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz234567'
+  const bytes = createHash('sha256').update(`proto reply token ${key}`).digest()
+  let bits = ''
+  for (const byte of bytes) bits += byte.toString(2).padStart(8, '0')
+  let token = ''
+  for (let at = 0; token.length < 26; at += 5) token += alphabet[Number.parseInt(bits.slice(at, at + 5), 2)]
+  return token
+}
+
+/** The system's actor on a floor command's audit row (apps/factory-api core/context SYSTEM_ACTOR_ID). */
+const SYSTEM_ACTOR_ID = '00000000-0000-7000-8000-000000000000'
+
+/** A basket's NAME of its card code, as the floor says it (apps/factory-api production/baskets/name.ts: `BN-<tag>-<ref>-<check>` → `B-<ref>`). */
+const basketNameOf = (code: string): string => (code.split('-')[2] ? `B-${code.split('-')[2]}` : code)
+
+/** The minutes ago of 0104's floor rows (P core.js:276, :297-301; the table agreed with S1 2026-12-02). */
+const AGO_0104 = Object.freeze({ samNote: 400, photo: 30, ask: 25 })
+
+/**
+ * Step 6: order 0104's floor rows on basket B-0405 (P core.js:276 S.fasks A1, :297-301), each as the app writes it while the site's
+ * FLOOR_CHAT gate is OFF (the Owner's legal switch):
+ *
+ *   Sam's note   "Use the white thread on the chest logo." — an office note FOR THE FLOOR on the work order's thread (INTERNAL_NOTE,
+ *                forFloor; the floor reads it on My work). No basket link: only the floor chat links a message to a basket.
+ *   the photo    the basket's Photo button (web floor/basket/photo: tile OTHER, the basket, the step it stands at): a PHOTO of the work
+ *                order uploaded by the tenant's system (no person on the file), shared OFFICE + FLOOR at A1; the note on the thread
+ *                by Petra (WORKER), "Other (B-<ref> at Op <seq> <step>)", and its audit row production.postFloorNote (From the floor
+ *                reads the note by it: its message, basket and operation) — floornotes/notes.ts.
+ *   the ask      "Logo missing" to the designer: a help call ASK_LOGO → DESIGNER (calls/station.ts raiseCallInCommand), SENT, from
+ *                the station of Patch & print (FIN-01), naming Petra and her employee. With the floor chat OFF an ask is the call
+ *                alone (calls/floor.ts: "NO floor chat — an ask goes as a help call"): no thread message.
+ *   the voice    Petra's 9 s voice note (S1's bytes voice:0104-petra) as the app can hold it with the chat OFF: on HER OWN open call
+ *                (calls/floor.ts: a voice note ≤ 2 min of the call, AUDIO, by the system, OFFICE + FLOOR, its length kept). P has
+ *                it as a basket-chat voice 350 min ago — the floor chat's, OFF: a known difference.
+ */
+export async function floor0104(ctx: ProtoContext, client: FactoryClient, made: readonly { readonly spec: PackWorkOrder; readonly workOrder: MadeWorkOrder }[], baskets: readonly MadeBasket[], samId: string): Promise<void> {
+  const workOrder = must(made.find((entry) => entry.spec.order === '0104' && entry.spec.line === 1)?.workOrder, 'wo:0104:1')
+  const basket = must(baskets.find((entry) => entry.basket.p === 'B-0405'), 'basket:B-0405')
+  const place = basket.basket.place
+  const operation = must(place.at === 'step' ? workOrder.operations.find((entry) => entry.department === place.department) : undefined, "B-0405's step")
+  const step = must(await client.workOrderOperation.findUnique({ where: { id: operation.id }, select: { seq: true, name: true } }), "B-0405's step")
+  const code = must((await client.bundle.findUnique({ where: { id: basket.id }, select: { code: true } }))?.code, 'the code of basket:B-0405')
+  const sam = must(await client.user.findUnique({ where: { id: samId }, select: { displayName: true } }), 'Sam')
+  const petra = must(await client.worker.findUnique({ where: { id: ctx.key('worker:petra') }, select: { id: true, displayName: true } }), 'worker:petra (10-people)')
+  const noteAt = ctx.ago({ minutes: AGO_0104.samNote })
+  const photoAt = ctx.ago({ minutes: AGO_0104.photo })
+
+  // The work order's thread (ensureThread: of its company and site, no share party — nothing is shared on a work order).
+  const thread = await ctx.put(client, 'Thread', 'thread:wo:0104:1', (id) =>
+    client.thread.create({ data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, partyId: null, recordType: 'WorkOrder', recordId: workOrder.id, replyToken: replyToken('thread:wo:0104:1'), lastMessageAt: photoAt, createdAt: noteAt, updatedAt: photoAt, createdById: samId }, select: ID }),
+  )
+  await ctx.put(client, 'Message', 'msg:thread:wo:0104:1:1', (id) =>
+    client.message.create({ data: { id, threadId: thread.id, direction: 'INTERNAL_NOTE', audience: 'OFFICE', channel: 'APP', authorKind: 'USER', authorId: samId, authorName: sam.displayName, bodyText: 'Use the white thread on the chest logo.', forFloor: true, at: noteAt, createdAt: noteAt }, select: ID }),
+  )
+
+  // The Photo button: the file, the note, the note's audit row.
+  const photo = await ctx.putFile(client, { lane: 's5', key: 'floor-photo:B-0405', companyId: ctx.companyA, recordType: 'WorkOrder', recordId: workOrder.id, kind: 'PHOTO', visibility: ['OFFICE', 'FLOOR'], floorSiteId: ctx.siteA1, at: photoAt, createdById: null })
+  const note = await ctx.put(client, 'Message', 'msg:thread:wo:0104:1:2', (id) =>
+    client.message.create({
+      data: { id, threadId: thread.id, direction: 'INTERNAL_NOTE', audience: 'OFFICE', channel: 'APP', authorKind: 'WORKER', authorId: petra.id, authorName: petra.displayName, bodyText: `Other (${basketNameOf(code)} at Op ${step.seq} ${step.name})`, attachmentFileIds: [photo.id], forFloor: true, at: photoAt, createdAt: photoAt },
+      select: ID,
+    }),
+  )
+  await ctx.put(client, 'AuditLog', 'audit:msg:thread:wo:0104:1:2', (id) =>
+    client.auditLog.create({
+      data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, at: photoAt, deviceTime: photoAt, audience: 'SYSTEM', actorId: SYSTEM_ACTOR_ID, action: 'production.postFloorNote', recordType: 'WorkOrder', recordId: workOrder.id, after: { messageId: note.id, tileCode: 'OTHER', bundleId: basket.id, operationId: operation.id, files: 1, deviceId: null, stationId: null, workerId: petra.id, askId: null }, requestId: 'proto-floor-note-0104' },
+      select: ID,
+    }),
+  )
+
+  // The ask to the designer, and Petra's voice on it.
+  const askAt = ctx.ago({ minutes: AGO_0104.ask })
+  const type = must(await client.helpCallType.findFirst({ where: { siteId: ctx.siteA1, code: 'ASK_LOGO', active: true }, select: { id: true } }), 'the ASK_LOGO help call type of site A1')
+  const station = must(await client.station.findUnique({ where: { id: ctx.key('station:a1:finishing') }, select: { id: true, lineId: true } }), 'station:a1:finishing (20-products)')
+  const employeeId = must((await client.employee.findUnique({ where: { id: ctx.key('employee:petra') }, select: ID }))?.id, 'employee:petra (10-people)')
+  const call = await ctx.put(client, 'HelpCall', 'ask:0104:A1', (id) =>
+    client.helpCall.create({
+      data: { id, siteId: ctx.siteA1, typeId: type.id, stationId: station.id, lineId: station.lineId, workerId: petra.id, employeeId, workOrderId: workOrder.id, bundleId: basket.id, askTo: 'DESIGNER', status: 'SENT', sentAt: askAt, deviceId: null, clientEventId: 'proto-ask-0104-A1', deviceTime: askAt, createdAt: askAt, updatedAt: askAt, createdById: petra.id },
+      select: ID,
+    }),
+  )
+  await ctx.putFile(client, { lane: 's1', key: 'voice:0104-petra', companyId: ctx.companyA, recordType: 'HelpCall', recordId: call.id, kind: 'AUDIO', visibility: ['OFFICE', 'FLOOR'], floorSiteId: ctx.siteA1, at: ctx.ago({ minutes: AGO_0104.ask - 1 }), createdById: null, more: { durationSeconds: 9 } })
+}
+
 /** The pack's floor: written in the order the guards allow (the steps below land one commit at a time). */
 export async function run(ctx: ProtoContext): Promise<void> {
   await ctx.inTenant(async (client) => {
@@ -445,5 +532,6 @@ export async function run(ctx: ProtoContext): Promise<void> {
     const plan = made.flatMap(({ spec, workOrder }) => planScans(ctx, spec, workOrder, baskets.filter((basket) => basket.workOrder.id === workOrder.id)))
     checkPlan(plan, ctx.now)
     await writeScans(ctx, client, plan, made)
+    await floor0104(ctx, client, made, baskets, samId)
   })
 }

@@ -99,8 +99,8 @@ export interface ProtoFileInput {
   readonly priced?: boolean
   /** When it was uploaded (default `ago({ days: 1 })`). */
   readonly at?: Date
-  /** Who uploaded it (default the base seed's office person). */
-  readonly createdById?: string
+  /** Who uploaded it (default the base seed's office person; null: the tenant's system — a floor upload names no person). */
+  readonly createdById?: string | null
   /** Any other StoredFile column (category, …); never the id, the bytes' facts or the key. */
   readonly more?: Omit<Partial<Prisma.StoredFileCreateManyInput>, 'id' | 'originalName' | 'contentType' | 'sizeBytes' | 'sha256' | 'storageKey' | 'storeAccountId'>
 }
@@ -211,7 +211,7 @@ export function protoContext(db: FactoryDatabase, now: Date, records: PutRecord[
         priced: input.priced ?? false,
         createdAt: at,
         updatedAt: at,
-        createdById: input.createdById ?? base('actor'),
+        createdById: input.createdById === undefined ? base('actor') : input.createdById,
       }
       const problem = seedFileKeyProblem(tenantId, row)
       if (problem) throw new Error(`seed-proto putFile ${input.key}: ${problem}`)
