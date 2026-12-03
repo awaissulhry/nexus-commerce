@@ -50,6 +50,7 @@
     "reason": "Why do you go on without the material?",
     "reasonMeasurements": "Why do you go on without the measurements?",
     "reasonBoth": "Why do you go on without the material and the measurements?",
+    "reasonAnyway": "Why do you start anyway?",
     "reasonHint": "The history keeps these words with the start."
   },
   "held": {

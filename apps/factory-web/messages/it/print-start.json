@@ -50,6 +50,7 @@
     "reason": "Perché vai avanti senza il materiale?",
     "reasonMeasurements": "Perché vai avanti senza le misure?",
     "reasonBoth": "Perché vai avanti senza il materiale e senza le misure?",
+    "reasonAnyway": "Perché parti comunque?",
     "reasonHint": "Lo storico tiene queste parole con l’avvio."
   },
   "held": {

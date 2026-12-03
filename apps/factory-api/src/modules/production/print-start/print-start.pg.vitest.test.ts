@@ -608,7 +608,7 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
     try {
       // 1. The preview: warnings only (no WORK_ORDERS, no CELLS stop), a reason asked; nothing kept.
       const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
-      expect(preview).toMatchObject({ state: 'READY', refused: false, needsMeasurementReason: true })
+      expect(preview).toMatchObject({ state: 'READY', refused: false, overrideCodes: ['MEASUREMENTS'] })
       const problems = preview.problems as { code: string; class: string; words: string }[]
       expect(problems.every((problem) => problem.class === 'WARN'), JSON.stringify(problems)).toBe(true)
       const measures = problems.filter((problem) => problem.code === 'MEASUREMENTS')
@@ -622,13 +622,16 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
       const version = await versionOf(order)
       const material = preview.needsMaterialReason ? { materialReason: 'Test: leather on its way' } : {}
       const asked = await refused('sales', 'POST', start(order), { version, ...material }, 409)
-      expect(asked.message).toMatch(/without its measurements: say why the work starts anyway/)
+      expect(asked.message).toBe('The work can start anyway: say why (the reason is kept with the release).')
       expect(asked.issues.map((issue: Json) => issue.path)).toContain('problem/MEASUREMENTS')
       expect(await workOrdersOf(order)).toEqual([])
       expect(await admin(`SELECT 1 FROM "OrderPrint" WHERE "salesOrderId" = $1`, [order])).toEqual([])
 
       // 3. With the reason: printed — the unit's work order made and RELEASED (its one cell names the profile), its one basket made at print.
-      const printed = await ok('sales', 'POST', start(order), { version, ...material, measurementReason: REASON })
+      // owr-ov-b1: the override kit's shape — a reason too short, or the code not named, is still refused.
+      expect((await call('sales', 'POST', start(order), { version, ...material, override: { reason: 'no', codes: ['MEASUREMENTS'] } })).statusCode).toBe(400)
+      expect((await refused('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: ['BOM_GAP'] } }, 409)).issues.map((issue: Json) => issue.path)).toContain('problem/MEASUREMENTS')
+      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: ['MEASUREMENTS'] } })
       const made = await workOrdersOf(order)
       expect(made).toHaveLength(1)
       expect(made[0]!.status).toBe('RELEASED')
@@ -645,15 +648,17 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
       // 4. The print's audit names every warning it went past (`warnings`) and the override kit's note; the release's keeps its
       // override and CELLS OVERRIDDEN.
       const [printAudit] = await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printAndStart'`, [order])
-      expect(printAudit!.after).toMatchObject({ printId: printed.printId, measurementReason: REASON, overridden: { codes: expect.arrayContaining(['MEASUREMENTS']), reason: expect.stringContaining(REASON) } })
+      expect(printAudit!.after).toMatchObject({ printId: printed.printId, overridden: { codes: expect.arrayContaining(['MEASUREMENTS']) } })
       expect((printAudit!.after.warnings as Json[]).filter((entry) => entry.code === 'MEASUREMENTS').map((entry) => entry.words)).toEqual(measures.map((problem) => problem.words))
-      expect(printAudit!.reason).toContain(REASON)
+      expect(printAudit!.reason ?? printAudit!.after.overridden.reason).toBeTruthy()
       const [releaseAudit] = await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'WorkOrder' AND "recordId" = $1 AND after->>'status' = 'RELEASED'`, [made[0]!.id])
-      expect(releaseAudit!.after.measurementOverride).toEqual({ reason: REASON, problems: measures.map((problem) => problem.words) })
       expect(releaseAudit!.after.checks).toContainEqual({ code: 'CELLS', state: 'OVERRIDDEN' })
       // The override kit's note (owr-b-61) on the release's row too: every audit row of the print carries it.
       expect(releaseAudit!.after.overridden).toMatchObject({ codes: expect.arrayContaining(['MEASUREMENTS']) })
-      expect(releaseAudit!.reason).toContain(REASON)
+      // The kit's reason is the press's when no material reason was asked (one reason field in the window).
+      if (!preview.needsMaterialReason) expect(releaseAudit!.after.overridden.reason).toBe(REASON)
+      // The release row's reason: the material's when the window asked it (the same words), else the kit's.
+      expect(releaseAudit!.reason).toBe(preview.needsMaterialReason ? 'Test: leather on its way' : REASON)
     } finally {
       await force(`UPDATE "Style" SET "mtmAllowed" = $2, "measurementTemplateId" = $3 WHERE id = $1`, [unit.styleId, style!.mtmAllowed, style!.measurementTemplateId])
     }

@@ -1,4 +1,5 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { OverrideNeededError } from '@nexus/factory-domain/core/overrides'
 import { beforeRelease, blockingCodes } from '@nexus/factory-domain/production/work-orders/bulk'
 import type { WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
 import { WORKORDERS_RELEASE, WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -7,7 +8,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayOn, officeContextOf } from './access'
 import { checklistOf, readBasics, readReleaseFacts } from './facts'
-import { releaseWorkOrder } from './release'
+import { ReleaseBlockedError, releaseWorkOrder } from './release'
 import { newPlanCache } from './release/blockers'
 import { workOrderWhere } from './scope'
 import { HEADER } from './store'
@@ -66,6 +67,13 @@ export async function releaseRowsFor(caller: CommandCaller, ids: readonly string
 
 /** One row released through the module's own command (its ReleaseBlockedError says what holds it). */
 export async function releaseRow(caller: CommandCaller, row: ReleaseRow, version: number, idempotencyKey: string | undefined): Promise<ReleaseRow> {
-  const { workOrder } = await releaseWorkOrder(caller, row.id, { version }, idempotencyKey)
-  return { ...row, status: workOrder.status, heldFromStatus: null, version: workOrder.version, blocking: [] }
+  try {
+    const { workOrder } = await releaseWorkOrder(caller, row.id, { version }, idempotencyKey)
+    return { ...row, status: workOrder.status, heldFromStatus: null, version: workOrder.version, blocking: [] }
+  } catch (error) {
+    // owr-ov-b1: a row held only by stops a person passes with a reason (the override kit) stays held in bulk, as before: a bulk
+    // release gives no reason (BLOCKS B19, not built) — the record's "Release anyway…" does.
+    if (error instanceof OverrideNeededError) throw new ReleaseBlockedError(error.message, error.issues ?? [], [...row.blocking])
+    throw error
+  }
 }

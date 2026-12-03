@@ -25,7 +25,7 @@ const PREVIEW: PrintPreview = {
   problems: [],
   refused: false,
   needsMaterialReason: false,
-  needsMeasurementReason: false,
+  overrideCodes: [],
   baskets: { count: 13, lines: [{ salesOrderLineId: 'line-1', label: 'Race suit', baskets: 12 }, { salesOrderLineId: 'line-2', label: 'Gloves', baskets: 1 }] },
   pages: [
     // owr-s3-25 (25A, 26A): the race suit's work order is still to make (the design's form of the number); the gloves' is made (its number).

@@ -197,9 +197,9 @@ export function nextStep(workOrder: Pick<WorkOrder, 'status' | 'nextActions'>, c
       if (!can.release) return { kind: 'release', held: phrase('held.noRelease') }
       if (!check) return { kind: 'release', held: phrase('held.checking') }
       const open = check.checks.filter((entry) => entry.state === 'BLOCKED')
-      const onlyMaterial = open.length === 1 && open[0]!.code === 'MATERIAL'
-      // A short material alone is released with the planner's reason (the dialog asks for it).
-      if (open.length > 0 && !onlyMaterial) return { kind: 'release', held: phrase('held.checksOpen', { count: open.length }) }
+      // A short material is released with the planner's reason (the dialog asks for it); owr-ov-b1: a check this person may pass
+      // ("Release anyway…", the override kit's window, after the press) holds nothing either.
+      if (!releasePassable(check)) return { kind: 'release', held: phrase('held.checksOpen', { count: open.length }) }
       return { kind: 'release', held: null }
     }
     case 'RELEASED':
@@ -319,6 +319,20 @@ export function onlyMaterialShort(check: ReleaseCheck | null): boolean {
   if (!check) return false
   const open = check.checks.filter((entry) => entry.state === 'BLOCKED')
   return open.length === 1 && open[0]!.code === 'MATERIAL'
+}
+
+/**
+ * owr-ov-b1 (the override kit; BLOCKS B13, B14, B16): the release may be pressed — every BLOCKED check is a short material (the
+ * dialog's reason) or one this person passes with a reason (the server's `overridable`: "Release anyway…" asks it after the press).
+ */
+export function releasePassable(check: ReleaseCheck | null): boolean {
+  if (!check) return false
+  return check.checks.every((entry) => entry.state !== 'BLOCKED' || entry.code === 'MATERIAL' || entry.overridable === true)
+}
+
+/** owr-ov-b1: the release dialog asks the material reason — a material is short and nothing else holds it but passable checks. */
+export function materialAsked(check: ReleaseCheck | null): boolean {
+  return releasePassable(check) && (check?.checks.some((entry) => entry.state === 'BLOCKED' && entry.code === 'MATERIAL') ?? false)
 }
 
 // ---- the size run --------------------------------------------------------------------------------------------------------------
