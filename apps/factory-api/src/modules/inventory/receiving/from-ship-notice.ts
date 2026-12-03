@@ -3,6 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
+import { receivesGoods } from '@nexus/factory-domain/inventory/receipts/rules'
 import { blankText, differingLines, receivedPerLine, SHIP_NOTICE_LIMITS } from '@nexus/factory-domain/purchasing/ship-notices/rules'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -56,11 +57,12 @@ export async function officeNotice(caller: CommandCaller, noticeId: string, now:
     const { lines, hides } = await readNoticeLines(client, notice.id)
     const order = await orderLinesOf(client, notice.purchaseOrderId, notice.id)
     const check = checkOf(order, lines, hides, await crViEvidenceOf(client, notice.id, notice.partyId, today))
-    const extra = await client.shipNotice.findUnique({ where: { id: notice.id }, select: { internalNote: true, purchaseOrder: { select: { number: true, status: true } } } })
+    const extra = await client.shipNotice.findUnique({ where: { id: notice.id }, select: { internalNote: true, purchaseOrder: { select: { number: true, status: true, revision: true } } } })
     const party = await client.party.findUnique({ where: { id: notice.partyId }, select: { id: true, legalName: true } })
     const view = noticeView(notice, lines, hides, order, check, extra?.purchaseOrder.number ?? '', today)
     const mayReceive = can(actor, INVENTORY_RECEIVE, siteOf(notice))
-    const orderTakesGoods = ['SENT', 'CONFIRMED', 'PARTLY_RECEIVED'].includes(extra?.purchaseOrder.status ?? '')
+    // owr-ov-fmig (BLOCKS F13): a revision being changed takes goods too.
+    const orderTakesGoods = extra ? receivesGoods(extra.purchaseOrder) : false
     const receiveHeld = notice.status !== 'SENT' ? NOTICE_HELD[notice.status] : !mayReceive ? 'Receiving goods at this site needs the right to receive goods.' : !orderTakesGoods ? 'The purchase order no longer takes goods.' : null
     const orders = new Map(order.map((line) => [line.id, line]))
     return {

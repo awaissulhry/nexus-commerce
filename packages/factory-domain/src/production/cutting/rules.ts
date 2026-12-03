@@ -1,6 +1,7 @@
 import type { HideState } from '../../inventory/issue/rules'
 import { quantityText } from '../../inventory/ledger/moves'
 import { NOT_COUNTED_WORDS, usabilityOf, type LotQuality, type UnusableReason } from '../../planning/usable'
+import { lawWords, type LotLaw } from '../../inventory/issue/overrides'
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../privacy/readiness'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import type { WorkOrderStatus } from '../work-orders/machine'
@@ -256,9 +257,12 @@ export type CutDecision =
     }
   | { readonly ok: false; readonly refusal: CutRefusal }
 
-/** The words of a lot that is not usable at the cutting table. */
-export function lotWords(lotCode: string, reason: UnusableReason): string {
-  return `Lot ${lotCode}: ${NOT_COUNTED_WORDS[reason]}. Do not cut this hide; only released leather is cut (REACH Annex XVII entry 47: chromium VI).`
+/**
+ * The words of a lot that is not usable at the cutting table. owr-ov-f (BLOCKS F40, a bug): the law only where it applies —
+ * REACH Annex XVII entry 47 for chromium VI (by default when that is the reason), Reg. (EU) 2016/425 for a PPE part.
+ */
+export function lotWords(lotCode: string, reason: UnusableReason, law: LotLaw = reason === 'CR_VI_PENDING' || reason === 'CR_VI_FAILED' ? 'CR_VI' : null): string {
+  return `Lot ${lotCode}: ${NOT_COUNTED_WORDS[reason]}. Do not cut this hide; only released leather is cut${lawWords(law)}.`
 }
 
 /**

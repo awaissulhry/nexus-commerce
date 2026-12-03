@@ -278,6 +278,71 @@ describe('a work order on hold', () => {
     await admin(`SET session_replication_role = 'replica'; DELETE FROM "StockMove" WHERE id = '${lifted.id}'; SET session_replication_role = 'origin'`)
   })
 
+  it('owr-ov-f (BLOCKS F23): held by a quality hold, only a cut passes the gate with QUALITY_HOLD; a scan or a production receipt never', async () => {
+    /** One row in one transaction, after the override kit's factory_override_allow with every code flow F names here. */
+    const allowed = (scope: FactoryScope, table: string, row: Record<string, unknown>) => {
+      const columns = Object.keys(row)
+        .map((column) => `"${column}"`)
+        .join(', ')
+      return as(scope, (client) =>
+        client.$transaction(async (tx) => {
+          await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY['QUALITY_HOLD', 'LATE_ISSUE']::text[], 'The lab cleared it by phone (made-up).') AS ok`)
+          return tx.$executeRawUnsafe(`INSERT INTO "${table}" (${columns}) SELECT ${columns} FROM jsonb_populate_record(NULL::"${table}", $1::jsonb)`, JSON.stringify(row))
+        }),
+      )
+    }
+    expect(
+      await run(
+        office(),
+        `UPDATE "WorkOrder" SET status = 'ON_HOLD', "heldFromStatus" = 'IN_PROGRESS', "heldAt" = now(), "heldById" = $2::uuid, "holdReason" = 'Seam strength in doubt (test).', "holdRecordType" = 'QualityHold', "holdRecordId" = $3::uuid WHERE id = $1::uuid`,
+        wo(),
+        a.actorId,
+        randomUUID(),
+      ),
+    ).toBe(1)
+    try {
+      await expect(
+        allowed(floor(), 'OperationScan', {
+          id: randomUUID(),
+          siteId: A.siteA,
+          workOrderId: wo(),
+          workOrderOperationId: seeded.production.operationIds.pack,
+          bundleId: seeded.production.bundleIds[1],
+          kind: 'REPORT',
+          goodQuantity: 1,
+          workerId: seeded.production.operatorId,
+          deviceId: seeded.production.deviceId,
+          clientScanId: `t-${tag()}`,
+        }),
+      ).rejects.toThrow(/is ON_HOLD \(Seam strength in doubt \(test\)\.\); OperationScan .* waits until the hold is lifted/)
+      const receiptId = randomUUID()
+      await expect(
+        allowed(office(), 'StockMove', {
+          id: receiptId,
+          companyId: A.companyA,
+          siteId: A.siteA,
+          reason: 'PRODUCTION_RECEIPT',
+          itemId: seeded.finishedItemId,
+          toLocationId: seeded.finishedLocationId,
+          quantity: '1',
+          uom: 'PCS',
+          baseQuantity: '1',
+          workOrderId: wo(),
+          idempotencyKey: `t-${receiptId}`,
+          occurredAt: new Date().toISOString(),
+        }),
+      ).rejects.toThrow(/is ON_HOLD \(.*\); StockMove .* waits until the hold is lifted/)
+    } finally {
+      expect(
+        await run(
+          office(),
+          `UPDATE "WorkOrder" SET status = 'IN_PROGRESS', "heldFromStatus" = NULL, "heldAt" = NULL, "heldById" = NULL, "holdReason" = NULL, "holdRecordType" = NULL, "holdRecordId" = NULL WHERE id = $1::uuid`,
+          wo(),
+        ),
+      ).toBe(1)
+    }
+  })
+
   it('a held work order is still open: it takes reservations (wave 4’s guard, redefined)', async () => {
     expect(await hold(wo(), 'IN_PROGRESS')).toBe(1)
     try {

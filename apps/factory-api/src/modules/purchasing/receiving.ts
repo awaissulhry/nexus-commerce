@@ -1,9 +1,13 @@
+import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { expectedBaseOf, orderStatusAfter, RECEIVING_ORDER_STATUSES, REVISING_ORDER_STATUSES } from '@nexus/factory-domain/inventory/receipts/rules'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
+import { ZERO } from '@nexus/factory-domain/tax/decimal'
 import { receiptToleranceOf, toleranceFor, type ReceiptTolerance, type ToleranceRule } from '@nexus/factory-domain/purchasing/po-depth/tolerances'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { closeConfirmTasks } from './portal-orders/tasks'
+import { readOrderLines } from '../inventory/receipts/store'
 
 /**
  * The purchase order's side of receiving goods (B-W1-30 → B-W1-32): the lock a goods receipt and the order's cancel
@@ -35,6 +39,8 @@ export interface OrderForReceipt {
   readonly confirmed: boolean
   /** After the bump. */
   readonly version: number
+  /** owr-ov-f (BLOCKS F13): a revision after the first, being changed, still takes the goods the supplier sends. */
+  readonly revision: number
 }
 
 /**
@@ -42,11 +48,11 @@ export interface OrderForReceipt {
  * cancel or send decided on the version it read fails), then takes the receiving lock. Null when the order is not there.
  */
 export async function lockOrderForReceipt(tools: Pick<CommandTools, 'tx' | 'context' | 'now'>, orderId: string): Promise<OrderForReceipt | null> {
-  const [row] = await tools.tx.$queryRaw<{ id: string; companyId: string; siteId: string; partyId: string; number: string; status: PurchaseOrderStatus; currency: string; confirmed: boolean; version: number }[]>`
+  const [row] = await tools.tx.$queryRaw<{ id: string; companyId: string; siteId: string; partyId: string; number: string; status: PurchaseOrderStatus; currency: string; confirmed: boolean; version: number; revision: number }[]>`
     UPDATE "PurchaseOrder" SET "version" = "version" + 1, "updatedAt" = ${tools.now}
      WHERE "id" = ${orderId}::uuid
      RETURNING "id"::text AS "id", "companyId"::text AS "companyId", "siteId"::text AS "siteId", "partyId"::text AS "partyId", "number",
-               "status"::text AS "status", "currency", ("confirmedAt" IS NOT NULL) AS "confirmed", "version"`
+               "status"::text AS "status", "currency", ("confirmedAt" IS NOT NULL) AS "confirmed", "version", "revision"`
   if (!row) return null
   if (!('tenantId' in tools.context)) throw new ForbiddenError()
   await lockOrderReceiving(tools.tx, tools.context.tenantId, orderId)
@@ -66,11 +72,20 @@ export async function readOrderForFloorReceipt(tools: Pick<CommandTools, 'tx' | 
   await lockOrderReceiving(tools.tx, tools.context.tenantId, orderId)
   const row = await tools.tx.purchaseOrder.findUnique({
     where: { id: orderId },
-    select: { id: true, companyId: true, siteId: true, partyId: true, number: true, status: true, currency: true, confirmedAt: true, version: true },
+    select: { id: true, companyId: true, siteId: true, partyId: true, number: true, status: true, currency: true, confirmedAt: true, version: true, revision: true },
   })
   if (!row) return null
-  return { id: row.id, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId, number: row.number, status: row.status, currency: row.currency, confirmed: row.confirmedAt !== null, version: row.version }
+  return { id: row.id, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId, number: row.number, status: row.status, currency: row.currency, confirmed: row.confirmedAt !== null, version: row.version, revision: row.revision }
 }
+
+/**
+ * owr-ov-f (BLOCKS F13): the orders goods are received against now — SENT, CONFIRMED, PARTLY_RECEIVED, and a revision after the
+ * first while it is changed (a draft, or waiting for its yes): the supplier holds the revision before. For the lists that offer
+ * them (factory-domain inventory/receipts receivesGoods says the same for one order).
+ */
+export const receivingOrderWhere = (): Prisma.PurchaseOrderWhereInput => ({
+  OR: [{ status: { in: [...RECEIVING_ORDER_STATUSES] } }, { status: { in: [...REVISING_ORDER_STATUSES] }, revision: { gt: 1 } }],
+})
 
 /**
  * Inside the same command, after the receipt (or its reversal) is written: the order's new state, audited on the order
@@ -90,6 +105,39 @@ export async function setOrderReceiptProgress(tools: CommandTools, order: OrderF
     before: { status: order.status },
     after: { status: to, receiptId: receipt.id, receiptNumber: receipt.number },
   })
+}
+
+/**
+ * owr-ov-f (BLOCKS F12, F13, F14): goods received while the order was being changed (its next revision) or while the supplier's
+ * proposal waited: once it is SENT or CONFIRMED again (sent, accepted, refused), its progress is read anew from ALL its posted
+ * receipts, in the same command (PARTLY_RECEIVED or RECEIVED; nothing received: as it is). Takes the receiving lock after the
+ * caller's version bump (the lock order of every receipt). Audited `purchasing.received` on the order when it moved.
+ */
+export async function refreshReceiptProgress(tools: CommandTools, orderId: string): Promise<PurchaseOrderStatus> {
+  const { tx } = tools
+  if (!('tenantId' in tools.context)) throw new ForbiddenError()
+  await lockOrderReceiving(tx, tools.context.tenantId, orderId)
+  const row = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, companyId: true, siteId: true, partyId: true, number: true, status: true, currency: true, confirmedAt: true, version: true, revision: true } })
+  const order: OrderForReceipt = { id: row.id, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId, number: row.number, status: row.status, currency: row.currency, confirmed: row.confirmedAt !== null, version: row.version, revision: row.revision }
+  if (order.status !== 'SENT' && order.status !== 'CONFIRMED') return order.status
+  const { lines, received } = await readOrderLines(tx, order.id)
+  if (![...received.values()].some((value) => value.greaterThan(0))) return order.status
+  const tolerances = await receiptTolerancesOf(tx, order, lines)
+  const to = orderStatusAfter(
+    { status: order.status, confirmed: order.confirmed },
+    lines.map((line) => ({
+      expected: expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null }),
+      received: received.get(line.id) ?? ZERO,
+      ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct),
+      ended: line.cancelledAt !== null || line.closedShortAt !== null,
+    })),
+  )
+  if (to === order.status) return to
+  await tx.purchaseOrder.update({ where: { id: order.id }, data: { status: to }, select: { id: true } })
+  // Goods came while it waited for the supplier's answer: nothing is left to confirm (as a receipt on a SENT order).
+  if (order.status === 'SENT') await closeConfirmTasks(tools, order.id, 'CANCELLED')
+  tools.audit({ action: 'purchasing.received', recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, before: { status: order.status }, after: { status: to, fromReceipts: true } })
+  return to
 }
 
 /**

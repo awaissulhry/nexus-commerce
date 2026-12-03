@@ -70,7 +70,9 @@ async function apply(tools: CommandTools, facts: KeyFacts, changes: readonly Res
  * Before an issue's moves: the reserve lock, and a ReservedForOtherError when the stock is held for another demand. Returns
  * what counts the issue against the work order's own reservations once its moves are posted.
  */
-export async function reservedForIssue(tools: CommandTools, stock: IssueStock, baseQuantity: string): Promise<{ consume(moveIds: readonly string[], issued: string): Promise<void> }> {
+// owr-ov-f (BLOCKS F22, F23): `takesHeld` — the issue passes a lot in quarantine or blocked, or a quality hold, with a reason: it
+// takes its own lot's (hide's) held stock, which no other demand's reservation stands on (reservations/rules issueConflict).
+export async function reservedForIssue(tools: CommandTools, stock: IssueStock, baseQuantity: string, options: { readonly takesHeld?: boolean } = {}): Promise<{ consume(moveIds: readonly string[], issued: string): Promise<void> }> {
   const { facts, mine } = await factsFor(tools, stock)
   const words = {
     label: stock.label,
@@ -79,7 +81,7 @@ export async function reservedForIssue(tools: CommandTools, stock: IssueStock, b
     hideCode: stock.hide?.code ?? null,
     holderOf: (reservation: HeldReservation) => demandWords(facts.rows.find((row) => row.id === reservation.id)!, facts.demands),
   }
-  const conflict = issueConflict(facts.stock, facts.reservations, mine, { lotId: stock.lot?.id ?? null, hideId: stock.hide?.id ?? null, baseQuantity }, words)
+  const conflict = issueConflict(facts.stock, facts.reservations, mine, { lotId: stock.lot?.id ?? null, hideId: stock.hide?.id ?? null, baseQuantity }, words, options)
   if (conflict) throw new ReservedForOtherError(conflict)
   return {
     async consume(moveIds, issued) {

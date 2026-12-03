@@ -10,6 +10,9 @@ import { baseFactor, type ItemUnits, type Uom } from '../../product/units/units'
  *
  *   what            another lot of the line's own material (any colour; its lot named), or one of the line's alternates
  *                   (BomLineAlternate, B-W2b-228) with its colour
+ *   owr-ov-f        (BLOCKS F27) another material that is no alternate of the line, or the line's untracked material in another
+ *                   colour, stands in only by the override kit (the API: a person with inventory.substitution.override and a
+ *                   reason; approved at once). A PPE part outside its certificate never stands in, whatever the kind.
  *   the rule        B-W2b-228's `alternateUse`, called with the work order's facts: the line's own material short for the work
  *                   order (no free stock covers what it still needs), the certificate check done (a VALID certificate in the
  *                   register covers the substitute today), and no person's yes yet. Its answer is kept as it was given.
@@ -83,6 +86,8 @@ export interface AskFacts {
   readonly certificate: { readonly number: string; readonly validTo: string } | null
   /** The line's own material is short for the work order (no free stock covers what it still needs). */
   readonly ownShort: boolean
+  /** owr-ov-f (BLOCKS F27): the substitute's material code (another material that is no alternate: its words). */
+  readonly substituteCode?: string
 }
 
 export interface AskAnswer {
@@ -97,15 +102,28 @@ export interface AskAnswer {
 /** The rule's answer for an ask, with what it means for the request (rules in the header). */
 export function askAnswer(facts: AskFacts): AskAnswer {
   if (facts.kind === 'OWN_MATERIAL' || facts.alternate === null) {
-    return {
-      ruleAnswer: {
-        may: false,
-        held: ['NEEDS_APPROVAL'],
-        message: `Another lot of line ${facts.line.seq}'s own material (${facts.line.materialCode}) is not an alternate of the BOM: a person approves its use.`,
-      },
-      needsPerson: true,
-      refusal: null,
+    // owr-ov-f (BLOCKS F27): another material that is no alternate of the line is passed with a reason (the override kit);
+    // a PPE part outside its certificate never stands in, whatever kind of substitute (F21).
+    const code = facts.kind === 'OWN_MATERIAL' ? facts.line.materialCode : (facts.substituteCode ?? facts.line.materialCode)
+    const ruleAnswer: RuleAnswer = {
+      may: false,
+      held: ['NEEDS_APPROVAL'],
+      message:
+        facts.kind === 'OWN_MATERIAL'
+          ? `Another lot of line ${facts.line.seq}'s own material (${facts.line.materialCode}) is not an alternate of the BOM: a person approves its use.`
+          : `${code} is not an alternate of line ${facts.line.seq} (${facts.line.materialCode}): a person approves its use.`,
     }
+    if (facts.certificateRequired && facts.certificate === null) {
+      return {
+        ruleAnswer,
+        needsPerson: true,
+        refusal: {
+          code: 'OUTSIDE_CERTIFICATE',
+          message: `${code} is a PPE component, and no valid certificate in the register covers it today: a PPE component outside its certificate is not used (the notified body may have to agree first).`,
+        },
+      }
+    }
+    return { ruleAnswer, needsPerson: true, refusal: null }
   }
   const { alternate } = facts
   const answer = alternateUse({

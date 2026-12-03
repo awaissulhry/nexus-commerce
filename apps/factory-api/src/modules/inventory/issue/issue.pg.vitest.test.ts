@@ -93,6 +93,8 @@ const SESSIONS: Record<string, SessionContext> = {
   issuer: office(A.tenant, [grant(['inventory.issue'])]),
   /** B-W2b-100: the warehouse's rights and the shade rule's override (a production manager). */
   shadeManager: office(A.tenant, [grant([...PICK, 'inventory.shade.override'])]),
+  /** owr-ov-f: the warehouse's rights and flow F's overrides (BLOCKS F22, F23, F26, F27). */
+  overrider: office(A.tenant, [grant([...PICK, 'quality.lots.override', 'quality.holds.release', 'inventory.issue.override', 'inventory.substitution.override'])]),
   companyB: office(A.tenant, [grant(PICK, [A.companyB])]),
   otherTenant: office(B.tenant, [grant(PICK)]),
   floor: floor(A.siteA1, A.deviceA1, A.operatorA1, A.companyA),
@@ -686,5 +688,98 @@ describe('a cancel and an issue at once take turns on the work order\'s issue lo
     if (issue.statusCode === 409) expect(refusalOf(issue.json().error)).toBe('refusal/WORK_ORDER_NOT_OPEN')
     const moves = await admin(`SELECT count(*)::int AS n FROM "StockMove" WHERE "workOrderId" = $1`, [WO.cancel3.id])
     expect(moves).toEqual([{ n: issue.statusCode === 201 ? 1 : 0 }])
+  })
+})
+
+// owr-ov-f (design/finish-audit-2026-12-03 BLOCKS F22, F23, F26, F27, F40; the override kit): what the office passes with a reason,
+// through both layers (the route's checks and the database's triggers reading the same codes), and the stops that stay.
+describe('owr-ov-f: the office issues anyway, with a reason', () => {
+  const WOV: Record<'concession' | 'late' | 'closed' | 'qualityHeld' | 'productionHeld', Json> = {} as never
+  const reason = 'Made-up: the customer agreed in writing'
+  const override = (...codes: string[]) => ({ reason, codes })
+  const issueAt = (workOrderId: string, body: Json, session = 'overrider') => call(session, 'POST', `/inventory/picking/work-orders/${workOrderId}/issue`, body, freshKey())
+  const pathsOf = (error: Json): string[] => (error.issues ?? []).map((issue: Json) => String(issue.path))
+  const lastIssueAudit = async (workOrderId: string) =>
+    (await admin<Json>(`SELECT after->'overridden' AS overridden, reason FROM "AuditLog" WHERE action = 'inventory.issue' AND "recordId" = $1 ORDER BY id DESC LIMIT 1`, [workOrderId]))[0]
+  /** A made-up state of a work order (no route takes one there in a test): its guard off for this one update. */
+  const setState = (workOrderId: string, set: string) =>
+    db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET ${set} WHERE id = '${workOrderId}'; COMMIT;`)
+
+  beforeAll(async () => {
+    const line = await salesOrder(5, 'OV')
+    WOV.concession = await releasedWorkOrder(line)
+    WOV.late = await releasedWorkOrder(line)
+    WOV.closed = await releasedWorkOrder(line)
+    WOV.qualityHeld = await releasedWorkOrder(line)
+    WOV.productionHeld = await releasedWorkOrder(line)
+    await setState(WOV.late.id, `status = 'COMPLETED', "completedAt" = now()`)
+    await setState(WOV.closed.id, `status = 'CLOSED', "completedAt" = now() - interval '2 days', "closedAt" = now()`)
+    await setState(WOV.qualityHeld.id, `status = 'ON_HOLD', "heldFromStatus" = 'RELEASED', "holdReason" = 'Made-up quality check', "heldAt" = now(), "holdRecordType" = 'QualityHold', "holdRecordId" = '${newId()}'`)
+    await setState(WOV.productionHeld.id, `status = 'ON_HOLD', "heldFromStatus" = 'RELEASED', "holdReason" = 'Made-up: material missing', "heldAt" = now(), "holdRecordType" = 'WorkOrderHold', "holdRecordId" = '${newId()}'`)
+    // A lot in quarantine no work order's reservation holds (made after the releases above reserved theirs).
+    await addLot({ key: 'LIN-Q2', itemId: A.lining, colourId: A.liningGRY, status: 'QUARANTINE', receivedAt: '2026-11-20T08:00:00.000Z', stock: [{ locationId: A.bin, quantity: '20.0000', uom: 'M' }] })
+  }, 120_000)
+
+  it('F22, F40: a lot in plain quarantine is issued under concession; chromium VI not passed never; the words name the real reason', async () => {
+    const lot = { lotId: lots['LIN-Q2']!.id, quantity: '0.5' }
+    // Without the right: refused as before, in words without the law (F40: no chromium VI test on this lot).
+    const before = await refused('warehouse', 'POST', `/inventory/picking/work-orders/${WOV.concession.id}/issue`, lot, 409)
+    expect(before).toMatchObject({ message: `Lot ${lots['LIN-Q2']!.code}: on quality hold. Only released stock is issued.`, issues: [{ path: 'refusal/QUALITY_HOLD' }] })
+    // With the right, without a reason: the warning to pass.
+    const warned = await issueAt(WOV.concession.id, lot)
+    expect(warned.statusCode, warned.body).toBe(409)
+    expect(pathsOf(warned.json().error)).toEqual(['override/LOT_QUARANTINE'])
+    // With it: issued through the database's StockMove_check (LOT_QUARANTINE), the reason on the audit row.
+    const passed = await issueAt(WOV.concession.id, { ...lot, override: override('LOT_QUARANTINE') })
+    expect(passed.statusCode, passed.body).toBe(201)
+    expect(passed.json().issue).toMatchObject({ lotId: lots['LIN-Q2']!.id, baseQuantity: '0.5000' })
+    expect(await lastIssueAudit(WOV.concession.id)).toEqual({ overridden: { codes: ['LOT_QUARANTINE'], reason }, reason })
+    // The law stays: chromium VI without its PASS is refused whatever the override, citing REACH.
+    const crVi = await refused('overrider', 'POST', `/inventory/picking/work-orders/${WOV.concession.id}/issue`, { hideId: hides['PEND-H1']!.id, override: override('LOT_QUARANTINE') }, 409)
+    expect(crVi).toMatchObject({ issues: [{ path: 'refusal/CR_VI_PENDING' }], message: expect.stringContaining('(REACH Annex XVII entry 47: chromium VI)') })
+  })
+
+  it('F27: another colour of a planned material is issued with a reason, all of it beyond the plan; without the right, refused', async () => {
+    const red = { code: hides['RED-H1']!.code }
+    expect(refusalOf(await refused('warehouse', 'POST', `/inventory/picking/work-orders/${WOV.concession.id}/issue`, red, 409))).toBe('refusal/OTHER_COLOUR')
+    const warned = await issueAt(WOV.concession.id, red)
+    expect(warned.statusCode, warned.body).toBe(409)
+    expect(pathsOf(warned.json().error)).toEqual(['override/OTHER_COLOUR'])
+    const passed = await issueAt(WOV.concession.id, { ...red, override: override('OTHER_COLOUR') })
+    expect(passed.statusCode, passed.body).toBe(201)
+    expect(passed.json().issue).toMatchObject({ hideId: hides['RED-H1']!.id, overIssue: true })
+    expect(passed.json().issue.moves[0].note).toBe(`Over-issue: ${reason}`)
+    expect(await lastIssueAudit(WOV.concession.id)).toMatchObject({ overridden: { codes: ['OTHER_COLOUR'], reason } })
+  })
+
+  it('F26: a late issue to a COMPLETED work order with a reason; a CLOSED one never', async () => {
+    const lining = { lotId: lots.LIN!.id, quantity: '0.5' }
+    expect(refusalOf(await refused('warehouse', 'POST', `/inventory/picking/work-orders/${WOV.late.id}/issue`, lining, 409))).toBe('refusal/WORK_ORDER_NOT_OPEN')
+    const warned = await issueAt(WOV.late.id, lining)
+    expect(warned.statusCode, warned.body).toBe(409)
+    expect(pathsOf(warned.json().error)).toEqual(['override/LATE_ISSUE'])
+    // Through the database's StockMove_work_order_check (LATE_ISSUE).
+    const passed = await issueAt(WOV.late.id, { ...lining, override: override('LATE_ISSUE') })
+    expect(passed.statusCode, passed.body).toBe(201)
+    expect(await lastIssueAudit(WOV.late.id)).toEqual({ overridden: { codes: ['LATE_ISSUE'], reason }, reason })
+    // CLOSED takes no cost entry: refused whatever the override.
+    expect(refusalOf(await refused('overrider', 'POST', `/inventory/picking/work-orders/${WOV.closed.id}/issue`, { ...lining, override: override('LATE_ISSUE') }, 409))).toBe('refusal/WORK_ORDER_NOT_OPEN')
+    expect(await admin(`SELECT count(*)::int AS n FROM "StockMove" WHERE "workOrderId" = $1`, [WOV.closed.id])).toEqual([{ n: 0 }])
+  })
+
+  it('F23: issued to a work order a quality hold put on hold, with a reason; a production hold never; the floor as before', async () => {
+    const lining = { lotId: lots.LIN!.id, quantity: '0.5' }
+    const warned = await issueAt(WOV.qualityHeld.id, lining)
+    expect(warned.statusCode, warned.body).toBe(409)
+    expect(pathsOf(warned.json().error)).toEqual(['override/QUALITY_HOLD'])
+    // Through the database's StockMove_work_order_check (QUALITY_HOLD): the work order stays ON_HOLD.
+    const passed = await issueAt(WOV.qualityHeld.id, { ...lining, override: override('QUALITY_HOLD') })
+    expect(passed.statusCode, passed.body).toBe(201)
+    expect(await admin(`SELECT status::text FROM "WorkOrder" WHERE id = $1`, [WOV.qualityHeld.id])).toEqual([{ status: 'ON_HOLD' }])
+    expect(await lastIssueAudit(WOV.qualityHeld.id)).toEqual({ overridden: { codes: ['QUALITY_HOLD'], reason }, reason })
+    // A production hold (WorkOrderHold), and the floor, are refused as before.
+    expect(refusalOf(await refused('overrider', 'POST', `/inventory/picking/work-orders/${WOV.productionHeld.id}/issue`, { ...lining, override: override('QUALITY_HOLD') }, 409))).toBe('refusal/QUALITY_HOLD')
+    expect(refusalOf(await refused('floor', 'POST', `/inventory/picking/work-orders/${WOV.qualityHeld.id}/issue`, { ...lining, override: override('QUALITY_HOLD') }, 409))).toBe('refusal/QUALITY_HOLD')
+    expect(await admin(`SELECT count(*)::int AS n FROM "StockMove" WHERE "workOrderId" = $1`, [WOV.productionHeld.id])).toEqual([{ n: 0 }])
   })
 })

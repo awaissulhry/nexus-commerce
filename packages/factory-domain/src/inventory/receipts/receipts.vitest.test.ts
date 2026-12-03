@@ -11,12 +11,14 @@ import {
   lotStart,
   lotStateWords,
   orderStatusAfter,
+  receivesGoods,
   receivingProblem,
   reversalBlockers,
   reversalRefusal,
   thicknessNote,
   unitCostPerBase,
 } from './rules'
+import { endedLineWords, mayReceiveEndedLine, notByLotWords, receiveOrderCheck, substituteWords } from './receive-overrides'
 
 /** Goods receipts (B-W1-32), pure. Every figure below is worked out by hand in the comment beside it. */
 
@@ -27,6 +29,41 @@ describe('the order a receipt is against', () => {
     expect(receivingProblem('RECEIVED')).toMatch(/received in full: record extra goods against a new order/)
     expect(receivingProblem('CANCELLED')).toBe('The order is cancelled: no goods are received against it.')
     expect(receivingProblem('DECLINED')).toMatch(/declined/)
+  })
+
+  it('owr-ov-fmig F13: a revision after the first, being changed (a draft or waiting for its yes), still takes goods; a first one never', () => {
+    expect(receivesGoods({ status: 'DRAFT', revision: 2 })).toBe(true)
+    expect(receivesGoods({ status: 'PENDING_APPROVAL', revision: 3 })).toBe(true)
+    expect(receivesGoods({ status: 'DRAFT', revision: 1 })).toBe(false)
+    expect(receivesGoods({ status: 'PENDING_APPROVAL', revision: 1 })).toBe(false)
+    expect(receivingProblem('DRAFT', 2)).toBeNull()
+    expect(receivingProblem('DRAFT', 1)).toMatch(/never sent/)
+    expect(receivesGoods({ status: 'CANCELLED', revision: 4 })).toBe(false)
+  })
+
+  it('owr-ov-fmig F14, F16: the order states passed with a reason, by whom; the rest stay hard with today\'s words', () => {
+    const office = { office: true, override: false }
+    const overrider = { office: true, override: true }
+    const floor = { office: false, override: true }
+    expect(receiveOrderCheck({ status: 'SENT', revision: 1 }, office)).toBeNull()
+    expect(receiveOrderCheck({ status: 'CHANGES_PROPOSED', revision: 1 }, office)).toEqual({ code: 'RECEIVE_ORDER_CHANGES_PROPOSED', words: receivingProblem('CHANGES_PROPOSED'), overridable: true })
+    expect(receiveOrderCheck({ status: 'RECEIVED', revision: 1 }, office)).toMatchObject({ code: 'RECEIVE_ORDER_RECEIVED', overridable: false })
+    for (const status of ['DECLINED', 'RECEIVED', 'CLOSED'] as const) expect(receiveOrderCheck({ status, revision: 1 }, overrider)).toEqual({ code: `RECEIVE_ORDER_${status}`, words: receivingProblem(status), overridable: true })
+    // The goods-in tablet: today's refusals until the floor's window lands.
+    expect(receiveOrderCheck({ status: 'CHANGES_PROPOSED', revision: 1 }, floor)?.overridable).toBe(false)
+    expect(receiveOrderCheck({ status: 'CANCELLED', revision: 1 }, overrider)).toEqual({ code: 'ORDER_NOT_RECEIVING', words: 'The order is cancelled: no goods are received against it.', overridable: false })
+    expect(receiveOrderCheck({ status: 'DRAFT', revision: 1 }, overrider)?.overridable).toBe(false)
+    expect(receiveOrderCheck({ status: 'DRAFT', revision: 2 }, office)).toBeNull()
+    expect(mayReceiveEndedLine(office)).toBe(false)
+    expect(mayReceiveEndedLine(overrider)).toBe(true)
+    expect(mayReceiveEndedLine(floor)).toBe(false)
+    expect(endedLineWords(20, true)).toBe('Order line 20 was cancelled: it receives nothing more. Record extra goods against a new order.')
+  })
+
+  it('owr-ov-fmig F20, F39: the words of a substitute and of a PPE line that cannot wait as a lot', () => {
+    expect(substituteWords('Line 10 (LEA BLK)', { item: 'LEA', colour: 'RED' }, { item: 'LEA', colour: 'BLK' })).toBe("Line 10 (LEA BLK): the goods came in colour RED, not the order line's BLK: received against the line only as a substitute, with a reason.")
+    expect(substituteWords('Line 20 (LIN GRY)', { item: 'LIN2', colour: null }, { item: 'LIN', colour: 'GRY' })).toBe("Line 20 (LIN GRY): LIN2 came, not the order line's LIN GRY: received against the line only as a substitute, with a reason.")
+    expect(notByLotWords('Certificate C-1 expired.')).toMatch(/^Certificate C-1 expired\. The material is not received by lot, so it cannot wait in quarantine as a lot: receive it into the quarantine place, which is blocked until quality has checked it/)
   })
 
   it('expects the confirmed quantity at the line\'s ratio (rounded down), else the ordered one', () => {

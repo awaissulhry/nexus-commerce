@@ -31,6 +31,18 @@ describe('the rule with the work order facts (B-W2b-298; MES-139; PK1:01)', () =
     expect(askAnswer(facts({ kind: 'OWN_MATERIAL', alternate: null }))).toMatchObject({ needsPerson: true, refusal: null, ruleAnswer: { may: false, held: ['NEEDS_APPROVAL'], message: expect.stringContaining('LIN-200') } })
     expect(noApproverWords('Alternate 1 (LIN-210)')).toContain('Approval rules')
   })
+
+  // owr-ov-f (BLOCKS F27): another material that is no alternate (passed with a reason by the API), and F21 for every kind.
+  it('another material that is no alternate asks a person in its own words; a PPE part outside its certificate never stands in', () => {
+    expect(askAnswer(facts({ alternate: null, substituteCode: 'LIN-300' }))).toMatchObject({
+      needsPerson: true,
+      refusal: null,
+      ruleAnswer: { may: false, held: ['NEEDS_APPROVAL'], message: 'LIN-300 is not an alternate of line 20 (LIN-200): a person approves its use.' },
+    })
+    expect(askAnswer(facts({ alternate: null, substituteCode: 'LIN-300', certificateRequired: true })).refusal).toMatchObject({ code: 'OUTSIDE_CERTIFICATE', message: expect.stringContaining('LIN-300 is a PPE component') })
+    expect(askAnswer(facts({ kind: 'OWN_MATERIAL', alternate: null, certificateRequired: true })).refusal).toMatchObject({ code: 'OUTSIDE_CERTIFICATE', message: expect.stringContaining('LIN-200') })
+    expect(askAnswer(facts({ kind: 'OWN_MATERIAL', alternate: null, certificateRequired: true, certificate: { number: 'CE-1', validTo: '2030-01-01' } })).refusal).toBeNull()
+  })
 })
 
 describe('what a substitute stands for, and how much may be asked', () => {

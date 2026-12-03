@@ -430,7 +430,8 @@ export const cancelContract = defineContract({
 
 export const changeContract = defineContract({
   params: orderParams,
-  body: input({ version, note: text(MAX_CHANGE_NOTE).nullish() }),
+  // owr-ov-fmig (BLOCKS F12): once goods came, CHANGE_AFTER_GOODS passed with a reason (purchasing.send).
+  body: input({ version, note: text(MAX_CHANGE_NOTE).nullish(), override: overrideField().optional() }),
   response: { 200: output({ order: orderView, revision: z.number().int(), revokedLinkIds: z.array(id()) }) },
 })
 

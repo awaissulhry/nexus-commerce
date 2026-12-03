@@ -745,8 +745,10 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
     keep(received.receipt.id)
     expect(await admin(w, `SELECT status::text AS status FROM "ShipNotice" WHERE id = $1`, [G.notice.id])).toEqual([{ status: 'RECEIVED' }])
     const again = await ok(P.warehouse, 'POST', '/inventory/receipts', { purchaseOrderId: G.po.id, shipNoticeId: G.notice.id, lines: [lines[1]] }, 409)
-    // The order is received in full by the notice: nothing more is taken against it.
-    expect(again.error.message).toMatch(/received in full/)
+    // The notice was received already: a second receipt of it is refused, even for the warehouse that may receive goods
+    // against an order received in full (owr-ov-f, BLOCKS F16: that is passed with a reason; a notice twice never).
+    expect(again.error.message).toMatch(/This delivery was received already/)
+    expect(((again.error.issues ?? []) as Json[]).some((issue) => String(issue.path).startsWith('override/'))).toBe(false)
     const page = await as(R.tannery, 'GET', `/portal/ship-notices/${G.notice.id}`)
     expect(page.notice.status).toBe('RECEIVED')
     await settle()
