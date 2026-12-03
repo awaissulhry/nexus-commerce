@@ -12,7 +12,7 @@
  * The prototype (design/order-workflow-2026-11-25/prototype/js/core.js:294-320) and what each file is:
  *   voice:0104-petra   9 s  Petra's floor voice note on 0104 (S5's 40-floor writes its row on the work order)
  *   voice:t2-dina     11 s  Dina's voice message in the group "Leather samples for 2027"
- *   voice:tf-stan      6 s  Stan's voice message in "Floor · everybody" — UNUSED while the floor chat is off (law)
+ *   (P's third voice, Stan's in "Floor · everybody" core.js:319, is not made: the floor chat is off by law, no row would use it)
  *   xlsx:0107-sizes        Sizes-race-suits-2027.xlsx, "48 KB" (Bianca, 0107)
  *   pdf:t2-leather         Leather-samples-2027.pdf, "1.2 MB" (Sam, the leather group)
  *   pdf:t5-airbag          Airbag-suit-spec.pdf, "640 KB" (Sam, the airbag group)
@@ -190,7 +190,6 @@ const put = (key, originalName, contentType, bytes, extra) => {
 for (const [key, name, words, seconds] of [
   ['voice:0104-petra', 'Voice-0104-petra.webm', 'Test voice note. Basket B four zero five. The logo is not on the chest yet.', 9],
   ['voice:t2-dina', 'Voice-leather-dina.webm', 'Test voice note. The two kangaroo samples are ready. I send the photos of the colours this afternoon.', 11],
-  ['voice:tf-stan', 'Voice-floor-stan.webm', 'Test voice note. Stitching is late today.', 6],
 ]) {
   const made = voice(words, seconds)
   put(key, name, 'audio/webm', made.bytes, { durationSeconds: made.durationSeconds })

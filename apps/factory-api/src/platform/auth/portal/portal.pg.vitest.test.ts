@@ -557,3 +557,28 @@ describe('codes, links and session tokens are never stored', { timeout: SLOW_TES
     }
   })
 })
+
+describe('owr-b-55: the portal shows the PORTAL\'S name (the company\'s portal label, the Owner\'s 2A)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('with a portal label, the link preview, the signed-in answer and /portal/me name it; the legal block keeps the legal name', async () => {
+    const email = 'hana@brand-alpha.example'
+    await addPartner(h, world, email)
+    // the company's branding row carries the company's own id (platform/branding)
+    await h.db.admin.query(`INSERT INTO "CompanyBranding" (id, "tenantId", "companyId", "portalLabel") VALUES ($1, $2, $1, 'Portal of C1 (made-up)')`, [world.companyId, tenant.id])
+    try {
+      const browser = await portalBrowser(h)
+      await askCode(h, browser, 'portal-a', email)
+      const { token, code } = mailedCode(h, email)!
+      expect((await new Browser(h.app).post('/portal/signin/link/preview', { token })).body).toEqual({ company: { code: 'C1', name: 'Portal of C1 (made-up)' }, email })
+      const signed = await browser.post('/portal/signin/code', { tenant: 'portal-a', email, code })
+      expect(signed.status).toBe(200)
+      expect(signed.body.company).toMatchObject({ id: world.companyId, name: 'Portal of C1 (made-up)' })
+      const me = await browser.get('/portal/me')
+      expect(me.status).toBe(200)
+      expect(me.body.company.name).toBe('Portal of C1 (made-up)')
+      expect(JSON.stringify(me.body.company.legal)).not.toContain('Portal of C1')
+    } finally {
+      // a branding row is changed, never deleted (its guard): the label cleared, the company's name is shown again
+      await h.db.admin.query(`UPDATE "CompanyBranding" SET "portalLabel" = NULL WHERE id = $1`, [world.companyId])
+    }
+  })
+})

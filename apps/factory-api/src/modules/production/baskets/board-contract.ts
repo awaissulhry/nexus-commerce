@@ -72,6 +72,11 @@ export const basketCard = basketRow.extend({
    * name, as the order page says a line's Material; null: it names nothing (the card says "Leather not decided"). Never a price.
    */
   material: z.string().nullable(),
+  /**
+   * owr-ord-fin1 (P/rec.js:71 whereTable, the order page's "Progress by line": a line's basket and worker): the order line its cell
+   * belongs to; null: no line. An id only, never a price.
+   */
+  salesOrderLineId: id().nullable(),
 })
 
 export const boardContract = defineContract({

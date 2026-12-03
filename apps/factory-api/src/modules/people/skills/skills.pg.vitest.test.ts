@@ -394,4 +394,26 @@ describe('the matrix, a person\'s skills and one cell (MES-241)', () => {
     expect((await call('viewer', 'GET', `/people/skills/cell?employeeId=${people.employeeIds.e1}`)).statusCode).toBe(400)
     expect((await call('companyB', 'GET', `/people/employees/${people.employeeIds.e1}/skills`)).statusCode).toBe(404)
   })
+
+  it('owr-s3-fin1 (org.js:176-177 "Can work in"): the open departments of the operations of the skills held now, in the factory\'s order', async () => {
+    const heldDepartments = (employeeId: string) =>
+      admin<{ id: string; shortName: string }>(
+        `SELECT DISTINCT d.id, d."shortName", d.seq, d.number FROM "EmployeeSkill" es JOIN "Skill" s ON s.id = es."skillId" JOIN "Operation" o ON o.id = s."operationId" JOIN "Department" d ON d.id = o."departmentId"
+         WHERE es."employeeId" = $1 AND es."removedAt" IS NULL AND d.status = 'ACTIVE' ORDER BY d.seq, d.number`,
+        [employeeId],
+      )
+    // E3 (agency) holds sewing only: the department of the sewing operation, with its tone, icon and names (never a level).
+    const [sewing] = await admin<{ id: string }>('SELECT "departmentId" AS id FROM "Operation" WHERE id = $1', [T.operationSew])
+    const e3 = await ok('viewer', 'GET', `/people/employees/${people.employeeIds.e3}/skills`)
+    expect(e3.departments.map((dept: Json) => dept.id)).toEqual([sewing!.id])
+    expect(Object.keys(e3.departments[0]).sort()).toEqual(['icon', 'id', 'name', 'nameI18n', 'number', 'shortName', 'tone'])
+    for (const employeeId of [people.employeeIds.e1, people.employeeIds.e2, people.employeeIds.e3]) {
+      const read = await ok('viewer', 'GET', `/people/employees/${employeeId}/skills`)
+      expect(read.departments.map((dept: Json) => [dept.id, dept.shortName])).toEqual((await heldDepartments(employeeId)).map((dept) => [dept.id, dept.shortName]))
+    }
+    // A machine or a general skill names no department; a removed level no longer counts.
+    const level = (await levelOf(people.employeeIds.e3, skills.skillIds.sew))[0]!
+    await ok('manager', 'POST', `/people/skills/levels/${level.id}/remove`, { version: level.version, reason: 'Made-up: no longer sews' })
+    expect((await ok('viewer', 'GET', `/people/employees/${people.employeeIds.e3}/skills`)).departments).toEqual([])
+  })
 })

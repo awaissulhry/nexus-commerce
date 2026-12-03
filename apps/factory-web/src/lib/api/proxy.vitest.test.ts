@@ -76,7 +76,8 @@ describe('what is sent on', () => {
 })
 
 describe('a call through the proxy', () => {
-  it('passes a POST on with its body streamed, and the answer back as it came (each Set-Cookie apart)', async () => {
+  // owr-s5-pin (pin moved: the body is read whole, no longer streamed — see the 401 test below).
+  it('passes a POST on with its body (read whole), and the answer back as it came (each Set-Cookie apart)', async () => {
     const answer = new Headers({ 'content-type': 'application/json', 'x-request-id': 'r-1', 'cache-control': 'no-store', connection: 'close' })
     answer.append('set-cookie', '__Host-factory_session=s; Path=/; HttpOnly; Secure; SameSite=Lax')
     answer.append('set-cookie', '__Host-factory_csrf=c; Path=/; Secure; SameSite=Lax')
@@ -94,7 +95,8 @@ describe('a call through the proxy', () => {
     expect(url).toBe(`${API}/auth/office/sign-in`)
     expect(init.method).toBe('POST')
     expect(init.redirect).toBe('manual')
-    expect(init.duplex).toBe('half')
+    expect(init.duplex).toBeUndefined()
+    expect(init.body).toBeInstanceOf(ArrayBuffer)
     expect(new Headers(init.headers).get(FORWARDED_FOR)).toBe('198.51.100.7')
     expect(await new Response(init.body).text()).toBe(body)
     expect(init.signal).toBe(request.signal)
@@ -168,5 +170,42 @@ describe('a call through the proxy', () => {
     const out = answerHeaders(new Headers({ 'content-encoding': 'gzip', 'content-length': '10', 'content-type': 'application/pdf' }))
     expect(Object.fromEntries(out)).toEqual({ 'content-type': 'application/pdf' })
     expect(Object.fromEntries(answerHeaders(new Headers({ 'content-length': '10' })))).toEqual({ 'content-length': '10' })
+  })
+})
+
+// owr-s5-pin (FLOOR finish plan row 9; seen live in look18 12-03: a wrong floor PIN read "the server does not answer"): through Node's
+// REAL fetch to a real HTTP server, a 401 answer to a POST with a body stays a 401 with its body — before, fetch threw "expected
+// non-null body source" on a streamed body and the proxy answered 502.
+describe('owr-s5-pin — a 401 behind the proxy stays a 401', () => {
+  it('a POST whose body Next hands over as a stream: the API\'s 401 and its words come back, never a 502', async () => {
+    const { createServer } = await import('node:http')
+    const seen: string[] = []
+    const server = createServer((incoming, outgoing) => {
+      let text = ''
+      incoming.on('data', (chunk) => (text += chunk))
+      incoming.on('end', () => {
+        seen.push(text)
+        outgoing.writeHead(401, { 'content-type': 'application/json' })
+        outgoing.end(JSON.stringify({ error: { code: 'unauthenticated', message: 'The badge or PIN is wrong.' } }))
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const { port } = server.address() as { port: number }
+      const body = JSON.stringify({ workerId: 'w-1', pin: '000000' })
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(body))
+          controller.close()
+        },
+      })
+      const request = new Request('http://localhost:3200/api/floor/sign-in', { method: 'POST', body: stream, headers: { 'content-type': 'application/json', 'content-length': String(body.length) }, duplex: 'half' } as RequestInit)
+      const response = await proxyToApi(request, { apiUrl: `http://127.0.0.1:${port}`, forwardedFor: null })
+      expect(response.status).toBe(401)
+      expect(await response.json()).toEqual({ error: { code: 'unauthenticated', message: 'The badge or PIN is wrong.' } })
+      expect(seen).toEqual([body])
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
   })
 })

@@ -54,12 +54,20 @@ interface KeptSnapshot {
   readonly when: { readonly partyId: string | null; readonly category: string | null } | null
   readonly teams: readonly { readonly id: string; readonly name: string }[]
   readonly people: readonly { readonly id: string; readonly name: string }[]
+  /** owr-s3-fin1 (prototype rules.js:85 planKeptHTML `snap.steps`): the route's steps it kept (keep.ts `route`, since owr-s3-4), in order; none: as the product says. */
+  readonly steps: readonly { readonly departmentId: string }[]
 }
 
 const recordOf = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 const textOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
 const listOf = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.map(recordOf) : [])
 const namedOf = (value: unknown) => listOf(value).flatMap((entry) => (textOf(entry.id) ? [{ id: textOf(entry.id)!, name: textOf(entry.name) ?? '' }] : []))
+/** The kept route's steps in their order (`route.steps`: seq, departmentId); a snapshot from before owr-s3-4, or a product's route, keeps none. */
+const keptStepsOf = (route: unknown) =>
+  listOf(recordOf(route).steps)
+    .flatMap((step) => (textOf(step.departmentId) && typeof step.seq === 'number' ? [{ seq: step.seq, departmentId: textOf(step.departmentId)! }] : []))
+    .sort((a, b) => a.seq - b.seq)
+    .map((step) => ({ departmentId: step.departmentId }))
 
 function keptSnapshotOf(snapshot: unknown): KeptSnapshot {
   const kept = recordOf(snapshot)
@@ -69,6 +77,7 @@ function keptSnapshotOf(snapshot: unknown): KeptSnapshot {
     when: when ? { partyId: textOf(when.partyId), category: textOf(when.category) } : null,
     teams: namedOf(kept.teams),
     people: namedOf(kept.people),
+    steps: keptStepsOf(kept.route),
   }
 }
 
@@ -96,6 +105,7 @@ export async function orderStructureAnswer(client: FactoryClient | CommandTx, co
     when: snapshot.when ? { party: snapshot.when.partyId === null ? null : { id: snapshot.when.partyId, name: snapshot.when.partyId === order.partyId ? customer : '' }, category: snapshot.when.category } : null,
     teams: snapshot.teams.map((team) => ({ id: team.id, name: team.name, picture: faces.get(team.id)?.picture ?? null })),
     people: [...snapshot.people],
+    steps: [...snapshot.steps],
   })
   const structureOut = (structureId: string | null, name: string | null = null) => (structureId === null ? null : { id: structureId, name: name ?? structures.get(structureId)?.name ?? '' })
   return {

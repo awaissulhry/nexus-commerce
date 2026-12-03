@@ -252,6 +252,18 @@ describe('owb-fl-lm8 — the look\'s fields on the board, the team home and the 
     }
   })
 
+  // owr-ord-fin1 (P/rec.js:71 whereTable): the order page's "Progress by line" finds a line's basket and worker by the card's order line.
+  it('every board card names the order line of its cell (salesOrderLineId); the order-scoped read too', async () => {
+    const want = await facts()
+    const [line] = await admin<{ id: string }>('SELECT c."salesOrderLineId"::text AS id FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" WHERE b.id = $1', [A.bundle1])
+    for (const url of ['/production/baskets/board', `/production/baskets/board?salesOrderId=${want.orderId}`]) {
+      const ours = cardsOf(await ok('everyCustomer', 'GET', url)).find((card) => card.bundleId === A.bundle1)
+      expect(ours?.salesOrderLineId, url).toBe(line!.id)
+    }
+    const floor = cardsOf(await ok('lead', 'GET', '/production/baskets/board?scope=floor')).find((card) => card.bundleId === A.bundle1)
+    expect(floor?.salesOrderLineId).toBe(line!.id)
+  })
+
   it('the team home: each order\'s head (its office number, its promised day), each row\'s label, each For-you line\'s picture; no customer name, no price key', async () => {
     const want = await facts()
     await admin(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge", "givenBy") VALUES ($1, $2, $3, $4, $5, $6, $7, true, 'USER')`, [newId(), A.tenant, want.companyId, want.partyId, A.siteA1, want.orderId, A.teamA])

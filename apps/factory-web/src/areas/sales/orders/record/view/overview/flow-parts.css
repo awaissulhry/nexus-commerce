@@ -166,6 +166,9 @@
 .fw-flow-lw-name { font-weight: var(--nds-font-weight-semibold); overflow-wrap: anywhere; }
 .nds-tag.fw-flow-lw-chip { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-height: 24px; padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) var(--nds-space-8); border: 1px solid var(--nds-grid-tone-slate-rule); border-radius: var(--nds-radius-full); background: var(--nds-surface); color: var(--nds-grid-tone-slate-fg); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); line-height: 1.2; }
 .nds-tag.fw-flow-lw-chip > svg { width: 13px; height: 13px; color: var(--nds-grid-tone-slate-solid); }
+/* owr-ord-fin1 (prototype rec.js:49 `qline('emerald', 'truck', …)`): a line partly shipped — the same line chip in its emerald. */
+.nds-tag.fw-flow-lw-chip.is-emerald { border-color: var(--nds-grid-tone-emerald-rule); color: var(--nds-grid-tone-emerald-fg); }
+.nds-tag.fw-flow-lw-chip.is-emerald > svg { color: var(--nds-grid-tone-emerald-solid); }
 .fw-flow-vh { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* owb-of-lm2 (prototype v2.css .pplrow .ppl): the order's people as face chips */
@@ -236,6 +239,22 @@
   .fw-flow-lw-table td.fw-flow-lw-name { grid-column: 2; grid-row: 1; }
   .fw-flow-lw-table td[data-label] { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); }
   .fw-flow-lw-table td[data-label]::before { content: attr(data-label); flex: 0 0 104px; color: var(--nds-text-2); font-size: 11.5px; font-weight: var(--nds-font-weight-bold); }
+}
+
+/* owr-ord-fin1 (prototype rec.js:71 whereTable `more`: + Basket · Worker, `data-stackw` 640; rec.js:38 qworker): in production the office's
+   table names each line's basket (its code, mono, one line) and its worker (the face and the name); it stacks into row cards below 640 px. */
+.fw-flow-lw-code { font-family: var(--nds-font-mono); white-space: nowrap; }
+.fw-flow-lw-who { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+@container fw-flow-lw (max-width: 640px) {
+  .fw-flow-lw.is-more .fw-flow-lw-table, .fw-flow-lw.is-more .fw-flow-lw-table tbody { display: block; width: 100%; }
+  .fw-flow-lw.is-more .fw-flow-lw-table thead { display: none; }
+  .fw-flow-lw.is-more .fw-flow-lw-table tbody { display: grid; gap: var(--nds-space-8); }
+  .fw-flow-lw.is-more .fw-flow-lw-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--nds-space-6) var(--nds-space-10); align-items: center; padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface-raised); }
+  .fw-flow-lw.is-more .fw-flow-lw-table td { display: block; width: auto; min-width: 0; padding: 0; border: 0; }
+  .fw-flow-lw.is-more .fw-flow-lw-table td.fw-flow-lw-pic { grid-column: 1; grid-row: 1; }
+  .fw-flow-lw.is-more .fw-flow-lw-table td.fw-flow-lw-name { grid-column: 2; grid-row: 1; }
+  .fw-flow-lw.is-more .fw-flow-lw-table td[data-label] { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); }
+  .fw-flow-lw.is-more .fw-flow-lw-table td[data-label]::before { content: attr(data-label); flex: 0 0 104px; color: var(--nds-text-2); font-size: 11.5px; font-weight: var(--nds-font-weight-bold); }
 }
 
 /* owr-s2-where (prototype v2.css:95 + :1344 `.s2h:has(> .s2info)`: in a narrow card the ⓘ keeps the head's first line at the right, the

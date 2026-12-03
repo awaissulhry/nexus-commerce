@@ -1,0 +1,204 @@
+import { z } from 'zod'
+import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import { isApiError } from '../../../lib/api/errors'
+import type { Locale } from '../../../lib/i18n/locales'
+import type { DraftFile, DraftRecord } from '../../../lib/order-draft/schema'
+import { portalFilesRead, type OrderFilesRead } from '../../../lib/record-thread/files-view/model'
+import { fileNameOf, type OrderLine, type PortalFileAsk } from './api'
+import type { PortalFilesSide } from './files-tab'
+import { lifeSteps, type LifeStepModel } from './overview/look'
+import type { Where } from './shipments-where'
+import type { WaitRow } from './view/overview/LookCards'
+
+/**
+ * owr-portal-fb (PORTAL.md H7 · H8 · L31; prototype rec.js:83-138 `orderBody('portal', o)` for a Draft / Sent order, files.js:23-45
+ * `filesTab`, rec.js:652 `moneyTab`, ship.js:147 `shipmentsTab`) — what the Draft / Sent order page needs to draw the SAME body as a
+ * confirmed order: the request's lines as the order page's lines (Where your order is, Progress by line, Where every garment is, Add a
+ * file's places), its five steps (a draft: every step to come; sent: Sent now), the rows of Asks & changes the server already returns for
+ * a request (the factory reads it; the customer's own file asks), its files as the portal files body reads them, and the request's file
+ * asks (GET / POST /portal/order-requests/:id/file-asks, the server's owr-s2-2). Pure, but for the two calls at the end. The customer's
+ * own request only (the reads are the party's); never an office series, a worker or an office note.
+ */
+
+// ── the lines ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+const sizeRowsOf = (sizes: readonly { readonly size: string; readonly quantity: number }[]): OrderLine['sizes'] =>
+  sizes.filter((row) => row.quantity > 0).map((row) => ({ size: row.size, ordered: row.quantity, shipped: 0, open: row.quantity, closedShort: 0 }))
+
+/** A file the customer may open: in the store, named (a request's own files are never locked for its own party). */
+const openable = (file: DraftFile): file is DraftFile & { readonly originalName: string } => file.status === 'AVAILABLE' && !file.locked && file.originalName !== null
+
+/** A line's design file: its newest mockup (a LOGO on the line, the New order window's "Attach a mockup"), as the order line's `mockup`. */
+function mockupsOf(files: DraftRecord['request']['files']): Map<string, NonNullable<OrderLine['mockup']>> {
+  const out = new Map<string, NonNullable<OrderLine['mockup']>>()
+  const logos = [...(files?.logos ?? [])].filter(openable).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  for (const file of logos) if (file.lineId) out.set(file.lineId, { name: file.originalName, pages: 1, fileId: file.id })
+  return out
+}
+
+/**
+ * The request's lines (catalogue and own words, one draft by seq) as the order page's lines: product, material, pieces, sizes, picture and
+ * design file. Nothing is shipped, nothing is promised and no price is drawn here (the factory sets its price when it confirms).
+ */
+export function requestLinesOf(record: DraftRecord, locale: Locale): OrderLine[] {
+  const request = record.request
+  const mockups = mockupsOf(request.files)
+  const material = (named: { readonly code: string; readonly name: string } | null, words: string | null | undefined) => (named ? { code: named.code, name: named.name } : words?.trim() ? { code: '', name: words.trim() } : null)
+  const common = (id: string, seq: number, pieces: number) => ({
+    id,
+    seq,
+    measurement: null,
+    baseSize: null,
+    quantity: pieces,
+    requestedDate: request.requestedDate,
+    promiseDate: null,
+    closedShort: null,
+    pieces: { ordered: pieces, shipped: 0, open: pieces },
+    mockup: mockups.get(id) ?? null,
+    pictures: null,
+  })
+  const catalogue = request.lines.map((line): OrderLine => ({
+    ...common(line.id, line.seq, line.pieces),
+    kind: 'SIZE_GRID',
+    style: { code: line.style.code, name: line.style.name },
+    colourway: material(line.colourway, line.material),
+    description: null,
+    sizes: sizeRowsOf(line.sizes),
+    picture: line.picture ?? null,
+  }))
+  const own = (request.customLines ?? []).map((line): OrderLine => ({
+    ...common(line.id, line.seq, line.pieces),
+    kind: line.kind === 'MADE_TO_MEASURE' ? 'MADE_TO_MEASURE' : 'SIZE_GRID',
+    style: line.style ? { code: line.style.code, name: line.style.name } : null,
+    colourway: material(line.colourway, line.material ?? line.colourText),
+    description: line.description?.trim() || line.garmentType?.words[locale] || null,
+    sizes: sizeRowsOf(line.sizes),
+    picture: line.picture ?? null,
+  }))
+  return [...catalogue, ...own].sort((a, b) => a.seq - b.seq)
+}
+
+/** Order facts › Material: each line's material once ("Not decided yet" for a line without one). */
+export const requestMaterialsOf = (lines: readonly OrderLine[], notDecided: string): string[] => [...new Set(lines.map((line) => line.colourway?.name ?? notDecided))]
+
+/** Order facts › Delivery: the chosen delivery address, its name and town; null: none chosen yet. */
+export function requestDeliveryOf(record: DraftRecord): string | null {
+  const address = record.request.shipToAddressId ? record.addresses.find((one) => one.id === record.request.shipToAddressId) : undefined
+  if (!address) return null
+  const parts = [address.name?.trim() || null, address.city.trim() || null].filter((part): part is string => part !== null)
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
+// ── the five steps ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** P/ui.js lifeLine: Sent · Confirmed · In production · Shipped · Delivered — a draft has none done or now (`draft: -1`), sent is now. */
+export function requestStepsOf(status: DraftRecord['request']['status'], pieces: number, words: { readonly t: (key: string) => string }): LifeStepModel[] {
+  const steps = lifeSteps({ life: 'sent', stage: null, shipped: 0, total: pieces, partly: false }, words)
+  return status === 'DRAFT' ? steps.map((step) => ({ ...step, state: 'next' as const, sub: words.t('look.step.toCome') })) : steps
+}
+
+// ── Asks & changes ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * The rows of Asks & changes the server returns for a request, in the words and order of the confirmed order's (OverviewTab waitRowsOf;
+ * P/rec.js waitingOf `ptext`): ON YOU — the factory sent your file: check it (your ask that arrived) · ON THE FACTORY — the factory reads
+ * your order and confirms it (sent) · you asked the factory for a file (your open ask). Each file row opens Files. No other kind here.
+ */
+export function requestWaitRowsOf(input: { readonly status: DraftRecord['request']['status']; readonly asks: readonly PortalFileAsk[]; readonly filesHref: string }, words: { readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string; readonly locale: Locale }): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
+  const { t, locale } = words
+  const door = { kind: 'link' as const, words: t('look.asks.openFiles'), href: input.filesHref }
+  const you: WaitRow[] = input.asks.filter((ask) => ask.from === 'YOU' && ask.state === 'ARRIVED').map((ask): WaitRow => ({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileSent', { what: ask.words[locale] }), door }))
+  const factory: WaitRow[] = []
+  if (input.status === 'SENT') factory.push({ id: 'sent', mark: 'sent', text: t('look.asks.reads'), door: null })
+  for (const ask of input.asks) if (ask.from === 'YOU' && ask.state === 'OPEN') factory.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAskedFactory', { what: ask.words[locale] }), door })
+  return { you, factory }
+}
+
+// ── Shipments ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Where every garment is, before the factory confirms: every piece "Not started" (P/rec.js pieceWhere for draft / sent). */
+export function requestWhereOf(lines: readonly OrderLine[]): Where {
+  const rows = lines.filter((line) => line.quantity > 0).map((line): Where['rows'][number] => ({ key: `${line.id}:waiting`, line, place: 'waiting', pieces: line.quantity }))
+  const ordered = rows.reduce((sum, row) => sum + row.pieces, 0)
+  return { ordered, parts: ordered > 0 ? [{ place: 'waiting', pieces: ordered }] : [], rows, delivered: 0, warehouse: 0, shipped: 0, ready: 0, left: 0 }
+}
+
+// ── Files ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+const CATEGORY: Readonly<Record<string, string | null>> = { logos: 'ARTWORK', references: null, sheets: 'MEASUREMENTS' }
+
+/**
+ * The request's files as the portal files body reads them (lib/record-thread/files-view, its customer face): Your order (the draft's own
+ * files) · Lines & mockups (a line's), each file the customer may open (in the store, named). The words of the two groups are the tab's.
+ */
+export function requestFilesReadOf(record: DraftRecord, ownNumber: string, groupWords: (key: 'ORDER' | 'LINES') => string): OrderFilesRead {
+  const request = record.request
+  const seqOf = new Map([...request.lines, ...(request.customLines ?? [])].map((line) => [line.id, line.seq] as const))
+  const files = (['logos', 'references', 'sheets'] as const).flatMap((part) => (request.files?.[part] ?? []).filter(openable).map((file) => ({ file, category: CATEGORY[part] ?? null })))
+  const row = ({ file, category }: (typeof files)[number]) => ({
+    id: file.id,
+    name: file.originalName,
+    kind: file.kind,
+    category,
+    documentWords: null,
+    contentType: file.contentType,
+    sizeBytes: file.sizeBytes,
+    versionNo: 1,
+    at: file.createdAt,
+    from: { type: 'PortalOrderRequest', id: request.id, label: null },
+    line: file.lineId && seqOf.has(file.lineId) ? { id: file.lineId, seq: seqOf.get(file.lineId)! } : null,
+  })
+  const order = files.filter(({ file }) => !file.lineId || !seqOf.has(file.lineId)).map(row)
+  const lines = files.filter(({ file }) => file.lineId && seqOf.has(file.lineId)).map(row)
+  const group = (key: 'ORDER' | 'LINES', list: ReturnType<typeof row>[]) => ({ key, words: { it: groupWords(key), en: groupWords(key) }, files: list })
+  return portalFilesRead({ order: { id: request.id }, groups: [group('ORDER', order), group('LINES', lines)].filter((one) => one.files.length > 0), total: order.length + lines.length }, ownNumber)
+}
+
+/** "Add a file…" on a request: only while it is a DRAFT (the server's rule), for who keeps drafts and adds files, uploads open, never a preview. */
+export const mayAddRequestFile = (record: DraftRecord, rights: { readonly mayDraft: boolean; readonly mayUpload: boolean; readonly preview: boolean }): boolean =>
+  record.request.status === 'DRAFT' && rights.mayDraft && rights.mayUpload && !rights.preview && record.request.uploads?.open !== false
+
+// ── the request's file asks (the server's owr-s2-2, customer-file-asks/contract.ts) ─────────────────────────────────────────────────
+const askView = z.object({
+  id: z.string(),
+  version: z.number(),
+  what: z.string(),
+  dueOn: z.string().nullable(),
+  lateDays: z.number(),
+  askedBy: z.object({ who: z.enum(['YOU', 'COLLEAGUE']), name: z.string().nullable() }),
+  state: z.string(),
+  answered: z.object({ file: z.object({ id: z.string(), name: z.string() }).nullable() }).nullable(),
+  may: z.object({ withdraw: z.boolean() }),
+})
+const asksAnswer = z.object({ asks: z.array(askView), may: z.object({ ask: z.boolean() }) })
+
+/** One ask as the Files tab's rows read it (the confirmed order's shape: your own ask, `from: 'YOU'`). */
+export const portalAskOf = (view: z.infer<typeof askView>): PortalFileAsk | null =>
+  view.state === 'OPEN' || view.state === 'ARRIVED'
+    ? { id: view.id, from: 'YOU', words: { it: view.what, en: view.what }, dueOn: view.dueOn, lateDays: view.lateDays, state: view.state, version: view.version, askedBy: view.askedBy, file: view.answered?.file ?? null, mayWithdraw: view.may.withdraw }
+    : null
+
+const asksPath = (id: string) => `/portal/order-requests/${encodeURIComponent(id)}/file-asks`
+
+/**
+ * GET /portal/order-requests/:id/file-asks — the request's asks (OPEN and ARRIVED, oldest first) and whether this person may ask; a reader
+ * the route refuses (no draft right: 403) reads none and may not ask.
+ */
+export async function fetchRequestAsks(api: ApiClient, id: string, signal?: AbortSignal): Promise<{ readonly asks: readonly PortalFileAsk[]; readonly mayAsk: boolean }> {
+  try {
+    const answer = await api.get(asksPath(id), { schema: asksAnswer, signal })
+    return { asks: answer.asks.flatMap((view) => portalAskOf(view) ?? []), mayAsk: answer.may.ask }
+  } catch (error) {
+    if (isApiError(error) && (error.kind === 'forbidden' || error.kind === 'not_found')) return { asks: [], mayAsk: false }
+    throw error
+  }
+}
+
+/** The Files tab's side of a request: its asks, and what the person may do — add (a draft: mayAddRequestFile), ask, download all (a file listed: the tab's rule). */
+export const requestFilesSideOf = (read: { readonly asks: readonly PortalFileAsk[]; readonly mayAsk: boolean } | null, mayAdd: boolean): PortalFilesSide => ({ asks: read?.asks ?? [], may: { add: mayAdd, ask: read?.mayAsk ?? false, zip: true } })
+
+/** POST /portal/order-requests/:id/file-asks { what, dueOn? } — "Ask the factory for a file…" on a Draft or Sent order. */
+export const askOnRequest = (api: ApiClient, id: string, body: { what: string; dueOn?: string }, idempotencyKey: string = newIdempotencyKey()) =>
+  api.post(asksPath(id), { body: { ...body }, schema: z.object({ ask: z.object({ id: z.string() }).passthrough() }), idempotencyKey })
+
+/** "Download all" (P/files.js:39): POST /portal/order-requests/:id/files/zip — ONE zip of what the Files tab lists (the server's walls, logged). */
+export async function downloadRequestFilesZip(api: ApiClient, id: string, idempotencyKey: string = newIdempotencyKey()): Promise<{ bytes: Uint8Array; fileName: string | null }> {
+  let disposition: string | null = null
+  const bytes = await api.bytes(`/portal/order-requests/${encodeURIComponent(id)}/files/zip`, { method: 'POST', body: {}, idempotencyKey, onHeaders: (headers) => (disposition = headers.get('content-disposition')) })
+  return { bytes, fileName: fileNameOf(disposition) }
+}

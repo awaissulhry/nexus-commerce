@@ -33,6 +33,7 @@ import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4
 import { basketsAnswerOf } from '../../production/flow-now' // owr-s2-4 step 4
 import { BasketRows, PrintAgainButton } from './FlowProduction' // owb-of6 step 1: the Baskets rows (S5's read), Print again…
 import { PrintAgainWindow } from '../../print/PrintAgainWindow' // owb-of6 step 1: S3's window, through the base's stub (L10)
+import { asBoardCard, BasketWindowHost } from '../../../../../production/baskets/BasketWindowHost' // owr-ord-fin1: the board's basket window
 import { printAgainShownOf } from '../../print/model' // owr-s2-30 (M-118): only after the first print
 import { PriorityRushDialog, WorkOrderDetail, type DetailEntry } from './WorkOrderDetail'
 
@@ -52,6 +53,7 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   const t = useT('orders')
   const f = useFlowWords() // owr-s2-4 step 4
   const [again, setAgain] = useState(false) // owb-of6: Print again… open
+  const [basket, setBasket] = useState<string | null>(null) // owr-ord-fin1: the basket whose window is open (its bundle)
   const locale = useLocale()
   const state = model.production ?? null
   const read = readOf(state)
@@ -62,7 +64,10 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   // F-OP-112: Make work orders… in place (the order fixed) — F-PT-104 (L9): only for who may make them; held in words by the deposit.
   const makeWait = makeHeldOf(order, model.can)
   const make = model.makeWorkOrders ?? null
-  const showMake = mayMake && model.can.makeWorkOrders && (uncovered > 0 || (!!work && work.workOrders.length === 0 && work.mtm.length === 0))
+  // owr-ord-fin1 (P/rec.js:443, :448: before the print the ONE door is the band's "Print and start the work…"; the Baskets head has only
+  // "Print again…"): on the real page (the flow's reads) no Make work orders here — it stays in Linked records, the band's ⋯ (in production)
+  // and the Lines' ⋯, the same dialog; the older face (a design case without the flow) keeps it.
+  const showMake = !model.flow && mayMake && model.can.makeWorkOrders && (uncovered > 0 || (!!work && work.workOrders.length === 0 && work.mtm.length === 0))
   const makeLabel = make?.next ? t('wo.makeNext', { style: make.next.code }) : t('step.makeWorkOrders')
   const makeButton = showMake ? (
     <Button key="make" size="sm" variant="primary" heldReason={makeWait ? t(makeWait.key, makeWait.params?.date ? { date: formatDate(dayInstant(String(makeWait.params.date)), { locale }) } : makeWait.params) : null} onClick={() => actions?.makeWorkOrders?.onOpen?.()}>
@@ -84,7 +89,8 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   if (!state || state.status === 'loading') body = <PartReading rows={3} height={40} />
   else if (state.status === 'failed') body = <PartFailed part={t('productionTab.wo.title')} problem={state.problem} onRetry={() => actions?.onRetryProduction?.()} />
   // owb-of6 step 1 (L8): S5's basket read, once it answers, is the section's rows ("Step k of n", late); until then today's work orders.
-  else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} workOrderHref={(id) => workOrderHref({ id, number: order.chain.workOrders.find((row) => row.id === id)?.number ?? '' })} />
+  // owr-ord-fin1 (P/rec.js:450-453): a row's code and its last button open the office basket window (the Baskets board's own).
+  else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} mayMove={!!model.can.moveBaskets} onOpen={(card) => setBasket(card.bundleId)} />
   // owr-s2-4 step 4 (M-3; prototype rec.js productionTab › Baskets): on the real page an order with no basket says so in the answer
   // ("No basket yet. 1 line waits for a basket: …"), never "0 work orders · 0 pieces".
   else if (model.flow?.baskets) body = null
@@ -93,6 +99,7 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   else body = <ChainOnly order={order} href={workOrderHref} />
   // owr-s2-4 step 4 (O11, M-3): with S5's basket read the section is the design's "Baskets" — its count, its answer, its table.
   const flowBaskets = model.flow?.baskets ?? null
+  const openCard = basket ? asBoardCard(flowBaskets?.find((entry) => entry.card.bundleId === basket)?.card) : null // owr-ord-fin1
   const basketsAnswer = flowBaskets ? basketsAnswerOf({ status: order.status, baskets: flowBaskets, lines: order.lines.filter((line) => !line.feeKind).map((line) => [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · ')) }) : null
   const flowAnswer = basketsAnswer ? (basketsAnswer.kind === 'before' ? f('owr.baskets.before') : basketsAnswer.kind === 'none' ? f('owr.baskets.none', { count: basketsAnswer.lines.length, lines: basketsAnswer.lines.join(' · ') }) : basketsAnswer.kind === 'late' ? f('owr.baskets.late', { count: basketsAnswer.count }) : null) : null
   return (
@@ -100,6 +107,8 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
       {body}
       {/* owb-of6 step 1: S3's Print again window (the SAME codes, a reason), mounted once for the tab. */}
       <PrintAgainWindow open={again} onClose={() => setAgain(false)} companyId={order.companyId} orderId={order.id} />
+      {/* owr-ord-fin1: the basket window (Move it to, Give it to, Problem solved, Print its card and pages again…), one at a time. */}
+      {openCard ? <BasketWindowHost key={openCard.bundleId} card={openCard} people={model.flow?.basketPeople ?? []} prefix={model.prefix} onClose={() => setBasket(null)} onChanged={() => actions?.flow?.onBaskets?.()} /> : null}
       <div className="fw-pt-wo-foot">
         {uncovered > 0 && mayMake && work && (work.workOrders.length > 0 || work.mtm.length > 0) ? <p className="fw-pt-hint">{t('production.uncovered', { count: uncovered })}</p> : null}
         {work && work.workOrdersLeftOut > 0 ? <p className="fw-pt-hint">{t('overview.linked.leftOut', { count: work.workOrdersLeftOut })}</p> : null}

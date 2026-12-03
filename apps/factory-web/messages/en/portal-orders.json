@@ -1080,7 +1080,8 @@
       "still": "still to pay",
       "noPrices": "Prices are not part of your access.",
       "notEqual": "Not equal to your price",
-      "equal": "Equal to your price"
+      "equal": "Equal to your price",
+      "answers": "The factory answers with its price."
     },
     "quality": {
       "info": "Photos and checks that the factory shares with you for this order.",

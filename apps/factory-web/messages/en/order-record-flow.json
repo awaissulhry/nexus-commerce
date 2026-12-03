@@ -365,7 +365,13 @@
       "none_one": "No basket yet. {count} line waits for a basket: {lines}.",
       "none_other": "No basket yet. {count} lines wait for a basket: {lines}.",
       "late_one": "{count} basket is late.",
-      "late_other": "{count} baskets are late."
+      "late_other": "{count} baskets are late.",
+      "moveOrGive": "Move or give…"
+    },
+    "progress": {
+      "lines_one": "{count} line",
+      "lines_other": "{count} lines",
+      "answer": "{lines}, {pieces}."
     },
     "promise": {
       "door": "Change the promise…",
@@ -510,7 +516,8 @@
       "dates": "The dates that count for this order.",
       "linked": "The records that belong to this order.",
       "facts": "The fixed facts of the order.",
-      "custom": "Your own extra fields for an order. They come later."
+      "custom": "Your own extra fields for an order. They come later.",
+      "progress": "One row for each line: where its pieces are."
     },
     "steps": {
       "list": "The steps to shipping",
