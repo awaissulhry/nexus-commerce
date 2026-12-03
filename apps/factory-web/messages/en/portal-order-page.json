@@ -17,27 +17,15 @@
     "failed": "The order could not be read",
     "failedBody": "Nothing changed. Try again in a moment.",
     "retry": "Try again",
-    "where": {
-      "draft": "A draft: only you and your colleagues see it.",
-      "sent": "Sent: the factory reads it and confirms it."
-    },
-    "next": {
-      "draft": "Next: review it and send it to the factory.",
-      "sent": "Until the factory confirms it, you can take it back to change it."
-    },
     "lines": {
       "draft": "Change the lines here, or open the order for its sizes, options and columns.",
       "sent": "The order is sent: take it back to change it.",
       "open": "Open the order"
+    },
+    "look": {
+      "draft": "Draft",
+      "nextDraft": "Send it to the factory when you are ready."
     }
-  },
-  "where": {
-    "title": "Where your order is"
-  },
-  "asks": {
-    "title": "Asks & changes",
-    "none": "Nothing waits.",
-    "all": "All changes"
   },
   "changes": {
     "title": "Asks & changes",
@@ -47,11 +35,13 @@
       "info": "What you can still change, part by part.",
       "sentence": {
         "ask": "**Yes, by an ask.** You ask; the factory says yes or no.",
-        "left": "**No.** It left the factory. A change now is a return."
+        "left": "**No.** It left the factory. A change now is a return.",
+        "free": "**Yes, freely.** You change the order until the factory confirms it."
       },
       "next": {
         "printed": "when the design is on the pieces",
-        "shipped": "after shipping"
+        "shipped": "after shipping",
+        "confirmed": "after the factory confirms"
       },
       "part": "Each part",
       "now": "Now",
@@ -85,35 +75,14 @@
         "agreed": "You and the factory agree on this order."
       },
       "confirmed": "The factory’s confirmation",
-      "byFactory": "The factory · {date}"
+      "byFactory": "The factory · {date}",
+      "yourOrder": "Your order",
+      "sentBy": "Sent by {who} · {when}"
     },
     "log": {
       "title": "What changed",
       "info": "Every change of your order. The factory is one name here."
     }
-  },
-  "facts": {
-    "title": "Order facts",
-    "subject": "Subject",
-    "ref": "Your reference",
-    "wanted": "Wanted for",
-    "lines": "Lines",
-    "linesPieces": "{lines} lines · {pieces} pieces",
-    "sent": "Sent on",
-    "none": "—"
-  },
-  "quiet": {
-    "money": "Money starts when the factory confirms the order.",
-    "shipments": "Nothing has left the factory yet."
-  },
-  "files": {
-    "kind": {
-      "mockups": "Mockups",
-      "sizes": "Size files",
-      "other": "Other files"
-    },
-    "locked": "A file you cannot open",
-    "none": "No files on this order yet."
   },
   "notice": {
     "hide": "Hide"
@@ -312,7 +281,8 @@
       "PAYPAL": "PayPal",
       "OTHER": "Other"
     },
-    "windowNote": "This is a notice. The factory checks its bank and records the payment. The amount stays open until then."
+    "windowNote": "This is a notice. The factory checks its bank and records the payment. The amount stays open until then.",
+    "compareNone": "Nothing to compare yet."
   },
   "shipments": {
     "report": "Report a complaint or a return…"

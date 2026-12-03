@@ -15,7 +15,7 @@ import { RECORD_TABS, tabFor } from './model'
 import { ORDER_PAGE_NS } from './page-words'
 import { mayBePicture, pictureChoicesOf } from './picture'
 import { designScreen as requestScreen, draftOf } from './request/fixtures'
-import { quietLineOf, requestFrameOf, requestTabOf, takeBackRefusal } from './request-record'
+import { requestFrameOf, requestTabOf, takeBackRefusal } from './request-record'
 
 /**
  * owb-po5 — the order page, part 1 (lead settles 2 + 3; plan § 5i portal row, § 5d Chat): the band (picture, "Your order 12 · <subject>",
@@ -127,18 +127,21 @@ describe('owb-po5.2 — five tabs for both records; old tab names land', () => {
     expect(textOf(drawRequest('designer'))).not.toContain('Money')
   })
 
-  it('before Confirm Money and Shipments say ONE quiet line, in both languages', () => {
-    expect([quietLineOf('money'), quietLineOf('shipments'), quietLineOf('files')]).toEqual(['quiet.money', 'quiet.shipments', null])
-    expect(textOf(drawRequest('draft-money'))).toContain('Money starts when the factory confirms the order.')
-    expect(textOf(drawRequest('draft-shipments'))).toContain('Nothing has left the factory yet.')
-    expect(textOf(drawRequest('draft-money', 'it'))).toContain(CATALOGUE.it[ORDER_PAGE_NS]!['quiet.money']!)
+  // owr-portal-fb (L31, moved on purpose: the design keeps the sections — P/rec.js:652 moneyTab, ship.js:147 shipmentsTab — not one quiet line).
+  it('before Confirm Money and Shipments draw the design’s sections, in both languages', () => {
+    const money = textOf(drawRequest('draft-money'))
+    for (const words of ['The factory did not set its price yet.', 'Totals', 'No price yet.', 'The plan starts when the price is set.', 'No invoice yet. The invoice comes when the order ships.', 'Nothing to compare yet.']) expect(money, words).toContain(words)
+    const ship = textOf(drawRequest('draft-shipments'))
+    for (const words of ['Not shipped yet.', 'Where every garment is', 'Not started', 'Nothing shipped yet.', 'Nothing reported for this order.']) expect(ship, words).toContain(words)
+    expect(textOf(drawRequest('draft-money', 'it'))).toContain(CATALOGUE.it[ORDER_PAGE_NS]!['money.head.noPrice']!)
   })
 
-  it('the request\'s files by kind; a size sheet is a size file, never a mockup', () => {
+  // owr-portal-fb (H8, moved on purpose: P/files.js:23-45 groups the files by where they belong — Your order · Lines & mockups).
+  it('the request\'s files in the confirmed order\'s groups: a line\'s mockup under Lines & mockups, the rest under Your order', () => {
     const html = textOf(drawRequest('draft-files'))
-    expect(html).toContain('mockup-front.png')
-    expect(html).toContain('sizes-team.xlsx')
-    expect(html.indexOf('Mockups')).toBeLessThan(html.indexOf('mockup-front.png'))
+    for (const name of ['mockup-front.png', 'reference.pdf', 'sizes-team.xlsx']) expect(html, name).toContain(name)
+    expect(html.indexOf('Your order')).toBeLessThan(html.indexOf('reference.pdf'))
+    expect(html.indexOf('Lines & mockups')).toBeLessThan(html.indexOf('mockup-front.png'))
   })
 
   it('Take it back refused: our words by the refusal (never the API\'s text)', () => {
@@ -174,7 +177,7 @@ describe('owb-po5.3 — Asks & changes → All changes (the ONE log over the por
     expect(CATALOGUE.en['portal-orders']!['overview.requests']).toBe('Asks & changes')
     // owb-po-lm3 (LOOK MATCH, on purpose): the Overview's own words are the design's (look.*); no Linked records card without a link,
     // and "Ask the factory designer" is the design's "Need help with the graphics?" line.
-    for (const locale of ['en', 'it'] as const) for (const key of ['asks.all', 'changes.title']) expect(CATALOGUE[locale][ORDER_PAGE_NS]![key], `${locale} ${key}`).toBeTruthy()
+    for (const locale of ['en', 'it'] as const) for (const key of ['changes.title']) expect(CATALOGUE[locale][ORDER_PAGE_NS]![key], `${locale} ${key}`).toBeTruthy()
     for (const locale of ['en', 'it'] as const) for (const key of ['look.asks.title', 'look.asks.all', 'look.help.title', 'look.help.ask']) expect(CATALOGUE[locale]['portal-orders']![key], `${locale} ${key}`).toBeTruthy()
     expect(textOf(drawRequest('draft'))).toContain('All changes')
   })

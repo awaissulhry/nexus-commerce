@@ -419,6 +419,7 @@ describe('S2-6 / M-40 — the portal order band holds no "Your ref. X"; their PO
     expect(page).toContain('          refs: null,\n')
     expect(page).not.toContain('refs: shown.customerRef')
     expect(read('./request/fixtures.ts')).toContain('refs: null, // owr-s2-28 step 8')
-    expect(read('./view/RequestOrderView.tsx')).toContain("{ id: 'ref', label: t('facts.ref'), value: frame.customerRef ?? t('facts.none') },")
+    // owr-portal-fb (H7, pin moved: the request draws the confirmed order's Order facts, P/rec.js:145 "Your reference").
+    expect(read('./view/RequestTabs.tsx')).toContain("...(frame.customerRef ? [[t('look.facts.yourRef'), frame.customerRef] as const] : []),")
   })
 })

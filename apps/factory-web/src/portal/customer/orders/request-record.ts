@@ -24,6 +24,8 @@ export interface RequestFrame {
   readonly version: number
   /** "Your order · <subject>" on a draft (D7); owr-s2-22: "Your order 7 · <subject>" once sent (the customer's own number). */
   readonly title: string
+  /** owr-portal-fb (H7; P/rec.js:117-118 Order facts › Your order): the name alone — "Your order 7" once sent, "Your order" on a draft. */
+  readonly name: string
   readonly subject: string | null
   readonly customerRef: string | null
   readonly life: OrderLife
@@ -63,6 +65,7 @@ export function requestFrameOf(record: DraftRecord, words: { orderName: string; 
     id: request.id,
     version: request.version,
     title: subject ? `${name} · ${subject}` : name,
+    name,
     subject,
     customerRef: request.customerRef,
     life: life.life,
@@ -85,23 +88,6 @@ export function requestTabOf(value: string | null | undefined, seesPrices: boole
   const asked = value === 'status' ? 'overview' : value === 'documents' ? 'files' : value
   const tab = (REQUEST_TABS as readonly string[]).includes(asked ?? '') ? (asked as RequestTab) : 'overview'
   return tab === 'money' && !seesPrices ? 'overview' : tab
-}
-
-/** Before Confirm, Money and Shipments say one quiet line (settle 2); the key of that line, or null for a tab with its own body. */
-export function quietLineOf(tab: RequestTab): 'quiet.money' | 'quiet.shipments' | null {
-  return tab === 'money' ? 'quiet.money' : tab === 'shipments' ? 'quiet.shipments' : null
-}
-
-/** The request's files by kind (a mockup, a size file, another file): names only, the draft's own and its lines'. */
-export function requestFilesOf(record: DraftRecord): readonly { readonly kind: 'mockups' | 'sizes' | 'other'; readonly files: readonly { readonly id: string; readonly name: string | null }[] }[] {
-  const files = record.request.files
-  if (!files) return []
-  const row = (file: { id: string; originalName: string | null }) => ({ id: file.id, name: file.originalName })
-  return [
-    { kind: 'mockups' as const, files: files.logos.map(row) },
-    { kind: 'sizes' as const, files: files.sheets.map(row) },
-    { kind: 'other' as const, files: files.references.map(row) },
-  ].filter((group) => group.files.length > 0)
 }
 
 /**

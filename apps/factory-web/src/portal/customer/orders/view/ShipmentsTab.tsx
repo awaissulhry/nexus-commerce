@@ -91,7 +91,7 @@ function lineLabelOf(line: OrderRecord['lines'][number], fallback: string): stri
 const linePictureOf = (line: OrderRecord['lines'][number]): RowPicture | null => (line.picture ? { styleId: '', styleCode: line.style?.code ?? '', styleName: line.style?.name ?? '', fileId: null, small: line.picture.small !== null } : null)
 
 /** Where every garment is: the bar, its parts (filters), a row per line and place. */
-function WhereEvery({ where }: { where: Where }) {
+export function WhereEvery({ where }: { where: Where }) {
   const page = usePageWords()
   const [only, setOnly] = useState<WherePlace | 'all'>('all')
   const shown = where.parts.some((part) => part.place === only) ? only : 'all'

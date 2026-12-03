@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Send, Undo2 } from 'lucide-react' // owb-po-lm5: the primary's icon (design `orderBand('portal')`)
 import { useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -11,7 +11,7 @@ import { ReviewSendWindow } from '../../../lib/order-draft/view/ReviewSendWindow
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib/record-picture/api'
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture' // owr-s2-11 (walk 113)
-import { putToStore, sha256Hex } from '../../../record-panels/store'
+import { putToStore, readFromStore, sha256Hex } from '../../../record-panels/store'
 import { WithMessages } from '../../../record-panels/i18n'
 // ---- owb-po6.1: the ONE lines table (web A's), mounted
 import { Button } from '@nexus/ui/primitives'
@@ -21,13 +21,27 @@ import { portalDraftPort, sendDraft } from '../neworder/api'
 import { fetchColleagues } from '../neworder/api' // owr-s2-6 (P6): who may order, named to the Designer
 import { whoMayOrder } from '../neworder/model'
 import { CustomerRequestRecordPage } from '../requests/RequestPage'
-import { NS } from './model'
+import { NS, recordHref } from './model'
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
 import { pictureChoicesOfDraft } from './picture'
-import { fetchRequestRecord, requestFilesOf, requestFrameOf, requestTabOf, takeBackRefusal, takeBackRequest } from './request-record'
-import { AllChangesWindow } from './view/AllChangesWindow'
+import { fetchRequestRecord, requestFrameOf, requestTabOf, takeBackRefusal, takeBackRequest } from './request-record'
 import { RequestOrderView, type RequestOrderViewModel } from './view/RequestOrderView'
-import { useOffline } from './hooks'
+import { saveBytes, useOffline } from './hooks'
+// ---- owr-portal-fb (PORTAL.md H7 · H8 · L12 · L31): the confirmed order's body on the request's reads, its parts reused
+import { actionKeyOf, type LogRow } from '../../../lib/change-log/model'
+import { downloadLink } from '../../../record-panels/api'
+import { orderSectionsOf, orderShownFilesOf } from '../../../lib/record-thread/files-view/model'
+import { useOrderFileViewer } from '../../../lib/record-thread/files-view/use-order-file-viewer'
+import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
+import { useOrderBook } from './book-doors'
+import { useFilesTabActs, type FilesTabPort, type PortalFilesSide } from './files-tab'
+import { useMockupBig } from './mockup-big'
+import { useMockupSheets } from './mockup-sheets'
+import { askOnRequest, downloadRequestFilesZip, fetchRequestAsks, mayAddRequestFile, requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from './request-look'
+import { AsksChangesWindow } from './view/AsksChangesWindow'
+import { useOrderWords } from './words'
+import { BOOK_NS } from '../book/model'
+// ---- end owr-portal-fb
 import { useRequestLines } from './request-lines' // owb-f1d
 import { useLocale } from '../../../lib/i18n/provider' // owb-f1d
 import { textCardOf } from '../../../lib/order-draft/written' // owr-s2-6 (P3): the ONE model of both doors
@@ -63,7 +77,7 @@ export function CustomerRequestRoute({ id }: { id: string }) {
   }, [read])
   if (kind === 'email') return <CustomerRequestRecordPage id={id} />
   return (
-    <WithMessages namespaces={[NS, ORDER_PAGE_NS, 'ds-words', 'lists', 'order-draft']}>
+    <WithMessages namespaces={[NS, ORDER_PAGE_NS, 'ds-words', 'lists', 'order-draft', BOOK_NS /* owr-portal-fb: For your customer's talk links (S3's words) */]}>
       <RequestOrderContainer id={id} record={record} reading={kind === 'reading'} failed={failed} onRead={read} onRecord={setRecord} />
     </WithMessages>
   )
@@ -89,6 +103,23 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   const [takingBack, setTakingBack] = useState(false)
   const pictures = useMemo(() => pictureReader(api), [api])
   const log = useMemo(() => orderLogReader(api, orderLogPath('portal', 'request', id)), [api, id])
+  // ---- owr-portal-fb (H7 · H8): the request's file asks (the server's owr-s2-2: Asks & changes' rows, Files › Waiting for files)
+  const words = useOrderWords()
+  const mayAdd = record ? mayAddRequestFile(record, { mayDraft: can('portal.orderDrafts.edit'), mayUpload: can('portal.upload'), preview }) : false
+  const [asked, setAsked] = useState<Awaited<ReturnType<typeof fetchRequestAsks>> | null>(null)
+  const asksTurn = useRef(0)
+  const readAsks = useCallback(() => {
+    const mine = ++asksTurn.current
+    fetchRequestAsks(api, id)
+      .then((answer) => mine === asksTurn.current && setAsked(answer))
+      .catch(() => undefined) // a failed read keeps the rows read before (none on the first): the next hint reads again
+  }, [api, id])
+  const hasRecord = record !== null
+  useEffect(() => {
+    if (hasRecord) readAsks()
+  }, [hasRecord, readAsks])
+  const side: PortalFilesSide = useMemo(() => requestFilesSideOf(asked, mayAdd), [asked, mayAdd])
+  // ---- end owr-portal-fb
 
   // An accepted request is an order now: its own page (the number is the order's).
   useEffect(() => {
@@ -98,9 +129,15 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   // The live channel: a change of this request (the office's, a colleague's) reads it again.
   usePortalLive({
     onChange: (change) => {
-      if (change.type.startsWith('portal_order_request.') && change.fields.requestId === id) void onRead()
+      if (change.type.startsWith('portal_order_request.') && change.fields.requestId === id) {
+        void onRead()
+        readAsks()
+      } else if (change.type === 'partner_notification.created') readAsks() // owr-portal-fb: the factory answered a file ask (the bell's news), as the confirmed order's Files
     },
-    onReconnect: () => void onRead(),
+    onReconnect: () => {
+      void onRead()
+      readAsks()
+    },
   })
 
   const takeBack = async () => {
@@ -182,6 +219,67 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       : shown?.primary === 'takeBack'
         ? { id: 'take-back', label: t('band.takeBack'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: <Undo2 size={16} aria-hidden />, heldReason: held ?? (takingBack ? t('held.busy') : shown.may.takeBack ? null : t('held.takeBack')), onClick: () => void takeBack() }
         : null
+  // ---- owr-portal-fb (PORTAL.md H7 · H8 · L12 · L31; P/rec.js:83-138): the order body of a Draft / Sent order is the confirmed order's —
+  // its parts and hooks (the stage's design pages, Open big, the brand's book, the Files tab's doors, the ONE viewer), on the request's reads.
+  const orderLines = useMemo(() => (record ? requestLinesOf(record, locale) : []), [record, locale])
+  const filesRead = useMemo(() => (record && shown ? requestFilesReadOf(record, shown.name, (key) => t(`filesTab.files.group.${key}`)) : null), [record, shown, t])
+  // The lines' design pages drawn on the Overview's stage (read on the Overview only, once each), and "Open big" in the ONE file viewer.
+  const sheets = useMockupSheets(api, tab === 'overview' ? orderLines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : [])
+  const mockupBig = useMockupBig(api, (key) => setNotice({ tone: 'danger', text: words.t(key) }))
+  // "For your customer": the brand's own book reads a Draft / Sent order too (never in the office's preview).
+  const book = useOrderBook({ api, order: record ? { recordType: 'PortalOrderRequest', recordId: id } : null, enabled: !preview && can('portal.brandCustomers.view') })
+  // H8: the Files tab's doors on the request's own routes — "Ask the factory for a file…" (its file asks), "Add a file…" (a reference on the
+  // draft or on one of its lines, the New order window's two steps), "Download all" (ONE zip of what the tab lists).
+  const filesPort: FilesTabPort = useMemo(
+    () => ({
+      ask: (body, key) => askOnRequest(api, id, body, key),
+      add: async (file, place, name) => {
+        const contentType = file.type || 'application/octet-stream'
+        const bytes = await file.arrayBuffer()
+        const { file: announced, upload } = await draftPort.announceFile(id, { part: 'REFERENCE', ...(place.lineId ? { lineId: place.lineId } : {}), originalName: name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, newIdempotencyKey())
+        await putToStore(upload, new Blob([bytes], { type: contentType }))
+        await draftPort.completeFile(id, announced.id, newIdempotencyKey())
+      },
+      zip: () => downloadRequestFilesZip(api, id),
+    }),
+    [api, id, draftPort],
+  )
+  const reloadFiles = useCallback(() => {
+    void onRead()
+    readAsks()
+  }, [onRead, readAsks])
+  const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort })
+  // H8 (P/dl.js fileViewer): a file opens in the ONE viewer (← / → over every file, Download); a card's download saves it.
+  const listed = useMemo(() => (filesRead ? orderShownFilesOf(orderSectionsOf(filesRead, 'customer')) : null), [filesRead])
+  const openFile = useCallback(async (fileId: string, mode: 'preview' | 'download') => {
+    const { download } = await downloadLink(api, fileId)
+    return { mode: mode === 'preview' ? ('inline' as const) : ('download' as const), url: download.url, headers: download.headers, expiresAt: download.expiresAt }
+  }, [api])
+  const viewer = useOrderFileViewer({ files: listed, open: openFile, onProblem: () => setNotice({ tone: 'danger', text: words.t('docs.downloadFailed') }) })
+  const downloadFile = (fileId: string) => {
+    const file = listed?.find((one) => one.id === fileId)
+    if (!file) return
+    openFile(fileId, 'download')
+      .then((link) => readFromStore({ method: 'GET', url: link.url, headers: { ...link.headers }, expiresAt: link.expiresAt }))
+      .then((bytes) => saveBytes(file.name, bytes, file.contentType))
+      .catch(() => setNotice({ tone: 'danger', text: words.t('docs.downloadFailed') }))
+  }
+  // L12 (P/rec.js changesWindow › Your agreement: "Your order · Sent by <name> · <when>"): the newest Send of the ONE log, read when it opens.
+  const [sentRow, setSentRow] = useState<LogRow | null>(null)
+  const sentNow = shown?.status === 'SENT'
+  useEffect(() => {
+    if (!changesOpen || !sentNow) return
+    const controller = new AbortController()
+    log(null, controller.signal)
+      .then((page) => setSentRow(page.rows.find((row) => actionKeyOf(row.action) === 'SENT') ?? null))
+      .catch(() => setSentRow(null))
+    return () => controller.abort()
+  }, [changesOpen, sentNow, log])
+  const waiting = useMemo(() => (shown ? requestWaitRowsOf({ status: shown.status, asks: side.asks, filesHref: `${href}?tab=files` }, words) : { you: [], factory: [] }), [shown, side, href, words])
+  const moneyPages = (shown?.seesPrices ?? false) && can('portal.salesOrders.view') // the confirmed order's rule: Agreed prices, Prices
+  const remake = record?.request.remakeOf ? { href: recordHref(frame.prefix, record.request.remakeOf.id, 'overview'), name: record.request.remakeOf.yourNumber.words[locale] } : null
+  // ---- end owr-portal-fb
+
   usePortalBand(
     shown
       ? {
@@ -207,7 +305,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     frame: shown,
     tab,
     href,
-    files: record ? requestFilesOf(record) : [],
+    prefix: frame.prefix,
     notice,
     // A's New order window still opens on this address (its ?draft=); the order band's own window comes with it.
     draftHref: shown?.status === 'DRAFT' ? `${frame.prefix}/orders/new?draft=${encodeURIComponent(id)}` : null,
@@ -226,12 +324,75 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           ) : null}
         </div>
       ) : undefined,
+    // owr-portal-fb (H7 · H8 · L31): the order body's facts of the request (request-look.ts), the confirmed order's parts draw them.
+    look:
+      record && shown && filesRead
+        ? {
+            lines: orderLines,
+            steps: requestStepsOf(shown.status, shown.pieces, words),
+            waiting,
+            materials: requestMaterialsOf(orderLines, words.t('look.facts.notDecided')),
+            delivery: requestDeliveryOf(record),
+            currency: record.request.currency,
+            remake,
+            agreedHref: moneyPages ? `${frame.prefix}/agreed-prices` : null,
+            pricesHref: moneyPages ? `${frame.prefix}/prices` : null,
+            sheets,
+            book: book.model,
+            held,
+            files: { read: filesRead, asks: side.asks, acts: filesActs.model, viewer: viewer.model, picture: shown.may.picture },
+          }
+        : null,
   }
 
   return (
     <>
-      <RequestOrderView model={model} actions={{ onRetry: () => void onRead(), onChanges: () => setChangesOpen(true), onDismissNotice: () => setNotice(null) }} />
-      <AllChangesWindow open={changesOpen} onClose={() => setChangesOpen(false)} name={shown?.title ?? ''} read={log} />
+      <RequestOrderView
+        model={model}
+        actions={{
+          onRetry: () => void onRead(),
+          onChanges: () => setChangesOpen(true),
+          onDismissNotice: () => setNotice(null),
+          // owr-portal-fb (H7 · H8): the confirmed order's doors on the request — the picture window, Open big, the request's chat (H9 is S2's),
+          // the brand's book, the Files tab's doors and the ONE viewer.
+          ...(shown?.may.picture ? { onPicture: () => setPictureOpen(true) } : {}),
+          onMockupBig: mockupBig.open,
+          onAsk: () => (shown ? frame.ask({ type: 'PortalOrderRequest', id, label: shown.title }) : undefined),
+          onBookPick: book.onPick,
+          ...filesActs.actions,
+          files: {
+            onOrderOpen: (fileId, mode, opener) => (mode === 'preview' ? viewer.openAt(fileId, opener ?? null) : downloadFile(fileId)),
+            onViewerIndex: viewer.onIndex,
+            onViewerClose: viewer.onClose,
+            onViewerRetry: viewer.onRetry,
+            onViewerOpenLocked: viewer.onOpenLocked,
+            onViewerDownload: downloadFile,
+          },
+        }}
+      />
+      {/* owr-portal-fb (L12; P/app.js `ochanges` → rec.js changesWindow): "All changes" opens the confirmed order's four-part window — Waiting ·
+          Can it still change? ("Yes, freely…": before the factory confirms) · Your agreement (Not confirmed yet · Your order · Sent by …) · What
+          changed (the request's ONE log). No "Ask for a change…" before Confirm. */}
+      {changesOpen && shown ? (
+        <AsksChangesWindow
+          model={{
+            open: true,
+            title: shown.title,
+            record: { seesPrices: shown.seesPrices, milestones: [], order: { status: 'REQUESTED', reconfirmNeeded: false, design: null, orderDate: record?.request.createdAt ?? '' } },
+            stage: 'pre',
+            sent: sentNow && sentRow ? { at: sentRow.at, who: sentRow.who } : null,
+            you: waiting.you,
+            factory: waiting.factory,
+            requests: null,
+            items: [],
+            log,
+            ask: false,
+          }}
+          onClose={() => setChangesOpen(false)}
+        />
+      ) : null}
+      {/* owr-portal-fb (H7; P/ui.js mockViewer "Open it big"): a line's design file in the ONE file viewer, as on the confirmed order. */}
+      {mockupBig.model ? <FileViewer files={mockupBig.model.files} index={0} onIndex={() => undefined} onClose={mockupBig.onClose} returnFocusTo={mockupBig.model.returnTo} onDownload={mockupBig.onDownload} onRetry={mockupBig.onRetry} /> : null}
       {record && shown ? (
         <OrderPictureWindow
           open={pictureOpen}

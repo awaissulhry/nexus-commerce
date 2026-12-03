@@ -346,7 +346,7 @@ export function DatesLook({ model }: { model: DatesLookModel }): ReactNode {
   )
 }
 
-export function PayLook({ sentence, moneyHref, match = null }: { sentence: { readonly total: string; readonly paid: string; readonly still: string } | null; moneyHref: string | null; /** owr-s2-7 (prototype rec.js:115): the order's own price check — "Not equal to your price" / "✓ Equal to your price" in the head (price holders only); null: nothing compared yet. */ match?: 'EQUAL' | 'NOT_EQUAL' | null }): ReactNode {
+export function PayLook({ sentence, moneyHref, match = null, waits = false }: { sentence: { readonly total: string; readonly paid: string; readonly still: string } | null; moneyHref: string | null; /** owr-s2-7 (prototype rec.js:115): the order's own price check — "Not equal to your price" / "✓ Equal to your price" in the head (price holders only); null: nothing compared yet. */ match?: 'EQUAL' | 'NOT_EQUAL' | null; /** owr-portal-fb (H7; P/rec.js:114-115 `PP` null for a price holder): no factory price yet — "The factory answers with its price." */ waits?: boolean }): ReactNode {
   const { t } = useOrderWords()
   const chip =
     sentence && match === 'NOT_EQUAL' ? (
@@ -384,7 +384,7 @@ export function PayLook({ sentence, moneyHref, match = null }: { sentence: { rea
             {t('look.pay.total')} <strong>{sentence.total}</strong> · {t('look.pay.paid', { paid: sentence.paid })} · {t('look.pay.still')} <strong>{sentence.still}</strong>.
           </>
         ) : (
-          t('look.pay.noPrices')
+          t(waits ? 'look.pay.answers' : 'look.pay.noPrices')
         )
       }
     />
