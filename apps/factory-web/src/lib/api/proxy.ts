@@ -2,7 +2,7 @@ import { FORWARDED_FOR, RECEIVED_FORWARDED_FOR } from './forwarded'
 
 /**
  * The `/api/*` proxy (B-W2b-F57; src/app/api/[...path]/route.ts): one browser call to the factory API, passed on as the
- * browser sent it — method, path, query, headers and body streamed — and the API's answer passed back as it came —
+ * browser sent it — method, path, query, headers and its body (read whole: owr-s5-pin) — and the API's answer passed back as it came —
  * status, headers (each Set-Cookie on its own), body streamed (the live screens' event stream too). It replaces the
  * rewrite of next.config.ts, which could not say whose call it was: the one header the web writes itself is
  * X-Forwarded-For (lib/api/forwarded.ts). Never sent on: hop-by-hop headers, Host (the API's own), a received
@@ -75,15 +75,17 @@ function unreachable(): Response {
 export async function proxyToApi(request: Request, options: ProxyOptions): Promise<Response> {
   const doFetch = options.fetch ?? globalThis.fetch
   const method = request.method.toUpperCase()
-  const body = hasBody(method, request.headers) ? request.body : null
   let upstream: Response
   try {
+    // owr-s5-pin (FLOOR finish plan row 9): the browser's body is READ WHOLE and sent as bytes, never streamed on. Node's fetch gives up
+    // on ANY 401 answer to a streamed body — the fetch standard's 401 step wants the body's source to send it again ("expected non-null
+    // body source") — so a wrong floor PIN or office password read as 502 "the factory API could not be reached". The API refuses a body
+    // above 1 MiB itself, so holding one whole costs little.
+    const body = hasBody(method, request.headers) ? await request.arrayBuffer() : null
     upstream = await doFetch(apiTarget(options.apiUrl, request.url), {
       method,
       headers: upstreamHeaders(request.headers, options.forwardedFor),
       body,
-      // A streamed request body (Node's fetch needs it said); the API refuses one above 1 MiB itself.
-      ...(body === null ? {} : { duplex: 'half' }),
       redirect: 'manual',
       cache: 'no-store',
       signal: request.signal,
