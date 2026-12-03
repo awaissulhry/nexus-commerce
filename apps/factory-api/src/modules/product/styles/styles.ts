@@ -270,6 +270,10 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
 
 // ---- update ------------------------------------------------------------------------------------------------------------
 
+/** owr-s4-f10 (W4): the fields that say how a product is sized; frozen once its newest revision is released. */
+const SIZE_FIELDS: ReadonlySet<string> = new Set(['mtmAllowed', 'sizes', 'sizeScaleId', 'baseSize'])
+const SIZES_FROZEN = 'Its revision is released: how the product is sized is frozen. Start the next revision to change it.'
+
 /**
  * product.styles.update: the fields sent (versioned, COL-078). Once the style has SKUs its code and scale stay; a new
  * range moves the SKUs: sizes added get theirs (or their archived ones back), sizes taken out have theirs archived,
@@ -300,6 +304,12 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const change = changeStyle(current, patch as StylePatch, await readScaleSizes(tx, scaleId))
       if (!change.ok) throw invalid(prefixed(change.issues))
       const { style: next, changed } = change
+      // owr-s4-f10 (finish walk W4; prototype prod.js:71-73 — every size chip needs a draft): a released revision freezes how the product
+      // is sized (made to measure, the range, its scale, the base size) for every role, the owner too; the next revision changes it.
+      if (changed.some((field) => SIZE_FIELDS.has(field))) {
+        const newest = await newestRevisionStatus(tx, styleId)
+        if (newest !== null && newest !== 'DRAFT') throw new ConflictError(SIZES_FROZEN)
+      }
       // B-W2b-221: the edit rule of the style's lifecycle state (its words, or its spec), and the database's style rules in words.
       await requireEditRule(tx, styleId, editKindOfFields(changed))
       const guarded = await styleRowRefusal(tx, styleId, next, changed)

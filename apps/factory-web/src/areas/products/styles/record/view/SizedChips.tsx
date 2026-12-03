@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { FilterChip } from '@nexus/ui/primitives'
 import type { StyleView } from '../../api'
-import { mayEditFacts } from '../../model'
+import { mayEditSizes } from '../../model'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 import { useProductWords } from '../product-words'
 
@@ -13,7 +13,8 @@ import { useProductWords } from '../product-words'
  */
 export function SizedChips({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const { t } = useProductWords()
-  const may = mayEditFacts(style, model.can) && !model.busy
+  // owr-s4-f10 (W4): frozen once the newest revision is released, for the owner too.
+  const may = mayEditSizes(style, model.can) && !model.busy
   // a held chip says why (hover and the section's answer): busy, or the facts are not this person's to change
   const held = model.busy ? t('sizes.sized.busy') : t('sizes.readOnly')
   const set = (mtmAllowed: boolean) => {

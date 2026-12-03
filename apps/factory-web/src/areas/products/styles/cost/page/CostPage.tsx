@@ -382,6 +382,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       missing: view ? view.missing.filter((entry) => entry.size === null || entry.size === size).length : 0,
       money,
       tabs: { materials: recordHref('bom'), route: recordHref('routing'), overview: recordHref('overview') },
+      mtm: style.mtmAllowed && style.sizes.length === 0, // owr-s4-f10 (W2): costed in its middle size
       keepHeld: pacMain ? keepHeldOf({ costNow: keepNow.costNow, kept: pacMain.kept, reason: '·', busy: keeping }) : !pricesOpen ? { key: 'keep.held.noGrains' } : price.status === 'reading' ? { key: 'keep.held.reading' } : { key: 'keep.held.noPrices' },
     },
     // owr-s4-14a (D3; prototype js/cost.js:69 `sbtn('go', 'office|pricelist', 'Agreed prices', 'tag')`): the door to Finance › Agreed

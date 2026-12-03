@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { StyleView } from '../../api'
 import type { RangeValue } from '../../forms'
-import { mayEditFacts, rangeEffect } from '../../model'
+import { mayEditSizes, rangeEffect } from '../../model'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 import { howToOf, ridersOf, sizesAnswerOf } from '../product-model'
 import { useProductWords } from '../product-words'
@@ -82,7 +82,8 @@ function SizesAnswer({ style, model, riders }: { style: StyleView; model: StyleR
 function SizesSection({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const { t } = useProductWords()
   const tp = useT('products')
-  const may = mayEditFacts(style, model.can)
+  // owr-s4-f10 (W4): frozen once the newest revision is released, for the owner too.
+  const may = mayEditSizes(style, model.can)
   const base = useMemo<RangeValue>(() => ({ sizeScaleId: style.sizeScale.id, sizes: [...style.sizes], baseSize: style.baseSize }), [style])
   const [draft, setDraft] = useState<RangeValue>(model.rangeDraft ?? base)
   const [saving, setSaving] = useState(false)

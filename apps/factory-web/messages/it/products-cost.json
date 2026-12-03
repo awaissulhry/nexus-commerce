@@ -28,6 +28,8 @@
   "now": {
     "title": "Costo di un pezzo, oggi",
     "intro": "Quanto costa UN pezzo oggi nella taglia {size}: la distinta, il lavoro del percorso, i costi generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
+    "mtm": "Su misura: il costo è calcolato nella taglia di mezzo.",
+    "introMtm": "Quanto costa UN capo oggi, nella taglia di mezzo {size}: la distinta materiali, il lavoro del ciclo, le spese generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
     "introNoSize": "Quanto costa UN pezzo oggi: la distinta, il lavoro del percorso, i costi generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
     "failed": "Non è stato possibile calcolare il costo attuale",
     "empty": "Niente da calcolare: la distinta o il percorso sono vuoti.",

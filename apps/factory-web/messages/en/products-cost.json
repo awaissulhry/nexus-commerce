@@ -28,6 +28,8 @@
   "now": {
     "title": "Cost of one piece, now",
     "intro": "What ONE piece costs today in size {size}: the material list, the work of the route, the overhead and the other costs. It moves when a price, a minute or a rate moves.",
+    "mtm": "Made to measure: the cost is counted in the middle size.",
+    "introMtm": "What ONE piece costs today, in the middle size {size}: the material list, the work of the route, the overhead and the other costs. It moves when a price, a minute or a rate moves.",
     "introNoSize": "What ONE piece costs today: the material list, the work of the route, the overhead and the other costs. It moves when a price, a minute or a rate moves.",
     "failed": "The cost now could not be worked out",
     "empty": "Nothing to cost yet: the material list or the route is empty.",
