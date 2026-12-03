@@ -438,9 +438,18 @@ describe('owr-ov-d1 (BLOCKS D39): a carrier label for goods that travel without 
     const parcel = (await ok('desk', 'POST', `/shipping/packing/${made.id}/parcels`, { grossWeightKg: '2.5' }, 201)).parcelId
     await ok('desk', 'PUT', `/shipping/packing/${made.id}/lines/${made.lines[0].id}/parcel`, { parcelId: parcel })
     expect((await ok('desk', 'POST', `/shipping/packing/${made.id}/pack`, {})).shipment.status).toBe('PACKED')
-    // A DDT travels (the default): no label before it, as before (KEEP for now: the label follows the law's paper).
-    const before = await refused('desk', 'POST', labelsUrl(made.id), {}, 409)
-    expect(before.message).toMatch(/has no live DDT: issue the DDT first/)
+    // owr-ov-d2 (BLOCKS D39, its second half): a DDT travels (the default) — a label before it is a warning that asks why.
+    const before = await warnedFor('desk', 'POST', labelsUrl(made.id), {}, 'LABEL_BEFORE_DDT')
+    expect(before.message).toMatch(/has no live DDT yet: the label is bought before the DDT/)
+    const reason = 'The courier comes at four; the office issues the DDT before then (made-up).'
+    const early = await ok('desk', 'POST', labelsUrl(made.id), { override: { reason, codes: ['LABEL_BEFORE_DDT'] } }, 201)
+    expect(early.outcomes).toEqual([expect.objectContaining({ ok: true })])
+    const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'shipping.buyLabels' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [made.id])
+    expect(row).toMatchObject({ reason, after: { overridden: { codes: ['LABEL_BEFORE_DDT'], reason } } })
+    // A KEEP neighbour (BLOCKS D38): the goods still leave only with their DDT.
+    expect((await refused('desk', 'POST', `/shipping/shipments/${made.id}/ship`, {}, 409)).code).toBe('invalid_state')
+    // Put back without the label for the next step (a TEST label: voided without a carrier).
+    await ok('desk', 'POST', `/shipping/shipments/${made.id}/parcels/${parcel}/label/void`, { reason: 'Back as it was (test)' })
     // An immediate invoice travels instead (B-OS-017): the label is made without any DDT.
     await ok('desk', 'PUT', `/shipping/shipments/${made.id}/ddt-required`, { required: false, reason: 'An immediate invoice travels with these goods (made-up).' })
     const bought = await ok('desk', 'POST', labelsUrl(made.id), {}, 201)

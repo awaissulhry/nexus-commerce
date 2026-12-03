@@ -128,7 +128,11 @@ describe('the record: held reasons before the click, the sign and release drafts
   it('release per cell: held with the first open check (the gate in words), nothing left, or no right', () => {
     expect(releaseHeld(FINAL.cells[1]!, OWNER)).toBeNull()
     expect(releaseHeld(FINAL.cells[0]!, OWNER)).toEqual({ key: 'held.nothingToRelease' })
-    expect(releaseHeld(FINAL.cells[2]!, OWNER)).toEqual({ key: 'held.gateOpen', params: { count: 2, check: 'LABELS' } })
+    // owr-ov-d2 (BLOCKS D13): a batch style's labels applied outside Nexus hold nothing (the release asks why); the papers still do.
+    expect(releaseHeld(FINAL.cells[2]!, OWNER)).toEqual({ key: 'held.gateOpen', params: { count: 1, check: 'DOCUMENTS' } })
+    expect(releaseHeld(FINAL.cells[2]!, { ...OWNER, passPapers: true })).toBeNull()
+    // A serial-tracked cell's labels still hold it (traceability).
+    expect(releaseHeld({ ...FINAL.cells[2]!, readySerials: [{ id: 's1', serial: 'SN-1' }] }, { ...OWNER, passPapers: true })).toEqual({ key: 'held.gateOpen', params: { count: 1, check: 'LABELS' } })
     expect(releaseHeld(FINAL_SECOND.cells[1]!, OWNER)).toEqual({ key: 'held.gateOpen', params: { count: 1, check: 'SECOND_PERSON' } })
     expect(releaseHeld(FINAL.cells[1]!, VIEWER)).toEqual({ key: 'held.noRelease' })
     // owr-ov-d1 (BLOCKS D15): PPE papers not on file hold the release only for who may not pass them ("The papers travel").

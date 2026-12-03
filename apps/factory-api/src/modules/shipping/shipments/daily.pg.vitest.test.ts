@@ -537,10 +537,27 @@ describe('what a shipment may take of its order (tenant B: LOG-004 with SAL-210)
     await admin(`UPDATE "SalesOrderLine" SET quantity = 1 WHERE id = $1`, [line!.id])
     const over = await refused('warehouseB', 'POST', `/shipping/shipments/${returnsB.money.shipping.draftShipmentId}/lines`, { lines: [{ workOrderSizeId: qb().serialCellId, quantity: 1 }] }, 409)
     expect(over.message).toBe('Order line 10 (SEED-JKT-03 BLK), size 52: 1 ordered and 1 on shipments already, so 0 more can ship; 1 asked.')
+    // owr-ov-d2 (BLOCKS D23): overs are a warning of the override kit — with a reason the line takes one more; the audit keeps it.
+    expect(over.issues).toEqual([{ path: 'override/SHIP_OVER_ORDERED', message: over.message }])
+    const linesUrl = `/shipping/shipments/${returnsB.money.shipping.draftShipmentId}/lines`
+    const reason = 'The customer takes the one over, agreed by mail (made-up).'
+    const unpackedOf = (shipment: Json) => (shipment.lines as Json[]).find((entry) => entry.workOrderSizeId === qb().serialCellId && entry.parcelId === null)
+    const before = unpackedOf((await ok('warehouseB', 'GET', `/shipping/shipments/${returnsB.money.shipping.draftShipmentId}`)).shipment)?.quantity ?? 0
+    const withOvers = (await ok('warehouseB', 'POST', linesUrl, { lines: [{ workOrderSizeId: qb().serialCellId, quantity: 1 }], override: { reason, codes: ['SHIP_OVER_ORDERED'] } })).shipment
+    const overLine = unpackedOf(withOvers)!
+    expect(overLine.quantity).toBe(before + 1)
+    const [audit] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'Shipment' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [returnsB.money.shipping.draftShipmentId])
+    expect(audit).toMatchObject({ reason, after: { overridden: { codes: ['SHIP_OVER_ORDERED'], reason } } })
+    // Back as it was (the over taken off again).
+    if (before === 0) await ok('warehouseB', 'DELETE', `${linesUrl}/${overLine.id}`)
+    else await ok('warehouseB', 'PATCH', `${linesUrl}/${overLine.id}`, { quantity: before })
     await admin(`UPDATE "SalesOrderLineSize" SET quantity = 4 WHERE "lineId" = $1`, [line!.id])
     await admin(`UPDATE "SalesOrderLine" SET quantity = 4, "closedShortQuantity" = 3, "closedShortAt" = now(), "closedShortById" = $2, "closeShortReason" = 'Season over' WHERE id = $1`, [line!.id, newId()])
     const closed = await refused('warehouseB', 'POST', `/shipping/shipments/${returnsB.money.shipping.draftShipmentId}/lines`, { lines: [{ workOrderSizeId: qb().serialCellId, quantity: 1 }] }, 409)
     expect(closed.message).toMatch(/was closed short \(Season over\): what is left of it will not ship/)
+    // owr-ov-d2: a KEEP neighbour — a line closed short takes none, a reason or not (reopen the line).
+    const keep = await refused('warehouseB', 'POST', `/shipping/shipments/${returnsB.money.shipping.draftShipmentId}/lines`, { lines: [{ workOrderSizeId: qb().serialCellId, quantity: 1 }], override: { reason: 'Ship it anyway (made-up).', codes: ['ORDER_LINE_CLOSED_SHORT'] } }, 409)
+    expect(keep.issues).toEqual([{ path: 'check/ORDER_LINE_CLOSED_SHORT', message: closed.message }])
 
     const { workOrder } = await ok('plannerB', 'POST', '/production/work-orders/repairs', { repairOrderId: returnsB.repairId, routingSeqs: [20] }, 201)
     const repair = await refused('warehouseB', 'POST', '/shipping/shipments', { salesOrderId: qb().production.salesOrderId, lines: [{ workOrderSizeId: workOrder.cells[0].id, quantity: 1 }] }, 400)

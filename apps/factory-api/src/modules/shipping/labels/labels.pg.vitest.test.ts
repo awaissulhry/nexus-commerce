@@ -247,9 +247,9 @@ describe('a packed shipment with its DDT (the floor packs; LOG-039)', () => {
     expect((await ok('warehouse', 'POST', `/shipping/packing/${sb.id}/pack`, {})).shipment.status).toBe('PACKED')
   })
 
-  it('buys no label without a live DDT (409), and spends nothing', async () => {
+  it('buys no label without a live DDT unless the office says why (409, a warning: owr-ov-d2, BLOCKS D39), and spends nothing', async () => {
     const error = await refused('warehouse', 'POST', labelsUrl(sh2()), {}, 409)
-    expect(error).toMatchObject({ code: 'invalid_state', message: expect.stringContaining('The shipment has no live DDT: issue the DDT first') })
+    expect(error).toMatchObject({ code: 'conflict', message: expect.stringContaining('The shipment has no live DDT yet'), issues: [{ path: 'override/LABEL_BEFORE_DDT' }] })
     expect(fake.requests).toHaveLength(0)
     expect(await calls('carrier.create_label')).toEqual([])
   })

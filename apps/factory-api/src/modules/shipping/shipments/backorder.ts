@@ -1,12 +1,15 @@
-import { ConflictError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
-import { backorderTotals, backorderWords, orderCapProblems, sizeBackorder, type SizeBackorder } from '@nexus/factory-domain/shipping/shipments/backorder'
+import { backorderTotals, backorderWords, orderCapChecks, sizeBackorder, type SizeBackorder } from '@nexus/factory-domain/shipping/shipments/backorder'
 import { holdsReleasedGarments } from '@nexus/factory-domain/shipping/shipments/backorder' // B-OS-002 (H1-B8)
 import type { FactoryClient } from '@nexus/factory-db'
-import type { CommandCaller, CommandTx } from '../../../core/command'
+import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
+// owr-ov-d2 (BLOCKS D23): the override kit — overs (above what the order line ordered) are a warning passed with a reason.
+import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf } from '../../../core/context'
 import { mayOn, officeContextOf } from '../access'
 import { cellCounts } from '../cells'
@@ -283,10 +286,12 @@ export async function lockOrderLinesForShipping(tx: CommandTx, tenantId: string,
 
 /**
  * Inside a shipment command, after its cells' shipping locks: the order lines' locks (sorted), then each requested
- * line and size checked against its order line (409 in words): never more than ordered over the shipments that are not
- * CANCELLED or RETURNED, never anything of a line closed short.
+ * line and size checked against its order line (409 in words): never anything of a line closed short (a stop); owr-ov-d2
+ * (BLOCKS D23): more than ordered over the shipments that are not CANCELLED or RETURNED is a warning (`override/SHIP_OVER_ORDERED`)
+ * the person passes with a reason ("overs"; the act's audit rows carry it).
  */
-export async function assertOrderCaps(tx: CommandTx, tenantId: string, requests: readonly CapRequest[]): Promise<void> {
+export async function assertOrderCaps(tools: Pick<CommandTools, 'tx' | 'overridden'>, tenantId: string, requests: readonly CapRequest[], override?: OverrideInput | null): Promise<void> {
+  const { tx } = tools
   const wanted = requests.filter((request) => request.more > 0)
   if (wanted.length === 0) return
   const lineIds = [...new Set(wanted.map((request) => request.salesOrderLineId))]
@@ -300,20 +305,26 @@ export async function assertOrderCaps(tx: CommandTx, tenantId: string, requests:
   const byLine = new Map(lines.map((line) => [line.id, line]))
   const more = new Map<string, number>()
   for (const request of wanted) more.set(`${request.salesOrderLineId}|${request.size}`, (more.get(`${request.salesOrderLineId}|${request.size}`) ?? 0) + request.more)
-  const problems: string[] = []
+  const checks: CheckResult[] = []
   for (const [at, garments] of more) {
     const [lineId, size] = at.split('|') as [string, string]
     const line = byLine.get(lineId)
     if (!line) throw new InvalidStateError('An order line of these garments is gone.')
     const ordered = orderedSizes(line).find((entry) => entry.size === size)?.quantity ?? 0
-    problems.push(
-      ...orderCapProblems(
+    checks.push(
+      ...orderCapChecks(
         { label: `Order line ${line.seq} (${line.style.code} ${line.colourway.code}), size ${size}`, ordered, closedShort: line.closedShortQuantity !== null, closeShortReason: line.closeShortReason, onShipments: heldOf.get(at) ?? 0 },
         garments,
       ),
     )
   }
-  if (problems.length > 0) throw new ConflictError(problems.join(' '))
+  // One check per kind (its lines' words together): the window shows each kind once.
+  const byCode = new Map<string, CheckResult>()
+  for (const check of checks) {
+    const seen = byCode.get(check.code)
+    byCode.set(check.code, seen ? { ...seen, words: `${seen.words} ${check.words}` } : check)
+  }
+  await passChecks(tools, [...byCode.values()], override)
 }
 
 /** For the leaving command: the shipment's lines whose order line was closed short (what `closedShortAtShipProblems` reads). */

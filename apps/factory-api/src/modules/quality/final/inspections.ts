@@ -483,6 +483,8 @@ export interface UpdateBody extends Partial<SamplingPlan> {
   readonly checklist?: readonly ChecklistAnswer[] | undefined
   readonly note?: string | null | undefined
   readonly notMakerStatement?: boolean | undefined
+  /** owr-ov-d2 (BLOCKS D2): a NEW lot above the garments scanned as finished, with the reason (the override kit). */
+  readonly override?: OverrideInput | undefined
 }
 
 export async function updateInspection(caller: CommandCaller, inspectionId: string, body: UpdateBody, idempotencyKey: string | undefined) {
@@ -519,15 +521,15 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
     const counts = defectCounts(await readDefects(tx, [before.id]))
     const most = Math.max(counts.critical, counts.major, counts.minor)
     // owr-ov-d1 (BLOCKS D1 + D2): the lot was checked against the garments scanned as finished when it was opened (passed there
-    // with a reason when above them); only a NEW lot is checked again here — as before, a 400 (its "anyway" is the opening's).
+    // with a reason when above them); only a NEW lot is checked again — owr-ov-d2: as at the opening, a warning ("Inspect anyway").
     const lotCheck = plan.lotSize !== was.lotSize ? lotFinishedCheck(plan.lotSize, await finishedOf(tx, header)) : null
     const problems = [
       ...planProblems(plan, { pieces: await piecesOf(tx, header.id) }),
-      ...(lotCheck ? [{ path: 'lotSize', message: lotCheck.words }] : []),
       ...(body.checklist ? checklistProblems(body.checklist, { forDecision: false }) : []),
       ...(most > plan.sampleSize ? [{ path: 'sampleSize', message: `The defects recorded name ${most} garments of one class: the sample is at least that.` }] : []),
     ]
     if (problems.length > 0) throw invalid('The inspection is not valid.', problems)
+    await passChecks(tools, lotCheck ? [lotCheck] : [], body.override)
     const data: Prisma.InspectionUpdateInput = {
       lotSize: plan.lotSize,
       sampleSize: plan.sampleSize,

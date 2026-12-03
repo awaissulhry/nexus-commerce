@@ -234,7 +234,7 @@ export function ReleaseModal({
     if (open) setTried(false)
   }, [open])
   const problems = cell ? releaseProblems(draft, cell) : []
-  const openChecks = cell ? holdingChecks(cell.checks, { passPapers: canPassPapers }) : []
+  const openChecks = cell ? holdingChecks(cell, { passPapers: canPassPapers }) : []
   const held = !canRelease ? t('held.noRelease') : busy ? t('common.working') : cell && cell.releasable === 0 ? t('held.nothingToRelease') : openChecks.length > 0 ? t('release.heldChecks', { count: openChecks.length, check: t(`gate.${openChecks[0]!.code}`) }) : problems.length > 0 ? t(problems[0]!) : null
   const submit = () => {
     setTried(true)

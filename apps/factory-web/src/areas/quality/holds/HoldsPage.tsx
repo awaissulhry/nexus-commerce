@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+// owr-ov-d2 (BLOCKS D10): the override kit's window — a hold released without the re-inspection, with the reason.
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -100,6 +104,7 @@ function HoldsContainer() {
   const [releaseDraft, setReleaseDraft] = useState<ReleaseDraft>(RELEASE_DRAFT)
   const [assignTo, setAssignTo] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [releaseAsk, setReleaseAsk] = useState<readonly OverrideWarning[] | null>(null)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   const [dialogLines, setDialogLines] = useState<readonly string[]>([])
   const [place, setPlace] = useState<{ prefill: PlaceHoldPrefill | null } | null>(() => {
@@ -277,7 +282,7 @@ function HoldsContainer() {
   const label = (hold: Hold) => `${t(kindKey(hold.subjectType))} ${hold.subjects[0]?.label ?? '—'}`
 
   // ---- release: one hold, or several (one release each; the code is asked once) ----
-  const release = useCallback(async () => {
+  const release = useCallback(async (override?: OverrideInput) => {
     if (dialog?.kind !== 'release') return
     const ids = dialog.ids
     setBusy(true)
@@ -296,14 +301,21 @@ function HoldsContainer() {
           releaseKeys.current.set(id, key)
         }
         try {
-          const answer = await guard('release.stepUpSentence', () => releaseHold(api, id, { version: hold.version, note: releaseDraft.note.trim() || null, notMakerStatement: releaseDraft.statement }, key!))
+          const answer = await guard('release.stepUpSentence', () => releaseHold(api, id, { version: hold.version, note: releaseDraft.note.trim() || null, notMakerStatement: releaseDraft.statement, ...(override && ids.length === 1 ? { override } : {}) }, key!))
           releaseKeys.current.delete(id)
+          setReleaseAsk(null)
           replace(answer.hold)
           done += 1
           lifted += answer.workOrdersLifted.length
         } catch (error) {
           if (isStepUpCancelled(error)) throw error
           releaseKeys.current.delete(id)
+          // owr-ov-d2 (BLOCKS D10): one hold whose re-inspection is not signed — "Do it anyway…" asks why, then releases it.
+          const warnings = ids.length === 1 ? overrideWarningsOf(error) : null
+          if (warnings) {
+            setReleaseAsk(warnings)
+            return
+          }
           const words = isApiError(error) ? error.issues.map((issue) => issue.message ?? '').filter(Boolean).join(' ') || error.message : qt(problemKey(error))
           refused.push({ code: label(hold), words })
         }
@@ -582,6 +594,12 @@ function HoldsContainer() {
           void loadCounts()
           go({ open: hold.id, tab: 'hold' })
         }}
+      />
+      <DoItAnywayWindow
+        open={releaseAsk !== null}
+        onClose={() => setReleaseAsk(null)}
+        warnings={releaseAsk ?? []}
+        act={{ words: t('release.goOne'), run: (override) => void release(override), busy }}
       />
     </>
   )

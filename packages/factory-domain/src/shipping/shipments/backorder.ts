@@ -1,3 +1,5 @@
+import type { CheckResult } from '../../core/overrides'
+
 /**
  * Partial shipments and the backorder (B-W2a-48; LOG-004; SCOPE W2a rule 1: once several orders run, part of an order
  * leaves and the rest waits). Pure rules; apps/factory-api's modules/shipping/shipments reads the facts and holds them in
@@ -106,20 +108,29 @@ export interface OrderCapFacts {
   readonly onShipments: number
 }
 
+/** owr-ov-d2 (BLOCKS D23): a size shipped above what its order line ordered — overs — a warning passed with a reason. */
+export const OVER_ORDERED = 'SHIP_OVER_ORDERED'
+/** A line closed short takes none: a stop (its way on is reopening the line). */
+export const CLOSED_SHORT = 'ORDER_LINE_CLOSED_SHORT'
+
 /**
- * Why `more` garments of an order line's size cannot go on a shipment (empty: they can): a line closed short takes none
- * (its remaining pieces will not ship: reopen it first), and no size ships more than the order line ordered of it.
+ * Why `more` garments of an order line's size cannot go on a shipment (empty: they can), as the override kit's checks: a line
+ * closed short takes none (a stop: its remaining pieces will not ship, reopen it first); owr-ov-d2 (BLOCKS D23): a size
+ * above what the order line ordered of it is a WARNING ("overs", with a reason).
  */
-export function orderCapProblems(facts: OrderCapFacts, more: number): string[] {
+export function orderCapChecks(facts: OrderCapFacts, more: number): CheckResult[] {
   if (more <= 0) return []
   if (facts.closedShort) {
     const why = facts.closeShortReason?.trim() ? ` (${facts.closeShortReason.trim()})` : ''
-    return [`${facts.label} was closed short${why}: what is left of it will not ship. Reopen the line on the order first.`]
+    return [{ code: CLOSED_SHORT, words: `${facts.label} was closed short${why}: what is left of it will not ship. Reopen the line on the order first.`, overridable: false }]
   }
   const left = max0(facts.ordered - facts.onShipments)
   if (more <= left) return []
-  return [`${facts.label}: ${facts.ordered} ordered and ${facts.onShipments} on shipments already, so ${left} more can ship; ${more} asked.`]
+  return [{ code: OVER_ORDERED, words: `${facts.label}: ${facts.ordered} ordered and ${facts.onShipments} on shipments already, so ${left} more can ship; ${more} asked.`, overridable: true }]
 }
+
+/** The same in words (empty: they can). */
+export const orderCapProblems = (facts: OrderCapFacts, more: number): string[] => orderCapChecks(facts, more).map((check) => check.words)
 
 /**
  * Why a PACKED shipment cannot leave (empty: it can): it holds garments of an order line closed short after they were

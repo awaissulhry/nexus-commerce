@@ -530,6 +530,32 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     onReload: () => void load(),
   })
 
+  /** owr-ov-d2 (BLOCKS D23): a line's garments; overs (above what the order line ordered) ask why, then go. */
+  const lineQuantity = (lineId: string, quantity: number, override?: OverrideInput) => {
+    const was = current.current?.lines.find((line) => line.id === lineId)?.quantity ?? 0
+    void write(
+      async () => {
+        const changed = await changeLine(api, shipmentId, lineId, version(), quantity, override)
+        setOverrideAsk(null)
+        return changed
+      },
+      null,
+      { onRefused: askOverride(t('addLines.go', { count: Math.max(1, quantity - was) }), (next) => lineQuantity(lineId, quantity, next)) },
+    )
+  }
+
+  /** owr-ov-d2 (BLOCKS D23): garments added; overs ask why, then go. */
+  const addTheLines = (lines: { workOrderSizeId: string; quantity: number }[], override?: OverrideInput) =>
+    void write(
+      async () => {
+        const added = await addLines(api, shipmentId, version(), lines, override)
+        setOverrideAsk(null)
+        return added
+      },
+      'notice.linesAdded',
+      { onRefused: askOverride(t('addLines.go', { count: lines.reduce((sum, line) => sum + line.quantity, 0) }), (next) => addTheLines(lines, next)) },
+    )
+
   /** Buy the carrier labels (the dialog stays with what was bought). owr-ov-d1 (BLOCKS D41): our pre-check's warnings are passed with a reason. */
   const buy = (override?: OverrideInput) => {
     const key = keyOf('buyLabels')
@@ -635,11 +661,11 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         // Lines & cartons
         onPack: () => void write(async () => void (await markPacked(api, shipmentId, version())), 'notice.packed'),
         onUnpack: () => void write(async () => void (await unpack(api, shipmentId, version())), 'notice.unpacked'),
-        onLineQuantity: (lineId, quantity) => void write(() => changeLine(api, shipmentId, lineId, version(), quantity), null),
+        onLineQuantity: (lineId, quantity) => lineQuantity(lineId, quantity),
         onRemoveLine: (lineId) => void write(() => removeLine(api, shipmentId, lineId, version()), 'notice.lineRemoved'),
         // F-OP-130 (N6): the garments of another order of the customer go on through the same lines route (the API refuses them
         // in words while several orders in one shipment are held off); then every carried order's parts are read again.
-        onAddLines: (lines) => void write(() => addLines(api, shipmentId, version(), lines), 'notice.linesAdded'),
+        onAddLines: (lines) => addTheLines(lines),
         onPickOrder: (salesOrderId) => pickOrder(salesOrderId),
         // F-OP-130 (N6) → F-OS-203 (B-OS-013, X1-B2): an order other than the first leaves in ONE command — every line of it, all or
         // nothing, with the office's reason (no more line-by-line loop that could stop half way).

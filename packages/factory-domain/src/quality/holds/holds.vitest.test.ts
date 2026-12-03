@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ageDays,
+  holdReleaseStops,
   blockedWords,
   holdPreviewWords,
   isOverdue,
@@ -59,6 +60,16 @@ describe('placing a hold (QHS-074)', () => {
       'Bundle B-0001 is on hold (Quality check, since 21 Nov 2026): it is not scanned until quality releases the hold.',
     )
     expect(workOrderOnHoldWords('WO-0142', 'Quality check: wrong lot', 'its bundles are not scanned')).toBe('Work order WO-0142 is on hold (Quality check: wrong lot): its bundles are not scanned until the hold is lifted.')
+  })
+})
+
+describe('owr-ov-d2 (BLOCKS D10): an inspection hold released without the re-inspection', () => {
+  it('the re-inspection is a warning passed with a reason; four eyes, the maker and Cr VI stay stops', () => {
+    const open = holdReleaseStops(releaseChecks({ ...base, reinspectionOpen: ['WO-0142'] }))
+    expect(open).toEqual({ stops: [], warnings: [{ code: 'HOLD_REINSPECTION_OPEN', words: 'Re-inspection signed (now: missing for WO-0142).', overridable: true }] })
+    expect(holdReleaseStops(releaseChecks({ ...base, reinspectionOpen: ['WO-0142'], placedByReleaser: true })).stops.map((check) => check.key)).toEqual(['NOT_PLACER'])
+    expect(holdReleaseStops(releaseChecks({ ...base, crViOpen: ['LEA-01 PENDING'] })).stops.map((check) => check.key)).toEqual(['CR_VI'])
+    expect(holdReleaseStops(releaseChecks(base))).toEqual({ stops: [], warnings: [] })
   })
 })
 
