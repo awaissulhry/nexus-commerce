@@ -71,6 +71,29 @@ export function closeWindowEntry(id: string, history: HistoryLike = window.histo
   })
 }
 
+/**
+ * A route change while a window holds the current entry (an act in a window opens another page): the new page TAKES that entry
+ * (replaceState) instead of a new one on top — else the window's entry stays under the new page, and Back from it lands on the old
+ * page and needs one more press to leave it. Only a change of PAGE (path); a change of query (`?tab=`) is pushed as before. Installed
+ * once over the router's pushState (Next.js's app router pushes every navigation through window.history.pushState).
+ */
+export function guardRouteChanges(win: { readonly history: HistoryLike & { pushState(data: unknown, unused: string, url?: string | URL | null): void; replaceState(data: unknown, unused: string, url?: string | URL | null): void }; readonly location: { readonly href: string } }): void {
+  const history = win.history as typeof win.history & { [GUARD]?: true }
+  if (history[GUARD]) return
+  const push = history.pushState.bind(history)
+  history.pushState = function pushState(data: unknown, unused: string, url?: string | URL | null) {
+    const top = stack[stack.length - 1]
+    if (url != null && top && markOf(history.state) === top.id && pathOf(url, win.location.href) !== pathOf(win.location.href, win.location.href)) {
+      history.replaceState(data, unused, url)
+      return
+    }
+    push(data, unused, url)
+  }
+  history[GUARD] = true
+}
+const GUARD = Symbol.for('fw.windowRouteGuard')
+const pathOf = (url: string | URL, base: string): string => new URL(String(url), base).pathname.replace(/\/+$/, '') || '/'
+
 /** For tests: the windows open now (top last). */
 export const openWindowIds = (): string[] => stack.map((entry) => entry.id)
 /** For tests: how many entries wait to be taken away. */
@@ -83,6 +106,7 @@ export function useBackClosesWindow(open: boolean | undefined, onClose: (() => v
   const closable = onClose !== undefined
   useEffect(() => {
     if (!open || !closable || typeof window === 'undefined') return
+    guardRouteChanges(window)
     const id = openWindowEntry(() => close.current?.())
     return () => closeWindowEntry(id)
   }, [open, closable])

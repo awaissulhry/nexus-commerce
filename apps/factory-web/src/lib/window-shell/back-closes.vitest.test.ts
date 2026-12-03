@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { closeWindowEntry, leavingCount, openWindowEntry, openWindowIds } from './back-closes'
+import { closeWindowEntry, guardRouteChanges, leavingCount, openWindowEntry, openWindowIds } from './back-closes'
 
 /** owr-b-60 (FINISH row 3; P nav.js:7 + :19): with a window open, the browser's Back (a phone's swipe) closes the window first. */
 class FakeBrowser {
@@ -80,5 +80,57 @@ describe('owr-b-60: the browser\'s Back closes an open window first', () => {
     const parts = readFileSync(new URL('../i18n/ds-parts.tsx', import.meta.url), 'utf8')
     expect(parts).toContain('useBackClosesWindow(props.open, props.onClose)')
     expect(readFileSync(new URL('./view/WindowShell.tsx', import.meta.url), 'utf8')).toContain("from '../../i18n/ds-parts'")
+  })
+})
+
+/** A browser with addresses (the route guard reads the page's path). */
+class RoutedBrowser {
+  readonly entries: { state: unknown; url: string }[] = [{ state: { __NA: true }, url: 'http://office.test/w/A/sales/orders/o1' }]
+  index = 0
+  private readonly listeners: ((event: { readonly state: unknown }) => void)[] = []
+  readonly history = this
+  get location() { return { href: this.entries[this.index]!.url } }
+  get state(): unknown { return this.entries[this.index]!.state }
+  get length(): number { return this.index + 1 }
+  pushState(data: unknown, _unused: string, url?: string | URL | null): void {
+    this.entries.splice(this.index + 1)
+    this.entries.push({ state: data, url: url ? new URL(String(url), this.location.href).href : this.location.href })
+    this.index += 1
+  }
+  replaceState(data: unknown, _unused: string, url?: string | URL | null): void {
+    this.entries[this.index] = { state: data, url: url ? new URL(String(url), this.location.href).href : this.location.href }
+  }
+  back(): void { if (this.index === 0) return; this.index -= 1; for (const listener of this.listeners) listener({ state: this.state }) }
+  addEventListener(_type: 'popstate', listener: (event: { readonly state: unknown }) => void): void { this.listeners.push(listener) }
+  path(): string { return new URL(this.location.href).pathname }
+}
+
+describe('owr-b-60: a route change from an open window leaves no dead entry (the lead\'s case 4)', () => {
+  it('an act in a window opens another page: the new page TAKES the window\'s entry; one Back lands on the page before, without the window', () => {
+    const browser = new RoutedBrowser()
+    guardRouteChanges(browser)
+    let closed = 0
+    const id = openWindowEntry(() => (closed += 1), browser.history, browser)
+    expect(browser.length).toBe(2)
+    browser.history.pushState({ __NA: true }, '', '/w/A/sales/orders/o2') // Next.js commits the navigation
+    expect(browser.length).toBe(2)
+    expect(browser.path()).toBe('/w/A/sales/orders/o2')
+    closeWindowEntry(id, browser.history, now) // the old page (and its window) unmounts
+    expect(browser.path()).toBe('/w/A/sales/orders/o2')
+    browser.back()
+    expect(browser.path()).toBe('/w/A/sales/orders/o1')
+    expect(browser.length).toBe(1)
+    expect(closed).toBe(0)
+  })
+
+  it('a change of query only (?tab=) while a window is open is pushed as before; without a window nothing changes', () => {
+    const browser = new RoutedBrowser()
+    guardRouteChanges(browser)
+    const id = openWindowEntry(() => undefined, browser.history, browser)
+    browser.history.pushState({ __NA: true }, '', '/w/A/sales/orders/o1?tab=lines')
+    expect(browser.length).toBe(3)
+    closeWindowEntry(id, browser.history, now)
+    browser.history.pushState({ __NA: true }, '', '/w/A/home/today')
+    expect(browser.length).toBe(4)
   })
 })
