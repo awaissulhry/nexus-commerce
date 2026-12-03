@@ -75,7 +75,7 @@ describe('the steps (factory-db: a repair is released with at least one operatio
   })
 
   it("the release: a repair's own answers", () => {
-    expect(repairNotRequired('DEPOSIT')).toEqual({ code: 'DEPOSIT', state: 'NOT_REQUIRED', message: 'A repair is no new sale: no deposit is checked.', problems: [] })
+    expect(repairNotRequired('BOM')).toEqual({ code: 'BOM', state: 'NOT_REQUIRED', message: 'A repair plans no BOM material: what it uses is issued to it by hand.', problems: [] })
     expect(repairWorkCentreCheck('A1', [])).toMatchObject({ state: 'BLOCKED', message: 'The repair names no step: choose the routing steps it needs.' })
     expect(repairWorkCentreCheck('A1', [{ seq: 20, code: 'SEW', name: 'sew', workCentreKind: 'SEWING', workCentreCode: 'SEW', workCentreStatus: 'ACTIVE' }])).toMatchObject({ state: 'OK' })
     expect(repairWorkCentreCheck('A1', [{ seq: 30, code: 'QC', name: 'qc', workCentreKind: 'INSPECTION', workCentreCode: 'QC-OLD', workCentreStatus: 'ARCHIVED' }])).toMatchObject({

@@ -6,7 +6,7 @@ import type { BomGap, MissingWorkCentre } from './spec'
 
 /**
  * The release check of a work order (B-W1-38; plan A1 §2.5 "Work order": release needs the style revision RELEASED,
- * the frozen spec written, the deposit gate passed, material available or a planner override with a reason, and a
+ * the frozen spec written, material available or a planner override with a reason, and a
  * certificate covering style, colour and size for PPE; design 02 "Release check": every failed condition in plain
  * words), pure. One function answers both the record's checklist and the release command, so the screen never says a
  * release would pass that the command refuses. The API loads the facts (in the release's transaction for the release).
@@ -19,8 +19,6 @@ import type { BomGap, MissingWorkCentre } from './spec'
  *   WORK_CENTRES    every kind of work the routing needs has an ACTIVE work centre on the site
  *   BOM             every cell's size and colourway is in the revision's BOM
  *   CELLS           at least one cell, every size in the style's range
- *   DEPOSIT         every order of the cells that requires a deposit has it PAID or WAIVED, and none still open
- *                   (the deposit gate, ported: "Production waits for a PAID or WAIVED deposit request of the order")
  *   MATERIAL        for each material and colour: what the work order still needs (planned less already issued to
  *                   it) is covered by the site's usable stock (a RELEASED lot, with Cr VI PASS when the leather needs
  *                   the test; stock without a lot) less what the site's other released work orders still need of it;
@@ -33,7 +31,9 @@ import type { BomGap, MissingWorkCentre } from './spec'
  */
 
 // B-W2a-46: HOLDS (./blockers).
-export const RELEASE_CHECKS = ['REVISION', 'LABEL_TEMPLATE', 'CERTIFICATE', 'WORK_CENTRES', 'BOM', 'CELLS', 'DEPOSIT', 'MATERIAL', 'BATCH_NUMBER', 'HOLDS'] as const
+// owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype": rec.js:458 only a hold or a basket problem stops an order; an open
+// deposit waits on the customer, rec.js:519): no DEPOSIT check — production never waits for the deposit (the money stays: sales/deposits).
+export const RELEASE_CHECKS = ['REVISION', 'LABEL_TEMPLATE', 'CERTIFICATE', 'WORK_CENTRES', 'BOM', 'CELLS', 'MATERIAL', 'BATCH_NUMBER', 'HOLDS'] as const
 export type ReleaseCheckCode = (typeof RELEASE_CHECKS)[number]
 
 export const CHECK_STATES = ['OK', 'BLOCKED', 'NOT_REQUIRED', 'OVERRIDDEN'] as const
@@ -160,50 +160,6 @@ export function cellsCheck(cells: readonly { readonly id: string; readonly label
     )
   }
   return ok('CELLS', `${cells.length} cell(s) to make.`)
-}
-
-// ---- the deposit gate -------------------------------------------------------------------------------------------------
-
-export const DEPOSIT_STATUSES = ['OPEN', 'PAID', 'WAIVED', 'CANCELLED'] as const
-export type DepositStatus = (typeof DEPOSIT_STATUSES)[number]
-
-export interface DepositFacts {
-  readonly orderId: string
-  readonly orderNumber: string
-  /** SalesOrder.depositRequired. */
-  readonly depositRequired: boolean
-  /** The order's deposit requests (by the order, or by the accepted version it was made from). */
-  readonly requests: readonly { readonly status: DepositStatus; readonly dueDate: BusinessDate }[]
-}
-
-/** One order's deposit gate: passed, or why not. */
-export function depositGate(order: DepositFacts): { readonly passed: boolean; readonly message: string } {
-  if (!order.depositRequired) return { passed: true, message: `${order.orderNumber} requires no deposit.` }
-  const live = order.requests.filter((request) => request.status !== 'CANCELLED')
-  if (live.length === 0) return { passed: false, message: `${order.orderNumber} requires a deposit and has no deposit request: ask for it first.` }
-  const open = live.filter((request) => request.status === 'OPEN')
-  if (open.length > 0) {
-    const due = open.map((request) => request.dueDate).sort()[0]!
-    return { passed: false, message: `${order.orderNumber} waits for its deposit (due ${due}): production starts when it is paid or waived.` }
-  }
-  return { passed: true, message: `${order.orderNumber}'s deposit is ${live.every((request) => request.status === 'WAIVED') ? 'waived' : 'paid'}.` }
-}
-
-export function depositCheck(orders: readonly DepositFacts[], kind = 'SIZE_GRID'): ReleaseCheck {
-  // B-W2b-284: a SAMPLE work order of an internal or uncharged round makes no order line: no order, so no deposit applies.
-  if (orders.length === 0 && kind === 'SAMPLE') return { code: 'DEPOSIT', state: 'NOT_REQUIRED', message: 'The sample work order makes no order line: no deposit applies.', problems: [] }
-  if (orders.length === 0) return blocked('DEPOSIT', 'The work order makes no order line, so no deposit can be checked.')
-  const gates = orders.map((order) => ({ order, gate: depositGate(order) }))
-  const failed = gates.filter((entry) => !entry.gate.passed)
-  if (failed.length > 0) {
-    return blocked(
-      'DEPOSIT',
-      failed.map((entry) => entry.gate.message).join(' '),
-      failed.map((entry) => ({ path: `orders/${entry.order.orderId}/deposit`, message: entry.gate.message })),
-    )
-  }
-  if (orders.every((order) => !order.depositRequired)) return { code: 'DEPOSIT', state: 'NOT_REQUIRED', message: gates.map((entry) => entry.gate.message).join(' '), problems: [] }
-  return ok('DEPOSIT', gates.map((entry) => entry.gate.message).join(' '))
 }
 
 // ---- material availability ------------------------------------------------------------------------------------------

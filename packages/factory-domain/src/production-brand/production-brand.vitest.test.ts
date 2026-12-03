@@ -173,7 +173,7 @@ describe('B-PR-13 waiting on: the customer reads only you or us', () => {
   const at = (iso: string) => new Date(iso)
 
   it('the first owner with a blocker wins (customer, supplier, workshop, us), since its earliest blocker; none: us', () => {
-    expect(waitingOn([{ kind: 'SUBCONTRACT', since: at('2026-11-01T08:00:00Z') }, { kind: 'APPROVAL', since: at('2026-11-10T08:00:00Z') }, { kind: 'DEPOSIT', since: at('2026-11-05T08:00:00Z') }])).toEqual({ on: 'BRAND', since: at('2026-11-05T08:00:00Z') })
+    expect(waitingOn([{ kind: 'SUBCONTRACT', since: at('2026-11-01T08:00:00Z') }, { kind: 'APPROVAL', since: at('2026-11-10T08:00:00Z') }, { kind: 'PARTNER_TASK', since: at('2026-11-05T08:00:00Z') }])).toEqual({ on: 'BRAND', since: at('2026-11-05T08:00:00Z') })
     expect(waitingOn([{ kind: 'BRAND_REQUEST', since: null }, { kind: 'MATERIAL_SHORT', since: at('2026-11-02T08:00:00Z') }, { kind: 'SUBCONTRACT', since: null }])).toEqual({ on: 'SUPPLIER', since: at('2026-11-02T08:00:00Z') })
     expect(waitingOn([{ kind: 'QUALITY_HOLD', since: null }, { kind: 'SUBCONTRACT', since: null }])).toEqual({ on: 'WORKSHOP', since: null })
     expect(waitingOn([{ kind: 'BRAND_REQUEST', since: at('2026-11-03T08:00:00Z') }])).toEqual({ on: 'US', since: at('2026-11-03T08:00:00Z') })
@@ -704,7 +704,7 @@ describe('B-OO-011 one place per waiting row: HOLD, DATE or REQUEST, keyed on ki
   it('every blocker kind has a place, as the plan lists them', () => {
     for (const kind of BLOCKER_KINDS) expect(BLOCKER_PLACES).toContain(BLOCKER_PLACE[kind])
     const kindsIn = (place: string) => BLOCKER_KINDS.filter((kind) => placeOf({ kind }) === place).sort()
-    expect(kindsIn('HOLD')).toEqual(['BRAND_PAUSE', 'DEPOSIT', 'NONCONFORMANCE', 'NO_MOVE', 'QUALITY_HOLD', 'RELEASE_CHECK'])
+    expect(kindsIn('HOLD')).toEqual(['BRAND_PAUSE', 'NONCONFORMANCE', 'NO_MOVE', 'QUALITY_HOLD', 'RELEASE_CHECK'])
     expect(kindsIn('DATE')).toEqual(['CUSTOMER_MATERIAL', 'GATE', 'MATERIAL_SHORT', 'SUBCONTRACT'])
     // B-OC-002 (L11): a revision the customer said no to waits on us, a request (the one list with Overview's card).
     expect(kindsIn('REQUEST')).toEqual(['APPROVAL', 'BRAND_REQUEST', 'PARTNER_TASK', 'REVISION_REFUSED'])
@@ -737,10 +737,10 @@ describe('B-OO-011 one place per waiting row: HOLD, DATE or REQUEST, keyed on ki
       { kind: 'BRAND_REQUEST', since: at('2026-11-03T08:00:00Z'), sub: 'REPROMISE' },
       { kind: 'NO_MOVE', since: at('2026-11-04T08:00:00Z') },
       { kind: 'GATE', since: at('2026-11-02T08:00:00Z') },
-      { kind: 'DEPOSIT', since: at('2026-11-06T08:00:00Z') },
+      { kind: 'APPROVAL', since: at('2026-11-06T08:00:00Z') },
       { kind: 'PARTNER_TASK', since: at('2026-11-05T08:00:00Z') },
     ]
-    // The customer first (its deposit and its portal task), since the earliest of them — whatever card each row lives on.
+    // The customer first (its yes and its portal task), since the earliest of them — whatever card each row lives on.
     expect(waitingOn(blockers)).toEqual({ on: 'BRAND', since: at('2026-11-05T08:00:00Z') })
     // The same rows grouped by place, put back together in any order: the same answer.
     const byPlace = BLOCKER_PLACES.flatMap((place) => blockers.filter((blocker) => placeOf(blocker) === place))

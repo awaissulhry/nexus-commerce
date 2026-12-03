@@ -155,7 +155,6 @@ export const ORDER_EVENTS = [
   // B-PR-30a/30b: decided for the customer (it no longer waits on them), its answer put back (a refused new date no longer waits on us).
   'approval_request.decided_for_party',
   'approval_request.reversed',
-  'deposit_request.waived',
   'production_issue.raised',
   'production_issue.answered',
   // B-PR-28: the follow-up task of a new date the customer did not accept (only such a task names orders: ordersOfEvent).
@@ -814,7 +813,6 @@ export async function ordersOfEvent(db: Reader, event: Pick<EventEnvelope, 'type
     // B-PR-26
     case 'order_change_request.countered':
     case 'order_change_request.counter_answered':
-    case 'deposit_request.waived':
     case 'customer_material.changed': // B-PT-016
       return { orderIds: asStrings([text('orderId')]), hold: null }
     case 'order_gate.changed':

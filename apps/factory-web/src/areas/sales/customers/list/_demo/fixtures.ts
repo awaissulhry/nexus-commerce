@@ -155,7 +155,7 @@ export function bandOf(model: CustomersWorkModel, limited = false): PartyWorkBan
   return {
     groups,
     needsUs: { requests: all.reduce((sum, work) => sum + work.requests.open, 0), replies: all.reduce((sum, work) => sum + (work.replies ?? 0), 0), late: all.reduce((sum, work) => sum + work.late, 0), repliesComplete: true },
-    notSent: { waitsForYes: all.reduce((sum, work) => sum + work.waitsForYes, 0), waitsForDeposit: 3 },
+    notSent: { waitsForYes: all.reduce((sum, work) => sum + work.waitsForYes, 0) },
     limited,
   }
 }

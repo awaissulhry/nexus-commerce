@@ -521,7 +521,6 @@
           "WORK_CENTRES": "work centres",
           "BOM": "bill of materials",
           "CELLS": "cells",
-          "DEPOSIT": "deposit",
           "MATERIAL": "material",
           "BATCH_NUMBER": "batch number series"
         },

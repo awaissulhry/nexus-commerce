@@ -337,7 +337,7 @@ const STRIP_READY: WorkReads = {
     value: {
       ...BOARD,
       byPhase: ORDER_PHASES.map((phase) => ({ phase, count: DESIGN_PHASES[phase] })),
-      notSent: { waitsForYes: 0, waitsForDeposit: 1 },
+      notSent: { waitsForYes: 0 },
       tiles: BOARD.tiles.map((tile) => (tile.key === 'late' ? { ...tile, count: 1 } : tile.key === 'waitingForDeposit' ? { ...tile, count: 1 } : tile)),
     },
   },
@@ -489,7 +489,7 @@ function seedReads(rows: readonly OrderRow[], phases: PhaseCounts, waits: SeedWa
         ...BOARD,
         byStatus: statuses.map((status) => ({ status, count: rows.filter((row) => row.status === status).length })),
         byPhase: ORDER_PHASES.map((phase) => ({ phase, count: phases[phase] })),
-        notSent: { waitsForYes: waits.yes ?? 0, waitsForDeposit: waits.deposit ?? 0 },
+        notSent: { waitsForYes: waits.yes ?? 0 },
         tiles: BOARD.tiles.map((tile) => ({ ...tile, count: tile.key === 'late' ? (waits.late ?? 0) : tile.key === 'waitingForDeposit' ? (waits.deposit ?? 0) : 0 })),
       },
     },
@@ -1057,7 +1057,7 @@ function boardOfStates(byStatus: Partial<Record<OrderRow['status'], number>>): W
       ...BOARD,
       byStatus: (Object.entries(byStatus) as Array<[OrderRow['status'], number]>).map(([status, count]) => ({ status, count })),
       byPhase: ORDER_PHASES.map((phase) => ({ phase, count: phases[phase] })),
-      notSent: { waitsForYes: 0, waitsForDeposit: 0 },
+      notSent: { waitsForYes: 0 },
       tiles: BOARD.tiles.map((tile) => ({ ...tile, count: 0 })),
     },
   }

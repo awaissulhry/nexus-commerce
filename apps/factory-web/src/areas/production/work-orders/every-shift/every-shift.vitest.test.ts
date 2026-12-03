@@ -24,7 +24,7 @@ describe('Release N', () => {
   })
 
   it('a held row says the checks that hold it, else its state, else why it was refused', () => {
-    expect(refusedWords({ code: 'held', field: 'status', status: 'DRAFT', reasons: ['DEPOSIT', 'MATERIAL'] })).toEqual({ checks: ['DEPOSIT', 'MATERIAL'], key: 'release.heldBy' })
+    expect(refusedWords({ code: 'held', field: 'status', status: 'DRAFT', reasons: ['CELLS', 'MATERIAL'] })).toEqual({ checks: ['CELLS', 'MATERIAL'], key: 'release.heldBy' })
     expect(refusedWords({ code: 'held', status: 'CANCELLED' })).toEqual({ checks: [], key: 'release.heldState' })
     expect(refusedWords({ code: 'stale' })).toEqual({ checks: [], key: 'release.refusal.stale' })
   })

@@ -26,7 +26,7 @@ const band = (over: Partial<Record<string, { customers: number; orders: number |
     { group: 'DONE', customers: 1, orders: 1, ...over.DONE },
   ] as PartyWorkBand['groups'],
   needsUs: { requests: 1, replies: 1, late: 1, repliesComplete: true },
-  notSent: { waitsForYes: 1, waitsForDeposit: 0 },
+  notSent: { waitsForYes: 1 },
   limited: false,
 })
 

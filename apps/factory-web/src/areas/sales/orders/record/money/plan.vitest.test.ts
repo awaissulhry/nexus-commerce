@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { depositGate as domainGate } from '@nexus/factory-domain/production/work-orders/release'
 import { LOCALES } from '../../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../../lib/i18n/messages'
 import { canOf, deposit, order, PAID, SCHEDULE, SCHEDULE_NONE, SCHEDULE_OPEN, SENT_LINK, SETTLEMENT_SHIPPED, TD02, TODAY } from '../../_demo/fixtures' // F-OM-fx5w: + SETTLEMENT_SHIPPED
@@ -388,25 +387,8 @@ describe('F-OM-103: the head\'s answer', () => {
   })
 })
 
-describe('F-OM-103 (M3-B3): the web gate = the release\'s gate (factory-domain production/work-orders/release.ts depositGate)', () => {
-  const cases: { name: string; required: boolean; requests: DepositRequest[] }[] = [
-    { name: 'not needed', required: false, requests: [] },
-    { name: 'never asked', required: true, requests: [] },
-    { name: 'open', required: true, requests: [deposit()] },
-    { name: 'paid', required: true, requests: [PAID] },
-    { name: 'waived', required: true, requests: [deposit({ status: 'WAIVED' })] },
-    { name: 'cancelled only', required: true, requests: [deposit({ status: 'CANCELLED' })] },
-    { name: 'paid + an extra open', required: true, requests: [PAID, deposit({ id: 'extra', dueDate: '2026-11-25' })] },
-    { name: 'waived + paid', required: true, requests: [deposit({ id: 'w', status: 'WAIVED' }), PAID] },
-    { name: 'the balance before shipping is not the deposit', required: true, requests: [deposit({ id: 'b', stepKind: 'BEFORE_SHIPPING' })] },
-  ]
-  it.each(cases)('$name', ({ required, requests }) => {
-    const web = depositGate({ depositRequired: required, chain: { ...order().chain, depositRequests: requests } })
-    // The release reads the order's deposit requests only (not the balance's own request: ORDER_DEPOSIT_ONLY).
-    const server = domainGate({ orderId: 'o', orderNumber: 'SO-1', depositRequired: required, requests: requests.filter((request) => request.stepKind !== 'BEFORE_SHIPPING').map((request) => ({ status: request.status, dueDate: request.dueDate as never })) })
-    expect(web.state === 'NOT_NEEDED' || web.state === 'PAID' || web.state === 'WAIVED', `web ${web.state}`).toBe(server.passed)
-  })
-})
+// owr-s2-f15dep (the Owner's word 2026-12-03): the release has no deposit gate any more, so "the web gate = the release's gate" is gone;
+// the web's deposit state is money only (part b).
 
 describe('F-OM-103: the words', () => {
   it('exist in both languages (every kind, pill, due, note, act, hand act, next and answer)', () => {
@@ -445,8 +427,7 @@ describe('F-OM-fx5w: the walk\'s gaps in Payments', () => {
     expect(model.answer).toEqual([{ key: 'moneyTab.plan.answer.nextDue', words: { what: { key: 'moneyTab.plan.next.EXTRA' } }, days: { date: '2026-11-23' } }])
     // Without the plan read's change: still the extra deposit (the order's terms ask none).
     expect(kinds(plan(value, { schedule: SCHEDULE_NONE }).rows)).toEqual(['EXTRA'])
-    // The release's own gate passes it (no deposit required), and the web gate says the same.
-    expect(domainGate({ orderId: 'o', orderNumber: 'SO-1', depositRequired: false, requests: [{ status: 'OPEN', dueDate: '2026-11-23' as never }] }).passed).toBe(true)
+    // The web's deposit state: none needed (owr-s2-f15dep: the release has no deposit gate any more).
     expect(depositGate(value).state).toBe('NOT_NEEDED')
     // With a deposit required the same extra deposit holds new work orders: the note stays.
     const required = plan(withRequests(order('IN_PRODUCTION'), [PAID, EXTRA]), { schedule: { ...SCHEDULE, requests: fromChange } })
