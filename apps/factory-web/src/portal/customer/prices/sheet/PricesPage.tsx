@@ -15,6 +15,9 @@ import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../.
 import { portalDoorOf } from '../agreed/model'
 import { OwnPriceClearOnOrder, readPortalPrices, runPortalPricesAct } from './api'
 import { AGREED_PATH, mayTakeOf, portalActsOf, portalOrderHref } from './model'
+import { usePricesRowActs } from './use-row-acts'
+import { DRAFT_NS } from '../../../../lib/order-draft/words'
+import { SHEET_NS } from '../../orders/sheet/view/SheetParts'
 
 /**
  * owr-s4-4 step 4.2 — the customer's Orders › Prices (`/p/<party>/prices?tab=`; design § 5c; prototype sheet.js `pricesPage('portal')`,
@@ -24,7 +27,8 @@ import { AGREED_PATH, mayTakeOf, portalActsOf, portalOrderHref } from './model'
  */
 export function PortalPricesPage() {
   return (
-    <WithMessages namespaces={[NS, AGREED_NS, 'lists']}>
+    // owr-s4-f7 (PORTAL H11): S2's sheet words and "Review and send" — the act column acts in place with them.
+    <WithMessages namespaces={[NS, AGREED_NS, 'lists', SHEET_NS, DRAFT_NS]}>
       <Door />
     </WithMessages>
   )
@@ -99,9 +103,12 @@ function Open() {
   )
   const hrefOf = useCallback((order: Parameters<typeof portalOrderHref>[1], act?: Parameters<typeof portalOrderHref>[2]) => portalOrderHref(frame.prefix, order, act), [frame.prefix])
   const acts = useMemo(() => portalActsOf(frame.me.permissions, frame.me.preview), [frame.me.permissions, frame.me.preview])
+  // owr-s4-f7 (PORTAL H11): Send…, Withdraw and Ask to cancel act here, as S2's Orders sheet.
+  const rowActs = usePricesRowActs(useCallback(() => load(false), [load]))
 
   return (
     <div className="fw-prs-page">
+      {rowActs.parts}
       <PricesSheet
         door="portal"
         read={prices.read}
@@ -120,6 +127,7 @@ function Open() {
         note={<PricesNote door="portal" agreedHref={`${frame.prefix}${AGREED_PATH}`} year={new Date().getFullYear()} />}
         hrefOf={hrefOf}
         onAct={onAct}
+        onRowAct={rowActs.onRowAct}
       />
     </div>
   )

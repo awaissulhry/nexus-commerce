@@ -64,7 +64,8 @@ export interface StyleQuery {
   draftRevision?: boolean
   /** owr-s4-14b (look SP-2): only drafts — true: would release now ("Ready for release"); false: with things before release ("Drafts"). */
   ready?: boolean
-  productType?: string
+  /** owr-s4-f1 (finish row 1): only the products of this product type of the factory's own. */
+  productTypeProfileId?: string
   ppeCategory?: string
   /** owb-pd4 (step 4.1): the family "Made for ⟨customer⟩" (the customer's party id). */
   brandPartyId?: string
@@ -89,7 +90,7 @@ export function listStyles(api: ApiClient, query: StyleQuery): Promise<StylePage
       status: query.status ?? 'OPEN',
       draftRevision: query.draftRevision === undefined ? undefined : String(query.draftRevision),
       ready: query.ready === undefined ? undefined : String(query.ready),
-      productType: query.productType || undefined,
+      productTypeProfileId: query.productTypeProfileId || undefined,
       ppeCategory: query.ppeCategory || undefined,
       brandPartyId: query.brandPartyId || undefined,
       family: query.family || undefined,
@@ -147,6 +148,8 @@ export interface NewStyleInput {
   code: string
   name: string
   productType: StyleView['productType']
+  /** owr-s4-f1: the factory's own product type (its kind is `productType`); null: none. */
+  productTypeProfileId: string | null
   season: string | null
   brandPartyId: string | null
   sizeScaleId: string

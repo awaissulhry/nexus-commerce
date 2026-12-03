@@ -292,3 +292,19 @@ describe('owb-fl-lm7 — the route window\'s "for whom" (P/fsteps.js fsEditModal
     expect(html).not.toMatch(/All baskets of the order[^<]*<bdi>/)
   })
 })
+
+describe('owr-s5-f2 — a route change\'s steps for My record (P fsteps.js:101, prod.js:259 stepsWord)', () => {
+  it('the kept steps in order, the added departments before the last step, the last; a skipped step is left out', async () => {
+    const { routeStepsOf } = await import('./model')
+    const dept = (id: string, no: number, shortName: string) => ({ id, no, shortName }) as unknown as import('../../../lib/department/model').Department
+    const step = (operationId: string, d: ReturnType<typeof dept>, skipped = false) => ({ operationId, dept: d, departmentId: d.id ?? null, name: operationId, skipped, added: false })
+    const view = { ahead: [step('op-4', dept('d-4', 4, 'Stitching')), step('op-5', dept('d-5', 5, 'Quality'), true)], last: step('op-6', dept('d-6', 6, 'Packing')), changed: true, canSave: true }
+    const extra = dept('d-3', 3, 'Patch & print')
+    expect(routeStepsOf(view, ['d-3'], (id) => (id === 'd-3' ? extra : null))).toEqual([
+      { no: 4, name: 'Stitching', id: 'd-4' },
+      { no: 3, name: 'Patch & print', id: 'd-3' },
+      { no: 6, name: 'Packing', id: 'd-6' },
+    ])
+    expect(routeStepsOf({ ...view, last: null }, ['d-unknown'], () => null)).toEqual([{ no: 4, name: 'Stitching', id: 'd-4' }])
+  })
+})

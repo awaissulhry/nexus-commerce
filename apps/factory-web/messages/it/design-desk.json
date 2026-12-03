@@ -71,7 +71,8 @@
     "none": "Nessun operaio ti aspetta.",
     "state": {
       "ASKED": "Chiesta",
-      "TAKEN": "Ci sta lavorando"
+      "TAKEN": "Ci sta lavorando",
+      "WITH_CUSTOMER": "Dal cliente"
     },
     "take": "La prendo io",
     "done": "Fatto — avvisa l’operaio…",

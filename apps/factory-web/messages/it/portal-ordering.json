@@ -20,10 +20,9 @@
   "start": {
     "keeps": "Scegliere un modo mantiene quanto è già nella bozza.",
     "draftsFailed": "Non è stato possibile leggere le vostre bozze.",
-    "draft_one": "Del {day} · {count} prodotto",
-    "draft_other": "Del {day} · {count} prodotti",
-    "draftRef_one": "{ref} · del {day} · {count} prodotto",
-    "draftRef_other": "{ref} · del {day} · {count} prodotti"
+    "byFactory": "la fabbrica",
+    "lines_one": "{count} riga",
+    "lines_other": "{count} righe"
   },
   "head": {
     "title": "Dati dell'ordine",
@@ -418,8 +417,6 @@
   "ordersSheet": {
     "noSubject": "Ancora nessun oggetto",
     "deleteOne": "Eliminate la bozza «{title}»? Non è stata inviata. La fabbrica non l’ha mai vista.",
-    "deleteAll_one": "Eliminate {count} bozza? Non è stata inviata. La fabbrica non l’ha mai vista.",
-    "deleteAll_other": "Eliminate {count} bozze? Non sono state inviate. La fabbrica non le ha mai viste.",
     "cancel": "Annulla",
     "delete": "Eliminate",
     "drafts_one": "{count} bozza di un nuovo ordine",
@@ -430,7 +427,7 @@
     "notSent": "Non inviate. La fabbrica non vede una bozza.",
     "deleteDrafts": "Eliminate le bozze",
     "busy": "Ci stiamo lavorando…",
-    "sentOne": "Inviato: il vostro ordine · {title}.",
+    "sentOne": "Inviato: {number} · {title}.",
     "sentMany_one": "Inviato: {count} ordine.",
     "sentMany_other": "Inviati: {count} ordini.",
     "sentBody": "La fabbrica lo ha.",
@@ -502,6 +499,20 @@
     "bulkLinked_one": "{count} ordine collegato al vostro cliente.",
     "bulkLinked_other": "{count} ordini collegati al vostro cliente.",
     "bulkNoneLinked": "Nessun ordine scelto si è potuto collegare.",
-    "prices": "Prezzi"
+    "prices": "Prezzi",
+    "sentOneCut": "Inviato: {number} · {title}",
+    "sentManyNamed_one": "Inviato: {count} ordine ({names}).",
+    "sentManyNamed_other": "Inviati: {count} ordini ({names}).",
+    "sentBodyRemake": "La fabbrica lo ha, come rifacimento di {number}.",
+    "sentPricesListed_one": "È anche nella vostra pagina Prezzi: {count} riga con il prezzo concordato.",
+    "sentPricesListed_other": "È anche nella vostra pagina Prezzi: {count} righe con il prezzo concordato.",
+    "del": {
+      "title_one": "Eliminare questa bozza?",
+      "title_other": "Eliminare le bozze selezionate?",
+      "body_one": "La bozza non è mai stata inviata. La fabbrica non ne ha traccia. Non si può recuperare.",
+      "body_other": "Si eliminano solo le bozze. Non sono mai state inviate. Gli ordini inviati restano.",
+      "go_one": "Eliminate la bozza",
+      "go_other": "Eliminate le bozze"
+    }
   }
 }

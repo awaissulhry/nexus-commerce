@@ -12,8 +12,8 @@ import { ChainsView } from './view/ChainsView'
 const chain: Chain = {
   line: { id: 'line-1', code: 'L1', name: 'Chain 1' },
   steps: [
-    { operationId: 'op-cut', name: 'Cutting', department: null, waiting: 0, done: 48, slowest: false },
-    { operationId: 'op-sew', name: 'Stitching', department: null, waiting: 24, done: 24, slowest: true },
+    { operationId: 'op-cut', name: 'Cutting', nameI18n: {}, department: null, waiting: 0, done: 48, slowest: false },
+    { operationId: 'op-sew', name: 'Stitching', nameI18n: {}, department: null, waiting: 24, done: 24, slowest: true },
   ],
   lots: [{ workOrderSizeId: 'size-m', model: 'Hoodie Example', size: 'M', quantity: 48, bundleSize: 12, perStep: [{ operationId: 'op-cut', done: 48, waiting: 0 }, { operationId: 'op-sew', done: 24, waiting: 24 }] }],
 }

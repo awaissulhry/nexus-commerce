@@ -204,7 +204,7 @@ describe('the line\'s picture and "Changed on the floor"', () => {
       frozen: true,
       may: { pick: false, exception: false },
       lines: [
-        { lineId: 'line-1', seq: 1, product: jacket, source: 'REVISION', steps: leather, picture: { fileId: 'file-1', url: 'https://files.example.com/small/file-1.webp?sig=demo' }, floorChanged: true },
+        { lineId: 'line-1', seq: 1, product: jacket, source: 'REVISION', steps: leather, picture: { fileId: 'file-1', url: 'https://files.example.com/small/file-1.webp?sig=demo' }, floorChanged: true, floorChange: { baskets: [{ name: 'B-0405', steps: ['Pattern', 'Cutting', 'Stitching'] }], why: 'REDO', by: 'Tilde Team-leader', byHidden: false } },
         { lineId: 'line-2', seq: 2, product: jacket, source: 'REVISION', steps: leather, picture: null, floorChanged: false },
         // an answer from before owb-pd-lm11s: no picture, no flag
         { lineId: 'line-3', seq: 3, product: jacket, source: 'REVISION', steps: leather },
@@ -216,12 +216,21 @@ describe('the line\'s picture and "Changed on the floor"', () => {
     const rows = lineRowsOf(withExtras(), looks, fixed, unknown)
     expect(rows.map((row) => row.picture)).toEqual(['https://files.example.com/small/file-1.webp?sig=demo', null, null])
     expect(rows.map((row) => row.floorChanged)).toEqual([true, false, false])
+    // owr-s5-f2 (FLOOR finish audit row 6): the change itself, its steps joined as P's stepsWord
+    expect(rows.map((row) => row.floorChange)).toEqual([{ baskets: [{ name: 'B-0405', steps: 'Pattern → Cutting → Stitching' }], why: 'REDO', by: 'Tilde Team-leader' }, null, null])
+  })
+  it('owr-s5-f2 — drawn under the route: "Changed on the floor: B-0405 ‹steps› · why: work again · ‹who›" (P fsteps.js:197)', () => {
+    const html = render(createElement(LineRoutesView, { model: model(withExtras()), actions }))
+    expect(html).toContain('Changed on the floor: B-0405 Pattern → Cutting → Stitching · why: work again')
+    expect(html).toContain('<bdi>Tilde Team-leader</bdi>')
   })
   it('drawn: the picture (or a quiet tile) first in each row; the orange flag only on the line the floor changed', () => {
     const html = render(createElement(LineRoutesView, { model: model(withExtras()), actions }))
     expect(html).toContain('src="https://files.example.com/small/file-1.webp?sig=demo"')
     expect(html.match(/class="fw-lr-pic"/g)?.length).toBe(3)
-    expect(textOf(html).match(/Changed on the floor/g)?.length).toBe(1)
+    // owr-s5-f2 (pin moved; FLOOR finish audit row 6): the flag once, and the floor's change line under the route of that line
+    expect(textOf(html).match(/Changed on the floor(?!:)/g)?.length).toBe(1)
+    expect(textOf(html).match(/Changed on the floor:/g)?.length).toBe(1)
     expect(textOf(html)).toContain('It shows here.')
   })
 })

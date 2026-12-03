@@ -43,6 +43,7 @@
     "state": {
       "asked": "Chiesto",
       "taken": "Ci sta lavorando",
+      "customer": "Dal cliente",
       "answered": "Risposto"
     },
     "answered": "Risposto",
@@ -223,6 +224,10 @@
         "teamAsk": "Il team chiede aiuto",
         "teamMissing": "Persone assenti",
         "tell": "Di' all'ufficio",
+        "askDesigner": "Chiesto al designer",
+        "askLeader": "Chiesto al caposquadra",
+        "given": "Dato a",
+        "route": "Percorso cambiato",
         "other": "Azione"
       },
       "to": {
