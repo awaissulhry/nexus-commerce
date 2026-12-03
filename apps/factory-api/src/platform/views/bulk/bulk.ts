@@ -85,7 +85,7 @@ function factsOf(caller: CommandCaller, target: AnyBulkTarget, fields: Fields, r
 
 type RefusalView = { code: BulkRefusal['code']; field: string | null; status: string | null; reasons?: string[] }
 const refusalView = (refusal: BulkRefusal | null): RefusalView | null =>
-  refusal ? { code: refusal.code, field: refusal.field ?? null, status: refusal.status ?? null, ...(refusal.reasons ? { reasons: [...refusal.reasons] } : {}) } : null
+  refusal ? { code: refusal.code, field: refusal.field ?? null, status: refusal.status ?? null, ...(refusal.reasons ? { reasons: [...refusal.reasons] } : {}), ...(refusal.passable ? { passable: true } : {}) } : null
 
 /** B-W2b-51: a target whose rows are heavy to read reaches fewer rows at once (400 in words). */
 function assertRows(target: AnyBulkTarget, count: number, path: string): void {

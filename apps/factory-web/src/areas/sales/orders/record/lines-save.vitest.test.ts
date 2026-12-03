@@ -123,7 +123,8 @@ describe('F-OL-03: the container — only my changes sent, the ask after a ticke
   it('the sources say it', () => {
     const hook = read('./use-lines-draft.ts')
     expect(hook).toContain('lines: bodyLinesOf(historyRef.current.draft, order)')
-    expect(hook).toContain('askCustomer: ask }, idempotency)')
+    // owr-ov-b2 (BLOCKS B45): the same ask, and the kit's reason when "Change anyway" sends it again.
+    expect(hook).toContain('askCustomer: ask, ...(override ? { override } : {}) }, idempotency)')
     // F-OC-201 (R1, L5): flipped — the ask was made on the ORDER (`recordType: 'SalesOrder'`), which the server refuses ("A revised order
     // is asked on SalesOrderAmendment."), and a priced change asked nobody. Now ONE helper asks on the revision the save made, a plain
     // change with the tick and a priced change always.

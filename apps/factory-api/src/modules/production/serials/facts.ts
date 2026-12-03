@@ -225,11 +225,17 @@ export const probeIdentification = (header: Pick<LabelHeader, 'number'>, tenantI
   reference: header.number,
 })
 
+/** owr-ov-b2 (BLOCKS B10): the words of a work order released without a garment label template. */
+export const noLabelWords = (number: string): string =>
+  `Work order ${number} was released without a garment label template: its garment labels print once a revision of its style names one (a new work order of that revision).`
+
 /** The real garment label of a cell on the day, the certificate gate included (B-W1-19's garmentLabelFor; no permission checked there). */
 export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<CellFacts, 'colourwayId' | 'size' | 'partyId'>, identification: Identification, date: BusinessDate, languages: ReadonlyMap<string, string>): Promise<RenderedLabel> {
+  // owr-ov-b2 (BLOCKS B10): a work order released without a label template (passed with a reason) prints no garment label, in words.
+  if (!header.labelTemplateId) throw new InvalidStateError(noLabelWords(header.number))
   const language = cell.partyId === null ? undefined : languages.get(cell.partyId)
   return garmentLabelFor(db, {
-    labelTemplateId: header.labelTemplateId!,
+    labelTemplateId: header.labelTemplateId,
     styleId: header.styleId,
     styleRevisionId: header.styleRevisionId,
     colourwayId: cell.colourwayId,

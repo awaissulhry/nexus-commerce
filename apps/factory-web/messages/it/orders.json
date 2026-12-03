@@ -585,6 +585,7 @@
     "feeHint": "0 o più, in {currency}.",
     "priced": "Bloccato dalla regola dell'azienda: si chiede al cliente di accettare questo cambio.",
     "blocked": "Bloccato per sempre: questo cambio non si può più fare.",
+    "anyway": "Bloccato definitivamente da una regola alla fase raggiunta dalla produzione: Salva chiede perché lo modifichi comunque, e lo storico tiene il motivo.",
     "problems_one": "{count} cosa blocca il cambio:",
     "problems_other": "{count} cose bloccano il cambio:",
     "changed": "L'ordine è cambiato nel frattempo: le tue modifiche restano, il resto è nuovo. Controlla di nuovo.",

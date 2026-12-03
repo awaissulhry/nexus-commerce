@@ -5,6 +5,8 @@ import type { AmendPreview, OrderStyleRow } from '../api'
 import type { Phrase } from '../model'
 import type { Clash, LinesDraft, NoteField } from './lines-draft'
 import type { ServerFigures } from './lines-table' // F-OL-09
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 
 /**
  * F-OL-01 (Order LINES lane, plan v2 §1) — what the Lines tab draws and what it asks, as plain props: the container hook
@@ -32,6 +34,11 @@ export interface ReviewState {
   readonly fee: string
   /** Someone saved meanwhile (a 409, or the order moved while the window was open): said at the top; the preview is asked again. */
   readonly changedMeanwhile: boolean
+  /**
+   * owr-ov-b2 (BLOCKS B45; the override kit): the Save refused only by a freeze rule's lock for good — "Change anyway" asks why (the
+   * kit's window), with the Save's own words kept for the second press; absent / null: not asked.
+   */
+  readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly reason?: string | undefined; readonly question: string } | null
 }
 
 /** "Add a style": the order's own search (our collection + this customer's styles), the style picked, its colours ticked. */
@@ -107,6 +114,9 @@ export interface LinesTabActions {
   /** Save changes: the reason in words (none: the server's automatic words) and the words typed for the customer (none: the default
    * question in the customer's language — F-OL-08). */
   readonly onSave?: (input: { readonly reason?: string; readonly question: string }) => void
+  /** owr-ov-b2 (BLOCKS B45): "Change anyway" — the Save again with the kit's reason; and closing that window. */
+  readonly onSaveAnyway?: (override: OverrideInput) => void
+  readonly onAnywayClose?: () => void
   readonly onAskAgain?: () => void
   readonly onAskDismiss?: () => void
   // ---- two people ----

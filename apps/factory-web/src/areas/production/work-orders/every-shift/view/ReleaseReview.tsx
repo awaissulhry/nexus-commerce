@@ -1,7 +1,10 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { Button } from '@nexus/ui/primitives'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { ReviewChangesModal } from '../../../../../lib/i18n/ds-parts'
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b2 (BLOCKS B19)
 import { useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { previewCounts } from '@nexus/factory-domain/views/bulk/rules'
 import type { ReleasePreviewRow } from '../api'
@@ -11,9 +14,26 @@ import { refusedWords, SHIFT_NAMESPACE, type BulkReleaseModel } from '../model'
  * "Release N work orders" (design wo-grid selection row, ReviewChangesModal with per-row blockers): the review of the rows
  * as they are now — those that will be released, those released already, and those a check holds, each with what holds it
  * in the record's own words. Save releases each through its own release (version, lock, batch number, audit); a row a
- * check refuses at Save says so on its line. A release has no undo.
+ * check refuses at Save says so on its line. A release has no undo. owr-ov-b2 (BLOCKS B19; the override kit): a row held only by stops
+ * this person may pass offers "Release as is…" — its own release, the kit's window asking why; the bulk itself gives no reason.
  */
-export function ReleaseReview({ model, onSave, onRetry, onClose }: { model: BulkReleaseModel; onSave?: () => void; onRetry?: () => void; onClose?: () => void }) {
+export function ReleaseReview({
+  model,
+  onSave,
+  onRetry,
+  onClose,
+  onReleaseAsIs,
+  onReleaseAsIsRun,
+  onReleaseAsIsClose,
+}: {
+  model: BulkReleaseModel
+  onSave?: () => void
+  onRetry?: () => void
+  onClose?: () => void
+  onReleaseAsIs?: (row: { readonly id: string; readonly label: string; readonly version: number }) => void
+  onReleaseAsIsRun?: (override: OverrideInput) => void
+  onReleaseAsIsClose?: () => void
+}) {
   const t = useT(SHIFT_NAMESPACE)
   const tp = useT('production')
   const scoped = useScopedT('production')
@@ -43,6 +63,14 @@ export function ReleaseReview({ model, onSave, onRetry, onClose }: { model: Bulk
               {refused.map((row) => (
                 <li key={row.id}>
                   <b>{name(row)}</b> — {blocker(row)}
+                  {row.refusal?.passable && state.phase === 'ready' && onReleaseAsIs ? (
+                    <>
+                      {' '}
+                      <Button size="sm" variant="ghost" heldReason={model.anyway?.busy ? t('release.asIsBusy') : null} onClick={() => onReleaseAsIs({ id: row.id, label: name(row), version: row.version })}>
+                        {t('release.asIs')}
+                      </Button>
+                    </>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -61,6 +89,7 @@ export function ReleaseReview({ model, onSave, onRetry, onClose }: { model: Bulk
       )
     : null
   return (
+    <>
     <ReviewChangesModal
       open
       onClose={() => (state.phase === 'saving' ? undefined : onClose?.())}
@@ -76,5 +105,14 @@ export function ReleaseReview({ model, onSave, onRetry, onClose }: { model: Bulk
       doneVerb={t('release.doneVerb')}
       lead={lead}
     />
+    {model.anyway && model.anyway.warnings.length > 0 ? (
+      <DoItAnywayWindow
+        open
+        onClose={() => onReleaseAsIsClose?.()}
+        warnings={model.anyway.warnings}
+        act={{ words: t('release.asIsAct', { label: model.anyway.row.label }), run: (override) => onReleaseAsIsRun?.(override), busy: model.anyway.busy }}
+      />
+    ) : null}
+    </>
   )
 }

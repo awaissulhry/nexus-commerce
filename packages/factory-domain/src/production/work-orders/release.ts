@@ -82,7 +82,11 @@ export interface LabelFacts {
 
 export function labelCheck(revision: Pick<RevisionFacts, 'revision'> | null, label: LabelFacts | null): ReleaseCheck {
   if (!revision) return blocked('LABEL_TEMPLATE', 'No revision is chosen, so no garment label template either.')
-  if (!label) return blocked('LABEL_TEMPLATE', `Revision ${revision.revision} names no garment label template: set one on the revision before it is released (Product › Labels).`)
+  if (!label) {
+    // owr-ov-b2 (BLOCKS B10): its own path — a stop the release may pass with a reason (work-orders/release-overrides NO_LABEL).
+    const message = `Revision ${revision.revision} names no garment label template: set one on the revision before it is released (Product › Labels).`
+    return blocked('LABEL_TEMPLATE', message, [{ path: 'checks/LABEL_TEMPLATE/none', message }])
+  }
   if (label.status !== 'ACTIVE') return blocked('LABEL_TEMPLATE', `Garment label template ${label.code} v${label.revision} is ${label.status}; the release needs it ACTIVE.`)
   return ok('LABEL_TEMPLATE', `Garment label template ${label.code} v${label.revision} is active.`)
 }

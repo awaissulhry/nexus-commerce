@@ -585,6 +585,7 @@
     "feeHint": "0 or more, in {currency}.",
     "priced": "Locked by your company's rule: the customer is asked to accept this change.",
     "blocked": "Locked for good: this change cannot be made any more.",
+    "anyway": "Locked for good by a rule at the stage production reached: Save asks why you change it anyway, and the history keeps the reason.",
     "problems_one": "{count} thing stops the change:",
     "problems_other": "{count} things stop the change:",
     "changed": "The order changed meanwhile: your changes are kept, the rest is new. Check again.",

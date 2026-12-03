@@ -202,7 +202,8 @@ export const events = [
       siteId: z.uuid(),
       styleId: z.uuid(),
       styleRevisionId: z.uuid(),
-      labelTemplateId: z.uuid(),
+      /** owr-ov-b2 (BLOCKS B10): null — released without a garment label template (its revision names none), with a reason. */
+      labelTemplateId: z.uuid().nullable(),
       /** B-W2b-284: empty for a SAMPLE work order of an internal or uncharged round (its cells name no order line). */
       salesOrderIds: z.array(z.uuid()),
       cells: z.number().int().min(1),

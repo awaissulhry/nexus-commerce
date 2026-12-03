@@ -5,6 +5,7 @@ import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { WorkOrder, WorkOrderRow, WorkOrderWip } from '../../_shared/api'
 import type { Phrase, ProductionCan } from '../../_shared/model'
 import type { ReleasePreviewRow, ReleaseResultRow, SplitAsk, SplitPreview } from './api'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 
 /**
  * The work order every shift (B-W2b-59; design production.workorders; MES-009, -010, -014, -017), pure: priority and rush,
@@ -28,6 +29,11 @@ export interface BulkReleaseModel {
   rows: Array<{ id: string; number: string; styleCode: string }>
   preview: readonly ReleasePreviewRow[] | null
   state: ReleasePhase
+  /**
+   * owr-ov-b2 (BLOCKS B19; the override kit): "Release as is…" of ONE held row (its own release, with the reason the kit's window asks);
+   * absent / null: closed. `problem`: its release refused for another reason (in the record's words).
+   */
+  anyway?: { readonly row: { readonly id: string; readonly label: string; readonly version: number }; readonly warnings: readonly OverrideWarning[]; readonly busy: boolean; readonly problem: Phrase | null } | null
 }
 
 /** Why Release N waits, or null: the right, a selection with a draft in it, the API's limit. */
