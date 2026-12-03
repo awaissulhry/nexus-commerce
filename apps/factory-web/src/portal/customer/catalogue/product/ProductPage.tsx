@@ -65,6 +65,8 @@ function ProductContainer({ styleId }: { styleId: string }) {
         .then((next) => {
           setDetail(next)
           setState('ready')
+          // owr-s4-f8: a design the factory works on has no sizes, tech pack, asks or orders yet (those reads are the catalogue's).
+          if (next.style.worksOnIt) return
           fetchProductSizes(api, styleId, signal)
             .then(setSizes)
             .catch(() => setSizes(null))
@@ -92,10 +94,11 @@ function ProductContainer({ styleId }: { styleId: string }) {
   const page = detail ? portalProductOf(detail, readsOrders ? (orders ?? []) : null, frame.prefix, locale, sizes) : null
   // owr-s4-7: the tech packs are read only for the customer's own design (the factory's range: no read, no card); Download asks the
   // right of the brand copies (portal.samples.view, server Q8).
-  const techPacks = useTechPacks({ api, styleId, own: allowed && state === 'ready' && page?.family === 'OWN', name: page?.name ?? '' })
+  const works = detail?.style.worksOnIt === true // owr-s4-f8 (PRODUCTS row 3; prototype prod.js:64): "The factory works on it"
+  const techPacks = useTechPacks({ api, styleId, own: allowed && state === 'ready' && page?.family === 'OWN' && !works, name: page?.name ?? '' })
   const techPackCard = techPackCardOf(page, techPacks.read, techPacks.busyId, techPacks.failed, frame.me.permissions.includes('portal.samples.view'))
   // owr-s4-34 (full list row 12): the customer's own change asks, read once the product is; the API says whether this person may ask now.
-  const changeAsks = useChangeAsks({ api, styleId, enabled: allowed && state === 'ready' })
+  const changeAsks = useChangeAsks({ api, styleId, enabled: allowed && state === 'ready' && !works })
   const facts = { mayOrder, preview: frame.me.preview, offline }
   const orderHeldKey = orderHeld(facts)
   // owr-s4-18 (A12; design prod.js:86, :180): "Download the sheet" downloads the customer's sheet PDF at once — the office's way (StyleRecord
@@ -133,16 +136,20 @@ function ProductContainer({ styleId }: { styleId: string }) {
                 meta: (
                   <>
                     <span className="fw-pprod-bandref">{tp(page.family === 'OWN' ? 'band.own' : 'band.range')}</span>
-                    <Pill tone="success" className="fw-pprod-active" icon={<CheckCheck size={12} aria-hidden />}>
-                      {tp('band.active')}
-                    </Pill>
+                    {works ? (
+                      <Pill tone="warning">{tp('list.worksOnIt')}</Pill>
+                    ) : (
+                      <Pill tone="success" className="fw-pprod-active" icon={<CheckCheck size={12} aria-hidden />}>
+                        {tp('band.active')}
+                      </Pill>
+                    )}
                   </>
                 ),
               }
             : null,
           // owr-s4-14b (item 10; design prod.js:112): no tabs in the band — they stand on the page under it (ProductPageView).
           tabs: null,
-          actions: page
+          actions: page && !works
             ? [{ id: 'order', label: tp('band.order'), variant: 'primary', size: 'lg', icon: <Plus size={14} aria-hidden />, heldReason: orderHeldKey ? words.t(orderHeldKey) : null, ...(orderHeldKey ? {} : { href: newOrderHref(frame.prefix, { way: 'pick', styles: [styleId] }) }) }]
             : [],
         }

@@ -212,6 +212,16 @@ export async function prepareStyle(caller: CommandCaller, body: CreateStyleBody)
   // made by the person who keeps the products.
   assertMayEditDraft(context, companyId, null)
   if (body.generateSkus && !mayManage(context, companyId)) throw draftRefusal('SKUS_NOT_HERE')
+  return prepareStyleFacts(caller, body)
+}
+
+/**
+ * The checks of a new style that are not about who asks (the type's defaults, the range), refused in words before any lock.
+ * owr-s4-f8: the portal's "A new design" (product/portal-designs) prepares its draft with these after its own checks of the portal
+ * person, as the tenant's system — the partner role writes no style.
+ */
+export async function prepareStyleFacts(caller: CommandCaller, body: CreateStyleBody): Promise<PreparedStyle> {
+  const companyId = body.companyId ?? null
   // B-W2b-221 (PRD-008): a style of a product type takes what the body leaves out from the type's defaults.
   const typeId = body.productTypeProfileId ?? null
   const typed = typeId === null ? body : fillFromType(body, await caller.withClient((client) => typeDefaultsForNewStyle(client, typeId, { productType: body.productType, companyId })))

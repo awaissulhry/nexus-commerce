@@ -27,6 +27,8 @@ export interface NewDesignModel {
   readonly busy: boolean
   /** What went wrong (a `portal-product` key), or null. */
   readonly problem: string | null
+  /** owr-s4-f8: the window's ONE Idempotency-Key — a double press of "Ask the factory" makes one design. */
+  readonly key?: string
 }
 
 export interface NewDesignActions {

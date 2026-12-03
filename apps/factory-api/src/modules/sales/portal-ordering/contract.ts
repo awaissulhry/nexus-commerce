@@ -169,6 +169,11 @@ const card = output({
   picture: output({ fileId: id(), small: z.boolean() }).nullable(),
   /** owb-pd-lm18s: the customer's OWN orders with this style ("Order it again…"); a cancelled one left out. */
   orders: z.number().int(),
+  /**
+   * owr-s4-f8 (PRODUCTS row 3 / PORTAL L32; prototype prod.js:43, :64, :147-151): the customer's OWN design the factory has not made
+   * orderable yet (a draft, or not yet priced) — "The factory works on it", no Order button. Absent / false: an offered product.
+   */
+  worksOnIt: z.boolean().optional(),
 })
 const facet = z.array(output({ value: z.string(), count: z.number().int() }))
 

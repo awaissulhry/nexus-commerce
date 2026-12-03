@@ -9,7 +9,7 @@ import { orderingWords, PREFIX, STYLES } from '../neworder/design-data'
 import { stylesText } from '../neworder/request-model'
 import { catalogueBandOf } from './band'
 import { designScreen } from './fixtures'
-import { cardFaceOf, cardStyleIds, edgeOf, garmentTypeOf, NEW_DESIGN_KINDS, newDesignLineOf, NS, orderHeld, picturesOf } from './model'
+import { cardFaceOf, cardStyleIds, edgeOf, NEW_DESIGN_KINDS, NS, orderHeld, picturesOf } from './model'
 import { NewDesignBody, newDesignHeld, type NewDesignModel } from './view/NewDesignWindow'
 import { productHref } from './product/product-model'
 import { StyleCardView } from './view/StyleCards'
@@ -185,7 +185,7 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
     expect(held.actions?.[0]).not.toHaveProperty('onClick')
     expect(held.actions?.[0]).not.toHaveProperty('href')
     const page = read('./CataloguePage.tsx')
-    expect(page).toContain("onStart: () => setDesign((open) => open ?? { name: '', kind: 'suit', busy: false, problem: null }),")
+    expect(page).toContain("onStart: () => setDesign((open) => open ?? { name: '', kind: 'suit', busy: false, problem: null, key: newIdempotencyKey() }),")
     expect(page).toContain('startIcon: <Plus size={14} aria-hidden />,')
   })
 
@@ -234,29 +234,22 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
     expect(css).toMatch(/\.fw-pcat-new-chips \.nds-fchip \{\s*height: 44px;/)
   })
 
-  it('the line it sends: the name, one piece, the factory\'s garment type when one fits — else the kind\'s words before the name', () => {
-    const types = [
-      { code: 'JACKET', words: { it: 'Giacca', en: 'Jacket' } },
-      { code: 'MTM-77', words: { it: 'Tuta da gara', en: 'Race suit' } },
-    ]
-    expect(garmentTypeOf(types, 'jacket', ['Jacket'])).toEqual(types[0])
-    expect(garmentTypeOf(types, 'suit', ['Tuta da gara'])).toEqual(types[1])
-    expect(garmentTypeOf(types, 'hoodie', ['Hoodie'])).toBeNull()
-    expect(garmentTypeOf([], 'jacket', ['Jacket'])).toBeNull()
-    expect(newDesignLineOf('  Race suit 2027, blue ', 'Race suit', { code: 'MTM-77' })).toEqual({ kind: 'DESCRIBED', quantity: 1, description: 'Race suit 2027, blue', garmentType: 'MTM-77' })
-    expect(newDesignLineOf('Team hoodie', 'Hoodie', null)).toEqual({ kind: 'DESCRIBED', quantity: 1, description: 'Hoodie: Team hoodie' })
-    expect(newDesignLineOf('x'.repeat(80), 'Jacket', { code: 'JACKET' }).description).toHaveLength(60)
-  })
-
-  it('no new server command: a draft order named by the design, its ONE line, then the draft opens (add the mockup, send it)', () => {
+  // owr-s4-f8 (finish audit PORTAL H10, the lead's yes 2026-12-04; prototype prod.js:165-167 `prodNew`): the customer's own DRAFT product.
+  it('"Ask the factory" makes the customer\'s own draft product (one key a window) and opens its page — no draft order any more', () => {
     const page = read('./CataloguePage.tsx')
-    expect(page).toContain("const made = await createDraft(api, { source: 'PICKER', subject: name })")
-    expect(page).toContain('await addCustomLine(api, made.request.id, { version: made.request.version, line: newDesignLineOf(name, kindWord, garment) })')
-    expect(page).toContain('router.push(newOrderHref(frame.prefix, { draft: made.request.id }))')
-    expect(page).toContain("import { addCustomLine, createDraft } from '../neworder/api'")
-    expect(page).not.toMatch(/['"`]\/portal\//)
-    // a draft made whose line failed is opened, never left unseen
-    expect(page).toContain('router.push(newOrderHref(frame.prefix, { draft: draftId }))')
+    expect(page).toContain('const made = await askNewDesign(api, { name, kind: current.kind }, current.key)')
+    expect(page).toContain("router.push(productHref(frame.prefix, made.styleId, 'overview'))")
+    expect(page).toContain("key: newIdempotencyKey() }")
+    expect(page).not.toContain('createDraft')
+    expect(page).not.toContain('addCustomLine')
+    expect(read('./api.ts')).toContain("api.post('/portal/catalogue/designs', { body, schema: z.object({ styleId: z.string(), code: z.string() }), idempotencyKey })")
+  })
+  it('a design the factory works on: the yellow flag, no Order button, on the card and in the product page\'s band', () => {
+    expect(read('./view/ProductGroups.tsx')).toContain("<Pill tone=\"warning\">{t('list.worksOnIt')}</Pill>")
+    const product = read('./product/ProductPage.tsx')
+    expect(product).toContain('actions: page && !works')
+    expect(product).toContain("<Pill tone=\"warning\">{tp('list.worksOnIt')}</Pill>")
+    expect(product).toContain('if (next.style.worksOnIt) return')
   })
 })
 

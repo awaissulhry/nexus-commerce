@@ -74,10 +74,17 @@ function ProductCard({ style, pictures, currency, seesPrices, addHeld, onOpen, o
         </span>
       </div>
       <div className="fw-pcat-pcard-foot">
-        {price ? <Pill tone="success">{price.text}</Pill> : <span />}
-        <Button className="fw-pcat-order" heldReason={addHeld} onClick={() => onAdd?.([style.id])}>
-          <Plus size={14} aria-hidden /> {t(face.again ? 'list.orderAgain' : 'list.orderIt')}
-        </Button>
+        {/* owr-s4-f8 (PRODUCTS row 3; prototype prod.js:149): a design the factory works on — the yellow flag, no Order button. */}
+        {style.worksOnIt ? (
+          <Pill tone="warning">{t('list.worksOnIt')}</Pill>
+        ) : (
+          <>
+            {price ? <Pill tone="success">{price.text}</Pill> : <span />}
+            <Button className="fw-pcat-order" heldReason={addHeld} onClick={() => onAdd?.([style.id])}>
+              <Plus size={14} aria-hidden /> {t(face.again ? 'list.orderAgain' : 'list.orderIt')}
+            </Button>
+          </>
+        )}
       </div>
     </div>
   )

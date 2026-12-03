@@ -148,37 +148,7 @@ export function cardFaceOf(style: StyleCard, pictures: Readonly<Record<string, s
 
 /** The design's six kinds of a new design, in its order (Race suit · Jacket · Gloves · Hoodie · T-shirt · Molded part; owr-s4-11, look
  *  SP-P8: the prototype's PROD_SIZES has Molded part too). */
-export const NEW_DESIGN_KINDS = ['suit', 'jacket', 'gloves', 'hoodie', 'tee', 'molded'] as const
-export type NewDesignKind = (typeof NEW_DESIGN_KINDS)[number]
-/** The name is cut at 60 characters, as the design's field. */
-export const NEW_DESIGN_NAME_MAX = 60
+// owr-s4-f8: ONE rule with the server's "A new design" (factory-domain product/portal-designs).
+import { NEW_DESIGN_KINDS, NEW_DESIGN_NAME_MAX, type NewDesignKind } from '@nexus/factory-domain/product/portal-designs/rules'
+export { NEW_DESIGN_KINDS, NEW_DESIGN_NAME_MAX, type NewDesignKind }
 
-/** The garment-type codes a kind may meet in the factory's list (a draft names the codes it accepts: `madeToMeasure.garmentTypes`). */
-const KIND_CODES: Readonly<Record<NewDesignKind, readonly string[]>> = {
-  suit: ['SUIT', 'RACE_SUIT', 'RACESUIT'],
-  jacket: ['JACKET'],
-  gloves: ['GLOVES', 'GLOVE'],
-  hoodie: ['HOODIE'],
-  tee: ['TSHIRT', 'T_SHIRT', 'T-SHIRT', 'TEE'],
-  molded: ['MOLDED', 'MOLDED_PART', 'MOULDED', 'MOULDED_PART'],
-}
-
-/**
- * The factory's garment type a kind names, among the ones the draft offers: its code (one of the kind's codes) or its English or
- * Italian name equal to the kind's words (case not counted); null: none fits (made to measure closed, or the factory has no such
- * type) — the line then says the kind in its words.
- */
-export function garmentTypeOf(types: readonly { readonly code: string; readonly words: { readonly it: string; readonly en: string } }[], kind: NewDesignKind, kindWords: readonly string[]): { readonly code: string } | null {
-  const named = kindWords.map((word) => word.trim().toLowerCase()).filter(Boolean)
-  return types.find((type) => KIND_CODES[kind].includes(type.code.trim().toUpperCase())) ?? types.find((type) => [type.words.en, type.words.it].some((word) => named.includes(word.trim().toLowerCase()))) ?? null
-}
-
-/**
- * What "Ask the factory" sends through today's new-design path (no new server command): a draft order whose subject is the name, with
- * ONE line in the customer's words — the name, one piece, and the factory's garment type when one fits (the New order window's
- * "New: <kind>" line), else the kind's words before the name. The factory makes the product from it (office "Make style draft").
- */
-export function newDesignLineOf(name: string, kindWord: string, garment: { readonly code: string } | null): { readonly kind: 'DESCRIBED'; readonly quantity: 1; readonly description: string; readonly garmentType?: string } {
-  const text = name.trim().slice(0, NEW_DESIGN_NAME_MAX)
-  return garment ? { kind: 'DESCRIBED', quantity: 1, description: text, garmentType: garment.code } : { kind: 'DESCRIBED', quantity: 1, description: `${kindWord}: ${text}` }
-}

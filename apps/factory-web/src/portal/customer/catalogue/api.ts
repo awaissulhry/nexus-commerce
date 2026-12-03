@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { newIdempotencyKey } from '../../../lib/api/client'
 import type { ApiClient } from '../../../lib/api/client'
 
 /**
@@ -41,8 +42,17 @@ export const styleCardSchema = z.object({
   picture: z.object({ fileId: z.string(), small: z.boolean() }).nullable().optional(),
   /** This customer's own orders with the product ("Order it again…" when above 0). */
   orders: z.number().int().nonnegative().optional(),
+  /** owr-s4-f8 (PRODUCTS row 3; prototype prod.js:149): the customer's own design not orderable yet — "The factory works on it", no Order. */
+  worksOnIt: z.boolean().optional(),
 })
 export type StyleCard = z.infer<typeof styleCardSchema>
+
+/**
+ * owr-s4-f8 (PORTAL H10; prototype prod.js:165-167 `prodNew`): "A new design… → Ask the factory" makes the customer's own DRAFT product
+ * (POST /portal/catalogue/designs); its page opens next. One press, one design (the Idempotency-Key of this press).
+ */
+export const askNewDesign = (api: ApiClient, body: { name: string; kind: string }, idempotencyKey: string = newIdempotencyKey()): Promise<{ styleId: string; code: string }> =>
+  api.post('/portal/catalogue/designs', { body, schema: z.object({ styleId: z.string(), code: z.string() }), idempotencyKey })
 
 const facet = z.array(z.object({ value: z.string(), count: z.number() }))
 export type Facet = z.infer<typeof facet>
