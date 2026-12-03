@@ -13,7 +13,14 @@ import type { ReleaseCheckCode, ReleaseChecklist } from '../work-orders/release'
  *   LAW        CERTIFICATE, the compliance gate                                   a law requirement (PPE certificate, a gate)
  *   MONEY      DEPOSIT, a credit HOLD                                             the deposit, the customer's credit
  *   HOLD       HOLDS                                                              a quality hold, a work order on hold (pick B)
- *   WARN       MATERIAL, a credit WARN                                            go on (MATERIAL with a reason)
+ *   WARN       MATERIAL, a credit WARN, MEASUREMENTS                              go on (MATERIAL and MEASUREMENTS with a reason)
+ *
+ * owr-print-override (the Owner, 2026-12-04: "There could be instances where we completely avoid it or don't use a measurement sheet,
+ * so I should be able to print anyway … in manufacturing, everything should be able to be overridden"): MEASUREMENTS — a made-to-measure
+ * unit's own problems of the CELLS check (its style has no measurement template, made-to-measure not started for its template, the style
+ * no longer flagged, the rider measured for another garment type: `cells/<id>/mtm`; its measures still wait for the factory review:
+ * `cells/<id>/measures`; apps/factory-api work-orders/mtm-cells) — WARN like a material shortage, with a reason; every other CELLS
+ * problem stays STRUCTURE. A body measurement page never reaches the floor: nothing here prints one.
  */
 
 export const CHECK_CLASSES = ['STRUCTURE', 'LAW', 'MONEY', 'HOLD', 'WARN'] as const
@@ -25,7 +32,13 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
  */
 export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS'] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
-export type PrintCheckCode = ReleaseCheckCode | PrintExtraCheck
+
+/** owr-print-override: a made-to-measure unit's own problems of the CELLS check, listed by the print as this warning (see the head). */
+export const MEASUREMENTS_WARNING = 'MEASUREMENTS' as const
+export type PrintCheckCode = ReleaseCheckCode | PrintExtraCheck | typeof MEASUREMENTS_WARNING
+
+/** owr-print-override: a CELLS problem that is the made-to-measure unit's own (`cells/<id>/mtm` or `cells/<id>/measures`). */
+export const isMeasurementProblem = (issue: Pick<Issue, 'path'>): boolean => /^cells\/[^/]+\/(?:mtm|measures)$/.test(issue.path)
 
 export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.freeze({
   REVISION: 'STRUCTURE',
@@ -41,6 +54,7 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   HOLDS: 'HOLD',
   MATERIAL: 'WARN',
   CREDIT_WARN: 'WARN',
+  MEASUREMENTS: 'WARN',
   WORK_ORDERS: 'STRUCTURE',
 })
 
@@ -73,20 +87,26 @@ export interface PrintCheckAnswer {
   readonly refused: boolean
   /** A material shortage: the person goes on only with a reason (today's materialOverride.reason). */
   readonly needsMaterialReason: boolean
+  /** owr-print-override: a made-to-measure unit without its measurements: the person goes on only with a reason (the release's measurementOverride). */
+  readonly needsMeasurementReason: boolean
 }
 
 const wordsOf = (issue: Issue): string => issue.message
 
 /**
  * Every problem of every work order (each BLOCKED check's problems, in the checks' order) and of the print, classed; refused when
- * one is not a WARN; a material shortage asks for a reason.
+ * one is not a WARN; a material shortage asks for a reason, and (owr-print-override) so does a made-to-measure unit's own CELLS
+ * problem, listed as MEASUREMENTS.
  */
 export function printProblems(checks: readonly WorkOrderChecks[], extras: readonly ExtraProblem[] = []): PrintCheckAnswer {
   const problems: PrintProblem[] = []
   for (const entry of checks) {
     for (const check of entry.checklist.checks) {
       if (check.state !== 'BLOCKED') continue
-      for (const issue of check.problems) problems.push({ code: check.code, class: CHECK_CLASS[check.code], workOrderNumber: entry.workOrderNumber, words: wordsOf(issue) })
+      for (const issue of check.problems) {
+        const code: PrintCheckCode = check.code === 'CELLS' && isMeasurementProblem(issue) ? MEASUREMENTS_WARNING : check.code
+        problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, words: wordsOf(issue) })
+      }
     }
   }
   for (const extra of extras) problems.push({ code: extra.code, class: CHECK_CLASS[extra.code], workOrderNumber: extra.workOrderNumber, words: extra.words })
@@ -94,6 +114,7 @@ export function printProblems(checks: readonly WorkOrderChecks[], extras: readon
     problems,
     refused: problems.some((problem) => problem.class !== 'WARN'),
     needsMaterialReason: problems.some((problem) => problem.code === 'MATERIAL'),
+    needsMeasurementReason: problems.some((problem) => problem.code === MEASUREMENTS_WARNING),
   }
 }
 
@@ -107,4 +128,10 @@ export const PRINT_REFUSED_WORDS = Object.freeze({
 export const MATERIAL_REASON_WORDS = Object.freeze({
   en: 'Material is short: say why the work starts anyway (the reason is kept on the release).',
   it: 'Manca del materiale: scrivi perché il lavoro parte comunque (il motivo resta sul rilascio).',
+})
+
+/** owr-print-override: the words when a made-to-measure unit without its measurements was not given its reason (409). */
+export const MEASUREMENT_REASON_WORDS = Object.freeze({
+  en: 'A made-to-measure piece goes on without its measurements: say why the work starts anyway (the reason is kept on the release).',
+  it: 'Un capo su misura parte senza le sue misure: scrivi perché il lavoro parte comunque (il motivo resta sul rilascio).',
 })

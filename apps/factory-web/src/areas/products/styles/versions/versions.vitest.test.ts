@@ -21,6 +21,7 @@ import {
   OWN_FINDING_CODES,
   pctText,
   pickOf,
+  releaseAnywayOf,
   releaseGateHeld,
   samePick,
   scopeChoices,
@@ -136,6 +137,18 @@ describe('the Release modal on the gate', () => {
     const style = demoStyle()
     expect(releaseGateHeld(ready({ mode: 'widen', pick: pickOf(gate, 'planned') }, gate), style, { release: true })).toEqual({ ns: 'versions', key: 'hold.notWider' })
     expect(releaseGateHeld(ready({ mode: 'widen', pick: { colourwayIds: [], sizes: pickOf(gate, 'planned').sizes } }, gate), style, { release: true })).toBeNull()
+  })
+  // owr-s4-f10 (the Owner, 2026-12-04): "Release anyway" — only when every blocker may be overridden (NO_CE_CLASS), with the right.
+  it('"Release anyway" is offered past NO_CE_CLASS only, to a person who releases, on a draft', () => {
+    const style = demoStyle()
+    const blocked = demoGate()
+    const template = blocked.items.flatMap((entry) => entry.findings)[0]!
+    const onlyCe = { ...blocked, releasable: false, blockers: [{ ...template, code: 'NO_CE_CLASS' as const, severity: 'BLOCKER' as const }] }
+    expect(releaseAnywayOf(ready({}, onlyCe), { release: true })).toBe(true)
+    expect(releaseAnywayOf(ready({}, onlyCe), { release: false })).toBe(false)
+    expect(releaseAnywayOf(ready({ mode: 'widen' }, onlyCe), { release: true })).toBe(false)
+    expect(releaseAnywayOf(ready(), { release: true })).toBe(false)
+    void style
   })
   it('"Release revision N" is held with the first reason, in order', () => {
     const style = demoStyle()

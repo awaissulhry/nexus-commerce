@@ -21,8 +21,8 @@ import { actorOf } from '../../../core/context'
  * GET /production/orders/:orderId/print-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6; the
  * Shape of build/briefs/owb-ss2.md). What "Print and start the work" would do now, read without a command: the work orders (the
  * ones there are, and one per group of lines still to make — `workOrderId` null), today's release checks of every DRAFT work order
- * and the customer's credit, each problem classed (law, money, structure, hold refuse; a material shortage or a credit warning
- * warn), the baskets it would make where the site makes them at print, the design pages. A work order still to make is checked
+ * and the customer's credit, each problem classed (law, money, structure, hold refuse; a material shortage, a credit warning or —
+ * owr-print-override — a made-to-measure piece without its measurements warn), the baskets it would make where the site makes them at print, the design pages. A work order still to make is checked
  * when the print makes it (the command lists its problems in the same words).
  *
  * owb-ss-lm2a (the look match of the window, prototype office.js modal 'cards'): `designWaits` — the newest PROOF or ARTWORK approval of
@@ -118,6 +118,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       problems: answer.problems.map((problem) => ({ ...problem })),
       refused: answer.refused,
       needsMaterialReason: answer.needsMaterialReason,
+      needsMeasurementReason: answer.needsMeasurementReason, // owr-print-override
       baskets: { count: basketLines.reduce((sum, line) => sum + line.baskets, 0), lines: basketLines },
       pages,
       // owb-ss2b: the design pages that carry a saved place (ScanCodePlacement) — "0 of 3 placed" never stops the print.

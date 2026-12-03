@@ -173,7 +173,8 @@ export function nextStep(order: PurchaseOrder, can: Pick<BuyingCan, 'poSend' | '
   switch (order.status) {
     case 'DRAFT': {
       if (!can.poSend) return { kind: 'send', held: phrase('held.noSend') }
-      const blocking = (depth?.checks ?? order.send?.checks ?? []).find((check) => check.severity === 'BLOCKS')
+      // owr-ov-f1 (the override kit): a stop this person may pass with a reason does not hold Send (Send asks why).
+      const blocking = (depth?.checks ?? order.send?.checks ?? []).find((check) => check.severity === 'BLOCKS' && !check.overridable)
       return { kind: 'send', held: blocking ? phrase(`po.check.${blocking.code}`) : null }
     }
     case 'PENDING_APPROVAL':
@@ -240,7 +241,8 @@ export function sendItems(checks: readonly SendCheck[], words: (key: string) => 
     if (depth && depthWords) return { label: depthWords(depth.tab === 'schedule' ? 'send.fixSchedule' : code === 'NO_RATE_AT_ORDER' ? 'send.fixRate' : 'send.fixLines'), href: depth.href }
     return null
   }
-  const items = checks.map((check, index) => ({ id: `${check.code}-${index}`, state: check.severity === 'BLOCKS' ? ('blocks' as const) : ('warning' as const), label: words(`po.check.${check.code}`), fix: fixOf(check.code) }))
+  // owr-ov-f1 (the override kit): a stop this person may pass with a reason is a warning here (Send then asks why).
+  const items = checks.map((check, index) => ({ id: `${check.code}-${index}`, state: check.severity === 'BLOCKS' && !check.overridable ? ('blocks' as const) : ('warning' as const), label: words(`po.check.${check.code}`), fix: fixOf(check.code) }))
   const passing = ['supplierActive', 'linesPriced', 'datesFuture'].map((id) => ({ id: `pass-${id}`, state: 'passes' as const, label: words(`po.check.pass.${id}`), fix: null }))
   const failedCodes = new Set(checks.map((check) => check.code))
   const shownPasses = passing.filter((item) => {
@@ -425,8 +427,64 @@ export interface SendManyModel {
   problem: Phrase | null
 }
 
+/**
+ * owr-ov-f1 (BLOCKS F6): sent and waiting, but marked sent outside the app — its send made no confirm link (a mailed send makes
+ * its link in the same command, at the send's own time). The page says so instead of "no link is open: send a new one".
+ */
+export const placedOutside = (order: Pick<PurchaseOrder, 'status' | 'sentAt' | 'confirmLinks'>): boolean =>
+  order.status === 'SENT' && order.sentAt !== null && !order.confirmLinks.some((link) => link.createdAt >= order.sentAt!)
+
+/** owr-ov-f1 (the override kit, BLOCKS F6–F9): the send's stops this page says in its own words (`po.override.<CODE>`). */
+export const SEND_OVERRIDE_CODES: readonly string[] = Object.freeze(['LINE_NOT_PRICED', 'REQUESTED_DATE_PAST', 'NEED_DATE_PAST', 'DELIVERY_DATE_PAST', 'SUPPLIER_NOT_ACTIVE', 'SENT_OUTSIDE'])
+
+/** The warnings of a refused send in the reader's language (a code this page does not know keeps the API's words). */
+export function sendWarningsInWords<Warning extends { readonly code: string; readonly words: string }>(warnings: readonly Warning[], words: (key: string) => string): Warning[] {
+  return warnings.map((warning) => (SEND_OVERRIDE_CODES.includes(warning.code) ? { ...warning, words: words(`po.override.${warning.code}`) } : warning))
+}
+
+/**
+ * owr-ov-f1 (BLOCKS F15): "Record the supplier's confirmation" — what the supplier said by e-mail, on its PDF or by phone: who
+ * confirmed, its reference, a note, and per open line its quantity and date (as asked until changed).
+ */
+export interface ConfirmationDraft {
+  byName: string
+  supplierRef: string
+  note: string
+  lines: Record<string, { quantity: string; date: string }>
+}
+
+/** The open lines the supplier confirms (a cancelled or closed-short line is not answered). */
+export const confirmableLines = (order: Pick<PurchaseOrder, 'lines'>): PoLine[] => order.lines.filter((line) => !line.ended)
+
+/** A new draft: every open line as asked. */
+export function confirmationDraftOf(order: Pick<PurchaseOrder, 'lines'>): ConfirmationDraft {
+  return { byName: '', supplierRef: '', note: '', lines: Object.fromEntries(confirmableLines(order).map((line) => [line.id, { quantity: line.quantity, date: line.needDate }])) }
+}
+
+const sameQuantity = (a: string, b: string): boolean => {
+  const x = Number(a.trim().replace(',', '.'))
+  const y = Number(b)
+  return Number.isFinite(x) && x === y
+}
+
+/** What the draft sends: every line as asked, or line by line with the supplier's own quantity or date where it changed. */
+export function confirmationBodyOf(order: Pick<PurchaseOrder, 'lines' | 'version'>, draft: ConfirmationDraft) {
+  const text = (value: string) => (value.trim() ? value.trim() : null)
+  const lines = confirmableLines(order).map((line) => {
+    const given = draft.lines[line.id] ?? { quantity: line.quantity, date: line.needDate }
+    const quantityChanged = !sameQuantity(given.quantity, line.quantity)
+    const dateChanged = given.date !== line.needDate
+    return quantityChanged || dateChanged
+      ? { lineId: line.id, answer: 'OTHER' as const, ...(quantityChanged ? { quantity: given.quantity.trim().replace(',', '.') } : {}), ...(dateChanged ? { date: given.date } : {}) }
+      : { lineId: line.id, answer: 'AS_ASKED' as const }
+  })
+  const asAsked = lines.every((line) => line.answer === 'AS_ASKED')
+  return { version: order.version, mode: asAsked ? ('ALL_AS_ASKED' as const) : ('BY_LINE' as const), ...(asAsked ? {} : { lines }), byName: text(draft.byName), supplierRef: text(draft.supplierRef), note: text(draft.note) }
+}
+
 export type OrderDialog =
   | { kind: 'send' }
+  | { kind: 'confirmation'; draft: ConfirmationDraft }
   | { kind: 'newLink'; message: string }
   | DailyDialog
   | { kind: 'line'; draft: LineDraft }
@@ -485,7 +543,11 @@ export interface OrderRecordActions {
     onNewLink?: () => void
     /** B-TH-202: the person ticks "Send outside this customer". */
     onSendOutside?: (checked: boolean) => void
+    /** owr-ov-f1 (BLOCKS F6): "Mark as sent (outside the app)": placed by phone, WhatsApp or the supplier's own PDF. */
+    onMarkOutside?: () => void
   }
+  /** owr-ov-f1 (BLOCKS F15): records the supplier's confirmation of the open dialog. */
+  onRecordConfirmation?: () => void
   onNewLink?: () => void
   onAccept?: () => void
   onRefuse?: () => void

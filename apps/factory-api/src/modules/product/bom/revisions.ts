@@ -274,7 +274,7 @@ export async function releaseRevision(caller: CommandCaller, styleId: string, re
     assertStructureReleasable(blockers, await structureBlockersInCommand(tools, { styleId, revisionId }))
     if (blockers.length > 0) throw releaseBlocked(blockers)
     // B-W2b-231 (PRD-190, PRD-191, PRD-232): the whole release gate; its blockers refused in words, its score and scope kept.
-    const gate = await releaseGateInCommand(tools, { styleId, revisionId, companyId: locked.companyId })
+    const gate = await releaseGateInCommand(tools, { styleId, revisionId, companyId: locked.companyId, overrideReason: body.overrideReason }) // owr-s4-f10: "Release anyway"
 
     const previous = await tx.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true, version: true } })
     if (previous) {

@@ -29,7 +29,7 @@ export async function costSheetOf(caller: CommandCaller, styleId: string, revisi
       style: styleRef(style),
       revision: revisionRef(revision),
       estimate: revision.status === 'DRAFT',
-      sizes: [...style.sizes],
+      sizes: [...facts.sizes], // owr-s4-f10 (W2): the sizes it is costed in (a made-to-measure style: its middle size)
       colourways: [...colourways],
       computedAt: toUtcIso(now),
       ...costSheet(facts),

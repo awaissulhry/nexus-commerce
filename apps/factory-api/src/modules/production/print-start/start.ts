@@ -4,7 +4,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
 import { basketsAtPrint, MAX_BASKETS_AT_PRINT } from '@nexus/factory-domain/production/baskets/at-print'
 import { shareBasketsAtPrint } from '@nexus/factory-domain/production/order-teams/at-print'
-import { MATERIAL_REASON_WORDS, PRINT_REFUSED_WORDS, printProblems, type WorkOrderChecks } from '@nexus/factory-domain/production/print-start/checks'
+import { MATERIAL_REASON_WORDS, MEASUREMENT_REASON_WORDS, PRINT_REFUSED_WORDS, printProblems, type WorkOrderChecks } from '@nexus/factory-domain/production/print-start/checks'
 import { notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -30,7 +30,10 @@ import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
  *   3. the missing DRAFTs, as "Make work orders…" makes them (one per style × site × revision × customer), for the person who prints
  *      (createWorkOrderInCommand, right 'PRINT'); lines with no site where the company has several plants: refused in words
  *   4. today's release checks of every DRAFT, listed at once: law, money, structure, hold refuse (409, each problem an issue
- *      `problem/<CODE>`); a material shortage goes on only with `materialReason` (today's materialOverride.reason)
+ *      `problem/<CODE>`); a material shortage goes on only with `materialReason` (today's materialOverride.reason); owr-print-override
+ *      (the Owner, 2026-12-04: "I should be able to print anyway … everything should be able to be overridden"): a made-to-measure unit
+ *      without its measurements (MEASUREMENTS: no template, made-to-measure not started, measures not reviewed) goes on only with
+ *      `measurementReason` (the release's measurementOverride) — its draft is made all the same in step 3
  *   5. each DRAFT released (releaseInCommand: today's release, moved not changed — its credit gate and compliance gate included)
  *   6. the order picture shared with the floor of each site it released on (stampOrderPictureForFloor: else the floor never sees it)
  *   7. where the site makes baskets at print (ProductionSettings.basketsAtPrint): the baskets of the work orders released here
@@ -38,7 +41,10 @@ import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
  *      tenant's BUNDLE counter in blocks of ≤ 1000 — and NO production.bundle_created (the brand keeper reads it as CUTTING; the
  *      bench's attach emits it when the cuts go on). Elsewhere no basket: the cards say "Basket cards print at cutting on this site".
  *   8. the open OrderTeam rows that split the work take their baskets (shareBasketsAtPrint), in line order
- *   9. ONE audit row on the SalesOrder, the event production.order_print_started (ids only)
+ *   9. ONE audit row on the SalesOrder (owr-print-override: with the reasons and `warnings`, every warning the print went on past),
+ *      the event production.order_print_started (ids only); a warning gone past with a reason (MATERIAL, MEASUREMENTS) is noted as
+ *      the override kit notes it (owr-b-61 core/command `tools.overridden`): `after.overridden = { codes, reason }` on every audit row
+ *      of the print
  * The order moves to IN_PRODUCTION later, as today (the handler sales.ordersFollowWorkOrders on workorder.released).
  */
 
@@ -46,6 +52,8 @@ export interface PrintAndStartInput {
   readonly version?: number | undefined
   /** Why the work starts with a material short (asked when the checks found a shortage). */
   readonly materialReason?: string | undefined
+  /** owr-print-override: why a made-to-measure piece starts without its measurements (asked when the checks found MEASUREMENTS). */
+  readonly measurementReason?: string | undefined
 }
 
 /** A refusal of the print in words (409): its code as `refusal/<CODE>`, or every problem as `problem/<CODE>`. */
@@ -59,6 +67,7 @@ const NO_CHANGE: ChangeWorkOrderSource = { changeId: 'print-and-start', inComman
 export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string) {
   const { order, context } = await printOrder(caller, orderId)
   const reason = body.materialReason?.trim() ? body.materialReason.trim() : null
+  const measurementReason = body.measurementReason?.trim() ? body.measurementReason.trim() : null
   const { result } = await withCreditHolds(caller, idempotencyKey, () =>
     withGateRecords(caller, idempotencyKey, () =>
       command(caller, { name: 'production.printAndStart', idempotencyKey, input: { orderId, ...body }, record: { type: 'SalesOrder', id: order.id, expectedVersion: body.version } }, async (tools) => {
@@ -87,9 +96,11 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         const issuesOf = (problems: typeof answer.problems): Issue[] => problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.workOrderNumber ? `${problem.workOrderNumber}: ${problem.words}` : problem.words }))
         if (answer.refused) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, issuesOf(answer.problems))
         if (answer.needsMaterialReason && reason === null) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems))
+        if (answer.needsMeasurementReason && measurementReason === null) throw new DomainError('conflict', MEASUREMENT_REASON_WORDS.en, issuesOf(answer.problems))
 
-        // 5. Each DRAFT released, today's release (a shortage passes with the reason).
-        for (const draft of drafts) await releaseInCommand(tools, context, draft.id, reason ? { materialOverride: { reason } } : {}, { bumpVersion: true })
+        // 5. Each DRAFT released, today's release (a shortage passes with the reason; a unit without its measurements with its own).
+        const overrides = { ...(reason ? { materialOverride: { reason } } : {}), ...(measurementReason ? { measurementOverride: { reason: measurementReason } } : {}) }
+        for (const draft of drafts) await releaseInCommand(tools, context, draft.id, overrides, { bumpVersion: true })
 
         // 6. The order picture for the floor of each site it released on.
         const sites = [...new Set(drafts.map((draft) => draft.siteId))]
@@ -113,15 +124,20 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // owb-ss6 6.4 (b): the order keeps each line's structure (OrderLineStructureKept): a later rule change changes nothing on it.
         await keepStructuresInCommand(tx, current, context.actorId, tools.now)
 
-        // 9. One audit row, one event.
+        // 9. One audit row, one event. owr-print-override: the row names every warning the print went on past (`warnings`); the ones
+        // passed with a reason are the override kit's note on every row of the print (owr-b-61: `after.overridden = { codes, reason }`).
         const workOrders = drafts.map((draft) => ({ id: draft.id, number: draft.number }))
+        const warnings = answer.problems.filter((problem) => problem.class === 'WARN').map((problem) => ({ code: problem.code, workOrderNumber: problem.workOrderNumber, words: problem.words }))
+        const why = [...new Set([answer.needsMaterialReason ? reason : null, answer.needsMeasurementReason ? measurementReason : null].filter((words): words is string => words !== null))].join(' · ')
+        const passed = [...(answer.needsMaterialReason ? ['MATERIAL'] : []), ...(answer.needsMeasurementReason ? ['MEASUREMENTS'] : [])]
+        if (passed.length > 0) tools.overridden({ codes: passed, reason: why })
         tools.audit({
           action: 'production.printAndStart',
           recordType: 'SalesOrder',
           recordId: current.id,
           companyId: current.companyId,
-          after: { printId, workOrders, baskets: made.length, materialReason: reason, teams: Object.fromEntries([...shares].map(([teamId, ids]) => [teamId, ids.length])) },
-          ...(reason ? { reason } : {}),
+          after: { printId, workOrders, baskets: made.length, materialReason: reason, measurementReason, warnings, teams: Object.fromEntries([...shares].map(([teamId, ids]) => [teamId, ids.length])) },
+          ...(reason || measurementReason ? { reason: [...new Set([reason, measurementReason].filter((words): words is string => words !== null))].join(' · ') } : {}),
         })
         tools.emit({ type: 'production.order_print_started', subject: current.id, companyId: current.companyId, payload: { salesOrderId: current.id, printId, workOrderIds: workOrders.map((entry) => entry.id), baskets: made.length, partyId: current.partyId } })
         return { printId, orderId: current.id, workOrders, baskets: made.length, version: tools.record!.version }

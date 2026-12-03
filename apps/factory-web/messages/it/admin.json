@@ -1807,6 +1807,7 @@
     "purchasing_manage": "Creare e modificare ordini d'acquisto in bozza",
     "purchasing_send": "Inviare un ordine d'acquisto al fornitore",
     "purchasing_sources_manage": "Gestire prezzi fornitore e fonti approvate",
+    "purchasing_supplier_override": "Inviare comunque un ordine d'acquisto a un fornitore sospeso, bloccato, inattivo o ancora potenziale, con un motivo che resta nella cronologia; mai a uno archiviato",
     "purchasing_suppliers_status": "Indicare a che punto è un fornitore con noi (potenziale, approvato, approvato con riserva, sospeso, bloccato, inattivo) con il motivo",
     "purchasing_bank_view": "Vedere i conti bancari di un fornitore mascherati, quale usano i pagamenti e le modifiche in attesa di richiamata e seconda verifica",
     "purchasing_bank_propose": "Proporre un nuovo conto bancario di un fornitore dalla sua lettera (con conferma d'identità); i pagamenti restano sul vecchio fino a richiamata e seconda verifica",

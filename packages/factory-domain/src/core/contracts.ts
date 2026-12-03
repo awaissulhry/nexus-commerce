@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { ERROR_CODES } from './errors'
 import { isCurrencyCode, fitsDecimal, isMinorUnits, QUANTITY, UNIT_PRICE } from './money'
 import { isBusinessDate, parseInstant } from './time'
+import { OVERRIDE_CODE, OVERRIDE_CODES_MAX, OVERRIDE_REASON } from './overrides'
 
 /**
  * Contract helpers (plan A1 D2): the zod schemas the API validates requests and shapes responses with, and the web's
@@ -51,6 +52,14 @@ const QUANTITY_TEXT = z.string().refine((value) => fitsDecimal(value, QUANTITY.p
 })
 /** A quantity as a decimal string, Decimal(18,4). */
 export const quantity = () => QUANTITY_TEXT
+
+// owr-b-61 (the override kit): "Do it anyway…" — a reason (≥ 3 characters, trimmed) and the codes it passes (core/overrides.ts).
+const OVERRIDE = z.strictObject({
+  reason: z.string().trim().min(OVERRIDE_REASON.min).max(OVERRIDE_REASON.max),
+  codes: z.array(z.string().regex(OVERRIDE_CODE)).min(1).max(OVERRIDE_CODES_MAX),
+})
+/** A command's `override` field (optional on the command's input: `override: overrideField().optional()`). */
+export const overrideField = () => OVERRIDE
 
 /** A request body or query: unknown keys are refused. */
 export const input = <Shape extends z.ZodRawShape>(shape: Shape) => z.strictObject(shape)

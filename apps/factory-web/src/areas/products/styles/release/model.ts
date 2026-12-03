@@ -1,5 +1,5 @@
 import { BOM_ISSUE_CODES } from '@nexus/factory-domain/product/bom/rules'
-import { GATE_FINDING_CODES, GATE_ITEMS, type GateFix, type GateItemCode, type GateState } from '@nexus/factory-domain/product/release/gate'
+import { GATE_FINDING_CODES, GATE_ITEMS, releasableAnyway, type GateFix, type GateItemCode, type GateState } from '@nexus/factory-domain/product/release/gate'
 import { sizeWords } from '@nexus/factory-domain/product/release/scope'
 import { ROUTING_ISSUE_CODES } from '@nexus/factory-domain/product/routing/rules'
 import type { Tone } from '@nexus/ui/primitives'
@@ -255,6 +255,17 @@ export function firstBlocker(gate: Pick<GateView, 'items'>): GateItemCode | null
 }
 
 /** Why "Release revision N" (or "Release more") is held, or null when it would go. */
+/**
+ * owr-s4-f10 (the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): "Release anyway" is offered when
+ * a draft is held ONLY by blockers that may be overridden (no CE class) — the person writes why (3 to 500 characters), the audit keeps it.
+ */
+export function releaseAnywayOf(state: ReleaseState, can: Pick<StyleAbilities, 'release'>): boolean {
+  if (!can.release || state.mode !== 'release' || state.gate.status !== 'ready' || state.busy || state.previewing) return false
+  const gate = state.gate.value
+  return gate.revision.status === 'DRAFT' && gate.mayRelease && !gate.releasable && releasableAnyway(gate.blockers)
+}
+export const ANYWAY_REASON = { min: 3, max: 500 } as const
+
 export function releaseGateHeld(state: ReleaseState, style: Pick<StyleView, 'status'>, can: Pick<StyleAbilities, 'release'>): Say | null {
   if (!can.release) return studio('held.noRelease')
   if (style.status === 'ARCHIVED') return studio('held.archived')

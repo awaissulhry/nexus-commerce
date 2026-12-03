@@ -7,7 +7,7 @@ import { CHAT_PANEL_NS, type ChatDoor } from '../../door'
 import { titleOf, type ChatTitle, type ConversationRow } from '../../model'
 import { FaceTile } from '../../profile/view/FaceTile'
 import { ChatPicture } from '../../view/ChatPicture'
-import { CHAT_SEARCH_NS, doorKey, firstOf, hitFileOf, markOf, tagOf, thumbOf, whoOf, type SearchHit } from '../model'
+import { CHAT_SEARCH_NS, doorKey, firstOf, hitFileOf, markOf, tagOf, thumbOf, voiceLengthOf, whoOf, type SearchHit } from '../model'
 import '../search.css'
 
 /**
@@ -97,6 +97,7 @@ export function HitRow({ model, onOpen }: { readonly model: HitRowModel; readonl
               <>
                 <Mic size={13} aria-hidden />
                 {t('search.voiceMessage')}
+                {voiceLengthOf(message.file) ? ` · ${voiceLengthOf(message.file)}` : null /* owr-s1-c4 (row 8): "Voice message · 0:11" */}
               </>
             ) : message.kind === 'PHOTO' ? (
               <>

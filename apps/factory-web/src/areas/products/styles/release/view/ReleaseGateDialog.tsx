@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { BomView, RoutingView, StyleView } from '../../api'
 import type { StyleAbilities } from '../../model'
 import type { GateView } from '../api'
-import { effectsOf, fixHref, ITEM_TONE, itemViews, meterTone, pctText, pickText, releaseGateHeld, scopeChoices, scopeSay, VERSIONS_NS, widenEffectsOf, type ScopeChoice } from '../model'
+import { ANYWAY_REASON, effectsOf, fixHref, ITEM_TONE, itemViews, meterTone, pctText, pickText, releaseAnywayOf, releaseGateHeld, scopeChoices, scopeSay, VERSIONS_NS, widenEffectsOf, type ScopeChoice } from '../model'
 import type { ReleaseActions, ReleaseModel } from '../use-release'
 import { useSay } from '../words'
 import '../../versions/versions.css'
@@ -57,6 +57,10 @@ export function ReleaseGateDialog({
   const say = useSay()
   const locale = useLocale() as 'it' | 'en'
   const [note, setNote] = useState('')
+  // owr-s4-f10: "Release anyway" — only past blockers that may be overridden, with the person's reason.
+  const [reason, setReason] = useState('')
+  const anyway = releaseAnywayOf({ ...model, busy: model.busy || busy }, can)
+  const reasonHeld = reason.trim().length < ANYWAY_REASON.min ? t('release.anyway.held') : null
   const revision = style.revisions.find((entry) => entry.id === model.revisionId) ?? null
   const widen = model.mode === 'widen'
   const held = releaseGateHeld({ ...model, busy: model.busy || busy }, style, can)
@@ -85,6 +89,11 @@ export function ReleaseGateDialog({
       footer={
         <>
           <Button onClick={close}>{t('common.back')}</Button>
+          {anyway && (
+            <Button variant="danger" heldReason={reasonHeld} onClick={() => void actions?.onRelease?.(note.trim(), reason.trim())}>
+              {model.busy ? <Spinner size={12} /> : null} {t('release.anyway.go')}
+            </Button>
+          )}
           <Button variant="primary" heldReason={heldText} onClick={run} aria-keyshortcuts="Meta+Enter Control+Enter">
             {model.busy ? <Spinner size={12} /> : null} {widen ? tv('widen.go', { revision: revision?.revision ?? 0 }) : t('release.go', { revision: revision?.revision ?? 0 })}
           </Button>
@@ -149,6 +158,11 @@ export function ReleaseGateDialog({
                 <li key={index}>{say(effect)}</li>
               ))}
             </ul>
+            {anyway && (
+              <Field label={t('release.anyway.reason')} hint={t('release.anyway.hint')}>
+                <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} maxLength={ANYWAY_REASON.max} />
+              </Field>
+            )}
             {!widen && (
               <Field label={t('release.note')} hint={t('release.noteHint')}>
                 <Textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={2000} />
