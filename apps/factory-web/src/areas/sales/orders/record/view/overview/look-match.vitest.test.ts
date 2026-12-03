@@ -103,7 +103,8 @@ describe('owb-of-lm2: the Overview in the design\'s order, the band, the tabs', 
     const order = ['<RequestsCard', '<PeopleCard', '<DatesCard', '<LinkedCard', '<FactsCard', '{customFields}'].map((part) => flow.indexOf(part))
     expect(order.every((at) => at >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
-    expect(tab).toContain("{life === 'IN_PRODUCTION' ? <ProgressCard order={order} model={model} actions={actions} /> : null}")
+    // owr-ord-fin1 (pin moved; prototype rec.js:103): in production the design's own "Progress by line" (lines, basket, worker).
+    expect(tab).toContain("{life === 'IN_PRODUCTION' ? <FlowProgressCard order={order} model={model} /> : null}")
   })
   it('the band: "number · subject", the customer in plain words, the design\'s tags only; People as letter faces; no zero on a tab', () => {
     const view = read('../OrderRecordView.tsx')

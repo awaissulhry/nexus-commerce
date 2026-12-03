@@ -55,10 +55,14 @@ export const basketStateKeyOf = (state: string | null | undefined): string | nul
 /**
  * owr-s2-4 step 4 (O11, M-3; prototype rec.js productionTab › Baskets) — the design's Baskets TABLE: Basket · Piece · Where it is · How far
  * (a bar and "Step k of n" / "All n steps done") · Worker · Open. Where it is: the department chip (or Ready to ship), Working / Paused /
- * Waiting, late, "Set by hand". Worker: the name S5's office read gives, else "—". Open: the basket's work order. No price.
+ * Waiting, late, "Set by hand". Worker: the name S5's office read gives, else "—". No price.
+ * owr-ord-fin1 (P/rec.js:450-453, office.js:173-179): the code and the row's last button open the office basket window (Move it to, Give
+ * it to, Problem solved, Print its card and pages again…) — the Baskets board's own (production/baskets/BasketWindowHost), never the
+ * work order's page; the button says "Move or give…" for who may move or give a basket, "Open" for the others.
  */
-export function BasketRows({ baskets, workOrderHref }: { readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[]; /** The work order a basket belongs to (Open); absent: no Open. */ readonly workOrderHref?: (workOrderId: string) => string }) {
+export function BasketRows({ baskets, mayMove, onOpen }: { readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[]; /** owr-ord-fin1: who may move or give a basket ("Move or give…"; else "Open"). */ readonly mayMove: boolean; /** owr-ord-fin1: open the basket window. */ readonly onOpen: (card: BasketCard) => void }) {
   const f = useFlowWords()
+  const openWords = mayMove ? f('owr.baskets.moveOrGive') : f('owr.baskets.open')
   return (
     <div className="fw-flow-btable-wrap">
       <table className="fw-flow-btable" aria-label={f('baskets.label')}>
@@ -80,7 +84,15 @@ export function BasketRows({ baskets, workOrderHref }: { readonly baskets: reado
             const far = howFarOf(card, dept === null)
             return (
               <tr key={card.bundleId}>
-                <td className="fw-flow-btable-code">{card.code ?? '—'}</td>
+                <td className="fw-flow-btable-code">
+                  {card.code ? (
+                    <Button size="sm" variant="link" inline className="fw-flow-btable-codebtn" onClick={() => onOpen(card)}>
+                      {card.code}
+                    </Button>
+                  ) : (
+                    '—'
+                  )}
+                </td>
                 <td data-label={f('owr.baskets.piece')}>{card.label ?? '—'}</td>
                 <td data-label={f('owr.baskets.where')}>
                   <span className="fw-flow-btable-where">
@@ -96,11 +108,9 @@ export function BasketRows({ baskets, workOrderHref }: { readonly baskets: reado
                 </td>
                 <td data-label={f('owr.baskets.worker')}>{card.worker?.name ?? '—'}</td>
                 <td className="fw-flow-btable-open">
-                  {card.workOrderId && workOrderHref ? (
-                    <Button size="sm" variant="secondary" asChild>
-                      <a href={workOrderHref(card.workOrderId)}>
-                        {f('owr.baskets.open')} <ChevronRight size={14} aria-hidden />
-                      </a>
+                  {card.code ? (
+                    <Button size="sm" variant="secondary" onClick={() => onOpen(card)} aria-label={`${openWords} · ${card.code}`}>
+                      <ChevronRight size={14} aria-hidden /> {openWords}
                     </Button>
                   ) : null}
                 </td>
