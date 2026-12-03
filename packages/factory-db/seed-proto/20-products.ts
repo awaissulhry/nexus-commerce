@@ -5,6 +5,7 @@ import {
   BomSection,
   CertificateStatus,
   ItemKind,
+  ItemTracking,
   MasterStatus,
   MaterialApproval,
   PartnerKind,
@@ -21,6 +22,7 @@ import {
   StyleLifecycle,
   StyleRevisionStatus,
   StyleStatus,
+  Tannage,
   Uom,
   UserAudience,
   UserStatus,
@@ -147,9 +149,9 @@ const PRODUCTS: readonly Product[] = [
 ]
 
 /** The pack's materials (P PROD_BOM's words; a made-up unit price each; leather: Kangaroo +30 % over cowhide, P cost.js:13). */
-const ITEMS: readonly { key: string; code: string; name: string; kind: ItemKind; uom: Uom; cost: string; leadDays: number }[] = [
-  { key: 'item:cowhide', code: 'P-LEA-COW', name: 'Cowhide 1.2 mm', kind: ItemKind.LEATHER, uom: Uom.M2, cost: '48.0000', leadDays: 21 },
-  { key: 'item:kangaroo', code: 'P-LEA-KAN', name: 'Kangaroo 1.0 mm', kind: ItemKind.LEATHER, uom: Uom.M2, cost: '62.4000', leadDays: 21 },
+const ITEMS: readonly { key: string; code: string; name: string; kind: ItemKind; uom: Uom; cost: string; leadDays: number; hide?: { species: string; minMm: string; maxMm: string } }[] = [
+  { key: 'item:cowhide', code: 'P-LEA-COW', name: 'Cowhide 1.2 mm', kind: ItemKind.LEATHER, uom: Uom.M2, cost: '48.0000', leadDays: 21, hide: { species: 'cattle', minMm: '1.10', maxMm: '1.30' } },
+  { key: 'item:kangaroo', code: 'P-LEA-KAN', name: 'Kangaroo 1.0 mm', kind: ItemKind.LEATHER, uom: Uom.M2, cost: '62.4000', leadDays: 21, hide: { species: 'kangaroo', minMm: '0.90', maxMm: '1.10' } },
   { key: 'item:stretch', code: 'P-TXT-STR', name: 'Stretch panels', kind: ItemKind.TEXTILE, uom: Uom.M2, cost: '12.0000', leadDays: 10 },
   { key: 'item:mesh-lining', code: 'P-LIN-MESH', name: 'Mesh lining', kind: ItemKind.LINING, uom: Uom.M, cost: '4.5000', leadDays: 10 },
   { key: 'item:protectors-full', code: 'P-PRO-FULL', name: 'Protectors: shoulders, elbows, hips, knees', kind: ItemKind.PROTECTOR, uom: Uom.SET, cost: '45.0000', leadDays: 14 },
@@ -337,8 +339,12 @@ export async function run(ctx: ProtoContext): Promise<void> {
       part: await profileByCode('SEED-PT-MOLDED'),
     }
     for (const item of ITEMS) {
-      await ctx.put(db, 'Item', item.key, (id) => db.item.create({ data: { id, code: item.code, name: item.name, kind: item.kind, baseUom: item.uom, purchaseUom: item.uom, consumptionUom: item.uom, standardCost: item.cost, currency: 'EUR', leadTimeDays: item.leadDays, animalOrigin: item.kind === ItemKind.LEATHER, approval: MaterialApproval.APPROVED, approvedAt: released, approvedById: olivia, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released }, select: { id: true } }),
-      )
+      // Round 2 (S5's cut logs need hides): a leather is tracked hide by hide, with the leather facts of the Owner's SEED-LEA-110
+      // (chrome tanned, Cr VI tested against 3 mg/kg, its species and thickness range).
+      const hide = item.hide ? { tracking: ItemTracking.HIDE, animalSpecies: item.hide.species, tannage: Tannage.CHROME, thicknessMinMm: item.hide.minMm, thicknessMaxMm: item.hide.maxMm, requiresCrViTest: true, crViLimitMgKg: '3.000' } : {}
+      await ctx.put(db, 'Item', item.key, (id) => db.item.create({ data: { id, code: item.code, name: item.name, kind: item.kind, baseUom: item.uom, purchaseUom: item.uom, consumptionUom: item.uom, standardCost: item.cost, currency: 'EUR', leadTimeDays: item.leadDays, animalOrigin: item.kind === ItemKind.LEATHER, approval: MaterialApproval.APPROVED, approvedAt: released, approvedById: olivia, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released, ...hide }, select: { id: true } }))
+      // Where round 1 made it untracked: a move only from NONE (a pack row; the pack holds no stock of it before 40-floor).
+      if (item.hide) await db.item.updateMany({ where: { id: ctx.key(item.key), tracking: ItemTracking.NONE }, data: { ...hide, version: { increment: 1 }, updatedAt: ctx.now } })
     }
 
     // ---- 4. the leather choice (the Owner's group), the department default operations ----------------------------------------
