@@ -1592,6 +1592,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = Object.freeze([
       'product.bom.view',
       'product.bom.manage',
       'product.bom.release',
+      'product.release.override', // owr-s4-ea: "Release as is" goes with the release right (BLOCKS.md E1–E4)
       'product.routing.view',
       'product.routing.manage',
       'product.operations.manage',

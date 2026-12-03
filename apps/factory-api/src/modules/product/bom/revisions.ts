@@ -4,14 +4,16 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { BomDiffView, BomView, CompareQuery, CopyRevisionBody, ObsoleteBody, ReleaseBody } from '@nexus/factory-domain/product/bom/contracts'
 import { copyLines } from '@nexus/factory-domain/product/bom/copy'
 import { diffBoms } from '@nexus/factory-domain/product/bom/diff'
-import { PRODUCT_BOM_MANAGE, PRODUCT_BOM_RELEASE } from '@nexus/factory-domain/product/bom/permissions'
+import { PRODUCT_BOM_MANAGE, PRODUCT_BOM_RELEASE, PRODUCT_RELEASE_OVERRIDE } from '@nexus/factory-domain/product/bom/permissions'
 import { obsoleteRefusal, releaseRefusal, type BomLineData } from '@nexus/factory-domain/product/bom/rules'
 import { newRevisionRefusal, nextRevisionNumber, styleRevisionMachine } from '@nexus/factory-domain/product/styles/revisions'
 import { styleMachine } from '@nexus/factory-domain/product/styles/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
+import { SEQ_STEP } from '@nexus/factory-domain/product/routing/rules'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { keptDepartmentId, readOperations, readSteps, usableDepartmentIds } from '../routing/read' // owb-pd2: a copied step keeps its department
+import { insertSteps } from '../routing/store' // owr-s4-ea E1: the default "Make" step
 import { copyRoutes } from '../routes/store' // owb-pd2 2.3: the routes travel into the next draft
 import { openTypeChangeReviewsInCommand } from '../../compliance/type-changes/detect'
 import { requireEditRule } from '../lifecycle/edit-rule'
@@ -44,7 +46,6 @@ import {
   readMaterials,
   readRevisionFor,
   readStyleFor,
-  releaseBlocked,
   releaseCheck,
 } from './store'
 
@@ -232,6 +233,32 @@ export async function compareRevisions(caller: CommandCaller, styleId: string, q
 }
 
 /**
+ * owr-s4-ea E1 (BLOCKS.md flow E; the lead's yes, 2026-12-04): a revision released as is WITHOUT a routing step gets ONE scanned "Make"
+ * step, so its work orders keep a scan point (E6, the scan model, stays hard): the default library operation of the first open
+ * department that sews (SEWING), else assembles (ASSEMBLY), else the first open one, of the style's company or every company; 0 minutes
+ * (capacity and labour cost count 0 until a next revision types them). No department with its operation: refused in words.
+ */
+async function insertDefaultMakeStep(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string | null }): Promise<void> {
+  const { tx } = tools
+  const departments = await tx.department.findMany({
+    where: { status: 'ACTIVE', OR: [{ companyId: null }, ...(target.companyId ? [{ companyId: target.companyId }] : [])] },
+    select: { id: true, workCentreKind: true },
+    orderBy: [{ seq: 'asc' }, { number: 'asc' }],
+  })
+  const ranked = [...departments.filter((department) => department.workCentreKind === 'SEWING'), ...departments.filter((department) => department.workCentreKind === 'ASSEMBLY'), ...departments]
+  for (const department of ranked) {
+    const operation = await tx.operation.findFirst({ where: { departmentId: department.id, departmentDefault: true, status: 'ACTIVE' }, select: { id: true, code: true, workCentreKind: true } })
+    if (!operation) continue
+    await insertSteps(tools, { styleId: target.styleId, revisionId: target.revisionId }, [
+      { id: newId(), seq: SEQ_STEP, operationId: operation.id, code: operation.code, name: 'Make', nameI18n: { it: 'Confezione', en: 'Make' }, workCentreKind: operation.workCentreKind, standardMinutes: '0', scanRequired: true, instructions: null, departmentId: department.id },
+    ])
+    tools.audit({ recordType: 'StyleRevision', recordId: target.revisionId, companyId: target.companyId, after: { defaultStep: { seq: SEQ_STEP, code: operation.code, name: 'Make', departmentId: department.id } } })
+    return
+  }
+  throw new InvalidStateError('There is no open department with its own operation for the "Make" step: add a department first.')
+}
+
+/**
  * product.bom.release: the draft becomes the style's current revision (A1 §2.5). Refused while its BOM has a blocker
  * (409 with every blocker as an issue). The previous RELEASED revision becomes OBSOLETE first; a DRAFT style becomes
  * ACTIVE.
@@ -240,6 +267,8 @@ export async function releaseRevision(caller: CommandCaller, styleId: string, re
   const context = contextOf(caller)
   const { style } = await readRevisionFor(caller, styleId, revisionId)
   assertMayWrite(context, PRODUCT_BOM_RELEASE, style.companyId)
+  // owr-s4-ea (BLOCKS.md E1–E4): "Release as is" past the stops that may be passed is product.release.override's (granted with the release).
+  if (body.override) assertMayWrite(context, PRODUCT_RELEASE_OVERRIDE, style.companyId)
 
   const { result } = await command(caller, { name: 'product.bom.release', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -272,9 +301,11 @@ export async function releaseRevision(caller: CommandCaller, styleId: string, re
     // B-W2b-223 (PRD-087, PRD-106): the BOM check's structure blockers (a draft or obsolete sub-assembly, a blocked material
     // or alternate, a circle, a size or colourway its sub-assembly lacks) refused in words with W1's, before the database.
     assertStructureReleasable(blockers, await structureBlockersInCommand(tools, { styleId, revisionId }))
-    if (blockers.length > 0) throw releaseBlocked(blockers)
-    // B-W2b-231 (PRD-190, PRD-191, PRD-232): the whole release gate; its blockers refused in words, its score and scope kept.
-    const gate = await releaseGateInCommand(tools, { styleId, revisionId, companyId: locked.companyId, overrideReason: body.overrideReason }) // owr-s4-f10: "Release anyway"
+    // B-W2b-231 (PRD-190, PRD-191, PRD-232): the whole release gate, its score and scope kept. owr-s4-ea (BLOCKS.md E1–E5 + F10): W1's
+    // stops go into the gate's ONE pass — a hard stop refuses as today; stops that may be passed go with a reason ("Release as is").
+    const gate = await releaseGateInCommand(tools, { styleId, revisionId, companyId: locked.companyId, override: body.override, w1: blockers })
+    // E1: released without a routing step — one scanned "Make" step goes on the revision, so its work order keeps a scan point (E6).
+    if (gate.overridden.some((check) => check.code === 'NO_STEPS')) await insertDefaultMakeStep(tools, { styleId, revisionId, companyId: locked.companyId })
 
     const previous = await tx.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true, version: true } })
     if (previous) {

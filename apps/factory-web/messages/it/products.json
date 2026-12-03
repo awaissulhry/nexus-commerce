@@ -469,10 +469,7 @@
     "note": "Cosa è cambiato (facoltativo)",
     "noteHint": "Conservato con la revisione e nello storico.",
     "anyway": {
-      "go": "Rilascia comunque",
-      "reason": "Perché rilasciarla comunque?",
-      "hint": "Questo rilascio è fermato solo da ciò che si può scavalcare. Il motivo resta con il rilascio. L’etichetta CE chiede comunque la classe prima di ogni vendita.",
-      "held": "Scrivi prima il perché (almeno 3 caratteri)."
+      "go": "Rilascia così com’è…"
     }
   },
   "startRevision": {

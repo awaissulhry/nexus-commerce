@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { costDiffView, costSheetView, type CostDiffView, type CostSheetView } from '@nexus/factory-domain/costing/contracts'
 import { bomView, type BomView } from '@nexus/factory-domain/product/bom/contracts'
 import { complianceDocumentDetail, styleComplianceView, type ComplianceDocumentDetail, type StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
@@ -264,10 +265,10 @@ export function copyRevision(api: ApiClient, styleId: string, fromRevisionId: st
   return api.post(`${revisionPath(styleId, fromRevisionId)}/copy`, { body: changeNote ? { changeNote } : {}, schema: oneBom, ...key() }).then((answer) => answer.bom)
 }
 
-/** owr-s4-f10: `overrideReason` — "Release anyway" past the blockers that may be overridden (no CE class), kept in the audit. */
-export function releaseRevision(api: ApiClient, styleId: string, revision: { id: string; version: number }, changeNote?: string, overrideReason?: string): Promise<BomView> {
+/** owr-s4-ea (BLOCKS.md E1–E4; the override kit): `override` — "Release as is" past the checks that may be passed, with a reason. */
+export function releaseRevision(api: ApiClient, styleId: string, revision: { id: string; version: number }, changeNote?: string, override?: OverrideInput): Promise<BomView> {
   return api
-    .post(`${revisionPath(styleId, revision.id)}/release`, { body: { version: revision.version, ...(changeNote ? { changeNote } : {}), ...(overrideReason ? { overrideReason } : {}) }, schema: oneBom, ...key() })
+    .post(`${revisionPath(styleId, revision.id)}/release`, { body: { version: revision.version, ...(changeNote ? { changeNote } : {}), ...(override ? { override } : {}) }, schema: oneBom, ...key() })
     .then((answer) => answer.bom)
 }
 

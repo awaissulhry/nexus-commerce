@@ -268,7 +268,8 @@ describe('the release check of the BOM view (B-W1-14)', () => {
     expect(bom.issues).toEqual([{ code: 'NO_STEPS', lineId: null, size: null, colourwayId: null, stepId: null, message: 'The routing has no operation yet.' }])
     expect(bom.releasable).toBe(false)
     const refusal = await refused('companyA', 'POST', `${bomUrl(jacket2, draft2)}/release`, { version: bom.revision.version }, 409)
-    expect(refusal).toMatchObject({ code: 'invalid_state', message: 'The routing is not ready to release: 1 problem(s) to fix first.', issues: [{ path: 'routing/NO_STEPS', message: bom.issues[0].message }] })
+    // owr-s4-ea (BLOCKS.md E1; the override kit): a stop that may be passed — the kit's 409 asks for a reason ("Release as is").
+    expect(refusal).toMatchObject({ code: 'conflict', message: bom.issues[0].message, issues: [{ path: 'override/NO_STEPS', message: bom.issues[0].message }] })
   })
 })
 
@@ -282,10 +283,10 @@ describe('the colour grid and the quantity per size before a release (PRD-043, P
     expect(bom.requirements.find((entry: Json) => entry.colourwayId === green).materials.map((entry: Json) => entry.code)).toEqual(['SEED-LIN-200', 'SEED-PRO-300'])
     const refusal = await refused('companyA', 'POST', `${bomUrl(jacket2, draft2)}/release`, { version: bom.revision.version }, 409)
     // Every blocker at once: the BOM's and the routing's (it has no step yet).
+    // owr-s4-ea (BLOCKS.md E1 + E2): both may be passed — the kit's 409 lists each stop once (its first words), to pass with a reason.
     expect(refusal).toMatchObject({
-      code: 'invalid_state',
-      message: 'The BOM and the routing are not ready to release: 2 problem(s) to fix first.',
-      issues: [{ path: `lines/${leatherLine}/colours/${green}` }, { path: 'routing/NO_STEPS', message: 'The routing has no operation yet.' }],
+      code: 'conflict',
+      issues: [{ path: 'override/COLOUR_MISSING' }, { path: 'override/NO_STEPS', message: 'The routing has no operation yet.' }],
     })
 
     const lineUrl = `${bomUrl(jacket2, draft2)}/bom/lines/${leatherLine}`
@@ -327,9 +328,8 @@ describe('release (A1 §2.5; the PPE technical file a work order is made from, R
     // A complete BOM is not enough: a work order is released with one operation per routing step (B-W1-14).
     expect(bom).toMatchObject({ issues: [{ code: 'NO_STEPS', stepId: null }], releasable: false })
     expect(await refused('companyA', 'POST', `${bomUrl(jacket2, draft2)}/release`, { version: bom.revision.version }, 409)).toMatchObject({
-      code: 'invalid_state',
-      message: 'The routing is not ready to release: 1 problem(s) to fix first.',
-      issues: [{ path: 'routing/NO_STEPS', message: 'The routing has no operation yet.' }],
+      code: 'conflict',
+      issues: [{ path: 'override/NO_STEPS', message: 'The routing has no operation yet.' }],
     })
     await ok('companyA', 'POST', `${bomUrl(jacket2, draft2)}/routing/steps`, { version: bom.revision.version, operations: [{ operationId: CUT }, { operationId: QC }] }, 201)
     bom = await getBom(jacket2, draft2)
