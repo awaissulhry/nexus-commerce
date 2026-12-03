@@ -117,6 +117,13 @@ describe('held reasons: every action says why before the click', () => {
     expect(decisionHeld('release', ready, owner, ready.lot.receivedById)).toEqual({ key: 'held.receiver' })
     expect(decisionHeld('release', open, owner, null)).toEqual({ key: 'held.checksOpen', params: { count: 1 } })
     expect(decisionHeld('release', demoDetail(lotByCode('DEMO-L-0219')), owner, null)).toEqual({ key: 'held.notQuarantine' })
+    // owr-ov-f2 (BLOCKS F25): the incoming inspection still open does not hold the release (it asks why at the press); Cr VI does.
+    const inspectionOpen = demoChecklist(lotByCode('DEMO-L-0231'), ['INCOMING'])
+    const passable = { ...inspectionOpen, open: inspectionOpen.open.map((check) => ({ ...check, overridable: true })) }
+    expect(decisionHeld('release', demoDetail(lotByCode('DEMO-L-0231'), { checklist: passable }), owner, null)).toBeNull()
+    const both = demoChecklist(lotByCode('DEMO-L-0231'), ['CR_VI', 'INCOMING'])
+    const mixed = { ...both, open: both.open.map((check) => (check.code === 'INCOMING' ? { ...check, overridable: true } : check)) }
+    expect(decisionHeld('release', demoDetail(lotByCode('DEMO-L-0231'), { checklist: mixed }), owner, null)).toEqual({ key: 'held.checksOpen', params: { count: 1 } })
   })
 
   it('reject, block, release again, clear the hold: each in its state', () => {

@@ -481,5 +481,8 @@
     "title": "Keyboard shortcuts",
     "record": "Record a test result",
     "release": "Release the lot (or release it again)"
+  },
+  "override": {
+    "LOT_INCOMING_OPEN": "Its incoming inspection is still open: the lot is released under concession, usable at once; the inspection stays open and its finding stays on the lot."
   }
 }

@@ -228,7 +228,8 @@ const headerFields = {
 }
 
 // B-W2b-24 (PLT-125): a migrated open order may keep the number it had in the old system (numbering.override; platform/numbering typedNumber).
-export const createOrderContract = defineContract({ body: input({ companyId: id(), siteId: id(), partyId: id(), ...headerFields, typedNumber: typedNumberField().optional() }), response: { 201: one } })
+// owr-ov-f2 (BLOCKS F9): `override` — a supplier's standing passed with a reason (purchasing.supplier.override).
+export const createOrderContract = defineContract({ body: input({ companyId: id(), siteId: id(), partyId: id(), ...headerFields, typedNumber: typedNumberField().optional(), override: overrideField().optional() }), response: { 201: one } })
 
 export const updateOrderContract = defineContract({ params: orderParams, body: input({ version, ...headerFields }), response: { 200: one } })
 
@@ -273,6 +274,8 @@ export const draftFromPlanContract = defineContract({
     lines: z.array(input({ id: id(), version, supplierId: id().optional() })).min(1).max(MAX_LINES),
     /** Per supplier: the draft to add to, or null for a new one. Default: its open draft at the site, else a new one. */
     into: z.array(input({ supplierId: id(), purchaseOrderId: id().nullable() })).max(MAX_LINES).optional(),
+    /** owr-ov-f2 (BLOCKS F1, F9): a supplier that is no approved source, or whose standing stops it, passed with a reason. */
+    override: overrideField().optional(),
   }),
   response: {
     200: output({

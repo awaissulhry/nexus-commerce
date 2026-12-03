@@ -229,19 +229,17 @@ export function actHeld(order: SubcontractOrder, act: OrderAction, can: Subcontr
     if (act === 'send' && plannedLines(order).length === 0 && piecesToSend(order) === 0) return words('held.send.nothing')
     return null
   }
-  const own = factsHeld(order, act, can)
+  const own = factsHeld(order, act)
   return own ?? classify(server, act)
 }
 
-function factsHeld(order: SubcontractOrder, act: OrderAction, can: SubcontractCan): Words | null {
+function factsHeld(order: SubcontractOrder, act: OrderAction): Words | null {
   const status = `@statusIn.${order.status}`
   switch (act) {
     case 'issue': {
       if (order.status !== 'DRAFT') return words('held.issue.state', { status })
       if (order.operations.length === 0) return words('held.issue.noOperation')
-      const free = can.cost ? order.operations.find((operation) => operation.pricePerPiece !== undefined && Number(operation.pricePerPiece) === 0) : undefined
-      if (free) return words('held.issue.noFee', { line: free.seq, code: free.workOrderOperation.code })
-      if (!order.expectedBackDate) return words('held.issue.noDate')
+      // owr-ov-f2 (BLOCKS F37): no fee and no return date no longer hold the issue (it asks why at the press).
       if (!(WORK_ORDER_STATES as readonly string[]).includes(order.workOrder.status)) return words('held.issue.workOrder', { number: order.workOrder.number })
       return null
     }
@@ -262,13 +260,20 @@ function factsHeld(order: SubcontractOrder, act: OrderAction, can: SubcontractCa
   }
 }
 
+/** owr-ov-f2 (BLOCKS F37): the issue's passable stops this page says in its own words (`override.<CODE>`). */
+export const ISSUE_OVERRIDE_CODES: readonly string[] = Object.freeze(['SUBCONTRACT_NO_FEE', 'SUBCONTRACT_NO_RETURN_DATE', 'WORKSHOP_ON_HOLD'])
+
+/** The warnings of a refused issue in the reader's language (a code this page does not know keeps the API's words). */
+export function issueWarningsInWords<Warning extends { readonly code: string; readonly words: string }>(warnings: readonly Warning[], say: (code: string) => string): Warning[] {
+  return warnings.map((warning) => (ISSUE_OVERRIDE_CODES.includes(warning.code) ? { ...warning, words: say(warning.code) } : warning))
+}
+
 /** A reason only the server knows, by the shape of its English sentence (never drawn as it is). */
 function classify(sentence: string, act: OrderAction): Words {
   const text = sentence.toLowerCase()
   if (text.includes('workshop is not active') || text.includes('blocked')) return words('held.workshopInactive')
   if (text.includes('location is archived') || text.includes('stock location')) return words('held.locationArchived')
   if (text.includes('currency')) return words('held.currency')
-  if (text.includes('fee')) return words('held.issue.noFeeHidden')
   return words('held.server', { act: `@act.${act}` })
 }
 

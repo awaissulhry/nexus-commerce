@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CR_VI_STATUSES } from '@nexus/factory-domain/planning/usable'
 import {
   CHECK_CODES,
@@ -37,7 +37,8 @@ const upload = input({
 
 const fileRef = output({ id: id(), originalName: z.string(), status: z.string() }).nullable()
 
-const checkView = output({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), fix: z.string().nullable() })
+// owr-ov-f2 (BLOCKS F25): `overridable` — an open check a holder of the release right passes with a reason (the incoming inspection still open).
+const checkView = output({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), fix: z.string().nullable(), overridable: z.boolean().optional() })
 const checklistView = output({ mode: z.enum(['RELEASE', 'UNBLOCK']), checks: z.array(checkView), open: z.array(checkView), ready: z.boolean(), words: z.string() })
 
 const lotView = output({
@@ -232,12 +233,13 @@ const reason = z.string().trim().max(LAB_LIMITS.note)
 
 export const releaseContract = defineContract({
   params: lotParams,
-  body: input({ version, /** The lot's code, typed to confirm. */ confirmCode: z.string().max(80), note: text(LAB_LIMITS.note).nullish() }),
+  // owr-ov-f2 (BLOCKS F25): `override` — released under concession while its incoming inspection is still open.
+  body: input({ version, /** The lot's code, typed to confirm. */ confirmCode: z.string().max(80), note: text(LAB_LIMITS.note).nullish(), override: overrideField().optional() }),
   response: { 200: decided },
 })
 export const rejectContract = defineContract({ params: lotParams, body: input({ version, confirmCode: z.string().max(80), reason }), response: { 200: decided } })
 export const blockContract = defineContract({ params: lotParams, body: input({ version, reason }), response: { 200: decided.extend({ trace: output({ workOrders: z.array(workOrderUse) }) }) } })
-export const unblockContract = defineContract({ params: lotParams, body: input({ version, reason }), response: { 200: decided } })
+export const unblockContract = defineContract({ params: lotParams, body: input({ version, reason, override: overrideField().optional() }), response: { 200: decided } })
 export const clearHoldContract = defineContract({ params: lotParams, body: input({ version, reason }), response: { 200: decided } })
 
 const settingsView = output({

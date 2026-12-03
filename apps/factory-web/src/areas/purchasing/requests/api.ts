@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { SET_ASIDE_REASONS } from '@nexus/factory-domain/planning/decisions'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
@@ -192,6 +193,8 @@ export function getRequest(api: ApiClient, kind: RequestKind, refId: string, sig
 export interface ConvertBody {
   requests: { kind: RequestKind; id: string; version: number; supplierId?: string }[]
   into?: { supplierId: string; siteId?: string; purchaseOrderId: string | null }[]
+  /** owr-ov-f2 (BLOCKS F1, F9): a supplier that is no approved source, or whose standing stops it, passed with a reason. */
+  override?: OverrideInput
 }
 
 const cardLineSchema = z.object({

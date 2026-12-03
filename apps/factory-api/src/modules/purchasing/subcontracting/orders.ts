@@ -14,6 +14,7 @@ import {
   defaultSizes,
   DUE_STATUSES,
   isFee,
+  issueChecks,
   issueProblems,
   MAX_KIT_LINES,
   MAX_OPERATIONS,
@@ -29,6 +30,8 @@ import {
   type SubcontractOrderStatus,
 } from '@nexus/factory-domain/purchasing/subcontracting/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { supplierArrivalFor } from '../../../platform/calendars/service'
@@ -37,6 +40,7 @@ import { actorIdOf, assertMay, dayOf, dayValue, officeContextOf, quantityText, u
 import {
   assertWorkshop,
   KIT_COLUMNS,
+  mayPassStanding,
   nameOf,
   officeOrder,
   OPERATION_COLUMNS,
@@ -99,10 +103,10 @@ const atBody = (issues: readonly Issue[], prefix = 'body'): Issue[] => issues.ma
 const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The subcontract order is not valid as it stands.', problems)
 
 /** The order as the answers show it, read again in the command. */
-export async function detailInCommand(tools: Pick<CommandTools, 'tx'>, orderId: string): Promise<OrderDetailView> {
+export async function detailInCommand(tools: Pick<CommandTools, 'tx'> & { readonly context?: CommandTools['context'] }, orderId: string): Promise<OrderDetailView> {
   const order = await readOrder(tools.tx, orderId)
   if (!order) throw new NotFoundError('Subcontract order not found.')
-  return orderDetailOf(tools.tx, order, today())
+  return orderDetailOf(tools.tx, order, today(), mayPassStanding(tools.context, order))
 }
 
 /** Only while the order is DRAFT (409 in words otherwise). */
@@ -264,8 +268,8 @@ export async function workOrderChoices(caller: CommandCaller, query: { readonly 
 
 /** purchasing.view: one order with its operations, kit, receipts, DDTs and what may be done now. */
 export async function getOrder(caller: CommandCaller, orderId: string): Promise<{ order: OrderDetailView }> {
-  const { order } = await officeOrder(caller, orderId)
-  return { order: await caller.withClient((client) => orderDetailOf(client, order, today())) }
+  const { context, order } = await officeOrder(caller, orderId)
+  return { order: await caller.withClient((client) => orderDetailOf(client, order, today(), mayPassStanding(context, order))) }
 }
 
 /**
@@ -1010,6 +1014,8 @@ export async function actFacts(tx: CommandTx, order: OrderRow) {
       orderDate: dayOf(order.orderDate)!,
       currency: order.currency,
       workshopActive: party?.status === 'ACTIVE' && !NO_NEW_ORDER.includes(party.supplierStatus as SupplierStatus),
+      // owr-ov-f2 (BLOCKS F37): active as a party, held only by its supplier status (passed with a reason by its right's holder).
+      workshopOnHold: party?.status === 'ACTIVE' && NO_NEW_ORDER.includes(party.supplierStatus as SupplierStatus),
       locationActive: location?.status === 'ACTIVE',
       workOrderStatus: workOrder?.status ?? '',
       operations: operations.map((row) => ({ seq: row.seq, code: codes.get(row.workOrderOperationId), pieces: row.pieces, pricePerPiece: row.pricePerPiece.toString(), piecesSent: row.piecesSent })),
@@ -1020,17 +1026,22 @@ export async function actFacts(tx: CommandTx, order: OrderRow) {
 
 const inWords = (problems: readonly string[]) => new InvalidStateError(problems.join(' '))
 
-/** purchasing.subcontract.manage: DRAFT → ISSUED (the job goes to the workshop; its operations and amount are fixed). */
-export async function issueOrder(caller: CommandCaller, orderId: string, input: { readonly version: number }, idempotencyKey?: string): Promise<{ order: OrderDetailView }> {
-  await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_MANAGE)
+/**
+ * purchasing.subcontract.manage: DRAFT → ISSUED (the job goes to the workshop; its operations and amount are fixed). owr-ov-f2
+ * (BLOCKS F37, the override kit): no fee per piece, no return date and a workshop on hold (purchasing.supplier.override) are
+ * stops passed with a reason (409 `override/<CODE>` without one; the reason on the audit row); a hard stop is refused as today.
+ */
+export async function issueOrder(caller: CommandCaller, orderId: string, input: { readonly version: number; readonly override?: OverrideInput | undefined }, idempotencyKey?: string): Promise<{ order: OrderDetailView }> {
+  const { context } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_MANAGE)
   const { result } = await command(
     caller,
     { name: 'purchasing.subcontract.issue', idempotencyKey, input: { orderId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } },
     async (tools) => {
       const order = await lockedOrder(tools, orderId)
       const { operations, facts } = await actFacts(tools.tx, order)
-      const problems = issueProblems(facts)
-      if (problems.length > 0) throw inWords(problems)
+      const checks = issueChecks(facts, { supplierOverride: mayPassStanding(context, order) })
+      if (checks.hard.length > 0) throw inWords(issueProblems(facts))
+      await passChecks(tools, checks.warnings, input.override)
       const netAmount = await refreshAmount(tools.tx, orderId)
       await tools.tx.subcontractOrder.update({ where: { id: orderId }, data: { status: 'ISSUED', issuedAt: tools.now, issuedById: actorIdOf(tools) }, select: { id: true } })
       const pieces = operations.reduce((sum, row) => sum + row.pieces, 0)

@@ -3,11 +3,14 @@ import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PURCHASING_MANAGE, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
-import { requestIdOf, type RequestKind } from '@nexus/factory-domain/purchasing/requests/requests'
+import { requestIdOf, type RequestKind, type RequestWarningCode } from '@nexus/factory-domain/purchasing/requests/requests'
+// owr-ov-f2 (BLOCKS F1, F9; the override kit): the holds a person passes with a reason.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { draftChecksOf, passableHold } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { draftLineOf, draftLines, openDraftOf, type DraftInto } from '../from-plan'
+import { draftLineOf, draftLines, holdFactsOf, openDraftOf, passDraftHolds, type DraftInto } from '../from-plan'
 import { assertMay, officeContextOf, seesCost, type Reader } from '../store'
 import { markConverted } from '../ask-to-buy/convert'
 import { askedRaws, buildRequests, planRaws, reorderRaws, type Built } from './build'
@@ -37,6 +40,8 @@ import { safeAmount } from './queue'
 export interface ConvertInput {
   readonly requests: readonly { readonly kind: RequestKind; readonly id: string; readonly version: number; readonly supplierId?: string | undefined }[]
   readonly into?: readonly DraftInto[] | undefined
+  /** owr-ov-f2 (BLOCKS F1, F9): a supplier that is no approved source, or whose standing stops it, passed with a reason. */
+  readonly override?: OverrideInput | undefined
 }
 
 /** The requests the body names, built, in its order; 404 for one the caller does not reach (its site). */
@@ -71,9 +76,11 @@ export async function previewConversion(caller: CommandCaller, body: ConvertInpu
   const withCost = seesCost(context)
   return caller.withClient(async (client) => {
     const built = await resolve(client, actor, body, businessDate(serverClock.now()))
-    const held = built.filter((entry) => entry.hold !== null).map((entry) => ({ requestId: entry.id, code: entry.hold!.code, message: entry.hold!.message }))
+    // owr-ov-f2 (BLOCKS F1, F9): a hold this person may pass with a reason is a warning on its card's line, not held.
+    const passable = (entry: Built): boolean => entry.hold !== null && passableHold(holdFactsOf(context, entry))
+    const held = built.filter((entry) => entry.hold !== null && !passable(entry)).map((entry) => ({ requestId: entry.id, code: entry.hold!.code, message: entry.hold!.message }))
     const groups = new Map<string, Built[]>()
-    for (const entry of built) if (entry.hold === null) groups.set(groupKey(entry), [...(groups.get(groupKey(entry)) ?? []), entry])
+    for (const entry of built) if (entry.hold === null || passable(entry)) groups.set(groupKey(entry), [...(groups.get(groupKey(entry)) ?? []), entry])
     const cards = []
     for (const key of [...groups.keys()].sort()) {
       const entries = groups.get(key)!
@@ -93,7 +100,7 @@ export async function previewConversion(caller: CommandCaller, body: ConvertInpu
           uom: entry.uom,
           needDate: entry.needDate,
           ...(withCost ? { unitPrice: asMoney('cost', entry.unitPrice), expectedAmount: asMoney('cost', amount) } : {}),
-          warnings: [...entry.warnings],
+          warnings: [...entry.warnings, ...draftChecksOf(holdFactsOf(context, entry)).map((check) => ({ code: check.code as RequestWarningCode, message: check.words }))],
         }
       })
       const amounts = lines.map((line) => (line as { expectedAmount?: number | null }).expectedAmount ?? null)
@@ -132,13 +139,15 @@ export async function convertRequests(caller: CommandCaller, body: ConvertInput,
       await tx.$queryRaw`SELECT 1 FROM "PurchaseRequest" WHERE id = ${id}::uuid FOR UPDATE`
     }
     const built = await resolve(tx, actor, body, businessDate(tools.now))
-    const lines = built.map((entry, index) => {
+    built.forEach((entry, index) => {
       const asked = body.requests[index]!
       if (entry.version !== asked.version) throw new StaleVersionError(entry.kind === 'PLAN' ? 'MaterialRequirement' : entry.kind === 'REORDER' ? 'ItemPlanning' : 'PurchaseRequest', entry.refId, entry.version, asked.version)
       if (entry.supplier) assertMay(context, PURCHASING_MANAGE, { companyId: entry.companyId, siteId: entry.siteId, partyId: entry.supplier.id }, 'Request')
-      return draftLineOf(entry, `body/requests/${index}`, { requestId: entry.id, kind: entry.kind, refId: entry.refId, quantityFrom: entry.quantityFrom, sourceId: entry.source?.id ?? null })
     })
-    const { orders, made } = await draftLines(tools, context, lines, body.into ?? [], 'purchasing.convertRequests')
+    // owr-ov-f2 (BLOCKS F1, F9): the holds passed with a reason (the hard ones refused as today first).
+    const passed = await passDraftHolds(tools, context, built.map((entry, index) => ({ built: entry, path: `body/requests/${index}` })), body.override, [])
+    const lines = built.map((entry, index) => draftLineOf(entry, `body/requests/${index}`, { requestId: entry.id, kind: entry.kind, refId: entry.refId, quantityFrom: entry.quantityFrom, sourceId: entry.source?.id ?? null }, passed.passing))
+    const { orders, made } = await draftLines(tools, context, lines, body.into ?? [], 'purchasing.convertRequests', { standingPassed: passed.standingPassed })
     await markConverted(tools, context, built.filter((entry) => entry.kind === 'ASKED'), made)
     for (const order of orders) {
       const kinds = order.keys.map((key) => built.find((entry) => entry.id === key)!.kind)

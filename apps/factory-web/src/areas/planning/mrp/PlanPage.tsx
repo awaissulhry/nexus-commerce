@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+// owr-ov-f2 (the override kit, BLOCKS F1, F9): a Draft PO's hold the person may pass asks why in the ONE window.
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
+import { draftWarningsInWords } from '../../purchasing/requests/model'
 import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -31,7 +36,7 @@ import { useDepth } from './depth/use-depth'
  */
 export function PlanPage() {
   return (
-    <WithMessages namespaces={['buying', MRP_NAMESPACE, 'lists', ASK_NAMESPACE, DEPTH_NAMESPACE]}>
+    <WithMessages namespaces={['buying', MRP_NAMESPACE, 'lists', ASK_NAMESPACE, DEPTH_NAMESPACE, 'purchasing-requests']}>
       <PlanContainer />
     </WithMessages>
   )
@@ -229,8 +234,12 @@ function PlanContainer() {
   }, [api, siteId, running, load])
 
   /** One line, one click: into the supplier's open draft (or a new one); the notice says which and offers Undo. */
+  // owr-ov-f2 (BLOCKS F1, F9): the Draft PO waiting for its reason — its warnings and how it is sent again.
+  const [override, setOverride] = useState<{ warnings: OverrideWarning[]; words: string; retry: (passed: OverrideInput) => void } | null>(null)
+  const tRequests = useT('purchasing-requests')
+
   const draftOne = useCallback(
-    async (lineId: string) => {
+    async (lineId: string, passed?: OverrideInput) => {
       const line = linesById([lineId])[0]
       if (!line || drafting.includes(lineId)) return
       if (!line.supplier) {
@@ -241,7 +250,8 @@ function PlanContainer() {
       setDrafting((current) => [...current, lineId])
       setNotice(null)
       try {
-        const answer = await draftFromPlan(api, { lines: [{ id: line.id, version: line.version }] })
+        const answer = await draftFromPlan(api, { lines: [{ id: line.id, version: line.version }], ...(passed ? { override: passed } : {}) })
+        setOverride(null)
         const order = answer.orders[0]
         await load()
         if (order) {
@@ -253,6 +263,12 @@ function PlanContainer() {
           })
         }
       } catch (error) {
+        const warnings = overrideWarningsOf(error)
+        if (warnings) {
+          setOverride({ warnings: draftWarningsInWords(warnings, (code) => tRequests(`warning.${code}`)), words: t('plan.draftOne', { material: line.item.code }), retry: (again) => void draftOne(lineId, again) })
+          return
+        }
+        setOverride(null)
         setNotice({ tone: 'danger', words: draftProblem(error) })
         void load()
       } finally {
@@ -260,7 +276,7 @@ function PlanContainer() {
       }
     },
     // linesById reads the ref: no dependency on the plan.
-    [api, drafting, load, prefix, t],
+    [api, drafting, load, prefix, t, tRequests],
   )
 
   const openDraftDialog = useCallback(
@@ -285,7 +301,7 @@ function PlanContainer() {
     [api, siteId, can.parties],
   )
 
-  const createDrafts = useCallback(async () => {
+  const createDrafts = useCallback(async (passed?: OverrideInput) => {
     if (dialog?.kind !== 'draft' || dialog.draft.busy) return
     const draft = dialog.draft
     setDialog({ kind: 'draft', draft: { ...draft, busy: true, problem: null } })
@@ -294,7 +310,9 @@ function PlanContainer() {
       const answer = await draftFromPlan(api, {
         lines: draft.lines.map((line) => ({ id: line.id, version: line.version, ...(!line.supplier && draft.suppliers[line.id] ? { supplierId: draft.suppliers[line.id]!.id } : {}) })),
         ...(into.length > 0 ? { into } : {}),
+        ...(passed ? { override: passed } : {}),
       })
+      setOverride(null)
       setDialog({ kind: 'draft', draft: { ...draft, busy: false, result: answer } })
       setNotice({
         tone: 'success',
@@ -303,10 +321,17 @@ function PlanContainer() {
       })
       void load()
     } catch (error) {
+      const warnings = overrideWarningsOf(error)
+      if (warnings) {
+        setDialog({ kind: 'draft', draft: { ...draft, busy: false } })
+        setOverride({ warnings: draftWarningsInWords(warnings, (code) => tRequests(`warning.${code}`)), words: t('plan.draft.create', { count: draft.lines.length }), retry: (again) => void createDrafts(again) })
+        return
+      }
+      setOverride(null)
       setDialog({ kind: 'draft', draft: { ...draft, busy: false, problem: draftProblem(error) } })
       void load()
     }
-  }, [api, dialog, load])
+  }, [api, dialog, load, t, tRequests])
 
   const confirmSetAside = useCallback(async () => {
     if (dialog?.kind !== 'setAside' || dialog.busy || !dialog.reason) return
@@ -563,6 +588,8 @@ function PlanContainer() {
       }}
     />
     {ask.element}
+    {/* owr-ov-f2 (the override kit, BLOCKS F1, F9): a Draft PO's holds this person may pass, with a reason kept in the history. */}
+    <DoItAnywayWindow open={override !== null} onClose={() => setOverride(null)} warnings={override?.warnings ?? []} act={{ words: override?.words ?? '', run: (passed) => override?.retry(passed) }} />
     </>
   )
 }

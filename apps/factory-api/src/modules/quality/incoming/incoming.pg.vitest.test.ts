@@ -402,3 +402,36 @@ describe('quality releases only what passed the incoming inspection (B-W2b-GF5, 
     expect((await ok('keeper', 'GET', `/quality/incoming/${decidedId}`)).next).toMatchObject({ holdPrefill: null, held: { holds: [expect.objectContaining({ number: expect.stringMatching(/^HLD-/) })], unheld: [] } })
   })
 })
+
+// ---- owr-ov-f2 (design/finish-audit-2026-12-03 BLOCKS F25, the override kit): release under concession ----------------------
+
+describe('owr-ov-f2: a lot released under concession while its incoming inspection is open (BLOCKS F25)', () => {
+  it('refused without a reason (override/LOT_INCOMING_OPEN); a Cr VI wait stays hard; with a reason: RELEASED, the reason kept', async () => {
+    const lot = await addLot('OV', 2)
+    const opened = await ok('keeper', 'POST', '/quality/incoming', { lotId: lot.lotId }, 201)
+    const check = await incomingCheckOf(lot.lotId)
+    expect(check).toMatchObject({ state: 'OPEN', overridable: true })
+    const current = async () => (await admin<{ code: string; version: number }>(`SELECT code, version FROM "Lot" WHERE id = $1`, [lot.lotId]))[0]!
+    const override = { reason: 'Urgent cut for the sample run, inspected at the bench', codes: ['LOT_INCOMING_OPEN'] }
+
+    // KEEP: the chromium VI result is still awaited (REACH): refused as today, even with the code named.
+    let row = await current()
+    const crVi = await refused('lab', 'POST', `/quality/lots/${lot.lotId}/release`, { version: row.version, confirmCode: row.code, override: { ...override, codes: ['LOT_INCOMING_OPEN', 'CR_VI'] } }, 409)
+    expect(paths(crVi)).toEqual(['checks/CR_VI', 'checks/INCOMING'])
+
+    await admin(`UPDATE "Lot" SET "crViStatus" = 'PASS', "crViMgKg" = '1.100', "crViEvidence" = 'LOT_REPORT', "crViTestedAt" = now() WHERE id = $1`, [lot.lotId])
+    row = await current()
+    const waiting = await refused('lab', 'POST', `/quality/lots/${lot.lotId}/release`, { version: row.version, confirmCode: row.code }, 409)
+    expect(waiting.issues).toEqual([{ path: 'override/LOT_INCOMING_OPEN', message: expect.stringContaining(`Incoming inspection ${opened.inspection.number} is still open`) }])
+    await refused('lab', 'POST', `/quality/lots/${lot.lotId}/release`, { version: row.version, confirmCode: row.code, override: { ...override, reason: 'ok' } }, 400)
+
+    const released = await ok('lab', 'POST', `/quality/lots/${lot.lotId}/release`, { version: row.version, confirmCode: row.code, override })
+    expect(released.lot).toMatchObject({ qualityStatus: 'RELEASED' })
+    const after = (await admin<{ qualityNote: string }>(`SELECT "qualityNote" FROM "Lot" WHERE id = $1`, [lot.lotId]))[0]!
+    expect(after.qualityNote).toBe(`Released under concession before its incoming inspection was decided: ${override.reason}`)
+    const audit = (await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordId" = $1 AND action = 'quality.lots.release' ORDER BY at DESC LIMIT 1`, [lot.lotId]))[0]!
+    expect(audit).toMatchObject({ after: { qualityStatus: 'RELEASED', overridden: { codes: ['LOT_INCOMING_OPEN'], reason: override.reason } }, reason: override.reason })
+    // The inspection stays open, its finding to come on the record.
+    expect((await admin<{ status: string }>(`SELECT status FROM "IncomingInspection" WHERE id = $1`, [opened.inspection.id]))[0]!.status).toBe('OPEN')
+  })
+})

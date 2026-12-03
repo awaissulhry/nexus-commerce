@@ -38,9 +38,6 @@
     "issue": {
       "state": "Solo una bozza va al terzista; questo ordine è {status}.",
       "noOperation": "L’ordine non ha ancora lavorazioni: aggiungi cosa fa il terzista dal ciclo dell’ordine di produzione.",
-      "noFee": "La riga {line} ({code}) non ha il compenso a capo: inseriscilo prima di inviare l’ordine al terzista.",
-      "noFeeHidden": "Una riga non ha ancora il compenso a capo: lo inserisce un buyer prima dell’invio.",
-      "noDate": "L’ordine non ha la data di rientro: indica quando rientra la merce.",
       "workOrder": "L’ordine di produzione {number} non è rilasciato né in corso: ora non si manda lavoro fuori."
     },
     "reopen": {

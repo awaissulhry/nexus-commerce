@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { CHECK_CODES, CR_VI_EVIDENCE, CR_VI_METHODS, EVIDENCE_RULES, LOT_DOCUMENT_KINDS, SETTING_SOURCES, type CrViEvidence, type EvidenceRule, type LotDocumentKind } from '@nexus/factory-domain/quality/lab/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema, type Presigned } from '../../../record-panels/api'
@@ -14,7 +15,8 @@ import { lotSchema, type Lot } from '../../quality/_shared/lots'
  * confirms it.
  */
 
-export const checkSchema = z.object({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), fix: z.string().nullable() })
+// owr-ov-f2 (BLOCKS F25): `overridable` — an open check the release right passes with a reason (the incoming inspection still open).
+export const checkSchema = z.object({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), fix: z.string().nullable(), overridable: z.boolean().optional() })
 export type LotCheck = z.infer<typeof checkSchema>
 export const checklistSchema = z.object({ mode: z.enum(['RELEASE', 'UNBLOCK']), checks: z.array(checkSchema), open: z.array(checkSchema), ready: z.boolean(), words: z.string() })
 export type LotChecklist = z.infer<typeof checklistSchema>
@@ -234,13 +236,15 @@ export type LotDecision = 'release' | 'reject' | 'block' | 'unblock' | 'clearHol
 const DECISION_PATH: Record<LotDecision, string> = { release: 'release', reject: 'reject', block: 'block', unblock: 'unblock', clearHold: 'hold/clear' }
 
 /** A decision on the lot with its version: release and reject take the typed code; the others the reason. */
-export async function decideLot(api: ApiClient, lotId: string, decision: LotDecision, body: { version: number; confirmCode?: string; reason?: string; note?: string | null }): Promise<Decided> {
+export async function decideLot(api: ApiClient, lotId: string, decision: LotDecision, body: { version: number; confirmCode?: string; reason?: string; note?: string | null; override?: OverrideInput }): Promise<Decided> {
+  // owr-ov-f2 (BLOCKS F25): a release or unblock under concession carries the override (the reason, its code).
+  const passed = body.override && (decision === 'release' || decision === 'unblock') ? { override: body.override } : {}
   const payload =
     decision === 'release'
-      ? { version: body.version, confirmCode: body.confirmCode ?? '', note: body.note ?? null }
+      ? { version: body.version, confirmCode: body.confirmCode ?? '', note: body.note ?? null, ...passed }
       : decision === 'reject'
         ? { version: body.version, confirmCode: body.confirmCode ?? '', reason: body.reason ?? '' }
-        : { version: body.version, reason: body.reason ?? '' }
+        : { version: body.version, reason: body.reason ?? '', ...passed }
   return api.post(`${lotPath(lotId)}/${DECISION_PATH[decision]}`, {
     body: payload,
     schema: decidedSchema.extend({ trace: z.object({ workOrders: z.array(workOrderUseSchema) }).optional() }),

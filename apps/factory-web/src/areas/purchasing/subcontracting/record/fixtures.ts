@@ -57,7 +57,8 @@ function recordCase(role: RoleCase, value: SubcontractOrder, over: Partial<Subco
 }
 
 const draft = order('DRAFT')
-const noFee = order('DRAFT', { operations: draft.operations.map((entry, index) => (index === 1 ? { ...entry, pricePerPiece: '0.000000', netAmount: 0 } : entry)), actions: { ...draft.actions, issue: 'Line 20 (TAS) has no fee per piece: type it before the order goes to the workshop.' } })
+// owr-ov-f2 (BLOCKS F37): a line without a fee no longer holds the issue: Send to the workshop asks why ("Do it anyway…").
+const noFee = order('DRAFT', { operations: draft.operations.map((entry, index) => (index === 1 ? { ...entry, pricePerPiece: '0.000000', netAmount: 0 } : entry)), actions: { ...draft.actions, issue: null } })
 const issued = order('ISSUED')
 const atWorkshop = order('AT_WORKSHOP')
 const partly = order('PARTLY_RECEIVED')
@@ -167,7 +168,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
   cases: [
     { id: 'draft', label: 'Draft: operations saving cell by cell, the fee and amount (buyer)', model: recordCase('buyer', draft, { marks: { [`${draft.operations[0]!.id}:pricePerPiece`]: { state: 'saved' }, [`${draft.operations[0]!.id}:expectedBackDate`]: { state: 'saving' } } }) },
     { id: 'draft-not-saved', label: 'Draft: a cell not saved, said beside it', model: recordCase('buyer', draft, { marks: { [`${draft.operations[1]!.id}:pricePerPiece`]: { state: 'failed', words: words('ops.cell.feeNumber') } } }) },
-    { id: 'draft-no-fee', label: 'Draft held: a line without a fee (Send to the workshop says why)', model: recordCase('buyer', noFee) },
+    { id: 'draft-no-fee', label: 'Draft with a line without a fee (Send to the workshop asks why, with a reason)', model: recordCase('buyer', noFee) },
     { id: 'draft-empty', label: 'Draft with no operation yet', model: recordCase('buyer', order('DRAFT', { operations: [], kitLines: [], netAmount: 0, services: [], actions: { ...draft.actions, issue: 'no operation' } })) },
     { id: 'sizes', label: 'Pieces per size: the size grid editor', model: recordCase('buyer', draft, { dialog: { kind: 'sizes', draft: { operationId: draft.operations[0]!.id, cells: ready(CELLS), value: grid(draft.operations[0]!.sizes) } } }) },
     { id: 'sizes-loading', label: 'Pieces per size: the work order’s sizes loading', model: recordCase('buyer', draft, { dialog: { kind: 'sizes', draft: { operationId: draft.operations[0]!.id, cells: LOADING, value: {} } } }) },

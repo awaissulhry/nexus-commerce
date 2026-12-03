@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useT } from '../../../../lib/i18n/provider'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+// owr-ov-f2 (the override kit, BLOCKS F9): a supplier's standing the person may pass asks why in the ONE window.
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -11,7 +15,7 @@ import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hoo
 import { buyingCan, csvOf, phrase, readProblem, writeProblem } from '../../../_shared/buying/model'
 import { createOrder, listOrders, listSupplierReplies, sendChecks, sendMany, type OrderRow, type OrderSummary, type WaitingReply } from '../api'
 import { sendManyBody } from '../daily-model'
-import { NO_NEW_ORDER, orderQuery, orderViewOf, type NewOrderModel, type OrdersListModel, type OrderView, type SendManyModel } from '../model'
+import { NO_NEW_ORDER, orderQuery, orderViewOf, sendWarningsInWords, type NewOrderModel, type OrdersListModel, type OrderView, type SendManyModel } from '../model'
 import { OrdersListView } from './view/OrdersListView'
 import { typedNumberRefusal } from '../../../admin/documents/override/model'
 import { useNumberField } from '../../../admin/documents/override/use-number-field'
@@ -251,7 +255,9 @@ function OrdersContainer() {
     [api],
   )
 
-  const create = useCallback(async () => {
+  // owr-ov-f2 (BLOCKS F9): the new draft waiting for its reason (a supplier on hold, blocked or inactive).
+  const [override, setOverride] = useState<OverrideWarning[] | null>(null)
+  const create = useCallback(async (passed?: OverrideInput) => {
     const draft = newOrder
     if (!draft || draft.busy || !draft.supplier || !draft.siteId) return
     const site = sites.find((entry) => entry.id === draft.siteId)
@@ -260,10 +266,18 @@ function OrdersContainer() {
     setNewOrder({ ...draft, busy: true, problem: null })
     try {
       const typed = numberField.typed
-      const order = await createOrder(api, { companyId, siteId: draft.siteId, partyId: draft.supplier.id, ...(draft.requestedDate ? { requestedDate: draft.requestedDate } : {}), ...(typed ? { typedNumber: typed } : {}) })
+      const order = await createOrder(api, { companyId, siteId: draft.siteId, partyId: draft.supplier.id, ...(draft.requestedDate ? { requestedDate: draft.requestedDate } : {}), ...(typed ? { typedNumber: typed } : {}), ...(passed ? { override: passed } : {}) })
+      setOverride(null)
       setNewOrder(null)
       router.push(`${prefix}/purchasing/orders/${order.id}?tab=lines`)
     } catch (error) {
+      const warnings = overrideWarningsOf(error)
+      if (warnings) {
+        setNewOrder((current) => (current ? { ...current, busy: false, problem: null } : current))
+        setOverride(sendWarningsInWords(warnings, (key) => t(key)))
+        return
+      }
+      setOverride(null)
       // A typed number that clashed meanwhile: the popup opens again on it, saying why.
       const code = typedNumberRefusal(error)
       if (code) {
@@ -273,7 +287,7 @@ function OrdersContainer() {
       }
       setNewOrder((current) => (current ? { ...current, busy: false, problem: writeProblem(error, (_paths, info) => (info.kind === 'conflict' ? phrase('po.new.refused') : null)) } : current))
     }
-  }, [api, newOrder, prefix, router, session.company?.id, sites, numberField])
+  }, [api, newOrder, prefix, router, session.company?.id, sites, numberField, t])
 
   const exportRows = useCallback(
     (ids: string[]) => {
@@ -359,50 +373,54 @@ function OrdersContainer() {
   }
 
   return (
-    <OrdersListView
-      model={model}
-      actions={{
-        onView: (next) => router.replace(address({ view: next })),
-        onSearch: (next) => router.replace(address({ q: next })),
-        onMore: () => void more(),
-        onRetry: () => {
-          void load()
-          void readReplies() // B-TH-240
-        },
-        onShowUpdates: () => {
-          void load()
-          void readReplies() // B-TH-240
-        },
-        onExport: exportRows,
-        onOpen: (id) => router.push(`${prefix}/purchasing/orders/${id}`),
-        onDismissNotice: () => setNotice(null),
-        onSendMany: openSendMany,
-        chase: { ...chase.actions, onOpen: (order) => chase.open(order) },
-        late: { onMore: () => readLate(true), onRetry: () => readLate(), onExport: exportLate },
-        sendMany: {
-          onConfirmBy: (orderId, confirmBy) => setSendMany((current) => (current ? { ...current, confirmBy: { ...current.confirmBy, [orderId]: confirmBy } } : current)),
-          onMessage: (message) => setSendMany((current) => (current ? { ...current, message } : current)),
-          onSend: () => void sendAll(),
+    <>
+      <OrdersListView
+        model={model}
+        actions={{
+          onView: (next) => router.replace(address({ view: next })),
+          onSearch: (next) => router.replace(address({ q: next })),
+          onMore: () => void more(),
           onRetry: () => {
-            if (sendManyState) readCards(sendManyState.orderIds)
+            void load()
+            void readReplies() // B-TH-240
           },
-        },
-        onNew: (open) => {
-          if (open) openNew()
-          else {
-            setNewOrder(null)
-            if (newAsked) router.replace(address({}))
-          }
-        },
-        newOrder: {
-          onQuery: searchSuppliers,
-          onSupplier: (supplier) => setNewOrder((current) => (current ? { ...current, supplier } : current)),
-          onSite: (siteId) => setNewOrder((current) => (current ? { ...current, siteId: siteId || null } : current)),
-          onRequestedDate: (requestedDate) => setNewOrder((current) => (current ? { ...current, requestedDate } : current)),
-          onCreate: () => void create(),
-          number: numberField.actions,
-        },
-      }}
-    />
+          onShowUpdates: () => {
+            void load()
+            void readReplies() // B-TH-240
+          },
+          onExport: exportRows,
+          onOpen: (id) => router.push(`${prefix}/purchasing/orders/${id}`),
+          onDismissNotice: () => setNotice(null),
+          onSendMany: openSendMany,
+          chase: { ...chase.actions, onOpen: (order) => chase.open(order) },
+          late: { onMore: () => readLate(true), onRetry: () => readLate(), onExport: exportLate },
+          sendMany: {
+            onConfirmBy: (orderId, confirmBy) => setSendMany((current) => (current ? { ...current, confirmBy: { ...current.confirmBy, [orderId]: confirmBy } } : current)),
+            onMessage: (message) => setSendMany((current) => (current ? { ...current, message } : current)),
+            onSend: () => void sendAll(),
+            onRetry: () => {
+              if (sendManyState) readCards(sendManyState.orderIds)
+            },
+          },
+          onNew: (open) => {
+            if (open) openNew()
+            else {
+              setNewOrder(null)
+              if (newAsked) router.replace(address({}))
+            }
+          },
+          newOrder: {
+            onQuery: searchSuppliers,
+            onSupplier: (supplier) => setNewOrder((current) => (current ? { ...current, supplier } : current)),
+            onSite: (siteId) => setNewOrder((current) => (current ? { ...current, siteId: siteId || null } : current)),
+            onRequestedDate: (requestedDate) => setNewOrder((current) => (current ? { ...current, requestedDate } : current)),
+            onCreate: () => void create(),
+            number: numberField.actions,
+          },
+        }}
+      />
+      {/* owr-ov-f2 (the override kit, BLOCKS F9): a supplier's standing this person may pass, with a reason kept in the history. */}
+      <DoItAnywayWindow open={override !== null} onClose={() => setOverride(null)} warnings={override ?? []} act={{ words: t('po.new.create'), run: (passed) => void create(passed), busy: newOrder?.busy ?? false }} />
+    </>
   )
 }

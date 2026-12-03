@@ -44,6 +44,8 @@ export interface BuyingCan {
   sites: boolean
   lots: boolean
   threads: boolean
+  /** owr-ov-f2 (BLOCKS F9): a draft or a send to a supplier whose standing stops it, with a reason (purchasing.supplier.override). */
+  supplierOverride?: boolean
 }
 
 /** What a person's permissions allow on the buying screens (the API checks every call again). */
@@ -56,6 +58,7 @@ export function buyingCan(permissions: readonly string[]): BuyingCan {
     poView: held.has('purchasing.view'),
     poManage: held.has('purchasing.manage'),
     poSend: held.has('purchasing.send'),
+    supplierOverride: held.has('purchasing.supplier.override'),
     stockView: held.has('inventory.stock.view'),
     receive: held.has('inventory.receive'),
     reverse: held.has('inventory.reverse'),

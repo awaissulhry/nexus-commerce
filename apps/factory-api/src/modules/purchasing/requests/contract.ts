@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { SET_ASIDE_REASONS } from '@nexus/factory-domain/planning/decisions'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -235,7 +235,8 @@ export const previewConversionContract = defineContract({
 })
 
 export const convertRequestsContract = defineContract({
-  body: input(requestsBody),
+  // owr-ov-f2 (BLOCKS F1, F9): a supplier that is no approved source, or whose standing stops it, passed with a reason.
+  body: input({ ...requestsBody, override: overrideField().optional() }),
   response: {
     200: output({
       orders: z.array(output({ id: id(), number: z.string(), created: z.boolean(), companyId: id(), siteId: id(), supplierId: id(), lineIds: z.array(id()), lineCount: z.number().int() })),
