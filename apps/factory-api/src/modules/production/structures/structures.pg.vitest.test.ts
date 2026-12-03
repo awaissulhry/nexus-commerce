@@ -322,8 +322,9 @@ describe('one order (6.3): by hand, back to the rules, kept at the first print',
     await ok('sales', 'POST', `/production/structure-rules/${rule.id}/close`, {})
     const kept = await ok('sales', 'GET', `/production/orders/${orderId}/structure`)
     expect(kept.lines.find((entry: Json) => entry.salesOrderLineId === line.salesOrderLineId)).toMatchObject({ structure: { id: jackets.id }, rule: { id: rule.id }, from: 'RULE', kept: true })
-    // owb-ss-lm4c: a row kept before the name and the when were kept reads them empty, and today's structure name stands in.
-    expect(kept.lines.find((entry: Json) => entry.salesOrderLineId === line.salesOrderLineId).keptAs).toEqual({ name: null, when: null, teams: [], people: [] })
+    // owb-ss-lm4c: a row kept before the name and the when were kept reads them empty, and today's structure name stands in; owr-s3-fin1:
+    // a row kept before the route was kept (owr-s3-4) kept no steps — the part says "Route: as the product says".
+    expect(kept.lines.find((entry: Json) => entry.salesOrderLineId === line.salesOrderLineId).keptAs).toEqual({ name: null, when: null, teams: [], people: [], steps: [] })
     expect(kept.lines.find((entry: Json) => entry.salesOrderLineId === line.salesOrderLineId).structure.name).toBe(jackets.name)
     expect(live.lines.every((entry: Json) => entry.keptAs === null)).toBe(true)
   })
@@ -545,7 +546,7 @@ describe('at the first print (6.4 b): the order keeps each line’s structure', 
     const keptLine = (read.lines as Json[]).find((entry) => entry.kept)!
     expect(keptLine).toMatchObject({ structure: { id: structure.id, name: structure.name }, from: 'RULE', rule: { id: rule.id } })
     expect(keptLine.keptAs).toMatchObject({ name: structure.name, when: { party: { id: T.party, name: expect.any(String) }, category: 'JACKET' }, teams: [{ id: team, name: `Made-up team T-${run}-K`, picture: { kind: expect.any(String) } }], people: [{ id: auth.memberId, name: 'Seed Member' }] })
-    expect(keptLine.keptAs.steps).toBeUndefined() // v1: the route is the product's (the part says so); the operations stay on the work orders
+    expect(keptLine.keptAs.steps).toEqual([]) // owr-s3-fin1: a structure with the product's route keeps no steps (the part: "Route: as the product says")
     expect(JSON.stringify(read)).not.toMatch(/unitPrice|400\.000000/)
     // The rule closes after the print: the order keeps what it took, and keeping again adds nothing.
     await closeAllRules()
@@ -619,6 +620,12 @@ describe('owr-s3-4: a structure’s own route — the STRUCTURE / RULE levels of
     const now = (await ok('manager', 'GET', '/production/order-structures')).structures.find((row: Json) => row.id === own.id)
     await ok('manager', 'PATCH', `/production/order-structures/${own.id}`, { version: now.version, route: { kind: 'OWN', steps: [{ departmentId: departments[0]! }] } })
     for (const line of await routeOf(orderId)) if (!line.facts.picked && !line.facts.exception) expect(line.route.steps.map((step) => step.departmentId)).toEqual(departments)
+    // owr-s3-fin1 (finish audit row 7; prototype rules.js:85 planKeptHTML `snap.steps`): the order's part reads the steps each line KEPT, in
+    // their order — not the structure's route of today.
+    const part = await ok('sales', 'GET', `/production/orders/${orderId}/structure`)
+    const keptLines = (part.lines as Json[]).filter((entry) => entry.kept)
+    expect(keptLines.length).toBeGreaterThan(0)
+    for (const line of keptLines) expect(line.keptAs.steps).toEqual(departments.map((departmentId) => ({ departmentId })))
   })
 
   it('G5: the new-rule window says what the rule does now — the open orders it takes, the ones whose structure changes; reads only', async () => {

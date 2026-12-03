@@ -198,6 +198,14 @@ export function holdOf(holds: Pick<Holds, 'holds'> | null): { readonly id: strin
   return hold ? { id: hold.id, by: hold.placedBy, why: hold.words, mayLift: hold.mayRelease } : null
 }
 
+/**
+ * owr-s3-fin1 (finish audit row 26, DEAD; prototype ship.js:185 + :112 shCancel) — "Cancel the shipment" asks nothing: the design's button
+ * works on a draft or packed shipment, also one ON HOLD (where the hold's field is not drawn). The Warehouse keeps a reason with every
+ * cancel, so the window sends what the person typed in the hold's field (not on hold), else the design's own history note for a cancel
+ * ("The pieces are free again", ship.js:112).
+ */
+export const cancelReasonOf = (held: boolean, typed: string, note: string): string => (!held && typed.trim()) || note
+
 /** "No carrier yet" (ship.js): before it leaves — you can ship, choose it now or after; after it left — choose it: the customer sees it. */
 export function noCarrierOf(phase: Phase, carrier: { readonly chip: CarrierChip | null; readonly other: string | null }, rights: Rights): 'before' | 'after' | null {
   if (!rights.send || carrier.chip !== null || carrier.other !== null) return null

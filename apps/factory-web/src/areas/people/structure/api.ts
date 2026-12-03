@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import type { DepartmentAnswer } from '../../../lib/department/model'
 import { pictureSchema } from '../../../lib/people-picture/schema'
 
 /**
@@ -130,6 +131,8 @@ const employeeSchema = z.object({
   phone: z.string().nullable().optional(),
   /** owr-s3-14 (look B-25; prototype personBand `left`): LEFT once the leaver steps closed (the band's "left" flag); anything else reads as ACTIVE. */
   status: z.enum(['ACTIVE', 'LEFT']).catch('ACTIVE'),
+  /** owr-s3-fin1 (prototype org.js:168 `floor`): the person's floor sign-ins (a worker of the floor); absent: none. Only the count is read. */
+  floor: z.object({ signIns: z.number().int() }).optional(),
   version: z.number().int(),
 })
 /**
@@ -137,22 +140,25 @@ const employeeSchema = z.object({
  * state is kept (no reason, no who), and the profile keeps one fact: a loan runs now. A missing or unknown list reads as none.
  */
 const employeeRecordSchema = z.object({ employee: employeeSchema, loans: z.array(z.object({ state: z.string() })).catch([]) })
-export type EmployeeFacts = z.infer<typeof employeeSchema> & { readonly onLoan: boolean }
+/** `onFloor` (owr-s3-fin1; prototype org.js:168, :176 "This person does not work on the floor."): the person signs in on the floor. */
+export type EmployeeFacts = Omit<z.infer<typeof employeeSchema>, 'floor'> & { readonly onLoan: boolean; readonly onFloor: boolean }
 
 /**
- * owb-ss-lm3e (prototype personBody "Can work in"): today's skills read of one person (people.skills.view). Only the NAMES of the skills
- * the person holds now are kept — never a level, an assessment or any figure about the person.
+ * owr-s3-fin1 (finish audit row 6; prototype org.js:176-177 "Can work in", :71 skillsOf): the departments the person can work in — today's
+ * skills read of one person (people.skills.view) names them: the departments of the operations of the skills held now, as the floor's Me
+ * reads them. Only the departments are kept (as every department chip reads one) — never a level, an assessment or any figure about the
+ * person.
  */
-const skillsSchema = z.object({ levels: z.array(z.object({ skill: z.object({ name: z.string() }), removedAt: z.string().nullable().optional() })) })
-export const getEmployeeSkillNames = (api: ApiClient, employeeId: string, signal?: AbortSignal) =>
-  api
-    .get(`/people/employees/${seg(employeeId)}/skills`, { schema: skillsSchema, signal })
-    .then((answer) => [...new Set(answer.levels.filter((level) => !level.removedAt).map((level) => level.skill.name))].sort((a, b) => a.localeCompare(b)))
+const canWorkInSchema = z.object({
+  departments: z.array(z.object({ id: z.string(), number: z.number().int(), name: z.string(), shortName: z.string().nullable().optional(), nameI18n: z.record(z.string(), z.string()).nullable().optional(), tone: z.string(), icon: z.string() })),
+})
+export const getEmployeeCanWorkIn = (api: ApiClient, employeeId: string, signal?: AbortSignal): Promise<readonly DepartmentAnswer[]> =>
+  api.get(`/people/employees/${seg(employeeId)}/skills`, { schema: canWorkInSchema, signal }).then((answer) => answer.departments)
 
 export const getEmployeeFacts = (api: ApiClient, employeeId: string, signal?: AbortSignal): Promise<EmployeeFacts> =>
   api
     .get(`/people/employees/${seg(employeeId)}`, { schema: employeeRecordSchema, signal })
-    .then((answer) => ({ ...answer.employee, onLoan: answer.loans.some((loan) => loan.state === 'RUNNING') }))
+    .then(({ employee: { floor, ...employee }, loans }) => ({ ...employee, onLoan: loans.some((loan) => loan.state === 'RUNNING'), onFloor: (floor?.signIns ?? 0) > 0 }))
 
 /**
  * owr-s3-5 step 4 (R6 B8; server owr-s3-4): a person's own facts as the profile's Facts rows — `GET /people/employees/:id/facts`

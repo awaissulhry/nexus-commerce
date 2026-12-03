@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { usePathname } from 'next/navigation'
 import type { ApiClient } from '../../../../lib/api/client'
+import { useDepartments } from '../../../../lib/department/use-departments'
 import { pictureReader } from '../../../../lib/record-picture/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useOfficeOrNull } from '../../teams/use-office'
@@ -50,6 +51,10 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
   const [structures, setStructures] = useState<readonly StructureRow[] | null>(null)
   const [win, setWin] = useState<{ draft: OrderDraft | null; busy: boolean; problem: string | null }>({ draft: null, busy: false, problem: null })
   const readId = useRef(0)
+  // owr-s3-fin1 (finish audit row 7; rules.js:93 planStepsHTML): the factory's departments name, colour and mark each step of the route;
+  // until they are read (or with no right to read them) a step is a plain numbered flag (RouteFlags), never a department it is not.
+  const depts = useDepartments(api)
+  const departments = depts.state === 'ready' ? depts.departments : undefined
 
   const load = useCallback(() => {
     const id = ++readId.current
@@ -110,7 +115,7 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
   return (
     <>
       <OrderStructurePartView
-        model={{ state: read.value ? 'ready' : read.problem ? 'failed' : 'reading', problem: read.problem, part, rules: open, structures, pageHref: `${prefix}/production/order-structures` }}
+        model={{ state: read.value ? 'ready' : read.problem ? 'failed' : 'reading', problem: read.problem, part, rules: open, structures, departments, pageHref: `${prefix}/production/order-structures` }}
         actions={{ onChange: openWindow, onBack: () => void back(), onRetry: load }}
       />
       <OrderStructureWindow

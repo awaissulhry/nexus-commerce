@@ -949,7 +949,7 @@ describe('owr-s3-23 S2R7-1: the order\'s structure answer reads in the FIRST tex
 
   it('the part hands the kit a body that draws nothing where it has no facts (the kit dims the answer of a section with NO body: the two cases above draw it)', () => {
     const view = source('./view/Parts.tsx')
-    expect(view).toMatch(/\) : oneRow \? \(\s*<StructureFacts row=\{oneRow\} \/>\s*\) : \(\s*(?:\/\/[^\n]*\s*)+<><\/>\s*\)\s*\) : \(\s*<ul className="fw-os-lines">/)
+    expect(view).toMatch(/\) : oneRow \? \(\s*<StructureFacts row=\{oneRow\} departments=\{model\.departments\} \/>\s*\) : \(\s*(?:\/\/[^\n]*\s*)+<><\/>\s*\)\s*\) : \(\s*<ul className="fw-os-lines">/)
   })
 })
 
@@ -960,5 +960,59 @@ describe('owr-s3-26 (look R-123, the first rule rows on the look copy; P rules.j
     const css = readFileSync(new URL('./order-structures.css', import.meta.url), 'utf8')
     expect(css).toContain('.nds-btn.fw-os-onoff {\n  height: 30px;')
     expect(css).toContain(".nds-btn.fw-os-onoff[aria-pressed='true'] {\n  border-color: var(--nds-primary);")
+  })
+})
+
+// ---- owr-s3-fin1 (finish audit row 7, HIGH; prototype rules.js:181 + :93 planStepsHTML, :85 planKeptHTML) ----------------------------
+describe('owr-s3-fin1: the order\'s Order structure part draws the structure\'s OWN route, never always "as the product says"', () => {
+  const DEPTS = [
+    { no: 2, tone: 'orange' as const, icon: 'scissors', name: 'Cutting', shortName: 'Cutting', id: 'd-cut' },
+    { no: 4, tone: 'cyan' as const, icon: 'shirt', name: 'Stitching', shortName: 'Stitching', id: 'd-stitch' },
+    { no: 6, tone: 'yellow' as const, icon: 'package', name: 'Packing', shortName: 'Packing', id: 'd-pack' },
+  ]
+  const route = (kind: 'PRODUCT' | 'TEMPLATE' | 'OWN', ids: readonly string[]) => ({ kind, template: kind === 'TEMPLATE' ? { id: 'rt-1', name: 'Gloves · short way', closed: false } : null, steps: ids.map((departmentId) => ({ departmentId, minutes: null })) })
+  const withRoute = (value: ReturnType<typeof route> | undefined) => STRUCTURES.map((row) => (row.id === 's-race' ? { ...row, route: value } : row))
+  const draw = (order: typeof ORDER_ONE, structures: typeof STRUCTURES, departments: typeof DEPTS | null = DEPTS, locale: 'en' | 'it' = 'en') =>
+    render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part: orderPartOf(order), rules: rulesOf(RULES).open, structures, departments: departments ?? undefined, pageHref: '/w/demo/production/order-structures' } }), locale)
+  const flags = (html: string) => [...html.matchAll(/<span class="fw-rt-flag ([^"]*)"[^>]*>([\s\S]*?)<\/span><\/span>/g)].map((m) => ({ tone: m[1], text: textOf(m[2]!) }))
+
+  it('its own route: numbered flags in their departments\' tones (the name for a reader and as the hint), no "as the product says"', () => {
+    const html = draw(ORDER_ONE, withRoute(route('OWN', ['d-cut', 'd-stitch', 'd-pack'])))
+    expect(textOf(html)).not.toContain('Route: as the product says')
+    expect(html).toContain('class="fw-os-plsteps"')
+    expect(flags(html)).toEqual([
+      { tone: 'fw-dept-tone-orange', text: '1 Cutting' },
+      { tone: 'fw-dept-tone-cyan', text: '2 Stitching' },
+      { tone: 'fw-dept-tone-yellow', text: '3 Packing' },
+    ])
+    expect(html).toContain('title="Cutting"')
+    expect(textOf(html)).toContain('Team Noor') // the team and the people stay beside the route (rules.js:181 planTeamsHTML, planPeopleHTML)
+    expect(textOf(html)).toContain('Sam Sales, Dina Designer')
+  })
+
+  it('a ready-made route: its steps; the product\'s route (or a server with no route): "Route: as the product says"', () => {
+    expect(flags(draw(ORDER_ONE, withRoute(route('TEMPLATE', ['d-cut', 'd-pack'])))).map((flag) => flag.text)).toEqual(['1 Cutting', '2 Packing'])
+    for (const value of [route('PRODUCT', []), undefined]) {
+      const html = draw(ORDER_ONE, withRoute(value))
+      expect(textOf(html)).toContain('Route: as the product says')
+      expect(html).not.toContain('fw-rt-flag')
+    }
+    expect(textOf(draw(ORDER_ONE, withRoute(route('PRODUCT', [])), DEPTS, 'it'))).not.toMatch(/\b(structures|route)\.[A-Za-z]/)
+  })
+
+  it('in work: the steps the order KEPT (planKeptHTML), not the structure\'s route of today; none kept: as the product says', () => {
+    const keptWith = (steps: readonly string[] | undefined) => ({ ...ORDER_ONE_PRINTED, lines: ORDER_ONE_PRINTED.lines.map((line) => ({ ...line, keptAs: { ...line.keptAs!, ...(steps ? { steps: steps.map((departmentId) => ({ departmentId })) } : {}) } })) })
+    const today = withRoute(route('OWN', ['d-pack']))
+    expect(flags(draw(keptWith(['d-cut', 'd-stitch']), today)).map((flag) => flag.text)).toEqual(['1 Cutting', '2 Stitching'])
+    expect(textOf(draw(keptWith([]), today))).toContain('Route: as the product says')
+    expect(textOf(draw(keptWith(undefined), today))).toContain('Route: as the product says') // an older server sends no steps
+    expect(orderStructureSchema.parse({ ...ORDER_ONE_PRINTED, lines: [{ ...ORDER_ONE_PRINTED.lines[0]!, keptAs: { ...ORDER_ONE_PRINTED.lines[0]!.keptAs!, steps: [{ departmentId: 'd-cut' }] } }] }).lines[0]!.keptAs!.steps).toEqual([{ departmentId: 'd-cut' }])
+  })
+
+  it('departments not read yet: plain numbered flags, never a department the step is not', () => {
+    const html = draw(ORDER_ONE, withRoute(route('OWN', ['d-cut', 'd-pack'])), null)
+    expect(flags(html).map((flag) => flag.tone)).toEqual(['fw-dept-tone-slate', 'fw-dept-tone-slate'])
+    expect(textOf(html)).not.toContain('Cutting')
+    expect(source('./parts/OrderStructurePart.tsx')).toContain("const departments = depts.state === 'ready' ? depts.departments : undefined")
   })
 })

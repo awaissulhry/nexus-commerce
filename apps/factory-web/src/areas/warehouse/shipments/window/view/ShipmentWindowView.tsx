@@ -11,7 +11,7 @@ import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import { PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { MoveTargets } from '../../queue/move/api'
-import { CARRIER_CHIPS, splitOk, type CarrierChip, type FootAct, type MoreOrder, type ParcelBox, type ShipmentLife } from '../model'
+import { cancelReasonOf, CARRIER_CHIPS, splitOk, type CarrierChip, type FootAct, type MoreOrder, type ParcelBox, type ShipmentLife } from '../model'
 import '../window.css'
 
 /**
@@ -390,7 +390,8 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                     </Button>
                   </>
                 )}
-                <Button size="sm" disabled={model.busy} heldReason={why.trim() ? null : t('cancel.held')} onClick={() => actions.onCancel?.(why.trim())}>
+                {/* owr-s3-fin1 (audit row 26; ship.js:185): Cancel asks nothing — also on hold, where the field above is not drawn */}
+                <Button size="sm" disabled={model.busy} onClick={() => actions.onCancel?.(cancelReasonOf(model.hold !== null, why, t('cancel.reason')))}>
                   <X size={14} aria-hidden />
                   {t('cancel.act')}
                 </Button>
