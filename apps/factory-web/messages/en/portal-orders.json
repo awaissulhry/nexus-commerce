@@ -184,7 +184,6 @@
   },
   "deposit": {
     "title": "Deposit",
-    "gate": "Production starts when the deposit is received.",
     "due": "Due",
     "status": "Status",
     "paidOn": "Paid on {date}",

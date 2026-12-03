@@ -538,7 +538,6 @@
     }
   },
   "stop": {
-    "depositOverdue": "Deposit overdue",
     "depositExtra": "Extra deposit open",
     "reaccept": "Waits for the customer's new yes",
     "heldTip": "On hold: open the Production tab of {number}"

@@ -155,16 +155,16 @@ describe('F-OO-207: Linked records — one row per kind through the ONE count ru
 })
 
 describe('F-OO-207: the doors that make the next record — only when due (F8), held in the band\'s words, never for Read-only', () => {
-  it('CONFIRMED with lines not in work orders: Make work orders… — held with the deposit\'s words for who may make them, the right\'s words for Sales', () => {
+  it('CONFIRMED with lines not in work orders: Make work orders… — open for who may make them (the deposit never holds it: owr-s2-f15dep), the right\'s words for Sales', () => {
     const confirmed = order('CONFIRMED')
     const owner = rowOf(linkedRowsOf(input(confirmed)), 'workOrders')!
-    expect(owner.door).toEqual({ kind: 'make', held: { key: 'held.deposit', params: { date: confirmed.chain.depositRequests[0]!.dueDate } } })
+    expect(owner.door).toEqual({ kind: 'make', held: null })
     // Sales holds no workorders.manage (its template): the right's words come first, as the band says them (makeHeldOf).
     expect(rowOf(linkedRowsOf(input(confirmed, { can: canOf('sales') })), 'workOrders')!.door).toEqual({ kind: 'make', held: { key: 'held.noWorkOrders' } })
     for (const locale of ['en', 'it'] as const) {
       const owned = card(confirmed, 'owner', locale)
       expect(textOf(owned)).toContain(locale === 'en' ? 'Make work orders…' : 'Crea ordini di lavoro…')
-      expect(owned).toMatch(locale === 'en' ? /aria-description="Production waits for the deposit \(due [^"]+\)"/ : /aria-description="La produzione aspetta l&#x27;acconto \(scade il [^"]+\)"/)
+      expect(owned).not.toMatch(locale === 'en' ? /Production waits for the deposit/ : /La produzione aspetta l&#x27;acconto/)
       expect(card(confirmed, 'sales', locale)).toMatch(locale === 'en' ? /aria-description="Making work orders needs the production manager&#x27;s right"/ : /aria-description="Creare ordini di lavoro richiede il diritto del responsabile di produzione"/)
     }
     // Deposit paid, every line in work orders (in production): no door; one line left out: the door, open for who may.
@@ -206,14 +206,14 @@ describe('F-OO-207: the doors that make the next record — only when due (F8), 
   })
 })
 
-describe('F-OO-207: the quiet line — where the order came from, the deposit only when it waits for nothing, the same quote', () => {
-  it('a paid, waived or not needed deposit is said ("Deposit: Paid ›"); one that waits (or was never asked) is not — Where it is now\'s strip', () => {
+describe('F-OO-207: the quiet line — where the order came from, the deposit but not while it is open, the same quote', () => {
+  it('a paid, waived, not needed or never asked deposit is said ("Deposit: Paid ›"); an open one is not — its waiting row says it (owr-s2-f15dep)', () => {
     const paid = linkedRowsOf(input(order('IN_PRODUCTION'))).quiet
     // F-OM-104 (P0-B11): the deposit's door lands on Money › Payments.
     expect(paid.find((part) => part.kind === 'deposit')).toEqual({ kind: 'deposit', state: 'PAID', href: `${PREFIX}/sales/orders/${order('IN_PRODUCTION').id}?tab=money#payments` })
     expect(linkedRowsOf(input(order('CONFIRMED'))).quiet.some((part) => part.kind === 'deposit')).toBe(false)
     const missing = order('CONFIRMED', { chain: { ...order('CONFIRMED').chain, depositRequests: [] } })
-    expect(linkedRowsOf(input(missing)).quiet.some((part) => part.kind === 'deposit')).toBe(false)
+    expect(linkedRowsOf(input(missing)).quiet.find((part) => part.kind === 'deposit')).toEqual({ kind: 'deposit', state: 'MISSING', href: `${PREFIX}/sales/orders/${missing.id}?tab=money#payments` })
     // F-OM-fx5w (N1): "Not needed" alone only while no deposit is asked (an extra one open is said: see below).
     const notNeeded = order('CONFIRMED', { depositRequired: false, chain: { ...order('CONFIRMED').chain, depositRequests: [] } })
     expect(linkedRowsOf(input(notNeeded)).quiet.find((part) => part.kind === 'deposit')).toEqual({ kind: 'deposit', state: 'NOT_NEEDED', href: `${PREFIX}/sales/orders/${notNeeded.id}?tab=money#payments` })
@@ -266,7 +266,7 @@ describe('F-OO-207: source and css — one count rule, the band\'s own door rule
     const rules = read('./linked.ts')
     expect(rules).toContain("from '@nexus/factory-domain/sales/orders/linked-counts'")
     expect(rules).not.toMatch(/chain\.(workOrders|shipments|invoices|depositRequests)\.(length|filter)/)
-    for (const name of ['makeHeldOf(order, can)', 'createShipmentDoor(order, can, prefix, input.shipInPlace)', 'createShipmentHeld(order, can)', 'linesNotInProduction(order)']) expect(rules, name).toContain(name)
+    for (const name of ['makeHeldOf(can)', 'createShipmentDoor(order, can, prefix, input.shipInPlace)', 'createShipmentHeld(order, can)', 'linesNotInProduction(order)']) expect(rules, name).toContain(name)
     const view = read('../view/overview/LinkedCard.tsx')
     // F-CO-K2 (settle S3): the card's rows are the kit's ONE list — the card has no stylesheet of its own (linked.css went).
     expect(view).not.toContain("import './linked.css'")

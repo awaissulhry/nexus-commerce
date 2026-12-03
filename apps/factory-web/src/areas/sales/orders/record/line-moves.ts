@@ -2,7 +2,6 @@ import type { Order } from '../api'
 import { amendHeld, closableLines, closeLinesHeld, reopenHeld } from '../daily-model'
 import { isFinal, linePromisesAllowed, promiseHeld, splitHeld, splitLinesOf, type OrderAbilities, type Phrase } from '../model'
 import type { ProductionLine } from './overview/api'
-import { makeHeldOf } from './production'
 
 /**
  * F-OL-01 (c) (Order LINES lane, plan v2 §1; 11-design-dialogs §1.1–§1.3 as settled by 18-lead-settles F6, F29) — ONE line-⋯ list,
@@ -105,7 +104,7 @@ export function lineMovesOf(target: LineTarget, order: Order, can: OrderAbilitie
     // The line (a made-to-measure group: one unit, still open, not yet in work orders in full) the dialog opens with.
     const members = input.lines.filter((line) => open.some((entry) => entry.id === line.lineId))
     const short = members.find((line) => line.inWorkOrders < line.ordered) ?? null
-    const held = !can.makeWorkOrders ? said('held.noWorkOrders') : open.length === 0 ? said('progress.held.closedLine') : !short ? said('progress.held.allInWork') : makeHeldOf(order, can)
+    const held = !can.makeWorkOrders ? said('held.noWorkOrders') : open.length === 0 ? said('progress.held.closedLine') : !short ? said('progress.held.allInWork') : null
     push('make', 'pieces', held, target.lineIds, short?.lineId ?? open[0]?.id ?? first)
   }
   discuss()

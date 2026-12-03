@@ -190,9 +190,6 @@
     "cardLabel": "{number}, {customer}",
     "priority": "Priority · {level}",
     "customerUrgent": "Urgent (customer)",
-    "held": {
-      "deposit": "Waits for the deposit"
-    },
     "cardPieces_one": "{count} piece",
     "cardPieces_other": "{count} pieces",
     "cardPromised": "promised {date}",
@@ -284,8 +281,6 @@
     "dockLabel": "The order's thread",
     "more": "More for this order",
     "tabsLabel": "Sections of the order",
-    "depositOpen": "Deposit open — due {date}",
-    "depositMissing": "Deposit not asked",
     "customerRef": "Customer PO {ref}",
     "fromQuote": "From quote {number} v{revision}",
     "changed": "This order changed at {time}",
@@ -323,8 +318,6 @@
   "held": {
     "busy": "Working on the last change…",
     "noWorkOrders": "Making work orders needs the production manager's right",
-    "deposit": "Production waits for the deposit (due {date})",
-    "depositMissing": "Production waits for a deposit that was never asked",
     "noManage": "Changing an order needs the sales right to manage orders",
     "closeState": "Only a shipped order is closed",
     "noClose": "Closing needs the right to manage or close orders",
@@ -745,7 +738,7 @@
   "production": {
     "empty": {
       "title": "No work orders yet",
-      "body": "Production makes work orders from the order's lines once the deposit allows it."
+      "body": "Production makes work orders from the order's lines."
     },
     "uncovered_one": "{count} line not fully in production",
     "uncovered_other": "{count} lines not fully in production",
@@ -937,7 +930,7 @@
     "over": "More than is left: {left} goes on the deposit, the rest stays on the payment.",
     "go": "Record {amount}",
     "goEmpty": "Record the payment",
-    "doneFull": "{amount} recorded ({reference}): the deposit is paid and production may start.",
+    "doneFull": "{amount} recorded ({reference}): the deposit is paid.",
     "donePart": "{amount} recorded ({reference}): part of the deposit is still to pay.",
     "td02Issued": "Deposit invoice {number} issued.",
     "td02FilesPending": "Deposit invoice {number} issued; its files are still being made.",
@@ -1398,7 +1391,7 @@
       },
       "waiveTitle": "Waive “{step}”",
       "waiveBody": {
-        "DEPOSIT": "The customer need not pay the deposit before production: the work orders may be released without it. Nothing paid is on it.",
+        "DEPOSIT": "The customer need not pay the deposit. Nothing paid is on it.",
         "BEFORE_SHIPPING": "The customer need not pay this before shipping: the goods may leave, and the amount is billed on the goods’ invoice. Nothing paid is on it."
       },
       "waiveReason": "Why",
@@ -3181,7 +3174,6 @@
       "settled": "settled: everything is paid",
       "reading": "reading the money…",
       "depositMissing": "a deposit is needed and was never asked",
-      "productionWaits": "production waits for it",
       "depositPaid": "deposit paid",
       "depositWaived": "deposit waived",
       "extraOpen": "extra deposit {amount} open",
@@ -3329,8 +3321,6 @@
         "notOwed": "Not owed: the order is cancelled"
       },
       "note": {
-        "productionWaits": "Production waits for this deposit",
-        "extraWaits": "New work orders wait for it; released ones keep running",
         "holdsShipment": "Holds the shipment until it is paid",
         "paidWithInvoice": "Paid when the goods' invoice is paid",
         "owedOnInvoice": "{amount} stays owed and goes on the final invoice",
@@ -3563,8 +3553,7 @@
         "go": "Change the deposit",
         "happens": {
           "replaced": "The deposit asked now is kept as Replaced, under Earlier steps.",
-          "asked": "A new deposit is asked for the share or amount you type; the open steps take the rest, so the plan still adds up.",
-          "waits": "Production still waits for the deposit."
+          "asked": "A new deposit is asked for the share or amount you type; the open steps take the rest, so the plan still adds up."
         },
         "told": "A bank-details page sent before stops working: send the new page to the customer.",
         "never": "A deposit's amount is never edited: the old request stays as it was, with its own history. The deposit invoice (TD02) is made only when money arrives."
@@ -3584,8 +3573,7 @@
         "title": "Ask again · {row}",
         "go": "Ask again",
         "happens": {
-          "asked": "A new payment request of the same amount is asked; the waived one stays as it was.",
-          "waits": "Production waits for the deposit again; released work orders keep running."
+          "asked": "A new payment request of the same amount is asked; the waived one stays as it was."
         },
         "holds": "It holds the shipment again until it is paid.",
         "told": "the customer sees it when its bank-details page is sent.",
@@ -3596,7 +3584,7 @@
         "go": "Add the step",
         "happens": {
           "taken": "The amount comes out of the step you pick: the plan still adds up to the order total.",
-          "request": "A deposit or a step before shipping gets its own payment request: it may hold production or the shipment."
+          "request": "A deposit or a step before shipping gets its own payment request: a step before shipping holds the shipment."
         },
         "told": "the customer sees the step when its bank-details page is sent.",
         "never": "Paid steps keep their amount; the order total does not change."
@@ -3617,7 +3605,7 @@
         "happens": {
           "earlier": "The step goes under Earlier steps, with who, when and why.",
           "rest": "Its amount goes to the step you pick; an unpaid request of it is cancelled.",
-          "noDeposit": "It is the order's deposit: production no longer waits for a deposit."
+          "noDeposit": "It is the order's deposit: the order no longer asks a deposit."
         },
         "told": "a live page of it stops working.",
         "never": "A step with money on it is never removed."
@@ -3657,7 +3645,7 @@
         "go": "Accept {amount} short",
         "goWords": "Accept it short",
         "happens": {
-          "paid": "The deposit counts as paid: production may start.",
+          "paid": "The deposit counts as paid.",
           "owed": "The missing part stays owed and goes on the final invoice, where Finance may write it off.",
           "td02": "Its deposit invoice (TD02) stays as it is: the amount paid."
         },
@@ -3702,8 +3690,7 @@
       "go": "Undo this payment",
       "happens": {
         "reversed": "The payment is taken off this request and, when it then pays nothing else, voided — in one step.",
-        "open": "The deposit goes back to Open.",
-        "production": "Production keeps waiting for the deposit; released work orders keep running."
+        "open": "The deposit goes back to Open."
       },
       "told": "not e-mailed; their portal shows the deposit open again.",
       "never": "The payment is never deleted: it stays in Finance › Payments, voided, with your reason."
