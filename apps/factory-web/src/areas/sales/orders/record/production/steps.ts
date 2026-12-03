@@ -1,11 +1,11 @@
 import type { Order } from '../../api'
-import { depositGate, romeToday } from '../../model'
+import { depositStateOf, romeToday } from '../../model'
 import type { DateMilestone, Dates, Gate, GateAction } from '../overview/api'
 import { daysBetween } from './now'
 
 /**
  * F-PT-202 (order PRODUCTION tab, 10-design §5 Block B, S3; bugs B11, B15–B20) — the steps to shipping (time & action), without a
- * screen: the deposit FIRST (production waits for it — its door is Money), then the order's gates, production start "(working
+ * screen: the deposit FIRST (money only: production never waits for it, so it is never late — owr-s2-f15dep; its door is Money), then the order's gates, production start "(working
  * plan)", shipping "(the promise)" — each with its planned and done day, ONE status word set and ONE tone, who acts, and what THIS
  * reader may do: one primary (Mark done… while the gate waits and Planning allows it) and the rest in its ⋯, each by the gate's own
  * actions (Planning's read for this reader): allowed → offered; a right missing → HIDDEN (L9); refused by the gate's state → held
@@ -62,11 +62,14 @@ function whoOf(row: DateMilestone, gate: Gate | null): WhoActs {
   return owner ? { kind: 'planner', name: owner.name } : { kind: 'nobody' }
 }
 
-/** The deposit, then every milestone of the read in its own order (the read sends them gates → start → shipping). */
+/**
+ * The deposit, then every milestone of the read in its own order (the read sends them gates → start → shipping). The deposit is money
+ * (owr-s2-f15dep, the Owner's word 2026-12-03): done when paid or waived, else waiting — never late, never in the chip's "N late".
+ */
 export function stepsOf(order: Pick<Order, 'depositRequired' | 'chain'>, dates: Dates | null | undefined, today: string): StepRow[] {
-  const gate = depositGate(order)
+  const money = depositStateOf(order)
   const deposit: StepRow[] =
-    gate.state === 'NOT_NEEDED'
+    money.state === 'NOT_NEEDED'
       ? []
       : [
           {
@@ -76,10 +79,10 @@ export function stepsOf(order: Pick<Order, 'depositRequired' | 'chain'>, dates: 
             gateId: null,
             gateKind: null,
             label: null,
-            planned: gate.request?.dueDate ?? null,
+            planned: money.request?.dueDate ?? null,
             // The quick check of b1ccbe2859: paidAt is an instant — the row's `done` is a day (its Rome day), as every other step's.
-            done: gate.state === 'PAID' && gate.request?.paidAt ? romeToday(new Date(gate.request.paidAt)) : null,
-            status: gate.state === 'PAID' || gate.state === 'WAIVED' ? { kind: 'done' } : gate.request && gate.request.dueDate < today ? { kind: 'late', days: daysBetween(gate.request.dueDate, today) } : { kind: 'waiting' },
+            done: money.state === 'PAID' && money.request?.paidAt ? romeToday(new Date(money.request.paidAt)) : null,
+            status: money.state === 'PAID' || money.state === 'WAIVED' ? { kind: 'done' } : { kind: 'waiting' },
             who: { kind: 'customerDeposit' },
             gate: null,
           },
@@ -108,7 +111,9 @@ export function stepsChipOf(rows: readonly StepRow[], health: string | null = nu
 
 /** "Now: Trims in · waits on the planner · 3 days late (target 18 Nov)": the first open step (late first), else none. */
 export function nowStepOf(rows: readonly StepRow[]): StepRow | null {
-  return rows.find((row) => row.status.kind === 'late') ?? rows.find((row) => row.status.kind === 'waiting' || row.status.kind === 'soon') ?? rows.find((row) => row.status.kind === 'toCome') ?? null
+  // owr-s2-f15dep: the deposit is money, never where production is (P rec.js:458) — "Now" names a step of the path only.
+  const path = rows.filter((row) => row.kind !== 'DEPOSIT')
+  return path.find((row) => row.status.kind === 'late') ?? path.find((row) => row.status.kind === 'waiting' || row.status.kind === 'soon') ?? path.find((row) => row.status.kind === 'toCome') ?? null
 }
 
 // ---- what this reader may do with a step (L9) -----------------------------------------------------------------------------------

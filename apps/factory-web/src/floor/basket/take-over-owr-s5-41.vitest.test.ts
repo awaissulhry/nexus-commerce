@@ -71,7 +71,9 @@ describe('what the Start sends', () => {
     expect(page).toContain("const takeOver = route === 'start' && view.work.state === 'PAUSED' && !view.work.mine")
     expect(page).toContain('if (!sent.answer.ok) return takeOver ? takeOverProblemOf(sent.answer.problem, tb) : sent.answer.problem')
     // Unchanged: the one send of a Start / Pause (owr-s5-26's My record note).
-    expect(page).toContain('timingOrKeep(api, queue, online, route, { code: view.basket.code, workOrderOperationId: operationId }, note)')
+    // owr-s5-ov-c2a (pin moved; C35): the body is made first, the call names the client id (a refused Start is sent again under it).
+    expect(page).toContain('const body = { code: view.basket.code, workOrderOperationId: operationId }')
+    expect(page).toContain('timingOrKeep(api, queue, online, route, body, note, clientScanId)')
   })
 
   it('the read takes can.takeOver when the server sends it, and none from an older server', () => {

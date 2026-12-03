@@ -30,6 +30,13 @@ import { definePartnerPermissions } from '../../auth/partners/permissions'
  *                              the factory has not written in it yet (the server checks: R25, the prototype's mayDelTopic);
  *                              read every group of your organisation (D2 a: "the customer's buyer"). Given to the customer
  *                              Buyer; the customer Admin follows by itself.
+ *   portal.chatGroups.start    owr-s1-c5 (finish audit CHAT row 10; the lead's YES 2026-12-03; P chat.js:112 "New group" for every
+ *                              portal person, core.js:674 topicNew): start a group of your organisation with only you in it. No
+ *                              pick list, no other person ("Who is in it?" stays portal.chatGroups.manage's), no rename, no picture,
+ *                              no delete (P core.js:476 mayRename, :492 mayDelTopic). It reads NOTHING by itself: the person reads
+ *                              only the groups they are in (the group wall's membership; PORTAL_GROUP_READERS never holds it), so a
+ *                              holder never sees another group of its customer, nor one of another customer. Given to every customer
+ *                              role (Buyer, Finance, Quality, Designer, Production, Viewer); the customer Admin follows by itself.
  *   portal.orderPeople.manage  add your own people, or factory people given to your brand, to one of your orders or order
  *                              requests, and take them out (OrderPortalPerson rows; an office person picked from the brand's
  *                              pool is written as the order's RecordFollower by the API, so the order wall keeps one source).
@@ -74,6 +81,10 @@ export const PORTAL_CHAT_DEFINITIONS = definePartnerPermissions('portal', {
     description:
       'Start a chat group of your organisation, rename it, change its picture, add or take out its people, and delete a group you started before the factory wrote in it; read every group of your organisation.',
   },
+  'chatGroups.start': {
+    risk: 'write',
+    description: 'Start a chat group of your organisation with only you in it (a Buyer adds people); you read only the groups you are in.',
+  },
   'orderPeople.manage': {
     risk: 'write',
     description: 'Add your own people, or the factory people given to your brand, to one of your orders or order requests, and take them out.',
@@ -81,11 +92,18 @@ export const PORTAL_CHAT_DEFINITIONS = definePartnerPermissions('portal', {
 })
 
 export const PORTAL_CHAT_GROUPS_MANAGE = 'portal.chatGroups.manage' satisfies Permission
+export const PORTAL_CHAT_GROUPS_START = 'portal.chatGroups.start' satisfies Permission
 export const PORTAL_ORDER_PEOPLE_MANAGE = 'portal.orderPeople.manage' satisfies Permission
 
-export const PORTAL_CHAT_PERMISSIONS: readonly Permission[] = Object.freeze([PORTAL_CHAT_GROUPS_MANAGE, PORTAL_ORDER_PEOPLE_MANAGE])
+export const PORTAL_CHAT_PERMISSIONS: readonly Permission[] = Object.freeze([PORTAL_CHAT_GROUPS_MANAGE, PORTAL_CHAT_GROUPS_START, PORTAL_ORDER_PEOPLE_MANAGE])
 
-/** The partner templates (template key → permissions; the customer Admin follows by itself). R25 + D11 line 6: the customer Buyer. */
-export const PORTAL_CHAT_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
-  'customer-buyer': [PORTAL_CHAT_GROUPS_MANAGE, PORTAL_ORDER_PEOPLE_MANAGE],
-})
+/** The customer roles that start a group of their own (owr-s1-c5: every customer role; the customer Admin follows by itself). */
+export const PORTAL_GROUP_STARTERS: readonly string[] = Object.freeze(['customer-buyer', 'customer-finance', 'customer-quality', 'customer-designer', 'customer-production', 'customer-viewer'])
+
+/**
+ * The partner templates (template key → permissions; the customer Admin follows by itself). R25 + D11 line 6: the customer Buyer keeps
+ * the groups and the order people; owr-s1-c5: every customer role starts a group of its own.
+ */
+export const PORTAL_CHAT_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze(
+  Object.fromEntries(PORTAL_GROUP_STARTERS.map((key): [string, readonly Permission[]] => [key, key === 'customer-buyer' ? [PORTAL_CHAT_GROUPS_MANAGE, PORTAL_CHAT_GROUPS_START, PORTAL_ORDER_PEOPLE_MANAGE] : [PORTAL_CHAT_GROUPS_START]])),
+)

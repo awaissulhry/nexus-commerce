@@ -17,7 +17,7 @@ import type { Order } from '../../api'
 import { amendHeld, closeLinesHeld, copyHeld, reopenHeld } from '../../daily-model'
 import { splitHeld } from '../../model' // F-OP-111
 import { DOCK_DEFAULTS } from '../../model' // F-SA-263
-import { cancelHeld, dayInstant, depositGate, groupedMenu, isFinal, isMadeToMeasure, promiseHeld, readyHeld, recordTabs, tabCountOf, type MenuGroup } from '../../model'
+import { cancelHeld, dayInstant, depositStateOf, groupedMenu, isFinal, isMadeToMeasure, promiseHeld, readyHeld, recordTabs, tabCountOf, type MenuGroup } from '../../model'
 import { ChangesTab } from '../changes/view/ChangesTab'
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
 import { OrderDialogs } from './Dialogs'
@@ -108,11 +108,11 @@ export type { OrderRecordActions, OrderRecordModel } from '../record-model'
 /**
  * SCR-039 — the order studio (design sales.orders "Record: Sales order"; 00 §2.2; Owner L1: the tabs always in view), on RecordFrame
  * (B-TH-214; threads plan O-SAL-ORD-REC, picture 29). The band in the shell's band row: ‹ Orders, "<number> · <customer>", ONE status
- * pill, the customer PO and the quote it came from, the next step by state as the primary (Confirmed → Make work orders, held while
- * production waits for the deposit; In production / Ready / Partly shipped → Change promise date; Shipped → Close order, held until
+ * pill, the customer PO and the quote it came from, the next step by state as the primary (Confirmed → Make work orders, never held
+ * for the deposit; In production / Ready / Partly shipped → Change promise date; Shipped → Close order, held until
  * settled unless the person may close it anyway with a reason), the Thread button (⌘J), ⋯ with its Keyboard line. The thread is
  * docked beside every tab (40 %; one third on Lines under 1600 px); Activity's tools are in the thread's "⋯" (R-ACT), its files in
- * the Files view. The tabs 9 → 5: Lines (one size grid per style), Production & dates (the work orders and the deposit gate, the
+ * the Files view. The tabs 9 → 5: Lines (one size grid per style), Production & dates (the work orders, the
  * promise and its history, the brand tech pack in force), Shipments & invoices (the shipments; the deposit — request, the
  * bank-details page, the payment, the TD02 and its SDI state —, the invoices, the balance), Confirmation & changes (the order
  * confirmation and the accepted quote's evidence; the amendments), Margin (the margin grain only). ONE notice in the body column,
@@ -234,7 +234,6 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const noticeSay = (words: NoticeWords): string => (words.ns === 'order-shipments' ? os(words.key, words.params) : t(words.key, words.params))
   const createDoor = createShipmentDoor(order, model.can, model.prefix, !!actions?.onCreateShipment) // F-OP-121
   const stepHeld = step.held ? t(step.held.key, step.held.params?.date ? { ...step.held.params, date: formatDate(dayInstant(String(step.held.params.date)), { locale }) } : step.held.params) : model.busy ? t('held.busy') : null
-  const gate = depositGate(order)
   // ---- F-OP-102 (10-order-page §2.1): the primary by state, in place — Make work orders… opens its dialog here (F-OP-112); while the
   // order waits for a yes, the approver confirms it here (F-OP-101), anyone else asks for it or takes their request back (the depth's
   // own dialogs and holds). ⌘↵ runs the same.
@@ -280,9 +279,9 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  // F-OM-104 (M1-B13): Money's dot is the deposit gate only — a deposit production waits for (the release's own rule), never the balance
+  // F-OM-104 (M1-B13): Money's dot is an open deposit only (money: production never waits for it, owr-s2-f15dep), never the balance
   // before shipping's request.
-  const depositWaits = gate.state === 'WAITING'
+  const depositWaits = depositStateOf(order).state === 'WAITING'
   // F-SA-230: the tabs re-cut (Lines · Production · Changes · Money · Shipments), each counting what it lists; Money's dot: a deposit open.
   // F-SA-232: Overview carries a mark while the order is late or at risk (the band's same chip, the same read).
   const production = readOf(model.production)
@@ -401,7 +400,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   // ---- F-OP-102 (10-order-page §2.2): the ⋯ re-cut — Make work orders… also while in production with lines not in work orders;
   // Change ship-to… (edit mode with Ship to focused: one edit path); Who answers the customer… (the conversation's owner door);
   // Open in Planning › (the first work order). "Ask the customer to re-confirm…" is deferred (F-OP-105): no item.
-  const makeWait = makeHeldOf(order, model.can)
+  const makeWait = makeHeldOf(model.can)
   const firstWorkOrder = order.chain.workOrders[0] ?? null
   const groups: Partial<Record<MenuGroup, MenuItemDef[]>> = {
     next: [
@@ -465,18 +464,12 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
 
   // ---- end F-SA-230
 
-  const depositRequest = gate.request
-  const depositOverdue = gate.state === 'WAITING' && !!depositRequest && depositRequest.dueDate < model.today
-  // F-OO-111 (BC-1): the tab the yes and deposit banners show on — every tab but Overview (its strips say them, with the same doors).
+  // F-OO-111 (BC-1): the tab the yes banner shows on — every tab but Overview (its strips say it, with the same doors). owr-s2-f15dep: no
+  // deposit banner (an open deposit is money, never a stop: P rec.js:458); Money's dot and the Money tab say it.
   const notOverview = model.tab !== 'overview'
-  // F-OM-fx3 (W-04): on Money the tab's head is the one answer — the band's deposit, closed and cancelled notices step back there too
-  // (one place per fact); on every other tab they stay.
+  // F-OM-fx3 (W-04): on Money the tab's head is the one answer — the closed and cancelled notices step back there too (one place per
+  // fact); on every other tab they stay.
   const notMoney = model.tab !== 'money'
-  const toMoney = (
-    <Button size="sm" variant="quiet" asChild>
-      <TabLink href={tabHref(recordHref, 'money', search) /* F-OP-210 */}>{t('tab.money')}</TabLink>
-    </Button>
-  )
 
   return (
     <>
@@ -637,8 +630,6 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               owr-s2-42 (item 1, look round 8 r10; prototype rec.js orderBody "ONE notice, and only on Overview"): on the real page (the flow's
               face) no deposit banner over a tab either — Overview's deposit strip and the Money tab (its dot, its answer line) say it with the
               same doors; this was the "1 more notice" fold over Lines. The older face keeps them on every tab but Overview and Money. */}
-          {depositOverdue && depositRequest && notOverview && notMoney && !model.flow && <Banner tone="danger" title={t('record.depositOpen', { date: formatDate(dayInstant(depositRequest.dueDate), { locale }) })} action={toMoney} />}
-          {gate.state === 'MISSING' && !isFinal(order) && notOverview && notMoney && !model.flow && <Banner tone="danger" title={t('record.depositMissing')} action={toMoney} />}
           {/* B-TH-256: a compliance gate still blocks a work order or a shipment of this order (the gate's own words).
               owr-s2-27 (look round 3 M-48; the design draws no notice above a tab's sections): on the real page (the flow's face) the notice
               stands on Overview only — Production › Problems & holds lists the same gates as rows (GateRows), one place per tab. */}
@@ -683,7 +674,6 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           {/* B-TH-256: planning proposes new dates: Accept / Decline (orders.manage, never the proposer), "Tell the customer" only ticked. */}
           {/* F-PT-201: on Production the proposals live in Dates & plan (Accept / Decline… there); on every other tab here. */}
           {model.tab !== 'production' && <RePromiseNotices model={model.links} actions={actions?.links} />}
-          {gate.state === 'WAITING' && !depositOverdue && depositRequest && notOverview /* F-OO-111 */ && notMoney && !model.flow /* owr-s2-42 item 1 */ && <Banner tone="info" title={t('record.depositOpen', { date: formatDate(dayInstant(depositRequest.dueDate), { locale }) })} action={toMoney} />}
           {model.changed && (
             <Banner
               tone="info"

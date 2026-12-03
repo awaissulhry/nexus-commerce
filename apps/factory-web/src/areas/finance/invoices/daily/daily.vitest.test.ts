@@ -8,7 +8,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
-import { depositGate } from '../../../sales/orders/model'
+import { depositStateOf } from '../../../sales/orders/model'
 import { deposit, order as orderOf, SCHEDULE } from '../../../sales/orders/_demo/fixtures'
 import { dayProblem, stepAbilitiesOf, stepVerbs } from '../../../sales/orders/record/schedule/model'
 import { CHARGE_KINDS } from '../../_shared/api'
@@ -161,8 +161,8 @@ describe('B-W2a-F2 leftovers the brief named: the balance before shipping is not
     const balance = deposit({ id: 'balance', stepKind: 'BEFORE_SHIPPING', status: 'OPEN' })
     const paidDeposit = deposit({ status: 'PAID', paidAmount: 228384 })
     const base = orderOf('CONFIRMED')
-    expect(depositGate({ depositRequired: true, chain: { ...base.chain, depositRequests: [balance] } }).state).toBe('MISSING')
-    expect(depositGate({ depositRequired: true, chain: { ...base.chain, depositRequests: [balance, paidDeposit] } }).state).toBe('PAID')
+    expect(depositStateOf({ depositRequired: true, chain: { ...base.chain, depositRequests: [balance] } }).state).toBe('MISSING')
+    expect(depositStateOf({ depositRequired: true, chain: { ...base.chain, depositRequests: [balance, paidDeposit] } }).state).toBe('PAID')
   })
   it('a matcher row of the balance before shipping is named so', () => {
     expect(itemLabel({ ...OPEN_ITEMS[1]!, stepKind: 'BEFORE_SHIPPING' })).toEqual({ key: 'item.balance', params: { order: 'SO-2026-0090' } })

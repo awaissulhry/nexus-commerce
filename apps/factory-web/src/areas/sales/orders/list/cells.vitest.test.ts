@@ -475,7 +475,7 @@ describe('F-CW-102: the row\'s chips', () => {
   const where = async (r: OrderRow, props: Partial<WhereProps> = {}, locale: (typeof LOCALES)[number] = 'en') => {
     const { WhereItIsCell } = await import('./sheet/parts')
     const { t: words, s: sheet } = wordsFor(locale)
-    return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: {} }, createElement(WhereItIsCell, { row: r, t: words, s: sheet, today: TODAY, now: Date.parse('2026-11-23T10:00:00Z'), ...props })))
+    return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: {} }, createElement(WhereItIsCell, { row: r, t: words, s: sheet, now: Date.parse('2026-11-23T10:00:00Z'), ...props })))
   }
   const urgency = async (r: OrderRow, props: Partial<UrgencyProps> = {}, locale: (typeof LOCALES)[number] = 'en') => {
     const { CustomerUrgencyCell } = await import('./sheet/parts')
@@ -527,7 +527,7 @@ describe('F-CW-102: the row\'s chips', () => {
     expect(html).not.toMatch(/On track|No date yet/)
   })
 
-  it('chip 3 — the ONE thing that stops it, the first that applies: credit · the factory review · a deposit · a new yes · on hold · a request · a reply · who it waits on', async () => {
+  it('chip 3 — the ONE thing that stops it, the first that applies: credit · the factory review · a new yes · on hold · a request · a reply · who it waits on (never the deposit: owr-s2-f15dep)', async () => {
     const { stopChipOf } = await import('./sheet/model')
     const everything = row(
       { status: 'CONFIRMED', waits: ['CREDIT_HOLD', 'MEASUREMENTS'], deposit: { state: 'OPEN', dueDate: '2026-11-25' }, reaccept: true },
@@ -540,39 +540,37 @@ describe('F-CW-102: the row\'s chips', () => {
     const steps: Array<(r: OrderRow) => OrderRow> = [
       (r) => ({ ...r, waits: ['MEASUREMENTS'] }),
       (r) => ({ ...r, waits: null }),
-      (r) => ({ ...r, deposit: { state: 'NOT_NEEDED', dueDate: null, extraOpenDue: '2026-11-25' } }),
-      (r) => ({ ...r, deposit: { state: 'NOT_NEEDED', dueDate: null, extraOpenDue: null } }),
       (r) => ({ ...r, reaccept: false }),
       (r) => ({ ...r, production: { ...r.production!, held: false } }),
     ]
-    kinds.push(stopChipOf(current, mark, TODAY)!.kind)
+    kinds.push(stopChipOf(current, mark)!.kind)
     for (const step of steps) {
       current = step(current)
-      const chip = stopChipOf(current, mark, TODAY)!
-      kinds.push(chip.kind === 'deposit' && chip.extra ? 'deposit-extra' : chip.kind)
+      const chip = stopChipOf(current, mark)!
+      kinds.push(chip.kind)
     }
-    expect(kinds).toEqual(['credit', 'review', 'deposit', 'deposit-extra', 'reaccept', 'held', 'request'])
+    expect(kinds).toEqual(['credit', 'review', 'reaccept', 'held', 'request'])
     // Then a reply that waits, then who it waits on; "Waiting on us" alone is no chip; nothing: no chip.
     const quiet = { ...current, production: { ...current.production!, openRequests: 0 } }
-    expect(stopChipOf(quiet, { replySince: '2026-11-23T06:00:00Z' }, TODAY)).toEqual({ kind: 'reply', since: '2026-11-23T06:00:00Z' })
-    expect(stopChipOf(quiet, null, TODAY)).toEqual({ kind: 'keeper', on: 'BRAND', since: '2026-11-20T10:00:00Z' })
-    expect(stopChipOf({ ...quiet, production: { ...quiet.production!, waitingOn: 'US' } }, null, TODAY)).toBeNull()
-    expect(stopChipOf({ ...quiet, production: { ...quiet.production!, waitingOn: null } }, null, TODAY)).toBeNull()
+    expect(stopChipOf(quiet, { replySince: '2026-11-23T06:00:00Z' })).toEqual({ kind: 'reply', since: '2026-11-23T06:00:00Z' })
+    expect(stopChipOf(quiet, null)).toEqual({ kind: 'keeper', on: 'BRAND', since: '2026-11-20T10:00:00Z' })
+    expect(stopChipOf({ ...quiet, production: { ...quiet.production!, waitingOn: 'US' } }, null)).toBeNull()
+    expect(stopChipOf({ ...quiet, production: { ...quiet.production!, waitingOn: null } }, null)).toBeNull()
     // A plain wait for a yes is chip 1's own word (no third chip repeats it).
-    expect(stopChipOf(row({ status: 'PENDING_APPROVAL', waits: ['REQUEST_PENDING'] }, { stage: null, health: null }), null, TODAY)).toBeNull()
-    // A deposit: due, overdue once its day passed (the gate's and an extra one alike); the request names what its door opens.
-    expect(stopChipOf(row({ deposit: { state: 'OPEN', dueDate: '2026-11-25' } }), null, TODAY)).toEqual({ kind: 'deposit', due: '2026-11-25', overdue: false, extra: false })
-    expect(stopChipOf(row({ deposit: { state: 'OPEN', dueDate: '2026-11-20' } }), null, TODAY)).toEqual({ kind: 'deposit', due: '2026-11-20', overdue: true, extra: false })
-    expect(stopChipOf(row({ deposit: { state: 'NOT_NEEDED', dueDate: null, extraOpenDue: '2026-11-20' } }), null, TODAY)).toEqual({ kind: 'deposit', due: '2026-11-20', overdue: true, extra: true })
-    expect(stopChipOf(row({}, { openRequests: 2 }), { requestIds: ['req-7', 'req-8'] }, TODAY)).toEqual({ kind: 'request', count: 2, requestId: 'req-7' })
+    expect(stopChipOf(row({ status: 'PENDING_APPROVAL', waits: ['REQUEST_PENDING'] }, { stage: null, health: null }), null)).toBeNull()
+    // owr-s2-f15dep (P rec.js:458): a deposit — open, overdue or extra — is money, never chip 3: the same chip as a paid one.
+    const paid = stopChipOf(row({ deposit: { state: 'PAID', dueDate: null } }), null)
+    expect(stopChipOf(row({ deposit: { state: 'OPEN', dueDate: '2026-11-20' } }), null)).toEqual(paid)
+    expect(stopChipOf(row({ deposit: { state: 'NOT_NEEDED', dueDate: null, extraOpenDue: '2026-11-20' } }), null)).toEqual(paid)
+    expect(stopChipOf(row({}, { openRequests: 2 }), { requestIds: ['req-7', 'req-8'] })).toEqual({ kind: 'request', count: 2, requestId: 'req-7' })
   })
 
   it('nothing is "now" after production: no stage, no health, no stop — only a request still to answer stays (it does wait on us)', async () => {
     const { stopChipOf } = await import('./sheet/model')
     for (const status of ['SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'] as const) {
       const done = row({ status, deposit: { state: 'OPEN', dueDate: '2026-11-01' }, reaccept: true, units: 64, shippedUnits: 64 }, { stage: null, health: null, held: false, waitingOn: null })
-      expect(stopChipOf(done, null, TODAY), status).toBeNull()
-      expect(stopChipOf({ ...done, production: { ...done.production!, openRequests: 1 } }, null, TODAY), status).toEqual({ kind: 'request', count: 1, requestId: null })
+      expect(stopChipOf(done, null), status).toBeNull()
+      expect(stopChipOf({ ...done, production: { ...done.production!, openRequests: 1 } }, null), status).toEqual({ kind: 'request', count: 1, requestId: null })
     }
     const shipped = textOfHtml(await where(row({ status: 'SHIPPED', units: 64, shippedUnits: 64 }, { stage: null, health: null })))
     expect(shipped).toBe('Shipped 64 of 64 shipped')
@@ -602,13 +600,13 @@ describe('F-CW-102: the row\'s chips', () => {
   })
 
   it('the cell: each chip whole with its mark, the door of chip 3, the pieces under them; a dense cell keeps the chip\'s head', async () => {
-    const late = row({ daysLate: 3, deposit: { state: 'OPEN', dueDate: '2026-11-25' }, progress: { inWork: 200, cut: 180, sewn: 152, finished: 24, ordered: 244 } }, { health: 'LATE', readyNow: 24 })
+    const late = row({ daysLate: 3, reaccept: true, progress: { inWork: 200, cut: 180, sewn: 152, finished: 24, ordered: 244 } }, { health: 'LATE', readyNow: 24 })
     const html = await where(late, { prefix: '/w/DEMO' })
     expect(html).toContain('class="fw-sheet-wi"')
     expect(html).toContain('nds-pill info fw-sheet-st')
     expect(html).toContain('lucide-scissors') // the group's mark (In production), never colour alone
     expect(html).toContain('nds-tag warning fw-sheet-stop')
-    expect(textOfHtml(html)).toBe('Sewing Late · 3 d Deposit open · due 25/11/2026 Sewn 152 of 244 · 24 ready now')
+    expect(textOfHtml(html)).toBe("Sewing Late · 3 d Waits for the customer's new yes Sewn 152 of 244 · 24 ready now")
     // The pieces stay in the cell's tooltip (when three chips need two lines the pieces line gives way: the row keeps its height).
     expect(html).toContain('title="Sewn 152 of 244 · 24 ready now"')
     // pg-w1: the chips' rules moved verbatim to the shared cells' css (lib/order-cells/order-cells.css).
@@ -617,14 +615,14 @@ describe('F-CW-102: the row\'s chips', () => {
     expect(shared).toMatch(/\.fw-sheet-wi-pcs \{\s*flex-basis: 100%;/)
     for (const css of [readFileSync(new URL('./sheet/chips.css', import.meta.url), 'utf8'), shared]) expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i) // tokens only
     // Dense (beside the dock): the chip's head stays whole, its tail and its mark go to its tooltip.
-    const dense = await where(late, { prefix: '/w/DEMO', dense: true })
-    expect(textOfHtml(dense)).toBe('Sewing Late · 3 d Deposit open Sewn 152 of 244 · 24 ready now')
-    expect(dense).toContain('title="Deposit open · due 25/11/2026"')
+    const keeper = row({ daysLate: 3, progress: { inWork: 200, cut: 180, sewn: 152, finished: 24, ordered: 244 } }, { health: 'LATE', readyNow: 24, waitingOn: 'BRAND', since: '2026-11-20T10:00:00Z' })
+    const dense = await where(keeper, { prefix: '/w/DEMO', dense: true })
+    expect(textOfHtml(dense)).toBe('Sewing Late · 3 d Waiting on customer Sewn 152 of 244 · 24 ready now')
+    expect(dense).toContain('title="Waiting on customer · 3 d"')
     expect(dense).toContain('class="fw-sheet-wi is-dense"')
-    expect(textOfHtml(await where(row({ deposit: { state: 'OPEN', dueDate: '2026-11-20' } }), { dense: true }))).toBe('Sewing Deposit overdue')
-    expect(await where(row({ deposit: { state: 'OPEN', dueDate: '2026-11-20' } }))).toContain('nds-tag danger fw-sheet-stop')
-    expect(textOfHtml(await where(row({ deposit: { state: 'NOT_NEEDED', dueDate: null, extraOpenDue: '2026-11-25' } })))).toBe('Sewing Extra deposit open · due 25/11/2026')
-    expect(textOfHtml(await where(row({ deposit: { state: 'OPEN', dueDate: '2026-11-20' } })))).toBe('Sewing Deposit overdue · 20/11/2026')
+    // owr-s2-f15dep: an open, overdue or extra deposit draws no chip 3 (the Deposit column says it).
+    expect(textOfHtml(await where(row({ deposit: { state: 'OPEN', dueDate: '2026-11-20' } })))).toBe('Sewing')
+    expect(textOfHtml(await where(row({ deposit: { state: 'NOT_NEEDED', dueDate: null, extraOpenDue: '2026-11-25' } })))).toBe('Sewing')
     // On hold: a door to the order's Production tab; a request: its review (the host's door, else the order's Changes tab).
     const held = await where(row({}, { held: true }), { prefix: '/w/DEMO' })
     expect(held).toContain(`href="/w/DEMO/sales/orders/${base.id}?tab=production"`)
@@ -647,13 +645,12 @@ describe('F-CW-102: the row\'s chips', () => {
     const { stopChipOf } = await import('./sheet/model')
     const asked = row({}, { openRequests: 1 })
     const mark = { requestIds: ['req-1'] }
-    expect(stopChipOf(asked, mark, TODAY)).toEqual({ kind: 'request', count: 1, requestId: 'req-1' })
-    expect(stopChipOf(asked, mark, TODAY, true)).toBeNull()
-    expect(stopChipOf(row({}, { waitingOn: 'BRAND', since: '2026-11-20T10:00:00Z' }), null, TODAY, true)).toBeNull()
-    // Credit, measurements, a deposit, a new yes and a hold are not the Waiting on column's: they stay chip 3.
-    expect(stopChipOf(row({ status: 'PENDING_APPROVAL', waits: ['CREDIT_HOLD'] }), null, TODAY, true)).toEqual({ kind: 'credit' })
-    expect(stopChipOf(row({ deposit: { state: 'NOT_NEEDED', dueDate: null, extraOpenDue: '2026-11-25' } }, { openRequests: 1 }), mark, TODAY, true)).toMatchObject({ kind: 'deposit', extra: true })
-    expect(stopChipOf(row({}, { held: true }), null, TODAY, true)).toEqual({ kind: 'held' })
+    expect(stopChipOf(asked, mark)).toEqual({ kind: 'request', count: 1, requestId: 'req-1' })
+    expect(stopChipOf(asked, mark, true)).toBeNull()
+    expect(stopChipOf(row({}, { waitingOn: 'BRAND', since: '2026-11-20T10:00:00Z' }), null, true)).toBeNull()
+    // Credit, measurements, a new yes and a hold are not the Waiting on column's: they stay chip 3.
+    expect(stopChipOf(row({ status: 'PENDING_APPROVAL', waits: ['CREDIT_HOLD'] }), null, true)).toEqual({ kind: 'credit' })
+    expect(stopChipOf(row({}, { held: true }), null, true)).toEqual({ kind: 'held' })
     expect(textOfHtml(await where(asked, { prefix: '/w/DEMO', mark }))).toBe('Sewing Request to answer')
     expect(textOfHtml(await where(asked, { prefix: '/w/DEMO', mark, waitingShown: true }))).toBe('Sewing')
     const view = readFileSync(new URL('./view/OrdersListView.tsx', import.meta.url), 'utf8')
@@ -662,10 +659,10 @@ describe('F-CW-102: the row\'s chips', () => {
   })
 
   it('walk W-13: the phone card takes the cell in two halves — the chips (they wrap freely) and the pieces line (it wraps, never cut)', async () => {
-    const late = row({ daysLate: 3, deposit: { state: 'OPEN', dueDate: '2026-11-25' }, progress: { inWork: 200, cut: 180, sewn: 152, finished: 24, ordered: 244 } }, { health: 'LATE', readyNow: 24 })
+    const late = row({ daysLate: 3, reaccept: true, progress: { inWork: 200, cut: 180, sewn: 152, finished: 24, ordered: 244 } }, { health: 'LATE', readyNow: 24 })
     const chips = await where(late, { prefix: '/w/DEMO', half: 'chips' })
     expect(chips).toContain('class="fw-sheet-wi is-card"')
-    expect(textOfHtml(chips)).toBe('Sewing Late · 3 d Deposit open · due 25/11/2026')
+    expect(textOfHtml(chips)).toBe("Sewing Late · 3 d Waits for the customer's new yes")
     const pieces = await where(late, { half: 'pieces' })
     expect(pieces).toContain('class="fw-sheet-wi-pcs is-wrap"')
     expect(textOfHtml(pieces)).toBe('Sewn 152 of 244 · 24 ready now')
@@ -789,7 +786,7 @@ describe('F-CW-102: the row\'s chips', () => {
   it('every new word of the row in both languages (no key left); the header is "Customer urgency" / "Urgenza cliente" (S6)', () => {
     for (const locale of LOCALES) {
       const { s: sheet } = wordsFor(locale)
-      for (const key of ['col.customerUrgency', 'col.customerUrgencyHint', 'urgency.URGENT', 'urgency.bare', 'urgency.ASKED', 'urgency.SET_BACK', 'urgency.rankTip', 'urgency.askedTip', 'urgency.lockedTip', 'urgency.priorityTip', 'where.nothingShipped', 'stop.depositOverdue', 'stop.depositExtra', 'stop.reaccept']) expect(sheet(key), `${locale} ${key}`).not.toBe(key)
+      for (const key of ['col.customerUrgency', 'col.customerUrgencyHint', 'urgency.URGENT', 'urgency.bare', 'urgency.ASKED', 'urgency.SET_BACK', 'urgency.rankTip', 'urgency.askedTip', 'urgency.lockedTip', 'urgency.priorityTip', 'where.nothingShipped', 'stop.depositExtra', 'stop.reaccept']) expect(sheet(key), `${locale} ${key}`).not.toBe(key)
       expect(sheet('urgency.rank', { rank: 2 }), locale).toContain('2')
       expect(sheet('urgency.bareRank', { rank: 2 }), locale).toContain('2')
       expect(sheet('urgency.priority', { level: 'X' }), locale).toContain('X')

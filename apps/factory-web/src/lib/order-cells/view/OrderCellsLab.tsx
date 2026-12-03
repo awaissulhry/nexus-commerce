@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Banknote, Hourglass, Reply } from 'lucide-react'
+import { Hourglass, Reply } from 'lucide-react'
 import { ORDER_PHASES } from '@nexus/factory-domain/production-brand/stages'
 import { CUSTOMER_GROUPS, PHASE_ICON } from '../../order-groups/groups'
 import { GroupsBand, type GroupsBandModel } from '../../order-groups/view/GroupsBand'
@@ -106,7 +106,6 @@ function Lab({ model }: { model: OrderCellsLabModel }) {
         office={
           <span className="fw-sheet-wi">
             <StateChip chip={{ words: words.orders('status.PARTLY_SHIPPED'), tone: ORDER_STATUS_TONE.PARTLY_SHIPPED, mark: PHASE_ICON.SHIPPED, tail: words.sheet('shippedOf', { shipped: 40, units: 114 }) }} />
-            <MarkChip chip={{ tone: 'warning', mark: Banknote, head: words.orders('board.deposit.OPEN'), tail: '25/11/2026' }} />
             <MarkChip chip={{ tone: 'neutral', mark: Hourglass, head: 'Waiting on customer', tail: '3 d' }} />
           </span>
         }

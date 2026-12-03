@@ -1,6 +1,6 @@
 import type { Order } from '../../api'
-import { depositGate, linesNotInProduction, type OrderAbilities, type Phrase } from '../../model'
-import { askedOutsideGate } from '../../model' // F-OM-fx5w (N1): an extra deposit open on an order that needs none
+import { depositStateOf, linesNotInProduction, type OrderAbilities, type Phrase } from '../../model'
+import { askedOutsideTerms } from '../../model' // F-OM-fx5w (N1): an extra deposit open on an order that needs none
 import { readyToShipOf } from '../../model' // F-OS-102 (L9): Create shipment… is due when something is ready now
 import { tabHref } from '../../../../_shared/record-frame/address' // F-OP-104: the tab links keep the dock's scope (F-OP-210)
 // ---- F-OO-207 (order overview §6; review F5, F8; Owner D3, D8): one count rule, the doors that make the next record ----
@@ -74,7 +74,7 @@ export type LinkedQuiet =
   /** No quote: the request it was made from ("Made from request INQ-… ›"), or "Typed by the office". */
   | { readonly kind: 'origin'; readonly words: Phrase; readonly href: string | null }
   /** F-OM-fx5w (N1): `extraDue` — not needed, but an extra deposit is open (its due day): never "Not needed" alone (Money's Totals' words). */
-  | { readonly kind: 'deposit'; readonly state: 'NOT_NEEDED' | 'PAID' | 'WAIVED'; readonly href: string; readonly extraDue?: string }
+  | { readonly kind: 'deposit'; readonly state: 'NOT_NEEDED' | 'PAID' | 'WAIVED' | 'MISSING'; readonly href: string; readonly extraDue?: string }
   | { readonly kind: 'sameQuote'; readonly number: string; readonly href: string }
 
 export interface LinkedView {
@@ -104,7 +104,7 @@ interface LinkedInput {
   readonly readOnly: boolean
 }
 
-const DEPOSIT_SAID = new Set(['NOT_NEEDED', 'PAID', 'WAIVED'])
+const DEPOSIT_SAID = new Set(['NOT_NEEDED', 'PAID', 'WAIVED', 'MISSING'])
 const FINAL: readonly Order['status'][] = ['CLOSED', 'CANCELLED']
 
 /** The Linked records card: its rows, the kinds at zero, the quiet line (see the file's head). */
@@ -120,7 +120,7 @@ export function linkedRowsOf(input: LinkedInput): LinkedView {
   const makeDue = !input.readOnly && (order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION') && linesNotInProduction(order) > 0
   const shipDue = !input.readOnly && !FINAL.includes(order.status) && readyToShipOf(order.progress) > 0 // F-OS-102 (L9): ready now
   const shipTo = shipDue ? createShipmentDoor(order, can, prefix, input.shipInPlace) : null
-  const make: LinkedDoor | null = makeDue ? { kind: 'make', held: makeHeldOf(order, can) } : null
+  const make: LinkedDoor | null = makeDue ? { kind: 'make', held: makeHeldOf(can) } : null
   const ship: LinkedDoor | null = shipDue ? { kind: 'ship', to: shipTo, held: shipTo ? null : createShipmentHeld(order, can) } : null
 
   const rows: LinkedRow[] = []
@@ -153,8 +153,8 @@ export function linkedRowsOf(input: LinkedInput): LinkedView {
   }
 
   const quote = order.chain.quote
-  const gate = depositGate(order)
-  const extra = gate.state === 'NOT_NEEDED' ? askedOutsideGate(order) : null // F-OM-fx5w (N1)
+  const deposit = depositStateOf(order)
+  const extra = deposit.state === 'NOT_NEEDED' ? askedOutsideTerms(order) : null // F-OM-fx5w (N1)
   const quiet: LinkedQuiet[] = [
     ...(quote
       ? [{ kind: 'quote' as const, number: quote.number, revision: quote.revision, href: can.viewQuotes ? `${prefix}/sales/quotes/${quote.id}` : null }]
@@ -163,9 +163,9 @@ export function linkedRowsOf(input: LinkedInput): LinkedView {
         : input.madeFrom === null
           ? [{ kind: 'origin' as const, words: phrase('chain.noQuote'), href: null }]
           : []),
-    // The deposit only when it waits for nothing: a deposit that waits (or was never asked) is Where it is now's strip.
-    // F-OM-104 (P0-B11): the deposit's door lands on Money › Payments.
-    ...(DEPOSIT_SAID.has(gate.state) ? [{ kind: 'deposit' as const, state: gate.state as 'NOT_NEEDED' | 'PAID' | 'WAIVED', href: tab('money', 'payments'), ...(extra ? { extraDue: extra.dueDate } : {}) }] : []),
+    // The deposit, but not while it is open: an open deposit is its waiting row ("The deposit is open", P rec.js:519 — one place per
+    // fact). owr-s2-f15dep: "Not asked" is said here (the deposit strip that said it is gone). F-OM-104 (P0-B11): the door is Money › Payments.
+    ...(DEPOSIT_SAID.has(deposit.state) ? [{ kind: 'deposit' as const, state: deposit.state as 'NOT_NEEDED' | 'PAID' | 'WAIVED' | 'MISSING', href: tab('money', 'payments'), ...(extra ? { extraDue: extra.dueDate } : {}) }] : []),
     ...input.sameQuote.map((other) => ({ kind: 'sameQuote' as const, number: other.number, href: `${prefix}/sales/orders/${other.id}` })),
   ]
   return { rows, none, quiet }

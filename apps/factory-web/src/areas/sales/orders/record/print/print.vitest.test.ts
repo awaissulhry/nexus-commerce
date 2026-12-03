@@ -58,14 +58,14 @@ const PREVIEW: PrintPreview = {
   printedAgain: [],
   card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },
 }
-const DEPOSIT = { code: 'DEPOSIT', class: 'MONEY' as const, workOrderNumber: null, words: 'The deposit is not paid.' }
+const CREDIT = { code: 'CREDIT_HOLD', class: 'MONEY' as const, workOrderNumber: null, words: 'The customer is on credit hold.' } // owr-s2-f15dep: MONEY = the credit hold only
 const MATERIAL = { code: 'MATERIAL', class: 'WARN' as const, workOrderNumber: 'WO-2026-0042', words: 'Not enough leather in stock.' }
 
 describe('Print and start the work: refused / warn / ready', () => {
   it('a refusal holds the act with the count of what must be fixed; the warnings go on', () => {
-    const refused = { ...PREVIEW, problems: [DEPOSIT, MATERIAL], refused: true }
+    const refused = { ...PREVIEW, problems: [CREDIT, MATERIAL], refused: true }
     expect(startStateOf(refused)).toBe('refused')
-    expect(problemGroupsOf(refused.problems)).toEqual({ mustFix: [DEPOSIT], warnings: [MATERIAL] })
+    expect(problemGroupsOf(refused.problems)).toEqual({ mustFix: [CREDIT], warnings: [MATERIAL] })
     expect(startHeldOf({ may: true, preview: refused, reason: '', busy: false })).toEqual({ key: 'held.refused', params: { count: 1 } })
     expect(reasonShown(refused)).toBe(false)
   })

@@ -330,16 +330,16 @@ export function healthChipOf(row: Pick<OrderRow, 'production'>): 'LATE' | 'AT_RI
 }
 
 /**
- * Chip 3 — the ONE thing that stops the order or who it waits on, the first that applies: credit · the factory review · a deposit
- * open (the gate's, or an EXTRA one on an order that needs none; overdue once its day passed) · the customer's new yes · on hold ·
+ * Chip 3 — the ONE thing that stops the order or who it waits on, the first that applies: credit · the factory review · the
+ * customer's new yes · on hold ·
  * a request to answer · a reply that waits on us · waiting on the customer, a supplier or a workshop. "Waiting on us" alone is no
  * chip (it would be on nearly every row); a plain wait for a yes is chip 1's own word. After production nothing is "now": only a
- * request still to answer stays (it does wait on us).
+ * request still to answer stays (it does wait on us). owr-s2-f15dep (the Owner's word 2026-12-03, P rec.js:458): an open deposit is
+ * money, never a stop — the Deposit column says it, never chip 3.
  */
 export type StopChip =
   | { readonly kind: 'credit' }
   | { readonly kind: 'review' }
-  | { readonly kind: 'deposit'; readonly due: string | null; readonly overdue: boolean; readonly extra: boolean }
   | { readonly kind: 'reaccept' }
   | { readonly kind: 'held' }
   | { readonly kind: 'request'; readonly count: number; readonly requestId: string | null }
@@ -348,17 +348,14 @@ export type StopChip =
 
 // cw fx5 (walk W-29; F-CP-107 "the same fact never twice in one row"): `waitingShown` — the Waiting on column is on screen. It says
 // the request to answer, the reply that waits and who acts next: chip 3 then leaves those three to it (what stops the order for
-// another reason — credit, measurements, a deposit, a new yes, a hold — stays chip 3).
-export function stopChipOf(row: Pick<OrderRow, 'status' | 'waits' | 'deposit' | 'reaccept' | 'production'>, mark: WaitingMark | null | undefined, today: string, waitingShown = false): StopChip | null {
+// another reason — credit, measurements, a new yes, a hold — stays chip 3).
+export function stopChipOf(row: Pick<OrderRow, 'status' | 'waits' | 'reaccept' | 'production'>, mark: WaitingMark | null | undefined, waitingShown = false): StopChip | null {
   const waiting: readonly WaitingItem[] = waitingShown ? [] : waitingItemsOf(row, mark)
   const request = waiting.find((item): item is Extract<WaitingItem, { kind: 'request' }> => item.kind === 'request')
   const asked: StopChip | null = request ? { kind: 'request', count: request.count, requestId: request.requestId } : null
   if (isAfterProduction(officeStripStateOf(row.status))) return asked
   if (row.waits?.includes('CREDIT_HOLD')) return { kind: 'credit' }
   if (row.waits?.includes('MEASUREMENTS')) return { kind: 'review' }
-  if (row.deposit.state === 'OPEN') return { kind: 'deposit', due: row.deposit.dueDate, overdue: row.deposit.dueDate !== null && row.deposit.dueDate < today, extra: false }
-  const extra = row.deposit.extraOpenDue ?? null
-  if (extra) return { kind: 'deposit', due: extra, overdue: extra < today, extra: true }
   if (row.reaccept) return { kind: 'reaccept' }
   if (row.production?.held) return { kind: 'held' }
   if (asked) return asked

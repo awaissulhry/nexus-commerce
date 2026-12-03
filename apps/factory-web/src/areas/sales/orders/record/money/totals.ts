@@ -1,5 +1,5 @@
 import { SETTLEMENT_GAPS, type Order, type Settlement } from '../../api'
-import { askedOutsideGate, depositGate, isShippedInFull, stillToPay, type OrderAbilities } from '../../model' // F-OM-fx5w (N1): + askedOutsideGate, stillToPay
+import { askedOutsideTerms, depositStateOf, isShippedInFull, stillToPay, type OrderAbilities } from '../../model' // F-OM-fx5w (N1): + askedOutsideTerms, stillToPay
 import { isExtraDeposit, liveDepositsOf, openGoodsOf } from './head' // F-OM-fx5w (N9): + openGoodsOf (one open invoice with the head)
 import { word, type MoneyWord } from './word'
 
@@ -196,10 +196,10 @@ export function totalsOf(input: { readonly order: Order; readonly settlement: Se
 
 /** The next request that asks money, and its day: the open deposit (or extra deposit) first, then the balance before shipping's. */
 function nextDueOf(order: Order): { readonly what: MoneyWord | null; readonly day: string } | null {
-  const gate = depositGate(order)
+  const gate = depositStateOf(order)
   if (gate.state === 'WAITING' && gate.request) return { what: word(isExtraDeposit(order, gate.request, null) ? 'moneyTab.plan.next.EXTRA' : 'moneyTab.plan.next.DEPOSIT'), day: gate.request.dueDate }
   // F-OM-fx5w (N1): no deposit needed, an extra deposit asked all the same: the next money asked.
-  const asked = gate.state === 'NOT_NEEDED' ? askedOutsideGate(order) : null
+  const asked = gate.state === 'NOT_NEEDED' ? askedOutsideTerms(order) : null
   if (asked) return { what: word('moneyTab.plan.next.EXTRA'), day: asked.dueDate }
   const balance = order.chain.depositRequests.find((request) => request.status === 'OPEN' && request.stepKind === 'BEFORE_SHIPPING') ?? null
   if (balance) return { what: word('moneyTab.plan.next.BEFORE_SHIPPING'), day: balance.dueDate }
@@ -211,11 +211,11 @@ function nextDueOf(order: Order): { readonly what: MoneyWord | null; readonly da
  * F-OM-fx5w (N1): an order that needs no deposit with an extra one open: "Not needed · extra € 43.92 open, due 23 Nov".
  */
 export function depositWordsOf(order: Order, price: boolean): MoneyWord {
-  const gate = depositGate(order)
+  const gate = depositStateOf(order)
   const request = gate.request
   if (gate.state === 'NOT_NEEDED') {
     // F-OM-fx5w (N1): never "Not needed" alone while an extra deposit is open (the head names it; production does not wait for it).
-    const asked = askedOutsideGate(order)
+    const asked = askedOutsideTerms(order)
     if (!asked) return word('summary.depositNotNeeded')
     const left = stillToPay(asked)
     return price && asked.amount !== undefined ? word('moneyTab.totals.fact.notNeededExtra', { money: { amount: left ?? asked.amount }, days: { date: asked.dueDate } }) : word('moneyTab.totals.fact.notNeededExtraWords', { days: { date: asked.dueDate } })

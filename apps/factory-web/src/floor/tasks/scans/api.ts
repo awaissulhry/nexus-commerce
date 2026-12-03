@@ -273,16 +273,17 @@ export function postTiming(api: ApiClient, route: TimingRoute, clientScanId: str
 /**
  * The action, online first: a network failure keeps it on the tablet under the id the try used, so a lost answer never comes back
  * ALREADY_RUNNING. owr-s5-26 step 12 (look F6 (3)): `note` — what My record keeps on this device when it went at once (the basket page's
- * Start: the department it showed); never sent.
+ * Start: the department it showed); never sent. owr-s5-ov-c2a (C35): `clientEventId` — the action's client id when the screen made it (the
+ * basket page's refused Start is sent again under it with the team leader's override); absent: a new one.
  */
-export const timingOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, route: TimingRoute, body: Readonly<Record<string, unknown>>, note?: SentNote) =>
-  onlineFirst(queue, { online, kind: `production.scan.${route}`, payload: body, attempt: (clientScanId) => postTiming(api, route, clientScanId, body), ...(note ? { note } : {}) })
+export const timingOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, route: TimingRoute, body: Readonly<Record<string, unknown>>, note?: SentNote, clientEventId?: string) =>
+  onlineFirst(queue, { online, kind: `production.scan.${route}`, payload: body, ...(clientEventId ? { clientEventId } : {}), attempt: (clientScanId) => postTiming(api, route, clientScanId, body), ...(note ? { note } : {}) })
 
 // ---- the team leader's override: only online, the server checks the PIN ------------------------------------------------------------
 
 export type OverrideLead = { readonly badgeCode: string } | { readonly workerId: string }
 
-interface OverrideSign {
+export interface OverrideSign {
   readonly lead: OverrideLead
   readonly pin: string
   readonly reasonCode: string

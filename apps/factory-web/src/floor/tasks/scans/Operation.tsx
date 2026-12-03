@@ -35,11 +35,12 @@ import {
   overrideStart,
   timingOrKeep,
   uploadNoteFile,
-  type OverrideLead,
   type TimingAnswer,
   type TimingRoute,
 } from './api'
 import { extraBody, extraHeld, NEW_EXTRA } from './extra'
+// owr-s5-ov-c2a (C35): the pop-up's steps, its sign and its refusals — one model with the phone's basket page.
+import { overrideAfter, overrideOpened, overrideProblemOf, overrideSignOf } from './override'
 import { addLot, componentLines, dropLot, garmentsOn, heldFindings, lineOf, overrideCounts, quantityRule, sameLot, stepLot, tickStep, toldFindings, workHold, type GuardLine, type StepOutcome } from './checks'
 import { startedBlock, type OffStandardBlock, type OffStandardTile } from './indirect'
 import {
@@ -661,7 +662,7 @@ export function FloorOperation() {
   // ---- the team leader's override: online, the server checks the PIN ------------------------------------------------------------
   const openOverride = (target: OverrideTarget, subject: OverrideModel['subject'], lines: OverrideModel['lines']) => {
     const check = target.from?.work?.check ?? null
-    setOverride({ subject, lines, reasons: check?.overrideReasons ?? [], reasonCode: null, words: '', lead: null, people: (device?.roster ?? []).map((person) => ({ id: person.id, name: person.displayName })), picking: false, busy: false, problem: null, offline: !online, work: target })
+    setOverride({ ...overrideOpened({ subject, lines, reasons: check?.overrideReasons ?? [], people: (device?.roster ?? []).map((person) => ({ id: person.id, name: person.displayName })), online }), work: target })
     if (check) return
     // A stack row was never checked: the tiles come with the check of its bundle.
     const body = target.body as { code?: string; workOrderOperationId?: string }
@@ -669,16 +670,16 @@ export function FloorOperation() {
   }
 
   const signOverride = async (pin: string) => {
-    if (!override?.lead || !override.reasonCode || override.busy) return
-    const { work, lead } = override
-    const sign = { lead: (lead.kind === 'badge' ? { badgeCode: lead.code } : { workerId: lead.workerId }) satisfies OverrideLead, pin, reasonCode: override.reasonCode, ...(override.words.trim() ? { note: override.words.trim() } : {}) }
+    const sign = override && !override.busy ? overrideSignOf(override, pin) : null
+    if (!override || !sign) return
+    const { work } = override
     setOverride({ ...override, busy: true, problem: null })
     const wrong = (found: TaskProblem) => {
       if (found.kind === 'signedOut') {
         setOverride(null)
         return void sessionEnded()
       }
-      const problem = found.kind === 'refused' ? ({ OVERRIDE_PIN_WRONG: 'wrong', OVERRIDE_SELF: 'self', OVERRIDE_NOT_LEAD: 'notLead', OVERRIDE_NOTE_MISSING: 'note' } as const)[found.code as 'OVERRIDE_PIN_WRONG'] : found.kind === 'rateLimited' ? ('locked' as const) : ('unavailable' as const)
+      const problem = overrideProblemOf(found)
       if (found.kind === 'refused' && !problem) {
         // Another rule still says no: the dialog closes on the screen that says why.
         setOverride(null)
@@ -1094,17 +1095,12 @@ export function FloorOperation() {
       case 'overrideClose':
         return setOverride(null)
       case 'overrideReason':
-        return setOverride((now) => (now ? { ...now, reasonCode: action.code, words: action.code ? now.words : '', lead: action.code ? now.lead : null, problem: null } : now))
       case 'overrideWords':
-        return setOverride((now) => (now ? { ...now, words: action.words } : now))
       case 'overrideBadge':
-        return setOverride((now) => (now ? { ...now, lead: { kind: 'badge', code: action.code }, picking: false, problem: null } : now))
       case 'overrideNames':
-        return setOverride((now) => (now ? { ...now, picking: action.open } : now))
       case 'overrideName':
-        return setOverride((now) => (now ? { ...now, lead: { kind: 'name', workerId: action.workerId, name: action.name }, picking: false, problem: null } : now))
       case 'overrideLeadBack':
-        return setOverride((now) => (now ? { ...now, lead: null, problem: null } : now))
+        return setOverride((now) => (now ? overrideAfter(now, action) : now))
       case 'overrideSign':
         return void signOverride(action.pin)
       case 'stackOpen': {

@@ -56,6 +56,8 @@ function useLatest<T>(value: T) {
 function NewGroupFormContainer({ door, api, onDone }: NewGroupFormProps) {
   const t = useT(CHAT_GROUPS_NS)
   const nav = useChatNav()
+  // owr-s1-c5: a portal person who is not the buyer starts a group alone — no pick list read, no "Who is in it?".
+  const pickPeople = useChatPeopleHost().mayPickPeople
   const { toast } = useToast()
   const apiRef = useLatest<ChatPanelApi>(api)
   const [customers, setCustomers] = useState<readonly CustomerOption[] | null | 'failed'>(door === 'office' ? null : [])
@@ -89,6 +91,7 @@ function NewGroupFormContainer({ door, api, onDone }: NewGroupFormProps) {
 
   // The pick list of the chosen customer (the portal: its own people + the factory people for its brand).
   useEffect(() => {
+    if (!pickPeople) return
     if (door === 'office' && !partyId) return
     const control = new AbortController()
     setPick(null)
@@ -99,7 +102,7 @@ function NewGroupFormContainer({ door, api, onDone }: NewGroupFormProps) {
         if (!isAbort(error)) setPick('failed')
       })
     return () => control.abort()
-  }, [door, partyId, apiRef])
+  }, [door, partyId, apiRef, pickPeople])
 
   const chips = useMemo(() => (Array.isArray(pick) ? chipsOf(pick) : pick), [pick])
   const held = startHeld({ door, partyId, name, busy })
@@ -129,7 +132,7 @@ function NewGroupFormContainer({ door, api, onDone }: NewGroupFormProps) {
 
   return (
     <NewGroupFormView
-      model={{ door, customers, partyId, name, chips, picks, held, refusal }}
+      model={{ door, customers, partyId, name, chips, picks, held, refusal, pickPeople }}
       actions={{
         onCustomer: (id) => {
           setPartyId(id)
