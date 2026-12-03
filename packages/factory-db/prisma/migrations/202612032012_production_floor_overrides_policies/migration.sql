@@ -1515,6 +1515,15 @@ CREATE POLICY "factory_floor_runtime_select" ON "public"."Employee" AS PERMISSIV
 CREATE POLICY "factory_runtime_select" ON "public"."Employee" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_insert" ON "public"."Employee" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_update" ON "public"."Employee" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."EmployeeDepartment"
+ALTER TABLE "public"."EmployeeDepartment" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."EmployeeDepartment" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'EmployeeDepartment' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'EmployeeDepartment'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."EmployeeDepartment" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT, UPDATE ON TABLE "public"."EmployeeDepartment" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."EmployeeDepartment" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."EmployeeDepartment" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."EmployeeDepartment" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."EmployeeSkill"
 ALTER TABLE "public"."EmployeeSkill" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."EmployeeSkill" FORCE ROW LEVEL SECURITY;
