@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+// owr-ov-f1 (the override kit): a stop the person may pass opens the ONE "Do it anyway…" window.
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -35,6 +39,7 @@ import {
   previewBytes,
   previewHref,
   receiptsOf,
+  recordConfirmation,
   refuseProposal,
   removeLine,
   sendCheck,
@@ -48,7 +53,7 @@ import {
   type ReachAction,
   type SupplierAnswer,
 } from '../api'
-import { sendModelOf, tabOf, type LineDraft, type OrderDialog, type OrderRecordModel, type SendCheckState } from '../model'
+import { confirmationBodyOf, sendModelOf, sendWarningsInWords, tabOf, type LineDraft, type OrderDialog, type OrderRecordModel, type SendCheckState } from '../model'
 import { isDailyDialog, type SendExtra } from '../daily-model'
 import { detailsOf, OrderRecordView } from './view/OrderRecordView'
 // B-W2a-81: the Invoices tab is Finance's (areas/finance/payables/po-tab).
@@ -135,6 +140,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // B-TH-202 (the brand wall): the recipient rule held an address back; the person's recorded "Send outside this customer".
   const [sendOutside, setSendOutside] = useState<SendOutside | null>(null)
   const [sendResult, setSendResult] = useState<DocumentSendModel['result']>(null)
+  // owr-ov-f1 (BLOCKS F6–F9): the send's stops this person may pass with a reason, and whether it is "Mark as sent (outside the app)".
+  const [override, setOverride] = useState<{ warnings: OverrideWarning[]; outside: boolean } | null>(null)
   const [preview, setPreview] = useState<{ src: Uint8Array | null; problem: string | null }>({ src: null, problem: null })
   const sendKey = useRef<string | null>(null)
   const today = todayIn(TIME_ZONE)
@@ -265,7 +272,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
       .catch((error: unknown) => setCheck({ status: 'error', problem: t(readProblem(error)) }))
   }, [api, orderId, t, can.cost])
 
-  const send = useCallback(async () => {
+  const send = useCallback(async (options: { override?: OverrideInput; outside?: boolean } = {}) => {
     const loaded = current.current
     if (!loaded || sending || check.status !== 'ready') return
     setSending(true)
@@ -278,10 +285,22 @@ function RecordContainer({ orderId }: { orderId: string }) {
       const answer = await sendOrder(
         api,
         orderId,
-        { version: loaded.version, ...(cc.length ? { cc } : {}), subject: fields.subject.trim() || null, message: fields.message.trim() || null, ...(confirmBy ? { confirmBy } : {}), ...(changeNote ? { changeNote } : {}), ...(sendOutside?.checked ? { sendOutside: true as const } : {}) },
+        {
+          version: loaded.version,
+          ...(cc.length ? { cc } : {}),
+          subject: fields.subject.trim() || null,
+          message: fields.message.trim() || null,
+          ...(confirmBy ? { confirmBy } : {}),
+          ...(changeNote ? { changeNote } : {}),
+          ...(sendOutside?.checked ? { sendOutside: true as const } : {}),
+          // owr-ov-f1: "Mark as sent (outside the app)" and the stops passed with a reason.
+          ...(options.outside ? { outside: true as const } : {}),
+          ...(options.override ? { override: options.override } : {}),
+        },
         sendKey.current ?? newIdempotencyKey(),
       )
       setValue(answer.order)
+      setOverride(null)
       // B-W2b-333: 202 — a switched-on approval rule asked a yes first; nothing was sent (the record's banner names who decides).
       if (isWaitingSend(answer)) {
         setDialog(null)
@@ -290,9 +309,24 @@ function RecordContainer({ orderId }: { orderId: string }) {
         loadParts()
         return
       }
-      setSendResult({ delivery: answer.delivery, to: answer.sent.to, at: answer.sent.sentAt, linkUntil: answer.sent.link.expiresAt })
+      // owr-ov-f1 (BLOCKS F6): marked sent outside the app: nothing was mailed; the record says so.
+      if (answer.sent.outside) {
+        setDialog(null)
+        setNotice({ tone: 'success', words: phrase('po.outside.done', { number: answer.order.number }) })
+        loadParts()
+        return
+      }
+      setSendResult({ delivery: answer.delivery, to: answer.sent.to ?? '', at: answer.sent.sentAt, linkUntil: answer.sent.link?.expiresAt ?? null })
       loadParts()
     } catch (error) {
+      // owr-ov-f1 (the override kit): stops this person may pass: the "Do it anyway…" window asks why (a new key: a new try).
+      const warnings = overrideWarningsOf(error)
+      if (warnings) {
+        setOverride({ warnings: sendWarningsInWords(warnings, (key) => t(key)), outside: options.outside === true })
+        sendKey.current = newIdempotencyKey()
+        return
+      }
+      setOverride(null)
       // B-TH-202: an address of another customer or supplier: the dialog asks "Send outside this customer" (a new key: a new try).
       const outside = outsideRefusalOf(error)
       if (outside && !outside.hidden) {
@@ -585,6 +619,14 @@ function RecordContainer({ orderId }: { orderId: string }) {
     await write(async () => (await refuseProposal(api, orderId, version(), note)).order, phrase('po.notice.refused'), (_paths, info) => (info.kind === 'conflict' ? phrase('po.review.refused') : null))
   }, [api, dialog, orderId, write])
 
+  // owr-ov-f1 (BLOCKS F15): the supplier's confirmation by e-mail, PDF or phone, recorded by the office (one key per dialog).
+  const confirmByOffice = useCallback(async () => {
+    const loaded = current.current
+    if (dialog?.kind !== 'confirmation' || !loaded) return
+    const body = confirmationBodyOf(loaded, dialog.draft)
+    await write(async () => (await recordConfirmation(api, orderId, body, dailyKey.current)).order, phrase('po.confirmOffice.done'), (_paths, info) => (info.kind === 'conflict' ? phrase('po.confirmOffice.refused') : null))
+  }, [api, dialog, orderId, write])
+
   const openSupplierView = useCallback(() => {
     setDialog({ kind: 'supplierView', view: { status: 'loading' } })
     getSupplierView(api, orderId)
@@ -654,84 +696,97 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const title = value ? `${value.number} · ${value.supplier.name}` : ''
 
   return (
-    <OrderRecordView
-      model={model}
-      thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.partyId, name: value.supplier.name }} partyRole="supplier" /> : null}
-      // B-TH-280: the order's custom fields at the end of its first tab (Lines), as the old panels drew them above theirs.
-      fields={value && tab === 'lines' ? <RecordCustomFields record={{ type: 'PurchaseOrder', id: value.id }} title={value.number} /> : null}
-      invoices={order.status === 'ready' && session.permissions.includes('payables.view') ? <PoInvoices orderId={order.value.id} prefix={prefix} /> : null}
-      actions={{
-        onRetry: () => void load(),
-        onReload: () => void load(),
-        onDialog: (next) => {
-          setDialogProblem(null)
-          if (next?.kind === 'send') openSend()
-          else setDialog(next)
-          if (next === null && (params?.get('edit') || params?.get('cancel') || params?.get('newLink'))) router.replace(`${recordHref}?tab=${tab}`)
-          if (next && isDailyDialog(next) && (!dialog || dialog.kind !== next.kind)) dailyKey.current = newIdempotencyKey()
-          if (next?.kind === 'review' && !answer.value) loadParts()
-        },
-        onDismissNotice: () => setNotice(null),
-        onSend: {
-          onField: (field, value) => {
-            setFields((current) => ({ ...current, [field]: value }))
-            // B-TH-202: a changed copy line asks the recipient rule again.
-            if (field === 'cc') setSendOutside(null)
-          },
-          onSendOutside: (checked) => setSendOutside((current) => (current ? { ...current, checked } : current)),
-          onSend: () => void send(),
-          onRetryChecks: openSend,
-          onNewLink: () => setDialog({ kind: 'newLink', message: '' }),
-        },
-        onNewLink: () => void newLink(),
-        onAccept: () => void accept(),
-        onRefuse: () => void refuse(),
-        onSaveDetails: () => void saveDetails(),
-        onDetails: (draft) => setDialog({ kind: 'details', draft }),
-        line: {
-          onChange: (draft) => setDialog({ kind: 'line', draft }),
-          onMaterialQuery: searchMaterials,
-          onMaterial: (id) => void pickMaterial(id),
-          onSave: () => void saveLine(),
-        },
-        depth: {
-          ...depthPart.actions,
-          // The list's address terms are dropped once the dialog they opened closes.
+    <>
+      <OrderRecordView
+        model={model}
+        thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.partyId, name: value.supplier.name }} partyRole="supplier" /> : null}
+        // B-TH-280: the order's custom fields at the end of its first tab (Lines), as the old panels drew them above theirs.
+        fields={value && tab === 'lines' ? <RecordCustomFields record={{ type: 'PurchaseOrder', id: value.id }} title={value.number} /> : null}
+        invoices={order.status === 'ready' && session.permissions.includes('payables.view') ? <PoInvoices orderId={order.value.id} prefix={prefix} /> : null}
+        actions={{
+          onRetry: () => void load(),
+          onReload: () => void load(),
           onDialog: (next) => {
-            depthPart.actions.onDialog?.(next)
-            if (next === null && (params?.get('duplicate') || params?.get('edit') === 'rate')) router.replace(`${recordHref}?tab=${tab}`)
+            setDialogProblem(null)
+            if (next?.kind === 'send') openSend()
+            else setDialog(next)
+            // owr-ov-f1 (BLOCKS F15): a new confirmation dialog writes with its own key.
+            if (next?.kind === 'confirmation' && dialog?.kind !== 'confirmation') dailyKey.current = newIdempotencyKey()
+            if (next === null && (params?.get('edit') || params?.get('cancel') || params?.get('newLink'))) router.replace(`${recordHref}?tab=${tab}`)
+            if (next && isDailyDialog(next) && (!dialog || dialog.kind !== next.kind)) dailyKey.current = newIdempotencyKey()
+            if (next?.kind === 'review' && !answer.value) loadParts()
           },
-          chase: {
-            ...depthPart.actions.chase,
-            onClose: () => {
-              depthPart.actions.chase?.onClose?.()
-              if (params?.get('chase')) router.replace(`${recordHref}?tab=${tab}`)
+          onDismissNotice: () => setNotice(null),
+          onSend: {
+            onField: (field, value) => {
+              setFields((current) => ({ ...current, [field]: value }))
+              // B-TH-202: a changed copy line asks the recipient rule again.
+              if (field === 'cc') setSendOutside(null)
+            },
+            onSendOutside: (checked) => setSendOutside((current) => (current ? { ...current, checked } : current)),
+            onSend: () => void send(),
+            // owr-ov-f1 (BLOCKS F6): the first press names the warnings (409); the window asks how it was placed.
+            onMarkOutside: () => void send({ outside: true }),
+            onRetryChecks: openSend,
+            onNewLink: () => setDialog({ kind: 'newLink', message: '' }),
+          },
+          onNewLink: () => void newLink(),
+          onAccept: () => void accept(),
+          onRefuse: () => void refuse(),
+          onRecordConfirmation: () => void confirmByOffice(),
+          onSaveDetails: () => void saveDetails(),
+          onDetails: (draft) => setDialog({ kind: 'details', draft }),
+          line: {
+            onChange: (draft) => setDialog({ kind: 'line', draft }),
+            onMaterialQuery: searchMaterials,
+            onMaterial: (id) => void pickMaterial(id),
+            onSave: () => void saveLine(),
+          },
+          depth: {
+            ...depthPart.actions,
+            // The list's address terms are dropped once the dialog they opened closes.
+            onDialog: (next) => {
+              depthPart.actions.onDialog?.(next)
+              if (next === null && (params?.get('duplicate') || params?.get('edit') === 'rate')) router.replace(`${recordHref}?tab=${tab}`)
+            },
+            chase: {
+              ...depthPart.actions.chase,
+              onClose: () => {
+                depthPart.actions.chase?.onClose?.()
+                if (params?.get('chase')) router.replace(`${recordHref}?tab=${tab}`)
+              },
             },
           },
-        },
-        onRemoveLines: () => void removeLines(),
-        onEditLine: (lineId) => void editLineDialog(lineId),
-        onAddLine: () => {
-          setDialogProblem(null)
-          setDialog({ kind: 'line', draft: { ...NEW_LINE } })
-          searchMaterials('')
-        },
-        onSupplierView: openSupplierView,
-        onRetryPart: () => loadParts(),
-        daily: {
-          onSendExtra: setSendExtra,
-          onChange: () => void startChange(),
-          onCounter: () => void startChange(),
-          onCancelOrder: openCancel,
-          onConfirmCancel: () => void confirmCancel(),
-          onEndLines: openEnd,
-          onConfirmEnd: () => void confirmEnd(),
-          onConfirmBy: () => void moveDeadline(),
-          onRemind: () => void remindNow(),
-          onOpenRevision: (fileId) => void download(fileId),
-        },
-      }}
-    />
+          onRemoveLines: () => void removeLines(),
+          onEditLine: (lineId) => void editLineDialog(lineId),
+          onAddLine: () => {
+            setDialogProblem(null)
+            setDialog({ kind: 'line', draft: { ...NEW_LINE } })
+            searchMaterials('')
+          },
+          onSupplierView: openSupplierView,
+          onRetryPart: () => loadParts(),
+          daily: {
+            onSendExtra: setSendExtra,
+            onChange: () => void startChange(),
+            onCounter: () => void startChange(),
+            onCancelOrder: openCancel,
+            onConfirmCancel: () => void confirmCancel(),
+            onEndLines: openEnd,
+            onConfirmEnd: () => void confirmEnd(),
+            onConfirmBy: () => void moveDeadline(),
+            onRemind: () => void remindNow(),
+            onOpenRevision: (fileId) => void download(fileId),
+          },
+        }}
+      />
+      {/* owr-ov-f1 (the override kit, BLOCKS F6–F9): the send's stops this person may pass, with a reason kept in the history. */}
+      <DoItAnywayWindow
+        open={override !== null}
+        onClose={() => setOverride(null)}
+        warnings={override?.warnings ?? []}
+        act={{ words: t(override?.outside ? 'po.outside.act' : 'po.override.send'), run: (passed) => void send({ override: passed, outside: override?.outside === true }), busy: sending }}
+      />
+    </>
   )
 }
-

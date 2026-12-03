@@ -12,20 +12,29 @@ import { definePermissions } from '../../auth/permissions/registry'
  *                      blocked, inactive — with the reason (a supplier on hold, blocked or inactive gets no new purchase
  *                      order); also the Supplier status column of the parties import. A decision of its own, as parties.block
  *                      is: the buyer and quality decide it, finance does not.
+ *   supplier.override  owr-ov-f1 (design/finish-audit-2026-12-03 BLOCKS F9; the Owner 2026-12-04: "everything should be able to be
+ *                      overridden"): send a purchase order anyway to a supplier on hold, blocked, inactive or still a prospect,
+ *                      with a reason kept on the send's audit row; never to an archived supplier (restore it first). The buyer.
  */
 export const SUPPLIERS_DEPTH_DEFINITIONS = definePermissions('purchasing', {
   'suppliers.status': {
     risk: 'write',
     description: 'Set where a supplier stands with us (prospect, approved, approved with conditions, on hold, blocked, inactive) with the reason; on hold, blocked or inactive it gets no new purchase order.',
   },
+  'supplier.override': {
+    risk: 'write',
+    description: 'Send a purchase order anyway to a supplier on hold, blocked, inactive or still a prospect, with a reason kept in the history; never to an archived one.',
+  },
 })
 
 export const PURCHASING_SUPPLIERS_STATUS = 'purchasing.suppliers.status' satisfies Permission
+/** owr-ov-f1 (BLOCKS F9): a send to a supplier whose standing stops it, with a reason. */
+export const PURCHASING_SUPPLIER_OVERRIDE = 'purchasing.supplier.override' satisfies Permission
 
-export const SUPPLIERS_DEPTH_PERMISSIONS: readonly Permission[] = Object.freeze([PURCHASING_SUPPLIERS_STATUS])
+export const SUPPLIERS_DEPTH_PERMISSIONS: readonly Permission[] = Object.freeze([PURCHASING_SUPPLIERS_STATUS, PURCHASING_SUPPLIER_OVERRIDE])
 
-/** The role templates that hold it (the owner holds every office permission). */
+/** The role templates that hold them (the owner holds every office permission). */
 export const SUPPLIERS_DEPTH_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
-  buyer: [PURCHASING_SUPPLIERS_STATUS],
+  buyer: [PURCHASING_SUPPLIERS_STATUS, PURCHASING_SUPPLIER_OVERRIDE],
   quality_inspector: [PURCHASING_SUPPLIERS_STATUS],
 })

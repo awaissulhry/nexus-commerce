@@ -32,6 +32,8 @@ export const manifest = defineManifest({
   'GET /purchasing/orders/:purchaseOrderId/answer': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
   'POST /purchasing/orders/:purchaseOrderId/proposal/accept': { audiences: ['office'], permission: 'purchasing.send', scope: 'record' },
   'POST /purchasing/orders/:purchaseOrderId/proposal/refuse': { audiences: ['office'], permission: 'purchasing.send', scope: 'record' },
+  // owr-ov-f1 (BLOCKS F15): the supplier's confirmation by e-mail, PDF or phone, recorded by the office (channel OFFICE).
+  'POST /purchasing/orders/:purchaseOrderId/confirmation': { audiences: ['office'], permission: 'purchasing.send', scope: 'record' },
   // B-W2a-52: changes after the send (a revision, a counter-proposal, cancel or close short lines and what they reach), the
   // confirm-by deadline and reminders, the expected deliveries, Send n. A change the supplier is told of also needs
   // purchasing.send (checked in the handler).

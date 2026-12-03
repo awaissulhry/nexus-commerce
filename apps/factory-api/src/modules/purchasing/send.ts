@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import { arrivalDate } from '@nexus/factory-domain/calendars/suppliers'
 import { DomainError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
@@ -32,7 +33,7 @@ import { takeDayRate } from './po-depth/value'
 import { draftChangesOf } from './revisions/read'
 import { writeRevisionInCommand } from './revisions/state'
 import { openConfirmTask } from './portal-orders/tasks'
-import { CONTACT_COLUMNS, dayOf, decimal, officeContextOf, officeOrder, quantityText, readOrder, seesCost, senderOf, type OrderRow, type Reader } from './store'
+import { CONTACT_COLUMNS, dayOf, decimal, mayOn, officeContextOf, officeOrder, quantityText, readOrder, seesCost, senderOf, type OrderRow, type Reader } from './store'
 // B-W2b-311 (SCM-004): the other contacts who receive POs get a copy when the office names none.
 import { copiesOf } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
 // B-W2b-315 (SCM-022): the compliance gate — a send without a valid document for a line's material is held (qualification/gate.ts).
@@ -48,6 +49,11 @@ import { developmentOf } from './sample-orders/store'
 // B-W2b-305 (SCM-078, SCM-080): the approval gate of every send (po-approvals/gate.ts).
 import { approvedWaiting, gateInCommand, sendGate, sendOptionsFrom } from './po-approvals/gate'
 import { PO_APPROVAL_WORDS } from '@nexus/factory-domain/purchasing/po-approvals/approvals'
+// owr-ov-f1 (BLOCKS F6–F9; the override kit): the stops a person passes with a reason, and "Mark as sent (outside the app)".
+import { sendOverrides, type SendOverrides } from '@nexus/factory-domain/purchasing/send-overrides'
+import { PURCHASING_SUPPLIER_OVERRIDE } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
+import type { OfficeContext } from '../../core/context'
+import { passChecks } from '../../platform/overrides/overrides'
 
 /**
  * Sending a purchase order (B-W1-30; SCM-054, SCM-055; A1 §2.5; PLAN §4.7 stage 08-buy; the design's Send dialog, SCR-037):
@@ -66,6 +72,12 @@ import { PO_APPROVAL_WORDS } from '@nexus/factory-domain/purchasing/po-approvals
  *      it and freezes the order from now on); the PO_CONFIRM link; the mail on the order's thread with the PDF, without
  *      the link (purchasing/mail.ts); purchase_order.sent;
  *   4. after the commit, the mail leaves with the link (in this process: the link exists only in memory).
+ *
+ * owr-ov-f1 (design/finish-audit-2026-12-03 BLOCKS F6–F9, the override kit): no price, a past date and the supplier's standing
+ * are stops the person passes with a reason (`override`; 409 `override/<CODE>` without one; the reason on the send's audit
+ * row); "Mark as sent (outside the app)" (`outside`: placed by phone, WhatsApp or the supplier's own PDF) makes and keeps the
+ * PDF and marks the order SENT with no link, no mail and no confirm-by (its warning SENT_OUTSIDE is passed with how it was
+ * placed). Every other stop stays hard, in today's words (purchasing/send-overrides.ts).
  *
  * Idempotent: a repeated Idempotency-Key answers the first send from its receipt (nothing is made again, no second mail);
  * a send of an order that changed since it was read is a 409 naming the current version. The token is in no answer, row,
@@ -171,6 +183,10 @@ const refusal = (checks: readonly SendCheck[]): DomainError => {
 
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
+/** owr-ov-f1: the send's checks sorted for the override kit, as this person may pass them. */
+const overridesOf = (context: OfficeContext, order: OrderRow, facts: OrderFacts, checks: readonly SendCheck[], outside: boolean): SendOverrides =>
+  sendOverrides(checks, { supplierOverride: mayOn(context, PURCHASING_SUPPLIER_OVERRIDE, order), supplierArchived: facts.party.status === 'ARCHIVED', outside })
+
 /** B-W2b-305: an order waiting for its yes, approved, is checked and sent as the draft it was. */
 const sendable = (facts: OrderFacts, approved: boolean): OrderFacts => (approved && facts.order.status === 'PENDING_APPROVAL' ? { ...facts, order: { ...facts.order, status: 'DRAFT' } } : facts)
 
@@ -186,6 +202,8 @@ export async function sendCheck(caller: CommandCaller, orderId: string) {
     const facts = sendable(await readFacts(client, order, today), await approvedWaiting(client, order))
     const checks = checksOf(facts, today, companyLegal)
     const gated = withCompliance(checks, await complianceChecksOf(client, order, today))
+    // owr-ov-f1: each stop says whether this person may pass it with a reason (the dialog's warnings; Send then asks why).
+    const marked = overridesOf(officeContextOf(caller), order, facts, gated.checks, false)
     const language = supplierLanguageOf(facts.contact?.language, facts.party.language)
     const terms = confirmLinkTerms(today, latestNeedOf(facts), now)
     const number = purchaseOrderDocumentNumber(order.number, order.revision)
@@ -193,7 +211,7 @@ export async function sendCheck(caller: CommandCaller, orderId: string) {
     const mail = purchaseOrderMail({ language, number, recipientName: facts.contact?.name ?? null, linkUntil: businessDate(terms.expiresAt), message: words.message, resend: false })
     return {
       ready: gated.ready,
-      checks: gated.checks,
+      checks: [...marked.checks],
       recipient: facts.contact ? { contactId: facts.contact.id, name: facts.contact.name, email: facts.contact.email } : null,
       documentNumber: number,
       language,
@@ -255,21 +273,31 @@ export interface SendBody {
   readonly confirmBy?: string | null | undefined
   /** B-W2a-52 (SCM-058): a later revision's note to the supplier (what changed and why; kept with the revision). */
   readonly changeNote?: string | null | undefined
+  /** owr-ov-f1 (BLOCKS F6): "Mark as sent (outside the app)": no mail, no link; its reason says how the order was placed. */
+  readonly outside?: boolean | undefined
+  /** owr-ov-f1 (the override kit): the stops passed with a reason (no price, a past date, the supplier's standing, outside). */
+  readonly override?: OverrideInput | undefined
+}
+
+/** What the mail of a send needs (none for an order marked sent outside the app). */
+interface MailPlan {
+  readonly to: string
+  readonly link: MintedLink
+  readonly terms: ConfirmLinkTerms
+  readonly mail: ReturnType<typeof purchaseOrderMail>
+  readonly confirmBy: Date | null
 }
 
 interface SendPlan {
   readonly supplier: DocumentParty
-  readonly to: string
   readonly file: PreparedGeneratedFile
   readonly pdf: Buffer
   readonly fileName: string
   readonly layout: string
   readonly language: 'it' | 'en'
   readonly documentNumber: string
-  readonly link: MintedLink
-  readonly terms: ConfirmLinkTerms
-  readonly mail: ReturnType<typeof purchaseOrderMail>
-  readonly confirmBy: Date | null
+  /** Null: marked sent outside the app (owr-ov-f1, BLOCKS F6). */
+  readonly mail: MailPlan | null
   readonly arrivalDay: string | null
   readonly changes: string[] | null
 }
@@ -312,6 +340,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
   const order = await officeOrder(caller, orderId, PURCHASING_SEND)
   const now = serverClock.now()
   const today = businessDate(now)
+  const outside = body.outside === true
   // B-W2b-315 (SCM-022): held at Send without a valid document (409 in words), before anything is made.
   if (order.version === body.version) await caller.withClient((client) => assertCompliant(client, order, today))
 
@@ -319,6 +348,8 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
   // receipt answers, or the version guard refuses).
   let plan: SendPlan | null = null
   let refused: DomainError | null = null
+  // owr-ov-f1: the warnings passed with a reason when the order is only asked for its yes (in the command, before it waits).
+  let asked: SendOverrides['warnings'] = []
   const changeNote = body.changeNote?.trim() ? body.changeNote.trim() : null
   if (changeNote !== null && changeNote.length > MAX_CHANGE_NOTE) throw new ValidationError('The change note is too long.', [{ path: 'body/changeNote', message: `At most ${MAX_CHANGE_NOTE} characters.` }])
   // B-W2b-305: the gate (an order that waits for its yes is refused here in words; one a rule holds for is asked).
@@ -331,10 +362,15 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
       return { facts, supplier: await supplierParty(client, facts, today), words: await sendWordsOf(client, order, facts, language, { message: body.message, changeNote }) }
     })
     const { facts, supplier, words } = read
-    const checks = checksOf(facts, today, companyLegal)
-    if (!checks.ready || !facts.contact?.email) refused = refusal(checks.checks)
-    else if (gate?.mode === 'ASK') confirmByOf(body, now, null)
-    else {
+    const checks = overridesOf(context, order, facts, checksOf(facts, today, companyLegal).checks, outside)
+    // owr-ov-f1: a hard stop is refused as today (every stop in words); the others wait for a reason (409 override/<CODE>).
+    const unpassed = overrideOutcome(checks.warnings, body.override).refused
+    if (checks.hard.length > 0 || (!outside && !facts.contact?.email)) refused = refusal(checks.checks)
+    else if (unpassed.length > 0) refused = new OverrideNeededError(unpassed)
+    else if (gate?.mode === 'ASK') {
+      asked = checks.warnings
+      if (!outside) confirmByOf(body, now, null)
+    } else {
       const company = await companyLegalOf(caller, order.companyId)
       const frozen = supplierOrderOf(facts, supplier, today, company.legalName)
       const composed = sampleOrderDocument(composeDocument({ ...purchaseOrderDocument(frozen), company, sample: false }), developmentOf(facts.sample))
@@ -352,11 +388,15 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
         visibility: ['OFFICE', 'PARTNER'],
         partyId: order.partyId,
       })
-      const terms = confirmLinkTerms(today, latestNeedOf(facts), now)
-      const confirmBy = confirmByOf(body, now, terms.expiresAt)
       const documentNumber = purchaseOrderDocumentNumber(order.number, order.revision)
-      const mail = purchaseOrderMail({ language: frozen.language, number: documentNumber, recipientName: facts.contact.name, linkUntil: businessDate(terms.expiresAt), message: words.message, resend: false })
-      plan = { supplier, to: facts.contact.email, file, pdf, fileName, layout: composed.layout, language: frozen.language, documentNumber, link: mintConfirmLink(context.tenantId, order.partyId), terms, mail, confirmBy, arrivalDay: words.arrivalDay, changes: words.changes?.words ?? null }
+      let mailPlan: MailPlan | null = null
+      if (!outside && facts.contact?.email) {
+        const terms = confirmLinkTerms(today, latestNeedOf(facts), now)
+        const confirmBy = confirmByOf(body, now, terms.expiresAt)
+        const mail = purchaseOrderMail({ language: frozen.language, number: documentNumber, recipientName: facts.contact.name, linkUntil: businessDate(terms.expiresAt), message: words.message, resend: false })
+        mailPlan = { to: facts.contact.email, link: mintConfirmLink(context.tenantId, order.partyId), terms, mail, confirmBy }
+      }
+      plan = { supplier, file, pdf, fileName, layout: composed.layout, language: frozen.language, documentNumber, mail: mailPlan, arrivalDay: words.arrivalDay, changes: words.changes?.words ?? null }
     }
   }
 
@@ -368,45 +408,57 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
       const { tx } = tools
       // B-W2b-305: the gate again, in the command: asked (the order waits for its yes) or sent.
       const passed = await gateInCommand(tools, (await readOrder(tx, order.id))!, { askerId: context.actorId, options: sendOptionsFrom({ ...body, changeNote }) })
-      if (passed.mode === 'WAITING') return { ...(await detailInCommand(tools, order.id)), approval: passed.waiting }
+      if (passed.mode === 'WAITING') {
+        // owr-ov-f1: asked with its stops passed: this row and the request keep the reason (its yes sends with it).
+        await passChecks(tools, asked, body.override)
+        return { ...(await detailInCommand(tools, order.id)), approval: passed.waiting }
+      }
       if (!plan) throw gate?.mode === 'ASK' ? new DomainError('conflict', PO_APPROVAL_WORDS.noLongerAsked, [{ path: 'refusal/NO_LONGER_ASKED', message: PO_APPROVAL_WORDS.noLongerAsked }]) : new InvalidStateError('The order cannot be sent as it is: reload it.')
       const current = (await readOrder(tx, order.id))!
       // The supplier's data as the document printed it (the parties module writes it outside the order's commands).
       const facts = sendable(await readFacts(tx, current, businessDate(tools.now)), passed.approvedTaskId !== null)
-      const again = checksOf(facts, businessDate(tools.now), await letterheadProblems(tx, tools.context, current.companyId))
-      if (!again.ready) throw refusal(again.checks)
+      const again = overridesOf(context, current, facts, checksOf(facts, businessDate(tools.now), await letterheadProblems(tx, tools.context, current.companyId)).checks, outside)
+      if (again.hard.length > 0) throw refusal(again.checks)
+      // owr-ov-f1 (BLOCKS F6–F9): the stops this person passes with a reason (409 override/<CODE> without one; the audit keeps it).
+      await passChecks(tools, again.warnings, body.override)
       // B-W2b-315 (SCM-022): the compliance gate again, in the command (a document expired, a yes withdrawn meanwhile).
       await assertCompliant(tx, current, businessDate(tools.now))
-      if (facts.contact?.email !== plan.to || !sameJson(await supplierParty(tx, facts, businessDate(tools.now)), plan.supplier)) {
+      if ((plan.mail !== null && facts.contact?.email !== plan.mail.to) || !sameJson(await supplierParty(tx, facts, businessDate(tools.now)), plan.supplier)) {
         throw new DomainError('conflict', "The supplier's details changed while the order was being sent: send it again.", [{ path: 'partyId', message: 'Changed since the document was made.' }])
       }
       const file = await recordGeneratedFile(tools, plan.file, { details: { documentType: 'PURCHASE_ORDER', number: plan.documentNumber, layout: plan.layout, language: plan.language } })
       // B-W2b-389 (CY1:01): no rate typed on an order in another currency → the day's rate, kept with the send.
       await takeDayRate(tools, current.id)
       const netAmount = await refreshTotal(tools, current.id)
-      // B-W2a-52 (SCM-087): the deadline for the supplier's answer, after the send time (the trigger checks it).
-      const confirmBy = plan.confirmBy ?? (await defaultConfirmByFor(tx, context.tenantId, current.companyId, tools.now, defaultConfirmBy(tools.now, businessDate(tools.now), plan.arrivalDay)))
-      const late = confirmByProblem(confirmBy, { now: tools.now, sentAt: tools.now, linkExpiresAt: plan.terms.expiresAt })
+      // B-W2a-52 (SCM-087): the deadline for the supplier's answer, after the send time (the trigger checks it). owr-ov-f1: none
+      // for an order marked sent outside the app (nothing asks the supplier here; the office records its confirmation).
+      const mailPlan = plan.mail
+      const confirmBy = mailPlan === null ? null : (mailPlan.confirmBy ?? (await defaultConfirmByFor(tx, context.tenantId, current.companyId, tools.now, defaultConfirmBy(tools.now, businessDate(tools.now), plan.arrivalDay))))
+      const late = mailPlan === null || confirmBy === null ? null : confirmByProblem(confirmBy, { now: tools.now, sentAt: tools.now, linkExpiresAt: mailPlan.terms.expiresAt })
       if (late) throw new ValidationError(late, [{ path: 'body/confirmBy', message: late }])
       await tx.purchaseOrder.update({ where: { id: current.id }, data: { status: 'SENT', sentAt: tools.now, sentById: context.actorId, confirmBy, orderDate: new Date(`${businessDate(tools.now)}T00:00:00.000Z`) }, select: { id: true } })
       // B-W2a-52 (SCM-058): the revision row of this send (the state as sent, what it replaces, both prices, the PDF).
       const revisionRow = await writeRevisionInCommand(tools, { orderId: current.id, documentFileId: file.id, changeNote, sentById: context.actorId })
       const revoked = await revokeConfirmLinks(tools, current, context.actorId)
-      const link = await insertConfirmLink(tools, plan.link, current, { email: plan.to, terms: plan.terms, actorId: context.actorId })
-      const sender = await senderOf(tx, context)
-      // B-W2b-174: the supplier's request to confirm this revision (its portal's task list, Home and reminders), due by confirm-by.
-      await openConfirmTask(tools, current, { dueAt: confirmBy, askedBy: { id: sender.userId, name: sender.name } })
-      const mail = await queueLinkMail(tools, {
-        orderId: current.id,
-        sender,
-        to: plan.to,
-        cc: body.cc ?? copiesOf('PO', await tx.partyContact.findMany({ where: { partyId: current.partyId }, select: CONTACT_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }), plan.to),
-        sendOutside: body.sendOutside, // B-TH-004
-        subject: body.subject?.trim() ? body.subject.trim() : plan.mail.subject,
-        storedText: plan.mail.stored,
-        attachments: [file.id],
-        locale: plan.language,
-      })
+      let link: Awaited<ReturnType<typeof insertConfirmLink>> | null = null
+      let mail: Awaited<ReturnType<typeof queueLinkMail>> | null = null
+      if (mailPlan !== null) {
+        link = await insertConfirmLink(tools, mailPlan.link, current, { email: mailPlan.to, terms: mailPlan.terms, actorId: context.actorId })
+        const sender = await senderOf(tx, context)
+        // B-W2b-174: the supplier's request to confirm this revision (its portal's task list, Home and reminders), due by confirm-by.
+        await openConfirmTask(tools, current, { dueAt: confirmBy, askedBy: { id: sender.userId, name: sender.name } })
+        mail = await queueLinkMail(tools, {
+          orderId: current.id,
+          sender,
+          to: mailPlan.to,
+          cc: body.cc ?? copiesOf('PO', await tx.partyContact.findMany({ where: { partyId: current.partyId }, select: CONTACT_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }), mailPlan.to),
+          sendOutside: body.sendOutside, // B-TH-004
+          subject: body.subject?.trim() ? body.subject.trim() : mailPlan.mail.subject,
+          storedText: mailPlan.mail.stored,
+          attachments: [file.id],
+          locale: plan.language,
+        })
+      }
       tools.audit({
         action: 'purchasing.send',
         recordType: 'PurchaseOrder',
@@ -420,13 +472,15 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
           lines: facts.lines.filter((line) => !isCancelledLine(line)).length,
           documentFileId: file.id,
           documentSha256: plan.file.sha256,
-          linkId: link.linkId,
-          linkExpiresAt: toUtcIso(link.expiresAt),
+          // owr-ov-f1 (BLOCKS F6): marked sent outside the app (no link, no mail); how it was placed is the override's reason.
+          outside: mailPlan === null,
+          linkId: link?.linkId ?? null,
+          linkExpiresAt: link ? toUtcIso(link.expiresAt) : null,
           revokedLinkIds: revoked,
-          outboundId: mail.outbound.id,
-          to: plan.to,
+          outboundId: mail?.outbound.id ?? null,
+          to: mailPlan?.to ?? null,
           netAmount: markMoney('cost', netAmount),
-          confirmBy: toUtcIso(confirmBy),
+          confirmBy: confirmBy ? toUtcIso(confirmBy) : null,
           revisionId: revisionRow.id,
           changeNote,
           // B-W2b-305: the request whose yes it was sent with (null: none was needed).
@@ -438,7 +492,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
         subject: current.id,
         companyId: current.companyId,
         siteId: current.siteId,
-        payload: { purchaseOrderId: current.id, number: current.number, revision: current.revision, partyId: current.partyId, documentFileId: file.id, linkId: link.linkId, outboundId: mail.outbound.id },
+        payload: { purchaseOrderId: current.id, number: current.number, revision: current.revision, partyId: current.partyId, documentFileId: file.id, linkId: link?.linkId ?? null, outboundId: mail?.outbound.id ?? null, ...(mailPlan === null ? { outside: true } : {}) },
       })
       return {
         ...(await detailInCommand(tools, current.id)),
@@ -447,12 +501,14 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
           sentAt: toUtcIso(tools.now),
           documentFileId: file.id,
           documentSha256: plan.file.sha256,
-          to: plan.to,
-          link: { id: link.linkId, expiresAt: toUtcIso(link.expiresAt) },
-          emailId: mail.outbound.id,
-          confirmBy: toUtcIso(confirmBy),
+          to: mailPlan?.to ?? null,
+          link: link ? { id: link.linkId, expiresAt: toUtcIso(link.expiresAt) } : null,
+          emailId: mail?.outbound.id ?? null,
+          confirmBy: confirmBy ? toUtcIso(confirmBy) : null,
           revisionId: revisionRow.id,
           changes: plan.changes === null ? null : [...plan.changes],
+          // owr-ov-f1 (BLOCKS F6): marked sent outside the app: nothing was mailed.
+          outside: mailPlan === null,
         },
       }
     },
@@ -460,7 +516,8 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
   // B-W2b-305: asked, not sent: nothing leaves.
   if ('approval' in result) return result
   // Step 4: the mail leaves with the link, once (a replay sends nothing again).
-  const delivery = replayed || !plan ? null : await deliverLinkMail(processEmail(), host.system(context.tenantId), result.sent.emailId, { text: plan.mail.withLink(host.link(plan.link.token)), attachment: { filename: plan.fileName, content: plan.pdf } })
+  const mailed = plan?.mail ?? null
+  const delivery = replayed || !plan || !mailed || !result.sent.emailId ? null : await deliverLinkMail(processEmail(), host.system(context.tenantId), result.sent.emailId, { text: mailed.mail.withLink(host.link(mailed.link.token)), attachment: { filename: plan.fileName, content: plan.pdf } })
   return { ...result, delivery }
 }
 
