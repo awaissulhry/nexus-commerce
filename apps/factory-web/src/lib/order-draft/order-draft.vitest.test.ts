@@ -360,8 +360,11 @@ describe('owb-po3: the New order window', () => {
     expect(win).toContain('icon={sent ? Check : Mail}')
     expect(win).toContain("icon: <Send size={14} aria-hidden />")
     expect(win).toMatch(/words: t\('window\.send'\), icon: <Send size=\{14\} aria-hidden \/>, onAct: leaveFieldThen\(\(\) => actions\.onSend\?\.\(\)\)/)
-    // the portal host: closing = everything typed goes to the server, then the orders page
-    expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toMatch(/void flush\(\)\.finally\(\(\) => router\.push\(`\$\{frame\.prefix\}\/orders`\)\)/)
+    // the portal host: closing = everything typed goes to the server, then the orders page (owr-portal-fa H1, moved pin: after Send the
+    // orders page with `?sent=<id>`, its green line — prototype app.js:148)
+    const host = readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')
+    expect(host).toContain('const after = sent ? `${frame.prefix}/orders?${SENT_TERM}=${encodeURIComponent(sent.requestId)}` : `${frame.prefix}/orders`')
+    expect(host).toContain('void flush().finally(() => router.push(after))')
   })
 
   // owr-s2-12 (walk 105; prototype composeSent — moved on purpose: "Your order · <subject> is with the factory" over "3 lines · 42 pieces").

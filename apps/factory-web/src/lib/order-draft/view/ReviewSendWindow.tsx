@@ -2,9 +2,10 @@
 
 import { AlertTriangle, CircleCheck, Hourglass, Info, Lock, Send } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
+import { Input } from '@nexus/ui/primitives'
 import { Textarea } from '../../i18n/ds-parts'
 import { WindowShell } from '../../window-shell/view/WindowShell'
-import { reviewPointsOf, type ReviewDraft } from '../review-send'
+import { reviewPointsOf, reviewSendHeldOf, type ReviewDraft } from '../review-send'
 import { DraftDoorProvider, useDraftWords } from '../words'
 import '../order-draft.css'
 import { formatMoney } from '../../i18n/format'
@@ -34,11 +35,21 @@ export interface ReviewSendModel {
   readonly results: { readonly sent: number; readonly refused: readonly { readonly id: string; readonly title: string; readonly words: string }[] } | null
   /** owr-s2-3 (walk 33; prototype sendcard `orderPage(o, 54)`): each card's picture — the door's picture read; absent: no picture. */
   readonly pictures?: { readonly read: ReadPictures | null; readonly source: PictureSource } | null
+  /** owr-portal-fa (L6; prototype sheet.js:140 msub "To Seed Factory A · Sales. You can still change…"): whom the orders go to (the
+   * portal's company); absent or null: the line without it, as before. */
+  readonly to?: string | null
+  /** owr-portal-fa (H2 / L6; sheet.js:143 `cant`): a colleague who keeps drafts but may not order — the warning names who sends them
+   * ("Ask Bianca Brand."; null: "Ask your admin."); the act holds with `held`. Absent or null: who may order (the quiet line). */
+  readonly noSend?: { readonly names: string | null } | null
+  /** owr-portal-fa (L6; sheet.js:138 `data-sendsub`): the subject typed for a draft that has none, by its id (saved at Send). */
+  readonly subjects?: Readonly<Record<string, string>>
 }
 
 export interface ReviewSendActions {
   readonly onClose: () => void
   readonly onNote?: (text: string) => void
+  /** owr-portal-fa (L6): a subject typed on the card of a draft that has none. */
+  readonly onSubject?: (id: string, text: string) => void
   readonly onSend?: () => void
 }
 
@@ -53,9 +64,16 @@ export function ReviewSendWindow({ model, actions }: { model: ReviewSendModel; a
 function ReviewSendFrame({ model, actions }: { model: ReviewSendModel; actions: ReviewSendActions }) {
   const { t } = useDraftWords()
   const one = model.drafts.length === 1
-  const act = model.results ? null : { words: one ? t('window.send') : t('review.sendMany', { n: model.drafts.length }), onAct: () => actions.onSend?.(), held: model.held, busy: model.busy }
+  // owr-portal-fa (the lead's fix; prototype sheet.js:144): a reader who may not order never gets a live Send — `reviewSendHeldOf`.
+  const act = model.results ? null : { words: one ? t('window.send') : t('review.sendMany', { n: model.drafts.length }), onAct: () => actions.onSend?.(), held: reviewSendHeldOf(model, t('review.cantTitle')), busy: model.busy }
+  // owr-portal-fa (L6; prototype sheet.js:146 mfoot `<span class="small muted grow">ⓘ Ctrl + Enter sends</span>`): the foot's left.
+  const hint = act ? (
+    <span className="fw-od-quiet">
+      <Info size={14} aria-hidden /> {t('review.ctrlEnter')}
+    </span>
+  ) : undefined
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} icon={Send} tone="blue" title={one ? t('review.title') : t('review.titleMany', { n: model.drafts.length })} subtitle={t('review.sub')} act={act} size="lg" width={760 /* owr-s2-24: P/sheet.js:140 sendModal `.modal.wide.sendmodal` */} closeHeld={model.busy ? t('window.busy') : null}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={Send} tone="blue" title={one ? t('review.title') : t('review.titleMany', { n: model.drafts.length })} subtitle={model.to ? t('review.subTo', { company: model.to }) : t('review.sub')} act={act} more={hint} size="lg" width={760 /* owr-s2-24: P/sheet.js:140 sendModal `.modal.wide.sendmodal` */} closeHeld={model.busy ? t('window.busy') : null}>
       <ReviewSendBody model={model} actions={actions} />
     </WindowShell>
   )
@@ -94,7 +112,25 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
           <section className="fw-od-section" aria-label={draft.title}>
             <div className="fw-od-parthead">
               {model.pictures ? <RecordPicture source={model.pictures.source} recordId={draft.id} number={draft.title} size="phone" read={model.pictures.read} /> : null}
-              <h3 className="fw-od-h2">{draft.title}</h3>
+              {/* owr-portal-fa (L6; prototype sheet.js:138): the draft's own number, the subject (or a box for one), what its lines hold. */}
+              <span className="fw-od-sendhead">
+                <small className="fw-od-quiet">
+                  <strong>{draft.number ?? t('window.yourOrder')}</strong>
+                </small>
+                {draft.hasSubject === false ? (
+                  <Input
+                    value={model.subjects?.[draft.id] ?? ''}
+                    maxLength={120}
+                    placeholder={t('review.subjectPh')}
+                    aria-label={t('review.subjectAria', { number: draft.number ?? t('window.yourOrder') })}
+                    disabled={model.busy}
+                    onChange={(event) => actions.onSubject?.(draft.id, event.target.value)}
+                  />
+                ) : (
+                  <h3 className="fw-od-h2">{draft.title}</h3>
+                )}
+                {draft.items ? <small className="fw-od-quiet">{draft.items}</small> : null}
+              </span>
               {draft.price ? (
                 <span className="fw-od-total">
                   {draft.price.kind === 'FACTORY' ? t('review.priceFactory') : t(draft.price.kind === 'AGREED' ? 'review.priceAgreed' : 'review.pricePart', { amount: money(draft.price.amount) })}
@@ -116,7 +152,12 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
           <Textarea value={model.note} rows={2} maxLength={1000} placeholder={t('review.notePh')} onChange={(event) => actions.onNote?.(event.target.value)} />
         </Field>
       ) : null}
-      {model.held ? (
+      {model.noSend ? (
+        // owr-portal-fa (H2 / L6; prototype sheet.js:143 `note warn`): who prepares and who sends — named.
+        <Banner tone="warning" icon={<Lock size={16} aria-hidden />} title={t('review.cantTitle')}>
+          <p>{model.noSend.names ? t('review.cantAsk', { names: model.noSend.names }) : t('review.cantAskNone')}</p>
+        </Banner>
+      ) : model.held ? (
         <Banner tone="warning" icon={<Lock size={16} aria-hidden />} title={model.held} />
       ) : (
         <p className="fw-od-quiet">
