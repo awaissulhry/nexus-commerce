@@ -67,6 +67,8 @@ describe('DD-1 the designer sees only its own orders', () => {
     for (const row of answer.floor) {
       expect(row.orderId === null || row.orderId === w.ids.so1, JSON.stringify(row)).toBe(true)
       expect(row.basketCode === null || typeof row.basketCode === 'string').toBe(true)
+      // owr-s5-f1 (look18 N4): the basket's NAME ("B-…"), never its card code "BN-…"
+      expect(row.basketCode === null || !row.basketCode.startsWith('BN-')).toBe(true)
       // owr-s5-f1 (pin moved: + department, may — FLOOR finish audit rows 1-2): still never the worker who asked.
       expect(Object.keys(row).sort()).toEqual(['basketCode', 'callId', 'department', 'may', 'orderId', 'orderNumber', 'since', 'state', 'what'])
       expect(['ASKED', 'TAKEN', 'WITH_CUSTOMER']).toContain(row.state)

@@ -15,6 +15,7 @@ import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from '../orders/a
 import { ORDER_RECORD, ownOrdersOf, REQUEST_RECORD } from '../orders/on-the-order'
 import { mayRelay } from '../orders/floor-asks' // owr-s5-f1: the order page's own "who passes a question to the customer"
 import type { DesignDeskView } from './contract'
+import { basketNameOfCode } from '../../production/baskets/name'
 
 /**
  * owb-of2 step 4 (order workflow, plan.md § 5f "Design desk", R20; LF shared-asks: S5 00:36 openDesignerAsks, S3 07:43 placedOf):
@@ -154,7 +155,9 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
           callId: ask.callId,
           orderId: order?.id ?? null,
           orderNumber: order?.number ?? null,
-          basketCode: ask.basketCode,
+          // owr-s5-f1 (look18 N4; P office.js:86 "B-0405"): the basket's NAME, as the order page (orders/floor-asks.ts, owr-s5-38), never
+          // its card code "BN-…" (display only; the field keeps its old key).
+          basketCode: ask.basketCode ? basketNameOfCode(ask.basketCode) : null,
           what: ask.typeCode,
           since: ask.since,
           state: ask.state,
