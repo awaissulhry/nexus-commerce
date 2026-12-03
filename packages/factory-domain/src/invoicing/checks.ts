@@ -1,4 +1,5 @@
 import type { MinorUnits } from '../core/money'
+import type { CheckResult } from '../core/overrides'
 import type { PartyWarning } from '../parties/warnings'
 import type { ViesState } from '../parties/vies'
 import type { PartyTaxMode } from '../parties/tax'
@@ -12,7 +13,7 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  * with these before it takes a number, and the issue command checks the money ones again under its locks (the
  * …_money_guards triggers hold them for every login). An empty list: the invoice may be issued.
  *
- *   PARTY_BLOCKED / PARTY_ARCHIVED   the customer is blocked (a credit decision) or archived
+ *   PARTY_BLOCKED / PARTY_ARCHIVED   the customer is blocked (a credit decision; owr-ov-d1: a warning, ISSUE_WARNING_CODES) or archived
  *   PARTY_WARNING                    a warning of the customer's record that stops an invoice (blocksInvoice: no tax
  *                                    identity, no registered office, a name an e-invoice cannot carry)
  *   NO_VIES_PROOF                    a zero-rated line to an EU business without a current VIES proof
@@ -23,6 +24,21 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  *   CURRENCY                         B-W2b-396 (FIN-063; W1 invoiced in euro only): a currency an e-invoice can print
  *                                    (ISO 4217, at most two decimals); its euro rate is the issue's (NO_RATE)
  */
+
+/**
+ * owr-ov-d1 (BLOCKS D54; the Owner 2026-12-04: "everything should be able to be overridden"): the problems that are WARNINGS of
+ * the override kit, not stops — a blocked customer. Goods that left must be invoiced on time, and a credit note is owed
+ * anyway: the invoice (or credit note) is issued with the person's reason (`override/PARTY_BLOCKED`, in the audit row).
+ */
+export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED'])
+
+/** owr-ov-d1 (BLOCKS D54): the problems of an issue, split — the warnings the override kit passes, and the stops. */
+export function issueStops<Problem extends IssueProblem>(problems: readonly Problem[]): { readonly stops: Problem[]; readonly warnings: CheckResult[] } {
+  return {
+    stops: problems.filter((problem) => !ISSUE_WARNING_CODES.includes(problem.code)),
+    warnings: problems.filter((problem) => ISSUE_WARNING_CODES.includes(problem.code)).map((problem) => ({ code: problem.code, words: problem.message, overridable: true })),
+  }
+}
 
 export interface IssueProblem {
   readonly code: string
@@ -62,7 +78,7 @@ export function issueProblems(facts: IssueFacts): IssueProblem[] {
   const add = (code: string, path: string, message: string) => problems.push({ code, path, message })
   const words = DOC_TYPE_WORDS[facts.docType].toLowerCase()
 
-  if (facts.party.status === 'BLOCKED') add('PARTY_BLOCKED', 'party', `${facts.party.legalName} is blocked: no ${words} is issued to a blocked customer. Unblock it first, if that is right.`)
+  if (facts.party.status === 'BLOCKED') add('PARTY_BLOCKED', 'party', `${facts.party.legalName} is blocked: the ${words} is issued to it only with your reason (or unblock it first, if that is right).`)
   else if (facts.party.status === 'ARCHIVED') add('PARTY_ARCHIVED', 'party', `${facts.party.legalName} is archived: reactivate the customer before invoicing it.`)
   for (const warning of facts.warnings.filter((entry) => entry.blocksInvoice)) add('PARTY_WARNING', `party/${warning.code}`, warning.message)
 

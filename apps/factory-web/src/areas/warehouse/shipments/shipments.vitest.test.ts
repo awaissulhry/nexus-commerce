@@ -111,6 +111,8 @@ describe("a shipment's next step: Mark packed → Issue DDT → Buy labels → M
     const ready = labelled('PACKED')
     expect(nextStep(facts(ready, { ddt: DDT_ROW, labels: labels(ready) }), WAREHOUSE)).toEqual({ kind: 'handOver', held: null })
     expect(nextStep(facts(ready, { ddt: DDT_ROW, labels: labels(ready), documents: documents('missing') }), WAREHOUSE)).toEqual({ kind: 'handOver', held: { key: 'held.documents', params: { count: 2 } } })
+    // owr-ov-d1 (BLOCKS D15): who may pass the papers ("The papers travel", compliance.gates.override) presses on: the reason is asked.
+    expect(nextStep(facts(ready, { ddt: DDT_ROW, labels: labels(ready), documents: documents('missing') }), { ...WAREHOUSE, passPapers: true })).toEqual({ kind: 'handOver', held: null })
     // Own van: no label to buy.
     expect(nextStep(facts(ownVan(), { ddt: DDT_ROW, labels: labels(ownVan()) }), WAREHOUSE)).toEqual({ kind: 'handOver', held: null })
     expect(nextStep(facts(labelled('SHIPPED'), { ddt: DDT_ROW }), WAREHOUSE)).toEqual({ kind: null, held: null })

@@ -143,10 +143,15 @@ export interface Plan {
 export const PLAN_FIELDS = ['lotSize', 'acceptMajor', 'acceptMinor'] as const
 export type PlanField = (typeof PLAN_FIELDS)[number]
 
+/**
+ * The garments the bench counts as finished: scanned as good at the final operation, or — owr-ov-d1 (BLOCKS D1) — the work
+ * order's pieces when its routing has no scanned operation (`finished` null), so such a work order is inspected too.
+ */
+export const finishedOrPieces = (order: { readonly finished: number | null; readonly pieces: number }): number => order.finished ?? order.pieces
+
 /** The lot the bench suggests: the work order's finished garments not yet released (at least one), at most its pieces. */
 export function suggestedLot(order: { readonly finished: number | null; readonly released: number; readonly pieces: number }): number {
-  const finished = order.finished ?? 0
-  return Math.max(1, Math.min(order.pieces, finished) - order.released)
+  return Math.max(1, Math.min(order.pieces, finishedOrPieces(order)) - order.released)
 }
 
 /**
@@ -211,7 +216,10 @@ export interface Situation {
   readonly made: boolean
 }
 
-/** What the work order's main action is: continue my inspection, start one, release, or nothing (another's is open). */
+/**
+ * What the work order's main action is: continue my inspection, start one, release, or nothing. `othersOpen`: another
+ * inspector's inspection is open — owr-ov-d1 (BLOCKS D5): a warning on the bench, Start still goes (the server opens a second one).
+ */
 export type MainAction = 'continue' | 'start' | 'release' | 'othersOpen' | 'maker' | null
 
 export function mainAction(situation: Situation, can: { readonly record: boolean; readonly release: boolean }): MainAction {

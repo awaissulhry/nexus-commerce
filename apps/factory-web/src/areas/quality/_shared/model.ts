@@ -72,6 +72,8 @@ export const QUALITY_PERMISSIONS = {
   returnsInspect: 'sales.returns.inspect',
   stockView: 'inventory.stock.view',
   threadsRead: 'threads.read',
+  // owr-ov-d1 (BLOCKS D15): "The papers travel" — release PPE with its papers not on file, with a reason (the override kit).
+  passPapers: 'compliance.gates.override',
 } as const
 
 export type QualityAbility = keyof typeof QUALITY_PERMISSIONS

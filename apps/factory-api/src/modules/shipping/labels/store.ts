@@ -83,7 +83,7 @@ export async function readLabelFacts(db: CommandTx, shipment: ShipmentHeader & {
   const printer = settings?.labelPrinterId ? await db.printer.findUnique({ where: { id: settings.labelPrinterId }, select: { id: true, kind: true, status: true } }) : null
   const parcels = rows.map(labelParcelOf)
   const facts: LabelFacts = {
-    shipment: { number: shipment.number, status: shipment.status, transportBy: shipment.transportBy, companyId: shipment.companyId, shipTo: await recipientOf(db, shipment), carrierCode: shipment.carrierCode, serviceCode: shipment.serviceCode },
+    shipment: { number: shipment.number, status: shipment.status, transportBy: shipment.transportBy, companyId: shipment.companyId, shipTo: await recipientOf(db, shipment), carrierCode: shipment.carrierCode, serviceCode: shipment.serviceCode, ddtRequired: shipment.ddtRequired /* owr-ov-d1 (BLOCKS D39) */ },
     sender: settings?.senderAddress ?? null,
     liveDdtNumber: live?.number ?? null,
     parcels,

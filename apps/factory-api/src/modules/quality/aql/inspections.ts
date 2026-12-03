@@ -4,7 +4,7 @@ import { aqlResult, type ChecksNow } from '@nexus/factory-domain/quality/aql/res
 import { reasonProblem } from '@nexus/factory-domain/quality/aql/profiles'
 import { acceptanceOf, aqlStored, aqlWords, levelOf, levelText, type SamplingPlanResult } from '@nexus/factory-domain/quality/aql/sampling'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
-import { CHECKLIST_ITEMS, defectCounts, planProblems } from '@nexus/factory-domain/quality/final/rules'
+import { CHECKLIST_ITEMS, defectCounts, lotFinishedCheck, planProblems } from '@nexus/factory-domain/quality/final/rules'
 import { inspectedNow } from '@nexus/factory-domain/quality/final/plan'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import { scanProgressOf } from '../../production/scans/progress'
@@ -218,13 +218,16 @@ export async function applyProfile(caller: CommandCaller, inspectionId: string, 
     if (!answer.named && body.reason?.trim()) problems.push({ path: 'reason', message: 'This is the profile the chain gives: no reason is needed.' })
     const plan = answer.plan
     const accept = acceptanceOf(plan)
-    // W1's limits on a new lot (at most the finished garments of the work order); an unchanged lot was checked at the opening.
+    // W1's limits on a new lot (at most the work order's pieces; owr-ov-d1 (BLOCKS D1 + D2): above the garments scanned as
+    // finished stays a 400 here, its "anyway" is the opening's); an unchanged lot was checked at the opening.
     const pieces = lotChanged ? (await readCells(tx, header.id)).reduce((sum, cell) => sum + cell.quantity, 0) : 0
+    const lotCheck = lotChanged ? lotFinishedCheck(lotSize, await finishedOf(tx, header)) : null
     if (lotChanged) problems.push(
       ...planProblems(
         { lotSize, sampleSize: plan.sampleSize, inspectionLevel: levelText(plan.level), aqlMajor: plan.classes[1]!.aql, aqlMinor: plan.classes[2]!.aql, acceptMajor: accept.acceptMajor, acceptMinor: accept.acceptMinor },
-        { pieces, finished: await finishedOf(tx, header) },
+        { pieces },
       ).filter((problem) => problem.path === 'lotSize'),
+      ...(lotCheck ? [{ path: 'lotSize', message: lotCheck.words }] : []),
     )
     if (problems.length > 0) throw invalid('The sampling plan cannot be taken from the profile.', problems)
     const before = { lotSize: row.lotSize, sampleSize: row.sampleSize, inspectionLevel: row.inspectionLevel, aqlMajor: row.aqlMajor.toString(), aqlMinor: row.aqlMinor.toString(), acceptMajor: row.acceptMajor, acceptMinor: row.acceptMinor, aqlProfileId: facts.aqlProfileId, codeLetter: facts.codeLetter }

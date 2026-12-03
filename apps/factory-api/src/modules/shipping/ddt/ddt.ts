@@ -1,6 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
+import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument, documentProblems } from '@nexus/factory-domain/documents/compose'
@@ -35,6 +38,8 @@ import type { FileView } from '../../../platform/files/contract'
 import { downloadFile, getFile, type Callers } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { allocateNumber } from '../../../platform/numbering/allocate'
+// owr-ov-d1 (BLOCKS D15): the override kit — PPE papers not on file are a warning, "The papers travel", with a reason.
+import { passChecks } from '../../../platform/overrides/overrides'
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { shipmentDetail, officeShipment } from '../shipments/shipments'
@@ -84,6 +89,8 @@ export interface IssueBody extends DdtRequest {
   readonly periodLockOverride?: PeriodLockOverride | undefined
   /** owb- (S3 ss1 step 1.4): with `ship`, the warnings the person saw and goes on with (PAYMENT_DUE_AT_SHIP). */
   readonly overrides?: readonly OrderWarningKind[] | undefined
+  /** owr-ov-d1 (BLOCKS D15): with `ship`, "The papers travel" — PPE papers not on file passed with the reason (the override kit). */
+  readonly override?: OverrideInput | undefined
 }
 
 /** owb- (S3 ss1 step 1.3): the shipment's leg as issueStateProblems reads it (null: straight to the customer). */
@@ -185,10 +192,14 @@ export async function shipGoods(tools: CommandTools, shipment: ShipmentHeader, o
  * PPE leaves only with its EU Declaration of Conformity and user information (B-W1-49; Reg. (EU) 2016/425 art. 8(7),
  * 8(8)): inside the shipping command, after its state check, a 409 with the compliance step's words when a PPE style's
  * documents are not on file for its frozen revision (modules/shipping/documents shipmentDocumentBlockers).
+ *
+ * owr-ov-d1 (BLOCKS D15; the Owner 2026-12-04, his case: different drafts, or everything in one PDF): a WARNING of the override
+ * kit (`override/PPE_PAPERS_NOT_ON_FILE`) that a person with compliance.gates.override over the shipment passes with a reason
+ * ("The papers travel": attested, in the audit row's `after.overridden`); for anyone else a stop (`check/…`) as before.
  */
-async function assertDocumentsTravel(tools: CommandTools, shipmentId: string): Promise<void> {
+async function assertDocumentsTravel(tools: CommandTools, shipmentId: string, papers: { readonly mayPass: boolean; readonly override?: OverrideInput | undefined }): Promise<void> {
   const blockers = await shipmentDocumentBlockers(tools.tx, shipmentId)
-  if (blockers.length > 0) throw new InvalidStateError(blockers.map((check) => check.message).join(' '))
+  await passChecks(tools, blockers.length > 0 ? [{ code: PAPERS_NOT_ON_FILE, words: blockers.map((check) => check.message).join(' '), overridable: papers.mayPass }] : [], papers.override)
   // B-W2b-254: then the requirements that block the shipment (a refusal is a 409 in words; withGateRecords writes its GateEvent).
   await shipmentGate(tools, shipmentId)
 }
@@ -230,7 +241,7 @@ export async function issueDdt(files: FilesRuntime, caller: CommandCaller, shipm
       const facts = await readDdtFacts(tools.tx, current, company)
       const state = issueStateProblems(current.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body))
       if (state.length > 0) throw new InvalidStateError(state.join(' '))
-      if (body.ship === true) await assertDocumentsTravel(tools, current.id)
+      if (body.ship === true) await assertDocumentsTravel(tools, current.id, { mayPass: mayOn(context, GATES_OVERRIDE, shipment), override: body.override })
       // owb- (S3 ss1 step 1.4; settle L2): the goods leave now — to the customer, a payment due is a warning passed on (409 until then);
       // to our own warehouse first, none (the goods stay ours).
       const passed = body.ship === true ? checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: Boolean(facts.warehouseLeg) }), body.overrides) : []
@@ -487,15 +498,16 @@ export async function listDdts(caller: CommandCaller, query: ListDdtsQuery) {
 export async function shipShipment(
   caller: CommandCaller,
   shipmentId: string,
-  body: { version?: number | undefined; periodLockOverride?: PeriodLockOverride | undefined; /* B-OS-014 */ shippedAt?: string | undefined; reason?: string | null | undefined; /* owb- */ overrides?: readonly OrderWarningKind[] | undefined },
+  body: { version?: number | undefined; periodLockOverride?: PeriodLockOverride | undefined; /* B-OS-014 */ shippedAt?: string | undefined; reason?: string | null | undefined; /* owb- */ overrides?: readonly OrderWarningKind[] | undefined; /* owr-ov-d1 (BLOCKS D15) */ override?: OverrideInput | undefined },
   idempotencyKey?: string,
 ) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
+  const mayPassPapers = mayOn(officeContextOf(caller), GATES_OVERRIDE, shipment) // owr-ov-d1 (BLOCKS D15)
   const { result } = await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => command(caller, { name: 'shipping.ship', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     const current = await lockedStatus(tools, shipment.id, ['PACKED'], 'it leaves')
     const facts = { ...(await shipmentFacts(tools.tx, current.id)), ddtRequired: current.ddtRequired }
     assertTransition(shipmentMachine, current.status, 'SHIPPED', facts)
-    await assertDocumentsTravel(tools, current.id)
+    await assertDocumentsTravel(tools, current.id, { mayPass: mayPassPapers, override: body.override })
     const live = await liveDdtOf(tools.tx, current.id)
     // ── B-OS-014: handed over at a time the office types (not ahead of now, not before packing nor the DDT; a reason when past) ──
     const reason = body.reason?.trim() ? body.reason.trim() : null

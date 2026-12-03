@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+// owr-ov-d1 (BLOCKS D15): the override kit's window — "The papers travel" when PPE papers are not on file.
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -115,6 +119,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
   const [dialogLines, setDialogLines] = useState<readonly string[]>([])
   const [signDraft, setSignDraft] = useState<SignDraft | undefined>(undefined)
   const [releaseDraft, setReleaseDraft] = useState<ReleaseDraft | undefined>(undefined)
+  const [releasePapers, setReleasePapers] = useState<readonly OverrideWarning[] | null>(null)
   const [planDraft, setPlanDraft] = useState<PlanDraft | undefined>(undefined)
   const [cancelReason, setCancelReason] = useState('')
   // W2a (B-W2a-67): Defects & photos, Assign inspector, Place hold, Create NCR (opens B-W2a-68's New NCR).
@@ -313,7 +318,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
     }
   }, [api, checklist, guard, inspectionId, load, prefix, read.value, router, signDraft])
 
-  const release = useCallback(async () => {
+  const release = useCallback(async (override?: OverrideInput) => {
     if (!releaseDraft || dialog?.kind !== 'release') return
     const cellId = dialog.workOrderSizeId
     setBusy(true)
@@ -325,17 +330,22 @@ function Container({ inspectionId }: { inspectionId: string }) {
       const answerRelease = await guard('stepUp.sentence.release', () =>
         releaseGarments(
           api,
-          { inspectionId, workOrderSizeId: cellId, quantity: Number(releaseDraft.quantity), ...(releaseDraft.serialIds.length > 0 ? { serialIds: releaseDraft.serialIds } : {}), note: releaseDraft.note.trim() || null },
+          { inspectionId, workOrderSizeId: cellId, quantity: Number(releaseDraft.quantity), ...(releaseDraft.serialIds.length > 0 ? { serialIds: releaseDraft.serialIds } : {}), note: releaseDraft.note.trim() || null, ...(override ? { override } : {}) },
           key,
         ),
       )
       releaseKey.current = null
+      setReleasePapers(null)
       setDialog(null)
       setNotice({ key: 'release.done', tone: 'success', params: { count: answerRelease.release.quantity, number: answerRelease.release.releaseNumber ?? answerRelease.release.number } })
       void load()
     } catch (error) {
+      const papers = isStepUpCancelled(error) ? null : overrideWarningsOf(error) // owr-ov-d1 (BLOCKS D15): "The papers travel"
       if (isStepUpCancelled(error)) setDialogProblem('stepUp.cancelled')
-      else {
+      else if (papers) {
+        releaseKey.current = null
+        setReleasePapers(papers)
+      } else {
         releaseKey.current = null
         const lines = refusalLines(error, 'checks')
         setDialogProblem(lines.length > 0 ? 'release.problem.gate' : hasIssue(error, 'maker') ? 'release.problem.maker' : problemKey(error))
@@ -570,6 +580,12 @@ function Container({ inspectionId }: { inspectionId: string }) {
           onDismiss: amendments.dismiss,
         },
       }}
+    />
+    <DoItAnywayWindow
+      open={releasePapers !== null}
+      onClose={() => setReleasePapers(null)}
+      warnings={releasePapers ?? []}
+      act={{ words: t('release.confirm', { count: Number(releaseDraft?.quantity) || 0 }), run: (override) => void release(override), busy }}
     />
     <PlaceHold
       open={hold !== null}

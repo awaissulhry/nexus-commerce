@@ -24,6 +24,7 @@ import { AqlSummary } from '../../_shared/aql/AqlSummary'
 import {
   DUE_MAX_DAYS,
   finishedOf,
+  lotOverFinished,
   impactLines,
   inspectorHeld,
   kindHeld,
@@ -144,7 +145,7 @@ export function NewInspectionModal({
   const pickedPerson = people?.value?.inspectors.find((person) => `${person.kind}:${person.id}` === draft.assignee) ?? null
   const personHeld = pickedPerson ? inspectorHeld(pickedPerson) : null
   const planKeys = draft.kind === 'FINAL' && draft.workOrderId && !draft.typed ? (plans?.value ? planProblems(plans.value, draft.planId, draft.planReason) : plans?.problem ? ['new.plan.problem.failed'] : ['new.plan.problem.reading']) : []
-  const problems = draft.kind === 'FINAL' ? newProblems(draft, finished) : draft.kind === 'RETURN' ? returnProblems(returnDraft, returnRecord?.value ?? null) : []
+  const problems = draft.kind === 'FINAL' ? newProblems(draft, cells?.value?.pieces ?? null) : draft.kind === 'RETURN' ? returnProblems(returnDraft, returnRecord?.value ?? null) : []
   const inlineKeys = draft.kind === 'INLINE' ? inlineProblems(draft) : []
   const held = busy
     ? t('common.working')
@@ -254,9 +255,12 @@ export function NewInspectionModal({
                   : cells.value === null
                     ? t('common.loading')
                     : finished === null
-                      ? t('new.finishedUnknown', { style: `${cells.value.style.code} ${cells.value.style.name}` })
+                      ? t('new.finishedUnknown', { pieces: cells.value.pieces, style: `${cells.value.style.code} ${cells.value.style.name}` })
                       : t('new.finished', { count: finished, pieces: cells.value.pieces, style: `${cells.value.style.code} ${cells.value.style.name}` })}
               </div>
+            )}
+            {draft.kind === 'FINAL' && lotOverFinished(draft, finished) !== null && (
+              <Banner tone="warning" title={t('new.lotOverFinished', { count: lotOverFinished(draft, finished)! })} />
             )}
             {draft.typed || !draft.workOrderId ? (
               <>

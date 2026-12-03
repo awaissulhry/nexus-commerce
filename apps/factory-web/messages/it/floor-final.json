@@ -92,8 +92,8 @@
     "start": "Inizia il collaudo",
     "continue": "Continua il collaudo",
     "toRelease": "Rilascia per la spedizione",
+    "othersOpen": "{label} è aperto: lo segue un altro collaudatore. Puoi iniziare un altro collaudo.",
     "held": {
-      "othersOpen": "Un altro collaudatore ha un collaudo aperto su questo ordine.",
       "nothing": "Ora non c'è niente da collaudare o rilasciare su questo ordine."
     }
   },

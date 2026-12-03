@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -540,3 +540,39 @@ describe('owr-f1-wall4 — the floor reads only the newest pack of its floor, wh
   })
 })
 // ---- end owr-f1-wall4
+
+// ---- owr-ov-d1 (BLOCKS D50; the Owner's "single PDF" case): a part whose PDF cannot be merged is left out, the rest printed ----------
+describe('owr-ov-d1 (BLOCKS D50): one PDF that cannot be merged no longer refuses the whole pack', () => {
+  it('the live DDT PDF encrypted on the store: the pack leaves it out in words and holds the labels; put back, the DDT is in again', async () => {
+    const url = `/shipping/shipments/${sh2()}/pack`
+    const [file] = await admin<{ storageKey: string }>(`SELECT "storageKey" FROM "StoredFile" WHERE id = $1`, [(await ddtFile()).id])
+    const path = join(localRoot, file!.storageKey)
+    const original = readFileSync(path)
+    // A made-up encrypted copy of it (the same trick as pdf-merge.vitest: an /Encrypt entry in its trailer).
+    writeFileSync(path, Buffer.from(original.toString('latin1').replace('/Root', '/Encrypt 99 0 R /Root'), 'latin1'))
+    // The versions made so far no longer stand for these papers (a made-up fact past the guard): the pack is merged again.
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`UPDATE "GeneratedDocument" SET fingerprint = repeat('0', 64) WHERE "recordId" = $1 AND kind = 'SHIPMENT_PACK'`, [sh2()])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    try {
+      const made = await ok('warehouse', 'POST', url, { print: false })
+      expect(made.pack).toMatchObject({ made: true })
+      expect(made.parts.find((part: Json) => part.kind === 'DDT')).toMatchObject({
+        state: 'MISSING',
+        words: expect.stringMatching(/^Its PDF cannot be merged into the pack \(.+\): print it on its own\.$/),
+      })
+      expect(made.parts.find((part: Json) => part.kind === 'LABELS')).toMatchObject({ state: 'READY' })
+      const pdf = await call('warehouse', 'GET', `${url}/pdf?version=${made.pack.version}`)
+      expect(pdf.statusCode, pdf.body.slice(0, 200)).toBe(200)
+      expect(pdfPages(pdf.rawPayload)).toBe(made.pack.pages)
+    } finally {
+      writeFileSync(path, original)
+    }
+    // Put back: the DDT is merged again (a new version: other papers).
+    const again = await ok('warehouse', 'POST', url, { print: false })
+    expect(again.parts.find((part: Json) => part.kind === 'DDT')).toMatchObject({ state: 'READY' })
+  })
+})
