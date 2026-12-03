@@ -1,9 +1,10 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { FilterChip } from '@nexus/ui/primitives'
 import type { StyleView } from '../../api'
-import { mayEditSizes } from '../../model'
+import { mayEditSizes, newestRevision, sizesFrozenFor } from '../../model'
+import { ChangeAnywayWindow } from './ChangeAnywayWindow'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 import { useProductWords } from '../product-words'
 
@@ -13,12 +14,16 @@ import { useProductWords } from '../product-words'
  */
 export function SizedChips({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const { t } = useProductWords()
-  // owr-s4-f10 (W4): frozen once the newest revision is released, for the owner too.
-  const may = mayEditSizes(style, model.can) && !model.busy
+  // owr-s4-f10 (W4): frozen once the newest revision is released; the person who keeps the facts changes it anyway, with a reason.
+  const frozen = sizesFrozenFor(style, model.can)
+  const may = (mayEditSizes(style, model.can) || frozen) && !model.busy
+  const [asking, setAsking] = useState<boolean | null>(null)
   // a held chip says why (hover and the section's answer): busy, or the facts are not this person's to change
   const held = model.busy ? t('sizes.sized.busy') : t('sizes.readOnly')
   const set = (mtmAllowed: boolean) => {
-    if (may && mtmAllowed !== style.mtmAllowed) void actions?.onSaveIdentity?.({ mtmAllowed })
+    if (!may || mtmAllowed === style.mtmAllowed) return
+    if (frozen) setAsking(mtmAllowed)
+    else void actions?.onSaveIdentity?.({ mtmAllowed })
   }
   return (
     <div className="fw-pd-field">
@@ -34,6 +39,18 @@ export function SizedChips({ style, model, actions }: { style: StyleView; model:
           {t('sizes.sized.sizes')}
         </FilterChip>
       </span>
+      {asking !== null && (
+        <ChangeAnywayWindow
+          revision={newestRevision(style.revisions)?.revision ?? null}
+          busy={model.busy}
+          onCancel={() => setAsking(null)}
+          onConfirm={(overrideReason) => {
+            const mtmAllowed = asking
+            setAsking(null)
+            void actions?.onSaveIdentity?.({ mtmAllowed, overrideReason })
+          }}
+        />
+      )}
     </div>
   )
 }

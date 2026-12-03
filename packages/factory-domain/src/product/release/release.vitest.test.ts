@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { completenessOf, effectsOf, releaseGate, type GateFacts, type GateItem } from './gate'
+import { completenessOf, effectsOf, releasableAnyway, releaseGate, type GateFacts, type GateItem } from './gate'
 import { inScope, orderedScope, scopeProblems, scopeWithout, scopeWords, sizeWords, waitingWords, WHOLE_SCOPE, widenProblems, type ScopeStyle } from './scope'
 import { scopedCellsCheck } from './work-orders'
 
@@ -216,6 +216,14 @@ describe('the CE class check (owr-s4-f10)', () => {
   it('P\'s Rain over-jacket — no material and no CE class: two things before release', () => {
     const gate = releaseGate(facts({ mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: [], ppeClass: '  ' } }))
     expect(gate.blockers.map((entry) => entry.code).sort()).toEqual(['NO_CE_CLASS', 'NO_LEATHER'])
+  })
+  // The Owner (2026-12-04): everything in manufacturing may be overridden — "Release anyway" past NO_CE_CLASS only (here), with a reason.
+  it('"Release anyway" is offered when every blocker may be overridden (NO_CE_CLASS); never with a hard one beside it', () => {
+    const ce = releaseGate(facts({ mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: ['Cowhide'], ppeClass: null } }))
+    expect(releasableAnyway(ce.blockers)).toBe(true)
+    const both = releaseGate(facts({ mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: [], ppeClass: null } }))
+    expect(releasableAnyway(both.blockers)).toBe(false)
+    expect(releasableAnyway([])).toBe(false)
   })
   it('a CE class chosen, a product that is not PPE, or a fact not read (a frozen revision): nothing to hold', () => {
     expect(releaseGate(facts({ mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: ['Cowhide'], ppeClass: 'AA' } })).blockers).toEqual([])

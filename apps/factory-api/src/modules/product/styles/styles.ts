@@ -272,7 +272,7 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
 
 /** owr-s4-f10 (W4): the fields that say how a product is sized; frozen once its newest revision is released. */
 const SIZE_FIELDS: ReadonlySet<string> = new Set(['mtmAllowed', 'sizes', 'sizeScaleId', 'baseSize'])
-const SIZES_FROZEN = 'Its revision is released: how the product is sized is frozen. Start the next revision to change it.'
+const SIZES_FROZEN = 'Its revision is released: how the product is sized is frozen. Start the next revision, or change it anyway with a reason.'
 
 /**
  * product.styles.update: the fields sent (versioned, COL-078). Once the style has SKUs its code and scale stay; a new
@@ -285,7 +285,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
   // owb-pd1 1.4: product.styles.manage, or the designer while the style's newest revision is a draft (or it has none yet).
   assertMayEditDraft(context, seen.companyId, await caller.withClient((client) => newestRevisionStatus(client, styleId)))
   openOnly(seen.status)
-  const { version, ...patch } = body
+  const { version, overrideReason: _reason, ...patch } = body // owr-s4-f10: the reason is no field of the style
   const preview = changeStyle(fieldsOf(seen), patch as StylePatch, await caller.withClient((client) => readScaleSizes(client, patch.sizeScaleId ?? seen.sizeScaleId)))
   if (!preview.ok) throw invalid(prefixed(preview.issues))
   if (preview.changed.length === 0) return getStyle(caller, styleId)
@@ -306,10 +306,10 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const { style: next, changed } = change
       // owr-s4-f10 (finish walk W4; prototype prod.js:71-73 — every size chip needs a draft): a released revision freezes how the product
       // is sized (made to measure, the range, its scale, the base size) for every role, the owner too; the next revision changes it.
-      if (changed.some((field) => SIZE_FIELDS.has(field))) {
-        const newest = await newestRevisionStatus(tx, styleId)
-        if (newest !== null && newest !== 'DRAFT') throw new ConflictError(SIZES_FROZEN)
-      }
+      // The Owner (2026-12-04): "everything should be able to be overridden" — "Change anyway" with a written reason (kept in the audit).
+      const newest = changed.some((field) => SIZE_FIELDS.has(field)) ? await newestRevisionStatus(tx, styleId) : 'DRAFT'
+      const frozenSizes = newest !== null && newest !== 'DRAFT'
+      if (frozenSizes && !body.overrideReason) throw new ConflictError(SIZES_FROZEN)
       // B-W2b-221: the edit rule of the style's lifecycle state (its words, or its spec), and the database's style rules in words.
       await requireEditRule(tx, styleId, editKindOfFields(changed))
       const guarded = await styleRowRefusal(tx, styleId, next, changed)
@@ -332,7 +332,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const before = Object.fromEntries(changed.map((field) => [field, current[field]])) as Partial<StyleFields>
       await tx.style.update({ where: { id: styleId }, data: columnsOf(after), select: { id: true } })
       if (after.nameI18n === null) await clearStyleNames(tx, styleId)
-      tools.audit({ recordType: 'Style', recordId: styleId, companyId: row.companyId, before, after })
+      tools.audit({ recordType: 'Style', recordId: styleId, companyId: row.companyId, before, after: frozenSizes ? { ...after, changedAnyway: { reason: body.overrideReason } } : after })
       if (changed.length > 0) tools.emit({ type: 'style.updated', subject: styleId, companyId: row.companyId, payload: { styleId, code: next.code, fields: [...changed] } })
 
       if (changed.includes('sizes')) {

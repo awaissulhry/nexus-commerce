@@ -404,6 +404,15 @@ const ATTRIBUTE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   gender: 'gender',
 })
 
+/**
+ * owr-s4-f10 (the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): the blockers a person may
+ * release past with a written reason ("Release anyway"; the audit keeps it). Still "things before release" on every screen. The law's
+ * gate is later: a CE label of a product made to EN 17092 needs its class (compliance/labels/rules.ts), so no sale goes out without it.
+ */
+export const OVERRIDABLE_FINDINGS: ReadonlySet<GateFindingCode> = new Set<GateFindingCode>(['NO_CE_CLASS'])
+/** Every blocker may be released past with a reason: "Release anyway" is offered (none held by a hard check). */
+export const releasableAnyway = (blockers: readonly Pick<GateFinding, 'code'>[]): boolean => blockers.length > 0 && blockers.every((entry) => OVERRIDABLE_FINDINGS.has(entry.code))
+
 /** owr-s4-f10 (W3): the gate's words for a product made as PPE without its CE class (the screens: "No CE class is chosen"). */
 export const NO_CE_CLASS_MESSAGE = 'No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.'
 

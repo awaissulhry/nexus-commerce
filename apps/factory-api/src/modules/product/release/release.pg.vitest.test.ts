@@ -59,7 +59,7 @@ const SESSIONS: Record<string, SessionContext> = {
 }
 
 type Json = Record<string, any>
-type Method = 'GET' | 'POST' | 'PUT'
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH'
 const admin = async <Row = Json>(sql: string, values: unknown[] = []): Promise<Row[]> => (await db.admin.query(sql, values)).rows as Row[]
 const run = randomBytes(4).toString('hex')
 let serial = 0
@@ -317,5 +317,33 @@ describe('release only some colourways or sizes (PRD-191), the release event (PR
     expect(cells(check).state).toBe('OK')
     // The database keeps it: a released revision never narrows again.
     await expect(admin(`UPDATE "StyleRevision" SET "releasedSizes" = ARRAY['50'] WHERE id = $1`, [rev1.id])).rejects.toThrow(/only widens/)
+  })
+})
+
+// owr-s4-f10 (finish walk W3; the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): a product made as
+// PPE without its CE class is a thing before release (NO_CE_CLASS); the release refuses it without a reason and takes it with one
+// ("Release anyway"), the audit row keeping the reason and what it released past. The CE label still needs the class before a sale.
+describe('Release anyway (owr-s4-f10)', () => {
+  it('a draft held only by NO_CE_CLASS: refused without a reason; released with one, the gate audit keeps it', async () => {
+    const style = (await ok('manager', 'GET', `/product/styles/${jacket}`)).style
+    // The next revision as a copy of the released one (its BOM and routing): only the CE class is missing then.
+    const rev1 = await revisionRow(jacket, 1)
+    const copied = await ok('manager', 'POST', `/product/styles/${jacket}/revisions/${rev1.id}/copy`, { changeNote: 'Release anyway (made up).' }, 201)
+    const draft = copied.revision ?? copied.bom.revision
+    // An EN 17092 part's standard fills its class (styles/rules normalisePpe): no standard and no class = a PPE product without its class.
+    const cleared = (await ok('manager', 'PATCH', `/product/styles/${jacket}`, { version: style.version, ppeStandard: null, ppeClass: null })).style
+    expect(cleared.ppeClass).toBeNull()
+    const { gate } = await ok('viewer', 'GET', gateUrl(draft.id))
+    expect(gate.blockers.map((blocker: Json) => blocker.code)).toEqual(['NO_CE_CLASS'])
+    expect(gate.items.find((item: Json) => item.code === 'ATTRIBUTES')).toMatchObject({ state: 'BLOCKED', fix: 'compliance' })
+    const url = `/product/styles/${jacket}/revisions/${draft.id}/release`
+    const row = await revisionRow(jacket, draft.revision)
+    const refused = await no('manager', 'POST', url, { version: row.version }, 409)
+    expect(JSON.stringify(refused)).toContain('No CE class is chosen yet')
+    await no('manager', 'POST', url, { version: row.version, overrideReason: 'ok' }, 400)
+    const released = (await ok('manager', 'POST', url, { version: row.version, overrideReason: 'Class certificate on its way (made up).' })).bom
+    expect(released.revision.status).toBe('RELEASED')
+    const audit = await one<{ after: Json }>('SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = $2', [draft.id, 'product.release.gate'])
+    expect(audit.after.releasedAnyway).toEqual({ reason: 'Class certificate on its way (made up).', findings: [{ code: 'NO_CE_CLASS', message: 'No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.' }] })
   })
 })

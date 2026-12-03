@@ -134,6 +134,11 @@ export function mayEditSizes(style: { readonly status: StyleView['status']; read
   return newest === null || newest.status === 'DRAFT'
 }
 
+/** owr-s4-f10 (W4 + the Owner's rule, 2026-12-04): sizes frozen by a released revision, yet this person keeps the facts: "Change anyway" with a reason. */
+export function sizesFrozenFor(style: { readonly status: StyleView['status']; readonly revisions: readonly RevisionState[] }, can: Pick<StyleAbilities, 'manage' | 'draftsEdit'>): boolean {
+  return mayEditFacts(style, can) && !mayEditSizes(style, can)
+}
+
 /** A revision's draft parts (the size table, how to measure, protectors): product.bom.manage, or the designer's right on a DRAFT. */
 export const mayEditDraftParts = (can: Pick<StyleAbilities, 'bomManage' | 'draftsEdit'>): boolean => can.bomManage || can.draftsEdit
 

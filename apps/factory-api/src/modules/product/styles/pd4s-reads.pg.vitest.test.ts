@@ -143,8 +143,8 @@ describe('owr-s4-f1 the type chips: the list by a product type of the factory\'s
 
 // owr-s4-f10 (finish walk W4, the lead 2026-12-03; prototype prod.js:71-73): a released revision freezes how the product is sized.
 describe('owr-s4-f10 W4 a released product\'s sizes are frozen (PATCH /product/styles/:id)', () => {
-  const FROZEN = 'Its revision is released: how the product is sized is frozen. Start the next revision to change it.'
-  it('refuses made to measure, the range and the base size once the newest revision is released, for the owner too; another fact still changes', async () => {
+  const FROZEN = 'Its revision is released: how the product is sized is frozen. Start the next revision, or change it anyway with a reason.'
+  it('refuses made to measure, the range and the base size without a reason once the newest revision is released; another fact still changes', async () => {
     const trousers = (await ok('owner', 'GET', `/product/styles/${seed.trousers.styleId}`)).style
     const other = trousers.sizes.find((size: string) => size !== trousers.baseSize)
     for (const patch of [{ mtmAllowed: !trousers.mtmAllowed }, { sizes: trousers.sizes.filter((size: string) => size !== other) }, { baseSize: other }]) {
@@ -155,6 +155,15 @@ describe('owr-s4-f10 W4 a released product\'s sizes are frozen (PATCH /product/s
     const again = (await ok('owner', 'GET', `/product/styles/${trousers.id}`)).style
     expect(again.sizes).toEqual(trousers.sizes)
     expect((await ok('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: again.version, season: 'FW29' })).style.season).toBe('FW29')
+  })
+  // The Owner (2026-12-04): "everything should be able to be overridden" — "Change anyway" with a written reason, kept in the audit.
+  it('changes it anyway with a written reason (3 characters or more)', async () => {
+    const trousers = (await ok('owner', 'GET', `/product/styles/${seed.trousers.styleId}`)).style
+    const other = trousers.sizes.find((size: string) => size !== trousers.baseSize)
+    const sizes = trousers.sizes.filter((size: string) => size !== other)
+    expect((await call('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes, overrideReason: 'x' })).statusCode).toBe(400)
+    const changed = (await ok('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes, overrideReason: 'The customer drops one size (made up).' })).style
+    expect(changed.sizes).toEqual(sizes)
   })
 })
 
