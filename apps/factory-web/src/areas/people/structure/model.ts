@@ -662,6 +662,15 @@ export function termsOf(params: { get(name: string): string | null } | null | un
 }
 
 /** The address of the page, a unit's or a person's profile (one at a time) and its tab. */
+/**
+ * owr-b-56 (FINISH row 1): the name of the unit a Back address opens (`?unit=<id>`), when it is one of `units` (the page's own unit
+ * line: a person's units, a unit's chain) — "‹ Sewing line 1"; null: any other place (its word).
+ */
+export function unitNamedIn(href: string, units: readonly { readonly id: string; readonly name: string }[]): string | null {
+  const id = new URL(href, 'http://office.invalid').searchParams.get('unit')
+  return id ? (units.find((unit) => unit.id === id)?.name ?? null) : null
+}
+
 export function structureHref(path: string, terms: Partial<StructureTerms>): string {
   const query = new URLSearchParams()
   if (terms.view) query.set('view', terms.view)

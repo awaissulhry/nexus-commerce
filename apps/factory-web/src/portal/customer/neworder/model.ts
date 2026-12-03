@@ -1,11 +1,11 @@
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
-import type { DraftRecord, DraftRequest, PastLine, RequestSource, RequestStatus, Verdict } from './api'
+import type { DraftRecord, DraftRequest, DraftRow, PastLine, RequestSource, RequestStatus, Verdict } from './api'
 import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
 // B-TH-304: the customer's own order numbers.
 import type { OwnNumber } from './api'
 // od-w1.1: the ONE draft order's pure parts live in src/lib/order-draft (both doors draw them); the portal's own stay here.
-import { customLinesOf, writeHeld, type WriteFacts } from '../../../lib/order-draft/model'
+import { customLinesOf, todayIn, writeHeld, type WriteFacts } from '../../../lib/order-draft/model'
 export * from '../../../lib/order-draft/model'
 
 /**
@@ -94,10 +94,22 @@ export function sendHeld(request: Pick<DraftRequest, 'problems' | 'status'>, fac
   return holding > 0 ? { key: 'held.problems', count: holding } : null
 }
 
-/** How the draft is named in the start's "Continue your draft" row. */
-export function draftRowWords(row: { updatedAt: string; lines: number; customerRef: string | null }, t: Translate, day: (iso: string) => string): string {
-  const when = day(row.updatedAt)
-  return row.customerRef ? t('start.draftRef', { day: when, count: row.lines, ref: row.customerRef }) : t('start.draft', { day: when, count: row.lines })
+/**
+ * owr-portal-fa (L11; prototype portal.js:92 `${hhmm(x.t)} · ${short} · ${plural(files, 'file')} · ${plural(lines, 'line')}`): a row of the
+ * New order window's "Drafts n" — when it was saved last (its time today, else its day), who saved it (a person of the brand by first
+ * name, yourself too; an office save "the factory", never a worker) and its lines. Its files are left out: the drafts read does not count them.
+ */
+export function draftListWords(
+  row: Pick<DraftRow, 'updatedAt' | 'lines' | 'draft'>,
+  t: Translate,
+  how: { readonly time: (iso: string) => string; readonly day: (iso: string) => string; readonly today: string; readonly me: string },
+): string {
+  const stamp = row.draft?.savedAt ?? row.updatedAt
+  const when = todayIn(new Date(stamp)) === how.today ? how.time(stamp) : how.day(stamp)
+  const by = row.draft?.savedBy
+  const named = by?.name?.trim().split(/\s+/)[0] ?? ''
+  const who = !by ? null : by.who === 'FACTORY' ? t('start.byFactory') : named !== '' ? named : by.who === 'YOU' ? how.me : null
+  return [when, who, row.lines > 0 ? t('start.lines', { count: row.lines }) : null].filter((part): part is string => part !== null && part !== '').join(' · ')
 }
 
 // ── reorder ─────────────────────────────────────────────────────────────────────────────────────────────────────────────

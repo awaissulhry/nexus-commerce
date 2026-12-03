@@ -9,6 +9,9 @@ import type { CommandCaller } from '../../../core/command'
 import { answerCall } from './answer'
 import { assertMayCall, contextOf, refuse } from './access'
 import { readCall, type Reader } from './store'
+// owr-s5-f1 (FLOOR finish audit rows 1-2): the department each asking basket stands at now (the desk card's sub line).
+import type { DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
+import { stepNowOf } from '../baskets/step-now'
 // owr-s5-15 (W-19 (2)): an ask goes to the person the worker picked (HelpCall.askTo), else by its code.
 import { asksRoutedTo } from './routing'
 
@@ -51,7 +54,12 @@ export interface DesignerAsk {
   readonly to: AskTo
   /** When the worker asked (UTC ISO). */
   readonly since: string
-  readonly state: 'ASKED' | 'TAKEN'
+  /** owr-s5-f1 (P fplus.js:50 ASK_STATE.cust): WITH_CUSTOMER once the office passed it to the customer (HelpCall.customerAskedAt). */
+  readonly state: 'ASKED' | 'TAKEN' | 'WITH_CUSTOMER'
+  /** owr-s5-f1: when the customer was asked (UTC ISO), else null. */
+  readonly customerAskedAt: string | null
+  /** owr-s5-f1 (P office.js:86 `STG(b.stage).short`): the department the basket stands at now; null: no basket, or none. */
+  readonly department: Pick<DepartmentLook, 'number' | 'shortName' | 'tone' | 'nameI18n'> | null
 }
 
 const ASKS_MAX = 200
@@ -87,7 +95,8 @@ async function openCallsOf(db: Reader, input: DesignerCallsInput, which: Prisma.
       bundleId: true,
       type: { select: { code: true } },
       askTo: true,
-      bundle: { select: { code: true, workOrderSize: { select: { salesOrderLine: { select: { orderId: true } } } } } },
+      customerAskedAt: true,
+      bundle: { select: { code: true, workOrderId: true, workOrderSize: { select: { salesOrderLine: { select: { orderId: true } } } } } },
       workOrder: { select: { sizes: { where: { salesOrderLineId: { not: null } }, take: 1, select: { salesOrderLine: { select: { orderId: true } } } } } },
     },
   })
@@ -108,12 +117,26 @@ const designerRowOf = (row: OpenCallRow) => ({
 
 /** The designer's open asks of a company (optionally of some sales orders), oldest first. */
 export async function openDesignerAsks(db: Reader, input: DesignerCallsInput): Promise<DesignerAsk[]> {
-  const rows = await openCallsOf(db, input, asksRoutedTo('DESIGNER'))
-  return rows.flatMap((row) => {
-    const to = askTo(row.type.code, row.askTo)
-    if (to !== 'DESIGNER') return []
+  const rows = (await openCallsOf(db, input, asksRoutedTo('DESIGNER'))).filter((row) => askTo(row.type.code, row.askTo) === 'DESIGNER')
+  // owr-s5-f1: where each asking basket stands now (its department), read once for all of them.
+  const stepNow = await stepNowOf(db, rows.flatMap((row) => (row.bundleId && row.bundle ? [{ id: row.bundleId, workOrderId: row.bundle.workOrderId }] : [])))
+  return rows.map((row) => {
     const { callId, salesOrderId, workOrderId, bundleId, basketCode, since, state } = designerRowOf(row)
-    return [{ callId, salesOrderId, workOrderId, bundleId, basketCode, typeCode: row.type.code as FloorAskCode, to, since, state }]
+    const department = bundleId ? (stepNow.get(bundleId) ?? null) : null
+    return {
+      callId,
+      salesOrderId,
+      workOrderId,
+      bundleId,
+      basketCode,
+      typeCode: row.type.code as FloorAskCode,
+      to: 'DESIGNER' as const,
+      since,
+      state: row.customerAskedAt !== null ? ('WITH_CUSTOMER' as const) : state,
+      customerAskedAt: row.customerAskedAt ? toUtcIso(row.customerAskedAt) : null,
+      // No `name` key: the walls' person-key checks read every `name` as a person's (floor-calls.pg PERSON_KEYS); its words are shortName + nameI18n.
+      department: department ? { number: department.number, shortName: department.shortName, tone: department.tone, nameI18n: department.nameI18n } : null,
+    }
   })
 }
 

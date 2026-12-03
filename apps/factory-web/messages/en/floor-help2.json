@@ -43,6 +43,7 @@
     "state": {
       "asked": "Asked",
       "taken": "Works on it",
+      "customer": "With the customer",
       "answered": "Answered"
     },
     "answered": "Answered",
@@ -223,6 +224,10 @@
         "teamAsk": "Team asks",
         "teamMissing": "People missing",
         "tell": "Tell the office",
+        "askDesigner": "Ask to the designer",
+        "askLeader": "Ask to the team leader",
+        "given": "Given to",
+        "route": "Route changed",
         "other": "Action"
       },
       "to": {

@@ -1,7 +1,6 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import Link from 'next/link'
 import { AlertTriangle, ArrowRightLeft, Calendar, FileText, ImageIcon, Layers, Lock, Pencil, Route, ShieldCheck, UserCheck, X } from 'lucide-react'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -14,7 +13,8 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { Section } from '../../../../lib/record-sections/Kit'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-s3-14: the ONE band chip way (D12)
 import type { EmployeeFacts, PersonRow, UnitRow } from '../api'
-import { personFlagsOf, personTabsOf, STRUCTURE_NS, structureHref, type PersonTab, type Words } from '../model'
+import { personFlagsOf, personTabsOf, STRUCTURE_NS, structureHref, unitNamedIn, type PersonTab, type Words } from '../model'
+import { RecordBackLink } from '../../../../lib/record-frame/BackLink'
 import { HistoryList, LineRows, type UnitProfileModel } from './UnitProfileView'
 import { PageBand } from '../parts/PageBand'
 import '../structure.css'
@@ -136,7 +136,15 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
       {row ? (
         <PageBand
           inPage
-          back={<Link href={back}>{home ? home.name : t('profile.backToStructure')}</Link>}
+          // owr-b-56 (FINISH row 1): Back goes where the person came from (a team, Today, an order…); none before: the home unit.
+          back={
+            <RecordBackLink
+              prefix={model.path.replace(/\/people\/structure\/?$/, '')}
+              here={structureHref(model.path, { person: row?.employeeId ?? null })}
+              fallback={{ href: back, word: home ? home.name : t('profile.backToStructure') }}
+              nameOf={(place) => unitNamedIn(place.href, model.line)}
+            />
+          }
           picture={<PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} nameBeside />}
           title={row.name}
           kind={row.role ?? t('person.noRole')}

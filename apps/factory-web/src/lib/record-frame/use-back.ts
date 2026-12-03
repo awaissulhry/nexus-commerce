@@ -28,12 +28,15 @@ export function previousAddresses(nav: HistoryEntries | null | undefined): strin
  * read and when nothing before is this office's (the band keeps its list).
  */
 export function useBackPlace(input: BackInput): BackPlace | null {
-  const [place, setPlace] = useState<BackPlace | null>(null)
   const customerId = input.customer?.id ?? null
   const customerName = input.customer?.name ?? null
+  // owr-b-57: the read belongs to the address it was made for — a shell that stays (the portal's) never shows the page before's
+  // Back for a moment after a move: until the new read, null (the page's own Back).
+  const key = `${input.prefix}|${input.here}|${customerId ?? ''}|${customerName ?? ''}`
+  const [read, setRead] = useState<{ readonly key: string; readonly place: BackPlace | null } | null>(null)
   useEffect(() => {
     const nav = (window as unknown as { navigation?: HistoryEntries }).navigation
-    setPlace(backPlaceOf(previousAddresses(nav), { prefix: input.prefix, here: input.here, customer: customerId && customerName ? { id: customerId, name: customerName } : null }))
-  }, [input.prefix, input.here, customerId, customerName])
-  return place
+    setRead({ key, place: backPlaceOf(previousAddresses(nav), { prefix: input.prefix, here: input.here, customer: customerId && customerName ? { id: customerId, name: customerName } : null }) })
+  }, [key, input.prefix, input.here, customerId, customerName])
+  return read !== null && read.key === key ? read.place : null
 }

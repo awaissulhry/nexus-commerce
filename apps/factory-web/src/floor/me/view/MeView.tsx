@@ -317,6 +317,31 @@ function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale:
           <div className="fw-me-logto">
             <span>{fw(`problem.code.${row.problemKind}`)}</span>
           </div>
+        ) : row.askKind ? (
+          // owr-s5-f2 (FLOOR finish audit row 4; P core.js:656): "Ask to the designer · Logo missing" — from nothing to what was asked
+          <div className="fw-me-logto">
+            <span>{fw(`ask.code.${row.askKind}`)}</span>
+          </div>
+        ) : row.givenTo ? (
+          // owr-s5-f2 (P fplus.js:229 'Given to'): the person, as the Give window named them
+          <div className="fw-me-logto">
+            <bdi>{row.givenTo}</bdi>
+          </div>
+        ) : row.routeTo ? (
+          // owr-s5-f2 (P fsteps.js:101 'Route changed', prod.js:259 stepsWord: the steps joined by →): the steps to come before → after
+          <div className="fw-me-logto">
+            {row.routeFrom && row.routeFrom.length > 0 ? (
+              <>
+                <span className="fw-me-logfrom">
+                  <bdi>{row.routeFrom.map(deptWords).join(' → ')}</bdi>
+                </span>
+                <ArrowRight aria-hidden="true" />
+              </>
+            ) : null}
+            <span>
+              <bdi>{row.routeTo.map(deptWords).join(' → ')}</bdi>
+            </span>
+          </div>
         ) : row.toDept ? (
           // owr-s5-26 step 2: the departments the phone noted when it sent it — where it was → where it went
           <div className="fw-me-logto">

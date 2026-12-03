@@ -363,7 +363,8 @@ function PricesSection({ model }: { model: StyleRecordViewModel }) {
   const lists =
     model.grains.price && model.can.prices ? (
       <Button key="lists" size="sm" asChild>
-        <Link href={`${model.prefix}/sales/price-lists`}>
+        {/* owr-s4-f1 (finish row 2; prototype prod.js:82 → the Agreed prices page): Finance › Agreed prices, not the price lists. */}
+        <Link href={`${model.prefix}/finance/agreed-prices`}>
           <Tag size={13} aria-hidden /> {t('overview.prices.lists')}
         </Link>
       </Button>

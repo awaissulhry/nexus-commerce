@@ -34,6 +34,17 @@ export const lineRouteView = output({
   picture: output({ fileId: id(), url: z.string() }).nullable(),
   /** owb-pd-lm11s: the floor changed the route of a basket of this line (a BasketRouteEdit): "Changed on the floor". */
   floorChanged: z.boolean(),
+  /**
+   * owr-s5-f2 (FLOOR finish audit row 6; P fsteps.js:196-197 floorStepsNote): what the floor changed — each changed basket's name and its
+   * route now (department short names), the newest change's reason, and who: a team leader's name only where the site's PERFORMANCE
+   * gate is open (else `byHidden`). Null: nothing changed on the floor.
+   */
+  floorChange: output({
+    baskets: z.array(output({ name: z.string(), steps: z.array(z.string()) })),
+    why: z.enum(['NOT_NEEDED', 'REDO', 'CUSTOMER', 'OTHER']),
+    by: z.string().nullable(),
+    byHidden: z.boolean(),
+  }).nullable(),
 })
 export type LineRouteView = z.infer<typeof lineRouteView>
 

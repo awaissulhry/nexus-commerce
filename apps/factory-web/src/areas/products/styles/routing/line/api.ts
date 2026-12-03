@@ -29,6 +29,8 @@ const lineRoute = z.object({
   picture: z.object({ fileId: z.string(), url: z.string() }).nullable().optional(),
   /** owb-pd-lm11s: a basket of this line had its route changed on the floor (S5's basket route edits). */
   floorChanged: z.boolean().optional(),
+  // owr-s5-f2 (FLOOR finish audit row 6): what the floor changed; absent: an older answer, none.
+  floorChange: z.object({ baskets: z.array(z.object({ name: z.string(), steps: z.array(z.string()) })), why: z.enum(['NOT_NEEDED', 'REDO', 'CUSTOMER', 'OTHER']), by: z.string().nullable(), byHidden: z.boolean() }).nullable().optional().catch(null),
 })
 export type LineRoute = z.infer<typeof lineRoute>
 

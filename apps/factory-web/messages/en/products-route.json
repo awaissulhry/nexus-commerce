@@ -278,6 +278,13 @@
     "another": "Another route for this order…",
     "back": "Back to the normal route",
     "none": "No line with a product yet.",
-    "floorChanged": "Changed on the floor"
+    "floorChanged": "Changed on the floor",
+    "floorChange": "Changed on the floor: {baskets} · why: {why}",
+    "floorWhy": {
+      "NOT_NEEDED": "not needed here",
+      "REDO": "work again",
+      "CUSTOMER": "the customer asked",
+      "OTHER": "other"
+    }
   }
 }

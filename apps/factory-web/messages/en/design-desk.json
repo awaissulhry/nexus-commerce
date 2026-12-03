@@ -71,7 +71,8 @@
     "none": "No worker waits for you.",
     "state": {
       "ASKED": "Asked",
-      "TAKEN": "Works on it"
+      "TAKEN": "Works on it",
+      "WITH_CUSTOMER": "With the customer"
     },
     "take": "I take it",
     "done": "Done — tell the worker…",

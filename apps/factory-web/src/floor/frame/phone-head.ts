@@ -106,6 +106,15 @@ export interface PickDeps {
   readonly leader?: boolean
 }
 
+/**
+ * owr-s5-f3 (look18 N1; a gap in owr-s5-44): the person the floor's reads work for — the signed-in worker once their session has its
+ * grants. A first sign-in with a temporary PIN has NONE until the PIN is changed (A/platform/auth/floor/store.ts floorGrantsOf: every
+ * read answers 403), and the worker id does not change with the PIN; so null until then, and the change of PIN changes this value: the
+ * departments are read again (useDepartments' `key`) and the head asks its department and team once more.
+ */
+export const workingPersonOf = (me: { readonly worker: { readonly id: string }; readonly pinMustChange: boolean } | null | undefined): string | null =>
+  me && !me.pinMustChange ? me.worker.id : null
+
 type Pick = { readonly open: boolean; readonly stations: DepartmentPickModel['stations']; readonly problem: DepartmentPickModel['problem']; readonly busy: boolean; readonly departmentId: string | null }
 const CLOSED: Pick = { open: false, stations: null, problem: null, busy: false, departmentId: null }
 

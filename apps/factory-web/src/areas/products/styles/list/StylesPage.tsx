@@ -7,9 +7,10 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { archiveStyle, countStyles, createStyle, listBrands, listScales, listStyles, startRevision, updateStyle } from '../api'
+import { listTypes } from '../../settings/api'
 import { abilitiesOf, grainsOf, stylesCsv, viewOf, viewQuery } from '../model'
 import { readProblem, writeProblem } from '../problems'
-import { CHIP_VIEWS, CODE_TRIES, codeFromName, codeTry, isFamily, whoQuery, type NewStyleDraft, type NewStyleModel, type StyleFilters, type StylesListViewModel } from './list-model'
+import { CHIP_VIEWS, CODE_TRIES, codeFromName, codeTry, isFamily, isTypeId, whoQuery, type NewStyleDraft, type NewStyleModel, type StyleFilters, type StylesListViewModel, type TypeChip } from './list-model'
 import { StylesListView } from './view/StylesListView'
 // owb-pd4 (step 4.1): the picture column's looks.
 import { useGalleryLooks } from '../gallery/use-gallery-looks'
@@ -20,10 +21,9 @@ import { NO_GATE, unreadIds, type ListGate, type SeasonResult } from './depth/mo
 // B-TH-251: "Add to project" on the selected styles.
 import { useAddToProject } from '../../projects/add-to/use-add-to-project'
 
-const PRODUCT_TYPES = ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER']
 const PPE_CATEGORIES = ['NOT_PPE', 'CATEGORY_I', 'CATEGORY_II', 'CATEGORY_III']
 
-/** The filters in the address (`?view=waiting&type=JACKET&ppe=CATEGORY_II&brand=<customer>&q=…`), so a filtered list can be shared. */
+/** The filters in the address (`?view=waiting&type=<product type id>&ppe=CATEGORY_II&brand=<customer>&q=…`), so a filtered list can be shared. */
 function filtersOf(params: URLSearchParams | null): StyleFilters {
   const type = params?.get('type') ?? ''
   const ppe = params?.get('ppe') ?? ''
@@ -31,7 +31,7 @@ function filtersOf(params: URLSearchParams | null): StyleFilters {
   const brand = (params?.get('brand') ?? '').trim().slice(0, 64)
   // owb-pd5 (step 5.0): our range or made for a customer (pd4s `family=`).
   const family = params?.get('family')
-  return { view: viewOf(params?.get('view')), q: params?.get('q') ?? '', type: PRODUCT_TYPES.includes(type) ? type : '', ppe: PPE_CATEGORIES.includes(ppe) ? ppe : '', brand, family: !brand && isFamily(family) ? family : '' }
+  return { view: viewOf(params?.get('view')), q: params?.get('q') ?? '', type: isTypeId(type) ? type : '', ppe: PPE_CATEGORIES.includes(ppe) ? ppe : '', brand, family: !brand && isFamily(family) ? family : '' }
 }
 
 function searchOf(filters: StyleFilters): string {
@@ -46,11 +46,13 @@ function searchOf(filters: StyleFilters): string {
   return text ? `?${text}` : ''
 }
 
-function emptyDraft(companyId: string | null): NewStyleDraft {
+/** owr-s4-f1: a new product starts on the factory's first own product type (none: a jacket, as before). */
+function emptyDraft(companyId: string | null, type: TypeChip | undefined): NewStyleDraft {
   return {
     companyId,
     name: '',
-    productType: 'JACKET',
+    productType: type?.productType ?? 'JACKET',
+    productTypeProfileId: type?.id ?? null,
     season: '',
     brandPartyId: null,
     range: { sizeScaleId: '', sizes: [], baseSize: null },
@@ -94,6 +96,15 @@ function StylesContainer() {
   const [notice, setNotice] = useState<StylesListViewModel['notice']>(null)
   const [busy, setBusy] = useState(false)
   const [newStyle, setNewStyle] = useState<NewStyleModel | null>(null)
+  // owr-s4-f1 (finish row 1): the factory's own product types (ACTIVE), the type chips of the list and of "A new product".
+  const [types, setTypes] = useState<readonly TypeChip[] | null>(null)
+  useEffect(() => {
+    const stop = new AbortController()
+    listTypes(api, companyId, stop.signal)
+      .then((all) => setTypes(all.filter((type) => type.status === 'ACTIVE').map((type) => ({ id: type.id, name: type.name, productType: type.productType }))))
+      .catch(() => setTypes((current) => (stop.signal.aborted ? current : [])))
+    return () => stop.abort()
+  }, [api, companyId])
   const readSeq = useRef(0)
   // B-W2b-237: the gate summed up for the rows on screen (25 per call), read again when the rows are read again.
   const [gate, setGate] = useState<ListGate>(NO_GATE)
@@ -102,7 +113,7 @@ function StylesContainer() {
   const addToProject = useAddToProject('Style', false) // B-TH-251
 
   const query = useCallback(
-    (from: StyleFilters, at: string | null) => ({ ...viewQuery(from.view), q: from.q, productType: from.type || undefined, ppeCategory: from.ppe || undefined, ...whoQuery(from), cursor: at }),
+    (from: StyleFilters, at: string | null) => ({ ...viewQuery(from.view), q: from.q, productTypeProfileId: from.type || undefined, ppeCategory: from.ppe || undefined, ...whoQuery(from), cursor: at }),
     [],
   )
 
@@ -257,7 +268,7 @@ function StylesContainer() {
       if (askedNew) router.replace(`${pathname}${searchOf(filters)}`)
       return
     }
-    setNewStyle({ draft: emptyDraft(companyId), scales: null, brands: null, busy: false, problem: null, refused: [] })
+    setNewStyle({ draft: emptyDraft(companyId, types?.[0]), scales: null, brands: null, busy: false, problem: null, refused: [] })
     listScales(api, companyId)
       .then((scales) =>
         setNewStyle((current) =>
@@ -285,6 +296,7 @@ function StylesContainer() {
           code: codeTry(codeFromName(draft.name), attempt),
           name: draft.name.trim(),
           productType: draft.productType,
+          productTypeProfileId: draft.productTypeProfileId,
           season: draft.season.trim() || null,
           brandPartyId: draft.brandPartyId,
           sizeScaleId: draft.range.sizeScaleId,
@@ -317,6 +329,7 @@ function StylesContainer() {
     grains,
     looks,
     filters,
+    types,
     rows,
     tiles,
     updates,

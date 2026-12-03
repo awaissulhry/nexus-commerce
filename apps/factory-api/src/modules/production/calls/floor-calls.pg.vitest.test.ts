@@ -301,6 +301,16 @@ describe('the floor’s asks to the designer (S2’s Design desk) and "An answer
 
     await takeAsk(managerCaller, askCallId, freshKey())
     expect((await managerCaller.withClient((db) => openDesignerAsks(db, { companyId: A.companyA })))[0]!.state).toBe('TAKEN')
+    // owr-s5-f1 (FLOOR finish audit rows 1-2): the basket's department now, and WITH_CUSTOMER once the office passed it to the customer
+    // (the order page's ask-customer step writes these two columns; here by the admin, as the test's other set-ups).
+    const taken = (await managerCaller.withClient((db) => openDesignerAsks(db, { companyId: A.companyA })))[0]!
+    expect(taken.customerAskedAt).toBeNull()
+    expect(taken.department === null || typeof taken.department.shortName === 'string').toBe(true)
+    await admin('UPDATE "HelpCall" SET "customerAskedAt" = now(), "customerAskedById" = $2 WHERE id = $1', [askCallId, A.actor])
+    const relayed = (await managerCaller.withClient((db) => openDesignerAsks(db, { companyId: A.companyA })))[0]!
+    expect(relayed).toMatchObject({ callId: askCallId, state: 'WITH_CUSTOMER' })
+    expect(typeof relayed.customerAskedAt).toBe('string')
+    expect(keysOf(relayed).filter((key) => PERSON_KEYS.test(key))).toEqual([])
     await answerAsk(managerCaller, askCallId, 'The logo is on page 2 of the design.', freshKey())
     expect((await callRow(askCallId))).toMatchObject({ status: 'SOLVED', resolutionNote: 'The logo is on page 2 of the design.' })
     expect(await managerCaller.withClient((db) => openDesignerAsks(db, { companyId: A.companyA }))).toEqual([])

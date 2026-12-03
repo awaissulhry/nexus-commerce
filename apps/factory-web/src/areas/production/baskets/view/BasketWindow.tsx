@@ -14,6 +14,7 @@ import type { BasketRead, BoardCard, MoveReason } from '../api'
 import { MOVE_REASONS } from '../api'
 import { BASKETS_NAMESPACE, basketWordsOf, customerWords, departmentOf, leatherWordOf, moveRow, orderHref, windowNumberOf, type MoveTarget } from '../model'
 import '../../../../lib/dept-solid/dept-solid.css'
+import { basketNameOf } from '../../../../lib/production/basket-name'
 
 /**
  * owb-fl9 step 1, owb-fl-lm3b (look match: P/office.js modal 'basket'; P/ui.js basketCardPrint) — the basket window, centred (a bottom
@@ -96,7 +97,7 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
     <WindowShell
       open
       onClose={actions.onClose}
-      title={t('window.title', { code: card.code })}
+      title={t('window.title', { code: basketNameOf(card.code) })}
       icon={Package}
       tone="cyan"
       size="xl"
@@ -231,9 +232,9 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
           </div>
           <div className="fw-bb-cardprev">
             <div className="fw-bb-cardprev-top">
-              <span className="fw-bb-cardprev-qr">{model.qr ? <img src={model.qr} alt={t('window.qrOf', { code: card.code })} /> : null}</span>
+              <span className="fw-bb-cardprev-qr">{model.qr ? <img src={model.qr} alt={t('window.qrOf', { code: basketNameOf(card.code) })} /> : null}</span>
               <span className="fw-bb-cardprev-text">
-                <bdi className="fw-bb-cardprev-id">{card.code}</bdi>
+                <bdi className="fw-bb-cardprev-id">{basketNameOf(card.code)}</bdi>
                 {words ? <span className="fw-bb-cardprev-words">{words}</span> : null}
                 <span className="fw-bb-cardprev-due">{dueWords ? t('window.cardDue', { code: card.customer?.code ?? card.customerCode ?? '', date: dueWords }) : (card.customer?.code ?? card.customerCode ?? '')}</span>
               </span>

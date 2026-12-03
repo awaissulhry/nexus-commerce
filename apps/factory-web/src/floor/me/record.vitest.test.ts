@@ -7,7 +7,7 @@ import { LOCALES } from '../../lib/i18n/locales'
 import { CATALOGUE, messagesFor, URDU } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import type { QueueItem } from '../queue/model'
-import { myRecordOf, RECORD_MAX, RECORD_WHATS, recordWhatOf, type RecordRow } from './record'
+import { FLOOR_GIVE_KIND, FLOOR_ROUTE_KIND, myRecordOf, RECORD_MAX, RECORD_WHATS, recordNamedNow, recordWhatOf, sentAskOf, type RecordRow, type SentAction } from './record'
 import { MeView, type MeModel } from './view/MeView'
 
 /**
@@ -178,5 +178,70 @@ describe('Me draws the list (P/floor.js logRow)', () => {
     // owr-s5-39 step 8 (pin moved): Me names the record's departments in the floor's language of now (recordNamedNow).
     expect(container).toContain('record: recordNamedNow(myRecordOf(queueSnapshot.items, me.worker.id, sent), factory),')
     expect(readFileSync(new URL('./me.css', import.meta.url), 'utf8')).not.toContain('.fw-me-record')
+  })
+})
+
+describe('owr-s5-f2 — My record names an ask, a give and a route change (FLOOR finish audit row 4; P core.js:656, fplus.js:229, fsteps.js:101)', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 3, 9, minute)).toISOString()
+  const sent = (id: string, minute: number, extra: Partial<SentAction>): SentAction => ({ id, kind: 'andon.call.send', code: 'B-0000CV', step: null, occurredAt: at(minute), workerId: 'w-1', ...extra })
+  // Me's model and drawing, as the list's own tests make them ('Me draws the list')
+  const model = (record: readonly RecordRow[]): MeModel => ({ name: 'Omar Operator', role: 'WORKER', profile: null, state: 'ready', departments: [], department: null, languageName: 'English', settings: { large: false, sound: true }, record, locale: 'en', jobs: [] })
+  const draw = (m: MeModel, locale: 'en' | 'ur' = 'en') =>
+    renderToString(createElement(FloorWordsProvider, { locale }, createElement(I18nProvider, { locale: 'en', messages: messagesFor(locale, ['floor', 'floor-help2']) }, createElement(MeView, { model: m, onAction: () => undefined }))))
+  const STITCH = { no: 4, name: 'Stitching' }
+  const QUALITY = { no: 5, name: 'Quality' }
+  const PACK = { no: 6, name: 'Packing' }
+
+  it('an ask is "Ask to the designer" (or the team leader: picked, or by its code) with what was asked — no longer "Problem · Told"', () => {
+    expect(sentAskOf({ kind: 'andon.call.send', typeCode: 'ASK_LOGO' })).toEqual({ what: 'askDesigner', to: null, askKind: 'ASK_LOGO' })
+    expect(sentAskOf({ kind: 'andon.call.send', typeCode: 'ASK_LOGO', askTo: 'TEAM_LEADER' })).toEqual({ what: 'askLeader', to: null, askKind: 'ASK_LOGO' })
+    expect(sentAskOf({ kind: 'andon.call.send', typeCode: 'ASK_ACCESS' })?.what).toBe('askLeader')
+    expect(sentAskOf({ kind: 'andon.call.send', typeCode: 'DAMAGED' })).toBeNull()
+    const [ask] = myRecordOf([], 'w-1', [sent('s-1', 1, { typeCode: 'ASK_LOGO', askTo: 'DESIGNER' })])
+    expect(ask).toMatchObject({ what: 'askDesigner', askKind: 'ASK_LOGO', to: null, problemKind: null, code: 'B-0000CV', ticks: 'office' })
+    // a problem stays a problem with its kind
+    expect(myRecordOf([], 'w-1', [sent('s-2', 2, { typeCode: 'DAMAGED' })])[0]).toMatchObject({ what: 'problem', problemKind: 'DAMAGED' })
+    expect(myRecordOf([], 'w-1', [sent('s-2', 2, { typeCode: 'DAMAGED' })])[0]!.askKind ?? null).toBeNull()
+  })
+
+  it('a give names the person; a route change its steps before → after (kept on this device only); a bad stored shape shows nothing of it', () => {
+    const rows = myRecordOf([], 'w-1', [
+      sent('g-1', 3, { kind: FLOOR_GIVE_KIND, givenTo: 'Petra Printer' }),
+      sent('r-1', 4, { kind: FLOOR_ROUTE_KIND, routeFrom: [STITCH, QUALITY, PACK], routeTo: [STITCH, PACK] }),
+      sent('r-2', 5, { kind: FLOOR_ROUTE_KIND, routeFrom: 'junk', routeTo: [{ no: 'x' }] }),
+    ])
+    expect(rows.find((row) => row.id === 'g-1')).toMatchObject({ what: 'given', givenTo: 'Petra Printer', code: 'B-0000CV' })
+    expect(rows.find((row) => row.id === 'r-1')).toMatchObject({ what: 'route', routeFrom: [STITCH, QUALITY, PACK], routeTo: [STITCH, PACK] })
+    expect(rows.find((row) => row.id === 'r-2')).toMatchObject({ what: 'route', routeFrom: null, routeTo: null })
+    expect(recordWhatOf(FLOOR_GIVE_KIND, {}).what).toBe('given')
+    expect(recordWhatOf(FLOOR_ROUTE_KIND, {}).what).toBe('route')
+    // the steps are named in the floor's language of now (as the other departments of a row)
+    const named = recordNamedNow(myRecordOf([], 'w-1', [sent('r-3', 6, { kind: FLOOR_ROUTE_KIND, routeFrom: [{ ...QUALITY, id: 'd-5' }], routeTo: [{ ...PACK, id: 'd-6' }] })]), [{ id: 'd-5', shortName: 'کوالٹی' }, { id: 'd-6', shortName: 'پیکنگ' }])
+    expect(named[0]!.routeFrom).toEqual([{ ...QUALITY, id: 'd-5', name: 'کوالٹی' }])
+  })
+
+  it('the lines draw P\'s words — in English and in Urdu (the two-line words)', () => {
+    const rows = myRecordOf([], 'w-1', [
+      sent('s-1', 1, { typeCode: 'ASK_LOGO', askTo: 'DESIGNER' }),
+      sent('g-1', 3, { kind: FLOOR_GIVE_KIND, givenTo: 'Petra Printer' }),
+      sent('r-1', 4, { kind: FLOOR_ROUTE_KIND, routeFrom: [STITCH, QUALITY, PACK], routeTo: [STITCH, PACK] }),
+    ])
+    const html = draw(model(rows))
+    expect(html).toContain('Ask to the designer')
+    expect(html).toContain('Logo missing')
+    expect(html).toContain('Given to')
+    expect(html).toContain('Petra Printer')
+    expect(html).toContain('Route changed')
+    expect(html).toContain('Stitching → Quality → Packing')
+    expect(html).not.toContain('Told')
+    const urdu = draw(model(rows), 'ur')
+    for (const word of ['مدد مانگی', 'کس کو دیا', 'راستہ بدلا']) expect(urdu).toContain(word)
+  })
+
+  it('the three acts note their line on the device only (never sent): the ask its answerer, the give its person, the route its steps', () => {
+    const src = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(src('../basket/help/HelpWindow.tsx')).toContain("...(group === 'ASK' ? { askTo: whom } : {})")
+    expect(src('../leader/GiveWindow.tsx')).toMatch(/addSent\(sentEntryOf\(FLOOR_GIVE_KIND, \{ code \}, answer\.value\.assignment\.id, me\.worker\.id, new Date\(\), \{ code, givenTo: personLabel\(person, index, words\) \}\)\)/)
+    expect(src('../basket/steps/StepsWindow.tsx')).toContain('addSent(sentEntryOf(FLOOR_ROUTE_KIND,')
   })
 })
