@@ -256,15 +256,15 @@ export function firstBlocker(gate: Pick<GateView, 'items'>): GateItemCode | null
 
 /** Why "Release revision N" (or "Release more") is held, or null when it would go. */
 /**
- * owr-s4-f10 (the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): "Release anyway" is offered when
- * a draft is held ONLY by blockers that may be overridden (no CE class) — the person writes why (3 to 500 characters), the audit keeps it.
+ * owr-s4-ea (BLOCKS.md E1–E4 + F10; the override kit): "Release as is…" is offered when a draft is held ONLY by stops that may be passed
+ * (release/gate RELEASE_OVERRIDABLE: no BOM line or routing step, BOM figures to confirm, 0 minutes, no leather, no CE class) and the
+ * person holds product.release.override — the kit's window asks the reason; the audit keeps it.
  */
-export function releaseAnywayOf(state: ReleaseState, can: Pick<StyleAbilities, 'release'>): boolean {
-  if (!can.release || state.mode !== 'release' || state.gate.status !== 'ready' || state.busy || state.previewing) return false
+export function releaseAnywayOf(state: ReleaseState, can: Pick<StyleAbilities, 'release' | 'releaseOverride'>): boolean {
+  if (!can.release || !can.releaseOverride || state.mode !== 'release' || state.gate.status !== 'ready' || state.busy || state.previewing) return false
   const gate = state.gate.value
   return gate.revision.status === 'DRAFT' && gate.mayRelease && !gate.releasable && releasableAnyway(gate.blockers)
 }
-export const ANYWAY_REASON = { min: 3, max: 500 } as const
 
 export function releaseGateHeld(state: ReleaseState, style: Pick<StyleView, 'status'>, can: Pick<StyleAbilities, 'release'>): Say | null {
   if (!can.release) return studio('held.noRelease')

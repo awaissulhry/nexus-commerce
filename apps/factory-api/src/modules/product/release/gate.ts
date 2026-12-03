@@ -2,7 +2,10 @@ import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCT_BOM_RELEASE } from '@nexus/factory-domain/product/bom/permissions'
 import type { GateQuery, GateView } from '@nexus/factory-domain/product/release/contracts'
-import { effectsOf, OVERRIDABLE_FINDINGS, releaseGate, type GateFinding, type ReleaseGate } from '@nexus/factory-domain/product/release/gate'
+import { effectsOf, inReleaseScope, releaseChecksOf, releaseGate, type GateFinding, type ReleaseGate } from '@nexus/factory-domain/product/release/gate'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { passChecks } from '../../../platform/overrides/overrides'
+import { releaseBlocked, type ReleaseIssue } from '../bom/store'
 import { isWhole, sameScope, scopeWords, waitingWords, type ReleaseScope, type ScopeStyle } from '@nexus/factory-domain/product/release/scope'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
@@ -132,17 +135,27 @@ export interface GatedRelease {
  * words; otherwise the score and the scope go into the release's UPDATE and its event, and one audit row keeps the score,
  * the scope and every warning the person released over ("the product release gate is a person").
  */
-export async function releaseGateInCommand(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string | null; readonly overrideReason?: string | undefined }): Promise<GatedRelease> {
+export async function releaseGateInCommand(
+  tools: CommandTools,
+  target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string | null; readonly override?: OverrideInput | null | undefined; readonly w1?: readonly ReleaseIssue[] },
+): Promise<GatedRelease & { readonly overridden: readonly CheckResult[] }> {
   const { tx } = tools
   const style = await tx.style.findUniqueOrThrow({ where: { id: target.styleId }, select: STYLE_COLUMNS })
   const revision = await findRevision(tx, target.styleId, target.revisionId)
   const loaded = await loadGate(tx as Reader, style, revision, { today: businessDate(tools.now), actor: null })
   const gate = releaseGate(loaded.facts)
-  // owr-s4-f10 (the Owner, 2026-12-04: everything in manufacturing may be overridden): a blocker of OVERRIDABLE_FINDINGS (no CE class)
-  // is released past with a written reason ("Release anyway"); any other blocker still refuses. The audit row keeps what was overridden.
-  const hard = gate.blockers.filter((finding) => !OVERRIDABLE_FINDINGS.has(finding.code))
-  const overridden = target.overrideReason ? gate.blockers.filter((finding) => OVERRIDABLE_FINDINGS.has(finding.code)) : []
-  if (hard.length > 0 || overridden.length < gate.blockers.length - hard.length) throw gateRefusal(revision.revision, gate.blockers)
+  // owr-s4-ea E5 (BUG): a partial release checks only the cells it releases (W1's stops and the gate's).
+  const w1 = (target.w1 ?? []).filter((issue) => inReleaseScope(issue, loaded.asked))
+  const blockers = gate.blockers.filter((finding) => inReleaseScope(finding.cell, loaded.asked))
+  // owr-s4-ea E1–E4 + F10 (BLOCKS.md flow E; the override kit): W1's stops and the gate's in ONE pass. A hard stop refuses as today, in
+  // its own words; when every stop may be passed (RELEASE_OVERRIDABLE), the kit's 409 asks for a reason, and with one the release goes
+  // ("Release as is"): every audit row of the act carries `overridden: { codes, reason }` (core/command).
+  const checks = releaseChecksOf([...w1, ...blockers])
+  if (checks.some((check) => !check.overridable)) {
+    if (w1.length > 0) throw releaseBlocked(w1)
+    throw gateRefusal(revision.revision, blockers)
+  }
+  const overridden = await passChecks(tools, checks, target.override)
   tools.audit({
     action: 'product.release.gate',
     recordType: 'StyleRevision',
@@ -156,8 +169,7 @@ export async function releaseGateInCommand(tools: CommandTools, target: { readon
       releasedSizes: [...loaded.asked.sizes],
       items: gate.items.filter((item) => item.state !== 'OK').map((item) => ({ code: item.code, state: item.state })),
       warnings: gate.warnings.map((finding) => ({ code: finding.code, message: finding.message })),
-      ...(overridden.length > 0 ? { releasedAnyway: { reason: target.overrideReason, findings: overridden.map((finding) => ({ code: finding.code, message: finding.message })) } } : {}),
     },
   })
-  return { completenessPct: gate.completenessPct, scope: loaded.asked }
+  return { completenessPct: gate.completenessPct, scope: loaded.asked, overridden }
 }

@@ -469,10 +469,7 @@
     "note": "What changed (optional)",
     "noteHint": "Kept with the revision and in the history.",
     "anyway": {
-      "go": "Release anyway",
-      "reason": "Why release it anyway?",
-      "hint": "Only what may be overridden holds this release. The reason is kept with the release. The CE label still needs the class before any sale.",
-      "held": "Write why first (3 characters or more)."
+      "go": "Release as is…"
     }
   },
   "startRevision": {

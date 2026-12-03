@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import { ROUTING_ISSUE_CODES } from '../routing/rules'
 import { sameMinutes } from '../routing/operations'
 import { decimalText } from '../units/units'
@@ -405,13 +406,46 @@ const ATTRIBUTE_WORDS: Readonly<Record<string, string>> = Object.freeze({
 })
 
 /**
- * owr-s4-f10 (the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): the blockers a person may
- * release past with a written reason ("Release anyway"; the audit keeps it). Still "things before release" on every screen. The law's
- * gate is later: a CE label of a product made to EN 17092 needs its class (compliance/labels/rules.ts), so no sale goes out without it.
+ * owr-s4-ea (BLOCKS.md flow E, the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden"; the override kit):
+ * the release's stops a person who holds product.release.override may pass with a written reason ("Release as is"; the audit keeps the
+ * reason and the codes) — still "things before release" on every screen:
+ *   E1  no BOM line (NO_LINES), no routing step (NO_STEPS: one scanned "Make" step goes on the revision, so the work order keeps a scan point)
+ *   E2  BOM figures to confirm: a quantity not above 0, a size without its quantity, every size 0, wastage outside 0–60 %, a colourway
+ *       without its colour, a material or colour archived since it was chosen
+ *   E3  a routing step with 0 standard minutes (capacity and labour cost count 0)
+ *   E4  no leather on a protective product (NO_LEATHER)                       F10  no CE class on a PPE product (NO_CE_CLASS)
+ * Every other stop stays hard (BLOCKS.md KEEP: E6 the scan model, E7 a blocked material, E8 the structure, E9 nothing to make / the scope,
+ * units that do not convert, a size outside the range; E10 a change order waits for the next PR). The law's gates stay later: a CE label of
+ * a product made to EN 17092 needs its class (compliance/labels/rules.ts), the work order the PPE certificate.
  */
-export const OVERRIDABLE_FINDINGS: ReadonlySet<GateFindingCode> = new Set<GateFindingCode>(['NO_CE_CLASS'])
-/** Every blocker may be released past with a reason: "Release anyway" is offered (none held by a hard check). */
-export const releasableAnyway = (blockers: readonly Pick<GateFinding, 'code'>[]): boolean => blockers.length > 0 && blockers.every((entry) => OVERRIDABLE_FINDINGS.has(entry.code))
+export const RELEASE_OVERRIDABLE: ReadonlySet<string> = new Set([
+  'NO_LINES',
+  'NO_STEPS',
+  'QUANTITY_NOT_POSITIVE',
+  'SIZE_QUANTITY_MISSING',
+  'SIZE_QUANTITIES_ALL_ZERO',
+  'WASTAGE_OUT_OF_RANGE',
+  'COLOUR_MISSING',
+  'MATERIAL_ARCHIVED',
+  'COLOUR_ARCHIVED',
+  'MINUTES_NOT_POSITIVE',
+  'NO_LEATHER',
+  'NO_CE_CLASS',
+])
+/** The release's stops as the kit's checks (the first finding of each code; its words as today). */
+export function releaseChecksOf(stops: readonly { readonly code: string; readonly message: string }[]): CheckResult[] {
+  const seen = new Map<string, CheckResult>()
+  for (const stop of stops) if (!seen.has(stop.code)) seen.set(stop.code, { code: stop.code, words: stop.message, overridable: RELEASE_OVERRIDABLE.has(stop.code) })
+  return [...seen.values()]
+}
+/**
+ * owr-s4-ea E5 (BLOCKS.md BUG; PRD-191): a partial release checks only the cells it releases — a stop about a size or a colourway the
+ * scope leaves out does not hold it (an empty side of the scope: every colourway, every size).
+ */
+export const inReleaseScope = (cell: { readonly size: string | null; readonly colourwayId: string | null }, scope: { readonly colourwayIds: readonly string[]; readonly sizes: readonly string[] }): boolean =>
+  (scope.sizes.length === 0 || cell.size === null || scope.sizes.includes(cell.size)) && (scope.colourwayIds.length === 0 || cell.colourwayId === null || scope.colourwayIds.includes(cell.colourwayId))
+/** Every blocker may be passed with a reason: "Release as is…" is offered (none held by a hard stop). */
+export const releasableAnyway = (blockers: readonly { readonly code: string }[]): boolean => blockers.length > 0 && blockers.every((entry) => RELEASE_OVERRIDABLE.has(entry.code))
 
 /** owr-s4-f10 (W3): the gate's words for a product made as PPE without its CE class (the screens: "No CE class is chosen"). */
 export const NO_CE_CLASS_MESSAGE = 'No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.'

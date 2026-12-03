@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../lib/api/client'
 import { releaseRevision, type BomView } from '../api'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { readGate, setScope, type GateView } from './api'
 import { pickOf, readFault, scopeToSend, togglePick, WHOLE, writeFault, type ReleaseState, type ScopePick } from './model'
 
@@ -23,8 +24,8 @@ export interface ReleaseActions {
   onPartial?: (open: boolean) => void
   onToggle?: (side: 'colourway' | 'size', id: string) => void
   onSuggested?: () => void
-  /** owr-s4-f10: `overrideReason` — "Release anyway" (the blockers left may all be overridden). */
-  onRelease?: (changeNote: string, overrideReason?: string) => Promise<boolean>
+  /** owr-s4-ea: `override` — "Release as is" (every stop left may be passed; the kit's reason and codes). */
+  onRelease?: (changeNote: string, override?: OverrideInput) => Promise<boolean>
   onWiden?: () => Promise<boolean>
   onRetry?: () => void
   onClose?: () => void
@@ -155,7 +156,7 @@ export function useReleaseGate({
       read(current.gate.status === 'ready' ? current.pick : null, current.gate.status !== 'ready')
     },
     onClose,
-    onRelease: async (changeNote, overrideReason) => {
+    onRelease: async (changeNote, override) => {
       const current = stateRef.current
       const gate = gateOf()
       if (!open || !current || !gate) return false
@@ -166,7 +167,7 @@ export function useReleaseGate({
           let version = Math.max(gate.revision.version, latest?.version ?? 0)
           const send = scopeToSend(current, gate)
           if (send) version = (await setScope(api, styleId, { id: open.revisionId, version }, send)).revision.version
-          await onReleased(await releaseRevision(api, styleId, { id: open.revisionId, version }, changeNote || undefined, overrideReason || undefined))
+          await onReleased(await releaseRevision(api, styleId, { id: open.revisionId, version }, changeNote || undefined, override))
         } catch (error) {
           setState((now) => (now ? { ...now, problem: writeFault(error) } : now))
           throw error
