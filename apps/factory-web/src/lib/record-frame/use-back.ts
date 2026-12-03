@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { backPlaceOf, type BackInput, type BackPlace } from './back'
+import { placeNameOf } from './place-names'
 
 /** The browser's Navigation API, read where the browser has it (a browser without it: no history is read, the band keeps its list). */
 interface HistoryEntries {
@@ -36,7 +37,10 @@ export function useBackPlace(input: BackInput): BackPlace | null {
   const [read, setRead] = useState<{ readonly key: string; readonly place: BackPlace | null } | null>(null)
   useEffect(() => {
     const nav = (window as unknown as { navigation?: HistoryEntries }).navigation
-    setRead({ key, place: backPlaceOf(previousAddresses(nav), { prefix: input.prefix, here: input.here, customer: customerId && customerName ? { id: customerId, name: customerName } : null }) })
+    const place = backPlaceOf(previousAddresses(nav), { prefix: input.prefix, here: input.here, customer: customerId && customerName ? { id: customerId, name: customerName } : null })
+    // owr-b-59 (row 2): the name the place gave itself when it was open (an order's number, a customer's name, a menu label)
+    const named = place && !place.name ? placeNameOf(place.href) : null
+    setRead({ key, place: place && named ? { ...place, name: named } : place })
   }, [key, input.prefix, input.here, customerId, customerName])
   return read !== null && read.key === key ? read.place : null
 }

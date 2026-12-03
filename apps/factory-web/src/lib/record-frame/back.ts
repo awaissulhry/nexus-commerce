@@ -9,7 +9,10 @@
 export interface BackPlace {
   readonly href: string
   readonly kind: BackKind
-  /** The customer's name when the place is this order's customer page (else absent: the kind's word says it). */
+  /**
+   * The place's own name: the name it gave itself when it was open (owr-b-59, place-names.ts: an order's number, a customer's name,
+   * a menu page's label), or this order's customer's; absent: the kind's word says it.
+   */
   readonly name?: string
 }
 
