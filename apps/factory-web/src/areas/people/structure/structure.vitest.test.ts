@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import type { Department } from '../../../lib/department/model'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { pictureOf, toneOfName } from '../../../lib/people-picture/model'
@@ -8,7 +9,7 @@ import { sourceOfPicture, type ApiPicture } from '../../../lib/people-picture/sc
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { chipClassesOf, chipsOf, inOrder } from '../../_shared/record-frame/band-testing'
 import type { ApiClient } from '../../../lib/api/client'
-import { getEmployeeFacts, type EmployeeFacts, type PersonRow } from './api'
+import { getEmployeeCanWorkIn, getEmployeeFacts, type EmployeeFacts, type PersonRow } from './api'
 import { designScreen, LIA_RECORD, PEOPLE, UNITS } from './fixtures'
 import { designScreen as windowsScreen } from './windows/fixtures'
 import {
@@ -83,6 +84,9 @@ import { UnitProfileView } from './view/UnitProfileView'
 const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const tree = treeOf(UNITS, PEOPLE)
 const node = (id: string) => tree.byId.get(id)!
+// owr-s3-fin1: two made-up departments, as every department chip reads one
+const CUTTING = { no: 2, tone: 'orange' as const, icon: 'scissors', name: 'Cutting', shortName: 'Cutting', id: 'd-cut' }
+const STITCHING = { no: 4, tone: 'cyan' as const, icon: 'shirt', name: 'Stitching', shortName: 'Stitching', id: 'd-stitch' }
 
 describe('8.1 the tree from the flat read', () => {
   it('owb-ss-lm3a: the levels (the top counted), the zoom steps and Fit (50 % … 100 %, steps of 5)', () => {
@@ -423,19 +427,18 @@ describe('owb-ss-lm3e look match: section marks, window tiles, the person band, 
     expect(source('../../production/teams/teams.css')).toContain('.fw-tm-row.is-wide .fw-tm-row-acts')
   })
 
-  it('the person band: Lend… and Take the person out… only when allowed; Can work in = skill NAMES only (never a level)', () => {
+  it('the person band: Lend… and Take the person out… only when allowed; Can work in = DEPARTMENTS only (never a level)', () => {
     expect(textOf(omar())).not.toContain('Lend…')
     expect(textOf(omar())).not.toContain('Take the person out…')
     expect(textOf(omar())).not.toContain('Can work in')
-    const all = textOf(omar({ lend: true, takeOut: true, canWorkIn: ['Cutting', 'Stitching'] }))
+    const all = textOf(omar({ lend: true, takeOut: true, canWorkIn: [CUTTING, STITCHING] }))
     expect(all).toContain('Lend…')
     expect(all).toContain('Take the person out…')
     expect(all).toContain('Can work in')
     expect(all).toContain('Stitching')
-    expect(textOf(omar({ canWorkIn: [] }))).toContain('No skill is noted yet.')
     const api = source('./api.ts')
-    expect(api).toContain("level.skill.name")
-    expect(api).not.toMatch(/level\.level|assessed/)
+    expect(api).toContain('.then((answer) => answer.departments)')
+    expect(api).not.toMatch(/level\.level|assessed|level\.skill/)
     // owr-s3-5 step 4 (R6 B7): Take out starts today's leaver steps (people.leavers.manage only), never a bare team move.
     const page = source('./StructurePage.tsx')
     expect(page).toContain('startLeaving(api, employeeId, { lastWorkingDay: takeOut.lastDay })')
@@ -495,14 +498,16 @@ describe('owb-ss-lm3h look match: People table columns, Move every unit, New ord
     expect(choices.find((choice) => choice.node.unit.id === 't-kian')!.refusal).toEqual({ key: 'move.refused.self' })
   })
 
-  it('the People tab: Can work in (skill names) and Loan (to which team, until) per person; "—" when not known', () => {
-    const page = (canWorkIn: ReadonlyMap<string, readonly string[]> | null, loans: ReadonlyMap<string, { to: string; until: string }> | null) =>
-      textOf(render(createElement(UnitProfileView, { model: { path: '/w/demo/people/structure', prefix: '/w/demo', tab: 'people', state: 'ready', problem: null, node: node('t-lia'), record: LIA_RECORD, chain: chainOf(tree, 't-lia'), history: { rows: [], problem: null }, manage: false, people: false, addPerson: false, notice: null, canWorkIn, loans } })))
-    const known = page(new Map([['e-lia', ['Cutting', 'Stitching']]]), new Map([['e-lia', { to: 'Team Noor', until: '2026-12-01' }]]))
+  it('the People tab: Can work in (owr-s3-fin1: department chips, org.js:143) and Loan (to which team, until) per person; "—" when not known', () => {
+    const html = (canWorkIn: ReadonlyMap<string, readonly Department[]> | null, loans: ReadonlyMap<string, { to: string; until: string }> | null) =>
+      render(createElement(UnitProfileView, { model: { path: '/w/demo/people/structure', prefix: '/w/demo', tab: 'people', state: 'ready', problem: null, node: node('t-lia'), record: LIA_RECORD, chain: chainOf(tree, 't-lia'), history: { rows: [], problem: null }, manage: false, people: false, addPerson: false, notice: null, canWorkIn, loans } }))
+    const page = (canWorkIn: Parameters<typeof html>[0], loans: Parameters<typeof html>[1]) => textOf(html(canWorkIn, loans))
+    const known = page(new Map([['e-lia', [CUTTING, STITCHING]]]), new Map([['e-lia', { to: 'Team Noor', until: '2026-12-01' }]]))
     expect(known).toContain('Can work in')
     expect(known).toContain('Loan')
     expect(known).toContain('Stitching')
     expect(known).toContain('on loan to Team Noor until')
+    expect(html(new Map([['e-lia', [CUTTING, STITCHING]]]), null).match(/class="fw-dept-chip fw-dept-tone-[a-z]+"/g)).toEqual(['class="fw-dept-chip fw-dept-tone-orange"', 'class="fw-dept-chip fw-dept-tone-cyan"'])
     expect(page(null, null)).toContain('—')
   })
 
@@ -700,7 +705,7 @@ describe('owr-s3-14: the unit and person bands are the design band (BASE look B-
   }
   /** The words of the band's chips (chipsOf starts inside the chips' tag and may end inside the acts' one). */
   const wordsOf = (chips: string): string => textOf(chips.slice(chips.indexOf('>') + 1).replace(/<[^>]*$/, ''))
-  const FACTS: EmployeeFacts = { id: 'e-omar', name: 'Omar Ortis', site: { id: 'site-a1' }, jobRole: 'Worker', locale: 'en', startDate: '2024-03-01', phone: null, status: 'ACTIVE', version: 1, onLoan: false }
+  const FACTS: EmployeeFacts = { id: 'e-omar', name: 'Omar Ortis', site: { id: 'site-a1' }, jobRole: 'Worker', locale: 'en', startDate: '2024-03-01', phone: null, status: 'ACTIVE', version: 1, onLoan: false, onFloor: true }
   const unitPage = (over: Partial<typeof LIA_RECORD> = {}, manage = true) =>
     render(
       createElement(UnitProfileView, {
@@ -804,6 +809,11 @@ describe('owr-s3-14: the unit and person bands are the design band (BASE look B-
     expect(await getEmployeeFacts(apiOf(answer([{ state: 'PLANNED' }], 'LEFT')), 'e-omar')).toMatchObject({ status: 'LEFT', onLoan: false })
     expect(await getEmployeeFacts(apiOf(answer(undefined)), 'e-omar')).toMatchObject({ status: 'ACTIVE', onLoan: false })
     expect(JSON.stringify(await getEmployeeFacts(apiOf(answer([{ state: 'RUNNING', reason: 'y' }], 'ACTIVE')), 'e-omar'))).not.toContain('reason')
+    // owr-s3-fin1 (org.js:168 `floor`): a person with a floor sign-in works on the floor; only that yes / no is kept, never the count.
+    expect(await getEmployeeFacts(apiOf(answer([])), 'e-omar')).toMatchObject({ onFloor: false })
+    const onFloor = await getEmployeeFacts(apiOf({ ...answer([]), employee: { ...answer([]).employee, floor: { signIns: 1, badge: 'ACTIVE', notice: null } } }), 'e-omar')
+    expect(onFloor).toMatchObject({ onFloor: true })
+    expect(onFloor).not.toHaveProperty('floor')
     const page = source('./StructurePage.tsx')
     expect(page).toContain('const row = inTree ?? (left && personFacts ? leftRowOf(personFacts) : null)')
     expect(page).toContain('edit: rights.editPerson && !left,')
@@ -1098,5 +1108,53 @@ describe('owr-s3-17 (R5-1): Edit the profile opens on the picture\'s OWN colour 
     expect(Object.keys(draft).sort()).toEqual(['employeeId', 'locale', 'phone', 'role', 'since', 'version'])
     expect(Object.keys(personBodyOf(draft, true)).sort()).toEqual(['jobRole', 'locale', 'phone', 'startDate', 'version'])
     expect(source('./view/StructureWindows.tsx')).toContain("<PeoplePicture source={{ name: model.name, who: 'person' }} size=\"lg\" nameBeside />")
+  })
+})
+
+describe('owr-s3-fin1 (finish audit row 6, HIGH; org.js:176-177): "Can work in" names the person\'s departments in their tones', () => {
+  const omarRow = PEOPLE.find((each) => each.employeeId === 'e-omar')!
+  const FACTS = (onFloor: boolean): EmployeeFacts => ({ id: 'e-omar', name: 'Omar Ortis', site: { id: 'site-a1' }, jobRole: 'Worker', locale: 'en', startDate: '2024-03-01', phone: null, status: 'ACTIVE', version: 1, onLoan: false, onFloor })
+  const page = (canWorkIn: readonly Department[] | null, facts: EmployeeFacts | null, locale: 'en' | 'it' = 'en') =>
+    render(
+      createElement(PersonProfileView, {
+        model: { path: '/w/demo/people/structure', tab: 'overview', state: 'ready', problem: null, row: omarRow, line: [node('t-noor').unit], boss: null, facts, factsProblem: null, phone: false, history: { rows: null, problem: null }, edit: false, move: false, notice: null, canWorkIn },
+      }),
+      locale,
+    )
+  const section = (html: string) => {
+    const at = html.indexOf('id="can-work-in"')
+    const start = html.lastIndexOf('<section', at)
+    return html.slice(start, html.indexOf('</section>', at) + 10)
+  }
+
+  it('a department chip each, in its tone with its number and short name (stageChip short); no count on the section (P draws none)', () => {
+    const html = section(page([CUTTING, STITCHING], FACTS(true)))
+    expect(html.match(/class="fw-dept-chip fw-dept-tone-[a-z]+"/g)).toEqual(['class="fw-dept-chip fw-dept-tone-orange"', 'class="fw-dept-chip fw-dept-tone-cyan"'])
+    expect(textOf(html)).toContain('Cutting')
+    expect(textOf(html)).toContain('Stitching')
+    expect(html).toContain('class="fw-fs-depts"')
+    expect(html).not.toContain('fw-sec-n')
+    expect(textOf(html)).not.toMatch(/No department|does not work on the floor/)
+  })
+
+  it('none: a person of the floor reads "No department is chosen yet." (not quiet); anyone else "This person does not work on the floor." (quiet)', () => {
+    const floor = section(page([], FACTS(true)))
+    expect(textOf(floor)).toContain('No department is chosen yet.')
+    expect(floor).not.toContain('is-quiet')
+    const office = section(page([], FACTS(false)))
+    expect(textOf(office)).toContain('This person does not work on the floor.')
+    expect(office).toContain('is-quiet')
+    expect(textOf(section(page([], FACTS(false), 'it')))).toContain('Questa persona non lavora in reparto.')
+    expect(textOf(section(page([], FACTS(true), 'it')))).toContain('Ancora nessun reparto scelto.')
+    expect(textOf(section(page([], null)))).not.toMatch(/No department|does not work on the floor/) // the person not read yet: no answer
+  })
+
+  it('the read keeps the departments only — no level, no skill, no assessment', async () => {
+    const body = { employee: { id: 'e-omar' }, departments: [{ id: 'd-cut', number: 2, name: 'Cutting', shortName: 'Cutting', nameI18n: { it: 'Taglio' }, tone: 'orange', icon: 'scissors' }], levels: [{ skill: { name: 'Cut leather panels' }, level: 'EXPERT', assessedBy: 'Someone' }], authorisations: [] }
+    const api = { get: async (_path: string, options: { schema: { parse: (value: unknown) => unknown } }) => options.schema.parse(body) } as unknown as ApiClient
+    const read = await getEmployeeCanWorkIn(api, 'e-omar')
+    expect(read).toEqual([{ id: 'd-cut', number: 2, name: 'Cutting', shortName: 'Cutting', nameI18n: { it: 'Taglio' }, tone: 'orange', icon: 'scissors' }])
+    expect(JSON.stringify(read)).not.toMatch(/EXPERT|assessed|Cut leather/)
+    expect(source('./StructurePage.tsx')).toContain("canWorkIn: skillsRight ? (skills ? skills.map((row) => departmentOfAnswer(row, locale)) : null) : undefined,")
   })
 })

@@ -28,7 +28,7 @@
   },
   "cancel": {
     "act": "Annulla la spedizione",
-    "held": "Prima scrivi perché nel campo: lo storico lo tiene"
+    "reason": "I capi sono di nuovo liberi"
   },
   "owing": {
     "title": "Un pagamento dovuto è ancora aperto",
