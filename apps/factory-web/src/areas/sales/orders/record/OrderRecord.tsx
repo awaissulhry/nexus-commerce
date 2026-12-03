@@ -945,6 +945,13 @@ function RecordContainer({ orderId }: { orderId: string }) {
           if (value) loadParts(value)
         },
         onReload: () => void load(),
+        // owr-s3-fin2 (audit row 48; app.js:166 printCards): the order opens on Production, and the page says where the baskets start
+        onPrintStarted: (said) => {
+          void load()
+          if (recordTabs(can).includes('production')) router.replace(tabAddress(pathname, window.location.search, 'production', { narrow: narrowNow() }), { scroll: false })
+          const departments = new Intl.ListFormat(locale, { type: 'conjunction' }).format(said.departments)
+          setNotice({ tone: 'success', words: !said.cards ? { key: 'record.printStartedAtCutting' } : departments ? { key: 'record.printStarted', params: { departments } } : { key: 'record.printStartedPlain' } })
+        },
         onDismissNotice: () => setNotice(null),
         onDialog: (next) => {
           setDialog(next)

@@ -201,7 +201,11 @@ function StructureContainer() {
     }
   }, [api, terms.unit, terms.person, terms.tab, historyRight, skillsRight])
 
-  const peopleOf = unit.value && terms.tab === 'people' ? unit.value : null
+  // owr-s3-fin2 (audit row 10; org.js:132, :136): the Overview's At a glance names the departments its people can work in, so the
+  // members' departments are read on the Overview too (the loans only for the People tab).
+  const unitTab = tabOf(terms.tab, unitTabsOf(historyRight))
+  const peopleOf = unit.value && (unitTab === 'people' || unitTab === 'overview') ? unit.value : null
+  const loansToo = unitTab === 'people'
   useEffect(() => {
     setUnitPeople({ canWorkIn: null, loans: null })
     if (!peopleOf) return
@@ -210,14 +214,14 @@ function StructureContainer() {
     if (skillsRight)
       Promise.all(members.map((row) => getEmployeeCanWorkIn(api, row.employeeId).then((departments) => [row.employeeId, departments] as const).catch(() => [row.employeeId, [] as readonly DepartmentAnswer[]] as const)))
         .then((pairs) => alive && setUnitPeople((current) => ({ ...current, canWorkIn: new Map(pairs) })))
-    if (historyRight)
+    if (historyRight && loansToo)
       listLoans(api, { siteId: peopleOf.siteId })
         .then((answer) => alive && setUnitPeople((current) => ({ ...current, loans: new Map(answer.loans.filter((loan) => loan.state !== 'ENDED' && members.some((row) => row.employeeId === loan.employeeId)).map((loan) => [loan.employeeId, { to: loan.toTeam?.name ?? loan.toLine.name, until: loan.endsAt }])) })))
         .catch(() => undefined)
     return () => {
       alive = false
     }
-  }, [peopleOf, api, skillsRight, historyRight])
+  }, [peopleOf, loansToo, api, skillsRight, historyRight])
 
   useEffect(() => loadStructure(), [loadStructure])
   useEffect(() => {

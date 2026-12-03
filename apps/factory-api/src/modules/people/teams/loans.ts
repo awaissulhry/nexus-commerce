@@ -96,6 +96,11 @@ export interface CreateLoanBody {
   readonly endsAt: string
   /** owr-s3-4 (R6 B5): not needed — none or blank is stored as "No reason given". */
   readonly reason?: string | undefined
+  /**
+   * owr-s3-fin2 (finish audit row 18; prototype teams.js:147 lendSet): the person's loan this one replaces, in the same command — a
+   * running loan ends when the new one starts, one that has not begun is removed (as End early and Remove do). Absent: one at a time.
+   */
+  readonly replaces?: { readonly loanId: string; readonly version: number } | undefined
 }
 
 /** POST /people/loans. */
@@ -128,6 +133,23 @@ export async function createLoan(caller: CommandCaller, body: CreateLoanBody, id
       // owb-ss5 5.3 (_owb-ss-common L9): a loan names its line (LineLoan.toLineId); a team of no line takes no loan in v1.
       if (team!.lineId === null) refuse('TEAM_NO_LINE', UNIT_REFUSALS.TEAM_NO_LINE, 'toTeamId')
       if (team!.lineId !== null && team!.lineId !== body.toLineId) refuse('TEAM_OTHER_LINE', `Team ${team!.code} works on another line: pick a team of line ${line!.code}.`, 'toTeamId')
+    }
+    if (body.replaces) {
+      await tx.$queryRaw`SELECT "id" FROM "LineLoan" WHERE "id" = ${body.replaces.loanId}::uuid FOR UPDATE`
+      const old = isUuid(body.replaces.loanId) ? await readLoan(tx, body.replaces.loanId) : null
+      if (!old || old.employeeId !== person.id) throw new NotFoundError('Loan not found.')
+      assertVersion('loan', old.version, body.replaces.version)
+      const at = new Date(Math.max(now.getTime(), startsAt.getTime()))
+      const said = { loanId: old.id, employeeId: old.employeeId, toLineId: old.toLine.id, toTeamId: old.toTeam?.id ?? null }
+      if (loanStateOf(old, now) === 'PLANNED') {
+        await tx.lineLoan.delete({ where: { id: old.id }, select: { id: true } })
+        tools.audit({ action: 'people.removeLoan', recordType: 'Employee', recordId: old.employeeId, companyId: person.companyId, siteId: old.siteId, before: { loanId: old.id, toLineId: old.toLine.id, startsAt: toUtcIso(old.startsAt), endsAt: toUtcIso(old.endsAt) }, after: { removed: true, replacedBy: id } })
+        tools.emit({ type: 'line_loan.changed', subject: old.id, companyId: person.companyId, siteId: old.siteId, payload: { ...said, change: 'REMOVED' } })
+      } else if (endLoanRefusal(old, at, now) === null) {
+        await tx.lineLoan.update({ where: { id: old.id }, data: { endsAt: at, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+        tools.audit({ action: 'people.endLoan', recordType: 'Employee', recordId: old.employeeId, companyId: person.companyId, siteId: old.siteId, before: { loanId: old.id, endsAt: toUtcIso(old.endsAt) }, after: { loanId: old.id, endsAt: toUtcIso(at), replacedBy: id } })
+        tools.emit({ type: 'line_loan.changed', subject: old.id, companyId: person.companyId, siteId: old.siteId, payload: { ...said, change: 'ENDED' } })
+      }
     }
     const others = await tx.lineLoan.findMany({ where: { employeeId: person.id, startsAt: { lt: endsAt }, endsAt: { gt: startsAt } }, select: { startsAt: true, endsAt: true } })
     const clash = others.find((other) => loansOverlap(other, { startsAt, endsAt }))

@@ -1,4 +1,5 @@
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
+import { titleOf } from '../../../sales/orders/record/shipments/ways/model'
 import type { ReadyOrder, Shipment, ShipmentStatus } from '../api'
 import type { Transport } from '../booking/api'
 import type { Holds } from '../holds/api'
@@ -127,6 +128,8 @@ export function parcelsOf(shipment: Pick<Shipment, 'parcels' | 'lines' | 'salesO
 export interface MoreOrder {
   readonly salesOrderId: string
   readonly number: string
+  /** owr-s3-fin2 (audit row 27; ship.js:180 "SO · subject"): the order in a few words, as Ready to ship names it (its first style, "+N"). */
+  readonly title: string
   readonly pieces: number
   /** This order is on the shipment already (more of its pieces are ready). */
   readonly onIt: boolean
@@ -140,7 +143,7 @@ export function moreOrdersOf(shipment: Pick<Shipment, 'partyId' | 'salesOrderId'
     .filter((order) => order.partyId === shipment.partyId && (order.shipsWith == null || order.shipsWith.allowed))
     .map((order) => {
       const cells = order.cells.filter((cell) => cell.shippable > 0).map((cell) => ({ workOrderSizeId: cell.workOrderSizeId, quantity: cell.shippable }))
-      return { salesOrderId: order.salesOrderId, number: order.number, pieces: sum(cells.map((cell) => cell.quantity)), onIt: on.has(order.salesOrderId), cells }
+      return { salesOrderId: order.salesOrderId, number: order.number, title: titleOf(order), pieces: sum(cells.map((cell) => cell.quantity)), onIt: on.has(order.salesOrderId), cells }
     })
     .filter((order) => order.pieces > 0)
 }

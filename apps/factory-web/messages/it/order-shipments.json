@@ -98,6 +98,8 @@
     "parcel": "Collo {seq}"
   },
   "ships": {
+    "direct": "Consegna diretta a {name}",
+    "shared": "Condiviso dal cliente",
     "deliveriesPart": "le consegne",
     "info": "Una riga per ogni spedizione che porta questo ordine. Una spedizione può portare più ordini di un cliente. Aprila per imballare, spostare capi tra i colli e scrivere i numeri di tracciamento.",
     "more": "Altro per Spedizioni",

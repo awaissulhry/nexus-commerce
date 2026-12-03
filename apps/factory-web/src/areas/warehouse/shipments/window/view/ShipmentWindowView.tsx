@@ -8,6 +8,8 @@ import { Button, Checkbox, Input } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { Note } from '../../../../../lib/note/Note'
 import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
+import type { ReadPictures } from '../../../../../lib/record-picture/cache'
+import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { MoveTargets } from '../../queue/move/api'
@@ -56,6 +58,8 @@ export interface ShipmentWindowModel {
   readonly eta: string
   readonly parcels: readonly ParcelBox[]
   readonly more: readonly MoreOrder[]
+  /** owr-s3-fin2 (audit row 27; ship.js:180 `orderPic(o, 28)`): reads the order pictures of "Put more on this shipment"; absent: placeholders. */
+  readonly pictures?: ReadPictures | null
   readonly drafts: MoveTargets['targets']
   /**
    * A read behind "Put more on this shipment" failed (the ready orders or the other drafts): its reason, a key of `shipments`. The
@@ -340,8 +344,11 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                   </div>
                   {model.more.map((order) => (
                     <div key={order.salesOrderId} className="fw-sw-row">
+                      {/* owr-s3-fin2 (audit row 27; ship.js:180): the order's picture, then "SO · subject" */}
+                      <RecordPicture source="order" recordId={order.salesOrderId} number={order.number} size="log" read={model.pictures ?? null} />
                       <span className="fw-sw-grow">
                         <b>{order.number}</b>
+                        {order.title ? ` · ${order.title}` : ''}
                         <small className="fw-sw-small">
                           {t('more.ready', { count: order.pieces })}
                           {order.onIt ? ` · ${t('more.onIt')}` : ''}

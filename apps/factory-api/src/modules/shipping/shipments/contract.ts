@@ -8,6 +8,7 @@ import { TRANSPORT_EVIDENCE_STATUSES } from '@nexus/factory-domain/shipping/evid
 import { FREIGHT_RULES, MAX_FREIGHT } from '@nexus/factory-domain/shipping/shipments/freight'
 import { CARRIER_RETURN_STATES } from '@nexus/factory-domain/shipping/shipments/stock'
 import { TRANSPORT_MODES } from '@nexus/factory-domain/shipping/shipments/transport'
+import { LEG_STATES } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { freightSchema, oneShipment, shipmentOrdersSchema, shipmentSchema, statusSchema, transportBySchema } from '../views'
 // B-W2b-386: the ready list's ship-by day, cut-off and risk.
@@ -132,6 +133,8 @@ export const listShipmentsContract = defineContract({
           siteId: id(),
           partyId: id(),
           partyName: z.string(),
+          /** owr-s3-fin2 (prototype ship.js:56 "To Seed Racing"): the customer's short name; null: none. */
+          partyTradeName: z.string().nullable(),
           salesOrderId: id(),
           salesOrderNumber: z.string(),
           /** B-OP-041 (N6): every order it carries (its lines' orders), the first (salesOrderId) first. */
@@ -141,7 +144,7 @@ export const listShipmentsContract = defineContract({
           carrierName: z.string().nullable(),
           serviceCode: z.string().nullable(),
           /** Where it goes, as sent (the ship-to snapshot): city and country; B-W2b-GF2: and the postal code. */
-          shipTo: output({ city: z.string().nullable(), country: z.string().nullable(), postalCode: z.string().nullable() }),
+          shipTo: output({ city: z.string().nullable(), country: z.string().nullable(), postalCode: z.string().nullable(), /* owr-s3-fin2: the name on the parcel */ name: z.string().nullable() }),
           lines: z.number().int(),
           garments: z.number().int(),
           parcels: z.number().int(),
@@ -163,6 +166,14 @@ export const listShipmentsContract = defineContract({
           currency: z.string(),
           /** B-W2a-48 (LOG-090). */
           transportEvidence: z.enum(TRANSPORT_EVIDENCE_STATUSES),
+          /** owr-s3-fin2 (prototype ship.js:136-140 shRow): a hold in force (the red "On hold" flag). */
+          held: z.boolean(),
+          deliveredAt: instant().nullable(),
+          expectedDeliveryAt: instant().nullable(),
+          /** owr-s3-fin2: the leg to our warehouse (its name, where it is now, when it arrived, when it was sent on); null: none. */
+          leg: output({ warehouseName: z.string(), state: z.enum(LEG_STATES), arrivedAt: instant().nullable(), forwardedAt: instant().nullable() }).nullable(),
+          /** owr-s3-fin2 (ship.js:56 "Directly to X"): it goes straight to the brand's own customer (the order's delivery address). */
+          deliverDirectly: z.boolean(),
         }),
       ),
       nextCursor: id().nullable(),

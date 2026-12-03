@@ -171,7 +171,8 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
           <div className="fw-print-ps-head">
             <PiecePicture src={piece.pictureDrawn?.src ?? (piece.pages.find((page) => page.kind === 'DESIGN') ?? piece.pages[0])?.drawn?.src ?? null} />
             <b className="fw-print-ps-name">{piece.label}</b>
-            <span className="fw-print-mu">{t('start.pieceLine', { on: piece.pages.length, count: piece.pages.length, codes: piece.pages.length })}</span>
+            {/* owr-s3-fin2 (audit row 53; office.js:163 `code on ${n || 'the basket card only'}`) */}
+            <span className="fw-print-mu">{t('start.pieceLine', { on: piece.pages.length, count: piece.pages.length, codes: piece.pages.length || t('start.codeOnCard') })}</span>
           </div>
           <div className="fw-print-row">
             {piece.pages.map((page) => (
@@ -184,7 +185,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
           design's note (lib/note) — a pale panel without the Banner's side bar, the bold first sentence, the rest after it. */}
       {sum.pages > 0 ? (
         <Note tone="info" icon={<ScanLine aria-hidden />} lead={t('start.codeRule')}>
-          {[t('start.codeRuleWhy'), model.mayPlace ? t('start.codeTap') : null, placedByPerson > 0 ? t('start.placedByPerson', { count: placedByPerson }) : null].filter(Boolean).join(' ')}
+          {[model.pieces.some((piece) => piece.pages.length === 0) ? t('start.noPageKeepsCard') /* owr-s3-fin2 (audit row 53; office.js:164) */ : null, t('start.codeRuleWhy'), model.mayPlace ? t('start.codeTap') : null, placedByPerson > 0 ? t('start.placedByPerson', { count: placedByPerson }) : null].filter(Boolean).join(' ')}
         </Note>
       ) : null}
       {/* owr-s3-23 (look S2 round 7, P-7, honest UI): "The basket card" and its sample stand only while a card prints. An order whose

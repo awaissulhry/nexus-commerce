@@ -22,7 +22,9 @@ export interface Words {
 const words = (key: string, params?: Words['params']): Words => (params ? { key, params } : { key })
 
 // S4 ProductType: the category of a rule is the style's product type today (ProductType enum); S4's product types replace this list.
-export const CATEGORIES = ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER'] as const
+// owr-s3-fin2 (audit row 23; core.js:201 KIND_WORD, rules.js:99, :111): the design's order — the race suit first (Try an order starts
+// on it), then jacket and gloves; the types the design has not (trousers, vest, other) after them. Hoodie and T-shirt are no ProductType.
+export const CATEGORIES = ['SUIT', 'JACKET', 'GLOVES', 'TROUSERS', 'VEST', 'OTHER'] as const
 
 /** A category's words: its own key when known, else the code as the server sent it (a new type from S4). */
 export const categoryKeyOf = (category: string): string => ((CATEGORIES as readonly string[]).includes(category) ? `category.${category}` : '')

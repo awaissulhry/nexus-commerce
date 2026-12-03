@@ -297,6 +297,8 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
       <p className="fw-fs-quiet fw-fs-privacy">
         <ShieldCheck size={14} aria-hidden />
         {t('person.privacy')}
+        {/* owr-s3-fin2 (audit row 9; org.js:180): a person of the floor reads what the floor sees of a customer */}
+        {model.facts?.onFloor ? ` ${t('person.privacyFloor')}` : null}
       </p>
     </div>
   )

@@ -153,10 +153,20 @@ export interface ShipmentLine {
   readonly carrier: string | null
   /** The day it left (SHIPPED, DELIVERED) or was made. */
   readonly at: string
-  /** owb-ss-lm1a (ship.js `shRow`): where it goes ("Milan, IT"; null: not known yet), when it left, its tracking numbers. */
-  readonly place: string | null
+  /**
+   * owr-s3-fin2 (finish audit row 25; ship.js:56 destWord): where it goes — our warehouse, straight to the brand's customer, or the
+   * customer (by its short name).
+   */
+  readonly to: { readonly kind: 'warehouse' | 'direct' | 'customer'; readonly name: string }
+  /** owb-ss-lm1a (ship.js `shRow`): when it left, its tracking numbers. */
   readonly leftAt: string | null
   readonly tracking: readonly string[]
+  /** owr-s3-fin2 (ship.js:136-140): a hold in force; the leg to our warehouse (null: none); the days it is expected, arrived, delivered. */
+  readonly held: boolean
+  readonly leg: 'ON_THE_WAY' | 'AT_OUR_WAREHOUSE' | 'SENT_ON' | null
+  readonly expectedAt: string | null
+  readonly arrivedAt: string | null
+  readonly deliveredAt: string | null
 }
 
 export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
@@ -170,9 +180,14 @@ export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
     parcels: row.parcels,
     carrier: row.carrierName ?? row.carrierCode,
     at: row.shippedAt ?? row.createdAt,
-    place: [row.shipTo?.city, row.shipTo?.country].filter((part): part is string => !!part).join(', ') || null,
+    to: row.leg ? { kind: 'warehouse', name: row.leg.warehouseName } : row.deliverDirectly && row.shipTo?.name ? { kind: 'direct', name: row.shipTo.name } : { kind: 'customer', name: row.partyTradeName ?? row.partyName },
     leftAt: row.shippedAt ?? null,
     tracking: row.trackingNumbers ?? [],
+    held: row.held === true,
+    leg: row.leg?.state ?? null,
+    expectedAt: row.expectedDeliveryAt ?? null,
+    arrivedAt: row.leg?.arrivedAt ?? null,
+    deliveredAt: row.deliveredAt ?? null,
   }))
 }
 

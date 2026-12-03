@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { Calendar, Info } from 'lucide-react'
+import { Calendar, Info, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
 import { DateField } from '../../../../lib/i18n/ds-parts'
@@ -29,6 +29,8 @@ export interface LendWindowModel {
   readonly draft: LendDraft | null
   /** The home team's name; null for a shared worker (no home team). */
   readonly homeName: string | null
+  /** owr-s3-fin2 (teams.js:105): the loan that runs (or is planned) — to which team, until which day; null: none. Absent: none. */
+  readonly running?: { readonly to: string; readonly until: string } | null
   /** The teams a person may be lent to, each with its baskets in work (null: a small team, no figure). */
   readonly teams: readonly (BoardTeam & { readonly inWork?: number | null })[]
   /** Today and the last day a loan may reach (YYYY-MM-DD, the site's zone). */
@@ -47,6 +49,8 @@ export interface LendWindowActions {
   readonly onReason: (text: string) => void
   /** One press: lend to this team until this choice. */
   readonly onPress: (teamId: string, until: LendUntil) => void
+  /** owr-s3-fin2 (teams.js:109): "Back to the home team now". */
+  readonly onBack?: () => void
 }
 
 /** The prototype's order: "Until that day" first, then the three short ones. */
@@ -56,8 +60,15 @@ export function LendWindow({ model, actions }: { model: LendWindowModel; actions
   const t = useT(BOARD_NS)
   const draft = model.draft
   if (!draft) return null
+  // owr-s3-fin2 (audit row 18; teams.js:109): "Back to the home team now" before Close, while a loan runs
+  const backNow = model.running ? (
+    <Button size="sm" disabled={model.busy} onClick={() => actions.onBack?.()}>
+      <Undo2 size={14} aria-hidden />
+      {t('lend.back')}
+    </Button>
+  ) : null
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} icon={Info} tone="slate" title={t('lend.title', { name: draft.name })} width={860} closeHeld={model.busy ? t('lend.busy') : null}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={Info} tone="slate" title={t('lend.title', { name: draft.name })} width={860} closeHeld={model.busy ? t('lend.busy') : null} before={backNow}>
       <div className="fw-tm-lend">
         {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
         {model.held ? <Banner tone="warning" title={t(model.held.key, model.held.params)} /> : null}
@@ -65,7 +76,11 @@ export function LendWindow({ model, actions }: { model: LendWindowModel; actions
           <PeoplePicture source={{ name: draft.name, who: 'person' }} size="lg" nameBeside />
           <span className="fw-tm-col-t">
             <b>{draft.name}</b>
-            <span className="fw-tm-col-sub">{model.homeName ? t('lend.home', { team: model.homeName }) : t('lend.homeNone')}</span>
+            <span className="fw-tm-col-sub">
+              {model.homeName ? t('lend.home', { team: model.homeName }) : t('lend.homeNone')}
+              {/* owr-s3-fin2 (audit row 18; teams.js:105): " · on loan to X until D" */}
+              {model.running ? t('lend.onLoanTo', { team: model.running.to, date: model.running.until }) : null}
+            </span>
           </span>
         </div>
         <p className="fw-tm-note">{t('lend.body')}</p>

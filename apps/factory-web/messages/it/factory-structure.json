@@ -69,6 +69,7 @@
     "history": "Cronologia"
   },
   "profile": {
+    "mergedInto": "È stata unita a {name}.",
     "backToStructure": "Struttura della fabbrica",
     "edit": "Modifica il profilo…",
     "move": "Sposta…",
@@ -184,6 +185,7 @@
     "kind": "Tipo",
     "under": "Sotto",
     "top": "la cima",
+    "topNothing": "Niente: è la cima",
     "people": "Persone",
     "peopleUnder_one": "{count} ({own} in essa, {under} sotto)",
     "peopleUnder_other": "{count} ({own} in essa, {under} sotto)",
@@ -216,6 +218,9 @@
     "allPeople": "Tutte le persone"
   },
   "work": {
+    "basketsInWork_one": "{count} cesto in lavoro",
+    "basketsInWork_other": "{count} cesti in lavoro",
+    "lateN": "{count} in ritardo",
     "now": "Ordini ora",
     "before": "Ordini prima",
     "noneTeam": "Nessun ordine ora. Assegnane uno nella pagina Squadre.",
@@ -252,6 +257,7 @@
     "answersToNobody": "Non risponde a nessuno: la cima.",
     "facts": "Dati",
     "privacy": "Qui non si tiene nessun numero sul lavoro di una persona: né velocità, né conteggi, né classifiche.",
+    "privacyFloor": "Il reparto vede un codice cliente, mai il nome del cliente.",
     "editTitle": "Modifica il profilo",
     "role": "Il ruolo",
     "roleHint": "Va bene una parola tua (per esempio: Tecnico macchine).",

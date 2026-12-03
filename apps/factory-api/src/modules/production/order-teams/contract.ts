@@ -59,7 +59,8 @@ export const putOrderTeamsContract = defineContract({
 
 export const teamAskContract = defineContract({
   params: input({ orderId: id() }),
-  body: input({ why: z.string().trim().min(3).max(500) }),
+  // owr-s3-fin2 (finish audit row 17; prototype teams.js:152 teamAskSales): "Ask for another team" is ONE press — the why is optional
+  body: input({ why: z.string().trim().min(3).max(500).optional() }),
   response: { 200: output({ taskId: id() }), 201: output({ taskId: id() }) },
 })
 
@@ -81,6 +82,8 @@ export const teamsBoardContract = defineContract({
             subject: z.string().nullable(),
             /** owb-ss-lm3f: the order's route by department, the least-far basket deciding (progress.ts); [] when not known. */
             departments: z.array(output({ no: z.number().int(), tone: z.string(), name: z.string(), state: z.enum(DEPT_STATES) })),
+            /** owr-s3-fin2 (prototype teams.js:61 "on a chain"): a live work order of the order runs on a line (a chain). */
+            onChain: z.boolean(),
           })),
         }),
       ),

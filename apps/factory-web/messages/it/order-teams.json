@@ -17,6 +17,7 @@
     "give": "Assegna a una squadra…",
     "change": "Cambia la squadra…",
     "ask": "Chiedi un'altra squadra",
+    "askedToast": "Il responsabile di produzione è stato avvisato.",
     "failed": "Non è stato possibile leggere la squadra di questo ordine.",
     "noneB": "Ancora nessuna squadra.",
     "noneRest": "Ogni operaio vede i suoi cesti.",
@@ -98,17 +99,6 @@
     "MISSING_TODAY_n": "{count} assenti oggi",
     "LATE": "in ritardo",
     "LATE_n": "{count} in ritardo"
-  },
-  "ask": {
-    "title": "Chiedi un'altra squadra",
-    "body": "Il responsabile di produzione assegna gli ordini alle squadre. Di' perché questo ordine ha bisogno di un'altra squadra: riceve un compito con l'ordine e le tue parole.",
-    "why": "Perché un'altra squadra?",
-    "whyHint": "Per esempio: il cliente ha chiesto la squadra che ha fatto l'ultimo ordine",
-    "act": "Chiedi al responsabile di produzione",
-    "held": {
-      "why": "Di' prima perché.",
-      "long": "Al massimo {count} caratteri."
-    }
   },
   "common": {
     "retry": "Riprova"

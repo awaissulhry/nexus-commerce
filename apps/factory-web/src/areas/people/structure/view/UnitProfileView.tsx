@@ -154,6 +154,8 @@ export function UnitProfileView({ model, actions }: { model: UnitProfileModel; a
       {unit?.closed ? (
         // owr-s3-10 (owr-b-13 13.2; prototype org.js:158 `.note.info.rnote`): the lock, "This unit is closed." in bold, then the rest.
         <Note tone="info" icon={<Lock aria-hidden />} lead={t('profile.closedLead')}>
+          {/* owr-s3-fin2 (audit row 13; org.js:158): "It was merged into X." */}
+          {record?.mergedInto ? `${t('profile.mergedInto', { name: record.mergedInto.name })} ` : null}
           {t('profile.closedMore')}
         </Note>
       ) : null}
@@ -221,12 +223,30 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
   const locale = useLocale()
   const node = model.node
   const own = record.members.length
+  // owr-s3-fin2 (audit row 10; org.js:132 `cover`, :136): the departments its own people can work in (the leader too), once each, by
+  // number; none known: no row
+  const cover = [...new Map(record.members.flatMap((row) => model.canWorkIn?.get(row.employeeId) ?? []).map((dept) => [dept.id ?? `no-${dept.no}`, dept] as const)).values()].sort((a, b) => a.no - b.no)
   const items = [
     { label: t('glance.kind'), value: record.takesOrders ? t('unit.team') : (record.kindWord ?? '—') },
-    { label: t('glance.under'), value: model.chain[0]?.name ?? t('glance.top') },
+    // owr-s3-fin2 (audit row 10; org.js:136): "Nothing: it is the top"
+    { label: t('glance.under'), value: model.chain[0]?.name ?? t('glance.topNothing') },
     { label: t('glance.people'), value: node && node.total !== own ? t('glance.peopleUnder', { count: node.total, own, under: node.total - own }) : String(own) },
     ...(node && node.children.length ? [{ label: t('glance.units'), value: String(node.children.length) }] : []),
     ...(record.takesOrders || record.worksFor.length ? [{ label: t('glance.worksFor'), value: record.worksFor.length ? record.worksFor.map((party) => party.name).join(' · ') : t('glance.allCustomers') }] : []),
+    ...(cover.length
+      ? [
+          {
+            label: t('person.canWorkIn'),
+            value: (
+              <span className="fw-fs-depts">
+                {cover.map((dept) => (
+                  <DeptChip key={dept.id ?? dept.no} dept={dept} />
+                ))}
+              </span>
+            ),
+          },
+        ]
+      : []),
     ...(record.standIn ? [{ label: t('glance.standIn'), value: record.standIn.until ? t('glance.standInUntil', { name: record.standIn.name, date: formatDate(record.standIn.until, { locale }) }) : record.standIn.name }] : []),
     ...(record.takesOrders ? [{ label: t('glance.newOrders'), value: record.takesNewOrders ? t('glance.takesNew') : t('glance.takesNoNew') }] : []),
     ...(record.takesOrders && record.maxBaskets !== null ? [{ label: t('glance.max'), value: t('glance.maxN', { count: record.maxBaskets }) }] : []),
@@ -236,6 +256,9 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
   const leader = record.leader ? (record.members.find((row) => row.employeeId === record.leader!.employeeId) ?? null) : null
   const people = [...record.members].sort((a, b) => Number(b.isLeader) - Number(a.isLeader))
   const open = openOrdersOf(record)
+  // owr-s3-fin2 (audit row 11): the team's figures as the Teams board counts them; none below the smallest group or for a reader who
+  // does not see the board
+  const figures = record.load && record.load.inWork !== null ? { inWork: record.load.inWork, late: record.load.late ?? 0 } : null
   return (
     <>
       <div className="fw-fs-grid2">
@@ -298,9 +321,26 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
           count={open || null}
           answer={
             <>
+              {/* owr-s3-fin2 (audit row 11; org.js:140): "N orders · N baskets in work · N late" — the Teams board's own figures, none
+                  for a team below the smallest group (worker privacy) */}
               <b>{t('work.ordersN', { count: open })}</b>
-              {'.'}
-              {own < 3 ? ` ${t('work.small')}` : null}
+              {figures ? (
+                <>
+                  {` · ${t('work.basketsInWork', { count: figures.inWork })}`}
+                  {figures.late ? (
+                    <>
+                      {' · '}
+                      <b>{t('work.lateN', { count: figures.late })}</b>
+                    </>
+                  ) : null}
+                  {'.'}
+                </>
+              ) : (
+                <>
+                  {'.'}
+                  {(record.load ? record.load.inWork === null : own < 3) ? ` ${t('work.small')}` : null}
+                </>
+              )}
             </>
           }
           buttons={[

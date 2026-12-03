@@ -55,6 +55,10 @@ const unitRecordSchema = unitRowSchema.extend({
   work: z.array(z.object({ orderId: z.string(), number: z.string(), customerCode: z.string(), state: z.string() })),
   members: z.array(personRowSchema),
   version: z.number().int(),
+  /** owr-s3-fin2 (prototype org.js:158 "It was merged into X."): the unit a closed unit was merged into; absent from an older server. */
+  mergedInto: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
+  /** owr-s3-fin2 (prototype org.js:140): a team's baskets in work and late orders (the Teams board's own figures; null: none shown). */
+  load: z.object({ inWork: z.number().int().nullable(), late: z.number().int().nullable() }).nullable().optional(),
 })
 export type UnitRecord = z.infer<typeof unitRecordSchema>
 

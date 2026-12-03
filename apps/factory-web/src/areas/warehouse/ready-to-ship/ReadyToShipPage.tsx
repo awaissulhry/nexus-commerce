@@ -11,6 +11,8 @@ import { joinHeld, readProblem, writeProblem } from '../shipments/model'
 import { shipRightsOf } from '../../sales/orders/record/shipments/legs/model'
 // owb-ss-lm1a (look match): each order's own act opens the window "Ship the whole order…"; the order's picture.
 import { ShipWholeOrderWindow } from '../../sales/orders/record/shipments/ShipWholeOrderWindow'
+import { LegActWindow } from '../../sales/orders/record/shipments/legs/LegActWindow'
+import { ShipmentWindow } from '../shipments/window/ShipmentWindow'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { addLinesOf, byCustomer, CHIP_PAGE, chipCountOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, toggled, toggledCustomer, type ChipCount, type ShipmentChip, type ShipmentLine } from './model'
 import { ReadyToShipView, type Part, type ReadyToShipViewModel } from './view/ReadyToShipView'
@@ -40,6 +42,9 @@ function Container(): ReactElement {
   const plan = rights.plan
   const pictures = useMemo(() => pictureReader(api), [api])
   const [shipping, setShipping] = useState<{ readonly orderId: string; readonly companyId: string } | null>(null)
+  // owr-s3-fin2 (finish audit row 24; ship.js:139): a row's next step — Ship it / Mark delivered through the shipment window (one press;
+  // the window shows only when the Warehouse refuses or warns), It arrived at the warehouse through the leg's own window
+  const [rowAct, setRowAct] = useState<{ readonly shipmentId: string; readonly act: 'ship' | 'delivered' | 'arrived' } | null>(null)
   const [orders, setOrders] = useState<Part<ReadyOrder[]>>({ state: 'reading' })
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [drafts, setDrafts] = useState<ReadyToShipViewModel['drafts']>([])
@@ -171,8 +176,25 @@ function Container(): ReactElement {
         onAddTo: (id) => void addTo(id),
         onChip: setChip,
         onRetry: (part) => (part === 'orders' ? loadOrders() : loadShipments()),
+        onShipIt: (shipmentId) => setRowAct({ shipmentId, act: 'ship' }),
+        onDelivered: (shipmentId) => setRowAct({ shipmentId, act: 'delivered' }),
+        onArrived: (shipmentId) => setRowAct({ shipmentId, act: 'arrived' }),
       }}
     />
+    {rowAct && rowAct.act !== 'arrived' ? (
+      <ShipmentWindow
+        open
+        shipmentId={rowAct.shipmentId}
+        shipAtOnce={rowAct.act === 'ship'}
+        deliverAtOnce={rowAct.act === 'delivered'}
+        onChanged={loadShipments}
+        onClose={() => {
+          setRowAct(null)
+          loadShipments()
+        }}
+      />
+    ) : null}
+    {rowAct?.act === 'arrived' ? <LegActWindow open act="ARRIVED" shipmentId={rowAct.shipmentId} onClose={() => setRowAct(null)} onDone={loadShipments} /> : null}
     {shipping ? (
       <ShipWholeOrderWindow
         open

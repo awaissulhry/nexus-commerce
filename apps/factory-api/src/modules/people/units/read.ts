@@ -8,10 +8,14 @@ import { PEOPLE_EMPLOYEES_MANAGE, PEOPLE_VIEW } from '@nexus/factory-domain/peop
 import { PEOPLE_STRUCTURE_MANAGE, PEOPLE_STRUCTURE_VIEW } from '@nexus/factory-domain/people/structure/permissions'
 import { personPicture, teamPicture, type Picture } from '@nexus/factory-domain/people/teams/picture'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { fieldsOfModel, fieldsSeen, referenceWords, valuesOfRecords, type FieldRow } from '../../../platform/fields/registry'
-import { dayOrNull, may, officeOf, scopeOf, type Placed } from '../employees/access'
+import { dayOrNull, may, officeOf, scopeOf, todayOf, type Placed } from '../employees/access'
+import { teamFactsOf } from '../../production/order-teams/read'
+import { teamFaces } from '../teams/faces'
+import { serverClock } from '../../../core/time'
 import { nameOf } from '../employees/store'
 
 /**
@@ -236,10 +240,18 @@ export async function unitRecordView(client: Client, context: OfficeContext, uni
     const order = orders.get(row.salesOrderId)
     return order ? [{ orderId: order.id, number: order.number, customerCode: codes.get(row.partyId) ?? '', state: order.status as string }] : []
   })
+  // owr-s3-fin2 (finish audit row 13; prototype org.js:158 "It was merged into X."): a closed unit names the unit it was merged into
+  const mergedInto = unit.mergedIntoId ? await client.team.findUnique({ where: { id: unit.mergedIntoId }, select: { id: true, name: true } }) : null
+  // owr-s3-fin2 (finish audit row 11; prototype org.js:140, teams.js:51 teamLoad): a team's "Work now" — its baskets in work and its late
+  // orders, the Teams board's own figures (null below the company's minimum group: no figure about a small team), for a reader who
+  // sees the board (workorders.view over the team's site)
+  const load = unit.takesOrders && can(actor, WORKORDERS_VIEW, { companyId: unit.companyId, siteId: unit.siteId }) ? ((await teamFactsOf(client, await teamFaces(client, [unit.id]), todayOf(serverClock.now()))).get(unit.id) ?? null) : null
   return {
     ...view!,
     about: unit.about,
     standIn: standIn ? { employeeId: standIn.id, name: nameOf(standIn), until: dayOrNull(unit.standInUntil) } : null,
+    mergedInto: mergedInto ? { id: mergedInto.id, name: mergedInto.name } : null,
+    load: load ? { inWork: load.inWork, late: load.late } : null,
     worksFor,
     maxBaskets: unit.maxBaskets,
     takesNewOrders: unit.takesNewOrders,
