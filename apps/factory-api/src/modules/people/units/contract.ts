@@ -62,8 +62,24 @@ export const unitRecordOut = unitOut.extend({
   takesNewOrders: z.boolean(),
   /** "Your own facts": the unit's custom field values this person sees (Team in platform/fields records). */
   ownFacts: z.array(output({ label: z.string(), value: z.string() })),
-  /** Its open order rows: the order, the customer's CODE (never its name), the order's state. */
-  work: z.array(output({ orderId: id(), number: z.string(), customerCode: z.string(), state: z.string() })),
+  /**
+   * Its open order rows: the order, the customer's code, the order's state — owr-s3-fin3 (finish audit row 12; prototype org.js:150): and
+   * its subject, the customer's NAME (this read is office only; the floor has no route), late, the department it is in now (in
+   * production), and its teams (each in charge or not, its share of the baskets when they split them).
+   */
+  work: z.array(
+    output({
+      orderId: id(),
+      number: z.string(),
+      customerCode: z.string(),
+      state: z.string(),
+      subject: z.string().nullable(),
+      customerName: z.string(),
+      late: z.boolean(),
+      now: z.string().nullable(),
+      teams: z.array(output({ name: z.string(), inCharge: z.boolean(), share: z.number().int().nullable() })),
+    }),
+  ),
   members: z.array(personOut),
   version: z.number().int(),
 })

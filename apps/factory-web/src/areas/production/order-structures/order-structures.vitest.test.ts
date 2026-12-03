@@ -1040,3 +1040,36 @@ describe('owr-s3-fin2: the line rows\' pictures, the read-only words, the race s
     expect(CATALOGUE.en['order-structures']?.['categoryMany.SUIT']).toBe('the race suits')
   })
 })
+
+// ---- owr-s3-fin3 (finish audit row 21; prototype rules.js:130) ----------------------------------------------------------------------------
+describe('owr-s3-fin3 (finish audit row 21; rules.js:130): the routes made on ONE product for ONE customer are read before these rules', () => {
+  const withRoutes = designScreen.cases.find((item) => item.id === 'customer-routes')!.model
+  const html = (customerRoutes: typeof withRoutes.customerRoutes, locale: 'en' | 'it' = 'en') => render(createElement(OrderStructuresView, { model: { ...withRoutes, customerRoutes } }), locale)
+  const noteOf = (page: string): string => page.slice(page.indexOf('class="fw-note is-info"'))
+
+  it('two routes: the info note is the LAST block, after "Changes" — its lead, each link "{product} · {customer}" to the product\'s routing, joined by ", ", ending with "."', () => {
+    const page = html(withRoutes.customerRoutes)
+    expect(page.indexOf('class="fw-note is-info"')).toBeGreaterThan(page.indexOf('<section id="changes"'))
+    const note = noteOf(page)
+    expect(note).toContain('<span class="fw-note-lead">2 routes made on ONE product for ONE customer are read before these rules:</span>')
+    expect(note.match(/href="[^"]+"/g)).toEqual(['href="/w/demo/products/styles/style-jacket?tab=routing&amp;rev=rev-jacket-2"', 'href="/w/demo/products/styles/style-gloves?tab=routing&amp;rev=rev-gloves-1"'])
+    expect(note).toMatch(/>Touring jacket · Brand Alpha<\/span><\/a>, <a [^>]*><span class="fw-note-lead">Race gloves · Brand Beta<\/span><\/a>\.<\/div>/)
+    expect(textOf(noteOf(html(withRoutes.customerRoutes, 'it')))).toContain('2 percorsi fatti su UN prodotto per UN cliente vengono letti prima di queste regole:')
+  })
+
+  it('one route: the words of one, one link, ending with "."', () => {
+    const note = noteOf(html(withRoutes.customerRoutes!.slice(0, 1)))
+    expect(textOf(note)).toContain('1 route made on ONE product for ONE customer is read before these rules: Touring jacket · Brand Alpha')
+    expect(note.match(/href="[^"]+"/g)).toHaveLength(1)
+    expect(note).toMatch(/>Touring jacket · Brand Alpha<\/span><\/a>\.<\/div>/)
+    expect(textOf(noteOf(html(withRoutes.customerRoutes!.slice(0, 1), 'it')))).toContain('1 percorso fatto su UN prodotto per UN cliente viene letto prima di queste regole:')
+  })
+
+  it('none, or not read: no note (as the prototype draws none)', () => {
+    for (const none of [[], null, undefined]) {
+      const page = html(none)
+      expect(page).not.toContain('class="fw-note is-info"')
+      expect(textOf(page)).not.toContain('read before these rules')
+    }
+  })
+})

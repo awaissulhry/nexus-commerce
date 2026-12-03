@@ -579,8 +579,7 @@ export type PersonTab = (typeof PERSON_TABS)[number]
  * /people/employees/:id/history). Sales opens the structure with people.structure.view alone: no History tab, never a 403.
  */
 export const HISTORY_RIGHT = 'people.view'
-/** owb-ss-lm3e: the person band's acts and "Can work in" on today's reads and commands (their own rights). */
-export const SKILLS_RIGHT = 'people.skills.view'
+/** owb-ss-lm3e: the person band's acts on today's reads and commands (their own rights). owr-s3-fin3: "Can work in" reads with people.view. */
 export const LOANS_RIGHT = 'people.loans.manage'
 /**
  * owr-s3-5 step 4 (R6 B7; prototype org.js premove "Take the person out…"): the person leaves the factory through TODAY's leaver steps
@@ -654,11 +653,13 @@ export interface StructureTerms {
   readonly newTeam: boolean
   /** owb-ss-lm3c: `?unit=<id>&edit=1` (the Teams page's pencil, prototype unitEditOpen): the unit's "Edit the profile" opens once. */
   readonly edit: boolean
+  /** owr-s3-fin3 (row 19; org.js:295): `?unit=<id>&tab=people&made=1` — a team just made on the Teams page: "X is made. Add its people now." once. */
+  readonly made?: boolean
 }
 
 export function termsOf(params: { get(name: string): string | null } | null | undefined): StructureTerms {
   const view = params?.get('view')
-  return { view: view === 'chart' || view === 'list' ? view : null, unit: params?.get('unit') || null, person: params?.get('person') || null, tab: params?.get('tab') || null, newTeam: params?.get('new') === 'team', edit: Boolean(params?.get('unit')) && params?.get('edit') === '1' }
+  return { view: view === 'chart' || view === 'list' ? view : null, unit: params?.get('unit') || null, person: params?.get('person') || null, tab: params?.get('tab') || null, newTeam: params?.get('new') === 'team', edit: Boolean(params?.get('unit')) && params?.get('edit') === '1', made: Boolean(params?.get('unit')) && params?.get('made') === '1' }
 }
 
 /** The address of the page, a unit's or a person's profile (one at a time) and its tab. */
@@ -668,6 +669,7 @@ export function structureHref(path: string, terms: Partial<StructureTerms>): str
   if (terms.unit) query.set('unit', terms.unit)
   else if (terms.person) query.set('person', terms.person)
   if ((terms.unit || terms.person) && terms.tab && terms.tab !== 'overview') query.set('tab', terms.tab)
+  if (terms.unit && terms.made) query.set('made', '1')
   const text = query.toString()
   return `${path}${text ? `?${text}` : ''}`
 }
@@ -679,4 +681,22 @@ export function structureRightsOf(permissions: readonly string[], mayManage: boo
   // owr-b-47 (step B of owr-b-44): Employee.phone exists — read and written only with fields.personal.view (factory-api
   // people/employees: the read leaves it out, a change with it is refused without the right), so the field shows only then.
   return { manage, phone: permissions.includes('fields.personal.view'), editPerson: manage && permissions.includes('people.employees.manage') }
+}
+
+/**
+ * owr-s3-fin3 (finish audit row 8; prototype org.js:24 rolesAll, :174 Role answer): what a person's role means — the office role of that
+ * name (case aside): its description; a role of the office's own (not a ready-made one) adds "Your own role. Its rights are like: X."
+ * (X: the role it was copied from). A word that names no role: null (the name alone).
+ */
+export function roleMeaningOf(
+  roles: readonly { readonly key: string; readonly name: string; readonly description: string | null; readonly system: boolean; readonly basedOn: string | null }[] | null,
+  role: string | null,
+  ownWords: (like: string) => string,
+): string | null {
+  if (!roles || !role) return null
+  const found = roles.find((candidate) => candidate.name.toLowerCase() === role.trim().toLowerCase())
+  if (!found) return null
+  const like = !found.system && found.basedOn ? roles.find((candidate) => candidate.key === found.basedOn)?.name ?? null : null
+  const words = [found.description?.trim() || null, like ? ownWords(like) : null].filter(Boolean).join(' ')
+  return words || null
 }

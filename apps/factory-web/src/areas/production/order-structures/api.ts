@@ -202,3 +202,19 @@ export type ChangesRead = z.infer<typeof changesSchema>
 
 /** "Changes" (owb-ss-lm4c; prototype rulesPage): who changed a rule, a structure or one order by hand, and when — the newest, and how many. */
 export const getChanges = (api: ApiClient, signal?: AbortSignal) => api.get('/production/order-structures/changes', { schema: changesSchema, signal })
+
+/**
+ * owr-s3-fin3 (finish audit row 21; prototype rules.js:130) — the routes made on ONE product for ONE customer, read before these rules
+ * (the page's last note): each CUSTOMER route of a product's current revision the reader may see, with its product and its customer.
+ */
+export const customerRouteSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  style: z.object({ id: z.string(), code: z.string(), name: z.string() }),
+  revisionId: z.string(),
+  party: z.object({ id: z.string(), name: z.string() }),
+})
+export type CustomerRoute = z.infer<typeof customerRouteSchema>
+const customerRoutesSchema = z.object({ routes: z.array(customerRouteSchema) })
+
+export const getCustomerRoutes = (api: ApiClient, signal?: AbortSignal) => api.get('/production/order-structures/customer-routes', { schema: customerRoutesSchema, signal }).then((answer) => answer.routes)

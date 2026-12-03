@@ -13,7 +13,8 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { fieldsOfModel, fieldsSeen, referenceWords, valuesOfRecords, type FieldRow } from '../../../platform/fields/registry'
 import { dayOrNull, may, officeOf, scopeOf, todayOf, type Placed } from '../employees/access'
-import { teamFactsOf } from '../../production/order-teams/read'
+import { isLate, teamFactsOf } from '../../production/order-teams/read'
+import { departmentBarsOf } from '../../production/order-teams/progress'
 import { teamFaces } from '../teams/faces'
 import { serverClock } from '../../../core/time'
 import { nameOf } from '../employees/store'
@@ -233,12 +234,40 @@ export async function unitRecordView(client: Client, context: OfficeContext, uni
   const rows = await client.orderTeam.findMany({ where: { teamId: unit.id, endedAt: null }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 200, select: { salesOrderId: true, companyId: true, partyId: true } })
   const seen = rows.filter((row) => can(actor, ORDERS_VIEW, { companyId: row.companyId, partyId: row.partyId }))
   const orders = new Map(
-    (seen.length === 0 ? [] : await client.salesOrder.findMany({ where: { id: { in: seen.map((row) => row.salesOrderId) } }, select: { id: true, number: true, status: true } })).map((order) => [order.id, order]),
+    (seen.length === 0 ? [] : await client.salesOrder.findMany({ where: { id: { in: seen.map((row) => row.salesOrderId) } }, select: { id: true, number: true, status: true, companyId: true, customerRef: true, promiseDate: true } })).map((order) => [order.id, order]),
   )
-  const codes = new Map((seen.length === 0 ? [] : await client.party.findMany({ where: { id: { in: [...new Set(seen.map((row) => row.partyId))] } }, select: { id: true, code: true } })).map((party) => [party.id, party.code]))
+  const partyRows = seen.length === 0 ? [] : await client.party.findMany({ where: { id: { in: [...new Set(seen.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })
+  const codes = new Map(partyRows.map((party) => [party.id, party.code]))
+  // owr-s3-fin2/fin3 (finish audit row 12; prototype org.js:150): a row of the Work tab — "number · subject", the customer's NAME (this
+  // read is office only: the floor has no route; every row passed orders.view above), the order's life with the department it is in
+  // now, its teams, and late. The subject: the portal request's, else the customer's reference (as the Teams board reads it).
+  const names = new Map(partyRows.map((party) => [party.id, party.tradeName ?? party.legalName]))
+  const orderIds = [...orders.keys()]
+  const subjects = new Map<string, string>()
+  if (orderIds.length > 0)
+    for (const request of await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: orderIds }, subject: { not: null } }, orderBy: [{ createdAt: 'asc' }], select: { salesOrderId: true, subject: true } }))
+      if (request.salesOrderId && request.subject && !subjects.has(request.salesOrderId)) subjects.set(request.salesOrderId, request.subject)
+  const now = serverClock.now()
+  const today = todayOf(now)
+  const bars = await departmentBarsOf(client, [...orders.values()].map((order) => ({ id: order.id, companyId: order.companyId })), now)
+  const teamRows = orderIds.length === 0 ? [] : await client.orderTeam.findMany({ where: { salesOrderId: { in: orderIds }, endedAt: null }, orderBy: [{ inCharge: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }], select: { salesOrderId: true, teamId: true, inCharge: true, basketShare: true } })
+  const teamNames = new Map((teamRows.length === 0 ? [] : await client.team.findMany({ where: { id: { in: [...new Set(teamRows.map((row) => row.teamId))] } }, select: { id: true, name: true } })).map((team) => [team.id, team.name]))
   const work = seen.flatMap((row) => {
     const order = orders.get(row.salesOrderId)
-    return order ? [{ orderId: order.id, number: order.number, customerCode: codes.get(row.partyId) ?? '', state: order.status as string }] : []
+    if (!order) return []
+    return [
+      {
+        orderId: order.id,
+        number: order.number,
+        customerCode: codes.get(row.partyId) ?? '',
+        state: order.status as string,
+        subject: subjects.get(order.id) ?? order.customerRef?.trim() ?? null,
+        customerName: names.get(row.partyId) ?? '',
+        late: isLate(order, today),
+        now: (bars.get(order.id) ?? []).find((step) => step.state === 'NOW')?.name ?? null,
+        teams: teamRows.filter((team) => team.salesOrderId === order.id).map((team) => ({ name: teamNames.get(team.teamId) ?? '', inCharge: team.inCharge, share: team.basketShare })),
+      },
+    ]
   })
   // owr-s3-fin2 (finish audit row 13; prototype org.js:158 "It was merged into X."): a closed unit names the unit it was merged into
   const mergedInto = unit.mergedIntoId ? await client.team.findUnique({ where: { id: unit.mergedIntoId }, select: { id: true, name: true } }) : null

@@ -52,7 +52,21 @@ const unitRecordSchema = unitRowSchema.extend({
   maxBaskets: z.number().int().nullable(),
   takesNewOrders: z.boolean(),
   ownFacts: z.array(z.object({ label: z.string(), value: z.string() })),
-  work: z.array(z.object({ orderId: z.string(), number: z.string(), customerCode: z.string(), state: z.string() })),
+  // owr-s3-fin3 (finish audit row 12; prototype org.js:150): subject, the customer's name, late, the department now, its teams (absent
+  // from an older server: the row says what it said before)
+  work: z.array(
+    z.object({
+      orderId: z.string(),
+      number: z.string(),
+      customerCode: z.string(),
+      state: z.string(),
+      subject: z.string().nullable().optional(),
+      customerName: z.string().optional(),
+      late: z.boolean().optional(),
+      now: z.string().nullable().optional(),
+      teams: z.array(z.object({ name: z.string(), inCharge: z.boolean(), share: z.number().int().nullable() })).optional(),
+    }),
+  ),
   members: z.array(personRowSchema),
   version: z.number().int(),
   /** owr-s3-fin2 (prototype org.js:158 "It was merged into X."): the unit a closed unit was merged into; absent from an older server. */
@@ -148,16 +162,19 @@ const employeeRecordSchema = z.object({ employee: employeeSchema, loans: z.array
 export type EmployeeFacts = Omit<z.infer<typeof employeeSchema>, 'floor'> & { readonly onLoan: boolean; readonly onFloor: boolean }
 
 /**
- * owr-s3-fin1 (finish audit row 6; prototype org.js:176-177 "Can work in", :71 skillsOf): the departments the person can work in — today's
- * skills read of one person (people.skills.view) names them: the departments of the operations of the skills held now, as the floor's Me
- * reads them. Only the departments are kept (as every department chip reads one) — never a level, an assessment or any figure about the
- * person.
+ * owr-s3-fin3 (finish audit row 6, Way B; prototype org.js:176-177 "Can work in", :328): the departments a person can work in — their own
+ * fact (`GET /people/employees/:id/departments`, people.view), never the skills. For a reader who may change them
+ * (people.employees.manage) the read also offers every open department, and `PUT` sets the ones in force from now.
  */
-const canWorkInSchema = z.object({
-  departments: z.array(z.object({ id: z.string(), number: z.number().int(), name: z.string(), shortName: z.string().nullable().optional(), nameI18n: z.record(z.string(), z.string()).nullable().optional(), tone: z.string(), icon: z.string() })),
-})
-export const getEmployeeCanWorkIn = (api: ApiClient, employeeId: string, signal?: AbortSignal): Promise<readonly DepartmentAnswer[]> =>
-  api.get(`/people/employees/${seg(employeeId)}/skills`, { schema: canWorkInSchema, signal }).then((answer) => answer.departments)
+const departmentRowSchema = z.object({ id: z.string(), number: z.number().int(), name: z.string(), shortName: z.string().nullable().optional(), nameI18n: z.record(z.string(), z.string()).nullable().optional(), tone: z.string(), icon: z.string() })
+const employeeDepartmentsSchema = z.object({ departments: z.array(departmentRowSchema), offered: z.array(departmentRowSchema).nullable().catch(null), may: z.object({ change: z.boolean() }).catch({ change: false }) })
+export type EmployeeDepartments = { readonly departments: readonly DepartmentAnswer[]; readonly offered: readonly DepartmentAnswer[] | null; readonly may: { readonly change: boolean } }
+export const getEmployeeDepartments = (api: ApiClient, employeeId: string, signal?: AbortSignal): Promise<EmployeeDepartments> =>
+  api.get(`/people/employees/${seg(employeeId)}/departments`, { schema: employeeDepartmentsSchema, signal })
+export const putEmployeeDepartments = (api: ApiClient, employeeId: string, departmentIds: readonly string[]): Promise<EmployeeDepartments> =>
+  api.request('PUT', `/people/employees/${seg(employeeId)}/departments`, { body: { departmentIds }, schema: employeeDepartmentsSchema, idempotencyKey: newIdempotencyKey() })
+/** The departments in force only (the unit's At a glance and People tab, one read a member). */
+export const getEmployeeCanWorkIn = (api: ApiClient, employeeId: string, signal?: AbortSignal): Promise<readonly DepartmentAnswer[]> => getEmployeeDepartments(api, employeeId, signal).then((answer) => answer.departments)
 
 export const getEmployeeFacts = (api: ApiClient, employeeId: string, signal?: AbortSignal): Promise<EmployeeFacts> =>
   api

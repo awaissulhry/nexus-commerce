@@ -355,5 +355,9 @@
   },
   "route": {
     "unknownDept": "Step {n}"
+  },
+  "customerRoutes": {
+    "lead_one": "{count} route made on ONE product for ONE customer is read before these rules:",
+    "lead_other": "{count} routes made on ONE product for ONE customer are read before these rules:"
   }
 }

@@ -652,3 +652,31 @@ describe('owr-s3-4: a structure’s own route — the STRUCTURE / RULE levels of
     expect((await call('floor', 'GET', `/production/structure-rules/preview?structureId=${next.id}`)).statusCode).toBeGreaterThanOrEqual(401)
   })
 })
+
+// ---- owr-s3-fin3 (finish audit row 21; prototype rules.js:130): the routes made on ONE product for ONE customer, read before the rules ----
+describe('owr-s3-fin3: the customer routes read before the rules (finish audit row 21; prototype rules.js:130)', () => {
+  it('a CUSTOMER route of a style’s current revision is named with its style, revision and customer; a reader limited to another customer never sees it; the designer and the floor have no route', async () => {
+    // The style's current revision: its RELEASED one, else its newest DRAFT (as product/routes/sources.ts picks it).
+    const [current] = await admin<{ id: string }>(`SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND status IN ('RELEASED', 'DRAFT') ORDER BY (status = 'RELEASED') DESC, revision DESC LIMIT 1`, [production.styleId])
+    const [style] = await admin<{ code: string; name: string }>(`SELECT code, name FROM "Style" WHERE id = $1`, [production.styleId])
+    const [customer] = await admin<{ name: string }>(`SELECT COALESCE("tradeName", "legalName") AS name FROM "Party" WHERE id = $1`, [T.party])
+    const routeId = newId()
+    const name = `Made-up for P1 ${run}`
+    // P1's own route of the made-up jacket: test data written past the revision's freeze guard (as product/line-routes' test plants one).
+    await planted(async () => {
+      await db.admin.query(
+        `INSERT INTO "StyleRoute" (id, "tenantId", "styleId", "revisionId", "companyId", name, kind, "partyId", seq, version, "createdAt", "updatedAt")
+           VALUES ($1, $2, $3, $4, (SELECT "companyId" FROM "Style" WHERE id = $3), $5, 'CUSTOMER', $6, 1, 1, now(), now())`,
+        [routeId, T.tenant, production.styleId, current!.id, name, T.party],
+      )
+    })
+    // Sales and the production manager read it (either right), with its style, its revision and the customer's short name.
+    for (const session of ['sales', 'manager']) {
+      const read = await ok(session, 'GET', '/production/order-structures/customer-routes')
+      expect((read.routes as Json[]).find((route) => route.id === routeId), session).toEqual({ id: routeId, name, style: { id: production.styleId, code: style!.code, name: style!.name }, revisionId: current!.id, party: { id: T.party, name: customer!.name } })
+    }
+    // A reader limited to another customer (P2) never sees P1's route; the designer and the floor have no route (as the other reads).
+    expect(((await ok('salesP2', 'GET', '/production/order-structures/customer-routes')).routes as Json[]).map((route) => route.id)).not.toContain(routeId)
+    for (const session of ['designer', 'floor']) expect((await call(session, 'GET', '/production/order-structures/customer-routes')).statusCode, session).toBe(403)
+  })
+})

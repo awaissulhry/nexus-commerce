@@ -37,7 +37,9 @@
       "GENERAL_MANAGER": "Con un direttore generale: i livelli sono impostati di nuovo."
     },
     "lent": "{name} lavora con {team} fino al {date}.",
-    "takenOut": "I passi di uscita per {name} sono avviati. La storia resta."
+    "takenOut": "I passi di uscita per {name} sono avviati. La storia resta.",
+    "role": "{name}: {role}.",
+    "roleMade": "Il ruolo “{name}” è creato."
   },
   "tools": {
     "view": "Vista",
@@ -218,6 +220,10 @@
     "allPeople": "Tutte le persone"
   },
   "work": {
+    "late": "In ritardo",
+    "together": "{teams} insieme · {team} è responsabile",
+    "teamShare_one": "{team}: {count} cesto",
+    "teamShare_other": "{team}: {count} cesti",
     "basketsInWork_one": "{count} cesto in lavoro",
     "basketsInWork_other": "{count} cesti in lavoro",
     "lateN": "{count} in ritardo",
@@ -298,7 +304,9 @@
     "ownFactsNone": "Ancora nessun dato. Un dato è un campo che crei una volta in Sistema › Campi e liste (Dipendente); poi si scrive qui.",
     "addOwnFact": "Aggiungi un tuo dato",
     "phoneOptional": "Telefono (facoltativo)",
-    "sinceOptional": "Con noi dal (facoltativo)"
+    "sinceOptional": "Con noi dal (facoltativo)",
+    "changeRoleField": "Cambia il ruolo",
+    "roleOf": "Il ruolo di {name}"
   },
   "move": {
     "refused": {
@@ -444,5 +452,24 @@
     "held": {
       "day": "Scegli l’ultimo giorno di lavoro."
     }
+  },
+  "role": {
+    "new": {
+      "title": "Un nuovo ruolo",
+      "sub": "La tua parola per un lavoro.",
+      "name": "Il nome del ruolo",
+      "namePlaceholder": "Per esempio: Tecnico delle macchine",
+      "like": "I suoi diritti nel software sono come",
+      "likeLabel": "Diritti come",
+      "does": "Che cosa fa questo ruolo (non serve)",
+      "doesLabel": "Che cosa fa questo ruolo",
+      "doesPlaceholder": "Per esempio: tiene in funzione le macchine",
+      "note": "Un ruolo è una parola. Che cosa una persona può aprire e cambiare viene dal ruolo a cui somiglia.",
+      "make": "Crea il ruolo",
+      "reading": "Lettura dei ruoli a cui può somigliare…",
+      "nameFirst": "Scrivi prima il nome del ruolo.",
+      "taken": "Questo ruolo c’è già. Scrivi un altro nome."
+    },
+    "own": "Un ruolo vostro. I suoi diritti sono come: {like}."
   }
 }

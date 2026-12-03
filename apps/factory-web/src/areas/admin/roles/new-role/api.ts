@@ -23,4 +23,5 @@ export type RoleTemplate = z.infer<typeof templateSchema>
 
 export const roleTemplates = (api: ApiClient) => api.get('/auth/roles/templates', { schema: z.object({ templates: z.array(templateSchema) }) }).then((answer) => answer.templates)
 
-export const createRole = (api: ApiClient, body: { key: string; name: string; basedOn: string }) => api.post('/auth/roles', { body, schema: roleSchema, idempotencyKey: newIdempotencyKey() })
+/** owr-s3-fin3: `description` — what the role does (People › a person's "A new role", prototype org.js:259); the API takes it already. */
+export const createRole = (api: ApiClient, body: { key: string; name: string; basedOn: string; description?: string }) => api.post('/auth/roles', { body, schema: roleSchema, idempotencyKey: newIdempotencyKey() })

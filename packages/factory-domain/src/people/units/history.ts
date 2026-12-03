@@ -44,6 +44,8 @@ export const PERSON_HISTORY_ACTIONS: readonly string[] = Object.freeze([
   'people.removeLoan',
   UNIT_ACTIONS.merge,
   UNIT_ACTIONS.readyMade,
+  // owr-s3-fin3 (prototype org.js:328 personSkill: the History keeps "Can work in" from → to)
+  'people.setDepartments',
 ])
 
 /** The Team rows that name a person, shown on that person's history too (moves, the lead, a membership ended). */
@@ -229,6 +231,12 @@ function personWords(row: HistoryAudit, subject: Extract<HistorySubject, { kind:
       return { words: 'A loan ended early', icon: 'clock' }
     case 'people.removeLoan':
       return { words: 'A planned loan was taken back', icon: 'undo-2' }
+    // owr-s3-fin3 (prototype org.js:328: `olog({ note:'Can work in', from, to })`, "No department" when none)
+    case 'people.setDepartments': {
+      if (after.unchanged === true) return null
+      const words = (value: unknown) => list(value).map(str).filter((name): name is string => name !== null).join(', ') || 'No department'
+      return { words: `Can work in: ${words(before.departments)} → ${words(after.departments)}`, icon: 'layers' }
+    }
     case 'people.units.merge': {
       const to = str(obj(after.to).name) ?? 'the kept unit'
       const from = str(obj(after.from).name)

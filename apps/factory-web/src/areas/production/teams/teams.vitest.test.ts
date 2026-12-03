@@ -984,3 +984,70 @@ describe('owr-s3-23: the order\'s Team part — ONE quiet line with no team; ONE
     expect(textOf(drawn(caseOf('failed')))).toContain('The team of this order could not be read.')
   })
 })
+
+// ---- owr-s3-fin3 (finish audit row 19; prototype teams.js:154 teamNew → `unew||team`, :64 the pencil → org.js:285 unitEditOpen →
+// `uedit|<id>`, org.js:294-295 unitSave): the unit window opens OVER the Teams page. Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-fin3 (teams.js:154, :64; org.js:285, :294-295): New team… and a column\'s pencil open the unit window over the Teams page', () => {
+  const manager = designScreen.cases.find((item) => item.id === 'manager')!.model
+  const sales = designScreen.cases.find((item) => item.id === 'sales')!.model
+  const page = source('./TeamsPage.tsx')
+  const view = source('./view/TeamsBoardView.tsx')
+  const calls: string[] = []
+  const actions = {
+    onRetry: () => undefined,
+    onSite: () => undefined,
+    onGive: () => undefined,
+    onLend: () => undefined,
+    onNewTeam: () => void calls.push('new'),
+    onEditTeam: (teamId: string) => void calls.push(`edit:${teamId}`),
+    onDismissNotice: () => undefined,
+  }
+
+  it('the board: New team… and each team\'s pencil are buttons (no link away), with the same words, size, look and icon', () => {
+    const html = render(createElement(TeamsBoardView, { model: manager, actions }))
+    expect(html).toMatch(/<button type="button" class="nds-btn sm"><svg[^>]*>[\s\S]*?<\/svg>New team…<\/button>/)
+    for (const team of ['Team Noor', 'Team Kian', 'Team Lia']) expect(html, team).toContain(`<button type="button" class="nds-btn quiet sm icon" aria-label="Edit the profile of ${team}" title="Edit the profile of ${team}"><svg`)
+    expect(html).not.toContain('?new=team')
+    expect(html).not.toContain('edit=1')
+    expect(html).not.toMatch(/<a [^>]*>[^<]*New team…/)
+    // the column head still opens the team's profile (a link); a reader of the page has neither button
+    expect(html).toContain('/w/demo/people/structure?unit=')
+    const read = render(createElement(TeamsBoardView, { model: sales, actions }))
+    expect(textOf(read)).not.toContain('New team…')
+    expect(read).not.toContain('Edit the profile of')
+    expect(calls).toEqual([]) // drawing presses nothing
+  })
+
+  it('the buttons ask the page: onNewTeam() and onEditTeam(<the team\'s id>); the view model has no address for them any more', () => {
+    expect(view).toContain('<Button size="sm" onClick={() => actions?.onNewTeam()}>\n              <Plus size={14} aria-hidden />\n              {t(\'head.newTeam\')}\n            </Button>')
+    expect(view).toContain('<Button size="sm" variant="quiet" className="icon" onClick={() => actions?.onEditTeam(team.id)} aria-label={t(\'column.edit\', { team: team.name })} title={t(\'column.edit\', { team: team.name })}>')
+    expect(view).not.toContain('newTeamHref')
+    expect(view).not.toContain('&edit=1')
+    expect(page).not.toContain('newTeamHref')
+    expect(page).toContain('onNewTeam: () => setNewAsked(true),')
+    expect(page).toContain('onEditTeam: editTeam,')
+  })
+
+  it('the page: the structure\'s window over the board — New team… under the top unit as a team, the pencil reads the unit and edits it', () => {
+    expect(page).toContain("import { useUnitWindow } from '../../people/structure/use-unit-window'")
+    expect(page).toContain('<UnitWindow model={unitWindow.model} actions={unitWindow.actions} />')
+    expect(page).toMatch(/<WithMessages namespaces=\{\[BOARD_NS, ORDER_TEAMS_NS, [^\]]*STRUCTURE_NS\]\}>/)
+    // the structure (the parent, the names, the colour) is read only for a reader who may make units
+    expect(page).toContain('if (!rights.newTeam) return\n    const id = ++structureId.current\n    getStructure(api)')
+    // teams.js:154 teamNew: oeInit(null, rootUnits()[0], true) — as the structure page's ?new=team
+    expect(page).toContain('openNew(tree?.roots[0]?.unit.id ?? null, true)')
+    // teams.js:64 → org.js:285: a team's id is its unit's
+    expect(page).toContain('getUnit(api, teamId)\n      .then(openEdit)')
+  })
+
+  it('org.js:294-295: a new team → its People tab; an edit → "The profile is saved." on the board, read again; the words are the structure\'s', () => {
+    expect(page).toContain("onMade: (id) => router.push(structureHref(`${prefix}/people/structure`, { unit: id, tab: 'people', made: true })),")
+    expect(page).toContain('setNotice({ key: `${STRUCTURE_NS}:notice.saved` })\n      load()\n      loadStructure()')
+    expect(CATALOGUE.en['factory-structure']?.['notice.saved']).toBe('The profile is saved.')
+    const saved = { ...manager, notice: { key: 'factory-structure:notice.saved' } }
+    expect(textOf(render(createElement(TeamsBoardView, { model: saved, actions })))).toContain('The profile is saved.')
+    expect(textOf(render(createElement(TeamsBoardView, { model: saved, actions }), 'it'))).toContain(CATALOGUE.it['factory-structure']?.['notice.saved'] ?? '—')
+    // the board's own notices keep their words
+    expect(textOf(render(createElement(TeamsBoardView, { model: { ...manager, notice: { key: 'notice.saved' } }, actions })))).toContain('The teams are saved.')
+  })
+})

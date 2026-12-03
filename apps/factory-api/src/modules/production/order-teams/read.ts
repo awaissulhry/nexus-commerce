@@ -67,7 +67,7 @@ export const readOrder = async (client: Client, orderId: string): Promise<OrderR
 export const seesOrderTeams = (context: OfficeContext, scope: OrderScope): boolean => mayOn(context, ORDERS_VIEW, scope) || mayOn(context, PRODUCTION_TEAMS_ASSIGN, scope)
 
 /** Late: its promise day is before today and it has not left. */
-const isLate = (order: Pick<OrderRow, 'status' | 'promiseDate'>, today: BusinessDate): boolean => order.promiseDate !== null && !isDone(order.status) && dayOf(order.promiseDate) < today
+export const isLate = (order: Pick<OrderRow, 'status' | 'promiseDate'>, today: BusinessDate): boolean => order.promiseDate !== null && !isDone(order.status) && dayOf(order.promiseDate) < today
 
 /** A work order on a chain: live (as chains/chains.ts LIVE_WORK) and placed on a line by the allocation board. */
 const ON_A_CHAIN: readonly string[] = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD']

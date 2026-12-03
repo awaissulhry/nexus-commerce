@@ -2,10 +2,11 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRightLeft, Calendar, FileText, ImageIcon, Layers, Lock, Pencil, Route, ShieldCheck, UserCheck, X } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, Calendar, FileText, ImageIcon, Layers, Lock, Pencil, Plus, Route, ShieldCheck, UserCheck, X } from 'lucide-react'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
-import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
-import type { Department } from '../../../../lib/department/model'
+import { Button, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { departmentIconOf } from '../../../../lib/department/icons'
+import { departmentToneClass, type Department } from '../../../../lib/department/model'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -28,7 +29,8 @@ import '../structure.css'
  * Facts. "Lend…" and "Take the person out…" have no read or command here yet (said in look/S3-teams-org.md).
  * owr-s3-fin1 (finish audit row 6; prototype org.js:176-177): "Can work in" names DEPARTMENTS — each a department chip in its tone (the
  * design's `stageChip(i, { short:true })` for a reader); none: "No department is chosen yet." for a person of the floor, "This person does
- * not work on the floor." for anyone else. The office manager's on / off buttons wait for a write path (none exists: said in the PR).
+ * not work on the floor." for anyone else. owr-s3-fin3 (Way B; org.js:177): the reader who may change them (people.employees.manage) sees
+ * every open department as a button in its tone, pressed for the ones the person can work in; one press turns one on or off.
  * owr-s3-5 step 4: Facts carries the person's own facts (Admin › Fields, EMPLOYEE); "Take the person out…" starts the leaver steps.
  */
 
@@ -59,12 +61,30 @@ export interface PersonProfileModel {
    * now; never a level); null while read; absent: no section.
    */
   readonly canWorkIn?: readonly Department[] | null
+  /** owr-s3-fin3 (org.js:177 `run`): every open department as a button (the reader may press them); null / absent: the chips only. */
+  readonly departmentsOffered?: readonly Department[] | null
+  /** owr-s3-fin3: a press is being saved (the buttons wait). */
+  readonly departmentsBusy?: boolean
   /** owb-ss-lm3e: the band's "Lend…" (people.loans.manage, a team member who does not lead it). */
   readonly lend?: boolean
   /** owr-s3-5 step 4 (R6 B7): the band's "Take the person out…" — today's leaver steps (people.leavers.manage only). */
   readonly takeOut?: boolean
   /** owr-s3-5 step 4 (R6 B8; prototype org.js Facts): the person's own facts that are set, after phone, language and "with us since". */
   readonly ownFacts?: readonly { readonly label: string; readonly value: string }[]
+  /**
+   * owr-s3-fin3 (finish audit row 8; prototype org.js:174 Role answer): what the role means, after its name ("Worker. Works on baskets.");
+   * from the office's roles (roles.view); null / absent: the name alone.
+   */
+  readonly roleMeaning?: string | null
+  /**
+   * owr-s3-fin3 (org.js:175 `run`): the office's roles for the inline "Change the role" select (the reader may change the person and read
+   * the roles); null / absent: today's "Change the role…" button (Edit the profile).
+   */
+  readonly roles?: readonly string[] | null
+  /** owr-s3-fin3: a role chosen is being saved (the select waits). */
+  readonly roleBusy?: boolean
+  /** owr-s3-fin3 (org.js:175 "A new role…" → :259 window `rnew`): the reader may make a role (roles.manage, Admin's own command). */
+  readonly newRole?: boolean
 }
 
 
@@ -77,6 +97,12 @@ export interface PersonProfileActions {
   readonly onLend?: () => void
   readonly onTakeOut?: () => void
   readonly onDismissNotice: () => void
+  /** owr-s3-fin3 (org.js:328 personSkill): one press turns this department on or off for the person. */
+  readonly onDepartment?: (departmentId: string) => void
+  /** owr-s3-fin3 (org.js:325 personRole): the person takes this role now. */
+  readonly onRole?: (role: string) => void
+  /** owr-s3-fin3 (org.js:175): opens the window "A new role". */
+  readonly onNewRole?: () => void
 }
 
 export function PersonProfileView({ model, actions }: { model: PersonProfileModel; actions?: PersonProfileActions }): ReactElement {
@@ -238,15 +264,43 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
               icon={<UserCheck size={16} aria-hidden />}
               tone="blue"
               info={t('person.roleInfo')}
-              answer={<b>{`${row.role ?? t('person.noRole')}.`}</b>}
-              buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('person.changeRole')}</Button>] : []}
+              answer={
+                // owr-s3-fin3 (finish audit row 8; org.js:174): the role's name and what it means
+                <>
+                  <b>{`${row.role ?? t('person.noRole')}.`}</b>
+                  {model.roleMeaning ? ` ${model.roleMeaning}` : null}
+                </>
+              }
+              buttons={model.edit && facts && !model.roles ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('person.changeRole')}</Button>] : []}
             >
-              {model.move && home && !row.isLeader && actions?.onMakeLeader ? (
+              {model.edit && facts && model.roles ? (
+                // owr-s3-fin3 (org.js:175): "Change the role" in place — the office's roles; a role of the person's own not in the list stays
+                <label className="fw-fs-field">
+                  <span className="fw-fs-label">{t('person.changeRoleField')}</span>
+                  <Select size="sm" className="fw-fs-sel" value={row.role ?? ''} disabled={model.roleBusy} aria-label={t('person.roleOf', { name: row.name })} onChange={(event) => actions?.onRole?.(event.target.value)}>
+                    {row.role ? null : <option value="">{t('person.noRole')}</option>}
+                    {[...new Set([...(row.role && !model.roles.includes(row.role) ? [row.role] : []), ...model.roles])].map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              ) : null}
+              {(model.edit && facts && model.newRole && actions?.onNewRole) || (model.move && home && !row.isLeader && actions?.onMakeLeader) ? (
                 <span className="fw-fs-acts">
-                  <Button size="sm" onClick={() => actions?.onMakeLeader?.()}>
-                    <UserCheck size={14} aria-hidden />
-                    {t('person.makeLeaderOf', { unit: home.name })}
-                  </Button>
+                  {model.edit && facts && model.newRole && actions?.onNewRole ? (
+                    <Button size="sm" onClick={() => actions?.onNewRole?.()}>
+                      <Plus size={14} aria-hidden />
+                      {t('person.newRole')}
+                    </Button>
+                  ) : null}
+                  {model.move && home && !row.isLeader && actions?.onMakeLeader ? (
+                    <Button size="sm" onClick={() => actions?.onMakeLeader?.()}>
+                      <UserCheck size={14} aria-hidden />
+                      {t('person.makeLeaderOf', { unit: home.name })}
+                    </Button>
+                  ) : null}
                 </span>
               ) : null}
             </Section>
@@ -265,6 +319,20 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
               >
                 {model.canWorkIn === null ? (
                   <Skeleton height={28} />
+                ) : model.departmentsOffered && (model.canWorkIn.length > 0 || facts?.onFloor) ? (
+                  // owr-s3-fin3 (Way B; org.js:177): `btn sm ${on ? 'tone' : ''} t-${tone}` with the department's icon and short name
+                  <span className="fw-fs-depts">
+                    {model.departmentsOffered.map((dept) => {
+                      const on = model.canWorkIn!.some((each) => each.id === dept.id)
+                      const Icon = departmentIconOf(dept.icon)
+                      return (
+                        <Button key={dept.id ?? dept.no} size="sm" className={`fw-fs-dept ${departmentToneClass(dept.tone)}${on ? ' is-on' : ''}`} aria-pressed={on} disabled={model.departmentsBusy === true} title={dept.name !== dept.shortName ? dept.name : undefined} onClick={() => dept.id && actions?.onDepartment?.(dept.id)}>
+                          {Icon ? <Icon size={14} aria-hidden /> : null}
+                          <span>{dept.shortName}</span>
+                        </Button>
+                      )
+                    })}
+                  </span>
                 ) : model.canWorkIn.length > 0 ? (
                   <span className="fw-fs-depts">
                     {model.canWorkIn.map((dept) => (

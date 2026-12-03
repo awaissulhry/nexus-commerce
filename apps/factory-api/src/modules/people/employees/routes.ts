@@ -3,6 +3,7 @@ import { defineRoutes } from '../../../core/manifest'
 import {
   createEmployeeContract,
   employeeCountsContract,
+  employeeDepartmentsContract,
   employeeFromUserContract,
   employeeFromWorkerContract,
   employeeRecordContract,
@@ -10,10 +11,12 @@ import {
   linkWorkerContract,
   listEmployeesContract,
   setAccountContract,
+  setEmployeeDepartmentsContract,
   unlinkedWorkersContract,
   unlinkWorkerContract,
   updateEmployeeContract,
 } from './contract'
+import { employeeDepartments, setEmployeeDepartments } from './departments'
 import { employeeCounts, employeeRecord, importMissing, listEmployees, unlinkedWorkers } from './employees'
 import { manifest } from './manifest'
 import { createEmployee, employeeFromUser, employeeFromWorker, linkWorker, setAccount, unlinkWorker, updateEmployee } from './writes'
@@ -29,6 +32,12 @@ export default defineRoutes('people.employees', manifest, async (app) => {
   app.get('/people/employees/import/:jobId/missing', { schema: importMissingContract }, async (request) => importMissing(request, request.params.jobId))
 
   app.get('/people/employees/:employeeId', { schema: employeeRecordContract }, async (request) => employeeRecord(request, request.params.employeeId))
+
+  // owr-s3-fin3: the departments a person can work in (./departments.ts)
+  app.get('/people/employees/:employeeId/departments', { schema: employeeDepartmentsContract }, async (request) => employeeDepartments(request, request.params.employeeId))
+  app.put('/people/employees/:employeeId/departments', { schema: setEmployeeDepartmentsContract }, async (request) =>
+    setEmployeeDepartments(request, request.params.employeeId, request.body, idempotencyKeyFrom(request)),
+  )
 
   app.post('/people/employees', { schema: createEmployeeContract }, async (request, reply) => {
     const { replayed, ...answer } = await createEmployee(request, request.body, idempotencyKeyFrom(request))
