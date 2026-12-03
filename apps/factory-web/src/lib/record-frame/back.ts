@@ -19,7 +19,12 @@ export type BackKind = (typeof BACK_KINDS)[number]
 export interface BackInput {
   /** The office prefix of the page (`/w/<company>`). */
   readonly prefix: string
-  /** This record's own path (`/w/<company>/sales/orders/<id>`): an entry of the same path is a change of tab, never a step back. */
+  /**
+   * This record's own address (`/w/<company>/sales/orders/<id>`): an entry of the same path is a change of tab, never a step back.
+   * owr-b-56: a record that is a QUERY on a shared page (`/w/<company>/people/structure?person=<id>`) gives that query too — an entry
+   * is this same record when its path is the same AND it carries every one of those values (another tab of it still is; the unit
+   * the person was opened from is not).
+   */
   readonly here: string
   /** The order's customer: a step back to ITS page says its name. */
   readonly customer?: { readonly id: string; readonly name: string } | null
@@ -42,6 +47,9 @@ const PLACES: readonly { readonly test: RegExp; readonly kind: BackKind }[] = [
  * record and lies inside this office (`prefix`); null when none does.
  */
 export function backPlaceOf(previous: readonly (string | null | undefined)[], input: BackInput): BackPlace | null {
+  const here = new URL(input.here, 'http://office.invalid')
+  const herePath = here.pathname.replace(/\/+$/, '') || '/'
+  const sameRecord = (path: string, url: URL): boolean => path === herePath && [...here.searchParams].every(([key, value]) => url.searchParams.get(key) === value)
   for (const raw of previous) {
     if (!raw) continue
     let url: URL
@@ -51,7 +59,7 @@ export function backPlaceOf(previous: readonly (string | null | undefined)[], in
       continue
     }
     const path = url.pathname.replace(/\/+$/, '') || '/'
-    if (path === input.here.replace(/\/+$/, '')) continue // a change of tab on this same page is not a step
+    if (sameRecord(path, url)) continue // a change of tab on this same record is not a step
     if (!path.startsWith(`${input.prefix}/`)) return null // another company, the portal, outside: the band's list
     const rest = path.slice(input.prefix.length)
     const href = `${path}${url.search}`

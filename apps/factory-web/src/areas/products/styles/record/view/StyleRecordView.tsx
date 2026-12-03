@@ -38,6 +38,7 @@ import type { StyleDepthSlots } from '../overview/slots'
 // ---- B-TH-261: the style on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { RecordBackLink } from '../../../../../lib/record-frame/BackLink'
 import { TabLink } from '../../../../../lib/tab-link/TabLink' // owb-pd-wf1 (walk W11): the order page's link tabs
 import '../../styles.css'
 import '../product.css' // owb-pd4
@@ -348,7 +349,8 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, c
           // owr-s4-6 (W12; BASE owr-b-3): the design band, no chat button of the band's own; its ⋯ kept with the old actions (the Owner,
           // 2026-11-30 08:37). owr-s4-24 (B-6): with `record` above, no Chat either (the chat panel holds the conversation).
           design: true,
-          back: <Link href={`${model.prefix}/products/styles`}>{t('record.back')}</Link>,
+          // owr-b-56 (FINISH row 1): Back goes where the person came from (an order, a customer…); none before: Products.
+          back: <RecordBackLink prefix={model.prefix} here={recordHref} fallback={{ href: `${model.prefix}/products/styles`, word: t('record.back') }} />,
           // owb-pd4 (step 4.2; design prodBand): the main design picture before the title. owr-s4-14b (look SP-3; design prod.js:64
           // `<span class="bandpic">${prodPic(p, 32)}</span>` — always a tile): no picture yet = the same tile, empty.
           picture: bandPicture ? <img className="fw-pd-bandpic" src={bandPicture} alt={to('band.picture', { code: style.code })} /> : <span className="fw-pd-bandpic is-empty" aria-hidden />,

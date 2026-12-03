@@ -1,14 +1,6 @@
 {
   "back": {
-    "orders": "Orders",
-    "customer": "Customer",
-    "customers": "Customers",
-    "designDesk": "Design desk",
-    "incoming": "Incoming",
-    "readyToShip": "Ready to ship",
-    "today": "Today",
-    "order": "Order",
-    "page": "Back"
+    "designDesk": "Design desk"
   },
   "act": {
     "confirm": "Confirm the order…",

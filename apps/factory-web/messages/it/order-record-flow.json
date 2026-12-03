@@ -1,14 +1,6 @@
 {
   "back": {
-    "orders": "Ordini",
-    "customer": "Cliente",
-    "customers": "Clienti",
-    "designDesk": "Scrivania design",
-    "incoming": "In arrivo",
-    "readyToShip": "Pronto da spedire",
-    "today": "Oggi",
-    "order": "Ordine",
-    "page": "Indietro"
+    "designDesk": "Scrivania design"
   },
   "act": {
     "confirm": "Conferma l’ordine…",
