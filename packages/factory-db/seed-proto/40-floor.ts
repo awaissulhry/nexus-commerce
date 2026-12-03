@@ -1,4 +1,5 @@
 import { nextRange, scanCodes } from '@nexus/factory-domain/numbering/blocks'
+import { basketsAtPrint, isSmallPartsType } from '@nexus/factory-domain/production/baskets/at-print'
 import type { FactoryClient } from '../src/client'
 import type { ProtoContext } from './_proto'
 
@@ -26,6 +27,8 @@ export interface PackBasket {
   readonly p: string
   readonly label: string
   readonly place: BasketPlace
+  /** The cell it carries, where the work order has several (checked against the print's own plan). */
+  readonly size?: string
 }
 
 export interface PackWorkOrder {
@@ -53,9 +56,21 @@ export const WORK_ORDERS: readonly PackWorkOrder[] = [
     baskets: [1, 2, 3, 4].map((n) => ({ p: `B-039${n}`, label: `Jacket ${n}`, place: { at: 'ready' } as const })),
   },
   { order: '0103', line: 1, style: 'style:suit-neon', status: 'IN_PROGRESS', baskets: [{ p: 'B-0401', label: 'Suit 1 · No. 46', place: { at: 'step', department: 4, working: 'stan' } }] },
-  { order: '0103', line: 2, style: 'style:suit-neon', status: 'IN_PROGRESS', baskets: [{ p: 'B-0402', label: 'Suit 2 · No. 5', place: { at: 'step', department: 5 } }] },
+  { order: '0103', line: 2, style: 'style:suit-orange', status: 'IN_PROGRESS', baskets: [{ p: 'B-0402', label: 'Suit 2 · No. 5', place: { at: 'step', department: 5 } }] },
   { order: '0104', line: 1, style: 'style:suit-teal', status: 'IN_PROGRESS', baskets: [{ p: 'B-0405', label: 'Suit · No. 19', place: { at: 'step', department: 3, working: 'petra' } }] },
-  { order: '0106', line: 1, style: 'style:gloves', status: 'COMPLETED', baskets: [{ p: 'B-0408', label: 'Gloves · 12 pairs', place: { at: 'ready' } }] },
+  // P draws ONE basket "Gloves · 12 pairs" (sizes 8 · 9 · 10); the app's print makes small parts ONE basket PER CELL (a basket never
+  // spans two cells: Bundle.workOrderSizeId, at-print.ts) — so three, of 4 pairs each, in the print's cell order (size as text).
+  {
+    order: '0106',
+    line: 1,
+    style: 'style:gloves',
+    status: 'COMPLETED',
+    baskets: [
+      { p: 'B-0408-10', label: 'Gloves · 4 pairs (10)', place: { at: 'ready' }, size: '10' },
+      { p: 'B-0408', label: 'Gloves · 4 pairs (8)', place: { at: 'ready' }, size: '8' },
+      { p: 'B-0408-9', label: 'Gloves · 4 pairs (9)', place: { at: 'ready' }, size: '9' },
+    ],
+  },
   {
     order: '0109',
     line: 1,
@@ -128,6 +143,9 @@ export interface PackOperation {
 
 export interface MadeWorkOrder {
   readonly id: string
+  readonly kind: 'MADE_TO_MEASURE' | 'SIZE_GRID'
+  /** Its style is small parts (the print makes one basket per cell, not per piece: isSmallPartsType). */
+  readonly smallParts: boolean
   readonly cells: readonly PackCell[]
   readonly operations: readonly PackOperation[]
 }
@@ -155,6 +173,8 @@ export async function makeWorkOrder(ctx: ProtoContext, client: FactoryClient, sp
     ? [{ key: `${key}:cell`, size: must(line.baseSize, `the base size of line:${spec.order}:${spec.line}`), quantity: 1 }]
     : (await client.salesOrderLineSize.findMany({ where: { lineId: line.id }, orderBy: { size: 'asc' }, select: { size: true, quantity: true } })).map((row) => ({ key: `${key}:cell:${row.size}`, size: row.size, quantity: row.quantity }))
   if (sizes.length === 0) throw new Error(`40-floor: line:${spec.order}:${spec.line} has no sizes (30-orders)`)
+  const style = must(await client.style.findUnique({ where: { id: line.styleId }, select: { productType: true, productTypeProfile: { select: { smallParts: true } } } }), `${spec.style} (20-products)`)
+  const kind = line.measurementProfileId ? 'MADE_TO_MEASURE' : 'SIZE_GRID'
 
   const days = must(RELEASED_DAYS_AGO[spec.order], `the release day of order ${spec.order}`)
   const plannedAt = ctx.ago({ days: days + 1 })
@@ -166,7 +186,7 @@ export async function makeWorkOrder(ctx: ProtoContext, client: FactoryClient, sp
         companyId: ctx.companyA,
         siteId: ctx.siteA1,
         number: `PROTO-WO-${spec.order}-${spec.line}`,
-        kind: line.measurementProfileId ? 'MADE_TO_MEASURE' : 'SIZE_GRID',
+        kind,
         styleId: line.styleId,
         styleRevisionId: revision.id,
         partyId: line.partyId,
@@ -202,14 +222,82 @@ export async function makeWorkOrder(ctx: ProtoContext, client: FactoryClient, sp
     where: { id: workOrder.id, status: 'DRAFT' },
     data: { status: 'RELEASED', labelTemplateId: revision.labelTemplateId, batchNumber: `PROTO-BT-${spec.order}-${spec.line}`, releasedAt, releasedById: samId, updatedAt: releasedAt },
   })
-  return { id: workOrder.id, cells, operations }
+  return { id: workOrder.id, kind, smallParts: isSmallPartsType(style.productType, style.productTypeProfile?.smallParts), cells, operations }
+}
+
+/** A basket the print made: its pack id and where it was made (its work order and cell), for the scans after it. */
+export interface MadeBasket {
+  readonly basket: PackBasket
+  readonly id: string
+  readonly workOrder: MadeWorkOrder
+  readonly cellId: string
+}
+
+/**
+ * Step 4: ONE order's "Print and start the work", as the print command writes it (apps/factory-api modules/production/print-start/
+ * start.ts): the FIRST OrderPrint (no reason; its pages = each goods line with a design page, page 1; its cards stay EMPTY — the
+ * FIRST print prints every basket), then the baskets of its released work orders, as the app's own rule plans them (basketsAtPrint:
+ * one garment a basket, small parts one a cell; site A1 makes baskets at print), madeAtPrint, no cut log yet, each with the i-th code
+ * of the pack's block. Sam prints (four eyes: the inspector and the releaser are others, 50-shipping). The print's time = the
+ * release's (one command). Found by pack ids → nothing written again.
+ */
+export async function printOrder(
+  ctx: ProtoContext,
+  client: FactoryClient,
+  order: string,
+  made: readonly { readonly spec: PackWorkOrder; readonly workOrder: MadeWorkOrder }[],
+  codeOf: (basket: PackBasket) => string,
+  samId: string,
+): Promise<MadeBasket[]> {
+  const salesOrder = must(await client.salesOrder.findUnique({ where: { id: ctx.key(`order:${order}`) }, select: { id: true, companyId: true, partyId: true } }), `order:${order} (30-orders)`)
+  const printedAt = ctx.ago({ days: must(RELEASED_DAYS_AGO[order], `the release day of order ${order}`) })
+  // The pages: each goods line (not a fee) with an AVAILABLE design page (a PDF or a picture), as designFilesOf reads them.
+  const lines = await client.salesOrderLine.findMany({ where: { orderId: salesOrder.id, kind: { not: 'FEE' } }, orderBy: { seq: 'asc' }, select: ID })
+  const pages = await client.storedFile.findMany({
+    where: { recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) }, category: 'ARTWORK', status: 'AVAILABLE', OR: [{ contentType: 'application/pdf' }, { contentType: { startsWith: 'image/' } }] },
+    select: { recordId: true },
+  })
+  const paged = new Set(pages.map((page) => page.recordId))
+  await ctx.put(client, 'OrderPrint', `print:${order}`, (id) =>
+    client.orderPrint.create({
+      data: { id, companyId: salesOrder.companyId, partyId: salesOrder.partyId, salesOrderId: salesOrder.id, kind: 'FIRST', pages: lines.filter((line) => paged.has(line.id)).map((line) => ({ salesOrderLineId: line.id, page: 1 })), cards: [], createdAt: printedAt, createdById: samId },
+      select: ID,
+    }),
+  )
+  const baskets: MadeBasket[] = []
+  for (const { spec, workOrder } of made) {
+    const plan = basketsAtPrint({
+      switchOn: true,
+      workOrders: [{ workOrderId: workOrder.id, status: 'RELEASED', kind: workOrder.kind, smallParts: workOrder.smallParts, cells: workOrder.cells.map((cell) => ({ workOrderSizeId: cell.id, quantity: cell.quantity, activeBundles: 0 })) }],
+    })
+    if (!plan.ok) throw new Error(`40-floor: the print refuses wo:${spec.order}:${spec.line} (${plan.refusal.code})`)
+    if (plan.baskets.length !== spec.baskets.length)
+      throw new Error(`40-floor: the print makes ${plan.baskets.length} baskets of wo:${spec.order}:${spec.line}, the table names ${spec.baskets.length}`)
+    for (const [index, planned] of plan.baskets.entries()) {
+      const basket = spec.baskets[index]!
+      const cell = must(workOrder.cells.find((entry) => entry.id === planned.workOrderSizeId), `the cell of basket:${basket.p}`)
+      if (basket.size !== undefined && basket.size !== cell.size) throw new Error(`40-floor: basket:${basket.p} is of size ${basket.size}; the print puts it in the cell ${cell.size}`)
+      const { id } = await ctx.put(client, 'Bundle', `basket:${basket.p}`, (bundleId) =>
+        client.bundle.create({
+          data: { id: bundleId, siteId: ctx.siteA1, workOrderId: workOrder.id, workOrderSizeId: cell.id, code: codeOf(basket), quantity: planned.quantity, madeAtPrint: true, createdAt: printedAt, updatedAt: printedAt, createdById: samId },
+          select: ID,
+        }),
+      )
+      baskets.push({ basket, id, workOrder, cellId: cell.id })
+    }
+  }
+  return baskets
 }
 
 /** The pack's floor: written in the order the guards allow (the steps below land one commit at a time). */
 export async function run(ctx: ProtoContext): Promise<void> {
   await ctx.inTenant(async (client) => {
-    await takeCardCodes(ctx, client)
+    const codes = await takeCardCodes(ctx, client)
+    const codeOf = (basket: PackBasket): string => must(codes[BASKETS.indexOf(basket)], `the card code of basket:${basket.p}`)
     const samId = must((await client.user.findFirst({ where: { email: SAM_EMAIL }, select: ID }))?.id, `the person ${SAM_EMAIL}`)
-    for (const spec of WORK_ORDERS) await makeWorkOrder(ctx, client, spec, samId)
+    const made: { spec: PackWorkOrder; workOrder: MadeWorkOrder }[] = []
+    for (const spec of WORK_ORDERS) made.push({ spec, workOrder: await makeWorkOrder(ctx, client, spec, samId) })
+    const orders = [...new Set(WORK_ORDERS.map((spec) => spec.order))]
+    for (const order of orders) await printOrder(ctx, client, order, made.filter((entry) => entry.spec.order === order), codeOf, samId)
   })
 }
