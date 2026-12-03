@@ -220,6 +220,11 @@
   background: var(--nds-primary-soft);
   color: var(--nds-primary);
 }
+/* owr-s5-f2 (P fplus.js:50 ASK_STATE.cust `violet`): an ask with the customer. */
+.fw-h2-chip[data-tone='violet'] {
+  background: var(--nds-grid-tone-violet-bg);
+  color: var(--nds-grid-tone-violet-fg);
+}
 .fw-h2-minutes {
   color: var(--nds-text-muted);
   font-size: var(--nds-density-font-label);

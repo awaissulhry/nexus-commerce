@@ -77,7 +77,8 @@ async function readAsks(db: Reader, order: Pick<OrderRow, 'id' | 'partyId'>, cal
 }
 
 /** Sales (orders.manage over the order) or the designer on it (it passed the order's wall with orders.view.own alone). */
-const mayRelay = (context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean => mayOn(context, ORDERS_MANAGE, order) || seesOnlyWhileOn(context, order)
+/** Sales (orders.manage over the order) or the designer on it passes a question to the customer (owr-s5-f1: the Design desk reads it too). */
+export const mayRelay = (context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean => mayOn(context, ORDERS_MANAGE, order) || seesOnlyWhileOn(context, order)
 
 /** What the ask is about in words: the product's code and name, its colour, its size (never the basket's number). */
 function aboutOf(row: CallRow): string | null {

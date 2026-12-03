@@ -126,6 +126,8 @@ const keptSchema = z.object({
   when: whenSchema.nullable(),
   teams: z.array(z.object({ id: z.string(), name: z.string(), picture: pictureSchema.nullable() })),
   people: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** owr-s3-fin1 (prototype rules.js:85 planKeptHTML `snap.steps`): the route's steps the line kept, each its department, in order; none (or absent from an older server): as the product says. */
+  steps: z.array(z.object({ departmentId: z.string() })).optional(),
 })
 
 export const orderStructureSchema = z.object({

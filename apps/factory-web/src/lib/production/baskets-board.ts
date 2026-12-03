@@ -26,6 +26,8 @@ export const basketCardSchema = z
     late: z.object({ days: z.number(), reason: z.string().nullable().optional(), state: z.string().nullable().optional() }).nullable().optional(),
     byHand: z.boolean().optional(),
     workOrderId: z.string().nullable().optional(),
+    /** owr-ord-fin1 (P/rec.js:71 whereTable): the order line of its cell — the Overview's "Progress by line" finds a line's basket by it. */
+    salesOrderLineId: z.string().nullable().optional(),
   })
   .passthrough()
 export type BasketCard = z.infer<typeof basketCardSchema>
@@ -35,6 +37,8 @@ const boardSchema = z.object({
   readyToShip: z.array(basketCardSchema).default([]),
   /** Baskets at a step of no department (an outside step): kept, never lost. */
   elsewhere: z.array(basketCardSchema).default([]),
+  /** owr-ord-fin1 (P/office.js:178 the basket window's "Give it to"): the site's people by name, where the site names workers; else null. */
+  people: z.array(z.object({ workerId: z.string(), name: z.string() })).nullable().optional(),
 })
 export type OrderBasketsBoard = z.infer<typeof boardSchema>
 

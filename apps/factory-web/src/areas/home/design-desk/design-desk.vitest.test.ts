@@ -6,7 +6,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { deskSchema, type DeskRead } from './api'
-import { DESK_SECTIONS, deskAskOf, deskChatOf, deskHrefOf, deskMockupOf, deskTilesOf, floorListsOf, floorSubOf, mayAnswerFloor, mayPlaceCode, placedOf } from './model'
+import { departmentWordsOf, DESK_SECTIONS, deskAskOf, deskChatOf, deskHrefOf, deskMockupOf, deskTilesOf, floorAskOfDeskRow, floorListsOf, floorSubOf, mayAnswerFloor, mayPlaceCode, placedOf } from './model'
 import { DESK_NS, DesignDeskView, type DesignDeskModel } from './view/DesignDeskView'
 import { ChatPanelContext, type ChatPanel } from '../../../lib/record-frame/chat-panel'
 
@@ -24,7 +24,7 @@ const MINE: DeskRead = {
   approvals: [{ approvalId: 'a-1', orderId: 'o-1', number: 'SO-2026-0042', subject: 'Team jackets', kind: 'ARTWORK', sentAt: '2026-11-27T10:00:00Z', state: 'OPEN' }],
   codes: [{ orderId: 'o-1', number: 'SO-2026-0042', subject: 'Team jackets', placed: 1, pages: 3 }],
   // owr-s2-5 (pin moved): a floor ask is its CODE (S5's openDesignerAsks) with its order's id and its basket; the page words it.
-  floor: [{ callId: 'c-1', orderId: 'o-1', orderNumber: 'SO-2026-0042', basketCode: 'B-0405', what: 'ASK_LOGO', since: '2026-11-28T08:00:00Z', state: 'ASKED' }],
+  floor: [{ callId: 'c-1', orderId: 'o-1', orderNumber: 'SO-2026-0042', basketCode: 'B-0405', what: 'ASK_LOGO', since: '2026-11-28T08:00:00Z', state: 'ASKED', department: null, may: { askCustomer: false, giveAnswer: false } }],
 }
 const model = (value: DeskRead, over: Partial<DesignDeskModel> = {}): DesignDeskModel => ({ prefix: '/w/demo', companyId: 'company-1', read: { status: 'ready', value }, pictures: null, mayPlace: true, mayAnswer: true, answer: null, taking: null, problem: null, place: null, ...over })
 
@@ -124,7 +124,7 @@ describe('owr-s2-5 steps 2–3 — every card: Chat · Mockup · its act (protot
   })
 
   it('the floor card words each ask with its icon (never the code), its basket in mono, its order and time; "Design not clear" comes after the asks with "It is clear now"', () => {
-    const unclear = { callId: 'c-2', orderId: 'o-1', orderNumber: 'SO-2026-0042', basketCode: 'B-0406', what: 'ASK_UNCLEAR', since: '2026-11-28T09:00:00Z', state: 'ASKED' as const }
+    const unclear = { callId: 'c-2', orderId: 'o-1', orderNumber: 'SO-2026-0042', basketCode: 'B-0406', what: 'ASK_UNCLEAR', since: '2026-11-28T09:00:00Z', state: 'ASKED' as const, department: null, may: { askCustomer: false, giveAnswer: false } }
     const drawn = html(createElement(DesignDeskView, { model: model({ ...MINE, floor: [unclear, ...MINE.floor] }) }))
     const floor = drawn.slice(drawn.indexOf('id="desk-floor"'), drawn.indexOf('id="desk-asked"'))
     expect(floor).toContain('Logo missing')
@@ -144,8 +144,8 @@ describe('owr-s2-5 steps 2–3 — every card: Chat · Mockup · its act (protot
 
   it('the rules, pure: the lists, the line, the asks\' words, the Mockup and the Chat of a row', () => {
     const rows = [
-      { callId: 'a', orderId: 'o-1', orderNumber: 'SO-1', basketCode: 'B-1', what: 'ASK_UNCLEAR', since: 's', state: 'ASKED' as const },
-      { callId: 'b', orderId: null, orderNumber: null, basketCode: null, what: 'ASK_PATCH', since: 's', state: 'TAKEN' as const },
+      { callId: 'a', orderId: 'o-1', orderNumber: 'SO-1', basketCode: 'B-1', what: 'ASK_UNCLEAR', since: 's', state: 'ASKED' as const, department: null, may: { askCustomer: false, giveAnswer: false } },
+      { callId: 'b', orderId: null, orderNumber: null, basketCode: null, what: 'ASK_PATCH', since: 's', state: 'TAKEN' as const, department: null, may: { askCustomer: false, giveAnswer: false } },
     ]
     expect(floorListsOf({ floor: rows })).toEqual({ asks: [rows[1]], unclear: [rows[0]] })
     expect(floorSubOf(rows[0]!, '28/11/2026, 09:00')).toBe('B-1 · SO-1 · 28/11/2026, 09:00')
@@ -197,5 +197,60 @@ describe('owr-s2-18 — look round 2 (M-19, S2-22 dark + phone): the desk as the
     expect(rule('.fw-oc-row')).toContain('border-left: 4px solid var(--fw-dept-solid, var(--fw-dept-fg));')
     // the solid step comes from lib/dept-solid (tokens, light + dark), loaded by the part
     expect(read('../../../lib/orders-sheet/view/OfficeCards.tsx')).toContain("import '../../dept-solid/dept-solid.css'")
+  })
+})
+
+describe('owr-s5-f1 — the floor asks you: Ask the customer, then Give the answer to the floor… (FLOOR finish audit rows 1-2; P office.js:86-87, fplus.js:50 + :176-180)', () => {
+  const PATCH = { number: 3, shortName: 'Patch & print', tone: 'pink', nameI18n: { it: 'Toppe e stampa' } }
+  const asked = { ...MINE.floor[0]!, department: PATCH, may: { askCustomer: true, giveAnswer: false } }
+  const withCustomer = { ...asked, callId: 'c-3', state: 'WITH_CUSTOMER' as const, may: { askCustomer: false, giveAnswer: true } }
+  const floorOf = (drawn: string) => drawn.slice(drawn.indexOf('id="desk-floor"'), drawn.indexOf('id="desk-asked"'))
+
+  it('an ask the reader may pass on has "Ask the customer"; once asked, the chip says "With the customer" and the door is "Give the answer to the floor…"', () => {
+    const first = floorOf(html(createElement(DesignDeskView, { model: model({ ...MINE, floor: [asked] }) })))
+    expect(first).toContain('Ask the customer')
+    expect(first).not.toContain('Give the answer to the floor')
+    const then = floorOf(html(createElement(DesignDeskView, { model: model({ ...MINE, floor: [withCustomer] }) })))
+    expect(then).toContain('With the customer')
+    expect(then).toContain('Give the answer to the floor…')
+    expect(then).not.toContain('Ask the customer')
+    // the prototype keeps "Done — tell the worker" beside it (fplus.js:180 after faskDone)
+    expect(then).toContain('Done — tell the worker')
+  })
+
+  it('no right on the order (the server\'s may): neither door — never a button the server refuses', () => {
+    const none = floorOf(html(createElement(DesignDeskView, { model: model({ ...MINE, floor: [{ ...asked, may: { askCustomer: false, giveAnswer: false } }] }) })))
+    expect(none).not.toContain('Ask the customer')
+    expect(none).not.toContain('Give the answer to the floor')
+  })
+
+  it('the sub line: the basket · the department it stands at · the order · the time; never the worker who asked (the lead\'s KEEP, desk.ts:37)', () => {
+    const drawn = floorOf(html(createElement(DesignDeskView, { model: model({ ...MINE, floor: [asked] }) })))
+    expect(drawn).toContain('<span class="fw-desk-code">B-0405</span>')
+    expect(drawn.replace(/<!-- -->/g, '')).toMatch(/B-0405<\/span> · Patch &amp; print · SO-2026-0042 · /)
+    expect(drawn).not.toMatch(/asked by/i)
+    expect(floorSubOf({ basketCode: 'B-0405', orderNumber: 'SO-1', department: 'Patch & print' }, '10:20')).toBe('B-0405 · Patch & print · SO-1 · 10:20')
+    expect(floorSubOf({ basketCode: null, orderNumber: 'SO-1', department: null }, null)).toBe('SO-1')
+    expect(departmentWordsOf(PATCH, 'it')).toBe('Toppe e stampa')
+    expect(departmentWordsOf(PATCH, 'en')).toBe('Patch & print')
+    expect(departmentWordsOf(null, 'en')).toBeNull()
+  })
+
+  it('a desk ask is the order page\'s ask (its door and window are the order page\'s own); none without an order or for a code that is no ask', () => {
+    expect(floorAskOfDeskRow(withCustomer)).toEqual({ callId: 'c-3', typeCode: 'ASK_LOGO', to: 'DESIGNER', since: withCustomer.since, state: 'WITH_CUSTOMER', basketCode: 'B-0405', about: null, customerAskedAt: null, may: { askCustomer: false, giveAnswer: true }, picture: null })
+    expect(floorAskOfDeskRow({ ...asked, orderId: null })).toBeNull()
+    expect(floorAskOfDeskRow({ ...asked, what: 'SOMETHING' })).toBeNull()
+    // the read takes the new fields; an older answer without them keeps no door
+    expect(deskSchema.parse({ ...EMPTY, floor: [{ callId: 'c', orderNumber: null, what: 'ASK_LOGO', since: 's', state: 'WITH_CUSTOMER' }] }).floor[0]).toMatchObject({ state: 'WITH_CUSTOMER', department: null, may: { askCustomer: false, giveAnswer: false } })
+  })
+
+  it('the acts are the order page\'s routes, and its window: the container calls them, the view mounts FloorAnswerWindow', () => {
+    const page = read('./DesignDeskPage.tsx')
+    expect(page).toContain("from '../../sales/orders/record/production/use-floor-asks'")
+    expect(page).toMatch(/askFloorCustomer\(api, row\.orderId, row\.callId\)/)
+    expect(page).toMatch(/giveFloorAnswer\(api, open\.orderId, open\.ask\.callId, open\.text\.trim\(\)\)/)
+    const view = read('./view/DesignDeskView.tsx')
+    expect(view).toContain("import { FloorAnswerWindow } from '../../../sales/orders/record/view/production/FloorAsks'")
+    expect(view).toContain('<FloorAnswerWindow')
   })
 })

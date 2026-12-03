@@ -17,6 +17,7 @@ import { useFlowWords } from '../../flow-words'
 import { useCellWords } from '../../../../../../lib/order-cells/words' // owb-of-lm2: the nine words of a life (L9)
 import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
 import { MockSheet, MockStage } from '../../../../../../lib/mockup-view/MockupView' // owr-s2-where: the shared stage
+import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owr-ord-fin1: a basket's worker (as Production › On it)
 import type { DesignState, TextCard } from '../../band/model'
 import './flow-parts.css'
 
@@ -207,29 +208,69 @@ export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { 
         <span className="fw-flow-lw-grow" />
         {onAll}
       </div>
-      <table className="fw-flow-lw-table">
-        <thead>
-          <tr>
-            <th>
-              <span className="fw-flow-vh">{f('lm.where.picture')}</span>
-            </th>
-            <th>{f('lm.where.piece')}</th>
-            <th>{f('lm.where.where')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line) => (
-            <tr key={line.id}>
-              <td className="fw-flow-lw-pic">{line.picture ? <img src={line.picture} alt="" loading="lazy" /> : <Shirt size={18} aria-hidden />}</td>
-              <td className="fw-flow-lw-name">
-                {line.name} <span className="fw-so-hint">· {f('lm.where.pieces', { count: line.pieces })}</span>
-              </td>
-              <td data-label={f('lm.where.where')}>{where}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <LinesTable rows={lines.map((line) => ({ ...line, where }))} />
     </div>
+  )
+}
+
+/** owr-ord-fin1: one row of the lines' table — its picture, its name and pieces, where it is; with `more` its basket and its worker. */
+export interface LinesTableRow {
+  readonly id: string
+  readonly name: string
+  readonly pieces: number
+  readonly picture: string | null
+  readonly where: ReactNode
+  readonly basket?: string | null
+  readonly worker?: string | null
+}
+
+/**
+ * owr-ord-fin1 (prototype rec.js:71 whereTable) — the lines' table of "Progress by line": pic · Piece · Where it is, and with `more` (the
+ * office, in production) Basket · Worker (P qworker: the face and the name; none: "—"). The compact one sits in "Where it is now".
+ */
+export function LinesTable({ rows, more = false }: { readonly rows: readonly LinesTableRow[]; readonly more?: boolean }) {
+  const f = useFlowWords()
+  return (
+    <table className="fw-flow-lw-table">
+      <thead>
+        <tr>
+          <th>
+            <span className="fw-flow-vh">{f('lm.where.picture')}</span>
+          </th>
+          <th>{f('lm.where.piece')}</th>
+          <th>{f('lm.where.where')}</th>
+          {more ? <th>{f('owr.baskets.basket')}</th> : null}
+          {more ? <th>{f('owr.baskets.worker')}</th> : null}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((line) => (
+          <tr key={line.id}>
+            <td className="fw-flow-lw-pic">{line.picture ? <img src={line.picture} alt="" loading="lazy" /> : <Shirt size={18} aria-hidden />}</td>
+            <td className="fw-flow-lw-name">
+              {line.name} <span className="fw-so-hint">· {f('lm.where.pieces', { count: line.pieces })}</span>
+            </td>
+            <td data-label={f('lm.where.where')}>{line.where}</td>
+            {more ? (
+              <td className="fw-flow-lw-code" data-label={f('owr.baskets.basket')}>
+                {line.basket ?? <span className="fw-so-hint">—</span>}
+              </td>
+            ) : null}
+            {more ? (
+              <td data-label={f('owr.baskets.worker')}>
+                {line.worker ? (
+                  <span className="fw-flow-lw-who">
+                    <Avatar name={line.worker} size="sm" /> {line.worker}
+                  </span>
+                ) : (
+                  <span className="fw-so-hint">—</span>
+                )}
+              </td>
+            ) : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 

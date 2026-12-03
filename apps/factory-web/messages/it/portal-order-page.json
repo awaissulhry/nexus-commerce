@@ -17,27 +17,15 @@
     "failed": "Non siamo riusciti a leggere l'ordine",
     "failedBody": "Non è cambiato nulla. Riprovate tra un momento.",
     "retry": "Riprovate",
-    "where": {
-      "draft": "Una bozza: la vedete solo voi e i vostri colleghi.",
-      "sent": "Inviato: la fabbrica lo legge e lo conferma."
-    },
-    "next": {
-      "draft": "Poi: controllatelo e inviatelo alla fabbrica.",
-      "sent": "Finché la fabbrica non lo conferma, potete ritirarlo per modificarlo."
-    },
     "lines": {
       "draft": "Modificate le righe qui, oppure aprite l'ordine per taglie, opzioni e colonne.",
       "sent": "L'ordine è inviato: ritiratelo per modificarlo.",
       "open": "Aprite l'ordine"
+    },
+    "look": {
+      "draft": "Bozza",
+      "nextDraft": "Inviatelo alla fabbrica quando siete pronti."
     }
-  },
-  "where": {
-    "title": "Dove si trova il vostro ordine"
-  },
-  "asks": {
-    "title": "Richieste e modifiche",
-    "none": "Niente in attesa.",
-    "all": "Tutte le modifiche"
   },
   "changes": {
     "title": "Richieste e modifiche",
@@ -47,11 +35,13 @@
       "info": "Cosa potete ancora cambiare, parte per parte.",
       "sentence": {
         "ask": "**Sì, con una richiesta.** Voi chiedete; la fabbrica dice sì o no.",
-        "left": "**No.** È uscito dalla fabbrica. Una modifica ora è un reso."
+        "left": "**No.** È uscito dalla fabbrica. Una modifica ora è un reso.",
+        "free": "**Sì, liberamente.** Cambiate l’ordine finché la fabbrica non lo conferma."
       },
       "next": {
         "printed": "quando il disegno è sui capi",
-        "shipped": "dopo la spedizione"
+        "shipped": "dopo la spedizione",
+        "confirmed": "dopo la conferma della fabbrica"
       },
       "part": "Ogni parte",
       "now": "Ora",
@@ -85,35 +75,14 @@
         "agreed": "Voi e la fabbrica siete d’accordo su questo ordine."
       },
       "confirmed": "La conferma della fabbrica",
-      "byFactory": "La fabbrica · {date}"
+      "byFactory": "La fabbrica · {date}",
+      "yourOrder": "Il vostro ordine",
+      "sentBy": "Inviato da {who} · {when}"
     },
     "log": {
       "title": "Cosa è cambiato",
       "info": "Ogni modifica del vostro ordine. Qui la fabbrica è un solo nome."
     }
-  },
-  "facts": {
-    "title": "Dati dell'ordine",
-    "subject": "Oggetto",
-    "ref": "Il vostro riferimento",
-    "wanted": "Richiesto per",
-    "lines": "Righe",
-    "linesPieces": "{lines} righe · {pieces} pezzi",
-    "sent": "Inviato il",
-    "none": "—"
-  },
-  "quiet": {
-    "money": "Gli importi partono quando la fabbrica conferma l'ordine.",
-    "shipments": "Non è ancora partito nulla dalla fabbrica."
-  },
-  "files": {
-    "kind": {
-      "mockups": "Bozzetti",
-      "sizes": "File delle taglie",
-      "other": "Altri file"
-    },
-    "locked": "Un file che non potete aprire",
-    "none": "Ancora nessun file su questo ordine."
   },
   "notice": {
     "hide": "Nascondi"
@@ -312,7 +281,8 @@
       "PAYPAL": "PayPal",
       "OTHER": "Altro"
     },
-    "windowNote": "Questo è un avviso. La fabbrica controlla la sua banca e registra il pagamento. Fino ad allora l'importo resta aperto."
+    "windowNote": "Questo è un avviso. La fabbrica controlla la sua banca e registra il pagamento. Fino ad allora l'importo resta aperto.",
+    "compareNone": "Ancora niente da confrontare."
   },
   "shipments": {
     "report": "Segnalate un reclamo o un reso…"

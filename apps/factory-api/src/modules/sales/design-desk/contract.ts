@@ -29,8 +29,23 @@ export const designDeskContract = defineContract({
       /**
        * owr-s2-5 (O4, O6; additive): each ask's order id (the card's Chat, Mockup and picture — an order the reader sees: the read passes
        * only those) and its basket's number ("B-0405"; null: an ask on a work order without a basket). Never the worker who asked.
+       * owr-s5-f1 (FLOOR finish audit rows 1-2; P office.js:86-87, fplus.js:50 + :180 askCustBtns; additive): WITH_CUSTOMER once the
+       * office passed it to the customer; the department the basket stands at now (its words as the floor's chips read them); `may` —
+       * the order page's own rule (sales/orders/floor-asks.ts mayRelay): "Ask the customer" before, "Give the answer to the floor…" after.
        */
-      floor: z.array(output({ callId: id(), orderId: id().nullable(), orderNumber: z.string().nullable(), basketCode: z.string().nullable(), what: z.string(), since: instant(), state: z.enum(['ASKED', 'TAKEN']) })),
+      floor: z.array(
+        output({
+          callId: id(),
+          orderId: id().nullable(),
+          orderNumber: z.string().nullable(),
+          basketCode: z.string().nullable(),
+          what: z.string(),
+          since: instant(),
+          state: z.enum(['ASKED', 'TAKEN', 'WITH_CUSTOMER']),
+          department: output({ number: z.number().int(), shortName: z.string(), tone: z.string(), nameI18n: z.record(z.string(), z.string()) }).nullable(),
+          may: output({ askCustomer: z.boolean(), giveAnswer: z.boolean() }),
+        }),
+      ),
     }),
   },
 })

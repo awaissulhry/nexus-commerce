@@ -88,9 +88,20 @@ export interface HomeChain {
   /** owb-fl-lm8: its first model's picture (site-stamped, drawn with BasketPic) and how many other models it has ("+1"); absent: none. */
   readonly picture?: ChainPicture | null
   readonly more?: number
-  readonly step: { readonly name: string; readonly department: FloorChain['steps'][number]['department'] | null; readonly done: number; readonly total: number } | null
+  readonly step: { readonly name: string; readonly nameI18n?: Readonly<Record<string, string>>; readonly department: FloorChain['steps'][number]['department'] | null; readonly done: number; readonly total: number } | null
   readonly stepsDone: number
   readonly steps: number
+}
+
+/**
+ * owr-s5-f2 (FLOOR finish audit row 5; P floor.js:28 `myOp.ur`, lines.js:30-31 FL(op): Urdu over English) — a step's name in the floor's
+ * language: in Urdu its Urdu name with its English under it (lib/floor-words FloorWords), else its own name in that language, else the
+ * name as the routing says it.
+ */
+export function stepWordsOf(step: { readonly name: string; readonly nameI18n?: Readonly<Record<string, string>> }, locale: string | null): { readonly words: string; readonly english: string | null } {
+  const own = locale ? step.nameI18n?.[locale]?.trim() : undefined
+  if (!own) return { words: step.name, english: null }
+  return { words: own, english: locale === 'ur' ? step.name : null }
 }
 
 export function homeChainOf(chain: FloorChain, departmentId: string | null): HomeChain {
@@ -104,7 +115,7 @@ export function homeChainOf(chain: FloorChain, departmentId: string | null): Hom
     name: chain.line.name,
     ...(customer ? { customer } : {}),
     ...(picture ? { picture, more: others.length } : {}),
-    step: step ? { name: step.name, department: step.department ?? null, done: step.done, total: pieces } : null,
+    step: step ? { name: step.name, nameI18n: step.nameI18n ?? {}, department: step.department ?? null, done: step.done, total: pieces } : null,
     stepsDone: pieces > 0 ? chain.steps.filter((entry) => entry.done >= pieces).length : 0,
     steps: chain.steps.length,
   }

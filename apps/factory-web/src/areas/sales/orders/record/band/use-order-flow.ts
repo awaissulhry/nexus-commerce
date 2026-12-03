@@ -50,6 +50,10 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const [request, setRequest] = useState<{ subject: string | null; text: OrderFlowModel['text'] } | null>(null)
   const [departments, setDepartments] = useState<OrderFlowModel['departments']>(null)
   const [baskets, setBaskets] = useState<OrderFlowModel['baskets']>(null) // owb-of6
+  // owr-ord-fin1 (P/office.js:173-179 the office basket window on the order page): who a basket may be given to (the board read's
+  // `people`), and a re-read of the baskets after the window moved, gave or solved one.
+  const [basketPeople, setBasketPeople] = useState<OrderFlowModel['basketPeople']>(null)
+  const [basketsRead, setBasketsRead] = useState(0)
   const [notices, setNotices] = useState<PaymentNotice[] | null>(null) // owb-of6
   const [noticeAct, setNoticeAct] = useState<{ busy: string | null; problem: string | null }>({ busy: null, problem: null })
   const [zip, setZip] = useState<OrderFlowModel['zip']>({ busy: false, leftOut: null, problem: null })
@@ -87,13 +91,16 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         // owr-s2-16 (look round 2 S2-14; prototype ui.js deptStrip over usedStages): every department of the order's route, an empty one too.
         setDepartments(board.columns.map((column) => ({ dept: departmentOfAnswer(column.department, locale), count: column.baskets.length })))
         setBaskets(basketsOf(board, locale)) // owb-of6 (L8): the Baskets rows switch to S5's read once it answers
+        setBasketPeople(board.people ?? null) // owr-ord-fin1
       })
       .catch(() => {
         setDepartments(null)
         setBaskets(null)
+        setBasketPeople(null)
       })
     return () => abort.abort()
-  }, [api, orderId, status, locale])
+  }, [api, orderId, status, locale, basketsRead])
+  const onBaskets = useCallback(() => setBasketsRead((count) => count + 1), []) // owr-ord-fin1
 
   // ---- owb-of6 step 3: the customer's "I paid" notices (of1; before it lands the read fails and nothing is shown) ----
   const readNotices = useCallback(
@@ -230,6 +237,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       text: request?.text ?? null,
       departments,
       baskets,
+      basketPeople, // owr-ord-fin1
       log,
       notices: { rows: notices, busy: noticeAct.busy, problem: noticeAct.problem, may: permissions.includes('payments.record') },
       zip,
@@ -238,6 +246,6 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       members, // owr-s2-41 step 3
       give, // owr-s2-f1
     },
-    actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign, onGiveDesigner },
+    actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign, onGiveDesigner, onBaskets /* owr-ord-fin1 */ },
   }
 }

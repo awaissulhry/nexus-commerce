@@ -25,6 +25,7 @@ import '../handover.css'
 import '../leader.css'
 import '../../basket/basket.css'
 import '../../chains/chain-pictures.css'
+import { ChainStepName } from '../../chains/view/ChainStepName' // owr-s5-f2: the chain step in the floor's language
 
 /**
  * owb-fl6 step 3, owb-fl-lm3a (look match: design § 5zg C "The leader's home: two parts: Baskets · Team"; P/fsteps.js leaderHome, lbRow,
@@ -487,7 +488,9 @@ function ChainChips({ chain }: { readonly chain: HomeChain }) {
   return (
     <span className="fw-ld-chips is-one">
       <ToneChip tone={tone} icon={<StepIcon />} className="is-cut">
-        <bdi className="fw-ld-chip-cut">{step.name}</bdi>
+        <bdi className="fw-ld-chip-cut">
+          <ChainStepName step={step} oneLine />
+        </bdi>
       </ToneChip>
       <ToneChip tone={tone}>{`${step.done}/${step.total}`}</ToneChip>
     </span>

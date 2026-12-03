@@ -25,13 +25,19 @@ import type { ProtoContext } from './_proto'
  *
  * Rule 2: every row is found by its pack id and kept, or created (`ctx.put`) — never an UPDATE on a second run; a state moves
  * by `updateMany` from the state before it.
+ *
+ * Round 2 (design/data-like-prototype-2026-12-02/GAPS-1.md, S2's rows): #1 the order HISTORY (`history`, AuditLog rows as the app's
+ * commands write them), #4 the customer's portal people on 0107 / 0104 (OrderPortalPerson), #11 0108 sent from the portal by Volta's
+ * buyer 20 minutes ago (Volta's portal on), #12 no people on 0100 0101 0102 0106 0109, #14b 0104's "Standard size". A second apply on
+ * a database round 1 already filled adds only the new rows: the followers round 1 wrote on those 5 orders, 0108's sender and time,
+ * Volta's portal and the column's word stay as they are there (rule 2: never an UPDATE).
  */
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The prototype's orders (P core.js:217-237), as the pack writes them.
 type PartyRef = 'C1' | 'apex' | 'volta' | 'northline'
 type Leather = 'KANGAROO' | 'COW' | null
-type Person = 'sam' | 'bianca' | 'olivia' | 'dina' | 'sara' | 'dev' | 'dario'
+type Person = 'sam' | 'bianca' | 'olivia' | 'dina' | 'sara' | 'dev' | 'dario' | 'vera'
 
 interface LineSpec {
   /** S4's style key without `style:` (e.g. 'suit-redBlack'); its colourway is `cw:<style>:<palette>`, its revision `rev:<style>:1`. */
@@ -64,27 +70,27 @@ interface OrderSpec {
   /** Sent from the portal by Bianca or entered by the office. */
   readonly sentBy: Person
   readonly lines: readonly LineSpec[]
-  /** The people on the order (P core.js:277-279). */
+  /** The people on the order (P core.js:279; none: P shows "Add people" — round 2, GAPS-1 #12). */
   readonly people: readonly Person[]
 }
 
 const ORDERS: readonly OrderSpec[] = [
   {
-    id: '0100', number: 'SEED-SO-0100', party: 'C1', subject: 'Knee sliders 2027', status: 'IN_PRODUCTION', confirmedDaysAgo: 16, promiseIn: 13, printed: true, sentBy: 'bianca', people: ['sam'],
+    id: '0100', number: 'SEED-SO-0100', party: 'C1', subject: 'Knee sliders 2027', status: 'IN_PRODUCTION', confirmedDaysAgo: 16, promiseIn: 13, printed: true, sentBy: 'bianca', people: [],
     lines: [
       { style: 'slider', palette: 'slider', sizes: { 'One size': 40 }, leather: null, price: 18, source: 'HAND' },
       { style: 'slider', palette: 'slider', sizes: { 'One size': 20 }, leather: null, price: 18, source: 'HAND' },
     ],
   },
   {
-    id: '0101', number: 'SEED-SO-0111', party: 'C1', subject: 'Spring kit 2026', status: 'READY', confirmedDaysAgo: 60, promiseIn: -22, printed: true, sentBy: 'bianca', people: ['bianca', 'sam'],
+    id: '0101', number: 'SEED-SO-0111', party: 'C1', subject: 'Spring kit 2026', status: 'READY', confirmedDaysAgo: 60, promiseIn: -22, printed: true, sentBy: 'bianca', people: [],
     lines: [
       { style: 'suit-blueWhite', palette: 'blueWhite', mtm: { rider: 'Rider 8 A (made-up)' }, leather: 'COW', price: 520, source: 'AGREED' },
       { style: 'suit-blueWhite', palette: 'blueWhite', mtm: { rider: 'Rider 8 B (made-up)' }, leather: 'COW', price: 520, source: 'AGREED' },
     ],
   },
   {
-    id: '0102', number: 'SEED-SO-0112', party: 'volta', subject: 'Club jackets', status: 'READY', confirmedDaysAgo: 40, promiseIn: -6, printed: true, sentBy: 'sara', people: ['sara'],
+    id: '0102', number: 'SEED-SO-0112', party: 'volta', subject: 'Club jackets', status: 'READY', confirmedDaysAgo: 40, promiseIn: -6, printed: true, sentBy: 'sara', people: [],
     lines: [{ style: 'jacket-jacketBlue', palette: 'jacketBlue', sizes: { M: 1, L: 2, XL: 1 }, leather: 'COW', price: 210, source: 'AGREED' }],
   },
   {
@@ -106,7 +112,7 @@ const ORDERS: readonly OrderSpec[] = [
     ],
   },
   {
-    id: '0106', number: 'SEED-SO-0106', party: 'apex', subject: 'Gloves reorder', status: 'READY', confirmedDaysAgo: 15, promiseIn: 4, printed: true, sentBy: 'sam', people: ['sam', 'dev'],
+    id: '0106', number: 'SEED-SO-0106', party: 'apex', subject: 'Gloves reorder', status: 'READY', confirmedDaysAgo: 15, promiseIn: 4, printed: true, sentBy: 'sam', people: [],
     lines: [{ style: 'gloves', palette: 'gloves', sizes: { '8': 4, '9': 4, '10': 4 }, leather: 'KANGAROO', price: 45, source: 'AGREED' }],
   },
   {
@@ -118,7 +124,7 @@ const ORDERS: readonly OrderSpec[] = [
     ],
   },
   {
-    id: '0109', number: 'SEED-SO-0109', party: 'apex', subject: 'Club jackets — riders 4 and 7', status: 'READY', confirmedDaysAgo: 12, promiseIn: 6, printed: true, sentBy: 'sam', people: ['sam', 'dev'],
+    id: '0109', number: 'SEED-SO-0109', party: 'apex', subject: 'Club jackets — riders 4 and 7', status: 'READY', confirmedDaysAgo: 12, promiseIn: 6, printed: true, sentBy: 'sam', people: [],
     lines: [{ style: 'jacket-jacketBlue', palette: 'jacketBlue', sizes: { M: 1, L: 1 }, leather: 'COW', price: 190, source: 'HAND' }],
   },
 ]
@@ -164,6 +170,11 @@ const cents = (euros: number): number => Math.round(euros * 100)
 const decimal = (euros: number, places = 6): string => euros.toFixed(places)
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
 const ID = { id: true } as const
+const MINUTE_MS = 60 * 1000
+/** The customer's portal people among an order's people: OrderPortalPerson rows, never followers. */
+const PORTAL_PEOPLE: ReadonlySet<Person> = new Set(['bianca', 'dario'])
+/** The system's actor (apps/factory-api core/context.ts SYSTEM_ACTOR_ID): the writer of the order's own moves. */
+const SYSTEM_ACTOR_ID = '00000000-0000-7000-8000-000000000000'
 
 async function readFacts(ctx: ProtoContext, client: FactoryClient): Promise<Facts> {
   const byEmail = async (email: string) => must((await client.user.findFirst({ where: { email }, select: ID }))?.id, `the person ${email}`)
@@ -175,8 +186,11 @@ async function readFacts(ctx: ProtoContext, client: FactoryClient): Promise<Fact
     sara: ctx.key('person:sara'),
     dev: ctx.key('person:dev'),
     dario: ctx.key('person:dario'),
+    // Round 2 (GAPS-1 #11, the lead's A): Volta's buyer Vera de Vries (20-products: one buyer per new customer; P names no Volta person).
+    vera: ctx.key('person:volta-buyer'),
   }
   for (const first of ['dina', 'sara', 'dev', 'dario'] as const) must(await client.user.findUnique({ where: { id: people[first] }, select: ID }), `person:${first} (10-people)`)
+  must(await client.user.findUnique({ where: { id: people.vera }, select: ID }), 'person:volta-buyer (20-products)')
 
   const snapshot = async (partyId: string) => {
     const party = must(await client.party.findUnique({ where: { id: partyId }, select: { legalName: true, kind: true, country: true } }), `the party ${partyId}`)
@@ -215,7 +229,11 @@ export async function run(ctx: ProtoContext): Promise<void> {
   await ctx.inTenant((client) => structuresAndRules(ctx, client, facts), facts.people.olivia)
 }
 
-/** The 3 new customers' portal settings (id = the party's): no portal (P: only Seed Racing has portal people); the factory designer. */
+/**
+ * The 3 new customers' portal settings (id = the party's) and their factory designer. The portal: Volta's is ON (round 2, GAPS-1 #11, the
+ * lead's A: 0108 was sent from the portal by Volta's buyer — P core.js:293 — a SENT request only the portal makes); Apex's and
+ * Northline's OFF (P: no portal people). A first apply only: a settings row already there stays as it is (rule 2).
+ */
 async function portalSettings(ctx: ProtoContext, facts: Facts): Promise<void> {
   const designerOf: Readonly<Record<'apex' | 'volta' | 'northline', Person | null>> = { apex: 'dev', volta: 'dina', northline: null }
   await ctx.inTenant(async (client) => {
@@ -223,7 +241,7 @@ async function portalSettings(ctx: ProtoContext, facts: Facts): Promise<void> {
       const designer = designerOf[first]
       const at = ctx.ago({ days: 120 })
       await ctx.put(client, 'PortalSettings', `party:${first}`, (id) =>
-        client.portalSettings.create({ data: { id, partyId: id, portalOn: false, ...(designer ? { factoryDesignerId: facts.people[designer], factoryDesignerSetAt: at } : {}), createdAt: at, updatedAt: at, createdById: facts.people.olivia }, select: ID }),
+        client.portalSettings.create({ data: { id, partyId: id, portalOn: first === 'volta', ...(designer ? { factoryDesignerId: facts.people[designer], factoryDesignerSetAt: at } : {}), createdAt: at, updatedAt: at, createdById: facts.people.olivia }, select: ID }),
       )
     }
   }, facts.people.olivia)
@@ -434,12 +452,18 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
     }
   }
 
-  // 7. The office people on the order (P core.js:277-279): Sam made it (CREATOR), the others were ADDED by him (the follower guard,
-  //    202611170601: ADDED names someone else). The customer's portal people (P's Bianca, Dario) are never followers of an order — a
-  //    portal person follows only a project of their own company (the same guard); the order shows them as its customer's people.
-  for (const person of spec.people.filter((who) => who !== 'bianca' && who !== 'dario'))
+  // 7. The people on the order (P core.js:279; an order P gives none shows "Add people"). The office people are RecordFollower rows:
+  //    Sam made it (CREATOR), the others were ADDED by him (the follower guard, 202611170601: ADDED names someone else). The customer's
+  //    portal people (P's Bianca, Dario) are OrderPortalPerson rows (owr-b-1 a.1: never followers — a portal person follows only a
+  //    project of their own company), added by Bianca, the buyer, once the order exists (D11 "a portal buyer adds people to an order").
+  for (const person of spec.people.filter((who) => !PORTAL_PEOPLE.has(who)))
     await ctx.put(client, 'RecordFollower', `follow:${spec.id}:${person}`, (id) =>
       client.recordFollower.create({ data: { id, recordType: 'SalesOrder', recordId: orderId, userId: people[person], reason: person === 'sam' ? 'CREATOR' : 'ADDED', createdAt: confirmedAt, updatedAt: confirmedAt, createdById: people.sam }, select: ID }),
+    )
+  const portalAddedAt = new Date(confirmedAt.getTime() + 30 * MINUTE_MS)
+  for (const person of spec.people.filter((who) => PORTAL_PEOPLE.has(who)))
+    await ctx.put(client, 'OrderPortalPerson', `portal-person:${spec.id}:${person}`, (id) =>
+      client.orderPortalPerson.create({ data: { id, recordType: 'SalesOrder', recordId: orderId, partyId: party.id, userId: people[person], addedById: people.bianca, addedAt: portalAddedAt }, select: ID }),
     )
 
   // 8. Each order's own facts.
@@ -449,6 +473,76 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
 
   // 9. The state it is in now (P core.js: life); 50-shipping moves 0101 / 0102 on.
   if (spec.status !== 'CONFIRMED') await client.salesOrder.updateMany({ where: { id: orderId, status: 'CONFIRMED' }, data: { status: spec.status, version: { increment: 1 }, updatedAt: ctx.ago({ days: Math.max(spec.confirmedDaysAgo - 2, 0) }) } })
+
+  // 10. The order's history (round 2, GAPS-1 #1).
+  await history(ctx, client, facts, spec, orderId, requestId)
+}
+
+/**
+ * Round 2 (GAPS-1 #1): the order's HISTORY. The app's order log reads AuditLog only (apps/factory-api sales/orders/log.ts: the rows
+ * of the order, its lines, its request and that request's lines, shipments, files). The rows P shows (core.js:283-286), each as the
+ * app's own command writes it — its action, record, audience and before / after (never a price):
+ *
+ *   0107 Draft → Sent (Bianca, portal)  portalOrdering.send on the request (requests.ts:1286: the portal's command runs in the office
+ *                                       scope after the partner read — audience OFFICE, as :3300's own row RQ-0001)
+ *   every order Sent → Confirmed (Sam)  the office Confirm (office.ts:839): portalOrdering.confirm on the request (SENT → ACCEPTED,
+ *                                       acceptInCommand office.ts:746) + orders.makeManual on the order it made (manual.ts:486)
+ *   0104 Confirmed → In production      orders.follow, the system (sales.ordersFollowWorkOrders, moves.ts:394; the print itself is
+ *                                       40-floor's)
+ *
+ * Their times are read from the rows the pack wrote (the request's sentAt and decidedAt), never from this run's clock: a second
+ * apply on another day writes the history of the records as they are. AuditLog takes INSERT only: createMany (memory
+ * reference_factory_portal_post_mine_audit). Not made (no row of the app's order log): P's basket moves (core.js:287-292: the floor's
+ * scans are FloorSyncEvent rows, not the order's) and 0104's "Given to" (40-floor's DispatchAssignment).
+ */
+async function history(ctx: ProtoContext, client: FactoryClient, facts: Facts, spec: OrderSpec, orderId: string, requestId: string): Promise<void> {
+  const request = must(await client.portalOrderRequest.findUnique({ where: { id: requestId }, select: { number: true, sentAt: true, sentById: true, decidedAt: true } }), `request:${spec.id}`)
+  const order = must(await client.salesOrder.findUnique({ where: { id: orderId }, select: { number: true, partyId: true, taxMode: true, currency: true, paymentTermsId: true, promiseDate: true, depositRequired: true } }), `order:${spec.id}`)
+  const lines = await client.salesOrderLine.findMany({ where: { orderId }, select: { quantity: true } })
+  const sentAt = must(request.sentAt, `request:${spec.id} sentAt`)
+  const decidedAt = must(request.decidedAt, `request:${spec.id} decidedAt`)
+  const pieces = lines.reduce((sum, line) => sum + line.quantity, 0)
+  const sam = facts.people.sam
+  const rows: AuditRow[] = []
+  if (spec.id === '0107' && request.sentById === facts.people.bianca)
+    rows.push({ key: 'send', at: sentAt, actorId: request.sentById, action: 'portalOrdering.send', recordType: 'PortalOrderRequest', recordId: requestId, before: { status: 'DRAFT' }, after: { status: 'SENT', number: request.number, lines: lines.length, pieces, byPartner: true } })
+  rows.push({ key: 'confirm', at: decidedAt, actorId: sam, action: 'portalOrdering.confirm', recordType: 'PortalOrderRequest', recordId: requestId, before: { status: 'SENT' }, after: { status: 'ACCEPTED', as: 'ORDER', salesOrderId: orderId, quoteId: null, number: order.number } })
+  rows.push({
+    key: 'make',
+    at: decidedAt,
+    actorId: sam,
+    action: 'orders.makeManual',
+    recordType: 'SalesOrder',
+    recordId: orderId,
+    after: { number: order.number, partyId: order.partyId, status: 'CONFIRMED', quoteVersionId: null, taxMode: order.taxMode, currency: order.currency, paymentTermsId: order.paymentTermsId, promiseDate: order.promiseDate?.toISOString().slice(0, 10) ?? null, depositRequired: order.depositRequired, lines: lines.length, pieces },
+  })
+  // 0104 went into production 2 days after its Confirm (step 9: confirmedDaysAgo − 2 days, Confirm at confirmedDaysAgo + 2 hours).
+  if (spec.id === '0104')
+    rows.push({ key: 'in-production', at: new Date(decidedAt.getTime() + (2 * 24 + 2) * 60 * MINUTE_MS), actorId: SYSTEM_ACTOR_ID, audience: 'SYSTEM', action: 'orders.follow', recordType: 'SalesOrder', recordId: orderId, before: { status: 'CONFIRMED' }, after: { status: 'IN_PRODUCTION' }, reason: 'Followed: a work order released.' })
+  for (const row of rows) await writeAudit(ctx, client, `audit:${spec.id}:${row.key}`, row)
+}
+
+/** One AuditLog row as the app's command writes it (core/command.ts auditRow): the office scope; no site, party or device. */
+interface AuditRow {
+  readonly key: string
+  readonly at: Date
+  readonly actorId: string
+  readonly audience?: 'OFFICE' | 'SYSTEM'
+  readonly action: string
+  readonly recordType: string
+  readonly recordId: string
+  readonly before?: Prisma.InputJsonValue
+  readonly after?: Prisma.InputJsonValue
+  readonly reason?: string
+}
+
+async function writeAudit(ctx: ProtoContext, client: FactoryClient, key: string, row: AuditRow): Promise<void> {
+  await ctx.put(client, 'AuditLog', key, (id) =>
+    client.auditLog.createMany({
+      data: [{ id, companyId: ctx.companyA, siteId: null, partyId: null, at: row.at, audience: row.audience ?? 'OFFICE', actorId: row.actorId, action: row.action, recordType: row.recordType, recordId: row.recordId, ...(row.before === undefined ? {} : { before: row.before }), ...(row.after === undefined ? {} : { after: row.after }), reason: row.reason ?? null, requestId: `proto-${key}` }],
+      skipDuplicates: true,
+    }),
+  )
 }
 
 /** 0104: Seed Racing's own columns (P oplus.js:21): Sizing · Remake · Comment, switched on for the order, its values on the line. */
@@ -457,7 +551,7 @@ async function ownColumns0104(ctx: ProtoContext, client: FactoryClient, facts: F
   const at = ctx.ago({ days: 24 })
   const by = facts.people.bianca
   const columns = [
-    { key: 'sizing', name: 'Sizing', kind: 'CHOICE' as const, choices: ['Standard sizes', 'Made to measure'], value: { valueText: 'Made to measure' } },
+    { key: 'sizing', name: 'Sizing', kind: 'CHOICE' as const, choices: ['Standard size', 'Made to measure'], value: { valueText: 'Made to measure' } }, // P oplus.js:20 (round 2, GAPS-1 #14b)
     { key: 'remake', name: 'Remake', kind: 'YES_NO' as const, choices: [], value: { valueBool: true } },
     { key: 'comment', name: 'Comment', kind: 'TEXT' as const, choices: [], value: { valueText: 'Rider 19 wants the collar 1 cm lower.' } },
   ]
@@ -526,16 +620,22 @@ async function design0107(ctx: ProtoContext, client: FactoryClient, facts: Facts
   // table fits: CustomerFileAsk is the CUSTOMER asking the factory, FileAsk the office asking its own people or the floor.)
 }
 
-/** 0108: Volta's new design — a SENT request (no order), with the designer (Volta's factory designer Dina follows it). */
+/**
+ * 0108: Volta's new design — a SENT request (no order), with the designer (Volta's factory designer Dina follows it). Round 2 (GAPS-1 #11,
+ * the lead's A; P core.js:293): sent from the PORTAL by the customer 20 minutes ago — Volta's buyer Vera de Vries (20-products) started
+ * it, put the design page on its line and sent it (portalOrdering.send, requests.ts:1263: the only way a request becomes SENT without a
+ * Confirm). Sam then added Sara and Dina; the office named S4's style draft for it.
+ */
 async function sentRequest0108(ctx: ProtoContext, client: FactoryClient, facts: Facts): Promise<void> {
   const party = facts.parties.volta
-  const startedAt = ctx.ago({ days: 2, hours: 3 })
-  const sentAt = ctx.ago({ days: 2 })
+  const vera = facts.people.vera
+  const startedAt = ctx.ago({ minutes: 80 })
+  const sentAt = ctx.ago({ minutes: 20 })
   const { id: requestId } = await ctx.put(client, 'PortalOrderRequest', 'request:0108', (id) =>
-    client.portalOrderRequest.create({ data: { id, companyId: ctx.companyA, partyId: party.id, source: 'PICKER', subject: 'Custom suit — new design', currency: 'EUR', shipToAddressId: party.shipToAddressId, createdAt: startedAt, updatedAt: startedAt, createdById: facts.people.sara }, select: ID }),
+    client.portalOrderRequest.create({ data: { id, companyId: ctx.companyA, partyId: party.id, source: 'PICKER', subject: 'Custom suit — new design', currency: 'EUR', shipToAddressId: party.shipToAddressId, createdAt: startedAt, updatedAt: startedAt, createdById: vera }, select: ID }),
   )
   const { id: lineId } = await ctx.put(client, 'PortalOrderRequestLine', 'request:0108:line:1', (id) =>
-    client.portalOrderRequestLine.create({ data: { id, partyId: party.id, requestId, seq: 1, kind: 'DESCRIBED', description: 'Race suit, orange — a new design. Leather and sizes not decided yet.', colourText: 'Orange', garmentType: 'SUIT', quantity: 1, createdAt: startedAt, updatedAt: startedAt, createdById: facts.people.sara }, select: ID }),
+    client.portalOrderRequestLine.create({ data: { id, partyId: party.id, requestId, seq: 1, kind: 'DESCRIBED', description: 'Race suit, orange — a new design. Leather and sizes not decided yet.', colourText: 'Orange', garmentType: 'SUIT', quantity: 1, createdAt: startedAt, updatedAt: startedAt, createdById: vera }, select: ID }),
   )
   await ctx.putFile(client, {
     lane: LANE,
@@ -547,16 +647,23 @@ async function sentRequest0108(ctx: ProtoContext, client: FactoryClient, facts: 
     visibility: ['OFFICE', 'PARTNER'],
     partyId: party.id,
     at: startedAt,
-    createdById: facts.people.sara,
+    createdById: vera,
     more: { category: 'ARTWORK' },
   })
   // P core.js:237: the office number SEED-SO-0108 (the customer's own number is the database's, at Send).
-  await client.portalOrderRequest.updateMany({ where: { id: requestId, status: 'DRAFT' }, data: { status: 'SENT', number: 'SEED-SO-0108', sentAt, sentById: facts.people.sara, version: 2, updatedAt: sentAt } })
+  await client.portalOrderRequest.updateMany({ where: { id: requestId, status: 'DRAFT' }, data: { status: 'SENT', number: 'SEED-SO-0108', sentAt, sentById: vera, version: 2, updatedAt: sentAt } })
+  // Its history (round 2, GAPS-1 #1): the Send as the portal's command writes it (the office scope after the partner read: OFFICE,
+  // as :3300's own RQ-0001 row); its time is the request's own sentAt.
+  // On a database round 1 filled first, 0108 was sent by Sara (the office): the app writes no Send row for the office, so none here.
+  const sent = must(await client.portalOrderRequest.findUnique({ where: { id: requestId }, select: { number: true, sentAt: true, sentById: true } }), 'request:0108')
+  if (sent.sentById === vera)
+    await writeAudit(ctx, client, 'audit:0108:send', { key: 'send', at: must(sent.sentAt, 'request:0108 sentAt'), actorId: vera, action: 'portalOrdering.send', recordType: 'PortalOrderRequest', recordId: requestId, before: { status: 'DRAFT' }, after: { status: 'SENT', number: sent.number, lines: 1, pieces: 1, byPartner: true } })
   // The office's style draft for it (S4's style:suit-orange-volta, a DRAFT product), as a SENT request may name.
-  await client.portalOrderRequest.updateMany({ where: { id: requestId, status: 'SENT', styleIds: { isEmpty: true } }, data: { styleIds: [ctx.key('style:suit-orange-volta')], version: { increment: 1 }, updatedAt: ctx.ago({ days: 1 }) } })
+  await client.portalOrderRequest.updateMany({ where: { id: requestId, status: 'SENT', styleIds: { isEmpty: true } }, data: { styleIds: [ctx.key('style:suit-orange-volta')], version: { increment: 1 }, updatedAt: ctx.ago({ minutes: 10 }) } })
+  const addedAt = ctx.ago({ minutes: 15 })
   for (const person of ['sara', 'dina'] as const)
     await ctx.put(client, 'RecordFollower', `follow:0108:${person}`, (id) =>
-      client.recordFollower.create({ data: { id, recordType: 'PortalOrderRequest', recordId: requestId, userId: facts.people[person], reason: 'ADDED', createdAt: sentAt, updatedAt: sentAt, createdById: facts.people.sam }, select: ID }),
+      client.recordFollower.create({ data: { id, recordType: 'PortalOrderRequest', recordId: requestId, userId: facts.people[person], reason: 'ADDED', createdAt: addedAt, updatedAt: addedAt, createdById: facts.people.sam }, select: ID }),
     )
 }
 

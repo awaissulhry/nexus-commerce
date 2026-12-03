@@ -56,8 +56,9 @@ export interface DraftWindowModel {
    * order's picture (the chosen file, else the design of the first line); absent or null: the image mark. */
   readonly pictureRecord?: { readonly recordId: string; readonly read: ReadPictures | null } | null
   /** owr-s2-12 P4 (prototype composeWin `cmp-remake`): the order this draft remakes ("Your order 13") and whether its lines are here yet;
-   * absent or null: not a remake. */
-  readonly remake?: { readonly order: string; readonly linked: boolean } | null
+   * absent or null: not a remake. owr-portal-fa (L3; portal.js:99 `orderPage(rm, 34)` + "Remake of Your order 13 · <subject>"): its id (its
+   * picture, through `pictureRecord`'s read) and its subject (null: not read, or none). */
+  readonly remake?: { readonly order: string; readonly linked: boolean; readonly id?: string | null; readonly subject?: string | null } | null
   readonly header: HeaderDraft
   readonly headerErrors: Partial<Record<HeaderField, string>>
   readonly shipTo: readonly ShipToOption[]
@@ -289,6 +290,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
   }
   const held = model.writeHeld !== null
   const error = (field: HeaderField) => (model.headerErrors[field] ? t(model.headerErrors[field]!) : undefined)
+  const fileCount = model.files.files.length + model.files.sheets.length
   return (
     <div className={dragging ? 'fw-odw is-drop' : 'fw-odw'} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {/* owr-s2-12 (walk 35): the bin's question lives in the foot (DraftWindowFrame), never a banner here. */}
@@ -412,10 +414,13 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
           </Card>
           {model.remake ? (
             // owr-s2-12 P4 (prototype composeWin `cmp-remake`): "↶ Remake of Your order 13" — linked; where its lines come from.
+            // owr-portal-fa (L3; portal.js:99): the remade order's picture, then "↶ Remake of Your order 13 · <subject>".
             <div className="fw-odw-remake" role="note">
-              <Undo2 size={16} aria-hidden />
+              {model.remake.id ? <RecordPicture source="customerOrder" recordId={model.remake.id} number={model.remake.order} size="cell" read={model.pictureRecord?.read ?? null} /> : null}
               <span className="fw-odw-remake-words">
-                <strong>{t('remake.card', { order: model.remake.order })}</strong>
+                <strong>
+                  <Undo2 size={14} aria-hidden /> {model.remake.subject ? t('remake.cardSubject', { order: model.remake.order, subject: model.remake.subject }) : t('remake.card', { order: model.remake.order })}
+                </strong>
                 <small>{t(model.remake.linked ? 'remake.linked' : 'remake.from')}</small>
               </span>
             </div>
@@ -464,6 +469,8 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
                   : model.side.pieceCount !== undefined
                     ? `${t('window.lineCount', { count: model.side.lines })} · ${t('window.pieceCount', { count: model.side.pieceCount, n: model.side.pieces })}`
                     : t('window.summary', { lines: model.side.lines, pieces: model.side.pieces })}
+                {/* owr-portal-fa (L11; prototype portal.js:106 `· ${plural(d.files.length, 'file')}`): the order's files, as the Files head counts them. */}
+                {fileCount > 0 ? ` · ${t('window.fileCount', { count: fileCount })}` : null}
               </p>
               {model.side.sum ? <p className="fw-od-total">{t('window.sum', { sum: model.side.sum })}</p> : null}
               </span>

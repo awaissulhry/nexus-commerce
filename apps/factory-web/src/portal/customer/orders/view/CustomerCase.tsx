@@ -11,7 +11,7 @@ import { NS } from '../model'
 import { OrderRecordView, type OrderRecordActions, type OrderRecordViewModel } from './OrderRecordView'
 import { OrdersListView, type OrdersListViewModel } from './OrdersListView'
 import { NotInAccess } from './parts'
-import { RequestOrderView, type RequestOrderViewModel } from './RequestOrderView'
+import { RequestOrderView, type RequestOrderActions, type RequestOrderViewModel } from './RequestOrderView'
 
 /**
  * SCR-184 as one case of the design review (B-W2b-191): the portal frame (B-W2b-173's PortalShellView, its band filled as the
@@ -22,8 +22,8 @@ export type CustomerCaseBody =
   | { kind: 'list'; model: OrdersListViewModel }
   | { kind: 'record'; model: OrderRecordViewModel; thread: ThreadViewModel | null; /* owb-po-lm4: the doors a case shows (a door is drawn only with its action) */ actions?: OrderRecordActions }
   | { kind: 'noAccess'; admins: readonly string[] }
-  // owb-po5.2: a Draft or Sent order (a request) in the order's frame.
-  | { kind: 'request'; model: RequestOrderViewModel }
+  // owb-po5.2: a Draft or Sent order (a request) in the order's frame; owr-portal-fb: the doors a case shows (a door is drawn only with its action).
+  | { kind: 'request'; model: RequestOrderViewModel; actions?: RequestOrderActions }
 
 export interface CustomerCaseModel {
   shell: PortalShellViewModel
@@ -53,7 +53,7 @@ export function CustomerCase({ model: build }: { model: CustomerCaseBuilder }) {
             ) : null}
           </>
         ) : body.kind === 'request' ? (
-          <RequestOrderView model={body.model} />
+          <RequestOrderView model={body.model} actions={body.actions} />
         ) : (
           <NotInAccess admins={body.admins} homeHref={model.shell.prefix} />
         )}

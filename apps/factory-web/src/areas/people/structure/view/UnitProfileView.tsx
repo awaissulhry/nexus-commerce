@@ -6,6 +6,8 @@ import { ArrowRightLeft, ChevronRight, Factory, Flag, History, Layers, List, Loc
 import { ORDER_LIFE, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
+import type { Department } from '../../../../lib/department/model'
+import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { Note } from '../../../../lib/note/Note'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -15,7 +17,8 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { Quiet, Section } from '../../../../lib/record-sections/Kit'
 import { chipClassOf, flagClassOf } from '../../../_shared/record-frame/band-chip' // owr-s3-14: the ONE band chip way (D12)
 import type { HistoryRow, UnitRecord, UnitRow } from '../api'
-import { openOrdersOf, STRUCTURE_NS, structureHref, unitTabsOf, type UnitNode, type UnitTab, type Words } from '../model'
+import { openOrdersOf, STRUCTURE_NS, structureHref, unitNamedIn, unitTabsOf, type UnitNode, type UnitTab, type Words } from '../model'
+import { RecordBackLink } from '../../../../lib/record-frame/BackLink'
 import { PageBand } from '../parts/PageBand'
 import '../structure.css'
 
@@ -51,9 +54,9 @@ export interface UnitProfileModel {
   readonly notice: Words | null
   /** owb-ss-lm3d: the History tab (the histories are read with people.view); false hides it. Absent: shown. */
   readonly historyTab?: boolean
-  /** owb-ss-lm3h (prototype People tab table): each member's skill names (people.skills.view; never a level) and today's loan (people.view);
-   * null: not read or no right (the cell says "—"). */
-  readonly canWorkIn?: ReadonlyMap<string, readonly string[]> | null
+  /** owb-ss-lm3h (prototype People tab table): each member's departments (owr-s3-fin1, org.js:143: the departments of the skills held now,
+   * people.skills.view; never a level) and today's loan (people.view); null: not read or no right (the cell says "—"). */
+  readonly canWorkIn?: ReadonlyMap<string, readonly Department[]> | null
   readonly loans?: ReadonlyMap<string, { readonly to: string; readonly until: string }> | null
 }
 
@@ -87,7 +90,15 @@ export function UnitProfileView({ model, actions }: { model: UnitProfileModel; a
       {unit ? (
         <PageBand
           inPage
-          back={<Link href={back}>{up ? up.name : t('profile.backToStructure')}</Link>}
+          // owr-b-56 (FINISH row 1): Back goes where the person came from; none before: the unit above it.
+          back={
+            <RecordBackLink
+              prefix={model.prefix}
+              here={structureHref(model.path, { unit: unit?.id ?? null })}
+              fallback={{ href: back, word: up ? up.name : t('profile.backToStructure') }}
+              nameOf={(place) => unitNamedIn(place.href, model.chain)}
+            />
+          }
           picture={<PeoplePicture source={sourceOfPicture(unit.name, unit.picture, 'team')} nameBeside />}
           title={unit.name}
           kind={unit.takesOrders ? t('unit.team') : (unit.kindWord ?? t('unit.unit'))}
@@ -381,7 +392,8 @@ function PeopleTab({ model, record, actions }: { model: UnitProfileModel; record
                   {row.isLeader ? <span className="fw-fs-ptag">{t('unit.leadsThis')}</span> : null}
                 </span>
                 <span className="fw-fs-prow-r" data-l={t('person.canWorkIn')}>
-                  {model.canWorkIn?.get(row.employeeId)?.length ? model.canWorkIn.get(row.employeeId)!.map((name) => <span key={name} className="fw-fs-ptag fw-fs-skill">{name}</span>) : <span className="fw-fs-card-sub">—</span>}
+                  {/* owr-s3-fin1 (org.js:143 `stageChip(i, { short:true })`): a department chip each (the cell's gap between them); none: "—" */}
+                  {model.canWorkIn?.get(row.employeeId)?.length ? model.canWorkIn.get(row.employeeId)!.map((dept) => <DeptChip key={dept.id ?? dept.no} dept={dept} />) : <span className="fw-fs-card-sub">—</span>}
                 </span>
                 <span className="fw-fs-prow-r" data-l={t('people.loan')}>
                   {model.loans?.get(row.employeeId) ? (

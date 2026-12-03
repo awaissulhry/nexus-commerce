@@ -122,6 +122,11 @@ export interface OrderAbilities {
    * (workorders.hold: the owner, the production manager, the planner — never Sales). Absent: "Put on hold…" is not drawn.
    */
   holdWork?: boolean
+  /**
+   * owr-ord-fin1 (P/rec.js:453 `run ? 'Move or give…' : 'Open'`; P/core.js:432 mayRunProd): move a basket or give it to a worker in the
+   * basket window (production.baskets.move / production.baskets.route / production.dispatch.manage). Absent: the row says "Open".
+   */
+  moveBaskets?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
@@ -159,6 +164,7 @@ export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
     planShipping: held.has('shipping.plan'), // owb-of5: Ship… (S3's window)
     viewOwn: held.has('orders.view.own') && !held.has('orders.view'), // owb-of6: the designer's scope (R20)
     holdWork: held.has('workorders.hold'), // owr-s2-27 (M-46): Put on hold… only for who holds work
+    moveBaskets: held.has('production.baskets.move') || held.has('production.baskets.route') || held.has('production.dispatch.manage'), // owr-ord-fin1
   }
 }
 

@@ -8,6 +8,8 @@ import type { ReadOrderLog } from '../../../../lib/change-log/api'
 import type { LogRow } from '../../../../lib/change-log/model' // owr-s2-28 step 7
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { ddmmOf } from '../../../../lib/record-thread/files-view/day' // owr-s2-36: the design's dd/mm
+import { whoViewOf } from '../../../../lib/change-log/model' // owr-portal-fb (L12): "Sent by <who>"
+import { useChangeLogWords } from '../../../../lib/change-log/words'
 import type { ChangeRequest, OrderRecord } from '../api'
 import type { RequestsModel } from '../overview/model'
 import { usePageWords } from '../page-words'
@@ -26,8 +28,11 @@ import './order-tabs.css'
  * asked) · Close. Never an office note, a worker or a series. Draws its model; the log reads through its own port.
  */
 
-/** Where the order stands for a change (the design's `pre / mid / printed`; a customer's order is past "pre": confirmed by the factory). */
-export type ChangeStage = 'mid' | 'printed' | 'left'
+/**
+ * Where the order stands for a change (the design's `pre / mid / printed`): a confirmed order is past "pre"; owr-portal-fb (L12; P/rec.js
+ * canChangeRows `pre`): a Draft / Sent order (RequestOrderPage) is "pre" — the customer changes it freely until the factory confirms it.
+ */
+export type ChangeStage = 'pre' | 'mid' | 'printed' | 'left'
 /** The design's three words: Can change · Needs the factory's yes · Can't change any more. */
 export type ChangeMark = 'can' | 'yes' | 'no'
 
@@ -41,6 +46,7 @@ export function changeStageOf(status: OrderRecord['order']['status']): ChangeSta
 const PARTS = ['lines', 'design', 'promise', 'price', 'delivery'] as const
 type Part = (typeof PARTS)[number]
 const AT: Readonly<Record<ChangeStage, Readonly<Record<Part, ChangeMark>>>> = {
+  pre: { lines: 'can', design: 'can', promise: 'yes', price: 'yes', delivery: 'can' },
   mid: { lines: 'yes', design: 'yes', promise: 'yes', price: 'yes', delivery: 'can' },
   printed: { lines: 'yes', design: 'no', promise: 'yes', price: 'yes', delivery: 'can' },
   left: { lines: 'no', design: 'no', promise: 'no', price: 'no', delivery: 'no' },
@@ -48,10 +54,10 @@ const AT: Readonly<Record<ChangeStage, Readonly<Record<Part, ChangeMark>>>> = {
 
 /** "Can it still change?": the sentence, the next step's words and each part now / next (the price only with the price grain). */
 export function canChangeOf(stage: ChangeStage, seesPrices: boolean): { readonly sentence: string; readonly next: string; readonly parts: readonly { readonly part: Part; readonly now: ChangeMark; readonly next: ChangeMark }[] } {
-  const later: ChangeStage = stage === 'mid' ? 'printed' : 'left'
+  const later: ChangeStage = stage === 'pre' ? 'mid' : stage === 'mid' ? 'printed' : 'left'
   return {
-    sentence: stage === 'left' ? 'changes.can.sentence.left' : 'changes.can.sentence.ask',
-    next: stage === 'mid' ? 'changes.can.next.printed' : 'changes.can.next.shipped',
+    sentence: stage === 'pre' ? 'changes.can.sentence.free' : stage === 'left' ? 'changes.can.sentence.left' : 'changes.can.sentence.ask',
+    next: stage === 'pre' ? 'changes.can.next.confirmed' : stage === 'mid' ? 'changes.can.next.printed' : 'changes.can.next.shipped',
     parts: PARTS.filter((part) => part !== 'price' || seesPrices).map((part) => ({ part, now: AT[stage][part], next: AT[later][part] })),
   }
 }
@@ -97,7 +103,12 @@ export interface AsksChangesModel {
   readonly open: boolean
   /** "Your order 12 · <subject>" — the customer's own number, never an office series. */
   readonly title: string
-  readonly record: OrderRecord
+  /** owr-portal-fb (L12): what the window reads of the order — a confirmed order's record, or a Draft / Sent order's (RequestOrderPage). */
+  readonly record: Pick<OrderRecord, 'seesPrices' | 'milestones'> & { readonly order: Pick<OrderRecord['order'], 'status' | 'reconfirmNeeded' | 'design' | 'orderDate'> }
+  /** owr-portal-fb (L12; P/rec.js canChangeRows): the stage of "Can it still change?" when the record's status does not say it (a request: `pre`). */
+  readonly stage?: ChangeStage
+  /** owr-portal-fb (L12; P/rec.js agreementOf "Your order · Sent by <name> · <when>"): the Send of the order, as its ONE log says it; absent: no row. */
+  readonly sent?: { readonly at: string; readonly who: LogRow['who'] } | null
   readonly you: readonly WaitRow[]
   readonly factory: readonly WaitRow[]
   readonly requests: RequestsModel | null
@@ -132,11 +143,15 @@ export function AsksChangesWindow({ model, actions, onClose, onAsk }: { model: A
 export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; actions?: OrderRecordActions }): ReactNode {
   const page = usePageWords()
   const { locale } = useOrderWords()
+  const log = useChangeLogWords()
   const order = model.record.order
   const stories = useMemo(() => askStoriesOf(model.items, locale), [model.items, locale]) // owr-s2-28 step 7
-  const can = canChangeOf(changeStageOf(order.status), model.record.seesPrices)
+  const can = canChangeOf(model.stage ?? changeStageOf(order.status), model.record.seesPrices)
   const tag = agreementOf(order)
   const confirmed = order.status !== 'REQUESTED'
+  // owr-portal-fb (L12; P/rec.js agreementOf `sent`): "Your order · Sent by <who> · <dd/mm hh:mm>" — who as the ONE log names it (You, a colleague).
+  const sender = model.sent ? whoViewOf(model.sent.who) : null
+  const sent = model.sent && sender ? page('changes.agree.sentBy', { who: sender.kind === 'name' ? sender.name : log.t(sender.kind === 'word' ? sender.key : 'who.DEPARTMENT'), when: log.short(model.sent.at) }) : null
   return (
     <div className="fw-pord-stack">
       <AsksLook requests={model.requests} items={model.items} you={model.you} factory={model.factory} actions={actions} inWindow />
@@ -180,7 +195,7 @@ export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; a
             the order was confirmed (its Confirmed step's day; the order's day before the read had one). */}
         {/* owr-s2-36 (look round 6 M-7; P/core.js:343 `fmtT` "18/11 03:20"): the design's dd/mm — the read gives the confirmed DAY only (no time
             of day: none is made up), another year adds it ("04/11/2025"), as the Versions window (ddmmOf). */}
-        {confirmed ? <KeyValues rows={[[page('changes.agree.confirmed'), page('changes.agree.byFactory', { date: ddmmOf((model.record.milestones.find((step) => step.key === 'CONFIRMED')?.date ?? order.orderDate).slice(0, 10), locale) })]]} /> : null}
+        {confirmed || sent ? <KeyValues rows={[sent ? [page('changes.agree.yourOrder'), sent] : null, confirmed ? [page('changes.agree.confirmed'), page('changes.agree.byFactory', { date: ddmmOf((model.record.milestones.find((step) => step.key === 'CONFIRMED')?.date ?? order.orderDate).slice(0, 10), locale) })] : null]} /> : null}
       </Section>
       <Section id="changes-log" title={page('changes.log.title')} icon={<Clock size={16} aria-hidden />} tone="blue" info={page('changes.log.info')}>
         {/* owr-s2-28 step 7 (look M-7): + the customer's asks as stories — the chips count them under "Asks". */}

@@ -50,19 +50,43 @@ export function rowNameOf(row: { readonly kind: 'ORDER' | 'REQUEST' | 'DRAFT'; r
  * still a REQUEST and the server says `may.takeBack`). Gone when none of them is in the read any more as a request. owr-s2-6 (P16,
  * prototype portal.js `sentBanner`): ONE order sent — its page, for "Open the order" (several: none, as the design's line).
  */
-export function sentLineOf(rows: readonly OrderRow[], sentIds: readonly string[]): { readonly ids: readonly string[]; readonly titles: readonly (string | null)[]; readonly takeBack: readonly string[]; readonly page: RowPage | null } | null {
+export function sentLineOf(
+  rows: readonly OrderRow[],
+  sentIds: readonly string[],
+  locale: 'it' | 'en' = 'en',
+): { readonly ids: readonly string[]; readonly titles: readonly (string | null)[]; readonly numbers: readonly (string | null)[]; readonly remakeOf: string | null; readonly takeBack: readonly string[]; readonly page: RowPage | null } | null {
   const sent = rows.filter((row) => sentIds.includes(row.id))
   if (sentIds.length === 0) return null
   const one = sentIds.length === 1 ? (sent.find((row) => row.id === sentIds[0]) ?? null) : null
+  const rowOf = (id: string) => sent.find((entry) => entry.id === id)
   return {
     ids: sentIds,
     titles: sentIds.map((id) => {
-      const row = sent.find((entry) => entry.id === id)
+      const row = rowOf(id)
       return row ? rowTitleOf(row) : null
     }),
+    // owr-portal-fa (L2; prototype portal.js:130-132 `portalNo(o)`): each one's own number ("Your order 7", given at its Send); null: none read.
+    numbers: sentIds.map((id) => rowOf(id)?.yourNumber?.words[locale] ?? null),
+    // owr-portal-fa (L2; portal.js:132 "…, as a remake of Your order 13"): ONE order sent that remakes a past one — that order's number.
+    remakeOf: one?.remakeOf ? one.remakeOf.yourNumber.words[locale] : null,
     takeBack: sent.filter((row) => row.kind === 'REQUEST' && (row.may?.takeBack ?? false)).map((row) => row.id),
     page: one ? pageOf(one) : null,
   }
+}
+
+/** owr-portal-fa (L2; prototype portal.js:128 `long = subject.length > 60`): a subject longer than 60 is cut at 59 with "…" (the line then ends without its full stop). */
+export function sentSubjectOf(subject: string): { readonly words: string; readonly cut: boolean } {
+  return subject.length > 60 ? { words: `${subject.slice(0, 59)}…`, cut: true } : { words: subject, cut: false }
+}
+
+/**
+ * owr-portal-fa (H1; prototype app.js:148 `draftSend` → `UI.sentNote = id`, the page under the window is Orders): the New order window's
+ * Close after a Send lands on Orders with `?sent=<id>` — the green line names that order. The ids the address holds (comma-separated,
+ * at most 20; none: an empty list).
+ */
+export const SENT_TERM = 'sent'
+export function sentIdsOfAddress(value: string | null | undefined): string[] {
+  return [...new Set((value ?? '').split(',').map((id) => id.trim()).filter((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id)))].slice(0, 20)
 }
 
 /** Where a "Waits · news" chip leads: the order's chat · the design window · the order (the label, an ask, a detail, late). */

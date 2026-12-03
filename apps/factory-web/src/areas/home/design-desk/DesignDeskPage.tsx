@@ -8,7 +8,11 @@ import { useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { WithMessages } from '../../../record-panels/i18n'
 import { answerAsk, readDesk, takeAsk } from './api'
-import { mayAnswerFloor, mayPlaceCode, mayPrintStart, type DeskMockup } from './model'
+import { floorAskOfDeskRow, mayAnswerFloor, mayPlaceCode, mayPrintStart, type DeskMockup } from './model'
+// owr-s5-f1 (FLOOR finish audit row 1; P fplus.js:176-180, :235-238): the order page's own two acts on a floor ask, on the desk.
+import { askFloorCustomer, giveFloorAnswer } from '../../sales/orders/record/production/use-floor-asks'
+import { answerProblemOf, type FloorAnswering } from '../../sales/orders/record/production/floor-asks'
+import { writeProblem } from '../../sales/orders/model'
 import { DESK_NS, DesignDeskView, type DesignDeskModel } from './view/DesignDeskView'
 
 /**
@@ -38,6 +42,8 @@ function DeskContainer() {
   const [print, setPrint] = useState<string | null>(null) // owb-of-lm1: Print and start the work… (S3's window)
   const [mockup, setMockup] = useState<DeskMockup | null>(null) // owr-s2-5 (O6): the order's picture big
   const [clearing, setClearing] = useState<string | null>(null) // owr-s2-5 (O4): "It is clear now" running
+  const [relaying, setRelaying] = useState<string | null>(null) // owr-s5-f1: "Ask the customer" running
+  const [relayAnswer, setRelayAnswer] = useState<(FloorAnswering & { readonly orderId: string }) | null>(null) // owr-s5-f1: the answer window
   const words = (error: unknown): string => (isApiError(error) && error.message ? error.message : t('failed'))
 
   const load = useCallback(
@@ -61,7 +67,7 @@ function DeskContainer() {
 
   return (
     <DesignDeskView
-      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, place, print, mockup, clearing }}
+      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, place, print, mockup, clearing, relaying, relayAnswer }}
       actions={{
         onRetry: () => {
           setRead({ status: 'loading' })
@@ -102,6 +108,42 @@ function DeskContainer() {
             .catch((error: unknown) => setProblem(words(error)))
             .finally(() => setClearing(null))
         },
+        // owr-s5-f1: "Ask the customer" — the factory's question in the order's chat (the order page's act); the row turns "With the customer".
+        onAskCustomer: (row) => {
+          if (relaying || !row.orderId) return
+          setRelaying(row.callId)
+          setProblem(null)
+          askFloorCustomer(api, row.orderId, row.callId)
+            .then(() => load())
+            .catch((error: unknown) => {
+              setProblem(words(error))
+              load()
+            })
+            .finally(() => setRelaying(null))
+        },
+        // owr-s5-f1: "Give the answer to the floor…" — the order page's window; Give = the call answered, the worker reads it.
+        onGiveOpen: (row) => {
+          const ask = floorAskOfDeskRow(row)
+          if (ask && row.orderId) setRelayAnswer({ ask, orderId: row.orderId, text: '', sending: false, problem: null })
+        },
+        onGiveText: (text) => setRelayAnswer((now) => (now ? { ...now, text, problem: null } : now)),
+        onGiveSend: () => {
+          const open = relayAnswer
+          if (!open || open.sending) return
+          const wrong = answerProblemOf(open.text)
+          if (wrong) return setRelayAnswer({ ...open, problem: { key: `productionTab.floorAsks.answer.${wrong}` } })
+          setRelayAnswer({ ...open, sending: true, problem: null })
+          giveFloorAnswer(api, open.orderId, open.ask.callId, open.text.trim())
+            .then(() => {
+              setRelayAnswer(null)
+              load()
+            })
+            .catch((error: unknown) => {
+              setRelayAnswer((now) => (now && now.ask.callId === open.ask.callId ? { ...now, sending: false, problem: writeProblem(error) } : now))
+              load()
+            })
+        },
+        onGiveClose: () => setRelayAnswer((now) => (now?.sending ? now : null)),
       }}
     />
   )

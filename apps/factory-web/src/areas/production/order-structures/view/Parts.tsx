@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ChevronRight, Pencil, Plus, Search, SlidersVertical, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
+import type { Department } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
 import { sourceOfPicture, type ApiPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
@@ -12,7 +13,7 @@ import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
 import { PartReading, Section } from '../../../../lib/record-sections/Kit'
 import type { RuleRow, StructureRow } from '../api'
 import { FROM_TONE, fromTagOf, fromWordsOf, ORDER_STRUCTURES_NS, type OrderPartModel, type Words } from '../model'
-import { RuleChips, summaryWordsOf, whenWordsOf } from './OrderStructuresView'
+import { RouteFlags, RuleChips, summaryWordsOf, whenWordsOf } from './OrderStructuresView'
 import { WithBold } from './Windows'
 import '../order-structures.css'
 
@@ -35,8 +36,10 @@ const fromOf = (t: T, line: OrderPartModel['lines'][number], open: readonly Rule
   return t(words.key, words.params)
 }
 
-/** What StructureFacts draws: a structure's teams (a picture, or letters) and its office people. */
+/** What StructureFacts draws: a structure's route steps (owr-s3-fin1), its teams (a picture, or letters) and its office people. */
 interface FactsRow {
+  /** The route's steps, each its department, in order; none: as the product says. */
+  readonly steps: readonly { readonly departmentId: string }[]
   readonly teams: readonly { readonly id: string; readonly name: string; readonly picture: ApiPicture | null }[]
   readonly people: readonly { readonly userId: string; readonly name: string }[]
 }
@@ -44,12 +47,15 @@ interface FactsRow {
 /**
  * A structure's route, team and people in one row (the part's body for one structure; the card's rows) — today's structure before the
  * first print, what the order KEPT after it (owb-ss-lm4c; prototype planKeptHTML: a team since gone keeps its name, in letters).
+ * owr-s3-fin1 (finish audit row 7, HIGH; prototype rules.js:181 + :93 planStepsHTML, :85 planKeptHTML): the route is the structure's own —
+ * its steps as numbered flags in their departments' tones (a ready-made route's or its own; the kept steps once in work) — and "Route: as
+ * the product says" only when it has none (before: always, also for a structure with a route of its own: a wrong fact on the order).
  */
-export function StructureFacts({ row }: { row: FactsRow }): ReactElement {
+export function StructureFacts({ row, departments }: { row: FactsRow; departments: readonly Department[] | undefined }): ReactElement {
   const t = useT(ORDER_STRUCTURES_NS)
   return (
     <div className="fw-os-facts">
-      <span className="fw-os-sub">{t('structures.steps')}</span>
+      <RouteFlags steps={row.steps} departments={departments} empty={<span className="fw-os-sub">{t('structures.steps')}</span>} />
       <span className="fw-os-chips">
         {row.teams.length ? row.teams.map((team) => <TeamChip key={team.id} team={sourceOfPicture(team.name, team.picture, 'team')} />) : <span className="fw-os-sub">{t('structures.noTeam')}</span>}
       </span>
@@ -84,6 +90,8 @@ export interface OrderStructurePartViewModel {
   readonly rules: readonly RuleRow[]
   /** The structures (one structure's route, team and people); null: not read (no right) — the name alone. */
   readonly structures: readonly StructureRow[] | null
+  /** owr-s3-fin1: the factory's departments (the route's flags: tone, icon, name); undefined: not read yet. */
+  readonly departments?: readonly Department[] | undefined
   /** Order structures' address. */
   readonly pageHref: string
 }
@@ -106,10 +114,12 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
       {kept}
     </>
   )
-  const oneRow = part?.one && first?.structure && !part.started ? (model.structures?.find((row) => row.id === first.structure!.id) ?? null) : null
-  // After the first print: what the order kept (its snapshot), never today's structure (owb-ss-lm4c).
+  const today = part?.one && first?.structure && !part.started ? (model.structures?.find((row) => row.id === first.structure!.id) ?? null) : null
+  // owr-s3-fin1 (rules.js:93 planStepsHTML `p.steps`): today's structure's route — a ready-made route's or its own steps; the product's: none.
+  const oneRow: FactsRow | null = today ? { steps: today.route?.kind === 'PRODUCT' ? [] : (today.route?.steps ?? []), teams: today.teams, people: today.people } : null
+  // After the first print: what the order kept (its snapshot), never today's structure (owb-ss-lm4c; owr-s3-fin1: its kept steps too).
   const keptAs = part?.one && first?.kept && first.keptAs ? first.keptAs : null
-  const oneKept: FactsRow | null = keptAs ? { teams: keptAs.teams, people: keptAs.people.map((person) => ({ userId: person.id, name: person.name })) } : null
+  const oneKept: FactsRow | null = keptAs ? { steps: keptAs.steps ?? [], teams: keptAs.teams, people: keptAs.people.map((person) => ({ userId: person.id, name: person.name })) } : null
   const buttons = [
     ...(part?.button === 'CHANGE'
       ? [
@@ -154,9 +164,9 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
         </Banner>
       ) : part.one ? (
         oneKept ? (
-          <StructureFacts row={oneKept} />
+          <StructureFacts row={oneKept} departments={model.departments} />
         ) : oneRow ? (
-          <StructureFacts row={oneRow} />
+          <StructureFacts row={oneRow} departments={model.departments} />
         ) : (
           // owr-s3-23 (look S2 round 7, S2R7-1; prototype rules.js:177-182 structSec → rec.js:12): in the design this section ALWAYS has a
           // body, also when the body draws nothing (the normal way with nothing kept), so its answer stays in the first text colour. The

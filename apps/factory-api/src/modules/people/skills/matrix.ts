@@ -17,7 +17,7 @@ import { trainingNeedsOf } from '../../safety/training/needs'
 import { courseRefs } from '../../safety/training/store'
 import { assertMay, dateOf, dayOf, dayOrNull, may, officeOf, scopeOf } from '../employees/access'
 import { userNames } from '../employees/employees'
-import { AUTHORISATION_SELECT, authorisationViews, LEVEL_SELECT, levelViews, SKILL_SELECT, skillView } from './store'
+import { AUTHORISATION_SELECT, authorisationViews, LEVEL_SELECT, levelViews, SKILL_SELECT, skillView, type Client } from './store'
 
 /**
  * The skills matrix and a person's skills (B-W2b-39; MES-241, MES-244, MES-246; design people.skills "Tiles", "Matrix",
@@ -218,6 +218,7 @@ export async function employeeSkills(caller: CommandCaller, employeeId: string) 
     const authorisationRows = await authorisationViews(client, authorisations, today)
     return {
       employee: { id: employee.id, name: `${employee.firstName} ${employee.lastName}`, companyId: employee.companyId, siteId: employee.siteId, status: employee.status as 'ACTIVE' | 'LEFT' },
+      departments: await canWorkInOf(client, employee),
       levels: levelRows.filter((row) => row.removedAt === null),
       authorisations: authorisationRows.filter((row) => row.revokedAt === null),
       history: { levels: levelRows.filter((row) => row.removedAt !== null), authorisations: authorisationRows.filter((row) => row.revokedAt !== null) },
@@ -226,6 +227,27 @@ export async function employeeSkills(caller: CommandCaller, employeeId: string) 
       today,
     }
   })
+}
+
+const wordsOf = (value: Prisma.JsonValue | null): Record<string, string> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).flatMap(([key, word]) => (typeof word === 'string' ? [[key, word]] : []))) : {}
+
+/**
+ * owr-s3-fin1 (finish audit row 6; prototype org.js:176-177 "Can work in", org.js:71 skillsOf): the departments a person can work in —
+ * the departments of the operations of the skills the person holds now (EmployeeSkill → Skill.operation.departmentId), open, of the
+ * person's company or the whole factory, in the factory's order. The floor's Me reads them the same way (production/floornotes/
+ * profile.ts). A department is named or not: no level, no figure about the person's work.
+ */
+async function canWorkInOf(client: Client, employee: { readonly id: string; readonly companyId: string }) {
+  const held = await client.employeeSkill.findMany({ where: { employeeId: employee.id, removedAt: null }, select: { skill: { select: { operation: { select: { departmentId: true } } } } } })
+  const ids = [...new Set(held.flatMap((row) => (row.skill.operation?.departmentId ? [row.skill.operation.departmentId] : [])))]
+  if (ids.length === 0) return []
+  const rows = await client.department.findMany({
+    where: { id: { in: ids }, status: 'ACTIVE', OR: [{ companyId: null }, { companyId: employee.companyId }] },
+    orderBy: [{ seq: 'asc' }, { number: 'asc' }],
+    select: { id: true, number: true, name: true, shortName: true, nameI18n: true, tone: true, icon: true },
+  })
+  return rows.map((row) => ({ ...row, nameI18n: wordsOf(row.nameI18n) }))
 }
 
 const LEVEL_ACTIONS = ['people.setSkillLevel', 'people.signOffTrainee', 'people.removeSkillLevel']

@@ -173,7 +173,9 @@ describe('P3 — "The order as it was written" on the customer’s order page: t
     const page = readFileSync(new URL('./RequestOrderPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain('written: record ? textCardOf(record.request) : null')
     const view = readFileSync(new URL('./view/RequestOrderView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("{model.tab === 'overview' && model.written ? <WrittenLook card={model.written} /> : null}")
+    // owr-portal-fb (H7, pin moved: the card sits in the request's Overview, after the two columns as on a confirmed order).
+    expect(view).toContain('written={model.written ?? null}')
+    expect(readFileSync(new URL('./view/RequestTabs.tsx', import.meta.url), 'utf8')).toContain('{card ? <WrittenLook card={card} remake={look.remake} /> : null}')
     const html = render(createElement(WrittenLook, { card: textCardOf(written)! }))
     expect(html.match(/\b(SO|RQ|SH)-\d{4}-\d+/)).toBeNull()
     expect(scanText(html, BRAND_BETA)).toEqual([])

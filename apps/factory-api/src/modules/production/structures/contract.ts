@@ -212,8 +212,8 @@ export const orderStructureOut = output({
       /**
        * What it kept (owb-ss-lm4c; prototype planKeep, planKeptHTML): the structure's name and the rule's when at the print (null on a
        * row kept before they were kept), the structure's teams (a team that still exists with its picture) and its office people, by
-       * name. Its route is the product's in v1 (the part says so, as the prototype): the kept operations stay on the work orders.
-       * null on a line not kept.
+       * name. owr-s3-fin1 (prototype rules.js:85 `snap.steps`): the steps of the route it kept (a ready-made one or its own, owr-s3-4),
+       * each its department, in order; none: as the product says (or kept before owr-s3-4). null on a line not kept.
        */
       /** Its garment picture (owb-ss-lm4e): the style's main picture as its small preview, presigned (null: none, or no files.read). */
       picture: output({ url: z.string(), expiresAt: z.string() }).nullable(),
@@ -222,6 +222,7 @@ export const orderStructureOut = output({
         when: changeWhenOut.nullable(),
         teams: z.array(output({ id: id(), name: z.string(), picture: pictureOut.nullable() })),
         people: z.array(output({ id: id(), name: z.string() })),
+        steps: z.array(output({ departmentId: id() })),
       }).nullable(),
     }),
   ),

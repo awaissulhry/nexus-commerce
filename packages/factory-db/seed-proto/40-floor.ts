@@ -575,6 +575,124 @@ export async function teamsAndGives(ctx: ProtoContext, client: FactoryClient, ba
   }
 }
 
+/**
+ * Round 2 (the lead, 12-03; S2's dry run: a basket made at print counts as CUT only with a cut log on it — production/print-start/
+ * cut-filter.ts BUNDLE_IS_CUT): the leather each work order is cut from (20-products' product.leather, 30-orders' lines) and its
+ * m² a garment (20-products' BOM :167-169) with P's 12 % waste (:175).
+ */
+const LEATHER_OF_STYLE: Readonly<Record<string, 'cowhide' | 'kangaroo'>> = Object.freeze({
+  'style:suit-blueWhite': 'cowhide',
+  'style:suit-neon': 'kangaroo',
+  'style:suit-orange': 'cowhide',
+  'style:suit-teal': 'kangaroo',
+  'style:jacket-jacketBlue': 'cowhide',
+  'style:gloves': 'kangaroo',
+})
+const LEATHER_M2 = (style: string): number => (style.startsWith('style:suit') ? 3.2 : style.startsWith('style:jacket') ? 2.1 : 0.25)
+const WASTE = 1.12
+
+/** The pack's leather arrives the day before the oldest work order's release (0101: 60 days) — after the books' locked September. */
+const LEATHER_DAYS_AGO = 61
+
+/** A Decimal column's text: 4 places. */
+const m2 = (value: number): string => value.toFixed(4)
+
+/**
+ * Step 8 (round 2): each work order with a Cutting step whose baskets the plan cuts gets its leather CUT, as the cutting bench
+ * writes it (production/cutting/cut.ts) on the chain the guards ask for:
+ *
+ *   lot      the pack's own lot of the leather (never the Owner's hides: cutting them would change his rows), RELEASED with its Cr VI
+ *            evidence when the article needs one (REACH Annex XVII entry 47; as seed/leather.ts SEED-LOT-LEA-09)
+ *   hide     one hide a work order, FULL, of that lot; in stock by an OPENING move to A1's leather rack, valued at the article's cost
+ *   issue    the whole hide ISSUED to the work order before the cut (only to a RELEASED / IN_PROGRESS one), valued
+ *   cut      one CutLog by Carla at the work order's first Cutting START, its area the garments' leather with the waste, and a
+ *            CutLogPiece a cell (the shell, its garments); the hide PARTLY_CUT (the rest stays at the work order)
+ *   basket   each basket of the work order takes the cut (Bundle.cutLogIds, a basket made at print: bundles/bundles.ts attach) —
+ *            updateMany where it has none yet
+ *
+ * A work order that is COMPLETED already (a database with round 1) takes no issue and no cut (the guards refuse them): it is
+ * skipped — its order is FINISHED / SHIPPED, past CUT, anyway. Found by pack ids → nothing written again.
+ */
+export async function cutLeather(ctx: ProtoContext, client: FactoryClient, plan: readonly PlannedScan[], made: readonly { readonly spec: PackWorkOrder; readonly workOrder: MadeWorkOrder }[], baskets: readonly MadeBasket[], samId: string): Promise<void> {
+  const rack = ctx.base('inventory:location:A1-STORE-01')
+  const carla = must((await client.worker.findUnique({ where: { id: ctx.key('worker:carla') }, select: ID }))?.id, 'worker:carla (10-people)')
+  const leatherAt = ctx.ago({ days: LEATHER_DAYS_AGO })
+  const lots = new Map<string, { readonly id: string; readonly itemId: string; readonly cost: string }>()
+  const lotOf = async (leather: 'cowhide' | 'kangaroo') => {
+    const known = lots.get(leather)
+    if (known) return known
+    const item = must(await client.item.findUnique({ where: { id: ctx.key(`item:${leather}`) }, select: { id: true, standardCost: true, requiresCrViTest: true, crViLimitMgKg: true } }), `item:${leather} (20-products)`)
+    const tested = item.requiresCrViTest
+      ? { crViStatus: 'PASS' as const, crViMgKg: '0.800', crViEvidence: 'LOT_REPORT' as const, crViTestedAt: new Date(`${leatherAt.toISOString().slice(0, 10)}T00:00:00.000Z`) }
+      : {}
+    const lot = await ctx.put(client, 'Lot', `lot:s5:${leather}`, (id) =>
+      client.lot.create({
+        data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, itemId: item.id, code: `PROTO-LOT-${leather === 'cowhide' ? 'COW' : 'KAN'}`, receivedAt: leatherAt, requiresCrViTest: item.requiresCrViTest, crViLimitMgKg: item.crViLimitMgKg, ...tested, qualityStatus: 'RELEASED', qualityNote: 'Made-up test data: Cr VI 0.8 mg/kg on the lot report.', qualityDecidedAt: leatherAt, qualityDecidedById: samId, createdAt: leatherAt, updatedAt: leatherAt, createdById: samId },
+        select: ID,
+      }),
+    )
+    const row = { id: lot.id, itemId: item.id, cost: item.standardCost?.toString() ?? '0' }
+    lots.set(leather, row)
+    return row
+  }
+  const value = async (key: string, moveId: string, lot: { readonly id: string; readonly itemId: string; readonly cost: string }, quantity: number, at: Date) =>
+    ctx.put(client, 'StockValuation', key, (id) =>
+      client.stockValuation.create({
+        data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, moveId, itemId: lot.itemId, lotId: lot.id, quantity: m2(quantity), unitCost: Number(lot.cost).toFixed(6), valueAmount: Math.round(quantity * Number(lot.cost) * 100), method: 'LOT_COST', idempotencyKey: `move:${moveId}`, createdAt: at, createdById: samId },
+        select: ID,
+      }),
+    )
+
+  for (const { spec, workOrder } of made) {
+    const leather = LEATHER_OF_STYLE[spec.style]
+    const cutting = workOrder.operations.find((operation) => operation.department === 2)
+    const starts = cutting ? plan.filter((scan) => scan.kind === 'START' && scan.operation.id === cutting.id && scan.basket.workOrder.id === workOrder.id) : []
+    if (!leather || starts.length === 0) continue
+    const key = `cut:${spec.order}:${spec.line}`
+    const done = await client.cutLog.findUnique({ where: { id: ctx.key(key) }, select: ID })
+    const status = must(await client.workOrder.findUnique({ where: { id: workOrder.id }, select: { status: true, number: true } }), `wo:${spec.order}:${spec.line}`)
+    if (!done && status.status !== 'RELEASED' && status.status !== 'IN_PROGRESS') continue
+    const lot = await lotOf(leather)
+    const cutAt = new Date(Math.min(...starts.map((scan) => scan.at.getTime())))
+    const garments = workOrder.cells.reduce((sum, cell) => sum + cell.quantity, 0)
+    const used = garments * LEATHER_M2(spec.style) * WASTE
+    const area = Math.ceil(used * 1.25 * 10) / 10
+    const tag = `${spec.order}-${spec.line}`
+
+    const hide = await ctx.put(client, 'Hide', `hide:${spec.order}:${spec.line}`, (id) =>
+      client.hide.create({ data: { id, siteId: ctx.siteA1, lotId: lot.id, itemId: lot.itemId, code: `PROTO-HIDE-${tag}`, area: m2(area), areaUom: 'M2', baseArea: m2(area), createdAt: leatherAt, updatedAt: leatherAt, createdById: samId }, select: ID }),
+    )
+    const opening = await ctx.put(client, 'StockMove', `move:open:${spec.order}:${spec.line}`, (id) =>
+      client.stockMove.create({
+        data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, reason: 'OPENING', itemId: lot.itemId, lotId: lot.id, hideId: hide.id, toLocationId: rack, quantity: m2(area), uom: 'M2', baseQuantity: m2(area), reference: 'PROTO-OPENING', idempotencyKey: `proto-open-${tag}`, occurredAt: leatherAt, createdAt: leatherAt, createdById: samId },
+        select: ID,
+      }),
+    )
+    await value(`value:open:${spec.order}:${spec.line}`, opening.id, lot, area, leatherAt)
+    const issuedAt = new Date(cutAt.getTime() - 30 * MINUTE)
+    const issue = await ctx.put(client, 'StockMove', `move:issue:${spec.order}:${spec.line}`, (id) =>
+      client.stockMove.create({
+        data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, reason: 'ISSUE', itemId: lot.itemId, lotId: lot.id, hideId: hide.id, fromLocationId: rack, quantity: m2(area), uom: 'M2', baseQuantity: m2(area), workOrderId: workOrder.id, reference: status.number, idempotencyKey: `proto-issue-${tag}`, occurredAt: issuedAt, createdAt: issuedAt, createdById: samId },
+        select: ID,
+      }),
+    )
+    await value(`value:issue:${spec.order}:${spec.line}`, issue.id, lot, -area, issuedAt)
+    const cut = await ctx.put(client, 'CutLog', key, (id) =>
+      client.cutLog.create({
+        data: { id, siteId: ctx.siteA1, workOrderId: workOrder.id, lotId: lot.id, hideId: hide.id, uom: 'M2', areaUsed: m2(used), baseAreaUsed: m2(used), workerId: carla, stationId: null, deviceId: null, clientEventId: `proto-${key.replace(/:/g, '-')}`, deviceTime: cutAt, serverTime: cutAt, createdById: carla },
+        select: ID,
+      }),
+    )
+    for (const cell of workOrder.cells)
+      await ctx.put(client, 'CutLogPiece', `${key}:piece:${cell.size}`, (id) =>
+        client.cutLogPiece.create({ data: { id, siteId: ctx.siteA1, workOrderId: workOrder.id, cutLogId: cut.id, workOrderSizeId: cell.id, part: 'shell', pieces: cell.quantity, serverTime: cutAt, createdById: carla }, select: ID }),
+      )
+    await client.hide.updateMany({ where: { id: hide.id, state: 'FULL' }, data: { state: 'PARTLY_CUT', version: { increment: 1 }, updatedAt: cutAt } })
+    for (const basket of baskets.filter((entry) => entry.workOrder.id === workOrder.id))
+      await client.bundle.updateMany({ where: { id: basket.id, cutLogIds: { isEmpty: true } }, data: { cutLogIds: [cut.id], version: { increment: 1 }, updatedAt: cutAt } })
+  }
+}
+
 /** The pack's floor: written in the order the guards allow (the steps below land one commit at a time). */
 export async function run(ctx: ProtoContext): Promise<void> {
   await ctx.inTenant(async (client) => {
@@ -588,6 +706,7 @@ export async function run(ctx: ProtoContext): Promise<void> {
       baskets.push(...(await printOrder(ctx, client, order, made.filter((entry) => entry.spec.order === order), codeOf, samId)))
     const plan = made.flatMap(({ spec, workOrder }) => planScans(ctx, spec, workOrder, baskets.filter((basket) => basket.workOrder.id === workOrder.id)))
     checkPlan(plan, ctx.now)
+    await cutLeather(ctx, client, plan, made, baskets, samId)
     await writeScans(ctx, client, plan, made)
     await floor0104(ctx, client, made, baskets, samId)
     await teamsAndGives(ctx, client, baskets, samId)

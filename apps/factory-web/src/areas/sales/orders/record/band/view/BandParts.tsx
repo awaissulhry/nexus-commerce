@@ -12,7 +12,6 @@ import type { PictureUpload } from '../../../../../../lib/record-picture/upload-
 import type { PictureSource } from '../../../../../../lib/record-picture/model'
 import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owb-of-lm2: the band's letter faces
-import type { BackPlace } from '../../../../../../lib/record-frame/back'
 import { useFlowWords } from '../../flow-words'
 import type { BandTag } from '../model'
 import './band.css'
@@ -122,8 +121,5 @@ export function BandPeople({ count, number, faces, children }: { readonly count:
   )
 }
 
-/** Back's words: where it goes ("Orders", "Seed Racing", "Design desk"); `fallback` (the page's list) when nothing before is known. */
-export function useBackWords(): (place: BackPlace | null, fallback: string) => string {
-  const f = useFlowWords()
-  return (place, fallback) => (!place ? fallback : place.kind === 'customer' && place.name ? place.name : f(`back.${place.kind}`))
-}
+/** Back's words (owr-b-56: ONE copy for every record band, lib/record-frame/back-words.ts). */
+export { useBackWords } from '../../../../../../lib/record-frame/back-words'

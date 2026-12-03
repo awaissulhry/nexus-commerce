@@ -30,6 +30,8 @@ export const manifest = defineManifest({
   // after the partner read found it; the ALLOW-list only; every factory person "The factory".
   'GET /portal/sales-orders/:orderId/log': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   'GET /portal/order-requests/:requestId/log': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
+  // owr-portal-fb (H8): "Download all" on a Draft / Sent order = ONE zip of what its Files tab lists (who reads the request; its audit row).
+  'POST /portal/order-requests/:requestId/files/zip': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   // owb- (b3.2; S1 ask 23:36): the order's picture, ONE right before and after Send (a look, not a commercial act). The order's is
   // written in the tenant's office scope as the person after the party check (the partner holds SELECT only on SalesOrder).
   'POST /portal/order-requests/:requestId/picture': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },

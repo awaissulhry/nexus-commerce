@@ -1,5 +1,6 @@
 import type { FactoryClient, PortalSignInCodePurpose } from '@nexus/factory-db'
 import type { PartnerRole } from '@nexus/factory-domain/auth/portal/access'
+import { shownNames } from '@nexus/factory-domain/branding/rules'
 import { PORTAL_CODE } from '@nexus/factory-domain/auth/portal/codes'
 import { portalAbsoluteExpiryAt, portalIdleExpiryAt } from '@nexus/factory-domain/auth/portal/session'
 import { deviceOf, type SessionPlace } from '@nexus/factory-domain/auth/sessions/device'
@@ -22,12 +23,22 @@ type Reader = FactoryClient | CommandTx
 export interface PortalCompany {
   readonly id: string
   readonly code: string
-  /** As partners know it: the trade name, else the legal name. */
+  /**
+   * As partners know it — the PORTAL'S name (owr-b-55; the Owner's 2A, "Seed Factory A"): the company's portal label, else its trade
+   * name, else its legal name — `shownNames(…).portal`, the same name as the portal's sign-in page (platform/branding). The portal's
+   * top bar, its chat titles ("… · General") and the factory's faces all read this one name. The legal block keeps the legal name.
+   */
   readonly name: string
 }
 
-const COMPANY = { id: true, code: true, legalName: true, tradeName: true } as const
-const companyView = (row: { id: string; code: string; legalName: string; tradeName: string | null }): PortalCompany => ({ id: row.id, code: row.code, name: row.tradeName ?? row.legalName })
+// Every reader runs in the tenant's office or system scope (the branding has no partner grant).
+const COMPANY = { id: true, code: true, legalName: true, tradeName: true, branding: { select: { id: true, portalLabel: true } } } as const
+type CompanyRow = { id: string; code: string; legalName: string; tradeName: string | null; branding: readonly { id: string; portalLabel: string | null }[] }
+const companyView = (row: CompanyRow): PortalCompany => {
+  // The company's branding row carries the company's own id (platform/branding brandingRowOf).
+  const branding = row.branding.find((entry) => entry.id === row.id)
+  return { id: row.id, code: row.code, name: shownNames(row, branding ? { portalLabel: branding.portalLabel, senderDisplayName: null } : null).portal }
+}
 
 /** The company whose portal a request names (its code), else the tenant's only active company; null: none, or ambiguous. */
 export async function portalCompany(client: Reader, code: string | undefined): Promise<PortalCompany | null> {

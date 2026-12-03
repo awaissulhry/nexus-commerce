@@ -1,10 +1,11 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import Link from 'next/link'
 import { AlertTriangle, ArrowRightLeft, Calendar, FileText, ImageIcon, Layers, Lock, Pencil, Route, ShieldCheck, UserCheck, X } from 'lucide-react'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
+import type { Department } from '../../../../lib/department/model'
+import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
@@ -12,7 +13,8 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { Section } from '../../../../lib/record-sections/Kit'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-s3-14: the ONE band chip way (D12)
 import type { EmployeeFacts, PersonRow, UnitRow } from '../api'
-import { personFlagsOf, personTabsOf, STRUCTURE_NS, structureHref, type PersonTab, type Words } from '../model'
+import { personFlagsOf, personTabsOf, STRUCTURE_NS, structureHref, unitNamedIn, type PersonTab, type Words } from '../model'
+import { RecordBackLink } from '../../../../lib/record-frame/BackLink'
 import { HistoryList, LineRows, type UnitProfileModel } from './UnitProfileView'
 import { PageBand } from '../parts/PageBand'
 import '../structure.css'
@@ -23,7 +25,10 @@ import '../structure.css'
  * reads and speaks, with us since). No figure about the work of one person: no speed, no count, no rank. Fetches nothing.
  * owb-ss-lm3b (look match; prototype personBand / personBody): the band in the shell's band row (back to the home unit, the letters, the
  * name, the role, the acts); Where this person works and Role side by side, then Picture (letters only: no photo, Owner decision K) and
- * Facts. "Can work in", "Lend…" and "Take the person out…" have no read or command here yet (said in look/S3-teams-org.md).
+ * Facts. "Lend…" and "Take the person out…" have no read or command here yet (said in look/S3-teams-org.md).
+ * owr-s3-fin1 (finish audit row 6; prototype org.js:176-177): "Can work in" names DEPARTMENTS — each a department chip in its tone (the
+ * design's `stageChip(i, { short:true })` for a reader); none: "No department is chosen yet." for a person of the floor, "This person does
+ * not work on the floor." for anyone else. The office manager's on / off buttons wait for a write path (none exists: said in the PR).
  * owr-s3-5 step 4: Facts carries the person's own facts (Admin › Fields, EMPLOYEE); "Take the person out…" starts the leaver steps.
  */
 
@@ -49,8 +54,11 @@ export interface PersonProfileModel {
   readonly notice: Words | null
   /** owb-ss-lm3d: the History tab (people.view); false hides it. Absent: shown. */
   readonly historyTab?: boolean
-  /** owb-ss-lm3e: the skill names the person holds now (people.skills.view; never a level); null while read; absent: no section. */
-  readonly canWorkIn?: readonly string[] | null
+  /**
+   * owr-s3-fin1 (prototype org.js:176-177): the departments the person can work in (people.skills.view: the departments of the skills held
+   * now; never a level); null while read; absent: no section.
+   */
+  readonly canWorkIn?: readonly Department[] | null
   /** owb-ss-lm3e: the band's "Lend…" (people.loans.manage, a team member who does not lead it). */
   readonly lend?: boolean
   /** owr-s3-5 step 4 (R6 B7): the band's "Take the person out…" — today's leaver steps (people.leavers.manage only). */
@@ -128,7 +136,15 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
       {row ? (
         <PageBand
           inPage
-          back={<Link href={back}>{home ? home.name : t('profile.backToStructure')}</Link>}
+          // owr-b-56 (FINISH row 1): Back goes where the person came from (a team, Today, an order…); none before: the home unit.
+          back={
+            <RecordBackLink
+              prefix={model.path.replace(/\/people\/structure\/?$/, '')}
+              here={structureHref(model.path, { person: row?.employeeId ?? null })}
+              fallback={{ href: back, word: home ? home.name : t('profile.backToStructure') }}
+              nameOf={(place) => unitNamedIn(place.href, model.line)}
+            />
+          }
           picture={<PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} nameBeside />}
           title={row.name}
           kind={row.role ?? t('person.noRole')}
@@ -245,17 +261,26 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
           </div>
           <div className="fw-fs-grid2">
             {model.canWorkIn !== undefined ? (
-              <Section id="can-work-in" title={t('person.canWorkIn')} icon={<Layers size={16} aria-hidden />} tone="orange" count={model.canWorkIn?.length || null} answer={model.canWorkIn && model.canWorkIn.length === 0 ? t('person.canWorkInNone') : undefined} info={t('person.canWorkInInfo')}>
+              // owr-s3-fin1 (org.js:176-177): no count; the answer only when no department is named — the floor's words or the office's
+              // (a person of the floor keeps the design's body row, so the answer is not the quiet one: rec.js:12 `quiet` = no body)
+              <Section
+                id="can-work-in"
+                title={t('person.canWorkIn')}
+                icon={<Layers size={16} aria-hidden />}
+                tone="orange"
+                answer={model.canWorkIn && model.canWorkIn.length === 0 && facts ? t(facts.onFloor ? 'person.canWorkInNone' : 'person.notOnFloor') : undefined}
+                info={t('person.canWorkInInfo')}
+              >
                 {model.canWorkIn === null ? (
                   <Skeleton height={28} />
                 ) : model.canWorkIn.length > 0 ? (
-                  <ul className="fw-fs-faces">
-                    {model.canWorkIn.map((name) => (
-                      <li key={name}>
-                        <span className="fw-fs-ptag fw-fs-skill">{name}</span>
-                      </li>
+                  <span className="fw-fs-depts">
+                    {model.canWorkIn.map((dept) => (
+                      <DeptChip key={dept.id ?? dept.no} dept={dept} />
                     ))}
-                  </ul>
+                  </span>
+                ) : facts?.onFloor ? (
+                  <></>
                 ) : null}
               </Section>
             ) : null}

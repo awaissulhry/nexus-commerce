@@ -3,26 +3,58 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { recordSchema, type DraftRecord } from '../../../../lib/order-draft/schema'
 import type { PortalBand } from '../../../shell/frame'
-import { shellOf } from '../design-data'
+import { orderWords, shellOf } from '../design-data'
 import { ORDER_PAGE_NS } from '../page-words'
-import { requestFilesOf, requestFrameOf, type RequestTab } from '../request-record'
+import { requestFrameOf, type RequestTab } from '../request-record'
+import { requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from '../request-look'
+import type { PortalFileAsk } from '../api'
 import { CustomerCase, type CustomerCaseBuilder } from '../view/CustomerCase'
+import type { RequestLook } from '../view/RequestTabs'
 
 /**
  * SCR-184-request — owb-po5.2 (lead settle 2: ONE order page for both records): a Draft and a Sent order (a portal order request) in the
  * order's frame, with MADE-UP data only: the band (picture button, "Your order · <subject>" — a draft has no number (D7); owr-s2-22: a Sent
  * order its own "Your order 7 · <subject>" —, their PO, the
- * life chip, ONE primary: Draft "Review and send…", Sent "Take it back"), the five tabs, Money and Shipments as one quiet line, the
- * files by kind, a refusal of Take it back in our words, a Designer (no Money tab, Send held with who sends).
+ * life chip, ONE primary: Draft "Review and send…", Sent "Take it back"), the five tabs, a refusal of Take it back in our words, a Designer
+ * (no Money tab, Send held with who sends). owr-portal-fb (PORTAL.md H7 · H8 · L31; P/rec.js:83-138): each tab is the confirmed order's
+ * body — Where your order is, Asks & changes with its rows, Next dates, What you pay, Order facts; Money and Shipments with the design's
+ * sections before a price; Files with Waiting for files and the files body (Your order · Lines & mockups).
  */
 
 const PREFIX = '/p/BRAND-ALPHA'
 const ID = '00000000-0000-7000-8000-000000000701'
 const words = (locale: Locale) => createTranslator(locale, CATALOGUE[locale][ORDER_PAGE_NS] ?? {})
-const file = (n: number, name: string, kind: string, contentType: string) => ({ id: `00000000-0000-7000-8000-0000000007${String(n).padStart(2, '0')}`, lineId: null, originalName: name, kind, contentType, sizeBytes: 20_480, status: 'READY', version: 1, createdAt: '2026-11-20T09:00:00.000Z' })
+const LINE = '00000000-0000-7000-8000-000000000751'
+const noop = (): void => undefined
+const file = (n: number, name: string, kind: string, contentType: string, lineId: string | null = null) => ({ id: `00000000-0000-7000-8000-0000000007${String(n).padStart(2, '0')}`, lineId, originalName: name, kind, contentType, sizeBytes: 20_480, status: 'AVAILABLE', version: 1, createdAt: '2026-11-20T09:00:00.000Z' })
+/** owr-portal-fb: one made-up catalogue line (4 race suits in cowhide) and one in the customer's own words, for the order body's cases. */
+const madeUpLines = {
+  lines: [
+    {
+      id: LINE,
+      seq: 1,
+      version: 1,
+      style: { id: '00000000-0000-7000-8000-000000000761', code: 'ALPHA-SUIT', name: 'Race suit' },
+      colourway: { id: '00000000-0000-7000-8000-000000000762', code: 'CW-RED', name: 'Cowhide · red' },
+      sizes: [
+        { size: '50', quantity: 2, offered: true },
+        { size: '52', quantity: 2, offered: true },
+      ],
+      offered: ['50', '52'],
+      colours: [],
+      pieces: 4,
+      note: null,
+      source: null,
+      notices: [],
+      problems: [],
+    },
+  ],
+  customLines: [{ id: '00000000-0000-7000-8000-000000000752', seq: 2, version: 1, kind: 'DESCRIBED', description: 'Gloves for the spring team', colourText: null, style: null, colourway: null, garmentType: null, quantity: 2, sizes: [], byPerson: false, pieces: 2, people: [], peopleInSheet: false, note: null, problems: [] }],
+  summary: { lines: 2, pieces: 6 },
+}
 
 /** A made-up draft record (the ONE schema of lib/order-draft parses it, as the live read). */
-export function draftOf(over: { status?: 'DRAFT' | 'SENT'; seesPrices?: boolean; takeBack?: boolean; send?: boolean } = {}): DraftRecord {
+export function draftOf(over: { status?: 'DRAFT' | 'SENT'; seesPrices?: boolean; takeBack?: boolean; send?: boolean; /** owr-portal-fb: two made-up lines, the mockup on the first. */ lines?: boolean } = {}): DraftRecord {
   const status = over.status ?? 'DRAFT'
   return recordSchema.parse({
     request: {
@@ -50,8 +82,9 @@ export function draftOf(over: { status?: 'DRAFT' | 'SENT'; seesPrices?: boolean;
       pricesChanged: 0,
       may: { send: over.send ?? true, withdraw: status === 'SENT', discard: status === 'DRAFT', takeBack: over.takeBack ?? status === 'SENT' },
       subject: 'Race suits for the spring team',
+      ...(over.lines ? madeUpLines : {}),
       files: {
-        logos: [file(1, 'mockup-front.png', 'LOGO', 'image/png')],
+        logos: [file(1, 'mockup-front.png', 'LOGO', 'image/png', over.lines ? LINE : null)],
         references: [file(2, 'reference.pdf', 'REFERENCE', 'application/pdf')],
         sheets: [file(3, 'sizes-team.xlsx', 'SHEET', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')],
       },
@@ -62,10 +95,41 @@ export function draftOf(over: { status?: 'DRAFT' | 'SENT'; seesPrices?: boolean;
   })
 }
 
-function requestCase(input: { status?: 'DRAFT' | 'SENT'; tab?: RequestTab; seesPrices?: boolean; designer?: boolean; refused?: boolean } = {}): CustomerCaseBuilder {
+/** owr-portal-fb: one ask of the customer's own to the factory (made-up), still open. */
+const ASK: PortalFileAsk = { id: '00000000-0000-7000-8000-000000000771', from: 'YOU', words: { en: 'The logo as a vector file', it: 'Il logo in vettoriale' }, dueOn: null, lateDays: 0, state: 'OPEN', version: 1, askedBy: { who: 'YOU', name: null }, file: null, mayWithdraw: true }
+
+/** owr-portal-fb (H7 · H8 · L31): the order body's facts of a made-up request, through the page's own pure parts (request-look.ts). */
+function lookOf(record: DraftRecord, frame: ReturnType<typeof requestFrameOf>, locale: Locale, asks: readonly PortalFileAsk[]): RequestLook {
+  const t = words(locale)
+  const order = orderWords(locale)
+  const lines = requestLinesOf(record, locale)
+  const href = `${PREFIX}/orders/requests/${ID}`
+  const side = requestFilesSideOf({ asks, mayAsk: true }, frame.status === 'DRAFT')
+  return {
+    lines,
+    steps: requestStepsOf(frame.status, frame.pieces, order),
+    waiting: requestWaitRowsOf({ status: frame.status, asks: side.asks, filesHref: `${href}?tab=files` }, order),
+    materials: requestMaterialsOf(lines, order.t('look.facts.notDecided')),
+    delivery: requestDeliveryOf(record),
+    currency: record.request.currency,
+    remake: null,
+    agreedHref: frame.seesPrices ? `${PREFIX}/agreed-prices` : null,
+    pricesHref: frame.seesPrices ? `${PREFIX}/prices` : null,
+    held: null,
+    files: {
+      read: requestFilesReadOf(record, frame.name, (key) => t(`filesTab.files.group.${key}`)),
+      asks: side.asks,
+      acts: { window: null, zipping: false, said: null, held: null, may: { add: side.may?.add === true, zip: side.may?.zip === true, ask: side.may?.ask === true } },
+      viewer: null,
+      picture: frame.may.picture,
+    },
+  }
+}
+
+function requestCase(input: { status?: 'DRAFT' | 'SENT'; tab?: RequestTab; seesPrices?: boolean; designer?: boolean; refused?: boolean; asks?: boolean } = {}): CustomerCaseBuilder {
   return (locale) => {
     const t = words(locale)
-    const record = draftOf({ status: input.status, seesPrices: input.seesPrices, send: !input.designer })
+    const record = draftOf({ status: input.status, seesPrices: input.seesPrices, send: !input.designer, lines: true })
     const frame = requestFrameOf(record, { orderName: t('request.name'), locale }, { mayOrder: !input.designer, mayDraft: true, preview: false })
     const primary =
       frame.primary === 'send'
@@ -90,10 +154,13 @@ function requestCase(input: { status?: 'DRAFT' | 'SENT'; tab?: RequestTab; seesP
           frame,
           tab: input.tab ?? 'overview',
           href: `${PREFIX}/orders/requests/${ID}`,
-          files: requestFilesOf(record),
+          prefix: PREFIX,
           notice: input.refused ? { tone: 'warning', text: t('takeBack.started') } : null,
           draftHref: frame.status === 'DRAFT' ? `${PREFIX}/orders/new?draft=${ID}` : null,
+          look: lookOf(record, frame, locale, input.asks ? [ASK] : []),
         },
+        // owr-portal-fb: the live page's doors (All changes, the picture, Need help with the graphics?, the Files tab's), drawn as there.
+        actions: { onChanges: noop, onPicture: noop, onAsk: noop, onAddFile: noop, onAskFile: noop, onDownloadAll: noop },
       },
     }
   }
@@ -106,10 +173,10 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
   cases: [
     { id: 'draft', label: 'Draft · Overview: "Your order · <subject>", Review and send…', model: requestCase(), note: 'No number before the factory confirms (settle 3). The picture is a button (camera).' },
     { id: 'draft-lines', label: 'Draft · Lines (round 1: the order window opens it)', model: requestCase({ tab: 'lines' }) },
-    { id: 'draft-money', label: 'Draft · Money: one quiet line', model: requestCase({ tab: 'money' }) },
-    { id: 'draft-shipments', label: 'Draft · Shipments: one quiet line', model: requestCase({ tab: 'shipments' }) },
-    { id: 'draft-files', label: 'Draft · Files by kind (mockups, size files, other)', model: requestCase({ tab: 'files' }) },
-    { id: 'sent', label: 'Sent · Take it back', model: requestCase({ status: 'SENT' }), note: 'Until the factory confirms it, the customer can take it back (the number stays).' },
+    { id: 'draft-money', label: 'Draft · Money: the design’s sections before a price', model: requestCase({ tab: 'money' }), note: 'owr-portal-fb L31 (P/rec.js:652): The factory did not set its price yet · Totals · Payments · Invoices · Price check.' },
+    { id: 'draft-shipments', label: 'Draft · Shipments: Not shipped yet, Where every garment is', model: requestCase({ tab: 'shipments' }), note: 'owr-portal-fb L31 (P/ship.js:147): every piece Not started; Shipments and Complaints & returns say one line each.' },
+    { id: 'draft-files', label: 'Draft · Files: Waiting for files, Your order · Lines & mockups', model: requestCase({ tab: 'files', asks: true }), note: 'owr-portal-fb H8 (P/files.js:23-45): a file opens in the ONE viewer; Ask the factory for a file…, Add a file…' },
+    { id: 'sent', label: 'Sent · Take it back', model: requestCase({ status: 'SENT', asks: true }), note: 'Until the factory confirms it, the customer can take it back (the number stays). owr-portal-fb H7: Asks & changes lists “The factory reads your order and confirms it” and your open file ask.' },
     { id: 'sent-refused', label: 'Sent · Take it back refused in our words (work started)', model: requestCase({ status: 'SENT', refused: true }) },
     { id: 'designer', label: 'The brand’s Designer: no Money tab, Send held with who sends', model: requestCase({ seesPrices: false, designer: true }) },
   ],

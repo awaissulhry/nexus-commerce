@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { createElement as h } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { designScreen } from './fixtures'
+import { cancelReasonOf } from './model'
 import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
 
 /**
@@ -406,5 +408,35 @@ describe('owr-s3-17 — how it travels, the holds, the leg to our warehouse: a f
     expect(view).toContain("{model.holdsFailed ? <ReadFailed title={t('hold.failed')} problem={s(model.holdsFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} /> : null}\n            {model.may.open ? (\n              <div className=\"fw-sw-holdrow\">")
     expect(view).toContain('{box.id !== null && !model.travelFailed ? (')
     expect(view.match(/<Banner\b/g)).toHaveLength(1)
+  })
+})
+
+describe('owr-s3-fin1 — "Cancel the shipment" asks nothing, also on hold (finish audit row 26, DEAD; ship.js:185, :112)', () => {
+  const view = readFileSync(new URL('./view/ShipmentWindowView.tsx', import.meta.url), 'utf8')
+  const cancelOf = (body: string): string => [...body.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)].map((m) => m[0]).find((button) => textOf(button) === 'Cancel the shipment') ?? ''
+
+  it('on hold: the hold row is the empty grow and Cancel, which is never held (before: held until a field that is not drawn was typed)', () => {
+    const { body } = draw(caseOf('held'))
+    expect(body).not.toContain('Put this shipment on hold: why?')
+    const cancel = cancelOf(body)
+    expect(cancel).not.toBe('')
+    expect(cancel).not.toContain('aria-disabled')
+    expect(cancel).not.toContain('aria-description')
+  })
+
+  it('not on hold: Cancel needs nothing typed either; Put on hold still asks why', () => {
+    const { body } = draw(caseOf('draft-two-orders'))
+    expect(body).toContain('Put this shipment on hold: why?')
+    expect(cancelOf(body)).not.toContain('aria-disabled')
+    expect(body).not.toContain('Say why in the field first')
+  })
+
+  it('the reason the Warehouse keeps: what was typed in the hold field (not on hold), else the design\'s history note', () => {
+    expect(cancelReasonOf(false, '  The customer cancelled  ', 'The pieces are free again')).toBe('The customer cancelled')
+    expect(cancelReasonOf(false, '   ', 'The pieces are free again')).toBe('The pieces are free again')
+    expect(cancelReasonOf(true, 'typed before the hold', 'The pieces are free again')).toBe('The pieces are free again')
+    expect(view).toContain("onClick={() => actions.onCancel?.(cancelReasonOf(model.hold !== null, why, t('cancel.reason')))}")
+    expect(CATALOGUE.en['shipment-window']?.['cancel.reason']).toBe('The pieces are free again')
+    expect(CATALOGUE.it['shipment-window']?.['cancel.reason']).toBe('I capi sono di nuovo liberi')
   })
 })

@@ -49,10 +49,10 @@ import { portalOrderFiles } from './files'
 const CLOSED: ReadonlySet<string> = new Set(['CLOSED', 'CANCELLED'])
 const CLOSED_WORDS = { en: 'This order takes no more files.', it: 'Questo ordine non accetta altri file.' } as const
 
-const safeName = (name: string): string => name.replace(/[^\p{L}\p{N}._ ()-]+/gu, '_').slice(0, 120) || 'file'
+export const safeName = (name: string): string => name.replace(/[^\p{L}\p{N}._ ()-]+/gu, '_').slice(0, 120) || 'file'
 
-/** The zip's paths: a folder per group, each path once (a second gets " (2)" before its extension). */
-function zipPaths(files: readonly { readonly group: string; readonly name: string }[]): string[] {
+/** The zip's paths: a folder per group, each path once (a second gets " (2)" before its extension). owr-portal-fb: a request's zip too. */
+export function zipPaths(files: readonly { readonly group: string; readonly name: string }[]): string[] {
   const taken = new Set<string>()
   return files.map((file) => {
     const folder = file.group.toLowerCase()

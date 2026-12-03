@@ -94,6 +94,18 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
               ))}
             </tbody>
           </table>
+        ) : sheet.sizeOnly ? (
+          // owr-s5-f2 (FLOOR finish audit row 7; P ui.js:300): no measurement table for this size — its size, as P's sheet of a piece
+          <table className="fw-fd-table">
+            <tbody>
+              <tr>
+                <td>{tb('design.size')}</td>
+                <td>
+                  <bdi>{sheet.sizeOnly}</bdi>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         ) : (
           <p className="fw-fd-open">
             <Hourglass aria-hidden="true" />
