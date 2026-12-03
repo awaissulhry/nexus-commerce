@@ -519,6 +519,62 @@ export async function floor0104(ctx: ProtoContext, client: FactoryClient, made: 
   await ctx.putFile(client, { lane: 's1', key: 'voice:0104-petra', companyId: ctx.companyA, recordType: 'HelpCall', recordId: call.id, kind: 'AUDIO', visibility: ['OFFICE', 'FLOOR'], floorSiteId: ctx.siteA1, at: ctx.ago({ minutes: AGO_0104.ask - 1 }), createdById: null, more: { durationSeconds: 9 } })
 }
 
+/**
+ * P's teams of the orders (teams.js:26-28 `give`): 0104 and 0105 → Team Tilde in charge; 0103 → Team Lena in charge; 0100 → Team
+ * Tilde in charge and Team Lena with it (together: no basket share). The office's "Give to a team…" (production.teams.assign): Sam,
+ * before the order's print (0105, with no work order, when it went to production). The done orders keep no team (P gives them none).
+ */
+const ORDER_TEAMS: readonly { readonly order: string; readonly team: 'tilde' | 'lena'; readonly inCharge: boolean; readonly ago: { readonly days: number; readonly hours?: number } }[] = [
+  { order: '0100', team: 'tilde', inCharge: true, ago: { days: 6, hours: 2 } },
+  { order: '0100', team: 'lena', inCharge: false, ago: { days: 6, hours: 1 } },
+  { order: '0103', team: 'lena', inCharge: true, ago: { days: 5, hours: 2 } },
+  { order: '0104', team: 'tilde', inCharge: true, ago: { days: 4, hours: 2 } },
+  { order: '0105', team: 'tilde', inCharge: true, ago: { days: 17 } },
+]
+
+/**
+ * The baskets GIVEN by name at their step (the leader's "Give to…": production/dispatch/assignments.ts assignInCommand — a
+ * DispatchAssignment naming the worker and the basket, the read's `given` fact): B-0405 to Petra by Tilde (P core.js:289, 380 min ago),
+ * and B-0401 to Stan by Lena — 0103 is restricted and Team Lena's, so the app hides it from Stan unless it is given to him (baskets/
+ * home.ts hiddenFrom); before his START (90 min ago), after B-0402 left his hands (95).
+ */
+const GIVEN: readonly { readonly basket: string; readonly worker: string; readonly by: string; readonly minutesAgo: number }[] = [
+  { basket: 'B-0405', worker: 'petra', by: 'tilde', minutesAgo: 380 },
+  { basket: 'B-0401', worker: 'stan', by: 'lena', minutesAgo: 92 },
+]
+
+/** The site's business day of a moment, as the app keeps a dispatch day (its time zone; the Date column at UTC midnight). */
+function dayOf(at: Date, timeZone: string): Date {
+  return new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)}T00:00:00.000Z`)
+}
+
+/** Step 7: the orders' teams (OrderTeam, open, no basket named: no share) and the baskets given by name (DispatchAssignment). */
+export async function teamsAndGives(ctx: ProtoContext, client: FactoryClient, baskets: readonly MadeBasket[], samId: string): Promise<void> {
+  for (const row of ORDER_TEAMS) {
+    const order = must(await client.salesOrder.findUnique({ where: { id: ctx.key(`order:${row.order}`) }, select: { id: true, companyId: true, partyId: true } }), `order:${row.order} (30-orders)`)
+    const team = must(await client.team.findUnique({ where: { id: ctx.key(`team:${row.team}`) }, select: { id: true, siteId: true } }), `team:${row.team} (10-people)`)
+    const at = ctx.ago(row.ago)
+    await ctx.put(client, 'OrderTeam', `team:${row.order}:${row.team}`, (id) =>
+      client.orderTeam.create({ data: { id, companyId: order.companyId, partyId: order.partyId, siteId: team.siteId, salesOrderId: order.id, teamId: team.id, inCharge: row.inCharge, basketShare: null, givenBy: 'USER', createdAt: at, updatedAt: at, createdById: samId }, select: ID }),
+    )
+  }
+  const timeZone = must(await client.site.findUnique({ where: { id: ctx.siteA1 }, select: { timezone: true } }), 'site A1').timezone
+  for (const give of GIVEN) {
+    const basket = must(baskets.find((entry) => entry.basket.p === give.basket), `basket:${give.basket}`)
+    const place = basket.basket.place
+    const operation = must(place.at === 'step' ? basket.workOrder.operations.find((entry) => entry.department === place.department) : undefined, `the step of basket:${give.basket}`)
+    const worker = must(await client.worker.findUnique({ where: { id: ctx.key(`worker:${give.worker}`) }, select: { id: true, employeeId: true } }), `worker:${give.worker} (10-people)`)
+    const leader = must(await client.worker.findUnique({ where: { id: ctx.key(`worker:${give.by}`) }, select: ID }), `worker:${give.by} (10-people)`)
+    const at = ctx.ago({ minutes: give.minutesAgo })
+    await ctx.put(client, 'DispatchAssignment', `given:${give.basket}:${give.worker}`, (id) =>
+      client.dispatchAssignment.create({
+        data: { id, siteId: ctx.siteA1, workDate: dayOf(at, timeZone), lineId: null, stationId: null, workOrderId: basket.workOrder.id, workOrderOperationId: operation.id, bundleIds: [basket.id], workerId: worker.id, employeeId: worker.employeeId, overrideReason: null, overrideById: null, note: null, createdAt: at, updatedAt: at, createdById: leader.id },
+        select: ID,
+      }),
+    )
+  }
+}
+
 /** The pack's floor: written in the order the guards allow (the steps below land one commit at a time). */
 export async function run(ctx: ProtoContext): Promise<void> {
   await ctx.inTenant(async (client) => {
@@ -534,5 +590,6 @@ export async function run(ctx: ProtoContext): Promise<void> {
     checkPlan(plan, ctx.now)
     await writeScans(ctx, client, plan, made)
     await floor0104(ctx, client, made, baskets, samId)
+    await teamsAndGives(ctx, client, baskets, samId)
   })
 }
