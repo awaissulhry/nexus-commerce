@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { browserAddress } from '../../../lib/api/browser-address'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import type { ThreadMediaPort } from '../../../lib/record-thread/card/use-thumbnails'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
@@ -43,8 +44,11 @@ export async function sendPortalFiles(api: ApiClient, type: string, id: string, 
 /** The portal thread's media port. */
 export function portalMediaPort(api: ApiClient): ThreadMediaPort {
   return {
+    // owr-s1-w1 (finish walk 12-03): a local store's preview is a path on the API (`/local-files?token=…`): through the app's /api.
     thumbnails: async (fileIds) =>
-      (await api.post('/portal/chat/thumbnails', { body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })).items,
+      (await api.post('/portal/chat/thumbnails', { body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })).items.map(
+        (item) => ({ ...item, url: item.url === null ? null : browserAddress(item.url) }),
+      ),
     link: async (fileId) => `/api/files/${enc(fileId)}/download`,
   }
 }

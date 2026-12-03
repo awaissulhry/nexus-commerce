@@ -119,7 +119,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
  * the factory for a file…" (the read's `may.ask`), "Uploads it: the factory · due … · asked by you", and "Cancel this ask" on your own
  * open one.
  */
-function Waiting({ asks, acts, actions }: { asks: readonly PortalFileAsk[]; acts: FilesActsModel | null; actions?: OrderRecordActions | undefined }) {
+export function Waiting({ asks, acts, actions }: { asks: readonly PortalFileAsk[]; acts: FilesActsModel | null; actions?: OrderRecordActions | undefined }) {
   const words = useOrderWords()
   const page = usePageWords()
   const late = asks.some((ask) => ask.state === 'OPEN' && ask.lateDays > 0)
@@ -197,7 +197,7 @@ function Waiting({ asks, acts, actions }: { asks: readonly PortalFileAsk[]; acts
  * owr-s2-28 (look round 3 S2-8): this window, "Ask the factory for a file" and "Ask again" at the design's 520 (P/files.js fileModal:
  * `.modal.paymodal`, v2.css:852 `--mw:520px`), the frame's `width` (owr-b-18).
  */
-function AddFileWindow({ window, order, lines, actions }: { window: AddWindow; order: string; lines: readonly OrderRecord['lines'][number][]; actions?: OrderRecordActions }) {
+export function AddFileWindow({ window, order, lines, actions }: { window: AddWindow; order: string; lines: readonly OrderRecord['lines'][number][]; actions?: OrderRecordActions }) {
   const page = usePageWords()
   const whereId = useId()
   const lineName = (line: OrderRecord['lines'][number]) => [page('ship.where.line', { seq: line.seq }), line.style?.name ?? line.description ?? '', line.colourway?.name ?? ''].filter(Boolean).join(' · ')
@@ -244,7 +244,7 @@ function AddFileWindow({ window, order, lines, actions }: { window: AddWindow; o
 
 /** owr-s2-12 P10 (prototype files.js `fask`): "Ask the factory for a file" — Which file?, Due day (if you want), Cancel · Ask. */
 // owr-s2-17 (look S2-8; P/files.js fileModal 'fask'): "Ask" carries the design's send icon.
-function AskFileWindow({ window, order, actions }: { window: AskWindow; order: string; actions?: OrderRecordActions | undefined }) {
+export function AskFileWindow({ window, order, actions }: { window: AskWindow; order: string; actions?: OrderRecordActions | undefined }) {
   const page = usePageWords()
   return (
     <WindowShell open onClose={() => actions?.onAskClose?.()} icon={Plus} tone="yellow" title={page('filesTab.ask.title')} subtitle={order || undefined} act={{ words: page('filesTab.ask.act'), icon: <Send size={14} aria-hidden />, onAct: () => actions?.onAskSend?.(), busy: window.busy, held: null }} size="md" width={520}>
@@ -267,7 +267,7 @@ function AskFileWindow({ window, order, actions }: { window: AskWindow; order: s
  * yellow undo tile, "Ask again", "<which file> · <the file that came>", "Why? What must be different?", the line under it, Cancel · Ask
  * again (send icon). The file that came stays as a version.
  */
-function AskAgainWindow({ window, actions }: { window: AgainWindow; actions?: OrderRecordActions | undefined }) {
+export function AskAgainWindow({ window, actions }: { window: AgainWindow; actions?: OrderRecordActions | undefined }) {
   const page = usePageWords()
   const words = useOrderWords()
   const subtitle = [window.ask.words[words.locale], window.ask.file?.name ?? ''].filter(Boolean).join(' · ')

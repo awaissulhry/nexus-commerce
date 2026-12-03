@@ -173,6 +173,11 @@ export interface OrderFlowModel {
   // ---- owb-of6 ----
   /** Every basket of the order (S5's board read, L8); null: not read (the Baskets section keeps today's work-order rows). */
   readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[] | null
+  /**
+   * owr-ord-fin1 (P/office.js:178 the basket window's "Give it to"): the site's people by name, where the site names workers (the board
+   * read's `people`); absent or null: none (the window draws no "Give it to").
+   */
+  readonly basketPeople?: readonly { readonly workerId: string; readonly name: string }[] | null
   /** The ONE order log's read port (Changes › What changed; the base's `GET /sales/orders/:id/log`). */
   readonly log: ReadOrderLog | null
   /** The customer's "I paid" notices (of1): the rows (null before read or before of1), the one being answered, a refusal, who may answer. */
@@ -202,6 +207,8 @@ export interface OrderFlowActions {
   onZip?: () => void
   /** owb-of7: Send the design for approval (ONE `POST /approvals-out`, kind ARTWORK, the order's picture as the mockup). */
   onSendDesign?: () => void
+  /** owr-ord-fin1: read the order's baskets again (the basket window moved, gave or solved one). */
+  onBaskets?: () => void
 }
 
 /** owb-of7 step 2: the design's state from the order's approval requests — the latest ARTWORK or PROOF one (withdrawn, expired: none). */

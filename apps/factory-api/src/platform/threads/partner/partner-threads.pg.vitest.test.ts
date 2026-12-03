@@ -226,7 +226,8 @@ describe('COL-060: one thread whichever way the partner answers', { timeout: SLO
     await inTenant(h, world, (client) => client.thread.update({ where: { id: first.body.thread.id }, data: { status: 'CLOSED', version: { increment: 1 } }, select: { id: true } }))
     const refused = await post(buyer, 'Quote', quote, { body: 'Still there?' })
     expect(refused.status).toBe(409)
-    expect(refused.body.error.issues).toEqual([{ path: 'thread/CLOSED', message: 'Seed A ha chiuso questa conversazione: non si possono aggiungere messaggi.' }])
+    // owr-b-55: the portal names the factory by its PORTAL name (the base seed's portal label of company A), never the trade name
+    expect(refused.body.error.issues).toEqual([{ path: 'thread/CLOSED', message: 'Seed Factory A portal ha chiuso questa conversazione: non si possono aggiungere messaggi.' }])
     expect((await thread(buyer, 'Quote', quote)).body.composer).toMatchObject({ canPost: false, reason: 'CLOSED' })
   })
 

@@ -53,7 +53,8 @@ describe('owb-of6 step 1: the Baskets rows (S5\'s board read, L8)', () => {
   // owr-s2-4 step 4 (O11, M-3; pins moved): the rows are the design's TABLE — Basket · Piece · Where it is · How far · Worker · Open — and
   // "Step k of n" names the step the basket is AT (S5's `done` counts the steps done: 2 done → Step 3 of 6), as the prototype's progB.
   it('one row per basket: its code, where, its state, "Step k of n", late; the ready ones say Ready to ship', () => {
-    const drawn = html(createElement(BasketRows, { baskets: [{ card: { bundleId: 'b-1', code: 'BN-0001', state: 'WORKING', progress: { done: 2, total: 6 }, late: { days: 2 }, worker: null }, dept }, { card: { bundleId: 'b-2', code: 'BN-0002', state: 'READY', progress: null, late: null }, dept: null }] }))
+    // owr-ord-fin1 (pin moved): + who may move ("Move or give…") and the window's opener.
+    const drawn = html(createElement(BasketRows, { baskets: [{ card: { bundleId: 'b-1', code: 'BN-0001', state: 'WORKING', progress: { done: 2, total: 6 }, late: { days: 2 }, worker: null }, dept }, { card: { bundleId: 'b-2', code: 'BN-0002', state: 'READY', progress: null, late: null }, dept: null }], mayMove: false, onOpen: () => undefined }))
     expect(drawn).toContain('BN-0001')
     expect(drawn).toContain('Step 3 of 6')
     for (const head of ['Basket', 'Piece', 'Where it is', 'How far', 'Worker']) expect(drawn).toContain(`>${head}<`)
@@ -69,7 +70,8 @@ describe('owb-of6 step 1: the Baskets rows (S5\'s board read, L8)', () => {
   })
   it('the section switches to them only once the read answers; until then today\'s work-order rows', () => {
     const section = read('./WorkOrdersSection.tsx')
-    expect(section).toContain('else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} workOrderHref={')
+    // owr-ord-fin1 (pin moved; P/rec.js:450-453): a row opens the office basket window, not the work order's page.
+    expect(section).toContain('else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} mayMove={!!model.can.moveBaskets} onOpen={(card) => setBasket(card.bundleId)} />')
     // owr-s2-4 (M-3): no basket yet: the answer says it, never "0 work orders · 0 pieces"
     expect(section).toContain('else if (model.flow?.baskets) body = null')
     expect(section.indexOf('<BasketRows')).toBeLessThan(section.indexOf('body = <Rows order={order}'))

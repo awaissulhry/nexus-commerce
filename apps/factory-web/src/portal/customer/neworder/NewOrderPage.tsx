@@ -12,6 +12,8 @@ import { addressBody, addressProblems, addressTyped, EMPTY_ADDRESS, type Address
 import { fetchCatalogue, fetchStyle } from '../catalogue/api'
 import { saveText, useOffline } from '../orders/hooks'
 import { useDraftBook } from '../orders/book-doors' // owr-s2-7 step 1: For your customer
+import { fetchOrder } from '../orders/api' // owr-portal-fa (L3): the remade order's subject
+import { SENT_TERM } from '../orders/sheet/model' // owr-portal-fa (H1): Orders' green line after Send
 import {
   addLines,
   changeLine,
@@ -103,7 +105,7 @@ import { ReorderPanel } from './view/ReorderPanel'
 import { UploadPanel } from './view/UploadPanel'
 import { OptionsWindow, PiecesWindow, RowFilesWindow } from '../../../lib/order-draft/view/RowWindows'
 import { PersonDialog } from '../../../lib/order-draft/view/PeopleRoster'
-import { closedOf, draftRowWords } from './model'
+import { closedOf, draftListWords } from './model'
 import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
 // ---- end owb-po3
 
@@ -249,6 +251,21 @@ function NewOrderContainer() {
   // owr-s2-6 (P6): what the last press of Send said to a colleague who may not order (who sends it); null: nothing said.
   const [noSendSaid, setNoSendSaid] = useState<string | null>(null)
   const [sent, setSent] = useState<SentInfo | null>(null)
+  // owr-portal-fa (L3; prototype portal.js:99 "Remake of Your order 13 · <subject>"): the remade order's subject — its own read, once per
+  // order (a reader the order page refuses: none, the number alone).
+  const [remakeSubject, setRemakeSubject] = useState<{ id: string; subject: string | null } | null>(null)
+  const remakeId = record?.request.remakeOf?.id ?? null
+  const remakeRead = remakeSubject?.id ?? null
+  useEffect(() => {
+    if (!remakeId || remakeRead === remakeId) return
+    const controller = new AbortController()
+    fetchOrder(api, remakeId, controller.signal)
+      .then((read) => setRemakeSubject({ id: remakeId, subject: read.order.subject?.trim() || null }))
+      .catch(() => {
+        if (!controller.signal.aborted) setRemakeSubject({ id: remakeId, subject: null })
+      })
+    return () => controller.abort()
+  }, [api, remakeId, remakeRead])
   const pictures = useMemo(() => pictureReader(api), [api]) // owr-s2-12 (walks 105 + 106): the order's picture (a hook: before any return)
   const [busy, setBusy] = useState(false)
   const [reorder, setReorder] = useState<ReorderState>(NO_REORDER)
@@ -1283,8 +1300,11 @@ function NewOrderContainer() {
     void refreshFiles()
     return { fileId: announced.id, name: file.name, kind: pictureKindOf({ type: contentType, name: file.name }), small: null }
   }
+  // owr-portal-fa (H1; prototype app.js:148 draftSend → the page under the window is Orders with `UI.sentNote`): after Send, Close (the X,
+  // Esc, the backdrop) lands on Orders with the green line of this order ("Sent: Your order 7 · …", Take it back); before, as it was.
   const close = () => {
-    void flush().finally(() => router.push(`${frame.prefix}/orders`))
+    const after = sent ? `${frame.prefix}/orders?${SENT_TERM}=${encodeURIComponent(sent.requestId)}` : `${frame.prefix}/orders`
+    void flush().finally(() => router.push(after))
   }
   // The windows' and panels' actions (as the page form gave them; the window stacks the windows over itself).
   const piecesActions = {
@@ -1385,12 +1405,13 @@ function NewOrderContainer() {
     to: frame.me.company.name, // owb-po-lm2: the prototype's "To: Seed Factory A · Sales" chip
     saved: save.kind === 'saving' ? dw.t('window.saving') : save.kind === 'failed' ? (save.reason ?? t('refusal.other')) : request ? draftSavedWords(request, dw.t, { time: words.time, day: words.day, today }) : dw.t('save.notYet'), // owb-po-lm2e: no "by …"
     savedDone: save.kind !== 'saving' && save.kind !== 'failed' && request !== null, // owb-po-lm2d: the head's ✓
-    drafts: otherDrafts.length > 0 ? otherDrafts.map((row) => ({ id: row.id, title: row.draft?.title ?? row.subject ?? draftTitleOf({ lines: [], createdAt: row.createdAt }, dw.t, locale, words.day), line: draftRowWords(row, t, words.day) })) : null,
+    // owr-portal-fa (L11; prototype portal.js:92): each one's line "08:12 · Dario · 1 line".
+    drafts: otherDrafts.length > 0 ? otherDrafts.map((row) => ({ id: row.id, title: row.draft?.title ?? row.subject ?? draftTitleOf({ lines: [], createdAt: row.createdAt }, dw.t, locale, words.day), line: draftListWords(row, t, { time: words.time, day: words.day, today, me: frame.me.user.displayName.split(' ')[0] || frame.me.user.displayName }) })) : null,
     picture: request ? { chosen: (request.picture?.fileId ?? null) !== null, held: heldWords } : null,
     // owr-s2-12 (walks 105 + 106): the order's picture in the window's tile, its summary and the Sent card (the portal's batch read).
     pictureRecord: request ? { recordId: request.id, read: pictures } : sent ? { recordId: sent.requestId, read: pictures } : null,
     // owr-s2-12 P4: the order this draft remakes (by the customer's own number), and whether its lines are here already.
-    remake: request?.remakeOf ? { order: request.remakeOf.yourNumber.words[locale === 'it' ? 'it' : 'en'], linked: lineRows.length > 0 } : null,
+    remake: request?.remakeOf ? { order: request.remakeOf.yourNumber.words[locale === 'it' ? 'it' : 'en'], linked: lineRows.length > 0, id: request.remakeOf.id, subject: remakeSubject?.id === request.remakeOf.id ? remakeSubject.subject : null } : null, // owr-portal-fa (L3)
     header,
     headerErrors,
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),

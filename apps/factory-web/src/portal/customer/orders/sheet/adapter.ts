@@ -135,6 +135,12 @@ export interface SheetOrdersContext {
   readonly mayAsk?: boolean
   /** owr-s2-3 (P5): the person may order (portal.orderRequests.manage, not a preview): a sent order's "x" withdraws it. Absent: no. */
   readonly mayOrder?: boolean
+  /**
+   * owr-portal-fa (H2; prototype sheet.js:91 — a draft's main button is "Send…" for every portal person): the person keeps drafts
+   * (portal.orderDrafts.edit, not a preview) — Send… shows on every draft; who may not order reads in its window who sends it (sheet.js:143).
+   * Absent: the server's `may.send` only.
+   */
+  readonly keepsDrafts?: boolean
 }
 
 /** owr-s2-3 (P14): the lives an order is asked a change in (after Confirm, before it leaves): the ask cells and "Ask the factory to cancel". */
@@ -198,7 +204,7 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
     pieces: order.pieces.ordered,
     may: {
       open: page !== null,
-      send: draft && (order.may?.send ?? false),
+      send: draft && ((order.may?.send ?? false) || (ctx.keepsDrafts ?? false)),
       deleteDraft: draft && (order.may?.delete ?? false),
       // owr-s2-3 (P5): a sent order the factory has not decided is withdrawn from its "x" (POST …/withdraw: kept under "Withdrawn"); a
       // draft has no Withdraw on the server — its bin deletes it.

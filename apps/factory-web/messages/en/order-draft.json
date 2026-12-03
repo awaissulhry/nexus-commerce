@@ -541,10 +541,19 @@
     "sentMany_one": "{count} order is with the factory.",
     "sentMany_other": "{count} orders are with the factory.",
     "refusedMany_one": "{count} order was not sent:",
-    "refusedMany_other": "{count} orders were not sent:"
+    "refusedMany_other": "{count} orders were not sent:",
+    "subTo": "To {company} · Sales. You can still change everything until the factory confirms.",
+    "subjectPh": "Give it a subject (one word is enough)",
+    "subjectAria": "Subject of {number}",
+    "forCustomer": "For your customer: {name}",
+    "cantTitle": "You prepare orders; a colleague who may order sends them.",
+    "cantAsk": "Ask {names}. The draft stays as it is.",
+    "cantAskNone": "Ask your admin. The draft stays as it is.",
+    "ctrlEnter": "Ctrl + Enter sends"
   },
   "remake": {
     "card": "Remake of {order}",
+    "cardSubject": "Remake of {order} · {subject}",
     "linked": "It is linked. Your lines below are used.",
     "from": "The products, the sizes and the mockup come from that order.",
     "done": "Remake of your order {n}: its lines are on this order now.",
