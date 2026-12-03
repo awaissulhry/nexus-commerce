@@ -123,6 +123,22 @@ export function mayEditFacts(style: { readonly status: StyleView['status']; read
   return can.draftsEdit && newestRevision(style.revisions)?.status === 'DRAFT'
 }
 
+/**
+ * owr-s4-f10 (finish walk W4; prototype prod.js:71-73 — every size chip needs a draft): how the product is sized (made to measure, the
+ * range, its scale, the base size) changes only while its newest revision is a draft, or before it has one; a released revision freezes
+ * it for every role, the owner too (the server refuses it as well: product/styles/styles.ts SIZE_FIELDS).
+ */
+export function mayEditSizes(style: { readonly status: StyleView['status']; readonly revisions: readonly RevisionState[] }, can: Pick<StyleAbilities, 'manage' | 'draftsEdit'>): boolean {
+  if (!mayEditFacts(style, can)) return false
+  const newest = newestRevision(style.revisions)
+  return newest === null || newest.status === 'DRAFT'
+}
+
+/** owr-s4-f10 (W4 + the Owner's rule, 2026-12-04): sizes frozen by a released revision, yet this person keeps the facts: "Change anyway" with a reason. */
+export function sizesFrozenFor(style: { readonly status: StyleView['status']; readonly revisions: readonly RevisionState[] }, can: Pick<StyleAbilities, 'manage' | 'draftsEdit'>): boolean {
+  return mayEditFacts(style, can) && !mayEditSizes(style, can)
+}
+
 /** A revision's draft parts (the size table, how to measure, protectors): product.bom.manage, or the designer's right on a DRAFT. */
 export const mayEditDraftParts = (can: Pick<StyleAbilities, 'bomManage' | 'draftsEdit'>): boolean => can.bomManage || can.draftsEdit
 

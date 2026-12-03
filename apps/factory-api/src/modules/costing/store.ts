@@ -25,7 +25,7 @@ import { optionPartsOf, withoutOptionParts } from './option-cost/parts'
  * style's company, and over the company asked for when the style is tenant-wide. Reads only.
  */
 
-export const STYLE_COLUMNS = { id: true, code: true, name: true, companyId: true, status: true, sizes: true, baseSize: true } as const satisfies Prisma.StyleSelect
+export const STYLE_COLUMNS = { id: true, code: true, name: true, companyId: true, status: true, sizes: true, baseSize: true, mtmAllowed: true, sizeScaleId: true } as const satisfies Prisma.StyleSelect
 export type CostingStyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_COLUMNS }>
 
 const MATERIAL_COLUMNS = {
@@ -115,6 +115,19 @@ export async function readCostingMaterials(client: FactoryClient | CommandTx, it
   )
 }
 
+/**
+ * owr-s4-f10 (finish walk W2; prototype cost.js:55-56, :75 "Made to measure: the cost is counted in the middle size."): the sizes a
+ * style is costed in — its range; a made-to-measure style without a range is costed in ONE size, its base size when its scale has it,
+ * else the middle of its scale (the scale's active sizes in their order, index ⌊n / 2⌋: 52 of 44 … 58). Without either: none.
+ */
+export async function costedSizesOf(client: FactoryClient | CommandTx, style: Pick<CostingStyleRow, 'sizes' | 'baseSize' | 'mtmAllowed' | 'sizeScaleId'>): Promise<string[]> {
+  if (style.sizes.length > 0 || !style.mtmAllowed) return [...style.sizes]
+  const scale = (await client.size.findMany({ where: { scaleId: style.sizeScaleId, status: 'ACTIVE' }, select: { code: true }, orderBy: { seq: 'asc' } })).map((size) => size.code)
+  if (style.baseSize && scale.includes(style.baseSize)) return [style.baseSize]
+  const middle = scale[Math.floor(scale.length / 2)]
+  return middle === undefined ? [] : [middle]
+}
+
 /** Everything one revision's sheet is computed from, and the active colourways it is costed in. */
 export interface LoadedCost {
   readonly facts: CostFacts
@@ -124,9 +137,10 @@ export interface LoadedCost {
 export async function loadCostFacts(client: FactoryClient | CommandTx, style: CostingStyleRow, revision: RevisionRow, company: CostingCompany, now: Date): Promise<LoadedCost> {
   const all = await readColourways(client, style.id)
   const colourways = all.filter((colourway) => colourway.status === 'ACTIVE')
+  const sizes = await costedSizesOf(client, style) // owr-s4-f10 (W2): a made-to-measure style in its middle size
   const garment = withoutOptionParts(
     await optionPartsOf(client, revision.id),
-    await withoutCustomerSupplied(client, revision.id, await readLines(client, revision.id, { sizes: style.sizes, colourwayIds: all.map((colourway) => colourway.id) })),
+    await withoutCustomerSupplied(client, revision.id, await readLines(client, revision.id, { sizes, colourwayIds: all.map((colourway) => colourway.id) })),
     await readSteps(client, revision.id),
   )
   const lines = garment.lines
@@ -141,7 +155,7 @@ export async function loadCostFacts(client: FactoryClient | CommandTx, style: Co
       currency: company.currency,
       companyId: company.id,
       on: businessDate(now),
-      sizes: [...style.sizes],
+      sizes,
       colourwayIds: colourways.map((colourway) => colourway.id),
       lines,
       materials,

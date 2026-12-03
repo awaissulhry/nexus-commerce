@@ -41,7 +41,7 @@ export { contextOf }
 /** Each figure of a screen is rounded half up to the quantity scale (4 decimals), once. */
 export const ROUND: RoundTo = { scale: QUANTITY_SCALE, rounding: 'HALF_UP' }
 
-export const STYLE_COLUMNS = { id: true, code: true, name: true, companyId: true, brandPartyId: true, status: true, sizes: true, baseSize: true, sizeScaleId: true } as const satisfies Prisma.StyleSelect // B-PR-10: brandPartyId
+export const STYLE_COLUMNS = { id: true, code: true, name: true, companyId: true, brandPartyId: true, status: true, sizes: true, baseSize: true, sizeScaleId: true, mtmAllowed: true } as const satisfies Prisma.StyleSelect // B-PR-10: brandPartyId · owr-s4-f10: mtmAllowed (the cost of a made-to-measure product)
 export type BomStyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_COLUMNS }>
 
 export const REVISION_COLUMNS = {

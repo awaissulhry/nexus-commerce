@@ -165,7 +165,8 @@ export function createStyle(api: ApiClient, input: NewStyleInput): Promise<Style
   return api.post('/product/styles', { body: input, schema: oneStyle, ...key() }).then((answer) => answer.style)
 }
 
-export type StylePatch = Partial<Pick<NewStyleInput, 'code' | 'name' | 'productType' | 'season' | 'brandPartyId' | 'sizeScaleId' | 'sizes' | 'baseSize' | 'ppeCategory' | 'ppeStandard' | 'ppeClass' | 'mtmAllowed'>> & {
+/** owr-s4-f10 (W4): `overrideReason` — "Change anyway" for how a released product is sized (kept in the audit). */
+export type StylePatch = { overrideReason?: string } & Partial<Pick<NewStyleInput, 'code' | 'name' | 'productType' | 'season' | 'brandPartyId' | 'sizeScaleId' | 'sizes' | 'baseSize' | 'ppeCategory' | 'ppeStandard' | 'ppeClass' | 'mtmAllowed'>> & {
   description?: string | null
   /** W2a customs (PRD-018): HS 6 / CN 8 / TARIC 10 digits, the ISO country of origin, kg per garment; null clears. */
   hsCode?: string | null
@@ -263,9 +264,10 @@ export function copyRevision(api: ApiClient, styleId: string, fromRevisionId: st
   return api.post(`${revisionPath(styleId, fromRevisionId)}/copy`, { body: changeNote ? { changeNote } : {}, schema: oneBom, ...key() }).then((answer) => answer.bom)
 }
 
-export function releaseRevision(api: ApiClient, styleId: string, revision: { id: string; version: number }, changeNote?: string): Promise<BomView> {
+/** owr-s4-f10: `overrideReason` — "Release anyway" past the blockers that may be overridden (no CE class), kept in the audit. */
+export function releaseRevision(api: ApiClient, styleId: string, revision: { id: string; version: number }, changeNote?: string, overrideReason?: string): Promise<BomView> {
   return api
-    .post(`${revisionPath(styleId, revision.id)}/release`, { body: { version: revision.version, ...(changeNote ? { changeNote } : {}) }, schema: oneBom, ...key() })
+    .post(`${revisionPath(styleId, revision.id)}/release`, { body: { version: revision.version, ...(changeNote ? { changeNote } : {}), ...(overrideReason ? { overrideReason } : {}) }, schema: oneBom, ...key() })
     .then((answer) => answer.bom)
 }
 
