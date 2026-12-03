@@ -48,6 +48,15 @@ describe('F-PT-202: the steps', () => {
     expect(stepsChipOf(rows([milestone('l', 'GATE', 'WAITING', '2026-11-18', 3)]), 'AT_RISK')).toEqual({ kind: 'late', count: 1 })
     expect(nowStepOf(rows([milestone('t', 'GATE', 'TO_COME', '2026-12-01', null), milestone('l', 'GATE', 'WAITING', '2026-11-18', 3)]))?.id).toBe('l')
   })
+
+  it('owr-s2-f15dep: the deposit is money — open past its day it still waits (never late, never in "N late"), and Now names a step of the path', () => {
+    const so = order('IN_PRODUCTION')
+    const open = { ...so, depositRequired: true, chain: { ...so.chain, depositRequests: [{ ...so.chain.depositRequests[0]!, status: 'OPEN' as const, paidAt: null, dueDate: '2026-11-01' }] } }
+    const rows = stepsOf(open, datesWith([milestone('t', 'GATE', 'TO_COME', '2026-12-01', null)]), TODAY)
+    expect(rows[0]).toMatchObject({ kind: 'DEPOSIT', status: { kind: 'waiting' } })
+    expect(stepsChipOf(rows)).toEqual({ kind: 'onTrack' })
+    expect(nowStepOf(rows)?.id).toBe('t')
+  })
 })
 
 describe('F-PT-202: what the reader may do with a step (L9)', () => {
@@ -113,9 +122,9 @@ describe('fx5: the steps keep their path; the Now line never repeats; one drawin
     expect(out.map((row) => row.kind)).toEqual(['DEPOSIT', 'GATE', 'START', 'SHIP'].filter((kind) => kind !== 'DEPOSIT' || so.depositRequired))
   })
 
-  it('#7, #11: the Now line names who acts only for a gate or the deposit; the tracker is the cards’ twin from 720 px only', () => {
+  it('#7, #11: the Now line names who acts only for a gate (never the deposit: owr-s2-f15dep); the tracker is the cards’ twin from 720 px only', () => {
     const block = readFileSync(new URL('../view/production/StepsBlock.tsx', import.meta.url), 'utf8')
-    expect(block).toContain("now.kind === 'GATE' || now.kind === 'DEPOSIT' ? whoWords(now.who) : null")
+    expect(block).toContain("now.kind === 'GATE' ? whoWords(now.who) : null")
     expect(block).toContain('stepsChipOf(rows, read?.headline?.health?.code ?? null)')
     expect(block).toContain('<div className="fw-pt-steps-track">')
     const css = readFileSync(new URL('../view/production/production.css', import.meta.url), 'utf8')

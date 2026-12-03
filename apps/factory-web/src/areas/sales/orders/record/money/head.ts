@@ -1,17 +1,17 @@
 import type { DepositRequest, Order, Schedule, Settlement } from '../../api'
-import { askedOutsideGate, depositGate, stillToPay, type OrderAbilities, type Tone } from '../../model' // F-OM-fx5w (N1): + askedOutsideGate
+import { askedOutsideTerms, depositStateOf, stillToPay, type OrderAbilities, type Tone } from '../../model' // F-OM-fx5w (N1): + askedOutsideTerms
 import type { Part } from '../record-model'
 import { word, type MoneyWord } from './word'
 
 /**
  * F-OM-101 (order MONEY tab, 10-design §3) — the tab's ONE answer, above the sections (no card, no h2): where the money of this order
- * stands, in one line ("Deposit € 3,660.00 open, due 25 Nov · page sent 20 Nov · production waits for it."), and, said ONCE for the
+ * stands, in one line ("Deposit € 3,660.00 open, due 25 Nov · page sent 20 Nov."), and, said ONCE for the
  * tab, what this reader is not shown (the money wall: "Amounts are shown to people who see prices."; without invoices.view "Invoices
  * are shown to people who see invoices."). A closed order says its plan no longer changes. Pure: the view says the words.
  *
- * In this order: cancelled (nothing more is owed) · settled · the deposit gate (the release's own rule, model.ts depositGate: never
- * asked · open / part paid / overdue with its page · paid with an extra deposit open; F-OM-fx5w: no deposit needed with an extra deposit
- * open, which production does not wait for) · the balance before shipping · an open goods invoice (its own sentence replaces "Deposit
+ * In this order: cancelled (nothing more is owed) · settled · the deposit (model.ts depositStateOf: never asked · open / part paid /
+ * overdue with its page · paid with an extra deposit open; F-OM-fx5w: no deposit needed with an extra deposit open) — money only:
+ * production never waits for it (owr-s2-f15dep, the Owner's word 2026-12-03) · the balance before shipping · an open goods invoice (its own sentence replaces "Deposit
  * paid"; named for every invoices.view reader, else the order read's own gaps) · nothing to collect yet (the customer pays on the
  * invoice: the terms).
  * Without the price grain the same line without amounts (its own keys: never an amount dropped out of a sentence).
@@ -32,7 +32,7 @@ export interface MoneyHead {
 /** A goods invoice (not a deposit invoice, not a credit note) that is issued. */
 const isGoodsInvoice = (invoice: { readonly docType: string; readonly status: string }): boolean => invoice.docType !== 'TD02' && invoice.docType !== 'TD04' && invoice.status !== 'DRAFT'
 
-/** The deposit requests that gate production (not the balance before shipping, not a cancelled one). */
+/** The order's deposit requests (not the balance before shipping, not a cancelled one). */
 export const liveDepositsOf = (order: Pick<Order, 'chain'>): DepositRequest[] => order.chain.depositRequests.filter((request) => request.status !== 'CANCELLED' && request.stepKind !== 'BEFORE_SHIPPING')
 
 /**
@@ -95,12 +95,12 @@ export function moneyHeadOf(input: { readonly order: Order; readonly schedule: P
 
   const parts: MoneyWord[] = []
   let tone: Tone = 'info'
-  const gate = depositGate(order)
-  const request = gate.request
-  if (gate.state === 'MISSING' && order.status !== 'CLOSED') {
-    parts.push(word('moneyTab.head.depositMissing'), word('moneyTab.head.productionWaits'))
-    tone = 'danger'
-  } else if (gate.state === 'WAITING' && request) {
+  const deposit = depositStateOf(order)
+  const request = deposit.request
+  if (deposit.state === 'MISSING' && order.status !== 'CLOSED') {
+    parts.push(word('moneyTab.head.depositMissing'))
+    tone = 'warning'
+  } else if (deposit.state === 'WAITING' && request) {
     const left = stillToPay(request)
     if (isExtraDeposit(order, request, schedule)) {
       const others = liveDepositsOf(order).filter((other) => other.id !== request.id)
@@ -121,13 +121,12 @@ export function moneyHeadOf(input: { readonly order: Order; readonly schedule: P
         parts.push(word(key, { days: { date: request.dueDate }, ...(amount !== null ? { money: { amount } } : {}) }))
         parts.push(request.link ? word('moneyTab.head.pageSent', { instants: { date: request.link.sentAt } }) : word('moneyTab.head.pageNotSent'))
       }
-      parts.push(word('moneyTab.head.productionWaits'))
       tone = overdue && !part ? 'danger' : 'warning'
     }
-  } else if (gate.state === 'PAID') parts.push(word('moneyTab.head.depositPaid'))
-  else if (gate.state === 'WAIVED') parts.push(word('moneyTab.head.depositWaived'))
-  // F-OM-fx5w (N1): no deposit needed, an extra deposit asked all the same — money to collect, named; production does not wait for it.
-  const asked = gate.state === 'NOT_NEEDED' ? askedOutsideGate(order) : null
+  } else if (deposit.state === 'PAID') parts.push(word('moneyTab.head.depositPaid'))
+  else if (deposit.state === 'WAIVED') parts.push(word('moneyTab.head.depositWaived'))
+  // F-OM-fx5w (N1): no deposit needed, an extra deposit asked all the same — money to collect, named.
+  const asked = deposit.state === 'NOT_NEEDED' ? askedOutsideTerms(order) : null
   if (asked) {
     parts.push(extraOpenWord(asked, schedule, price))
     tone = 'warning'
@@ -141,7 +140,7 @@ export function moneyHeadOf(input: { readonly order: Order; readonly schedule: P
   // invoices.view) the order read's own gaps — the source Totals draws — so the head and Totals never disagree (never a false "paid").
   const open = openGoodsOf(settlement, price)
   const unpaid = !!open || balanceDueOf(order) || !!settlement?.gaps.includes('BALANCE_DUE')
-  if (unpaid && gate.state !== 'WAITING' && gate.state !== 'MISSING') {
+  if (unpaid && deposit.state !== 'WAITING' && deposit.state !== 'MISSING') {
     const kept = parts.filter((entry) => entry.key !== 'moneyTab.head.depositPaid' && entry.key !== 'moneyTab.head.depositWaived')
     parts.splice(0, parts.length, ...(settlement?.fullyInvoiced ? [word('moneyTab.head.invoicedAll')] : []), ...kept)
     // F-OM-fx5w (N9): a reader without prices is told which invoice too ("still to pay on FT-…"), never only "not paid in full".
@@ -158,7 +157,7 @@ export function moneyHeadOf(input: { readonly order: Order; readonly schedule: P
   }
   // Deposit paid and nothing else said: where the rest is paid (on the invoice), when a step says so (F-OM-fx5w, N1: an extra deposit
   // asked on an order that needs none, too).
-  const restOnInvoice = !balance && !unpaid && (gate.state === 'PAID' || gate.state === 'WAIVED' || !!asked) && (schedule?.steps ?? []).some((step) => (step.kind === 'ON_INVOICE' || step.kind === 'ON_DELIVERY') && step.status === 'OPEN')
+  const restOnInvoice = !balance && !unpaid && (deposit.state === 'PAID' || deposit.state === 'WAIVED' || !!asked) && (schedule?.steps ?? []).some((step) => (step.kind === 'ON_INVOICE' || step.kind === 'ON_DELIVERY') && step.status === 'OPEN')
   if (restOnInvoice) parts.push(word('moneyTab.head.restOnInvoice'))
   return done(tone, parts)
 }

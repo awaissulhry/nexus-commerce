@@ -121,12 +121,13 @@ export function whereOf(input: OverviewInput): WhereModel {
       door: input.waitingHref ? { kind: 'waiting', href: input.waitingHref } : null,
     })
   }
-  // 3 · a deposit to pay (price grain only; the ONE Pay door of the page beside the band's ⋯).
+  // 3 · a deposit to pay (price grain only; the ONE Pay door of the page beside the band's ⋯). owr-s2-f15dep: no "Production starts when
+  // the deposit is received" line — production never waits for it (P rec.js:410: production starts when the order is confirmed).
   if (record.seesPrices) {
     for (const deposit of openDeposits(record.deposits)) {
       const pay = input.pay[deposit.id]
       if (!pay) continue
-      strips.push({ id: 'deposit', tone: 'warning', title: t('strip.deposit', { date: day(deposit.dueDate) }), lines: order.depositRequired ? [t('deposit.gate')] : [], door: { kind: 'pay', depositId: deposit.id, held: pay.held } })
+      strips.push({ id: 'deposit', tone: 'warning', title: t('strip.deposit', { date: day(deposit.dueDate) }), lines: [], door: { kind: 'pay', depositId: deposit.id, held: pay.held } })
       break
     }
   }

@@ -140,7 +140,7 @@ function Steps({ order, model, actions }: { order: Order; model: OrderRecordMode
       {now ? (
         <p className="fw-pt-hint">
           {/* fx5 #7: production start and shipping name who acts already ("Shipping · Shipping" never). */}
-          {[t('productionTab.steps.now', { step: nameOf(now) }), now.kind === 'GATE' || now.kind === 'DEPOSIT' ? whoWords(now.who) : null, statusWords(now.status), now.planned && now.status.kind !== 'done' ? d('milestone.target', { date: day(now.planned) }) : null].filter(Boolean).join(' · ')}
+          {[t('productionTab.steps.now', { step: nameOf(now) }), now.kind === 'GATE' ? whoWords(now.who) : null, statusWords(now.status), now.planned && now.status.kind !== 'done' ? d('milestone.target', { date: day(now.planned) }) : null].filter(Boolean).join(' · ')}
         </p>
       ) : null}
       {/* fx5 #11: on a phone the steps are drawn once — the cards below; the tracker shows from 720 px of the tab. */}

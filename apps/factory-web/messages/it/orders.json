@@ -190,9 +190,6 @@
     "cardLabel": "{number}, {customer}",
     "priority": "Priorità · {level}",
     "customerUrgent": "Urgente (cliente)",
-    "held": {
-      "deposit": "Aspetta l'acconto"
-    },
     "cardPieces_one": "{count} pezzo",
     "cardPieces_other": "{count} pezzi",
     "cardPromised": "promesso il {date}",
@@ -281,8 +278,6 @@
     "dockLabel": "La conversazione dell'ordine",
     "more": "Altro per questo ordine",
     "tabsLabel": "Sezioni dell'ordine",
-    "depositOpen": "Acconto aperto — scade il {date}",
-    "depositMissing": "Acconto non chiesto",
     "customerRef": "Ordine del cliente {ref}",
     "fromQuote": "Dal preventivo {number} v{revision}",
     "changed": "Questo ordine è cambiato alle {time}",
@@ -320,8 +315,6 @@
   "held": {
     "busy": "Sto salvando l'ultima modifica…",
     "noWorkOrders": "Creare ordini di lavoro richiede il diritto del responsabile di produzione",
-    "deposit": "La produzione aspetta l'acconto (scade il {date})",
-    "depositMissing": "La produzione aspetta un acconto che non è mai stato chiesto",
     "noManage": "Cambiare un ordine richiede il diritto vendite di gestire gli ordini",
     "closeState": "Si chiude solo un ordine spedito",
     "noClose": "Chiudere richiede il diritto di gestire o chiudere gli ordini",
@@ -742,7 +735,7 @@
   "production": {
     "empty": {
       "title": "Ancora nessun ordine di lavoro",
-      "body": "La produzione crea gli ordini di lavoro dalle righe dell'ordine quando l'acconto lo consente."
+      "body": "La produzione crea gli ordini di lavoro dalle righe dell'ordine."
     },
     "uncovered_one": "{count} riga non ancora tutta in produzione",
     "uncovered_other": "{count} righe non ancora tutte in produzione",
@@ -934,7 +927,7 @@
     "over": "Più di quanto resta: {left} va sull'acconto, il resto rimane sul pagamento.",
     "go": "Registra {amount}",
     "goEmpty": "Registra il pagamento",
-    "doneFull": "{amount} registrati ({reference}): l'acconto è pagato e la produzione può partire.",
+    "doneFull": "{amount} registrati ({reference}): l'acconto è pagato.",
     "donePart": "{amount} registrati ({reference}): parte dell'acconto resta da pagare.",
     "td02Issued": "Fattura di acconto {number} emessa.",
     "td02FilesPending": "Fattura di acconto {number} emessa; i suoi file sono ancora in preparazione.",
@@ -1395,7 +1388,7 @@
       },
       "waiveTitle": "Rinuncia a “{step}”",
       "waiveBody": {
-        "DEPOSIT": "Il cliente non deve pagare l’acconto prima della produzione: gli ordini di lavoro possono essere rilasciati senza. Non ci sono pagamenti.",
+        "DEPOSIT": "Il cliente non deve pagare l’acconto. Non ci sono pagamenti.",
         "BEFORE_SHIPPING": "Il cliente non deve pagarlo prima della spedizione: la merce può partire e l’importo va sulla fattura della merce. Non ci sono pagamenti."
       },
       "waiveReason": "Perché",
@@ -3178,7 +3171,6 @@
       "settled": "saldato: è tutto pagato",
       "reading": "lettura dei pagamenti…",
       "depositMissing": "serve un acconto e non è mai stato richiesto",
-      "productionWaits": "la produzione lo aspetta",
       "depositPaid": "acconto pagato",
       "depositWaived": "acconto abbuonato",
       "extraOpen": "acconto aggiuntivo di {amount} aperto",
@@ -3326,8 +3318,6 @@
         "notOwed": "Non dovuta: l'ordine è annullato"
       },
       "note": {
-        "productionWaits": "La produzione aspetta questo acconto",
-        "extraWaits": "I nuovi ordini di lavoro lo aspettano; quelli rilasciati continuano",
         "holdsShipment": "Blocca la spedizione finché non è pagata",
         "paidWithInvoice": "Pagata quando è pagata la fattura della merce",
         "owedOnInvoice": "{amount} resta dovuto e va sulla fattura finale",
@@ -3560,8 +3550,7 @@
         "go": "Cambia l'acconto",
         "happens": {
           "replaced": "L'acconto richiesto ora resta come Sostituito, in Rate precedenti.",
-          "asked": "Si richiede un acconto nuovo per la quota o l'importo che scrivi; le rate aperte prendono il resto, così il piano torna.",
-          "waits": "La produzione aspetta ancora l'acconto."
+          "asked": "Si richiede un acconto nuovo per la quota o l'importo che scrivi; le rate aperte prendono il resto, così il piano torna."
         },
         "told": "una pagina con i dati bancari inviata prima smette di funzionare: invia al cliente la pagina nuova.",
         "never": "L'importo di un acconto non si modifica mai: la richiesta vecchia resta com'era, con la sua cronologia. La fattura di acconto (TD02) si fa solo quando arrivano i soldi."
@@ -3581,8 +3570,7 @@
         "title": "Richiedi di nuovo · {row}",
         "go": "Richiedi di nuovo",
         "happens": {
-          "asked": "Si richiede un pagamento nuovo dello stesso importo; quello abbuonato resta com'era.",
-          "waits": "La produzione aspetta di nuovo l'acconto; gli ordini di lavoro rilasciati continuano."
+          "asked": "Si richiede un pagamento nuovo dello stesso importo; quello abbuonato resta com'era."
         },
         "holds": "Blocca di nuovo la spedizione finché non è pagata.",
         "told": "il cliente lo vede quando gli viene inviata la sua pagina con i dati bancari.",
@@ -3593,7 +3581,7 @@
         "go": "Aggiungi la rata",
         "happens": {
           "taken": "L'importo esce dalla rata che scegli: il piano dà ancora il totale dell'ordine.",
-          "request": "Un acconto o una rata prima della spedizione ha la sua richiesta di pagamento: può fermare la produzione o la spedizione."
+          "request": "Un acconto o una rata prima della spedizione ha la sua richiesta di pagamento: una rata prima della spedizione ferma la spedizione."
         },
         "told": "il cliente vede la rata quando gli viene inviata la sua pagina con i dati bancari.",
         "never": "Le rate pagate tengono il loro importo; il totale dell'ordine non cambia."
@@ -3614,7 +3602,7 @@
         "happens": {
           "earlier": "La rata va in Rate precedenti, con chi, quando e perché.",
           "rest": "Il suo importo va sulla rata che scegli; una sua richiesta non pagata viene annullata.",
-          "noDeposit": "È l'acconto dell'ordine: la produzione non aspetta più un acconto."
+          "noDeposit": "È l'acconto dell'ordine: l'ordine non chiede più un acconto."
         },
         "told": "una sua pagina ancora attiva smette di funzionare.",
         "never": "Una rata con dei pagamenti non si toglie mai."
@@ -3654,7 +3642,7 @@
         "go": "Accetta {amount} in meno",
         "goWords": "Accetta con meno",
         "happens": {
-          "paid": "L'acconto conta come pagato: la produzione può partire.",
+          "paid": "L'acconto conta come pagato.",
           "owed": "La parte mancante resta dovuta e va sulla fattura finale, dove Finanza può abbuonarla.",
           "td02": "La sua fattura di acconto (TD02) resta com'è: l'importo pagato."
         },
@@ -3699,8 +3687,7 @@
       "go": "Annulla questo pagamento",
       "happens": {
         "reversed": "Il pagamento viene tolto da questa richiesta e, se poi non paga altro, annullato — in un solo passo.",
-        "open": "L'acconto torna Aperto.",
-        "production": "La produzione continua ad aspettare l'acconto; gli ordini di lavoro rilasciati continuano."
+        "open": "L'acconto torna Aperto."
       },
       "told": "nessuna e-mail; il suo portale mostra di nuovo l'acconto aperto.",
       "never": "Il pagamento non si cancella mai: resta in Finanza › Pagamenti, annullato, con il tuo motivo."

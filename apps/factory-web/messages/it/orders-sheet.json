@@ -538,7 +538,6 @@
     }
   },
   "stop": {
-    "depositOverdue": "Acconto scaduto",
     "depositExtra": "Acconto aggiuntivo aperto",
     "reaccept": "Aspetta il nuovo sì del cliente",
     "heldTip": "In sospeso: apri la scheda Produzione di {number}"

@@ -43,20 +43,21 @@ describe('owr-s2-42 item 1 — r10: on the flow face no reapproval or deposit no
     expect(view.match(/order\.reapprovalNeededAt &&/g)?.length).toBe(1)
   })
 
-  it('the deposit banners (overdue, not asked, open) step back on every tab of the flow face — the gate 39a gave WaitingBanner', () => {
-    expect(view).toContain('{depositOverdue && depositRequest && notOverview && notMoney && !model.flow && <Banner')
-    expect(view).toContain("{gate.state === 'MISSING' && !isFinal(order) && notOverview && notMoney && !model.flow && <Banner")
-    expect(view).toContain("{gate.state === 'WAITING' && !depositOverdue && depositRequest && notOverview /* F-OO-111 */ && notMoney && !model.flow /* owr-s2-42 item 1 */ && <Banner")
-    // 39a's gate, unchanged beside them.
+  it('no deposit banner on any face (owr-s2-f15dep: an open deposit is money, never a stop — P rec.js:458); 39a\'s gate for WaitingBanner stays', () => {
+    expect(view).not.toContain('depositOverdue')
+    expect(view).not.toContain("t('record.depositOpen'")
+    expect(view).not.toContain("t('record.depositMissing')")
+    // 39a's gate, unchanged.
     expect(view).toContain('{model.depth && notOverview /* F-OO-111 */ && !model.flow && <WaitingBanner')
   })
 
   it('Overview keeps the deposit as its waiting row with its door (one place per fact; P rec.js:519, owr-s2-f15dep: no strip); the older face keeps every banner as before', () => {
     expect(read('./record/overview/model.ts')).toContain("kind: step === 'rest' ? 'REST' : 'DEPOSIT'")
     expect(read('./record/overview/where.ts')).not.toContain("kind: 'deposit'")
-    // The older face (no flow): the reapproval on every tab, the deposit on every tab but Overview and Money (F-OO-111, F-OM-fx3).
-    expect(view.match(/notOverview/g)?.length).toBe(5)
-    expect(view.match(/notMoney/g)?.length).toBe(6)
+    // The older face (no flow): the yes banner on every tab but Overview; the closed and cancelled notices on every tab but Money
+    // (F-OO-111, F-OM-fx3) — no deposit banner (owr-s2-f15dep).
+    expect(view.match(/notOverview/g)?.length).toBe(2)
+    expect(view.match(/notMoney/g)?.length).toBe(3)
   })
 })
 

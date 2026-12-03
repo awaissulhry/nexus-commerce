@@ -7,7 +7,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../../lib/i18n/messages'
 import { ORDER_STATUSES, type OpenApproval, type Order, type OrderRow, type OrderStatus } from '../../api'
 import { canOf, deposit, order, ROLES, type Role } from '../../_demo/fixtures'
-import { actionOf, cancelHeld, closeHeld, depositGate, nextStep, readProblem, readyHeld, writeProblem } from '../../model'
+import { actionOf, cancelHeld, closeHeld, nextStep, readProblem, readyHeld, writeProblem } from '../../model'
 import { confirmHeldOf, doneWords, orderYesDoor, ROW_COMMANDS, rowStepsOf, statesText, stillInView, windowGoOf, windowHeldOf, windowTitleOf, wordsText, type RowCommand, type Words } from './model'
 // ---- F-CP-109 ----
 import { createElement } from 'react'
@@ -49,11 +49,9 @@ function full(status: OrderStatus, over: Partial<Order> & { settled?: boolean; r
   return { ...value, actions, settlement: { ...value.settlement, settled } }
 }
 
-/** The list row of that order: its status and its deposit as the gate reads it (the row's own facts). */
-function rowOf(value: Order): Pick<OrderRow, 'status' | 'deposit'> {
-  const gate = depositGate(value)
-  const state = gate.state === 'WAITING' ? 'OPEN' : gate.state
-  return { status: value.status, deposit: { state, dueDate: state === 'OPEN' ? (gate.request?.dueDate ?? null) : null } }
+/** The list row of that order: its status (the row's own fact; the deposit never holds a step, owr-s2-f15dep). */
+function rowOf(value: Order): Pick<OrderRow, 'status'> {
+  return { status: value.status }
 }
 
 const heldOf = (steps: ReturnType<typeof rowStepsOf>, command: RowCommand) => steps.find((step) => step.command === command)?.held ?? null
@@ -93,7 +91,7 @@ describe('F-CP-108 — the PARITY test: A14\'s map on a full order of each statu
         const step = nextStep(value, can)
         // Waiting for a yes: Confirm or refuse… (its door is the window's: who decides, the asker's hold).
         expect(has(steps, 'confirm')).toBe(step.kind === 'confirmYes' || step.kind === 'askYes')
-        // Confirmed: Make work orders — only for who may make them; held exactly as the band's primary (the deposit gate).
+        // Confirmed: Make work orders — only for who may make them; held exactly as the band's primary (never by the deposit).
         expect(has(steps, 'make')).toBe(step.kind === 'makeWorkOrders' && can.makeWorkOrders)
         if (has(steps, 'make')) expect(heldOf(steps, 'make')).toEqual(step.held)
         // Shipped or delivered: Close order… — only with orders.manage or orders.close; held as closeHeld (settled; "not settled"
@@ -114,7 +112,7 @@ describe('F-CP-108 — the PARITY test: A14\'s map on a full order of each statu
   }
 
   it('F-CW-204: an act without its right is not in the row\'s menu — the production manager makes work orders and nothing else', () => {
-    const commands = (status: OrderStatus, role: (typeof ROLE_NAMES)[number]) => rowStepsOf({ status, deposit: { state: 'PAID', dueDate: null } }, canOf(role)).map((entry) => entry.command)
+    const commands = (status: OrderStatus, role: (typeof ROLE_NAMES)[number]) => rowStepsOf({ status }, canOf(role)).map((entry) => entry.command)
     expect(commands('CONFIRMED', 'manager')).toEqual(['make'])
     expect(commands('IN_PRODUCTION', 'manager')).toEqual([])
     expect(commands('SHIPPED', 'manager')).toEqual([])
@@ -126,11 +124,11 @@ describe('F-CP-108 — the PARITY test: A14\'s map on a full order of each statu
     expect(commands('CONFIRMED', 'owner')).toEqual(['make', 'cancel'])
     expect(commands('IN_PRODUCTION', 'owner')).toEqual(['ready', 'cancel'])
     expect(commands('DELIVERED', 'owner')).toEqual(['close'])
-    // A state still holds with words: production waits for the deposit.
-    expect(rowStepsOf({ status: 'CONFIRMED', deposit: { state: 'OPEN', dueDate: '2026-11-09' } }, canOf('owner'))[0]).toEqual({ command: 'make', held: { key: 'held.deposit', params: { date: '2026-11-09' } } })
+    // owr-s2-f15dep (the Owner's word 2026-12-03, P rec.js:458): an open deposit is money — it never holds Make work orders.
+    expect(rowStepsOf({ status: 'CONFIRMED' }, canOf('owner'))[0]).toEqual({ command: 'make', held: null })
   })
 
-  it('the deposit gate: the row\'s deposit holds Make work orders as the band does (waiting, missing, paid, waived, not needed)', () => {
+  it('the deposit never holds Make work orders, on the row as on the band (waiting, missing, paid, waived, not needed: owr-s2-f15dep)', () => {
     const can = canOf('owner')
     const cases: Array<[string, Order]> = [
       ['waiting', full('CONFIRMED', { chain: { ...order('CONFIRMED').chain, depositRequests: [deposit({ dueDate: '2026-11-09' })] } })],
@@ -140,7 +138,7 @@ describe('F-CP-108 — the PARITY test: A14\'s map on a full order of each statu
       ['not needed', full('CONFIRMED', { depositRequired: false })],
     ]
     for (const [name, value] of cases) expect(heldOf(rowStepsOf(rowOf(value), can), 'make'), name).toEqual(nextStep(value, can).held)
-    expect(heldOf(rowStepsOf(rowOf(cases[0]![1]), can), 'make')).toEqual({ key: 'held.deposit', params: { date: '2026-11-09' } })
+    for (const [name, value] of cases) expect(heldOf(rowStepsOf(rowOf(value), can), 'make'), name).toBeNull()
   })
 
   it('the yes: the window\'s door is nextStep\'s (an approver who did not ask decides; the asker is held; anyone else is told who decides)', () => {
@@ -192,14 +190,14 @@ describe('F-CP-108 — never a system move, no free status', () => {
   it('the commands are the order page\'s five; Partly shipped, Closed and Cancelled offer none; no command names a state', () => {
     for (const role of ROLE_NAMES) {
       for (const status of ORDER_STATUSES) {
-        const steps = rowStepsOf({ status, deposit: { state: 'PAID', dueDate: null } }, canOf(role))
+        const steps = rowStepsOf({ status }, canOf(role))
         for (const step of steps) expect(ROW_COMMANDS).toContain(step.command)
         for (const step of steps) expect(ORDER_STATUSES as readonly string[]).not.toContain(step.command)
         if (['PARTLY_SHIPPED', 'CLOSED', 'CANCELLED'].includes(status)) expect(steps, `${role} ${status}`).toEqual([])
       }
     }
     // Cancel order… is last (the menu draws it after a rule, in the danger tone).
-    const steps = rowStepsOf({ status: 'IN_PRODUCTION', deposit: { state: 'PAID', dueDate: null } }, canOf('owner'))
+    const steps = rowStepsOf({ status: 'IN_PRODUCTION' }, canOf('owner'))
     expect(steps.map((step) => step.command)).toEqual(['ready', 'cancel'])
   })
 
@@ -249,10 +247,9 @@ describe('F-CP-108 — never a system move, no free status', () => {
 // cw fx3 (F-CW-204, lead settle S9): a step is held with words only by the row's STATE; a step the reader has no right for is not
 // drawn at all (it was drawn greyed with "needs the right": these two tests asserted that old rule).
 describe('F-CP-108 — held by the row\'s state with words; not drawn without the right (no amount without the price grain)', () => {
-  const PAID = { state: 'PAID' as const, dueDate: null }
-  const inProduction = { status: 'IN_PRODUCTION' as const, deposit: PAID }
-  const shipped = { status: 'SHIPPED' as const, deposit: PAID }
-  const delivered = { status: 'DELIVERED' as const, deposit: PAID }
+  const inProduction = { status: 'IN_PRODUCTION' as const }
+  const shipped = { status: 'SHIPPED' as const }
+  const delivered = { status: 'DELIVERED' as const }
   it('as Production manager (no orders.manage, no orders.close): no Mark ready…, no Cancel order…, no Close order… — a missing right draws no step; with the right the step is there', () => {
     const can = canOf('manager')
     expect([can.manage, can.close, can.makeWorkOrders]).toEqual([false, false, true])
@@ -273,27 +270,21 @@ describe('F-CP-108 — held by the row\'s state with words; not drawn without th
     expect([finance.manage, finance.close]).toEqual([false, true])
     expect(rowStepsOf(shipped, finance)).toEqual([{ command: 'close', held: null }])
     expect(rowStepsOf(inProduction, finance)).toEqual([])
-    // The production manager's own step, by its own right (workorders.manage) — and a STATE holds it with words, right or not.
-    expect(rowStepsOf({ status: 'CONFIRMED', deposit: PAID }, can)).toEqual([{ command: 'make', held: null }])
-    expect(rowStepsOf({ status: 'CONFIRMED', deposit: { state: 'OPEN', dueDate: '2026-11-04' } }, can)).toEqual([{ command: 'make', held: { key: 'held.deposit', params: { date: '2026-11-04' } } }])
+    // The production manager's own step, by its own right (workorders.manage); the deposit never holds it (owr-s2-f15dep).
+    expect(rowStepsOf({ status: 'CONFIRMED' }, can)).toEqual([{ command: 'make', held: null }])
   })
-  it('Make work orders: not drawn without its right; with the right the deposit holds it with its words (open: its due day; never asked: missing)', () => {
+  it('Make work orders: not drawn without its right; with the right nothing holds it (the deposit never does: owr-s2-f15dep)', () => {
     const noWork = { ...canOf('sales'), makeWorkOrders: false }
     expect(noWork.manage).toBe(true)
-    // Without workorders.manage: no Make work orders, whatever the deposit says — never a greyed "needs the right"; the reader's
-    // own step of the state stays (Cancel order…, by orders.manage).
-    for (const deposit of [PAID, { state: 'OPEN' as const, dueDate: '2026-11-04' }, { state: 'MISSING' as const, dueDate: null }, { state: 'NOT_NEEDED' as const, dueDate: null }]) {
-      const steps = rowStepsOf({ status: 'CONFIRMED', deposit }, noWork)
-      expect(steps, deposit.state).toEqual([{ command: 'cancel', held: null }])
-      expect(steps.some((step) => step.command === 'make'), deposit.state).toBe(false)
-    }
-    // With the right: the STATE holds it, in words — the deposit that production waits for.
-    expect(rowStepsOf({ status: 'CONFIRMED', deposit: { state: 'OPEN', dueDate: '2026-11-04' } }, canOf('owner'))[0]).toEqual({ command: 'make', held: { key: 'held.deposit', params: { date: '2026-11-04' } } })
-    expect(rowStepsOf({ status: 'CONFIRMED', deposit: { state: 'MISSING', dueDate: null } }, canOf('owner'))[0]).toEqual({ command: 'make', held: { key: 'held.depositMissing' } })
-    expect(rowStepsOf({ status: 'CONFIRMED', deposit: { state: 'NOT_NEEDED', dueDate: null } }, canOf('owner'))[0]).toEqual({ command: 'make', held: null })
-    expect(rowStepsOf({ status: 'CONFIRMED', deposit: PAID }, canOf('owner'))[0]).toEqual({ command: 'make', held: null })
+    // Without workorders.manage: no Make work orders — never a greyed "needs the right"; the reader's own step of the state stays
+    // (Cancel order…, by orders.manage).
+    const steps = rowStepsOf({ status: 'CONFIRMED' }, noWork)
+    expect(steps).toEqual([{ command: 'cancel', held: null }])
+    expect(steps.some((step) => step.command === 'make')).toBe(false)
+    // With the right: nothing holds it.
+    expect(rowStepsOf({ status: 'CONFIRMED' }, canOf('owner'))[0]).toEqual({ command: 'make', held: null })
     // The right's own words are the WINDOW's guard now (it never opens without the right), never a row step's.
-    for (const role of ROLE_NAMES) for (const status of ORDER_STATUSES) for (const step of rowStepsOf({ status, deposit: { state: 'MISSING', dueDate: null } }, canOf(role))) expect(['held.noManage', 'held.noClose', 'held.noWorkOrders'], `${role} ${status} ${step.command}`).not.toContain(step.held?.key ?? '')
+    for (const role of ROLE_NAMES) for (const status of ORDER_STATUSES) for (const step of rowStepsOf({ status }, canOf(role))) expect(['held.noManage', 'held.noClose', 'held.noWorkOrders'], `${role} ${status} ${step.command}`).not.toContain(step.held?.key ?? '')
     expect(windowHeldOf('ready', full('IN_PRODUCTION'), canOf('manager'))).toEqual({ key: 'held.noManage' })
   })
   it('every held word is words in both languages, without a figure of money', () => {
@@ -301,7 +292,7 @@ describe('F-CP-108 — held by the row\'s state with words; not drawn without th
       const { say } = words(locale)
       for (const role of ROLE_NAMES) {
         for (const status of ORDER_STATUSES) {
-          for (const step of rowStepsOf({ status, deposit: { state: 'MISSING', dueDate: null } }, canOf(role))) {
+          for (const step of rowStepsOf({ status }, canOf(role))) {
             if (!step.held) continue
             const text = say(step.held)
             expect(text, `${locale} ${role} ${status}`).not.toMatch(/€|EUR|\d+[.,]\d{2}/)
