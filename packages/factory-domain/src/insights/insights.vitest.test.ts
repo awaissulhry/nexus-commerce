@@ -283,8 +283,8 @@ describe('the states that put a record on Today', () => {
   })
 
   it('words name what is held and what waits', () => {
-    const held = workOrderHeldWords({ number: 'WO-1', style: 'JKT', checks: ['DEPOSIT', 'MATERIAL'], orders: ['SO-1'] })
-    expect(held.sentence).toEqual({ key: 'WORK_ORDER_HELD.HELD', params: { number: 'WO-1', style: 'JKT', count: 2, checks: ['DEPOSIT', 'MATERIAL'] }, text: 'Work order WO-1 (JKT) cannot be released: 2 checks open (deposit, material).' })
+    const held = workOrderHeldWords({ number: 'WO-1', style: 'JKT', checks: ['CELLS', 'MATERIAL'], orders: ['SO-1'] })
+    expect(held.sentence).toEqual({ key: 'WORK_ORDER_HELD.HELD', params: { number: 'WO-1', style: 'JKT', count: 2, checks: ['CELLS', 'MATERIAL'] }, text: 'Work order WO-1 (JKT) cannot be released: 2 checks open (cells, material).' })
     expect(held.blocks).toMatchObject({ key: 'WORK_ORDER_HELD.blocks', text: 'Production of SO-1 waits for it.' })
     expect(styleComplianceWords({ style: 'JKT', checks: ['DECLARATION_OF_CONFORMITY'], steps: ['SHIPPING'], orders: 1, workOrders: 0 }).blocks?.text).toBe('It holds up the shipping of open orders (sales orders: 1, work orders: 0).')
     expect(orderPromiseWords({ number: 'SO-1', customer: 'Shop', state: 'AT_RISK', days: 1, promiseDate: '2026-10-30', toShip: 1 })).toMatchObject({

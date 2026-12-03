@@ -227,9 +227,10 @@ export const MESSAGE_TEMPLATES = {
   'notifications.shipping.noScan': { en: 'No carrier news on shipment {record} for days: ask the carrier', it: 'Nessuna notizia dal vettore sulla spedizione {record} da giorni: chiedi al vettore' },
   // B-W2b-402 (FIN-128; modules/receivables/notices): a payment recorded, to who follows the customer and whose orders it pays
   // ({record}: the customer; {figure}: the amount, with the price grain); a deposit paid, to the order's maker and who releases
-  // production at the company ({record}: the order).
+  // production at the company ({record}: the order). owr-s2-f15dep (the Owner's word 2026-12-03): production never waits for the deposit,
+  // so the words say the money fact only.
   'notifications.payments.received': { en: 'Payment received from {record}{figure}', it: 'Pagamento ricevuto da {record}{figure}' },
-  'notifications.payments.depositPaid': { en: 'Deposit paid on order {record}: production may start', it: 'Acconto pagato sull’ordine {record}: la produzione può partire' },
+  'notifications.payments.depositPaid': { en: 'Deposit paid on order {record}', it: 'Acconto pagato sull’ordine {record}' },
   // B-W2b-403 (FIN-169): money notifications.
   'notifications.money.sdiRejected': { en: 'Invoice {record} was rejected by SDI: fix it and send it again with the same number and date', it: 'La fattura {record} è stata scartata dallo SDI: correggila e inviala di nuovo con lo stesso numero e la stessa data' },
   'notifications.money.overdue': { en: '{record}: {count} overdue invoices, a reminder waits for a yes', it: '{record}: {count} fatture scadute, un sollecito attende un sì' },

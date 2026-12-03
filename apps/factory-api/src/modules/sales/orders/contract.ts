@@ -742,8 +742,8 @@ export const boardContract = defineContract({
       // ── B-CW-003 (customer Work tab plan §1): the big picture — counts only, never a value per phase (that would be price grain) ──
       /** The seven phases in order, each with its count (0 is sent as 0): every order is in exactly one, so they add up to byStatus. */
       byPhase: z.array(output({ phase: z.enum(ORDER_PHASES), count: z.number().int() })),
-      /** Inside NOT_SENT, the two exact whys: waiting for a yes (PENDING_APPROVAL), and CONFIRMED with its deposit request still OPEN. */
-      notSent: output({ waitsForYes: z.number().int(), waitsForDeposit: z.number().int() }),
+      /** Inside NOT_SENT, the exact why: waiting for a yes (PENDING_APPROVAL). owr-s2-f15dep: an open deposit is never a why. */
+      notSent: output({ waitsForYes: z.number().int() }),
       // ── end B-CW-003 ──
       /** The board's lanes, in order (closed and cancelled are counted in byStatus). */
       lanes: z.array(status),

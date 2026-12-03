@@ -1680,11 +1680,6 @@
         "noRight": "Opening the review needs the right to see measurements",
         "several": "Each unit opens its own review in the notice above the tabs"
       },
-      "deposit": {
-        "waiting": "Deposit not paid yet · due {date}",
-        "overdue": "Deposit overdue since {date}",
-        "open": "Deposit not paid yet"
-      },
       "quality": "Quality hold — {reasons}",
       "qualityPlain": "Quality hold",
       "production": "Production hold — {reasons}",
@@ -2187,6 +2182,14 @@
       "production": "Production ›",
       "money": "Money ›",
       "changes": "Changes ›"
+    },
+    "deposit": {
+      "open": "The deposit is open",
+      "part": "The deposit is part paid"
+    },
+    "rest": {
+      "open": "The rest of the payment is open",
+      "part": "The rest of the payment is part paid"
     }
   },
   "doors": {

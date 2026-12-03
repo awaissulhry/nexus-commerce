@@ -53,11 +53,12 @@ export function bandOf(board: Read<OrderBoard>): BandPicture {
   return { groups, total, state: 'ready' }
 }
 
-/** The two exact whys inside "Not sent to the factory" (each only when > 0; none: no line). An older answer has none. */
-export function whysOf(board: Read<OrderBoard>): ReadonlyArray<{ readonly why: 'yes' | 'deposit'; readonly count: number }> {
+/** The exact why inside "Not sent to the factory" (only when > 0; none: no line). An older answer has none. owr-s2-f15dep (the Owner's word
+ * 2026-12-03): an open deposit is never a why — production does not wait for it. */
+export function whysOf(board: Read<OrderBoard>): ReadonlyArray<{ readonly why: 'yes'; readonly count: number }> {
   if (board.status !== 'ready' || !board.value.notSent) return []
-  const { waitsForYes, waitsForDeposit } = board.value.notSent
-  return [...(waitsForYes > 0 ? [{ why: 'yes' as const, count: waitsForYes }] : []), ...(waitsForDeposit > 0 ? [{ why: 'deposit' as const, count: waitsForDeposit }] : [])]
+  const { waitsForYes } = board.value.notSent
+  return waitsForYes > 0 ? [{ why: 'yes' as const, count: waitsForYes }] : []
 }
 
 /** The group the sheet shows now (its door is pressed): the phase term alone beside All orders; a state's own view for an older answer. */

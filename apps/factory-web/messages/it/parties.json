@@ -237,9 +237,7 @@
         "groupOnTip": "Stai vedendo: {group}. Premi di nuovo per vedere tutti gli ordini.",
         "why": {
           "yes_one": "{count} aspetta un sì",
-          "yes_other": "{count} aspettano un sì",
-          "deposit_one": "{count} aspetta l'acconto",
-          "deposit_other": "{count} aspettano l'acconto"
+          "yes_other": "{count} aspettano un sì"
         },
         "before": {
           "label": "Prima dell'ordine:",

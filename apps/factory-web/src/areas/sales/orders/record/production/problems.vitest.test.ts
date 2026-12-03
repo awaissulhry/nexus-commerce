@@ -86,7 +86,7 @@ describe('F-PT-301: one strip rule on both tabs', () => {
     expect(view).toContain('<Section id="holds"')
     expect(readFileSync(new URL('../view/overview/WhereCard.tsx', import.meta.url), 'utf8')).toContain("import { CREDIT_NS, StripRow } from './StripRow'")
     // F-CO-K2: and that ONE row is the shared overview kit's strip — both tabs still draw one row.
-    expect(readFileSync(new URL('../view/overview/StripRow.tsx', import.meta.url), 'utf8')).toContain('<Strip tone={toneOf(strip, model.today)} mark={MARK[strip.kind]} ')
+    expect(readFileSync(new URL('../view/overview/StripRow.tsx', import.meta.url), 'utf8')).toContain('<Strip tone={toneOf(strip)} mark={MARK[strip.kind]} ')
     // B-PT-018: the tab no longer reads quality.issues (the ONE issues list instead).
     expect(view).not.toContain('quality?.issues')
     // F-PT-302: Raise a nonconformance… is Quality's own New NCR from the inspection, only with quality.ncr.raise.

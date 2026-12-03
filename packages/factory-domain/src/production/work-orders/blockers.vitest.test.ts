@@ -11,7 +11,7 @@ const word = (itemId: string, itemColourId: string | null, value: MaterialReadin
 describe('the release checks (W2a)', () => {
   it('lists HOLDS last, after the W1 checks, so the record keeps its order', () => {
     expect(RELEASE_CHECKS.at(-1)).toBe('HOLDS')
-    expect(RELEASE_CHECKS).toHaveLength(10)
+    expect(RELEASE_CHECKS).toHaveLength(9) // owr-s2-f15dep: no DEPOSIT check
   })
 })
 

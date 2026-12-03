@@ -7,13 +7,11 @@ import { orderStageOf, type LineStageFacts, type OrderStage } from '@nexus/facto
 import { reachedStageOf, type BrandStage } from '@nexus/factory-domain/production-brand/stages' // B-MS-004
 import { waitingOn, type Blocker, type Waiting } from '@nexus/factory-domain/production-brand/waiting'
 import type { OrderFreezeStage } from '@nexus/factory-domain/sales/order-changes/freeze'
-import { depositGate, type DepositStatus } from '@nexus/factory-domain/production/work-orders/release'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal' // B-PT-016: the customer's material quantities
 import { SYSTEM_ACTOR_ID, type OfficeContext } from '../../../core/context'
 import { promiseLinesOf, LINES_LIMIT } from '../../planning/promise-keep/lines'
 import { dayOf, SITE_COLUMNS, type SiteRow } from '../../planning/store'
-import { ORDER_DEPOSIT_ONLY } from '../../sales/deposits/deposits'
 import { readStages, stageOfLine } from '../../sales/order-changes/stages'
 import { readOrderFacts, type Reader } from '../../sales/orders/store'
 
@@ -41,8 +39,7 @@ import { readOrderFacts, type Reader } from '../../sales/orders/store'
  *            planning read that fails falls back to its promise alone (riskOf with no finish: LATE once passed, AT_RISK while
  *            nothing says when, NO_DATE unpromised). A gate still waiting after its target day makes a better health AT_RISK.
  *   waiting  the order's blockers from real data (production-brand/waiting): the CUSTOMER (an open approval asked of it on the
- *            order or a sample round of its gates; an open portal task on the order; its unpaid deposit while nothing is
- *            released; its accepted pause = an ACTIVE BRAND hold), a SUPPLIER (a trims gate waiting; a work order the plan moves
+ *            order or a sample round of its gates; an open portal task on the order; its accepted pause = an ACTIVE BRAND hold), a SUPPLIER (a trims gate waiting; a work order the plan moves
  *            later for its material), a WORKSHOP (an operation out at a subcontractor), US (its request or reported problem
  *            waiting for our answer, a gate we own, a quality hold, our own production hold; B-PR-28: a new date it did not
  *            accept while the follow-up task is open). B-PT-016 (order production tab C2): the CUSTOMER's own material still to
@@ -188,7 +185,7 @@ export function lineStageFactsOf(rows: readonly LineSizeRow[], reached: OrderFre
   return { reached, allReleased: !done && rows.filter((row) => row.toShip > 0).every((row) => row.released + row.closedShort >= row.ordered), done, sewingCounted }
 }
 
-const ORDER_SELECT = { id: true, companyId: true, partyId: true, number: true, status: true, depositRequired: true, quoteVersionId: true, /* B-OC-002 (L11) */ reapprovalNeededAt: true } as const satisfies Prisma.SalesOrderSelect
+const ORDER_SELECT = { id: true, companyId: true, partyId: true, number: true, status: true, /* B-OC-002 (L11) */ reapprovalNeededAt: true } as const satisfies Prisma.SalesOrderSelect
 
 /**
  * The facts of one order (null: no such order). `context` is the planning read's scope (keeperPlanningContext); `now` the
@@ -273,18 +270,8 @@ export async function readOrderProductionFacts(db: Reader, context: OfficeContex
   // ── end B-OC-002 ──
   const tasks = await db.partnerTask.findMany({ where: { partyId: order.partyId, status: 'OPEN', recordType: 'SalesOrder', recordId: order.id }, select: { id: true, createdAt: true } })
   for (const row of tasks) blockers.push({ kind: 'PARTNER_TASK', since: row.createdAt, ref: { type: 'PartnerTask', id: row.id } })
-  if (order.depositRequired && !live.some((row) => row.releasedAt !== null)) {
-    const deposits = await db.depositRequest.findMany({
-      where: { AND: [{ OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ orderId: null, quoteVersionId: order.quoteVersionId }] : [])] }, ORDER_DEPOSIT_ONLY] },
-      select: { id: true, status: true, dueDate: true, createdAt: true },
-    })
-    const gate = depositGate({ orderId: order.id, orderNumber: order.number, depositRequired: true, requests: deposits.map((row) => ({ status: row.status as DepositStatus, dueDate: dayOf(row.dueDate) })) })
-    if (!gate.passed) {
-      // B-OP-021: the oldest OPEN request (none: the deposit is missing, no request to open).
-      const open = deposits.filter((row) => row.status === 'OPEN').sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
-      blockers.push({ kind: 'DEPOSIT', since: open[0]?.createdAt ?? null, ref: open[0] ? { type: 'DepositRequest', id: open[0].id } : null })
-    }
-  }
+  // owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype", rec.js:458): an open deposit is never a blocker — production
+  // does not wait for it; the deposit stays money (Money tab; the customer's Waiting row "The deposit is open").
   // ── B-PT-016 (order production tab C2): waiting on the customer's own material (its CustomerMaterial rows, owned by the order's
   // customer: inventory/receipts' plan and recount keep them) ──
   if (customerMaterialWaits(order.status, live.map((row) => row.status))) {

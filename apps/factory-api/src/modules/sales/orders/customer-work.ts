@@ -44,7 +44,6 @@ import { asDay, dayOf, type Reader } from './store'
  *   replies         the conversations whose customer wrote last (platform/threads waitingRowsOf, its wall per row; threads.read, else
  *                   0 here and `replies` withheld on the route)                             door thread=all
  *   waitsForYes     PENDING_APPROVAL                                                         door status=PENDING_APPROVAL
- *   waitsForDeposit CONFIRMED with the deposit still open (cw's notSent.waitsForDeposit) — the band's hint inside Not sent
  *   best            its most urgent OPEN order (CONFIRMED · IN_PRODUCTION · READY · PARTLY_SHIPPED — the set the Top / High chips and
  *                   their door rows=open&priority=… count; settle T31: an order waiting for a yes never lifts a customer by its level,
  *                   it is said by "Waiting for a yes") by planning's rule order (our level, our priority number, its promise) — the
@@ -84,7 +83,6 @@ interface Filling {
   late: number
   firstRequestId: string | null
   waitsForYes: number
-  waitsForDeposit: number
   best: Best | null
 }
 
@@ -105,7 +103,7 @@ export async function partyWorkKeys(client: Reader, context: OfficeContext, toda
   const of = (partyId: string): Filling => {
     const known = filled.get(partyId)
     if (known) return known
-    const fresh: Filling = { phases: emptyPhases(), requests: 0, replies: 0, late: 0, firstRequestId: null, waitsForYes: 0, waitsForDeposit: 0, best: null }
+    const fresh: Filling = { phases: emptyPhases(), requests: 0, replies: 0, late: 0, firstRequestId: null, waitsForYes: 0, best: null }
     filled.set(partyId, fresh)
     return fresh
   }
@@ -134,8 +132,7 @@ export async function partyWorkKeys(client: Reader, context: OfficeContext, toda
   for (const row of waiting.rows) if (reachesOrders(row.partyId)) of(row.partyId).replies += 1
   // K6: waiting for a yes.
   for (const row of await client.salesOrder.groupBy({ by: ['partyId'], where: scoped({ status: 'PENDING_APPROVAL' }), _count: { _all: true } })) of(row.partyId).waitsForYes = row._count._all
-  // K7: confirmed, the deposit still open (cw's notSent.waitsForDeposit, the board's B-CW-003 where).
-  for (const row of await client.salesOrder.groupBy({ by: ['partyId'], where: scoped({ status: 'CONFIRMED' }, depositOpenWhere), _count: { _all: true } })) of(row.partyId).waitsForDeposit = row._count._all
+  // K7 (owr-s2-f15dep, the Owner's word 2026-12-03): no "waits for the deposit" — production does not wait for it.
   // K8: the most urgent OPEN order (per level and number, the earliest promise; then the best of them). T31: OPEN_STATUSES, the set
   // of the Top / High chips and their door (rows=open) — an order waiting for a yes never lifts its customer by its level.
   for (const row of await client.salesOrder.groupBy({ by: ['partyId', 'priorityLevel', 'priority'], where: scoped({ status: { in: [...OPEN_STATUSES] } }), _min: { promiseDate: true } })) {
@@ -150,7 +147,6 @@ export async function partyWorkKeys(client: Reader, context: OfficeContext, toda
       waiting: { requests: work.requests, replies: work.replies, late: work.late },
       firstRequestId: work.firstRequestId,
       waitsForYes: work.waitsForYes,
-      waitsForDeposit: work.waitsForDeposit,
       best: work.best,
     })
   }

@@ -275,7 +275,6 @@
       "WORK_CENTRES": "Centri di lavoro",
       "BOM": "Distinta base",
       "CELLS": "Taglie",
-      "DEPOSIT": "Acconto",
       "MATERIAL": "Materiale",
       "BATCH_NUMBER": "Numero di lotto",
       "other": "altri controlli",
@@ -312,11 +311,6 @@
       "scope": "Alcune celle aspettano un rilascio successivo della revisione del modello.",
       "unit": "Il capo su misura non è ancora pronto da fare."
     },
-    "DEPOSIT": {
-      "OK": "L'acconto di ogni ordine è pagato o condonato.",
-      "NOT_REQUIRED": "Nessun ordine richiede un acconto.",
-      "BLOCKED": "Un ordine attende l'acconto: la produzione parte quando è pagato o condonato."
-    },
     "MATERIAL": {
       "OK": "Le scorte utilizzabili della sede coprono ogni materiale.",
       "BLOCKED": "Materiale mancante in sede: attendi la merce, o rilascia con il motivo del pianificatore.",
@@ -339,7 +333,6 @@
     "scope": "{cell}: non ancora rilasciata — rilascia di più la revisione (Prodotti › Prodotti › Versioni e modifiche), oppure toglila dall'ordine di lavoro",
     "measures": "{cell}: le misure del pilota attendono il controllo della fabbrica (Vendite › Su misura: le conferma il responsabile di produzione)",
     "mtm": "{cell}: il su misura è fermo per il suo modello di misure (Prodotti › Taglie e misure › Modelli di misure)",
-    "deposit": "{order} attende l'acconto",
     "material": {
       "short": "{material}: mancano {short} {uom} (servono {needed}, disponibili {available})",
       "held": "In giacenza ma non utilizzabili: {quantity} {uom} — {reason}",

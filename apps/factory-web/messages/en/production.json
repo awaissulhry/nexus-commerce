@@ -275,7 +275,6 @@
       "WORK_CENTRES": "Work centres",
       "BOM": "Bill of materials",
       "CELLS": "Sizes",
-      "DEPOSIT": "Deposit",
       "MATERIAL": "Material",
       "BATCH_NUMBER": "Batch number",
       "other": "other checks",
@@ -312,11 +311,6 @@
       "scope": "Some cells wait for a later release of the style's revision.",
       "unit": "The made-to-measure unit is not ready to make yet."
     },
-    "DEPOSIT": {
-      "OK": "Every order's deposit is paid or waived.",
-      "NOT_REQUIRED": "No order needs a deposit.",
-      "BLOCKED": "An order waits for its deposit: production starts when it is paid or waived."
-    },
     "MATERIAL": {
       "OK": "Usable stock at the site covers every material.",
       "BLOCKED": "Material is short at the site: wait for stock, or release with the planner’s reason.",
@@ -339,7 +333,6 @@
     "scope": "{cell}: not released yet — release more of the revision (Products › Products › Versions & changes), or take it out of the work order",
     "measures": "{cell}: the rider's measures wait for the factory review (Sales › Made-to-measure: the production manager confirms them)",
     "mtm": "{cell}: made-to-measure has stopped for its measurement template (Products › Sizes & measurements › Measurement templates)",
-    "deposit": "{order} waits for its deposit",
     "material": {
       "short": "{material}: {short} {uom} short ({needed} needed, {available} available)",
       "held": "On hand but not usable: {quantity} {uom} — {reason}",

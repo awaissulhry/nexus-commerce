@@ -145,7 +145,6 @@ describe('MES-019: a repair work order from a repair order', () => {
       WORK_CENTRES: 'OK',
       BOM: 'NOT_REQUIRED',
       CELLS: 'OK',
-      DEPOSIT: 'NOT_REQUIRED',
       MATERIAL: 'NOT_REQUIRED',
       BATCH_NUMBER: 'OK',
       // B-W2a-46 (MES-004): a repair takes the hold check like any work order.

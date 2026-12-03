@@ -361,7 +361,7 @@ export const boardSchema = z.object({
   // F-CW-101 (the API's B-CW-003): the seven phases in order, each with its count (0 as 0: they add up to byStatus), and the two exact
   // whys inside "Not sent to the factory". Optional: an older answer has neither (the band then groups by state: work-band.ts).
   byPhase: z.array(z.object({ phase: z.enum(PHASES), count: z.number() })).optional(),
-  notSent: z.object({ waitsForYes: z.number(), waitsForDeposit: z.number() }).optional(),
+  notSent: z.object({ waitsForYes: z.number() }).optional(), // owr-s2-f15dep: an open deposit is never a why
   lanes: z.array(status),
   tiles: z.array(z.object({ key: z.enum(TILE_KEYS), count: z.number(), filter: z.record(z.string(), z.string()) })),
   /** owr-s2-32 step 3b (the API's additive count): the customer's "I paid" notices still open on these orders; absent: an older answer. */

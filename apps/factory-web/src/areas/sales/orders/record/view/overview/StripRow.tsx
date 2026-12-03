@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Button } from '@nexus/ui/primitives'
-import { Banknote, CircleAlert, Hourglass, Pause, Ruler, ShieldAlert } from 'lucide-react'
+import { CircleAlert, Hourglass, Pause, Ruler, ShieldAlert } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../../lib/i18n/provider'
@@ -38,15 +38,13 @@ const MARK: Readonly<Record<WhereStrip['kind'], ReactNode>> = {
   yes: <Hourglass size={14} aria-hidden />,
   credit: <CircleAlert size={14} aria-hidden />,
   review: <Ruler size={14} aria-hidden />,
-  deposit: <Banknote size={14} aria-hidden />,
   quality: <ShieldAlert size={14} aria-hidden />,
   production: <Pause size={14} aria-hidden />,
   pause: <Pause size={14} aria-hidden />,
   other: <CircleAlert size={14} aria-hidden />,
 }
-export function toneOf(strip: WhereStrip, today: string): 'warning' | 'danger' | 'info' {
+export function toneOf(strip: WhereStrip): 'warning' | 'danger' | 'info' {
   if (strip.kind === 'credit' || strip.kind === 'quality') return 'danger'
-  if (strip.kind === 'deposit') return strip.state === 'MISSING' || (strip.due !== null && strip.due < today) ? 'danger' : 'warning'
   return strip.kind === 'pause' ? 'info' : 'warning'
 }
 
@@ -73,10 +71,6 @@ export function StripRow({ strip, doors, order, model, actions, now }: { strip: 
         return strip.who ? t('where.strip.credit.waits', { who: strip.who }) : strip.asked ? t('where.strip.credit.asked') : t('where.strip.credit.nobody')
       case 'review':
         return strip.count ? t('where.strip.review', { count: strip.count }) : t('where.strip.reviewUnits')
-      case 'deposit':
-        if (strip.state === 'MISSING') return t('held.depositMissing')
-        if (!strip.due) return t('where.strip.deposit.open')
-        return strip.due < model.today ? t('where.strip.deposit.overdue', { date: day(strip.due) }) : t('where.strip.deposit.waiting', { date: day(strip.due) })
       case 'quality':
       case 'production':
         return reasons ? t(`where.strip.${strip.kind}`, { reasons }) : t(`where.strip.${strip.kind}Plain`)
@@ -113,7 +107,7 @@ export function StripRow({ strip, doors, order, model, actions, now }: { strip: 
   // ---- end F-OO-106
   const age = ageOf(strip.since, now)
   return (
-    <Strip tone={toneOf(strip, model.today)} mark={MARK[strip.kind]} doors={doors.length > 0 ? doors.map((door) => <StripDoorView key={door.kind} door={door} order={order} model={model} actions={actions} />) : undefined}>
+    <Strip tone={toneOf(strip)} mark={MARK[strip.kind]} doors={doors.length > 0 ? doors.map((door) => <StripDoorView key={door.kind} door={door} order={order} model={model} actions={actions} />) : undefined}>
       <StripSaid title={title} since={age && strip.since ? { iso: strip.since, day: day(strip.since), words: w.t(age.key, age.params) } : null} lines={lines} />
     </Strip>
   )
@@ -139,12 +133,6 @@ function StripDoorView({ door, order, model, actions }: { door: StripDoor; order
       return (
         <Button size="sm" heldReason={door.held ? d(door.held.key, door.held.params) : null} onClick={() => actions?.depth?.onDialog?.({ kind: 'withdraw' })}>
           {d('wait.withdraw')}
-        </Button>
-      )
-    case 'payment':
-      return (
-        <Button size="sm" heldReason={door.held ? t(door.held.key, door.held.params) : null} onClick={() => actions?.onDialog?.({ kind: 'depositPayment', requestId: door.requestId })}>
-          {t('deposit.record')}
         </Button>
       )
     case 'tab':
