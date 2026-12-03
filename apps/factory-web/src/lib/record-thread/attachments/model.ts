@@ -221,3 +221,17 @@ export function kindKey(contentType: string): string {
   if (contentType === 'application/pdf') return 'kind.pdf'
   return 'kind.file'
 }
+
+// ---- owr-s1-c1 (finish audit CHAT row 1; prototype chat.js:141, core.js:602-605) ---------------------------------------------------
+/**
+ * Where the files chosen to go AT ONCE stand (the paperclip's Document · Photos or the camera, in a chat): `none` — nothing waits;
+ * `wait` — one is still uploading; `send` — every one has ended and at least one is done (the message goes; a failed one stays in the
+ * tray with its problem); `stop` — none is done (all failed or were taken out: nothing goes, the tray says why).
+ */
+export function sendAtOnceStep(files: readonly Pick<DraftFile, 'key' | 'phase'>[], waiting: ReadonlySet<string>): 'none' | 'wait' | 'send' | 'stop' {
+  if (waiting.size === 0) return 'none'
+  const rows = files.filter((file) => waiting.has(file.key))
+  if (rows.some((file) => file.phase === 'uploading')) return 'wait'
+  return rows.some((file) => file.phase === 'done') ? 'send' : 'stop'
+}
+// ---- end owr-s1-c1

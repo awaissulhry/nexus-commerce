@@ -1,3 +1,4 @@
+import { browserAddress } from '../api/browser-address'
 import type { ApiClient } from '../api/client'
 import type { ChatPanelApi } from './index'
 import type { ChatKey } from './model'
@@ -40,7 +41,11 @@ export function chatPanelApiOf(client: ApiClient, door: 'office' | 'portal'): Ch
     removePerson: (chat, userId) => client.request('DELETE', `${chatPath(chat)}/people/${encodeURIComponent(userId)}`, { schema: peopleSchema }),
     deleteMessage: (messageId, forWhom) => client.post(`${base}/messages/${encodeURIComponent(messageId)}/delete`, { body: { for: forWhom }, schema: deleteAnswerSchema }),
     search: (query, signal) => client.get(`${base}/search`, { query: { ...query }, schema: searchSchema, signal }),
-    thumbnails: (fileIds, signal) => client.post(`${base}/thumbnails`, { body: { fileIds }, schema: thumbnailsSchema, signal }),
+    // owr-s1-w1 (finish walk 12-03): a local store's preview is a path on the API (`/local-files?token=…`): through the app's /api.
+    thumbnails: async (fileIds, signal) => {
+      const answer = await client.post(`${base}/thumbnails`, { body: { fileIds }, schema: thumbnailsSchema, signal })
+      return { ...answer, items: answer.items.map((item) => ({ ...item, url: item.url === null ? null : browserAddress(item.url) })) }
+    },
     info: (chat, signal) => client.get(`${chatPath(chat)}/info`, { schema: infoSchema, signal }),
     media: (chat, query, signal) => client.get(`${chatPath(chat)}/media`, { query: { kind: query.kind, cursor: query.cursor ?? undefined, limit: query.limit ?? undefined }, schema: mediaSchema, signal }),
     person: (personKey, signal) => client.get(`${base}/people/${encodeURIComponent(personKey)}`, { schema: personSchema, signal }),
