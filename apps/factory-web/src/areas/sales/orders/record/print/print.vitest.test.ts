@@ -14,6 +14,7 @@ import {
   pageKey,
   printSumOf,
   problemGroupsOf,
+  reasonLabelKeyOf,
   reasonShown,
   startBodyOf,
   startHeldOf,
@@ -45,6 +46,7 @@ const PREVIEW: PrintPreview = {
   problems: [],
   refused: false,
   needsMaterialReason: false,
+  needsMeasurementReason: false,
   baskets: { count: 13, lines: [{ salesOrderLineId: 'line-1', label: 'Race suit', baskets: 12 }, { salesOrderLineId: 'line-2', label: 'Gloves', baskets: 1 }] },
   pages: [
     { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: 2, placed: true, contentType: 'application/pdf', measurement: { fileId: 'file-1m', contentType: 'image/png' } },
@@ -76,6 +78,23 @@ describe('Print and start the work: refused / warn / ready', () => {
     expect(startHeldOf({ may: true, preview: warn, reason: 'x'.repeat(501), busy: false })).toEqual({ key: 'held.reasonLong', params: { max: 500 } })
     expect(startHeldOf({ may: true, preview: warn, reason: 'Leather comes on Monday', busy: false })).toBeNull()
     expect(startBodyOf(warn, '  Leather comes on Monday ')).toEqual({ version: 7, materialReason: 'Leather comes on Monday' })
+  })
+
+  // owr-print-override (the Owner, 2026-12-04: "I should be able to print anyway"): a made-to-measure piece without its measurements is a
+  // warning that asks a reason in the SAME one field; its label names what is missing.
+  it('a made-to-measure piece without its measurements warns, asks one reason, and sends it as the measurement reason (and the material one too)', () => {
+    const UNIT = { code: 'MEASUREMENTS', class: 'WARN' as const, workOrderNumber: null, words: 'BLK 52 (made to measure for Test Rider): DEMO-SUIT-01 has no measurement template.' }
+    const warn = { ...PREVIEW, problems: [UNIT], needsMeasurementReason: true }
+    expect(startStateOf(warn)).toBe('warn')
+    expect(problemGroupsOf(warn.problems)).toEqual({ mustFix: [], warnings: [UNIT] })
+    expect(reasonShown(warn)).toBe(true)
+    expect(reasonLabelKeyOf(warn)).toBe('start.reasonMeasurements')
+    expect(startHeldOf({ may: true, preview: warn, reason: '', busy: false })).toEqual({ key: 'held.reason', params: { min: 3 } })
+    expect(startBodyOf(warn, ' We print the design only ')).toEqual({ version: 7, measurementReason: 'We print the design only' })
+    const both = { ...warn, problems: [UNIT, MATERIAL], needsMaterialReason: true }
+    expect(reasonLabelKeyOf(both)).toBe('start.reasonBoth')
+    expect(startBodyOf(both, 'Both on their way')).toEqual({ version: 7, materialReason: 'Both on their way', measurementReason: 'Both on their way' })
+    expect(reasonLabelKeyOf({ ...PREVIEW, needsMaterialReason: true })).toBe('start.reason')
   })
 
   it('ready: no reason field, the body is the version only; printed and not confirmed say why; the right first', () => {
