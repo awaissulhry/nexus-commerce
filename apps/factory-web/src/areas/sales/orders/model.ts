@@ -676,15 +676,15 @@ export const isFinal = (order: Pick<Order, 'status'>): boolean => FINAL.includes
 /** The API's answer for one action (it holds the state's rule; who may is the person's permissions). */
 export const actionOf = (order: Pick<Order, 'actions'>, action: OrderAction) => order.actions.find((entry) => entry.action === action) ?? null
 
-/** The deposit gate the work orders' release reads: production waits for a PAID or WAIVED request. */
-export type GateState = 'NOT_NEEDED' | 'WAITING' | 'PAID' | 'WAIVED' | 'MISSING'
+/** The order's deposit as money: not needed, open (WAITING), paid, waived, or needed and never asked. Never a stop (owr-s2-f15dep). */
+export type OrderDepositState = 'NOT_NEEDED' | 'WAITING' | 'PAID' | 'WAIVED' | 'MISSING'
 
-// ---- F-OM-103 (M3-B3, P0-B1): the web gate = the server's gate, in the domain's order (factory-domain production/work-orders/release.ts
-// depositGate, the release command's): no deposit needed → passed; no live request → missing; ANY open request blocks (a priced
-// change's extra deposit too: "Deposit paid" while it waits was the bug), the earliest due first; then paid, else waived (every live
-// request waived). The band's Make work orders, the deposit banner and Money's head read this one rule.
-export function depositGate(order: Pick<Order, 'depositRequired' | 'chain'>): { state: GateState; request: DepositRequest | null } {
-  // B-W2a-F2: the balance before shipping has a request of its own; only the deposit's request gates production.
+// ---- F-OM-103 (M3-B3, P0-B1): the order's deposit in one rule: no deposit needed → not needed; no live request → missing; ANY open
+// request is open (a priced change's extra deposit too: "Deposit paid" while it waits was the bug), the earliest due first; then paid,
+// else waived (every live request waived). Money's head, Totals, Dates & plan and Linked records read this one rule. owr-s2-f15dep (the
+// Owner's word 2026-12-03, "Follow the prototype"): it is money only — production never waits for it (P rec.js:458, :519).
+export function depositStateOf(order: Pick<Order, 'depositRequired' | 'chain'>): { state: OrderDepositState; request: DepositRequest | null } {
+  // B-W2a-F2: the balance before shipping has a request of its own; only the deposit's request counts here.
   const requests = order.chain.depositRequests.filter((request) => request.status !== 'CANCELLED' && request.stepKind !== 'BEFORE_SHIPPING')
   if (!order.depositRequired) return { state: 'NOT_NEEDED', request: requests[0] ?? null }
   if (requests.length === 0) return { state: 'MISSING', request: null }
@@ -697,10 +697,9 @@ export function depositGate(order: Pick<Order, 'depositRequired' | 'chain'>): { 
 // ---- end F-OM-103
 
 // ---- F-OM-fx5w (N1, walk 31-A): an order that needs no deposit with a deposit asked all the same — a priced change's EXTRA deposit (the
-// order's terms ask none, so any deposit asked is extra to them). It is money to collect, never a production gate: the release passes an
-// order with no deposit required whatever its requests say (factory-domain release.ts depositGate). Money's head, Totals' Deposit fact
-// and Overview's Linked records name it; "New work orders wait for it" is said only where the gate waits. The earliest due first.
-export function askedOutsideGate(order: Pick<Order, 'depositRequired' | 'chain'>): DepositRequest | null {
+// order's terms ask none, so any deposit asked is extra to them). It is money to collect, as every deposit is (owr-s2-f15dep). Money's
+// head, Totals' Deposit fact and Overview's Linked records name it. The earliest due first.
+export function askedOutsideTerms(order: Pick<Order, 'depositRequired' | 'chain'>): DepositRequest | null {
   if (order.depositRequired) return null
   const open = order.chain.depositRequests.filter((request) => request.status === 'OPEN' && request.stepKind !== 'BEFORE_SHIPPING')
   return open.sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null
@@ -735,8 +734,8 @@ export const isShippedInFull = (order: Pick<Order, 'status'>): boolean => CLOSE_
 // end F-SA-201
 
 /**
- * The band's primary by state (design "Next step by state"): Confirmed → Make work orders (held while production waits
- * for the deposit); In production, Ready, Partly shipped → Change promise date; Shipped or Delivered → Close order (held
+ * The band's primary by state (design "Next step by state"): Confirmed → Make work orders (never held for the deposit:
+ * owr-s2-f15dep, P rec.js:458); In production, Ready, Partly shipped → Change promise date; Shipped or Delivered → Close order (held
  * until settled unless the person may close an unsettled order with a reason). Ready's "Create shipment" waits for the
  * Warehouse pages (no dead control): its promise is the step meanwhile.
  */
@@ -754,9 +753,6 @@ export function nextStep(order: Order, can: OrderAbilities): NextStep {
   // ---- end F-OP-102
   if (order.status === 'CONFIRMED') {
     if (!can.makeWorkOrders) return { kind: 'makeWorkOrders', held: phrase('held.noWorkOrders') }
-    const gate = depositGate(order)
-    if (gate.state === 'WAITING') return { kind: 'makeWorkOrders', held: phrase('held.deposit', { date: gate.request?.dueDate ?? '' }) }
-    if (gate.state === 'MISSING') return { kind: 'makeWorkOrders', held: phrase('held.depositMissing') }
     return { kind: 'makeWorkOrders', held: null }
   }
   if (isShippedInFull(order)) return { kind: 'close', held: closeHeld(order, can) } // F-SA-201

@@ -152,7 +152,16 @@ export const listLoansContract = defineContract({
 })
 
 export const createLoanContract = defineContract({
-  body: input({ employeeId: id(), toLineId: id(), toTeamId: id().nullable().optional(), startsAt: instant(), endsAt: instant(), /* owr-s3-4 (B5): not needed; empty → "No reason given" */ reason: z.string().trim().max(LOAN_LIMITS.reason).optional() }),
+  body: input({
+    employeeId: id(),
+    toLineId: id(),
+    toTeamId: id().nullable().optional(),
+    startsAt: instant(),
+    endsAt: instant(),
+    /* owr-s3-4 (B5): not needed; empty → "No reason given" */ reason: z.string().trim().max(LOAN_LIMITS.reason).optional(),
+    /* owr-s3-fin2 (prototype teams.js:147): the person's running or planned loan this one replaces (ended or removed in the same command) */
+    replaces: input({ loanId: id(), version: version() }).optional(),
+  }),
   response: { 200: output({ loan: loanOut }), 201: output({ loan: loanOut }) },
 })
 

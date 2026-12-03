@@ -205,7 +205,6 @@ function BankTransfer({ page, model, actions }: { page: PayPage; model: PayViewM
           {t('copied', { what: model.copied })}
         </p>
       )}
-      {deposit && <p className="fw-lp-hint">{t('bank.production')}</p>}
     </Card>
   )
 }

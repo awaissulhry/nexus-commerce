@@ -17,6 +17,7 @@
     "give": "Give to a team…",
     "change": "Change the team…",
     "ask": "Ask for another team",
+    "askedToast": "The production manager is asked.",
     "failed": "The team of this order could not be read.",
     "noneB": "No team yet.",
     "noneRest": "Every worker sees its baskets.",
@@ -98,17 +99,6 @@
     "MISSING_TODAY_n": "{count} missing today",
     "LATE": "late",
     "LATE_n": "{count} late"
-  },
-  "ask": {
-    "title": "Ask for another team",
-    "body": "The production manager gives orders to teams. Say why this order needs another team: they get a task with the order and your words.",
-    "why": "Why another team?",
-    "whyHint": "For example: the customer asked for the team that made the last order",
-    "act": "Ask the production manager",
-    "held": {
-      "why": "Say why first.",
-      "long": "At most {count} characters."
-    }
   },
   "common": {
     "retry": "Try again"

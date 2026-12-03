@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Truck } from 'lucide-react'
-import { Button } from '@nexus/ui/primitives'
+import { MapPin, Truck } from 'lucide-react'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
 import type { Order } from '../../../api'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
@@ -58,8 +58,24 @@ export function ShipmentsSection({ order, model, actions, where, legs }: { order
       {/* L5: the old Deliveries card's address lands here (its card is in the shipments' pages now). */}
       <span id="deliveries" className="fw-os-alias" tabIndex={-1} />
       {deliveries?.problem ? <PartFailed part={t('ships.deliveriesPart')} problem={deliveries.problem} onRetry={actions?.shipmentsTab?.onRetryDeliveries} /> : null}
-      {live > 0 ? (
+      {live > 0 || model.deliverTo ? (
         <div className="fw-os-lines">
+          {/* owr-s3-fin2 (audit row 28; ship.js:162 `qdirect`): a direct delivery to the customer's own customer stands here too — the name
+              on the parcel and the address the customer shared for THIS order, nothing else of that customer */}
+          {model.deliverTo ? (
+            <div className="fw-os-line-wrap">
+              <div className="fw-os-line">
+                <span className="fw-os-line-i">
+                  <MapPin size={16} aria-hidden />
+                </span>
+                <span className="fw-os-line-m">
+                  <b>{t('ships.direct', { name: model.deliverTo.name })}</b>
+                  <small className="fw-os-line-s">{model.deliverTo.line}</small>
+                </span>
+                <Tag tone="info">{t('ships.shared')}</Tag>
+              </div>
+            </div>
+          ) : null}
           {shown.rows.map((row) => {
             const leg = legs?.legs.get(row.id) ?? null
             const legActs = leg && legs ? legActsOf(leg, legs.rights) : []

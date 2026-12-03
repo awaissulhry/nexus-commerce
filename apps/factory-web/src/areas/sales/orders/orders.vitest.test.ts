@@ -69,7 +69,7 @@ import {
   boardLanes,
   closeHeld,
   partyFromAddress,
-  depositGate,
+  depositStateOf,
   depositSteps,
   knownIds,
   laneCount,
@@ -207,13 +207,13 @@ describe('the board by state', () => {
 })
 
 describe('the record: the next step by state, held with its reason', () => {
-  it('Confirmed → Make work orders, held while the deposit is open or missing, or without the right', () => {
-    expect(nextStep(order('CONFIRMED'), canOf('owner'))).toEqual({ kind: 'makeWorkOrders', held: { key: 'held.deposit', params: { date: '2026-11-04' } } })
+  it('Confirmed → Make work orders, held only without the right — an open or missing deposit never holds it (owr-s2-f15dep, P rec.js:458)', () => {
+    expect(nextStep(order('CONFIRMED'), canOf('owner'))).toEqual({ kind: 'makeWorkOrders', held: null })
     expect(nextStep(order('CONFIRMED'), canOf('sales')).held?.key).toBe('held.noWorkOrders')
     const paid = order('CONFIRMED', { chain: { ...order('CONFIRMED').chain, depositRequests: [PAID] } })
     expect(nextStep(paid, canOf('owner'))).toEqual({ kind: 'makeWorkOrders', held: null })
     expect(nextStep(order('CONFIRMED', { depositRequired: false, chain: { ...order().chain, depositRequests: [] } }), canOf('owner')).held).toBeNull()
-    expect(nextStep(order('CONFIRMED', { chain: { ...order().chain, depositRequests: [] } }), canOf('owner')).held?.key).toBe('held.depositMissing')
+    expect(nextStep(order('CONFIRMED', { chain: { ...order().chain, depositRequests: [] } }), canOf('owner')).held).toBeNull()
   })
   it('In production / Ready / Partly shipped → Change promise date; Shipped → Close; final → nothing', () => {
     expect(nextStep(order('IN_PRODUCTION'), canOf('sales'))).toEqual({ kind: 'changePromise', held: null })
@@ -274,19 +274,19 @@ describe('the record: the next step by state, held with its reason', () => {
 })
 
 describe('the deposit (Q12: an acconto by bank transfer)', () => {
-  it('the gate the work orders read: waiting, paid, waived, not needed, missing', () => {
-    expect(depositGate(order('CONFIRMED')).state).toBe('WAITING')
-    expect(depositGate({ depositRequired: true, chain: { ...order().chain, depositRequests: [PAID] } }).state).toBe('PAID')
-    expect(depositGate({ depositRequired: true, chain: { ...order().chain, depositRequests: [deposit({ status: 'WAIVED' })] } }).state).toBe('WAIVED')
-    expect(depositGate({ depositRequired: true, chain: { ...order().chain, depositRequests: [deposit({ status: 'CANCELLED' })] } }).state).toBe('MISSING')
-    expect(depositGate({ depositRequired: false, chain: { ...order().chain, depositRequests: [] } }).state).toBe('NOT_NEEDED')
+  it('the deposit as money (never a stop, owr-s2-f15dep): waiting, paid, waived, not needed, missing', () => {
+    expect(depositStateOf(order('CONFIRMED')).state).toBe('WAITING')
+    expect(depositStateOf({ depositRequired: true, chain: { ...order().chain, depositRequests: [PAID] } }).state).toBe('PAID')
+    expect(depositStateOf({ depositRequired: true, chain: { ...order().chain, depositRequests: [deposit({ status: 'WAIVED' })] } }).state).toBe('WAIVED')
+    expect(depositStateOf({ depositRequired: true, chain: { ...order().chain, depositRequests: [deposit({ status: 'CANCELLED' })] } }).state).toBe('MISSING')
+    expect(depositStateOf({ depositRequired: false, chain: { ...order().chain, depositRequests: [] } }).state).toBe('NOT_NEEDED')
     // F-OM-103 (M3-B3, P0-B1): the server's order — ANY open request blocks, a priced change's extra deposit beside a paid one too
     // (the web said "PAID" while the release refused it), the earliest due first; paid beside a waived one is paid.
     const extra = deposit({ id: 'extra', status: 'OPEN', dueDate: '2026-11-25', amount: 4392, paidAmount: 0 })
-    expect(depositGate({ depositRequired: true, chain: { ...order().chain, depositRequests: [PAID, extra] } })).toEqual({ state: 'WAITING', request: extra })
+    expect(depositStateOf({ depositRequired: true, chain: { ...order().chain, depositRequests: [PAID, extra] } })).toEqual({ state: 'WAITING', request: extra })
     const later = deposit({ id: 'later', status: 'OPEN', dueDate: '2026-12-01' })
-    expect(depositGate({ depositRequired: true, chain: { ...order().chain, depositRequests: [later, extra] } }).request?.id).toBe('extra')
-    expect(depositGate({ depositRequired: true, chain: { ...order().chain, depositRequests: [deposit({ id: 'w', status: 'WAIVED' }), PAID] } }).state).toBe('PAID')
+    expect(depositStateOf({ depositRequired: true, chain: { ...order().chain, depositRequests: [later, extra] } }).request?.id).toBe('extra')
+    expect(depositStateOf({ depositRequired: true, chain: { ...order().chain, depositRequests: [deposit({ id: 'w', status: 'WAIVED' }), PAID] } }).state).toBe('PAID')
   })
   it('five steps: asked → page → payment → TD02 → SDI, each in its state', () => {
     expect(depositSteps(deposit(), [], null)).toEqual({ requested: 'done', page: 'current', paid: 'waiting', invoice: 'waiting', sdi: 'waiting' })
@@ -713,18 +713,18 @@ describe('the board card (F-SA-213): photo left, the label that adds something, 
     expect(card({ customerUrgency: 'REGULAR' }).customerUrgent).toBe(false)
     expect([...ORDER_PRIORITY_LEVELS]).toEqual([...PRIORITY_LEVELS])
   })
-  it('the verb is held with why while the deposit waits (never hidden); without the right there is none', () => {
-    expect(card({ status: 'CONFIRMED', deposit: { state: 'OPEN', dueDate: '2026-11-30' } }).verb).toEqual({ kind: 'makeWorkOrders', held: 'board.held.deposit' })
-    expect(card({ status: 'CONFIRMED', deposit: { state: 'MISSING', dueDate: null } }).verb).toEqual({ kind: 'makeWorkOrders', held: 'board.held.deposit' })
-    expect(card({ status: 'CONFIRMED', deposit: { state: 'PAID', dueDate: null } }).verb).toEqual({ kind: 'makeWorkOrders', held: null })
-    expect(card({ status: 'READY' }).verb).toEqual({ kind: 'createShipment', held: null })
+  it('the verb is never held for the deposit (owr-s2-f15dep); without the right there is none', () => {
+    expect(card({ status: 'CONFIRMED', deposit: { state: 'OPEN', dueDate: '2026-11-30' } }).verb).toEqual({ kind: 'makeWorkOrders' })
+    expect(card({ status: 'CONFIRMED', deposit: { state: 'MISSING', dueDate: null } }).verb).toEqual({ kind: 'makeWorkOrders' })
+    expect(card({ status: 'CONFIRMED', deposit: { state: 'PAID', dueDate: null } }).verb).toEqual({ kind: 'makeWorkOrders' })
+    expect(card({ status: 'READY' }).verb).toEqual({ kind: 'createShipment' })
     expect(cardFacts({ ...base, status: 'CONFIRMED' }, { makeWorkOrders: false, createShipment: false }).verb).toBeNull()
     expect(card({ status: 'IN_PRODUCTION' }).verb).toBeNull()
   })
   it('the words in both languages; the card\'s accessible name says number, customer, pieces, promise and new messages', () => {
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
-      for (const key of ['board.priority', 'board.customerUrgent', 'board.held.deposit', 'board.cardPromised', 'board.cardNoPromise']) expect(t(key, { level: 'X', date: 'D' }), `${locale} ${key}`).not.toBe(key)
+      for (const key of ['board.priority', 'board.customerUrgent', 'board.cardPromised', 'board.cardNoPromise']) expect(t(key, { level: 'X', date: 'D' }), `${locale} ${key}`).not.toBe(key)
       expect(t('board.cardPieces', { count: 2 }), locale).not.toBe('board.cardPieces')
       expect(t('board.cardNew', { count: 2 }), locale).not.toBe('board.cardNew')
     }

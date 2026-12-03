@@ -107,7 +107,7 @@ async function productionManagersOf(caller: CommandCaller, companyId: string, no
 }
 
 /** POST /production/orders/:orderId/team-asks. */
-export async function askForTeam(caller: CommandCaller, orderId: string, body: { readonly why: string }, idempotencyKey?: string, now: Date = new Date()) {
+export async function askForTeam(caller: CommandCaller, orderId: string, body: { readonly why?: string | undefined }, idempotencyKey?: string, now: Date = new Date()) {
   const context = officeContextOf(caller)
   const order = await caller.withClient((client) => readOrder(client, orderId))
   assertMay(context, ORDERS_VIEW, order)
@@ -119,7 +119,7 @@ export async function askForTeam(caller: CommandCaller, orderId: string, body: {
     if (await caller.withClient((client) => mayBeAssigned(client, context.tenantId, userId, scope, true, now, 'SalesOrder'))) managers.push(userId)
   }
   const task = (assigneeId: string | null, index: number) =>
-    createTask(caller, { title: `Give order ${order.number} to a team`, description: body.why, record: { type: 'SalesOrder', id: order.id }, assigneeId }, idempotencyKey ? `${idempotencyKey}:${index}` : undefined)
+    createTask(caller, { title: `Give order ${order.number} to a team`, description: body.why ?? null, record: { type: 'SalesOrder', id: order.id }, assigneeId }, idempotencyKey ? `${idempotencyKey}:${index}` : undefined)
   // One task a person, one after the other (each its own command); none: one task for nobody yet.
   const first = await task(managers[0] ?? null, 0)
   for (let index = 1; index < managers.length; index++) await task(managers[index]!, index)

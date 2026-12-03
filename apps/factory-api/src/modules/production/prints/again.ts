@@ -24,9 +24,11 @@ import { goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } 
  *   - A small change: ONE "for the floor" note per open work order of the pieces ticked ("The design changed: …"), with today's
  *     production.floor_note_posted (change DESIGN); the floor's "I saw the new design" is S5's
  *   - every open PAPER help call ("Page lost or damaged") of a ticked basket SOLVED (today's call step, code PRINTED_AGAIN, "The
- *     office printed it again"); a basket not ticked keeps its call open
+ *     office printed it again") — owr-s3-fin2 (prototype reprint.js:65): also of a basket whose piece has a page ticked; a basket with
+ *     neither keeps its call open
  *   - ONE audit row on the SalesOrder (who, when, why, how many)
- * The answer: the print's id, its number among the order's prints (FIRST = 1), the calls solved.
+ * The answer: the print's id, its number among the order's prints (FIRST = 1), the calls solved — owr-s3-fin2 (app.js:165): and the
+ * pages and cards printed, and the baskets that now say "The design changed".
  */
 
 export interface PrintAgainInput extends PrintAgainAsk {}
@@ -47,7 +49,7 @@ export async function printBasketsOf(db: CommandTx, workOrderIds: readonly strin
   return rows.map((row) => ({ ...row, workOrderStatus: row.workOrder.status as string, shipped: gone.has(row.workOrderSizeId) }))
 }
 
-export async function printAgain(caller: CommandCaller, orderId: string, body: PrintAgainInput, idempotencyKey?: string): Promise<{ printId: string; printNo: number; solvedCalls: number }> {
+export async function printAgain(caller: CommandCaller, orderId: string, body: PrintAgainInput, idempotencyKey?: string): Promise<{ printId: string; printNo: number; solvedCalls: number; pages: number; cards: number; changedBaskets: number }> {
   const { order, context } = await printOrder(caller, orderId)
   const note = body.note?.trim() ? body.note.trim() : null
   const { result } = await command(caller, { name: 'production.printAgain', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
@@ -97,8 +99,12 @@ export async function printAgain(caller: CommandCaller, orderId: string, body: P
       }
     }
 
-    // The open "Page lost or damaged" calls of the ticked baskets: solved by this print.
-    const ticked = body.cards.map((card) => card.bundleId)
+    // The open "Page lost or damaged" calls of the ticked baskets: solved by this print. owr-s3-fin2 (finish audit row 50; prototype
+    // reprint.js:65): also the calls of every basket of a piece whose page prints again (a page of its line, design or measurement).
+    const pageLines = new Set(body.pages.map((page) => page.salesOrderLineId))
+    const pageCells = workOrders.flatMap((workOrder) => workOrder.cells.filter((cell) => cell.salesOrderLineId !== null && pageLines.has(cell.salesOrderLineId)).map((cell) => cell.id))
+    const byPage = pageCells.length > 0 ? (await tx.bundle.findMany({ where: { workOrderSizeId: { in: pageCells }, status: 'ACTIVE' }, select: { id: true } })).map((row) => row.id) : []
+    const ticked = [...new Set([...body.cards.map((card) => card.bundleId), ...byPage])]
     const calls = ticked.length > 0 ? await tx.helpCall.findMany({ where: { bundleId: { in: ticked }, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] }, type: { code: 'PAPER' } }, select: { id: true }, orderBy: { id: 'asc' } }) : []
     for (const call of calls) await stepInCommand(tools, call.id, 'SOLVED', { at: tools.now, takerId: context.actorId, actor: 'RESPONDER', resolutionCode: PRINTED_AGAIN.resolutionCode, resolutionNote: PRINTED_AGAIN.resolutionNote })
 
@@ -110,7 +116,11 @@ export async function printAgain(caller: CommandCaller, orderId: string, body: P
       after: { printId, printNo, reason: body.reason, note, pages: body.pages.length, cards: body.cards.length, solvedCalls: calls.map((call) => call.id), floorNotes },
       ...(note ? { reason: note } : {}),
     })
-    return { printId, printNo, solvedCalls: calls.length }
+    // owr-s3-fin2 (finish audit row 49; prototype app.js:165): what the office is told — the pages and cards printed, and the baskets
+    // on the floor that now say "The design changed" (the ACTIVE baskets of the work orders a small change noted)
+    const noted = [...new Set(floorNotes.map((row) => row.workOrderId))]
+    const changedBaskets = noted.length > 0 ? await tx.bundle.count({ where: { workOrderId: { in: noted }, status: 'ACTIVE' } }) : 0
+    return { printId, printNo, solvedCalls: calls.length, pages: body.pages.length, cards: body.cards.length, changedBaskets }
   })
   return result
 }

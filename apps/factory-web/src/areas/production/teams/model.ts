@@ -148,6 +148,8 @@ export interface CardModel {
   readonly inCharge: boolean
   /** owb-ss-lm3c (prototype card): past Confirmed; how many teams of the board make it; the column team's share when they split it. */
   readonly started: boolean
+  /** owr-s3-fin2 (teams.js:61): it runs on a chain — the card says "on a chain" instead of its baskets. */
+  readonly onChain: boolean
   readonly teams: number
   readonly share: number | null
   /** owb-ss-lm3f (S3 lead): the order's subject and the customer's name — only for a reader with orders.view (else null: the CODE). */
@@ -197,7 +199,7 @@ export function boardModelOf(board: TeamsBoard, people: ReadonlyMap<string, Team
       team: column.team,
       load: loadOf(column.load),
       marks: column.team ? marksOf(column.marks) : [],
-      cards: column.orders.map((order) => ({ orderId: order.orderId, number: order.number, customerCode: order.customerCode, baskets: order.baskets, due: order.due, late: order.late, inCharge: order.inCharge && (onTeams.get(order.orderId) ?? 0) > 1, started: order.started, teams: column.team ? (onTeams.get(order.orderId) ?? 0) : 0, share: order.share, subject: order.subject ?? null, customerName: order.customer?.name ?? null, departments: order.departments ?? [] })),
+      cards: column.orders.map((order) => ({ orderId: order.orderId, number: order.number, customerCode: order.customerCode, baskets: order.baskets, due: order.due, late: order.late, inCharge: order.inCharge && (onTeams.get(order.orderId) ?? 0) > 1, started: order.started, onChain: order.onChain === true, teams: column.team ? (onTeams.get(order.orderId) ?? 0) : 0, share: order.share, subject: order.subject ?? null, customerName: order.customer?.name ?? null, departments: order.departments ?? [] })),
       people: column.team && people ? (own?.members ?? []) : null,
       lineId: own?.lineId ?? null,
     }
@@ -630,14 +632,6 @@ export function partModelOf(read: OrderTeams, asked: boolean): PartModel {
     byRule: read.rows.length > 0 && read.rows.every((row) => row.givenBy === 'RULE'),
     button,
   }
-}
-
-/** The why of "Ask for another team": needed, at most 300 characters. */
-export const ASK_WHY_MAX = 300
-export function askHeldOf(why: string): Words | null {
-  const text = why.trim()
-  if (!text) return words('ask.held.why')
-  return text.length > ASK_WHY_MAX ? words('ask.held.long', { count: ASK_WHY_MAX }) : null
 }
 
 // ── failures in words ───────────────────────────────────────────────────────────────────────────────────────────────────────

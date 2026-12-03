@@ -1,12 +1,16 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname } from 'next/navigation'
-import { useLocale } from '../../../lib/i18n/provider'
+import { usePathname, useRouter } from 'next/navigation'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { listTeams, type Team } from '../../people/_shared/api'
+import { getStructure, getUnit, type Structure } from '../../people/structure/api'
+import { STRUCTURE_NS, structureHref, treeOf } from '../../people/structure/model'
+import { useUnitWindow } from '../../people/structure/use-unit-window'
+import { UnitWindow } from '../../people/structure/view/StructureWindows'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { getTeamsBoard, type TeamsBoard } from './api'
 import {
@@ -32,10 +36,14 @@ import { TeamsBoardView } from './view/TeamsBoardView'
  * window (use-give.ts, PUT …/teams); a person opens "Lend {name}" (today's POST /people/loans; a team with no line waits in words).
  * "All sites" with several sites: the page asks for the site first (a team works on one site). Nothing is counted here: every figure
  * is the API's, a team's, never a person's.
+ * owr-s3-fin3 (finish audit row 19; prototype teams.js:154 teamNew → `unew||team`, :64 the pencil → org.js:285 unitEditOpen →
+ * `uedit|<id>`, org.js:294-295 unitSave): "New team…" and a column's pencil open the structure's unit window OVER this page (the same
+ * hook, people/structure/use-unit-window.ts), with the structure read for it (only for a reader who may make units). A new team → its
+ * People tab on People › Factory structure; an edit → "The profile is saved." here and the board read again; Cancel stays here.
  */
 export function TeamsPage() {
   return (
-    <WithMessages namespaces={[BOARD_NS, ORDER_TEAMS_NS]}>
+    <WithMessages namespaces={[BOARD_NS, ORDER_TEAMS_NS, /* owr-s3-fin3: the unit window speaks the structure's words */ STRUCTURE_NS]}>
       <TeamsContainer />
     </WithMessages>
   )
@@ -46,6 +54,8 @@ function TeamsContainer() {
   const session = useOfficeSession()
   const scope = useOfficeScope()
   const locale = useLocale()
+  const router = useRouter()
+  const tStructure = useT(STRUCTURE_NS)
   const pathname = usePathname()
   const prefix = pathname.replace(/\/production\/teams\/?$/, '')
   const rights = useMemo(() => teamsRightsOf(session.permissions), [session.permissions])
@@ -98,6 +108,51 @@ function TeamsContainer() {
     },
   })
 
+  // ---- New team… / a column's pencil: the unit window over this page (owr-s3-fin3; finish audit row 19; prototype teams.js:154, :64,
+  // org.js:285, :294-295) ----
+  // The structure is read only for a reader who may make or edit units (people.structure.manage): the window's parent, its site, the
+  // names a new name may not repeat, its colour.
+  const [structure, setStructure] = useState<{ value: Structure | null; problem: string | null }>({ value: null, problem: null })
+  const structureId = useRef(0)
+  const loadStructure = useCallback(() => {
+    if (!rights.newTeam) return
+    const id = ++structureId.current
+    getStructure(api)
+      .then((value) => id === structureId.current && setStructure({ value, problem: null }))
+      .catch((error: unknown) => id === structureId.current && setStructure({ value: null, problem: problemKeyOf(error, false) }))
+  }, [api, rights.newTeam])
+  useEffect(() => loadStructure(), [loadStructure])
+  const tree = useMemo(() => (structure.value ? treeOf(structure.value.units, structure.value.people) : null), [structure.value])
+  const unitWindow = useUnitWindow(api, {
+    tree,
+    scope,
+    groupWord: tStructure('kind.GROUP'),
+    factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null,
+    // org.js:295: a new team → its People tab ("Add its people now")
+    onMade: (id) => router.push(structureHref(`${prefix}/people/structure`, { unit: id, tab: 'people', made: true })),
+    // org.js:294: an edit closes in place — "The profile is saved." (the structure's words) and the board read again
+    onSaved: () => {
+      setNotice({ key: `${STRUCTURE_NS}:notice.saved` })
+      load()
+      loadStructure()
+    },
+  })
+  const { openNew, openEdit } = unitWindow
+  // teams.js:154 teamNew (oeInit(null, rootUnits()[0], true)): under the top unit, as a team — as the structure page's `?new=team`. Pressed
+  // before the structure is read: the window opens as soon as it is (or the read failed: at the top).
+  const [newAsked, setNewAsked] = useState(false)
+  useEffect(() => {
+    if (!newAsked || (!tree && !structure.problem)) return
+    setNewAsked(false)
+    openNew(tree?.roots[0]?.unit.id ?? null, true)
+  }, [newAsked, tree, structure.problem, openNew])
+  // teams.js:64 the pencil (unitEditOpen): a team's id is its unit's; the unit is read for its people (the leader, the stand-in)
+  const editTeam = (teamId: string) => {
+    getUnit(api, teamId)
+      .then(openEdit)
+      .catch((error: unknown) => setNotice({ key: problemKeyOf(error, false) }))
+  }
+
   const model = {
     prefix,
     rights,
@@ -106,7 +161,6 @@ function TeamsContainer() {
     board: board.value ? boardModelOf(board.value, people) : null,
     sites: scope.sites.map((site) => ({ id: site.id, name: site.name })),
     notice,
-    newTeamHref: `${prefix}/people/structure?new=team`,
     readPictures,
   }
 
@@ -121,11 +175,14 @@ function TeamsContainer() {
           onSite: (id) => scope.setSite(id),
           onGive: (card) => give.open(card.orderId, `${card.number} · ${card.customerCode}`),
           onLend: (member, teamId) => lend.open(member, teamId),
+          onNewTeam: () => setNewAsked(true),
+          onEditTeam: editTeam,
           onDismissNotice: () => setNotice(null),
         }}
       />
       <GiveTeamsWindow model={give.model} actions={give.actions} />
       <LendWindow model={lend.model} actions={lend.actions} />
+      <UnitWindow model={unitWindow.model} actions={unitWindow.actions} />
     </>
   )
 }

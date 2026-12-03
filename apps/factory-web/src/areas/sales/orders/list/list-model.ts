@@ -159,7 +159,7 @@ export interface OrdersListModel {
   priceHeld?: boolean
   /**
    * F-CW-101: quiet words the host puts beside the phase chip (`extra.phase`) — the customer page's band says why its "Not sent to the
-   * factory" orders wait ("1 waits for a yes · 1 waits for the deposit"); absent: the chip alone (or the sheet's own line for a phase).
+   * factory" orders wait ("1 waits for a yes"); absent: the chip alone (or the sheet's own line for a phase).
    */
   phaseNote?: string | null
   /** The view's figures from the server (null while read or not asked; the problem in words when it failed). */

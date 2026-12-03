@@ -1111,6 +1111,8 @@ model Department {
   labourRates        LabourRate[]
   // owr-b-1 structures.prisma (lane owr-, BASE schema wave 1): the steps of order structures' own routes in it.
   orderStructureSteps OrderStructureStep[] @relation("OrderStructureStepDepartment")
+  // owr-s3-fin3 people.prisma: the people who can work in it (pressed on their profile).
+  people              EmployeeDepartment[]
 
   @@unique([tenantId, number])
   // The target of the operations' and route steps' tenant-safe references.

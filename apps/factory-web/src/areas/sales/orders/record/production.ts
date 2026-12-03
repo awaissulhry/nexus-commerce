@@ -73,7 +73,7 @@ export function artworkOfGroup(lines: readonly { readonly artwork?: readonly Art
 // ---- F-OP-112 (10-order-page §5.1): Make work orders… in place — the order as the New work order dialog's fixed order, why it waits ----
 import type { OrderOption } from '../../../production/_shared/api'
 import type { Order } from '../api'
-import { nextStep, type OrderAbilities, type Phrase } from '../model'
+import type { OrderAbilities, Phrase } from '../model'
 import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-41 step 5: the customer's short name, the ONE rule
 
 /** The order as the New work order dialog's one choice (its number, customer, PO, state and pieces; the order fixed, no search). */
@@ -82,11 +82,10 @@ export function orderOptionOf(order: Pick<Order, 'id' | 'number' | 'party' | 'cu
 }
 
 /**
- * Why "Make work orders…" waits on the order (held in words, never hidden): no right to make work orders (`held.noWorkOrders`), and a
- * confirmed order's deposit waiting (its due day) or missing — the band's own rule (nextStep). In production: only the right.
+ * Why "Make work orders…" waits on the order (held in words, never hidden): only no right to make work orders (`held.noWorkOrders`).
+ * The deposit never holds it (owr-s2-f15dep, the Owner's word 2026-12-03: P rec.js:458 — only a hold or a basket problem stops).
  */
-export function makeHeldOf(order: Order, can: OrderAbilities): Phrase | null {
-  if (!can.makeWorkOrders) return { key: 'held.noWorkOrders' }
-  return order.status === 'CONFIRMED' ? nextStep(order, can).held : null
+export function makeHeldOf(can: Pick<OrderAbilities, 'makeWorkOrders'>): Phrase | null {
+  return can.makeWorkOrders ? null : { key: 'held.noWorkOrders' }
 }
 // ---- end F-OP-112

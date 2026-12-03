@@ -65,7 +65,7 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   const uncovered = work ? work.notInProduction.lines : linesNotInProduction(order)
   const mayMake = order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION'
   // F-OP-112: Make work orders… in place (the order fixed) — F-PT-104 (L9): only for who may make them; held in words by the deposit.
-  const makeWait = makeHeldOf(order, model.can)
+  const makeWait = makeHeldOf(model.can)
   const make = model.makeWorkOrders ?? null
   // owr-ord-fin1 (P/rec.js:443, :448: before the print the ONE door is the band's "Print and start the work…"; the Baskets head has only
   // "Print again…"): on the real page (the flow's reads) no Make work orders here — it stays in Linked records, the band's ⋯ (in production)

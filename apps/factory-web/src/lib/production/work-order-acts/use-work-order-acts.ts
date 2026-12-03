@@ -8,6 +8,9 @@ import { actsCanOf, fromProduction, reachesFloor, READING, versionOf, type ActsC
 // ---- F-OP-114: Hold… / Lift… / Release… — the production lane's own helpers (never a copy) ----
 import { newIdempotencyKey } from '../../api/client'
 import { getReleaseCheck, releaseWorkOrder, type ReleaseCheck } from '../../../areas/production/_shared/api'
+// owr-ov-b1 (the override kit; BLOCKS B13, B14, B16): Release… held only by stops this person may pass asks why, then goes on.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf, type OverrideWarning } from '../../window-shell/override'
 import type { PickerReason } from '../../../areas/_shared/reasons/api'
 import { holdReasons, liftProductionHold, listProductionHolds, placeHold, placeProductionHold, type ProductionHolds } from '../../../areas/production/work-orders/daily/api'
 import { dailyProblem, dailyReadProblem, type PlaceHoldInput } from '../../../areas/production/work-orders/daily/model'
@@ -36,6 +39,16 @@ export interface RowSave {
 }
 
 /** The dialog open from a row's ⋯: the work order it acts on, read afresh before anything is written. */
+/** owr-ov-b1: a release refused only by stops this person may pass (the override kit's 409): the dialog opens "Do it anyway…". */
+class AnywayAsked extends Error {
+  constructor(
+    readonly warnings: readonly OverrideWarning[],
+    readonly materialReason: string | null,
+  ) {
+    super('The release asks why it goes on anyway.')
+  }
+}
+
 export interface ActsDialog {
   readonly kind: MenuAct
   readonly workOrderId: string
@@ -52,6 +65,8 @@ export interface ActsDialog {
   readonly holds?: Part<ProductionHolds>
   /** Release…: the release check (each condition in words), read again after a refusal. */
   readonly check?: Part<ReleaseCheck>
+  /** owr-ov-b1: Release… refused only by stops this person may pass — "Do it anyway…" over it (the material reason already given). */
+  readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly materialReason: string | null } | null
   // ---- end F-OP-114
   /** F-OP-115: Cancel…: what cancelling it would meet (its cut pieces refuse it in words; issued stock; at a workshop). */
   readonly cancelCheck?: Part<WorkOrderCancelCheck>
@@ -123,6 +138,9 @@ export interface WorkOrderActsActions {
   onAct?: (row: ActsRow, act: MenuAct) => void
   onCloseDialog?: () => void
   onRetryDialog?: () => void
+  /** owr-ov-b1: "Release anyway" with the kit's reason, and closing that window (Release… stays open). */
+  onReleaseAnyway?: (override: OverrideInput) => void
+  onCloseAnyway?: () => void
   onSaveNote?: (note: string) => void
   // ---- F-OP-114 ----
   onPlaceHold?: (input: PlaceHoldInput) => void
@@ -290,6 +308,11 @@ export function useWorkOrderActs(api: ApiClient, permissions: readonly string[],
           written.current({ notice: after.notice })
         })
         .catch((error: unknown) => {
+          // owr-ov-b1: Release… refused only by stops this person may pass: "Do it anyway…" opens over it (nothing to read again).
+          if (error instanceof AnywayAsked) {
+            setDialog((now) => (now && now.workOrderId === current.workOrderId ? { ...now, busy: false, problem: null, anyway: { warnings: error.warnings, materialReason: error.materialReason } } : now))
+            return
+          }
           setDialog((now) => (now && now.workOrderId === current.workOrderId ? { ...now, busy: false, problem: problemOf(error) } : now))
           readFor(current.workOrderId)
           // F-OP-114: what changed since it was read shows again (the release check, the holds).
@@ -300,6 +323,22 @@ export function useWorkOrderActs(api: ApiClient, permissions: readonly string[],
     },
     [dialog, answered, told, readFor, readCheck, readHolds, readCancelCheck],
   )
+
+  /** F-OP-114 Release… — and, owr-ov-b1, "Release anyway" (the override kit's window) with the reason for the stops passed. */
+  const releaseWrite = (materialReason: string | null, override: OverrideInput | null) =>
+    dialogWrite(
+      async (workOrder) => {
+        try {
+          return await releaseWorkOrder(api, workOrder.id, { version: workOrder.version, ...(materialReason ? { materialOverride: { reason: materialReason } } : {}), ...(override ? { override } : {}) })
+        } catch (error) {
+          const warnings = overrideWarningsOf(error)
+          if (warnings) throw new AnywayAsked(warnings, materialReason)
+          throw error
+        }
+      },
+      { notice: { key: 'wo.notice.released', params: { number: dialog?.number ?? '' } }, floor: true },
+      releaseProblemOf,
+    )
 
   // ---- F-OP-115: Split… and Close… · Reopen… — the production lane's own hooks, on the work order read afresh ----
   const current = useRef(dialog)
@@ -406,15 +445,10 @@ export function useWorkOrderActs(api: ApiClient, permissions: readonly string[],
       const key = newIdempotencyKey()
       dialogWrite(async (workOrder) => (await liftProductionHold(api, workOrder.id, input.holdId, { version: input.version, reason: input.reason }, key)).workOrder, { notice: { key: 'wo.notice.lifted', params: { number: dialog?.number ?? '' } }, floor: true }, (error) => fromWorkOrders(dailyProblem(error)))
     },
-    onRelease: (overrideReason) =>
-      dialogWrite(
-        async (workOrder) => {
-          const released = await releaseWorkOrder(api, workOrder.id, { version: workOrder.version, ...(overrideReason ? { materialOverride: { reason: overrideReason } } : {}) })
-          return released
-        },
-        { notice: { key: 'wo.notice.released', params: { number: dialog?.number ?? '' } }, floor: true },
-        releaseProblemOf,
-      ),
+    onRelease: (overrideReason) => releaseWrite(overrideReason, null),
+    // owr-ov-b1 (the override kit): "Release anyway" — the same release, with the reason for the stops this person may pass.
+    onReleaseAnyway: (override) => releaseWrite(dialog?.anyway?.materialReason ?? null, override),
+    onCloseAnyway: () => setDialog((now) => (now && !now.busy ? { ...now, anyway: null } : now)),
     // ---- end F-OP-114
     // ---- F-OP-115 ----
     onCancelWorkOrder: (reason) => {

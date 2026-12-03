@@ -46,7 +46,7 @@ export function LinesHead({ order, model, actions, head, total, net = null, basi
     }
   }
   if ((model.can.manage || model.can.makeWorkOrders) && MAKE_STATUSES.includes(order.status)) {
-    const makeWait = makeHeldOf(order, model.can)
+    const makeWait = makeHeldOf(model.can)
     items.push({ id: 'make', label: t('bandMenu.makeWorkOrders'), disabled: !!makeWait, description: say(makeWait) ?? undefined, onSelect: () => actions?.makeWorkOrders?.onOpen?.() })
   }
   const showMore = items.length > 0 && !isFinal(order)

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { Button, Skeleton } from '@nexus/ui/primitives'
-import { Banknote, CircleAlert, Hourglass, Pause, Ruler } from 'lucide-react' // F-CO-K2: the strips' marks
+import { CircleAlert, Hourglass, Pause, Ruler } from 'lucide-react' // F-CO-K2: the strips' marks
 import type { Translate } from '../../i18n/messages'
 import { useT } from '../../i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -217,8 +217,9 @@ function RowsPart({ show, t }: { show: OverviewLabShow; t: Translate }): ReactNo
     <Strip key="pause" tone="info" mark={<Pause size={14} aria-hidden />}>
       <StripSaid title={t('lab.stripPause')} />
     </Strip>,
-    <Strip key="deposit" tone="warning" mark={<Banknote size={14} aria-hidden />}>
-      <StripSaid title={t('lab.stripDeposit')} />
+    // owr-s2-f15dep: no deposit strip any more (an open deposit is money, never a stop) — a second hold keeps the five.
+    <Strip key="hold-who" tone="danger" mark={<CircleAlert size={14} aria-hidden />}>
+      <StripSaid title={t('lab.stripHold')} lines={[t('lab.lineWho')]} />
     </Strip>,
     <Strip key="review" tone="warning" mark={<Ruler size={14} aria-hidden />}>
       <StripSaid title={t('lab.stripReview')} />

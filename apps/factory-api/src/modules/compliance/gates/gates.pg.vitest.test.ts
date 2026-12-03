@@ -13,6 +13,7 @@ import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { useServerClock } from '../../../core/time'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { useRulesClock } from '../register-of-rules/common'
@@ -277,6 +278,42 @@ describe('overrides (cs-override)', () => {
     const locked = await asOwner(`/compliance/gates/events/${certificate.id}/override`, { reason: 'Owner tries the locked label gate (made up).', until: new Date(h.clock.now().getTime() + 24 * 60 * 60 * 1000).toISOString() })
     expect([locked.status, locked.body.error.message]).toEqual([409, 'The law locks requirement CERT-COVERAGE at the label print: it is never overridden there.'])
     await refused(call('viewer', 'POST', `/compliance/gates/events/${label.id}/override`, { reason: 'A viewer tries (made up).', until: new Date(h.clock.now().getTime() + 24 * 60 * 60 * 1000).toISOString() }), 403)
+  })
+
+  // owr-ov-b1 (design/finish-audit-2026-12-03 BLOCKS B11; the Owner, 2026-12-04: "everything should be able to be overridden"): the
+  // gate's own override of a certificate refusal at the work-order release was honoured by the gate and ignored by W1's CERTIFICATE
+  // check, so the release stayed refused while the override was in force. Now the check reads it too (OVERRIDDEN, problems kept).
+  it("owr-ov-b1: a certificate override of the release in force passes W1's CERTIFICATE check too", async () => {
+    // The release check reads the API's clock: the harness's here (the override's end is set on it).
+    useServerClock(h.clock)
+    try {
+      const check = async () => (await ok(call('planner', 'GET', `/production/work-orders/${draftWorkOrder}/release-check`))).checks.find((entry: Json) => entry.code === 'CERTIFICATE')
+      expect(await check()).toMatchObject({ state: 'BLOCKED', overridable: false })
+      // The company lets the owner override certificate coverage at the release (made up: the seeded rule names no role).
+      await admin('SET session_replication_role = replica')
+      try {
+        await admin(`UPDATE "ComplianceRequirement" SET "overrideRoleKeys" = ARRAY['owner'], "overrideMaxDays" = 3 WHERE "tenantId" = $1 AND code = 'CERT-COVERAGE'`, [ids.tenant])
+      } finally {
+        await admin('SET session_replication_role = DEFAULT')
+      }
+      // A release refused on the certificate records that refusal (DOC-IT is overridden above, so it is the gate's first).
+      const workOrder = (await admin<{ version: number }>(`SELECT version FROM "WorkOrder" WHERE id = $1`, [draftWorkOrder]))[0]!
+      await refused(call('planner', 'POST', `/production/work-orders/${draftWorkOrder}/release`, { version: workOrder.version }), 409)
+      const refusal = (await events(`e."subjectId" = $2 AND r.code = 'CERT-COVERAGE' AND e.gate = 'WORK_ORDER_RELEASE' AND e.outcome = 'REFUSED'`, [draftWorkOrder]))[0]
+      expect(refusal, 'the release recorded its certificate refusal').toBeDefined()
+      await stepUp(h, owner.browser, owner.secret)
+      const until = new Date(h.clock.now().getTime() + 2 * 24 * 60 * 60 * 1000)
+      const done = await asOwner(`/compliance/gates/events/${refusal!.id}/override`, { reason: 'The notified body signs on Monday; cutting may start (made up).', until: until.toISOString() })
+      expect(done.status, JSON.stringify(done.body)).toBe(201)
+      const passed = await check()
+      expect(passed).toMatchObject({ state: 'OVERRIDDEN', problems: expect.arrayContaining([expect.objectContaining({ path: expect.stringMatching(/\/certificate$/) })]) })
+      expect(passed.message).toContain(`The compliance override of this release lets it go until ${until.toISOString().slice(0, 10)} (The notified body signs on Monday; cutting may start (made up).)`)
+      // The gate says the same line overridden (one override, both layers): the release meets no certificate stop while it is in force.
+      const answer = await ok(call('viewer', 'GET', `/compliance/gates/check?gate=WORK_ORDER_RELEASE&subjectType=WorkOrder&subjectId=${draftWorkOrder}`))
+      expect(answer.decisions[0].lines.filter((line: Json) => line.requirement.code === 'CERT-COVERAGE').every((line: Json) => line.state !== 'MISSING')).toBe(true)
+    } finally {
+      useServerClock(undefined)
+    }
   })
 })
 

@@ -2,9 +2,9 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { Boxes, CheckCheck, CheckCircle2, FileText, Maximize2, Package, Plus, Truck, X, XCircle } from 'lucide-react'
+import { Boxes, Check, CheckCheck, CheckCircle2, FileText, Maximize2, Package, Pause, Plus, Truck, Warehouse, X, XCircle } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import { Button, Checkbox, FilterChip } from '@nexus/ui/primitives'
+import { Button, Checkbox, FilterChip, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
@@ -60,6 +60,10 @@ export interface ReadyToShipViewActions {
   readonly onShip?: (salesOrderId: string) => void
   readonly onChip?: (chip: ShipmentChip) => void
   readonly onRetry?: (part: 'orders' | 'shipments') => void
+  /** owr-s3-fin2 (finish audit row 24; ship.js:139): a packed row's Ship it; a shipped row's Mark delivered / It arrived at the warehouse. */
+  readonly onShipIt?: (shipmentId: string) => void
+  readonly onDelivered?: (shipmentId: string) => void
+  readonly onArrived?: (shipmentId: string) => void
 }
 
 export function ReadyToShipView({ model, actions = {} }: { model: ReadyToShipViewModel; actions?: ReadyToShipViewActions }): ReactElement {
@@ -176,9 +180,10 @@ function OrderLine({ row, group, model, actions }: { row: ReadyRow; group: Custo
 }
 
 /** The state of a shipment as the prototype's chip: Draft and Packed are line chips; Shipped and Delivered the order's own life chip. */
-function ShipmentChipOf({ status }: { status: ShipmentRow['status'] }): ReactElement {
+function ShipmentChipOf({ status, atWarehouse = false }: { status: ShipmentRow['status']; atWarehouse?: boolean }): ReactElement {
   const s = useT('shipments')
-  if (status === 'SHIPPED') return <StateChip life="SHIPPED" />
+  // owr-s3-fin2 (finish audit row 25; ship.js:55 shState): a shipment that arrived at our warehouse says so
+  if (status === 'SHIPPED') return <StateChip life={atWarehouse ? 'AT_OUR_WAREHOUSE' : 'SHIPPED'} />
   if (status === 'DELIVERED') return <StateChip life="DELIVERED" />
   const mark = status === 'PACKED' ? Package : status === 'CANCELLED' ? XCircle : FileText
   // owr-s3-20 (ship.js:207 → :140 shRow → :29 shChip → :20 SH_STATE packed = violet): the same chip as the order's Shipments tab draws
@@ -216,15 +221,21 @@ function ShipmentsSection({ model, actions }: { model: ReadyToShipViewModel; act
         <div className="fw-rts-ships">
           {rows.map((row) => {
             const href = `${model.prefix}/warehouse/shipments/${encodeURIComponent(row.id)}`
+            // owr-s3-fin2 (finish audit row 25; ship.js:136-140, :56 destWord, :134 shDates): where it goes (· sent on to the customer),
+            // the carrier, the orders, Left · Expected (until it arrived) · Arrived (our warehouse) / Delivered
+            const arrived = row.leg === 'AT_OUR_WAREHOUSE' || row.leg === 'SENT_ON'
             const small = [
-              row.place ? t('ships.to', { place: row.place }) : null,
+              t(row.to.kind === 'warehouse' ? 'ships.toWarehouse' : row.to.kind === 'direct' ? 'ships.direct' : 'ships.toCustomer', { name: row.to.name }) + (row.leg === 'SENT_ON' ? ` · ${t('ships.sentOn')}` : ''),
               row.carrier ?? t('ships.noCarrier'),
               row.orders.length > 0 ? t('ships.carries', { orders: row.orders.join(', ') }) : null,
               row.leftAt ? t('ships.left', { day: formatDate(row.leftAt, { locale }) }) : null,
+              row.expectedAt && row.status !== 'DELIVERED' && !arrived ? t('ships.expected', { day: formatDate(row.expectedAt, { locale }) }) : null,
+              row.arrivedAt ? t('ships.arrived', { day: formatDate(row.arrivedAt, { locale }) }) : row.deliveredAt ? t('ships.delivered', { day: formatDate(row.deliveredAt, { locale }) }) : null,
             ].filter((part): part is string => part !== null)
+            const send = model.send ?? model.plan
             return (
               <div key={row.id} className="fw-rts-ship">
-                <span className="fw-rts-sicon">{ROW_ICON[row.status] ?? <FileText size={16} aria-hidden />}</span>
+                <span className="fw-rts-sicon">{row.leg === 'AT_OUR_WAREHOUSE' ? <Warehouse size={16} aria-hidden /> : (ROW_ICON[row.status] ?? <FileText size={16} aria-hidden />)}</span>
                 <span className="fw-rts-smain">
                   <span>
                     <b>{row.number}</b> · {row.customer} · {t('ships.pieces', { count: row.garments })} · {t('ships.parcels', { count: row.parcels })}
@@ -239,12 +250,31 @@ function ShipmentsSection({ model, actions }: { model: ReadyToShipViewModel; act
                     ) : null}
                   </small>
                 </span>
-                <ShipmentChipOf status={row.status} />
-                {row.status === 'DRAFT' && model.plan ? (
+                {row.held ? (
+                  <Tag tone="danger">
+                    <Pause size={12} aria-hidden /> {t('ships.onHold')}
+                  </Tag>
+                ) : null}
+                <ShipmentChipOf status={row.status} atWarehouse={row.leg === 'AT_OUR_WAREHOUSE'} />
+                {/* owr-s3-fin2 (finish audit row 24; ship.js:139): a held row has no next step; packed: Ship it; shipped: It arrived at the
+                    warehouse (on its way there) or Mark delivered (straight to the customer); at our warehouse: none (Our warehouses sends it on) */}
+                {row.held ? null : row.status === 'DRAFT' && model.plan ? (
                   <Button size="sm" asChild>
                     <Link href={href}>
-                      <Package size={14} aria-hidden /> {(model.send ?? model.plan) ? t('ships.pack') : t('ships.openPlan')}
+                      <Package size={14} aria-hidden /> {send ? t('ships.pack') : t('ships.openPlan')}
                     </Link>
+                  </Button>
+                ) : row.status === 'PACKED' && model.send ? (
+                  <Button size="sm" onClick={() => actions.onShipIt?.(row.id)}>
+                    <Truck size={14} aria-hidden /> {t('ships.shipIt')}
+                  </Button>
+                ) : row.status === 'SHIPPED' && model.send && row.leg === 'ON_THE_WAY' ? (
+                  <Button size="sm" onClick={() => actions.onArrived?.(row.id)}>
+                    <Check size={14} aria-hidden /> {t('ships.arrivedAct')}
+                  </Button>
+                ) : row.status === 'SHIPPED' && model.send && row.leg === null ? (
+                  <Button size="sm" onClick={() => actions.onDelivered?.(row.id)}>
+                    <Check size={14} aria-hidden /> {t('ships.deliveredAct')}
                   </Button>
                 ) : null}
                 <Button size="sm" variant="quiet" asChild>

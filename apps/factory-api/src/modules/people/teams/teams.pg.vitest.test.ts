@@ -208,6 +208,29 @@ describe('loans to another line (MES-210)', () => {
     const typed = (await ok('manager', 'POST', '/people/loans', { employeeId: people.employeeIds.e1, toLineId: lineA2, startsAt: hours(40), endsAt: hours(41), reason: '  Training (made up)  ' }, 201)).loan
     expect(typed.reason).toBe('Training (made up)')
   })
+
+  it('owr-s3-fin2 (finish audit row 18; teams.js:147 lendSet): a new loan replaces the running one (ended when it starts) or a planned one (removed), in one command', async () => {
+    const e2 = people.employeeIds.e2
+    const running = (await ok('manager', 'POST', '/people/loans', { employeeId: e2, toLineId: lineA2, startsAt: hours(-1), endsAt: hours(5) }, 201)).loan
+    expect(running.state).toBe('RUNNING')
+    // Without `replaces`: one loan at a time, as before.
+    expect(pathsOf(await no('manager', 'POST', '/people/loans', { employeeId: e2, toLineId: lineA2, startsAt: hours(1), endsAt: hours(4) }, 409))).toEqual(['refusal/LOAN_OVERLAP', 'body/startsAt'])
+    // A stale version of the loan it replaces is refused; nothing changes.
+    expect((await call('manager', 'POST', '/people/loans', { employeeId: e2, toLineId: lineA2, startsAt: hours(1), endsAt: hours(4), replaces: { loanId: running.id, version: 9 } })).statusCode).toBe(409)
+    const next = (await ok('manager', 'POST', '/people/loans', { employeeId: e2, toLineId: lineA2, startsAt: hours(1), endsAt: hours(4), replaces: { loanId: running.id, version: running.version } }, 201)).loan
+    const [old] = await admin<{ ends: Date; version: number }>(`SELECT "endsAt" AS ends, version FROM "LineLoan" WHERE id = $1`, [running.id])
+    expect(old!.ends.toISOString()).toBe(next.startsAt)
+    expect(old!.version).toBe(running.version + 1)
+    // A planned one is removed.
+    const planned = (await ok('manager', 'POST', '/people/loans', { employeeId: e2, toLineId: lineA2, startsAt: hours(50), endsAt: hours(52) }, 201)).loan
+    const instead = (await ok('manager', 'POST', '/people/loans', { employeeId: e2, toLineId: lineA2, startsAt: hours(51), endsAt: hours(53), replaces: { loanId: planned.id, version: planned.version } }, 201)).loan
+    expect(await admin(`SELECT count(*)::int AS n FROM "LineLoan" WHERE id = $1`, [planned.id])).toEqual([{ n: 0 }])
+    expect(instead.state).toBe('PLANNED')
+    const audit = await admin<{ action: string; after: Json }>(`SELECT action, after FROM "AuditLog" WHERE "tenantId" = $1 AND action IN ('people.endLoan', 'people.removeLoan') AND after ? 'replacedBy' ORDER BY at, id`, [T.tenant])
+    expect(audit.map((row) => [row.action, row.after.replacedBy])).toEqual([['people.endLoan', next.id], ['people.removeLoan', instead.id]])
+    // Another person's loan is never replaced.
+    expect((await call('manager', 'POST', '/people/loans', { employeeId: people.employeeIds.e1, toLineId: lineA2, startsAt: hours(60), endsAt: hours(61), replaces: { loanId: instead.id, version: instead.version } })).statusCode).toBe(404)
+  })
 })
 
 describe('the org tree: site › area › line › station (PLT-005)', () => {

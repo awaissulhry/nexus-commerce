@@ -81,6 +81,22 @@
         }
       }
     },
+    "EmployeeDepartment": {
+      "about": "owr-s3-fin3: the office (people.employees.manage) presses the departments a person can work in on and off on the person's profile; a row is never deleted (pressed off: until). The floor role reads nothing here: the floor's Me page reads the signed-in worker's own rows through the API.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      },
+      "personal": {
+        "subject": "employeeId",
+        "columns": {
+          "departmentId": ["EMPLOYMENT", "PRODUCTION"],
+          "since": ["EMPLOYMENT"],
+          "until": ["EMPLOYMENT"]
+        }
+      }
+    },
     "LineLoan": {
       "about": "Office lends people to another line of their site for hours or days; deletes only a loan that has not begun. The floor reads the loans to its lines (who works on the line today), never their reason.",
       "kind": "tenant",

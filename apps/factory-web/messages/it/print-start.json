@@ -30,6 +30,8 @@
     },
     "codeRule": "Ogni capo tiene il codice su almeno una pagina stampata.",
     "codeRuleWhy": "Ogni foglio sciolto porta il codice, così nessun foglio si perde.",
+    "noPageKeepsCard": "Un pezzo senza una pagina che si stampa tiene il suo codice sulla scheda cesto.",
+    "codeOnCard": "solo la scheda cesto",
     "codeTap": "Tocca una pagina per spostare il suo codice o cambiarne la misura.",
     "placedByPerson_one": "{count} pagina di design posizionata da una persona.",
     "placedByPerson_other": "{count} pagine di design posizionate da una persona.",
@@ -48,6 +50,7 @@
     "reason": "Perché vai avanti senza il materiale?",
     "reasonMeasurements": "Perché vai avanti senza le misure?",
     "reasonBoth": "Perché vai avanti senza il materiale e senza le misure?",
+    "reasonAnyway": "Perché parti comunque?",
     "reasonHint": "Lo storico tiene queste parole con l’avvio."
   },
   "held": {
@@ -62,6 +65,10 @@
     "busy": "Ci sto lavorando…"
   },
   "again": {
+    "done": "Stampato di nuovo: {pages} e {cards}. I codici sono gli stessi.",
+    "doneTold_one": "{count} cesto in reparto dice “Il disegno è cambiato”.",
+    "doneTold_other": "{count} cesti in reparto dicono “Il disegno è cambiato”.",
+    "doneSolved": "Chi ha perso la pagina viene avvisato.",
     "title": "Stampa di nuovo",
     "act": "Stampa di nuovo",
     "actCount": "Stampa di nuovo · {pages}, {cards}",

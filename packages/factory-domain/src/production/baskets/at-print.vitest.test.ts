@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { basketsAtPrint, isSmallPartsType, MAX_BASKETS_AT_PRINT, type PrintWorkOrderFacts } from './at-print'
+import { basketsAtPrint, isSmallPartsType, MAX_BASKETS_AT_PRINT, tooManyBasketsWords, type PrintWorkOrderFacts } from './at-print'
 import { MAX_BUNDLES_PER_MAKE } from '../bundles/rules'
 
 /** owb- (order workflow, b2.3): one garment = one basket, made at "Print and start the work" behind the site's switch. */
@@ -58,8 +58,12 @@ describe('basketsAtPrint', () => {
     expect(basketsAtPrint({ switchOn: true, workOrders: [workOrder('wo-1', [['s48', 2]], { status: 'DRAFT' })] })).toMatchObject({ ok: false, refusal: { code: 'NOT_RELEASED', workOrderId: 'wo-1' } })
     expect(basketsAtPrint({ switchOn: true, workOrders: [workOrder('wo-1', [['s48', 2]], { status: 'ON_HOLD' })] })).toMatchObject({ ok: false, refusal: { code: 'NOT_RELEASED' } })
     expect(basketsAtPrint({ switchOn: true, workOrders: [workOrder('wo-1', [['s48', 2], ['s50', 3, 1]])] })).toMatchObject({ ok: false, refusal: { code: 'ALREADY_MADE', workOrderId: 'wo-1', workOrderSizeId: 's50' } })
-    expect(basketsAtPrint({ switchOn: true, workOrders: [workOrder('wo-1', [['s48', MAX_BASKETS_AT_PRINT + 1]])] })).toEqual({ ok: false, refusal: { code: 'TOO_MANY', workOrderId: null, workOrderSizeId: null, count: MAX_BASKETS_AT_PRINT + 1, limit: 2000 } })
+    expect(basketsAtPrint({ switchOn: true, workOrders: [workOrder('wo-1', [['s48', MAX_BASKETS_AT_PRINT + 1]])] })).toEqual({ ok: false, refusal: { code: 'TOO_MANY', workOrderId: null, workOrderSizeId: null, count: MAX_BASKETS_AT_PRINT + 1, limit: MAX_BASKETS_AT_PRINT } })
     expect(basketsAtPrint({ switchOn: true, workOrders: [workOrder('wo-1', [['s48', MAX_BASKETS_AT_PRINT]], { status: 'IN_PROGRESS' })] }).ok).toBe(true)
+    // owr-ov-b1 (BLOCKS B27): 2400 suits are one print now; the words of a larger one name a way out that helps.
+    expect(MAX_BASKETS_AT_PRINT).toBeGreaterThanOrEqual(2400)
+    expect(tooManyBasketsWords(MAX_BASKETS_AT_PRINT + 1)).toBe(`This print would make ${MAX_BASKETS_AT_PRINT + 1} baskets; one print makes at most ${MAX_BASKETS_AT_PRINT}. Turn baskets at print off for this site (its cutting then makes the baskets), or move some lines to another order, then print.`)
+    expect(tooManyBasketsWords(MAX_BASKETS_AT_PRINT + 1)).not.toContain('Make the work orders in parts')
   })
 
   it('a cell of 0 makes nothing; the order of baskets is work order then cell', () => {

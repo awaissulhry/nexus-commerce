@@ -10,6 +10,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { sourceOfPicture, type ApiPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { PartReading, Section } from '../../../../lib/record-sections/Kit'
 import type { RuleRow, StructureRow } from '../api'
 import { FROM_TONE, fromTagOf, fromWordsOf, ORDER_STRUCTURES_NS, type OrderPartModel, type Words } from '../model'
@@ -178,6 +179,9 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
         <ul className="fw-os-lines">
           {part.lines.map((line) => (
             <li key={line.salesOrderLineId}>
+              {/* owr-s3-fin2 (audit row 20; rules.js:180 `itemPic(x.it, 28)`): each line row with its garment picture — a held address needs
+                  its picture row, or the part stays in its "reading" face (as the order window's group head, Windows.tsx) */}
+              <RecordPicture source="order" recordId={line.salesOrderLineId} number={line.label} size="log" picture={line.picture ? { styleId: '', styleCode: '', styleName: line.label, fileId: null, small: true } : null} held={line.picture ?? null} read={null} />
               <span className="fw-os-grow">
                 <b className="fw-os-line-l">{line.label}</b>
                 <small className="fw-os-sub">

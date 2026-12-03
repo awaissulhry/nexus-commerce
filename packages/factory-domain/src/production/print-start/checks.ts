@@ -1,5 +1,6 @@
 import type { Issue } from '../../core/errors'
 import type { ReleaseCheckCode, ReleaseChecklist } from '../work-orders/release'
+import { passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type ReleaseOverrideRights } from '../work-orders/release-overrides'
 
 /**
  * "Print and start the work" runs today's release checks first (owb- order workflow, S3 ss2 step 2.1; settle L1, plan.md § 5 A + H,
@@ -13,32 +14,29 @@ import type { ReleaseCheckCode, ReleaseChecklist } from '../work-orders/release'
  *   LAW        CERTIFICATE, the compliance gate                                   a law requirement (PPE certificate, a gate)
  *   MONEY      a credit HOLD                                                      the customer's credit (owr-s2-f15dep: never the deposit)
  *   HOLD       HOLDS                                                              a quality hold, a work order on hold (pick B)
- *   WARN       MATERIAL, a credit WARN, MEASUREMENTS                              go on (MATERIAL and MEASUREMENTS with a reason)
+ *   WARN       MATERIAL, a credit WARN, the release's passable stops              go on (MATERIAL with its reason; the passable stops
+ *              (BOM_GAP, SIZE_RANGE, RELEASE_SCOPE, MEASUREMENTS)                 with the override kit's reason)
+ *   STRUCTURE  BASKETS (owr-ov-b1, BLOCKS B27): more baskets than one print makes, said before the press
  *
- * owr-print-override (the Owner, 2026-12-04: "There could be instances where we completely avoid it or don't use a measurement sheet,
- * so I should be able to print anyway … in manufacturing, everything should be able to be overridden"): MEASUREMENTS — a made-to-measure
- * unit's own problems of the CELLS check (its style has no measurement template, made-to-measure not started for its template, the style
- * no longer flagged, the rider measured for another garment type: `cells/<id>/mtm`; its measures still wait for the factory review:
- * `cells/<id>/measures`; apps/factory-api work-orders/mtm-cells) — WARN like a material shortage, with a reason; every other CELLS
- * problem stays STRUCTURE. A body measurement page never reaches the floor: nothing here prints one.
+ * owr-print-override and owr-ov-b1 (the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): a problem
+ * of a BLOCKED release check that this person may pass with a reason (work-orders/release-overrides: a cell line the BOM does not cover,
+ * a size out of the range, a cell outside the revision's released scope with product.bom.release, a made-to-measure unit without its
+ * measurements) is listed under its own code as a WARN; the press sends `override: { reason, codes }` (`overrideCodes`) and each release
+ * passes them with it. A body measurement page never reaches the floor: nothing here prints one.
  */
 
 export const CHECK_CLASSES = ['STRUCTURE', 'LAW', 'MONEY', 'HOLD', 'WARN'] as const
 export type CheckClass = (typeof CHECK_CLASSES)[number]
 
 /**
- * The print's own checks beside today's release checks: the compliance gate, the customer's credit, and (owr-s3-27) WORK_ORDERS — the
- * work orders the print makes cannot be made (no site where the company has several plants, no number series …), in the press's words.
+ * The print's own checks beside today's release checks: the compliance gate, the customer's credit, (owr-s3-27) WORK_ORDERS — the
+ * work orders the print makes cannot be made (no site where the company has several plants, no number series …), in the press's words —
+ * and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it, the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS'] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS'] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
-/** owr-print-override: a made-to-measure unit's own problems of the CELLS check, listed by the print as this warning (see the head). */
-export const MEASUREMENTS_WARNING = 'MEASUREMENTS' as const
-export type PrintCheckCode = ReleaseCheckCode | PrintExtraCheck | typeof MEASUREMENTS_WARNING
-
-/** owr-print-override: a CELLS problem that is the made-to-measure unit's own (`cells/<id>/mtm` or `cells/<id>/measures`). */
-export const isMeasurementProblem = (issue: Pick<Issue, 'path'>): boolean => /^cells\/[^/]+\/(?:mtm|measures)$/.test(issue.path)
+export type PrintCheckCode = ReleaseCheckCode | PrintExtraCheck | ReleaseOverrideCode
 
 export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.freeze({
   REVISION: 'STRUCTURE',
@@ -53,8 +51,13 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   HOLDS: 'HOLD',
   MATERIAL: 'WARN',
   CREDIT_WARN: 'WARN',
-  MEASUREMENTS: 'WARN',
   WORK_ORDERS: 'STRUCTURE',
+  BASKETS: 'STRUCTURE',
+  // owr-ov-b1: the release's stops passed with a reason (work-orders/release-overrides).
+  BOM_GAP: 'WARN',
+  SIZE_RANGE: 'WARN',
+  RELEASE_SCOPE: 'WARN',
+  MEASUREMENTS: 'WARN',
 })
 
 /** One problem as the preview lists it and the refusal answers it (the Shape of build/briefs/owb-ss2.md). */
@@ -86,34 +89,38 @@ export interface PrintCheckAnswer {
   readonly refused: boolean
   /** A material shortage: the person goes on only with a reason (today's materialOverride.reason). */
   readonly needsMaterialReason: boolean
-  /** owr-print-override: a made-to-measure unit without its measurements: the person goes on only with a reason (the release's measurementOverride). */
-  readonly needsMeasurementReason: boolean
+  /**
+   * owr-ov-b1: the release's passable stops listed (BOM_GAP, SIZE_RANGE, RELEASE_SCOPE, MEASUREMENTS): the press names them all in
+   * `override: { reason, codes }` (the override kit), and each release passes them with it.
+   */
+  readonly overrideCodes: readonly ReleaseOverrideCode[]
 }
 
 const wordsOf = (issue: Issue): string => issue.message
 
 /**
  * Every problem of every work order (each BLOCKED check's problems, in the checks' order) and of the print, classed; refused when
- * one is not a WARN; a material shortage asks for a reason, and (owr-print-override) so does a made-to-measure unit's own CELLS
- * problem, listed as MEASUREMENTS.
+ * one is not a WARN; a material shortage asks for a reason, and (owr-ov-b1) a release stop this person may pass is listed under its
+ * own code (work-orders/release-overrides passableCodeOf; `rights`: product.bom.release for a cell outside the released scope).
  */
-export function printProblems(checks: readonly WorkOrderChecks[], extras: readonly ExtraProblem[] = []): PrintCheckAnswer {
+export function printProblems(checks: readonly WorkOrderChecks[], extras: readonly ExtraProblem[] = [], rights: ReleaseOverrideRights = { scope: false }): PrintCheckAnswer {
   const problems: PrintProblem[] = []
   for (const entry of checks) {
     for (const check of entry.checklist.checks) {
       if (check.state !== 'BLOCKED') continue
       for (const issue of check.problems) {
-        const code: PrintCheckCode = check.code === 'CELLS' && isMeasurementProblem(issue) ? MEASUREMENTS_WARNING : check.code
+        const code: PrintCheckCode = passableCodeOf(check.code, issue, rights) ?? check.code
         problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, words: wordsOf(issue) })
       }
     }
   }
   for (const extra of extras) problems.push({ code: extra.code, class: CHECK_CLASS[extra.code], workOrderNumber: extra.workOrderNumber, words: extra.words })
+  const listed = new Set(problems.map((problem) => problem.code))
   return {
     problems,
     refused: problems.some((problem) => problem.class !== 'WARN'),
-    needsMaterialReason: problems.some((problem) => problem.code === 'MATERIAL'),
-    needsMeasurementReason: problems.some((problem) => problem.code === MEASUREMENTS_WARNING),
+    needsMaterialReason: listed.has('MATERIAL'),
+    overrideCodes: RELEASE_OVERRIDE_CODES.filter((code) => listed.has(code)),
   }
 }
 
@@ -127,10 +134,4 @@ export const PRINT_REFUSED_WORDS = Object.freeze({
 export const MATERIAL_REASON_WORDS = Object.freeze({
   en: 'Material is short: say why the work starts anyway (the reason is kept on the release).',
   it: 'Manca del materiale: scrivi perché il lavoro parte comunque (il motivo resta sul rilascio).',
-})
-
-/** owr-print-override: the words when a made-to-measure unit without its measurements was not given its reason (409). */
-export const MEASUREMENT_REASON_WORDS = Object.freeze({
-  en: 'A made-to-measure piece goes on without its measurements: say why the work starts anyway (the reason is kept on the release).',
-  it: 'Un capo su misura parte senza le sue misure: scrivi perché il lavoro parte comunque (il motivo resta sul rilascio).',
 })

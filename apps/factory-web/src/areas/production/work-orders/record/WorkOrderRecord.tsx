@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
+// owr-ov-b1 (the override kit; BLOCKS B13, B14, B16): a release held only by stops this person may pass asks why, then goes on.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { useT } from '../../../../lib/i18n/provider'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
@@ -121,6 +126,9 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
   const waitingAt = atParam && /^\d+$/.test(atParam) ? Number(atParam) : null
   const prefix = pathname.replace(/\/production\/work-orders\/[^/]+\/?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
+  const tp = useT('production')
+  // owr-ov-b1: the release's passable stops (the server's 409 `override/<CODE>`), with the material reason already given.
+  const [anyway, setAnyway] = useState<{ readonly warnings: OverrideWarning[]; readonly materialReason: string | null } | null>(null)
 
   const [workOrder, setWorkOrder] = useState<Loaded<WorkOrder>>({ status: 'loading' })
   const current = useRef<WorkOrder | null>(null)
@@ -561,7 +569,39 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
     changes: { waiting: workOrderChanges.changes, firstHref: changeBand ? changeHref(changeBand.first.id) : null, review: changeReview.model, busy: changeReview.busy },
   }
 
+  /**
+   * The release (the dialog's Release, with the material reason when it asked one) and — owr-ov-b1 — "Release anyway" (the override
+   * kit's window, with the reason for the stops this person may pass).
+   */
+  const releaseNow = (materialReason: string | null, override: OverrideInput | null) =>
+    void write(
+      async () => {
+        try {
+          const released = await releaseWorkOrder(api, workOrderId, { version: version(), ...(materialReason ? { materialOverride: { reason: materialReason } } : {}), ...(override ? { override } : {}) })
+          setAnyway(null)
+          setNotice({ tone: 'success', words: { key: 'notice.released', params: { batch: released.batchNumber ?? '—' } } })
+          return released
+        } catch (error) {
+          // owr-ov-b1: only stops this person may pass: "Do it anyway…" asks why (the dialog closes; the window opens).
+          const warnings = overrideWarningsOf(error)
+          if (warnings) {
+            setAnyway({ warnings, materialReason })
+            return null
+          }
+          setAnyway(null)
+          // The release's own check found something since the page read it: the page shows the check again.
+          const codes = releaseRefusalCodes(error)
+          if (codes.length === 0) throw error
+          setNotice({ tone: 'danger', words: { key: 'release.refused', params: { count: codes.length } } })
+          return null
+        }
+      },
+      'workOrder',
+      null,
+    )
+
   return (
+    <>
     <WorkOrderRecordView
       model={model}
       thread={thread}
@@ -591,24 +631,7 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
           setDialogProblem(null)
           if (next?.kind === 'reprint') setReprint(null)
         },
-        onRelease: (overrideReason) =>
-          void write(
-            async () => {
-              try {
-                const released = await releaseWorkOrder(api, workOrderId, { version: version(), ...(overrideReason ? { materialOverride: { reason: overrideReason } } : {}) })
-                setNotice({ tone: 'success', words: { key: 'notice.released', params: { batch: released.batchNumber ?? '—' } } })
-                return released
-              } catch (error) {
-                // The release's own check found something since the page read it: the page shows the check again.
-                const codes = releaseRefusalCodes(error)
-                if (codes.length === 0) throw error
-                setNotice({ tone: 'danger', words: { key: 'release.refused', params: { count: codes.length } } })
-                return null
-              }
-            },
-            'workOrder',
-            null,
-          ),
+        onRelease: (overrideReason) => releaseNow(overrideReason, null),
         onMove: (move) => void write(() => moveWorkOrder(api, workOrderId, move, version()), 'workOrder', `notice.${move}`),
         onCancel: (reason) => void write(() => cancelWorkOrder(api, workOrderId, version(), reason), 'workOrder', 'notice.cancelled'),
         onSaveDetails: (details) => {
@@ -733,6 +756,14 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
         // ---- end F-PR-06
       }}
     />
+    {/* owr-ov-b1 (the override kit, BLOCKS B13, B14, B16): the release's passable stops, with a reason kept in the history. */}
+    <DoItAnywayWindow
+      open={anyway !== null}
+      onClose={() => setAnyway(null)}
+      warnings={anyway?.warnings ?? []}
+      act={{ words: tp('release.anyway'), run: (override) => releaseNow(anyway?.materialReason ?? null, override), busy }}
+    />
+    </>
   )
 }
 
