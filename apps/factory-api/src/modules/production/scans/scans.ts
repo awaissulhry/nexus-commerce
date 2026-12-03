@@ -377,7 +377,8 @@ async function startsWorkOrder(caller: CommandCaller, workOrder: ScanHeader, sca
 /**
  * W2a B-W2a-26 hook (modules/quality/holds/checks.ts): a scan of a bundle on hold, or of a work order on hold, is refused
  * with the hold's reason before the database's triggers would (MES-008: "floor devices refuse to start it and show the
- * reason"); not final: it passes once quality releases the hold.
+ * reason"); not final: it passes once quality releases the hold. owr-s5-ov-c1 (C15): a REPORT and new work only — an UNDO and an
+ * approved CORRECTION pass a hold (they mend a count), so neither calls it.
  */
 export async function refuseIfHeld(tools: CommandTools, bundleId: string, workOrderId: string): Promise<void> {
   const held = await holdOnScan(tools.tx, tools.context, { bundleId, workOrderId })
@@ -665,7 +666,9 @@ async function undo(caller: CommandCaller, session: Session, input: UndoInput): 
           const locked = await lockBundleForScan(tx, target.bundleId)
           if (!locked) throw new NotFoundError('Scan not found.')
           await lockBundleScans(tx, context.tenantId, target.siteId, target.bundleId)
-          await refuseIfHeld(tools, target.bundleId, target.workOrderId)
+          // owr-s5-ov-c1 (BLOCKS.md C15, BUG): an UNDO passes a hold (a quality hold, the work order ON_HOLD), as a PAUSE, a HAND_BACK and
+          // the first piece's hold do — a hold stops new work, never the mending of a count (undoRefusal: isMendable; the database's
+          // …_production_mend_on_hold_guards). Before, refuseIfHeld refused it here.
           const current = (await readHeader(tx, target.workOrderId))!
           const operations = await readOperations(tx, current.id)
           const scans = await readBundleScans(tx, target.bundleId)

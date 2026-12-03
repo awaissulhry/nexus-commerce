@@ -771,7 +771,11 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    sent before it once), `…_production_help_call_ask_to_guards` (owr-s5-15, look row W-19, lead 14's yes: between the generated
    schema folder — enum HelpCallAskTo and the nullable HelpCall.askTo — and the policy folder: NEW `factory_help_call_ask_to_check`
    (trigger HelpCall_ask_to, BEFORE UPDATE OF "askTo": the person a floor ask goes to is set when the call is sent, never changed,
-   cleared or filled later; null = by the ask's code)):
+   cleared or filled later; null = by the ask's code)), `…_production_mend_on_hold_guards` (owr-s5-ov-c1, BLOCKS.md C15; no schema
+   folder of its own, its policy folder follows it: an UNDO and a CORRECTION pass a hold, as the first piece's does —
+   OperationScan_awaits_quality_hold RECREATED with the first piece's WHEN; NEW `factory_operation_scan_gate_check` under
+   OperationScan_awaits_hold (UNDO / CORRECTION take the gate lock only and pass ON_HOLD); REDEFINES `factory_operation_scan_check`
+   of `…_followups_stock_w2b_guards` — an UNDO or a CORRECTION also while the work order is ON_HOLD; a REPORT stays refused):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

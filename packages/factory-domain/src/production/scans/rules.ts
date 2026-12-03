@@ -416,6 +416,13 @@ const workOrderNotOpen = (workOrder: { readonly number: string; readonly status:
 
 export const isOpen = (status: WorkOrderStatus): boolean => CUTTABLE_STATUSES.includes(status)
 
+/**
+ * owr-s5-ov-c1 (BLOCKS.md C15, BUG): a count is MENDED — a report undone, a correction approved — while its work order is released, in
+ * progress or ON HOLD. A hold stops new work (a report, a start), never the mending of a count: as a PAUSE, a HAND_BACK and the first
+ * piece's hold (quality/inprocess HOLD_FREE_SCAN_KINDS) already do. The database says the same (…_production_mend_on_hold_guards).
+ */
+export const isMendable = (status: WorkOrderStatus): boolean => isOpen(status) || status === 'ON_HOLD'
+
 // ---- the cap ---------------------------------------------------------------------------------------------------------------------------
 
 export interface BundleFacts {
@@ -617,7 +624,8 @@ export function undoRefusal(facts: UndoFacts): ScanRefusal | null {
   const target = facts.target
   if (!target) return unknownScanRefusal()
   if (target.kind !== 'REPORT') return refusal('NOT_A_REPORT', 'Only a report is undone on the floor; this is an undo or an office correction.', 'Ask a correction instead.')
-  if (!isOpen(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
+  // owr-s5-ov-c1 (C15): a work order ON_HOLD lets the undo pass (isMendable).
+  if (!isMendable(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
   if (voidedIds(facts.scans).has(target.id)) return refusal('VOIDED_ALREADY', 'This report was undone or corrected already.', 'Discard it.')
   if (target.deviceId !== facts.deviceId || !isOwn(target, facts.viewer)) {
     return refusal('NOT_YOURS', facts.viewer.scanSubject === 'STATION' ? 'This report was taken at another station or on another tablet.' : 'This report is not yours on this tablet.', 'Ask your team leader.')
@@ -716,7 +724,8 @@ export function correctionApprovalRefusal(facts: CorrectionApprovalFacts): ScanR
   if (facts.approverInvolved) return selfApprovalRefusal()
   const target = facts.target
   if (!target) return unknownScanRefusal()
-  if (!isOpen(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
+  // owr-s5-ov-c1 (C15): a work order ON_HOLD lets the approval pass (isMendable).
+  if (!isMendable(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
   if (voidedIds(facts.scans).has(target.id)) return refusal('TARGET_VOIDED', 'The scan it corrects was undone or corrected since it was asked.', 'Refuse it; the floor asks again on the scan that stands now.')
   return correctionCountsRefusal(facts, target)
 }

@@ -10,8 +10,9 @@ import { reasonWords } from '../../../platform/reasons/service'
  * refuse the same with a check_violation (B-W2a-26; QHS-074, MES-008: "floor devices refuse to start it and show the
  * reason"). One named hook per module, called inside that module's command, after its own locks:
  *
- *   holdOnScan      modules/production/scans: a report or undo of a bundle (and the office's approved correction):
- *                   the work order ON_HOLD (its hold reason), a hold of the bundle or of its work order.
+ *   holdOnScan      modules/production/scans: a report of a bundle (and the floor's start, a photo, a ticked step): the work
+ *                   order ON_HOLD (its hold reason), a hold of the bundle or of its work order. owr-s5-ov-c1 (C15): an undo and an
+ *                   approved correction pass a hold (they mend a count), so they no longer call it.
  *   holdOnIssue     modules/inventory/issue (and a disposition's ISSUE): a hold of the lot, the hide or the work order;
  *                   a work order ON_HOLD.
  *   holdOnPacking   modules/shipping/packing: garments put into a parcel, a serial packed, the shipment PACKED: a hold of
@@ -89,7 +90,7 @@ export interface HoldRefusal {
 
 const SCAN_FIX = 'Put the bundle aside and ask quality: the hold is released in the office.'
 
-/** A scan of a bundle (report, undo, an approved correction): its work order ON_HOLD, a hold of the bundle or the work order. */
+/** A scan of a bundle (a report; owr-s5-ov-c1: never an undo or an approved correction): its work order ON_HOLD, a hold of the bundle or the work order. */
 export async function holdOnScan(tx: Tx, context: RequestContext, subject: { readonly bundleId: string; readonly workOrderId: string }): Promise<HoldRefusal | null> {
   const tenantId = tenantOf(context)
   await waitForGates(tx, tenantId, [subject.workOrderId])
