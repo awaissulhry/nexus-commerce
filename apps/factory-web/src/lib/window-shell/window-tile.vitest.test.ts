@@ -24,11 +24,11 @@ describe('owr-b-10 — the window icon tile', () => {
     expect(renderToStaticMarkup(createElement(WindowTitle, { icon: Paperclip, children: 'x' }))).toContain('class="fw-wtile fw-dept-tone-slate"')
   })
 
-  it('the factory Modal draws it only when a window names its icon; the DS Modal and packages/ui stay as they are', () => {
+  it('the factory Modal draws it when a window names its icon or (owr-b-63, P round 36) its title\'s words give one; the DS Modal and packages/ui stay as they are', () => {
     const parts = source('../i18n/ds-parts.tsx')
     expect(parts).toContain('export type ModalProps = ComponentPropsWithoutRef<typeof DsModal> & { readonly icon?: LucideIcon | null; readonly tone?: WindowTone }')
-    expect(parts).toContain('title={icon && title != null ? (')
-    expect(parts).toContain('<WindowTitle icon={icon} tone={tone}>')
+    expect(parts).toContain('title={tile && title != null ? (')
+    expect(parts).toContain('<WindowTitle icon={tile} tone={tone ?? auto?.tone}>')
     // the DS Modal's title takes a node (why no packages/ui change is needed)
     expect(source('../../../../../packages/ui/src/components/Modal.tsx')).toMatch(/title\?: ReactNode/)
   })
