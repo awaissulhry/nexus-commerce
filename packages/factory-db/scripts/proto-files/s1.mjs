@@ -183,7 +183,7 @@ function voice(words, seconds) {
 const rows = []
 const put = (key, originalName, contentType, bytes, extra) => {
   writeFileSync(join(OUT, originalName), bytes)
-  rows.push({ key, path: `seed-proto/files/s1/${originalName}`, originalName, contentType, sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), ...extra })
+  rows.push({ key, path: `s1/${originalName}`, originalName, contentType, sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), ...extra })
   console.log(`${key.padEnd(18)} ${originalName.padEnd(30)} ${wordsOf(bytes.length).padStart(8)}`)
 }
 
@@ -204,9 +204,9 @@ put('pdf:t2-leather', 'Leather-samples-2027.pdf', 'application/pdf', await sized
 const airbag = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800"><rect width="600" height="800" fill="${BACKGROUND}"/><g transform="translate(60 40) scale(4)">${suitFront(PAL.blueWhite, 'airbag')}</g></svg>`)).png().toBuffer()
 put('pdf:t5-airbag', 'Airbag-suit-spec.pdf', 'application/pdf', await sized('640 KB', (pad) => pdf('Airbag suit 2028 — first spec', ['New model 2028: a one-piece suit with an airbag in the back hump.', 'First sample to test in January.', 'Leather 1.2 mm; stretch panels at the knees and the back.'], airbag, pad)), { pages: 1 })
 
-put('photo:0107-dina', 'Suit-3-design.jpg', 'image/jpeg', await photo(PAL.blueWhite, 'Suit 3 — the design'), { px: [900, 1200] })
-put('photo:0104-sam', 'Print-done-0104.jpg', 'image/jpeg', await photo(PAL.teal, 'The print is done'), { px: [900, 1200] })
-put('photo:t5-bianca', 'Airbag-colours-idea.jpg', 'image/jpeg', await photo(PAL.blueWhite, 'Our first idea for the colours'), { px: [900, 1200] })
+put('photo:0107-dina', 'Suit-3-design.jpg', 'image/jpeg', await photo(PAL.blueWhite, 'Suit 3 — the design'), { px: { width: 900, height: 1200 } })
+put('photo:0104-sam', 'Print-done-0104.jpg', 'image/jpeg', await photo(PAL.teal, 'The print is done'), { px: { width: 900, height: 1200 } })
+put('photo:t5-bianca', 'Airbag-colours-idea.jpg', 'image/jpeg', await photo(PAL.blueWhite, 'Our first idea for the colours'), { px: { width: 900, height: 1200 } })
 
 writeFileSync(MANIFEST, `${JSON.stringify(rows, null, 2)}\n`)
 console.log(`manifest-s1.json: ${rows.length} files, ${wordsOf(rows.reduce((sum, row) => sum + row.sizeBytes, 0))} in all`)
