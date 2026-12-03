@@ -82,6 +82,7 @@ export async function readLineRoutes(caller: CommandCaller, orderId: string): Pr
         version: entry.row?.version ?? null,
         styleId: entry.styleId,
         floorChanged: extras.floorChanged.has(entry.lineId),
+        floorChange: extras.floorChanges.get(entry.lineId) ?? null, // owr-s5-f2 (FLOOR finish audit row 6)
       })),
     }
     return { view, pictures: extras.pictures }

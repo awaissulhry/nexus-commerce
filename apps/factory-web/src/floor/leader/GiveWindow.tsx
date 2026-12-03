@@ -9,6 +9,8 @@ import { basketNameOf } from '../basket/model' // owr-s5-17 (W-82 (4)): the wind
 import { BASKET_NS } from '../basket/parts'
 import { problemWordsOf } from '../basket/refusal'
 import { undoStore } from '../basket/undo/store'
+import { addSent, sentEntryOf } from '../me/sent-log' // owr-s5-f2: My record keeps a give (device only)
+import { FLOOR_GIVE_KIND } from '../me/record'
 import { giveBasketsOf, givePeopleOf, holderOf, holdsToneOf, namesNoWorkers, personLabel } from './give'
 import { GiveWindowView, type GiveAction } from './view/GiveWindowView'
 
@@ -78,6 +80,8 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged }: { re
       return setSaid(problemWordsOf(answer.problem, tb))
     }
     feedback('success')
+    // owr-s5-f2 (FLOOR finish audit row 4; P fplus.js:229 "Given to · — → Petra Printer"): My record keeps the give, on this device only.
+    addSent(sentEntryOf(FLOOR_GIVE_KIND, { code }, answer.value.assignment.id, me.worker.id, new Date(), { code, givenTo: personLabel(person, index, words) }))
     undoStore.put(me.worker.id, {
       kind: 'give',
       code,

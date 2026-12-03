@@ -18,6 +18,10 @@ import { departmentsOf } from '../baskets/board-store'
 import { orderHeadsOf } from '../baskets/team'
 import { refuse } from '../calls/access'
 import { customerCodesOf } from '../dispatch/world'
+
+/** owr-s5-f2: a step's names by locale (a JSON object of words; anything else: none). */
+const stepWordsOf = (value: Prisma.JsonValue | null): Record<string, string> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== '')) : {}
 import { wipFor } from '../scans/progress'
 import { peopleWhoMayBeNamed } from '../onbehalf/report'
 import { floorOf, officeOf, refuse as refuseScan, ScanRefusedError, systemView } from '../scans/access'
@@ -134,7 +138,7 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
     const styleRows = workOrders.length === 0 ? [] : await db.style.findMany({ where: { id: { in: [...new Set(workOrders.map((workOrder) => workOrder.styleId))] } }, select: { id: true, code: true, name: true } })
     const styles = new Map(styleRows.map((style) => [style.id, style.code]))
     const styleNames = new Map(styleRows.map((style) => [style.id, style.name]))
-    const steps: { operationId: string; workOrderId: string; name: string; department: (typeof departments)[number] | null; waiting: number; done: number }[] = []
+    const steps: { operationId: string; workOrderId: string; name: string; nameI18n: Record<string, string>; department: (typeof departments)[number] | null; waiting: number; done: number }[] = []
     const lots: { workOrderSizeId: string; workOrderId: string; model: string; modelName: string | null; size: string; quantity: number; bundleSize: number | null; perStep: { operationId: string; done: number; waiting: number }[]; salesOrderId: string | null }[] = []
     // owb-fl-lm8: each cell's order (its line's), for the lot's picture.
     const orderOfCell = new Map(
@@ -146,13 +150,15 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
       const operations = await readOperations(db, workOrder.id)
       if (query.operationId && !operations.some((operation) => operation.id === query.operationId)) continue
       const wip = await wipFor(db, workOrder)
-      const facts = new Map((await db.workOrderOperation.findMany({ where: { workOrderId: workOrder.id }, select: { id: true, routingOperation: { select: { departmentId: true } }, libraryOperation: { select: { departmentId: true } } } })).map((row) => [row.id, row]))
+      // owr-s5-f2 (FLOOR finish audit row 5; P floor.js:28 `myOp.ur`, lines.js:30-31 FL(op)): + each step's translated names (the routing
+      // step's, else its library operation's), so an Urdu floor reads the step in Urdu over its English.
+      const facts = new Map((await db.workOrderOperation.findMany({ where: { workOrderId: workOrder.id }, select: { id: true, routingOperation: { select: { departmentId: true, nameI18n: true } }, libraryOperation: { select: { departmentId: true, nameI18n: true } } } })).map((row) => [row.id, row]))
       const shown = wip.operations.filter((operation) => operation.scanRequired && (!query.operationId || operation.operationId === query.operationId))
       for (const operation of shown) {
         const kind = operations.find((entry) => entry.id === operation.operationId)?.workCentreKind ?? 'SEWING'
         const fact = facts.get(operation.operationId)
         const look = departmentOfStep({ routingDepartmentId: fact?.routingOperation?.departmentId ?? null, operationDepartmentId: fact?.libraryOperation?.departmentId ?? null, workCentreKind: kind }, departments)
-        steps.push({ operationId: operation.operationId, workOrderId: workOrder.id, name: operation.name, department: look ? (departments.find((department) => department.id === look.id) ?? null) : null, waiting: operation.waiting, done: operation.good })
+        steps.push({ operationId: operation.operationId, workOrderId: workOrder.id, name: operation.name, nameI18n: stepWordsOf(fact?.routingOperation?.nameI18n ?? fact?.libraryOperation?.nameI18n ?? null), department: look ? (departments.find((department) => department.id === look.id) ?? null) : null, waiting: operation.waiting, done: operation.good })
       }
       // owb-fl-lm11: the cells' ACTIVE bundles (one bundle's pieces of each lot).
       const bundles = await db.bundle.findMany({ where: { workOrderId: workOrder.id, status: 'ACTIVE' }, select: { workOrderSizeId: true, quantity: true, status: true } })

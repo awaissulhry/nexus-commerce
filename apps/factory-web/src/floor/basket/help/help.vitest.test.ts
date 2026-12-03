@@ -153,6 +153,14 @@ describe('owb-fl8 — the tiles and who answers an ask (settle 5)', () => {
     expect(askStateKey(flag({ state: 'SENT' }))).toBe('ask.state.asked')
     expect(askStateKey(flag({ state: 'ON_THE_WAY' }))).toBe('ask.state.taken')
     expect(askStateKey(flag({ state: 'SOLVED' }))).toBe('ask.state.answered')
+    // owr-s5-f2 (FLOOR finish audit row 3; P fplus.js:50 ASK_STATE.cust): an OPEN ask the office passed to the customer
+    expect(askStateKey({ ...flag({ state: 'ON_THE_WAY' }), withCustomer: true })).toBe('ask.state.customer')
+    expect(askStateKey({ ...flag({ state: 'SENT' }), withCustomer: true })).toBe('ask.state.customer')
+    expect(askStateKey({ ...flag({ state: 'SOLVED' }), withCustomer: true })).toBe('ask.state.answered')
+    expect(askStateKey({ ...flag({ state: 'SENT' }), withCustomer: false })).toBe('ask.state.asked')
+    // its words in the three languages of the phone (P fplus.js:30 withCust: 'With the customer', 'گاہک کے پاس')
+    expect(word(en, 'ask.state.customer')).toBe('With the customer')
+    expect(word(it_, 'ask.state.customer')).toBe('Dal cliente')
   })
 
   it('has words for every code in both languages (the floor shows its own words, never the code)', () => {

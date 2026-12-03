@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, CheckCheck, Hourglass, MessageSquareText, Play, UserCheck } from 'lucide-react'
+import { Check, CheckCheck, Hourglass, MessageSquareText, Play, Send, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
@@ -81,8 +81,9 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
                 </p>
               ) : null}
             </div>
-            <span className="fw-h2-chip" data-tone={stateKey === 'ask.state.asked' ? 'warning' : answered ? 'success' : 'info'}>
-              {stateKey === 'ask.state.asked' ? <Hourglass aria-hidden /> : answered ? <Check aria-hidden /> : <Play aria-hidden />}
+            {/* owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): "With the customer" — violet, the send icon. */}
+            <span className="fw-h2-chip" data-tone={stateKey === 'ask.state.asked' ? 'warning' : answered ? 'success' : stateKey === 'ask.state.customer' ? 'violet' : 'info'}>
+              {stateKey === 'ask.state.asked' ? <Hourglass aria-hidden /> : answered ? <Check aria-hidden /> : stateKey === 'ask.state.customer' ? <Send aria-hidden /> : <Play aria-hidden />}
               {fw(stateKey)}
             </span>
           </div>

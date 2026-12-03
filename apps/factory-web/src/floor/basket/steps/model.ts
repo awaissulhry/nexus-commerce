@@ -1,5 +1,5 @@
 import type { Department } from '../../../lib/department/model'
-import { recordDeptOf, type SentBasket } from '../../me/record'
+import { recordDeptOf, type RecordDept, type SentBasket } from '../../me/record'
 import type { BasketStep } from '../api'
 import { deptOf, readyOf } from '../model'
 
@@ -273,6 +273,21 @@ export function routeViewOf(steps: readonly BasketStep[], draft: RouteDraft, loc
     changed,
     canSave: changed && draft.why !== null,
   }
+}
+
+/**
+ * owr-s5-f2 (FLOOR finish audit row 4; P fsteps.js:101 `log({ what:'Route changed', from:stepsWord(rest), to:stepsWord(next) })`): the
+ * steps still to come as a route view shows them — the kept ones in order, the added departments before the last step, the last — as
+ * My record's departments (me/record.ts recordDeptOf), for the device's own record.
+ */
+export function routeStepsOf(view: RouteView, adds: readonly string[], deptById: (id: string) => Department | null): RecordDept[] {
+  const kept = view.ahead.filter((step) => !step.skipped).map((step) => step.dept)
+  const added = adds.map(deptById)
+  const last = view.last && !view.last.skipped ? [view.last.dept] : []
+  return [...kept, ...added, ...last].flatMap((dept) => {
+    const one = recordDeptOf(dept)
+    return one ? [one] : []
+  })
 }
 
 /** Turn a step's skip (twice = as it was). The last step is never turned. */

@@ -224,6 +224,14 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
       { key: 'pieces', value: '1' },
     ])
     expect(designSheetOf(DESIGN, 'en').measurements[0]!.name).toBe('Chest')
+    // owr-s5-f2 (FLOOR finish audit row 7, the lead's A; P ui.js:300 `[['Size', it.size]]`): no table for this size → its size there
+    expect(designSheetOf(DESIGN, 'en').sizeOnly).toBeNull()
+    expect(designSheetOf({ ...DESIGN, measurements: [] }, 'en').sizeOnly).toBe('52')
+    expect(designSheetOf({ ...DESIGN, measurements: [], details: { ...DESIGN.details, size: null } }, 'en').sizeOnly).toBeNull()
+    const sized = drawBody({ load: { state: 'ready', design: { ...DESIGN, measurements: [] } } })
+    expect(sized).toMatch(/<td>Size<\/td><td><bdi>52<\/bdi><\/td>/)
+    expect(sized).not.toContain('No measurements for this size yet.')
+    expect(drawBody({ load: { state: 'ready', design: { ...DESIGN, measurements: [], details: { ...DESIGN.details, size: null } } } })).toContain('No measurements for this size yet.')
     // step 16: Pieces is the order line's quantity; a basket with no order line: not decided yet (null)
     expect(designSheetOf({ ...DESIGN, details: { ...DESIGN.details, pieces: 40 } }, 'en').details.find((row) => row.key === 'pieces')!.value).toBe('40')
     expect(designSheetOf({ ...DESIGN, details: { ...DESIGN.details, pieces: null } }, 'en').details.find((row) => row.key === 'pieces')!.value).toBeNull()
@@ -244,7 +252,8 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
   })
 
   it('no approved measurements: one line that says so; reading, no network and failed say so in the window (Try again)', () => {
-    expect(drawBody({ load: { state: 'ready', design: { ...DESIGN, measurements: [] } } })).toContain('No measurements for this size yet.')
+    // owr-s5-f2 (pin moved; FLOOR finish audit row 7, the lead's A): no table but a size → "Size · 52" (P ui.js:300); no size → the line.
+    expect(drawBody({ load: { state: 'ready', design: { ...DESIGN, measurements: [], details: { ...DESIGN.details, size: null } } } })).toContain('No measurements for this size yet.')
     expect(drawBody({ load: { state: 'reading' } })).toContain('Reading the design…')
     expect(drawBody({ load: { state: 'offline' } })).toContain('No network: the design shows when it is back.')
     const failed = drawBody({ load: { state: 'failed', words: null } })
@@ -409,7 +418,8 @@ describe('step 11b — the office chain names each lot by its model, with its pi
   it('the lot row, the cell\'s words and the count bar say the model\'s name; every lot draws the picture part', () => {
     expect(view).toContain('<span className="fw-ch-model">{lotNameOf(lot)}</span>')
     expect(view).toContain('<OrderPic id={lot.workOrderSizeId} number={lotNameOf(lot)} picture={lot.picture ?? null} size="line" />')
-    expect(view).toContain("t('sel.name', { model: lotNameOf(selected.lot), size: selected.lot.size, step: selected.step.name })")
+    // owr-s5-f2 (pin moved; FLOOR finish audit row 5): the step's name in the reader's language (its own translation, else the routing's).
+    expect(view).toContain("t('sel.name', { model: lotNameOf(selected.lot), size: selected.lot.size, step: stepName(selected.step) })")
     expect(src('../areas/production/chains/api.ts')).toContain('modelName: z.string().nullable().optional(),')
     expect(officeLotNameOf({ model: 'SEED-JKT-02 BLK', modelName: 'Hoodie (made up)' })).toBe('Hoodie (made up)')
     expect(officeLotNameOf({ model: 'SEED-JKT-02 BLK', modelName: ' ' })).toBe('SEED-JKT-02 BLK')
