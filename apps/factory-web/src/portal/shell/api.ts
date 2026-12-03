@@ -178,10 +178,11 @@ const partnerMessage = z.object({
   correctedBy: z.object({ id: z.string(), at: z.string() }).nullable().optional().catch(undefined),
   at: z.string(),
   // owb-po6.4 (server po2.3): a quiet line — a SYSTEM line of the factory's or your team's change, drawn from its key and args (no bubble).
-  event: z.object({ key: z.string(), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1), whom: z.object({ name: z.string().nullable(), you: z.boolean().optional(), hidden: z.boolean().optional() }).passthrough().nullable().optional().catch(undefined) /* owr-s1-5: a person line's face (never args.whom on the portal) */ }).nullable().optional().catch(undefined),
+  event: z.object({ key: z.string(), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1), whom: z.object({ name: z.string().nullable(), you: z.boolean().optional(), hidden: z.boolean().optional() }).passthrough().nullable().optional().catch(undefined) /* owr-s1-5: a person line's face (never args.whom on the portal) */, who: z.object({ name: z.string().nullable(), you: z.boolean().optional(), hidden: z.boolean().optional() }).passthrough().nullable().optional().catch(undefined) /* owr-s1-c2: who made it, when the portal may name them */, line: z.object({ words: z.string(), pieces: z.number().int() }).nullable().optional().catch(undefined) /* owr-s1-c2 */ }).nullable().optional().catch(undefined),
   // owr-s1-5 (S1-contract § 3; owr-s1-2): deleted for everyone (`deleted: { at }`; never its old text on the portal) and the writer's profile key.
   deleted: z.object({ at: z.string() }).nullable().optional().catch(undefined),
   authorFaceKey: z.string().nullable().optional().catch(undefined),
+  authorRole: z.object({ en: z.string(), it: z.string() }).nullable().optional().catch(undefined), // owr-s1-c2 (walk W3): a named factory writer's role
   // owr-s1-7b (S1-contract § 4 "Mentions"): the people of this chat the message names, as faces (a hidden face carries no name).
   mentions: z.array(z.object({ name: z.string().nullable().catch(null), you: z.boolean().catch(false), hidden: z.boolean().catch(false) }).passthrough()).optional().catch(undefined),
 })

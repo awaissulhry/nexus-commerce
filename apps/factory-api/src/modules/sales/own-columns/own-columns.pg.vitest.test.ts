@@ -6,7 +6,9 @@ import { OWN_COLUMN_WORDS } from '@nexus/factory-domain/sales/own-columns/rules'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
-import { callerFor } from '../../../core/command'
+import { callerFor, command } from '../../../core/command'
+import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owr-s1-c2
+import { ensureThread, writeMessage } from '../../../platform/threads/threads' // owr-s1-c2
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
@@ -312,7 +314,7 @@ describe('quiet lines (owb- po2.3)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(JSON.stringify(feed)).not.toContain('Made-up office note')
   })
 
-  it('owb-po-f1b: the office feed names who caused a quiet line; THE WALL: the portal feed never reads who (no who, no actorId)', async () => {
+  it('owb-po-f1b: the office feed names who caused a quiet line; THE WALL: the portal feed reads who only by THE face rule (owr-s1-c2: a name + you, never an id)', async () => {
     const buyerId = (await one<{ id: string }>('SELECT id FROM "User" WHERE "tenantId" = $1 AND email = $2', [T, people.buyer])).id
     // The buyer's columns of the case above: the person is kept beside the side.
     expect((await quietOf(order.id)).some((line) => line.eventArgs.by === 'CUSTOMER' && line.eventArgs.actorId === buyerId)).toBe(true)
@@ -325,10 +327,47 @@ describe('quiet lines (owb- po2.3)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const portal = (feed.messages as Json[]).filter((message) => message.event)
     expect(portal.length).toBeGreaterThan(0)
     for (const message of portal) {
-      expect(message.event).not.toHaveProperty('who')
+      // owr-s1-c2: the reader's own column (THE face rule names the reader): { name, you: true }; never an id, never another key.
+      expect(message.event.who === null || Object.keys(message.event.who).sort().join() === 'name,you').toBe(true)
       expect(message.event.args).not.toHaveProperty('actorId')
     }
+    expect(portal.some((message) => message.event.who?.you === true)).toBe(true)
     expect(JSON.stringify(portal)).not.toContain(buyerId)
+  })
+
+  // owr-s1-c2 (finish audit CHAT row 2, the lead's word 12-03; prototype chat.js:47 sysLine, core.js:491 "Sam Sales added a line: …"):
+  // THE WALL moves only that far — the portal's feed names who made a quiet line when THE face rule names them for the reader (an
+  // office person the owner gave to the customer, the reader), as a name + you only; an office person not given to it stays the side.
+  it('owr-s1-c2: the portal names an office person only once given to the customer (a name, never an id); the line\'s words', async () => {
+    // A made-up office person (an OFFICE user, active: the pool's guard G11).
+    const office = { id: newId(), displayName: 'Sam Sales (made up)' }
+    await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) =>
+      client.user.create({ data: { id: office.id, email: 'sam.sales@own-columns.example.com', displayName: office.displayName, locale: 'en', status: 'ACTIVE' }, select: { id: true } }),
+    )
+    const caller = callerFor(h.database, { audience: 'office', tenantId: T, actorId: office.id, grants: [], requestId: newId() })
+    const between = () => command(caller, { name: 'test.note', input: { test: newId() } }, async (tools) => {
+      const { thread } = await ensureThread(tools, { type: 'SalesOrder', id: order.id }, office.id)
+      return (await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'USER', id: office.id, name: office.displayName }, bodyText: 'Made-up: between two quiet lines.' })).id
+    })
+    const quiet = async (eventKey: 'quiet.lineAdded' | 'quiet.lineChanged') => {
+      await between()
+      return (await command(caller, { name: 'orders.amend', input: { test: newId() } }, async (tools) => writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, eventKey, eventArgs: { lineId: order.lineId }, actorId: office.id }))).result!
+    }
+    const portalEvent = async (messageId: string): Promise<Json> => ((await ok(browsers.buyer, 'GET', `/portal/threads/SalesOrder/${order.id}`)).messages as Json[]).find((message) => message.id === messageId)!.event
+    const words = await one<{ description: string | null; quantity: number; style: string; colour: string }>(`SELECT l.description, l.quantity, s.name AS style, c.name AS colour FROM "SalesOrderLine" l JOIN "Style" s ON s.id = l."styleId" JOIN "Colourway" c ON c.id = l."colourwayId" WHERE l.id = $1`, [order.lineId])
+    const line = { words: words.description?.trim() || [words.style, words.colour].filter((part) => part && part.trim() !== '').join(' '), pieces: words.quantity }
+
+    const before = await portalEvent(await quiet('quiet.lineAdded'))
+    expect(before).toMatchObject({ key: 'quiet.lineAdded', who: null, line })
+    expect(before.args).not.toHaveProperty('actorId')
+    expect(JSON.stringify(before)).not.toContain(office.id)
+
+    await admin(`INSERT INTO "PartyOfficePerson" (id, "tenantId", "companyId", "partyId", "userId", version) VALUES ($1, $2, $3, $4, $5, 1)`, [newId(), T, companyA, P1, office.id])
+    const after = await portalEvent(await quiet('quiet.lineChanged'))
+    expect(after.who).toEqual({ name: office.displayName, you: false })
+    expect(after.line).toEqual(line)
+    expect(JSON.stringify(after)).not.toContain(office.id)
+    expect(JSON.stringify(after)).not.toMatch(/price|amount|unitPrice/i)
   })
 
   it('a draft writes none (silent for a draft)', async () => {

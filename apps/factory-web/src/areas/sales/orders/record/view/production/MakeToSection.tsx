@@ -86,7 +86,9 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
   // for approval]" (its state, the band's Design tag) with "Design change: open the chat" (the thread's Reply box), and the head counts
   // the lines; the styles' patterns and the customer's tech pack stay below (working facts and doors).
   const f = useFlowWords()
-  const designKey = model.flow?.design.state ?? 'NONE'
+  // owr-s2-f1: HELP (the designer helps) is not sent for approval yet — P rec.js dstate draws it as "Not sent for approval".
+  const designState = model.flow?.design.state ?? null
+  const designKey = designState === null || designState === 'HELP' ? 'NONE' : designState
   const designAnswer = model.flow ? (
     <>
       {f('owr.make.design')} <Tag tone={DESIGN_TONE[designKey]}>{f(`owr.make.state.${designKey}`)}</Tag>

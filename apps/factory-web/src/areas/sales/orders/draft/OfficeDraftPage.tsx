@@ -31,7 +31,7 @@ import { useConfirmOrder } from './use-confirm-order' // owb-of5 step 4: the ONE
 import { OfficeDraftView } from './view/OfficeDraftView'
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 // ---- owb-of5 step 1 (L3: Draft and Sent keep this page; of5 puts the order band on it): the band's read (owb-of1 Shape) and the picture's ports
-import { readRequestBand, type RequestBand } from '../record/band/api'
+import { giveToCustomersDesigner, readRequestBand, type RequestBand } from '../record/band/api'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../../lib/record-picture/order-picture'
 import { draftPictureUpload } from '../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
@@ -353,6 +353,22 @@ function OfficeDraftContainer() {
       .finally(() => setRestrictBusy(false))
   }
   // ---- end owr-s2-fl4 row 10
+
+  // ---- owr-s2-f1 (finish row 3; prototype rec.js:104 + core.js:746 designHelp): Give the graphics to the designer — ONE press: the request
+  // goes to its customer's Factory designer (POST /sales/orders/designer, no person), then the band again (withDesigner: the band's HELP).
+  const [giveBusy, setGiveBusy] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null })
+  const giveDesigner = () => {
+    const current = recordRef.current
+    if (!current || giveBusy.busy) return
+    setGiveBusy({ busy: true, problem: null })
+    giveToCustomersDesigner(api, { kind: 'REQUEST', id: current.request.id })
+      .then(() => {
+        setGiveBusy({ busy: false, problem: null })
+        readOffice(current.request.id)
+      })
+      .catch((error: unknown) => setGiveBusy({ busy: false, problem: isApiError(error) && error.message ? error.message : 'give.failed' }))
+  }
+  // ---- end owr-s2-f1
 
   // ── the header (the mail, Date and delivery) ──────────────────────────────────────────────────────────────────────────
   const saveHeader = useCallback(
@@ -728,6 +744,8 @@ function OfficeDraftContainer() {
         styleWin: styleWin ? { ...styleWin, held: styleHeld(styleWin.draft) } : null,
         done,
         band, // owb-of5
+        // owr-s2-f1 (finish row 3): Give the graphics to the designer — one press (orders.manage, as Add people), then the band again.
+        designerGive: record && manages ? { busy: giveBusy.busy, problem: giveBusy.problem, onGive: giveDesigner } : null,
         mayPeople: manages, // owr-s2-38 step 1 (S2-17): People's "+ Add people" — orders.manage, as the confirmed order's People (model.can.manage)
         tabs: recordTabs(abilitiesOf(session.permissions)), // owr-s2-4 (C-O7): the order page's tabs, by the ONE rule (the designer: no Money, no Shipments)
         picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices, upload: pictureUpload /* owr-s2-13 */ } : null, // owb-of5

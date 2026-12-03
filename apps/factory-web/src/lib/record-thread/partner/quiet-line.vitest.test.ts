@@ -54,7 +54,7 @@ describe('the person lines, whole: name · "you" · "a factory person"', () => {
     expect(officeQuietLineOf({ key: 'quiet.personTakenOut', args: { by: 'FACTORY' }, count: 1, who: 'Otto Owner', whom: { name: 'Dina Designer' } }, en)).toBe('Otto Owner removed Dina Designer')
     expect(officeQuietLineOf({ ...added({ name: 'Bianca Brand' }), who: 'Sam Sales' }, it_)).toBe('Sam Sales ha aggiunto Bianca Brand')
   })
-  it('portal: the side, never a person who did it; a factory person not given to the brand is never named', async () => {
+  it('portal, when the read names nobody (no `who`): the side; a factory person not given to the brand is never named', async () => {
     const { quietLineOf } = await import('./quiet')
     expect(quietLineOf(added({ name: 'Bianca Brand', you: true }), partner)).toBe('The factory added you')
     expect(quietLineOf(added({ name: null, hidden: true }), partner)).toBe('The factory added a factory person')

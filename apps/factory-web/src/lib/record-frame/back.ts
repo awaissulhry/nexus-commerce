@@ -9,7 +9,10 @@
 export interface BackPlace {
   readonly href: string
   readonly kind: BackKind
-  /** The customer's name when the place is this order's customer page (else absent: the kind's word says it). */
+  /**
+   * The place's own name: the name it gave itself when it was open (owr-b-59, place-names.ts: an order's number, a customer's name,
+   * a menu page's label), or this order's customer's; absent: the kind's word says it.
+   */
   readonly name?: string
 }
 
@@ -73,4 +76,17 @@ export function backPlaceOf(previous: readonly (string | null | undefined)[], in
     return { href, kind: place.kind }
   }
   return null
+}
+
+/**
+ * owr-b-58 (FINISH row 1, part 3) — the office frame's own rule for a band that gives a plain Back link (`<Link href={list}>word</Link>`):
+ * where it goes now. Null: the page's own link stays as it is — nothing before, or the record is a QUERY on its own Back's page (its
+ * address cannot name it: `here` would be the list itself). `ownWord`: the place IS the page's own Back place (its list with the tab
+ * or filter the person had), so the page's own word stays; else the place's word.
+ */
+export function cameFromBack(ownHref: string, pathname: string, place: BackPlace | null): { readonly href: string; readonly ownWord: boolean } | null {
+  const pathOf = (href: string) => new URL(href, 'http://office.invalid').pathname.replace(/\/+$/, '') || '/'
+  const own = pathOf(ownHref)
+  if (!place || own === pathOf(pathname)) return null
+  return { href: place.href, ownWord: pathOf(place.href) === own }
 }

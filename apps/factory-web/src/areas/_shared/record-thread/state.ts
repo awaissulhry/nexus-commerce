@@ -18,7 +18,8 @@ export interface ServerThread {
   status: 'loading' | 'ready' | 'error' | 'forbidden'
   /** tw- W2.4 (B6): forbidden only until the person confirms it is them (the second step): the feed says how. */
   stepUp?: boolean
-  thread: { status: 'OPEN' | 'CLOSED'; version: number; partyId: string | null } | null
+  /** owr-s1-c2 (N10): + its id — a read mark names a message of THIS thread only. */
+  thread: { id?: string; status: 'OPEN' | 'CLOSED'; version: number; partyId: string | null } | null
   /** Oldest first. B-TH-255: the office read's messages (erased, an inbound mail's files not kept). */
   messages: OfficeMessage[]
   cursor: string | null

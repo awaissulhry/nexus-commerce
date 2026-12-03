@@ -34,6 +34,7 @@ import { CompanyFinder } from '../../scope/view/CompanyFinder'
 import { companySwitchHref } from '../../switcher/switcher-model'
 import { OfficeChatButton } from '../chat/OfficeChatButton'
 import { OfficeChatPanel, OfficeChatPanelHost } from '../chat/OfficeChatPanel'
+import { useRememberPlace } from '../../../lib/record-frame/place-names' // owr-b-59
 // ---- end owr-b-3
 
 /**
@@ -184,6 +185,10 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   // owr-b-9 (O13): the page's place comes from `places` when the rail leaves areas out (the designer), else from the rail's navigation.
   const places = useMemo(() => (model.places ? translateNav(model.places, named) : nav), [model.places, nav, named])
   const place = findAreaNavPlace(places, model.path)
+  // owr-b-59 (row 2; P backWord: a page's menu label): a menu page names itself ("Teams", "Our warehouses"); a record under it gets
+  // its list's label WEAKLY ("Materials", P listPageOf) — never over the record's own name (an order's number, written first)
+  const menuPage = place?.item && (place.item.href.replace(/\/+$/, '') || '/') === (model.path.replace(/\/+$/, '') || '/') ? place.item : null
+  useRememberPlace(place?.item ? fullPath : null, place?.item?.label, menuPage === null)
   const area = place?.area
   // The page's place (the crumbs): its name as the band's title. A record under a page keeps the page's name; the record page draws
   // its own header below. owr-b-12 (12.5 B-1; prototype ui.js:167 bandHTML: a list head is its `<h1>` title alone — "Today", "Orders"):

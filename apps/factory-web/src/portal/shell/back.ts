@@ -20,6 +20,7 @@ export function portalBackOf(band: { readonly href: string; readonly label: stri
   const rest = path.slice(input.prefix.length) || '/'
   const named = portalPlace(input.nav, rest)
   const own = (href: string | undefined) => href !== undefined && (href.replace(/\/+$/, '') || '/') === rest
-  const label = named?.item && own(named.item.href) ? named.item.label : named && own(named.area.href) ? named.area.label : input.word
+  // owr-b-59 (row 2): the name the place gave itself (an order's "Your order 14", a menu label) first
+  const label = place.name ?? (named?.item && own(named.item.href) ? named.item.label : named && own(named.area.href) ? named.area.label : input.word)
   return { href: place.href, label }
 }
