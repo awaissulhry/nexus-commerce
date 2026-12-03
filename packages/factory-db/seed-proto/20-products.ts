@@ -53,6 +53,10 @@ import type { ProtoContext } from './_proto'
  *   certificates  for S2's 50-shipping (the quality release of a PPE garment names a VALID certificate that covers it): one each for
  *              the Race suit No. 8, the Touring jacket and the Race gloves, held by company A, valid from a year ago for 5 years
  *   prices     the agreed prices of 2027 (P core.js:253-263): 4 customers, steps 1 · 51 · 101 (Volta 1 · 21), ONE offer, ONE ask
+ *   round 2    (GAPS-1 #7 #10 #14, 2026-12-03) Northline's hoodie and T-shirt prices in the pack's fabric Cotton (P-OG-FABRIC, a MATERIAL
+ *              group: an agreed price names a material), Volta's cowhide race suit price; Apex's and Northline's requirements; DAP
+ *              for Volta and Northline; ONE Seed Racing offer. On a database where round 1 ran, the two changes are moves from the
+ *              old state (the parties' empty Incoterms rule; the teal suit's offer, said yes by Bianca)
  *
  * NOT written: the cost settings (a new labour rate would change the cost of the Owner's own products — his rates stay and cost the
  * pack's products too); tech pack pins, logos, PDFs and change asks (P starts with none).
@@ -66,6 +70,8 @@ const YEAR = 2027
 
 type Kind = 'suit' | 'jacket' | 'gloves' | 'hoodie' | 'tee' | 'part'
 type Leather = 'COW' | 'KANGAROO' | null
+/** The material of an agreed price: a leather of the Owner's SEED-OG-LEATHER, or the pack's fabric (P-OG-FABRIC, round 2). */
+type Material = 'COW' | 'KANGAROO' | 'COTTON'
 
 interface Customer {
   readonly key: string
@@ -81,12 +87,14 @@ interface Customer {
   readonly city: string
   readonly vat: string
   readonly buyer: string
+  /** P rec.js:156-161 CINFO reqs: the customer's requirements (round 2, GAPS-1 #10). */
+  readonly requirements: readonly { readonly key: string; readonly kind: 'LABEL' | 'OTHER'; readonly words: string }[]
 }
 
 const CUSTOMERS: readonly Customer[] = [
-  { key: 'party:apex', first: 'apex', code: 'SEED-C5', name: 'Apex Moto Club', country: 'DE', language: 'de', terms: 'terms:P-DEP50-BS', deposit: '50.00', incoterm: 'EXW', street: 'Beispielstraße 5 (made-up)', city: 'Beispielstadt', vat: 'DE000000005', buyer: 'Anja Becker' },
-  { key: 'party:volta', first: 'volta', code: 'SEED-C3', name: 'Volta Riders', country: 'NL', language: 'en', terms: 'terms:P-DEP30-INV14', deposit: '30.00', incoterm: null, street: 'Voorbeeldstraat 3 (made-up)', city: 'Voorbeeldstad', vat: 'NL000000003B01', buyer: 'Vera de Vries' },
-  { key: 'party:northline', first: 'northline', code: 'SEED-C4', name: 'Northline Track Days', country: 'SE', language: 'en', terms: 'terms:P-INV30', deposit: null, incoterm: null, street: 'Exempelgatan 4 (made-up)', city: 'Exempelstad', vat: 'SE000000000401', buyer: 'Nils Berg' },
+  { key: 'party:apex', first: 'apex', code: 'SEED-C5', name: 'Apex Moto Club', country: 'DE', language: 'de', terms: 'terms:P-DEP50-BS', deposit: '50.00', incoterm: 'EXW', street: 'Beispielstraße 5 (made-up)', city: 'Beispielstadt', vat: 'DE000000005', buyer: 'Anja Becker', requirements: [{ key: 'req:apex:restricted', kind: 'OTHER', words: 'Restricted designs: named workers only' }] },
+  { key: 'party:volta', first: 'volta', code: 'SEED-C3', name: 'Volta Riders', country: 'NL', language: 'en', terms: 'terms:P-DEP30-INV14', deposit: '30.00', incoterm: 'DAP', street: 'Voorbeeldstraat 3 (made-up)', city: 'Voorbeeldstad', vat: 'NL000000003B01', buyer: 'Vera de Vries', requirements: [] },
+  { key: 'party:northline', first: 'northline', code: 'SEED-C4', name: 'Northline Track Days', country: 'SE', language: 'en', terms: 'terms:P-INV30', deposit: null, incoterm: 'DAP', street: 'Exempelgatan 4 (made-up)', city: 'Exempelstad', vat: 'SE000000000401', buyer: 'Nils Berg', requirements: [{ key: 'req:northline:labels', kind: 'LABEL', words: 'Size labels in Swedish' }] },
 ]
 
 /** S2's values (P rec.js:156-161): `from` ORDER / BEFORE_SHIPPING / INVOICE, days after it. */
@@ -185,12 +193,13 @@ const ROUTES: Readonly<Record<Kind, readonly (readonly [number, string])[]>> = {
 }
 
 /** P S.plist (core.js:253-263): per customer, its steps (fromQty) and rows — [product key, leather, prices by step, the offer's step]. */
-const PRICES: readonly { customer: string; steps: readonly number[]; rows: readonly { product: string; leather: 'COW' | 'KANGAROO'; prices: readonly string[]; offerAt?: number }[] }[] = [
+const PRICES: readonly { customer: string; steps: readonly number[]; rows: readonly { product: string; leather: Material; prices: readonly string[]; offerAt?: number }[] }[] = [
   {
     customer: C1,
     steps: [1, 51, 101],
     rows: [
-      { product: 'suit-teal', leather: 'KANGAROO', prices: ['560', '540', '520'], offerAt: 101 },
+      // P has ONE offer (suit Kangaroo from 101): the redBlack suit carries it; the teal suit's price is agreed (GAPS-1 #14).
+      { product: 'suit-teal', leather: 'KANGAROO', prices: ['560', '540', '520'] },
       { product: 'suit-redBlack', leather: 'KANGAROO', prices: ['560', '540', '520'], offerAt: 101 },
       { product: 'suit-blueWhite', leather: 'COW', prices: ['520', '500', '480'] },
       { product: 'suit-gold', leather: 'COW', prices: ['520', '500', '480'] },
@@ -207,9 +216,25 @@ const PRICES: readonly { customer: string; steps: readonly number[]; rows: reado
       { product: 'gloves', leather: 'KANGAROO', prices: ['45', '42', '40'] },
     ],
   },
-  { customer: 'party:volta', steps: [1, 21], rows: [{ product: 'jacket-jacketBlue', leather: 'COW', prices: ['210', '200'] }] },
-  // LEFT OUT, named: Northline's hoodie 28 · 26 · 24 and tee 14 · 13 · 12 (P core.js:263, `leather: ''`). An agreed price here is per
-  // product AND material (AgreedPrice.materialValueId is required; owr-s4-1), and a hoodie or a T-shirt offers no material choice.
+  {
+    customer: 'party:volta',
+    steps: [1, 21],
+    rows: [
+      // P core.js:262: Volta's race suit in cowhide — its own design (the draft No. 5; P's list is per product and material).
+      { product: 'suit-orange-volta', leather: 'COW', prices: ['530', '510'] },
+      { product: 'jacket-jacketBlue', leather: 'COW', prices: ['210', '200'] },
+    ],
+  },
+  // P core.js:263 (`leather: ''`): an agreed price is per product AND material (AgreedPrice.materialValueId), so the hoodie and the
+  // T-shirt offer the pack's one fabric, Cotton (P-OG-FABRIC), and are priced in it (GAPS-1 #7).
+  {
+    customer: 'party:northline',
+    steps: [1, 51, 101],
+    rows: [
+      { product: 'hoodie', leather: 'COTTON', prices: ['28', '26', '24'] },
+      { product: 'tee', leather: 'COTTON', prices: ['14', '13', '12'] },
+    ],
+  },
 ]
 
 /** The certificates S2 needs (one per style; every colour version and size; the suit also made to measure). */
@@ -250,6 +275,13 @@ export async function run(ctx: ProtoContext): Promise<void> {
       const partyId = ctx.key(customer.key)
       await ctx.put(db, 'Party', customer.key, (id) => db.party.create({ data: { id, code: customer.code, kind: PartyKind.ORGANISATION, roles: [PartyRole.CUSTOMER], legalName: customer.name, tradeName: customer.name, status: PartyStatus.ACTIVE, country: customer.country, currency: 'EUR', language: customer.language, paymentTermsId: ctx.key(customer.terms), defaultDepositPct: customer.deposit, incoterm: customer.incoterm, internalNote: 'Made-up test data (the data pack).', createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
       )
+      // Round 2 (GAPS-1 #10): a party round 1 wrote without its Incoterms rule takes it — a move only from the state it leaves.
+      if (customer.incoterm) await db.party.updateMany({ where: { id: partyId, incoterm: null }, data: { incoterm: customer.incoterm, version: { increment: 1 }, updatedAt: ctx.now } })
+      for (const requirement of customer.requirements) {
+        await ctx.put(db, 'CustomerRequirement', requirement.key, (id) =>
+          db.customerRequirement.create({ data: { id, partyId, companyId: ctx.companyA, kind: requirement.kind, words: requirement.words, appliesAt: ['ORDER'], createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
+        )
+      }
       const address = (kinds: PartyAddressKind[], line2: string) => ({ partyId, kinds, name: customer.name, line1: customer.street, line2, postalCode: '00000', city: customer.city, country: customer.country, isDefaultBillTo: kinds.includes(PartyAddressKind.BILL_TO), isDefaultShipTo: kinds.includes(PartyAddressKind.SHIP_TO), status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released })
       await ctx.put(db, 'PartyAddress', `addr:${customer.first}:bill`, (id) => db.partyAddress.create({ data: { id, ...address([PartyAddressKind.REGISTERED, PartyAddressKind.BILL_TO], 'Office (made-up)') }, select: { id: true } }))
       await ctx.put(db, 'PartyAddress', `addr:${customer.first}:ship`, (id) => db.partyAddress.create({ data: { id, ...address([PartyAddressKind.SHIP_TO], 'Team garage (made-up)') }, select: { id: true } }))
@@ -313,9 +345,18 @@ export async function run(ctx: ProtoContext): Promise<void> {
     const leatherGroup = await db.optionGroup.findFirst({ where: { code: 'SEED-OG-LEATHER' }, select: { id: true } })
     if (!leatherGroup) throw new Error('20-products: the Owner\'s SEED-OG-LEATHER is not there.')
     const leatherValues = new Map((await db.optionValue.findMany({ where: { groupId: leatherGroup.id }, select: { id: true, code: true } })).map((row) => [row.code, row.id]))
-    const leatherValue = (leather: 'COW' | 'KANGAROO'): string => {
-      const value = leatherValues.get(leather)
-      if (!value) throw new Error(`20-products: SEED-OG-LEATHER has no ${leather}.`)
+    // Round 2 (GAPS-1 #7): the pack's fabric — a MATERIAL group (the agreed price's rule: a value of a MATERIAL group the style offers)
+    // with one value, Cotton, offered by the hoodie and the T-shirt (optional: 0 to 1 picks).
+    await ctx.put(db, 'OptionGroup', 'og:fabric', (id) =>
+      db.optionGroup.create({ data: { id, code: 'P-OG-FABRIC', name: 'Fabric', kind: 'SINGLE', minPicks: 0, maxPicks: 1, takes: 'MATERIAL', status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
+    )
+    await ctx.put(db, 'OptionValue', 'ov:fabric:cotton', (id) =>
+      db.optionValue.create({ data: { id, groupId: ctx.key('og:fabric'), code: 'COTTON', name: 'Cotton', seq: 0, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
+    )
+    const leatherValue = (material: Material): string => {
+      if (material === 'COTTON') return ctx.key('ov:fabric:cotton')
+      const value = leatherValues.get(material)
+      if (!value) throw new Error(`20-products: SEED-OG-LEATHER has no ${material}.`)
       return value
     }
     const operations = new Map(
@@ -324,7 +365,7 @@ export async function run(ctx: ProtoContext): Promise<void> {
 
     // ---- 5. the products ------------------------------------------------------------------------------------------------------
     for (const product of PRODUCTS) {
-      await writeProduct(ctx, db, product, { olivia, dina, released, drafted, partyOf, profile: profiles[product.kind], oneScale: oneScale.id, leatherGroup: leatherGroup.id, operations })
+      await writeProduct(ctx, db, product, { olivia, dina, released, drafted, partyOf, profile: profiles[product.kind], oneScale: oneScale.id, leatherGroup: leatherGroup.id, fabricGroup: ctx.key('og:fabric'), operations })
     }
 
     // ---- 5b. the certificates S2's released garments need (the release's certificate gate, 202610317901) ----------------------
@@ -398,6 +439,12 @@ export async function run(ctx: ProtoContext): Promise<void> {
     if (!from101) throw new Error(`20-products: SEED-C1 has no ${YEAR} step from 101.`)
     await ctx.put(db, 'AgreedPriceAsk', 'ask:c1:gloves', (id) => db.agreedPriceAsk.create({ data: { id, partyId, year: YEAR, styleId: ctx.key('style:gloves'), materialValueId, stepId: from101.id, wish: '38.000000', askedById: bianca.id, askedAt: ctx.ago({ minutes: 90 }), state: AgreedPriceAskState.OPEN, createdAt: ctx.ago({ minutes: 90 }), updatedAt: ctx.ago({ minutes: 90 }) }, select: { id: true } }),
     )
+    // Round 2 (GAPS-1 #14): P has ONE offer for Seed Racing. Round 1 also offered the teal suit from 101: Bianca says yes to it (the
+    // customer's own act, her portal scope; a move only from OFFER).
+    await db.agreedPrice.updateMany({
+      where: { id: ctx.key('agreed:SEED-C1:suit-teal:KANGAROO:101'), state: AgreedPriceState.OFFER },
+      data: { state: AgreedPriceState.AGREED, agreedAt: ctx.ago({ days: 18 }), agreedById: bianca.id, version: { increment: 1 }, updatedAt: ctx.ago({ days: 18 }) },
+    })
   })
 }
 
@@ -410,6 +457,7 @@ interface ProductFacts {
   readonly profile: string | null
   readonly oneScale: string
   readonly leatherGroup: string
+  readonly fabricGroup: string
   readonly operations: ReadonlyMap<string, { id: string; code: string; name: string; nameI18n: Prisma.JsonValue; workCentreKind: WorkCentreKind; departmentId: string | null }>
 }
 
@@ -460,6 +508,9 @@ async function writeProduct(ctx: ProtoContext, db: FactoryClient, product: Produ
   }
   if (product.leather || product.kind === 'jacket' || product.kind === 'suit') {
     await ctx.put(db, 'StyleOptionGroup', `sog:${product.key}:leather`, (id) => db.styleOptionGroup.create({ data: { id, styleId, groupId: facts.leatherGroup, seq: 90, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
+  }
+  if (product.kind === 'hoodie' || product.kind === 'tee') {
+    await ctx.put(db, 'StyleOptionGroup', `sog:${product.key}:fabric`, (id) => db.styleOptionGroup.create({ data: { id, styleId, groupId: facts.fabricGroup, seq: 90, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
   }
 
   // Revision 1: made as a DRAFT, its routing then its BOM written (a released revision is frozen: rule 4), then released.
