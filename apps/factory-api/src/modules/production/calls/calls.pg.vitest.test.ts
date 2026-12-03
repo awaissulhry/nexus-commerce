@@ -390,8 +390,9 @@ describe('the office’s Help calls (production.calls SCR-142): per call and lin
     expect(counts.waitingMinutes).toBe(5)
     const day = await ok('manager', 'GET', `/production/calls/by-hour?siteId=${A.siteA1}`)
     expect(day.hours).toHaveLength(24)
-    expect(day.hours.reduce((sum: number, hour: Json) => sum + hour.calls, 0)).toBe(3)
-    expect(day.byKind.find((row: Json) => row.kind === 'MATERIAL')).toMatchObject({ calls: 1, answered: 1 })
+    // owr-s5-ov-c1 (pin moved; C51): the line tablet's routed MATERIAL call (cancelled, never answered) is one more call of the day.
+    expect(day.hours.reduce((sum: number, hour: Json) => sum + hour.calls, 0)).toBe(4)
+    expect(day.byKind.find((row: Json) => row.kind === 'MATERIAL')).toMatchObject({ calls: 2, answered: 1 })
     expect(day.lines).toEqual([{ id: A.lineL1, code: 'L1', name: expect.any(String) }])
     expect(keysOf(day).filter((key) => PERSON_KEYS.test(key))).toEqual([])
   })
