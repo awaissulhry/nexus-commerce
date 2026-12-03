@@ -70,6 +70,28 @@
     "whom": {
       "you": "te",
       "factory": "una persona della fabbrica"
+    },
+    "named": {
+      "pictureSet": "{who} ha cambiato l'immagine dell'ordine",
+      "lineAdded": "{who} ha aggiunto una riga",
+      "lineChanged": "{who} ha modificato una riga",
+      "lineTakenOut": "{who} ha tolto una riga",
+      "ownColumnAdded": "{who} ha aggiunto una delle vostre colonne",
+      "promiseSet": "{who} ha fissato la data promessa",
+      "fileShared": "{who} ha condiviso un file",
+      "personAdded": "{who} ha aggiunto {whom}",
+      "personTakenOut": "{who} ha tolto {whom}"
+    },
+    "mine": {
+      "pictureSet": "Hai cambiato l'immagine dell'ordine",
+      "lineAdded": "Hai aggiunto una riga",
+      "lineChanged": "Hai modificato una riga",
+      "lineTakenOut": "Hai tolto una riga",
+      "ownColumnAdded": "Hai aggiunto una delle vostre colonne",
+      "promiseSet": "Hai fissato la data promessa",
+      "fileShared": "Hai condiviso un file",
+      "personAdded": "Hai aggiunto {whom}",
+      "personTakenOut": "Hai tolto {whom}"
     }
   }
 }

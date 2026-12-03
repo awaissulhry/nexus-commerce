@@ -70,6 +70,28 @@
     "whom": {
       "you": "you",
       "factory": "a factory person"
+    },
+    "named": {
+      "pictureSet": "{who} changed the picture of the order",
+      "lineAdded": "{who} added a line",
+      "lineChanged": "{who} changed a line",
+      "lineTakenOut": "{who} took out a line",
+      "ownColumnAdded": "{who} added one of your columns",
+      "promiseSet": "{who} set the promised date",
+      "fileShared": "{who} shared a file",
+      "personAdded": "{who} added {whom}",
+      "personTakenOut": "{who} removed {whom}"
+    },
+    "mine": {
+      "pictureSet": "You changed the picture of the order",
+      "lineAdded": "You added a line",
+      "lineChanged": "You changed a line",
+      "lineTakenOut": "You took out a line",
+      "ownColumnAdded": "You added one of your columns",
+      "promiseSet": "You set the promised date",
+      "fileShared": "You shared a file",
+      "personAdded": "You added {whom}",
+      "personTakenOut": "You removed {whom}"
     }
   }
 }

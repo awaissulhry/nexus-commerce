@@ -327,10 +327,10 @@ export interface QuietLineWords {
   readonly pieces: number
 }
 /** The quiet lines the office's Lines save writes with the line's id (modules/sales/orders/amend.ts: `{ lineId }`). */
-const LINE_QUIET_KEYS: ReadonlySet<string> = new Set(['quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut'])
+export const LINE_QUIET_KEYS: ReadonlySet<string> = new Set(['quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut'])
 /** owr-s1-2: the quiet lines of a chat's people (chat/people-write.ts: `{ whom }`): every feed answers `whom` as a face. */
 export const PERSON_QUIET_KEYS: ReadonlySet<string> = new Set(['quiet.personAdded', 'quiet.personTakenOut'])
-function quietLineIdOf(row: Pick<MessageRow, 'eventKey' | 'eventArgs'>): string | null {
+export function quietLineIdOf(row: Pick<MessageRow, 'eventKey' | 'eventArgs'>): string | null {
   if (!row.eventKey || !LINE_QUIET_KEYS.has(row.eventKey) || row.eventArgs === null || typeof row.eventArgs !== 'object' || Array.isArray(row.eventArgs)) return null
   const lineId = (row.eventArgs as Record<string, unknown>).lineId
   return typeof lineId === 'string' && isUuid(lineId) ? lineId : null
@@ -340,7 +340,7 @@ function quietLineIdOf(row: Pick<MessageRow, 'eventKey' | 'eventArgs'>): string 
  * words). The words as the office sheet reads a line (modules/sales/orders/sheet.ts): its own description, else its product's name and
  * its colourway's; the pieces its quantity. Never a price.
  */
-async function quietLineWordsOf(client: FactoryClient | CommandTx, thread: Pick<SeenThread, 'recordType' | 'recordId'>, rows: readonly Pick<MessageRow, 'eventKey' | 'eventArgs'>[]): Promise<Map<string, QuietLineWords>> {
+export async function quietLineWordsOf(client: FactoryClient | CommandTx, thread: Pick<SeenThread, 'recordType' | 'recordId'>, rows: readonly Pick<MessageRow, 'eventKey' | 'eventArgs'>[]): Promise<Map<string, QuietLineWords>> {
   const ids = [...new Set(rows.flatMap((row) => quietLineIdOf(row) ?? []))]
   if (thread.recordType !== 'SalesOrder' || ids.length === 0) return new Map()
   const lines = await client.salesOrderLine.findMany({ where: { id: { in: ids }, orderId: thread.recordId }, select: { id: true, description: true, quantity: true, style: { select: { name: true } }, colourway: { select: { name: true } } } })
