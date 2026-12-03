@@ -106,10 +106,11 @@ async function planted(work: () => Promise<void>): Promise<void> {
 }
 
 /** Another CONFIRMED order of P1, a copy of SEED-SO-0002 and its lines (the made-up JACKET) under a new number. */
-async function anotherOrder(): Promise<string> {
+/** `number`: the order's own number (default `T-SO-<the id's random tail>`, which sorts anywhere among the others). */
+async function anotherOrder(number?: string): Promise<string> {
   const id = newId()
   await planted(async () => {
-    await db.admin.query(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || $1::jsonb FROM "SalesOrder" o WHERE o.id = $2::uuid))`, [JSON.stringify({ id, number: `T-SO-${id.slice(-12)}`, customerSeq: null, status: 'CONFIRMED' }), production.salesOrderId])
+    await db.admin.query(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || $1::jsonb FROM "SalesOrder" o WHERE o.id = $2::uuid))`, [JSON.stringify({ id, number: number ?? `T-SO-${id.slice(-12)}`, customerSeq: null, status: 'CONFIRMED' }), production.salesOrderId])
     await db.admin.query(
       `INSERT INTO "SalesOrderLine" SELECT (jsonb_populate_record(NULL::"SalesOrderLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'orderId', $1::uuid))).* FROM "SalesOrderLine" l WHERE l."orderId" = $2::uuid`,
       [id, production.salesOrderId],
@@ -633,7 +634,9 @@ describe('owr-s3-4: a structure’s own route — the STRUCTURE / RULE levels of
     const before = await newStructure('Made-up before way')
     const next = await newStructure('Made-up next way')
     await newRule({ partyId: T.party, category: 'JACKET', structureId: before.id })
-    const orderId = await anotherOrder()
+    // owr-s3-fin3: the window names the first 8 orders by number (preview.ts PREVIEW_SHOWN) and the file has made 14 before this one: its
+    // number sorts first, so the check below never rests on where a random number falls.
+    const orderId = await anotherOrder('T-SO-000000000000')
     const rulesBefore = await admin(`SELECT count(*)::int AS n FROM "OrderStructureRule" WHERE "closedAt" IS NULL`)
     // The same orders, another structure: a NEW rule would be refused (same orders), so try CHANGING the rule.
     const listed = await ok('sales', 'GET', '/production/structure-rules')
