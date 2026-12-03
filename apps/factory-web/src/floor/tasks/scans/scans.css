@@ -230,33 +230,7 @@
   gap: var(--nds-space-4);
 }
 
-/* ── the override pop-up: one job, top to bottom ─────────────────────────────────────────────────────────────────────────── */
-.fw-scans-override {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-density-gap);
-}
-
-.fw-scans-override-why {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nds-density-gap);
-  font-weight: var(--nds-font-weight-bold);
-}
-/* The PIN beside what it signs: a tablet shows all of it without scrolling; a phone stacks them. */
-.fw-scans-override-sign {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--nds-density-gap);
-  align-items: start;
-}
-@media (max-width: 640px) {
-  .fw-scans-override-sign {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
+/* ── the override pop-up: view/override.css (it comes with the dialog: the phone's basket page draws it too, owr-s5-ov-c2a) ── */
 
 /* ── the clip: the camera at the tablet's width, the outline guide over it ───────────────────────────────────────────────── */
 .fw-scans-clip {

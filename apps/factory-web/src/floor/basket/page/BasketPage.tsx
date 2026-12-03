@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
+import { OVERRIDE_REASONS } from '@nexus/factory-domain/production/guards/rules'
 import { useConfirmFeedback } from '@nexus/ui/floor'
+import { newIdempotencyKey } from '../../../lib/api/client'
+import type { Department } from '../../../lib/department/model'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor, useFloorRouter } from '../../FloorApp'
@@ -35,6 +38,12 @@ import { raiseCall, raisePayload } from '../help/api'
 import { raiseOutcome } from '../help/model'
 // owr-s5-41: a team leader's take over refused says the floor's words for a leader.
 import { problemWordsOf, refusalWordsOf, stayWordsOf, takeOverProblemOf } from '../refusal'
+// owr-s5-ov-c2a (C35): a refused Done or Start a team leader may override — the tablet's pop-up and its model, the phone's camera.
+import { zxingCamera } from '../../camera'
+import { overrideAfter, overrideOpened, overrideProblemOf, overrideSignOf } from '../../tasks/scans/override'
+import type { OverrideModel } from '../../tasks/scans/view/OverrideDialog'
+import { HELD_KINDS, heldActOf, sendHeldAct, type HeldAct } from '../override'
+import type { DoneWay } from '../undo/done'
 
 /**
  * owb-fl5 steps 2–4 — the basket page's container (`/floor/basket/<code>`). It reads `GET /production/baskets/:code` (with `via=scan`
@@ -55,6 +64,11 @@ import { problemWordsOf, refusalWordsOf, stayWordsOf, takeOverProblemOf } from '
  *                            POST /production/calls/station with the site's ASK_ACCESS type and the basket, online first, kept on the
  *                            phone with no network); the yellow "Asked" chip stands in its place, and the page reads again when the
  *                            floor's live stream says a call was answered or a give changed (the team leader's Answered gives it)
+ *   Override (team leader)   owr-s5-ov-c2a (BLOCKS.md C35): a Done or a Start refused by what a team leader may override (../override.ts)
+ *                            keeps the act as it was sent (its body, its client id); the dock's ONE button opens the tablet's override
+ *                            pop-up; the team leader's reason, badge (or name) and PIN send that act again (online: the office checks
+ *                            the PIN, which goes in the request's body and nowhere else); then it ends as the act does — a Start reads
+ *                            the basket again, a Done puts its Undo on the home's bar and goes home. A hard stop offers nothing.
  * The worker's name never appears; the customer is its CODE.
  */
 
@@ -90,6 +104,9 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [photo, setPhoto] = useState<{ readonly code: string; readonly words: string } | null>(null)
   // owr-s5-ov-c1 (C47): the Help: take it window, open when the take answered that a skill warning needs the worker's reason.
   const [takeAnyway, setTakeAnyway] = useState<{ readonly words: string } | null>(null)
+  // owr-s5-ov-c2a (C35): the refused act a team leader may override (as it was sent), and the override pop-up over the page.
+  const [held, setHeld] = useState<HeldAct | null>(null)
+  const [override, setOverride] = useState<OverrideModel | null>(null)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
   // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
   const [qcSaid, setQcSaid] = useState<string | null>(null)
@@ -172,6 +189,7 @@ export function BasketPage({ code }: { readonly code: string }) {
     if (busy) return
     setBusy(true)
     setProblem(null)
+    setHeld(null)
     try {
       const found = await run()
       if (found?.kind === 'signedOut') return void sessionEnded()
@@ -198,17 +216,30 @@ export function BasketPage({ code }: { readonly code: string }) {
       const note = route === 'pause' ? undefined : { atDept: recordDeptOf(stepBarOf(view, locale).now?.dept ?? null) }
       // owr-s5-41: a Start on another worker's paused basket is the team leader's take over (the dock offers it only then: can.takeOver).
       const takeOver = route === 'start' && view.work.state === 'PAUSED' && !view.work.mine
-      const sent = await timingOrKeep(api, queue, online, route, { code: view.basket.code, workOrderOperationId: operationId }, note)
+      // owr-s5-ov-c2a (C35): the body and the client id made here — a Start held by a skill keeps them for the team leader's override.
+      const body = { code: view.basket.code, workOrderOperationId: operationId }
+      const clientScanId = newIdempotencyKey()
+      const sent = await timingOrKeep(api, queue, online, route, body, note, clientScanId)
       if (sent.kept) {
         feedback('success')
         setLoad((now) => (now.state === 'ready' && now.read.work ? { ...now, read: { ...now.read, work: { ...now.read.work, state: route === 'pause' ? 'PAUSED' : 'WORKING', mine: true } } } : now))
         return null
       }
+      if (!sent.answer.ok && route === 'start') setHeld(heldActOf('start', { clientScanId, body, note }, sent.answer.problem))
       if (!sent.answer.ok) return takeOver ? takeOverProblemOf(sent.answer.problem, tb) : sent.answer.problem
       feedback('success')
       await read(scanned)
       return null
     })
+
+  /** What the Undo bar names of a Done (where it was → the next, or Ready to ship; the basket's picture) — a Done, or one signed. */
+  const doneWayOf = (view: BasketView, fromDept: Department | null): DoneWay => ({
+    code: view.basket.code,
+    from: fromDept,
+    to: nextDept,
+    toReady: nextDept === null,
+    pic: load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null,
+  })
 
   const done = () =>
     act(async () => {
@@ -216,7 +247,11 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (!view || !operationId) return { kind: 'unavailable' }
       // owr-s5-26 step 2 (look F6 (3); P/core.js:577): My record keeps where it goes from → to (as the Undo bar: no next = Ready to ship).
       const fromDept = stepBarOf(view, locale).now?.dept ?? null
-      const sent = await reportDone(api, queue, online, { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity }, { fromDept: recordDeptOf(fromDept), toDept: recordDeptOf(nextDept, nextDept === null) })
+      // owr-s5-ov-c2a (C35): the body and the client id made here — a Done held by a check keeps them for the team leader's override.
+      const body = { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity }
+      const note = { fromDept: recordDeptOf(fromDept), toDept: recordDeptOf(nextDept, nextDept === null) }
+      const clientScanId = newIdempotencyKey()
+      const sent = await reportDone(api, queue, online, body, note, clientScanId)
       let scanId: string | null = null
       let groupId: string | null = null
       let flash: DoneFlash
@@ -227,14 +262,14 @@ export function BasketPage({ code }: { readonly code: string }) {
         scanId = sent.answer.value.scan?.id ?? null
         groupId = sent.answer.value.movedGroupId ?? null
       } else {
+        setHeld(heldActOf('report', { clientScanId, body, note }, sent.answer.problem))
         return sent.answer.problem
       }
       feedback('success')
       // owr-s5-10 step 2 (P/core.js:575 done() → remember(b); fsteps.js:113 fundoBar): the Undo bar at the foot of the home offers the
       // Done back — from the step it was at to the next (or Ready to ship). Online: the report the office wrote; kept on the phone: its
       // client id (the sync names the report later). owr-s5-11: a second Done answered online: the move group the answer names.
-      const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
-      const entry = doneEntryOf({ scanId, groupId, kept: sent.kept?.clientEventId ?? null }, { code: view.basket.code, from: fromDept, to: nextDept, toReady: nextDept === null, pic })
+      const entry = doneEntryOf({ scanId, groupId, kept: sent.kept?.clientEventId ?? null }, doneWayOf(view, fromDept))
       // owr-s5-17 (look row W-14 (2); P/app.js:194 done → toast): the Undo bar's short floating line says the Done; the home's own line
       // only for a Done that left nothing on the bar (one line, never two).
       if (entry) undoStore.put(me.worker.id, entry)
@@ -242,6 +277,50 @@ export function BasketPage({ code }: { readonly code: string }) {
       goHome()
       return null
     })
+
+  // ---- owr-s5-ov-c2a (C35): the team leader's override of the held Done or Start (online: the office checks the PIN) ------------
+  const openOverride = () => {
+    if (!view || !held) return
+    const now = stepBarOf(view, locale).now
+    // The basket's name, its step in words (never an Op number on the phone), the good of a Done; what holds it in the floor's words; the
+    // reason tiles of the guards (the tablet's); who signs: a badge by the camera, or a name — never this phone's own person (four eyes).
+    const subject = { code: basketNameOf(view.basket.code), ...(now ? { step: now.dept?.name ?? now.name } : {}), ...(held.target === 'report' ? { good: view.basket.quantity } : {}) }
+    const lines = held.codes.map((code) => ({ code, message: refusalWordsOf(code, tb) }))
+    const people = (store.device?.roster ?? []).filter((person) => person.id !== me.worker.id).map((person) => ({ id: person.id, name: person.displayName }))
+    setOverride(overrideOpened({ subject, lines, reasons: OVERRIDE_REASONS, people, online }))
+  }
+
+  /** The PIN signs the held act: it goes into the request's body (sendHeldAct) and nowhere else — never this page's state. */
+  const signOverride = async (pin: string) => {
+    const sign = override && !override.busy ? overrideSignOf(override, pin) : null
+    if (!override || !sign || !held || !view) return
+    setOverride({ ...override, busy: true, problem: null })
+    const fromDept = stepBarOf(view, locale).now?.dept ?? null
+    const answer = await sendHeldAct(api, held, sign)
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') {
+        setOverride(null)
+        return void sessionEnded()
+      }
+      feedback('error')
+      const wrong = overrideProblemOf(answer.problem)
+      if (wrong) return setOverride((now) => (now ? { ...now, busy: false, problem: wrong } : now))
+      // Another rule still says no: the pop-up closes, the dock says why in the floor's words.
+      setOverride(null)
+      setHeld(null)
+      return setProblem(said(answer.problem))
+    }
+    setOverride(null)
+    setHeld(null)
+    setProblem(null)
+    feedback('success')
+    queue.remember?.(HELD_KINDS[held.target], held.body, held.clientScanId, held.note)
+    // It ends as the act does: a Start reads the basket again (worked on here); a Done puts its Undo on the home's bar and goes home.
+    if (held.target === 'start') return void read(scanned)
+    const entry = doneEntryOf({ scanId: answer.value.scanId, groupId: null, kept: null }, doneWayOf(view, fromDept))
+    if (entry) undoStore.put(me.worker.id, entry)
+    goHome()
+  }
 
   const move = (kind: 'TAKEN_HERE' | 'BACK', toOperationId: string) =>
     act(async () => {
@@ -341,6 +420,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       case 'operation':
         // The Operation screen takes the basket's code as a scan of its ticket (its card opens at once).
         return view ? store.openWith(TASK_ROUTES.operation, view.basket.code) : undefined
+      case 'override':
+        return openOverride()
     }
   }
 
@@ -420,6 +501,11 @@ export function BasketPage({ code }: { readonly code: string }) {
         return setTakeAnyway(null)
       case 'askAccess':
         return void askAccess()
+      // owr-s5-ov-c2a (C35): the override pop-up — Cancel closes it (the refusal and its button stay), the PIN signs, the rest are its steps.
+      case 'override':
+        if (action.action.type === 'overrideClose') return setOverride(null)
+        if (action.action.type === 'overrideSign') return void signOverride(action.action.pin)
+        return setOverride((now) => (now ? overrideAfter(now, action.action) : now))
     }
   }
 
@@ -444,19 +530,22 @@ export function BasketPage({ code }: { readonly code: string }) {
         designWords: designWordsOf(view?.changedDesign?.words ?? note?.text ?? null),
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
-        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid, operation },
+        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid, operation, override: held !== null },
         qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy } : null,
         stepsOpen,
         askOpen,
         design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,
         photo,
         takeAnyway,
+        // owr-s5-ov-c2a: the network as it is now (the pop-up says the override needs it)
+        override: override ? { ...override, offline: !online } : null,
         online,
         accessAsked,
         accessAskedAt,
       }}
       onFrame={onFrame}
       onAction={onAction}
+      camera={zxingCamera}
     />
   )
 }

@@ -128,7 +128,8 @@ describe('step 2 — My record: a sent step move and a sent Done say "Basket B-0
     expect((kept[0] as unknown[])[1]).toEqual(MOVE)
     expect((kept[0] as unknown[])[3]).toEqual(note)
     const api = src('./basket/api.ts')
-    expect(api).toContain('export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote) {')
+    // owr-s5-ov-c2a (pin moved; C35): reportDone also takes the page's client id (a refused Done is sent again under it).
+    expect(api).toContain('export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote, clientEventId?: string) {')
     expect(api).toContain('export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote) {')
     // the Done's note as it is; a move's once the office answered (owr-s5-26 step 12: only when every basket moved)
     expect(api.match(/\.\.\.\(note \? \{ note \} : \{\}\),/g)).toHaveLength(1)
@@ -139,7 +140,9 @@ describe('step 2 — My record: a sent step move and a sent Done say "Basket B-0
     expect(steps).toContain('const note = { code: one.basket.code, fromDept: recordDeptOf(from?.dept ?? null), toDept: recordDeptOf(row.dept, row.key === READY_KEY) }')
     expect(steps).toMatch(/moveBaskets\(api, queue, online, \{ bundleIds: \[one\.basket\.id\][^\n]*\}, note\)/)
     const page = src('./basket/page/BasketPage.tsx')
-    expect(page).toContain('{ fromDept: recordDeptOf(fromDept), toDept: recordDeptOf(nextDept, nextDept === null) })')
+    // owr-s5-ov-c2a (pin moved; C35): the note is made first, the call names the Done's client id (a refused Done is sent again under it).
+    expect(page).toContain('const note = { fromDept: recordDeptOf(fromDept), toDept: recordDeptOf(nextDept, nextDept === null) }')
+    expect(page).toContain('reportDone(api, queue, online, body, note, clientScanId)')
     expect(page).toContain('{ code: view.basket.code, fromDept: recordDeptOf(bar.now?.dept ?? null), toDept: recordDeptOf(to) })')
   })
 })
@@ -479,7 +482,9 @@ describe('step 12 — My record: a Start worded by its department, a Change all 
     expect(src('./tasks/scans/api.ts')).toContain('attempt: (clientScanId) => postTiming(api, route, clientScanId, body), ...(note ? { note } : {}) })')
     const page = src('./basket/page/BasketPage.tsx')
     expect(page).toContain("const note = route === 'pause' ? undefined : { atDept: recordDeptOf(stepBarOf(view, locale).now?.dept ?? null) }")
-    expect(page).toContain('timingOrKeep(api, queue, online, route, { code: view.basket.code, workOrderOperationId: operationId }, note)')
+    // owr-s5-ov-c2a (pin moved; C35): the body is made first, the call names the client id (a refused Start is sent again under it).
+    expect(page).toContain('const body = { code: view.basket.code, workOrderOperationId: operationId }')
+    expect(page).toContain('timingOrKeep(api, queue, online, route, body, note, clientScanId)')
     const steps = src('./basket/steps/StepsWindow.tsx')
     expect(steps).toContain('const note = { baskets: sentBasketsOfGroup(chosen, group.bundleIds, locale), toDept }')
     expect(steps).toMatch(/moveBaskets\(api, queue, online, \{ bundleIds: group\.bundleIds[^\n]*\}, note\)/)
