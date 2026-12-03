@@ -64,7 +64,10 @@ export interface StartPage {
   readonly contentType: string | null
 }
 
-/** A piece (an order line) with its pages; a line with no page is not shown (its code goes on the basket card only). */
+/**
+ * A piece (an order line) with its pages. owr-s3-fin2 (audit row 53; office.js:163-164): a line with no page that prints is shown too —
+ * "code on the basket card only" — and the note says it (before, it was left out of the window).
+ */
 export interface StartPiece {
   readonly salesOrderLineId: string
   readonly label: string
@@ -83,7 +86,7 @@ export function startPiecesOf(pages: PrintPreview['pages']): StartPiece[] {
     const list: StartPage[] = []
     if (piece.fileId) list.push({ key: `${piece.salesOrderLineId}:DESIGN`, salesOrderLineId: piece.salesOrderLineId, kind: 'DESIGN', fileId: piece.fileId, contentType: piece.contentType })
     if (piece.measurement) list.push({ key: `${piece.salesOrderLineId}:MEASUREMENTS`, salesOrderLineId: piece.salesOrderLineId, kind: 'MEASUREMENTS', fileId: piece.measurement.fileId, contentType: piece.measurement.contentType })
-    return list.length > 0 ? [{ salesOrderLineId: piece.salesOrderLineId, label: piece.label, pages: list, codeNumber: piece.codeNumber ?? '', picture: piece.picture ?? null }] : []
+    return [{ salesOrderLineId: piece.salesOrderLineId, label: piece.label, pages: list, codeNumber: piece.codeNumber ?? '', picture: piece.picture ?? null }]
   })
 }
 

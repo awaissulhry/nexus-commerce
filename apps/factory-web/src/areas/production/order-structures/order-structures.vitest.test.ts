@@ -321,8 +321,8 @@ describe('lm4c "Changes" as the prototype draws it (rulesPage: "26/11 08:00 · O
     expect(text).toContain('26/11 08:00 · Sam Sales · SO-2026-0107: chosen by hand → The normal way')
     expect(text).toContain('26/11 07:40 · Otto Owner · Rule “Brand Alpha · Gloves” moved to place 1')
     expect(text).toContain('Sam Sales · Rule 4 (Any customer · Gloves) switched off')
-    expect(text).toContain('Rule 2 changed: Brand Alpha · Suit → Gloves · short way ⇒ Brand Alpha · any category → Brand Alpha · race team')
-    expect(text).toContain('Rule added at place 3: Brand Alpha · Suit → Gloves · short way')
+    expect(text).toContain('Rule 2 changed: Brand Alpha · Race suit → Gloves · short way ⇒ Brand Alpha · any category → Brand Alpha · race team')
+    expect(text).toContain('Rule added at place 3: Brand Alpha · Race suit → Gloves · short way')
     expect(text).toContain('Otto Owner · Structure added: Gloves · short way')
     expect(text.indexOf('chosen by hand')).toBeLessThan(text.indexOf('Structure added'))
     expect(textOf(html('no-changes'))).not.toContain('Structure added')
@@ -1014,5 +1014,29 @@ describe('owr-s3-fin1: the order\'s Order structure part draws the structure\'s 
     expect(flags(html).map((flag) => flag.tone)).toEqual(['fw-dept-tone-slate', 'fw-dept-tone-slate'])
     expect(textOf(html)).not.toContain('Cutting')
     expect(source('./parts/OrderStructurePart.tsx')).toContain("const departments = depts.state === 'ready' ? depts.departments : undefined")
+  })
+})
+
+// ---- owr-s3-fin2 (finish audit rows 20, 22, 23 of lane S3; prototype rules.js:180, :157, core.js:201) ------------------------------
+describe('owr-s3-fin2: the line rows\' pictures, the read-only words, the race suit', () => {
+  it('row 20 (rules.js:180 `itemPic(x.it, 28)`): with several structures each line row has its garment picture', () => {
+    const withPictures = { ...ORDER_MANY_PRINTED, lines: ORDER_MANY_PRINTED.lines.map((line, index) => ({ ...line, picture: index === 0 ? { url: 'https://files.example/one.png', expiresAt: '2026-12-31T00:00:00.000Z' } : null })) }
+    const html = render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part: orderPartOf(withPictures), rules: rulesOf(RULES).open, structures: STRUCTURES, pageHref: '/w/demo/production/order-structures' } }))
+    const rows = html.slice(html.indexOf('class="fw-os-lines"'))
+    expect(rows.match(/<li[^>]*>/g)).toHaveLength(2)
+    expect(rows).toContain('https://files.example/one.png')
+    expect(source('./view/Parts.tsx')).toContain('<RecordPicture source="order" recordId={line.salesOrderLineId} number={line.label} size="log"')
+  })
+
+  it('row 22 (rules.js:157): the read-only structure window says the production manager changes its route and its team', () => {
+    expect(CATALOGUE.en['order-structures']?.['structure.readOnly']).toBe('You read this structure. The production manager changes its route and its team. You choose which orders use it: with a rule, or on one order.')
+    expect(CATALOGUE.it['order-structures']?.['structure.readOnly']).toContain('cambia il suo percorso e la sua squadra')
+  })
+
+  it('row 23 (core.js:201 KIND_WORD, rules.js:111): "Race suit", first in the list (Try an order starts on it)', () => {
+    expect(CATEGORIES[0]).toBe('SUIT')
+    expect(CATEGORIES.slice(0, 3)).toEqual(['SUIT', 'JACKET', 'GLOVES'])
+    expect(CATALOGUE.en['order-structures']?.['category.SUIT']).toBe('Race suit')
+    expect(CATALOGUE.en['order-structures']?.['categoryMany.SUIT']).toBe('the race suits')
   })
 })

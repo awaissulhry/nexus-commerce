@@ -529,6 +529,8 @@ export interface OrderRecordActions {
   onRetry?: () => void
   onRetryPart?: (part: 'workOrders' | 'settlement' | 'sdi' | 'versions' | 'schedule' | 'amendments' | 'cancelCheck' | 'requests') => void
   onReload?: () => void
+  /** owr-s3-fin2 (audit row 48; app.js:166): the first print is made — read again, open Production, say where the baskets start. */
+  onPrintStarted?: (said: { readonly departments: readonly string[]; readonly cards: boolean }) => void
   onDismissNotice?: () => void
   onDialog?: (dialog: RecordDialog | null) => void
   // F-OO-142 (B-OO-009): the picked reason the customer reads and the office's own note (so/model.ts PromiseInput, promiseBodyOf).

@@ -39,7 +39,7 @@ const base: ShipmentWindowModel = {
     },
     { id: 'p-2', seq: 2, pieces: 2, orders: 1, tracking: '', trackingMay: true, rows: [{ lineId: 'l-3', order: 'SO-2026-0041', label: 'DEMO-JKT-01 · Nero · 52', quantity: 2 }] },
   ],
-  more: [{ salesOrderId: 'so-44', number: 'SO-2026-0044', pieces: 3, onIt: false, cells: [{ workOrderSizeId: 'wos-1', quantity: 3 }] }],
+  more: [{ salesOrderId: 'so-44', number: 'SO-2026-0044', title: 'Demo jacket', pieces: 3, onIt: false, cells: [{ workOrderSizeId: 'wos-1', quantity: 3 }] }],
   drafts: [{ id: 'sh-45', number: 'SH-2026-0045', orders: [{ id: 'so-45', number: 'SO-2026-0045' }], garments: 2, verdicts: [] }],
   moreFailed: null,
   travelFailed: null,

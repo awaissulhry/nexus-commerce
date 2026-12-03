@@ -9,6 +9,7 @@ import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
+import { pictureReader } from '../../../../lib/record-picture/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { warehouseLegs, markArrived, type Leg } from '../../../sales/orders/record/shipments/legs/api'
 import { shipRightsOf, warningsOf } from '../../../sales/orders/record/shipments/legs/model'
@@ -91,6 +92,8 @@ interface Reads {
 function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, deliverAtOnce = false, onMarkDelivered }: ShipmentWindowProps): ReactElement | null {
   const api = useOfficeApi()
   const session = useOfficeSession()
+  // owr-s3-fin2 (audit row 27; ship.js:180): the order pictures of "Put more on this shipment"
+  const pictures = useMemo(() => pictureReader(api), [api])
   const t = useT('shipment-window')
   const s = useT('shipments')
   const locale = useLocale()
@@ -278,6 +281,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     eta: dayOf(reads?.transport?.shipment.expectedDeliveryAt ?? null),
     parcels,
     more: shipment && may.edit ? moreOrdersOf(shipment, reads?.ready ?? []) : [],
+    pictures,
     drafts: may.edit ? draftsOf(reads?.targets ?? null) : [],
     moreFailed: may.edit ? (reads?.moreFailed ?? null) : null,
     travelFailed: reads?.travelFailed ?? null,

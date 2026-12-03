@@ -221,12 +221,30 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
   const locale = useLocale()
   const node = model.node
   const own = record.members.length
+  // owr-s3-fin2 (audit row 10; org.js:132 `cover`, :136): the departments its own people can work in (the leader too), once each, by
+  // number; none known: no row
+  const cover = [...new Map(record.members.flatMap((row) => model.canWorkIn?.get(row.employeeId) ?? []).map((dept) => [dept.id ?? `no-${dept.no}`, dept] as const)).values()].sort((a, b) => a.no - b.no)
   const items = [
     { label: t('glance.kind'), value: record.takesOrders ? t('unit.team') : (record.kindWord ?? '—') },
-    { label: t('glance.under'), value: model.chain[0]?.name ?? t('glance.top') },
+    // owr-s3-fin2 (audit row 10; org.js:136): "Nothing: it is the top"
+    { label: t('glance.under'), value: model.chain[0]?.name ?? t('glance.topNothing') },
     { label: t('glance.people'), value: node && node.total !== own ? t('glance.peopleUnder', { count: node.total, own, under: node.total - own }) : String(own) },
     ...(node && node.children.length ? [{ label: t('glance.units'), value: String(node.children.length) }] : []),
     ...(record.takesOrders || record.worksFor.length ? [{ label: t('glance.worksFor'), value: record.worksFor.length ? record.worksFor.map((party) => party.name).join(' · ') : t('glance.allCustomers') }] : []),
+    ...(cover.length
+      ? [
+          {
+            label: t('person.canWorkIn'),
+            value: (
+              <span className="fw-fs-depts">
+                {cover.map((dept) => (
+                  <DeptChip key={dept.id ?? dept.no} dept={dept} />
+                ))}
+              </span>
+            ),
+          },
+        ]
+      : []),
     ...(record.standIn ? [{ label: t('glance.standIn'), value: record.standIn.until ? t('glance.standInUntil', { name: record.standIn.name, date: formatDate(record.standIn.until, { locale }) }) : record.standIn.name }] : []),
     ...(record.takesOrders ? [{ label: t('glance.newOrders'), value: record.takesNewOrders ? t('glance.takesNew') : t('glance.takesNoNew') }] : []),
     ...(record.takesOrders && record.maxBaskets !== null ? [{ label: t('glance.max'), value: t('glance.maxN', { count: record.maxBaskets }) }] : []),

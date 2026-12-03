@@ -30,6 +30,8 @@
     },
     "codeRule": "Each piece keeps the scan code on one printed page at least.",
     "codeRuleWhy": "Each loose sheet carries the code, so no sheet gets lost.",
+    "noPageKeepsCard": "A piece with no page that prints keeps its code on the basket card.",
+    "codeOnCard": "the basket card only",
     "codeTap": "Tap a page to drag its code or to change its size.",
     "placedByPerson_one": "{count} design page placed by a person.",
     "placedByPerson_other": "{count} design pages placed by a person.",

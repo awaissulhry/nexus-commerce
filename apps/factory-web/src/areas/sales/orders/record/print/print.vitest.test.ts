@@ -92,11 +92,12 @@ describe('Print and start the work: refused / warn / ready', () => {
     expect(mayPrintOf(['orders.view'])).toBe(false)
   })
 
-  it('owb-ss-lm2a — the pieces: the design page, then the measurement page; a line with no page is not shown', () => {
+  it('owb-ss-lm2a — the pieces: the design page, then the measurement page; owr-s3-fin2 (row 53): a line with no page is shown with none', () => {
     const pieces = startPiecesOf(PREVIEW.pages)
     expect(pieces.map((piece) => [piece.salesOrderLineId, piece.pages.map((page) => page.kind)])).toEqual([
       ['line-1', ['DESIGN', 'MEASUREMENTS']],
       ['line-2', ['DESIGN']],
+      ['line-3', []],
     ])
     expect(pieces[0]!.pages[1]).toEqual({ key: 'line-1:MEASUREMENTS', salesOrderLineId: 'line-1', kind: 'MEASUREMENTS', fileId: 'file-1m', contentType: 'image/png' })
   })
