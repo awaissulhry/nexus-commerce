@@ -435,3 +435,74 @@ describe('owr-ov-f2: a lot released under concession while its incoming inspecti
     expect((await admin<{ status: string }>(`SELECT status FROM "IncomingInspection" WHERE id = $1`, [opened.inspection.id]))[0]!.status).toBe('OPEN')
   })
 })
+
+// ---- owr-ov-f (design/finish-audit-2026-12-03 BLOCKS F25, the decide half; the override kit) ---------------------------------
+
+describe('owr-ov-f: the whole lot accepted under concession (BLOCKS F25, the decide half)', () => {
+  const override = { reason: 'The customer takes the lot as it is, written concession (made up).', codes: ['INCOMING_MANDATORY_MISSING', 'INCOMING_CRITICAL'] }
+  const auditOf = async (inspectionId: string) =>
+    (await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE "recordId" = $1 AND "recordType" = 'IncomingInspection' ORDER BY at DESC LIMIT 1`, [inspectionId]))[0]!
+  const inspectionOf = async (inspectionId: string) =>
+    (await admin<{ status: string; computed: string | null; overrideReason: string | null }>(`SELECT status::text, "computedResult"::text AS computed, "overrideReason" FROM "IncomingInspection" WHERE id = $1`, [inspectionId]))[0]!
+
+  /** A made-up lot of 3 hides, all accepted in the sample (the first with `mark` on it), its mandatory shade check unanswered. */
+  async function inspected(name: string, mark?: Json): Promise<{ lot: Awaited<ReturnType<typeof addLot>>; view: Json }> {
+    const lot = await addLot(name, 3)
+    let view = await ok('chief', 'POST', '/quality/incoming', { lotId: lot.lotId }, 201)
+    for (const [index, hide] of lot.hides.entries()) {
+      view = await ok('chief', 'PUT', `/quality/incoming/${view.inspection.id}/hides/${hide.id}`, { version: view.inspection.version, decision: 'ACCEPTED', ...(index === 0 && mark ? { marks: [mark] } : {}) })
+    }
+    return { lot, view }
+  }
+
+  beforeAll(async () => {
+    // The office with the release right (who may pass it), and the same person without it.
+    const chief = { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant([...RECORD, 'quality.lots.release'])] } satisfies SessionContext
+    Object.assign(SESSIONS, { chief, clerk: { ...chief, grants: [grant(RECORD)] } })
+    // A made-up CRITICAL hide defect of the library, next to the scar (LEATHER, at incoming).
+    await admin(`INSERT INTO "DefectCode" (id, "tenantId", "parentId", code, "labelIt", "labelEn", severity, stages, "sortOrder") SELECT $1, "tenantId", "parentId", 'HIDE-HOLE-OV', 'Foro passante', 'Hole through the hide', 'CRITICAL', stages, 99 FROM "DefectCode" WHERE "tenantId" = $2 AND code = 'HIDE-SCAR'`, [newId(), A.tenant])
+  })
+
+  it('over a critical defect and a missing mandatory check: 409 override/<CODE> before the code; refused without the right or with anything else wrong; with the reason: DECIDED, the reason the inspector\'s', async () => {
+    const { lot, view } = await inspected('OVC', { kind: 'DEFECT', x: 0.5, y: 0.5, code: 'HIDE-HOLE-OV' })
+    expect(view.inspection.found).toEqual({ critical: 1, major: 0, minor: 0 })
+    const url = `/quality/incoming/${view.inspection.id}/decide`
+    const whole = { version: view.inspection.version, accepted: '3', rejected: '0', toSort: '0' }
+
+    // Without the release right: refused as before, in words (no window).
+    expect(paths(await refused('clerk', 'POST', url, { ...whole, override }, 400))).toEqual(['body/accepted', 'body/accepted', 'body/overrideReason'])
+    // With it: only the concession is left — 409, each stop may be passed.
+    const asked = await refused('chief', 'POST', url, whole, 409)
+    expect(asked.issues).toEqual([
+      { path: 'override/INCOMING_MANDATORY_MISSING', message: expect.stringMatching(/^Answer the mandatory checks before accepting the whole lot: Shade against the swatch\. Under concession/) },
+      { path: 'override/INCOMING_CRITICAL', message: 'The whole lot is accepted over 1 unit of the sample with a critical defect only under concession, with your reason; the finding stays on the inspection.' },
+    ])
+    expect(paths(await refused('chief', 'POST', url, { ...whole, override: { ...override, codes: ['INCOMING_MANDATORY_MISSING'] } }, 409))).toEqual(['override/INCOMING_CRITICAL'])
+    // KEEP: anything else wrong stays a 400 in words, the whole-lot stops listed with it (a reason written too short).
+    expect(paths(await refused('chief', 'POST', url, { ...whole, overrideReason: 'ok', override }, 400))).toEqual(['body/accepted', 'body/accepted', 'body/overrideReason'])
+    // KEEP: quantities that do not add up to the lot are never passed.
+    expect(paths(await refused('chief', 'POST', url, { ...whole, toSort: '1', override }, 400))).toContain('body/toSort')
+    expect(await inspectionOf(view.inspection.id)).toMatchObject({ status: 'OPEN' })
+
+    // With the reason (signed past the route: the test session has no step-up).
+    const decided = await decideIncoming(callerAs('chief'), view.inspection.id, { ...whole, override }, { sign: () => undefined, idempotencyKey: freshKey() })
+    expect(decided.next).toMatchObject({ step: 'RELEASE' })
+    expect(await inspectionOf(view.inspection.id)).toEqual({ status: 'DECIDED', computed: 'FAIL', overrideReason: override.reason })
+    const audit = await auditOf(view.inspection.id)
+    expect(audit).toMatchObject({ after: { status: 'DECIDED', computedResult: 'FAIL', overrideReason: override.reason, overridden: { codes: ['INCOMING_MANDATORY_MISSING', 'INCOMING_CRITICAL'], reason: override.reason } }, reason: override.reason })
+    expect((await events('incoming_inspection.decided')).filter((event) => event.incomingInspectionId === view.inspection.id)).toEqual([expect.objectContaining({ computedResult: 'FAIL', accepted: '3.0000', overridden: true, next: 'RELEASE' })])
+    // The lot's release reads the decision; chromium VI still waits for its result there (REACH).
+    expect(await incomingCheckOf(lot.lotId)).toMatchObject({ state: 'OK' })
+  })
+
+  it('over a missing mandatory check only (the rules say PASS): passed with the reason, kept on the audit row, no inspector\'s reason', async () => {
+    const { view } = await inspected('OVM')
+    const url = `/quality/incoming/${view.inspection.id}/decide`
+    const whole = { version: view.inspection.version, accepted: '3', rejected: '0', toSort: '0' }
+    expect(paths(await refused('chief', 'POST', url, whole, 409))).toEqual(['override/INCOMING_MANDATORY_MISSING'])
+    const mandatory = { ...override, codes: ['INCOMING_MANDATORY_MISSING'] }
+    await decideIncoming(callerAs('chief'), view.inspection.id, { ...whole, override: mandatory }, { sign: () => undefined, idempotencyKey: freshKey() })
+    expect(await inspectionOf(view.inspection.id)).toEqual({ status: 'DECIDED', computed: 'PASS', overrideReason: null })
+    expect(await auditOf(view.inspection.id)).toMatchObject({ after: { computedResult: 'PASS', overrideReason: null, overridden: { codes: ['INCOMING_MANDATORY_MISSING'], reason: mandatory.reason } }, reason: mandatory.reason })
+  })
+})

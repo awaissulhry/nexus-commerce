@@ -38,7 +38,7 @@
  * ── Columns of your own: `<OwnColumnsWindow model={…} actions={…} />` (+ `OwnColumnsBody`), `<OwnChips columns lines max? />`
  *   (2 chips + "+ n"; `ownChipsOf` pure), the rules in `own-columns/rules.ts`, the commands `ownColumnsPort(api, door, partyId?)`.
  */
-export { groupRowsOf, lineTotalOf, linesRoomOf, OrderLinesColumnsDoor, OrderLinesTable, sizesWords, type AskField, type LinesGroup, type OrderLinesActions, type OrderLinesModel } from './view/OrderLinesTable'
+export { groupRowsOf, lineTotalOf, linesRoomOf, OrderLinesColumnsDoor, OrderLinesTable, OwnCell, sizesWords, type AskField, type LinesGroup, type OrderLinesActions, type OrderLinesModel } from './view/OrderLinesTable'
 export {
   FIXED_COLUMNS,
   LINE_MODES,

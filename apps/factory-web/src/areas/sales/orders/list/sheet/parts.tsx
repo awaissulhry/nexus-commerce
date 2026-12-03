@@ -22,15 +22,12 @@ export { MessagesHeader, NewMessagesBubble } from '../../../../../lib/last-messa
 import { HealthPill } from '../../../../../lib/production/view/HealthPill'
 import { ageOf } from '../../../../../lib/production/model'
 import { useProductionWords } from '../../../../../lib/production/words'
-import { formatDate } from '../../../../../lib/i18n/format' // F-CW-102: a deposit's due day
-import { useLocale } from '../../../../../lib/i18n/provider' // F-CW-102
 import type { OrderRow } from '../../api'
 import { STATUS_TONE } from '../../model'
 import { answerHrefOf, supervisorCellOf, waitingItemsOf, type WaitingMark } from './model'
 // ---- end F-SA-275
 // ---- F-CW-102: the row's chips (Where it is, Customer urgency); pg-w1: the New messages bubble is the shared cell's (re-exported above) ----
-import { Banknote, CirclePause, Hourglass, Lock, MessageSquare } from 'lucide-react'
-import { romeToday } from '../../model'
+import { CirclePause, Hourglass, Lock, MessageSquare } from 'lucide-react'
 import { healthChipOf, orderHref, piecesPartsOf, priorityChipOf, stageChipOf, stopChipOf, urgencyChipOf, type PiecesPart, type StopChip } from './model'
 import { PHASE_ICON } from '../../../../../lib/order-groups/groups' // pg-w1: the group marks of both faces
 // ---- owr-s2-34 (look round 5, C-O10a; prototype rec.js ordersGrid): the design's grid on the customer's Work tab — "Where it is" in one
@@ -207,7 +204,7 @@ export interface SheetChip {
   readonly label: string
   /** F-SA-221: none — the page holds the term (the Made-to-measure page's "Made to measure"): a fixed chip without ✕. */
   readonly onClear?: (() => void) | null
-  /** F-CW-101: quiet words beside the chip that say what it holds (a phase's whys: "1 waits for a yes · 1 waits for the deposit"). */
+  /** F-CW-101: quiet words beside the chip that say what it holds (a phase's whys: "1 waits for a yes"). */
   readonly note?: string | null
 }
 
@@ -284,14 +281,13 @@ export function ByHandMark({ old, t }: { old: boolean; t: Translate }) {
  * tail ("· due 25 Nov", "· 3 d") and its mark go to its tooltip. F-CP-107 (cp-fx16) stays: with the Status column on screen a
  * status word is never said twice.
  */
-export function WhereItIsCell({ row, t, s, statusShown = false, waitingShown = false, mark, prefix, doorHref, today, now, dense = false, half, line = false, qcard = false }: { row: OrderRow; t: Translate; s: Translate; statusShown?: boolean; /** cw fx5 (walk W-29): the Waiting on column is on screen — chip 3 never repeats it. */ waitingShown?: boolean; mark?: WaitingMark | null; prefix?: string; doorHref?: ((requestId: string) => string) | null; today?: string; now?: number; dense?: boolean; /** cw fx5 (walk W-13): one half for the phone card — its chips (they wrap freely), or its pieces line (it wraps, never cut); nothing to say: nothing drawn. */ half?: 'chips' | 'pieces'; /** owr-s2-34: the design's ONE line (WhereLine below). */ line?: boolean; /** owr-s2-39b step 3: the design's phone qcard — the ONE line's chip without the department bar (prototype `lifeChip(o)` alone); nothing to say: nothing drawn. */ qcard?: boolean }) {
+export function WhereItIsCell({ row, t, s, statusShown = false, waitingShown = false, mark, prefix, doorHref, now, dense = false, half, line = false, qcard = false }: { row: OrderRow; t: Translate; s: Translate; statusShown?: boolean; /** cw fx5 (walk W-29): the Waiting on column is on screen — chip 3 never repeats it. */ waitingShown?: boolean; mark?: WaitingMark | null; prefix?: string; doorHref?: ((requestId: string) => string) | null; now?: number; dense?: boolean; /** cw fx5 (walk W-13): one half for the phone card — its chips (they wrap freely), or its pieces line (it wraps, never cut); nothing to say: nothing drawn. */ half?: 'chips' | 'pieces'; /** owr-s2-34: the design's ONE line (WhereLine below). */ line?: boolean; /** owr-s2-39b step 3: the design's phone qcard — the ONE line's chip without the department bar (prototype `lifeChip(o)` alone); nothing to say: nothing drawn. */ qcard?: boolean }) {
   const w = useProductionWords()
-  const locale = useLocale()
   const stage = stageChipOf(row)
   // Not read (the production part comes with the column): nothing is guessed.
   if (!stage) return half || qcard ? null : <span className="fw-sheet-plain">—</span>
   const health = healthChipOf(row)
-  const stop = stopChipOf(row, mark, today ?? romeToday(), waitingShown)
+  const stop = stopChipOf(row, mark, waitingShown)
   const pieces = piecesPartsOf(row)
   // F-CP-107 (cp-fx16): the same fact never twice in one row — a status word is not repeated beside the Status column.
   const first = stage.kind === 'status' && statusShown ? null : stage
@@ -333,7 +329,7 @@ export function WhereItIsCell({ row, t, s, statusShown = false, waitingShown = f
         <StateChip chip={{ words: t(`status.${first.status}`), tone: STATUS_TONE[first.status], mark: Icon, ...(first.shipped ? { tail: s('shippedOf', first.shipped) } : {}), ...(first.status === 'CLOSED' ? { line: true } : {}) }} />
       )}
       {health && <HealthPill face="office" explain={false} computed={health} daysLate={row.daysLate} />}
-      {stop && <StopChipPart chip={stop} row={row} t={t} s={s} prefix={prefix} doorHref={doorHref} dense={dense} now={now ?? Date.now()} date={(day) => formatDate(`${day}T12:00:00Z`, { locale })} />}
+      {stop && <StopChipPart chip={stop} row={row} t={t} s={s} prefix={prefix} doorHref={doorHref} dense={dense} now={now ?? Date.now()} />}
       {half !== 'chips' && piecesLine}
     </span>
   )
@@ -362,7 +358,6 @@ export const deptNowOf = (row: Pick<OrderRow, 'status' | 'departments'>): number
 function WhereLine({ row, t, s, first, title, prefix, doorHref, now, dots = true }: { row: OrderRow; t: Translate; s: Translate; first: ReturnType<typeof stageChipOf> | null; title: string; prefix?: string | undefined; doorHref?: ((requestId: string) => string) | null | undefined; now?: number | undefined; /** owr-s2-39b: false on the phone qcard (the design's `lifeChip` alone). */ dots?: boolean }) {
   const w = useProductionWords()
   const say = useDepartmentWords()
-  const locale = useLocale()
   const nowNo = deptNowOf(row)
   const dept = nowNo !== null ? (departmentByNo(fixedDepartments(say), nowNo) ?? unknownDepartment(nowNo, say('unknown', { no: nowNo }))) : null
   const steps = deptStepsOf(row)
@@ -380,7 +375,7 @@ function WhereLine({ row, t, s, first, title, prefix, doorHref, now, dots = true
       ) : first && Icon && first.kind === 'status' ? (
         <StateChip chip={{ words: t(`status.${first.status}`), tone: STATUS_TONE[first.status], mark: Icon, ...(first.shipped ? { tail: s('shippedOf', first.shipped) } : {}), ...(first.status === 'CLOSED' ? { line: true } : {}) }} />
       ) : null}
-      {held && <StopChipPart chip={{ kind: 'held' }} row={row} t={t} s={s} prefix={prefix} doorHref={doorHref} dense now={now ?? Date.now()} date={(day) => formatDate(`${day}T12:00:00Z`, { locale })} />}
+      {held && <StopChipPart chip={{ kind: 'held' }} row={row} t={t} s={s} prefix={prefix} doorHref={doorHref} dense now={now ?? Date.now()} />}
       {dots && steps.length > 0 && <DeptDots steps={steps} />}
     </span>
   )
@@ -441,10 +436,10 @@ export function QCardHead({ href, number, subject, promised, picture }: { href: 
  * The qcard's chips under its head (the design's `qcard-c`: `lifeChip(o)` + `lateFlag(o)` + Restricted): where it is (the ONE line's chip
  * and On hold, without the department bar), Late, Restricted. Nothing to say: nothing drawn (no empty line).
  */
-export function QCardChips({ row, t, s, prefix, doorHref, today }: { row: OrderRow; t: Translate; s: Translate; prefix?: string; doorHref?: ((requestId: string) => string) | null; today?: string }) {
+export function QCardChips({ row, t, s, prefix, doorHref }: { row: OrderRow; t: Translate; s: Translate; prefix?: string; doorHref?: ((requestId: string) => string) | null }) {
   const late = (row.daysLate ?? 0) > 0
   const restricted = row.restricted === true
-  const where = stageChipOf(row) ? <WhereItIsCell row={row} t={t} s={s} qcard prefix={prefix} doorHref={doorHref ?? null} today={today} /> : null
+  const where = stageChipOf(row) ? <WhereItIsCell row={row} t={t} s={s} qcard prefix={prefix} doorHref={doorHref ?? null} /> : null
   if (!where && !late && !restricted) return null
   return (
     <span className="fw-sheet-qcard-c">
@@ -503,7 +498,7 @@ function piecesWords(part: Extract<PiecesPart, { kind: 'words' }>, t: Translate,
  * F-CW-102: chip 3 — the ONE thing that stops the order or who it waits on, in the approved words (the orders', the sheet's and the
  * production parts' own): its head always whole; its tail and its mark give way in a dense cell (they stay in its tooltip).
  */
-function StopChipPart({ chip, row, t, s, prefix, doorHref, dense, now, date }: { chip: StopChip; row: OrderRow; t: Translate; s: Translate; prefix?: string | undefined; doorHref?: ((requestId: string) => string) | null | undefined; dense: boolean; now: number; date: (day: string) => string }) {
+function StopChipPart({ chip, row, t, s, prefix, doorHref, dense, now }: { chip: StopChip; row: OrderRow; t: Translate; s: Translate; prefix?: string | undefined; doorHref?: ((requestId: string) => string) | null | undefined; dense: boolean; now: number }) {
   const w = useProductionWords()
   const age = (since: string | null): string | null => {
     const phrase = ageOf(since, now)
@@ -517,12 +512,7 @@ function StopChipPart({ chip, row, t, s, prefix, doorHref, dense, now, date }: {
   let tip: string | null = null
   if (chip.kind === 'credit') head = t('waits.credit')
   else if (chip.kind === 'review') head = t('waits.review')
-  else if (chip.kind === 'deposit') {
-    Icon = Banknote
-    tone = chip.overdue ? 'danger' : 'warning'
-    head = chip.overdue ? s('stop.depositOverdue') : chip.extra ? s('stop.depositExtra') : t('board.deposit.OPEN')
-    tail = chip.due ? (chip.overdue ? date(chip.due) : t('list.depositDue', { date: date(chip.due) })) : null
-  } else if (chip.kind === 'reaccept') head = s('stop.reaccept')
+  else if (chip.kind === 'reaccept') head = s('stop.reaccept')
   else if (chip.kind === 'held') {
     Icon = CirclePause
     head = t('production.held')

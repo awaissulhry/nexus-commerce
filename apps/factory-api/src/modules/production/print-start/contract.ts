@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CHECK_CLASSES } from '@nexus/factory-domain/production/print-start/checks'
 import { PRINT_AGAIN_REASONS } from '@nexus/factory-domain/production/print-start/prints'
 
@@ -29,8 +29,11 @@ export const printStartPreviewContract = defineContract({
       problems: z.array(problem),
       refused: z.boolean(),
       needsMaterialReason: z.boolean(),
-      /** owr-print-override: a made-to-measure piece without its measurements (MEASUREMENTS, a warning): the start asks `measurementReason`. */
-      needsMeasurementReason: z.boolean(),
+      /**
+       * owr-print-override, owr-ov-b1 (the override kit): the release's stops this person may pass, listed as warnings (BOM_GAP,
+       * SIZE_RANGE, RELEASE_SCOPE, MEASUREMENTS): the start names them all in `override: { reason, codes }`.
+       */
+      overrideCodes: z.array(z.string()),
       /** count 0 when no making site makes baskets at print. */
       baskets: output({ count: z.number().int(), lines: z.array(output({ salesOrderLineId: id(), label: z.string(), baskets: z.number().int() })) }),
       pages: z.array(
@@ -68,8 +71,8 @@ export const printAndStartContract = defineContract({
   body: input({
     version: z.number().int().min(1).optional(),
     materialReason: z.string().trim().min(3).max(500).optional(),
-    /** owr-print-override: why a made-to-measure piece starts without its measurements (asked by `needsMeasurementReason`). */
-    measurementReason: z.string().trim().min(3).max(500).optional(),
+    /** owr-ov-b1 (the override kit): the preview's `overrideCodes` passed with one reason (3 to 500 characters). */
+    override: overrideField().optional(),
   }),
   response: { 200: output({ printId: id(), orderId: id(), workOrders: z.array(output({ id: id(), number: z.string() })), baskets: z.number().int(), version: z.number().int() }) },
 })

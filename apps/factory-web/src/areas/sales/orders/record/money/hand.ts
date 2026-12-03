@@ -64,9 +64,9 @@ export function shareOf(text: string): ShareOrAmount | null {
 }
 
 const ACT_WINDOWS: Readonly<Record<MoneyPlanAct, { readonly fields: readonly HandField[]; readonly happens: readonly string[]; readonly code?: boolean; readonly danger?: boolean }>> = Object.freeze({
-  REPLACE_DEPOSIT: { fields: ['share'], happens: ['replaced', 'asked', 'waits'] },
+  REPLACE_DEPOSIT: { fields: ['share'], happens: ['replaced', 'asked'] },
   MOVE_DUE: { fields: ['day'], happens: ['together', 'overdue'] },
-  ASK_AGAIN: { fields: ['day'], happens: ['asked', 'waits'] },
+  ASK_AGAIN: { fields: ['day'], happens: ['asked', 'holds'] },
   ADD_STEP: { fields: ['kind', 'share', 'from', 'day', 'label'], happens: ['taken', 'request'] },
   CHANGE_STEP: { fields: ['share', 'restTo'], happens: ['rest', 'request'] },
   REMOVE_STEP: { fields: ['restTo'], happens: ['earlier', 'rest'], danger: true },
@@ -92,10 +92,11 @@ export function handWindowOf(act: MoneyPlanAct, context: { readonly order: Pick<
   const short = act === 'ACCEPT_SHORT' ? (row?.short ?? null) : null
   const happens = [
     ...(short && (short.amount ?? left) !== null && tolerance !== null ? [word(short.within ? 'moneyTab.hand.ACCEPT_SHORT.within' : 'moneyTab.hand.ACCEPT_SHORT.over', { money: { amount: (short.amount ?? left)!, tolerance } })] : []),
+    // owr-s2-f15dep: production never waits for a deposit — asking again says only what holds the shipment (the balance before it).
     ...shape.happens
-      .filter((key) => !(act === 'ACCEPT_SHORT' && key === 'td02' && !td02))
-      .map((key) => (act === 'ASK_AGAIN' && key === 'waits' && row?.kind === 'BEFORE_SHIPPING' ? word('moneyTab.hand.ASK_AGAIN.holds') : word(`moneyTab.hand.${act}.happens.${key}`))),
-    // S2: removing the order's deposit step means production no longer waits for a deposit (the order's depositRequired goes off).
+      .filter((key) => !(act === 'ACCEPT_SHORT' && key === 'td02' && !td02) && !(act === 'ASK_AGAIN' && key === 'holds' && row?.kind !== 'BEFORE_SHIPPING'))
+      .map((key) => (act === 'ASK_AGAIN' && key === 'holds' ? word('moneyTab.hand.ASK_AGAIN.holds') : word(`moneyTab.hand.${act}.happens.${key}`))),
+    // S2: removing the order's deposit step means the order no longer asks a deposit (its depositRequired goes off).
     ...(act === 'REMOVE_STEP' && row?.kind === 'DEPOSIT' ? [word('moneyTab.hand.REMOVE_STEP.happens.noDeposit')] : []),
   ]
   const live = request?.link?.state === 'LIVE'

@@ -32,11 +32,16 @@ export interface OnlineFirstAction<Answer> {
    * owr-s5-26 step 12: or what it keeps once the office answered (a move: the departments only when every basket moved).
    */
   readonly note?: SentNote | ((answer: Answer) => SentNote)
+  /**
+   * owr-s5-ov-c2a (C35): the action's client id when the screen made it (the phone's basket page keeps a refused Start or Done under
+   * it, and the team leader's override sends that act again under the same id); absent: a new one.
+   */
+  readonly clientEventId?: string
 }
 
 /** The office's answer to the try, or the item kept on the tablet under the same id. */
 export async function onlineFirst<Answer extends Outcome>(queue: KeepsActions, action: OnlineFirstAction<Answer>): Promise<OnlineFirst<Answer>> {
-  const clientEventId = newIdempotencyKey()
+  const clientEventId = action.clientEventId ?? newIdempotencyKey()
   if (action.online) {
     const answer = await action.attempt(clientEventId)
     // owr-s5-20 step 14 (look F6): an action the office took at once stays in this person's My record on this device ("✓✓ At the office").

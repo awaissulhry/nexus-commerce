@@ -144,7 +144,7 @@ export const profileContract = defineContract({
       /** owr-s5-20 step 8: `self` — the team's leader is the reader herself (her Me shows no "Team leader: <herself>"). */
       leader: output({ name: z.string().nullable(), self: z.boolean() }).nullable(),
       departments: z.array(departmentView.pick({ id: true, number: true, name: true, shortName: true, tone: true, icon: true, nameI18n: true })),
-      /** SKILLS: from my skills' operations; ALL: no skill says, every active department. */
+      /** owr-s3-fin3: SKILLS = the person's own departments (EmployeeDepartment; the name kept for the floor's contract); ALL = none chosen: every active one. */
       departmentsFrom: z.enum(['SKILLS', 'ALL']),
       /** Baskets I reported today and did not undo; null until the PIN step-up (or at a site that records stations). */
       doneToday: z.number().int().nullable(),

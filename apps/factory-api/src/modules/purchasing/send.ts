@@ -33,6 +33,7 @@ import { takeDayRate } from './po-depth/value'
 import { draftChangesOf } from './revisions/read'
 import { writeRevisionInCommand } from './revisions/state'
 import { openConfirmTask } from './portal-orders/tasks'
+import { refreshReceiptProgress } from './receiving'
 import { CONTACT_COLUMNS, dayOf, decimal, mayOn, officeContextOf, officeOrder, quantityText, readOrder, seesCost, senderOf, type OrderRow, type Reader } from './store'
 // B-W2b-311 (SCM-004): the other contacts who receive POs get a copy when the office names none.
 import { copiesOf } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
@@ -494,6 +495,9 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
         siteId: current.siteId,
         payload: { purchaseOrderId: current.id, number: current.number, revision: current.revision, partyId: current.partyId, documentFileId: file.id, linkId: link?.linkId ?? null, outboundId: mail?.outbound.id ?? null, ...(mailPlan === null ? { outside: true } : {}) },
       })
+      // owr-ov-fmig (BLOCKS F12, F13): goods received while this revision was changed — the order's progress again, from its receipts
+      // (PARTLY_RECEIVED or RECEIVED; nothing received: SENT as it is).
+      await refreshReceiptProgress(tools, current.id)
       return {
         ...(await detailInCommand(tools, current.id)),
         sent: {

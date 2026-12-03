@@ -141,7 +141,7 @@ export function MessageCard({
   const time = timeOf(message.at, locale)
   const place: RunPlace = run ?? { side: message.mine ? 'mine' : 'others', first: true, last: true, showName: !message.mine }
   // owb-f1d: a quiet line (a known event key) is the system's line too — "Bea Esempio added a line", from its key, never its stored body.
-  const quiet = officeQuietLineOf(message.event, t, message.mine === true) // owr-s1-4: "You added a line: …" (look r10)
+  const quiet = officeQuietLineOf(message.event, t, message.mine === true, locale) // owr-s1-4: "You added a line: …" (look r10); owr-s1-c6: its days
   const inPanel = usePanelPlace() !== null // owr-s1-14
   const system = (message.kind === 'note' && message.authorKind === 'SYSTEM') || quiet !== null
   // B-TH-255 (T3-F14): an erased message says why its words are gone; a message that only carries files draws no empty body.

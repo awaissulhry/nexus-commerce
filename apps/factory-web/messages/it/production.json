@@ -228,6 +228,7 @@
     "open_one": "{count} controllo aperto",
     "open_other": "{count} controlli aperti",
     "overrideHint": "Manca solo materiale: il pianificatore può rilasciare con un motivo (il reparto poi attende la merce).",
+    "anywayHint": "Questi controlli si possono superare: Rilascia chiede perché vai avanti comunque, e lo storico tiene il motivo.",
     "notFrozen": "Non ancora congelato: il rilascio congela la revisione, le fasi e i materiali pianificati.",
     "frozen": "Specifica congelata",
     "frozenAt": "Congelata il {when}",
@@ -292,6 +293,7 @@
     },
     "CERTIFICATE": {
       "OK": "Un certificato valido copre oggi ogni variante e taglia.",
+      "OVERRIDDEN": "Nessun certificato valido oggi: la deroga di conformità di questo rilascio lo lascia passare; l’etichetta, il rilascio finale e la spedizione ne hanno ancora bisogno.",
       "NOT_REQUIRED": "Per questo modello non serve un certificato.",
       "BLOCKED": "Nessun certificato valido copre oggi ogni taglia (Reg. (UE) 2016/425)."
     },
@@ -717,6 +719,7 @@
     "reasonHint": "Da 3 a 500 caratteri; resta con il rilascio.",
     "reasonShort": "Indica il motivo in 3–500 caratteri",
     "go": "Rilascia",
+    "anyway": "Rilascia comunque",
     "refused_one": "Il controllo lo trattiene: {count} controllo è cambiato da quando la pagina lo ha letto. Vedi Riepilogo.",
     "refused_other": "Il controllo lo trattiene: {count} controlli sono cambiati da quando la pagina li ha letti. Vedi Riepilogo."
   },

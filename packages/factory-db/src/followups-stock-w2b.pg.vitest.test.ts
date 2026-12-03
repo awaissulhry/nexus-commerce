@@ -317,6 +317,20 @@ describe('reservations: a system release only once the demand is done', () => {
     await expect(run(office(), `UPDATE "Reservation" SET status = 'RELEASED', "releasedAt" = now() WHERE id = $1::uuid`, row.id)).rejects.toThrow(/RELEASED exactly with when, by whom and why/)
     expect(await run(office(), `UPDATE "Reservation" SET status = 'RELEASED', "releasedAt" = now(), "releaseReason" = 'Work order cancelled' WHERE id = $1::uuid`, row.id)).toBe(1)
   })
+
+  it('owr-ov-f (BLOCKS F30): releases it without a person while the work order is open only with the reason of stock taken for another order (RESERVED_FOR_OTHER)', async () => {
+    const row = reservation(production.workOrderId)
+    await insert(office(), 'Reservation', row)
+    const release = (codes: readonly string[]) =>
+      as(office(), (client) =>
+        client.$transaction(async (tx) => {
+          await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'Taken on the floor for another order (made-up).') AS ok`)
+          return tx.$executeRawUnsafe(`UPDATE "Reservation" SET status = 'RELEASED', "releasedAt" = now(), "releaseReason" = 'Taken for another order' WHERE id = $1::uuid`, row.id)
+        }),
+      )
+    await expect(release(['LATE_ISSUE', 'QUALITY_HOLD'])).rejects.toThrow(/released by the system only once its work order .* is done/)
+    expect(await release(['RESERVED_FOR_OTHER'])).toBe(1)
+  })
 })
 
 // --- receiving --------------------------------------------------------------------------------------------------------

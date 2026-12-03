@@ -11,7 +11,7 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { WorkOrder } from '../../../_shared/api'
 import { sizeGridCopy } from '../../../_shared/grid-copy'
-import { checkItems, draftGrid, gridChanged, mayEditDetails, onlyMaterialShort, percentOf, sizeRunOf, sizesFromRound, stepTotals } from '../../../_shared/model'
+import { checkItems, draftGrid, gridChanged, mayEditDetails, onlyMaterialShort, percentOf, releasePassable, sizeRunOf, sizesFromRound, stepTotals } from '../../../_shared/model'
 import type { WorkOrderRecordActions, WorkOrderRecordModel } from '../record-model'
 import { PartState } from './WorkOrderRecordView'
 import { beforeRelease, readinessView } from '../../daily/model'
@@ -68,13 +68,15 @@ function ReleaseCheckCard({ workOrder, model, actions, readinessHere }: { workOr
     <Card padded className="fw-pr-card">
       <div className="fw-pr-card-head">
         <h2 className="fw-pr-h2">{t('overview.check')}</h2>
-        <Tag tone={open === 0 ? 'success' : onlyMaterialShort(check) ? 'warning' : 'danger'}>{open === 0 ? t('overview.ready') : t('overview.open', { count: open })}</Tag>
+        <Tag tone={open === 0 ? 'success' : releasePassable(check) ? 'warning' : 'danger'}>{open === 0 ? t('overview.ready') : t('overview.open', { count: open })}</Tag>
       </div>
       {/* F-OP-114: ONE release check list (lib/production/work-order-acts) — this card and Release… on the order page. */}
       <ReleaseCheckList items={items} label={t('overview.check')} />
       {/* B-W2a-46 (wo-release "material available or expected (W2a readiness)"); F-PR-05a: in Gates & readiness when drawn. */}
       {readinessHere && <ReadinessLine readiness={check.readiness ?? null} />}
       {onlyMaterialShort(check) && <p className="fw-pr-hint">{t('overview.overrideHint')}</p>}
+      {/* owr-ov-b1 (the override kit): checks this person may pass — Release asks why, then goes on. */}
+      {!onlyMaterialShort(check) && open > 0 && releasePassable(check) && <p className="fw-pr-hint">{t('overview.anywayHint')}</p>}
       <p className="fw-pr-hint">{t('overview.notFrozen')}</p>
     </Card>
   )

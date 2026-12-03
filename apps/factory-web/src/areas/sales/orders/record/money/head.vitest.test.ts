@@ -82,13 +82,13 @@ describe('F-OM-101: the shell — five sections that stack, in the kit, by the r
 })
 
 describe('F-OM-101: the tab\'s one answer line', () => {
-  it('a deposit open: its amount and day, the page not sent yet, production waits; then the balance before shipping', () => {
+  it('a deposit open: its amount and day, the page not sent yet (never "production waits": owr-s2-f15dep); then the balance before shipping', () => {
     const answer = head(order('CONFIRMED'))
     expect(answer.reading).toBe(false)
     expect(answer.tone).toBe('warning')
-    expect(keys(answer.parts)).toEqual(['moneyTab.head.depositOpen', 'moneyTab.head.pageNotSent', 'moneyTab.head.productionWaits', 'moneyTab.head.beforeShipping'])
+    expect(keys(answer.parts)).toEqual(['moneyTab.head.depositOpen', 'moneyTab.head.pageNotSent', 'moneyTab.head.beforeShipping'])
     expect(answer.parts[0]).toMatchObject({ money: { amount: 228384 }, days: { date: '2026-11-04' } })
-    expect(answer.parts[3]).toMatchObject({ pcts: { share: '70' }, days: { date: '2026-12-10' } })
+    expect(answer.parts[2]).toMatchObject({ pcts: { share: '70' }, days: { date: '2026-12-10' } })
     expect(answer.wall).toEqual([])
     expect(answer.closed).toBeNull()
   })
@@ -102,11 +102,11 @@ describe('F-OM-101: the tab\'s one answer line', () => {
     // F-OM-fx3 (W-02): a part payment the plan read does not call short within the tolerance is "the deposit is part paid".
     const part = deposit({ link: SENT_LINK, paidAmount: 226884 })
     const short = order('CONFIRMED', { chain: { ...order('CONFIRMED').chain, depositRequests: [part] } })
-    expect(head(short).parts.slice(0, 2)).toEqual([{ key: 'moneyTab.head.depositPartPaid' }, { key: 'moneyTab.head.productionWaits' }])
+    expect(head(short).parts[0]).toEqual({ key: 'moneyTab.head.depositPartPaid' })
     const planned = (withinTolerance: boolean): Schedule => ({ ...SCHEDULE_OPEN, requests: [{ id: part.id, milestoneId: SCHEDULE.steps[0]!.id, kind: 'ACCONTO', stepKind: 'DEPOSIT', status: 'OPEN', dueDate: '2026-11-04', fiscalDocument: 'TD02', short: { amount: 1500, withinTolerance } }], tolerance: 2500 })
     expect(head(short, { schedule: planned(false) }).parts[0]).toEqual({ key: 'moneyTab.head.depositPartPaid' })
-    // F-OM-fx3 (W-01): within the tolerance — "Deposit € 15.00 short — probably bank charges · production waits for it."
-    expect(head(short, { schedule: planned(true) }).parts.slice(0, 2)).toEqual([{ key: 'moneyTab.head.depositShort', money: { amount: 1500 } }, { key: 'moneyTab.head.productionWaits' }])
+    // F-OM-fx3 (W-01): within the tolerance — "Deposit € 15.00 short — probably bank charges."
+    expect(head(short, { schedule: planned(true) }).parts[0]).toEqual({ key: 'moneyTab.head.depositShort', money: { amount: 1500 } })
     // Without the price grain: never the amount, never "short".
     expect(head(short, { schedule: planned(true), role: 'sales' }).parts[0]).toEqual({ key: 'moneyTab.head.depositPartPaid' })
   })
@@ -130,12 +130,12 @@ describe('F-OM-101: the tab\'s one answer line', () => {
     expect(answer.parts[1]).toEqual({ key: 'moneyTab.head.stillToPayOn', money: { amount: 532896 }, params: { number: 'FA-2026-00052' } })
   })
 
-  it('nothing to collect yet (the terms); a deposit never asked (danger); settled; cancelled; reading', () => {
+  it('nothing to collect yet (the terms); a deposit never asked (warning: money, never a stop — owr-s2-f15dep); settled; cancelled; reading', () => {
     const none = order('CONFIRMED', { depositRequired: false, chain: { ...order('CONFIRMED').chain, depositRequests: [] } })
     expect(head(none, { schedule: SCHEDULE_NONE }).parts).toEqual([{ key: 'moneyTab.head.nothingTerms', params: { terms: 'Bonifico 30 gg d.f.' } }])
     const missing = head(order('CONFIRMED', { chain: { ...order('CONFIRMED').chain, depositRequests: [] } }), { schedule: SCHEDULE_NONE })
-    expect(missing.tone).toBe('danger')
-    expect(keys(missing.parts)).toEqual(['moneyTab.head.depositMissing', 'moneyTab.head.productionWaits'])
+    expect(missing.tone).toBe('warning')
+    expect(keys(missing.parts)).toEqual(['moneyTab.head.depositMissing'])
     const settled = head(order('CLOSED', { settled: true }))
     expect(settled.tone).toBe('success')
     expect(settled.parts[0]!.key).toBe('moneyTab.head.settledOn')
@@ -171,7 +171,7 @@ describe('F-OM-101: the tab\'s one answer line', () => {
   })
 
   it('every word of the head exists in both languages with the same placeholders', () => {
-    const heads = ['wallPrice', 'closed', 'cancelled', 'settledOn', 'settled', 'reading', 'depositMissing', 'productionWaits', 'depositPaid', 'depositWaived', 'extraOpen', 'extraOpenFrom', 'extraOpenWords', 'extraOpenFromWords', 'depositShort', 'depositPartPaid', 'depositOpen', 'depositOpenWords', 'depositOverdue', 'depositOverdueWords', 'pageSent', 'pageNotSent', 'beforeShipping', 'beforeShippingNoDay', 'balanceBeforeShipping', 'invoicedAll', 'stillToPayOn', 'stillToPayOnWords' /* F-OM-fx5w (N9) */, 'invoicesOpen', 'allPaid', 'nothing', 'nothingTerms', 'restOnInvoice', 'partFailed' /* F-OM-303 */]
+    const heads = ['wallPrice', 'closed', 'cancelled', 'settledOn', 'settled', 'reading', 'depositMissing', 'depositPaid', 'depositWaived', 'extraOpen', 'extraOpenFrom', 'extraOpenWords', 'extraOpenFromWords', 'depositShort', 'depositPartPaid', 'depositOpen', 'depositOpenWords', 'depositOverdue', 'depositOverdueWords', 'pageSent', 'pageNotSent', 'beforeShipping', 'beforeShippingNoDay', 'balanceBeforeShipping', 'invoicedAll', 'stillToPayOn', 'stillToPayOnWords' /* F-OM-fx5w (N9) */, 'invoicesOpen', 'allPaid', 'nothing', 'nothingTerms', 'restOnInvoice', 'partFailed' /* F-OM-303 */]
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
       for (const key of heads) expect(t(`moneyTab.head.${key}`, { amount: 'A', date: 'D', revision: 1, share: 'S', number: 'N', terms: 'T' }), `${locale} ${key}`).not.toMatch(/moneyTab\.|\{/)

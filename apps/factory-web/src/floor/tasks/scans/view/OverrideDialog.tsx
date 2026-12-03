@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowLeft, CloudOff, Pencil, UsersRound, X } from 'lucide-react'
-import { FloorButton, PinPad, ScanInput } from '@nexus/ui/floor'
+import { FloorButton, PinPad, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { Field } from '@nexus/ui/components'
 import { FloorNamePicker } from '@nexus/ui/floor/FloorNamePicker/index'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
@@ -13,20 +13,25 @@ import { TaskLine } from '../../shared/view/TaskParts'
 import { overrideTiles } from '../../shared/override-reasons'
 import { overrideReasonLabel } from '@nexus/factory-domain/production/guards/rules'
 import type { OverrideTile } from '../checks'
+import './override.css'
 
 /**
  * SCR-090's pop-up "Team leader override" (design pop:operation.override): what is being overridden, a reason tile, then the team
  * leader's own badge or name and their PIN; the sixth digit signs. The PIN goes to the server and nowhere else: it is never drawn
  * or kept. Only online (the server checks it), and never the person's own work: the words of a refusal stay in the pop-up, the
  * operator stays signed in. Digits type; Esc cancels.
+ * owr-s5-ov-c2a (BLOCKS.md C35): the SAME pop-up on the phone's basket page (a refused Done or Start, ../override.ts). To fit a phone: the
+ * subject may name the step in words (`step`, the phone never shows an Op number) in the place of its Op; `camera` gives the badge field
+ * the phone's camera (a phone has no scanner; its roster is its one person, so no name to pick); under 720 px it is the floor's bottom
+ * sheet (the DS Modal's `sheet`: a tablet's width draws as before), and its stylesheet comes with it (override.css).
  */
 
 
 export type OverrideProblem = 'wrong' | 'self' | 'notLead' | 'note' | 'locked' | 'unavailable' | null
 
 export interface OverrideModel {
-  /** What is signed: the bundle, its operation, the good pieces of a report. */
-  readonly subject: { readonly code: string; readonly seq: number; readonly good?: number }
+  /** What is signed: the bundle, its operation (owr-s5-ov-c2a: or its step in words, on the phone), the good pieces of a report. */
+  readonly subject: { readonly code: string; readonly seq?: number; readonly step?: string; readonly good?: number }
   /** What is being overridden (the screen's words for a code it knows). */
   readonly lines: readonly { readonly code: string; readonly message: string }[]
   readonly reasons: readonly OverrideTile[]
@@ -50,9 +55,22 @@ export const overrideReady = (model: Pick<OverrideModel, 'reasons' | 'reasonCode
   return Boolean(reason) && (!reason!.needsNote || model.words.trim().length >= 3)
 }
 
-export function OverrideDialog({ model, send, words: lineWords }: { model: OverrideModel | null; send: (action: OverrideAction) => void; /** A check's words: the screen's own for a code it knows. */ words: (code: string, message: string) => string }) {
+export function OverrideDialog({
+  model,
+  send,
+  words: lineWords,
+  camera,
+}: {
+  model: OverrideModel | null
+  send: (action: OverrideAction) => void
+  /** A check's words: the screen's own for a code it knows. */
+  words: (code: string, message: string) => string
+  /** owr-s5-ov-c2a: the badge read by the camera too (the phone); absent: a scanner only (the tablet). */
+  camera?: CameraScanner
+}) {
   const t = useT('floor-scans')
   const shared = useT('floor-tasks')
+  const floor = useT('floor')
   const locale = useLocale()
   const words = useReasonWords()
   const names = useDsWords().floorNamePicker
@@ -63,7 +81,8 @@ export function OverrideDialog({ model, send, words: lineWords }: { model: Overr
     <>
       <p className="fw-floor-dialog-line">
         <strong>
-          <span className="fw-floor-code">{model.subject.code}</span> · {t('opShort', { seq: model.subject.seq })}
+          <span className="fw-floor-code">{model.subject.code}</span>
+          {model.subject.step !== undefined ? ` · ${model.subject.step}` : model.subject.seq !== undefined ? ` · ${t('opShort', { seq: model.subject.seq })}` : ''}
           {model.subject.good !== undefined ? ` · ${t('count.good', { count: model.subject.good })}` : ''}
         </strong>
       </p>
@@ -93,7 +112,7 @@ export function OverrideDialog({ model, send, words: lineWords }: { model: Overr
     </FloorButton>
   )
   return (
-    <Modal open={Boolean(model)} onClose={() => send({ type: 'overrideClose' })} title={t('override.title')} size="xl" className="fw-floor-dialog">
+    <Modal open={Boolean(model)} onClose={() => send({ type: 'overrideClose' })} title={t('override.title')} size="xl" sheet className="fw-floor-dialog">
       {model && ready && model.lead ? (
         // The last job: the PIN. The pad beside what it signs, so all of it fits a tablet without scrolling.
         <div className="fw-floor-dialog-body fw-scans-override-sign">
@@ -129,7 +148,16 @@ export function OverrideDialog({ model, send, words: lineWords }: { model: Overr
           ) : null}
           {ready && !model.picking ? (
             <>
-              <ScanInput label={t('override.badge')} hint={t('override.badgeHint')} scannedLabel={() => t('override.badgeRead')} acceptTyped={false} keepFocus={false} disabled={model.offline} onScan={(code) => send({ type: 'overrideBadge', code })} />
+              <ScanInput
+                label={t('override.badge')}
+                hint={model.people.length > 0 ? t('override.badgeHint') : undefined}
+                scannedLabel={() => t('override.badgeRead')}
+                acceptTyped={false}
+                keepFocus={false}
+                disabled={model.offline}
+                camera={camera ? { scanner: camera, startLabel: floor('scan.camera.start'), stopLabel: floor('scan.camera.stop'), errorLabel: floor('scan.camera.error') } : undefined}
+                onScan={(code) => send({ type: 'overrideBadge', code })}
+              />
               {model.people.length > 0 ? (
                 <FloorButton size="lg" variant="secondary" icon={<UsersRound />} heldReason={model.offline ? t('override.offline') : null} onClick={() => send({ type: 'overrideNames', open: true })}>
                   {t('override.byName')}

@@ -21,7 +21,7 @@ import { actorOf, type OfficeContext, type RequestContext } from '../../../core/
 import { workerGateFor, workerGatesFor, workersAmong } from '../../people/privacy/worker-gate'
 import { mayAt, officeContextOf, seesCost, type StockContext } from '../ledger/access'
 // B-W2b-GF5 (G140): the record and what is expected show the tolerance the receipt decides with.
-import { differenceTolerance, lineTolerancesOf, toleranceShown, underShown } from '../../purchasing/receiving'
+import { differenceTolerance, lineTolerancesOf, receivingOrderWhere, toleranceShown, underShown } from '../../purchasing/receiving'
 import {
   byId,
   ddtPhotosOf,
@@ -502,7 +502,8 @@ export async function expectedLines(caller: CommandCaller, query: { readonly sit
           // op-fx10 (the brand wall): the supplier is the order's party, as the purchase orders' own list scopes it (purchasing/orders.ts):
           // an order to a customer who also supplies (customer A) is that customer's — a person limited to other customers never meets it.
           scopeWhere(actorOf(context), INVENTORY_RECEIVE, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput,
-          { status: { in: ['SENT', 'CONFIRMED', 'PARTLY_RECEIVED'] } },
+          // owr-ov-fmig (BLOCKS F13): a revision being changed (a draft, or waiting for its yes) takes goods too.
+          receivingOrderWhere(),
           query.siteId ? { siteId: query.siteId } : {},
           query.purchaseOrderId ? { id: query.purchaseOrderId } : {},
         ],

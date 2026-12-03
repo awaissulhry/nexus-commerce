@@ -92,6 +92,42 @@ async function newPlace(changes: Record<string, unknown> = {}): Promise<string> 
   expect(await copyRow(office(), 'Location', s.locations.countBay, { id, code: tag('T-BIN'), labelCode: null, ...changes })).toBe(1)
   return id
 }
+/** owr-ov-f: the statement in one transaction of `scope`; with codes, after the override kit's factory_override_allow(codes, a reason). */
+const overridden = (scope: FactoryScope, codes: readonly string[], text: string, ...values: unknown[]) =>
+  as(scope, (client) =>
+    client.$transaction(async (tx) => {
+      if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'Agreed with the shift lead (made-up).') AS ok`)
+      return tx.$executeRawUnsafe(text, ...values)
+    }),
+  )
+/** owr-ov-f: `move` with the override of `codes`. */
+const moveWith = (codes: readonly string[], changes: Record<string, unknown>) =>
+  overridden(
+    office(),
+    codes,
+    `INSERT INTO "StockMove" (id, "companyId", "siteId", reason, "itemId", "lotId", "fromLocationId", "toLocationId", quantity, uom, "baseQuantity", note, "idempotencyKey", "occurredAt", "transferLineId", "postingDate", "createdById")
+     SELECT x.id, x."companyId", x."siteId", x.reason, x."itemId", x."lotId", x."fromLocationId", x."toLocationId", x.quantity, x.uom, x."baseQuantity", x.note, x."idempotencyKey", x."occurredAt", x."transferLineId", x."postingDate", x."createdById"
+       FROM jsonb_populate_record(NULL::"StockMove", $1::jsonb) x`,
+    JSON.stringify({
+      id: randomUUID(),
+      companyId: A.company,
+      siteId: A.site,
+      itemId: s.itemId,
+      lotId: s.lotId,
+      fromLocationId: null,
+      toLocationId: null,
+      quantity: '1.0000',
+      uom: 'M',
+      baseQuantity: '1.0000',
+      note: 'Test move.',
+      idempotencyKey: tag('t-move'),
+      occurredAt: new Date().toISOString(),
+      transferLineId: null,
+      postingDate: null,
+      createdById: a.actorId,
+      ...changes,
+    }),
+  )
 /** Opening stock of the warehouse lining into `place` (the office's), so a test has its own stock. */
 const stockInto = (place: string, quantity = '10.0000') => move({ reason: 'OPENING', toLocationId: place, quantity, baseQuantity: quantity, note: null })
 
@@ -135,6 +171,22 @@ describe('locations', () => {
     expect(await move({ reason: 'TRANSFER', fromLocationId: place, toLocationId: s.locations.pickFace })).toBe(1)
     await expect(update(office(), 'Location', place, `"blockedAt" = NULL, "blockReason" = NULL`)).rejects.toThrow(/or not at all/)
     expect(await update(office(), 'Location', place, `"blockedAt" = NULL, "blockedById" = NULL, "blockReason" = NULL, "blockedUntil" = NULL`)).toBe(1)
+  })
+
+  it('owr-ov-f (BLOCKS F33): a blocked place takes a move in or out with its reason (LOCATION_BLOCKED); a count’s block and a frozen count line never', async () => {
+    const place = await newPlace()
+    expect(await stockInto(place)).toBe(1)
+    expect(await update(office(), 'Location', place, `"blockedAt" = now(), "blockedById" = $2::uuid, "blockReason" = 'DAMAGE'`, A.member)).toBe(1)
+    const out = { reason: 'TRANSFER', fromLocationId: place, toLocationId: s.locations.pickFace }
+    await expect(moveWith([], out)).rejects.toThrow(/location .* is blocked \(DAMAGE\); it takes no move in or out until it is unblocked/)
+    await expect(moveWith(['LOT_BLOCKED', 'QUALITY_HOLD'], out)).rejects.toThrow(/is blocked \(DAMAGE\)/)
+    expect(await moveWith(['LOCATION_BLOCKED'], out)).toBe(1)
+    expect(await moveWith(['LOCATION_BLOCKED'], { reason: 'OPENING', toLocationId: place, note: null })).toBe(1)
+    // A place a count blocked: never, whatever the codes.
+    expect(await update(office(), 'Location', place, `"blockReason" = 'COUNT'`)).toBe(1)
+    await expect(moveWith(['LOCATION_BLOCKED', 'LOT_BLOCKED', 'QUALITY_HOLD'], out)).rejects.toThrow(/is blocked \(COUNT\)/)
+    // A frozen count line (SEED-CNT-W36-01 counts the count bay): never.
+    await expect(moveWith(['LOCATION_BLOCKED', 'LOT_BLOCKED', 'QUALITY_HOLD'], { reason: 'TRANSFER', fromLocationId: s.locations.countBay, toLocationId: s.locations.bulk })).rejects.toThrow(/frozen line/)
   })
 })
 
@@ -476,6 +528,43 @@ describe('substitutes', () => {
     expect(await update(floor(), 'MaterialSubstitution', asked, `status = 'ISSUED', "issuedAt" = now(), "moveIds" = ARRAY[$2::uuid]`, issue)).toBe(1)
     await expect(update(office(), 'MaterialSubstitution', asked, `status = 'WITHDRAWN', "withdrawnAt" = now(), "withdrawReason" = 'x'`)).rejects.toThrow(/not ISSUED → WITHDRAWN/)
     await expect(update(office(), 'MaterialSubstitution', asked, `reason = 'Changed.'`)).rejects.toThrow(/never change/)
+  })
+
+  it('owr-ov-f (BLOCKS F27): no alternate of the line, or the line’s own material without a lot, asked with its reason; its later yes and lot need none; the own material naming an alternate, or one’s own yes, never', async () => {
+    const copy = `INSERT INTO "MaterialSubstitution" SELECT * FROM jsonb_populate_record(NULL::"MaterialSubstitution", (SELECT to_jsonb(r) || $1::jsonb FROM "MaterialSubstitution" r WHERE r.id = $2::uuid))`
+    const addWith = async (codes: readonly string[], changes: Record<string, unknown>): Promise<string> => {
+      const id = randomUUID()
+      await overridden(office(), codes, copy, JSON.stringify({ id, approvalTaskId: null, ...changes }), s.substitutionIds.waiting)
+      return id
+    }
+    const EVERY = ['NOT_ON_THE_LINE', 'OTHER_COLOUR', 'LOT_BLOCKED', 'QUALITY_HOLD']
+    const protector = (await one(`SELECT id::text AS id FROM "Item" WHERE "tenantId" = $1 AND code = 'SEED-PRO-300'`, [a.tenantId])).id as string
+    const notOnTheLine = { toItemId: protector, toItemColourId: null, toLotId: null }
+
+    // Another material that is no alternate of the line: with NOT_ON_THE_LINE only.
+    await expect(add(notOnTheLine)).rejects.toThrow(/uses another material as an alternate of its BOM line/)
+    await expect(addWith(['OTHER_COLOUR'], notOnTheLine)).rejects.toThrow(/uses another material as an alternate of its BOM line/)
+    const other = await addWith(['NOT_ON_THE_LINE'], notOnTheLine)
+    // Its yes (another transaction) needs no reason, nor the lot the floor names when it takes it.
+    expect(await update(office(), 'MaterialSubstitution', other, `status = 'APPROVED', "decidedAt" = now()`)).toBe(1)
+    const protectorLot = randomUUID()
+    expect(await run(office(), `INSERT INTO "Lot" (id, "companyId", "siteId", "itemId", code) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5)`, protectorLot, A.company, A.site, protector, tag('T-LOT'))).toBe(1)
+    expect(await update(office(), 'MaterialSubstitution', other, `"toLotId" = $2::uuid`, protectorLot)).toBe(1)
+
+    // The line's own material without a lot (an untracked item in another colour): with OTHER_COLOUR only; its lot taken away
+    // later asks the reason again.
+    await expect(addWith(['NOT_ON_THE_LINE'], { toLotId: null })).rejects.toThrow(/another lot of the line's own material/)
+    expect(await addWith(['OTHER_COLOUR'], { toLotId: null })).toBeTruthy()
+    const ownLot = await addWith([], {})
+    await expect(update(office(), 'MaterialSubstitution', ownLot, `"toLotId" = NULL`)).rejects.toThrow(/another lot of the line's own material/)
+    expect(await overridden(office(), ['OTHER_COLOUR'], `UPDATE "MaterialSubstitution" SET "toLotId" = NULL WHERE id = $1::uuid`, ownLot)).toBe(1)
+
+    // The own material naming an alternate, and a yes by the one who asked: never, whatever the codes.
+    await expect(addWith(EVERY, { alternateId: randomUUID() })).rejects.toThrow(/uses another material as an alternate of its BOM line/)
+    const asked = await addWith(EVERY, { ...notOnTheLine, requestedByWorkerId: null, requestedById: A.member, createdById: A.member })
+    await expect(
+      overridden(office(), EVERY, `UPDATE "MaterialSubstitution" SET status = 'APPROVED', "decidedAt" = now(), "decidedById" = $2::uuid WHERE id = $1::uuid`, asked, A.member),
+    ).rejects.toThrow(/nobody decides their own request/)
   })
 })
 

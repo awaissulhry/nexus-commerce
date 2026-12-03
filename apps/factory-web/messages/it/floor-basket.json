@@ -124,6 +124,7 @@
     "takeHere": "Prendilo qui",
     "changeStep": "Cambia la fase",
     "askLeader": "Chiedi al capo squadra",
+    "override": "Sblocco (capo squadra)",
     "sendBack": "Non va bene: rimanda a {dept}",
     "qcFirst": "Prima spunta {points} e scatta {photos}.",
     "qcFirstPoints": "Prima spunta {points}.",

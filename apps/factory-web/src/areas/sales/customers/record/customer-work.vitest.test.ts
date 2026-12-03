@@ -326,7 +326,7 @@ describe('F-SA-276: words in both languages', () => {
         ...['customerUrgency', 'customerUrgencyHint', 'whereItIsHint'].map((key) => `col.${key}`),
         ...['URGENT', 'ASKED', 'SET_BACK', 'rank', 'bare', 'bareRank', 'rankTip', 'askedTip', 'lockedTip', 'priority', 'priorityTip'].map((key) => `urgency.${key}`),
         ...['sewnOf', 'nothingShipped'].map((key) => `where.${key}`),
-        ...['depositOverdue', 'depositExtra', 'reaccept', 'heldTip'].map((key) => `stop.${key}`),
+        ...['depositExtra', 'reaccept', 'heldTip'].map((key) => `stop.${key}`),
         'customise.wider',
       ]
       for (const key of row) expect(sheet(key, { rank: 2, max: 3, customer: 'Brand Alpha', level: 'x', sewn: 1, ordered: 2, number: 'SO-1', date: 'x', column: 'x' }), `${locale} ${key}`).not.toBe(key)

@@ -48,6 +48,8 @@ function sessions(): Record<string, SessionContext> {
   return {
     manager: office(ids.tenantA, [grant([...ALL_INVENTORY, ...COUNTS, ...PRINT, 'money.cost'])]),
     viewer: office(ids.tenantA, [grant(['inventory.locations.view', 'inventory.stock.view'])]),
+    // owr-ov-f (BLOCKS F33): moves stock, without inventory.counts.manage.
+    mover: office(ids.tenantA, [grant(['inventory.locations.view', 'inventory.stock.view', 'inventory.transfer'])]),
     'company-two': office(ids.tenantA, [grant([...ALL_INVENTORY, ...PRINT], [ids.companyA2])]),
     'manager-b': office(ids.tenantB, [grant([...ALL_INVENTORY, ...PRINT])]),
     'floor-a1': { audience: 'floor', tenantId: ids.tenantA, actorId: newId(), siteId: ids.siteA1, deviceId: ids.deviceA1, grants: [grant(['inventory.locations.view', 'inventory.transfer', ...PRINT], [ids.companyA], [ids.siteA1])] },
@@ -393,5 +395,33 @@ describe('default locations (SCM-179)', () => {
     expect((await refused(put({ ...cell, locationId: ids.store, version: old.version }), 409)).message).toContain('read it again')
     expect(await written()).toEqual(beforeClear)
     expect(beforeClear.rows.filter((row) => row.active)).toEqual([{ id: again.id, locationId: ids.cut, active: true, version: again.version }])
+  })
+})
+
+// owr-ov-f (design/finish-audit-2026-12-03 BLOCKS F33; the override kit): a place blocked for another reason than a count takes a
+// move with a reason, through both layers (placeRefusals and the database's StockMove_warehouse_check); a count's block never.
+describe('a blocked place passed with a reason (owr-ov-f, F33)', () => {
+  const reason = 'Made-up: one box onto the damaged shelf, checked by hand'
+  it('an office person with inventory.counts.manage moves into a place blocked for damage with a reason; a count block, the floor and anyone without the right are refused as before', async () => {
+    const pick = (await f.admin<{ id: string }>(`SELECT id FROM "Location" WHERE code = 'A1-PF-01'`))[0]!.id
+    const shelf = ids.cut
+    expect(await place(shelf)).toMatchObject({ reason: null })
+    await ok(call('manager', 'POST', `/inventory/locations/${shelf}/block`, { version: (await place(shelf)).version, reason: 'DAMAGE' }))
+    const into = { siteId: ids.siteA1, itemId: ids.protector, fromLocationId: pick, toLocationId: shelf, quantity: '1' }
+    const words = `Location ${(await place(shelf)).code} is blocked (damage): nothing moves in or out of it until it is unblocked.`
+    // Without the right, and on the floor: as before.
+    expect((await refused(call('mover', 'POST', '/inventory/transfers', into), 409)).issues).toEqual([{ path: 'warehouse/LOCATION_BLOCKED', message: words }])
+    expect((await refused(call('floor-a1', 'POST', '/inventory/transfers', { ...into, override: { reason, codes: ['LOCATION_BLOCKED'] } }), 409)).issues).toEqual([{ path: 'warehouse/LOCATION_BLOCKED', message: words }])
+    // With the right: the warning; with the reason, the move.
+    expect((await refused(call('manager', 'POST', '/inventory/transfers', into), 409)).issues).toEqual([{ path: 'override/LOCATION_BLOCKED', message: words }])
+    const moved = (await ok(call('manager', 'POST', '/inventory/transfers', { ...into, override: { reason, codes: ['LOCATION_BLOCKED'] } }), 201)).move
+    expect(moved).toMatchObject({ toLocationId: shelf, baseQuantity: '1.0000' })
+    const audit = await f.admin<Json>(`SELECT after->'overridden' AS overridden, reason FROM "AuditLog" WHERE "recordId" = $1`, [moved.id])
+    expect(audit).toEqual([{ overridden: { codes: ['LOCATION_BLOCKED'], reason }, reason: expect.any(String) }])
+    // A place a count blocks (made up here: the count's own block) is never passed.
+    const counted = ids.bin2
+    await f.admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Location" SET "blockedAt" = now() - interval '1 hour', "blockReason" = 'COUNT', "blockNote" = 'Made-up count.', "blockedUntil" = NULL WHERE id = '${counted}'; COMMIT;`)
+    const count = await refused(call('manager', 'POST', '/inventory/transfers', { ...into, toLocationId: counted, override: { reason, codes: ['LOCATION_BLOCKED'] } }), 409)
+    expect(count.issues).toEqual([{ path: 'warehouse/LOCATION_BLOCKED', message: expect.stringContaining('is blocked (a count)') }])
   })
 })

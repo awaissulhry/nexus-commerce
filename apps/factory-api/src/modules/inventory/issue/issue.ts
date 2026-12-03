@@ -7,6 +7,11 @@ import { issueDecision, PICKED_REASONS, returnDecision, reversalRefusal, undoRef
 import { quantityText, reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_ISSUE, INVENTORY_ISSUE_OVER, INVENTORY_REVERSE } from '@nexus/factory-domain/inventory/permissions'
+// owr-ov-f: the override kit on the office issue (BLOCKS F22, F23, F26, F27, F33).
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { heldByQuality, LOT_BLOCKED, LOT_QUARANTINE, QUALITY_HOLD } from '@nexus/factory-domain/inventory/issue/overrides'
+import { INVENTORY_ISSUE_OVERRIDE, INVENTORY_SUBSTITUTION_OVERRIDE, QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
+import { QUALITY_HOLDS_RELEASE } from '@nexus/factory-domain/quality/holds/permissions'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -15,7 +20,7 @@ import { InsufficientStockError, LEDGER_SELECT, postMoves, type LedgerRow, type 
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { latestMoveOf, mayPick, PickRefusedError, pickingWorkOrder, readGroup } from './picking'
 import { giveBackIssue, reservedForIssue, ReservedForOtherError } from '../reservations/consume'
-import { holdOnIssue } from '../../quality/holds/checks'
+import { issueHoldOf } from '../../quality/holds/checks'
 // B-W2b-100: one shade lot per order (SCM-206) and remnant stock (SCM-254).
 import { asksOneShadePerOrder, shadeRefusal } from '@nexus/factory-domain/inventory/reservations/shade'
 import { heldShades, shadeFactsOf, shadeOverrideOf, shadeRuleFor } from '../reservations/shade'
@@ -61,6 +66,15 @@ import {
  *              a RETURN (a tagged remnant keeps its tag).
  *   undo       office and floor: the poster's own last issue, before its next stock action.
  *   reversal   office (inventory.reverse, with the reason): any issue or return of a work order.
+ *
+ * owr-ov-f (design/finish-audit-2026-12-03 BLOCKS F22, F23, F26, F27, F33; the override kit): on the office's issue route a stop
+ * its person may pass is a warning — 409 `override/<CODE>` without `override`, the issue with it (its reason on the audit row,
+ * the database's triggers reading the same codes): a lot in plain quarantine or blocked (LOT_QUARANTINE / LOT_BLOCKED,
+ * quality.lots.override; never REJECTED, chromium VI not passed, a PPE part), an open quality hold (QUALITY_HOLD,
+ * quality.holds.release; the hold stays open), a COMPLETED work order (LATE_ISSUE, inventory.issue.override), material the work
+ * order does not plan or another colour of it (NOT_IN_WORK_ORDER / OTHER_COLOUR, inventory.substitution.override: the whole
+ * quantity beyond the plan, the override's reason its over-issue reason), a blocked place (LOCATION_BLOCKED,
+ * inventory.counts.manage; postMoves). The floor, and anyone without the right, are refused as before (`refusal/<CODE>`).
  *
  * B-W2b-100 (SCM-206): with the site's shade rule ORDER (the default), a hide of another shade lot than the work order holds
  * or has reserved, or of the out-of-shade group, is refused (`refusal/SHADE_LOT` | `OUT_OF_SHADE`) unless the office gives
@@ -190,6 +204,8 @@ export interface IssueInput extends StockRef {
   readonly occurredAt?: string | undefined
   /** B-W2a-F8: the reason an issue dated inside a SOFT-locked month is posted anyway. */
   readonly periodLockOverride?: PeriodLockOverride | undefined
+  /** owr-ov-f: "Do it anyway…" — the warnings passed and why (the office's issue route; the kit's `override`). */
+  readonly override?: OverrideInput | undefined
 }
 
 export interface IssueResult {
@@ -225,7 +241,9 @@ export async function issueInCommand(
   // an approved substitute (modules/inventory/substitutions) is issued against it, not against the work order's plan.
   // fix-pr-3: `permission` = the right the calling command acts under (the cutting table issues with production.cut, as its
   // command checked it); inventory.issue unless named.
-  options: { readonly shade?: boolean; readonly plannedAs?: string; readonly permission?: Permission } = {},
+  // owr-ov-f: `overrides` = the caller's route offers "Do it anyway…" (the office's issue route): the stops its person may pass
+  // are warnings, passed with body.override; left out, every stop is a refusal as before.
+  options: { readonly shade?: boolean; readonly plannedAs?: string; readonly permission?: Permission; readonly overrides?: boolean } = {},
 ): Promise<IssueResult> {
   const context = contextOf(tools)
   const workOrder = await lockedWorkOrder(tools, workOrderId)
@@ -238,10 +256,19 @@ export async function issueInCommand(
   if (reason && !mayOverIssue(context, workOrder)) throw new ForbiddenError("An over-issue is the office's, with the right to issue more than a work order needs.")
   const stock = await resolveStock(tx, workOrder, body, path)
   const { item, itemColourId, lot, hide } = stock
+  // owr-ov-f: what this person may pass with a reason (the office's issue route, each with its right), as warnings.
+  const offers = options.overrides === true && context.audience === 'office'
+  const scope = { companyId: workOrder.companyId, siteId: workOrder.siteId }
+  const mayPass = (permission: Permission): boolean => offers && can(actorOf(context), permission, scope)
+  const checks: CheckResult[] = []
   // W2a B-W2a-26 hook (modules/quality/holds/checks.ts): a lot, hide or work order on hold is refused with the hold's
-  // reason before the database's StockMove_awaits_quality_hold would.
-  const held = await holdOnIssue(tx, tools.context, { lotId: lot?.id ?? null, hideId: hide?.id ?? null, workOrderId: workOrder.id })
-  if (held) refused({ code: 'QUALITY_HOLD', message: held })
+  // reason before the database's StockMove_awaits_quality_hold would. owr-ov-f (F23): a quality hold passed with a reason.
+  const held = await issueHoldOf(tx, tools.context, { lotId: lot?.id ?? null, hideId: hide?.id ?? null, workOrderId: workOrder.id })
+  if (held) {
+    if (!(held.passable && mayPass(QUALITY_HOLDS_RELEASE))) refused({ code: 'QUALITY_HOLD', message: held.words })
+    checks.push({ code: QUALITY_HOLD, words: held.words, overridable: true })
+  }
+  const holdFacts = workOrder.status === 'ON_HOLD' ? await tx.workOrder.findUnique({ where: { id: workOrder.id }, select: { holdRecordType: true, heldFromStatus: true } }) : null
   if (hide && body.quantity !== undefined) throw new ValidationError('A hide is issued whole, with what it measures.', [{ path: `${path}/quantity`, message: 'Leave it out for a hide.' }])
   const requested = quantityOf(item, body, path)
 
@@ -259,7 +286,7 @@ export async function issueInCommand(
   const label = labelOf(item, colour ?? undefined)
 
   const decision = issueDecision({
-    workOrder: { number: workOrder.number, status: workOrder.status },
+    workOrder: { number: workOrder.number, status: workOrder.status, heldByQuality: holdFacts !== null && heldByQuality(holdFacts) },
     label,
     baseUom: item.baseUom,
     line: plannedFor ? { planned: plannedFor.toFixed(4), issued: issuedNow.toFixed(4) } : null,
@@ -269,11 +296,16 @@ export async function issueInCommand(
     onHand: onHand.toFixed(4),
     requested: requested?.baseQuantity ?? null,
     overIssueReason: reason,
+    ppe: item.isPpeComponent,
+    passable: { lateIssue: mayPass(INVENTORY_ISSUE_OVERRIDE), qualityHold: mayPass(QUALITY_HOLDS_RELEASE), lotConcession: mayPass(QUALITY_LOTS_OVERRIDE), offPlan: mayPass(INVENTORY_SUBSTITUTION_OVERRIDE) },
   })
   if (!decision.ok) {
     if (decision.refusal.code === 'NOTHING_ON_HAND' && hide) throw await alreadyIssued(tx, hide)
     refused(decision.refusal)
   }
+  checks.push(...decision.warnings)
+  // Off the plan (F27), the override's reason is the over-issue's.
+  const overReason = reason ?? (decision.overIssue ? body.override?.reason.trim() || null : null)
   // B-W2b-100 (SCM-206): one shade lot per order, checked against what the work order holds and has reserved of the leather.
   let shadeOverride: string | null = null
   if (hide && options.shade !== false) {
@@ -310,6 +342,8 @@ export async function issueInCommand(
     tools,
     { workOrder, itemId: item.id, itemColourId, label, baseUom: item.baseUom, lot: lot ? { id: lot.id, code: lot.code } : null, hide: hide ? { id: hide.id, code: hide.code } : null },
     decision.baseQuantity,
+    // owr-ov-f (F22, F23): passed under concession or a quality hold, it takes its own lot's held stock (passChecks follows in postMoves).
+    { takesHeld: checks.some((check) => check.code === LOT_QUARANTINE || check.code === LOT_BLOCKED || check.code === QUALITY_HOLD) },
   ).catch((error: unknown) => {
     if (error instanceof ReservedForOtherError) refused({ code: 'RESERVED_FOR_OTHER', message: error.words })
     throw error
@@ -327,7 +361,7 @@ export async function issueInCommand(
     ...(asEntered ? { quantity: requested.quantity, uom: requested.uom, baseQuantity: requested.baseQuantity } : { quantity: take.baseQuantity, uom: item.baseUom }),
     workOrderId: workOrder.id,
     reference: workOrder.number,
-    note: decision.overIssue ? `Over-issue: ${reason}` : null,
+    note: decision.overIssue ? `Over-issue: ${overReason}` : null,
     ...(occurredAt ? { occurredAt } : {}),
   }))
   let moves: PostedMove[]
@@ -336,6 +370,8 @@ export async function issueInCommand(
       key,
       issuePath: () => path,
       periodLockOverride: body.periodLockOverride,
+      // owr-ov-f: this issue's warnings, passed with the ledger's own (a blocked place, a lot's concession) in one answer.
+      ...(offers ? { override: body.override ?? null, checks } : {}),
     })
   } catch (error) {
     // Another tablet issued the same hide first (it held the stock lock): who-free words, not the balance (SCM-194).
@@ -370,7 +406,7 @@ export async function issueInCommand(
     after: { issueId: issue.id, moveIds: moves.map((move) => move.id), itemId: item.id, itemColourId, lotId: issue.lotId, hideId: issue.hideId, baseQuantity, overIssue: decision.overIssue, ...(shadeOverride ? { shadeOverride: true } : {}) },
     // The over-issue's reason and (B-W2b-100) the shade override's, both kept when both were given.
     ...(() => {
-      const why = [decision.overIssue && reason ? reason : null, shadeOverride ? `Shade rule overridden: ${shadeOverride}` : null].filter((part): part is string => part !== null)
+      const why = [decision.overIssue && overReason ? overReason : null, shadeOverride ? `Shade rule overridden: ${shadeOverride}` : null].filter((part): part is string => part !== null)
       return why.length > 0 ? { reason: why.join(' · ') } : {}
     })(),
   })
@@ -419,7 +455,8 @@ export async function issue(caller: CommandCaller, workOrderId: string, body: Is
   const { result } = await command(
     caller,
     { name: 'inventory.issue', idempotencyKey, input: { workOrderId, ...body }, ...(context.audience === 'floor' && occurredAt ? { deviceTime: occurredAt } : {}) },
-    (tools) => issueInCommand(tools, workOrderId, body, keyFor('inventory.issue', idempotencyKey)),
+    // owr-ov-f: the issue route offers "Do it anyway…" to the office (issueInCommand checks the audience and each right).
+    (tools) => issueInCommand(tools, workOrderId, body, keyFor('inventory.issue', idempotencyKey), 'body', { overrides: true }),
   )
   return result
 }

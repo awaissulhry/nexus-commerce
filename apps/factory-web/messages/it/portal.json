@@ -352,6 +352,7 @@
       "portal_payments_pay": "Pagare online fatture e acconti aperti",
       "portal_payments_notify": "Avvisare la fabbrica che avete pagato una rata di un ordine (la fabbrica registra il pagamento)",
       "portal_chatGroups_manage": "Creare e gestire i gruppi di chat della vostra organizzazione",
+      "portal_chatGroups_start": "Creare un proprio gruppo di chat (solo voi dentro)",
       "portal_orderPeople_manage": "Aggiungere persone ai vostri ordini e alle richieste d'ordine",
       "portal_brandCustomers_view": "Vedere i vostri clienti (importi solo per i ruoli che vedono i prezzi)",
       "portal_brandCustomers_manage": "Gestire i vostri clienti e i loro pagamenti",

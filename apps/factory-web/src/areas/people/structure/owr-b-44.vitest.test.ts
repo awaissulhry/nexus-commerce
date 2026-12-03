@@ -72,9 +72,12 @@ describe('owr-b-44 (1): New unit › Save', () => {
   })
 
   it('the page keeps ONE key per New unit window and every Save press sends it (a new window: a new key)', () => {
-    expect(page).toContain('const newUnitKey = useRef(newIdempotencyKey())')
-    expect(page.indexOf('newUnitKey.current = newIdempotencyKey()')).toBeGreaterThan(page.indexOf('const openNewUnit = useCallback('))
-    expect(page).toContain('parentId: draft.parentId }, newUnitKey.current)')
+    // owr-s3-fin3 (row 19): the unit window lives in ./use-unit-window.ts (the structure page and the Teams page both use it)
+    const hook = readFileSync(fileURLToPath(new URL('./use-unit-window.ts', import.meta.url)), 'utf8')
+    expect(page).toContain('useUnitWindow(api, {')
+    expect(hook).toContain('const newUnitKey = useRef(newIdempotencyKey())')
+    expect(hook.indexOf('newUnitKey.current = newIdempotencyKey()')).toBeGreaterThan(hook.indexOf('const openNewUnit = useCallback('))
+    expect(hook).toContain('parentId: draft.parentId }, newUnitKey.current)')
   })
 })
 

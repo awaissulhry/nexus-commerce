@@ -2,6 +2,8 @@ import { NOT_COUNTED_WORDS, usabilityOf, type LotQuality, type UnusableReason } 
 import type { WorkOrderStatus } from '../../production/work-orders/machine'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText } from '../ledger/moves'
+import type { CheckResult } from '../../core/overrides'
+import { LATE_ISSUE, lawWords, lotConcessionCode, lotLawOf, QUALITY_HOLD, type LotLaw } from './overrides'
 
 /**
  * Picking and issuing to a work order (B-W1-39; SCM-215, SCM-194, SCM-216; PLAN §4.7 stage 11a-issue; A2 SCR-093), pure:
@@ -73,15 +75,35 @@ const refuse = (code: RefusalCode, message: string): { readonly ok: false; reado
 const dec = (value: DecimalInput): Decimal => new Dec(value)
 const text = quantityText
 
-/** The words of a lot that is not usable, for an issue refusal ('Lot L-1 is on quality hold (…): it cannot be issued.'). */
-export function unusableWords(lotCode: string, reason: UnusableReason): string {
-  return `Lot ${lotCode}: ${NOT_COUNTED_WORDS[reason]}. Only released stock is issued (REACH Annex XVII entry 47: chromium VI).`
+/**
+ * The words of a lot that is not usable, for an issue refusal ('Lot L-1: on quality hold. Only released stock is issued.').
+ * owr-ov-f (BLOCKS F40, a bug): the law only where it applies — REACH Annex XVII entry 47 for chromium VI, Reg. (EU) 2016/425
+ * for a PPE part (`law`, by default chromium VI when that is the reason) — as the database's words.
+ */
+export function unusableWords(lotCode: string, reason: UnusableReason, law: LotLaw = reason === 'CR_VI_PENDING' || reason === 'CR_VI_FAILED' ? 'CR_VI' : null): string {
+  return `Lot ${lotCode}: ${NOT_COUNTED_WORDS[reason]}. Only released stock is issued${lawWords(law)}.`
 }
 
 // ---- issue ----------------------------------------------------------------------------------------------------------------
 
+/**
+ * owr-ov-f (the override kit, inventory/issue/overrides.ts): the stops the caller may pass with a reason — each a warning in the
+ * answer instead of a refusal. The API sets each from the person's right (the office only); left out, a refusal as before.
+ */
+export interface IssuePassable {
+  /** F26 inventory.issue.override: a late issue to a COMPLETED work order. */
+  readonly lateIssue?: boolean
+  /** F23 quality.holds.release: a work order ON_HOLD by a quality hold, from RELEASED or IN_PROGRESS (`heldByQuality`). */
+  readonly qualityHold?: boolean
+  /** F22 quality.lots.override: a lot in plain quarantine or blocked (never REJECTED, chromium VI not passed, a PPE part). */
+  readonly lotConcession?: boolean
+  /** F27 inventory.substitution.override: material the work order does not plan, or another colour of it. */
+  readonly offPlan?: boolean
+}
+
 export interface IssueFacts {
-  readonly workOrder: { readonly number: string; readonly status: WorkOrderStatus }
+  /** `heldByQuality` (owr-ov-f): ON_HOLD by a quality hold from RELEASED or IN_PROGRESS (overrides.ts heldByQuality). */
+  readonly workOrder: { readonly number: string; readonly status: WorkOrderStatus; readonly heldByQuality?: boolean }
   /** The stock asked for: its material label ('LEATHER BLK') for the sentences. */
   readonly label: string
   readonly baseUom: string
@@ -97,10 +119,15 @@ export interface IssueFacts {
   readonly requested: DecimalInput | null
   /** The over-issue's reason, when the caller gives one (the API checks it may). */
   readonly overIssueReason: string | null
+  /** owr-ov-f (BLOCKS F22): the stock's material is a PPE part (Item.isPpeComponent): a lot of it not released stays a stop. */
+  readonly ppe?: boolean
+  /** owr-ov-f: the stops the caller may pass with a reason (left out: none). */
+  readonly passable?: IssuePassable
 }
 
 export type IssueDecision =
-  | { readonly ok: true; readonly baseQuantity: string; readonly overIssue: boolean; readonly toIssue: string }
+  /** `warnings` (owr-ov-f): the stops the caller may pass, each with its code and words; the API passes them (passChecks). */
+  | { readonly ok: true; readonly baseQuantity: string; readonly overIssue: boolean; readonly toIssue: string; readonly warnings: readonly CheckResult[] }
   | { readonly ok: false; readonly refusal: Refusal }
 
 /** What the work order still needs of a line: planned − issued, from 0. */
@@ -109,17 +136,36 @@ export const stillToIssue = (line: { readonly planned: DecimalInput; readonly is
 /** Whether this stock may be issued to the work order, and how much (rules in the header). */
 export function issueDecision(facts: IssueFacts): IssueDecision {
   const { workOrder, label, baseUom } = facts
+  const passable = facts.passable ?? {}
+  const warnings: CheckResult[] = []
   if (!ISSUABLE_STATUSES.includes(workOrder.status)) {
-    return refuse('WORK_ORDER_NOT_OPEN', `Work order ${workOrder.number} is ${workOrder.status}; stock is issued only to a RELEASED or IN_PROGRESS work order.`)
+    const words = `Work order ${workOrder.number} is ${workOrder.status}; stock is issued only to a RELEASED or IN_PROGRESS work order.`
+    // owr-ov-f: F26 a late issue to a COMPLETED one; F23 one a quality hold put ON_HOLD. Every other state stays a stop.
+    const code =
+      workOrder.status === 'COMPLETED' && passable.lateIssue ? LATE_ISSUE : workOrder.status === 'ON_HOLD' && workOrder.heldByQuality && passable.qualityHold ? QUALITY_HOLD : null
+    if (!code) return refuse('WORK_ORDER_NOT_OPEN', words)
+    warnings.push({ code, words, overridable: true })
   }
+  // owr-ov-f (F27): material the work order does not plan (or another colour of it) is issued with a reason, all of it beyond
+  // the plan: how much is said.
+  const offPlan = !facts.line
   if (!facts.line) {
-    return facts.materialPlanned
+    const refusal = facts.materialPlanned
       ? refuse('OTHER_COLOUR', `Work order ${workOrder.number} needs this material in another colour; this stock is ${label}.`)
       : refuse('NOT_IN_WORK_ORDER', `Work order ${workOrder.number} does not use ${label}.`)
+    if (!passable.offPlan) return refusal
+    warnings.push({ code: refusal.refusal.code, words: refusal.refusal.message, overridable: true })
   }
   if (facts.lot) {
     const usability = usabilityOf(facts.lot)
-    if (!usability.usable) return refuse(usability.reason, unusableWords(facts.lot.code, usability.reason))
+    if (!usability.usable) {
+      const ppe = facts.ppe ?? false
+      const words = unusableWords(facts.lot.code, usability.reason, lotLawOf(facts.lot, ppe))
+      // owr-ov-f (F22): a plain quarantine or block is used under concession; REJECTED, chromium VI and a PPE part never.
+      const code = passable.lotConcession ? lotConcessionCode(facts.lot, ppe) : null
+      if (!code) return refuse(usability.reason, words)
+      warnings.push({ code, words, overridable: true })
+    }
   }
   if (facts.hide && (facts.hide.state === 'CONSUMED' || facts.hide.state === 'SCRAPPED' || facts.hide.state === 'RETURNED')) {
     return refuse('HIDE_USED_UP', `Hide ${facts.hide.code} is ${facts.hide.state === 'CONSUMED' ? 'used up' : facts.hide.state === 'RETURNED' ? 'sent back to its supplier' : 'scrapped'}; it is not issued.`)
@@ -127,7 +173,8 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
   const onHand = dec(facts.onHand)
   if (onHand.lte(0)) return refuse('NOTHING_ON_HAND', `None of ${facts.hide ? `hide ${facts.hide.code}` : label} is in stock at this site.`)
 
-  const toIssue = stillToIssue(facts.line)
+  const line = facts.line ?? { planned: '0', issued: '0' }
+  const toIssue = stillToIssue(line)
   const reason = facts.overIssueReason?.trim() || null
   let quantity: Decimal
   let over: boolean
@@ -136,6 +183,9 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
     over = toIssue.lte(0)
   } else {
     const asked = facts.requested === null ? null : dec(facts.requested)
+    if (offPlan && asked === null) {
+      return refuse('OVER_ISSUE', `Work order ${workOrder.number} does not plan ${label}: say how much of it is issued.`)
+    }
     quantity = asked ?? Dec.min(toIssue, onHand)
     if (quantity.lte(0)) {
       return refuse('OVER_ISSUE', `Work order ${workOrder.number} has all it needs of ${label}. More is an over-issue: the office issues it with a reason and its quantity.`)
@@ -143,13 +193,14 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
     if (quantity.gt(onHand)) return refuse('MORE_THAN_ON_HAND', `Only ${text(onHand)} ${baseUom} of ${label} is in stock at this site; the issue asks ${text(quantity)}.`)
     over = quantity.gt(toIssue)
   }
-  if (over && !reason) {
+  // Off the plan (F27), the override's reason stands for the over-issue's.
+  if (over && !reason && !offPlan) {
     const needs = toIssue.lte(0)
-      ? `has all it needs of ${label} (planned ${text(facts.line.planned)} ${baseUom}, issued ${text(facts.line.issued)})`
+      ? `has all it needs of ${label} (planned ${text(line.planned)} ${baseUom}, issued ${text(line.issued)})`
       : `still needs ${text(toIssue)} ${baseUom} of ${label}; the issue is ${text(quantity)}`
     return refuse('OVER_ISSUE', `Work order ${workOrder.number} ${needs}. More is an over-issue: the office issues it with a reason.`)
   }
-  return { ok: true, baseQuantity: text(quantity), overIssue: over, toIssue: text(toIssue) }
+  return { ok: true, baseQuantity: text(quantity), overIssue: over || offPlan, toIssue: text(toIssue), warnings }
 }
 
 // ---- return ---------------------------------------------------------------------------------------------------------------

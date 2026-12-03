@@ -440,3 +440,14 @@ describe('owr-s3-fin1 — "Cancel the shipment" asks nothing, also on hold (fini
     expect(CATALOGUE.it['shipment-window']?.['cancel.reason']).toBe('I capi sono di nuovo liberi')
   })
 })
+
+describe('owr-s3-fin2 — "Put more on this shipment": the order\'s picture and "SO · subject" (finish audit row 27; ship.js:180)', () => {
+  it('each order row draws the order picture, then its number and its few words', () => {
+    const { body } = draw(caseOf('draft-two-orders'))
+    const at = body.indexOf('SO-2026-0044')
+    expect(body.lastIndexOf('fw-rpic', at)).toBeGreaterThan(body.indexOf('Put more on this shipment'))
+    expect(textOf(body)).toContain('SO-2026-0044 · Demo jacket')
+    const view = readFileSync(new URL('./view/ShipmentWindowView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('<RecordPicture source="order" recordId={order.salesOrderId} number={order.number} size="log" read={model.pictures ?? null} />')
+  })
+})

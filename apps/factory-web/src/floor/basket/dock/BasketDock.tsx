@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, CircleAlert, CircleCheck, Image as ImageIcon, Package, Pause, Play, Route, ShieldCheck, Shirt, UserCheck } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck, Image as ImageIcon, Package, Pause, Play, Route, ShieldCheck, Shirt, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
 import { useDepartmentWords } from '../../../lib/department/words'
@@ -27,9 +27,12 @@ import '../basket.css'
  * owr-s5-4 (R6 D8): on a tablet at a production station the station's Operation screen (its timing, its crew) is ONE tap away — a small
  * square "Operation" (the Operation tile's shirt) at the start of the row while the basket can be started or is worked on. Kept, why: the
  * prototype has no Operation screen (no stations), so it draws no such button; the dock is the one place the brief names for it.
+ * owr-s5-ov-c2a (BLOCKS.md C35): a refusal a team leader may override (a Done held by a check before it counts, a Start held by a skill)
+ * says its words and, under them, ONE button "Override (team leader)" in the team leader's purple (as Ask your team leader): it opens the
+ * tablet's override pop-up (PIN and a reason) over the page. Any other refusal draws its words alone, as before.
  */
 
-export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation'
+export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override'
 
 export interface BasketDockModel {
   readonly dock: Dock
@@ -48,6 +51,8 @@ export interface BasketDockModel {
   readonly said?: string | null
   /** owr-s5-4: the station's Operation screen is one tap away (a tablet at a production station with the Operation tile). */
   readonly operation?: boolean
+  /** owr-s5-ov-c2a (C35): the refusal said (`problem`) may be overridden by a team leader: "Override (team leader)" under it. */
+  readonly override?: boolean
 }
 
 export function BasketDock({ model, onAction }: { readonly model: BasketDockModel; readonly onAction: (action: DockAction) => void }) {
@@ -67,6 +72,15 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       {model.problem}
     </p>
   ) : null
+  // owr-s5-ov-c2a (C35): ONE button under a refusal a team leader may override — the pop-up asks the reason, their badge and PIN.
+  const override =
+    model.problem && model.override ? (
+      <div className="fw-bk-dock-row">
+        <FloorButton size="lg" variant="primary" className={`fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserRoundCheck />} heldReason={held} onClick={() => onAction('override')}>
+          {fw('dock.override')}
+        </FloorButton>
+      </div>
+    ) : null
 
   // owr-s5-4: the station's Operation screen, a small square before the row's buttons (Start, or Pause and Done).
   const operation = model.operation ? (
@@ -190,6 +204,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
         </p>
       ) : null}
       {problem}
+      {override}
       {row ? <div className={three ? 'fw-bk-dock-row is-three' : two ? 'fw-bk-dock-row is-two' : 'fw-bk-dock-row'}>{row}</div> : null}
       {/* owr-s5-43 step 5: the short message also where a step's own required check holds Done (not at Quality) */}
       {dock.kind === 'working' && (dock.main === 'passed' || dock.held) ? (

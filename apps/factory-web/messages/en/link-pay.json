@@ -48,8 +48,7 @@
     "reference": "Reference to write",
     "amount": "Amount",
     "noneDeposit": "The bank details follow by e-mail: the company has not entered them here yet.",
-    "noneInvoice": "The bank details are on the invoice.",
-    "production": "Production starts when the deposit is received."
+    "noneInvoice": "The bank details are on the invoice."
   },
   "copy": "Copy {what}",
   "copyShort": "Copy",

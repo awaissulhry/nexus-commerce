@@ -288,7 +288,7 @@ function UndoPaymentDialog({ order, requestId, paymentId, model, actions }: { or
           <Textarea value={lockReason} onChange={(event) => setLockReason(event.target.value)} rows={2} maxLength={HAND_REASON.max} />
         </Field>
       ) : null}
-      <HandParts happens={[t('moneyTab.undo.happens.reversed'), t('moneyTab.undo.happens.open'), t('moneyTab.undo.happens.production')]} told={t('moneyTab.undo.told')} never={t('moneyTab.undo.never')} reason={reason} onReason={setReason} reasonError={reasonProblem ? t(reasonProblem.key) : null} code={false} />
+      <HandParts happens={[t('moneyTab.undo.happens.reversed'), t('moneyTab.undo.happens.open')]} told={t('moneyTab.undo.told')} never={t('moneyTab.undo.never')} reason={reason} onReason={setReason} reasonError={reasonProblem ? t(reasonProblem.key) : null} code={false} />
     </Frame>
   )
 }

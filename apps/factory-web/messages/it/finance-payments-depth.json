@@ -946,10 +946,10 @@
     "waitsNoLevel": "Aspetta una persona: il cliente non ha un livello di fiducia."
   },
   "unlock": {
-    "done": "Acconto pagato per intero: la produzione di {order} è sbloccata.",
-    "donePlain": "Acconto pagato per intero: la produzione dell'ordine è sbloccata.",
-    "note": "Un acconto pagato per intero sblocca subito la produzione di {order}; i pianificatori vengono avvisati.",
-    "notePlain": "Un acconto pagato per intero sblocca subito la produzione dell'ordine; i pianificatori vengono avvisati.",
+    "done": "Acconto pagato per intero sull'ordine {order}.",
+    "donePlain": "Acconto pagato per intero sull'ordine.",
+    "note": "Questo pagamento salda l’acconto di {order}; i pianificatori vengono avvisati.",
+    "notePlain": "Questo pagamento salda l'acconto dell'ordine; i pianificatori vengono avvisati.",
     "openWorkOrders": "Apri i suoi ordini di lavoro"
   },
   "writeOff": {

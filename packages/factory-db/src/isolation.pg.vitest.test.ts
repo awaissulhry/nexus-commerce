@@ -127,6 +127,7 @@ import { seedOrderStructures } from './testing/order-structures' // owb-ssw
 import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
 import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
 import { seedMeasurementPage } from './testing/measurement-page' // owr-s3-11 (owr-s3-6's table)
+import { seedEmployeeDepartments } from './testing/employee-departments' // owr-s3-fin3
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -925,6 +926,11 @@ beforeAll(async () => {
   await seedMeasurementPage({ db: factory, namespace: 'iso-a' })
   await seedMeasurementPage({ db: factory, namespace: 'iso-b' })
   // ---- end owr-s3-11
+  // ---- owr-s3-fin3 (EmployeeDepartment, …_people_employee_department_*; no CLI seed change): E1 can work in Cutting, and was pressed
+  // off Stitching, in each tenant (testing/employee-departments.ts; the first row the plain one a copy may repeat).
+  await seedEmployeeDepartments({ db: factory, namespace: 'iso-a' })
+  await seedEmployeeDepartments({ db: factory, namespace: 'iso-b' })
+  // ---- end owr-s3-fin3
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1077,6 +1083,7 @@ it('covers every classified table and every runtime role', () => {
     'EmailOutbound',
     'EmailTemplate',
     'Employee',
+    'EmployeeDepartment', // owr-s3-fin3
     'EmployeeSkill',
     'ErasureRecord',
     'EvidencePack',

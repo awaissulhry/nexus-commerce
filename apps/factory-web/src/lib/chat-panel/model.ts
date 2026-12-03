@@ -129,6 +129,8 @@ const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name
 export interface QuietWords {
   readonly door: ChatDoor
   readonly t: Translate
+  /** owr-s1-c6: the reader's language, for a line's days ("12 Dec → 19 Dec"). */
+  readonly locale?: Locale | undefined
 }
 
 export function previewOf(last: LastLine, t: Translate, quiet?: QuietWords): Preview {
@@ -136,7 +138,7 @@ export function previewOf(last: LastLine, t: Translate, quiet?: QuietWords): Pre
   // "Sam Sales added a line: Race suit, 1 piece" (history icon), "Bianca Brand added Sam Sales" (people icon) — never the stored English.
   if (last.event && quiet) {
     const event = last.event
-    const said = quiet.door === 'office' ? officeQuietLineOf({ ...event, who: event.who?.name ?? null }, quiet.t, event.who?.you === true) : quietLineOf(event, quiet.t)
+    const said = quiet.door === 'office' ? officeQuietLineOf({ ...event, who: event.who?.name ?? null }, quiet.t, event.who?.you === true, quiet.locale) : quietLineOf(event, quiet.t, quiet.locale)
     if (said) return { who: null, icon: PERSON_LINES.has(event.key) ? 'users' : 'history', text: said }
   }
   if (last.kind === 'SYSTEM') return { who: null, icon: 'history', text: last.excerpt ?? '' }
@@ -189,7 +191,7 @@ export function listRowOf(row: ConversationRow, door: ChatDoor, words: ChatWords
     sub: subOf(row, door, words),
     time: rowTimeOf(row.last?.at, words),
     timeOn: unread > 0,
-    preview: row.last ? previewOf(row.last, words.t, words.quiet ? { door, t: words.quiet } : undefined) : null,
+    preview: row.last ? previewOf(row.last, words.t, words.quiet ? { door, t: words.quiet, locale: words.locale } : undefined) : null,
     unread,
     mentioned: row.mentioned === true,
     picture: row.picture,

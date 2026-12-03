@@ -7,7 +7,7 @@ import { Button, Checkbox, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../i18n/ds-parts'
 import { useScopedT } from '../../../i18n/provider'
 import type { ReleaseCheck, WorkOrder } from '../../../../areas/production/_shared/api'
-import { checkItems, onlyMaterialShort, type CheckItem } from '../../../../areas/production/_shared/model'
+import { checkItems, materialAsked, releasePassable, type CheckItem } from '../../../../areas/production/_shared/model'
 import type { Part, Phrase } from '../model'
 import './work-order-acts.css'
 
@@ -90,7 +90,8 @@ export function ReleaseDialog({
 }) {
   const t = useScopedT(NS)
   const value = check.value
-  const material = onlyMaterialShort(value)
+  // owr-ov-b1: a short material asks its reason here; a check this person may pass asks it after the press ("Release anyway…").
+  const material = materialAsked(value)
   const [override, setOverride] = useState(draft?.override ?? false)
   const [reason, setReason] = useState(draft?.reason ?? '')
   const needsReason = material
@@ -101,7 +102,7 @@ export function ReleaseDialog({
     ? t('held.busy')
     : listChecks && !value
       ? t('held.checking')
-      : listChecks && open > 0 && !material
+      : listChecks && open > 0 && !releasePassable(value)
         ? t('orders:wo.checksOpen', { count: open }) // listChecks: the order page (its catalogue is loaded there)
         : needsReason && !override
           ? t('release.overrideNeeded')

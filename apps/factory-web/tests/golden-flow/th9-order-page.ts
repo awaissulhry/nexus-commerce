@@ -741,7 +741,7 @@ export default defineStage({
           expect(await shown.nth(index).getByRole('button').count(), `strip ${index + 1}: at most three buttons`).toBeLessThanOrEqual(3)
           expect((await shown.nth(index).locator('.fw-so-strip-said').innerText()).trim(), `strip ${index + 1} says why`).not.toBe('')
         }
-      } else notHere('the strips: nothing holds SEED-SO-0002 in this world (no hold, no yes, no deposit waits)')
+      } else notHere('the strips: nothing holds SEED-SO-0002 in this world (no hold, no yes)')
       const moves = where.getByRole('group', { name: OD('where.moves'), exact: true })
       if ((await moves.count()) > 0) {
         const more = moves.getByRole('button', { name: OD('where.moreOf', { number: world.so2.number }), exact: true })
@@ -1370,7 +1370,7 @@ export default defineStage({
       await seen(price.getByText(OD('moneyTab.price.tag.accepted'), { exact: true }).first(), 60_000)
       await flow.shot(page, 'money-difference-accepted')
 
-      // The planner: Make work orders is offered, not held, now that the deposit counts as paid (production may start, L1). owb-of-f3: the
+      // The planner: Make work orders is offered, not held (the deposit never holds it: owr-s2-f15dep). owb-of-f3: the
       // band has ONE next act now (owb-of-lm20: Confirm → Print and start → Ship); Make work orders is the Production tab's own door.
       const planner = await flow.desk('planner')
       await planner.go(`/sales/orders/${money.money.id}?tab=production`)

@@ -22,8 +22,8 @@ const GROUPS: readonly CustomerGroup[] = [
   { partyId: 'party-b', code: 'C-BETA', name: 'Brand Beta', pieces: 12, orders: [{ salesOrderId: 'so-3', number: 'SO-2026-0103', customerRef: 'PO-BETA-7', title: 'Leather suit', pieces: 12, ordered: 12, promised: '2026-11-30' }] },
 ]
 const SHIPS: readonly ShipmentLine[] = [
-  { id: 'sh-1', number: 'SH-2026-0041', status: 'DRAFT', customer: 'Brand Alpha', orders: ['SO-2026-0099'], garments: 6, parcels: 1, carrier: null, at: '2026-11-27T09:00:00.000Z', place: 'Milan, IT', leftAt: null, tracking: [] },
-  { id: 'sh-2', number: 'SH-2026-0040', status: 'PACKED', customer: 'Brand Beta', orders: ['SO-2026-0098', 'SO-2026-0097'], garments: 20, parcels: 3, carrier: 'GLS', at: '2026-11-26T09:00:00.000Z', place: 'Lyon, FR', leftAt: null, tracking: ['1Z999AA10123456784'] },
+  { id: 'sh-1', number: 'SH-2026-0041', status: 'DRAFT', customer: 'Brand Alpha', orders: ['SO-2026-0099'], garments: 6, parcels: 1, carrier: null, at: '2026-11-27T09:00:00.000Z', to: { kind: 'customer', name: 'Brand Alpha' }, leftAt: null, tracking: [], held: false, leg: null, expectedAt: null, arrivedAt: null, deliveredAt: null },
+  { id: 'sh-2', number: 'SH-2026-0040', status: 'PACKED', customer: 'Brand Beta', orders: ['SO-2026-0098', 'SO-2026-0097'], garments: 20, parcels: 3, carrier: 'GLS', at: '2026-11-26T09:00:00.000Z', to: { kind: 'customer', name: 'Brand Beta' }, leftAt: null, tracking: ['1Z999AA10123456784'], held: false, leg: null, expectedAt: null, arrivedAt: null, deliveredAt: null },
 ]
 const base: ReadyToShipViewModel = {
   prefix: '/w/DEMO',

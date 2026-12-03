@@ -7,7 +7,6 @@ import { closeLinesHeld, reopenHeld } from '../daily-model'
 import { CONFIRMED_READ, LINES } from './overview/fixtures'
 import { lineRowsOf } from './overview/progress'
 import type { ProductionLine } from './overview/api'
-import { makeHeldOf } from './production'
 import { lineMovesOf, lineMovesShown, lineTargetOf, MAKE_STATUSES, type LineMove } from './line-moves'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { LOCALES } from '../../../../lib/i18n/locales'
@@ -44,11 +43,11 @@ describe('F-OL-01 (c): lineMovesOf — this round\'s items, in their groups', ()
     expect(movesOf(value, 'owner', [LINE_BLK], LINES, { thread: false }).map((move) => move.id)).not.toContain('discuss')
   })
 
-  it('confirmed: Move to a new order runs with this line; Make is held with its due day (makeHeldOf, the band\'s words)', () => {
+  it('confirmed: Move to a new order runs with this line; Make is not held — an open deposit never holds it (owr-s2-f15dep)', () => {
     const value = order('CONFIRMED')
     const moves = movesOf(value, 'owner', [LINE_RED], CONFIRMED_READ.lines!)
     expect(moves.find((move) => move.id === 'split')).toMatchObject({ lineId: LINE_RED, held: null })
-    expect(moves.find((move) => move.id === 'make')!.held).toEqual(makeHeldOf(value, canOf('owner')))
+    expect(moves.find((move) => move.id === 'make')!.held).toBeNull()
   })
 
   it('a line closed with fewer pieces: Reopen this line… (no Close), Move held, Make held "reopen it first", Remove held', () => {

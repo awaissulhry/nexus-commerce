@@ -142,13 +142,15 @@ describe('the parcels', () => {
 describe('what may still go on it', () => {
   it('the same customer\'s orders with ready pieces that may join (the read\'s verdict), each with what it adds', () => {
     const ready = (salesOrderId: string, partyId: string, shippable: number, allowed: boolean | null): ReadyOrder =>
-      ({ salesOrderId, number: `SO-${salesOrderId}`, partyId, shipsWith: allowed === null ? null : { allowed, why: null }, cells: [{ workOrderSizeId: `wos-${salesOrderId}`, shippable }] }) as unknown as ReadyOrder
+      ({ salesOrderId, number: `SO-${salesOrderId}`, partyId, shipsWith: allowed === null ? null : { allowed, why: null }, cells: [{ workOrderSizeId: `wos-${salesOrderId}`, shippable, styleName: 'Demo jacket' }] }) as unknown as ReadyOrder
     const more = moreOrdersOf(shipment(), [ready('so-1', 'party-1', 2, null), ready('so-9', 'party-1', 3, true), ready('so-8', 'party-1', 3, false), ready('so-7', 'party-2', 3, true), ready('so-6', 'party-1', 0, true)])
     expect(more.map((order) => [order.salesOrderId, order.pieces, order.onIt])).toEqual([
       ['so-1', 2, true],
       ['so-9', 3, false],
     ])
     expect(more[1]!.cells).toEqual([{ workOrderSizeId: 'wos-so-9', quantity: 3 }])
+    // owr-s3-fin2 (audit row 27; ship.js:180 "SO · subject"): the order in a few words, as Ready to ship names it
+    expect(more.map((order) => order.title)).toEqual(['Demo jacket', 'Demo jacket'])
   })
 })
 

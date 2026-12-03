@@ -8,15 +8,27 @@ import type { Face } from '../model'
  */
 
 /** BASE-LANDED's rights (the server refuses anyway): the office's `threads.groups.manageOwn` (sales + owner) — the owner's
- * `threads.groups.manage` also opens it; the portal's `portal.chatGroups.manage` (the buyer; an admin follows). */
+ * `threads.groups.manage` also opens it; the portal's `portal.chatGroups.manage` (the buyer; an admin follows). owr-s1-c5 (finish audit
+ * CHAT row 10, P chat.js:112): every other customer person holds `portal.chatGroups.start` — New group with only a name. */
 export const OFFICE_GROUP_RIGHTS = ['threads.groups.manageOwn', 'threads.groups.manage'] as const
 export const PORTAL_GROUP_RIGHT = 'portal.chatGroups.manage'
+export const PORTAL_GROUP_START_RIGHT = 'portal.chatGroups.start'
 
 /** The list head's "New group" shows only for a reader who may make a group (never on the floor: the floor has no groups). */
 export function mayMakeGroups(door: ChatDoor, permissions: readonly string[]): boolean {
   if (door === 'floor') return false
-  if (door === 'portal') return permissions.includes(PORTAL_GROUP_RIGHT)
+  if (door === 'portal') return permissions.includes(PORTAL_GROUP_RIGHT) || permissions.includes(PORTAL_GROUP_START_RIGHT)
   return OFFICE_GROUP_RIGHTS.some((right) => permissions.includes(right))
+}
+
+/**
+ * Whether the New group form shows "Who is in it?" (P chat.js:110: the owner, sales and the customer's buyer). The office: every reader
+ * who makes groups; the portal: the buyer only — anyone else starts a group with only themselves in it (owr-s1-c5).
+ */
+export function mayPickPeople(door: ChatDoor, permissions: readonly string[]): boolean {
+  if (door === 'floor') return false
+  if (door === 'portal') return permissions.includes(PORTAL_GROUP_RIGHT)
+  return mayMakeGroups(door, permissions)
 }
 
 export const GROUP_NAME_MAX = 60

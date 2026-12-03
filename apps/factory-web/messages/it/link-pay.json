@@ -48,8 +48,7 @@
     "reference": "Causale da indicare",
     "amount": "Importo",
     "noneDeposit": "Le coordinate bancarie arrivano per e-mail: l’azienda non le ha ancora inserite qui.",
-    "noneInvoice": "Le coordinate bancarie sono sulla fattura.",
-    "production": "La produzione inizia quando riceviamo l’acconto."
+    "noneInvoice": "Le coordinate bancarie sono sulla fattura."
   },
   "copy": "Copia {what}",
   "copyShort": "Copia",

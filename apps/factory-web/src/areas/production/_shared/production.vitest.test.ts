@@ -23,10 +23,12 @@ import {
   checkItems,
   correctHold,
   hideBar,
+  materialAsked,
   nextStep,
   listProgress,
   percentOf,
   progressPhrase,
+  releasePassable,
   releaseRefusalCodes,
   reprintHold,
   sizeRunOf,
@@ -72,6 +74,24 @@ describe('the band: the next step, held with its reason', () => {
     expect(nextStep(workOrder('DRAFT'), manager, releaseCheck('ready'), null)).toEqual({ kind: 'release', held: null })
     expect(nextStep(workOrder('DRAFT'), canOf('sales'), releaseCheck('ready'), null).held).toEqual({ key: 'held.noRelease' })
     expect(nextStep(workOrder('DRAFT'), manager, null, null).held).toEqual({ key: 'held.checking' })
+  })
+
+  // owr-ov-b1 (the override kit; BLOCKS B13, B14, B16): a check this person may pass holds nothing — Release asks why after the press.
+  it('owr-ov-b1: a passable check (the server’s overridable flag) lets Release be pressed; beside a hard one it stays held; the material reason is asked beside it', () => {
+    const ready = releaseCheck('ready')
+    const passable = { ...ready, releasable: false, checks: ready.checks.map((entry) => (entry.code === 'CELLS' ? { ...entry, state: 'BLOCKED' as const, overridable: true, problems: [{ path: 'cells/c-1/size', message: '' }] } : entry)) }
+    expect(releasePassable(passable)).toBe(true)
+    expect(materialAsked(passable)).toBe(false)
+    expect(nextStep(workOrder('DRAFT'), manager, passable, null)).toEqual({ kind: 'release', held: null })
+    const withMaterial = { ...passable, checks: passable.checks.map((entry) => (entry.code === 'MATERIAL' ? { ...entry, state: 'BLOCKED' as const, problems: [{ path: 'materials/i-1', message: '' }] } : entry)) }
+    expect([releasePassable(withMaterial), materialAsked(withMaterial)]).toEqual([true, true])
+    const hard = { ...passable, checks: passable.checks.map((entry) => (entry.code === 'CERTIFICATE' ? { ...entry, state: 'BLOCKED' as const, problems: [{ path: 'cells/c-2/certificate', message: '' }] } : entry)) }
+    expect(releasePassable(hard)).toBe(false)
+    expect(nextStep(workOrder('DRAFT'), manager, hard, null)).toEqual({ kind: 'release', held: { key: 'held.checksOpen', params: { count: 2 } } })
+    // Before: a material alone, as today.
+    expect([releasePassable(releaseCheck('material')), materialAsked(releaseCheck('material'))]).toEqual([true, true])
+    expect(releasePassable(releaseCheck('blocked'))).toBe(false)
+    expect(releasePassable(null)).toBe(false)
   })
   it('released → start; in progress → complete once every garment is finished (6 of 26 finished: 20 left); completed → close', () => {
     expect(nextStep(workOrder('RELEASED'), manager, null, null)).toEqual({ kind: 'start', held: null })

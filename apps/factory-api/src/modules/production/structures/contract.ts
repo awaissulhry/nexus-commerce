@@ -269,3 +269,24 @@ export const rulePreviewContract = defineContract({
     }),
   },
 })
+
+// ---- owr-s3-fin3 (finish audit row 21; prototype rules.js:130): the routes made on ONE product for ONE customer, read before the rules ----
+/**
+ * The CUSTOMER routes of each style's current revision (its RELEASED one, else its newest DRAFT) the reader may see, with their style
+ * and customer by name — the page's last note, each a link to the product's routing. Names only: no step, no minute.
+ */
+export const customerRoutesContract = defineContract({
+  response: {
+    200: output({
+      routes: z.array(
+        output({
+          id: id(),
+          name: z.string(),
+          style: output({ id: id(), code: z.string(), name: z.string() }),
+          revisionId: id(),
+          party: output({ id: id(), name: z.string() }),
+        }),
+      ),
+    }),
+  },
+})

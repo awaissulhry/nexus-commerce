@@ -22,6 +22,9 @@ import { manifest } from './manifest'
 // owr-s3-4 step 5 (G5): what a new rule does now.
 import { rulePreviewContract } from './contract'
 import { previewRule } from './preview'
+// owr-s3-fin3 (finish audit row 21; prototype rules.js:130): the routes made on ONE product for ONE customer, read before the rules.
+import { customerRoutesContract } from './contract'
+import { customerRoutes } from './customer-routes'
 import { endOrderStructure, orderStructure, putOrderStructure } from './order'
 import { closeRule, createRule, customerRules, listRules, orderRules, updateRule } from './rules'
 import { closeStructure, createStructure, listStructures, structurePeople, updateStructure } from './structures'
@@ -31,6 +34,8 @@ export default defineRoutes('production.structures', manifest, async (app) => {
   app.get('/production/order-structures', { schema: listStructuresContract }, async (request) => listStructures(request))
   app.get('/production/order-structures/people', { schema: structurePeopleContract }, async (request) => structurePeople(request))
   app.get('/production/order-structures/changes', { schema: structureChangesContract }, async (request) => structureChanges(request))
+  // owr-s3-fin3 (finish audit row 21; prototype rules.js:130): the page's last note — the customer routes read before the rules (reads only).
+  app.get('/production/order-structures/customer-routes', { schema: customerRoutesContract }, async (request) => customerRoutes(request))
   app.post('/production/order-structures', { schema: createStructureContract }, async (request, reply) => {
     const { result, replayed } = await createStructure(request, request.body, idempotencyKeyFrom(request))
     return reply.code(replayed ? 200 : 201).send(result)

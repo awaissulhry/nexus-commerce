@@ -21,7 +21,7 @@ import { word, type MoneyWord } from './word'
  *
  * The acts are today's (Record a payment, Send the page, Open for payment, Invoice this step, Waive…, Record payment… on the goods'
  * invoice in Finance): HIDDEN without their right, held with words only by the order's or the row's state (goods left; money placed
- * on it); none on a closed or cancelled order. The gate words follow the release's own rule (model.ts depositGate).
+ * on it); none on a closed or cancelled order. The deposit is money only: no note says production waits for it (owr-s2-f15dep).
  */
 
 export type PlanRowKind = MilestoneKind | 'EXTRA'
@@ -236,10 +236,7 @@ export function planOf(input: {
     // ---- notes ----
     const notes: { word: MoneyWord; tone: 'warning' | 'neutral' }[] = []
     if (open && !final) {
-      if (kind === 'DEPOSIT' && order.depositRequired) notes.push({ word: word(request ? 'moneyTab.plan.note.productionWaits' : 'held.depositMissing'), tone: 'warning' })
-      // F-OM-fx5w (N1): only where the release's gate waits — an order that needs no deposit is never held by its extra deposit
-      // (factory-domain release.ts depositGate: no deposit required → passed).
-      if (kind === 'EXTRA' && order.depositRequired) notes.push({ word: word('moneyTab.plan.note.extraWaits'), tone: 'warning' })
+      // owr-s2-f15dep (the Owner's word 2026-12-03, P rec.js:458): no "production waits for this deposit" note — never a stop.
       if (kind === 'BEFORE_SHIPPING') notes.push({ word: word('moneyTab.plan.note.holdsShipment'), tone: 'neutral' })
       if (ON_GOODS.includes(kind)) notes.push({ word: word('moneyTab.plan.note.paidWithInvoice'), tone: 'neutral' })
     }

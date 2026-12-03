@@ -61,6 +61,8 @@ const SALES: Permission[] = [...templateOf('sales')!.permissions]
 const SESSIONS: Record<string, SessionContext> = {
   keeper: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(KEEPER)] },
   viewer: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(['people.view'])] },
+  // owr-s3-fin2: a reader of the Teams board too (workorders.view): a team's load
+  board: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(['people.view', 'orders.view', 'workorders.view'])] },
   sales: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(SALES)] },
   designer: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(templateOf('designer')!.permissions)] },
   floor: { audience: 'floor', tenantId: T.tenant, actorId: newId(), siteId: T.siteA1, deviceId: newId(), grants: [grant(['people.view'])] },
@@ -213,16 +215,37 @@ describe('the factory structure (design § 5zb)', () => {
     )
     expect(await admin(`SELECT count(*)::int AS n FROM "OrderTeam" WHERE "teamId" = $1 AND "endedAt" IS NOT NULL AND "endedById" IS NOT NULL`, [two.id])).toEqual([{ n: 2 }])
 
-    // The unit's work: the order and the customer's CODE, never its name.
-    const party = (await admin<{ code: string; legalName: string }>('SELECT code, "legalName" FROM "Party" WHERE id = $1', [orders.partyId]))[0]!
+    // The unit's work: the order and the customer's code — owr-s3-fin3 (finish audit row 12; org.js:150; the lead's rule: this read is
+    // office only, the floor has no route, so the customer's NAME shows as the prototype's) — and its name, subject, late, its teams.
+    const party = (await admin<{ code: string; legalName: string; tradeName: string | null }>('SELECT code, "legalName", "tradeName" FROM "Party" WHERE id = $1', [orders.partyId]))[0]!
     const unit = await unitOf(people.teamIds.a)
     expect(unit.work.map((row: Json) => row.orderId).sort()).toEqual([orders.orderId, orders.waitingOrderId].sort())
     expect(unit.work.every((row: Json) => row.customerCode === party.code)).toBe(true)
-    expect(JSON.stringify(unit.work)).not.toContain(party.legalName)
+    expect(unit.work.every((row: Json) => row.customerName === (party.tradeName ?? party.legalName))).toBe(true)
+    for (const row of unit.work as Json[]) {
+      expect(typeof row.late).toBe('boolean')
+      expect(row).toHaveProperty('subject')
+      expect(row).toHaveProperty('now')
+      expect(row.teams).toEqual([{ name: 'Line 1 team (made up)', inCharge: true, share: null }])
+    }
 
     const e3 = (await ok('viewer', 'GET', `/people/employees/${people.employeeIds.e3}/history`)).rows as Json[]
     expect(e3.map((row) => row.words)).toEqual(expect.arrayContaining(['Moved to Line 1 team (made up) (the units were merged; was in Team Two, its leader)', 'Moved from team L1-A to team TEAM-TWO', 'Leads Team Two']))
     expect(JSON.stringify(e3)).not.toContain(party.legalName)
+  })
+
+  it('owr-s3-fin2 (org.js:158, :140): a merged unit names the unit it went into; a team\'s load only for a reader of the Teams board', async () => {
+    const [closed] = await admin<{ id: string }>('SELECT id FROM "Team" WHERE "mergedIntoId" = $1 ORDER BY id LIMIT 1', [people.teamIds.a])
+    expect((await unitOf(closed!.id)).mergedInto).toEqual({ id: people.teamIds.a, name: 'Line 1 team (made up)' })
+    const kept = await unitOf(people.teamIds.a)
+    expect(kept.mergedInto).toBeNull()
+    expect(kept.load).toBeNull() // the keeper does not read the Teams board (no workorders.view)
+    const [team] = await admin<{ takes: boolean }>('SELECT "takesOrders" AS takes FROM "Team" WHERE id = $1', [people.teamIds.a])
+    const load = (await ok('board', 'GET', `/people/units/${people.teamIds.a}`)).load
+    if (team!.takes) {
+      expect(Object.keys(load).sort()).toEqual(['inWork', 'late'])
+      for (const value of [load.inWork, load.late]) expect(value === null || Number.isInteger(value)).toBe(true)
+    } else expect(load).toBeNull()
   })
 
   it('closes a unit only with nothing on it: the words say what to move first', async () => {

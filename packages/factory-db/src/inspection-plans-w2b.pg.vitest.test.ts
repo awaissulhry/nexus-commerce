@@ -436,6 +436,41 @@ describe('incoming inspections (QHS-025 … QHS-036)', () => {
     expect(await decideIncoming(fine, 2, 0, 0)).toBe(1)
   })
 
+  it('owr-ov-f (BLOCKS F25): the whole lot accepted under concession with its reason, over a missing mandatory check or a critical defect; it still adds up and says why against a FAIL', async () => {
+    /** decideIncoming in one transaction; with codes, after the override kit's factory_override_allow(codes, a reason). */
+    const decideWith = (codes: readonly string[], id: string, accepted: number, rejected: number, toSort: number, extra = '') =>
+      as(office(), (client) =>
+        client.$transaction(async (tx) => {
+          if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The customer takes the lot as it is (made-up).') AS ok`)
+          return tx.$executeRawUnsafe(
+            `UPDATE "IncomingInspection" SET status = 'DECIDED', "decidedAt" = now(), "signatureSha256" = $1, "acceptedQuantity" = $2, "rejectedQuantity" = $3, "toSortQuantity" = $4 ${extra} WHERE id = $5::uuid`,
+            SHA,
+            accepted,
+            rejected,
+            toSort,
+            id,
+          )
+        }),
+      )
+    // A mandatory check without its result: with INCOMING_MANDATORY_MISSING only.
+    const missing = await openIncoming()
+    await expect(decideWith(['INCOMING_CRITICAL'], missing, 2, 0, 0)).rejects.toThrow(/does not accept the whole lot: mandatory check SHADE has no result/)
+    expect(await decideWith(['INCOMING_MANDATORY_MISSING'], missing, 2, 0, 0)).toBe(1)
+    expect(await admin(`SELECT "computedResult"::text AS computed, "overrideReason" FROM "IncomingInspection" WHERE id = $1`, [missing])).toEqual([{ computed: 'PASS', overrideReason: null }])
+
+    // A critical defect: with INCOMING_CRITICAL only, and, being against the computed FAIL, with the inspector's reason.
+    const critical = await openIncoming({ foundCritical: 1 })
+    await shadeResult(critical)
+    await expect(decideWith(['INCOMING_MANDATORY_MISSING'], critical, 2, 0, 0, `, "overrideReason" = 'Concession'`)).rejects.toThrow(/a critical defect is never accepted/)
+    await expect(decideWith(['INCOMING_CRITICAL'], critical, 2, 0, 0)).rejects.toThrow(/reason exactly when the whole lot is decided against its computed result \(FAIL\)/)
+    expect(await decideWith(['INCOMING_CRITICAL'], critical, 2, 0, 0, `, "overrideReason" = 'Concession: the customer accepts the scuffed pocket'`)).toBe(1)
+    expect(await admin(`SELECT "computedResult"::text AS computed FROM "IncomingInspection" WHERE id = $1`, [critical])).toEqual([{ computed: 'FAIL' }])
+
+    // The quantities still add up to the lot, whatever the codes.
+    const short = await openIncoming({ foundCritical: 1 })
+    await expect(decideWith(['INCOMING_CRITICAL', 'INCOMING_MANDATORY_MISSING'], short, 1, 0, 0, `, "overrideReason" = 'Concession'`)).rejects.toThrow(/adding up to the lot of 2/)
+  })
+
   it('cancelled with when and why, from OPEN; the AQL profile is frozen once counting starts', async () => {
     const id = await openIncoming()
     await expect(run(office(), `UPDATE "IncomingInspection" SET status = 'CANCELLED' WHERE id = $1::uuid`, id)).rejects.toThrow(/set exactly when CANCELLED/)

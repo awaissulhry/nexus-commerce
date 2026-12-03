@@ -11,6 +11,9 @@ export const manifest = defineManifest({
   'GET /people/employees/unlinked-workers': { audiences: ['office'], permission: 'people.view', scope: 'record' },
   'GET /people/employees/import/:jobId/missing': { audiences: ['office'], permission: 'people.view', scope: 'record' },
   'GET /people/employees/:employeeId': { audiences: ['office'], permission: 'people.view', scope: 'record' },
+  // owr-s3-fin3: the departments a person can work in (people.view reads; people.employees.manage presses them on and off)
+  'GET /people/employees/:employeeId/departments': { audiences: ['office'], permission: 'people.view', scope: 'record' },
+  'PUT /people/employees/:employeeId/departments': { audiences: ['office'], permission: 'people.employees.manage', scope: 'record' },
   'POST /people/employees': { audiences: ['office'], permission: 'people.employees.manage', scope: 'record' },
   'POST /people/employees/from-worker': { audiences: ['office'], permission: 'people.employees.manage', scope: 'record' },
   'POST /people/employees/from-user': { audiences: ['office'], permission: 'people.employees.manage', scope: 'record' },

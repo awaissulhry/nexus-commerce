@@ -49,14 +49,37 @@ export const personOut = output({
 export const unitRecordOut = unitOut.extend({
   about: z.string().nullable(),
   standIn: output({ employeeId: id(), name: z.string(), until: z.string().nullable() }).nullable(),
+  /** owr-s3-fin2 (prototype org.js:158): the unit it was merged into (a closed unit); null: none. */
+  mergedInto: output({ id: id(), name: z.string() }).nullable(),
+  /**
+   * owr-s3-fin2 (prototype org.js:140 "N orders · N baskets in work · N late"): a team's baskets in work and late orders, as the Teams
+   * board counts them; each null below the company's minimum group size. null: not a team, or the reader does not see the board.
+   */
+  load: output({ inWork: z.number().int().nullable(), late: z.number().int().nullable() }).nullable(),
   /** The customers it likes to work for that this person may see (a wish, not a wall). */
   worksFor: z.array(output({ partyId: id(), name: z.string() })),
   maxBaskets: z.number().int().nullable(),
   takesNewOrders: z.boolean(),
   /** "Your own facts": the unit's custom field values this person sees (Team in platform/fields records). */
   ownFacts: z.array(output({ label: z.string(), value: z.string() })),
-  /** Its open order rows: the order, the customer's CODE (never its name), the order's state. */
-  work: z.array(output({ orderId: id(), number: z.string(), customerCode: z.string(), state: z.string() })),
+  /**
+   * Its open order rows: the order, the customer's code, the order's state — owr-s3-fin3 (finish audit row 12; prototype org.js:150): and
+   * its subject, the customer's NAME (this read is office only; the floor has no route), late, the department it is in now (in
+   * production), and its teams (each in charge or not, its share of the baskets when they split them).
+   */
+  work: z.array(
+    output({
+      orderId: id(),
+      number: z.string(),
+      customerCode: z.string(),
+      state: z.string(),
+      subject: z.string().nullable(),
+      customerName: z.string(),
+      late: z.boolean(),
+      now: z.string().nullable(),
+      teams: z.array(output({ name: z.string(), inCharge: z.boolean(), share: z.number().int().nullable() })),
+    }),
+  ),
   members: z.array(personOut),
   version: z.number().int(),
 })

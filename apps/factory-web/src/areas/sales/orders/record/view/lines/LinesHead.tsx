@@ -46,7 +46,7 @@ export function LinesHead({ order, model, actions, head, total, net = null, basi
     }
   }
   if ((model.can.manage || model.can.makeWorkOrders) && MAKE_STATUSES.includes(order.status)) {
-    const makeWait = makeHeldOf(order, model.can)
+    const makeWait = makeHeldOf(model.can)
     items.push({ id: 'make', label: t('bandMenu.makeWorkOrders'), disabled: !!makeWait, description: say(makeWait) ?? undefined, onSelect: () => actions?.makeWorkOrders?.onOpen?.() })
   }
   const showMore = items.length > 0 && !isFinal(order)
@@ -62,6 +62,7 @@ export function LinesHead({ order, model, actions, head, total, net = null, basi
           held={say(held)}
           busy={busyWords}
           onAdd={() => actions?.linesTab?.onAddStyleOpen?.()}
+          columns={actions?.ownColumns ? { count: order.ownColumns?.used.length ?? 0, onOpen: actions.ownColumns.onColumns } : null /* owr-s2-f2a (finish row 5) */}
           total={reader.prices && net !== null ? money(net, order.currency, locale) : null}
           // owr-s2-39a step 6 (look round 7 S2-13: no "⋯" in the answer line; the Owner's D12): the tab's acts the design has no place for
           // (Close lines with fewer pieces…, Reopen…, Make work orders…) in ONE "More ▾", as the Money tab's.

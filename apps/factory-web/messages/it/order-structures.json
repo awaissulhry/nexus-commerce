@@ -174,7 +174,7 @@
     "close": "Chiudi questa struttura",
     "copy": "Copia",
     "newRule": "Nuova regola con questa…",
-    "readOnly": "Puoi solo leggere questa struttura. Il responsabile di produzione cambia la sua squadra e le sue persone. Tu scegli quali ordini la usano: con una regola, o su un ordine.",
+    "readOnly": "Puoi solo leggere questa struttura. Il responsabile di produzione cambia il suo percorso e la sua squadra. Tu scegli quali ordini la usano: con una regola, o su un ordine.",
     "name": "Il suo nome",
     "nameHint": "Per esempio: Apex Moto Club · giacche del club",
     "steps": "1 · Il percorso",
@@ -355,5 +355,9 @@
   },
   "route": {
     "unknownDept": "Passo {n}"
+  },
+  "customerRoutes": {
+    "lead_one": "{count} percorso fatto su UN prodotto per UN cliente viene letto prima di queste regole:",
+    "lead_other": "{count} percorsi fatti su UN prodotto per UN cliente vengono letti prima di queste regole:"
   }
 }

@@ -36,6 +36,15 @@ describe('the group wall (D2 a)', () => {
     expect(groupMayOn(portal(CARLA, BRAND_B, 'portal.chatGroups.manage'), 'threads.read', at, group)).toBe(false)
   })
 
+  it('owr-s1-c5: portal.chatGroups.start reads NOTHING by itself — its holder reads only the groups it is in', () => {
+    const starter = portal(CARLA, BRAND_A, 'portal.chatGroups.start')
+    expect(readsEveryGroup(starter, at)).toBe(false)
+    expect(groupMayOn(starter, 'threads.read', at, group)).toBe(false)
+    expect(groupMayOn(starter, 'threads.read', at, { memberIds: [ANNA, CARLA], deleted: false })).toBe(true)
+    // Another customer's group, even one with the same person's id on it: the party wall stands first (the caller's own check).
+    expect(groupMayOn(portal(CARLA, BRAND_B, 'portal.chatGroups.start'), 'threads.read', at, group)).toBe(false)
+  })
+
   it('sales and the owner read every group in scope', () => {
     expect(groupMayOn(office(BRUNO, 'threads.groups.manageOwn'), 'threads.read', at, group)).toBe(true)
     expect(groupMayOn(office(BRUNO, 'threads.groups.manage'), 'threads.read', at, group)).toBe(true)

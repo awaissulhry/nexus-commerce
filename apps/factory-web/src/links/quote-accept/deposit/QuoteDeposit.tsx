@@ -83,7 +83,6 @@ function Deposit({ quote, timeZone, onCopy }: { quote: LinkQuote; timeZone?: str
           ) : (
             <Banner tone="info" title={t('deposit.noBank')} />
           )}
-          <p className="fw-qa-hint">{t('deposit.production')}</p>
           <PaymentPanel
             amount={money(instructions.amount, instructions.currency)}
             purpose={pay('quoteCard.title')}
