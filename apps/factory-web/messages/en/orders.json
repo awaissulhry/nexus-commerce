@@ -551,6 +551,9 @@
       "lines": "Lines",
       "charges": "Charges",
       "total": "Total"
+    },
+    "own": {
+      "refused": "{words}"
     }
   },
   "orderFacts": {

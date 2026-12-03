@@ -794,7 +794,8 @@ function SizesAskCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: n
   )
 }
 
-function OwnCell({ column, row, seq, held, words, actions }: { column: OwnColumn; row: LineRow; seq: number; held: string | null; words: LinesWords; actions?: OrderLinesActions }) {
+/** owr-s2-f2a (S1's yes 2026-12-03): exported for the confirmed order's editor (StyleTable) — ONE cell, never a copy. */
+export function OwnCell({ column, row, seq, held, words, actions }: { column: OwnColumn; row: LineRow; seq: number; held: string | null; words: LinesWords; actions?: OrderLinesActions }) {
   const { t } = words
   const value = ownValueText(row.own[column.id])
   const version = row.ownVersions[column.id] ?? null

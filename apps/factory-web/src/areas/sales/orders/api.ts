@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { browserAddress } from '../../../lib/api/browser-address' // F-OP-317: a line picture's local-store path through /api
+import { recordOwnColumnsSchema } from '../../../lib/order-lines/schema' // owr-s2-f2a (finish row 5): the order's own columns
 // B-W2b-374: a typed line's options.
 import type { PickBody } from '../quotes/record/configurator/api'
 // F-OP-107 (B2): the three outcomes of pieces already cut beyond the new figures.
@@ -777,6 +778,9 @@ export const orderSchema = z.object({
   // owr-s2-f1 (finish rows 2, 3): the customer's Factory designer follows the order or its request ("The designer helps"). Optional:
   // absent in an older answer.
   withDesigner: z.boolean().optional(),
+  // owr-s2-f2a (finish row 5; prototype rec.js:372): the customer's own columns on the order and their values by line. Optional:
+  // absent in an older answer (no column then).
+  ownColumns: recordOwnColumnsSchema.optional(),
   // ---- end owb-of5
 })
 export type Order = z.infer<typeof orderSchema>

@@ -551,6 +551,9 @@
       "lines": "Righe",
       "charges": "Costi aggiuntivi",
       "total": "Totale"
+    },
+    "own": {
+      "refused": "{words}"
     }
   },
   "orderFacts": {

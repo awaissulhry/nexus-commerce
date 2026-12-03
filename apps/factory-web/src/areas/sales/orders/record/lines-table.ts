@@ -6,6 +6,7 @@ import type { Freeze, FreezeStage } from '../depth/api'
 import type { OrderAbilities } from '../model'
 import { baseSizesOf, cellOf, goodsLines, newLineKey, piecesOfLine, piecesOfNew, typeable, type LinesDraft, type NewLine } from './lines-draft'
 import { lineMovesShown } from './line-moves'
+import type { OwnColumn } from '../../../../lib/order-lines/schema' // owr-s2-f2a: the customer's own columns
 
 /**
  * F-OL-01 (d) (Order LINES lane, plan v2 §1; 10-design-tab §1–§10) — the Lines tab's table and totals, pure: who sees which column
@@ -34,20 +35,23 @@ export const linesReaderOf = (can: OrderAbilities): LinesReader => ({ writes: ca
 /** Ready by is a column only when some goods line has its own date (adaptive: no "As the order" noise). */
 export const ownDatesOf = (order: Pick<Order, 'lines' | 'promiseDate'>): boolean => goodsLines(order).some((line) => line.promiseDate !== null && line.promiseDate !== order.promiseDate)
 
-export type ColumnKey = 'colour' | 'size' | 'sizes' | 'pieces' | 'material' | 'unitPrice' | 'lineTotal' | 'readyBy' | 'notes' | 'more'
+export type ColumnKey = 'colour' | 'size' | 'sizes' | 'pieces' | 'material' | 'own' | 'unitPrice' | 'lineTotal' | 'readyBy' | 'notes' | 'more'
 export interface Column {
   readonly key: ColumnKey
   /** A size column's size. */
   readonly size?: string
+  /** owr-s2-f2a (finish row 5): an own column's column (the customer's, `key: 'own'`). */
+  readonly own?: OwnColumn
 }
 
 /** The columns of a style's table, in order (Colour | sizes | Pieces | Unit price | Line total | Ready by | ⋯). "Add a size" sits under the table (OL fix 3). */
-export function columnsOf(reader: LinesReader, sizes: readonly string[], readyBy: boolean, /** owr-s2-4 step 3 (O10): ONE Sizes cell instead of a column per size. */ oneSizes = false, /** owr-s2-16b (prototype rec.js:378): the line's Material after Pieces. */ material = false, /** owr-s2-30 (prototype rec.js:375 `lacts`: the msg icon "Notes of this line"): the line's notes icon at the row's end. */ notes = false): Column[] {
+export function columnsOf(reader: LinesReader, sizes: readonly string[], readyBy: boolean, /** owr-s2-4 step 3 (O10): ONE Sizes cell instead of a column per size. */ oneSizes = false, /** owr-s2-16b (prototype rec.js:378): the line's Material after Pieces. */ material = false, /** owr-s2-30 (prototype rec.js:375 `lacts`: the msg icon "Notes of this line"): the line's notes icon at the row's end. */ notes = false, /** owr-s2-f2a (finish row 5; prototype rec.js:372): the customer's own columns, after Material and before Unit price. */ own: readonly OwnColumn[] = []): Column[] {
   return [
     { key: 'colour' },
     ...(oneSizes ? [{ key: 'sizes' as const }] : sizes.map((size) => ({ key: 'size' as const, size }))),
     { key: 'pieces' },
     ...(material ? [{ key: 'material' as const }] : []),
+    ...own.map((column) => ({ key: 'own' as const, own: column })),
     ...(reader.prices ? [{ key: 'unitPrice' as const }, { key: 'lineTotal' as const }] : []),
     ...(readyBy ? [{ key: 'readyBy' as const }] : []),
     ...(notes ? [{ key: 'notes' as const }] : []),
