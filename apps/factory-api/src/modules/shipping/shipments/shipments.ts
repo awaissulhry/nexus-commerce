@@ -27,6 +27,7 @@ import { legOf, planLegInCommand, refusedLeg, warehouseDestinationOf } from '../
 import { leavingWarningsOf } from '../warehouse-leg/payment' // owr-s3-4: paymentDue on the shipment read
 // owr-s3-1 (Deliver directly): an order the brand sends straight to its own customer ships to the delivery copy it put on the order.
 import { openDeliveryOfOrder } from '../../brand-book/orders'
+import { legStateOf } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 import { shipToOfDelivery } from '../deliver-to'
 
 /**
@@ -170,7 +171,13 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
         freightCharge: true,
         transportEvidence: true,
         manualTrackingNumber: true, // B-OS-023 (an office list)
-        salesOrder: { select: { number: true, currency: true, party: { select: { legalName: true } } } },
+        salesOrder: { select: { number: true, currency: true, party: { select: { legalName: true, tradeName: true } } } },
+        // owr-s3-fin2 (finish audit rows 24, 25; prototype ship.js:136-140 shRow): a hold in force, where it goes, its dates
+        holds: { where: { releasedAt: null }, select: { id: true }, take: 1 },
+        warehouseLeg: { select: { arrivedAt: true, forwardedAt: true, warehouse: { select: { name: true } } } },
+        shipToAddressId: true,
+        deliveredAt: true,
+        expectedDeliveryAt: true,
         lines: { select: { quantity: true } },
         parcels: { select: { seq: true, grossWeightKg: true, trackingNumber: true, labelledAt: true, /* B-OS-023 */ manualTrackingNumber: true }, orderBy: { seq: 'asc' } },
         ddts: { where: { cancellations: { none: {} } }, select: { id: true, number: true }, take: 1 },
@@ -180,11 +187,22 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
   const page = rows.slice(0, query.limit)
   // B-OP-041: every order each shipment carries, the first first (one query for the page).
   const ordersOf = await caller.withClient((client) => orderRefsOfShipments(client, page))
+  // owr-s3-fin2 (finish audit row 25; ship.js:56 destWord "Directly to X"): a shipment that goes straight to the brand's own customer —
+  // no warehouse leg, no address named by the office, and its order carries an open delivery address (the create's own rule).
+  const directOrders = await caller.withClient(async (client) => {
+    const asked = [...new Set(page.filter((row) => row.warehouseLeg === null && row.shipToAddressId === null).map((row) => row.salesOrderId))]
+    if (asked.length === 0) return new Set<string>()
+    const own = await client.orderDeliverTo.findMany({ where: { recordType: 'SalesOrder', recordId: { in: asked }, endedAt: null }, select: { recordId: true } })
+    const requests = await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: asked } }, select: { id: true, salesOrderId: true } })
+    const viaRequest = requests.length === 0 ? [] : await client.orderDeliverTo.findMany({ where: { recordType: 'PortalOrderRequest', recordId: { in: requests.map((row) => row.id) }, endedAt: null }, select: { recordId: true } })
+    const orderOfRequest = new Map(requests.map((row) => [row.id, row.salesOrderId]))
+    return new Set([...own.map((row) => row.recordId), ...viaRequest.map((row) => orderOfRequest.get(row.recordId) ?? '')])
+  })
   const at = (value: Date | null) => (value ? toUtcIso(value) : null)
   const place = (shipTo: unknown) => {
     const value = shipTo && typeof shipTo === 'object' ? (shipTo as Record<string, unknown>) : {}
     // B-W2b-GF2: the postal code too (with the town it tells a special fiscal territory apart: the Export column).
-    return { city: typeof value.city === 'string' && value.city !== '' ? value.city : null, country: typeof value.country === 'string' && value.country !== '' ? value.country : null, postalCode: typeof value.postalCode === 'string' && value.postalCode !== '' ? value.postalCode : null }
+    return { city: typeof value.city === 'string' && value.city !== '' ? value.city : null, country: typeof value.country === 'string' && value.country !== '' ? value.country : null, postalCode: typeof value.postalCode === 'string' && value.postalCode !== '' ? value.postalCode : null, /* owr-s3-fin2 */ name: typeof value.name === 'string' && value.name !== '' ? value.name : null }
   }
   // Decimal arithmetic (factory-db exports Prisma's types, not its runtime Decimal: the first weight starts the sum).
   const weight = (parcels: readonly { grossWeightKg: Prisma.Decimal | null }[]) => {
@@ -203,6 +221,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       siteId: row.siteId,
       partyId: row.partyId,
       partyName: row.salesOrder.party.legalName,
+      partyTradeName: row.salesOrder.party.tradeName, // owr-s3-fin2 (ship.js:56 "To Seed Racing": the customer's short name)
       salesOrderId: row.salesOrderId,
       salesOrderNumber: row.salesOrder.number,
       // B-OP-041: every order it carries (partyName and currency stay the first order's: one customer, one currency).
@@ -228,6 +247,12 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       freightCharge: asMoney('price', row.freightCharge),
       currency: row.salesOrder.currency,
       transportEvidence: row.transportEvidence,
+      // owr-s3-fin2 (finish audit rows 24, 25; ship.js:136-140): a hold in force, the dates, the leg to our warehouse, straight to the brand's customer
+      held: row.holds.length > 0,
+      deliveredAt: at(row.deliveredAt),
+      expectedDeliveryAt: at(row.expectedDeliveryAt),
+      leg: row.warehouseLeg ? { warehouseName: row.warehouseLeg.warehouse.name, state: legStateOf(row.warehouseLeg), arrivedAt: at(row.warehouseLeg.arrivedAt), forwardedAt: at(row.warehouseLeg.forwardedAt) } : null,
+      deliverDirectly: row.warehouseLeg === null && row.shipToAddressId === null && directOrders.has(row.salesOrderId),
     })),
     nextCursor: rows.length > query.limit ? page[page.length - 1]!.id : null,
   }

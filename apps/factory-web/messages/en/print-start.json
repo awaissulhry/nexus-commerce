@@ -62,6 +62,10 @@
     "busy": "Working on it…"
   },
   "again": {
+    "done": "Printed again: {pages} and {cards}. The scan codes are the same.",
+    "doneTold_one": "{count} basket on the floor says “The design changed”.",
+    "doneTold_other": "{count} baskets on the floor say “The design changed”.",
+    "doneSolved": "The worker who lost the page is told.",
     "title": "Print again",
     "act": "Print again",
     "actCount": "Print again · {pages}, {cards}",

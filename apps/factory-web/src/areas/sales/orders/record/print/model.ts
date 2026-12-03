@@ -136,6 +136,21 @@ export function startBodyOf(preview: Pick<PrintPreview, 'version' | 'needsMateri
 
 // ---- Print again ---------------------------------------------------------------------------------------------------------------
 
+/**
+ * owr-s3-fin2 (finish audit row 49; prototype app.js:165 reprint): what the office is told once the print again is made — "Printed again:
+ * N pages and N basket cards. The scan codes are the same." then the baskets that now say "The design changed", then "The worker who
+ * lost the page is told." when a call was solved.
+ */
+export function againDoneOf(answer: { readonly pages: number; readonly cards: number; readonly changedBaskets: number; readonly solvedCalls: number }, t: (key: string, params?: Record<string, string | number>) => string): string {
+  return [
+    t('again.done', { pages: t('start.sum.pages', { count: answer.pages }), cards: t('start.sum.cards', { count: answer.cards }) }),
+    answer.changedBaskets > 0 ? t('again.doneTold', { count: answer.changedBaskets }) : null,
+    answer.solvedCalls > 0 ? t('again.doneSolved') : null,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
 /** The longest words of "A small change" (the floor reads them on the basket). */
 export const NOTE_MAX = 140
 

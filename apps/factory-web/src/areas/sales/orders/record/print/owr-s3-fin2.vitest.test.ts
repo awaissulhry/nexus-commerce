@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { designScreen as startScreen } from './fixtures'
-import { startPiecesOf } from './model'
+import { againDoneOf, startPiecesOf } from './model'
+import { againSchema } from './api'
 import { PrintStartReady, type PrintStartViewModel } from './view/PrintStartView'
 
 /**
@@ -61,5 +62,26 @@ describe('owr-s3-fin2 row 48 (app.js:166): after the first print the order opens
     expect(en['record.printStartedPlain']).toBe('The pages and the cards are printed.')
     expect(en['record.printStartedAtCutting']).toBe('The pages are printed. Basket cards print at cutting on this site.')
     for (const key of ['record.printStarted', 'record.printStartedPlain', 'record.printStartedAtCutting']) expect(it[key], key).toBeTruthy()
+  })
+})
+
+describe('owr-s3-fin2 row 49 (app.js:165): after Print again the office is told what printed, who sees the change, who is told', () => {
+  const say = (locale: 'en' | 'it') => (key: string, params?: Record<string, string | number>): string => {
+    const words = CATALOGUE[locale]['print-start'] ?? {}
+    const count = typeof params?.count === 'number' ? params.count : null
+    const text = (count !== null ? words[`${key}_${count === 1 ? 'one' : 'other'}`] : undefined) ?? words[key] ?? key
+    return text.replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
+  }
+
+  it('"Printed again: N pages and N basket cards. The scan codes are the same." then the baskets that say the design changed, then the told worker', () => {
+    expect(againDoneOf({ pages: 2, cards: 1, changedBaskets: 0, solvedCalls: 0 }, say('en'))).toBe('Printed again: 2 pages and 1 basket card. The scan codes are the same.')
+    expect(againDoneOf({ pages: 1, cards: 0, changedBaskets: 3, solvedCalls: 1 }, say('en'))).toBe('Printed again: 1 page and 0 basket cards. The scan codes are the same. 3 baskets on the floor say “The design changed”. The worker who lost the page is told.')
+    expect(againDoneOf({ pages: 0, cards: 1, changedBaskets: 1, solvedCalls: 0 }, say('en'))).toContain('1 basket on the floor says “The design changed”.')
+    expect(againDoneOf({ pages: 1, cards: 1, changedBaskets: 0, solvedCalls: 1 }, say('it'))).toBe('Stampato di nuovo: 1 pagina e 1 scheda cesto. I codici sono gli stessi. Chi ha perso la pagina viene avvisato.')
+  })
+
+  it('the window says it when its print sheet closes; an older answer without the counts reads 0', () => {
+    expect(source('./PrintAgainWindow.tsx')).toContain("if (done) toast(done, 'success')\n          onClose()")
+    expect(againSchema.parse({ printId: 'p', printNo: 2, solvedCalls: 0 })).toEqual({ printId: 'p', printNo: 2, solvedCalls: 0, pages: 0, cards: 0, changedBaskets: 0 })
   })
 })

@@ -62,6 +62,10 @@
     "busy": "Ci sto lavorando…"
   },
   "again": {
+    "done": "Stampato di nuovo: {pages} e {cards}. I codici sono gli stessi.",
+    "doneTold_one": "{count} cesto in reparto dice “Il disegno è cambiato”.",
+    "doneTold_other": "{count} cesti in reparto dicono “Il disegno è cambiato”.",
+    "doneSolved": "Chi ha perso la pagina viene avvisato.",
     "title": "Stampa di nuovo",
     "act": "Stampa di nuovo",
     "actCount": "Stampa di nuovo · {pages}, {cards}",
