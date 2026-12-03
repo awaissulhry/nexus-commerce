@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { seed as seedAuth } from '../seed/auth'
 import { seed as seedCore } from '../seed/_core'
-import { compareSnapshots, snapshot, type Snapshot } from '../seed-proto/counts'
+import { compareSnapshots, keeperRowsOf, snapshot, type Snapshot } from '../seed-proto/counts'
 import { deleteListOf, runProto, type ProtoFile } from '../seed-proto/_proto'
 import { openFactoryDatabase, type FactoryDatabase } from './client'
 import { RUNTIME_LOGIN } from './roles'
@@ -105,5 +105,9 @@ describe('owr-b-48: the pack runs additively and idempotently', () => {
   it('the delete list names the row, last written first', async () => {
     const outcome = await runProto(factory, { now: NOW, files: [EXAMPLE] })
     expect(deleteListOf(outcome.records)).toContain(`| 1 | Project | project:example | ${seedUuid('proto', 'project:example')} | 00-example.ts |`)
+  })
+
+  it('owr-b-53: keeperRowsOf reads (read only) the keeper\'s rows of the pack\'s orders — none in this database', async () => {
+    expect(await keeperRowsOf(db.url('postgres'), new Set([seedUuid('proto', 'project:example')]))).toEqual([])
   })
 })
