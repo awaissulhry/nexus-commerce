@@ -38,7 +38,12 @@ export const deskSchema = z.object({
       basketCode: z.string().nullable().optional().default(null),
       what: z.string(),
       since: z.string(),
-      state: z.enum(['ASKED', 'TAKEN']),
+      // owr-s5-f1 (FLOOR finish audit rows 1-2; P fplus.js:50 ASK_STATE.cust): WITH_CUSTOMER once the office passed it to the customer.
+      state: z.enum(['ASKED', 'TAKEN', 'WITH_CUSTOMER']),
+      // owr-s5-f1 (P office.js:86 `STG(b.stage).short`): the department the basket stands at now; absent: an older answer.
+      department: z.object({ number: z.number(), shortName: z.string(), tone: z.string(), nameI18n: z.record(z.string(), z.string()) }).nullable().optional().default(null),
+      // owr-s5-f1 (P fplus.js:180 askCustBtns): the order page's doors — Ask the customer · Give the answer to the floor…; absent: none.
+      may: z.object({ askCustomer: z.boolean(), giveAnswer: z.boolean() }).optional().default({ askCustomer: false, giveAnswer: false }),
     }),
   ),
 })

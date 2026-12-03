@@ -1,3 +1,5 @@
+import { FLOOR_ASK_CODES } from '@nexus/factory-domain/production/baskets/signals'
+import type { FloorAsk } from '../../sales/orders/record/production/floor-asks'
 import type { DeskRead } from './api'
 
 /**
@@ -72,9 +74,26 @@ export function floorListsOf(read: Pick<DeskRead, 'floor'>): { readonly asks: De
   return { asks: read.floor.filter((row) => !isUnclear(row)), unclear: read.floor.filter(isUnclear) }
 }
 
-/** The line under a floor card's title: the basket ("B-0405") · the order's number · when it was asked (an unclear card: no time). */
-export function floorSubOf(row: Pick<DeskRead['floor'][number], 'basketCode' | 'orderNumber'>, when: string | null): string {
-  return [row.basketCode, row.orderNumber, when].filter((part): part is string => Boolean(part)).join(' · ')
+/**
+ * The line under a floor card's title: the basket ("B-0405") · the department it stands at (owr-s5-f1, P office.js:86) · the order's
+ * number · when it was asked (an unclear card: no time). Never the worker who asked (sales/design-desk/desk.ts: the lead's KEEP).
+ */
+export function floorSubOf(row: Pick<DeskRead['floor'][number], 'basketCode' | 'orderNumber'> & { readonly department?: string | null }, when: string | null): string {
+  return [row.basketCode, row.department ?? null, row.orderNumber, when].filter((part): part is string => Boolean(part)).join(' · ')
+}
+
+/** owr-s5-f1: a department's words in the reader's language (its own translation, else its short name), as the floor's chips read it. */
+export const departmentWordsOf = (department: DeskRead['floor'][number]['department'], locale: string): string | null =>
+  department ? (department.nameI18n[locale] ?? department.shortName) : null
+
+/**
+ * owr-s5-f1 (FLOOR finish audit row 1; P fplus.js:176-180 askCustBtns + fansModal): a desk floor ask as the order page's ask
+ * (sales/orders/record/production/floor-asks FloorAsk), so its ONE door (floorAskDoorOf) and its window (FloorAnswerWindow) are the
+ * order page's own; null: not one of the floor's ask codes, or no order to pass it on.
+ */
+export function floorAskOfDeskRow(row: DeskRead['floor'][number]): FloorAsk | null {
+  if (!row.orderId || !(FLOOR_ASK_CODES as readonly string[]).includes(row.what)) return null
+  return { callId: row.callId, typeCode: row.what as FloorAsk['typeCode'], to: 'DESIGNER', since: row.since, state: row.state, basketCode: row.basketCode, about: null, customerAskedAt: null, may: row.may, picture: null }
 }
 
 /** O6: what the Mockup window shows — the order's picture big (lib/record-picture PictureViewer), and the order's page beside it. */
