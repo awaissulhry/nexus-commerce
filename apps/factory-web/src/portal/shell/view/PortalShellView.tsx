@@ -2,6 +2,8 @@
 
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref, type UIEvent } from 'react'
 import Link from 'next/link'
+import { useBackPlace } from '../../../lib/record-frame/use-back'
+import { portalBackOf } from '../back'
 import { Bell, Camera, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail } from 'lucide-react'
 import { Banner, Menu, SearchTrigger, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar, type BottomBarLinkProps } from '@nexus/ui/components/BottomBar/index'
@@ -167,6 +169,9 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
     [],
   )
   const band = model.band ?? {}
+  // owr-b-57 (FINISH row 1, part 2): Back goes to the portal page the person came from (../back.ts); nothing before: the page's own.
+  const backPlace = useBackPlace({ prefix: model.prefix, here: model.path === '/' ? model.prefix : `${model.prefix}${model.path}` })
+  const back = band.back ? portalBackOf(band.back, backPlace, { prefix: model.prefix, nav, word: t('record.frame.back') }) : null
   // pp-fx7 (re-walk R2-01): a band's tab row keeps the tab you are on whole in view, as the order's body tabs (the one shared part).
   // The area's pages open under the top bar and beside the rail: the subheader measures them (as the office's does).
   const topBar = useRef<HTMLElement>(null)
@@ -253,11 +258,11 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const bandHeader = (
     <DetailHeader
       dense
-      backAsChild={Boolean(band.back)}
+      backAsChild={Boolean(back)}
       backLabel={
-        band.back ? (
-          <Link href={band.back.href} onClick={(event) => follow(event, band.back!.href)}>
-            {band.back.label}
+        back ? (
+          <Link href={back.href} onClick={(event) => follow(event, back.href)}>
+            {back.label}
           </Link>
         ) : undefined
       }

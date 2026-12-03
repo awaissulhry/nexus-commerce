@@ -60,7 +60,8 @@ export function backPlaceOf(previous: readonly (string | null | undefined)[], in
     }
     const path = url.pathname.replace(/\/+$/, '') || '/'
     if (sameRecord(path, url)) continue // a change of tab on this same record is not a step
-    if (!path.startsWith(`${input.prefix}/`)) return null // another company, the portal, outside: the band's list
+    // owr-b-57: the prefix itself is inside too (the portal's Home is `/p/<party>`)
+    if (path !== input.prefix && !path.startsWith(`${input.prefix}/`)) return null // another company, the portal, outside: the band's list
     const rest = path.slice(input.prefix.length)
     const href = `${path}${url.search}`
     const place = PLACES.find((entry) => entry.test.test(rest))
