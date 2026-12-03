@@ -27,3 +27,6 @@
 **/.DS_Store
 # The factory-db client is generated inside the image; a developer's copy (git-ignored) never goes in.
 packages/factory-db/src/generated
+# The data pack's made-up pictures (test data, never on a real server). Only seed:proto-files reads them, run by hand on
+# a test database; no image runs it. The pack's .ts files stay: @nexus/factory-db exports ./seed-proto.
+packages/factory-db/seed-proto/files
