@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { closeWindowEntry, openWindowEntry, openWindowIds } from './back-closes'
+import { closeWindowEntry, leavingCount, openWindowEntry, openWindowIds } from './back-closes'
 
 /** owr-b-60 (FINISH row 3; P nav.js:7 + :19): with a window open, the browser's Back (a phone's swipe) closes the window first. */
 class FakeBrowser {
@@ -57,18 +57,23 @@ describe('owr-b-60: the browser\'s Back closes an open window first', () => {
     expect(top).not.toBe(top2)
   })
 
-  it('React\'s double start (development): closed and reopened at once — the entry is not taken away under the new window', () => {
+  it('React\'s double start (development): closed and reopened at once — the new window takes the SAME entry over (no dead entry)', () => {
     const browser = new FakeBrowser()
     const pending: (() => void)[] = []
     let closed = 0
     const first = openWindowEntry(() => (closed += 1), browser, browser)
     closeWindowEntry(first, browser, (run) => pending.push(run))
-    openWindowEntry(() => (closed += 1), browser, browser)
+    const again = openWindowEntry(() => (closed += 1), browser, browser)
     for (const run of pending) run()
+    expect(again).toBe(first)
+    expect(browser.length).toBe(2)
+    expect(leavingCount()).toBe(0)
     expect(closed).toBe(0)
     expect(openWindowIds()).toHaveLength(1)
-    browser.back()
-    expect(closed).toBe(1)
+    // then × and Back: one press goes to the page before (never stuck on the same page)
+    closeWindowEntry(again, browser, now)
+    expect(browser.length).toBe(1)
+    expect(closed).toBe(0)
   })
 
   it('every window drawn through the shared Modal (WindowShell too) has it (pin)', () => {

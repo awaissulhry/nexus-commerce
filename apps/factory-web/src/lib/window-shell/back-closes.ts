@@ -4,7 +4,8 @@ import { useEffect, useRef } from 'react'
  * owr-b-60 (FINISH row 3; P nav.js:7 + :19 — "The browser's own Back (and the swipe on a phone) does the same step. With a window open,
  * Back closes the window first.") — each open window that can close holds ONE history entry of its own (the same address); the
  * browser's Back takes that entry away and closes the window, and the page stays. A window closed any other way (×, Esc, its act)
- * takes its entry away itself, a moment later (React's double start in development reopens it at once: then the entry stays).
+ * takes its entry away itself, a moment later — a window opened at once (React's double start in development) takes that entry
+ * over, so no dead entry stays behind.
  * Next.js copies its own state into the entry (app-router's pushState), so Back restores the same page.
  */
 const MARK = 'fwWindow'
@@ -19,6 +20,8 @@ interface PopTarget {
 }
 
 const stack: { readonly id: string; readonly close: () => void }[] = []
+/** Entries of windows that closed another way, waiting to be taken away (a moment later). */
+const leaving = new Set<string>()
 let seq = 0
 const listening = new WeakSet<object>()
 
@@ -33,12 +36,20 @@ function onPop(event: { readonly state: unknown }): void {
 
 /** A window opened: its entry; `close` closes it when the person goes Back. */
 export function openWindowEntry(close: () => void, history: HistoryLike = window.history, target: PopTarget = window): string {
-  const id = `w${++seq}`
-  stack.push({ id, close })
   if (!listening.has(target)) {
     target.addEventListener('popstate', onPop)
     listening.add(target)
   }
+  // A window opened while the entry under it still waits to be taken away (React's double start in development; a window closed
+  // and another opened at once) takes that entry over: one entry per open window, never a dead one left behind.
+  const current = markOf(history.state)
+  if (typeof current === 'string' && leaving.has(current)) {
+    leaving.delete(current)
+    stack.push({ id: current, close })
+    return current
+  }
+  const id = `w${++seq}`
+  stack.push({ id, close })
   try {
     const state = history.state && typeof history.state === 'object' ? history.state : {}
     history.pushState({ ...state, [MARK]: id }, '')
@@ -53,13 +64,17 @@ export function closeWindowEntry(id: string, history: HistoryLike = window.histo
   const at = stack.findIndex((entry) => entry.id === id)
   if (at === -1) return
   stack.splice(at, 1)
+  leaving.add(id)
   later(() => {
+    if (!leaving.delete(id)) return // a window opened at once took the entry over
     if (markOf(history.state) === id) history.back()
   })
 }
 
 /** For tests: the windows open now (top last). */
 export const openWindowIds = (): string[] => stack.map((entry) => entry.id)
+/** For tests: how many entries wait to be taken away. */
+export const leavingCount = (): number => leaving.size
 
 /** An open window that can close (`onClose`) closes on the browser's Back first. */
 export function useBackClosesWindow(open: boolean | undefined, onClose: (() => void) | undefined): void {
