@@ -18,15 +18,6 @@
     "durationSeconds": 11
   },
   {
-    "key": "voice:tf-stan",
-    "path": "s1/Voice-floor-stan.webm",
-    "originalName": "Voice-floor-stan.webm",
-    "contentType": "audio/webm",
-    "sizeBytes": 14381,
-    "sha256": "2c118075c7d5c7420a865bd43fa0c5b1955b228efbb6a477c34340573b9b27a3",
-    "durationSeconds": 6
-  },
-  {
     "key": "xlsx:0107-sizes",
     "path": "s1/Sizes-race-suits-2027.xlsx",
     "originalName": "Sizes-race-suits-2027.xlsx",
