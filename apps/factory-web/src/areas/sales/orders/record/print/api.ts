@@ -31,6 +31,8 @@ export const previewSchema = z.object({
   problems: z.array(problemSchema),
   refused: z.boolean(),
   needsMaterialReason: z.boolean(),
+  /** owr-print-override: a made-to-measure piece without its measurements (the MEASUREMENTS warning) asks a reason too. */
+  needsMeasurementReason: z.boolean().default(false),
   /** count 0 while the switch is off. */
   baskets: z.object({ count: z.number(), lines: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), baskets: z.number() })) }),
   pages: z.array(
@@ -71,6 +73,8 @@ export interface StartBody {
   readonly version: number
   /** MATERIAL goes on with a reason (today's materialOverride.reason); absent when no MATERIAL warning. */
   readonly materialReason?: string
+  /** owr-print-override: MEASUREMENTS goes on with a reason (the release's measurementOverride); absent when no MEASUREMENTS warning. */
+  readonly measurementReason?: string
 }
 
 export const startedSchema = z.object({ printId: z.string(), orderId: z.string(), workOrders: z.array(z.object({ id: z.string(), number: z.string() })), baskets: z.number(), version: z.number() })

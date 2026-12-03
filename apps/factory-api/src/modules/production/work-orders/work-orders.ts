@@ -651,7 +651,9 @@ async function draftPlanOf(db: Reader, context: ReturnType<typeof officeContextO
   const first = lines.get(lineIds[0]!)!
   // B-W2b-368 (XF1:01): a unit alone, its revision on its one cell; made-to-measure on for its template (GATE-MTM).
   const unit = unitOfRequest(lines, lineIds, sample !== undefined)
-  if (unit) await assertUnitStarted(db, unit)
+  // owr-print-override (the Owner, 2026-12-04: "I should be able to print anyway"): the print makes the unit's draft all the same —
+  // its release check lists the same words as the MEASUREMENTS warning the print goes on past with a reason (./mtm-cells).
+  if (unit && right !== 'PRINT') await assertUnitStarted(db, unit)
   const kind = sample ? 'SAMPLE' : unit ? 'MADE_TO_MEASURE' : 'SIZE_GRID'
 
   const style = await db.style.findUniqueOrThrow({ where: { id: first.styleId }, select: STYLE_COLUMNS })
