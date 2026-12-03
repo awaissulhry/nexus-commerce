@@ -49,15 +49,17 @@
       "CUSTOMER": "La data promessa è stata fissata"
     },
     "fileShared": {
-      "FACTORY": "La fabbrica ha condiviso un file",
-      "CUSTOMER": "Il vostro team ha condiviso un file"
+      "FACTORY": "La fabbrica ha aggiunto un file",
+      "CUSTOMER": "Il vostro team ha aggiunto un file"
     },
     "detail": {
       "words": ": {words}",
       "pieces_one": ", {count} pezzo",
       "pieces_other": ", {count} pezzi",
       "count_one": " · {count} modifica",
-      "count_other": " · {count} modifiche"
+      "count_other": " · {count} modifiche",
+      "dates": ": {from} → {to}",
+      "quoted": " “{words}”"
     },
     "personAdded": {
       "FACTORY": "La fabbrica ha aggiunto {whom}",
@@ -78,9 +80,12 @@
       "lineTakenOut": "{who} ha tolto una riga",
       "ownColumnAdded": "{who} ha aggiunto una delle vostre colonne",
       "promiseSet": "{who} ha fissato la data promessa",
-      "fileShared": "{who} ha condiviso un file",
+      "fileShared": "{who} ha aggiunto un file",
       "personAdded": "{who} ha aggiunto {whom}",
-      "personTakenOut": "{who} ha tolto {whom}"
+      "personTakenOut": "{who} ha tolto {whom}",
+      "promiseChanged": "{who} ha cambiato la data promessa",
+      "ownColumnNamed": "{who} ha aggiunto la colonna “{column}” alle righe",
+      "fileAskedAgain": "{who} ha chiesto di nuovo il file"
     },
     "mine": {
       "pictureSet": "Hai cambiato l'immagine dell'ordine",
@@ -89,9 +94,24 @@
       "lineTakenOut": "Hai tolto una riga",
       "ownColumnAdded": "Hai aggiunto una delle vostre colonne",
       "promiseSet": "Hai fissato la data promessa",
-      "fileShared": "Hai condiviso un file",
+      "fileShared": "Hai aggiunto un file",
       "personAdded": "Hai aggiunto {whom}",
-      "personTakenOut": "Hai tolto {whom}"
+      "personTakenOut": "Hai tolto {whom}",
+      "promiseChanged": "Hai cambiato la data promessa",
+      "ownColumnNamed": "Hai aggiunto la colonna “{column}” alle righe",
+      "fileAskedAgain": "Hai chiesto di nuovo il file"
+    },
+    "promiseChanged": {
+      "FACTORY": "La fabbrica ha cambiato la data promessa",
+      "CUSTOMER": "La data promessa è stata cambiata"
+    },
+    "ownColumnNamed": {
+      "FACTORY": "La fabbrica ha aggiunto la colonna “{column}” alle righe",
+      "CUSTOMER": "Il vostro team ha aggiunto la colonna “{column}” alle righe"
+    },
+    "fileAskedAgain": {
+      "FACTORY": "La fabbrica ha chiesto di nuovo il file",
+      "CUSTOMER": "Il vostro team ha chiesto di nuovo il file"
     }
   }
 }

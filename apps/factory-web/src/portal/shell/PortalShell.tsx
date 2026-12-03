@@ -75,6 +75,7 @@ import { usePortalChats } from './chat/use-portal-chats'
 import { PortalChatPanel } from './chat/PortalChatPanel'
 import { sameTarget, type ChatTarget } from '../../lib/chat-panel'
 import { chatKeyOf } from '../../lib/chat-panel/model'
+import { askJump } from '../../lib/chat-panel/search/jump-ask'
 import { PeopleFaces } from '../../lib/chat-panel/slots'
 import { chatPeopleHostOf } from '../../lib/chat-panel/profile'
 import { PortalThread } from './thread/PortalThread'
@@ -665,7 +666,18 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
     })),
   }
 
-  const frame = useMemo<PortalFrameValue>(() => ({ me, prefix, kinds, api, access, ask, refreshTasks: () => void readTasksRef.current() }), [me, prefix, kinds, api, access, ask])
+  // owr-s1-c6 (finish audit CHAT row 11; P dl.js:80 chatFind): "Show in the chat" — the ask first (the chat's thread takes it once its
+  // feed is read, now or when it mounts), then the panel opens at that chat.
+  // (openAt is stable; the core object is not: the frame stays the same object.)
+  const openChatAt = chatCore.openAt
+  const chatAt = useCallback(
+    (target: { type: string; id: string; label?: string | null }, messageId: string) => {
+      askJump({ type: target.type, id: target.id, messageId })
+      openChatAt({ type: target.type, id: target.id, label: target.label ?? '' })
+    },
+    [openChatAt],
+  )
+  const frame = useMemo<PortalFrameValue>(() => ({ me, prefix, kinds, api, access, ask, refreshTasks: () => void readTasksRef.current(), chatAt }), [me, prefix, kinds, api, access, ask, chatAt])
   const now = Date.now()
 
   return (
