@@ -474,6 +474,8 @@ export const orderView = output({
   pictureFileId: id().nullable(),
   /** Restricted on the floor (a worker opens its baskets only when given them by name): who restricted it and since when; null: open. */
   restricted: output({ by: z.string(), at: instant() }).nullable(),
+  /** owr-s2-f1 (finish rows 2, 3): the customer's Factory designer (or backup) follows the order or its request (designer-helps.ts). */
+  withDesigner: z.boolean(),
   // ── end owb-of1 ──
 })
 

@@ -1,5 +1,5 @@
 import type { Department } from '../../lib/department/model'
-import { isProblemCode, type ProblemCode } from '../basket/help/model'
+import { askTo, isAskCode, isProblemCode, type AskCode, type ProblemCode } from '../basket/help/model'
 import type { QueueItem } from '../queue/model'
 
 /**
@@ -36,7 +36,8 @@ import type { QueueItem } from '../queue/model'
 /** The prototype's "the last 12" (P/floor.js floorMe `.slice(0, 12)`). */
 export const RECORD_MAX = 12
 
-export const RECORD_WHATS = ['basket', 'paused', 'problem', 'photo', 'quality', 'moved', 'undone', 'first', 'late', 'teamAsk', 'teamMissing', 'tell', 'other'] as const
+// owr-s5-f2 (FLOOR finish audit row 4; P core.js:656, fplus.js:229, fsteps.js:101): + an ask (to the designer / the team leader), a give, a route change.
+export const RECORD_WHATS = ['basket', 'paused', 'problem', 'photo', 'quality', 'moved', 'undone', 'first', 'late', 'teamAsk', 'teamMissing', 'tell', 'askDesigner', 'askLeader', 'given', 'route', 'other'] as const
 export type RecordWhat = (typeof RECORD_WHATS)[number]
 
 export type RecordTo = 'waiting' | 'working' | 'paused' | 'done' | 'told' | 'solved'
@@ -86,13 +87,26 @@ export function deptNamedNow(dept: RecordDept | null, departments: readonly Pick
 
 /** owr-s5-39 step 8: My record's rows with every kept department named now (deptNamedNow); nothing else of a row changes. */
 export function recordNamedNow(rows: readonly RecordRow[], departments: readonly Pick<Department, 'id' | 'shortName'>[]): RecordRow[] {
-  return rows.map((row) => (row.fromDept || row.toDept || row.atDept ? { ...row, fromDept: deptNamedNow(row.fromDept, departments), toDept: deptNamedNow(row.toDept, departments), atDept: deptNamedNow(row.atDept, departments) } : row))
+  // owr-s5-f2: a route change's steps are named in the floor's language of now too.
+  const named = (steps: readonly RecordDept[] | null | undefined) => (steps ? steps.map((dept) => deptNamedNow(dept, departments) ?? dept) : steps)
+  return rows.map((row) =>
+    row.fromDept || row.toDept || row.atDept || row.routeFrom || row.routeTo
+      ? { ...row, fromDept: deptNamedNow(row.fromDept, departments), toDept: deptNamedNow(row.toDept, departments), atDept: deptNamedNow(row.atDept, departments), routeFrom: named(row.routeFrom), routeTo: named(row.routeTo) }
+      : row,
+  )
 }
 
 export interface RecordRow {
   /** The action's own id on this phone (the queue's client id). */
   readonly id: string
   readonly what: RecordWhat
+  /** owr-s5-f2 (P core.js:656 "Ask to the designer · — → Logo missing"): a sent ask's code (its words stand where "Told" would); null: none. */
+  readonly askKind?: AskCode | null
+  /** owr-s5-f2 (P fplus.js:229 "Given to · — → Petra Printer"): whom the basket was given to, as the Give window named the person; null: none. */
+  readonly givenTo?: string | null
+  /** owr-s5-f2 (P fsteps.js:101 "Route changed · ‹steps› → ‹steps›"): the steps still to come before and after; null: none. */
+  readonly routeFrom?: readonly RecordDept[] | null
+  readonly routeTo?: readonly RecordDept[] | null
   /** owr-s5-19: where it came from, when its kind says it (a start, a resume, a pause); null: none shown. */
   readonly from: RecordTo | null
   /** Where it went, when the action says it; null: only what it was. */
@@ -148,6 +162,11 @@ export function recordWhatOf(kind: string, payload: Readonly<Record<string, unkn
       return { what: 'teamMissing', from: null, to: null }
     case 'floor.suggestion':
       return { what: 'tell', from: null, to: null }
+    // owr-s5-f2: the two acts that go to the server at once (never queued), kept on the device for this record only
+    case FLOOR_GIVE_KIND:
+      return { what: 'given', from: null, to: null }
+    case FLOOR_ROUTE_KIND:
+      return { what: 'route', from: null, to: null }
     default:
       return { what: 'other', from: null, to: null }
   }
@@ -170,8 +189,34 @@ export interface SentAction {
   /** owr-s5-26 step 12: a Start's department and a Change all move's baskets, as noted (absent: none; read back by their shape). */
   readonly atDept?: unknown
   readonly baskets?: unknown
+  /** owr-s5-f2: an ask's answerer the worker picked; a give's person; a route's steps before → after (absent: none; read back by shape). */
+  readonly askTo?: unknown
+  readonly givenTo?: unknown
+  readonly routeFrom?: unknown
+  readonly routeTo?: unknown
   readonly occurredAt: string
   readonly workerId: string
+}
+
+/** owr-s5-f2: the kinds the sent-log keeps for a give and a route change (they go to the server at once, never through the queue). */
+export const FLOOR_GIVE_KIND = 'floor.give'
+export const FLOOR_ROUTE_KIND = 'floor.route'
+
+/**
+ * owr-s5-f2 (FLOOR finish audit row 4; P core.js:656 `log({ what:'Ask to the ' + to, from:'—', to:k.en })`): a sent ask — "Ask to the
+ * designer" or "Ask to the team leader" (the person the worker picked, else by its code) and its code's words; anything else: null.
+ */
+export function sentAskOf(entry: Pick<SentAction, 'kind' | 'typeCode' | 'askTo'>): { readonly what: RecordWhat; readonly to: null; readonly askKind: AskCode } | null {
+  if (entry.kind !== 'andon.call.send' || entry.typeCode === undefined || !isAskCode(entry.typeCode)) return null
+  const chosen = entry.askTo === 'DESIGNER' || entry.askTo === 'TEAM_LEADER' ? entry.askTo : null
+  return { what: askTo(entry.typeCode, chosen) === 'DESIGNER' ? 'askDesigner' : 'askLeader', to: null, askKind: entry.typeCode }
+}
+
+/** owr-s5-f2: a kept list of steps read back from the device (its storage may hold anything); null: none. */
+const keptStepsOf = (value: unknown): RecordDept[] | null => {
+  if (!Array.isArray(value)) return null
+  const steps = value.map(keptDeptOf).filter((dept): dept is RecordDept => dept !== null)
+  return steps.length === value.length ? steps : null
 }
 
 /** owr-s5-24 step 7: the Problem's kind of a sent help call (a problem's type code only; an ask, or a code of no known kind: none). */
@@ -248,6 +293,11 @@ export function myRecordOf(items: readonly Pick<QueueItem, 'clientEventId' | 'ki
           ticks: 'office' as const,
           refusal: null,
           problemKind: problemKindOf(entry),
+          // owr-s5-f2: an ask worded as P's ("Ask to the designer · Logo missing"); a give's person; a route's steps before → after
+          ...sentAskOf(entry),
+          givenTo: entry.kind === FLOOR_GIVE_KIND && typeof entry.givenTo === 'string' && entry.givenTo.trim() !== '' ? entry.givenTo : null,
+          routeFrom: entry.kind === FLOOR_ROUTE_KIND ? keptStepsOf(entry.routeFrom) : null,
+          routeTo: entry.kind === FLOOR_ROUTE_KIND ? keptStepsOf(entry.routeTo) : null,
         }
         // owr-s5-26 step 12: a Change all move — one row per basket (its own id on this phone: the action's, numbered), as P's log
         const baskets = row.toDept ? sentBasketsOf(entry) : null

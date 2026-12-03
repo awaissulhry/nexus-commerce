@@ -164,8 +164,10 @@ export const cardWordsKey = (state: CardState): string => `card.state.${state}`
 /** The card's tone: told amber, coming blue, at the office red, solved green (never colour alone: an icon and words with it). */
 export const CARD_TONE: Readonly<Record<CardState, 'warning' | 'info' | 'danger' | 'success'>> = { TOLD: 'warning', COMES: 'info', OFFICE: 'danger', SOLVED: 'success' }
 
-/** The ask card's words: asked → works on it → answered. */
-export function askStateKey(flag: Pick<CallFlag, 'state'>): 'ask.state.asked' | 'ask.state.taken' | 'ask.state.answered' | null {
+/** The ask card's words: asked → works on it → (owr-s5-f2, P fplus.js:50) with the customer → answered. */
+export function askStateKey(flag: Pick<CallFlag, 'state' | 'withCustomer'>): 'ask.state.asked' | 'ask.state.taken' | 'ask.state.customer' | 'ask.state.answered' | null {
+  // owr-s5-f2 (FLOOR finish audit row 3): an OPEN ask the office passed to the customer reads "With the customer" (violet, send icon).
+  if (flag.withCustomer === true && (flag.state === 'SENT' || flag.state === 'SEEN' || flag.state === 'ON_THE_WAY')) return 'ask.state.customer'
   switch (flag.state) {
     case 'SENT':
       return 'ask.state.asked'

@@ -8,6 +8,9 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { supplyRulesFor } from '@nexus/factory-domain/planning/buy'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { purchaseQuantityOf, sendChecks, type PurchaseOrderStatus, type SendCheck } from '@nexus/factory-domain/purchasing/orders'
+// owr-ov-f1 (the override kit, BLOCKS F7–F9): the record's checks say which stops this person may pass with a reason.
+import { sendOverrides } from '@nexus/factory-domain/purchasing/send-overrides'
+import { PURCHASING_SUPPLIER_OVERRIDE } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
 import type { RequestContext } from '../../core/context'
 import { supplierCalendarsFor } from '../../platform/calendars/service'
 // B-W2b-GB29 (G218): the supplier's own day for the lead-time check.
@@ -26,6 +29,7 @@ import {
   dayOf,
   decimal,
   ITEM_COLUMNS,
+  mayOn,
   PARTY_COLUMNS,
   quantityText,
   readLines,
@@ -236,7 +240,9 @@ export async function orderDetail(db: Reader, context: RequestContext, order: Or
   const facts = await readFacts(db, order, order.status === 'DRAFT' ? businessDate(now) : undefined)
   const { party, contact, site } = facts
   const needDates = facts.lines.map((line) => dayOf(line.needDate)!).sort()
-  const send = order.status === 'DRAFT' ? checksOf(facts, businessDate(now), await letterheadProblems(db, context, order.companyId)) : null
+  const checked = order.status === 'DRAFT' ? checksOf(facts, businessDate(now), await letterheadProblems(db, context, order.companyId)) : null
+  const supplierOverride = context.audience === 'office' && mayOn(context, PURCHASING_SUPPLIER_OVERRIDE, order)
+  const send = checked === null ? null : { ready: checked.ready, checks: [...sendOverrides(checked.checks, { supplierOverride, supplierArchived: party.status === 'ARCHIVED', outside: false }).checks] }
   const receivedRows =
     facts.lines.length === 0
       ? []

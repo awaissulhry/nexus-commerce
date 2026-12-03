@@ -347,8 +347,11 @@ export async function readReleaseFacts(db: Reader, basics: Basics, date: Busines
   return { ...basics, current, parts, spec, gates, deposits, material, batchSeries, blockers, scope, units }
 }
 
-/** THE release check: the record's checklist and the release's refusal are this one answer. */
-export function checklistOf(facts: ReleaseFacts, override: { readonly reason: string } | null): ReleaseChecklist {
+/**
+ * THE release check: the record's checklist and the release's refusal are this one answer. owr-print-override: `measurementOverride`
+ * (the print's reason) lets a made-to-measure unit's own CELLS problems pass (./mtm-cells unitCellsCheck).
+ */
+export function checklistOf(facts: ReleaseFacts, override: { readonly reason: string } | null, measurementOverride: { readonly reason: string } | null = null): ReleaseChecklist {
   const { style, site, cells, revision, label, current, parts, spec } = facts
   if (facts.workOrder.kind === 'REPAIR') {
     // B-W2a-12 (MES-019): a repair's own answers; its steps at active work centres of the site.
@@ -383,6 +386,7 @@ export function checklistOf(facts: ReleaseFacts, override: { readonly reason: st
         cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), colourwayId: cell.colourwayId, size: cell.size })),
       ),
       facts.units ?? null,
+      measurementOverride,
     ),
     depositCheck(facts.deposits, facts.workOrder.kind), // B-W2b-284: a sample of no order line needs no deposit
     materialReadinessCheck(facts.material, materialReadinessOf(facts.blockers.readiness), override),

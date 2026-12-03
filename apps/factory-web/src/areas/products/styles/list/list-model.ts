@@ -41,9 +41,21 @@ export const whoQuery = (filters: Pick<StyleFilters, 'brand' | 'family'>): { bra
 // ---- owb-pd-lm1 (look match A1, prototype prodList): the card's two chip rows — the saved views WITH their counts, then ONE type choice
 /** The status chips, in the prototype's order (each with its own count read). */
 export const CHIP_VIEWS = ['open', 'drafts', 'waiting', 'active', 'archived'] as const satisfies readonly StyleListView[]
-/** The product types the chip row offers (the kinds of the API). */
-export const CHIP_TYPES: readonly StyleRow['productType'][] = ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER']
-/** The one pressed chip of the type row: 'all' · `family:OUR_RANGE` · `family:FOR_CUSTOMER` · `type:<kind>` (a customer from the address counts as "made for a customer"). */
+/**
+ * owr-s4-f1 (finish row 1; prototype prod.js:55 + :157, core.js:201 KIND_WORD "Race suit · Jacket · Gloves · Hoodie · T-shirt · Molded
+ * part"): the type chips — of the list and of "A new product" — are the factory's OWN product types (B-W2b-221: its ACTIVE product type
+ * profiles, data), never a fixed list of kinds. One chip: the type's id, its name and its kind (the API's product type).
+ */
+export interface TypeChip {
+  readonly id: string
+  readonly name: string
+  readonly productType: StyleRow['productType']
+}
+/** The API's kinds: "A new product" offers them only while the factory has no product type of its own (a new factory). */
+export const KIND_CHIPS: readonly StyleRow['productType'][] = ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER']
+/** A product type's id in the address (`type=<id>`). */
+export const isTypeId = (value: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+/** The one pressed chip of the type row: 'all' · `family:OUR_RANGE` · `family:FOR_CUSTOMER` · `type:<type id>` (a customer from the address counts as "made for a customer"). */
 export function typeChoiceOf(filters: StyleFilters): string {
   if (filters.type) return `type:${filters.type}`
   if (filters.brand) return 'family:FOR_CUSTOMER'
@@ -110,6 +122,8 @@ export interface NewStyleDraft {
   companyId: string | null
   name: string
   productType: StyleRow['productType']
+  /** owr-s4-f1: the factory's own product type picked (its kind is `productType`); null: none (a factory without types). */
+  productTypeProfileId: string | null
   season: string
   brandPartyId: string | null
   range: RangeValue
@@ -258,6 +272,8 @@ export interface StylesListViewModel {
   /** owb-pd4 (step 4.1): the main picture of each row on screen (the gallery's looks read); absent: no picture column yet. */
   looks?: LooksState
   filters: StyleFilters
+  /** owr-s4-f1: the factory's own product types (ACTIVE), the type chips; null or absent while unread (no type chip then). */
+  types?: readonly TypeChip[] | null
   rows: { items: ProductRow[] | null; more: boolean; count: number | null; problem: string | null }
   /** The status chips' counts (owb-pd-lm1: the tiles' counts, Open too): null while unknown (drawn "—", never 0). */
   tiles: Partial<Record<StyleListView, number | null>>

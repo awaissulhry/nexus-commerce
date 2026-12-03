@@ -88,6 +88,11 @@ export const updateStyleBody = input(editable)
     /** The version the change was made on (COL-078). */
     version: version(),
     code: styleCode().optional(),
+    /**
+     * owr-s4-f10 (finish walk W4; the Owner 2026-12-04): "Change anyway" — the written reason (3 to 500 characters) that changes how a
+     * product with a released revision is sized (made to measure, the range, its scale, the base size); kept in the audit row.
+     */
+    overrideReason: z.string().trim().min(3).max(500).optional(),
   })
 export type UpdateStyleBody = z.output<typeof updateStyleBody>
 
@@ -153,6 +158,8 @@ export const listStylesQuery = input({
   /** OPEN: DRAFT and ACTIVE. */
   status: z.enum([...STYLE_STATUSES, 'OPEN', 'ALL']).default('OPEN'),
   productType: listOf(PRODUCT_TYPES, 'product types'),
+  /** owr-s4-f1 (finish row 1; B-W2b-221): only the styles of this product type of the factory's own (the list's type chips). */
+  productTypeProfileId: id().optional(),
   ppeCategory: listOf(PPE_CATEGORIES, 'PPE categories'),
   season: z.string().trim().max(20).optional(),
   brandPartyId: id().optional(),

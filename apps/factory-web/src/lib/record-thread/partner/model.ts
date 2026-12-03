@@ -4,7 +4,7 @@ import type { RowModel } from '../card/view/MessageRow'
 import type { BarPin } from '../head/pins-bar'
 import type { SenderTone } from '../parts/tones'
 import { senderTone } from '../parts/tones'
-import type { QuietEvent } from './quiet' // owb-po6.4
+import type { PortalQuietEvent } from './quiet' // owb-po6.4; owr-s1-c2: the portal's event (who, line)
 
 /**
  * pt-w2 W2.1 (lane pt-, S1, S6, S7; ONE SHARED THREAD): the partner face's model — what a customer, a supplier, a workshop, an
@@ -78,11 +78,13 @@ export interface PortalThreadMessage {
   /** Erased after a privacy request: "Message removed after a privacy request", no name. */
   readonly erased?: boolean | undefined
   /** owb-po6.4: a quiet line (its key, args and grouped count): drawn as a small line in the middle, never a bubble; null: a message. */
-  readonly event?: QuietEvent | null | undefined
+  readonly event?: PortalQuietEvent | null | undefined
   /** owr-s1-5 (5.4; D1 a): deleted for everyone — "This message was deleted" (never its old text on the portal). */
   readonly deleted?: boolean | undefined
   /** owr-s1-5 (r19, r20; owr-s1-2): the writer's profile key (a Face.key); null: no profile button ("The factory" opens its lock note). */
   readonly authorFaceKey?: string | null | undefined
+  /** owr-s1-c2 (walk W3; prototype ui.js:97): a named factory writer's role in words ("Designer"); null / absent: none. */
+  readonly authorRole?: { readonly en: string; readonly it: string } | null | undefined
   /**
    * owr-s1-7b (S1-contract § 4 "Mentions"): the people of the chat the message names, by the face rule (a hidden face: no name), `you` the
    * reader. Absent: it names nobody.
@@ -243,11 +245,17 @@ export function partnerFeedOf(messages: readonly PortalThreadMessage[], names: P
   })
 }
 
+/** owr-s1-c2: "Designer · Seed Factory A" — the role in the reader's language (Italian when it reads Italian), else the company alone. */
+export function orgOf(role: { readonly en: string; readonly it: string } | null | undefined, company: string, locale?: string): string {
+  const said = role ? (locale === 'it' ? role.it : role.en).trim() : ''
+  return said ? `${said} · ${company}` : company
+}
+
 /**
  * The shared row of one portal message: the side by the reader, the name by the author rule (with our company's name beside our
  * people's — the company shows when it is not the reader's own), the words or "erased", the quote from its own link, its files.
  */
-export function partnerRowOf(message: PartnerFeedMessage, input: { readonly names: PartnerNames; readonly tones?: ReadonlyMap<string, SenderTone> | undefined; readonly label: string; readonly pinned?: boolean | undefined }): RowModel {
+export function partnerRowOf(message: PartnerFeedMessage, input: { readonly names: PartnerNames; readonly tones?: ReadonlyMap<string, SenderTone> | undefined; readonly label: string; /* owr-s1-c2 */ readonly locale?: string | undefined; readonly pinned?: boolean | undefined }): RowModel {
   const source = message.source
   const who = partnerWho(source, input.names)
   const counted = partnerFilesOf(source.attachments)
@@ -260,7 +268,8 @@ export function partnerRowOf(message: PartnerFeedMessage, input: { readonly name
     ariaLabel: input.label,
     who,
     face: hidden ? FACTORY_LETTER : who,
-    org: !hidden && source.side === 'company' && !source.author.mine && who !== input.names.company ? input.names.company : null,
+    // owr-s1-c2 (walk W3; prototype ui.js:97 msgFace `role + ' · Seed Factory A'`): a named factory writer's role before the company.
+    org: !hidden && source.side === 'company' && !source.author.mine && who !== input.names.company ? orgOf(source.authorRole, input.names.company, input.locale) : null,
     tone: hidden ? 'slate' : (input.tones?.get(message.senderKey) ?? senderTone(message.senderKey)),
     words: source.erased ? 'erased' : source.body.trim() === '' ? null : { text: source.body, quoted: null },
     replyTo: message.replyTo,

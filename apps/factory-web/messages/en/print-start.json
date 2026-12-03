@@ -48,6 +48,8 @@
     "warnings_one": "Warning ({count}): you can go on",
     "warnings_other": "Warnings ({count}): you can go on",
     "reason": "Why do you go on without the material?",
+    "reasonMeasurements": "Why do you go on without the measurements?",
+    "reasonBoth": "Why do you go on without the material and the measurements?",
     "reasonHint": "The history keeps these words with the start."
   },
   "held": {

@@ -14,6 +14,7 @@ import { chainBundleOf, chainCustomerOf, chainNameOf, chainPicturesOf, chainPiec
 import '../../leader/leader.css'
 import '../../board/board.css'
 import '../chain-pictures.css'
+import { ChainStepName } from './ChainStepName' // owr-s5-f2: a step's name in the floor's language (Urdu over English)
 
 /**
  * owb-fl9 step 3, owb-fl-lm3b (look match: design § 4.8; P/lines.js chainHead + chainSteps; P/css/v2.css .herocard, .dchip, .lotrow) —
@@ -140,14 +141,18 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
         {chain.steps.map((entry, index) => (
           <FloorButton key={entry.operationId} className={`fw-fb-dchip ${departmentToneClass(toneOf(entry))}`} aria-pressed={entry.operationId === step.operationId} onClick={() => onAction({ type: 'step', operationId: entry.operationId })}>
             <span className="fw-ld-disc">{index + 1}</span>
-            <bdi className="fw-fb-dchip-name">{entry.name}</bdi>
+            <bdi className="fw-fb-dchip-name">
+              <ChainStepName step={entry} />
+            </bdi>
             <span className="fw-fb-dchip-count">{`${entry.done}/${pieces}`}</span>
           </FloorButton>
         ))}
       </div>
       <div className={`fw-ld-sec ${departmentToneClass(stepTone)}`}>
         <h2 className="fw-ld-sec-title">
-          <bdi>{step.name}</bdi>
+          <bdi>
+            <ChainStepName step={step} />
+          </bdi>
         </h2>
         <span className="fw-ld-sec-count">{`${step.done} / ${pieces}`}</span>
         {/* owr-s5-20 step 11 (look W-8 (4); P/lines.js: the slowest step is said in the office only): no "Slowest step" chip on the floor */}

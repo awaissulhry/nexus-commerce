@@ -10,6 +10,7 @@ import { Button, Kbd } from '@nexus/ui/primitives'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
+import { useCameFromBack } from '../../../lib/record-frame/BackLink'
 import { useBandSlot } from '../../../shell/office/band-slot'
 import type { DockWidth } from '../../../lib/record-thread/head/model'
 import { useThreadWidth } from '../../../lib/record-thread/head/use-thread-width'
@@ -378,6 +379,8 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   const slot = useBandSlot()
   const pathname = usePathname()
   const params = useSearchParams()
+  // owr-b-58 (FINISH row 1, part 3): the band's Back goes where the person came from (one rule for every record page)
+  const back = useCameFromBack(band.back, pathname)
   const root = useRef<HTMLDivElement>(null)
   const dockId = useId()
   const docked = useMedia(`(min-width: ${DOCK_FROM}px)`, true)
@@ -737,7 +740,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
     <div className={viewOpen ? 'fw-rcf-dband is-thread' : 'fw-rcf-dband'}>
       <span className="fw-rcf-dback">
         <ChevronLeft size={14} aria-hidden />
-        {band.back}
+        {back}
       </span>
       {slots.includes('picture') ? <span className="fw-rcf-pic">{band.picture}</span> : null}
       <h1 className="fw-rcf-dtitle">{band.title}</h1>
@@ -764,7 +767,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       dense
       className={viewOpen ? 'fw-rcf-hdr is-thread' : 'fw-rcf-hdr'}
       backAsChild
-      backLabel={band.back}
+      backLabel={back}
       badge={slots.includes('picture') ? <span className="fw-rcf-pic">{band.picture}</span> : undefined /* owb-b5 (w5.2): the picture before the title */}
       title={band.title}
       meta={

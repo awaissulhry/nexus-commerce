@@ -54,7 +54,8 @@ describe('owr-s2-38 step 1 — "+ Add people" = the page thread\'s Followers (th
     expect(view).toContain("import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts'")
     // owr-s2-42 item 3 (pin moved): a Sent order in the office's chat panel opens the confirmed order's door (the chat info); a Draft, the Followers.
     expect(view).toContain('const addPeople = addPeopleOf(mayAddPeople, frame, requestChatOf(record.request, panel !== null))')
-    expect(view).toMatch(/\{addPeople \? <PeopleDoors onFollowers=\{addPeople\} designer=\{withDesigner === false[^}]*\} \/> : null\}\s*<CardInfo title=\{f\('owr\.peopleCard'\)\}>/)
+    // owr-s2-f1 (pin moved, finish row 3): + the ONE press (onGive) and its state (give)
+    expect(view).toMatch(/\{addPeople \? <PeopleDoors onFollowers=\{addPeople\} designer=\{withDesigner === false[^}]*\} \{\.\.\.\(designerGive \? \{ onGive: designerGive\.onGive \} : \{\}\)\} give=\{designerGive\} \/> : null\}\s*<CardInfo title=\{f\('owr\.peopleCard'\)\}>/)
     expect(view).toContain('if (followersMovedOf(before, followers)) onPeopleChanged?.()')
     // the view fetches nothing: the add is the thread's own Followers command
     expect(view).not.toMatch(/api\.(post|get|put)\(/)

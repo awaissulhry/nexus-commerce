@@ -33,3 +33,7 @@
 /* owb-of-lm20: the band's former doors in their calm places (Order facts' head: More ▾; Where it is now's head: Live). owr-s2-25: no Print. */
 .fw-flow-banddoors { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .fw-flow-bandlive { display: inline-flex; align-items: center; }
+
+/* owr-s2-f1 (finish row 2; prototype office.js:74 DESIGN_WORD `help`: pink): "The designer helps" — the DS Tag in the design's pink (the
+   grid tones' pink pair, as the Design desk's own pink flag); the five semantic tones have no pink. */
+.nds-tag.fw-band-tag-pink { color: var(--nds-grid-tone-pink-fg); background: var(--nds-grid-tone-pink-bg); }

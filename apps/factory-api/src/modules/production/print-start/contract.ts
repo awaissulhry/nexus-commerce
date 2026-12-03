@@ -29,6 +29,8 @@ export const printStartPreviewContract = defineContract({
       problems: z.array(problem),
       refused: z.boolean(),
       needsMaterialReason: z.boolean(),
+      /** owr-print-override: a made-to-measure piece without its measurements (MEASUREMENTS, a warning): the start asks `measurementReason`. */
+      needsMeasurementReason: z.boolean(),
       /** count 0 when no making site makes baskets at print. */
       baskets: output({ count: z.number().int(), lines: z.array(output({ salesOrderLineId: id(), label: z.string(), baskets: z.number().int() })) }),
       pages: z.array(
@@ -63,6 +65,11 @@ export const printStartPreviewContract = defineContract({
 
 export const printAndStartContract = defineContract({
   params: orderParams,
-  body: input({ version: z.number().int().min(1).optional(), materialReason: z.string().trim().min(3).max(500).optional() }),
+  body: input({
+    version: z.number().int().min(1).optional(),
+    materialReason: z.string().trim().min(3).max(500).optional(),
+    /** owr-print-override: why a made-to-measure piece starts without its measurements (asked by `needsMeasurementReason`). */
+    measurementReason: z.string().trim().min(3).max(500).optional(),
+  }),
   response: { 200: output({ printId: id(), orderId: id(), workOrders: z.array(output({ id: id(), number: z.string() })), baskets: z.number().int(), version: z.number().int() }) },
 })

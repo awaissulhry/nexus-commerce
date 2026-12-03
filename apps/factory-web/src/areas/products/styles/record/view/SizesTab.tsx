@@ -10,7 +10,8 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { StyleView } from '../../api'
 import type { RangeValue } from '../../forms'
-import { mayEditFacts, rangeEffect } from '../../model'
+import { mayEditSizes, newestRevision, rangeEffect, sizesFrozenFor } from '../../model'
+import { ChangeAnywayWindow } from './ChangeAnywayWindow'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 import { howToOf, ridersOf, sizesAnswerOf } from '../product-model'
 import { useProductWords } from '../product-words'
@@ -82,7 +83,10 @@ function SizesAnswer({ style, model, riders }: { style: StyleView; model: StyleR
 function SizesSection({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const { t } = useProductWords()
   const tp = useT('products')
-  const may = mayEditFacts(style, model.can)
+  // owr-s4-f10 (W4): frozen once the newest revision is released; the person who keeps the facts applies it anyway, with a reason.
+  const frozen = sizesFrozenFor(style, model.can)
+  const may = mayEditSizes(style, model.can) || frozen
+  const [asking, setAsking] = useState(false)
   const base = useMemo<RangeValue>(() => ({ sizeScaleId: style.sizeScale.id, sizes: [...style.sizes], baseSize: style.baseSize }), [style])
   const [draft, setDraft] = useState<RangeValue>(model.rangeDraft ?? base)
   const [saving, setSaving] = useState(false)
@@ -95,10 +99,14 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
   const dirty = draft.sizeScaleId !== base.sizeScaleId || draft.baseSize !== base.baseSize || draft.sizes.join(',') !== base.sizes.join(',')
   const effect = rangeEffect(style, draft.sizes)
   const held = draft.sizes.length === 0 ? tp('range.held.empty') : draft.baseSize === null ? tp('range.held.base') : saving ? tp('held.busy') : null
-  const save = async () => {
+  const save = async (overrideReason?: string) => {
     if (held || !dirty) return
+    if (frozen && !overrideReason) {
+      setAsking(true)
+      return
+    }
     setSaving(true)
-    await actions?.onSaveRange?.(draft)
+    await actions?.onSaveRange?.(draft, overrideReason)
     setSaving(false)
   }
   const scale = model.libraries.scales?.find((entry) => entry.id === draft.sizeScaleId) ?? null
@@ -169,6 +177,17 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
           )}
           <EditModeBar message={tp('range.unsaved')} count={1} onDiscard={() => setDraft(base)} onApply={() => void save()} applyLabel={tp('range.apply')} applyHeldReason={held} busy={saving} saveShortcut />
         </>
+      )}
+      {asking && (
+        <ChangeAnywayWindow
+          revision={newestRevision(style.revisions)?.revision ?? null}
+          busy={saving}
+          onCancel={() => setAsking(false)}
+          onConfirm={(overrideReason) => {
+            setAsking(false)
+            void save(overrideReason)
+          }}
+        />
       )}
     </Section>
   )

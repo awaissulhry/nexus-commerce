@@ -53,7 +53,8 @@ export const chainContract = defineContract({
         subject: z.string().nullable(),
         life: z.enum(ORDER_LIFE),
       }).nullable(),
-      steps: z.array(output({ operationId: id(), workOrderId: id(), name: z.string(), department: departmentLook.nullable(), waiting: z.number().int(), done: z.number().int(), slowest: z.boolean() })),
+      // owr-s5-f2 (P floor.js:28, lines.js:30-31): + nameI18n — the step's own names by locale (Urdu over English on an Urdu floor).
+      steps: z.array(output({ operationId: id(), workOrderId: id(), name: z.string(), nameI18n: z.record(z.string(), z.string()), department: departmentLook.nullable(), waiting: z.number().int(), done: z.number().int(), slowest: z.boolean() })),
       lots: z.array(
         output({
           workOrderSizeId: id(),

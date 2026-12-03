@@ -26,7 +26,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
  */
 
 type Json = Record<string, any>
-type Method = 'GET' | 'POST' | 'PUT'
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH'
 
 const NS = 'owb-pd4s-reads'
 const idOf = (key: string): string => seedUuid(NS, key)
@@ -39,6 +39,10 @@ const PEOPLE: Record<string, readonly Permission[]> = {
   bom: ['product.styles.view', 'product.bom.view'],
   // Neither right of the Sizes tab.
   nobody: ['orders.view'],
+  // owr-s4-f1: who keeps the product types and gives a product its type.
+  keeper: ['product.styles.view', 'product.styles.manage', 'product.settings.manage'],
+  // owr-s4-f10: who keeps the products and reads their cost.
+  owner: ['product.styles.view', 'product.styles.manage', 'costing.view'],
 }
 const SESSIONS: Record<string, SessionContext> = Object.fromEntries(
   Object.entries(PEOPLE).map(([key, permissions]) => {
@@ -54,9 +58,9 @@ let seed: SizesDepthSeed
 
 const call = (session: string, method: Method, url: string, payload?: unknown) =>
   app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': newId() }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
-async function ok(session: string, method: Method, url: string, payload?: unknown): Promise<Json> {
+async function ok(session: string, method: Method, url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await call(session, method, url, payload)
-  expect(response.statusCode, response.body).toBe(200)
+  expect(response.statusCode, response.body).toBe(status)
   return response.json()
 }
 async function refused(session: string, method: Method, url: string, payload: unknown, status: number): Promise<void> {
@@ -109,6 +113,71 @@ describe('s.1 the family filter of the office list (GET /product/styles?family=)
     expect(codes(await list('sales', `&family=FOR_CUSTOMER&brandPartyId=${P1}`))).toContain('SEED-JKT-01')
     expect(codes(await list('sales', '&family=OUR_RANGE&productType=OTHER'))).toContain('SEED-KS-01')
     await refused('sales', 'GET', '/product/styles?family=BOTH', undefined, 400)
+  })
+})
+
+describe('owr-s4-f1 the type chips: the list by a product type of the factory\'s own (GET /product/styles?productTypeProfileId=)', () => {
+  it('returns only the styles of that type; an unknown type none; a word that is no id is refused', async () => {
+    // Two made-up types of the factory's own, each given to one seed product (the type's kind = the product's).
+    const made = async (code: string, name: string, productType: string): Promise<Json> => (await ok('keeper', 'POST', '/product/types', { code, name, productType, requiredAttributes: [] }, 201)).type
+    const molded = await made('F1-PARTS', 'Molded part', 'OTHER')
+    const touring = await made('F1-JKT', 'Touring jacket', 'JACKET')
+    const all = await list('keeper', '')
+    const give = async (code: string, typeId: string) => {
+      const row = all.styles.find((entry: Json) => entry.code === code)
+      const style = (await ok('keeper', 'GET', `/product/styles/${row.id}`)).style
+      await ok('keeper', 'PUT', `/product/styles/${row.id}/type`, { version: style.version, typeId })
+    }
+    await give('SEED-KS-01', molded.id)
+    await give('SEED-JKT-01', touring.id)
+    const codes = (answer: Json): string[] => answer.styles.map((row: Json) => row.code)
+    const parts = await list('sales', `&productTypeProfileId=${molded.id}`)
+    expect(codes(parts)).toContain('SEED-KS-01')
+    expect(parts.styles.every((row: Json) => row.typeName === 'Molded part')).toBe(true)
+    expect(codes(parts)).not.toContain('SEED-JKT-01')
+    expect(codes(await list('sales', `&productTypeProfileId=${touring.id}`))).toEqual(['SEED-JKT-01'])
+    expect((await list('sales', `&productTypeProfileId=${newId()}`)).count).toBe(0)
+    await refused('sales', 'GET', '/product/styles?productTypeProfileId=JACKET', undefined, 400)
+  })
+})
+
+// owr-s4-f10 (finish walk W4, the lead 2026-12-03; prototype prod.js:71-73): a released revision freezes how the product is sized.
+describe('owr-s4-f10 W4 a released product\'s sizes are frozen (PATCH /product/styles/:id)', () => {
+  const FROZEN = 'Its revision is released: how the product is sized is frozen. Start the next revision, or change it anyway with a reason.'
+  it('refuses made to measure, the range and the base size without a reason once the newest revision is released; another fact still changes', async () => {
+    const trousers = (await ok('owner', 'GET', `/product/styles/${seed.trousers.styleId}`)).style
+    const other = trousers.sizes.find((size: string) => size !== trousers.baseSize)
+    for (const patch of [{ mtmAllowed: !trousers.mtmAllowed }, { sizes: trousers.sizes.filter((size: string) => size !== other) }, { baseSize: other }]) {
+      const answer = await call('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, ...patch })
+      expect(answer.statusCode, JSON.stringify(patch)).toBe(409)
+      expect(answer.json().error.message).toBe(FROZEN)
+    }
+    const again = (await ok('owner', 'GET', `/product/styles/${trousers.id}`)).style
+    expect(again.sizes).toEqual(trousers.sizes)
+    expect((await ok('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: again.version, season: 'FW29' })).style.season).toBe('FW29')
+  })
+  // The Owner (2026-12-04): "everything should be able to be overridden" — "Change anyway" with a written reason, kept in the audit.
+  it('changes it anyway with a written reason (3 characters or more)', async () => {
+    const trousers = (await ok('owner', 'GET', `/product/styles/${seed.trousers.styleId}`)).style
+    const other = trousers.sizes.find((size: string) => size !== trousers.baseSize)
+    const sizes = trousers.sizes.filter((size: string) => size !== other)
+    expect((await call('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes, overrideReason: 'x' })).statusCode).toBe(400)
+    const changed = (await ok('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes, overrideReason: 'The customer drops one size (made up).' })).style
+    expect(changed.sizes).toEqual(sizes)
+  })
+})
+
+// owr-s4-f10 (finish walk W2; prototype cost.js:55-56, :75): a made-to-measure product is costed in ONE size, the middle of its scale.
+describe('owr-s4-f10 W2 a made-to-measure product is costed in its middle size (GET …/cost-sheet)', () => {
+  it('with a range: the range; made to measure without one: ONE size, the middle of its scale', async () => {
+    const url = `/costing/styles/${seed.jacket.styleId}/revisions/${seed.jacket.revisionId}/cost-sheet`
+    const jacket = (await ok('owner', 'GET', `/product/styles/${seed.jacket.styleId}`)).style
+    expect((await ok('owner', 'GET', url)).sheet.sizes).toEqual(jacket.sizes)
+    const scale = (await ok('owner', 'GET', `/product/size-scales/${jacket.sizeScale.id}`)).scale
+    const codes = (scale.sizes as Json[]).filter((size) => size.status === 'ACTIVE').map((size) => size.code)
+    const mtm = (await ok('owner', 'PATCH', `/product/styles/${jacket.id}`, { version: jacket.version, mtmAllowed: true, sizes: [], baseSize: null })).style
+    expect(mtm.sizes).toEqual([])
+    expect((await ok('owner', 'GET', url)).sheet.sizes).toEqual([codes[Math.floor(codes.length / 2)]])
   })
 })
 

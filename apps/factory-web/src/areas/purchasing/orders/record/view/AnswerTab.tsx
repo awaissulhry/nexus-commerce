@@ -7,7 +7,7 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayAt, quantity } from '../../../../_shared/buying/model'
 import type { PurchaseOrder, SupplierAnswer } from '../../api'
-import type { OrderRecordActions, OrderRecordModel } from '../../model'
+import { confirmationDraftOf, placedOutside, type OrderRecordActions, type OrderRecordModel } from '../../model'
 import { RemindersCard, RevisionsCard } from './ChangesSections'
 import { PartState } from './OrderRecordView'
 
@@ -40,7 +40,7 @@ function Answer({ answer, order, model, actions }: { answer: SupplierAnswer; ord
       case 'NOT_SENT':
         return { tone: 'neutral' as const, icon: <Clock size={18} className="fw-by-ico" aria-hidden />, words: t('po.answer.notSent') }
       case 'WAITING':
-        return { tone: 'info' as const, icon: <Clock size={18} className="fw-by-ico" aria-hidden />, words: live ? t('po.answer.waitingUntil', { supplier: order.supplier.name, sent: order.sentAt ? formatDateTime(order.sentAt, place) : '—', date: formatDate(live.expiresAt, place) }) : t('po.answer.waitingNoLink', { supplier: order.supplier.name }) }
+        return { tone: 'info' as const, icon: <Clock size={18} className="fw-by-ico" aria-hidden />, words: live ? t('po.answer.waitingUntil', { supplier: order.supplier.name, sent: order.sentAt ? formatDateTime(order.sentAt, place) : '—', date: formatDate(live.expiresAt, place) }) : t(placedOutside(order) ? 'po.answer.waitingOutside' : 'po.answer.waitingNoLink', { supplier: order.supplier.name }) }
       case 'CONFIRMED':
         return {
           tone: 'success' as const,
@@ -93,6 +93,12 @@ function Answer({ answer, order, model, actions }: { answer: SupplierAnswer; ord
                 <Link2 size={13} aria-hidden /> {t('po.step.newLink')}
               </Button>
             )}
+            {/* owr-ov-f1 (BLOCKS F15): the supplier confirmed by e-mail, on its own PDF or by phone: the office records it. */}
+            {waiting && (
+              <Button size="sm" heldReason={model.can.poSend ? null : t('held.noSend')} onClick={() => actions?.onDialog?.({ kind: 'confirmation', draft: confirmationDraftOf(order) })}>
+                {t('po.confirmOffice.open')}
+              </Button>
+            )}
           </div>
           {(answer.confirmation || proposal) && (
             <KeyValue
@@ -101,7 +107,7 @@ function Answer({ answer, order, model, actions }: { answer: SupplierAnswer; ord
               labelCase="sentence"
               items={[
                 ...(answer.confirmation?.supplierRef || proposal?.supplierRef ? [{ label: t('po.answer.theirRef'), value: answer.confirmation?.supplierRef ?? proposal?.supplierRef ?? '' }] : []),
-                ...(answer.confirmation?.byName || proposal?.byName ? [{ label: t(how === 'PORTAL' ? 'po.answer.person' : 'po.answer.typedName'), value: answer.confirmation?.byName ?? proposal?.byName ?? '' }] : []),
+                ...(answer.confirmation?.byName || proposal?.byName ? [{ label: t(how === 'PORTAL' ? 'po.answer.person' : how === 'OFFICE' ? 'po.confirmOffice.byName' : 'po.answer.typedName'), value: answer.confirmation?.byName ?? proposal?.byName ?? '' }] : []),
                 { label: t('po.answer.how'), value: t(how === 'OFFICE' ? 'po.answer.viaOffice' : how === 'PORTAL' ? 'po.answer.viaPortal' : 'po.answer.viaLink') },
               ]}
             />

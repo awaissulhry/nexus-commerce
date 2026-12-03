@@ -190,3 +190,22 @@ describe('owr-s4-23 — the draft’s bin at the portal: S2’s right and S2’s
     expect(page).toMatch(/const count = await runPortalPricesAct\(api, act\)\n\s+load\(false\)\n\s+return \{ ok: true, count \}/)
   })
 })
+
+// ---- owr-s4-f7 (finish audit PORTAL H11; prototype sheet.js:91-92): the act column acts IN PLACE, as S2's Orders sheet ----
+describe('owr-s4-f7 the Prices page acts in place with S2\'s mechanics', () => {
+  const page = readFileSync(new URL('./PricesPage.tsx', import.meta.url), 'utf8')
+  const hook = readFileSync(new URL('./use-row-acts.tsx', import.meta.url), 'utf8')
+  it('the page hands the sheet its in-place acts and loads S2\'s words and "Review and send"', () => {
+    expect(page).toContain('onRowAct={rowActs.onRowAct}')
+    expect(page).toContain('{rowActs.parts}')
+    expect(page).toContain("namespaces={[NS, AGREED_NS, 'lists', SHEET_NS, DRAFT_NS]}")
+  })
+  it('Send… opens "Review and send"; Withdraw asks first, then withdraws; Ask to cancel opens the order\'s Ask window at Cancel', () => {
+    expect(hook).toContain("if (act === 'send') void openReview(order)")
+    expect(hook).toContain("else if (act === 'withdraw') setAskWithdraw(order)")
+    expect(hook).toContain('router.push(`${portalOrderHref(frame.prefix, order)}?ask=CANCEL`)')
+    expect(hook).toContain('<ReviewSendWindow')
+    expect(hook).toContain("ts('ordersSheet.withdrawOne', { title: titleOf(askWithdraw) })")
+    expect(hook).toContain('await withdrawSent(api, order.id, record.request.version, newIdempotencyKey())')
+  })
+})

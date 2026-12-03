@@ -88,6 +88,7 @@ import { CardState } from '../../../../../lib/record-overview/Overview'
 // base's StateChip on the order's life, L9) · tags · People · ONE main act (S3's windows by the base's stubs) ----
 import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import { useBackPlace } from '../../../../../lib/record-frame/use-back'
+import { useRememberPlace } from '../../../../../lib/record-frame/place-names'
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s1-14 (look r23): the band's People opens the chat info
 import { isBandAct, type BandActKind } from '../../model'
 import type { RecordTab } from '../../model' // owr-s2-27: the toned tab counts
@@ -217,6 +218,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   // (`orderPeopleOf`: each named, not hidden member once), so the band's number and the People card's count are ONE number.
   const bandPeople: readonly { readonly name: string }[] = flowMembers?.state === 'ready' ? orderPeopleOf(flowMembers.people, () => '') : order.people
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
+  useRememberPlace(recordHref, order.number) // owr-b-59 (row 2): Back to this order says its number
   // F-OP-210 (11-dock §4; RC4): every tab link keeps the dock's scope (`thread=`): a pick in the dock survives a change of tab.
   const search = useSearchParams()?.toString() ?? ''
   // F-OP-311 (oo-walk #10): Read-only on the page (the cards' own rule) sees no next step and no move in the ⋯; everyone else keeps

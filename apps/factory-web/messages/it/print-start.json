@@ -48,6 +48,8 @@
     "warnings_one": "Avviso ({count}): puoi andare avanti",
     "warnings_other": "Avvisi ({count}): puoi andare avanti",
     "reason": "Perché vai avanti senza il materiale?",
+    "reasonMeasurements": "Perché vai avanti senza le misure?",
+    "reasonBoth": "Perché vai avanti senza il materiale e senza le misure?",
     "reasonHint": "Lo storico tiene queste parole con l’avvio."
   },
   "held": {

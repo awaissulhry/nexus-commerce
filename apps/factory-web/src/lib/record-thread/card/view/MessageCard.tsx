@@ -325,6 +325,13 @@ export function MessageCard({
               {message.floor.basketCode ? t('floor.tagBasket', { code: message.floor.basketCode }) : t('floor.tag')}
             </span>
           ) : null}
+          {/* owr-s1-c3 (finish audit CHAT row 6; prototype chat.js:62 `waud`): an office note's yellow tag "Office note" with its lock. */}
+          {message.kind === 'note' && !message.floor && !message.forFloor ? (
+            <span className="fw-rt-waud is-yellow">
+              <Lock size={11} aria-hidden />
+              {t('mark.noteTag')}
+            </span>
+          ) : null}
           {!readOnly && message.about && actions?.onShowOnPage && (
             <button type="button" className="fw-rt-about" onClick={() => actions.onShowOnPage?.(message.id)}>
               <Layers size={12} aria-hidden />
@@ -337,7 +344,7 @@ export function MessageCard({
       foot={{
         /* tw- W2.2 (10-design §2 "Foot"): the reader's own follow-up on their message — a bell, for its sender only. */
         start: message.followUp && message.mine && <FootIcon className="fw-rt-followup" word={t('foot.followUp', { date: formatDate(message.followUp.at, { locale }) })} icon={<Bell size={13} aria-hidden />} />,
-        marks: footMarks(message).map((mark) => {
+        marks: footMarks(message, { inPanel }).map((mark) => { // owr-s1-c3 (row 7): the chat panel's foot = time + lock + ticks
           const Icon = MARK_ICON[mark.icon]
           return <FootIcon key={mark.key} className={mark.icon === 'lock' ? 'fw-rt-lock' : undefined} word={t(mark.key)} icon={<Icon size={13} aria-hidden />} />
         }),

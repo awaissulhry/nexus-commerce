@@ -91,6 +91,11 @@ export interface ReleaseInput {
   readonly version?: number | undefined
   /** The planner's override of a material shortage, with its reason. */
   readonly materialOverride?: { readonly reason: string } | undefined
+  /**
+   * owr-print-override: a made-to-measure unit released without its measurements (no template, made-to-measure not started, measures
+   * not reviewed), with the reason — given by "Print and start the work" only (the work order page's release has no such field).
+   */
+  readonly measurementOverride?: { readonly reason: string } | undefined
 }
 
 /** workorders.release: the release, or a 409 with every blocker in words. */
@@ -125,7 +130,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
 
     const facts = await readReleaseFacts(tx, await readBasics(tx, current), todayOfCommand(tools))
     const override = body.materialOverride ?? null
-    const checklist = checklistOf(facts, override)
+    const checklist = checklistOf(facts, override, body.measurementOverride ?? null)
     const blocked = checklist.releasable ? null : new ReleaseBlockedError(releaseRefusal(current.number, checklist), checklist.blockers, blockingCodes(checklist.checks))
     // B-W2b-254: after W1's checklist (a repair checks no requirement, as it checks no certificate). W1's refusal stays the answer.
     if (current.kind !== 'REPAIR') await releaseGate(tools, { id: current.id, number: current.number, companyId: current.companyId, siteId: current.siteId, styleId: current.styleId, labelTemplateId: facts.label?.id ?? null }, blocked)
@@ -136,6 +141,8 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     const revision = facts.revision!
     const label = facts.label!
     const overridden = checklist.checks.find((check) => check.code === 'MATERIAL' && check.state === 'OVERRIDDEN') ?? null
+    // owr-print-override: the unit's own CELLS problems passed by the print's reason.
+    const unitsOverridden = checklist.checks.find((check) => check.code === 'CELLS' && check.state === 'OVERRIDDEN') ?? null
 
     // The frozen spec: the draft's planned materials (if any) replaced by the ones built now, and its stored operations
     // brought to the spec (B-W2a-F3): an operation whose routing step stays keeps its row, so the planning board's bars
@@ -182,6 +189,8 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
 
     const pieces = facts.cells.reduce((sum, cell) => sum + cell.quantity, 0)
     const materialOverride = overridden ? { reason: override!.reason.trim(), shortages: overridden.problems.map((problem) => problem.message) } : null
+    const measurementOverride = unitsOverridden ? { reason: body.measurementOverride!.reason.trim(), problems: unitsOverridden.problems.map((problem) => problem.message) } : null
+    const why = [...new Set([materialOverride?.reason, measurementOverride?.reason].filter((words): words is string => !!words))].join(' · ')
     tools.audit({
       recordType: 'WorkOrder',
       recordId: current.id,
@@ -201,8 +210,9 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
         materials: facts.spec.materials.length,
         checks: checklist.checks.map((check) => ({ code: check.code, state: check.state })),
         materialOverride,
+        ...(measurementOverride ? { measurementOverride } : {}),
       },
-      ...(materialOverride ? { reason: materialOverride.reason } : {}),
+      ...(why ? { reason: why } : {}),
     })
     tools.emit({
       type: 'workorder.released',

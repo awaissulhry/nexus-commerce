@@ -231,7 +231,10 @@ export interface CardContext {
  * or the globe on what the customer reads. Never told by side or colour alone: each icon carries its word (record-thread-card `foot.*`)
  * as the tooltip and for screen readers, and the bubble's name says it in full (`audienceKey`).
  */
-export function footMarks(message: Pick<CardMessage, 'kind' | 'channel' | 'forFloor'>): Array<{ key: string; icon: 'lock' | 'mail' | 'globe' | 'tablet' }> {
+export function footMarks(message: Pick<CardMessage, 'kind' | 'channel' | 'forFloor'>, place: { readonly inPanel?: boolean } = {}): Array<{ key: string; icon: 'lock' | 'mail' | 'globe' | 'tablet' }> {
+  // owr-s1-c3 (finish audit CHAT row 7; prototype chat.js:63): in the chat panel a shared message's foot is the time and its ticks only —
+  // no globe, no mail (the bubble's name still says who reads it: audienceKey); a note keeps its lock, the floor its tablet.
+  if (place.inPanel && message.kind !== 'note' && message.kind !== 'floor') return []
   if (message.kind === 'note') return message.forFloor ? [{ key: 'foot.office', icon: 'lock' }, { key: 'foot.floor', icon: 'tablet' }] : [{ key: 'foot.office', icon: 'lock' }]
   if (message.kind === 'floor') return [{ key: 'foot.office', icon: 'lock' }, { key: 'foot.fromFloor', icon: 'tablet' }]
   if (message.channel === 'PORTAL') return [{ key: 'foot.portal', icon: 'globe' }]
@@ -337,6 +340,17 @@ export function cardFiles(files: readonly CardFile[], canReadFiles: boolean, all
     sheets,
     ...(priced > 0 ? { priced } : {}), // B-CP-014
   }
+}
+
+/**
+ * owr-s1-c3 (the finish walk W4; prototype chat.js:58 `fileExt(name).toUpperCase() · size`): a file's tag — its extension in capitals
+ * ("XLSX", "PDF"); a photo, a voice note or a name with no extension: its kind word (the key).
+ */
+export function fileExtTagOf(file: Pick<CardFile, 'contentType' | 'name'>): { readonly ext: string } | { readonly key: string } {
+  const key = fileKindKey(file)
+  if (key === 'file.kind.photo' || key === 'file.kind.audio') return { key }
+  const ext = /\.([a-z0-9]{1,5})$/i.exec(file.name.trim())?.[1]
+  return ext ? { ext: ext.toUpperCase() } : { key }
 }
 
 /** A file's kind word (design kit §5: File · Document · Photo; PDF names itself). */

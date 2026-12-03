@@ -55,6 +55,8 @@ const callView = output({
   spot: z.number().int().nullable(),
   /** owr-s5-15 (W-19 (2)): who answers an ask — the person the worker picked in the Ask window, else by its code; null for a problem. */
   to: z.enum(ASK_TO_KINDS).nullable(),
+  /** owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): the office passed the ask to the customer (HelpCall.customerAskedAt); never who did. */
+  withCustomer: z.boolean(),
 })
 
 /**

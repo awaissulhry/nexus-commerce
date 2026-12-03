@@ -23,7 +23,8 @@ export interface ReleaseActions {
   onPartial?: (open: boolean) => void
   onToggle?: (side: 'colourway' | 'size', id: string) => void
   onSuggested?: () => void
-  onRelease?: (changeNote: string) => Promise<boolean>
+  /** owr-s4-f10: `overrideReason` — "Release anyway" (the blockers left may all be overridden). */
+  onRelease?: (changeNote: string, overrideReason?: string) => Promise<boolean>
   onWiden?: () => Promise<boolean>
   onRetry?: () => void
   onClose?: () => void
@@ -154,7 +155,7 @@ export function useReleaseGate({
       read(current.gate.status === 'ready' ? current.pick : null, current.gate.status !== 'ready')
     },
     onClose,
-    onRelease: async (changeNote) => {
+    onRelease: async (changeNote, overrideReason) => {
       const current = stateRef.current
       const gate = gateOf()
       if (!open || !current || !gate) return false
@@ -165,7 +166,7 @@ export function useReleaseGate({
           let version = Math.max(gate.revision.version, latest?.version ?? 0)
           const send = scopeToSend(current, gate)
           if (send) version = (await setScope(api, styleId, { id: open.revisionId, version }, send)).revision.version
-          await onReleased(await releaseRevision(api, styleId, { id: open.revisionId, version }, changeNote || undefined))
+          await onReleased(await releaseRevision(api, styleId, { id: open.revisionId, version }, changeNote || undefined, overrideReason || undefined))
         } catch (error) {
           setState((now) => (now ? { ...now, problem: writeFault(error) } : now))
           throw error

@@ -467,7 +467,13 @@
     "activates": "Il prodotto diventa Attivo: si può quotare, ordinare e produrre.",
     "frozen": "Una modifica successiva è una nuova revisione (Avvia revisione).",
     "note": "Cosa è cambiato (facoltativo)",
-    "noteHint": "Conservato con la revisione e nello storico."
+    "noteHint": "Conservato con la revisione e nello storico.",
+    "anyway": {
+      "go": "Rilascia comunque",
+      "reason": "Perché rilasciarla comunque?",
+      "hint": "Questo rilascio è fermato solo da ciò che si può scavalcare. Il motivo resta con il rilascio. L’etichetta CE chiede comunque la classe prima di ogni vendita.",
+      "held": "Scrivi prima il perché (almeno 3 caratteri)."
+    }
   },
   "startRevision": {
     "title": "Avviare la revisione {revision}?",
@@ -1617,5 +1623,12 @@
     "ourRange": "La nostra gamma",
     "madeFor": "Fatto per {customer}",
     "forCustomer": "Fatto per un cliente"
+  },
+  "sizesAnyway": {
+    "title": "Cambiare comunque le taglie?",
+    "line": "La revisione {revision} è rilasciata: le taglie del prodotto sono bloccate. Scrivi perché le cambi comunque; il motivo resta con la modifica.",
+    "reason": "Perché cambiarle comunque?",
+    "go": "Cambia comunque",
+    "held": "Scrivi prima il perché (almeno 3 caratteri)."
   }
 }

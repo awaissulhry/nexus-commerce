@@ -99,8 +99,8 @@ describe('owb-fl-lm3a — the Board looks like the prototype', () => {
 describe('owb-fl9 — a chain on the floor: +12 and −12', () => {
   const chain = {
     steps: [
-      { operationId: 'op-cut', name: 'Cutting', waiting: 0, done: 48, slowest: false },
-      { operationId: 'op-sew', name: 'Stitching', waiting: 24, done: 24, slowest: true },
+      { operationId: 'op-cut', name: 'Cutting', nameI18n: {}, waiting: 0, done: 48, slowest: false },
+      { operationId: 'op-sew', name: 'Stitching', nameI18n: {}, waiting: 24, done: 24, slowest: true },
     ],
   }
   it('opens the step asked for, else this device\'s step, else the first with pieces waiting', () => {
@@ -143,8 +143,8 @@ describe('owb-fl-lm3b — a chain on the floor looks like the prototype', () => 
   const chain = {
     line: { id: 'line-1', name: 'Team wear Example' },
     steps: [
-      { operationId: 'op-cut', name: 'Cut the panels', department: dept(2, 'Cutting'), waiting: 0, done: 48, slowest: false },
-      { operationId: 'op-sew', name: 'Sew the body', department: dept(4, 'Stitching'), waiting: 24, done: 24, slowest: true },
+      { operationId: 'op-cut', name: 'Cut the panels', nameI18n: {}, department: dept(2, 'Cutting'), waiting: 0, done: 48, slowest: false },
+      { operationId: 'op-sew', name: 'Sew the body', nameI18n: {}, department: dept(4, 'Stitching'), waiting: 24, done: 24, slowest: true },
     ],
     lots: [{ workOrderSizeId: 'size-m', model: 'Hoodie Example', size: 'M', quantity: 48, bundleSize: 12, perStep: [{ operationId: 'op-cut', done: 48, waiting: 0 }, { operationId: 'op-sew', done: 24, waiting: 24 }] }],
   }
@@ -180,7 +180,8 @@ describe('owb-fl-lm3b — a chain on the floor looks like the prototype', () => 
     // two steps in one department: the first not done for every piece
     const two = { ...chain, steps: [{ ...chain.steps[0]!, department: dept(4, 'Stitching') }, chain.steps[1]!] }
     expect(mineStepOf(two, 'dept-4')).toBe('op-sew')
-    expect(homeChainOf(chain, 'dept-4')).toEqual({ name: 'Team wear Example', step: { name: 'Sew the body', department: dept(4, 'Stitching'), done: 24, total: 48 }, stepsDone: 1, steps: 2 })
+    // owr-s5-f2 (pin moved; FLOOR finish audit row 5): the step carries its own translations, for the homes' chip in the floor's language
+    expect(homeChainOf(chain, 'dept-4')).toEqual({ name: 'Team wear Example', step: { name: 'Sew the body', nameI18n: {}, department: dept(4, 'Stitching'), done: 24, total: 48 }, stepsDone: 1, steps: 2 })
     expect(homeChainOf(chain, null)).toMatchObject({ step: null, stepsDone: 1, steps: 2 })
   })
 

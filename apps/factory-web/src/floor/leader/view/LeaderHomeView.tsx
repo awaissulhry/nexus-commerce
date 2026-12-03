@@ -25,6 +25,7 @@ import '../handover.css'
 import '../leader.css'
 import '../../basket/basket.css'
 import '../../chains/chain-pictures.css'
+import { ChainStepName } from '../../chains/view/ChainStepName' // owr-s5-f2: the chain step in the floor's language
 
 /**
  * owb-fl6 step 3, owb-fl-lm3a (look match: design § 5zg C "The leader's home: two parts: Baskets · Team"; P/fsteps.js leaderHome, lbRow,
@@ -49,6 +50,8 @@ export interface LeaderPerson {
   readonly label: string
   /** The basket the person holds now, with the tone of its department; null: free. */
   readonly holds: { readonly code: string; readonly tone: DepartmentTone } | null
+  /** owr-s5-f3 (look18 N2): holds none of this team's but works another team's basket now (never named). */
+  readonly elsewhere?: boolean
 }
 
 export interface LeaderGroup {
@@ -306,6 +309,8 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
                     <ToneChip tone={person.holds.tone}>
                       <bdi>{basketNameOf(person.holds.code)}</bdi>
                     </ToneChip>
+                  ) : person.elsewhere ? (
+                    <ToneChip tone="slate">{tb('give.elsewhere')}</ToneChip>
                   ) : (
                     <ToneChip tone="emerald" icon={<Check />}>
                       {tb('give.free')}
@@ -487,7 +492,9 @@ function ChainChips({ chain }: { readonly chain: HomeChain }) {
   return (
     <span className="fw-ld-chips is-one">
       <ToneChip tone={tone} icon={<StepIcon />} className="is-cut">
-        <bdi className="fw-ld-chip-cut">{step.name}</bdi>
+        <bdi className="fw-ld-chip-cut">
+          <ChainStepName step={step} oneLine />
+        </bdi>
       </ToneChip>
       <ToneChip tone={tone}>{`${step.done}/${step.total}`}</ToneChip>
     </span>

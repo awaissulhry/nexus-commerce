@@ -16,7 +16,8 @@ describe('What we make it to: the design\'s answer and count', () => {
   const view = read('./MakeToSection.tsx')
   it('the chip by the Design state (none · approved · waits · change), its words in the design\'s', () => {
     expect(view).toContain("const DESIGN_TONE = { NONE: 'neutral', APPROVED: 'success', WAITS: 'info', CHANGE: 'warning' } as const")
-    expect(view).toContain("const designKey = model.flow?.design.state ?? 'NONE'")
+    // owr-s2-f1: HELP (the designer helps) reads as NONE here, as P's dstate ("Not sent for approval").
+    expect(view).toContain("const designKey = designState === null || designState === 'HELP' ? 'NONE' : designState")
     expect(view).toContain("{f('owr.make.design')} <Tag tone={DESIGN_TONE[designKey]}>{f(`owr.make.state.${designKey}`)}</Tag>")
   })
   it('the chat door only for who may write in the thread; the head counts the lines; a design case keeps today\'s answer', () => {

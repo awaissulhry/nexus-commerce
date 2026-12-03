@@ -4,7 +4,7 @@ import { Check, Hourglass, Plus, Route, RotateCcw, Shirt } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Select } from '@nexus/ui/primitives'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { cardPictureOf } from '../../baskets/model'
@@ -89,8 +89,15 @@ export interface ChainsCountActions {
   readonly onTakeBack?: () => void
 }
 
+/** owr-s5-f2 (FLOOR finish audit row 5): a step's name in the reader's language (its own translation), else as the routing says it. */
+function useStepName(): (step: Pick<Chain['steps'][number], 'name' | 'nameI18n'>) => string {
+  const locale = useLocale()
+  return (step) => step.nameI18n?.[locale]?.trim() || step.name
+}
+
 export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsModel; onLine: (lineId: string) => void; onRetry: () => void; count?: ChainsCountActions }) {
   const t = useT(CHAINS_NAMESPACE)
+  const stepName = useStepName()
   const behalf = model.behalf ?? null
   const counting = mayCount(behalf) && count !== undefined ? { behalf, actions: count } : null
   const chain = model.chain
@@ -199,7 +206,7 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
                         <th key={step.operationId} scope="col" className={departmentToneClass(toneOf(step))} data-slowest={step.slowest || undefined}>
                           <span className="fw-ch-head">
                             <span className="fw-ch-no">{index + 1}</span>
-                            <span className="fw-ch-stepname">{step.name}</span>
+                            <span className="fw-ch-stepname">{stepName(step)}</span>
                           </span>
                           <span className="fw-ch-total">
                             {step.done} / {facts.pieces}
@@ -247,7 +254,7 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
                                   type="button"
                                   {...look}
                                   aria-pressed={on}
-                                  aria-label={t('sel.cell', { model: lotNameOf(lot), size: lot.size, step: step.name, done: cell.done, quantity: lot.quantity ?? '—' })}
+                                  aria-label={t('sel.cell', { model: lotNameOf(lot), size: lot.size, step: stepName(step), done: cell.done, quantity: lot.quantity ?? '—' })}
                                   onClick={() => counting.actions.onCell({ workOrderSizeId: lot.workOrderSizeId, operationId: step.operationId })}
                                 >
                                   {inner}
@@ -279,6 +286,7 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
  */
 function SelBar({ chain, model, behalf, actions }: { readonly chain: Chain; readonly model: ChainsModel; readonly behalf: ChainBehalf; readonly actions: ChainsCountActions }) {
   const t = useT(CHAINS_NAMESPACE)
+  const stepName = useStepName()
   const selected = selectionOf(chain, model.sel ?? null)
   const note = model.note ? (
     <p className={`fw-ch-note fw-ch-note-${model.note.tone}`} role="status">
@@ -308,7 +316,7 @@ function SelBar({ chain, model, behalf, actions }: { readonly chain: Chain; read
         <OrderPic id={selected.lot.workOrderSizeId} number={lotNameOf(selected.lot)} picture={selected.lot.picture ?? null} size="line" />
         <div className="fw-ch-sel-text">
           <span id="fw-ch-sel-name" className="fw-ch-sel-name">
-            {t('sel.name', { model: lotNameOf(selected.lot), size: selected.lot.size, step: selected.step.name })}
+            {t('sel.name', { model: lotNameOf(selected.lot), size: selected.lot.size, step: stepName(selected.step) })}
           </span>
           <span className="fw-ch-sel-facts">{facts}</span>
         </div>

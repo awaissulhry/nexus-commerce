@@ -278,6 +278,13 @@
     "another": "Un altro percorso per questo ordine…",
     "back": "Torna al percorso normale",
     "none": "Ancora nessuna riga con un prodotto.",
-    "floorChanged": "Cambiato in produzione"
+    "floorChanged": "Cambiato in produzione",
+    "floorChange": "Cambiato in reparto: {baskets} · perché: {why}",
+    "floorWhy": {
+      "NOT_NEEDED": "non serve qui",
+      "REDO": "da rifare",
+      "CUSTOMER": "lo ha chiesto il cliente",
+      "OTHER": "altro"
+    }
   }
 }

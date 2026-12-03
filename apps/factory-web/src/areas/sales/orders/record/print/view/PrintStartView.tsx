@@ -13,7 +13,7 @@ import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell
 import type { PrintPreview } from '../api'
 import { BasketCardPrint } from '../card/BasketCardPrint'
 import { SampleCode } from '../card/SampleCode'
-import { A4_UPRIGHT, codeWordsOf, printSumOf, problemGroupsOf, reasonShown, REASON_MAX, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
+import { A4_UPRIGHT, codeWordsOf, printSumOf, problemGroupsOf, reasonLabelKeyOf, reasonShown, REASON_MAX, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
 import type { PageMm, Place } from '../place/model'
 import { PageThumb } from './PageThumb'
 import '../print.css'
@@ -159,7 +159,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
         </Banner>
       ) : null}
       {reasonShown(preview) ? (
-        <Field label={t('start.reason')} hint={t('start.reasonHint')} required>
+        <Field label={t(reasonLabelKeyOf(preview))} hint={t('start.reasonHint')} required>
           <Textarea rows={2} limit={REASON_MAX} value={model.reason} onChange={(event) => actions.onReason?.(event.target.value)} />
         </Field>
       ) : null}

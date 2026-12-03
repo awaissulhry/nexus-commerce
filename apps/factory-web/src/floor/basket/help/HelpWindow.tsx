@@ -120,7 +120,8 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
     setStep({ kind: 'sending' })
     // owr-s5-15 (W-19 (2)): an ask goes to the one picked in the window (kept on the call); a problem names nobody.
     // owr-s5-24 step 7 (look F6 (2)): My record names the basket and the problem's kind (the device's own note, never sent).
-    const result = await raiseCall(api, queue, online, raisePayload(typeId, read, group === 'ASK' ? whom : undefined), { code: read.basket.code, typeCode: code })
+    // owr-s5-f2 (FLOOR finish audit row 4): an ask also notes whom it asked ("Ask to the designer"), on this device only.
+    const result = await raiseCall(api, queue, online, raisePayload(typeId, read, group === 'ASK' ? whom : undefined), { code: read.basket.code, typeCode: code, ...(group === 'ASK' ? { askTo: whom } : {}) })
     const outcome = raiseOutcome(result)
     switch (outcome.kind) {
       case 'told': {

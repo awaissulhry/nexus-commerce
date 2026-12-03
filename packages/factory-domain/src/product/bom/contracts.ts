@@ -134,7 +134,16 @@ export type UpdateRevisionBody = z.output<typeof updateRevisionBody>
 export const copyRevisionBody = input({ changeNote: text(2000).optional() })
 export type CopyRevisionBody = z.output<typeof copyRevisionBody>
 
-export const releaseBody = input({ version: version(), changeNote: text(2000).optional() })
+export const releaseBody = input({
+  version: version(),
+  changeNote: text(2000).optional(),
+  /**
+   * owr-s4-f10 (the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): "Release anyway" — the written
+   * reason (3 to 500 characters) that releases a draft held only by business checks that may be overridden (release/gate.ts
+   * OVERRIDABLE_FINDINGS: no CE class); kept in the revision's audit row. Never for a wall, money or the database's own rules.
+   */
+  overrideReason: z.string().trim().min(3).max(500).optional(),
+})
 export type ReleaseBody = z.output<typeof releaseBody>
 
 export const obsoleteBody = input({ version: version(), reason: text(500).optional() })

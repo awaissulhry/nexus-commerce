@@ -65,7 +65,10 @@ import type { ProtoContext } from './_proto'
  */
 
 const LANE = 's4'
+/** P's price year (core.js:254 `S.priceYear = 2027`): rounds 1–2 wrote it, and those rows stay (keys without a year). */
 const YEAR = 2027
+/** The price years the pack writes: P's 2027 and the run's own year (round 3, W1) — one year once they meet. */
+const priceYears = (now: Date): readonly number[] => (now.getUTCFullYear() === YEAR ? [YEAR] : [YEAR, now.getUTCFullYear()])
 
 
 // ---- the made-up data, P's ------------------------------------------------------------------------------------------------------
@@ -275,10 +278,13 @@ export async function run(ctx: ProtoContext): Promise<void> {
     if (!buyerRole) throw new Error('20-products: the customer-buyer role is not there.')
     for (const customer of CUSTOMERS) {
       const partyId = ctx.key(customer.key)
-      await ctx.put(db, 'Party', customer.key, (id) => db.party.create({ data: { id, code: customer.code, kind: PartyKind.ORGANISATION, roles: [PartyRole.CUSTOMER], legalName: customer.name, tradeName: customer.name, status: PartyStatus.ACTIVE, country: customer.country, currency: 'EUR', language: customer.language, paymentTermsId: ctx.key(customer.terms), defaultDepositPct: customer.deposit, incoterm: customer.incoterm, internalNote: 'Made-up test data (the data pack).', createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
+      await ctx.put(db, 'Party', customer.key, (id) => db.party.create({ data: { id, code: customer.code, kind: PartyKind.ORGANISATION, roles: [PartyRole.CUSTOMER, PartyRole.BRAND], legalName: customer.name, tradeName: customer.name, status: PartyStatus.ACTIVE, country: customer.country, currency: 'EUR', language: customer.language, paymentTermsId: ctx.key(customer.terms), defaultDepositPct: customer.deposit, incoterm: customer.incoterm, internalNote: 'Made-up test data (the data pack).', createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
       )
       // Round 2 (GAPS-1 #10): a party round 1 wrote without its Incoterms rule takes it — a move only from the state it leaves.
       if (customer.incoterm) await db.party.updateMany({ where: { id: partyId, incoterm: null }, data: { incoterm: customer.incoterm, version: { increment: 1 }, updatedAt: ctx.now } })
+      // Round 3 (finish walk W16): a customer that orders its OWN designs is a brand too (as the Owner's SEED-C1): "A new product › Who it
+      // is for" and a product's brand take BRAND parties only (product/styles/store.ts:555). A move only from the round-1 roles.
+      await db.party.updateMany({ where: { id: partyId, roles: { equals: [PartyRole.CUSTOMER] } }, data: { roles: [PartyRole.CUSTOMER, PartyRole.BRAND], version: { increment: 1 }, updatedAt: ctx.now } })
       for (const requirement of customer.requirements) {
         await ctx.put(db, 'CustomerRequirement', requirement.key, (id) =>
           db.customerRequirement.create({ data: { id, partyId, companyId: ctx.companyA, kind: requirement.kind, words: requirement.words, appliesAt: ['ORDER'], createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
@@ -391,46 +397,59 @@ export async function run(ctx: ProtoContext): Promise<void> {
       )
     }
 
-    // ---- 6. the agreed prices of 2027 and the one ask -------------------------------------------------------------------------
-    for (const sheet of PRICES) {
-      const partyId = partyOf(sheet.customer)
-      const agreedBy = sheet.customer === C1 ? bianca.id : ctx.key(`person:${sheet.customer.replace('party:', '')}-buyer`)
-      const stepIds = new Map<number, string>()
-      for (const [seq, fromQty] of sheet.steps.entries()) {
-        if (sheet.customer === C1) {
-          // The Owner's own steps of 2027 (1 · 51 · 101 = P's breaks), read by their natural key; never written.
-          const step = await db.agreedPriceStep.findFirst({ where: { partyId, year: YEAR, fromQty }, select: { id: true } })
-          if (!step) throw new Error(`20-products: SEED-C1 has no ${YEAR} step from ${fromQty}.`)
-          stepIds.set(fromQty, step.id)
-          continue
+    // ---- 6. the agreed prices and the one ask ---------------------------------------------------------------------------------
+    // Round 3 (finish walk W1, the lead 2026-12-03): every read takes the agreed prices of the DAY's year or older (pricing/agreed-cells.ts:58,
+    // portal.ts:56), so P's 2027 prices stay unseen until 2027. They are written for the RUN's year too (rule 3), with ids that carry the
+    // year (a second apply adds them); the 2027 rows of rounds 1–2 stay, under their own keys. In 2027 the two are one.
+    for (const year of priceYears(ctx.now)) {
+      const keyed = year !== YEAR // the round-1 keys have no year
+      for (const sheet of PRICES) {
+        const partyId = partyOf(sheet.customer)
+        const who = sheet.customer === C1 ? 'c1' : sheet.customer.replace('party:', '')
+        const agreedBy = sheet.customer === C1 ? bianca.id : ctx.key(`person:${who}-buyer`)
+        const stepIds = new Map<number, string>()
+        for (const [seq, fromQty] of sheet.steps.entries()) {
+          if (sheet.customer === C1) {
+            // The Owner's own steps of that year (1 · 51 · 101 = P's breaks), read by their natural key; for a year he has none, the pack's.
+            const step = await db.agreedPriceStep.findFirst({ where: { partyId, year, fromQty }, select: { id: true } })
+            if (step) {
+              stepIds.set(fromQty, step.id)
+              continue
+            }
+            if (!keyed) throw new Error(`20-products: SEED-C1 has no ${year} step from ${fromQty}.`)
+          }
+          const key = keyed ? `step:${who}:${year}:${fromQty}` : `step:${who}:${fromQty}`
+          await ctx.put(db, 'AgreedPriceStep', key, (id) => db.agreedPriceStep.create({ data: { id, partyId, year, fromQty, seq, createdAt: ctx.ago({ days: 20 }), updatedAt: ctx.ago({ days: 20 }), createdById: olivia }, select: { id: true } }))
+          stepIds.set(fromQty, ctx.key(key))
         }
-        const key = `step:${sheet.customer.replace('party:', '')}:${fromQty}`
-        await ctx.put(db, 'AgreedPriceStep', key, (id) => db.agreedPriceStep.create({ data: { id, partyId, year: YEAR, fromQty, seq, createdAt: ctx.ago({ days: 20 }), updatedAt: ctx.ago({ days: 20 }), createdById: olivia }, select: { id: true } }))
-        stepIds.set(fromQty, ctx.key(key))
-      }
-      for (const row of sheet.rows) {
-        for (const [index, fromQty] of sheet.steps.entries()) {
-          const offer = row.offerAt === fromQty
-          const key = `agreed:${sheet.customer.replace('party:', '')}:${row.product}:${row.leather}:${fromQty}`
-          await ctx.put(db, 'AgreedPrice', key, (id) => db.agreedPrice.create({ data: {
-                id,
-                companyId: ctx.companyA,
-                partyId,
-                year: YEAR,
-                styleId: ctx.key(`style:${row.product}`),
-                materialValueId: leatherValue(row.leather),
-                stepId: stepIds.get(fromQty)!,
-                unitPrice: row.prices[index]!,
-                currency: 'EUR',
-                state: offer ? AgreedPriceState.OFFER : AgreedPriceState.AGREED,
-                offeredAt: ctx.ago({ days: 20 }),
-                offeredById: olivia,
-                agreedAt: offer ? null : ctx.ago({ days: 18 }),
-                agreedById: offer ? null : agreedBy,
-                createdAt: ctx.ago({ days: 20 }),
-                updatedAt: offer ? ctx.ago({ days: 20 }) : ctx.ago({ days: 18 }),
-              }, select: { id: true } }),
-          )
+        for (const row of sheet.rows) {
+          for (const [index, fromQty] of sheet.steps.entries()) {
+            const offer = row.offerAt === fromQty
+            const key = `agreed:${sheet.customer.replace('party:', '')}:${row.product}:${row.leather}:${keyed ? `${year}:` : ''}${fromQty}`
+            await ctx.put(db, 'AgreedPrice', key, (id) =>
+              db.agreedPrice.create({
+                data: {
+                  id,
+                  companyId: ctx.companyA,
+                  partyId,
+                  year,
+                  styleId: ctx.key(`style:${row.product}`),
+                  materialValueId: leatherValue(row.leather),
+                  stepId: stepIds.get(fromQty)!,
+                  unitPrice: row.prices[index]!,
+                  currency: 'EUR',
+                  state: offer ? AgreedPriceState.OFFER : AgreedPriceState.AGREED,
+                  offeredAt: ctx.ago({ days: 20 }),
+                  offeredById: olivia,
+                  agreedAt: offer ? null : ctx.ago({ days: 18 }),
+                  agreedById: offer ? null : agreedBy,
+                  createdAt: ctx.ago({ days: 20 }),
+                  updatedAt: offer ? ctx.ago({ days: 20 }) : ctx.ago({ days: 18 }),
+                },
+                select: { id: true },
+              }),
+            )
+          }
         }
       }
     }
@@ -441,10 +460,13 @@ export async function run(ctx: ProtoContext): Promise<void> {
   // the customer's own act: written in Bianca's portal scope, as the base seed writes its ask (seed/agreed-prices.ts `asBuyer`).
   const { partyId, materialValueId } = ask!
   await ctx.db.withScope({ audience: 'partner', tenantId: ctx.tenantId, actorId: bianca.id, partyId }, async (db) => {
-    const from101 = await db.agreedPriceStep.findFirst({ where: { partyId, year: YEAR, fromQty: 101 }, select: { id: true } })
-    if (!from101) throw new Error(`20-products: SEED-C1 has no ${YEAR} step from 101.`)
-    await ctx.put(db, 'AgreedPriceAsk', 'ask:c1:gloves', (id) => db.agreedPriceAsk.create({ data: { id, partyId, year: YEAR, styleId: ctx.key('style:gloves'), materialValueId, stepId: from101.id, wish: '38.000000', askedById: bianca.id, askedAt: ctx.ago({ minutes: 90 }), state: AgreedPriceAskState.OPEN, createdAt: ctx.ago({ minutes: 90 }), updatedAt: ctx.ago({ minutes: 90 }) }, select: { id: true } }),
-    )
+    // Round 3 (W1): the ask stands on each price year's sheet (the run's year: its own key).
+    for (const year of priceYears(ctx.now)) {
+      const from101 = await db.agreedPriceStep.findFirst({ where: { partyId, year, fromQty: 101 }, select: { id: true } })
+      if (!from101) throw new Error(`20-products: SEED-C1 has no ${year} step from 101.`)
+      await ctx.put(db, 'AgreedPriceAsk', year === YEAR ? 'ask:c1:gloves' : `ask:c1:gloves:${year}`, (id) => db.agreedPriceAsk.create({ data: { id, partyId, year, styleId: ctx.key('style:gloves'), materialValueId, stepId: from101.id, wish: '38.000000', askedById: bianca.id, askedAt: ctx.ago({ minutes: 90 }), state: AgreedPriceAskState.OPEN, createdAt: ctx.ago({ minutes: 90 }), updatedAt: ctx.ago({ minutes: 90 }) }, select: { id: true } }),
+      )
+    }
     // Round 2 (GAPS-1 #14): P has ONE offer for Seed Racing. Round 1 also offered the teal suit from 101: Bianca says yes to it (the
     // customer's own act, her portal scope; a move only from OFFER).
     await db.agreedPrice.updateMany({
@@ -515,6 +537,9 @@ async function writeProduct(ctx: ProtoContext, db: FactoryClient, product: Produ
   if (product.leather || product.kind === 'jacket' || product.kind === 'suit') {
     await ctx.put(db, 'StyleOptionGroup', `sog:${product.key}:leather`, (id) => db.styleOptionGroup.create({ data: { id, styleId, groupId: facts.leatherGroup, seq: 90, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
   }
+  // Round 3 (finish walk W3): P's Rain over-jacket offers no leather ("No material is chosen": a thing before release, prod.js:35). Its
+  // offer (round 1's, on the pack list above) is archived — a move only from ACTIVE.
+  if (product.key === 'jacket-rain') await db.styleOptionGroup.updateMany({ where: { id: ctx.key(`sog:${product.key}:leather`), status: MasterStatus.ACTIVE }, data: { status: MasterStatus.ARCHIVED, version: { increment: 1 }, updatedAt: ctx.now } })
   if (product.kind === 'hoodie' || product.kind === 'tee') {
     await ctx.put(db, 'StyleOptionGroup', `sog:${product.key}:fabric`, (id) => db.styleOptionGroup.create({ data: { id, styleId, groupId: facts.fabricGroup, seq: 90, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
   }

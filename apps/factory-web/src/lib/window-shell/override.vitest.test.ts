@@ -1,0 +1,42 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { ApiError } from '../api/errors'
+import { CATALOGUE } from '../i18n/messages'
+import { overrideOf, overrideWarningsOf, reasonReady } from './override'
+import { WINDOW_SHELL_NS } from './words'
+
+/** owr-b-61 — the override kit's web side: the ONE "Do it anyway…" window. */
+const refusal = (status: number, issues: { path: string; message: string }[]) => new ApiError('conflict', status, 'conflict', issues[0]?.message ?? 'No.', 'req-1', issues)
+
+describe('owr-b-61: which refusal opens "Do it anyway…"', () => {
+  it('a 409 whose every issue is override/<CODE> → its warnings', () => {
+    expect(overrideWarningsOf(refusal(409, [{ path: 'override/ORDER_NO_PRICE', message: 'No price (made-up).' }, { path: 'override/ORDER_LATE', message: 'Late (made-up).' }]))).toEqual([
+      { code: 'ORDER_NO_PRICE', words: 'No price (made-up).' },
+      { code: 'ORDER_LATE', words: 'Late (made-up).' },
+    ])
+  })
+  it('a hard stop in it, another status, no issue or another error → null (the refusal as today)', () => {
+    expect(overrideWarningsOf(refusal(409, [{ path: 'override/ORDER_NO_PRICE', message: 'x' }, { path: 'check/WALL_BRAND', message: 'y' }]))).toBeNull()
+    expect(overrideWarningsOf(refusal(400, [{ path: 'override/ORDER_NO_PRICE', message: 'x' }]))).toBeNull()
+    expect(overrideWarningsOf(refusal(409, []))).toBeNull()
+    expect(overrideWarningsOf(refusal(409, [{ path: 'override/', message: 'x' }]))).toBeNull()
+    expect(overrideWarningsOf(new Error('boom'))).toBeNull()
+  })
+  it('the reason (3 characters, trimmed) and what the act sends again', () => {
+    expect(reasonReady(' ab ')).toBe(false)
+    expect(reasonReady(' abc ')).toBe(true)
+    expect(overrideOf([{ code: 'ORDER_NO_PRICE', words: 'x' }, { code: 'ORDER_LATE', words: 'y' }], '  Urgent  ')).toEqual({ reason: 'Urgent', codes: ['ORDER_NO_PRICE', 'ORDER_LATE'] })
+  })
+})
+
+describe('owr-b-61: the window (pins) and its words', () => {
+  it('the warnings, the reason box, the act\'s OWN button held until a reason', () => {
+    const view = readFileSync(new URL('./view/DoItAnywayWindow.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("act={{ words: act.words, onAct: () => (ready ? act.run(overrideOf(warnings, reason)) : undefined), held: ready ? null : t('override.reasonFirst'), busy: act.busy ?? false }}")
+    expect(view).toContain('<Banner tone="warning" title={t(\'override.lead\')}>')
+    expect(view).toContain('<Textarea rows={3} maxLength={OVERRIDE_REASON.max} value={reason}')
+  })
+  it('every word in English and Italian', () => {
+    for (const locale of ['en', 'it'] as const) for (const key of ['title', 'lead', 'reason', 'reasonHint', 'reasonFirst']) expect(CATALOGUE[locale][WINDOW_SHELL_NS]?.[`override.${key}`], `${locale} ${key}`).toBeTruthy()
+  })
+})

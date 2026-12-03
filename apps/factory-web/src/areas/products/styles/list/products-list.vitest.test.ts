@@ -9,7 +9,7 @@ import { BRANDS, GRAINS, ROWS } from '../demo/fixtures'
 import type { LooksState } from '../gallery/gallery-model'
 import { designScreen } from './fixtures'
 import { StylesListView } from './view/StylesListView'
-import { agreedText, CHIP_VIEWS, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, typeChoiceOf, typeWords, whoQuery, withTypeChoice } from './list-model'
+import { agreedText, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, typeChoiceOf, typeWords, whoQuery, withTypeChoice } from './list-model'
 import { PHONE_LIST_QUERY } from './use-phone'
 
 /**
@@ -267,5 +267,28 @@ describe('A new product as the design (owb-pd-wf1, O11)', () => {
     for (let n = 1; n <= CODE_TRIES; n++) expect(isStyleCode(codeTry(codeFromName('A very long product name for the winter season'), n)), String(n)).toBe(true)
     expect(isStyleCode(codeFromName('Giacca città'))).toBe(true)
     expect(isStyleCode(codeFromName('  ¿? '))).toBe(false)
+  })
+})
+
+// ---- owr-s4-f1 (finish row 1; prototype prod.js:55 + :157, core.js:201): the type chips are the factory's own product types ----
+describe('owr-s4-f1 the type chips are the factory\'s own product types (data), not a fixed list of kinds', () => {
+  const pressed = (page: string, name: string) => new RegExp(`aria-pressed="true"[^>]*>(?:<[^>]+>)*\\s*${name}\\s*<`).test(page)
+  it('the list draws one chip per type, by its name; the pressed one is the type in the filter', () => {
+    const page = html('owner')
+    for (const name of ['Race suit', 'Gloves', 'Hoodie', 'T-shirt', 'Molded part']) expect(page, name).toMatch(new RegExp(`>\\s*${name}\\s*<`))
+    expect(pressed(html('filtered'), 'Gloves')).toBe(true)
+    expect(pressed(html('owner'), 'Gloves')).toBe(false)
+  })
+  it('"A new product" offers the same types (its kind follows the type); the API\'s kinds only while the factory has none', () => {
+    // The window is a pop-up (a portal): read from its source, as W7 does.
+    const view = readFileSync(new URL('./view/StylesListView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('types.map((type) => chip(draft.productTypeProfileId === type.id, type.name, () => set({ productTypeProfileId: type.id, productType: type.productType')
+    expect(view).toContain(': KIND_CHIPS.map((type) => chip(draft.productTypeProfileId === null && draft.productType === type')
+    expect(view).not.toContain('CHIP_TYPES')
+  })
+  it('the address names a type by its id; a kind word is no type any more', () => {
+    expect(isTypeId('00000000-0000-4000-8000-000000000003')).toBe(true)
+    expect(isTypeId('JACKET')).toBe(false)
+    expect(isTypeId('')).toBe(false)
   })
 })

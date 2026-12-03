@@ -16,7 +16,11 @@ import { OfficeCard, OfficeEmpty, OfficeFlag, OfficeTiles, RowCard, RowCards, ty
 import { PlaceScanCodeWindow } from '../../../sales/orders/record/print/PlaceScanCodeWindow'
 import { PrintStartWindow } from '../../../sales/orders/record/print/PrintStartWindow'
 import type { DeskRead } from '../api'
-import { changeAsked, deskAnchorOf, deskAskOf, deskChatOf, deskHrefOf, deskMockupOf, deskTilesOf, floorListsOf, floorSubOf, placedOf, waitsForApproval, type DeskAskCode, type DeskMockup, type DeskSection, type DeskTileKey } from '../model'
+import { changeAsked, departmentWordsOf, deskAnchorOf, deskAskOf, deskChatOf, deskHrefOf, deskMockupOf, deskTilesOf, floorAskOfDeskRow, floorListsOf, floorSubOf, placedOf, waitsForApproval, type DeskAskCode, type DeskMockup, type DeskSection, type DeskTileKey } from '../model'
+// owr-s5-f1 (FLOOR finish audit row 1; P fplus.js:176-180): the order page's own doors and window for a floor ask passed to the customer.
+import { floorAskDoorOf, type FloorAnswering } from '../../../sales/orders/record/production/floor-asks'
+import { FloorAnswerWindow } from '../../../sales/orders/record/view/production/FloorAsks'
+import { useFlowWords } from '../../../sales/orders/record/flow-words'
 import { DeskChat } from './DeskChat'
 import './design-desk.css'
 
@@ -48,6 +52,10 @@ export interface DesignDeskModel {
   readonly mockup?: DeskMockup | null
   /** owr-s2-5 (O4): a "Design not clear" ask being cleared ("It is clear now"), its id. */
   readonly clearing?: string | null
+  /** owr-s5-f1: an ask whose "Ask the customer" is on its way (its id). */
+  readonly relaying?: string | null
+  /** owr-s5-f1: "The customer's answer" window (the order page's FloorAnswerWindow) open on an ask; null: closed. */
+  readonly relayAnswer?: FloorAnswering | null
 }
 
 export interface DesignDeskActions {
@@ -64,6 +72,20 @@ export interface DesignDeskActions {
   onMockup?: (mockup: DeskMockup | null) => void
   /** owr-s2-5 (O4): "It is clear now" on a "Design not clear" ask. */
   onClear?: (callId: string) => void
+  /** owr-s5-f1 (P fplus.js:180): "Ask the customer" — the order page's act (its order's chat gets the factory's question). */
+  onAskCustomer?: (row: DeskRead['floor'][number]) => void
+  /** owr-s5-f1: "Give the answer to the floor…" opens the window; then its words, Give, Cancel. */
+  onGiveOpen?: (row: DeskRead['floor'][number]) => void
+  onGiveText?: (text: string) => void
+  onGiveSend?: () => void
+  onGiveClose?: () => void
+}
+
+/** owr-s5-f1 (P core.js ASK_STATE + fplus.js:50): the chip of each state — asked yellow, works on it blue, with the customer violet. */
+const FLOOR_STATE_LOOK: Readonly<Record<DeskRead['floor'][number]['state'], { readonly tone: 'yellow' | 'blue' | 'violet'; readonly icon: LucideIcon }>> = {
+  ASKED: { tone: 'yellow', icon: Hourglass },
+  TAKEN: { tone: 'blue', icon: Play },
+  WITH_CUSTOMER: { tone: 'violet', icon: Send },
 }
 
 const TILE_ICON: Readonly<Record<DeskTileKey, typeof Factory>> = { floor: Factory, asked: ImageIcon, change: ArrowLeftRight, approvals: Hourglass, codes: ScanLine, print: Printer }
@@ -87,6 +109,7 @@ const ASK_ICON: Readonly<Record<DeskAskCode, LucideIcon>> = { ASK_LOGO: ImageIco
  */
 export function DesignDeskView({ model, actions }: { model: DesignDeskModel; actions?: DesignDeskActions }) {
   const t = useT(DESK_NS)
+  const f = useFlowWords() // owr-s5-f1: the order page's words of its two doors
   const locale = useLocale()
   const when = (value: string) => formatDateTime(value, { locale })
   if (model.read.status === 'loading') return <Skeleton height={120} />
@@ -118,7 +141,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
   const floor = floorListsOf(read)
   // The line under a floor card's title: the basket's number in mono (the prototype's), then the order's number and the time.
   const floorSub = (row: DeskRead['floor'][number], at: string | null) => {
-    const rest = floorSubOf({ basketCode: null, orderNumber: row.orderNumber }, at)
+    const rest = floorSubOf({ basketCode: null, orderNumber: row.orderNumber, department: departmentWordsOf(row.department, locale) }, at)
     return (
       <span className="fw-desk-sub">
         {row.basketCode ? <span className="fw-desk-code">{row.basketCode}</span> : null}
@@ -135,6 +158,24 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
         <Icon size={14} aria-hidden /> {t(code ? `floor.what.${code}` : 'floor.what.other')}
       </span>
     )
+  }
+  // owr-s5-f1: a floor ask's door, as the order page's FloorAskRows draws it (the same words, icons and rule).
+  const floorDoor = (row: DeskRead['floor'][number]) => {
+    const ask = floorAskOfDeskRow(row)
+    const door = ask ? floorAskDoorOf(ask) : null
+    if (door === 'ask')
+      return (
+        <Button size="sm" variant="secondary" heldReason={model.relaying ? f('owr.floorAsk.busy') : null} onClick={() => actions?.onAskCustomer?.(row)}>
+          <Send size={14} aria-hidden /> {f('owr.floorAsk.askCustomer')}
+        </Button>
+      )
+    if (door === 'answer')
+      return (
+        <Button size="sm" variant="primary" onClick={() => actions?.onGiveOpen?.(row)}>
+          <Check size={14} aria-hidden /> {f('owr.floorAsk.giveAnswer')}
+        </Button>
+      )
+    return null
   }
   const subjectOf = (subject: string | null) => subject ?? t('asked.noSubject')
   const changes = read.approvals.filter((row) => changeAsked(row.state))
@@ -173,7 +214,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                 title={askWords(row.what)}
                 sub={floorSub(row, when(row.since))}
                 chip={
-                  <OfficeFlag tone={row.state === 'ASKED' ? 'yellow' : 'blue'} icon={row.state === 'ASKED' ? Hourglass : Play}>
+                  <OfficeFlag tone={FLOOR_STATE_LOOK[row.state].tone} icon={FLOOR_STATE_LOOK[row.state].icon}>
                     {t(`floor.state.${row.state}`)}
                   </OfficeFlag>
                 }
@@ -191,6 +232,9 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                     </Button>
                   </>
                 ) : null}
+                {/* owr-s5-f1 (FLOOR finish audit row 1; P fplus.js:180 askCustBtns): the order page's ONE door — Ask the customer, then
+                    Give the answer to the floor… (the server's `may`: sales, or the designer on the order). */}
+                {floorDoor(row)}
               </RowCard>
             ))}
             {/* owr-s2-5 (O4; prototype office.js:79): the floor's "Design not clear" — a red card, Chat · Mockup · It is clear now. */}
@@ -336,6 +380,11 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
       {model.companyId && prints ? <PrintStartWindow open={(model.print ?? null) !== null} onClose={() => actions?.onPrint?.(null)} companyId={model.companyId} orderId={model.print ?? ''} /> : null}
       {/* owr-s2-5 (O6): Mockup — the order's picture big (lib/record-picture's ONE viewer), the order's page beside it. */}
       {model.mockup ? <PictureViewer source={model.mockup.source} recordId={model.mockup.id} number={model.mockup.number} read={model.pictures} prefix={model.prefix} recordHref={model.mockup.href} onClose={() => actions?.onMockup?.(null)} /> : null}
+      {/* owr-s5-f1 (P fplus.js:177-179 fansModal): "The customer's answer" — the order page's own window, on the desk's ask. */}
+      <FloorAnswerWindow
+        model={{ asks: { value: [], problem: null }, busy: null, answering: model.relayAnswer ?? null }}
+        actions={{ onAskCustomer: () => {}, onAnswerOpen: () => {}, onAnswerText: (text) => actions?.onGiveText?.(text), onAnswerSend: () => actions?.onGiveSend?.(), onAnswerClose: () => actions?.onGiveClose?.(), onRetry: () => {} }}
+      />
     </div>
   )
 }

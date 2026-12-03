@@ -76,9 +76,10 @@ describe('Give to…', () => {
   const words = (n: number) => `Person ${n}`
 
   it('the people of the team with what each holds; the holder of this basket marked', () => {
+    // owr-s5-f3 (pin moved; look18 N2): each person also says whether they work another team's basket (`elsewhere`, never named)
     expect(givePeopleOf(TEAM, 'bnd-B-0402', words)).toEqual([
-      { key: 'w-1', label: 'Ada Demo', holds: 'B-0402', current: true },
-      { key: 'w-2', label: 'Bilal Demo', holds: null, current: false },
+      { key: 'w-1', label: 'Ada Demo', holds: 'B-0402', current: true, elsewhere: false },
+      { key: 'w-2', label: 'Bilal Demo', holds: null, current: false, elsewhere: false },
     ])
   })
 

@@ -73,6 +73,8 @@ export interface DraftOverviewProps {
    * already follows it (the band's withDesigner) — "Give the graphics to the designer" is not offered then. Absent: not read (no door).
    */
   readonly withDesigner?: boolean
+  /** owr-s2-f1 (finish row 3): "Give the graphics to the designer" — ONE press (to the customer's Factory designer); null: not for this reader. */
+  readonly designerGive?: { readonly busy: boolean; readonly problem: string | null; readonly onGive: () => void } | null
   /**
    * owr-s2-fl4 (full list row 10, the Owner's yes 2026-12-02; prototype rec.js:117-118, :81): "Restrict on the floor" / "Open it to the
    * department" in the Order facts head, and On the floor says it — the order's own door (FlowParts RestrictDoor), now on a Draft or Sent
@@ -128,7 +130,7 @@ export function draftMaterialsOf(rows: readonly Pick<ProductRow, 'colour' | 'cho
   return out
 }
 
-export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, restrict = null }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
   const panel = useChatPanel() // owr-s2-42 item 3
@@ -248,7 +250,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             answer={people.length > 0 ? null : f('lm.people.nobody')}
             aside={
               <>
-                {addPeople ? <PeopleDoors onFollowers={addPeople} designer={withDesigner === false /* owr-s2-fl2 row 7: on a Draft or Sent order not yet with the designer (rec.js:104) */} /> : null}
+                {addPeople ? <PeopleDoors onFollowers={addPeople} designer={withDesigner === false /* owr-s2-fl2 row 7: on a Draft or Sent order not yet with the designer (rec.js:104) */} {...(designerGive ? { onGive: designerGive.onGive } : {})} give={designerGive} /> : null}
                 <CardInfo title={f('owr.peopleCard')}>{f('owr.info.people')}</CardInfo>
               </>
             }

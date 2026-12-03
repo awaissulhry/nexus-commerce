@@ -211,7 +211,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       // B-TH-229: the reading on arrival draws "New since your last visit" for the whole visit (marking read does not move it).
       setArrival((seen) => seen ?? { firstNewId: page.reading?.firstNewMessageId ?? null, newCount: page.reading?.newCount ?? 0 })
       setServer((current) => {
-        const next = applyNewest(current, { thread: page.thread ? { status: page.thread.status, version: page.thread.version, partyId: page.thread.partyId } : null, messages: page.messages, nextCursor: page.nextCursor, reading: page.reading, head: page.head, waitingMail: page.waitingMail /* B-TH-255 */, done: page.done /* B-TH-288 */, place: page.place ?? null /* F-SA-244 */ })
+        const next = applyNewest(current, { thread: page.thread ? { id: page.thread.id, status: page.thread.status, version: page.thread.version, partyId: page.thread.partyId } : null, messages: page.messages, nextCursor: page.nextCursor, reading: page.reading, head: page.head, waitingMail: page.waitingMail /* B-TH-255 */, done: page.done /* B-TH-288 */, place: page.place ?? null /* F-SA-244 */ })
         setWork((now) => afterRead(now, next))
         return next
       })
@@ -1037,9 +1037,10 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const onSeen = useCallback(
     (messageId: string) => {
       const message = server.messages.find((item) => item.id === messageId)
-      if (message && can.read) marker.seen({ id: message.id, at: message.at })
+      // owr-s1-c2 (S5's look18 N10): a work order's floor note shown in the order chat is on ANOTHER thread — never this thread's read mark.
+      if (message && can.read && ownThreadMessage(message, server.thread?.id)) marker.seen({ id: message.id, at: message.at })
     },
-    [server.messages, marker, can.read],
+    [server.messages, server.thread?.id, marker, can.read],
   )
 
   // ---- B-TH-286 (B-TH-091): pin for everyone, unpin — the answer is the conversation's pins again; a refusal in words.
@@ -1324,3 +1325,6 @@ function linksOf(link: DraftLink | undefined): MessageLinks {
   if (!link) return {}
   return link.kind === 'correct' ? { correctsMessageId: link.messageId } : { replyToMessageId: link.messageId }
 }
+
+/** owr-s1-c2 (S5's look18 N10): a message of the record's OWN thread (one shown from another thread — a work order's floor note — is not). */
+export const ownThreadMessage = (message: { readonly threadId?: string | undefined }, threadId: string | undefined): boolean => message.threadId === undefined || message.threadId === threadId

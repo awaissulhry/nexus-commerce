@@ -7,8 +7,9 @@ import { regionOf, usualPlaceOf, clampPlace, type PageMm, type Place, type Regio
  *
  * Print and start the work: what prints (the design pages of each piece, and one basket card for each basket — or, where the site's
  * switch is off, "Basket cards print at cutting on this site"), the work orders it makes and starts, the problems in words grouped
- * **Must be fixed first** (structure, law, money, holds) · **Warnings** (material, a credit warning), the reason field only when the
- * material warning asks for it, "0 of 3 placed — the code goes to the usual place" (never a stop). The act waits, with words, while the
+ * **Must be fixed first** (structure, law, money, holds) · **Warnings** (material, a credit warning, owr-print-override: a made-to-measure
+ * piece without its measurements), the reason field only when the material or the measurements warning asks for it (one field, its
+ * label naming which), "0 of 3 placed — the code goes to the usual place" (never a stop). The act waits, with words, while the
  * preview refuses.
  *
  * Print again: nothing starts, the SAME codes; tick pages of each piece and basket cards (from the order: all ticked; a card of a shipped
@@ -47,8 +48,16 @@ export function problemGroupsOf(problems: readonly PrintProblem[]): { readonly m
   return { mustFix: problems.filter((problem) => problem.class !== 'WARN'), warnings: problems.filter((problem) => problem.class === 'WARN') }
 }
 
-/** The reason field shows only when the material warning asks for it. */
-export const reasonShown = (preview: Pick<PrintPreview, 'needsMaterialReason' | 'state' | 'refused'>): boolean => preview.state === 'READY' && !preview.refused && preview.needsMaterialReason
+type ReasonAsk = Pick<PrintPreview, 'needsMaterialReason' | 'state' | 'refused'> & { readonly needsMeasurementReason?: boolean }
+
+/** The reason field shows only when the material warning asks for it, or (owr-print-override) the measurements warning. */
+export const reasonShown = (preview: ReasonAsk): boolean => preview.state === 'READY' && !preview.refused && (preview.needsMaterialReason || preview.needsMeasurementReason === true)
+
+/** owr-print-override: the reason field's label — the material, the measurements, or both (one field, one reason). */
+export function reasonLabelKeyOf(preview: Pick<ReasonAsk, 'needsMaterialReason' | 'needsMeasurementReason'>): 'start.reason' | 'start.reasonMeasurements' | 'start.reasonBoth' {
+  if (preview.needsMeasurementReason !== true) return 'start.reason'
+  return preview.needsMaterialReason ? 'start.reasonBoth' : 'start.reasonMeasurements'
+}
 
 // ---- owb-ss-lm2a (look match; prototype office.js modal 'cards'): the pieces, their pages, what prints in one sentence ------------
 
@@ -129,9 +138,11 @@ export function startHeldOf(input: { readonly may: boolean; readonly preview: Pr
   return null
 }
 
-/** The start's body: the version read, and the material reason only when it is asked for. */
-export function startBodyOf(preview: Pick<PrintPreview, 'version' | 'needsMaterialReason' | 'state' | 'refused'>, reason: string): StartBody {
-  return reasonShown(preview) ? { version: preview.version, materialReason: reason.trim() } : { version: preview.version }
+/** The start's body: the version read, and the material reason (owr-print-override: the measurement reason) only when it is asked for. */
+export function startBodyOf(preview: ReasonAsk & Pick<PrintPreview, 'version'>, reason: string): StartBody {
+  if (!reasonShown(preview)) return { version: preview.version }
+  const words = reason.trim()
+  return { version: preview.version, ...(preview.needsMaterialReason ? { materialReason: words } : {}), ...(preview.needsMeasurementReason === true ? { measurementReason: words } : {}) }
 }
 
 // ---- Print again ---------------------------------------------------------------------------------------------------------------

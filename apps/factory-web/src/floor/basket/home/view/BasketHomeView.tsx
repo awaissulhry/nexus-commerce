@@ -23,6 +23,7 @@ import { HomeSection } from './HomeSection'
 import '../../basket.css'
 import './home.css'
 import '../../../chains/chain-pictures.css'
+import { ChainStepName } from '../../../chains/view/ChainStepName' // owr-s5-f2: the chain step in the floor's language
 
 /**
  * owb-fl5 step 1 — the basket home of a PHONE (lead settle 9; design § 5zf B, § 5zg C; P/floor.js floorHome, fbRow, nextRows): in this
@@ -221,7 +222,9 @@ function ChainPart({ chain, rtl, onOpen }: { readonly chain: HomeChain; readonly
             <span className={`fw-bkc-chips ${departmentToneClass(tone)}`}>
               <span className="fw-hchain-count fw-hchain-op">
                 <StepIcon aria-hidden="true" />
-                <bdi className="fw-hchain-op-name">{step.name}</bdi>
+                <bdi className="fw-hchain-op-name">
+                  <ChainStepName step={step} oneLine />
+                </bdi>
               </span>
               <span className="fw-hchain-count">
                 <bdi>{`${step.done}/${step.total}`}</bdi>

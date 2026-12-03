@@ -16,7 +16,7 @@ import type { Department } from '../../department/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { absAmount, euroWords } from '../decimal-sum'
 import { DeptDots } from '../../orders-sheet/view/DeptDots' // owr-s4-20d (K17): the ONE department bar part, read-only reuse
-import { equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayDeleteDraft, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type HrefAct, type PriceColumn, type PricesDoor, type SheetRow, type Totals } from '../model'
+import { equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayDeleteDraft, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type InPlaceAct, type HrefAct, type PriceColumn, type PricesDoor, type SheetRow, type Totals } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 
 /**
@@ -48,6 +48,8 @@ export interface PricesContext {
   readonly onBack: (order: PriceOrder, line: PriceLine) => void
   /** owr-s4-23: the draft row's bin — opens "Delete this draft?" (the sheet's DeleteDraftWindow); absent: no bin. */
   readonly onDeleteDraft?: (order: PriceOrder) => void
+  /** owr-s4-f7 (PORTAL H11): Send…, Withdraw and Ask to cancel act IN PLACE (the page's own); absent: each is its page's link. */
+  readonly onRowAct?: (order: PriceOrder, act: InPlaceAct) => void
 }
 
 type CellParams = ICellRendererParams<GridRow, unknown, PricesContext>
@@ -245,16 +247,23 @@ function OrderCell({ column, order, ctx }: { column: PriceColumn; order: PriceOr
 
 /**
  * The act column (prototype sheetCell 'act'): "Send…" on the customer's draft, "Confirm" on the office's draft or sent order (primary),
- * else "Open ›"; the customer's icon "Withdraw this order…" / "Ask the factory to cancel this order". Each act lives on today's order page
- * (S2's): the button is its door, worded as the design words it.
+ * else "Open ›"; the customer's icon "Withdraw this order…" / "Ask the factory to cancel this order". owr-s4-f7 (PORTAL H11; prototype
+ * sheet.js:91-92): where the page acts in place (`onRowAct`, the portal), Send…, Withdraw and Ask to cancel are buttons that act here, as S2's
+ * Orders sheet; else (Confirm, Open, the office) the button is the order page's door, worded as the design words it.
  */
 function RowActs({ order, ctx }: { order: PriceOrder; ctx: PricesContext }) {
   const { t, door, acts } = ctx
   const main = mainActOf(order, door, acts)
   const side = sideActOf(order, door, acts)
+  const inPlace = ctx.onRowAct
   return (
     <span className="fw-prs-acts">
-      {main === 'open' ? (
+      {main === 'send' && inPlace ? (
+        <Button size="sm" variant="primary" onClick={() => inPlace(order, 'send')}>
+          <Send size={14} aria-hidden />
+          {t('act.send')}
+        </Button>
+      ) : main === 'open' ? (
         <Button asChild size="sm" variant="ghost">
           <Link href={ctx.hrefOf(order, 'open')}>
             {t('act.open')}
@@ -269,13 +278,17 @@ function RowActs({ order, ctx }: { order: PriceOrder; ctx: PricesContext }) {
           </Link>
         </Button>
       )}
-      {side && (
+      {side && inPlace ? (
+        <Button size="sm" variant="ghost" onClick={() => inPlace(order, side)} title={t(`act.${side}`)} aria-label={t(`act.${side}`)}>
+          <X size={14} aria-hidden />
+        </Button>
+      ) : side ? (
         <Button asChild size="sm" variant="ghost">
           <Link href={ctx.hrefOf(order, side)} title={t(`act.${side}`)} aria-label={t(`act.${side}`)}>
             <X size={14} aria-hidden />
           </Link>
         </Button>
-      )}
+      ) : null}
     </span>
   )
 }

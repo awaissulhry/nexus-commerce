@@ -3,6 +3,7 @@ import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { OverriddenNote } from '@nexus/factory-domain/core/overrides'
 import { isPermission, type Permission } from '@nexus/factory-domain/core/permissions'
 import { assertTransition, type Machine } from '@nexus/factory-domain/state/machine'
 import { outboxWriter } from '../platform/outbox/writer'
@@ -182,6 +183,11 @@ export interface CommandTools {
   audit(entry: AuditEntry): void
   /** Collects an event (written by the EventWriter in this transaction). */
   emit(event: CommandEvent): void
+  /**
+   * owr-b-61 (the override kit): the act passed overridable checks with a reason (platform/overrides `passChecks` calls it).
+   * Every audit row of this command carries it: `after.overridden = { codes, reason }`, and the reason when the row has none.
+   */
+  overridden(note: OverriddenNote): void
 }
 
 export interface CommandOutcome<Result> {
@@ -429,6 +435,13 @@ class ReceiptTaken extends Error {
   override name = 'ReceiptTaken'
 }
 
+/** owr-b-61: an audit row of an overridden act — `after.overridden = { codes, reason }`; the reason when the row has none. */
+function withOverride(entry: AuditEntry, note: OverriddenNote): AuditEntry {
+  const after = entry.after
+  const base = after !== null && typeof after === 'object' && !Array.isArray(after) ? (after as Record<string, unknown>) : after === undefined ? {} : { value: after }
+  return { ...entry, after: { ...base, overridden: { codes: [...note.codes], reason: note.reason } }, reason: entry.reason ?? note.reason }
+}
+
 function auditRow(entry: AuditEntry, spec: CommandSpec<string, unknown>, writer: Writer, key: string | null, now: Date): Prisma.AuditLogCreateManyInput {
   // An entry's own company and site win, null included ("tenant-wide"); left out, the context's apply.
   let siteId = entry.siteId !== undefined ? entry.siteId : writer.siteId
@@ -517,6 +530,7 @@ export async function runCommand<Result, State extends string = string, Facts = 
 
           const audits: AuditEntry[] = []
           const events: CommandEvent[] = []
+          let overriddenNote: OverriddenNote | null = null
           let open = true
           const tools: CommandTools = {
             tx,
@@ -531,6 +545,11 @@ export async function runCommand<Result, State extends string = string, Facts = 
               if (!open) throw new ApiError('internal_error', 'emit() was called after the command\'s work ended.')
               events.push(checkEvent(event))
             },
+            overridden(note) {
+              if (!open) throw new ApiError('internal_error', 'overridden() was called after the command\'s work ended.')
+              const codes = [...new Set([...(overriddenNote?.codes ?? []), ...note.codes])]
+              overriddenNote = { codes, reason: note.reason }
+            },
           }
           let result: Result
           try {
@@ -541,7 +560,8 @@ export async function runCommand<Result, State extends string = string, Facts = 
           assertJson(result)
           if (audits.length === 0) throw new ApiError('internal_error', `Command ${spec.name} recorded no audit row; every write is audited.`)
 
-          const rows = audits.map((entry) => auditRow(entry, loose, writer, key, now))
+          const note = overriddenNote as OverriddenNote | null
+          const rows = audits.map((entry) => auditRow(note ? withOverride(entry, note) : entry, loose, writer, key, now))
           await tx.auditLog.createMany({ data: rows })
           // B-W2b-399: the security events and reads these rows are (sign-ins, lockouts, role changes, exports), in this transaction.
           await writeAuditLedgers(tx, rows, writer)

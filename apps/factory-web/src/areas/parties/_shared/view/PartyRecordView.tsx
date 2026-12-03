@@ -8,6 +8,8 @@ import { Button, Skeleton } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { RecordBackLink } from '../../../../lib/record-frame/BackLink'
+import { useRememberPlace } from '../../../../lib/record-frame/place-names'
 import type { Party, PartyRow } from '../api'
 import {
   countryName,
@@ -19,6 +21,7 @@ import {
   partyDraftOf,
   partyName,
   partyProblems,
+  recordHref,
   recordTabs,
   sideHref,
   SIDES,
@@ -208,7 +211,10 @@ export function usePartyBand(model: PartyRecordModel, party: Party, actions?: Pa
   const locale = useLocale()
   const side = model.side
   const config = SIDES[side]
-  const backLink = <Link href={sideHref(model.prefix, config)}>{t(`${side}.title`)}</Link>
+  // owr-b-56 (FINISH row 1): Back goes where the person came from (an order, Today…); none before: the list.
+  // owr-b-59 (row 2; P backWord names a customer): Back to this customer says its name
+  useRememberPlace(side === 'customers' ? recordHref(model.prefix, config, party.id) : null, partyName(party))
+  const backLink = <RecordBackLink prefix={model.prefix} here={recordHref(model.prefix, config, party.id)} fallback={{ href: sideHref(model.prefix, config), word: t(`${side}.title`) }} />
   const open = (dialog: Parameters<NonNullable<PartyRecordActions['onDialog']>>[0]) => actions?.onDialog?.(dialog)
   const can = model.can
   const viesHeld = !can.vies ? t('held.vies') : party.status === 'ARCHIVED' ? t('held.archived') : model.viesRunning ? t('vies.checking') : null

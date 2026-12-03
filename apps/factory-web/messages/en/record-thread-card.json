@@ -26,7 +26,8 @@
     "email": "Email",
     "portal": "Portal",
     "toEmail": "Email to {party}",
-    "toPortal": "In the portal · {party}"
+    "toPortal": "In the portal · {party}",
+    "noteTag": "Office note"
   },
   "delivery": {
     "QUEUED": "Waiting to send",

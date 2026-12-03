@@ -89,6 +89,11 @@ export interface LineRow {
   readonly picture: string | null
   /** owb-pd-lm12: the floor changed the route of one of this line's baskets ("Changed on the floor"). */
   readonly floorChanged: boolean
+  /**
+   * owr-s5-f2 (FLOOR finish audit row 6; P fsteps.js:197): "Changed on the floor: B-0405 ‹steps› · why: ‹why› · ‹who›" — each changed
+   * basket with its route now, the reason, and the team leader's name when the site's gate lets the office read it; null: none.
+   */
+  readonly floorChange: { readonly baskets: readonly { readonly name: string; readonly steps: string }[]; readonly why: 'NOT_NEEDED' | 'REDO' | 'CUSTOMER' | 'OTHER'; readonly by: string | null } | null
 }
 
 /** Every line of the answer as a row: its title, where its route comes from, its departments, its exception, what the person may do. */
@@ -105,6 +110,7 @@ export function lineRowsOf(answer: LineRoutes, looks: readonly DeptLook[], fixed
     pickValue: pickValueOf(line),
     picture: line.picture?.url ?? null,
     floorChanged: line.floorChanged === true,
+    floorChange: line.floorChange ? { baskets: line.floorChange.baskets.map((basket) => ({ name: basket.name, steps: basket.steps.join(' → ') })), why: line.floorChange.why, by: line.floorChange.by } : null,
   }))
 }
 

@@ -12,6 +12,7 @@ import {
   declineLinkOrderContract,
   openLinkOrderContract,
   orderAnswerContract,
+  recordConfirmationContract,
   refuseProposalContract,
   renewLinkOrderContract,
   counterProposalContract,
@@ -19,6 +20,7 @@ import {
 import { counterPropose } from './confirm/counter'
 import { acceptProposal, refuseProposal } from './confirm/decide'
 import { orderAnswer } from './confirm/office'
+import { recordConfirmation } from './confirm/record'
 import { linkView } from './confirm/read'
 import { linkTokenOf, renewConfirmLink } from './confirm/renew'
 import { announceConfirmation, completeConfirmation } from './confirm/upload'
@@ -323,6 +325,9 @@ export default defineRoutes('purchasing', manifest, async (app) => {
   app.post('/purchasing/orders/:purchaseOrderId/proposal/accept', { schema: acceptProposalContract }, async (request) => acceptProposal(request, request.params.purchaseOrderId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/purchasing/orders/:purchaseOrderId/proposal/refuse', { schema: refuseProposalContract }, async (request) => refuseProposal(request, request.params.purchaseOrderId, request.body, idempotencyKeyFrom(request)))
+
+  // owr-ov-f1 (BLOCKS F15): the office records the supplier's confirmation that came by e-mail, PDF or phone (channel OFFICE).
+  app.post('/purchasing/orders/:purchaseOrderId/confirmation', { schema: recordConfirmationContract }, async (request) => recordConfirmation(request, request.params.purchaseOrderId, request.body, idempotencyKeyFrom(request)))
 
   // B-W2a-52 (SCM-058, SCM-059, SCM-060, SCM-067, SCM-087): changes after the send, expected deliveries, Send n, reminders.
   app.post('/purchasing/orders/:purchaseOrderId/proposal/counter', { schema: counterProposalContract }, async (request) => counterPropose(request, request.params.purchaseOrderId, request.body, idempotencyKeyFrom(request)))

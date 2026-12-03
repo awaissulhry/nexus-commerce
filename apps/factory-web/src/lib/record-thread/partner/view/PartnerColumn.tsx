@@ -202,7 +202,7 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
           return (
             <div key={row.key} className="fw-rt-feed-item" data-day={dayText(dayOf(message.at), today, locale, feedWords)}>
               <MessageRow
-                message={partnerRowOf(message, { names, tones, label: words(email ? 'row.labelEmail' : 'row.label', { who, time }), pinned: pinned.has(message.id) })}
+                message={partnerRowOf(message, { names, tones, label: words(email ? 'row.labelEmail' : 'row.label', { who, time }), pinned: pinned.has(message.id), locale /* owr-s1-c2 */ })}
                 context={{ tones }}
                 actions={{ onJump: quotes ? actions?.onJump : undefined, onOpenFile: open, ...(onPerson && message.source.authorFaceKey ? { onFace: () => onPerson(message.source.authorFaceKey as string) } : {}) }}
                 run={row.run}

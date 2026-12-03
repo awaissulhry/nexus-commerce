@@ -32,7 +32,9 @@ export default defineStage({
       // owr-s4-30 (since #2348 owr-s4-11, the New product window as the design): the field reads "Its name"; its accessible name is the
       // whole question, "The name of the product" (aria-label, products newStyle.nameAria).
       await form.getByRole('textbox', { name: 'The name of the product', exact: true }).fill(STYLE.name)
-      await form.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Jacket', exact: true }).click()
+      // owr-s4-f1 (finish row 1): the Type chips are the factory's own product types (the base seed's SEED-PT-JKT-TOUR "Seed touring jacket",
+      // a JACKET whose one required fact, the CE class, this stage sets).
+      await form.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Seed touring jacket', exact: true }).click()
       const made = await answerOf(page, 'POST', /^\/product\/styles$/, () => press(form.getByRole('button', { name: 'Make the draft' })))
       expect(made.style).toMatchObject({ code: STYLE.autoCode, name: STYLE.name, productType: 'JACKET' })
       await page.waitForURL(/\/products\/styles\/[0-9a-f-]{36}/)
