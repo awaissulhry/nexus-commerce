@@ -7,9 +7,9 @@ import { regionOf, usualPlaceOf, clampPlace, type PageMm, type Place, type Regio
  *
  * Print and start the work: what prints (the design pages of each piece, and one basket card for each basket — or, where the site's
  * switch is off, "Basket cards print at cutting on this site"), the work orders it makes and starts, the problems in words grouped
- * **Must be fixed first** (structure, law, money, holds) · **Warnings** (material, a credit warning, owr-print-override: a made-to-measure
- * piece without its measurements), the reason field only when the material or the measurements warning asks for it (one field, its
- * label naming which), "0 of 3 placed — the code goes to the usual place" (never a stop). The act waits, with words, while the
+ * **Must be fixed first** (structure, law, money, holds) · **Warnings** (material, a credit warning, owr-print-override / owr-ov-b1: the
+ * release's stops this person may pass — a made-to-measure piece without its measurements, a cell the BOM does not cover, a size out of
+ * the range, a cell outside the released scope), the reason field only when a warning asks for it (one field, its label naming which), "0 of 3 placed — the code goes to the usual place" (never a stop). The act waits, with words, while the
  * preview refuses.
  *
  * Print again: nothing starts, the SAME codes; tick pages of each piece and basket cards (from the order: all ticked; a card of a shipped
@@ -48,14 +48,18 @@ export function problemGroupsOf(problems: readonly PrintProblem[]): { readonly m
   return { mustFix: problems.filter((problem) => problem.class !== 'WARN'), warnings: problems.filter((problem) => problem.class === 'WARN') }
 }
 
-type ReasonAsk = Pick<PrintPreview, 'needsMaterialReason' | 'state' | 'refused'> & { readonly needsMeasurementReason?: boolean }
+type ReasonAsk = Pick<PrintPreview, 'needsMaterialReason' | 'state' | 'refused'> & { readonly overrideCodes?: readonly string[] }
 
-/** The reason field shows only when the material warning asks for it, or (owr-print-override) the measurements warning. */
-export const reasonShown = (preview: ReasonAsk): boolean => preview.state === 'READY' && !preview.refused && (preview.needsMaterialReason || preview.needsMeasurementReason === true)
+const codesOf = (preview: Pick<ReasonAsk, 'overrideCodes'>): readonly string[] => preview.overrideCodes ?? []
 
-/** owr-print-override: the reason field's label — the material, the measurements, or both (one field, one reason). */
-export function reasonLabelKeyOf(preview: Pick<ReasonAsk, 'needsMaterialReason' | 'needsMeasurementReason'>): 'start.reason' | 'start.reasonMeasurements' | 'start.reasonBoth' {
-  if (preview.needsMeasurementReason !== true) return 'start.reason'
+/** The reason field shows only when a warning asks for it: the material, or (owr-print-override, owr-ov-b1) a release stop passed. */
+export const reasonShown = (preview: ReasonAsk): boolean => preview.state === 'READY' && !preview.refused && (preview.needsMaterialReason || codesOf(preview).length > 0)
+
+/** The reason field's label — the material, the measurements, both, or any other stop passed (one field, one reason). */
+export function reasonLabelKeyOf(preview: Pick<ReasonAsk, 'needsMaterialReason' | 'overrideCodes'>): 'start.reason' | 'start.reasonMeasurements' | 'start.reasonBoth' | 'start.reasonAnyway' {
+  const codes = codesOf(preview)
+  if (codes.length === 0) return 'start.reason'
+  if (codes.some((code) => code !== 'MEASUREMENTS')) return 'start.reasonAnyway'
   return preview.needsMaterialReason ? 'start.reasonBoth' : 'start.reasonMeasurements'
 }
 
@@ -135,11 +139,12 @@ export function startHeldOf(input: { readonly may: boolean; readonly preview: Pr
   return null
 }
 
-/** The start's body: the version read, and the material reason (owr-print-override: the measurement reason) only when it is asked for. */
+/** The start's body: the version read, the material reason and (owr-ov-b1) the kit's override, each only when it is asked for. */
 export function startBodyOf(preview: ReasonAsk & Pick<PrintPreview, 'version'>, reason: string): StartBody {
   if (!reasonShown(preview)) return { version: preview.version }
   const words = reason.trim()
-  return { version: preview.version, ...(preview.needsMaterialReason ? { materialReason: words } : {}), ...(preview.needsMeasurementReason === true ? { measurementReason: words } : {}) }
+  const codes = codesOf(preview)
+  return { version: preview.version, ...(preview.needsMaterialReason ? { materialReason: words } : {}), ...(codes.length > 0 ? { override: { reason: words, codes: [...codes] } } : {}) }
 }
 
 // ---- Print again ---------------------------------------------------------------------------------------------------------------

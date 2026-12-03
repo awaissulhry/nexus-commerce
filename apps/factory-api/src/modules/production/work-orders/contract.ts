@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { MAX_CELL_PIECES, MAX_CELLS, MAX_LINES } from '@nexus/factory-domain/production/work-orders/cells'
 import { WORK_ORDER_KINDS, WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
 import { CHECK_STATES, RELEASE_CHECKS } from '@nexus/factory-domain/production/work-orders/release'
@@ -375,7 +375,14 @@ export const updateContract = defineContract({
   response: { 200: oneWorkOrder },
 })
 
-const check = output({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), problems: z.array(issue) })
+const check = output({
+  code: z.enum(RELEASE_CHECKS),
+  state: z.enum(CHECK_STATES),
+  message: z.string(),
+  problems: z.array(issue),
+  /** owr-ov-b1 (BLOCKS B13, B14, B16; the override kit): BLOCKED, and this reader may pass every problem of it with a reason ("Release anyway…"). */
+  overridable: z.boolean().optional(),
+})
 
 export const releaseCheckContract = defineContract({
   params: workOrderParams,
@@ -415,7 +422,12 @@ export const releaseCheckContract = defineContract({
 
 export const releaseContract = defineContract({
   params: workOrderParams,
-  body: input({ version, materialOverride: input({ reason: z.string().trim().min(3).max(500) }).optional() }),
+  body: input({
+    version,
+    materialOverride: input({ reason: z.string().trim().min(3).max(500) }).optional(),
+    /** owr-ov-b1 (the override kit): the release's passable stops (BOM_GAP, SIZE_RANGE, RELEASE_SCOPE, MEASUREMENTS) passed with a reason. */
+    override: overrideField().optional(),
+  }),
   response: { 200: oneWorkOrder },
 })
 

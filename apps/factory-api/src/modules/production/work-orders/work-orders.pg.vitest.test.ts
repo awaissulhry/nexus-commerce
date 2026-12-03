@@ -898,3 +898,79 @@ describe('B-OP-024: what a cancel would meet, and a work order with cut pieces i
   })
 })
 // ── end B-OP-024 ──
+
+// ── owr-ov-b1 (design/finish-audit-2026-12-03 BLOCKS B14; the override kit) ──
+/**
+ * The Owner (2026-12-04): "in manufacturing, everything should be able to be overridden". A cell whose size the style no longer
+ * offers (BLOCKS B14) is a stop the person who releases passes with a reason: the record's check marks it `overridable`, the release
+ * answers 409 `override/SIZE_RANGE` without one and goes on with it, every audit row of the act keeping `after.overridden`. A stop
+ * nobody passes beside it (no certificate covers size 54) still refuses as today. The size is taken out of the style's range with the
+ * triggers off (a made-up fact, as a person narrowing the range after the order would); it goes back after each case.
+ */
+describe('owr-ov-b1: a size no longer in the range is released with a reason; a hard stop beside it still refuses', () => {
+  async function withoutSize(size: string, work: () => Promise<void>) {
+    const [style] = await admin<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [A.style])
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`UPDATE "Style" SET sizes = array_remove(sizes, $2) WHERE id = $1`, [A.style, size])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    try {
+      await work()
+    } finally {
+      await admin('SET session_replication_role = replica')
+      try {
+        await admin(`UPDATE "Style" SET sizes = $2 WHERE id = $1`, [A.style, style!.sizes])
+      } finally {
+        await admin('SET session_replication_role = DEFAULT')
+      }
+    }
+  }
+
+  it('the check marks CELLS overridable; without a reason 409 override/SIZE_RANGE; with one released, the reason on the audit row', async () => {
+    const { workOrder } = await draft([{ colour: 'BLK', sizes: { '50': 1 } }])
+    await withoutSize('50', async () => {
+      const check = await releaseCheck(workOrder.id)
+      expect(check.releasable).toBe(false)
+      expect(checkOf(check, 'CELLS')).toMatchObject({ state: 'BLOCKED', overridable: true })
+      // The earlier cases may have promised the leather: a short material keeps its own reason (the planner's), as today.
+      const blocked = check.checks.filter((entry: Json) => entry.state === 'BLOCKED').map((entry: Json) => entry.code)
+      expect(blocked.filter((code: string) => code !== 'MATERIAL')).toEqual(['CELLS'])
+      const material = blocked.includes('MATERIAL') ? { materialOverride: { reason: 'Test: the leather comes on Monday' } } : {}
+      const asked = await release(workOrder.id, material)
+      expect(asked.statusCode, asked.body).toBe(409)
+      expect(asked.json().error).toMatchObject({ code: 'conflict', issues: [{ path: 'override/SIZE_RANGE', message: expect.stringContaining('the size is not in the style') }] })
+      expect((await release(workOrder.id, { ...material, override: { reason: 'no', codes: ['SIZE_RANGE'] } })).statusCode).toBe(400)
+      // A code not named is refused as before.
+      expect((await release(workOrder.id, { ...material, override: { reason: 'The customer asked for one more 50 (made up)', codes: ['BOM_GAP'] } })).json().error.issues).toEqual([{ path: 'override/SIZE_RANGE', message: expect.any(String) }])
+      const reason = 'The customer asked for one more 50 (made up)'
+      const done = await release(workOrder.id, { ...material, override: { reason, codes: ['SIZE_RANGE'] } })
+      expect(done.statusCode, done.body).toBe(200)
+      expect(done.json().workOrder.status).toBe('RELEASED')
+      const [audit] = await admin(`SELECT reason, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'workorders.release'`, [workOrder.id])
+      expect(audit!.after.overridden).toEqual({ codes: ['SIZE_RANGE'], reason })
+      expect(audit!.after.checks).toContainEqual({ code: 'CELLS', state: 'OVERRIDDEN' })
+      // The row's reason is the material's when it asked one, else the override's.
+      expect(audit!.reason).toBe(blocked.includes('MATERIAL') ? 'Test: the leather comes on Monday' : reason)
+    })
+  })
+
+  it('a size out of the range beside a size no certificate covers: refused as today (invalid_state), the override changes nothing', async () => {
+    const { workOrder } = await draft([{ colour: 'BLK', sizes: { '52': 1, '54': 1 } }])
+    await withoutSize('52', async () => {
+      const check = await releaseCheck(workOrder.id)
+      expect(checkOf(check, 'CELLS')).toMatchObject({ state: 'BLOCKED', overridable: true })
+      expect(checkOf(check, 'CERTIFICATE')).toMatchObject({ state: 'BLOCKED', overridable: false })
+      for (const body of [{}, { override: { reason: 'The customer asked for it (made up)', codes: ['SIZE_RANGE'] } }]) {
+        const response = await release(workOrder.id, body)
+        expect(response.statusCode, response.body).toBe(409)
+        const error = response.json().error
+        expect(error.code).toBe('invalid_state')
+        expect(error.issues.map((issue: Json) => issue.path.split('/').at(-1))).toEqual(expect.arrayContaining(['certificate', 'size']))
+      }
+      expect((await admin(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [workOrder.id]))[0]).toEqual({ status: 'DRAFT' })
+    })
+  })
+})
+// ── end owr-ov-b1 ──

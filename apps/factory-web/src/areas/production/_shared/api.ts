@@ -5,6 +5,7 @@ import { HEALTH_REASON_CODES } from '@nexus/factory-domain/production-brand/heal
 import { WAITING_ON as WAITING_ON_LIST } from '@nexus/factory-domain/production-brand/waiting'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 
 /**
  * Every call of the Production office screens (SCR-069 … SCR-073), with the answer's shape checked (zod; unknown fields
@@ -312,7 +313,8 @@ export const releaseCheckSchema = z.object({
   version: z.number(),
   frozen: z.boolean(),
   releasable: z.boolean(),
-  checks: z.array(z.object({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), problems: z.array(issueSchema) })),
+  // owr-ov-b1 (the override kit; BLOCKS B13, B14, B16): `overridable` — BLOCKED, and this reader passes every problem with a reason.
+  checks: z.array(z.object({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), problems: z.array(issueSchema), overridable: z.boolean().optional() })),
   blockers: z.array(issueSchema),
   materials: z.array(
     z.object({
@@ -348,7 +350,8 @@ export async function setCells(api: ApiClient, id: string, body: { version: numb
   return (await api.request('PUT', `/production/work-orders/${encodeURIComponent(id)}/cells`, { body, schema: oneWorkOrder, idempotencyKey: newIdempotencyKey() })).workOrder
 }
 
-export async function releaseWorkOrder(api: ApiClient, id: string, body: { version: number; materialOverride?: { reason: string } }): Promise<WorkOrder> {
+/** owr-ov-b1: `override` — the release's stops passed with a reason ("Release anyway…", the override kit's window). */
+export async function releaseWorkOrder(api: ApiClient, id: string, body: { version: number; materialOverride?: { reason: string }; override?: OverrideInput }): Promise<WorkOrder> {
   return (await api.post(`/production/work-orders/${encodeURIComponent(id)}/release`, { body, schema: oneWorkOrder, idempotencyKey: newIdempotencyKey() })).workOrder
 }
 

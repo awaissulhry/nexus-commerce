@@ -29,6 +29,12 @@ import { scopedCellsCheck, type WorkOrderScope } from '@nexus/factory-domain/pro
 import { workOrderScopeOf } from '../../product/release/scope'
 // B-W2b-368 (XF1:01): a made-to-measure unit is released once its measures are confirmed (the factory review), made-to-measure on.
 import { readUnitCells, unitCellsCheck, type UnitCell } from './mtm-cells'
+// owr-ov-b1 (BLOCKS B11): W1's certificate check honours the compliance gate's own override in force.
+import { certificateOverridden, type CertificateOverride } from '@nexus/factory-domain/production/work-orders/release-overrides'
+import { isCertificateCoverage } from '@nexus/factory-domain/compliance/requirements/rules'
+import { overridesFor } from '../../compliance/gates/facts'
+import { serverClock } from '../../../core/time'
+import { gateRequirements } from '../../compliance/requirements/store'
 import { ORDER_DEPOSIT_ONLY } from '../../sales/deposits/deposits'
 import type { UnusableReason } from '@nexus/factory-domain/planning/usable'
 import { decimalOf, decimalText } from '@nexus/factory-domain/product/units/units'
@@ -287,6 +293,8 @@ export interface ReleaseFacts extends Basics {
   readonly scope: WorkOrderScope | null
   /** B-W2b-368: a MADE_TO_MEASURE work order's cell with its revision and review (null for any other kind). */
   readonly units?: UnitCell[] | null
+  /** owr-ov-b1 (BLOCKS B11): the compliance gate's certificate override of this release in force (null: none). */
+  readonly certificateOverride?: CertificateOverride | null
 }
 
 /**
@@ -323,7 +331,7 @@ export async function repairSpecOf(db: Reader, workOrderId: string, parts: SpecP
  * many drafts; the plan's readiness is read when a material is short (it decides MATERIAL then), always for the record,
  * never for a reader of many drafts that cannot afford a site netting each (Today's held source: W1's material check).
  */
-export async function readReleaseFacts(db: Reader, basics: Basics, date: BusinessDate, plans?: PlanCache, readiness: 'always' | 'whenShort' | 'never' = 'whenShort'): Promise<ReleaseFacts> {
+export async function readReleaseFacts(db: Reader, basics: Basics, date: BusinessDate, plans?: PlanCache, readiness: 'always' | 'whenShort' | 'never' = 'whenShort', now: Date = serverClock.now()): Promise<ReleaseFacts> {
   const { workOrder, style, cells, orders, revision } = basics
   const current = await readReleasedRevision(db, style.id)
   const parts = await readSpecParts(db, revision?.styleId === style.id ? revision.id : null, workOrder.siteId)
@@ -344,14 +352,17 @@ export async function readReleaseFacts(db: Reader, basics: Basics, date: Busines
   const blockers = await readReleaseBlockers(db, workOrder, date, { cache: plans, readiness, short })
   const scope = await workOrderScopeOf(db, revision?.styleId === style.id ? revision : null, style.sizes)
   const units = await readUnitCells(db, workOrder, cells) // B-W2b-368
-  return { ...basics, current, parts, spec, gates, deposits, material, batchSeries, blockers, scope, units }
+  // owr-ov-b1 (BLOCKS B11): read only when the certificate refuses a cell.
+  const certificateOverride = gates.some((gate) => gate.outcome === 'refused') ? await certificateOverrideOf(db, workOrder.id, now) : null
+  return { ...basics, current, parts, spec, gates, deposits, material, batchSeries, blockers, scope, units, certificateOverride }
 }
 
 /**
- * THE release check: the record's checklist and the release's refusal are this one answer. owr-print-override: `measurementOverride`
- * (the print's reason) lets a made-to-measure unit's own CELLS problems pass (./mtm-cells unitCellsCheck).
+ * THE release check: the record's checklist and the release's refusal are this one answer. owr-ov-b1: the stops a person may pass
+ * with a reason stay BLOCKED here (factory-domain work-orders/release-overrides sorts them; the release passes them with the kit);
+ * B11: the compliance gate's override in force passes CERTIFICATE (OVERRIDDEN).
  */
-export function checklistOf(facts: ReleaseFacts, override: { readonly reason: string } | null, measurementOverride: { readonly reason: string } | null = null): ReleaseChecklist {
+export function checklistOf(facts: ReleaseFacts, override: { readonly reason: string } | null): ReleaseChecklist {
   const { style, site, cells, revision, label, current, parts, spec } = facts
   if (facts.workOrder.kind === 'REPAIR') {
     // B-W2a-12 (MES-019): a repair's own answers; its steps at active work centres of the site.
@@ -375,7 +386,7 @@ export function checklistOf(facts: ReleaseFacts, override: { readonly reason: st
   return releaseChecklist([
     revisionCheck(style.id, revision, current),
     labelCheck(revision, revision?.labelTemplateId ? label : null),
-    certificateCheck(facts.gates),
+    certificateOverridden(certificateCheck(facts.gates), facts.certificateOverride ?? null), // owr-ov-b1 (BLOCKS B11)
     workCentresCheck(site.code, parts.steps, parts.variants, cells.map((cell) => ({ colourwayId: cell.colourwayId, size: cell.size, /* B-W2b-340 */ optionValueIds: cell.optionValueIds, label: cellLabel(cell) })), spec.missing),
     bomCheck(revision, spec.gaps),
     // B-W2b-368: a unit's measures confirmed by the factory review and made-to-measure on, as problems of CELLS.
@@ -386,11 +397,23 @@ export function checklistOf(facts: ReleaseFacts, override: { readonly reason: st
         cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), colourwayId: cell.colourwayId, size: cell.size })),
       ),
       facts.units ?? null,
-      measurementOverride,
     ),
     depositCheck(facts.deposits, facts.workOrder.kind), // B-W2b-284: a sample of no order line needs no deposit
     materialReadinessCheck(facts.material, materialReadinessOf(facts.blockers.readiness), override),
     batchCheck(facts.batchSeries),
     holdsCheck(facts.workOrder.number, facts.blockers.holds),
   ])
+}
+
+/**
+ * owr-ov-b1 (BLOCKS B11): the compliance gate's override of this work order's release, in force now, for a certificate-coverage
+ * requirement (a GateEvent OVERRIDDEN: Compliance › the refused release › Override — the requirement's role, a reason, an end). The
+ * gate itself lets the work order pass while it is in force (compliance/gates decide); W1's CERTIFICATE check now does too.
+ */
+export async function certificateOverrideOf(db: Reader, workOrderId: string, now: Date): Promise<CertificateOverride | null> {
+  const overrides = await overridesFor(db, 'WORK_ORDER_RELEASE', 'WorkOrder', workOrderId, now)
+  if (overrides.length === 0) return null
+  const certificate = new Set((await gateRequirements(db)).flatMap((requirement) => (requirement.id !== null && isCertificateCoverage(requirement) && !requirement.lockedBlocks.includes('WORK_ORDER_RELEASE') ? [requirement.id] : [])))
+  const found = overrides.find((entry) => certificate.has(entry.requirementId))
+  return found ? { until: found.until, reason: found.reason } : null
 }

@@ -20,8 +20,22 @@ import type { WorkOrderKind, WorkOrderStatus } from '../work-orders/machine'
  *                  MAX_BUNDLES_PER_MAKE (100): a 114-piece order makes 114 baskets
  */
 
-/** The most baskets one "Print and start the work" makes (the cutting bench's 100 is for a bench's request, not a print). */
-export const MAX_BASKETS_AT_PRINT = 2000
+/**
+ * The most baskets one "Print and start the work" makes (the cutting bench's 100 is for a bench's request, not a print).
+ * owr-ov-b1 (BLOCKS B27): 2000 → 10000 — the print writes them in blocks (MAX_BASKET_BLOCK rows, codes in blocks of 1000), so a big
+ * order of 2400 suits is one print; the preview says it before the press when an order is larger still (tooManyBasketsWords).
+ */
+export const MAX_BASKETS_AT_PRINT = 10_000
+
+/** owr-ov-b1: the baskets one write of the print makes at once. */
+export const MAX_BASKET_BLOCK = 1000
+
+/**
+ * owr-ov-b1 (BLOCKS B27): the words of a print with more baskets than one print makes — the preview's BASKETS problem and the press's
+ * refusal. Before, they named "Make the work orders in parts", which did not help (the print makes every missing work order again).
+ */
+export const tooManyBasketsWords = (count: number): string =>
+  `This print would make ${count} baskets; one print makes at most ${MAX_BASKETS_AT_PRINT}. Turn baskets at print off for this site (its cutting then makes the baskets), or move some lines to another order, then print.`
 
 /** The work order states a basket may be made in (the bundle guard's). */
 export const BASKET_WORK_ORDER_STATUSES = ['RELEASED', 'IN_PROGRESS'] as const satisfies readonly WorkOrderStatus[]

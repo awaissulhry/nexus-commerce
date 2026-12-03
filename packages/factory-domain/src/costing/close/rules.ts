@@ -116,12 +116,29 @@ export function beyondWords(beyond: Beyond, tolerancePct: string): string {
   return `Beyond the ${tolerancePct} % tolerance (${list}): give a reason.`
 }
 
-/** The person's choice against the figures: null when it fits, else the refusal. */
+/**
+ * The person's choice against the figures: null when it fits, else the refusal. owr-ov-b1 (BLOCKS B53): a reason given within the
+ * tolerance is never refused — it is kept in words (closeReasonOf); REASON_NOT_NEEDED stays in the list for older answers only.
+ */
 export function reasonRefusal(beyond: Beyond, reasonCode: string | null | undefined, reasonNote: string | null | undefined, tolerancePct: string): { readonly code: CloseRefusal; readonly message: string } | null {
   if (beyond.any && !reasonCode) return { code: 'REASON_NEEDED', message: beyondWords(beyond, tolerancePct) }
-  if (!beyond.any && reasonCode) return { code: 'REASON_NOT_NEEDED', message: `Within the ${tolerancePct} % tolerance: the close takes no reason (words go in the note).` }
-  if (reasonCode && NOTE_NEEDED.has(reasonCode as CloseReason) && !(reasonNote ?? '').trim()) return { code: 'NOTE_NEEDED', message: 'Say the reason in words.' }
+  if (beyond.any && reasonCode && NOTE_NEEDED.has(reasonCode as CloseReason) && !(reasonNote ?? '').trim()) return { code: 'NOTE_NEEDED', message: 'Say the reason in words.' }
   return null
+}
+
+/** The close note's longest words (the database's and the contract's). */
+export const CLOSE_NOTE_MAX = 1000
+
+/**
+ * owr-ov-b1 (BLOCKS B53: "Within the 5 % tolerance: the close takes no reason" refused extra words): what the close keeps. Beyond the
+ * tolerance the reason code and the note as given. Within it the database keeps no code (WorkOrderClose: a code exactly when a figure is
+ * beyond), so a code given anyway is kept in words, before the note: "Fewer garments made than planned. Closed after the fair".
+ */
+export function closeReasonOf(beyond: Pick<Beyond, 'any'>, reasonCode: string | null | undefined, reasonNote: string | null | undefined): { readonly reasonCode: string | null; readonly reasonNote: string | null } {
+  const note = reasonNote?.trim() ? reasonNote.trim() : null
+  if (beyond.any || !reasonCode) return { reasonCode: reasonCode ?? null, reasonNote: note }
+  const said = (CLOSE_REASON_WORDS as Readonly<Record<string, string>>)[reasonCode] ?? reasonCode
+  return { reasonCode: null, reasonNote: [said, note].filter((words): words is string => words !== null).join(' ').slice(0, CLOSE_NOTE_MAX) }
 }
 
 /** Whether a live close may still be undone by this person now (the closer, within UNDO_SECONDS). */

@@ -228,6 +228,7 @@
     "open_one": "{count} check open",
     "open_other": "{count} checks open",
     "overrideHint": "Only material is short: the planner may release with a reason (the floor then waits for the stock).",
+    "anywayHint": "These checks can be passed: Release asks why you go on anyway, and the history keeps the reason.",
     "notFrozen": "Not frozen yet: the release freezes the revision, the operations and the planned materials.",
     "frozen": "Frozen spec",
     "frozenAt": "Frozen {when}",
@@ -293,6 +294,7 @@
     },
     "CERTIFICATE": {
       "OK": "A valid certificate covers every colourway and size today.",
+      "OVERRIDDEN": "No valid certificate today: the compliance override of this release lets it go; the label, the final release and the shipment still need it.",
       "NOT_REQUIRED": "No certificate is needed for this style.",
       "BLOCKED": "No valid certificate covers every size today (Reg. (EU) 2016/425)."
     },
@@ -724,6 +726,7 @@
     "reasonHint": "3 to 500 characters; kept with the release.",
     "reasonShort": "Say why in 3 to 500 characters",
     "go": "Release",
+    "anyway": "Release anyway",
     "refused_one": "The release check holds it: {count} check changed since the page read it. See Overview.",
     "refused_other": "The release check holds it: {count} checks changed since the page read it. See Overview."
   },

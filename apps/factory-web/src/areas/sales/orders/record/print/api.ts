@@ -31,8 +31,11 @@ export const previewSchema = z.object({
   problems: z.array(problemSchema),
   refused: z.boolean(),
   needsMaterialReason: z.boolean(),
-  /** owr-print-override: a made-to-measure piece without its measurements (the MEASUREMENTS warning) asks a reason too. */
-  needsMeasurementReason: z.boolean().default(false),
+  /**
+   * owr-print-override, owr-ov-b1 (the override kit): the release's stops this person may pass, listed as warnings (BOM_GAP, SIZE_RANGE,
+   * RELEASE_SCOPE, MEASUREMENTS): the one reason field asks why, and the start names them in `override: { reason, codes }`.
+   */
+  overrideCodes: z.array(z.string()).default([]),
   /** count 0 while the switch is off. */
   baskets: z.object({ count: z.number(), lines: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), baskets: z.number() })) }),
   pages: z.array(
@@ -73,8 +76,8 @@ export interface StartBody {
   readonly version: number
   /** MATERIAL goes on with a reason (today's materialOverride.reason); absent when no MATERIAL warning. */
   readonly materialReason?: string
-  /** owr-print-override: MEASUREMENTS goes on with a reason (the release's measurementOverride); absent when no MEASUREMENTS warning. */
-  readonly measurementReason?: string
+  /** owr-ov-b1 (the override kit): the preview's `overrideCodes` with the same reason; absent when there are none. */
+  readonly override?: { readonly reason: string; readonly codes: readonly string[] }
 }
 
 export const startedSchema = z.object({ printId: z.string(), orderId: z.string(), workOrders: z.array(z.object({ id: z.string(), number: z.string() })), baskets: z.number(), version: z.number() })

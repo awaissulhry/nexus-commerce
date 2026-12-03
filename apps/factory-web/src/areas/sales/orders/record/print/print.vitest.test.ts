@@ -46,7 +46,7 @@ const PREVIEW: PrintPreview = {
   problems: [],
   refused: false,
   needsMaterialReason: false,
-  needsMeasurementReason: false,
+  overrideCodes: [],
   baskets: { count: 13, lines: [{ salesOrderLineId: 'line-1', label: 'Race suit', baskets: 12 }, { salesOrderLineId: 'line-2', label: 'Gloves', baskets: 1 }] },
   pages: [
     { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: 2, placed: true, contentType: 'application/pdf', measurement: { fileId: 'file-1m', contentType: 'image/png' } },
@@ -80,21 +80,29 @@ describe('Print and start the work: refused / warn / ready', () => {
     expect(startBodyOf(warn, '  Leather comes on Monday ')).toEqual({ version: 7, materialReason: 'Leather comes on Monday' })
   })
 
-  // owr-print-override (the Owner, 2026-12-04: "I should be able to print anyway"): a made-to-measure piece without its measurements is a
-  // warning that asks a reason in the SAME one field; its label names what is missing.
-  it('a made-to-measure piece without its measurements warns, asks one reason, and sends it as the measurement reason (and the material one too)', () => {
+  // owr-print-override + owr-ov-b1 (the Owner, 2026-12-04: "everything should be able to be overridden"): a release stop this person may
+  // pass is a warning that asks a reason in the SAME one field; its label names what is missing; the start sends the kit's override.
+  it('a made-to-measure piece without its measurements warns, asks one reason, and sends it as the override (and as the material reason too)', () => {
     const UNIT = { code: 'MEASUREMENTS', class: 'WARN' as const, workOrderNumber: null, words: 'BLK 52 (made to measure for Test Rider): DEMO-SUIT-01 has no measurement template.' }
-    const warn = { ...PREVIEW, problems: [UNIT], needsMeasurementReason: true }
+    const warn = { ...PREVIEW, problems: [UNIT], overrideCodes: ['MEASUREMENTS'] }
     expect(startStateOf(warn)).toBe('warn')
     expect(problemGroupsOf(warn.problems)).toEqual({ mustFix: [], warnings: [UNIT] })
     expect(reasonShown(warn)).toBe(true)
     expect(reasonLabelKeyOf(warn)).toBe('start.reasonMeasurements')
     expect(startHeldOf({ may: true, preview: warn, reason: '', busy: false })).toEqual({ key: 'held.reason', params: { min: 3 } })
-    expect(startBodyOf(warn, ' We print the design only ')).toEqual({ version: 7, measurementReason: 'We print the design only' })
+    expect(startBodyOf(warn, ' We print the design only ')).toEqual({ version: 7, override: { reason: 'We print the design only', codes: ['MEASUREMENTS'] } })
     const both = { ...warn, problems: [UNIT, MATERIAL], needsMaterialReason: true }
     expect(reasonLabelKeyOf(both)).toBe('start.reasonBoth')
-    expect(startBodyOf(both, 'Both on their way')).toEqual({ version: 7, materialReason: 'Both on their way', measurementReason: 'Both on their way' })
+    expect(startBodyOf(both, 'Both on their way')).toEqual({ version: 7, materialReason: 'Both on their way', override: { reason: 'Both on their way', codes: ['MEASUREMENTS'] } })
     expect(reasonLabelKeyOf({ ...PREVIEW, needsMaterialReason: true })).toBe('start.reason')
+  })
+
+  it('owr-ov-b1: a BOM gap or a size out of range asks "Why do you start anyway?" and names every code', () => {
+    const GAP = { code: 'BOM_GAP', class: 'WARN' as const, workOrderNumber: null, words: 'BLK 60: line 9 has no quantity for size 60.' }
+    const warn = { ...PREVIEW, problems: [GAP], overrideCodes: ['BOM_GAP', 'MEASUREMENTS'] }
+    expect(reasonLabelKeyOf(warn)).toBe('start.reasonAnyway')
+    expect(startBodyOf(warn, 'Leather is cut by hand')).toEqual({ version: 7, override: { reason: 'Leather is cut by hand', codes: ['BOM_GAP', 'MEASUREMENTS'] } })
+    expect(startBodyOf({ ...warn, refused: true }, 'ignored')).toEqual({ version: 7 })
   })
 
   it('ready: no reason field, the body is the version only; printed and not confirmed say why; the right first', () => {

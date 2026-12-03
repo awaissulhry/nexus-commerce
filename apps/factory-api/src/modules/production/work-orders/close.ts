@@ -5,7 +5,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { closeBody, closeRecordView, splitView, type CloseBody, type CloseRecordView, type SplitView } from '@nexus/factory-domain/costing/close/contracts'
 import { WORKORDERS_REOPEN } from '@nexus/factory-domain/costing/close/permissions'
-import { CLOSE_WAITS, reasonRefusal } from '@nexus/factory-domain/costing/close/rules'
+import { CLOSE_WAITS, closeReasonOf, reasonRefusal } from '@nexus/factory-domain/costing/close/rules'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { moveChange } from '@nexus/factory-domain/production/work-orders/machine'
@@ -37,7 +37,8 @@ import { officeWorkOrder, todayOfCommand } from './work-orders'
  *   3. the actuals go to costing: under the work order's costing lock, what its ledger lacks is posted first (the same
  *      writer as the worker's, costing/actual/post)
  *   4. planned against actual (costing/close/facts) judged against the company's close tolerance: a reason code exactly
- *      when a figure is beyond it (REASON_NEEDED / REASON_NOT_NEEDED, OTHER with words: NOTE_NEEDED)
+ *      when a figure is beyond it (REASON_NEEDED, OTHER with words: NOTE_NEEDED); owr-ov-b1 (BLOCKS B53): a reason given within it is
+ *      kept in words in the note, never refused
  *   5. while the company's figures for the accountant are on (GATE-ACCOUNTANT): nothing may still wait to post
  *      (COSTS_WAITING) and today may not be in the accountant's HARD lock (LOCKED)
  *   6. the WorkOrderClose row; while the figures are on, the cost close (costing/close/settle: the variance split, its
@@ -81,6 +82,8 @@ export async function closeWorkOrder(caller: CommandCaller, workOrderId: string,
       const facts = await closeFactsOf(tx, costed, now)
       const refusal = reasonRefusal(facts.beyond, body.reasonCode, body.reasonNote, facts.tolerancePct)
       if (refusal) throw refused(refusal.code, refusal.message)
+      // owr-ov-b1 (BLOCKS B53): within the tolerance a reason given anyway is kept in words in the note (never refused).
+      const kept = closeReasonOf(facts.beyond, body.reasonCode, body.reasonNote)
       if (facts.settles) {
         if (waiting.length > 0) throw refused('COSTS_WAITING', `The cost close freezes the actual cost, so nothing may still wait to post: ${waiting.map((row) => row.words).join(' ')}`)
         const lock = await hardLockWords(tx, costed.companyId, businessDate(now))
@@ -97,8 +100,8 @@ export async function closeWorkOrder(caller: CommandCaller, workOrderId: string,
           ...facts.figures,
           currency: costed.currency,
           tolerancePct: facts.tolerancePct,
-          reasonCode: body.reasonCode ?? null,
-          reasonNote: body.reasonNote ?? null,
+          reasonCode: kept.reasonCode,
+          reasonNote: kept.reasonNote,
           closedAt: now,
           closedById: context.actorId,
           createdAt: now,
@@ -120,7 +123,7 @@ export async function closeWorkOrder(caller: CommandCaller, workOrderId: string,
           status: 'CLOSED',
           closedAt: toUtcIso(now),
           closeId,
-          reasonCode: body.reasonCode ?? null,
+          reasonCode: kept.reasonCode,
           ...facts.figures,
           plannedMaterialCost: markMoney('cost', facts.figures.plannedMaterialCost),
           actualMaterialCost: markMoney('cost', facts.figures.actualMaterialCost),
@@ -128,7 +131,7 @@ export async function closeWorkOrder(caller: CommandCaller, workOrderId: string,
           beyond: facts.beyond,
           settled: settlement !== null,
         },
-        ...(body.reasonNote ? { reason: body.reasonNote } : {}),
+        ...(kept.reasonNote ? { reason: kept.reasonNote } : {}),
       })
       const event = { subject: current.id, companyId: current.companyId, siteId: current.siteId }
       tools.emit({ ...event, type: 'workorder.status_changed', payload: { workOrderId: current.id, number: current.number, partyId: current.partyId /* B-PR-09 */, from: current.status, to: 'CLOSED' } })

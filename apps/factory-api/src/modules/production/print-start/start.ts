@@ -2,9 +2,12 @@ import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
-import { basketsAtPrint, MAX_BASKETS_AT_PRINT } from '@nexus/factory-domain/production/baskets/at-print'
+import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
+// owr-ov-b1 (BLOCKS B13, B14, B16; the override kit): the release's passable stops, named with one reason.
+import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { RELEASE_OVERRIDE_WORDS } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { shareBasketsAtPrint } from '@nexus/factory-domain/production/order-teams/at-print'
-import { MATERIAL_REASON_WORDS, MEASUREMENT_REASON_WORDS, PRINT_REFUSED_WORDS, printProblems, type WorkOrderChecks } from '@nexus/factory-domain/production/print-start/checks'
+import { MATERIAL_REASON_WORDS, PRINT_REFUSED_WORDS, printProblems, type WorkOrderChecks } from '@nexus/factory-domain/production/print-start/checks'
 import { notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -13,7 +16,7 @@ import { withGateRecords } from '../../compliance/gates/gate'
 import { withCreditHolds } from '../../sales/credit/check'
 import { stampOrderPictureForFloor } from '../../sales/orders/floor-picture'
 import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
-import { releaseInCommand } from '../work-orders/release'
+import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
 import { basketsAtPrintBySite, designFilesOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, workOrdersOf } from './store'
@@ -31,9 +34,9 @@ import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
  *      (createWorkOrderInCommand, right 'PRINT'); lines with no site where the company has several plants: refused in words
  *   4. today's release checks of every DRAFT, listed at once: law, money, structure, hold refuse (409, each problem an issue
  *      `problem/<CODE>`); a material shortage goes on only with `materialReason` (today's materialOverride.reason); owr-print-override
- *      (the Owner, 2026-12-04: "I should be able to print anyway … everything should be able to be overridden"): a made-to-measure unit
- *      without its measurements (MEASUREMENTS: no template, made-to-measure not started, measures not reviewed) goes on only with
- *      `measurementReason` (the release's measurementOverride) — its draft is made all the same in step 3
+ *      and owr-ov-b1 (the Owner, 2026-12-04: "everything should be able to be overridden"): a release stop this person may pass
+ *      (work-orders/release-overrides: BOM_GAP, SIZE_RANGE, RELEASE_SCOPE with product.bom.release, MEASUREMENTS — a made-to-measure
+ *      unit's draft is made all the same in step 3) goes on only with `override: { reason, codes }` naming every one (the kit)
  *   5. each DRAFT released (releaseInCommand: today's release, moved not changed — its credit gate and compliance gate included)
  *   6. the order picture shared with the floor of each site it released on (stampOrderPictureForFloor: else the floor never sees it)
  *   7. where the site makes baskets at print (ProductionSettings.basketsAtPrint): the baskets of the work orders released here
@@ -41,10 +44,10 @@ import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
  *      tenant's BUNDLE counter in blocks of ≤ 1000 — and NO production.bundle_created (the brand keeper reads it as CUTTING; the
  *      bench's attach emits it when the cuts go on). Elsewhere no basket: the cards say "Basket cards print at cutting on this site".
  *   8. the open OrderTeam rows that split the work take their baskets (shareBasketsAtPrint), in line order
- *   9. ONE audit row on the SalesOrder (owr-print-override: with the reasons and `warnings`, every warning the print went on past),
- *      the event production.order_print_started (ids only); a warning gone past with a reason (MATERIAL, MEASUREMENTS) is noted as
- *      the override kit notes it (owr-b-61 core/command `tools.overridden`): `after.overridden = { codes, reason }` on every audit row
- *      of the print
+ *   9. ONE audit row on the SalesOrder (owr-print-override: with `warnings`, every warning the print went on past), the event
+ *      production.order_print_started (ids only); a warning gone past with a reason (MATERIAL, and the kit's codes passed by each
+ *      release) is the override kit's note (owr-b-61 core/command `tools.overridden`): `after.overridden = { codes, reason }` on every
+ *      audit row of the print
  * The order moves to IN_PRODUCTION later, as today (the handler sales.ordersFollowWorkOrders on workorder.released).
  */
 
@@ -52,8 +55,8 @@ export interface PrintAndStartInput {
   readonly version?: number | undefined
   /** Why the work starts with a material short (asked when the checks found a shortage). */
   readonly materialReason?: string | undefined
-  /** owr-print-override: why a made-to-measure piece starts without its measurements (asked when the checks found MEASUREMENTS). */
-  readonly measurementReason?: string | undefined
+  /** owr-ov-b1 (the override kit): the release's passable stops the preview listed (`overrideCodes`), named with one reason. */
+  readonly override?: OverrideInput | undefined
 }
 
 /** A refusal of the print in words (409): its code as `refusal/<CODE>`, or every problem as `problem/<CODE>`. */
@@ -67,7 +70,6 @@ const NO_CHANGE: ChangeWorkOrderSource = { changeId: 'print-and-start', inComman
 export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string) {
   const { order, context } = await printOrder(caller, orderId)
   const reason = body.materialReason?.trim() ? body.materialReason.trim() : null
-  const measurementReason = body.measurementReason?.trim() ? body.measurementReason.trim() : null
   const { result } = await withCreditHolds(caller, idempotencyKey, () =>
     withGateRecords(caller, idempotencyKey, () =>
       command(caller, { name: 'production.printAndStart', idempotencyKey, input: { orderId, ...body }, record: { type: 'SalesOrder', id: order.id, expectedVersion: body.version } }, async (tools) => {
@@ -92,14 +94,19 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // 3. + 4. The missing DRAFTs, as "Make work orders…" makes them, and today's release checks of every DRAFT — the ONE rule the
         // preview reads too (owr-s3-27: printChecksInCommand).
         const { drafts, checks } = await printChecksInCommand(tools, context, current, lines)
-        const answer = printProblems(checks)
+        const answer = printProblems(checks, [], releaseRightsOf(context, current.companyId))
         const issuesOf = (problems: typeof answer.problems): Issue[] => problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.workOrderNumber ? `${problem.workOrderNumber}: ${problem.words}` : problem.words }))
         if (answer.refused) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, issuesOf(answer.problems))
         if (answer.needsMaterialReason && reason === null) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems))
-        if (answer.needsMeasurementReason && measurementReason === null) throw new DomainError('conflict', MEASUREMENT_REASON_WORDS.en, issuesOf(answer.problems))
+        // owr-ov-b1: every passable stop named in the kit's override, with a reason (each release passes its own with it).
+        if (overrideOutcome(answer.overrideCodes.map((code) => ({ code, words: code, overridable: true })), body.override).refused.length > 0) {
+          throw new DomainError('conflict', RELEASE_OVERRIDE_WORDS.en, issuesOf(answer.problems))
+        }
+        // The material shortage gone past with its reason: the override kit's note on every audit row of the print.
+        if (answer.needsMaterialReason) tools.overridden({ codes: ['MATERIAL'], reason: reason! })
 
-        // 5. Each DRAFT released, today's release (a shortage passes with the reason; a unit without its measurements with its own).
-        const overrides = { ...(reason ? { materialOverride: { reason } } : {}), ...(measurementReason ? { measurementOverride: { reason: measurementReason } } : {}) }
+        // 5. Each DRAFT released, today's release (a shortage passes with its reason; the passable stops with the kit's).
+        const overrides = { ...(reason ? { materialOverride: { reason } } : {}), ...(answer.overrideCodes.length > 0 && body.override ? { override: body.override } : {}) }
         for (const draft of drafts) await releaseInCommand(tools, context, draft.id, overrides, { bumpVersion: true })
 
         // 6. The order picture for the floor of each site it released on.
@@ -124,20 +131,17 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // owb-ss6 6.4 (b): the order keeps each line's structure (OrderLineStructureKept): a later rule change changes nothing on it.
         await keepStructuresInCommand(tx, current, context.actorId, tools.now)
 
-        // 9. One audit row, one event. owr-print-override: the row names every warning the print went on past (`warnings`); the ones
-        // passed with a reason are the override kit's note on every row of the print (owr-b-61: `after.overridden = { codes, reason }`).
+        // 9. One audit row, one event. The row names every warning the print went on past (`warnings`); the ones passed with a reason
+        // are the override kit's note on every row of the print (owr-b-61: `after.overridden = { codes, reason }`).
         const workOrders = drafts.map((draft) => ({ id: draft.id, number: draft.number }))
         const warnings = answer.problems.filter((problem) => problem.class === 'WARN').map((problem) => ({ code: problem.code, workOrderNumber: problem.workOrderNumber, words: problem.words }))
-        const why = [...new Set([answer.needsMaterialReason ? reason : null, answer.needsMeasurementReason ? measurementReason : null].filter((words): words is string => words !== null))].join(' · ')
-        const passed = [...(answer.needsMaterialReason ? ['MATERIAL'] : []), ...(answer.needsMeasurementReason ? ['MEASUREMENTS'] : [])]
-        if (passed.length > 0) tools.overridden({ codes: passed, reason: why })
         tools.audit({
           action: 'production.printAndStart',
           recordType: 'SalesOrder',
           recordId: current.id,
           companyId: current.companyId,
-          after: { printId, workOrders, baskets: made.length, materialReason: reason, measurementReason, warnings, teams: Object.fromEntries([...shares].map(([teamId, ids]) => [teamId, ids.length])) },
-          ...(reason || measurementReason ? { reason: [...new Set([reason, measurementReason].filter((words): words is string => words !== null))].join(' · ') } : {}),
+          after: { printId, workOrders, baskets: made.length, materialReason: reason, warnings, teams: Object.fromEntries([...shares].map(([teamId, ids]) => [teamId, ids.length])) },
+          ...(reason ? { reason } : {}),
         })
         tools.emit({ type: 'production.order_print_started', subject: current.id, companyId: current.companyId, payload: { salesOrderId: current.id, printId, workOrderIds: workOrders.map((entry) => entry.id), baskets: made.length, partyId: current.partyId } })
         return { printId, orderId: current.id, workOrders, baskets: made.length, version: tools.record!.version }
@@ -190,7 +194,7 @@ export async function printChecksInCommand(
   for (const workOrder of await workOrdersOf(tx, lines.map((line) => line.id))) {
     const header = (await readWorkOrder(tx, workOrder.id))!
     if (!beforeRelease(header)) continue
-    const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools))
+    const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools), undefined, 'whenShort', tools.now)
     checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null) })
     drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, companyId: header.companyId, labelTemplateId: facts.label?.id ?? null, made: !before.has(workOrder.id) })
   }
@@ -225,7 +229,7 @@ async function makeBasketsInCommand(
   if (!plan.ok) {
     const words =
       plan.refusal.code === 'TOO_MANY'
-        ? `This print would make ${plan.refusal.count} baskets; one print makes at most ${MAX_BASKETS_AT_PRINT}. Make the work orders in parts (Make work orders…).`
+        ? tooManyBasketsWords(plan.refusal.count ?? 0) // owr-ov-b1 (BLOCKS B27): the preview says the same before the press
         : plan.refusal.code === 'ALREADY_MADE'
           ? 'A cell of these work orders has baskets already: use Print again… to print their cards.'
           : 'A work order of this order is not released: the baskets are made once it is.'
@@ -253,6 +257,7 @@ async function makeBasketsInCommand(
     updatedAt: tools.now,
     createdById,
   }))
-  await tx.bundle.createMany({ data: rows })
+  // owr-ov-b1 (BLOCKS B27): written in blocks, so a large print stays one command of modest statements.
+  for (let start = 0; start < rows.length; start += MAX_BASKET_BLOCK) await tx.bundle.createMany({ data: rows.slice(start, start + MAX_BASKET_BLOCK) })
   return rows.map((row) => ({ id: row.id, workOrderId: row.workOrderId, workOrderSizeId: row.workOrderSizeId, quantity: row.quantity }))
 }
