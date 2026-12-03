@@ -74,6 +74,11 @@ export interface BulkRefusal {
    * MATERIAL, …), for `held`; the screen says each in its own words. Absent: the code and status say it all.
    */
   readonly reasons?: readonly string[] | null
+  /**
+   * owr-ov-b2 (BLOCKS B19; the override kit): every reason is one this person may pass with a reason — the screen offers the record's
+   * own "… as is…" for the row (its single command and the kit's window); the bulk itself gives no reason.
+   */
+  readonly passable?: boolean
 }
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/

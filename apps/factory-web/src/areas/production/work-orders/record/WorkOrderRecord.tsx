@@ -632,7 +632,7 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
           if (next?.kind === 'reprint') setReprint(null)
         },
         onRelease: (overrideReason) => releaseNow(overrideReason, null),
-        onMove: (move) => void write(() => moveWorkOrder(api, workOrderId, move, version()), 'workOrder', `notice.${move}`),
+        onMove: (move, override) => void write(() => moveWorkOrder(api, workOrderId, move, version(), override), 'workOrder', `notice.${move}`),
         onCancel: (reason) => void write(() => cancelWorkOrder(api, workOrderId, version(), reason), 'workOrder', 'notice.cancelled'),
         onSaveDetails: (details) => {
           dirty.current.delete('details')

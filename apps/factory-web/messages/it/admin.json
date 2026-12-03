@@ -1872,6 +1872,7 @@
     "orders_manage": "Lavorare sugli ordini clienti",
     "orders_close": "Chiudere un ordine spedito non saldato",
     "orders_waive": "Rinunciare all’acconto di un ordine o a una scadenza prima della spedizione",
+    "orders_freeze_override": "Modificare comunque un ordine dove una regola di blocco lo ferma definitivamente alla fase raggiunta dalla produzione, con un motivo tenuto nello storico",
     "orders_moneyPlan": "Cambiare a mano il piano di pagamento di un ordine: l’acconto, le rate, le loro scadenze e i termini di pagamento",
     "orders_view_own": "Vedere solo gli ordini in cui la persona è coinvolta: messa sull’ordine o chiamata per un aiuto sul design",
     "privacy_view": "Vedere gli adempimenti privacy della società",

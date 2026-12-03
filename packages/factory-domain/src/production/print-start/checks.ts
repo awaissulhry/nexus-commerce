@@ -58,6 +58,7 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   SIZE_RANGE: 'WARN',
   RELEASE_SCOPE: 'WARN',
   MEASUREMENTS: 'WARN',
+  NO_LABEL: 'WARN', // owr-ov-b2 (BLOCKS B10)
 })
 
 /** One problem as the preview lists it and the refusal answers it (the Shape of build/briefs/owb-ss2.md). */

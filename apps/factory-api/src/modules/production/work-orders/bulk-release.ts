@@ -8,7 +8,8 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayOn, officeContextOf } from './access'
 import { checklistOf, readBasics, readReleaseFacts } from './facts'
-import { ReleaseBlockedError, releaseWorkOrder } from './release'
+import { ReleaseBlockedError, releaseRightsOf, releaseWorkOrder } from './release'
+import { releaseOverrides } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { newPlanCache } from './release/blockers'
 import { workOrderWhere } from './scope'
 import { HEADER } from './store'
@@ -41,6 +42,8 @@ export interface ReleaseRow {
   readonly partyId: string | null
   /** The codes of the release checks that block it now (empty: releasable, or not before its release). */
   readonly blocking: readonly ReleaseCheckCode[]
+  /** owr-ov-b2 (BLOCKS B19): every stop that holds it is one this person passes with a reason (the record's "Release as is…"). */
+  readonly passable?: boolean
 }
 
 /** The rows of a bulk release, as the caller may see them now. */
@@ -58,8 +61,15 @@ export async function releaseRowsFor(caller: CommandCaller, ids: readonly string
     const out: ReleaseRow[] = []
     for (const row of rows) {
       let blocking: ReleaseCheckCode[] = []
-      if (beforeRelease(row) && mayOn(context, WORKORDERS_RELEASE, row)) blocking = blockingCodes(checklistOf(await readReleaseFacts(client, await readBasics(client, row), today, plans), null).checks)
-      out.push({ id: row.id, number: row.number, status: row.status, heldFromStatus: row.heldFromStatus, version: row.version, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId, blocking })
+      let passable = false
+      if (beforeRelease(row) && mayOn(context, WORKORDERS_RELEASE, row)) {
+        const checklist = checklistOf(await readReleaseFacts(client, await readBasics(client, row), today, plans), null)
+        blocking = blockingCodes(checklist.checks)
+        // owr-ov-b2 (BLOCKS B19): held only by stops this person passes with a reason (a short material has its own: not passable here).
+        const sorted = releaseOverrides(checklist, releaseRightsOf(context, row.companyId))
+        passable = blocking.length > 0 && sorted.hard.length === 0 && sorted.warnings.length > 0
+      }
+      out.push({ id: row.id, number: row.number, status: row.status, heldFromStatus: row.heldFromStatus, version: row.version, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId, blocking, passable })
     }
     return out
   })
@@ -72,7 +82,7 @@ export async function releaseRow(caller: CommandCaller, row: ReleaseRow, version
     return { ...row, status: workOrder.status, heldFromStatus: null, version: workOrder.version, blocking: [] }
   } catch (error) {
     // owr-ov-b1: a row held only by stops a person passes with a reason (the override kit) stays held in bulk, as before: a bulk
-    // release gives no reason (BLOCKS B19, not built) — the record's "Release anyway…" does.
+    // release gives no reason — its screen offers the record's "Release as is…" per row (BLOCKS B19, `passable`).
     if (error instanceof OverrideNeededError) throw new ReleaseBlockedError(error.message, error.issues ?? [], [...row.blocking])
     throw error
   }

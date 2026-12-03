@@ -38,6 +38,7 @@ export { WAITING_ON, type WaitingOn } from '@nexus/factory-domain/production-bra
 export { SUPERVISOR_MARKS, type SupervisorMark } from '@nexus/factory-domain/production-brand/supervisor'
 import { BRAND_STAGES as STAGES } from '@nexus/factory-domain/production-brand/stages'
 import { BRAND_HEALTHS as HEALTHS } from '@nexus/factory-domain/production-brand/health'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { WAITING_ON as WAITS } from '@nexus/factory-domain/production-brand/waiting'
 import { SUPERVISOR_MARKS as MARKS } from '@nexus/factory-domain/production-brand/supervisor'
 /** The parts a reader without workorders.view over the order does not get (null, named in `withheld`): the API's PRODUCTION_WITHHELD. */
@@ -1084,6 +1085,8 @@ export interface AmendBody {
   extraOutcome?: ExtraOutcome | null
   /** F-OP-110 (B-OP-015): another delivery address of the order's customer (sent only when one is picked; it may move alone). */
   shipToAddressId?: string
+  /** owr-ov-b2 (BLOCKS B45; the override kit): "Change anyway" — a freeze rule's lock for good passed with a reason (FROZEN). */
+  override?: OverrideInput
 }
 
 // ---- F-OP-106 (order page N2; 13-backend §1.2–1.3, B-OP-012 / B-OP-013): what an office change does to the work orders ----
@@ -1224,6 +1227,8 @@ export function addOrderCharge(api: ApiClient, orderId: string, body: { readonly
 
 export const amendPreviewSchema = z.object({
   ok: z.boolean(),
+  /** owr-ov-b2 (BLOCKS B45): every refused change is locked for good and this reader may change it anyway (Save asks why). */
+  frozenPassable: z.boolean().optional(),
   revision: z.number(),
   version: z.number(),
   problems: z.array(issueSchema),

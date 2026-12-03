@@ -160,7 +160,8 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     // B-W2b-304: every customer whose order lines it makes, over its credit limit where the company holds: 409 in words.
     await creditGateInCommand(tools, { step: 'RELEASE', recordType: 'WorkOrder', recordId: current.id, label: `Work order ${current.number}`, companyId: current.companyId, partyIds: facts.cells.flatMap((cell) => (cell.partyId ? [cell.partyId] : [])) })
     const revision = facts.revision!
-    const label = facts.label!
+    // owr-ov-b2 (BLOCKS B10): null — its revision names no label, passed with a reason (NO_LABEL); the database lets it carry none.
+    const label = facts.label
     const overridden = checklist.checks.find((check) => check.code === 'MATERIAL' && check.state === 'OVERRIDDEN') ?? null
 
     // The frozen spec: the draft's planned materials (if any) replaced by the ones built now, and its stored operations
@@ -202,7 +203,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     }
     await tx.workOrder.update({
       where: { id: current.id },
-      data: { status: 'RELEASED', labelTemplateId: label.id, batchNumber: batch.formatted, releasedAt: now, releasedById: actorId },
+      data: { status: 'RELEASED', labelTemplateId: label?.id ?? null, batchNumber: batch.formatted, releasedAt: now, releasedById: actorId },
       select: { id: true },
     })
 
@@ -220,7 +221,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
         batchNumber: batch.formatted,
         styleRevisionId: revision.id,
         revision: revision.revision,
-        labelTemplateId: label.id,
+        labelTemplateId: label?.id ?? null,
         cells: facts.cells.length,
         pieces,
         operations: facts.spec.operations.length,
@@ -244,7 +245,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
         siteId: current.siteId,
         styleId: current.styleId,
         styleRevisionId: revision.id,
-        labelTemplateId: label.id,
+        labelTemplateId: label?.id ?? null,
         salesOrderIds: facts.orders.map((order) => order.id),
         cells: facts.cells.length,
         pieces,

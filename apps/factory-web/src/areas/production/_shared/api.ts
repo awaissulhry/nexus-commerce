@@ -359,8 +359,9 @@ export async function releaseWorkOrder(api: ApiClient, id: string, body: { versi
 // B-W2b-424: the close is work-orders/close/api.ts (planned against actual, a reason beyond the tolerance, Undo).
 export type WorkOrderMove = 'start' | 'complete'
 
-export async function moveWorkOrder(api: ApiClient, id: string, move: WorkOrderMove, version: number): Promise<WorkOrder> {
-  return (await api.post(`/production/work-orders/${encodeURIComponent(id)}/${move}`, { body: { version }, schema: oneWorkOrder, idempotencyKey: newIdempotencyKey() })).workOrder
+/** owr-ov-b2 (BLOCKS B32): `override` — Complete with pieces not finished, the reason ("Complete short"; the override kit). */
+export async function moveWorkOrder(api: ApiClient, id: string, move: WorkOrderMove, version: number, override?: OverrideInput): Promise<WorkOrder> {
+  return (await api.post(`/production/work-orders/${encodeURIComponent(id)}/${move}`, { body: { version, ...(override ? { override } : {}) }, schema: oneWorkOrder, idempotencyKey: newIdempotencyKey() })).workOrder
 }
 
 export async function cancelWorkOrder(api: ApiClient, id: string, version: number, reason: string): Promise<WorkOrder> {

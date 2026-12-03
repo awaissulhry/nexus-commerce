@@ -1872,6 +1872,7 @@
     "orders_manage": "Work on sales orders",
     "orders_close": "Close a shipped order that is not settled",
     "orders_waive": "Waive an order’s deposit or a payment step before shipping",
+    "orders_freeze_override": "Change an order anyway where a freeze rule locks it for good at the stage production reached, with a reason kept in the history",
     "orders_moneyPlan": "Change an order’s money plan by hand: the deposit, the payment steps, their due days and the payment terms",
     "orders_view_own": "See only the orders the person is on: put on the order, or asked for design help",
     "privacy_view": "See the company's privacy duties",

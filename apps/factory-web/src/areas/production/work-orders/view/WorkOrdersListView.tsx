@@ -653,6 +653,9 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
           model={model.release}
           onSave={() => actions?.onRunRelease?.()}
           onRetry={() => actions?.onRetryRelease?.()}
+          onReleaseAsIs={actions?.onReleaseAsIs /* owr-ov-b2 (B19) */}
+          onReleaseAsIsRun={actions?.onReleaseAsIsRun}
+          onReleaseAsIsClose={actions?.onReleaseAsIsClose}
           onClose={() => {
             if (model.release?.state.phase === 'done') setSelected([])
             actions?.onCloseRelease?.()

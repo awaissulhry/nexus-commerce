@@ -30,6 +30,8 @@ export const ORDERS_DEFINITIONS = definePermissions('orders', {
   manage: { risk: 'write', description: "Work on sales orders: make an accepted quote's order, change a promise date with a reason, mark an order ready, cancel one before production starts, close a settled one." },
   close: { risk: 'write', description: 'Close a shipped order that is not settled (not every line invoiced and paid), with a reason kept in its history.' },
   waive: { risk: 'stepUp', description: "Waive an order's deposit or a payment step before shipping (and its deposit request while nothing is paid on it), with a reason and a fresh step-up." },
+  // owr-ov-b2 (design/finish-audit-2026-12-03 BLOCKS B45; the Owner 2026-12-04: "everything should be able to be overridden").
+  'freeze.override': { risk: 'write', description: "Change an order anyway where a freeze rule locks it for good at the stage production reached (BLOCKED), with a reason kept in the history; the work orders follow the change as they do today." },
   // B-OM-010 (order money tab D6): the Owner (every permission) and Finance (ORDERS_MONEY_PLAN_ADDS); Sales sees no money.
   moneyPlan: {
     risk: 'write',
@@ -43,8 +45,9 @@ export const ORDERS_MANAGE = 'orders.manage' satisfies Permission
 export const ORDERS_CLOSE = 'orders.close' satisfies Permission
 export const ORDERS_WAIVE = 'orders.waive' satisfies Permission
 export const ORDERS_MONEY_PLAN = 'orders.moneyPlan' satisfies Permission // B-OM-010
+export const ORDERS_FREEZE_OVERRIDE = 'orders.freeze.override' satisfies Permission // owr-ov-b2 (BLOCKS B45)
 
-export const ORDERS_PERMISSIONS: readonly Permission[] = Object.freeze([ORDERS_VIEW, ORDERS_VIEW_OWN, ORDERS_MANAGE, ORDERS_CLOSE, ORDERS_WAIVE, ORDERS_MONEY_PLAN])
+export const ORDERS_PERMISSIONS: readonly Permission[] = Object.freeze([ORDERS_VIEW, ORDERS_VIEW_OWN, ORDERS_MANAGE, ORDERS_CLOSE, ORDERS_WAIVE, ORDERS_MONEY_PLAN, ORDERS_FREEZE_OVERRIDE])
 
 /**
  * B-OM-010 (order money tab D6, lead L9): who changes an order's money plan by hand (auth/roles/templates; the Owner from every()):

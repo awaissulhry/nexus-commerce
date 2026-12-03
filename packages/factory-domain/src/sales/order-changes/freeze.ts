@@ -234,6 +234,18 @@ export function frozenProblems(changes: readonly FrozenChange[], priced: boolean
   return issues
 }
 
+/** owr-ov-b2 (BLOCKS B45; the override kit): the code of a change made anyway where a freeze rule locks it for good. */
+export const FROZEN_OVERRIDE = 'FROZEN'
+
+/**
+ * owr-ov-b2 (BLOCKS B45): every refused change is locked for good (BLOCKED) — none waits for a price (CHANGE_REQUEST has its own way,
+ * the priced change) — so a holder of orders.freeze.override may make it anyway with a reason ("Change anyway").
+ */
+export function frozenBlockedOnly(changes: readonly FrozenChange[], priced: boolean): boolean {
+  const refused = changes.filter((change) => change.verdict.state !== 'OPEN' && !(change.verdict.state === 'CHANGE_REQUEST' && priced))
+  return refused.length > 0 && refused.every((change) => change.verdict.state === 'BLOCKED')
+}
+
 /** A size cell, a line or the order with the stage it reached and the day (the "What is frozen" panel). */
 export interface StageReached {
   readonly stage: OrderFreezeStage | null
