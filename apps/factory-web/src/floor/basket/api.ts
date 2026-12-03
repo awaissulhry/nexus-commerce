@@ -288,14 +288,17 @@ export function pickDepartment(api: ApiClient, departmentId: string, stationId?:
  * Done (and Passed, Packed): today's REPORT of the whole basket as good at the step it is at — online first, kept on the phone under
  * the same id when the network fails (floor-sync `production.scan.report`, as the Operation screen sends it). owr-s5-26 step 2 (look
  * F6 (3)): `note` — the departments it goes from → to, kept on this device for My record when it went at once (never sent).
+ * owr-s5-ov-c2a (C35): `clientEventId` — the report's client id when the page made it (a refused Done is sent again under it with the
+ * team leader's override); absent: a new one.
  */
-export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote) {
+export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote, clientEventId?: string) {
   return onlineFirst(queue, {
     online,
     kind: 'production.scan.report',
     payload: body,
     attempt: (clientScanId) => floorWrite(api, 'POST', '/production/scans', { body: { ...body, clientScanId }, schema: reportAnswerSchema, idempotencyKey: clientScanId }),
     ...(note ? { note } : {}),
+    ...(clientEventId ? { clientEventId } : {}),
   })
 }
 
