@@ -1,9 +1,10 @@
 'use client'
 
-import { ArrowRight, Calendar, Camera, Check, CircleAlert, CloudOff, Hand, Hourglass, Image as ImageIcon, Layers, Lock, Maximize2, MessageSquare, Package, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, Camera, Check, CircleAlert, CloudOff, Hand, Hourglass, Image as ImageIcon, Layers, Lock, Maximize2, MessageSquare, Package, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
+import { Field } from '@nexus/ui/components'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
-import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
@@ -27,7 +28,7 @@ import { WorkerMark } from '../../row-words'
 import { LeaderRow, StepsWindow } from '../../steps'
 import { StepBar } from './StepBar'
 // owr-s5-6 (F2, F5): another team's basket — ONE "Help: take it"; the head's "Restricted" chip.
-import { helpTakeHeld, takesToHelp } from '../../help-take'
+import { helpTakeHeld, TAKE_REASON_LIMIT, takeReasonReady, takesToHelp } from '../../help-take'
 import { HoldFlag, RestrictedFlag } from '../../hold-flags'
 // owr-s5-15: "Ask the team leader" on a locked basket is ONE tap; the yellow "Asked" chip in its place.
 import { lockFootOf } from '../../access'
@@ -97,6 +98,11 @@ export interface BasketPageViewModel {
   readonly design?: { readonly code: string } | null
   /** The quality photo being taken (its step's code). */
   readonly photo: { readonly code: string; readonly words: string } | null
+  /**
+   * owr-s5-ov-c1 (BLOCKS.md C47): the Help: take it window — open when the take answered that the step's skill check only WARNS: the
+   * warning, a reason field and "Take it anyway" (as Give to… asks its reason); the words typed so far. Null or absent: closed.
+   */
+  readonly takeAnyway?: { readonly words: string } | null
   readonly online: boolean
   readonly timeZone?: string
   /** owr-s5-15: this page sent the locked basket's one-tap ask (the "Asked" chip until the read says it too). */
@@ -119,6 +125,10 @@ export type BasketPageAction =
   | { readonly type: 'changed' }
   // owr-s5-6 (F2): "Help: take it" on another team's basket.
   | { readonly type: 'helpTake' }
+  // owr-s5-ov-c1 (C47): the Help: take it window — the reason typed, "Take it anyway" (the take again with it), Back.
+  | { readonly type: 'takeAnywayWords'; readonly words: string }
+  | { readonly type: 'takeAnyway' }
+  | { readonly type: 'takeAnywayClose' }
   // owr-s5-15: the ONE tap "Ask the team leader" on a locked basket (P/floor.js:53).
   | { readonly type: 'askAccess' }
 
@@ -311,11 +321,12 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
           {here ? <DockChip dept={here} /> : null}
         </FloorButton>
       ) : null}
-      {other && model.dock.problem ? (
+      {other && model.dock.problem && !model.takeAnyway ? (
         <p role="alert" className="fw-bk-dock-note" data-tone="danger">
           {model.dock.problem}
         </p>
       ) : null}
+      {other && model.takeAnyway ? <TakeAnywayWindow take={model.takeAnyway} busy={model.dock.busy} problem={model.dock.problem} onAction={onAction} /> : null}
       {foot === 'asked' ? (
         <span className={`fw-bk-flag fw-bk-flag-tone fw-bk-asked ${departmentToneClass('yellow')}`}>
           <span aria-hidden="true">
@@ -504,5 +515,41 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
         </p>
       ))}
     </div>
+  )
+}
+
+/**
+ * owr-s5-ov-c1 (BLOCKS.md § 2 row C47, a BUG) — the Help: take it window: the take answered that the step's skill check only WARNS (a
+ * missing skill at a WARN site), so it asks why, as Give to… asks its reason: the warning in the floor's words, the reason (a few words),
+ * "Take it anyway" (the take again, with the reason: kept on the assignment and its audit row) and Back. A refusal of the second take
+ * says its words here. The floor's one window (a sheet on a phone).
+ */
+function TakeAnywayWindow({ take, busy, problem, onAction }: { readonly take: { readonly words: string }; readonly busy: boolean; readonly problem: string | null; readonly onAction: (action: BasketPageAction) => void }) {
+  const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
+  const ready = takeReasonReady(take.words)
+  const close = () => onAction({ type: 'takeAnywayClose' })
+  return (
+    <Modal open onClose={close} title={tb('lock.takeAnyway.title')} size="md" sheet className="fw-floor-dialog">
+      <div className="fw-floor-dialog-body">
+        <p className="fw-floor-dialog-line">{tb('lock.takeAnyway.warning')}</p>
+        <Field label={tb('lock.takeAnyway.reason')} htmlFor="fw-bk-take-reason">
+          <Textarea id="fw-bk-take-reason" value={take.words} limit={TAKE_REASON_LIMIT} maxLength={TAKE_REASON_LIMIT} rows={2} onChange={(event) => onAction({ type: 'takeAnywayWords', words: event.target.value })} />
+        </Field>
+        {problem ? (
+          <p role="alert" className="fw-bk-dock-note" data-tone="danger">
+            {problem}
+          </p>
+        ) : null}
+        <div className="fw-floor-dialog-actions">
+          <FloorButton size="lg" variant="secondary" icon={<ArrowLeft />} onClick={close}>
+            {fw('lock.takeAnyway.back')}
+          </FloorButton>
+          <FloorButton size="lg" variant="primary" icon={<Hand />} heldReason={busy ? tb('homePage.loading') : ready ? null : tb('lock.takeAnyway.needsReason')} onClick={() => onAction({ type: 'takeAnyway' })}>
+            {fw('lock.takeAnyway.send')}
+          </FloorButton>
+        </div>
+      </div>
+    </Modal>
   )
 }

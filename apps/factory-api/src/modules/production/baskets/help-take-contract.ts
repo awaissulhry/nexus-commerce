@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
+import { DISPATCH_LIMITS } from '@nexus/factory-domain/production/dispatch/rules'
 
 /**
  * owr-s5-6 step 1 (F2; design R44 (a) "another team's basket opens with one button and a logged line"; P/floor.js floorBasket `other`,
@@ -23,6 +24,13 @@ export const helpTakeBody = input({
   /** The phone's id for the act (A1 §3.8): one take, once. */
   clientEventId: z.string().regex(CLIENT_SCAN_ID, 'Expected 8 to 64 letters, digits, dots, colons, underscores or hyphens.'),
   occurredAt: instant().optional(),
+  /**
+   * owr-s5-ov-c1 (BLOCKS.md C47): why the worker takes it anyway when THE person check of the step only WARNS (a missing skill at a WARN
+   * site), as Give to… takes it (POST /production/dispatch/assignments `overrideReason`): kept on the assignment with who decided, and
+   * in its audit row. The first take sends none; a warning answers 409 `refusal/OVERRIDE_REASON_NEEDED` and the phone asks the reason.
+   * A hold (NOT_QUALIFIED) and an authorisation (NOT_AUTHORISED) are refused whatever the reason.
+   */
+  overrideReason: z.string().trim().min(1).max(DISPATCH_LIMITS.overrideReason).optional(),
 })
 export type HelpTakeBody = z.infer<typeof helpTakeBody>
 

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
-import { floorWrite, seg, type TaskOutcome } from '../tasks/shared/task-api'
+import { floorWrite, seg, type TaskOutcome, type TaskProblem } from '../tasks/shared/task-api'
 import type { BasketRead } from './api'
 
 /**
@@ -13,11 +13,26 @@ import type { BasketRead } from './api'
 const answerSchema = z.object({ bundleId: z.string(), code: z.string(), already: z.boolean() })
 export type HelpTakeAnswer = z.infer<typeof answerSchema>
 
-/** The take (online only; the client id is its key: a resend answers the first take). */
-export function helpTakeBasket(api: ApiClient, bundleId: string): Promise<TaskOutcome<HelpTakeAnswer>> {
+/**
+ * The take (online only; the client id is its key: a resend answers the first take). owr-s5-ov-c1 (BLOCKS.md C47): `overrideReason`, the
+ * worker's words when the first take answered that a skill WARNING needs them (takeNeedsReason), as Give to… sends its reason.
+ */
+export function helpTakeBasket(api: ApiClient, bundleId: string, overrideReason?: string): Promise<TaskOutcome<HelpTakeAnswer>> {
   const clientEventId = newIdempotencyKey()
-  return floorWrite(api, 'POST', `/production/baskets/${seg(bundleId)}/help-take`, { body: { clientEventId }, schema: answerSchema, idempotencyKey: clientEventId })
+  const reason = overrideReason?.trim()
+  return floorWrite(api, 'POST', `/production/baskets/${seg(bundleId)}/help-take`, { body: { clientEventId, ...(reason ? { overrideReason: reason } : {}) }, schema: answerSchema, idempotencyKey: clientEventId })
 }
+
+/**
+ * owr-s5-ov-c1 (C47): the take's answer says the step's person check only WARNS (a missing skill at a WARN site: 409
+ * `refusal/OVERRIDE_REASON_NEEDED`) — the Help: take it window opens and asks why, then sends the take again with the reason. A hold
+ * (NOT_QUALIFIED) or an authorisation (NOT_AUTHORISED) stays a refusal in the floor's words.
+ */
+export const takeNeedsReason = (problem: TaskProblem): boolean => problem.kind === 'refused' && problem.code === 'OVERRIDE_REASON_NEEDED'
+
+/** The reason's limit (the server's DISPATCH_LIMITS.overrideReason) and when the window sends it: a few words (3 characters or more). */
+export const TAKE_REASON_LIMIT = 500
+export const takeReasonReady = (words: string): boolean => words.trim().length >= 3
 
 /** Why "Help: take it" cannot go now: busy with a tap, no network, or no department picked on this phone; null: it can. */
 export type HelpTakeHeld = 'busy' | 'offline' | 'noDepartment' | null
