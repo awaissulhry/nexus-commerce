@@ -1,7 +1,8 @@
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { DomainError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import type { IssueProblem } from '@nexus/factory-domain/invoicing/checks'
+import { issueStops, type IssueProblem } from '@nexus/factory-domain/invoicing/checks'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { seriesKindsFor, type InvoiceDocType } from '@nexus/factory-domain/invoicing/invoices'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import type { NumberKind } from '@nexus/factory-domain/numbering/kinds'
@@ -10,6 +11,8 @@ import type { Prisma } from '@nexus/factory-db'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { serverClock } from '../../core/time'
 import { allocateNumber } from '../../platform/numbering/allocate'
+// owr-ov-d1 (BLOCKS D54): the override kit — a blocked customer is a warning passed with a reason.
+import { passChecks } from '../../platform/overrides/overrides'
 import type { FilesRuntime } from '../../platform/files/service'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { refundDueAfter } from '@nexus/factory-domain/invoicing/credit-note/credit-note'
@@ -81,7 +84,7 @@ const dateValue = (date: BusinessDate): Date => new Date(`${date}T00:00:00.000Z`
  * Inside a command that holds the invoice's row (a version bump, or a draft it made): issues it, dated today in
  * Europe/Rome. Refuses (409) what the checks refuse, with every problem.
  */
-export async function issueInCommand(tools: CommandTools, invoiceId: string, periodLockOverride?: PeriodLockOverride): Promise<{ invoiceId: string; number: string; issueDate: BusinessDate }> {
+export async function issueInCommand(tools: CommandTools, invoiceId: string, periodLockOverride?: PeriodLockOverride, override?: OverrideInput): Promise<{ invoiceId: string; number: string; issueDate: BusinessDate }> {
   const { tx, context, now } = tools
   const invoice = await readInvoice(tx, invoiceId)
   if (!invoice) throw new NotFoundError('Invoice not found.')
@@ -106,7 +109,11 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
   // B-W2b-389: an invoice in another currency keeps its rate, the rate's day and its total in euro, or waits for a rate.
   const rate = await invoiceRateOf(tx, invoice, date)
   const problems = [...review.problems, ...feeProblems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...(locked ? [{ code: 'PERIOD_LOCKED', path: 'issueDate', message: locked.words }] : []), ...rateProblems(rate)]
-  if (problems.length > 0 || kind === null || !review.seller || !review.billTo) throw refusal(problems)
+  // owr-ov-d1 (BLOCKS D54): a blocked customer is a warning (409 override/PARTY_BLOCKED until the person says why); every other
+  // problem stops the issue as before, with the warnings listed too.
+  const split = issueStops(problems)
+  if (split.stops.length > 0 || kind === null || !review.seller || !review.billTo) throw refusal(problems)
+  await passChecks(tools, split.warnings, override)
   // B-W2a-F8: today inside a SOFT period lock needs the override reason (409 period/SOFT_LOCKED without it; audited with it).
   await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: date, refused: `the invoice is not issued today (${dayWords(date)})`, path: 'issueDate', record: { type: 'Invoice', id: invoice.id } }], periodLockOverride)
   // B-W2b-392: the tax rules again under the company's switches (FOR SHARE), the declaration of intent used, the stamp duty quarter.
@@ -188,7 +195,8 @@ export async function issueChecks(caller: CommandCaller, invoiceId: string): Pro
     const kind = await seriesKindFor(client, invoice.companyId, invoice.docType)
     const periodLock = await periodLockPreview(client, { companyId: invoice.companyId, day: date, refused: `the invoice is not issued today (${dayWords(date)})` })
     const problems = [...review.problems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...(periodLock?.level === 'HARD' ? [{ code: 'PERIOD_LOCKED', path: 'issueDate', message: periodLock.words }] : []), ...rateProblems(await invoiceRateOf(client, invoice, date))]
-    return { ready: problems.length === 0, problems, numberPreview: kind ? await numberPreview(client, invoice.companyId, kind, date) : null, issueDate: date, periodLock }
+    // owr-ov-d1 (BLOCKS D54): ready when only warnings are left (a blocked customer: the issue asks why, "Do it anyway…").
+    return { ready: issueStops(problems).stops.length === 0, problems, numberPreview: kind ? await numberPreview(client, invoice.companyId, kind, date) : null, issueDate: date, periodLock }
   })
 }
 
@@ -224,7 +232,7 @@ export async function filesAfterIssue(files: FilesRuntime, caller: CommandCaller
  * invoices.issue (step-up): issues a draft (a), then makes its files (b, c). The checks run first, without a lock, for
  * a quick 409 with every problem; the command runs them again under its locks.
  */
-export async function issueInvoice(files: FilesRuntime, caller: CommandCaller, invoiceId: string, body: { version?: number | undefined; periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey: string | undefined, stepUp: () => void): Promise<IssueAnswer> {
+export async function issueInvoice(files: FilesRuntime, caller: CommandCaller, invoiceId: string, body: { version?: number | undefined; periodLockOverride?: PeriodLockOverride | undefined; /* owr-ov-d1 (BLOCKS D54) */ override?: OverrideInput | undefined }, idempotencyKey: string | undefined, stepUp: () => void): Promise<IssueAnswer> {
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_ISSUE)
   stepUp()
   if (invoice.status === 'DRAFT') {
@@ -235,9 +243,10 @@ export async function issueInvoice(files: FilesRuntime, caller: CommandCaller, i
       const kind = await seriesKindFor(client, invoice.companyId, invoice.docType)
       return [...checked.problems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...rateProblems(await invoiceRateOf(client, invoice, businessDate(now)))]
     })
-    if (review.length > 0) throw refusal(review)
+    // owr-ov-d1 (BLOCKS D54): the stops answer at once; a warning (a blocked customer) is the command's (passChecks).
+    if (issueStops(review).stops.length > 0) throw refusal(review)
   }
-  await command(caller, { name: 'invoices.issue', idempotencyKey, input: { invoiceId, ...body }, record: { type: 'Invoice', id: invoice.id, ...(body.version === undefined ? {} : { expectedVersion: body.version }) } }, (tools) => issueInCommand(tools, invoice.id, body.periodLockOverride))
+  await command(caller, { name: 'invoices.issue', idempotencyKey, input: { invoiceId, ...body }, record: { type: 'Invoice', id: invoice.id, ...(body.version === undefined ? {} : { expectedVersion: body.version }) } }, (tools) => issueInCommand(tools, invoice.id, body.periodLockOverride, body.override))
   const outcome = await filesAfterIssue(files, caller, invoice.id)
   const detail = await caller.withClient(async (client) => invoiceDetail(client, (await readInvoice(client, invoice.id))!))
   return { invoice: detail, ...outcome }

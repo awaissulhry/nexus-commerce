@@ -5,19 +5,19 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import { useToast } from '@nexus/ui/components'
 import { isApiError } from '../../../lib/api/errors'
+import { newIdempotencyKey } from '../../../lib/api/client'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
 import { useOffline } from '../orders/hooks'
 import { newOrderHref } from '../neworder/model'
 // owr-s4-6b (P8): the band's "A new design…" opens its own window (owb-pd-lm8 had it open the New order window); it sends through
 // today's new-design path — a draft order with ONE line in the customer's words (the New order window's "New: <kind>" line).
-import { addCustomLine, createDraft } from '../neworder/api'
 import { NotInAccess } from '../neworder/view/parts'
 import { useOrderingWords } from '../neworder/words'
 import { useT } from '../../../lib/i18n/provider'
-import { fetchCatalogue, fetchCataloguePictures, type CatalogueRead } from './api'
+import { askNewDesign, fetchCatalogue, fetchCataloguePictures, type CatalogueRead } from './api'
 import { catalogueBandOf } from './band'
-import { cardStyleIds, filtersOf, garmentTypeOf, NEW_DESIGN_NAME_MAX, newDesignLineOf, NS, orderHeld, picturesOf } from './model'
+import { cardStyleIds, filtersOf, NEW_DESIGN_NAME_MAX, NS, orderHeld, picturesOf } from './model'
 // owr-s4-6b (P6): the empty page's "Ask us" went with the two cards ("Nothing here yet."); "Ask a question" stays in the band's ⋯ (the
 // frame's own, the account conversation). owr-s4-19: "Ask about this style" (B-TH-276) went with the style window — the product page's
 // inline "Ask for the change" carries the product into New order the same way.
@@ -159,26 +159,14 @@ function CatalogueContainer() {
       return
     }
     setDesign({ ...current, busy: true, problem: null })
-    let draftId: string | null = null
     try {
-      // A draft order named by the design, with ONE line in the customer's words: the New order window's "New: <kind>" line. The office
-      // sees the customer's drafts (B-CP-071) and makes the product from it ("Make style draft"); the customer adds the mockup and sends.
-      const made = await createDraft(api, { source: 'PICKER', subject: name })
-      draftId = made.request.id
-      const kindWord = tp(`newDesign.kind.${current.kind}`)
-      const garment = garmentTypeOf(made.request.madeToMeasure?.garmentTypes ?? [], current.kind, [kindWord])
-      await addCustomLine(api, made.request.id, { version: made.request.version, line: newDesignLineOf(name, kindWord, garment) })
+      // owr-s4-f8 (PORTAL H10; prototype prod.js:165-167 `prodNew`): the customer's own DRAFT product — "The factory works on it" — and
+      // its page opens. New order keeps its own draft start; this window no longer makes a draft order.
+      const made = await askNewDesign(api, { name, kind: current.kind }, current.key)
       toast(tp('newDesign.done'), 'success')
       setDesign(null)
-      router.push(newOrderHref(frame.prefix, { draft: made.request.id }))
+      router.push(productHref(frame.prefix, made.styleId, 'overview'))
     } catch {
-      if (draftId) {
-        // The draft is made but the line did not go in: open the draft, where the new design is added by hand.
-        toast(tp('newDesign.lineFailed'), 'warning')
-        setDesign(null)
-        router.push(newOrderHref(frame.prefix, { draft: draftId }))
-        return
-      }
       setDesign({ ...current, busy: false, problem: 'newDesign.failed' })
     }
   }
@@ -191,7 +179,7 @@ function CatalogueContainer() {
           start: newOrderHref(frame.prefix),
           startHeld: designHeld ? words.t(designHeld) : null,
           labels: { title: tp('list.title'), start: tp('list.newDesign') },
-          onStart: () => setDesign((open) => open ?? { name: '', kind: 'suit', busy: false, problem: null }),
+          onStart: () => setDesign((open) => open ?? { name: '', kind: 'suit', busy: false, problem: null, key: newIdempotencyKey() }),
           startIcon: <Plus size={14} aria-hidden />,
           // owr-s4-11 (look SP-5 / W67): the design's big band button.
           startSize: 'lg',

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 
@@ -243,9 +244,12 @@ export async function getRelated(api: ApiClient, id: string, signal?: AbortSigna
 const issuedSchema = z.object({ invoice: invoiceSchema, filesPending: z.boolean(), filesProblem: z.string().nullable() })
 export type Issued = z.infer<typeof issuedSchema>
 
-/** Issues a draft (invoices.issue and a fresh step-up): the number, the date, the XML and the PDF. */
-export function issueInvoice(api: ApiClient, id: string, version: number, idempotencyKey: string): Promise<Issued> {
-  return api.post(`${invoicePath(id)}/issue`, { body: { version }, schema: issuedSchema, idempotencyKey })
+/**
+ * Issues a draft (invoices.issue and a fresh step-up): the number, the date, the XML and the PDF. owr-ov-d1 (BLOCKS D54):
+ * `override` — a blocked customer's invoice or credit note issued with the reason (the override kit's "Do it anyway…").
+ */
+export function issueInvoice(api: ApiClient, id: string, version: number, idempotencyKey: string, override?: OverrideInput): Promise<Issued> {
+  return api.post(`${invoicePath(id)}/issue`, { body: { version, ...(override ? { override } : {}) }, schema: issuedSchema, idempotencyKey })
 }
 
 /** Makes the XML and the PDF of an issued invoice whose files are still pending. */

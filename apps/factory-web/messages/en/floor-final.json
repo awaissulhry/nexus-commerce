@@ -92,8 +92,8 @@
     "start": "Start the inspection",
     "continue": "Continue the inspection",
     "toRelease": "Release to ship",
+    "othersOpen": "{label} is open: another inspector is on it. You may start another inspection.",
     "held": {
-      "othersOpen": "Another inspector has an inspection open on this order.",
       "nothing": "Nothing to inspect or release on this order now."
     }
   },

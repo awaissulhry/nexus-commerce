@@ -7,14 +7,11 @@ import {
   bomCheck,
   cellsCheck,
   certificateCheck,
-  depositCheck,
   labelCheck,
   materialLines,
   releaseChecklist,
   revisionCheck,
   type CellGate,
-  type DepositFacts,
-  type DepositStatus,
   type MaterialFacts as MaterialNeedFacts,
   type MaterialLine,
   type ReleaseChecklist,
@@ -35,7 +32,6 @@ import { isCertificateCoverage } from '@nexus/factory-domain/compliance/requirem
 import { overridesFor } from '../../compliance/gates/facts'
 import { serverClock } from '../../../core/time'
 import { gateRequirements } from '../../compliance/requirements/store'
-import { ORDER_DEPOSIT_ONLY } from '../../sales/deposits/deposits'
 import type { UnusableReason } from '@nexus/factory-domain/planning/usable'
 import { decimalOf, decimalText } from '@nexus/factory-domain/product/units/units'
 import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
@@ -50,7 +46,6 @@ import type { StepVariants } from '@nexus/factory-domain/product/routing-depth/r
 import { readStepVariants, stepsForWorkOrder, workCentresCheck } from './routing-copy'
 import {
   cellLabel,
-  dayOf,
   dec,
   hasSeries,
   readCells,
@@ -254,29 +249,6 @@ export async function readGates(db: Reader, styleId: string, cells: readonly Cel
   })
 }
 
-/**
- * Each order's deposit requests: by the order, or by the accepted version it was made from (before the order existed).
- * The deposit's only (B-W2a-F2: a before-shipping step's own request is the balance paid before the goods leave, which
- * production does not wait for).
- */
-export async function readDeposits(db: Reader, orders: readonly OrderRow[]): Promise<DepositFacts[]> {
-  if (orders.length === 0) return []
-  const versionIds = orders.flatMap((order) => (order.quoteVersionId ? [order.quoteVersionId] : []))
-  const requests = await db.depositRequest.findMany({
-    where: { AND: [{ OR: [{ orderId: { in: orders.map((order) => order.id) } }, ...(versionIds.length > 0 ? [{ quoteVersionId: { in: versionIds } }] : [])] }, ORDER_DEPOSIT_ONLY] },
-    select: { id: true, orderId: true, quoteVersionId: true, status: true, dueDate: true },
-    orderBy: { dueDate: 'asc' },
-  })
-  return orders.map((order) => ({
-    orderId: order.id,
-    orderNumber: order.number,
-    depositRequired: order.depositRequired,
-    requests: requests
-      .filter((request) => request.orderId === order.id || (request.orderId === null && order.quoteVersionId !== null && request.quoteVersionId === order.quoteVersionId))
-      .map((request) => ({ status: request.status as DepositStatus, dueDate: dayOf(request.dueDate) })),
-  }))
-}
-
 // ---- the release check --------------------------------------------------------------------------------------------------
 
 export interface ReleaseFacts extends Basics {
@@ -284,7 +256,6 @@ export interface ReleaseFacts extends Basics {
   readonly parts: SpecParts
   readonly spec: SpecPlan
   readonly gates: CellGate[]
-  readonly deposits: DepositFacts[]
   readonly material: MaterialLine[]
   readonly batchSeries: boolean
   /** B-W2a-46: the holds naming the work order and the plan's readiness (./release/blockers). */
@@ -332,20 +303,19 @@ export async function repairSpecOf(db: Reader, workOrderId: string, parts: SpecP
  * never for a reader of many drafts that cannot afford a site netting each (Today's held source: W1's material check).
  */
 export async function readReleaseFacts(db: Reader, basics: Basics, date: BusinessDate, plans?: PlanCache, readiness: 'always' | 'whenShort' | 'never' = 'whenShort', now: Date = serverClock.now()): Promise<ReleaseFacts> {
-  const { workOrder, style, cells, orders, revision } = basics
+  const { workOrder, style, cells, revision } = basics
   const current = await readReleasedRevision(db, style.id)
   const parts = await readSpecParts(db, revision?.styleId === style.id ? revision.id : null, workOrder.siteId)
   if (workOrder.kind === 'REPAIR') {
-    // B-W2a-12: a repair checks no certificate, deposit, BOM or material (factory-domain production/work-orders/repair).
+    // B-W2a-12: a repair checks no certificate, BOM or material (factory-domain production/work-orders/repair).
     const spec = await repairSpecOf(db, workOrder.id, parts)
     const batchSeries = await hasSeries(db, workOrder.companyId, 'BATCH')
-    return { ...basics, current, parts, spec, gates: [], deposits: [], material: [], batchSeries, blockers: await readReleaseBlockers(db, workOrder, date, { cache: plans, readiness: 'whenShort', short: false }), scope: null }
+    return { ...basics, current, parts, spec, gates: [], material: [], batchSeries, blockers: await readReleaseBlockers(db, workOrder, date, { cache: plans, readiness: 'whenShort', short: false }), scope: null }
   }
   const spec = planSpec(parts, cells)
   const gates = (await certificateBlocksRelease(db, style.id, date))
     ? await readGates(db, style.id, cells, date)
     : cells.map((cell): CellGate => ({ cellId: cell.id, label: cellLabel(cell), outcome: 'not_required', certificateNumber: null, validTo: null, reasons: [], message: RELEASE_NOT_GATED }))
-  const deposits = await readDeposits(db, orders)
   const material = materialLines(await readMaterialNeeds(db, workOrder, spec.materials, parts))
   const batchSeries = await hasSeries(db, workOrder.companyId, 'BATCH')
   const short = material.some((line) => decimalOf(line.short).gt(0))
@@ -354,7 +324,7 @@ export async function readReleaseFacts(db: Reader, basics: Basics, date: Busines
   const units = await readUnitCells(db, workOrder, cells) // B-W2b-368
   // owr-ov-b1 (BLOCKS B11): read only when the certificate refuses a cell.
   const certificateOverride = gates.some((gate) => gate.outcome === 'refused') ? await certificateOverrideOf(db, workOrder.id, now) : null
-  return { ...basics, current, parts, spec, gates, deposits, material, batchSeries, blockers, scope, units, certificateOverride }
+  return { ...basics, current, parts, spec, gates, material, batchSeries, blockers, scope, units, certificateOverride }
 }
 
 /**
@@ -377,7 +347,6 @@ export function checklistOf(facts: ReleaseFacts, override: { readonly reason: st
       ),
       repairNotRequired('BOM'),
       cellsCheck(cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), inRange: style.sizes.includes(cell.size) }))),
-      repairNotRequired('DEPOSIT'),
       repairNotRequired('MATERIAL'),
       batchCheck(facts.batchSeries),
       holdsCheck(facts.workOrder.number, facts.blockers.holds),
@@ -398,7 +367,6 @@ export function checklistOf(facts: ReleaseFacts, override: { readonly reason: st
       ),
       facts.units ?? null,
     ),
-    depositCheck(facts.deposits, facts.workOrder.kind), // B-W2b-284: a sample of no order line needs no deposit
     materialReadinessCheck(facts.material, materialReadinessOf(facts.blockers.readiness), override),
     batchCheck(facts.batchSeries),
     holdsCheck(facts.workOrder.number, facts.blockers.holds),

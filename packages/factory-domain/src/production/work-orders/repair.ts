@@ -149,11 +149,10 @@ export function repairStepPlan(steps: readonly StepData[], seqs: readonly number
 export const REPAIR_NOT_REQUIRED: Readonly<Partial<Record<ReleaseCheckCode, string>>> = Object.freeze({
   CERTIFICATE: "A repair puts no new garment on the market: the repair order's safety check confirms the certificate still covers it.",
   BOM: 'A repair plans no BOM material: what it uses is issued to it by hand.',
-  DEPOSIT: 'A repair is no new sale: no deposit is checked.',
   MATERIAL: 'A repair plans no material.',
 })
 
-export function repairNotRequired(code: 'CERTIFICATE' | 'BOM' | 'DEPOSIT' | 'MATERIAL'): ReleaseCheck {
+export function repairNotRequired(code: 'CERTIFICATE' | 'BOM' | 'MATERIAL'): ReleaseCheck {
   return { code, state: 'NOT_REQUIRED', message: REPAIR_NOT_REQUIRED[code]!, problems: [] }
 }
 

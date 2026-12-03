@@ -137,6 +137,8 @@ describe('the list (SCR-655): the site a pickup is for, what the selection row m
     expect(plan.go.map((row) => row.id)).toEqual(['a', 'e'])
     expect(plan.skipped.map((entry) => entry.why.key)).toEqual(['handOver.why.collects', 'handOver.why.noDdt', 'handOver.why.notPacked'])
     expect(handOverRefusal(conflict('INCOMPLETE')).key).toBe('handOver.why.collects')
+    // owr-ov-d2 (BLOCKS D43): the collection's missing parts as a warning of the override kit read the same.
+    expect(handOverRefusal(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'override/COLLECTION_INCOMPLETE', message: 'x' }])).key).toBe('handOver.why.collects')
     expect(handOverRefusal(new ApiError('conflict', 409, 'conflict', 'x')).key).toBe('handOver.why.notReady')
   })
 })

@@ -94,7 +94,15 @@
     "askLeader": "Chiedi al caposquadra",
     "helpTake": "Aiuta: prendilo",
     "pickDepartment": "Scegli prima il tuo reparto.",
-    "asked": "Chiesto"
+    "asked": "Chiesto",
+    "takeAnyway": {
+      "title": "Prenderlo comunque?",
+      "warning": "Le tue abilità non coprono ancora del tutto questa fase. Scrivi perché lo prendi comunque: il motivo resta con la presa.",
+      "reason": "Perché",
+      "send": "Prendilo comunque",
+      "back": "Indietro",
+      "needsReason": "Prima scrivi il perché."
+    }
   },
   "stepBar": {
     "step": "Fase {at} / {total}",

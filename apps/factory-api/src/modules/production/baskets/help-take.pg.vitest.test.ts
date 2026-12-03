@@ -352,3 +352,66 @@ describe('owr-s5-f3 — Who has what: a team member at work on ANOTHER team\'s b
     }
   })
 })
+
+// owr-s5-ov-c1 (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C47, a BUG): "Help: take it" refused on a mere skill WARNING — it passed
+// no reason to THE person check (`checkPerson(…, null, …)`) and offered no reason field. It takes the worker's reason now, as Give to…
+// does, kept on the assignment (overrideReason, overrideById) and in its audit row. KEEP: a hold (the site's STRICT rule) is refused
+// whatever the reason (an authorisation is a machine's: a help-take names no station, so none arises here).
+describe('owr-s5-ov-c1 (C47) — Help: take it on a skill warning takes a reason, as Give to… does', () => {
+  const codes = `C47-${run}`
+  const takeWith = (overrideReason?: string) => {
+    const key = eventId()
+    return call('worker', 'POST', `/production/baskets/${A.bundle1}/help-take`, { clientEventId: key, ...(overrideReason ? { overrideReason } : {}) }, key)
+  }
+
+  beforeAll(async () => {
+    // From no take again: the earlier describes' take goes (the owner, triggers off: the test's own fact, not the app's).
+    await replica('DELETE FROM "DispatchAssignment" WHERE note = $1', [HELP_TAKE_NOTE])
+    // A made-up skill on every operation of WO-0001, which the operator does not hold: at the site's default WARN rule, a warning.
+    await replica(
+      `INSERT INTO "Skill" (id, "tenantId", code, name, kind, "operationId")
+       SELECT gen_random_uuid(), $1, $2 || '-' || row_number() OVER (), 'Made-up stitching skill', 'OPERATION', ops.op
+         FROM (SELECT DISTINCT COALESCE(ro."operationId", w."operationId") AS op FROM "WorkOrderOperation" w
+                 LEFT JOIN "RoutingOperation" ro ON ro."tenantId" = w."tenantId" AND ro."revisionId" = w."styleRevisionId" AND ro.seq = w."routingSeq"
+                WHERE w."workOrderId" = $3) ops
+        WHERE ops.op IS NOT NULL`,
+      [A.tenant, codes, A.wo1],
+    )
+  })
+
+  afterAll(async () => {
+    await replica('DELETE FROM "Skill" WHERE code LIKE $1', [`${codes}-%`])
+  })
+
+  it('without a reason: 409 OVERRIDE_REASON_NEEDED (the phone asks it), nothing written', async () => {
+    const response = await takeWith()
+    expect(response.statusCode, response.body).toBe(409)
+    expect(refusalOf(response.json())).toBe('refusal/OVERRIDE_REASON_NEEDED')
+    expect(await admin('SELECT id FROM "DispatchAssignment" WHERE note = $1', [HELP_TAKE_NOTE])).toEqual([])
+  })
+
+  it('KEEP: at a STRICT site the missing skill holds it, whatever the reason', async () => {
+    await replica(`UPDATE "ProductionSettings" SET "qualificationRule" = 'STRICT' WHERE id = $1`, [A.siteA1])
+    try {
+      const response = await takeWith('The team is short today.')
+      expect(response.statusCode, response.body).toBe(409)
+      expect(refusalOf(response.json())).toBe('refusal/NOT_QUALIFIED')
+    } finally {
+      await replica(`UPDATE "ProductionSettings" SET "qualificationRule" = 'WARN' WHERE id = $1`, [A.siteA1])
+    }
+    expect(await admin('SELECT id FROM "DispatchAssignment" WHERE note = $1', [HELP_TAKE_NOTE])).toEqual([])
+  })
+
+  it('with a reason: given; the reason stays on the assignment with who decided (the worker), and in its audit row with the codes', async () => {
+    const response = await takeWith('The team is short today.')
+    expect(response.statusCode, response.body).toBe(201)
+    expect(response.json()).toMatchObject({ bundleId: A.bundle1, already: false })
+    const rows = await admin<{ id: string; overrideReason: string | null; overrideById: string | null }>('SELECT id::text AS id, "overrideReason", "overrideById"::text AS "overrideById" FROM "DispatchAssignment" WHERE note = $1', [HELP_TAKE_NOTE])
+    expect(rows).toEqual([{ id: expect.any(String), overrideReason: 'The team is short today.', overrideById: A.operator }])
+    const [logged] = await admin<{ reason: string | null; after: Json }>(`SELECT reason, after FROM "AuditLog" WHERE action = $1 AND "recordType" = 'DispatchAssignment' AND "recordId" = $2`, [HELP_TAKE_ACTION, rows[0]!.id])
+    expect(logged).toMatchObject({ reason: 'The team is short today.', after: { help: true, override: { codes: expect.arrayContaining([expect.any(String)]) } } })
+    // The order's log line carries no reason (the office's log, never a person's words about their skills).
+    const [line] = await admin<{ reason: string | null }>(`SELECT reason FROM "AuditLog" WHERE action = $1 AND "recordType" = 'SalesOrder' ORDER BY at DESC LIMIT 1`, [HELP_TAKE_ACTION])
+    expect(line?.reason ?? null).toBeNull()
+  })
+})

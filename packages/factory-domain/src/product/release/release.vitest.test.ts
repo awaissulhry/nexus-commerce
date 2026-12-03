@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { completenessOf, effectsOf, releasableAnyway, releaseGate, type GateFacts, type GateItem } from './gate'
+import { completenessOf, effectsOf, inReleaseScope, releasableAnyway, releaseChecksOf, releaseGate, type GateFacts, type GateItem } from './gate'
 import { inScope, orderedScope, scopeProblems, scopeWithout, scopeWords, sizeWords, waitingWords, WHOLE_SCOPE, widenProblems, type ScopeStyle } from './scope'
 import { scopedCellsCheck } from './work-orders'
 
@@ -205,6 +205,31 @@ describe('the leather check (owr-s4-15b)', () => {
 
 // owr-s4-f10 (finish walk W3, the lead 2026-12-03; design prod.js:35 prodGaps "No CE class is chosen"): a product made as PPE without
 // its CE class is a thing before release — a BLOCKER (stricter than the type's required attributes, a warning), its Fix Compliance.
+// owr-s4-ea (BLOCKS.md flow E): which release stops a person may pass with a reason, and the partial release's own cells (E5).
+describe('Release as is: the stops that may be passed (owr-s4-ea)', () => {
+  it('E1–E4 + the CE class may be passed; E6–E9 and the integrity stops never', () => {
+    const checks = releaseChecksOf([
+      { code: 'NO_LINES', message: 'a' },
+      { code: 'NO_STEPS', message: 'b' },
+      { code: 'MINUTES_NOT_POSITIVE', message: 'c' },
+      { code: 'COLOUR_MISSING', message: 'd' },
+      { code: 'COLOUR_MISSING', message: 'd2' },
+      { code: 'NO_SCAN_POINT', message: 'e' },
+      { code: 'NO_SIZE_RANGE', message: 'f' },
+    ])
+    expect(checks.map((check) => [check.code, check.overridable])).toEqual([['NO_LINES', true], ['NO_STEPS', true], ['MINUTES_NOT_POSITIVE', true], ['COLOUR_MISSING', true], ['NO_SCAN_POINT', false], ['NO_SIZE_RANGE', false]])
+    expect(checks.find((check) => check.code === 'COLOUR_MISSING')?.words).toBe('d')
+  })
+  it('E5: a partial release checks only its cells (an empty side: all)', () => {
+    const scope = { colourwayIds: ['blk'], sizes: ['50', '52'] }
+    expect(inReleaseScope({ size: '54', colourwayId: null }, scope)).toBe(false)
+    expect(inReleaseScope({ size: null, colourwayId: 'red' }, scope)).toBe(false)
+    expect(inReleaseScope({ size: '52', colourwayId: 'blk' }, scope)).toBe(true)
+    expect(inReleaseScope({ size: null, colourwayId: null }, scope)).toBe(true)
+    expect(inReleaseScope({ size: '58', colourwayId: 'red' }, { colourwayIds: [], sizes: [] })).toBe(true)
+  })
+})
+
 describe('the CE class check (owr-s4-f10)', () => {
   it('a PPE draft with no CE class: one BLOCKER of the attributes item, its Fix the Compliance tab, not releasable', () => {
     const gate = releaseGate(facts({ mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: ['Cowhide'], ppeClass: null } }))
@@ -221,8 +246,11 @@ describe('the CE class check (owr-s4-f10)', () => {
   it('"Release anyway" is offered when every blocker may be overridden (NO_CE_CLASS); never with a hard one beside it', () => {
     const ce = releaseGate(facts({ mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: ['Cowhide'], ppeClass: null } }))
     expect(releasableAnyway(ce.blockers)).toBe(true)
+    // owr-s4-ea (BLOCKS.md E4): no leather may be passed too now; a hard stop beside them is never passed
     const both = releaseGate(facts({ mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: [], ppeClass: null } }))
-    expect(releasableAnyway(both.blockers)).toBe(false)
+    expect(releasableAnyway(both.blockers)).toBe(true)
+    expect(releasableAnyway([...both.blockers, { code: 'NO_SCAN_POINT' }])).toBe(false)
+    expect(releasableAnyway([{ code: 'UNIT_NOT_CONVERTIBLE' }])).toBe(false)
     expect(releasableAnyway([])).toBe(false)
   })
   it('a CE class chosen, a product that is not PPE, or a fact not read (a frozen revision): nothing to hold', () => {

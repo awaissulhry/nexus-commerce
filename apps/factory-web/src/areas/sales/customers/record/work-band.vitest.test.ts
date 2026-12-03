@@ -34,7 +34,7 @@ const boardOf = (over: Partial<OrderBoard> = {}, phased = true): Read<OrderBoard
     status: 'ready',
     value: {
       byStatus: ORDER_STATUSES.map((status) => ({ status, count: BY_STATUS[status] })),
-      ...(phased ? { byPhase: ORDER_PHASES.map((phase) => ({ phase, count: counts[phase] })), notSent: { waitsForYes: 1, waitsForDeposit: 1 } } : {}),
+      ...(phased ? { byPhase: ORDER_PHASES.map((phase) => ({ phase, count: counts[phase] })), notSent: { waitsForYes: 1 } } : {}),
       lanes: [],
       tiles: [{ key: 'late', count: 1, filter: { late: 'true' } }, { key: 'waitingForDeposit', count: 0, filter: { deposit: 'OPEN' } }, { key: 'waitingForCustomer', count: 0, filter: { reaccept: 'true' } }],
       asOf: '2026-11-23T09:00:00.000Z',
@@ -65,7 +65,7 @@ describe('F-CW-101: the bigger picture — seven groups, each order in exactly o
   })
 
   it('no order at all: seven zeros (the pipeline keeps its shape)', () => {
-    const empty: Read<OrderBoard> = { status: 'ready', value: { byStatus: [], byPhase: ORDER_PHASES.map((phase) => ({ phase, count: 0 })), notSent: { waitsForYes: 0, waitsForDeposit: 0 }, lanes: [], tiles: [], asOf: '2026-11-23T09:00:00.000Z' } }
+    const empty: Read<OrderBoard> = { status: 'ready', value: { byStatus: [], byPhase: ORDER_PHASES.map((phase) => ({ phase, count: 0 })), notSent: { waitsForYes: 0 }, lanes: [], tiles: [], asOf: '2026-11-23T09:00:00.000Z' } }
     const none = bandOf(empty)
     expect(none.groups.map((group) => group.count)).toEqual([0, 0, 0, 0, 0, 0, 0])
     expect(none.total).toBe(0)
@@ -102,15 +102,15 @@ describe('F-CW-101: the bigger picture — seven groups, each order in exactly o
     const now = valueOfBoard(boardOf())
     const older = valueOfBoard(boardOf({}, false))
     expect(boardSchema.parse(now).byPhase).toHaveLength(7)
-    expect(boardSchema.parse(now).notSent).toEqual({ waitsForYes: 1, waitsForDeposit: 1 })
+    expect(boardSchema.parse(now).notSent).toEqual({ waitsForYes: 1 })
     expect(boardSchema.parse(older).byPhase).toBeUndefined()
     expect(boardSchema.safeParse({ ...now, byPhase: [{ phase: 'IN_DESIGN', count: 1 }] }).success).toBe(false) // S2: no "in design" group
   })
 
-  it('the two whys of "Not sent to the factory": each only when > 0; none: no line', () => {
-    expect(whysOf(boardOf())).toEqual([{ why: 'yes', count: 1 }, { why: 'deposit', count: 1 }])
-    expect(whysOf(boardOf({ notSent: { waitsForYes: 0, waitsForDeposit: 2 } }))).toEqual([{ why: 'deposit', count: 2 }])
-    expect(whysOf(boardOf({ notSent: { waitsForYes: 0, waitsForDeposit: 0 } }))).toEqual([])
+  // owr-s2-f15dep (the Owner's word 2026-12-03): an open deposit is never a why — production does not wait for it.
+  it('the why of "Not sent to the factory": only when > 0; none: no line', () => {
+    expect(whysOf(boardOf())).toEqual([{ why: 'yes', count: 1 }])
+    expect(whysOf(boardOf({ notSent: { waitsForYes: 0 } }))).toEqual([])
     expect(whysOf({ status: 'reading' })).toEqual([])
   })
 
@@ -356,7 +356,7 @@ describe('F-CW-101: the band\'s words in both languages', () => {
       const s = createTranslator(locale, messagesFor(locale, ['orders-sheet'])['orders-sheet']!)
       const o = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
       for (const key of ['all', 'allCount', 'pipeline', 'groupTip', 'groupOnTip', 'before.label', 'info', 'sum', 'beforeNote']) expect(t(`customers.work.band.${key}`, { customer: 'Brand Alpha', group: 'x' }), `${locale} ${key}`).not.toBe(`customers.work.band.${key}`)
-      for (const why of ['yes', 'deposit']) for (const count of [1, 2]) expect(t(`customers.work.band.why.${why}`, { count }), `${locale} ${why} ${count}`).toMatch(new RegExp(`^${count} `))
+      for (const why of ['yes' /* owr-s2-f15dep: no deposit why */]) for (const count of [1, 2]) expect(t(`customers.work.band.why.${why}`, { count }), `${locale} ${why} ${count}`).toMatch(new RegExp(`^${count} `))
       for (const part of ['drafts', 'toAnswer', 'openQuotes', 'orderWaits']) for (const count of [1, 3]) expect(t(`customers.work.band.before.${part}`, { count }), `${locale} ${part} ${count}`).toMatch(new RegExp(`^${count} `))
       for (const phase of ORDER_PHASES) {
         const words = phasePhrase(phase)
@@ -367,8 +367,8 @@ describe('F-CW-101: the band\'s words in both languages', () => {
     const en = createTranslator('en', messagesFor('en', ['parties']).parties!)
     const it_ = createTranslator('it', messagesFor('it', ['parties']).parties!)
     // The settled words (S2, S27; 10-design §2).
-    expect([en('customers.work.band.why.yes', { count: 1 }), en('customers.work.band.why.yes', { count: 2 }), en('customers.work.band.why.deposit', { count: 1 })]).toEqual(['1 waits for a yes', '2 wait for a yes', '1 waits for the deposit'])
-    expect([it_('customers.work.band.why.yes', { count: 1 }), it_('customers.work.band.why.yes', { count: 2 }), it_('customers.work.band.why.deposit', { count: 1 })]).toEqual(['1 aspetta un sì', '2 aspettano un sì', "1 aspetta l'acconto"])
+    expect([en('customers.work.band.why.yes', { count: 1 }), en('customers.work.band.why.yes', { count: 2 })]).toEqual(['1 waits for a yes', '2 wait for a yes'])
+    expect([it_('customers.work.band.why.yes', { count: 1 }), it_('customers.work.band.why.yes', { count: 2 })]).toEqual(['1 aspetta un sì', '2 aspettano un sì'])
     expect([en('customers.work.band.before.label'), en('customers.work.band.before.drafts', { count: 2 }), en('customers.work.band.before.toAnswer', { count: 1 }), en('customers.work.band.before.openQuotes', { count: 3 }), en('customers.work.band.before.orderWaits', { count: 1 })]).toEqual(['Before an order:', '2 drafts', '1 to answer', '3 open quotes', '1 accepted, order waits'])
     expect([it_('customers.work.band.before.label'), it_('customers.work.band.before.drafts', { count: 2 }), it_('customers.work.band.before.toAnswer', { count: 1 }), it_('customers.work.band.before.openQuotes', { count: 3 }), it_('customers.work.band.before.orderWaits', { count: 2 })]).toEqual(["Prima dell'ordine:", '2 bozze', '1 da rispondere', '3 preventivi aperti', "2 accettati, l'ordine aspetta"])
     const sheetEn = createTranslator('en', messagesFor('en', ['orders-sheet'])['orders-sheet']!)

@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -68,6 +69,41 @@ function withTexts<Card extends { nameI18n: CatalogueStyle['nameI18n'] }>(card: 
   return { ...card, nameI18n: { ...(card.nameI18n ?? {}), ...texts.nameI18n } }
 }
 
+/**
+ * owr-s4-f8 (PRODUCTS row 3 / PORTAL L32, PORTAL H10; prototype prod.js:43 `prodSees`, :64, :147-151): the customer's OWN designs that its
+ * catalogue does not offer (a draft — "A new design" makes one — or one not priced yet), not archived: in "Your designs" with "The factory
+ * works on it", no Order button; their page opens. WALL: only Style.brandPartyId = the session's own party, of this portal's company or
+ * every company (the catalogue's own rule, mayOffer), never our range's drafts, never another customer's.
+ */
+const OWN_DESIGN_SELECT = { id: true, code: true, name: true, nameI18n: true, productType: true, season: true, ppeCategory: true, ppeStandard: true, ppeClass: true, description: true, baseSize: true } as const
+async function ownDesignsOf(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly offered: readonly string[]; readonly styleId?: string }) {
+  return db.style.findMany({
+    where: { brandPartyId: input.partyId, status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId: input.companyId }], id: input.styleId ? { equals: input.styleId, notIn: [...input.offered] } : { notIn: [...input.offered] } },
+    select: OWN_DESIGN_SELECT,
+    orderBy: [{ code: 'asc' }, { id: 'asc' }],
+  })
+}
+type OwnDesign = Awaited<ReturnType<typeof ownDesignsOf>>[number]
+function ownDesignCardOf(style: OwnDesign) {
+  return {
+    id: style.id,
+    code: style.code,
+    name: style.name,
+    nameI18n: (style.nameI18n ?? null) as CatalogueStyle['nameI18n'],
+    productType: style.productType,
+    season: style.season,
+    ownLabel: true,
+    colours: [],
+    sizes: [],
+    range: '',
+    ppe: { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass, words: ppeWordsOf(style.ppeCategory) },
+    agreed: asMoney('price', null),
+    picture: null,
+    orders: 0,
+    worksOnIt: true,
+  }
+}
+
 export interface CatalogueQuery {
   readonly q?: string | undefined
   readonly category?: string | undefined
@@ -102,9 +138,15 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
     if (query.range === 'OPEN_RANGE' && style.ownLabel) return false
     return true
   })
+  // owr-s4-f8: the customer's own designs not offered yet, after its offered ones (the same filters: words, kind, "Your designs").
+  const own = (await reader.inTenant((db) => ownDesignsOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, offered: all.map((style) => style.id) }))).filter((style) => {
+    if (q && !`${style.code} ${style.name}`.toLowerCase().includes(q)) return false
+    if (query.category && style.productType !== query.category) return false
+    return query.range !== 'OPEN_RANGE'
+  })
   return {
-    styles: matches.map((style) => withTexts(cardOf(style, extras), texts.get(style.id))),
-    count: matches.length,
+    styles: [...matches.map((style) => withTexts(cardOf(style, extras), texts.get(style.id))), ...own.map(ownDesignCardOf)],
+    count: matches.length + own.length,
     total: all.length,
     facets: {
       categories: count(all.map((style) => style.productType)),
@@ -125,8 +167,18 @@ export async function catalogueStyle(app: FastifyInstance, request: FastifyReque
   const now = appClock(app).now()
   const catalogue = await reader.inTenant((db) => readCatalogue(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day: businessDate(now), styleIds: [styleId] }))
   const style = catalogue.styles.get(styleId)
-  // Not in the customer's catalogue: the same answer as a style that does not exist.
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) {
+    // owr-s4-f8: the customer's OWN design not offered yet opens ("The factory works on it"); any other style that is not in the
+    // customer's catalogue: the same answer as a style that does not exist.
+    const [own] = await reader.inTenant((db) => ownDesignsOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, offered: [], styleId }))
+    if (!own) throw new NotFoundError('Style not found.')
+    return {
+      style: { ...ownDesignCardOf(own), description: own.description, baseSize: own.baseSize, revision: null, colourways: [], pictures: [] },
+      currency: catalogue.currency,
+      asOf: toUtcIso(now),
+      seesPrices: reader.seesPrices,
+    }
+  }
   const text = (await reader.inTenant((db) => catalogueTextsOf(db, [styleId], reader.session.person.locale))).get(styleId)
   // owb-pd-lm18s: the card's added fields, and the Design sheet's pictures with their addresses (presigned after the reads, as
   // the tenant's system: the partner role holds no store account).

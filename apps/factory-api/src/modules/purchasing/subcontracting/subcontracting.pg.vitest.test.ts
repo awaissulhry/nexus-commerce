@@ -258,13 +258,27 @@ describe('a subcontract order from an outside operation (SCM-138)', () => {
     expect(order.netAmount).toBe(3150)
   })
 
-  it('says why it cannot be issued (in words), then issues it', async () => {
+  // owr-ov-f2 (BLOCKS F37, the override kit): no fee and no return date are stops passed with a reason; they no longer hold Issue.
+  it('says why it cannot be issued (in words): no fee and no return date are passed with a reason; then issues it', async () => {
     order = (await ok('buyer', 'PATCH', url(order.id, `/operations/${order.operations[0].id}`), { version: order.version, pricePerPiece: '0' })).order
-    expect(order.actions.issue).toContain('no fee per piece')
-    expect((await refused('buyer', 'POST', url(order.id, '/issue'), { version: order.version }, 409)).message).toContain('Line 10 (')
+    expect(order.actions.issue).toBeNull()
+    const noFee = await refused('buyer', 'POST', url(order.id, '/issue'), { version: order.version }, 409)
+    expect(noFee.message).toContain('Line 10 (')
+    expect(noFee.issues).toEqual([{ path: 'override/SUBCONTRACT_NO_FEE', message: noFee.message }])
     order = (await ok('buyer', 'PATCH', url(order.id, `/operations/${order.operations[0].id}`), { version: order.version, pricePerPiece: '5.25' })).order
-    order = (await ok('buyer', 'POST', url(order.id, '/issue'), { version: order.version })).order
-    expect(order).toMatchObject({ status: 'ISSUED', netAmount: 3150, issuedAt: expect.any(String), actions: { issue: expect.any(String), send: null } })
+    const dueBack = order.expectedBackDate
+    order = (await ok('buyer', 'PATCH', url(order.id), { version: order.version, expectedBackDate: null })).order
+    expect((await refused('buyer', 'POST', url(order.id, '/issue'), { version: order.version }, 409)).issues.map((issue: Json) => issue.path)).toEqual(['override/SUBCONTRACT_NO_RETURN_DATE'])
+    // A planner may not issue at all (403), reason or not; a short reason is refused by the contract.
+    await refused('planner', 'POST', url(order.id, '/issue'), { version: order.version, override: { reason: 'Date to agree', codes: ['SUBCONTRACT_NO_RETURN_DATE'] } }, 403)
+    await refused('buyer', 'POST', url(order.id, '/issue'), { version: order.version, override: { reason: 'ok', codes: ['SUBCONTRACT_NO_RETURN_DATE'] } }, 400)
+    order = (await ok('buyer', 'POST', url(order.id, '/issue'), { version: order.version, override: { reason: 'Date to agree with the workshop', codes: ['SUBCONTRACT_NO_RETURN_DATE'] } })).order
+    expect(order).toMatchObject({ status: 'ISSUED', expectedBackDate: null })
+    const audit = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordId" = $1 AND action = 'purchasing.subcontract.issue' ORDER BY at DESC LIMIT 1`, [order.id])
+    expect(audit[0]).toMatchObject({ after: { status: 'ISSUED', overridden: { codes: ['SUBCONTRACT_NO_RETURN_DATE'], reason: 'Date to agree with the workshop' } }, reason: 'Date to agree with the workshop' })
+    // The date is agreed afterwards (it changes after the issue too).
+    order = (await ok('buyer', 'PATCH', url(order.id), { version: order.version, expectedBackDate: dueBack })).order
+    expect(order).toMatchObject({ status: 'ISSUED', netAmount: 3150, expectedBackDate: dueBack, issuedAt: expect.any(String), actions: { issue: expect.any(String), send: null } })
     expect((await refused('buyer', 'PATCH', url(order.id, `/operations/${order.operations[0].id}`), { version: order.version, pieces: 1 }, 409)).message).toContain('only while it is a draft')
   })
 })

@@ -185,7 +185,10 @@ export const elsewhereOf = (view: Pick<BasketView, 'here'>): boolean => view.her
 export const atQualityOf = (view: Pick<BasketView, 'quality'>): boolean => view.quality !== null && view.quality.atQuality !== false
 
 export function dockOf({ view, scanned, leader, designPending, stepsReady, quality }: DockInput): Dock {
-  if (view.restricted || readyOf(view.route.steps)) return { kind: 'none' }
+  if (view.restricted === 'RESTRICTED' || readyOf(view.route.steps)) return { kind: 'none' }
+  // owr-s5-f4 (look18 N5; P floor.js:50-53): another team's basket HERE is its card's "Help: take it" (no dock); in ANOTHER department it is
+  // P's `felse` card — Take it here (the server's can.moveForward says it may), else its next step and Ask your team leader.
+  if (view.restricted === 'OTHER_TEAM' && !elsewhereOf(view)) return { kind: 'none' }
   if (elsewhereOf(view)) {
     // A tap in a list only looks; a scan says the basket is in front of the person (design § 5zg C).
     if (leader && !scanned) return stepsReady ? { kind: 'changeStep' } : { kind: 'none' }

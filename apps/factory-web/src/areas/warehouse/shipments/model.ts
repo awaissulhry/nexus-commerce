@@ -56,6 +56,8 @@ export interface ShippingAbilities {
   price: boolean
   /** Finance's invoices (the Invoice tab's link). */
   viewInvoices: boolean
+  /** owr-ov-d1 (BLOCKS D15): "The papers travel" — hand PPE over with its papers not on file, with a reason (compliance.gates.override). */
+  passPapers: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): ShippingAbilities {
@@ -77,6 +79,7 @@ export function abilitiesOf(permissions: readonly string[]): ShippingAbilities {
     uploadFiles: held.has('files.upload'),
     price: held.has('money.price'),
     viewInvoices: held.has('invoices.view'),
+    passPapers: held.has('compliance.gates.override'),
   }
 }
 
@@ -332,9 +335,11 @@ export function nextStep(facts: RecordFacts, can: ShippingAbilities): NextStep {
   }
   if (shipment.status !== 'PACKED') return { kind: null, held: null }
   if (shipment.ddtRequired && !facts.ddt) return { kind: 'issueDdt', held: can.issueDdt ? null : phrase('held.noIssue') }
-  if (labelsMissing(facts)) return { kind: 'buyLabels', held: can.buyLabels ? (facts.ddt || !shipment.ddtRequired ? null : phrase('held.ddtFirst')) : phrase('held.noBuy') }
+  if (labelsMissing(facts)) return { kind: 'buyLabels', held: can.buyLabels ? null : phrase('held.noBuy') }
   if (!can.manage) return { kind: 'handOver', held: phrase('held.noManage') }
-  if (facts.documents && facts.documents.blockers.length > 0) return { kind: 'handOver', held: phrase('held.documents', { count: facts.documents.blockers.length }) }
+  // owr-ov-d1 (BLOCKS D15): the papers not on file hold the hand-over only for who may not pass them ("The papers travel": the
+  // press answers a warning, the reason is asked).
+  if (facts.documents && facts.documents.blockers.length > 0 && !can.passPapers) return { kind: 'handOver', held: phrase('held.documents', { count: facts.documents.blockers.length }) }
   return { kind: 'handOver', held: null }
 }
 

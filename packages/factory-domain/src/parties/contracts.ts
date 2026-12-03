@@ -179,7 +179,7 @@ export const partyWorkBand = output({
   /** The 7 groups in order, 0 as 0: customers with ≥ 1 order in it (NEEDS_US: something waits on us); orders = that phase's orders (NEEDS_US: null). */
   groups: z.array(output({ group: z.enum(PARTY_WORK_GROUPS), customers: z.number().int(), orders: z.number().int().nullable() })),
   needsUs: output({ requests: z.number().int(), replies: z.number().int(), late: z.number().int(), repliesComplete: z.boolean() }),
-  notSent: output({ waitsForYes: z.number().int(), waitsForDeposit: z.number().int() }),
+  notSent: output({ waitsForYes: z.number().int() }), // owr-s2-f15dep: an open deposit is never a why
   /** Every grant of the reader's orders.view names its customers: the band reads "Your customers". */
   limited: z.boolean(),
 })

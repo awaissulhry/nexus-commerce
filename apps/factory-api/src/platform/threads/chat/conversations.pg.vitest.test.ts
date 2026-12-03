@@ -229,7 +229,7 @@ describe('the office chat list', () => {
     expect(count.body).not.toContain(P1)
   })
 
-  it('a quiet line is never `last`, never unread; a list read writes no read row', async () => {
+  it('owr-s1-c4b: a quiet line IS `last` (its event: key, who, line), never unread; a list read writes no read row', async () => {
     const note = await post('owner', `/threads/SalesOrder/${seeded.so2}/notes`, { body: 'Made-up: it ships soon.' })
     expect(note.statusCode, note.body).toBe(201)
     const before = (await allPages('outsider', 'ORDERS', 50)).find((row) => row.key.recordId === seeded.so2)!
@@ -238,7 +238,13 @@ describe('the office chat list', () => {
     await command(caller, { name: 'threads.quietLine', input: { test: run } }, async (tools) => writeQuietLine(tools, { record: { type: 'SalesOrder', id: seeded.so2 }, eventKey: 'quiet.lineAdded', eventArgs: { lineId: newId() }, actorId: seeded.owner }))
     const marks = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "ThreadRead" WHERE "tenantId" = $1`, [tenant])
     const after = (await allPages('outsider', 'ORDERS', 50)).find((row) => row.key.recordId === seeded.so2)!
-    expect(after.last.messageId).toBe(note.json().message.id)
+    // owr-s1-c4b (prototype chat.js:50): the quiet line is the chat's last line now — the office names who made it; a line of another
+    // order: no line words; never an id in its args.
+    expect(after.last.messageId).not.toBe(note.json().message.id)
+    expect(after.last.event).toMatchObject({ key: 'quiet.lineAdded', line: null })
+    // The office names who made it when that person has a login (a name + you); the seed's actor may have none (then null, the side).
+    expect(after.last.event.who === null || (typeof after.last.event.who.name === 'string' && after.last.event.who.you === false)).toBe(true)
+    expect(after.last.event.args).not.toHaveProperty('actorId')
     expect(after.unread).toBe(before.unread)
     expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "ThreadRead" WHERE "tenantId" = $1`, [tenant]))[0]!.n).toBe(marks[0]!.n)
   })

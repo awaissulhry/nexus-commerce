@@ -31,6 +31,8 @@ export interface StyleAbilities {
   bomView: boolean
   bomManage: boolean
   release: boolean
+  /** owr-s4-ea (BLOCKS.md E1–E4): "Release as is" past the checks that may be passed (product.release.override). */
+  releaseOverride?: boolean
   routingView: boolean
   routingManage: boolean
   costView: boolean
@@ -83,6 +85,7 @@ export function abilitiesOf(permissions: readonly string[]): StyleAbilities {
     bomView: has('product.bom.view'),
     bomManage: has('product.bom.manage'),
     release: has('product.bom.release'),
+    releaseOverride: has('product.release.override'),
     routingView: has('product.routing.view'),
     routingManage: has('product.routing.manage'),
     costView: has('costing.view'),

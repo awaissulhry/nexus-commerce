@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { MAX_LABEL_COPIES } from '@nexus/factory-domain/labels/zpl'
 import { MAX_PARCELS } from '@nexus/factory-domain/shipping/shipments'
 import { TRACKING_SOURCES, TRACKING_STATUSES } from '@nexus/factory-domain/shipping/labels/tracking'
@@ -88,7 +88,8 @@ const bought = output({
 
 export const buyLabelsContract = defineContract({
   params: shipmentParams,
-  body: input({ version, parcelIds }),
+  // owr-ov-d1 (BLOCKS D41): `override` — "Buy anyway, the carrier decides", with the reason (the override kit).
+  body: input({ version, parcelIds, override: overrideField().optional() }),
   response: { 200: bought, 201: bought },
 })
 

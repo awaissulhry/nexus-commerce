@@ -10,9 +10,8 @@ import {
   batchCheck,
   bomCheck,
   cellsCheck,
+  RELEASE_CHECKS,
   certificateCheck,
-  depositCheck,
-  depositGate,
   labelCheck,
   materialCheck,
   materialLines,
@@ -301,30 +300,12 @@ describe('the frozen spec builder (MES-005, PRD-192)', () => {
   })
 })
 
-describe('the deposit gate (A1 §2.5, ported)', () => {
-  const order = (depositRequired: boolean, statuses: ('OPEN' | 'PAID' | 'WAIVED' | 'CANCELLED')[]) => ({
-    orderId: id(900),
-    orderNumber: 'SO-9',
-    depositRequired,
-    requests: statuses.map((status, index) => ({ status, dueDate: `2026-11-1${index}` })),
-  })
-
-  it('passes without a required deposit, or when every live request is paid or waived', () => {
-    expect(depositGate(order(false, []))).toEqual({ passed: true, message: 'SO-9 requires no deposit.' })
-    expect(depositGate(order(true, ['PAID']))).toEqual({ passed: true, message: "SO-9's deposit is paid." })
-    expect(depositGate(order(true, ['CANCELLED', 'WAIVED']))).toEqual({ passed: true, message: "SO-9's deposit is waived." })
-  })
-
-  it('holds the release while a deposit is required and not in', () => {
-    expect(depositGate(order(true, []))).toEqual({ passed: false, message: 'SO-9 requires a deposit and has no deposit request: ask for it first.' })
-    expect(depositGate(order(true, ['CANCELLED']))).toMatchObject({ passed: false })
-    expect(depositGate(order(true, ['PAID', 'OPEN']))).toEqual({ passed: false, message: 'SO-9 waits for its deposit (due 2026-11-11): production starts when it is paid or waived.' })
-    expect(depositCheck([order(true, ['OPEN'])])).toMatchObject({ state: 'BLOCKED', problems: [{ path: `orders/${id(900)}/deposit` }] })
-    expect(depositCheck([order(false, [])])).toMatchObject({ state: 'NOT_REQUIRED' })
-    expect(depositCheck([order(true, ['PAID'])])).toMatchObject({ state: 'OK' })
-    // B-W2b-284: a sample work order of no order line needs no deposit; any other kind without an order is still held.
-    expect(depositCheck([], 'SAMPLE')).toMatchObject({ state: 'NOT_REQUIRED' })
-    expect(depositCheck([])).toMatchObject({ state: 'BLOCKED' })
+// owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype", rec.js:458): production never waits for the deposit — the release
+// checks have no DEPOSIT; a work order of no order line has no cells, and CELLS holds it.
+describe('no deposit gate (owr-s2-f15dep)', () => {
+  it('the release checks name no deposit; an empty work order is held by CELLS', () => {
+    expect(RELEASE_CHECKS).not.toContain('DEPOSIT')
+    expect(cellsCheck([])).toMatchObject({ state: 'BLOCKED', message: 'The work order has no cells: add sizes from its order lines.' })
   })
 })
 
@@ -403,11 +384,11 @@ describe('the release checklist (A1 §2.5, design 02 "Release check")', () => {
   })
 
   it('sorts the checks, lists every blocker and says how many in the refusal', () => {
-    const checklist = releaseChecklist([batchCheck(true), depositCheck([{ orderId: id(1), orderNumber: 'SO-1', depositRequired: true, requests: [] }]), revisionCheck(style, released, released), labelCheck(released, null)])
-    expect(checklist.checks.map((check) => check.code)).toEqual(['REVISION', 'LABEL_TEMPLATE', 'DEPOSIT', 'BATCH_NUMBER'])
+    const checklist = releaseChecklist([batchCheck(true), cellsCheck([]), revisionCheck(style, released, released), labelCheck(released, null)])
+    expect(checklist.checks.map((check) => check.code)).toEqual(['REVISION', 'LABEL_TEMPLATE', 'CELLS', 'BATCH_NUMBER'])
     expect(checklist.releasable).toBe(false)
-    expect(checklist.blockers.map((issue) => issue.path)).toEqual(['checks/LABEL_TEMPLATE', `orders/${id(1)}/deposit`])
-    expect(releaseRefusal('WO-00007', checklist)).toBe('Work order WO-00007 cannot be released yet: 2 problem(s) to fix first (label template, deposit).')
+    expect(checklist.blockers.map((issue) => issue.path)).toEqual(['checks/LABEL_TEMPLATE', 'checks/CELLS'])
+    expect(releaseRefusal('WO-00007', checklist)).toBe('Work order WO-00007 cannot be released yet: 2 problem(s) to fix first (label template, cells).')
     expect(releaseChecklist([batchCheck(true), materialCheck([], null)]).releasable).toBe(true)
   })
 })

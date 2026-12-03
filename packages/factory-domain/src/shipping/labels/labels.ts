@@ -1,5 +1,6 @@
 import type { Issue } from '../../core/errors'
 import { businessDate, businessDayStart } from '../../core/time'
+import type { CheckResult } from '../../core/overrides'
 import type { CarrierAddress, CarrierLabelRequest, LabelFormat } from '../../ports/carrier'
 import type { IntegrationMode } from '../../ports/provider'
 import { parseDecimal } from '../../tax/decimal'
@@ -57,6 +58,8 @@ export interface LabelFacts {
     readonly shipTo: unknown
     readonly carrierCode: string | null
     readonly serviceCode: string | null
+    /** owr-ov-d1 (BLOCKS D39): false — the goods travel without a DDT (an immediate invoice goes with them); absent: a DDT travels. */
+    readonly ddtRequired?: boolean
   }
   /** The site's shipping settings' sender address, or null when the site has none. */
   readonly sender: unknown
@@ -150,12 +153,15 @@ export function accountProblems(account: LabelAccount | null, companyId: string,
   return []
 }
 
-/** The state problems of a buy (409): PACKED, carried by a carrier, with a live DDT, through a usable account. */
+/**
+ * The state problems of a buy (409): PACKED, carried by a carrier, through a usable account. The live DDT is no stop here:
+ * owr-ov-d1 (BLOCKS D39) needs none for goods that travel without one; owr-ov-d2 (D39's second half) makes the label before the
+ * DDT a warning (labelBeforeDdtCheck).
+ */
 export function buyStateProblems(facts: LabelFacts): Issue[] {
   const problems: Issue[] = []
   if (facts.shipment.status !== 'PACKED') problems.push({ path: 'state', message: `The shipment is ${facts.shipment.status}; carrier labels are bought while it is PACKED (pack it first; once it left, nothing changes).` })
   if (facts.shipment.transportBy !== 'CARRIER') problems.push({ path: 'state', message: 'The goods do not travel with a carrier (own van or customer pickup): no carrier label is needed.' })
-  if (facts.liveDdtNumber === null) problems.push({ path: 'state', message: 'The shipment has no live DDT: issue the DDT first (a label is bought only for goods the DDT declares).' })
   // B-W2b-390 (LOG-122): a carrier booked by hand takes no label (a Sendcloud label and a typed tracking number never both).
   if (facts.manualTrackingNumber) problems.push({ path: 'state', message: 'The carrier of this shipment is booked by hand (its tracking number typed): no label is bought here. Clear the typed tracking number first.' })
   // B-OS-022: nor beside a parcel's number typed by hand (one shipment, one carrier; the database keeps them apart per parcel).
@@ -163,6 +169,18 @@ export function buyStateProblems(facts: LabelFacts): Issue[] {
   // B-W2b-390 (LOG-035): in test mode the TEST carrier makes the labels: no Sendcloud connection is used or needed.
   if (!facts.testMode) problems.push(...accountProblems(facts.account, facts.shipment.companyId, facts.environment))
   return problems
+}
+
+/** owr-ov-d2 (BLOCKS D39, its second half): a label bought before the DDT the goods need — a warning, passed with a reason. */
+export const LABEL_BEFORE_DDT = 'LABEL_BEFORE_DDT'
+
+/**
+ * owr-ov-d2 (BLOCKS D39): the shipment needs a DDT and has no live one yet — a WARNING (the override kit): the label is bought
+ * with the person's reason (the DDT still travels with the goods: they leave only with it, BLOCKS D38). Null: none.
+ */
+export function labelBeforeDdtCheck(facts: Pick<LabelFacts, 'liveDdtNumber' | 'shipment'>): CheckResult | null {
+  if (facts.liveDdtNumber !== null || facts.shipment.ddtRequired === false) return null
+  return { code: LABEL_BEFORE_DDT, words: 'The shipment has no live DDT yet: the label is bought before the DDT that declares the goods (they still leave only with it).', overridable: true }
 }
 
 /** The field problems of a buy (400): the sender, the recipient, the service, each parcel's weight and sizes. */

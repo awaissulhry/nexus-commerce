@@ -340,13 +340,31 @@ describe('the invoice core: drafts, totals, checks, the issue', () => {
       expect(answer.status, name).toBe(409)
       refusals[name] = answer.body.error
     }
-    expect(refusals.blocked).toMatchObject({ code: 'conflict', message: expect.stringContaining('is blocked'), issues: [{ path: 'party' }] })
+    // owr-ov-d1 (BLOCKS D54): a blocked customer is a warning of the override kit (passed below with a reason).
+    expect(refusals.blocked).toMatchObject({ code: 'conflict', message: expect.stringContaining('is blocked'), issues: [{ path: 'override/PARTY_BLOCKED' }] })
     expect(refusals.eu!.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'party/vies', message: expect.stringContaining('VIES proof') })]))
     expect(refusals.broken).toMatchObject({ issues: [{ path: 'totals', message: expect.stringContaining('do not add up') }] })
     expect(await seriesNext()).toBe(before)
     const checks = await as(finance, 'GET', `/invoicing/invoices/${eu.id}/checks`)
     expect(checks.ready).toBe(false)
     expect(checks.problems.map((problem: Json) => problem.code)).toContain('NO_VIES_PROOF')
+
+    // owr-ov-d1 (BLOCKS D54): goods that left are invoiced on time (a credit note is owed anyway) — the checks of the blocked
+    // customer's draft are ready, its one problem said; the issue asks why, then issues it and the audit keeps the reason.
+    const blockedChecks = await as(finance, 'GET', `/invoicing/invoices/${blocked.id}/checks`)
+    expect(blockedChecks).toMatchObject({ ready: true, problems: [{ code: 'PARTY_BLOCKED' }] })
+    const short = await finance.post(`/invoicing/invoices/${blocked.id}/issue`, { override: { reason: 'ok', codes: ['PARTY_BLOCKED'] } })
+    expect([short.status, short.body.error.issues[0].path]).toEqual([400, 'body/override/reason'])
+    // A KEEP neighbour (art. 41 DL 331/1993): a zero-rated EU sale without its VIES proof never goes with a reason.
+    const kept = await finance.post(`/invoicing/invoices/${eu.id}/issue`, { override: { reason: 'The customer says it is registered (made-up).', codes: ['NO_VIES_PROOF'] } })
+    expect(kept.status).toBe(409)
+    expect(kept.body.error.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'party/vies' })]))
+    expect(await seriesNext()).toBe(before)
+    const reason = 'The goods left on 1 December: the invoice is due by law (made-up).'
+    const issued = (await as(finance, 'POST', `/invoicing/invoices/${blocked.id}/issue`, { override: { reason, codes: ['PARTY_BLOCKED'] } })).invoice
+    expect(issued).toMatchObject({ status: 'ISSUED', number: numberOf(before) })
+    const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'invoices.issue' AND "recordId" = $1`, [blocked.id])
+    expect(row).toMatchObject({ reason, after: { status: 'ISSUED', overridden: { codes: ['PARTY_BLOCKED'], reason } } })
   })
 
   it('a store that does not answer leaves the invoice ISSUED with its files pending; "make the files" and the worker finish them', async () => {

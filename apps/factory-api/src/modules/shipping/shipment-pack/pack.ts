@@ -226,6 +226,29 @@ export async function packState(callers: Callers, shipmentId: string) {
 
 const refused = (message: string, code = 'PACK') => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
 
+/**
+ * owr-ov-d1 (BLOCKS D50; the Owner's "single PDF" case): the ready parts whose PDF cannot be merged on its own (unreadable,
+ * encrypted …) are left out, said in words — as a file missing from the store is — so the dock still prints the rest. The
+ * same array when every file merges on its own (then the pack itself cannot be merged: too many pages, and the like).
+ */
+function withoutUnmergeable(parts: Part[], bytesOf: ReadonlyMap<string, Uint8Array>): Part[] {
+  let changed = false
+  const kept = parts.map((part) => {
+    if (part.state !== 'READY') return part
+    for (const row of part.rows) {
+      try {
+        mergePdfs([bytesOf.get(row.id)!], { title: part.kind })
+      } catch (error) {
+        if (!(error instanceof PdfMergeError)) throw error
+        changed = true
+        return notReady(part.kind, 'MISSING', `Its PDF cannot be merged into the pack (${error.message.replace(/\.$/, '')}): print it on its own.`)
+      }
+    }
+    return part
+  })
+  return changed ? kept : parts
+}
+
 export interface MakePackBody {
   readonly print?: boolean | undefined
   readonly printerId?: string | undefined
@@ -266,7 +289,7 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
   parts = parts.map((part) => (part.state === 'READY' && part.rows.some((row) => !bytesOf.has(row.id)) ? notReady(part.kind, 'MISSING', 'Its file is missing from the file store: print it again in the office.') : part))
   const problems = packProblems(shipment.status, parts)
   if (problems.length > 0) throw refused(problems.join(' '))
-  const { fingerprint, priced, floorShared } = sharingOf(parts, shipment.siteId) // owr-f1-wall3
+  let { fingerprint, priced, floorShared } = sharingOf(parts, shipment.siteId) // owr-f1-wall3 (owr-ov-d1: again when a part is left out)
   const language = await store.withClient(async (db) => {
     const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { language: true } })
     return order?.language === 'en' ? 'en' : 'it'
@@ -297,24 +320,46 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
 
   // Merge OUTSIDE any transaction, unless the newest version holds these papers already.
   const newest = (await store.withClient((db) => versionsOf(db, shipment.id)))[0]
-  const same = newest && newest.fingerprint === fingerprint ? newest : null
+  let same = newest && newest.fingerprint === fingerprint ? newest : null
   let prepared: Awaited<ReturnType<typeof putGeneratedFile>> | null = null
   let pages: number | null = null
   let pagesPerPart: { kind: PackPart; number: string | null; pages: number }[] = []
+  const mergeReady = () =>
+    mergePdfs(
+      parts.filter((part) => part.state === 'READY').flatMap((part) => part.rows.map((row) => bytesOf.get(row.id)!)),
+      { title: `${shipment.number} documents${testOf(parts) ? ' - TEST labels, not for shipping' : ''}`, maxPages: PACK_MAX_PAGES },
+    )
+  let merged: ReturnType<typeof mergePdfs> | null = null
   if (!same) {
-    const readyParts = parts.filter((part) => part.state === 'READY')
-    const bytes = readyParts.flatMap((part) => part.rows.map((row) => bytesOf.get(row.id)!))
-    let merged
     try {
-      merged = mergePdfs(bytes, { title: `${shipment.number} documents${testOf(parts) ? ' - TEST labels, not for shipping' : ''}`, maxPages: PACK_MAX_PAGES })
+      merged = mergeReady()
     } catch (error) {
-      if (error instanceof PdfMergeError) throw refused(`The papers cannot be merged: ${error.message}`)
-      throw error
+      if (!(error instanceof PdfMergeError)) throw error
+      // owr-ov-d1 (BLOCKS D50): a part whose PDF cannot be merged is left out in words (before: the whole pack was refused).
+      const kept = withoutUnmergeable(parts, bytesOf)
+      if (kept === parts) throw refused(`The papers cannot be merged: ${error.message}`)
+      parts = kept
+      const left = packProblems(shipment.status, parts)
+      if (left.length > 0) throw refused(left.join(' '))
+      ;({ fingerprint, priced, floorShared } = sharingOf(parts, shipment.siteId))
+      same = newest && newest.fingerprint === fingerprint ? newest : null
+      if (!same) {
+        try {
+          merged = mergeReady()
+        } catch (again) {
+          if (again instanceof PdfMergeError) throw refused(`The papers cannot be merged: ${again.message}`)
+          throw again
+        }
+      }
     }
+  }
+  if (merged) {
+    const readyParts = parts.filter((part) => part.state === 'READY')
     pages = merged.pages
     let at = 0
+    const perFile = merged.pagesPerFile
     pagesPerPart = readyParts.map((part) => {
-      const count = merged.pagesPerFile.slice(at, at + part.rows.length).reduce((sum, value) => sum + value, 0)
+      const count = perFile.slice(at, at + part.rows.length).reduce((sum, value) => sum + value, 0)
       at += part.rows.length
       return { kind: part.kind, number: part.number, pages: count }
     })

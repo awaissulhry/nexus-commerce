@@ -197,7 +197,7 @@ export default defineRoutes('invoicing', manifest, async (app) => {
   app.post('/invoicing/deposit-rules/:ruleId/archive', { schema: archiveRuleContract }, async (request) => archiveRule(request, request.params.ruleId, request.body, idempotencyKeyFrom(request)))
   app.get('/invoicing/orders/:orderId/deposit-cancellation', { schema: orderOutcomeContract }, async (request) => orderOutcome(request, request.params.orderId, request.query))
   app.post('/invoicing/orders/:orderId/deposit-cancellation', { schema: decideOrderContract }, async (request) => decideOrder(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
-  app.post('/invoicing/orders/:orderId/fees/invoice', { schema: orderFeesInvoiceContract }, async (request, reply) => reply.code(201).send(await invoiceOrderFees(request, request.params.orderId, idempotencyKeyFrom(request))))
+  app.post('/invoicing/orders/:orderId/fees/invoice', { schema: orderFeesInvoiceContract }, async (request, reply) => reply.code(201).send(await invoiceOrderFees(request, request.params.orderId, idempotencyKeyFrom(request), request.body)))
   app.post('/invoicing/invoices/from-sample-round', { schema: sampleRoundInvoiceContract }, async (request, reply) => reply.code(201).send(await invoiceSampleRound(request, request.body, idempotencyKeyFrom(request))))
   app.post('/invoicing/fee-lines/:lineId/credit', { schema: feeCreditContract }, async (request) => creditFee(request, request.params.lineId, request.body, idempotencyKeyFrom(request)))
 

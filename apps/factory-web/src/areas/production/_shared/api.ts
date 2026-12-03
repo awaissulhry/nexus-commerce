@@ -19,7 +19,8 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 export const WORK_ORDER_STATUSES = ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED', 'CANCELLED', 'ON_HOLD'] as const
 export type WorkOrderStatus = (typeof WORK_ORDER_STATUSES)[number]
 // B-W2a-46: HOLDS (factory-domain production/work-orders/blockers).
-export const RELEASE_CHECKS = ['REVISION', 'LABEL_TEMPLATE', 'CERTIFICATE', 'WORK_CENTRES', 'BOM', 'CELLS', 'DEPOSIT', 'MATERIAL', 'BATCH_NUMBER', 'HOLDS'] as const
+// owr-s2-f15dep (the Owner's word 2026-12-03): no DEPOSIT check — production never waits for the deposit.
+export const RELEASE_CHECKS = ['REVISION', 'LABEL_TEMPLATE', 'CERTIFICATE', 'WORK_CENTRES', 'BOM', 'CELLS', 'MATERIAL', 'BATCH_NUMBER', 'HOLDS'] as const
 export type ReleaseCheckCode = (typeof RELEASE_CHECKS)[number]
 export const CHECK_STATES = ['OK', 'BLOCKED', 'NOT_REQUIRED', 'OVERRIDDEN'] as const
 export type CheckState = (typeof CHECK_STATES)[number]

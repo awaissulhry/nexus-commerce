@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -10,6 +11,10 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { WithMessages } from '../../../../record-panels/i18n'
+// owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (D43): the override kit's window — the goods leave past a warning ("The papers travel"; the
+// customer's collection without who, the plate or the signed DDT) with a reason.
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { warehouseLegs, markArrived, type Leg } from '../../../sales/orders/record/shipments/legs/api'
 import { shipRightsOf, warningsOf } from '../../../sales/orders/record/shipments/legs/model'
 import { shipmentHref, shipmentTabHref } from '../../../sales/orders/record/shipments/view/hrefs'
@@ -102,6 +107,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ShipmentWindowModel['problem']>(null)
   const [warnings, setWarnings] = useState<OrderWarningKind[] | null>(null)
+  const [leaving, setLeaving] = useState<readonly OverrideWarning[] | null>(null)
   // The row's "Ship it": once, when the shipment is read — nothing is drawn while it waits and runs; refused or warned, the window shows.
   const [drawn, setDrawn] = useState<'wait' | 'running' | 'shown'>(shipAtOnce || deliverAtOnce ? 'wait' : 'shown')
   const fired = useRef(false)
@@ -148,7 +154,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       return true
     } catch (error) {
       const found = warningsOf(error)
+      const passable = found ? null : overrideWarningsOf(error) // owr-ov-d1 (BLOCKS D15)
       if (found) setWarnings(found)
+      else if (passable) setLeaving(passable)
       else {
         const said = writeProblem(error)
         setProblem({ key: said.key, detail: said.detail ?? null })
@@ -161,7 +169,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   }
 
   /** Ship it: `seenDue` — the window showed the payment's yellow line before the press (the row's at-once press did not). */
-  const ship = async (seenDue: boolean) => {
+  const ship = async (seenDue: boolean, override?: OverrideInput) => {
     const ok = await run(async (shipment) => {
       let version = shipment.version
       // A draft is packed first (the Warehouse's pack, then its ship): the design's "Ship it now".
@@ -171,10 +179,11 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       }
       // The payment's line was read before the press (the shipment read's paymentDue) or after a 409: the press goes on with it.
       const overrides: OrderWarningKind[] = warnings && warnings.length > 0 ? warnings : seenDue && shipment.paymentDue === true ? ['PAYMENT_DUE_AT_SHIP'] : []
-      await shipShipment(api, shipment.id, version, overrides.length > 0 ? { overrides } : {})
+      await shipShipment(api, shipment.id, version, { ...(overrides.length > 0 ? { overrides } : {}), ...(override ? { override } : {}) })
     }, t('done.shipped', { number: reads?.shipment.number ?? '' }))
     if (ok) {
       setWarnings(null)
+      setLeaving(null)
       onClose()
     }
     return ok
@@ -296,6 +305,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     void run((row) => (write.kind === 'recipient' ? updateShipment(api, row.id, { version: row.version, transportBy: 'RECIPIENT' }) : arrangeTransport(api, row.id, { version: row.version, mode: write.mode, carrierName: write.carrierName }, key())))
   }
   return (
+    <>
     <ShipmentWindowView
       model={model}
       actions={{
@@ -340,5 +350,12 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         },
       }}
     />
+    <DoItAnywayWindow
+      open={leaving !== null}
+      onClose={() => setLeaving(null)}
+      warnings={leaving ?? []}
+      act={{ words: s('step.handOver'), run: (override) => void ship(false, override), busy }}
+    />
+    </>
   )
 }

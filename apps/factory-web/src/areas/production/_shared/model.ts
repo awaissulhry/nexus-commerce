@@ -246,7 +246,7 @@ const cellLabel = (workOrder: Pick<WorkOrder, 'cells'>, cellId: string): string 
 
 /**
  * Each check as one sentence of this app (by its code and state, with the record's own facts), and each problem by
- * where it is (`cells/<id>/certificate`, `orders/<id>/deposit`, `materials/<item>[/<colour>]`, `checks/WORK_CENTRES/<kind>`,
+ * where it is (`cells/<id>/certificate`, `materials/<item>[/<colour>]`, `checks/WORK_CENTRES/<kind>`,
  * `cells/<id>/bom/<line>`, `cells/<id>/size`). The API's English sentences are never drawn.
  */
 export function checkItems(check: ReleaseCheck, workOrder: Pick<WorkOrder, 'cells' | 'orders' | 'revision' | 'labelTemplate' | 'site'>): CheckItem[] {
@@ -288,10 +288,6 @@ function problemWords(path: string, code: ReleaseCheckCode, check: ReleaseCheck,
     // B-W2b-368 (XF1:01): the unit's measures not confirmed by the factory review; made-to-measure off for its template.
     if (parts[2] === 'measures') return [phrase('problem.measures', { cell })]
     if (parts[2] === 'mtm') return [phrase('problem.mtm', { cell })]
-  }
-  if (parts[0] === 'orders' && parts[1]) {
-    const order = workOrder.orders.find((entry) => entry.id === parts[1])
-    return [phrase('problem.deposit', { order: order?.number ?? '—' })]
   }
   if (parts[0] === 'materials' && parts[1]) {
     const line = check.materials.find((entry) => entry.itemId === parts[1] && (entry.itemColourId ?? '') === (parts[2] ?? ''))
@@ -529,14 +525,13 @@ export function writeProblem(error: unknown, area: 'workOrder' | 'cut' | 'bundle
   }
 }
 
-/** The release's refusal: which checks hold it (`checks/<CODE>…`, `cells/…`, `orders/…`, `materials/…`), as check codes. */
+/** The release's refusal: which checks hold it (`checks/<CODE>…`, `cells/…`, `materials/…`), as check codes. */
 export function releaseRefusalCodes(error: unknown): ReleaseCheckCode[] {
   if (!isApiError(error) || error.kind !== 'conflict') return []
   const codes = new Set<ReleaseCheckCode>()
   for (const path of error.issues.map(issuePath)) {
     const [head, second, third] = path.split('/')
     if (head === 'checks' && second) codes.add(second as ReleaseCheckCode)
-    if (head === 'orders') codes.add('DEPOSIT')
     if (head === 'materials') codes.add('MATERIAL')
     // B-W2a-46: a hold that blocks the release.
     if (head === 'holds') codes.add('HOLDS')

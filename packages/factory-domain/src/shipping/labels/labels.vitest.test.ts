@@ -11,6 +11,7 @@ import {
   cutOffOf,
   externalReferenceOf,
   labelFileName,
+  labelBeforeDdtCheck,
   labelFormatsFor,
   labelRequestOf,
   parcelsToLabel,
@@ -48,12 +49,17 @@ const facts = (fields: Partial<LabelFacts> = {}, shipment: Partial<LabelFacts['s
 })
 
 describe('buying labels (LOG-025, LOG-032; Owner Q20)', () => {
-  it('needs a PACKED shipment carried by a carrier, a live DDT and the company own usable Sendcloud account', () => {
+  it('needs a PACKED shipment carried by a carrier and the company own usable Sendcloud account (the live DDT: a warning, owr-ov-d2)', () => {
     expect(buyStateProblems(facts())).toEqual([])
     const messages = (input: LabelFacts) => buyStateProblems(input).map((problem) => problem.message)
     expect(messages(facts({}, { status: 'DRAFT' }))).toEqual([expect.stringContaining('carrier labels are bought while it is PACKED')])
     expect(messages(facts({}, { transportBy: 'SENDER' }))).toEqual([expect.stringContaining('no carrier label is needed')])
-    expect(messages(facts({ liveDdtNumber: null }))).toEqual([expect.stringContaining('issue the DDT first')])
+    // owr-ov-d2 (BLOCKS D39, its second half): no live DDT yet is no stop here — a warning passed with a reason.
+    expect(messages(facts({ liveDdtNumber: null }))).toEqual([])
+    expect(labelBeforeDdtCheck(facts({ liveDdtNumber: null }))).toEqual({ code: 'LABEL_BEFORE_DDT', words: expect.stringContaining('before the DDT'), overridable: true })
+    expect(labelBeforeDdtCheck(facts())).toBeNull()
+    // owr-ov-d1 (BLOCKS D39): goods that travel without a DDT (an immediate invoice) need none at all.
+    expect(labelBeforeDdtCheck(facts({ liveDdtNumber: null }, { ddtRequired: false }))).toBeNull()
     expect(messages(facts({ account: null }))).toEqual([expect.stringContaining("only through the company's own Sendcloud account")])
     // B-OS-022: no label is bought beside a parcel's number typed by hand.
     expect(messages(facts({ typedParcels: 2 }))).toEqual(['A parcel of this shipment has a tracking number typed by hand: no label is bought beside it. Clear it first.'])

@@ -455,7 +455,8 @@ function NewOrderDialog({ model, actions }: { model: OrdersListModel; actions?: 
   const locale = useLocale()
   const draft = model.newOrder!
   const supplier = draft.supplier
-  const blocked = supplier && (supplier.status === 'BLOCKED' || supplier.status === 'ARCHIVED')
+  // owr-ov-f2 (BLOCKS F9): a blocked supplier is drafted with a reason by a holder of purchasing.supplier.override (Create asks why).
+  const blocked = supplier && (supplier.status === 'ARCHIVED' || (supplier.status === 'BLOCKED' && !model.can.supplierOverride))
   const held = draft.busy ? t('held.busy') : !supplier ? t('po.new.pickSupplier') : blocked ? t('po.new.blocked', { supplier: supplier.legalName }) : !draft.siteId ? t('po.new.pickSite') : null
   return (
     <Modal

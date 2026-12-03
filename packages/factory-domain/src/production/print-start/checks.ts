@@ -12,7 +12,7 @@ import { passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type 
  *   STRUCTURE  REVISION, LABEL_TEMPLATE, WORK_CENTRES, BOM, CELLS, BATCH_NUMBER,  the product or the set-up is not ready
  *              WORK_ORDERS (the print cannot make its work orders)
  *   LAW        CERTIFICATE, the compliance gate                                   a law requirement (PPE certificate, a gate)
- *   MONEY      DEPOSIT, a credit HOLD                                             the deposit, the customer's credit
+ *   MONEY      a credit HOLD                                                      the customer's credit (owr-s2-f15dep: never the deposit)
  *   HOLD       HOLDS                                                              a quality hold, a work order on hold (pick B)
  *   WARN       MATERIAL, a credit WARN, the release's passable stops              go on (MATERIAL with its reason; the passable stops
  *              (BOM_GAP, SIZE_RANGE, RELEASE_SCOPE, MEASUREMENTS)                 with the override kit's reason)
@@ -47,7 +47,6 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   BATCH_NUMBER: 'STRUCTURE',
   CERTIFICATE: 'LAW',
   COMPLIANCE_GATE: 'LAW',
-  DEPOSIT: 'MONEY',
   CREDIT_HOLD: 'MONEY',
   HOLDS: 'HOLD',
   MATERIAL: 'WARN',

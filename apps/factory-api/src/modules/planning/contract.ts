@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { amountMinor, businessDate, currency, defineContract, id, input, instant, output, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { amountMinor, businessDate, currency, defineContract, id, input, instant, output, overrideField, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { NOT_COUNTED_REASONS } from '@nexus/factory-domain/planning/usable'
 import { BRIDGE_STEPS } from '@nexus/factory-domain/planning/explain'
 import { REQUIREMENT_ACTIONS, WARNING_CODES } from '@nexus/factory-domain/planning/explode'
@@ -332,6 +332,8 @@ export const firmContract = defineContract({
     date: z.string().trim().max(10),
     /** A buy only; left out: the line's supplier. */
     supplierId: id().optional(),
+    /** owr-ov-f2 (BLOCKS F1): a supplier that is no approved source, passed with a reason. */
+    override: overrideField().optional(),
   }),
   response: { 200: output({ line: lineView, replayed: z.boolean() }) },
 })

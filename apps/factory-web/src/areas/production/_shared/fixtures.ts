@@ -224,11 +224,11 @@ export function releaseCheck(kind: 'blocked' | 'material' | 'ready' | 'noRevisio
   const held = (code: ReleaseCheck['checks'][number]['code']) => ({ code, state: 'BLOCKED' as const, problems: [{ path: `checks/${code}`, message: '' }] })
   const checks: ReleaseCheck['checks'] =
     kind === 'noRevision'
-      ? [held('REVISION'), held('LABEL_TEMPLATE'), ok('CERTIFICATE'), held('WORK_CENTRES'), held('BOM'), ok('CELLS'), ok('DEPOSIT'), ok('MATERIAL'), ok('BATCH_NUMBER')]
+      ? [held('REVISION'), held('LABEL_TEMPLATE'), ok('CERTIFICATE'), held('WORK_CENTRES'), held('BOM'), ok('CELLS'), ok('MATERIAL'), ok('BATCH_NUMBER')]
       : kind === 'ready'
-      ? [ok('REVISION'), ok('LABEL_TEMPLATE'), ok('CERTIFICATE'), ok('WORK_CENTRES'), ok('BOM'), ok('CELLS'), { code: 'DEPOSIT', state: 'OK', problems: [] }, ok('MATERIAL'), ok('BATCH_NUMBER')]
+      ? [ok('REVISION'), ok('LABEL_TEMPLATE'), ok('CERTIFICATE'), ok('WORK_CENTRES'), ok('BOM'), ok('CELLS'), ok('MATERIAL'), ok('BATCH_NUMBER')]
       : kind === 'material'
-        ? [ok('REVISION'), ok('LABEL_TEMPLATE'), ok('CERTIFICATE'), ok('WORK_CENTRES'), ok('BOM'), ok('CELLS'), ok('DEPOSIT'), material, ok('BATCH_NUMBER')]
+        ? [ok('REVISION'), ok('LABEL_TEMPLATE'), ok('CERTIFICATE'), ok('WORK_CENTRES'), ok('BOM'), ok('CELLS'), material, ok('BATCH_NUMBER')]
         : [
             ok('REVISION'),
             ok('LABEL_TEMPLATE'),
@@ -236,7 +236,6 @@ export function releaseCheck(kind: 'blocked' | 'material' | 'ready' | 'noRevisio
             { code: 'WORK_CENTRES', state: 'BLOCKED', problems: [{ path: 'checks/WORK_CENTRES/FINISHING', message: '' }] },
             ok('BOM'),
             ok('CELLS'),
-            { code: 'DEPOSIT', state: 'BLOCKED', problems: [{ path: `orders/${ORDERS[0]!.id}/deposit`, message: '' }] },
             material,
             ok('BATCH_NUMBER'),
           ]

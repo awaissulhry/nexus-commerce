@@ -680,7 +680,7 @@ describe('B-CW-010…015 the row: the urgency state, a new yes, an extra deposit
     expect(await rows('limited', `phase=NOT_SENT&partyId=${partyA}`)).toEqual([])
     const board = await ok('limited', 'GET', `/sales/orders/board?partyId=${partyA}`)
     expect((board.byPhase as Json[]).map((entry) => entry.count)).toEqual((board.byPhase as Json[]).map(() => 0))
-    expect(board.notSent).toEqual({ waitsForYes: 0, waitsForDeposit: 0 })
+    expect(board.notSent).toEqual({ waitsForYes: 0 })
     // Its own order: the customer's switch is off, so no state; nothing released, so nothing ready.
     const own = mine.find((row) => row.number === 'T059-B-01')!
     expect(own.customerUrgencyState).toBeNull()
@@ -716,7 +716,7 @@ describe('B-CW-010…015 the row: the urgency state, a new yes, an extra deposit
     // The big picture is counts only: never a value per phase.
     const board = await ok('sales', 'GET', '/sales/orders/board')
     for (const entry of board.byPhase as Json[]) expect(Object.keys(entry).sort()).toEqual(['count', 'phase'])
-    expect(Object.keys(board.notSent).sort()).toEqual(['waitsForDeposit', 'waitsForYes'])
+    expect(Object.keys(board.notSent).sort()).toEqual(['waitsForYes']) // owr-s2-f15dep: an open deposit is never a why
   })
 })
 // ── end B-CW-010 / B-CW-011 / B-CW-012 / B-CW-014 / B-CW-015 ──

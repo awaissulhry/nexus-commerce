@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { fromMinorUnits, type MinorUnits } from '@nexus/factory-domain/core/money'
@@ -13,6 +14,8 @@ import { FEE_WORDS } from '@nexus/factory-domain/sales/price-waterfall/rules'
 import type { SalesFeeKind } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+// owr-ov-d2 (BLOCKS D59): the override kit — a cancelled order's fees invoiced with a reason.
+import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { tenantOf } from '../../payments/locks'
 import { feeLinesFor, feesBilledOf, lockFees } from '../../sales/price-waterfall/fee-invoicing'
@@ -172,6 +175,8 @@ export async function chargesBilledTwice(tx: CommandTx, context: RequestContext,
 
 export const orderFeesInvoiceContract = defineContract({
   params: input({ orderId: id() }),
+  // owr-ov-d2 (BLOCKS D59): `override` — a cancelled order's fees (a design or sampling fee can still be due), with the reason.
+  body: input({ override: overrideField().optional() }),
   response: {
     201: output({
       invoice: invoiceView,
@@ -183,15 +188,24 @@ export const orderFeesInvoiceContract = defineContract({
 })
 
 /** invoices.manage: a TD01 draft of an order's FEE lines and accepted change fees that nothing bills yet. */
-export async function invoiceOrderFees(caller: CommandCaller, orderId: string, idempotencyKey?: string) {
+/** owr-ov-d2 (BLOCKS D59): the code of a cancelled order's fees — a warning (a design or sampling fee can still be due). */
+export const ORDER_CANCELLED_FEES = 'ORDER_CANCELLED_FEES'
+
+export async function invoiceOrderFees(caller: CommandCaller, orderId: string, idempotencyKey?: string, body: { readonly override?: OverrideInput | undefined } = {}) {
   const context = officeContextOf(caller)
   const order = isUuid(orderId) ? await caller.withClient((client) => client.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, number: true, companyId: true, partyId: true, currency: true, status: true } })) : null
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, order ? { companyId: order.companyId, partyId: order.partyId } : null, 'Order')
-  if (order!.status === 'CANCELLED') throw new ConflictError(`Order ${order!.number} is cancelled: its fees are not invoiced (a fee already invoiced is corrected with a credit note).`)
   const currencyProblem = documentCurrencyProblem(order!.currency)
   if (currencyProblem) throw new ConflictError(currencyProblem)
-  const { result } = await command(caller, { name: 'invoices.fromOrderFees', idempotencyKey, input: { orderId } }, async (tools) => {
+  // owr-ov-d2 (BLOCKS D59; the Owner 2026-12-04: "everything should be able to be overridden"): a cancelled order's fees — a
+  // design or sampling fee can still be due — are a warning (409 override/ORDER_CANCELLED_FEES until the person says why).
+  const cancelled: CheckResult[] =
+    order!.status === 'CANCELLED'
+      ? [{ code: ORDER_CANCELLED_FEES, words: `Order ${order!.number} is cancelled: its fees are invoiced only with your reason (a design or sampling fee can still be due; a fee already invoiced is corrected with a credit note).`, overridable: true }]
+      : []
+  const { result } = await command(caller, { name: 'invoices.fromOrderFees', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx } = tools
+    await passChecks(tools, cancelled, body.override)
     const profile = (await partyFacts(tx, order!.partyId, businessDate(tools.now), tools.now))?.profile ?? null
     const fees = await feeLinesFor(tx, tools.context, [order!.id], vatFor(profile))
     if (fees.problems.length > 0) throw new ConflictError(words(fees.problems, "The order's fees cannot be invoiced now."))

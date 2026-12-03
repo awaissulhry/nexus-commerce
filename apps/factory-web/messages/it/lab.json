@@ -481,5 +481,8 @@
     "title": "Scorciatoie da tastiera",
     "record": "Registra un risultato di prova",
     "release": "Rilascia il lotto (o rilascialo di nuovo)"
+  },
+  "override": {
+    "LOT_INCOMING_OPEN": "Il suo controllo in accettazione è ancora aperto: il lotto è rilasciato in deroga, utilizzabile subito; il controllo resta aperto e il suo esito resta sul lotto."
   }
 }

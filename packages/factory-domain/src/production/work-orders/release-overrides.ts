@@ -16,8 +16,9 @@ import type { ReleaseCheck, ReleaseCheckCode, ReleaseChecklist } from './release
  *                       its measures not reviewed by the factory (owr-print-override)                     `cells/<id>/measures`
  *
  * Every other stop stays hard, in today's words: REVISION and LABEL_TEMPLATE (the database's release guard), CERTIFICATE (B11: the
- * compliance gate's own override in force passes it — certificateOverridden), WORK_CENTRES, a work order with no cell, DEPOSIT, BATCH_NUMBER,
- * HOLDS (the database), and MATERIAL, which keeps its own reason (the release's materialOverride).
+ * compliance gate's own override in force passes it — certificateOverridden), WORK_CENTRES, a work order with no cell, BATCH_NUMBER, HOLDS
+ * (the database), and MATERIAL, which keeps its own reason (the release's materialOverride). The deposit is no check at all
+ * (owr-s2-f15dep).
  */
 
 export const RELEASE_OVERRIDE_CODES = ['BOM_GAP', 'SIZE_RANGE', 'RELEASE_SCOPE', 'MEASUREMENTS'] as const

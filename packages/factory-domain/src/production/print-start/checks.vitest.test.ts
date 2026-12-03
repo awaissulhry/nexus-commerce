@@ -12,7 +12,8 @@ describe('every release check has a class (settle L1)', () => {
     for (const code of [...RELEASE_CHECKS, ...PRINT_EXTRA_CHECKS, ...RELEASE_OVERRIDE_CODES]) expect(CHECK_CLASS[code], code).toBeDefined()
     expect(['REVISION', 'LABEL_TEMPLATE', 'WORK_CENTRES', 'BOM', 'CELLS', 'BATCH_NUMBER'].map((code) => CHECK_CLASS[code as keyof typeof CHECK_CLASS])).toEqual(Array(6).fill('STRUCTURE'))
     expect([CHECK_CLASS.CERTIFICATE, CHECK_CLASS.COMPLIANCE_GATE]).toEqual(['LAW', 'LAW'])
-    expect([CHECK_CLASS.DEPOSIT, CHECK_CLASS.CREDIT_HOLD]).toEqual(['MONEY', 'MONEY'])
+    expect(CHECK_CLASS.CREDIT_HOLD).toBe('MONEY')
+    expect(CHECK_CLASS).not.toHaveProperty('DEPOSIT') // owr-s2-f15dep: the print never waits for the deposit
     expect(CHECK_CLASS.HOLDS).toBe('HOLD')
     expect([CHECK_CLASS.MATERIAL, CHECK_CLASS.CREDIT_WARN, ...RELEASE_OVERRIDE_CODES.map((code) => CHECK_CLASS[code])]).toEqual(Array(6).fill('WARN'))
     expect([CHECK_CLASS.WORK_ORDERS, CHECK_CLASS.BASKETS]).toEqual(['STRUCTURE', 'STRUCTURE'])
@@ -23,12 +24,12 @@ describe('printProblems: only WARN rows let it go on', () => {
   it('lists every problem of every work order with its class and number', () => {
     const answer = printProblems([
       { workOrderNumber: 'WO-T-1', checklist: list(check('REVISION', 'OK'), check('BOM'), check('MATERIAL')) },
-      { workOrderNumber: 'WO-T-2', checklist: list(check('DEPOSIT')) },
+      { workOrderNumber: 'WO-T-2', checklist: list(check('HOLDS')) },
     ])
     expect(answer.problems).toEqual([
       { code: 'BOM', class: 'STRUCTURE', workOrderNumber: 'WO-T-1', words: 'BOM is not ready.' },
       { code: 'MATERIAL', class: 'WARN', workOrderNumber: 'WO-T-1', words: 'MATERIAL is not ready.' },
-      { code: 'DEPOSIT', class: 'MONEY', workOrderNumber: 'WO-T-2', words: 'DEPOSIT is not ready.' },
+      { code: 'HOLDS', class: 'HOLD', workOrderNumber: 'WO-T-2', words: 'HOLDS is not ready.' },
     ])
     expect(answer).toMatchObject({ refused: true, needsMaterialReason: true, overrideCodes: [] })
   })

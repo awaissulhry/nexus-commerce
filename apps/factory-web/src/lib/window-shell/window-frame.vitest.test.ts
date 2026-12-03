@@ -72,7 +72,7 @@ describe('owr-b-11 11.1 — the window frame reaches every office and portal win
     const parts = source('../i18n/ds-parts.tsx')
     expect(parts).toContain("import '../window-shell/window-frame.css'")
     // owr-b-18 (18.1, pin moved): `width` is the Modal's one new prop
-    expect(parts).toContain('export const Modal = ({ icon, tone, title, width, ...props }: ModalProps) => (')
+    expect(parts).toContain('export const Modal = ({ icon, tone, title, width, ...props }: ModalProps) => {') // owr-b-60: a body (the Back-closes hook)
     // no sheet, class or size of its own: a floor window opens exactly as it asks — its one class is the design width a window NAMES
     // (owr-b-18, opt-in: without `width` the window's own className passes untouched, window-design-options.vitest.test.ts)
     const modal = parts.slice(parts.indexOf('export const Modal ='), parts.indexOf('export const DetailModal'))

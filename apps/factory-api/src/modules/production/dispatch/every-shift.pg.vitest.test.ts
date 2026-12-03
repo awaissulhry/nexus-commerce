@@ -637,3 +637,63 @@ describe('owr-s5-2 — the floor takes back the give it just made (POST /product
   })
 })
 // ---- end owr-s5-2 step 2
+
+// ---- owr-s5-ov-c1 (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C48, a BUG) -------------------------------------------------------
+// Give to… a basket already given to someone else today was refused BUNDLE_TAKEN ("move the bundle instead"); the floor's Give window
+// has no move. The give is a REASSIGN of it now (the same right, production.dispatch.manage): the earlier assignment ends for the
+// basket, the new one starts, both audited; the floor's Undo (today's reassign back) still gives it back. KEEP: an authorisation is
+// never overridden.
+describe('owr-s5-ov-c1 (C48) — Give to… a basket someone else holds today is a reassign of it', () => {
+  /** The basket open at sewing (the board's Not assigned card), on a day with no rows. */
+  const openBasket = async (): Promise<string> => {
+    await clearDay()
+    const card = operationCard(await board(), sewing)
+    expect(card?.bundles.length).toBeGreaterThan(0)
+    return String(card!.bundles[0].id)
+  }
+
+  it("the team leader gives the operator's basket to themself on the tablet (before: 409 BUNDLE_TAKEN); both audited; the Undo gives it back", async () => {
+    const basket = await openBasket()
+    const held = (await assign({ workerId: operator, workOrderOperationId: sewing, bundleIds: [basket] })).assignment as Json
+    const before = (await outbox('dispatch.assignment_changed')).length
+    const given = await assign({ workerId: lead, workOrderOperationId: sewing, bundleIds: [basket], overrideReason: 'Covering for the morning' }, 'leadTablet')
+    // The operator's row ends for the basket: reassigned in place to the team leader (the floor role deletes no row).
+    expect(given.assignment).toMatchObject({ id: held.id, workerId: lead, bundleIds: [basket], version: 2 })
+    const rows = (await rowsOfDay()).filter((row) => (row.bundleIds as string[]).includes(basket))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ workerId: lead, employeeId: await employeeOf(lead) })
+    expect((await audits('production.reassignOperator')).at(-1)).toMatchObject({ recordId: held.id, after: { workerId: lead, given: true, bundleIds: [basket] } })
+    const events = await outbox('dispatch.assignment_changed')
+    expect(events).toHaveLength(before + 1)
+    expect(events.at(-1)!.payload).toMatchObject({ change: 'REASSIGNED', assignmentIds: [held.id], workOrderOperationId: sewing })
+    // The floor's Undo of the give (FloorApp giveBack): today's reassign of the answered row back to who held it.
+    const back = await ok('leadTablet', 'POST', `/production/dispatch/assignments/${held.id}/reassign`, { version: given.assignment.version, workerId: operator })
+    expect(back.assignment).toMatchObject({ id: held.id, workerId: operator, bundleIds: [basket] })
+  })
+
+  it('a row of several baskets keeps the others: only the basket given leaves it, a new row gives it; both audited', async () => {
+    const basket = await openBasket()
+    const workOrderId = (await admin<{ workOrderId: string }>('SELECT "workOrderId" FROM "WorkOrderOperation" WHERE id = $1', [sewing]))[0]!.workOrderId
+    const other = (await admin<{ id: string }>(`SELECT id FROM "Bundle" WHERE "workOrderId" = $1 AND status = 'ACTIVE' AND id <> $2 ORDER BY id LIMIT 1`, [workOrderId, basket]))[0]!.id
+    // The office's row of the day naming both (written as it stands: the other basket's own place does not matter here).
+    const both = newId()
+    await admin(
+      `INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "workOrderOperationId", "bundleIds", "workerId", "employeeId", "createdAt", "updatedAt", "createdById") VALUES ($1, $2, $3, $4::date, $5, $6, ARRAY[$7::uuid, $8::uuid], $9, $10, now(), now(), $11)`,
+      [both, T, siteA1, DAY, workOrderId, sewing, basket, other, operator, await employeeOf(operator), newId()],
+    )
+    const given = await assign({ workerId: lead, workOrderOperationId: sewing, bundleIds: [basket], overrideReason: 'Covering for the morning' }, 'leadTablet')
+    expect(given.assignment).toMatchObject({ workerId: lead, bundleIds: [basket], version: 1 })
+    expect(given.assignment.id).not.toBe(both)
+    expect((await rowsOfDay()).find((row) => row.id === both)).toMatchObject({ workerId: operator, bundleIds: [other], version: 2 })
+    expect((await audits('production.reassignOperator')).at(-1)).toMatchObject({ recordId: both, after: { bundleIds: [other], moved: [basket], givenTo: lead } })
+    expect((await audits('production.assignOperator')).at(-1)).toMatchObject({ recordId: given.assignment.id, after: { bundleIds: [basket], workerId: lead } })
+  })
+
+  it('KEEP: an authorisation is never overridden — a give at the post-bed station is refused and the earlier row stays', async () => {
+    const basket = await openBasket()
+    const held = (await assign({ workerId: operator, workOrderOperationId: sewing, bundleIds: [basket] })).assignment as Json
+    const refused = await no('leadTablet', 'POST', '/production/dispatch/assignments', { date: DAY, workerId: lead, workOrderOperationId: sewing, stationId: sew3, bundleIds: [basket], overrideReason: 'Covering for the morning' }, 409)
+    expect(paths(refused)).toContain('refusal/NOT_AUTHORISED')
+    expect((await rowsOfDay()).find((row) => row.id === held.id)).toMatchObject({ workerId: operator, bundleIds: [basket], version: 1 })
+  })
+})

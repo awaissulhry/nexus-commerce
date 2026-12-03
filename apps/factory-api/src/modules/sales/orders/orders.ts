@@ -515,13 +515,12 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     const deposit = await client.salesOrder.count({ where: { AND: [base, depositOpenWhere] } })
     const reaccept = await client.salesOrder.count({ where: { AND: [base, reacceptWhere] } }) // B-W2b-323
     // ── B-CW-003: the seven phases' counts (the counts by status above + ONE count of the started orders, through the one rule
-    // phaseCountsOf) and the two exact whys inside "Not sent": waiting for a yes (the status count), confirmed with the deposit
-    // still open (ONE count; the tile `waitingForDeposit` counts every state, so it could count an order already in production) ──
+    // phaseCountsOf) and the exact why inside "Not sent": waiting for a yes (the status count). owr-s2-f15dep (the Owner's word
+    // 2026-12-03): an open deposit is never a why — production does not wait for it (the tile `waitingForDeposit` stays: money) ──
     const statusCounts: Partial<Record<SalesOrderStatus, number>> = {}
     for (const row of grouped) statusCounts[row.status] = row._count._all
     const started = await client.salesOrder.count({ where: { AND: [base, phaseWhere('IN_PRODUCTION')] } })
     const phases = phaseCountsOf(statusCounts, started)
-    const waitsForDeposit = await client.salesOrder.count({ where: { AND: [base, { status: 'CONFIRMED' }, depositOpenWhere] } })
     // ── end B-CW-003 ──
     // owr-s2-32 step 3b (look r3b / C-O9; prototype rec.js:59 the Money tab's count "The customer says it paid"): the customer's "I paid"
     // notices still OPEN on the orders under the view — ONE count, never an amount (as the sheet's row count paymentNotices).
@@ -538,7 +537,7 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
       byStatus: SALES_ORDER_STATUSES.map((status) => ({ status, count: countOf(status) })),
       // B-CW-003: the seven phases in order (0 is sent as 0); they add up to the sum of byStatus.
       byPhase: ORDER_PHASES.map((phase) => ({ phase, count: phases[phase] })),
-      notSent: { waitsForYes: countOf('PENDING_APPROVAL'), waitsForDeposit },
+      notSent: { waitsForYes: countOf('PENDING_APPROVAL') },
       lanes: [...BOARD_LANES],
       tiles: TILES.map((key) => ({ key, ...counts[key] })),
       saysPaid, // owr-s2-32 step 3b

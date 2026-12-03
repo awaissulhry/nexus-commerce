@@ -47,6 +47,7 @@ import {
   passGroup,
   passItem,
   releaseHeld,
+  finishedOrPieces,
   suggestedLot,
   suggestedPlan,
   withDefect,
@@ -810,7 +811,7 @@ export function FloorFinal() {
     }
     const plan = suggestedPlanOf(answer.value)
     if (!plan?.approved) return false
-    setStage({ kind: 'planOpen', planId: plan.id, plan: { code: plan.code, number: plan.approved.number, name: plan.name }, lotSize, maxLot: Math.max(1, Math.min(current.row.pieces, current.row.finished ?? 0) - current.row.released), sample: sampleOf(answer.value), editing: false, key: freshKey() })
+    setStage({ kind: 'planOpen', planId: plan.id, plan: { code: plan.code, number: plan.approved.number, name: plan.name }, lotSize, maxLot: Math.max(1, Math.min(current.row.pieces, finishedOrPieces(current.row)) - current.row.released), sample: sampleOf(answer.value), editing: false, key: freshKey() })
     return true
   }
 
@@ -986,8 +987,10 @@ export function FloorFinal() {
         // On a plan without its sheet (not read, none kept): W1's checklist would be refused (PLAN_CHECKS); say why instead.
         if (order.main === 'continue' && inspection?.planVersion) return setProblem({ problem: { kind: online ? 'unavailable' : 'offline' }, code: inspection.inspectionNumber ?? loaded.row.number })
         if (order.main === 'continue' && inspection) return setStage({ kind: 'checklist', group: nextGroup(inspection.checklist), failing: null })
-        if (order.main === 'start' && (await startOnPlan(loaded))) return
-        if (order.main === 'start') return setStage({ kind: 'plan', plan: suggestedPlan(suggestedLot(loaded.row)), field: null, key: freshKey() })
+        // owr-ov-d1 (BLOCKS D5): another inspector's open inspection is a warning on the gate; Start opens a second one.
+        const starts = order.main === 'start' || order.main === 'othersOpen'
+        if (starts && (await startOnPlan(loaded))) return
+        if (starts) return setStage({ kind: 'plan', plan: suggestedPlan(suggestedLot(loaded.row)), field: null, key: freshKey() })
         if (order.main === 'release') {
           const cell = order.cells.find((entry) => entry.held === null) ?? order.cells.find((entry) => entry.releasable > 0)
           if (cell) return setStage({ kind: 'release', cellId: cell.id, quantity: Math.max(1, cell.releasable), signing: false, refused: [], key: freshKey() })
@@ -1276,7 +1279,7 @@ function stepOf(stage: Stage, order: OrderModel, loaded: Loaded, bench: BenchCon
     case 'gate':
       return { kind: 'gate', order }
     case 'plan':
-      return { kind: 'plan', order, plan: stage.plan, field: stage.field, maxLot: Math.max(1, Math.min(loaded.row.pieces, loaded.row.finished ?? 0)) }
+      return { kind: 'plan', order, plan: stage.plan, field: stage.field, maxLot: Math.max(1, Math.min(loaded.row.pieces, finishedOrPieces(loaded.row))) }
     case 'checklist':
       return loaded.read ? { kind: 'checklist', order, inspection: inspectionModel(loaded.read), group: stage.group, failing: stage.failing } : { kind: 'gate', order }
     case 'sign':

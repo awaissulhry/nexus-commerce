@@ -1,14 +1,16 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
   fourEyesWords,
-  openChecks,
   releasable,
+  releaseStops,
   releaseSummary,
   reversalHolds,
   reversalImpact,
@@ -16,6 +18,8 @@ import {
   type SecondPersonReason,
 } from '@nexus/factory-domain/quality/release/rules'
 import { command, type CommandCaller } from '../../../core/command'
+// owr-ov-d1 (BLOCKS D15): the override kit — PPE papers not on file are a warning, "The papers travel", with a reason.
+import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
@@ -88,6 +92,8 @@ export interface ReleaseBody {
   readonly quantity: number
   readonly serialIds?: readonly string[] | undefined
   readonly note?: string | null | undefined
+  /** owr-ov-d1 (BLOCKS D15): "The papers travel" — PPE papers not on file passed with the reason (compliance.gates.override). */
+  readonly override?: OverrideInput | undefined
 }
 
 export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, options: { readonly sign: () => void | Promise<void>; readonly idempotencyKey?: string | undefined }) {
@@ -121,10 +127,18 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   const compliance = await finalReleaseGate(caller, { id: header.id, number: header.number, companyId: header.companyId, siteId: header.siteId, styleId: header.styleId, labelTemplateId: header.labelTemplateId }, body.workOrderSizeId, {
     certificateRefusal: before.certificate.allowed ? null : before.facts.certificate.words,
   })
-  if (openChecks(before.checks).length > 0) {
+  // owr-ov-d1 (BLOCKS D15): the papers (DOCUMENTS) are a warning for whoever may pass them (compliance.gates.override); every
+  // other open check stops the release as before (with the papers listed too).
+  const mayPassPapers = mayOn(context, GATES_OVERRIDE, header)
+  // owr-ov-d2 (BLOCKS D13): a batch style's garment labels sewn or printed outside Nexus — a warning for who releases.
+  const may = (tracking: string) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH' })
+  const split = releaseStops(before.checks, may(before.facts.tracking))
+  if (split.stops.length > 0) {
     await recordRefusals(caller, compliance.pending, options.idempotencyKey)
     throw new ReleaseRefusedError(before.checks)
   }
+  const unpassed = overrideOutcome(split.warnings, body.override).refused
+  if (unpassed.length > 0) throw new OverrideNeededError(unpassed)
   if (compliance.refusal) {
     await recordRefusals(caller, compliance.refusal.gateRefusals, options.idempotencyKey)
     throw compliance.refusal
@@ -152,7 +166,10 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
       documents: pre.documents ?? (await documentBlockers(tx, header)),
       today: businessDate(now),
     })
-    if (openChecks(gate.checks).length > 0) throw new ReleaseRefusedError(gate.checks)
+    const inside = releaseStops(gate.checks, may(gate.facts.tracking))
+    if (inside.stops.length > 0) throw new ReleaseRefusedError(gate.checks)
+    // owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (D13): every audit row of the release carries the warnings passed and the reason.
+    await passChecks(tools, inside.warnings, body.override)
     const id = newId()
     const signer = signerOf(context)
     const certificateIds = gate.certificate.outcome === 'covered' && gate.certificate.certificate ? [gate.certificate.certificate.id] : []

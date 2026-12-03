@@ -2,7 +2,6 @@ import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders
 import { isApiError } from '../api/errors'
 import type { Locale } from '../i18n/locales'
 import type { SheetDepartmentStep } from '../orders-sheet/model'
-import { departmentNoOf } from '../orders-sheet/rows'
 import { ADD_TERM } from '../order-draft/add-door' // owr-s4-35: S2's add=1 door of the request pages
 import { absAmount, belowZero, decimalOf, decimalSumOf, sumAmounts } from './decimal-sum'
 import type { PriceLine, PriceOrder, PricesRead } from './schema'
@@ -536,10 +535,16 @@ export function sideActOf(order: Pick<PriceOrder, 'life'>, door: PricesDoor, may
 // ---- a line's "Where it is" (prototype sheetCell 'where' on a piece: the stage of its slowest basket) ----------------------------
 
 /** The fixed department a line's work is in now (its stage, through the orders sheet's ONE stage map), or null: not started or unknown. */
+/**
+ * owr-s4-f6 (PRODUCTS row 17; prototype sheet.js:105): a piece row's department = where its line's SLOWEST basket is (the read's
+ * `where.department`); none in work (or a "Status" customer, whose read sends none): null — the office then says "—", the portal the
+ * order's life (P: the level "Status" shows the status only, on the piece row too). Never the order's plain stage any more.
+ */
 export function lineDepartmentOf(line: Pick<PriceLine, 'where'>): number | null {
-  const stage = line.where?.stage ?? null
-  return stage === null ? null : departmentNoOf({ life: 'IN_PRODUCTION', where: { stage, health: null, held: false } })
+  return line.where?.department ?? null
 }
+/** owr-s4-f6 (office): one of the line's baskets has an open problem — the red flag beside its department. */
+export const lineProblemOf = (line: Pick<PriceLine, 'where'>): boolean => line.where?.problem === true
 
 // ---- owr-s4-20d (look S4 K17, P1 / P8): the order's department bar on its P row ----------------------------------------------------
 

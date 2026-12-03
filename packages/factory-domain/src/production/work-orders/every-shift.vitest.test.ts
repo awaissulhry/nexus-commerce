@@ -195,10 +195,10 @@ describe('bulk actions (MES-017)', () => {
         { code: 'REVISION', state: 'OK' },
         { code: 'CERTIFICATE', state: 'BLOCKED' },
         { code: 'MATERIAL', state: 'OVERRIDDEN' },
-        { code: 'DEPOSIT', state: 'BLOCKED' },
+        { code: 'BATCH_NUMBER', state: 'BLOCKED' },
         { code: 'BOM', state: 'NOT_REQUIRED' },
       ]),
-    ).toEqual(['CERTIFICATE', 'DEPOSIT'])
+    ).toEqual(['CERTIFICATE', 'BATCH_NUMBER'])
     expect(beforeRelease({ status: 'DRAFT' })).toBe(true)
     expect(beforeRelease({ status: 'ON_HOLD', heldFromStatus: 'DRAFT' })).toBe(true)
     expect(beforeRelease({ status: 'ON_HOLD', heldFromStatus: 'RELEASED' })).toBe(false)

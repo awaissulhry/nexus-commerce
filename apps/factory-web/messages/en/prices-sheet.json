@@ -320,5 +320,8 @@
       "office": "Only a draft started in the office is discarded here; the customer discards its own.",
       "portal": "Only the colleague who started this draft, or one who may send orders, discards it."
     }
+  },
+  "where": {
+    "problem": "A basket of this piece has a problem"
   }
 }

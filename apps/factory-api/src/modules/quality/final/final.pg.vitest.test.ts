@@ -91,6 +91,8 @@ const SESSIONS: Record<string, SessionContext> = {
   // B-W2a-67: the defect library's keeper and a person who places holds.
   library: office(A.tenant, [grant(['quality.defects.view', 'quality.defects.manage'])]),
   holder: office(A.tenant, [grant(['quality.holds.view', 'quality.holds.place', 'quality.inspections.view'])]),
+  // owr-ov-d1 (BLOCKS D15): one who releases garments without compliance.gates.override (the quality inspector's role holds it).
+  releaser: office(A.tenant, [grant(['quality.inspections.view', 'quality.garments.release'])]),
 }
 
 type Json = Record<string, any>
@@ -202,13 +204,13 @@ async function addLot(name: string, hideKeys: string[]) {
 }
 
 /** A CONFIRMED sales order line of company A for black SEED-JKT-02 (customer P1). */
-async function salesOrderLine(pieces: number): Promise<string> {
+async function salesOrderLine(pieces: number, number = 'SO' /* owr-ov-d1: a second order */): Promise<string> {
   const orderId = newId()
   const lineId = newId()
   await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) =>
     client.$transaction(async (tx) => {
       await tx.salesOrder.create({
-        data: { id: orderId, companyId: A.companyA, partyId: A.brand, number: `T-${run}-SO`, status: 'CONFIRMED', orderDate: new Date('2026-10-20T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date('2026-12-10T00:00:00.000Z'), depositRequired: false },
+        data: { id: orderId, companyId: A.companyA, partyId: A.brand, number: `T-${run}-${number}`, status: 'CONFIRMED', orderDate: new Date('2026-10-20T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date('2026-12-10T00:00:00.000Z'), depositRequired: false },
         select: { id: true },
       })
       await tx.salesOrderLine.create({
@@ -226,12 +228,12 @@ async function salesOrderLine(pieces: number): Promise<string> {
   return lineId
 }
 
-type Orders = 'main' | 'override' | 'failed' | 'bench' | 'lot'
+type Orders = 'main' | 'override' | 'failed' | 'bench' | 'lot' | 'unscanned' /* owr-ov-d1 */
 const WO = {} as Record<Orders, Json>
 const cellOf = (name: Orders, size = '50'): string => WO[name].cells.find((cell: Json) => cell.size === size).id
 const opOf = (workOrder: Json, seq: number): string => (workOrder.spec.operations as Json[]).find((op) => op.seq === seq)!.id
 
-async function makeWorkOrder(name: Orders, line: string, sizes: Record<string, number>, hideKey: string) {
+async function makeWorkOrder(name: Orders, line: string, sizes: Record<string, number>, hideKey: string, lastSeq = 40 /* owr-ov-d1: scanned up to here */) {
   const { workOrder } = await ok('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: line, sizes: Object.entries(sizes).map(([size, quantity]) => ({ size, quantity })) }] }, 201)
   WO[name] = (await ok('planner', 'POST', `/production/work-orders/${workOrder.id}/release`, { materialOverride: { reason: 'The rest of the leather arrives next week' } })).workOrder
   const cut = await call('cutter', 'POST', `/production/cutting/work-orders/${WO[name].id}/cuts`, { clientEventId: `ce-${run}-${++keys}`, code: hides[hideKey], lines: WO[name].cells.map((cell: Json) => ({ workOrderSizeId: cell.id, sets: cell.quantity })) }, freshKey())
@@ -245,6 +247,7 @@ async function makeWorkOrder(name: Orders, line: string, sizes: Record<string, n
       [30, 'qc'],
       [40, 'pack'],
     ] as const) {
+      if (seq > lastSeq) continue
       const scan = await call(session, 'POST', '/production/scans', { clientScanId: `sc-${run}-${++keys}`, code: bundle.code, workOrderOperationId: opOf(WO[name], seq), good: bundle.quantity })
       expect(scan.statusCode, scan.body).toBe(201)
     }
@@ -426,17 +429,40 @@ describe('the release gate (QHS-051, QHS-058, PLT-097)', () => {
     ).rejects.toThrow(/is worker .*, who made garments of work order/)
   })
 
+  it('owr-ov-d1 (BLOCKS D15): the DoC and leaflet not on file are a warning for who may pass a gate ("The papers travel"), a stop for everyone else', async () => {
+    const before = (await releasesOf(WO.main.id)).length
+    const body = { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main'), quantity: 1 }
+    const papers = 'PPE_PAPERS_NOT_ON_FILE'
+    // One who releases without compliance.gates.override: a stop as before (checks/DOCUMENTS), a reason or not.
+    expect(checksOf(await refused('releaser', 'POST', '/quality/releases', { ...body, override: { reason: 'The papers travel (made-up).', codes: [papers] } }, 409))).toEqual(['DOCUMENTS'])
+    // The quality inspector (the role holds compliance.gates.override): a warning, said before any code is asked; a reason under
+    // three characters is no reason (the kit's contract: 400).
+    const warned = await inspector1.browser.post('/quality/releases', body)
+    expect(warned.status, JSON.stringify(warned.body)).toBe(409)
+    expect(warned.body.error.issues).toEqual([{ path: `override/${papers}`, message: expect.stringMatching(/Declaration of Conformity/) }])
+    const short = await inspector1.browser.post('/quality/releases', { ...body, override: { reason: 'ok', codes: [papers] } })
+    expect([short.status, short.body.error.issues[0].path]).toEqual([400, 'body/override/reason'])
+    // With the reason the papers stop nothing more: it goes on to the signature (a fresh code: none here, so nothing is written).
+    h.clock.advance(6 * 60_000)
+    const signing = await inspector1.browser.post('/quality/releases', { ...body, override: { reason: 'The papers travel in the customer’s one PDF (made-up).', codes: [papers] } })
+    expect(signing.status, JSON.stringify(signing.body)).toBe(403)
+    expect((await releasesOf(WO.main.id)).length).toBe(before)
+  })
+
   it('refuses with every open check in words: the documents, the labels, the certificate, a failed inspection, a lot on hold — nothing is written', async () => {
     const before = (await releasesOf(WO.main.id)).length
     // 52: one label printed, two asked; no DoC or leaflet on file yet.
     const both = await inspector1.browser.post('/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main', '52'), quantity: 2 })
     expect(both.status).toBe(409)
-    expect(checksOf(both.body.error)).toEqual(['LABELS', 'DOCUMENTS'])
-    expect(both.body.error.issues.find((issue: Json) => issue.path === 'checks/DOCUMENTS').message).toMatch(/Declaration of Conformity/)
+    // owr-ov-d1/d2 (BLOCKS D15, D13): for the quality inspector (the role may pass a gate) the papers and a batch style's labels
+    // applied outside Nexus are warnings that ask the reason; one who releases without the gate right meets the stop as before.
+    expect(pathsOf(both.body.error)).toEqual(['override/GARMENT_LABELS_OUTSIDE', 'override/PPE_PAPERS_NOT_ON_FILE'])
+    expect(both.body.error.issues.find((issue: Json) => issue.path === 'override/PPE_PAPERS_NOT_ON_FILE').message).toMatch(/Declaration of Conformity/)
+    expect(checksOf(await refused('releaser', 'POST', '/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main', '52'), quantity: 2 }, 409))).toEqual(['LABELS', 'DOCUMENTS'])
     // The signed DoC and leaflet of the work order's revision, in the label's languages.
     const revisionId = (await admin<{ r: string }>('SELECT "styleRevisionId"::text AS r FROM "WorkOrder" WHERE id = $1', [WO.main.id]))[0]!.r
     for (const language of ['it', 'en']) await fileTravelDocuments(app, 'docs', A.style, revisionId, language)
-    expect(checksOf((await inspector1.browser.post('/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main', '52'), quantity: 2 })).body.error)).toEqual(['LABELS'])
+    expect(pathsOf((await inspector1.browser.post('/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main', '52'), quantity: 2 })).body.error)).toEqual(['override/GARMENT_LABELS_OUTSIDE'])
     // The certificate suspended: refused in the gate's words.
     await admin(`UPDATE "Certificate" SET status = 'SUSPENDED' WHERE id = $1`, [quality.certificateId])
     const suspended = await inspector1.browser.post('/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main'), quantity: 1 })
@@ -1011,5 +1037,98 @@ describe('inspections every day (B-W2a-67; design qi-assign, ins-defects, qi-met
     expect(((await ok('viewer', 'GET', '/quality/inspections?failedUndecided=true')).inspections as Json[]).map((row) => row.id)).not.toContain(failed)
     const row = ((await ok('viewer', 'GET', `/quality/inspections?workOrderId=${WO.failed.id}`)).inspections as Json[]).find((entry) => entry.id === failed)
     expect(row).toMatchObject({ holds: 1, undecided: false })
+  })
+})
+
+// ---- owr-ov-d1 (BLOCKS D1 + D2; the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden") -------------
+
+describe('owr-ov-d1 (BLOCKS D1 + D2): the lot against the garments scanned as finished', () => {
+  it('D2: above the garments scanned as finished is a warning — "Inspect anyway" with a reason, kept in the audit; never above the pieces', async () => {
+    await addLot('UNSCANNED', ['H06'])
+    // Two garments cut, bundled and scanned up to quality control: none scanned at the final operation (packing).
+    await makeWorkOrder('unscanned', await salesOrderLine(12, 'SO-OV'), { '50': 2 }, 'H06', 30)
+    const code = 'INSPECTION_LOT_OVER_FINISHED'
+    const body = { workOrderId: WO.unscanned.id, lotSize: 2, sampleSize: 2, ...PLAN }
+    const warned = await inspector2.browser.post('/quality/inspections', body)
+    expect(warned.status, JSON.stringify(warned.body)).toBe(409)
+    expect(warned.body.error.issues).toEqual([{ path: `override/${code}`, message: 'The lot of 2 is more than the 0 garment(s) scanned as finished at the final operation: 2 made but not scanned as finished.' }])
+    // A reason under three characters is no reason (the kit's contract: 400).
+    const short = await inspector2.browser.post('/quality/inspections', { ...body, override: { reason: 'ok', codes: [code] } })
+    expect([short.status, short.body.error.issues[0].path]).toEqual([400, 'body/override/reason'])
+    // A KEEP neighbour (the database's Inspection guard too): never above the work order's pieces, a reason or not.
+    const tooMany = await inspector2.browser.post('/quality/inspections', { ...body, lotSize: 3, override: { reason: 'Made, not scanned (made-up).', codes: [code] } })
+    expect(tooMany.status, JSON.stringify(tooMany.body)).toBe(400)
+    expect(tooMany.body.error.issues).toEqual([{ path: 'body/lotSize', message: 'The lot is at most the 2 garment(s) of the work order.' }])
+    // With the reason: opened; its audit row keeps the warning passed and why (and not the override itself as a field).
+    const reason = 'The packer forgot to scan both garments; counted on the table (made-up).'
+    const opened = (await as(inspector2.browser, 'POST', '/quality/inspections', { ...body, override: { reason, codes: [code] } }, 201)).inspection
+    expect(opened).toMatchObject({ status: 'OPEN', plan: expect.objectContaining({ lotSize: 2 }) })
+    const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'Inspection' AND "recordId" = $1`, [opened.id])
+    expect(row).toMatchObject({ reason, after: { lotSize: 2, overridden: { codes: [code], reason } } })
+    expect(row!.after.override).toBeUndefined()
+    // Recording it again (the lot unchanged) is not asked again.
+    const recorded = await inspector2.browser.send('PATCH' as 'POST', `/quality/inspections/${opened.id}`, { version: opened.version, note: 'Counted on the table.' })
+    expect(recorded.status, JSON.stringify(recorded.body)).toBe(200)
+    // owr-ov-d2 (D2 after the opening): a NEW lot still above the garments scanned as finished asks again; with the reason it is kept.
+    const patch = (body: Json) => inspector2.browser.send('PATCH' as 'POST', `/quality/inspections/${opened.id}`, { version: recorded.body.inspection.version, lotSize: 1, sampleSize: 1, ...body })
+    const again = await patch({})
+    expect([again.status, pathsOf(again.body.error)]).toEqual([409, [`override/${code}`]])
+    const kept = await patch({ override: { reason: 'One of the two is a sample kept back (made-up).', codes: [code] } })
+    expect(kept.status, JSON.stringify(kept.body)).toBe(200)
+    expect(kept.body.inspection.plan).toMatchObject({ lotSize: 1 })
+    const [patched] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'Inspection' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [opened.id])
+    expect(patched).toMatchObject({ reason: 'One of the two is a sample kept back (made-up).', after: { lotSize: 1, overridden: { codes: [code] } } })
+  })
+
+  it('D1: a routing with no scanned operation counts the pieces as finished — inspected without a stop (before: never inspected, never shipped)', async () => {
+    // Every operation of the work order made unscanned (a routing kept by hand: the frozen spec, past its guard as a made-up fact).
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`UPDATE "WorkOrderOperation" SET "scanRequired" = false WHERE "workOrderId" = $1`, [WO.unscanned.id])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    const opened = (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.unscanned.id, lotSize: 2, sampleSize: 2, ...PLAN }, 201)).inspection
+    expect(opened).toMatchObject({ status: 'OPEN', plan: expect.objectContaining({ lotSize: 2 }) })
+    const [row] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Inspection' AND "recordId" = $1`, [opened.id])
+    expect(row!.after.overridden).toBeUndefined()
+  })
+
+  it('owr-ov-d2 (BLOCKS D13): a batch style\'s labels applied outside Nexus — released with the reason, kept on the release', async () => {
+    // D1's inspection of the work order signed PASS (no garment label is printed for it in Nexus).
+    const [open] = await admin<{ id: string; version: number }>(`SELECT id::text, version FROM "Inspection" WHERE "workOrderId" = $1 AND status = 'OPEN' AND "inspectorUserId" = $2`, [WO.unscanned.id, inspector1.id])
+    await stepped(inspector1)
+    await as(inspector1.browser, 'POST', `/quality/inspections/${open!.id}/decide`, { version: open!.version, result: 'PASS', checklist: allOk() })
+    const body = { inspectionId: open!.id, workOrderSizeId: cellOf('unscanned'), quantity: 1 }
+    const before = (await releasesOf(WO.unscanned.id)).length
+    // Who releases without the gate right is asked too (it is the release's own warning): the labels, and why.
+    const warned = await refused('releaser', 'POST', '/quality/releases', body, 409)
+    expect(warned.issues).toEqual([{ path: 'override/GARMENT_LABELS_OUTSIDE', message: expect.stringContaining('more label(s) are printed') }])
+    await stepped(inspector2)
+    const reason = 'The labels were sewn in at the subcontractor, printed on their own machine (made-up).'
+    const answer = await release(inspector2, { ...body, override: { reason, codes: ['GARMENT_LABELS_OUTSIDE'] } })
+    expect(answer.release).toMatchObject({ quantity: 1 })
+    expect((await releasesOf(WO.unscanned.id)).length).toBe(before + 1)
+    const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'QualityRelease' AND "recordId" = $1`, [answer.release.id])
+    expect(row).toMatchObject({ reason, after: { overridden: { codes: ['GARMENT_LABELS_OUTSIDE'], reason } } })
+  })
+
+  it('owr-ov-d2 (BLOCKS D10): an inspection hold released without the re-inspection — with the reason; a maker still never releases it', async () => {
+    // The hold placed from WO.failed's FAILED inspection (the test "Failed - not decided"); nothing passed since.
+    const [hold] = await admin<{ id: string; version: number }>(`SELECT id::text, version FROM "QualityHold" WHERE "sourceType" = 'Inspection' AND status = 'ACTIVE' AND $1::uuid = ANY("subjectIds")`, [WO.failed.id])
+    const url = `/quality/holds/${hold!.id}/release`
+    await stepped(inspector2)
+    const warned = await inspector2.browser.post(url, { version: hold!.version })
+    expect([warned.status, pathsOf(warned.body.error)]).toEqual([409, ['override/HOLD_REINSPECTION_OPEN']])
+    // A KEEP neighbour (BLOCKS D4, four eyes): the maker of the garments is refused, a reason or not.
+    await stepped(maker)
+    const byMaker = await maker.browser.post(url, { version: hold!.version, override: { reason: 'Sorted out by hand (made-up).', codes: ['HOLD_REINSPECTION_OPEN'] } })
+    expect([byMaker.status, pathsOf(byMaker.body.error)]).toEqual([409, expect.arrayContaining(['release/NOT_MAKER'])])
+    const reason = 'The two stitches were sorted out by hand, garment by garment (made-up).'
+    const released = await inspector2.browser.post(url, { version: hold!.version, override: { reason, codes: ['HOLD_REINSPECTION_OPEN'] } })
+    expect(released.status, JSON.stringify(released.body)).toBe(200)
+    expect(released.body.hold).toMatchObject({ status: 'RELEASED' })
+    const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'QualityHold' AND "recordId" = $1 AND after->>'status' = 'RELEASED'`, [hold!.id])
+    expect(row).toMatchObject({ reason, after: { overridden: { codes: ['HOLD_REINSPECTION_OPEN'], reason } } })
   })
 })

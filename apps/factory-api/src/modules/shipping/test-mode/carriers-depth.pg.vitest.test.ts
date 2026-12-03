@@ -103,6 +103,12 @@ const refusedFor = async (session: string, method: Method, url: string, payload:
   expect(error.issues?.[0]?.path, error.message).toBe(`refusal/${code}`)
   return error
 }
+/** owr-ov-d1 (BLOCKS D41): a stop of the override kit that may be passed with a reason (`override/<CODE>`). */
+const warnedFor = async (session: string, method: Method, url: string, payload: unknown, code: string) => {
+  const error = await refused(session, method, url, payload, 409)
+  expect(error.issues?.[0]?.path, error.message).toBe(`override/${code}`)
+  return error
+}
 const calls = (operation: string) => admin<{ n: number }>('SELECT count(*)::int AS n FROM "IntegrationCall" WHERE operation = $1', [operation])
 const desk = () => callerFor(database, { ...DESK, requestId: newId() })
 
@@ -294,7 +300,7 @@ describe('test carrier mode (LOG-035): training costs nothing', () => {
 })
 
 describe('check every parcel before printing (LOG-045): a label refused at the printer stops the dock', () => {
-  it('reads every problem with its carrier in words, on the bench too; a buy is refused 409 in words and buys nothing', async () => {
+  it('reads every problem with its carrier in words, on the bench too; a buy is refused 409 in words (warnings, owr-ov-d1 D41) and buys nothing', async () => {
     const sb = (await ok('desk', 'POST', '/shipping/shipments', { salesOrderId: seedA.quality.production.salesOrderId, carrierCode: 'dpd', serviceCode: 'made-up-dpd-classic', lines: [{ workOrderSizeId: seedA.quality.production.cellIds['BLK-52'], quantity: 1 }] }, 201)).shipment
     S.sb = sb.id
     S.sbParcel = (await ok('desk', 'POST', `/shipping/packing/${sb.id}/parcels`, { grossWeightKg: '34' }, 201)).parcelId
@@ -306,19 +312,39 @@ describe('check every parcel before printing (LOG-045): a label refused at the p
     expect(check.problems.map((problem: Json) => [problem.code, problem.parcelSeq, problem.words])).toEqual([['TOO_HEAVY', 1, 'Parcel 1 weighs 34 kg; DPD takes at most 31.5 kg a parcel: repack it into lighter parcels.']])
     await ok('desk', 'POST', `/shipping/shipments/${sb.id}/ddt`, {}, 201)
     // In test mode too: the TEST carrier is never asked for a parcel its carrier would refuse.
-    const heavy = await refusedFor('desk', 'POST', labelsUrl(sb.id), {}, 'TOO_HEAVY')
+    const heavy = await warnedFor('desk', 'POST', labelsUrl(sb.id), {}, 'CARRIER_TOO_HEAVY')
     expect(heavy.message).toBe('Parcel 1 weighs 34 kg; DPD takes at most 31.5 kg a parcel: repack it into lighter parcels.')
     // A made-up Swiss delivery address without a phone, its postal code of the wrong form (put back after).
     const shipTo = (await admin<{ shipTo: Json }>(`SELECT "shipTo" FROM "Shipment" WHERE id = $1`, [sb.id]))[0]!.shipTo
     await admin(`UPDATE "Shipment" SET "shipTo" = "shipTo" || '{"country": "CH", "postalCode": "80010"}'::jsonb WHERE id = $1`, [sb.id])
     const swiss = await ok('desk', 'GET', `${labelsUrl(sb.id)}/check`)
     expect(swiss.problems.map((problem: Json) => problem.code)).toEqual(['POSTAL_CODE', 'PHONE_NEEDED', 'TOO_HEAVY'])
-    const error = await refusedFor('desk', 'POST', labelsUrl(sb.id), {}, 'POSTAL_CODE')
-    expect(error.issues.map((issue: Json) => issue.path)).toEqual(['refusal/POSTAL_CODE', 'refusal/PHONE_NEEDED', 'refusal/TOO_HEAVY'])
-    expect(error.message).toMatch(/^The carrier would refuse these parcels: The delivery postal code "80010" is not a postal code of CH/)
+    const error = await warnedFor('desk', 'POST', labelsUrl(sb.id), {}, 'CARRIER_POSTAL_CODE')
+    expect(error.issues.map((issue: Json) => issue.path)).toEqual(['override/CARRIER_POSTAL_CODE', 'override/CARRIER_PHONE_NEEDED', 'override/CARRIER_TOO_HEAVY'])
+    expect(error.message).toMatch(/^The delivery postal code "80010" is not a postal code of CH/)
     expect(await admin(`SELECT "trackingNumber" FROM "Parcel" WHERE id = $1`, [S.sbParcel])).toEqual([{ trackingNumber: null }])
     expect(await calls('carrier.create_label')).toEqual([{ n: 2 }])
     await admin(`UPDATE "Shipment" SET "shipTo" = $1::jsonb WHERE id = $2`, [JSON.stringify(shipTo), sb.id])
+  })
+
+  it('owr-ov-d1 (BLOCKS D41): "Buy anyway, the carrier decides" — with a reason the label is made and the audit keeps it; a hard stop stays', async () => {
+    const sb = S.sb!
+    const version = async () => (await admin<{ version: number }>(`SELECT version FROM "Shipment" WHERE id = $1`, [sb]))[0]!.version
+    // A reason under 3 characters (the kit's contract: 400), or another code: still refused, nothing made.
+    expect((await refused('desk', 'POST', labelsUrl(sb), { override: { reason: 'ok', codes: ['CARRIER_TOO_HEAVY'] } }, 400)).issues[0].path).toBe('body/override/reason')
+    await warnedFor('desk', 'POST', labelsUrl(sb), { override: { reason: 'The carrier takes it', codes: ['CARRIER_POSTAL_CODE'] } }, 'CARRIER_TOO_HEAVY')
+    // A KEEP neighbour (BLOCKS D40): a carrier booked by hand (its number typed) never gets a label beside it, a reason or not.
+    await admin(`UPDATE "Shipment" SET "manualTrackingNumber" = 'MADE-UP-0001' WHERE id = $1`, [sb])
+    expect((await refused('desk', 'POST', labelsUrl(sb), { override: { reason: 'The carrier takes it', codes: ['CARRIER_TOO_HEAVY'] } }, 409)).code).toBe('invalid_state')
+    await admin(`UPDATE "Shipment" SET "manualTrackingNumber" = NULL WHERE id = $1`, [sb])
+    // With the reason: the (TEST) label is made; the buy's audit row carries the warning passed and the reason.
+    const bought = await ok('desk', 'POST', labelsUrl(sb), { version: await version(), override: { reason: 'Our DPD contract takes 35 kg (made-up)', codes: ['CARRIER_TOO_HEAVY'] } }, 201)
+    expect(bought.outcomes).toEqual([expect.objectContaining({ ok: true })])
+    const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'shipping.buyLabels' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [sb])
+    expect(row).toMatchObject({ after: { overridden: { codes: ['CARRIER_TOO_HEAVY'], reason: 'Our DPD contract takes 35 kg (made-up)' } }, reason: 'Our DPD contract takes 35 kg (made-up)' })
+    // Put back as it was for the next steps (a TEST label: voided without a carrier).
+    await ok('desk', 'POST', `/shipping/shipments/${sb}/parcels/${S.sbParcel}/label/void`, { version: await version(), reason: 'Back as it was (test)' })
+    expect(await admin(`SELECT "trackingNumber" FROM "Parcel" WHERE id = $1`, [S.sbParcel])).toEqual([{ trackingNumber: null }])
   })
 })
 
@@ -394,5 +420,42 @@ describe('our own van and a manual carrier (LOG-122): the DDT and the status wit
     expect((await refused('desk', 'POST', `/shipping/shipments/${sh2()}/own-transport/events`, { status: 'DELIVERED' }, 400)).issues[0].path).toBe('body/reason')
     await refusedFor('desk', 'PUT', `/shipping/shipments/${sh2()}/own-transport/tracking`, { trackingNumber: 'MT-9' }, 'LABELLED')
     expect((await refused('companyB', 'GET', `/shipping/shipments/${sh2()}/own-transport`, undefined, 404)).code).toBe('not_found')
+  })
+})
+
+// ---- owr-ov-d1 (BLOCKS D39): a shipment that travels without a DDT (an immediate invoice) gets its carrier label ----------------
+describe('owr-ov-d1 (BLOCKS D39): a carrier label for goods that travel without a DDT', () => {
+  it('before: no DDT was ever issued for it, so no label either (a deadlock); now the label is made; the DDT stays refused', async () => {
+    // A made-up release of SO-0002's RED 50 (past the release guard, as in the setup).
+    const passed = (await admin<{ inspectionId: string; workOrderId: string }>(`SELECT "inspectionId", "workOrderId" FROM "QualityRelease" WHERE "workOrderSizeId" = $1 LIMIT 1`, [seedA.quality.production.cellIds['BLK-52']]))[0]!
+    await admin('SET session_replication_role = replica')
+    await admin(
+      `INSERT INTO "QualityRelease" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", number, "inspectionId", quantity, "releasedAt", "signatureSha256") VALUES ($1, $2, $3, $4, $5, $6, 'TEST-REL-OV-D39', $7, 1, now() - interval '1 hour', $8)`,
+      [newId(), A.tenant, A.companyA, A.siteA1, passed.workOrderId, seedA.quality.production.cellIds['RED-50'], passed.inspectionId, 'b'.repeat(64)],
+    )
+    await admin('SET session_replication_role = DEFAULT')
+    const made = (await ok('desk', 'POST', '/shipping/shipments', { salesOrderId: seedA.quality.production.salesOrderId, carrierCode: 'brt', serviceCode: 'made-up-brt-express', lines: [{ workOrderSizeId: seedA.quality.production.cellIds['RED-50'], quantity: 1 }] }, 201)).shipment
+    const parcel = (await ok('desk', 'POST', `/shipping/packing/${made.id}/parcels`, { grossWeightKg: '2.5' }, 201)).parcelId
+    await ok('desk', 'PUT', `/shipping/packing/${made.id}/lines/${made.lines[0].id}/parcel`, { parcelId: parcel })
+    expect((await ok('desk', 'POST', `/shipping/packing/${made.id}/pack`, {})).shipment.status).toBe('PACKED')
+    // owr-ov-d2 (BLOCKS D39, its second half): a DDT travels (the default) — a label before it is a warning that asks why.
+    const before = await warnedFor('desk', 'POST', labelsUrl(made.id), {}, 'LABEL_BEFORE_DDT')
+    expect(before.message).toMatch(/has no live DDT yet: the label is bought before the DDT/)
+    const reason = 'The courier comes at four; the office issues the DDT before then (made-up).'
+    const early = await ok('desk', 'POST', labelsUrl(made.id), { override: { reason, codes: ['LABEL_BEFORE_DDT'] } }, 201)
+    expect(early.outcomes).toEqual([expect.objectContaining({ ok: true })])
+    const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'shipping.buyLabels' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [made.id])
+    expect(row).toMatchObject({ reason, after: { overridden: { codes: ['LABEL_BEFORE_DDT'], reason } } })
+    // A KEEP neighbour (BLOCKS D38): the goods still leave only with their DDT.
+    expect((await refused('desk', 'POST', `/shipping/shipments/${made.id}/ship`, {}, 409)).code).toBe('invalid_state')
+    // Put back without the label for the next step (a TEST label: voided without a carrier).
+    await ok('desk', 'POST', `/shipping/shipments/${made.id}/parcels/${parcel}/label/void`, { reason: 'Back as it was (test)' })
+    // An immediate invoice travels instead (B-OS-017): the label is made without any DDT.
+    await ok('desk', 'PUT', `/shipping/shipments/${made.id}/ddt-required`, { required: false, reason: 'An immediate invoice travels with these goods (made-up).' })
+    const bought = await ok('desk', 'POST', labelsUrl(made.id), {}, 201)
+    expect(bought.outcomes).toEqual([expect.objectContaining({ ok: true })])
+    expect((await admin<{ trackingNumber: string | null }>(`SELECT "trackingNumber" FROM "Parcel" WHERE id = $1`, [parcel]))[0]!.trackingNumber).toMatch(/^TEST-/)
+    // A KEEP neighbour (BLOCKS D38 and the trigger Ddt_not_elsewhere): its DDT is still refused — the goods are never billed twice.
+    expect((await refused('desk', 'POST', `/shipping/shipments/${made.id}/ddt`, {}, 409)).issues[0].path).toBe('refusal/DDT_NOT_NEEDED')
   })
 })

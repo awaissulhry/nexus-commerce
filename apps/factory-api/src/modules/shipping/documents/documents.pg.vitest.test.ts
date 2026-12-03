@@ -314,7 +314,8 @@ describe('the documents of a packed shipment (LOG-020)', () => {
     const numbers = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "NumberAllocation" WHERE "recordType" = 'Ddt'`))[0]!.n
     const before = await numbers()
     const shipNow = await refused('warehouse', 'POST', `/shipping/shipments/${sh2()}/ddt`, { ship: true }, 409)
-    expect(shipNow.code).toBe('invalid_state')
+    // owr-ov-d1 (BLOCKS D15): a stop of the override kit for whoever may not pass the papers (check/…; papers-travel.pg passes them).
+    expect(shipNow).toMatchObject({ code: 'conflict', issues: [{ path: 'check/PPE_PAPERS_NOT_ON_FILE' }] })
     expect(shipNow.message).toBe(
       'The EU Declaration of Conformity is not on file for SEED-JKT-03 revision 1 (Reg. (EU) 2016/425 art. 8(8), art. 15): PPE is shipped only with it. ' +
         'The user information leaflet is not on file for SEED-JKT-03 revision 1 (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4): PPE is shipped only with it.',
@@ -328,7 +329,7 @@ describe('the documents of a packed shipment (LOG-020)', () => {
     S.ddtFile = issued.file.id
     S.ddtNumber = issued.ddt.number
     const handOver = await refused('warehouse', 'POST', `/shipping/shipments/${sh2()}/ship`, {}, 409)
-    expect(handOver).toMatchObject({ code: 'invalid_state', message: shipNow.message })
+    expect(handOver).toMatchObject({ code: 'conflict', message: shipNow.message, issues: [{ path: 'check/PPE_PAPERS_NOT_ON_FILE' }] })
     expect((await admin<{ status: string }>('SELECT status::text AS status FROM "Shipment" WHERE id = $1', [sh2()]))[0]!.status).toBe('PACKED')
   })
 

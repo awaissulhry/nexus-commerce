@@ -10,6 +10,8 @@ import {
   defectProblems,
   inspectionLabel,
   isOverride,
+  LOT_OVER_FINISHED,
+  lotFinishedCheck,
   planProblems,
   reasonProblem,
   resultWords,
@@ -23,14 +25,14 @@ const allOk = (): ChecklistAnswer[] => CHECKLIST_CODES.map((code) => ({ code, ok
 const paths = (issues: readonly { path: string }[]) => issues.map((entry) => entry.path)
 
 describe('the sampling plan', () => {
-  it('takes a lot of the finished garments, a sample up to the lot and acceptance numbers up to the sample', () => {
-    expect(planProblems(plan, { pieces: 12, finished: 10 })).toEqual([])
+  it('takes a lot up to the pieces, a sample up to the lot and acceptance numbers up to the sample', () => {
+    expect(planProblems(plan, { pieces: 12 })).toEqual([])
     // A 100 % inspection: the sample is the lot.
-    expect(planProblems({ ...plan, sampleSize: 10 }, { pieces: 12, finished: 10 })).toEqual([])
-    // 10 finished of 12 pieces: a lot of 11 is too much; the sample above the lot, an Ac above the sample.
-    expect(paths(planProblems({ ...plan, lotSize: 11, sampleSize: 12, acceptMajor: 13 }, { pieces: 12, finished: 10 }))).toEqual(['lotSize', 'sampleSize', 'acceptMajor'])
-    expect(planProblems({ ...plan, lotSize: 11 }, { pieces: 12, finished: 10 })[0]!.message).toBe('The lot is at most the 10 finished garment(s) of the work order (good at the final operation).')
-    expect(paths(planProblems({ ...plan, lotSize: 0, sampleSize: 0, acceptMinor: -1, aqlMajor: '2.5000', aqlMinor: '101', inspectionLevel: ' ' }, { pieces: 12, finished: 10 }))).toEqual([
+    expect(planProblems({ ...plan, sampleSize: 10 }, { pieces: 12 })).toEqual([])
+    // 12 pieces: a lot of 13 is too much (the database's Inspection guard holds the same); the sample above the lot, an Ac above the sample.
+    expect(paths(planProblems({ ...plan, lotSize: 13, sampleSize: 14, acceptMajor: 15 }, { pieces: 12 }))).toEqual(['lotSize', 'sampleSize', 'acceptMajor'])
+    expect(planProblems({ ...plan, lotSize: 13 }, { pieces: 12 })[0]!.message).toBe('The lot is at most the 12 garment(s) of the work order.')
+    expect(paths(planProblems({ ...plan, lotSize: 0, sampleSize: 0, acceptMinor: -1, aqlMajor: '2.5000', aqlMinor: '101', inspectionLevel: ' ' }, { pieces: 12 }))).toEqual([
       'lotSize',
       'sampleSize',
       'acceptMinor',
@@ -38,9 +40,22 @@ describe('the sampling plan', () => {
       'aqlMinor',
       'inspectionLevel',
     ])
-    // No scanned operation in the routing: nothing is finished, nothing is inspected.
-    expect(planProblems(plan, { pieces: 12, finished: null })[0]!.message).toMatch(/no scanned operation/)
     expect(aqlText('2.5')).toBe('2.500')
+  })
+
+  it('owr-ov-d1 (BLOCKS D1 + D2): a lot above the garments scanned as finished is a warning; no scanned operation is none', () => {
+    // 10 scanned as finished of 12 pieces: a lot of 11 is a warning that may be passed (1 made but not scanned), never a refusal here.
+    expect(planProblems({ ...plan, lotSize: 11 }, { pieces: 12 })).toEqual([])
+    expect(lotFinishedCheck(11, 10)).toEqual({
+      code: LOT_OVER_FINISHED,
+      words: 'The lot of 11 is more than the 10 garment(s) scanned as finished at the final operation: 1 made but not scanned as finished.',
+      overridable: true,
+    })
+    expect(lotFinishedCheck(10, 10)).toBeNull()
+    expect(lotFinishedCheck(1, 0)?.code).toBe('INSPECTION_LOT_OVER_FINISHED')
+    // D1: the routing has no scanned operation — the pieces count as finished: no warning, no refusal (before: never inspected).
+    expect(lotFinishedCheck(12, null)).toBeNull()
+    expect(planProblems({ ...plan, lotSize: 12 }, { pieces: 12 })).toEqual([])
   })
 })
 

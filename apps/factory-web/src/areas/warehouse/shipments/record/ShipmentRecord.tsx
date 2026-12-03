@@ -4,6 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { useT } from '../../../../lib/i18n/provider'
+// owr-ov-d1 (BLOCKS D15, D41): the override kit's window — warnings that may be passed, the act sent again with the reason.
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import {
@@ -156,6 +161,16 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
   const [handOverWarnings, setHandOverWarnings] = useState<OrderWarningKind[] | null>(null)
   const handOverWarningsRef = useRef<OrderWarningKind[] | null>(null)
   handOverWarningsRef.current = handOverWarnings
+  // owr-ov-d1 (BLOCKS D15 "The papers travel", D41 "Buy anyway, the carrier decides"): the act refused with warnings that may be
+  // passed opens "Do it anyway…"; its press sends the act again with the reason.
+  const t = useT('shipments')
+  const [overrideAsk, setOverrideAsk] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly words: string; readonly run: (override: OverrideInput) => void } | null>(null)
+  const askOverride = (words: string, run: (override: OverrideInput) => void) => (error: unknown): boolean => {
+    const warnings = overrideWarningsOf(error)
+    if (!warnings) return false
+    setOverrideAsk({ warnings, words, run })
+    return true
+  }
   const keys = useRef<Record<string, string>>({})
   const keyOf = (name: string) => (keys.current[name] ??= newIdempotencyKey())
   const dropKey = (name: string) => delete keys.current[name]
@@ -515,7 +530,74 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     onReload: () => void load(),
   })
 
+  /** owr-ov-d2 (BLOCKS D23): a line's garments; overs (above what the order line ordered) ask why, then go. */
+  const lineQuantity = (lineId: string, quantity: number, override?: OverrideInput) => {
+    const was = current.current?.lines.find((line) => line.id === lineId)?.quantity ?? 0
+    void write(
+      async () => {
+        const changed = await changeLine(api, shipmentId, lineId, version(), quantity, override)
+        setOverrideAsk(null)
+        return changed
+      },
+      null,
+      { onRefused: askOverride(t('addLines.go', { count: Math.max(1, quantity - was) }), (next) => lineQuantity(lineId, quantity, next)) },
+    )
+  }
+
+  /** owr-ov-d2 (BLOCKS D23): garments added; overs ask why, then go. */
+  const addTheLines = (lines: { workOrderSizeId: string; quantity: number }[], override?: OverrideInput) =>
+    void write(
+      async () => {
+        const added = await addLines(api, shipmentId, version(), lines, override)
+        setOverrideAsk(null)
+        return added
+      },
+      'notice.linesAdded',
+      { onRefused: askOverride(t('addLines.go', { count: lines.reduce((sum, line) => sum + line.quantity, 0) }), (next) => addTheLines(lines, next)) },
+    )
+
+  /** Buy the carrier labels (the dialog stays with what was bought). owr-ov-d1 (BLOCKS D41): our pre-check's warnings are passed with a reason. */
+  const buy = (override?: OverrideInput) => {
+    const key = keyOf('buyLabels')
+    const count = current.current?.parcels.filter((parcel) => !parcel.trackingNumber).length ?? 1
+    void write(
+      async () => {
+        setBought(await buyLabels(api, shipmentId, version(), key, override))
+        setOverrideAsk(null)
+      },
+      null,
+      { keepDialog: true, key: 'buyLabels', onRefused: askOverride(t('step.buyLabels', { count }), (next) => buy(next)) },
+    )
+  }
+
+  /**
+   * F-OS-203 (B-OS-014) + owb-ss3 (settle L2): a payment due before shipping answers 409 WARNINGS — the dialog stays and says it
+   * in words; the same press again ("Ship it anyway") sends the warnings read as `overrides`. owr-ov-d1 (BLOCKS D15): PPE papers
+   * not on file open "Do it anyway…" for who may pass them ("The papers travel"), sent again with the reason.
+   */
+  const handOver = (at: Parameters<typeof handOverBody>[0], override?: OverrideInput) => {
+    const overrides = handOverWarningsRef.current
+    void write(
+      async () => {
+        const shipped = await shipShipment(api, shipmentId, version(), { ...handOverBody(at), ...(overrides && overrides.length > 0 ? { overrides } : {}), ...(override ? { override } : {}) })
+        setOverrideAsk(null)
+        return shipped
+      },
+      'notice.shipped',
+      {
+        onRefused: (error) => {
+          if (askOverride(t('step.handOver'), (next) => handOver(at, next))(error)) return true
+          const found = handOverWarningsOf(error)
+          if (!found) return false
+          setHandOverWarnings(found)
+          return true
+        },
+      },
+    )
+  }
+
   return (
+    <>
     <ShipmentRecordView
       model={model}
       depth={depth}
@@ -579,11 +661,11 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         // Lines & cartons
         onPack: () => void write(async () => void (await markPacked(api, shipmentId, version())), 'notice.packed'),
         onUnpack: () => void write(async () => void (await unpack(api, shipmentId, version())), 'notice.unpacked'),
-        onLineQuantity: (lineId, quantity) => void write(() => changeLine(api, shipmentId, lineId, version(), quantity), null),
+        onLineQuantity: (lineId, quantity) => lineQuantity(lineId, quantity),
         onRemoveLine: (lineId) => void write(() => removeLine(api, shipmentId, lineId, version()), 'notice.lineRemoved'),
         // F-OP-130 (N6): the garments of another order of the customer go on through the same lines route (the API refuses them
         // in words while several orders in one shipment are held off); then every carried order's parts are read again.
-        onAddLines: (lines) => void write(() => addLines(api, shipmentId, version(), lines), 'notice.linesAdded'),
+        onAddLines: (lines) => addTheLines(lines),
         onPickOrder: (salesOrderId) => pickOrder(salesOrderId),
         // F-OP-130 (N6) → F-OS-203 (B-OS-013, X1-B2): an order other than the first leaves in ONE command — every line of it, all or
         // nothing, with the office's reason (no more line-by-line loop that could stop half way).
@@ -648,30 +730,9 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
               }),
             'notice.delivery',
           ),
-        onBuyLabels: () => {
-          const key = keyOf('buyLabels')
-          void write(
-            async () => {
-              setBought(await buyLabels(api, shipmentId, version(), key))
-            },
-            null,
-            { keepDialog: true, key: 'buyLabels' },
-          )
-        },
+        onBuyLabels: () => buy(),
         onPrintLabels: () => void write(async () => void (await printLabels(api, shipmentId)), 'notice.labelsPrinted'),
-        // F-OS-203 (B-OS-014) + owb-ss3 (settle L2): a payment due before shipping answers 409 WARNINGS — the dialog stays and says it
-        // in words; the same press again ("Ship it anyway") sends the warnings read as `overrides`.
-        onHandOver: (at) => {
-          const overrides = handOverWarningsRef.current
-          void write(() => shipShipment(api, shipmentId, version(), { ...handOverBody(at), ...(overrides && overrides.length > 0 ? { overrides } : {}) }), 'notice.shipped', {
-            onRefused: (error) => {
-              const found = handOverWarningsOf(error)
-              if (!found) return false
-              setHandOverWarnings(found)
-              return true
-            },
-          })
-        },
+        onHandOver: (at) => handOver(at), // F-OS-203 + owb-ss3 + owr-ov-d1: see handOver above
         onCancel: (reason) => void write(() => cancelShipment(api, shipmentId, version(), reason), 'notice.cancelled'),
         // B-W2a-71 (every day)
         onVoidLabels: (reason) => {
@@ -697,5 +758,12 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         onEvidenceNeeded: (needed, reason) => void write(async () => void setEvidence(part(await setEvidenceNeeded(api, shipmentId, evidence.value?.version ?? version(), needed, reason))), needed ? 'notice.evidenceNeeded' : 'notice.evidenceNotNeeded'),
       }}
     />
+    <DoItAnywayWindow
+      open={overrideAsk !== null}
+      onClose={() => setOverrideAsk(null)}
+      warnings={overrideAsk?.warnings ?? []}
+      act={{ words: overrideAsk?.words ?? '', run: (override) => overrideAsk?.run(override), busy }}
+    />
+    </>
   )
 }

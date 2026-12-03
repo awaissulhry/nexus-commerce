@@ -5,7 +5,7 @@ import { answerOf, dialog, press } from './_harness/ui'
 import { words } from './_harness/words' // F-OP-218
 
 export default defineStage({
-  proves: 'work order released with a frozen spec: every release check green (revision, label, certificate, materials in stock, the deposit paid); the order follows (IN_PRODUCTION)',
+  proves: 'work order released with a frozen spec: every release check green (revision, label, certificate, materials in stock); the order follows (IN_PRODUCTION)',
   async run(flow) {
     const planner = await flow.desk('planner')
     const { page } = planner
@@ -25,7 +25,6 @@ export default defineStage({
     await flow.step('the release check is green and the planner releases it: a batch number, the spec frozen', async () => {
       await planner.go(`/production/work-orders/${workOrder.id}`)
       await expect(page.getByText('Usable stock at the site covers every material.').first()).toBeVisible()
-      await expect(page.getByText('Every order’s deposit is paid or waived.').or(page.getByText("Every order's deposit is paid or waived.")).first()).toBeVisible()
       await flow.shot(page, 'release-check')
       await press(page.getByRole('button', { name: 'Release', exact: true }).first())
       await answerOf(page, 'POST', /\/release$/, () => press(dialog(page).getByRole('button', { name: 'Release', exact: true })))

@@ -35,9 +35,8 @@ export function CarrierTab({ shipment, model, actions, depth }: { shipment: Ship
     ? t('held.noBuy')
     : shipment.status !== 'PACKED'
       ? t('held.buyState')
-      : shipment.ddtRequired && !liveDdt
-        ? t('held.ddtFirst')
-        : toLabel === 0
+      : // owr-ov-d2 (BLOCKS D39, its second half): no DDT yet holds nothing — the buy asks why ("Do it anyway…").
+        toLabel === 0
           ? t('held.allLabelled')
           : model.busy
             ? t('held.busy')

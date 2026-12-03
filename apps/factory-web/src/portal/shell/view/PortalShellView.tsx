@@ -33,6 +33,8 @@ import { initialsOf } from '../../../lib/initials/initials' // owr-b-3: ONE init
 import { messagesButtonWords } from '../record/model' // pp-w1 (w1.1): the band's thread button words
 import { useActiveTabInView } from './active-tab' // pp-fx7 (re-walk R2-01)
 import '../portal-shell.css'
+import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
+import { personToneClass } from '../../../lib/people-picture/model'
 
 /**
  * SCR-027 — the portal frame (B-W2b-173; design portal.frame, archetype §2.8; SCM-101): every portal page sits in it, at
@@ -340,7 +342,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const bandTabs = band.tabs ? <Tabs className="fw-ptabs" ariaLabel={band.tabs.label} tabs={band.tabs.items} active={band.tabs.active} overflow="scroll" /> : null
 
   return (
-    <div className="fw-portal" {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
+    <div className={`fw-portal ${personToneClass(model.person.displayName)}`} {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
       {/* owb-po-lm6: the skip link in the READER's language (the root layout's is drawn by the server in the request's language, which
           a portal reader's own language overrides only in the browser: it is hidden while the portal is shown, portal-shell.css). */}
       <a href="#main-content" className="fw-skip">

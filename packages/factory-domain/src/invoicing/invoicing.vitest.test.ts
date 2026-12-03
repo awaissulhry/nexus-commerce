@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { validateXML } from 'xmllint-wasm'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
-import { issueProblems, type IssueFacts } from './checks'
+import { issueProblems, issueStops, type IssueFacts } from './checks'
 import { customerOrderCitation, depositInvoiceDecision, depositInvoiceDraft, depositTreatment } from './deposit'
 import { billToOf, fatturaPaInputOf, invoiceCopyOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
 import { buildFatturaPa } from './fatturapa/build'
@@ -238,6 +238,16 @@ describe('the checks before issue, in plain words', () => {
     expect(issueProblems(facts({ party: { status: 'BLOCKED', legalName: 'Beispiel GmbH' } })).map((problem) => problem.code)).toEqual(['PARTY_BLOCKED'])
     expect(issueProblems(facts({ vies: { state: 'EXPIRED', message: 'The last valid check is older than 30 days.' } }))[0]).toMatchObject({ code: 'NO_VIES_PROOF', path: 'party/vies' })
     expect(issueProblems(facts({ stored: { ...totals, grossTotal: 1, netTotal: 1 } })).map((problem) => problem.code)).toEqual(['TOTALS'])
+  })
+  it('owr-ov-d1 (BLOCKS D54): a blocked customer is a warning passed with a reason, never a stop; an archived one still stops', () => {
+    const blocked = issueProblems(facts({ party: { status: 'BLOCKED', legalName: 'Beispiel GmbH' } }))
+    expect(issueStops(blocked)).toEqual({
+      stops: [],
+      warnings: [{ code: 'PARTY_BLOCKED', words: 'Beispiel GmbH is blocked: the invoice is issued to it only with your reason (or unblock it first, if that is right).', overridable: true }],
+    })
+    const archived = issueProblems(facts({ party: { status: 'ARCHIVED', legalName: 'Beispiel GmbH' } }))
+    expect(issueStops(archived).stops.map((problem) => problem.code)).toEqual(['PARTY_ARCHIVED'])
+    expect(issueStops(archived).warnings).toEqual([])
   })
   it('a TD02 never invoices more than its deposit request asks', () => {
     const problems = issueProblems(facts({ docType: 'TD02', deposit: { status: 'PAID', currency: 'EUR', amount: 100000, invoicedGross: 50000 } }))

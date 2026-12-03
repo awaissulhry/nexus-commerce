@@ -5,7 +5,9 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import type { Cell, SizePieces } from '@nexus/factory-domain/purchasing/subcontracting/rules'
 import type { CommandCaller } from '../../../core/command'
-import { actorOf, type OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { PURCHASING_SUPPLIER_OVERRIDE } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
 import { assertMay, officeContextOf, type Reader } from '../store'
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
 
@@ -88,6 +90,13 @@ export const readOrder = (db: Reader, id: string): Promise<OrderRow | null> => (
 export const readOperations = (db: Reader, orderId: string): Promise<OperationRow[]> =>
   db.subcontractOperation.findMany({ where: { subcontractOrderId: orderId }, orderBy: { seq: 'asc' }, select: OPERATION_COLUMNS })
 export const readKitLines = (db: Reader, orderId: string): Promise<KitRow[]> => db.subcontractKitLine.findMany({ where: { subcontractOrderId: orderId }, orderBy: { seq: 'asc' }, select: KIT_COLUMNS })
+
+/**
+ * owr-ov-f2 (BLOCKS F37): may this person send work to a workshop on hold as a supplier, with a reason (purchasing.supplier.override
+ * over the order's company, site and workshop)? A floor or system session never does.
+ */
+export const mayPassStanding = (context: RequestContext | undefined, order: Pick<OrderRow, 'companyId' | 'siteId' | 'partyId'>): boolean =>
+  context?.audience === 'office' && can(actorOf(context), PURCHASING_SUPPLIER_OVERRIDE, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })
 
 /** The order the caller may see (purchasing.view, else 404), and act on with `permission` (else 403). */
 export async function officeOrder(caller: CommandCaller, orderId: string, permission: Permission = PURCHASING_VIEW): Promise<{ context: OfficeContext; order: OrderRow }> {

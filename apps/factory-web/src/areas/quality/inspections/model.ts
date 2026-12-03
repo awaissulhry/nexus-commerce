@@ -265,10 +265,18 @@ export function signProblems(draft: SignDraft, inspection: Pick<Inspection, 'cou
 /** The check names the release gate uses, in our words (the API's sentences are data). */
 export const GATE_CODES: readonly ReleaseCheckCode[] = ['WORK_ORDER', 'INSPECTION', 'QUANTITY', 'SERIALS', 'LABELS', 'CERTIFICATE', 'DOCUMENTS', 'LOTS', 'MAKER', 'SECOND_PERSON']
 
+/**
+ * The checks that hold a cell's release: the open ones but QUANTITY (the dialog's own) — owr-ov-d1 (BLOCKS D15): and but the
+ * papers (DOCUMENTS) for who may pass them ("The papers travel"); owr-ov-d2 (BLOCKS D13): and but a batch style's garment
+ * labels (applied outside Nexus). The release then asks for the reason (the override kit).
+ */
+export const holdingChecks = (cell: Pick<FinalCell, 'checks' | 'readySerials'>, can: Pick<QualityCan, 'passPapers'>): FinalCell['checks'][number][] =>
+  cell.checks.filter((check) => check.state === 'OPEN' && check.code !== 'QUANTITY' && !(check.code === 'DOCUMENTS' && can.passPapers) && !(check.code === 'LABELS' && !isSerialCell(cell)))
+
 /** A cell's release, said before the click: the first open check (its code), or nothing to release, or no right. */
-export function releaseHeld(cell: Pick<FinalCell, 'releasable' | 'checks'>, can: Pick<QualityCan, 'garmentsRelease'>): { key: string; params?: Record<string, string | number> } | null {
+export function releaseHeld(cell: Pick<FinalCell, 'releasable' | 'checks' | 'readySerials'>, can: Pick<QualityCan, 'garmentsRelease' | 'passPapers'>): { key: string; params?: Record<string, string | number> } | null {
   if (!can.garmentsRelease) return { key: 'held.noRelease' }
-  const open = cell.checks.filter((check) => check.state === 'OPEN' && check.code !== 'QUANTITY')
+  const open = holdingChecks(cell, can)
   if (cell.releasable === 0) return { key: 'held.nothingToRelease' }
   if (open.length > 0) return { key: 'held.gateOpen', params: { count: open.length, check: open[0]!.code } }
   return null
@@ -486,15 +494,18 @@ export function finishedOf(workOrder: Pick<WorkOrderCells, 'cells'> | null): num
 
 const whole = (text: string, min: number) => /^\d+$/.test(text.trim()) && Number(text) >= min
 
-/** New inspection's problems (message keys), every one at once; the API checks the same again. */
-export function newProblems(draft: NewDraft, finished: number | null, now: Date = new Date()): string[] {
+/**
+ * New inspection's problems (message keys), every one at once; the API checks the same again. The lot is at most the work
+ * order's `pieces` (null: not read yet). owr-ov-d1 (BLOCKS D2): a lot above the garments scanned as finished no longer holds
+ * the press — lotWarning says it, and the API asks why ("Do it anyway…").
+ */
+export function newProblems(draft: NewDraft, pieces: number | null, now: Date = new Date()): string[] {
   const problems: string[] = []
   if (!draft.workOrderId) return ['new.problem.workOrder']
   const due = dueProblemKey(draft.dueAt || null, now)
   if (due) problems.push(due)
-  if (finished === 0) problems.push('new.problem.nothingFinished')
   if (!whole(draft.lotSize, 1)) problems.push('new.problem.lotSize')
-  else if (finished !== null && Number(draft.lotSize) > finished) problems.push('new.problem.lotOverFinished')
+  else if (pieces !== null && Number(draft.lotSize) > pieces) problems.push('new.problem.lotOverPieces')
   // B-W2b-127: on a plan the sample comes from the plan (its fixed size or the AQL profile): nothing else is typed.
   if (!draft.typed) return [...new Set(problems)]
   if (!whole(draft.sampleSize, 1)) problems.push('new.problem.sampleSize')
@@ -508,6 +519,15 @@ export function newProblems(draft: NewDraft, finished: number | null, now: Date 
   if (![draft.aqlMajor, draft.aqlMinor].every((value) => /^\d{1,3}([.,]\d{1,3})?$/.test(value.trim()))) problems.push('new.problem.aql')
   if (!draft.inspectionLevel.trim()) problems.push('new.problem.level')
   return [...new Set(problems)]
+}
+
+/**
+ * owr-ov-d1 (BLOCKS D2): how many garments of the lot are above the ones scanned as finished — a warning, not a hold (the
+ * inspection opens with the inspector's reason); null: none, or the routing has no scanned operation (D1: the pieces count).
+ */
+export function lotOverFinished(draft: Pick<NewDraft, 'lotSize'>, finished: number | null): number | null {
+  if (finished === null || !whole(draft.lotSize, 1) || Number(draft.lotSize) <= finished) return null
+  return Number(draft.lotSize) - finished
 }
 
 /** A work order as the picker names it. */

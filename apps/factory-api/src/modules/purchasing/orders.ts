@@ -44,7 +44,14 @@ import {
 import { orderDetail, type OrderDetail } from './views'
 import { closeConfirmTasks } from './portal-orders/tasks'
 import { refreshCompanyValue } from './po-depth/value'
-import { assertNoNewOrder } from './suppliers-depth/store'
+import { assertNoNewOrder, standingOf } from './suppliers-depth/store'
+// owr-ov-f2 (BLOCKS F9, the draft side; the override kit): a supplier's standing passed with a reason.
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { newOrderProblem } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
+import { PURCHASING_SUPPLIER_OVERRIDE } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
+import { SUPPLIER_NOT_ACTIVE } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
+import { passChecks } from '../../platform/overrides/overrides'
+import type { OfficeContext } from '../../core/context'
 // B-W2b-305: a waiting order's request is withdrawn when the order is cancelled.
 import { withdrawPending } from '../../platform/approvals/engine'
 import { waitingRowsOf } from '../../platform/threads/waiting-list' // B-TH-047
@@ -88,14 +95,30 @@ export function assertDraft(order: Pick<OrderRow, 'status'>): void {
   if (problem) throw new InvalidStateError(problem)
 }
 
-/** An order goes only to a supplier that is not blocked or archived (a prospect is drafted, not sent). */
-export function assertBuyable(party: PartyRow, path = 'body/partyId'): void {
+/**
+ * An order goes only to a supplier that is not blocked or archived (a prospect is drafted, not sent). owr-ov-f2 (BLOCKS F9):
+ * `standingPassed` — its standing (a BLOCKED party, on hold, blocked or inactive as a supplier) was passed with a reason
+ * (standingCheckOf through the override kit); an ARCHIVED party, or one that is no supplier, never.
+ */
+export function assertBuyable(party: PartyRow, path = 'body/partyId', options: { readonly standingPassed?: boolean | undefined } = {}): void {
   if (!isPurchaseParty(party.roles)) throw new ValidationError('This party is not a supplier.', [{ path, message: 'Give the party the supplier role first.' }])
-  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') {
+  if (party.status === 'ARCHIVED' || (party.status === 'BLOCKED' && !options.standingPassed)) {
     throw new DomainError('conflict', `${party.legalName} is ${party.status.toLowerCase()}: no purchase order goes to it; pick another approved source.`, [{ path, message: `The supplier is ${party.status}.` }])
   }
   // B-W2b-311 (SCM-008): on hold, blocked or inactive as a supplier, in words.
-  assertNoNewOrder(party, path)
+  if (!options.standingPassed) assertNoNewOrder(party, path)
+}
+
+/**
+ * owr-ov-f2 (BLOCKS F9, the draft side): the supplier's standing that stops a new order, as a warning a holder of
+ * purchasing.supplier.override passes with a reason (code SUPPLIER_NOT_ACTIVE, as the send's); null when nothing stops it, or
+ * when the person may not pass it (assertBuyable refuses as today). An ARCHIVED party, or one that is no supplier, never.
+ */
+export function standingCheckOf(context: OfficeContext, scope: { readonly companyId: string; readonly siteId: string; readonly partyId: string }, party: PartyRow): CheckResult | null {
+  if (!isPurchaseParty(party.roles) || party.status === 'ARCHIVED') return null
+  const words = party.status === 'BLOCKED' ? `${party.legalName} is blocked: no purchase order goes to it; pick another approved source.` : newOrderProblem(standingOf(party))
+  if (!words || !mayOn(context, PURCHASING_SUPPLIER_OVERRIDE, scope)) return null
+  return { code: SUPPLIER_NOT_ACTIVE, words, overridable: true }
 }
 
 /**
@@ -182,6 +205,8 @@ export interface CreateOrderInput extends DraftHeader {
   readonly partyId: string
   /** B-W2b-24: a migrated open order's old number and why (numbering.override). */
   readonly typedNumber?: { readonly number: string; readonly reason: string } | undefined
+  /** owr-ov-f2 (BLOCKS F9): the supplier's standing passed with a reason (purchasing.supplier.override). */
+  readonly override?: OverrideInput | undefined
 }
 
 /** purchasing.manage over the company, site and supplier: a new DRAFT order (lines come next). */
@@ -195,12 +220,15 @@ export async function createOrder(caller: CommandCaller, body: CreateOrderInput,
     if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.')
     const party = await tx.party.findUnique({ where: { id: body.partyId }, select: PARTY_COLUMNS })
     if (!party || (party.companyId !== null && party.companyId !== body.companyId)) throw new NotFoundError('Supplier not found.')
-    assertBuyable(party)
+    // owr-ov-f2 (BLOCKS F9): a standing the person may pass waits for its reason (409 override/SUPPLIER_NOT_ACTIVE without one).
+    const standing = standingCheckOf(context, { companyId: body.companyId, siteId: body.siteId, partyId: party.id }, party)
+    await passChecks(tools, standing ? [standing] : [], body.override)
+    assertBuyable(party, 'body/partyId', { standingPassed: standing !== null })
     const issues = await contactProblems(tools, party.id, body.contactId)
     if (body.currency !== undefined && !isCurrencyCode(body.currency)) issues.push({ path: 'body/currency', message: 'Expected an ISO 4217 currency code.' })
     if (body.requestedDate && body.requestedDate < businessDate(now)) issues.push({ path: 'body/requestedDate', message: 'The delivery date asked for is today or later.' })
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
-    const { typedNumber: typed, ...header } = body
+    const { typedNumber: typed, override: _override, ...header } = body
     const { id } = await insertDraft(tools, { companyId: body.companyId, siteId: site.id, party, header, source: 'OFFICE', typedNumber: typed })
     return detailInCommand(tools, id)
   })

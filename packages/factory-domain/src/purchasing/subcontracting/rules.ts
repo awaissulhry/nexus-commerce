@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import type { Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, toMinorUnits, UNIT_PRICE, type CurrencyCode, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
@@ -150,6 +151,11 @@ export interface OrderFacts {
   readonly orderDate: BusinessDate
   readonly currency: string
   readonly workshopActive: boolean
+  /**
+   * owr-ov-f2 (BLOCKS F37): the workshop's party is ACTIVE and only its supplier status (on hold, blocked, inactive) stops new
+   * work — a stop a holder of purchasing.supplier.override passes with a reason (left out: false).
+   */
+  readonly workshopOnHold?: boolean | undefined
   readonly locationActive: boolean
   readonly workOrderStatus: string
   readonly operations: readonly { readonly seq: number; readonly code?: string | undefined; readonly pieces: number; readonly pricePerPiece: string; readonly piecesSent: number }[]
@@ -170,6 +176,36 @@ export function issueProblems(facts: OrderFacts): string[] {
   if (!facts.locationActive) problems.push('The workshop’s stock location is archived: choose its active one.')
   if (!(WORK_ORDER_STATES as readonly string[]).includes(facts.workOrderStatus)) problems.push(`The work order is ${facts.workOrderStatus}; work is sent out only for a released or running one.`)
   return problems
+}
+
+/**
+ * owr-ov-f2 (design/finish-audit-2026-12-03 BLOCKS F37; the override kit, core/overrides.ts): the stops of an issue a person
+ * passes with a reason — no fee per piece ("fee to follow": the workshop's invoice is booked as its fee), no return date
+ * ("date to agree": set it later, or the workshop proposes one), and a workshop on hold as a supplier (with
+ * purchasing.supplier.override, as a purchase order's send). Every other stop stays hard (a draft only, an operation, the
+ * currency, a blocked or archived party, the stock location, a released or running work order): `hard` holds today's words.
+ */
+export const ISSUE_OVERRIDE_CODES = Object.freeze({ fee: 'SUBCONTRACT_NO_FEE', date: 'SUBCONTRACT_NO_RETURN_DATE', standing: 'WORKSHOP_ON_HOLD' } as const)
+
+export function issueChecks(facts: OrderFacts, options: { readonly supplierOverride: boolean }): { readonly hard: string[]; readonly warnings: CheckResult[] } {
+  const hard: string[] = []
+  const warnings: CheckResult[] = []
+  if (facts.status !== 'DRAFT') hard.push(`The order is ${statusWords(facts.status)}; only a draft is issued.`)
+  if (facts.operations.length === 0) hard.push('The order has no operation: pick what the workshop does from the work order’s routing.')
+  const noFee = facts.operations.filter((operation) => decimalOf(operation.pricePerPiece, 'pricePerPiece').isZero())
+  if (noFee.length > 0) {
+    const lines = noFee.map((operation) => `Line ${operation.seq}${operation.code ? ` (${operation.code})` : ''}`).join(', ')
+    warnings.push({ code: ISSUE_OVERRIDE_CODES.fee, words: `${lines} ${noFee.length === 1 ? 'has' : 'have'} no fee per piece: the fee follows (the workshop’s invoice is booked as its fee).`, overridable: true })
+  }
+  if (facts.expectedBackDate === null) warnings.push({ code: ISSUE_OVERRIDE_CODES.date, words: 'The order has no return date: the date is agreed later (set it on the order, or the workshop proposes one).', overridable: true })
+  if (!isCurrencyCode(facts.currency)) hard.push('The order has no valid currency.')
+  if (!facts.workshopActive) {
+    if (facts.workshopOnHold && options.supplierOverride) warnings.push({ code: ISSUE_OVERRIDE_CODES.standing, words: 'The workshop is on hold, blocked or inactive as a supplier: no work goes to it without a reason.', overridable: true })
+    else hard.push('The workshop is not active (blocked or archived): no work is sent to it.')
+  }
+  if (!facts.locationActive) hard.push('The workshop’s stock location is archived: choose its active one.')
+  if (!(WORK_ORDER_STATES as readonly string[]).includes(facts.workOrderStatus)) hard.push(`The work order is ${facts.workOrderStatus}; work is sent out only for a released or running one.`)
+  return { hard, warnings }
 }
 
 const somethingOut = (facts: Pick<OrderFacts, 'operations' | 'kitLines'>): boolean => facts.kitLines.some((line) => line.status === 'SENT') || facts.operations.some((operation) => operation.piecesSent > 0)

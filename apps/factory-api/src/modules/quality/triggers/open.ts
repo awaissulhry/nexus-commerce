@@ -5,7 +5,7 @@ import type { InspectionLevel } from '@nexus/factory-domain/quality/aql/iso2859'
 import type { Chip } from '@nexus/factory-domain/quality/plans/rules'
 import { acceptanceOf, aqlStored, levelText } from '@nexus/factory-domain/quality/aql/sampling'
 import { fixedSampling } from '@nexus/factory-domain/quality/final/plan'
-import { aqlText, planProblems, type SamplingPlan } from '@nexus/factory-domain/quality/final/rules'
+import { aqlText, lotFinishedCheck, planProblems, type SamplingPlan } from '@nexus/factory-domain/quality/final/rules'
 import { garmentsToInspect } from '@nexus/factory-domain/quality/queue/rules'
 import { RELEASE_STATUSES } from '@nexus/factory-domain/quality/release/rules'
 import { dueAtOf, RECORD_KIND_WORDS, skipWords, type RecordKind, type SkipReason, type TriggerEvent } from '@nexus/factory-domain/quality/triggers/rules'
@@ -280,7 +280,8 @@ export async function openFinal(tools: Tools, opening: Opening, subject: BundleS
     plan = { lotSize: waiting, sampleSize: answer.plan.sampleSize, inspectionLevel: levelText(answer.plan.level as InspectionLevel), aqlMajor: aql('MAJOR'), aqlMinor: aql('MINOR'), acceptMajor: accept.acceptMajor, acceptMinor: accept.acceptMinor }
     profile = { id: answer.profile.id, codeLetter: answer.plan.codeLetter }
   }
-  if (planProblems(plan, { pieces, finished }).length > 0) return skip(tools, opening, subject, 'NOTHING_WAITING')
+  // owr-ov-d1 (BLOCKS D2): a rule never passes a warning — a lot above the garments scanned as finished waits for a person.
+  if (planProblems(plan, { pieces }).length > 0 || lotFinishedCheck(plan.lotSize, finished) !== null) return skip(tools, opening, subject, 'NOTHING_WAITING')
   const id = newId()
   let number: string
   try {

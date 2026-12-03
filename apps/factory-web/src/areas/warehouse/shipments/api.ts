@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
@@ -401,12 +402,14 @@ export function updateShipment(api: ApiClient, id: string, body: DeliveryBody): 
   return api.request('PATCH', `/shipping/shipments/${enc(id)}`, { body, schema: oneShipment }).then((answer) => answer.shipment)
 }
 
-export function addLines(api: ApiClient, id: string, version: number, lines: { workOrderSizeId: string; quantity: number }[]): Promise<Shipment> {
-  return api.post(`/shipping/shipments/${enc(id)}/lines`, { body: { version, lines }, schema: oneShipment }).then((answer) => answer.shipment)
+/** owr-ov-d2 (BLOCKS D23): `override` — overs (more of a size than its order line ordered), with the reason (the override kit). */
+export function addLines(api: ApiClient, id: string, version: number, lines: { workOrderSizeId: string; quantity: number }[], override?: OverrideInput): Promise<Shipment> {
+  return api.post(`/shipping/shipments/${enc(id)}/lines`, { body: { version, lines, ...(override ? { override } : {}) }, schema: oneShipment }).then((answer) => answer.shipment)
 }
 
-export function changeLine(api: ApiClient, id: string, lineId: string, version: number, quantity: number): Promise<Shipment> {
-  return api.request('PATCH', `/shipping/shipments/${enc(id)}/lines/${enc(lineId)}`, { body: { version, quantity }, schema: oneShipment }).then((answer) => answer.shipment)
+/** owr-ov-d2 (BLOCKS D23): `override` — overs, with the reason (the override kit). */
+export function changeLine(api: ApiClient, id: string, lineId: string, version: number, quantity: number, override?: OverrideInput): Promise<Shipment> {
+  return api.request('PATCH', `/shipping/shipments/${enc(id)}/lines/${enc(lineId)}`, { body: { version, quantity, ...(override ? { override } : {}) }, schema: oneShipment }).then((answer) => answer.shipment)
 }
 
 export function removeLine(api: ApiClient, id: string, lineId: string, version: number): Promise<Shipment> {
@@ -563,7 +566,8 @@ export function issueDdt(api: ApiClient, shipmentId: string, body: DdtRequest, i
 // F-OS-203 (B-OS-014): + the time the goods really left and why, when it is not now (record/hand-over.ts handOverBody).
 // owb-ss3 (settle L2): + the warnings the person read and goes on with (`overrides`: a payment due before shipping is still open);
 // without them such a hand-over answers 409 WARNINGS (record/doors.ts handOverWarningsOf).
-export function shipShipment(api: ApiClient, shipmentId: string, version: number, at: { readonly shippedAt?: string; readonly reason?: string; readonly overrides?: readonly OrderWarningKind[] } = {}): Promise<Shipment> {
+// owr-ov-d1 (BLOCKS D15): `override` — "The papers travel": PPE papers not on file passed with the reason (the override kit).
+export function shipShipment(api: ApiClient, shipmentId: string, version: number, at: { readonly shippedAt?: string; readonly reason?: string; readonly overrides?: readonly OrderWarningKind[]; readonly override?: OverrideInput } = {}): Promise<Shipment> {
   return api.post(`/shipping/shipments/${enc(shipmentId)}/ship`, { body: { version, ...at }, schema: oneShipment }).then((answer) => answer.shipment)
 }
 
@@ -633,8 +637,9 @@ export const boughtSchema = labelsSchema.extend({
 })
 export type Bought = z.infer<typeof boughtSchema>
 
-export function buyLabels(api: ApiClient, shipmentId: string, version: number, idempotencyKey: string): Promise<Bought> {
-  return api.post(`/shipping/shipments/${enc(shipmentId)}/labels`, { body: { version }, schema: boughtSchema, idempotencyKey })
+/** owr-ov-d1 (BLOCKS D41): `override` — "Buy anyway, the carrier decides": our carrier pre-check passed with the reason. */
+export function buyLabels(api: ApiClient, shipmentId: string, version: number, idempotencyKey: string, override?: OverrideInput): Promise<Bought> {
+  return api.post(`/shipping/shipments/${enc(shipmentId)}/labels`, { body: { version, ...(override ? { override } : {}) }, schema: boughtSchema, idempotencyKey })
 }
 
 export function printLabels(api: ApiClient, shipmentId: string): Promise<{ jobs: { jobId: string; parcelId: string; seq: number; status: string }[] }> {

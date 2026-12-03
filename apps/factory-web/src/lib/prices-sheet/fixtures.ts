@@ -40,8 +40,8 @@ export const ORDER_14 = (number: string, customer: PriceOrder['customer']): Pric
   picture: null,
   lines: [
     // The line rows as the design: the line's picture and where its work stands (asked of server A; optional in the read).
-    { ...line('l1', 1, 'Race suit', 'Kangaroo', 1, own('520.00', '520.00'), factory('520.00', '520.00', 'AGREED'), 'EQUAL', '0.00'), picture: { url: '/api/files/example-suit-1/small' }, where: { stage: 'SEWING' } },
-    { ...line('l2', 2, 'Race suit', 'Kangaroo', 1, own('480.00', '480.00'), factory('520.00', '520.00', 'AGREED'), 'NOT_EQUAL', '-40.00'), picture: null, where: { stage: 'CUTTING' } },
+    { ...line('l1', 1, 'Race suit', 'Kangaroo', 1, own('520.00', '520.00'), factory('520.00', '520.00', 'AGREED'), 'EQUAL', '0.00'), picture: { url: '/api/files/example-suit-1/small' }, where: { stage: 'SEWING', department: 4 } },
+    { ...line('l2', 2, 'Race suit', 'Kangaroo', 1, own('480.00', '480.00'), factory('520.00', '520.00', 'AGREED'), 'NOT_EQUAL', '-40.00'), picture: null, where: { stage: 'CUTTING', department: 2, problem: true } },
     line('l3', 3, 'Race suit', 'Cowhide', 1, own(null, null), factory(null, null, null, null, null), null, null),
   ],
   totals: { pieces: 3, own: '1000.00', factory: '1040.00', compared: 2, unequal: 1, open: 1, diff: '-40.00' },

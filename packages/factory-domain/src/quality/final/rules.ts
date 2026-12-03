@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import type { CheckResult } from '../../core/overrides'
 import { Dec } from '../../tax/decimal'
 import { GARMENT_ZONES } from '../defects/rules'
 
@@ -8,7 +9,8 @@ import { GARMENT_ZONES } from '../defects/rules'
  * same rules (…_quality_shipping_guards, …_quality_final_release_guards); the API answers with these words first.
  *
  *   the lot and sample   an inspection judges a lot of the work order's FINISHED garments (good at the final operation),
- *                        from 1 up to them; it examines a sample from 1 up to the lot (the lot itself: a 100 %
+ *                        from 1 up to the work order's pieces (a lot above the garments scanned as finished is a warning
+ *                        passed with a reason: lotFinishedCheck); it examines a sample from 1 up to the lot (the lot itself: a 100 %
  *                        inspection) under a sampling plan as the inspector states it in W1 (inspection level, the AQL of
  *                        the major and minor classes, and their acceptance numbers; ISO 2859-1 tables arrive in W2b)
  *   the checklist        the garment and label checks of QHS-050 in four groups (labels, garment, armour, packaging and
@@ -111,18 +113,17 @@ export function reasonProblem(reason: string | null | undefined, path = 'reason'
 }
 
 /**
- * The sampling plan, every problem at once: the lot from 1 up to the finished garments of the work order (and its
- * pieces), the sample from 1 up to the lot, the acceptance numbers from 0 up to the sample, AQLs from 0 to 100 with at
- * most three decimals, an inspection level.
+ * The sampling plan, every problem at once: the lot from 1 up to the work order's pieces (the database's Inspection guard
+ * holds the same), the sample from 1 up to the lot, the acceptance numbers from 0 up to the sample, AQLs from 0 to 100 with
+ * at most three decimals, an inspection level. owr-ov-d1 (BLOCKS D1 + D2): the garments scanned as finished are no longer a
+ * limit here — lotFinishedCheck says a lot above them as a warning.
  */
-export function planProblems(plan: SamplingPlan, limits: { readonly pieces: number; readonly finished: number | null }): Issue[] {
+export function planProblems(plan: SamplingPlan, limits: { readonly pieces: number }): Issue[] {
   const problems: Issue[] = []
-  if (limits.finished === null) {
-    problems.push(issue('lotSize', 'The routing has no scanned operation, so no garment is finished yet: the final inspection waits for it.'))
-  } else if (!isWhole(plan.lotSize, 1)) {
+  if (!isWhole(plan.lotSize, 1)) {
     problems.push(issue('lotSize', 'The lot is at least one garment.'))
-  } else if (plan.lotSize > Math.min(limits.finished, limits.pieces)) {
-    problems.push(issue('lotSize', `The lot is at most the ${Math.min(limits.finished, limits.pieces)} finished garment(s) of the work order (good at the final operation).`))
+  } else if (plan.lotSize > limits.pieces) {
+    problems.push(issue('lotSize', `The lot is at most the ${limits.pieces} garment(s) of the work order.`))
   }
   if (!isWhole(plan.sampleSize, 1)) problems.push(issue('sampleSize', 'The sample is at least one garment.'))
   else if (isWhole(plan.lotSize, 1) && plan.sampleSize > plan.lotSize) problems.push(issue('sampleSize', `The sample is at most the lot (${plan.lotSize}); the whole lot is a 100 % inspection.`))
@@ -142,6 +143,27 @@ export function planProblems(plan: SamplingPlan, limits: { readonly pieces: numb
   const level = plan.inspectionLevel.trim()
   if (level === '' || level.length > 20) problems.push(issue('inspectionLevel', 'Name the inspection level ("II", "S-3"), at most 20 characters.'))
   return problems
+}
+
+/** owr-ov-d1 (BLOCKS D2): the code of a lot above the garments scanned as finished — a warning, passed with a reason. */
+export const LOT_OVER_FINISHED = 'INSPECTION_LOT_OVER_FINISHED'
+
+/**
+ * owr-ov-d1 (BLOCKS D1 + D2; the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden"). The lot
+ * against the garments scanned as good at the final operation (`finished`):
+ *
+ *   above them        a WARNING (core/overrides CheckResult): garments made but not scanned as finished are inspected
+ *                     anyway with the inspector's reason, never above the work order's pieces (planProblems)
+ *   no scanned step   (`finished` null: the routing has no scanned operation) the pieces count as finished: no warning,
+ *                     no refusal — before, such a work order could never be inspected, so never released, never shipped
+ */
+export function lotFinishedCheck(lotSize: number, finished: number | null): CheckResult | null {
+  if (finished === null || !isWhole(lotSize, 1) || lotSize <= finished) return null
+  return {
+    code: LOT_OVER_FINISHED,
+    words: `The lot of ${lotSize} is more than the ${finished} garment(s) scanned as finished at the final operation: ${lotSize - finished} made but not scanned as finished.`,
+    overridable: true,
+  }
 }
 
 /** The AQL as the database keeps it (Decimal(7,3)): "2.500". */

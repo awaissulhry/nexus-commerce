@@ -8,6 +8,7 @@ import { useT } from '../../../../../lib/i18n/provider'
 import { CheckList, Facts } from '../../../_shared/parts'
 import type { FinalCell, Inspection } from '../../api'
 import {
+  holdingChecks,
   isSerialCell,
   planProblems,
   releaseProblems,
@@ -204,6 +205,7 @@ export function ReleaseModal({
   draft,
   overridden,
   canRelease = true,
+  canPassPapers = false,
   busy,
   problem,
   lines,
@@ -217,6 +219,8 @@ export function ReleaseModal({
   overridden: boolean
   /** The viewer may release garments; else the dialog shows the gate and holds Release with the reason. */
   canRelease?: boolean
+  /** owr-ov-d1 (BLOCKS D15): the viewer may pass PPE papers not on file ("The papers travel"): they do not hold Release. */
+  canPassPapers?: boolean
   busy?: boolean
   problem?: string | null
   lines?: readonly string[]
@@ -230,7 +234,7 @@ export function ReleaseModal({
     if (open) setTried(false)
   }, [open])
   const problems = cell ? releaseProblems(draft, cell) : []
-  const openChecks = cell ? cell.checks.filter((check) => check.state === 'OPEN' && check.code !== 'QUANTITY') : []
+  const openChecks = cell ? holdingChecks(cell, { passPapers: canPassPapers }) : []
   const held = !canRelease ? t('held.noRelease') : busy ? t('common.working') : cell && cell.releasable === 0 ? t('held.nothingToRelease') : openChecks.length > 0 ? t('release.heldChecks', { count: openChecks.length, check: t(`gate.${openChecks[0]!.code}`) }) : problems.length > 0 ? t(problems[0]!) : null
   const submit = () => {
     setTried(true)

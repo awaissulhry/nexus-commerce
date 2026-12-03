@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import type { CheckResult } from '../../core/overrides'
 
 /**
  * The quality release of finished garments, four eyes as a setting, the reversal and goods on hold (B-W1-45; QHS-051,
@@ -285,6 +286,34 @@ export const lotWords = (lot: LotOnHold): string => `${lot.code} ${lot.crViStatu
 export const lotHolds = (lot: Pick<LotOnHold, 'qualityStatus' | 'crViStatus'>): boolean => lot.qualityStatus !== 'RELEASED' || lot.crViStatus === 'FAIL'
 
 export const openChecks = (checks: readonly ReleaseCheck[]): ReleaseCheck[] => checks.filter((check) => check.state === 'OPEN')
+
+/**
+ * owr-ov-d1 (BLOCKS D15): PPE papers — the signed DoC and the user leaflet of the style's frozen revision — not on file: a
+ * WARNING of the override kit ("The papers travel", with a reason), one code at the release and when the goods leave. The
+ * Owner, 2026-12-04, his case: different drafts, or everything in one PDF. Passed only by compliance.gates.override.
+ */
+export const PAPERS_NOT_ON_FILE = 'PPE_PAPERS_NOT_ON_FILE'
+
+/**
+ * owr-ov-d2 (BLOCKS D13): batch garments whose labels were sewn or printed outside Nexus — fewer labels printed in Nexus than
+ * garments released: a WARNING ("Labels applied outside Nexus", with a reason, recorded on the release). A serial's label
+ * stays a stop (traceability, BLOCKS D12).
+ */
+export const LABELS_OUTSIDE = 'GARMENT_LABELS_OUTSIDE'
+
+/**
+ * owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (BLOCKS D13): a release's open checks, split — warnings the person may pass with a reason:
+ * the papers (DOCUMENTS) when `may.papers` (compliance.gates.override), the garment labels of a BATCH style (`may.labelsOutside`:
+ * who may release); every other open check a stop as before (QUANTITY, the serials, the certificate (law), the lots, four eyes …).
+ */
+export function releaseStops(checks: readonly ReleaseCheck[], may: { readonly papers: boolean; readonly labelsOutside: boolean }): { readonly stops: ReleaseCheck[]; readonly warnings: CheckResult[] } {
+  const open = openChecks(checks)
+  const passed = open.filter((check) => (check.code === 'DOCUMENTS' && may.papers) || (check.code === 'LABELS' && may.labelsOutside))
+  return {
+    stops: open.filter((check) => !passed.includes(check)),
+    warnings: passed.map((check) => ({ code: check.code === 'DOCUMENTS' ? PAPERS_NOT_ON_FILE : LABELS_OUTSIDE, words: check.message, overridable: true })),
+  }
+}
 
 /** The 409's issues of a refused release: `checks/<CODE>` with the words, then its fix. */
 export function releaseRefusalIssues(checks: readonly ReleaseCheck[]): Issue[] {

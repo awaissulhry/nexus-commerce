@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { periodLockLineView, periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { businessDate, defineContract, id, input, instant, output, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { CHARGE_KINDS, TYPED_CHARGE_KINDS } from '@nexus/factory-domain/invoicing/charges/charges'
 import { INVOICE_DOC_TYPES, INVOICE_LINE_KINDS, INVOICE_STATUSES, MAX_CAUSALE, MAX_DESCRIPTION, MAX_INVOICE_LINES, PRICE_BASES } from '@nexus/factory-domain/invoicing/invoices'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
@@ -234,6 +234,8 @@ export const issueContract = defineContract({
   body: input({
     version,
     periodLockOverride: periodLockOverride.optional(),
+    /** owr-ov-d1 (BLOCKS D54): a blocked customer's invoice or credit note issued with the reason (the override kit). */
+    override: overrideField().optional(),
   }),
   response: { 200: issued },
 })

@@ -272,10 +272,22 @@ describe("the plan's Draft PO with an approved source", () => {
     // B-W2a-22: the run already takes the best approved source (S2, company A's own PRIMARY), not the material's default
     // supplier (P2).
     expect(protector.supplier.id).toBe(S2)
-    const refusal = await refused('buyer', 'POST', '/purchasing/from-plan', { lines: [{ id: protector.id, version: protector.version, supplierId: A.supplier }] }, 400)
-    expect(refusal.issues).toEqual([{ path: 'body/lines/0/supplierId', message: 'Seed Leather Supplier S.p.A. is not an approved source of SEED-PRO-300: pick one of its sources, or add this supplier to them first.' }])
+    // owr-ov-f2 (BLOCKS F1, the override kit): no approved source is a stop passed with a reason (409 override/… without one).
+    const words = 'Seed Leather Supplier S.p.A. is not an approved source of SEED-PRO-300: pick one of its sources, or add this supplier to them first.'
+    const refusal = await refused('buyer', 'POST', '/purchasing/from-plan', { lines: [{ id: protector.id, version: protector.version, supplierId: A.supplier }] }, 409)
+    expect(refusal.issues).toEqual([{ path: 'override/SOURCE_NOT_APPROVED', message: words }])
+    await refused('buyer', 'POST', '/purchasing/from-plan', { lines: [{ id: protector.id, version: protector.version, supplierId: A.supplier }], override: { reason: 'ok', codes: ['SOURCE_NOT_APPROVED'] } }, 400)
+    const reason = 'Our usual sources are out of stock this month'
+    const passed = await ok('buyer', 'POST', '/purchasing/from-plan', { lines: [{ id: protector.id, version: protector.version, supplierId: A.supplier }], override: { reason, codes: ['SOURCE_NOT_APPROVED'] } })
+    expect((await ok('buyer', 'GET', `/purchasing/orders/${passed.orders[0].id}`)).order).toMatchObject({ partyId: A.supplier })
+    const lineAudit = await admin(`SELECT after, reason FROM "AuditLog" WHERE action = 'purchasing.draftFromPlan' AND "recordType" = 'PurchaseOrderLine' AND "recordId" = $1`, [passed.lines[0].purchaseOrderLineId])
+    expect(lineAudit[0]).toMatchObject({ after: { overridden: { codes: ['SOURCE_NOT_APPROVED'], reason } }, reason })
+    // Undone, the plan line is open again for an approved one.
+    await ok('buyer', 'POST', '/purchasing/from-plan/undo', { lines: [passed.lines[0].purchaseOrderLineId], cancelOrderIds: passed.orders.filter((entry: Json) => entry.created).map((entry: Json) => entry.id) })
+    plan = await ok('buyer', 'GET', `/planning/runs/latest?siteId=${A.siteA1}`)
+    const again = lineOf(A.protector)
     // Another approved one: S3 (every company), in steps of 24 at 6.20.
-    const drafted = await ok('buyer', 'POST', '/purchasing/from-plan', { lines: [{ id: protector.id, version: protector.version, supplierId: S3 }] })
+    const drafted = await ok('buyer', 'POST', '/purchasing/from-plan', { lines: [{ id: again.id, version: again.version, supplierId: S3 }] })
     const order = (await ok('buyer', 'GET', `/purchasing/orders/${drafted.orders[0].id}`)).order
     expect(order).toMatchObject({ partyId: S3, lines: [expect.objectContaining({ quantity: '24.0000', uom: 'PCS', unitPrice: '6.200000' })] })
   })

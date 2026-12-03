@@ -319,7 +319,6 @@ export function blockerRefFor(ref: BlockerRef | null | undefined, reaches: (work
 export const BLOCKER_WORDS: Readonly<Record<BlockerKind, Words>> = Object.freeze({
   APPROVAL: { it: 'In attesa del sì del cliente', en: "Waiting for the customer's yes" },
   PARTNER_TASK: { it: 'Un compito aperto sul portale del cliente', en: "An open task on the customer's portal" },
-  DEPOSIT: { it: 'Acconto non ancora pagato', en: 'Deposit not paid yet' },
   CUSTOMER_MATERIAL: { it: 'Materiale del cliente non ancora arrivato', en: "The customer's material is not in yet" },
   BRAND_PAUSE: { it: 'In pausa su richiesta del cliente', en: "Paused at the customer's request" },
   MATERIAL_SHORT: { it: 'Materiale mancante', en: 'Material short' },

@@ -1,5 +1,5 @@
 import type { HealthInput, HealthState } from '../../../../../lib/production/model'
-import type { Order } from '../../api'
+import type { DepositRequest, Order } from '../../api'
 import type { Phrase } from '../../model'
 import type { BrandHealth, Dates, Headline, OrderProduction, WaitingOn, Words } from './api'
 // ---- F-OP-103: the ONE waiting list's inputs (the customer's requests as read, the order's open yes, Still to do) ----
@@ -165,6 +165,8 @@ interface WaitingInputs {
   readonly approvals: readonly OpenApproval[] | null | undefined
   /** May record a payment (payments.record). */
   readonly recordPayment: boolean
+  /** owr-s2-f15dep: the order's deposit requests (the order read's chain): each open step waits on the customer. */
+  readonly deposits?: readonly DepositRequest[] | null
   /** The page's language (an open yes names its kind in it). */
   readonly locale: string
 }
@@ -180,8 +182,6 @@ function doorOf(blocker: Blocker, inputs: WaitingInputs): WaitingDoor {
     if (blocker.sub === 'PROBLEM') return { kind: 'reply', messageId: ref?.messageId ?? null }
     return { kind: 'tab', tab: 'production', anchor: 'dates' }
   }
-  // F-OM-104 (P0-B11): without the payment right the door lands on Money › Payments (the deposit is the plan's first step).
-  if (blocker.kind === 'DEPOSIT') return inputs.recordPayment && ref?.type === 'DepositRequest' ? { kind: 'payment', requestId: ref.id } : { kind: 'tab', tab: 'money', anchor: 'payments' }
   // F-OO-204: our open counter-offer opens the ONE review window; anything else we asked the customer is theirs to answer.
   if (blocker.kind === 'APPROVAL' && ref?.type === 'OrderChangeRequest') return { kind: 'open', requestId: ref.id, request: (inputs.requests ?? []).find((request) => request.id === ref.id) ?? null }
   if (blocker.kind === 'APPROVAL' || blocker.kind === 'PARTNER_TASK') return { kind: 'their' }
@@ -241,6 +241,25 @@ export function waitingOf(read: Pick<OrderProduction, 'headline'> | null | undef
   // An open yes of the order waits on us (an office person decides it): its own row with the yes in place.
   for (const task of inputs.approvals ?? []) {
     rows.push({ key: `YES:${task.taskId}`, kind: 'YES', sub: null, ref: null, on: 'US', since: task.requestedAt, words: { kind: 'phrase', phrase: phrase('waiting.yes', { kind: inputs.locale === 'en' ? task.kindLabel.en : task.kindLabel.it }) }, door: { kind: 'yes', task }, place: yesPlaceOf(task.kind) /* F-OO-202 */ })
+  }
+  // owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype": rec.js:458 an open deposit stops nothing; rec.js:519): each payment
+  // step still open waits on the customer — "The deposit is open" / "The rest of the payment is open" ("… is part paid") — a request row,
+  // never a hold. Its door (F-OM-104): Record the payment for who may, else Money › Payments.
+  for (const request of inputs.deposits ?? []) {
+    if (request.status !== 'OPEN') continue
+    const step = request.stepKind === 'BEFORE_SHIPPING' ? 'rest' : 'deposit'
+    const part = (request.paidAmount ?? 0) > 0 && (request.amount === undefined || (request.paidAmount ?? 0) < request.amount)
+    rows.push({
+      key: `${step === 'rest' ? 'REST' : 'DEPOSIT'}:${request.id}`,
+      kind: step === 'rest' ? 'REST' : 'DEPOSIT',
+      sub: null,
+      ref: { type: 'DepositRequest', id: request.id },
+      on: 'BRAND',
+      since: request.createdAt,
+      words: { kind: 'phrase', phrase: phrase(`waiting.${step}.${part ? 'part' : 'open'}`) },
+      door: inputs.recordPayment ? { kind: 'payment', requestId: request.id } : { kind: 'tab', tab: 'money', anchor: 'payments' },
+      place: 'REQUEST',
+    })
   }
   // Rows of the same start keep the read's order.
   return rows.map((row, index) => ({ row, index })).sort((a, b) => byOldest(a.row, b.row) || a.index - b.index).map((entry) => entry.row)
@@ -324,12 +343,12 @@ interface WaitingPage {
 }
 
 // Z02 cleanup (W08's note): the call reads the order's open yeses only (the amendments left the card with F-OO-205).
-export function orderWaitingOf(order: Pick<Order, 'openApprovals'>, page: WaitingPage, locale: string): WaitingState {
+export function orderWaitingOf(order: Pick<Order, 'openApprovals'> & { readonly chain?: Pick<Order['chain'], 'depositRequests'> }, page: WaitingPage, locale: string): WaitingState {
   const state = page.production ?? null
   if (state?.status === 'loading') return { status: 'loading' }
   if (state?.status === 'failed') return { status: 'failed', problem: state.problem }
   const read = readOf(state)
-  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, locale })
+  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, deposits: order.chain?.depositRequests ?? null, locale })
   const card = waitingCardOf(rows, read) // F-OO-205: no latest change
   // F-OO-202: oldest first in each place, as in the list (no folding here: F-OO-104 groups the holds into one strip per kind).
   return { status: 'ready', rows, card, holds: rows.filter((row) => row.place === 'HOLD'), dates: rows.filter((row) => row.place === 'DATE') }

@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import type { Issue } from '../../core/errors'
 import type { WorkOrderStatus } from '../../production/work-orders/machine'
 
@@ -259,6 +260,22 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
 }
 
 export const releasable = (checks: readonly ReleaseCheck[]): boolean => checks.every((check) => check.ok)
+
+/**
+ * owr-ov-d2 (BLOCKS D10; the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden"): an inspection
+ * hold (a FAILED inspection or a reversal) released WITHOUT the re-inspection — the defects sorted out by hand — is a WARNING
+ * passed with the releaser's reason. Every other check of the release stays a stop (four eyes, the maker, the statement, Cr VI).
+ */
+export const REINSPECTION_OPEN = 'HOLD_REINSPECTION_OPEN'
+
+/** owr-ov-d2 (BLOCKS D10): the checks of a hold's release, split — the re-inspection as a warning, the rest stops. */
+export function holdReleaseStops(checks: readonly ReleaseCheck[]): { readonly stops: ReleaseCheck[]; readonly warnings: CheckResult[] } {
+  const open = checks.filter((check) => !check.ok)
+  return {
+    stops: open.filter((check) => check.key !== 'REINSPECTION'),
+    warnings: open.filter((check) => check.key === 'REINSPECTION').map((check) => ({ code: REINSPECTION_OPEN, words: check.words, overridable: true })),
+  }
+}
 
 /** The first check that holds the release, as the refusal's words. */
 export const releaseRefusal = (checks: readonly ReleaseCheck[]): ReleaseCheck | null => checks.find((check) => !check.ok) ?? null

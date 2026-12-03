@@ -789,7 +789,7 @@ describe('GET /parties: the order, the work terms and the tax mode in force (B-C
     expect(codes(needs)).toEqual([...codes(needs)].sort())
     expect(needs.band.groups.map((group: Json) => group.group)).toEqual(['NEEDS_US', 'NOT_SENT', 'NOT_STARTED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DONE'])
     expect(needs.band.groups.every((group: Json) => group.customers === 0)).toBe(true)
-    expect(needs.band).toMatchObject({ needsUs: { requests: 0, replies: 0, late: 0, repliesComplete: true }, notSent: { waitsForYes: 0, waitsForDeposit: 0 }, limited: false })
+    expect(needs.band).toMatchObject({ needsUs: { requests: 0, replies: 0, late: 0, repliesComplete: true }, notSent: { waitsForYes: 0 }, limited: false })
     expect(await list('ordersReader', 'role=CUSTOMER,BRAND&work=NOT_SENT')).toMatchObject({ parties: [], count: 0, nextCursor: null })
   })
 

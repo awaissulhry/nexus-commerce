@@ -172,6 +172,9 @@ describe('the release, held with its reason before the click', () => {
     expect(releaseHeld(HOLDS[4]!, DETAIL_PLACER, QUALITY)).toEqual({ key: 'held.check.NOT_PLACER' })
     expect(releaseHeld(HOLDS[0]!, { ...DETAIL_READY, release: { ...DETAIL_READY.release, mayRelease: false } }, QUALITY)).toEqual({ key: 'held.noReleaseHere' })
     expect(releaseHeld(HOLDS[0]!, DETAIL_READY, QUALITY)).toBeNull()
+    // owr-ov-d2 (BLOCKS D10): the re-inspection not yet signed holds nothing — the release asks why.
+    const reinspection = { ...DETAIL_READY, release: { ...DETAIL_READY.release, checks: [...DETAIL_READY.release.checks, { key: 'REINSPECTION' as const, ok: false, words: 'Re-inspection signed (now: missing for WO-0142).' }] } }
+    expect(releaseHeld(HOLDS[0]!, reinspection, QUALITY)).toBeNull()
     expect(releaseProblems({ note: '', statement: false }, [DETAIL_STATEMENT])).toEqual(['release.problem.statement'])
     expect(releaseProblems({ note: '', statement: true }, [DETAIL_STATEMENT])).toEqual([])
   })

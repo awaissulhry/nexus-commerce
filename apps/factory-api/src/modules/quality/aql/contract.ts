@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CODE_LETTERS, INSPECTION_LEVELS, LOT_SIZE_MAX } from '@nexus/factory-domain/quality/aql/iso2859'
 import { PROFILE_LIMITS, PROFILE_SOURCES } from '@nexus/factory-domain/quality/aql/profiles'
 import { DEFECT_CLASSES_AQL } from '@nexus/factory-domain/quality/aql/sampling'
@@ -294,6 +294,8 @@ export const applyProfileContract = defineContract({
     /** A new lot size (W1's limits: the work order's finished garments). Left out: the inspection's. */
     lotSize: z.number().int().min(1).max(LOT_SIZE_MAX).optional(),
     reason: reason().nullable().optional(),
+    /** owr-ov-d2 (BLOCKS D2): a new lot above the garments scanned as finished, with the reason (the override kit). */
+    override: overrideField().optional(),
   }),
   response: { 200: inspectionAqlView },
 })

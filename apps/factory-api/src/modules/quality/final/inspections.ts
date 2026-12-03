@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
@@ -17,6 +18,7 @@ import {
   inspectionOverdue,
   inspectionLabel,
   isOverride,
+  lotFinishedCheck,
   untaken,
   planProblems,
   reasonProblem,
@@ -48,6 +50,8 @@ import {
 } from '@nexus/factory-domain/quality/final/plan'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { allocateNumber, assertNumberUniqueInTenant } from '../../../platform/numbering/allocate'
+// owr-ov-d1 (BLOCKS D2): the override kit — a lot above the garments scanned as finished is a warning passed with a reason.
+import { passChecks } from '../../../platform/overrides/overrides'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
 import { readCells, type LabelHeader } from '../../production/serials/store'
 import { scanProgressOf } from '../../production/scans/progress'
@@ -308,6 +312,8 @@ export interface OpenBody extends Partial<SamplingPlan> {
   /** B-W2b-93's chain: a profile other than the one the chain gives, and why. */
   readonly profileId?: string | null | undefined
   readonly profileReason?: string | null | undefined
+  /** owr-ov-d1 (BLOCKS D2): "Inspect anyway" — a lot above the garments scanned as finished, with the reason (the override kit). */
+  readonly override?: OverrideInput | undefined
 }
 
 /** The typed sampling fields of W1's body (all of them, or none: the plan or the AQL profile gives the sample). */
@@ -370,6 +376,7 @@ export async function openInspection(caller: CommandCaller, body: OpenBody, idem
   const dueAt = body.dueAt ? new Date(body.dueAt) : null
   if (dueAt && context.audience !== 'office') throw new ForbiddenError('The office sets by when an inspection is due; the floor does not.')
   if (!body.planId && body.planReason?.trim()) throw invalid('A reason goes with a plan that is not the one that applies.', [{ path: 'planReason', message: 'No plan is named: no reason is needed.' }])
+  const { override, ...opened } = body
   const { result } = await command(caller, { name: 'quality.inspection.open', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     if (isAssigned(assignee) && context.audience === 'office') await assertAssignable(tx, context, assignee, header, now)
@@ -398,10 +405,14 @@ export async function openInspection(caller: CommandCaller, body: OpenBody, idem
       } else planWords = `${named.plan.code} v${named.version.number} applies`
     }
     const sampling = await samplingAtOpening(tx, header, body, named?.version ?? null)
-    const problems = planProblems(sampling.plan, { pieces: await piecesOf(tx, header.id), finished: await finishedOf(tx, header) })
+    const problems = planProblems(sampling.plan, { pieces: await piecesOf(tx, header.id) })
     if (problems.length > 0) throw invalid('The sampling plan is not valid.', problems)
     const maker = makerCheck(identity, await makersOf(tx, header.id), header.number)
     if (maker.made) throw new MakerRefusedError(maker.words)
+    // owr-ov-d1 (BLOCKS D1 + D2): above the garments scanned as finished → 409 override/INSPECTION_LOT_OVER_FINISHED until the
+    // inspector says why ("Inspect anyway"); a routing with no scanned operation counts the pieces as finished (no stop).
+    const lotCheck = lotFinishedCheck(sampling.plan.lotSize, await finishedOf(tx, header))
+    await passChecks(tools, lotCheck ? [lotCheck] : [], override)
     const signer = signerOf(context)
     const id = newId()
     const number = await qualityNumber(tools, 'INSPECTION', header.companyId, { type: 'Inspection', id })
@@ -445,7 +456,7 @@ export async function openInspection(caller: CommandCaller, body: OpenBody, idem
       companyId: header.companyId,
       siteId: header.siteId,
       after: {
-        ...body,
+        ...opened,
         ...plan,
         number,
         workOrderId: header.id,
@@ -472,6 +483,8 @@ export interface UpdateBody extends Partial<SamplingPlan> {
   readonly checklist?: readonly ChecklistAnswer[] | undefined
   readonly note?: string | null | undefined
   readonly notMakerStatement?: boolean | undefined
+  /** owr-ov-d2 (BLOCKS D2): a NEW lot above the garments scanned as finished, with the reason (the override kit). */
+  readonly override?: OverrideInput | undefined
 }
 
 export async function updateInspection(caller: CommandCaller, inspectionId: string, body: UpdateBody, idempotencyKey: string | undefined) {
@@ -507,12 +520,16 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
     }
     const counts = defectCounts(await readDefects(tx, [before.id]))
     const most = Math.max(counts.critical, counts.major, counts.minor)
+    // owr-ov-d1 (BLOCKS D1 + D2): the lot was checked against the garments scanned as finished when it was opened (passed there
+    // with a reason when above them); only a NEW lot is checked again — owr-ov-d2: as at the opening, a warning ("Inspect anyway").
+    const lotCheck = plan.lotSize !== was.lotSize ? lotFinishedCheck(plan.lotSize, await finishedOf(tx, header)) : null
     const problems = [
-      ...planProblems(plan, { pieces: await piecesOf(tx, header.id), finished: await finishedOf(tx, header) }),
+      ...planProblems(plan, { pieces: await piecesOf(tx, header.id) }),
       ...(body.checklist ? checklistProblems(body.checklist, { forDecision: false }) : []),
       ...(most > plan.sampleSize ? [{ path: 'sampleSize', message: `The defects recorded name ${most} garments of one class: the sample is at least that.` }] : []),
     ]
     if (problems.length > 0) throw invalid('The inspection is not valid.', problems)
+    await passChecks(tools, lotCheck ? [lotCheck] : [], body.override)
     const data: Prisma.InspectionUpdateInput = {
       lotSize: plan.lotSize,
       sampleSize: plan.sampleSize,

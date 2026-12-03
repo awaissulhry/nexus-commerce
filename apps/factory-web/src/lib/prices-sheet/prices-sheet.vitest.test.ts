@@ -350,6 +350,12 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
     expect(cell(ctx('office'), first, 'where')).toContain('data-dept="4"')
     expect(textOf(cell(ctx('office'), rowOf(lineKey(order14, unequalLine!)), 'where'))).toContain('Cutting')
     expect(textOf(cell(ctx('office'), rowOf(lineKey(order14, openLine!)), 'where'))).toBe('—')
+    // owr-s4-f6 (row 17; prototype sheet.js:105): the slowest basket's department, the office's red problem flag; a portal line the read
+    // sends no department for (a "Status" customer, or none in work) reads the order's life
+    expect(cell(ctx('office'), rowOf(lineKey(order14, unequalLine!)), 'where')).toContain('fw-prs-problem')
+    expect(cell(ctx('office'), first, 'where')).not.toContain('fw-prs-problem')
+    expect(cell(ctx('portal'), rowOf(lineKey(order14, unequalLine!)), 'where')).not.toContain('fw-prs-problem')
+    expect(cell(ctx('portal'), rowOf(lineKey(order14, openLine!)), 'where')).toContain('fw-prs-life')
   })
 
   it('the act cell: portal "Send…" on a draft, Open + Ask to cancel on an order; office "Confirm" on a draft (links to today’s pages)', () => {

@@ -447,9 +447,6 @@ function replyToken(key: string): string {
 /** The system's actor on a floor command's audit row (apps/factory-api core/context SYSTEM_ACTOR_ID). */
 const SYSTEM_ACTOR_ID = '00000000-0000-7000-8000-000000000000'
 
-/** A basket's NAME of its card code, as the floor says it (apps/factory-api production/baskets/name.ts: `BN-<tag>-<ref>-<check>` → `B-<ref>`). */
-const basketNameOf = (code: string): string => (code.split('-')[2] ? `B-${code.split('-')[2]}` : code)
-
 /** The minutes ago of 0104's floor rows (P core.js:276, :297-301; the table agreed with S1 2026-12-02). */
 const AGO_0104 = Object.freeze({ samNote: 400, photo: 30, ask: 25 })
 
@@ -459,10 +456,11 @@ const AGO_0104 = Object.freeze({ samNote: 400, photo: 30, ask: 25 })
  *
  *   Sam's note   "Use the white thread on the chest logo." — an office note FOR THE FLOOR on the work order's thread (INTERNAL_NOTE,
  *                forFloor; the floor reads it on My work). No basket link: only the floor chat links a message to a basket.
- *   the photo    the basket's Photo button (web floor/basket/photo: tile OTHER, the basket, the step it stands at): a PHOTO of the work
+ *   the photo    the basket's Photo button (web floor/basket/photo: tile PHOTO, the basket, the step it stands at): a PHOTO of the work
  *                order uploaded by the tenant's system (no person on the file), shared OFFICE + FLOOR at A1; the note on the thread
- *                by Petra (WORKER), "Other (B-<ref> at Op <seq> <step>)", and its audit row production.postFloorNote (From the floor
- *                reads the note by it: its message, basket and operation) — floornotes/notes.ts.
+ *                by Petra (WORKER), "Photo: <the step's department's short name>" (owr-s5-f4, FLOOR finish plan row 8; P fplus.js:212
+ *                fphoto "Photo: Patch & print"), and its audit row production.postFloorNote (From the floor and the basket's "Photos n"
+ *                read the note by it: its message, basket and operation) — floornotes/notes.ts.
  *   the ask      "Logo missing" to the designer: a help call ASK_LOGO → DESIGNER (calls/station.ts raiseCallInCommand), SENT, from
  *                the station of Patch & print (FIN-01), naming Petra and her employee. With the floor chat OFF an ask is the call
  *                alone (calls/floor.ts: "NO floor chat — an ask goes as a help call"): no thread message.
@@ -475,8 +473,8 @@ export async function floor0104(ctx: ProtoContext, client: FactoryClient, made: 
   const basket = must(baskets.find((entry) => entry.basket.p === 'B-0405'), 'basket:B-0405')
   const place = basket.basket.place
   const operation = must(place.at === 'step' ? workOrder.operations.find((entry) => entry.department === place.department) : undefined, "B-0405's step")
-  const step = must(await client.workOrderOperation.findUnique({ where: { id: operation.id }, select: { seq: true, name: true } }), "B-0405's step")
-  const code = must((await client.bundle.findUnique({ where: { id: basket.id }, select: { code: true } }))?.code, 'the code of basket:B-0405')
+  // owr-s5-f4 (row 8): the Photo note names the step's DEPARTMENT by its short name ("Patch & print"), as the app writes it.
+  const department = must(operation.department === null ? null : await client.department.findFirst({ where: { number: operation.department }, select: { shortName: true } }), "B-0405's department")
   const sam = must(await client.user.findUnique({ where: { id: samId }, select: { displayName: true } }), 'Sam')
   const petra = must(await client.worker.findUnique({ where: { id: ctx.key('worker:petra') }, select: { id: true, displayName: true } }), 'worker:petra (10-people)')
   const noteAt = ctx.ago({ minutes: AGO_0104.samNote })
@@ -494,13 +492,13 @@ export async function floor0104(ctx: ProtoContext, client: FactoryClient, made: 
   const photo = await ctx.putFile(client, { lane: 's5', key: 'floor-photo:B-0405', companyId: ctx.companyA, recordType: 'WorkOrder', recordId: workOrder.id, kind: 'PHOTO', visibility: ['OFFICE', 'FLOOR'], floorSiteId: ctx.siteA1, at: photoAt, createdById: null })
   const note = await ctx.put(client, 'Message', 'msg:thread:wo:0104:1:2', (id) =>
     client.message.create({
-      data: { id, threadId: thread.id, direction: 'INTERNAL_NOTE', audience: 'OFFICE', channel: 'APP', authorKind: 'WORKER', authorId: petra.id, authorName: petra.displayName, bodyText: `Other (${basketNameOf(code)} at Op ${step.seq} ${step.name})`, attachmentFileIds: [photo.id], forFloor: true, at: photoAt, createdAt: photoAt },
+      data: { id, threadId: thread.id, direction: 'INTERNAL_NOTE', audience: 'OFFICE', channel: 'APP', authorKind: 'WORKER', authorId: petra.id, authorName: petra.displayName, bodyText: `Photo: ${department.shortName}`, attachmentFileIds: [photo.id], forFloor: true, at: photoAt, createdAt: photoAt },
       select: ID,
     }),
   )
   await ctx.put(client, 'AuditLog', 'audit:msg:thread:wo:0104:1:2', (id) =>
     client.auditLog.create({
-      data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, at: photoAt, deviceTime: photoAt, audience: 'SYSTEM', actorId: SYSTEM_ACTOR_ID, action: 'production.postFloorNote', recordType: 'WorkOrder', recordId: workOrder.id, after: { messageId: note.id, tileCode: 'OTHER', bundleId: basket.id, operationId: operation.id, files: 1, deviceId: null, stationId: null, workerId: petra.id, askId: null }, requestId: 'proto-floor-note-0104' },
+      data: { id, companyId: ctx.companyA, siteId: ctx.siteA1, at: photoAt, deviceTime: photoAt, audience: 'SYSTEM', actorId: SYSTEM_ACTOR_ID, action: 'production.postFloorNote', recordType: 'WorkOrder', recordId: workOrder.id, after: { messageId: note.id, tileCode: 'PHOTO', bundleId: basket.id, operationId: operation.id, files: 1, deviceId: null, stationId: null, workerId: petra.id, askId: null }, requestId: 'proto-floor-note-0104' },
       select: ID,
     }),
   )
