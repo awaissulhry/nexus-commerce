@@ -50,6 +50,8 @@
 .fw-flow-btable th { padding: var(--nds-space-6) var(--nds-space-8); text-align: start; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); border-bottom: 1px solid var(--nds-border); white-space: nowrap; }
 .fw-flow-btable td { padding: var(--nds-space-8); border-bottom: 1px solid var(--nds-border-subtle); vertical-align: middle; }
 .fw-flow-btable-code { font-family: var(--nds-font-mono); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
+/* owr-ord-fin1 (P/rec.js:450 `.linkbtn.mono.b.nw`): the basket's code is a link button that opens its window — mono, bold, one line. */
+.fw-flow-btable-code .fw-flow-btable-codebtn { font-family: var(--nds-font-mono); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
 .fw-flow-btable-where { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-6); align-items: center; }
 .fw-flow-btable-far { min-width: 140px; }
 .fw-flow-btable-far small { display: block; margin-top: var(--nds-space-2); color: var(--nds-text-muted); white-space: nowrap; }

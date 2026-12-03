@@ -365,7 +365,13 @@
       "none_one": "Ancora nessun cesto. {count} riga aspetta un cesto: {lines}.",
       "none_other": "Ancora nessun cesto. {count} righe aspettano un cesto: {lines}.",
       "late_one": "{count} cesto è in ritardo.",
-      "late_other": "{count} cesti sono in ritardo."
+      "late_other": "{count} cesti sono in ritardo.",
+      "moveOrGive": "Sposta o assegna…"
+    },
+    "progress": {
+      "lines_one": "{count} riga",
+      "lines_other": "{count} righe",
+      "answer": "{lines}, {pieces}."
     },
     "promise": {
       "door": "Cambia la promessa…",
@@ -510,7 +516,8 @@
       "dates": "Le date che contano per questo ordine.",
       "linked": "I documenti che appartengono a questo ordine.",
       "facts": "I dati fissi dell’ordine.",
-      "custom": "I vostri campi in più per un ordine. Arrivano più avanti."
+      "custom": "I vostri campi in più per un ordine. Arrivano più avanti.",
+      "progress": "Una riga per ogni riga dell’ordine: dove sono i suoi capi."
     },
     "steps": {
       "list": "I passi fino alla spedizione",

@@ -181,6 +181,8 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
         late: fact.late ? { days: fact.late.days, reason: fact.late.reason, state: fact.late.state } : null,
         // owb-fl-lm11 (look rows 26, 28): what it is made of (the order page's Material); null: it names nothing.
         material: fact.material,
+        // owr-ord-fin1: the order line of its cell (the order page's "Progress by line" finds a line's basket and worker by it).
+        salesOrderLineId: fact.salesOrderLineId,
         departmentId: fact.department?.id ?? null,
         ready: fact.ready,
         routeDepartmentIds: fact.routeDepartmentIds,

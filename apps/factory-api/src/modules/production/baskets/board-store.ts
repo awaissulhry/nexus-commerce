@@ -50,6 +50,8 @@ export interface BasketFact {
   readonly workOrderNumber: string
   readonly partyId: string | null
   readonly salesOrderId: string | null
+  /** owr-ord-fin1 (P/rec.js:71 whereTable): the order line its cell belongs to (the order page's "Progress by line"); null: none. */
+  readonly salesOrderLineId: string | null
   /** The customer's code (the floor's label; null: no customer). */
   readonly customerCode: string | null
   /** The step it is at (null: Ready to ship) and how that is known. */
@@ -119,7 +121,7 @@ const BUNDLE = {
   workOrderSizeId: true,
   createdAt: true,
   workOrder: { select: { number: true, companyId: true, partyId: true, status: true } },
-  workOrderSize: { select: { salesOrderLine: { select: { orderId: true, order: { select: { floorRestricted: true } } } } } },
+  workOrderSize: { select: { salesOrderLine: { select: { id: true, orderId: true, order: { select: { floorRestricted: true } } } } } },
 } as const satisfies Prisma.BundleSelect
 
 const SCAN = {
@@ -227,6 +229,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       workOrderNumber: bundle.workOrder.number,
       partyId: bundle.workOrder.partyId,
       salesOrderId,
+      salesOrderLineId: bundle.workOrderSize.salesOrderLine?.id ?? null,
       customerCode: codes.get(bundle.workOrderId) ?? null,
       operationId: place.operationId,
       how: place.how,

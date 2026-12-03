@@ -18,6 +18,7 @@ import { LinkedCard } from './overview/LinkedCard'
 import { FactsCard } from './overview/FactsCard'
 // ---- end F-OO-100
 import { OrderTextCard } from './overview/FlowParts' // owb-of5 step 2: "The order as it was written" (a text order)
+import { FlowProgressCard } from './overview/FlowProgressCard' // owr-ord-fin1: the design's "Progress by line" (rec.js:103)
 // ---- F-CO-K1 (the shared overview kit): the tab's column and its pairs are the kit's parts; the kit brings its ONE stylesheet (the
 // old overview.css moved there: F-OO-201's pairs and the shared card row). Imported after the cards, where overview.css was. ----
 import { Overview, OverviewPair } from '../../../../../lib/record-overview/Overview'
@@ -73,7 +74,8 @@ export function OverviewTab({ order, model, actions, customFields }: { order: Or
 }
 
 // owb-of-lm2 (LOOK MATCH; prototype rec.js orderBody overview): with the flow's reads the tab is the design's — "Where it is now", then
-// "Progress by line" only while the order is in production (before, the lines sit inside the hero), then the cards FLOW in two
+// "Progress by line" only while the order is in production (before, the lines sit inside the hero; owr-ord-fin1: the design's own card,
+// FlowProgressCard — its lines with their place, basket and worker, no stage counts), then the cards FLOW in two
 // columns in the design's order: Asks & changes · People · Next dates · Linked records · Order facts · Custom fields.
 // owb-of5 step 2 (design § 5g): an order that came as text keeps "The order as it was written" — the customer's words and files.
 function FlowOverview({ order, model, actions, customFields, waiting }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; customFields?: ReactNode; waiting: ReturnType<typeof orderWaitingOf> }) {
@@ -82,7 +84,8 @@ function FlowOverview({ order, model, actions, customFields, waiting }: { order:
   return (
     <Overview>
       <WhereCard order={order} model={model} actions={actions} waiting={waiting} />
-      {life === 'IN_PRODUCTION' ? <ProgressCard order={order} model={model} actions={actions} /> : null}
+      {/* owr-ord-fin1 (prototype rec.js:103, :71): pic · Piece · Where it is · Basket · Worker, "N lines, N pieces.", All lines. */}
+      {life === 'IN_PRODUCTION' ? <FlowProgressCard order={order} model={model} /> : null}
       <OverviewFlow>
         <RequestsCard order={order} model={model} actions={actions} waiting={waiting} />
         <PeopleCard order={order} model={model} actions={actions} />
