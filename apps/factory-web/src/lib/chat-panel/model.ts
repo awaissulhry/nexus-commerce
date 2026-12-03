@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { officeQuietLineOf, quietLineOf } from '../record-thread/partner/quiet' // owr-s1-c4b: the chat's own quiet line words
 import type { Locale } from '../i18n/locales'
 import type { Translate } from '../i18n/messages'
 import { dayOf, dayWord, timeOf } from '../record-thread/parts/time'
@@ -87,6 +88,8 @@ export interface ChatWords {
   readonly locale: Locale
   /** The company's day today (`dayOf(now)`): a row's time is a time today, "Yesterday", or a day. */
   readonly today: string
+  /** owr-s1-c4b: the door's quiet line words (office `record-thread-card`, portal `record-thread-partner`); absent: the stored words. */
+  readonly quiet?: Translate | undefined
 }
 
 /** The title (prototype threadInfo): office "SO-2026-0142 · Race suits 2027"; portal "Your order 14 · Race suits 2027" (no number before Confirm, D7); General; the group's name. */
@@ -111,7 +114,7 @@ export function subOf(row: Pick<ConversationRow, 'kind' | 'title' | 'party' | 'l
   return door === 'portal' ? life : [customer, life].filter(Boolean).join(' · ')
 }
 
-export type PreviewIcon = 'mic' | 'camera' | 'paperclip' | 'history'
+export type PreviewIcon = 'mic' | 'camera' | 'paperclip' | 'history' | 'users' // owr-s1-c4b: a person line's people icon (chat.js:50)
 
 /** A row's last line (prototype previewOf): "Bianca: …" / "You: …", a voice / photo / file word with its icon, a quiet line with the history icon. */
 export interface Preview {
@@ -122,7 +125,20 @@ export interface Preview {
 
 const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name
 
-export function previewOf(last: LastLine, t: Translate): Preview {
+/** owr-s1-c4b: the words of a quiet line in this door (the office: the card's words; the portal: the portal's, THE face rule's who). */
+export interface QuietWords {
+  readonly door: ChatDoor
+  readonly t: Translate
+}
+
+export function previewOf(last: LastLine, t: Translate, quiet?: QuietWords): Preview {
+  // owr-s1-c4b (finish audit CHAT row 5; prototype chat.js:50 previewOf → sysLine): a quiet line reads as the chat's quiet line —
+  // "Sam Sales added a line: Race suit, 1 piece" (history icon), "Bianca Brand added Sam Sales" (people icon) — never the stored English.
+  if (last.event && quiet) {
+    const event = last.event
+    const said = quiet.door === 'office' ? officeQuietLineOf({ ...event, who: event.who?.name ?? null }, quiet.t, event.who?.you === true) : quietLineOf(event, quiet.t)
+    if (said) return { who: null, icon: PERSON_LINES.has(event.key) ? 'users' : 'history', text: said }
+  }
   if (last.kind === 'SYSTEM') return { who: null, icon: 'history', text: last.excerpt ?? '' }
   // C1: an author not given to the brand (or with no name) is "The factory" — the server says so; the panel never names one itself.
   const who = last.author.you ? t('row.you') : last.author.hidden || !last.author.name ? t('row.factory') : firstName(last.author.name)
@@ -173,7 +189,7 @@ export function listRowOf(row: ConversationRow, door: ChatDoor, words: ChatWords
     sub: subOf(row, door, words),
     time: rowTimeOf(row.last?.at, words),
     timeOn: unread > 0,
-    preview: row.last ? previewOf(row.last, words.t) : null,
+    preview: row.last ? previewOf(row.last, words.t, words.quiet ? { door, t: words.quiet } : undefined) : null,
     unread,
     mentioned: row.mentioned === true,
     picture: row.picture,
@@ -189,3 +205,6 @@ export function listRowsOf(rows: readonly ConversationRow[], tab: ChatTab, door:
 
 /** The list's state: read once (rows), being read, or failed (with the rows read before, kept). */
 export type ListState = { readonly state: 'loading' } | { readonly state: 'error' } | { readonly state: 'ready'; readonly rows: readonly ConversationRow[]; readonly nextCursor: string | null }
+
+/** owr-s1-c4b: the person lines (the people icon); every other quiet line is an order's change (the history icon). */
+const PERSON_LINES: ReadonlySet<string> = new Set(['quiet.personAdded', 'quiet.personTakenOut'])
