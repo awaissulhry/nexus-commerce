@@ -14,6 +14,8 @@ import { completeUpload, requestUpload } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { attachmentProblems, ensureThread, writeMessage, type MessageInput } from '../../../platform/threads/threads'
 import { basketNameOfCode } from '../baskets/name'
+// owr-s5-f4 (row 8): the Photo button's note names its step's department (S5's ONE step → department rule).
+import { departmentLooks, stepDepartments } from '../baskets/store'
 import { asTenantSystem } from '../bundles/codes'
 import { floorOf, refuse, scanWorkOrder } from '../scans/access'
 import { deviceStationOf, readOperations, readStations, workerNames, type ScanHeader } from '../scans/store'
@@ -141,12 +143,17 @@ export async function postFloorNote(caller: CommandCaller, workOrderId: string, 
     const scanSubject = await scanSubjectFor(db, workOrder.siteId)
     const stationId = await deviceStationOf(db, context.deviceId)
     const bundle = input.bundleId ? await db.bundle.findFirst({ where: { id: input.bundleId, workOrderId: workOrder.id }, select: { id: true, code: true } }) : null
-    const operation = input.workOrderOperationId ? ((await readOperations(db, workOrder.id)).find((entry) => entry.id === input.workOrderOperationId) ?? null) : null
+    const operations = input.workOrderOperationId ? await readOperations(db, workOrder.id) : []
+    const operation = input.workOrderOperationId ? (operations.find((entry) => entry.id === input.workOrderOperationId) ?? null) : null
+    // owr-s5-f4 (FLOOR finish plan row 8; P fplus.js:212 fphoto "Photo: Patch & print"): the Photo button's note says the step's
+    // DEPARTMENT by its ONE short name, as the floor's chips say it (../baskets/store stepDepartments); none: "Photo".
+    const department = input.tileCode === 'PHOTO' && operation ? ((await stepDepartments(db, workOrder.id, operations, await departmentLooks(db))).get(operation.id)?.shortName ?? null) : null
     return {
       scanSubject,
       stationId,
       bundle,
       operation,
+      department,
       acknowledged: scanSubject === 'WORKER' ? await hasAcknowledgedNotice(db, workOrder.siteId, context.actorId) : false,
       stationCode: stationId ? ((await readStations(db, [stationId])).get(stationId)?.code ?? null) : null,
       name: (await workerNames(db, [context.actorId])).get(context.actorId) ?? null,
@@ -161,7 +168,8 @@ export async function postFloorNote(caller: CommandCaller, workOrderId: string, 
   const author: MessageInput['author'] = place.scanSubject === 'WORKER' ? { kind: 'WORKER', id: context.actorId, name: place.name } : { kind: 'SYSTEM', id: null, name: place.stationCode }
   // owr-s5-24 step 1 (look S5-3 (5); P names "B-0405"): the note's words name the basket by its NAME ("Other (B-0001J2)"), never its
   // card code; the audit keeps the bundle's id. The photo count (../baskets/photo-count.ts) reads notes by the name, and by the code before.
-  const bodyText = cleanBody(noteText({ tileCode: input.tileCode, note, bundleCode: place.bundle ? basketNameOfCode(place.bundle.code) : null, operation: place.operation }))
+  // owr-s5-f4 (row 8): the Photo button's note says "Photo: ‹department›" (its basket and step stay in its audit row below).
+  const bodyText = cleanBody(noteText({ tileCode: input.tileCode, note, bundleCode: place.bundle ? basketNameOfCode(place.bundle.code) : null, operation: place.operation, department: place.department }))
   const deviceTime = input.occurredAt ? parseInstant(input.occurredAt) : null
   const { result, replayed } = await command(
     asTenantSystem(caller, context),

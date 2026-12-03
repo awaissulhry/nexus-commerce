@@ -33,6 +33,7 @@ import { FootIcon, MessageRow, rowFlash, type TailLine } from './MessageRow' // 
 import { officeQuietLineOf } from '../../partner/quiet' // owb-f1d
 import { History, Users } from 'lucide-react' // owr-s1-14 (look r10): the quiet pill's icon in the chat panel
 import { usePanelPlace } from '../../head/panel-place' // owr-s1-14
+import { basketRefOf } from '../../../production/basket-name' // owr-s5-f4 (row 8): the floor tag's basket
 import '../card.css'
 
 export interface CardActions {
@@ -322,7 +323,8 @@ export function MessageCard({
           {message.floor ? (
             <span className="fw-rt-waud is-orange">
               <Factory size={11} aria-hidden />
-              {message.floor.basketCode ? t('floor.tagBasket', { code: message.floor.basketCode }) : t('floor.tag')}
+              {/* owr-s5-f4 (row 8): the server sends the basket's card code; the words write "B-" and its running part ("B-0405"), never "B-BN-…" */}
+              {message.floor.basketCode ? t('floor.tagBasket', { code: basketRefOf(message.floor.basketCode) }) : t('floor.tag')}
             </span>
           ) : null}
           {/* owr-s1-c3 (finish audit CHAT row 6; prototype chat.js:62 `waud`): an office note's yellow tag "Office note" with its lock. */}

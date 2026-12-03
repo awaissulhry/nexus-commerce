@@ -69,6 +69,8 @@ export const cardSchema = z.object({
     .nullable()
     .optional(),
   team: teamSchema.nullable().optional(),
+  /** owr-s5-f4 (look18 N11): every team the basket is with (two teams together: both). Absent: an older answer (its one `team`). */
+  teams: z.array(teamSchema).optional(),
   worker: z.object({ name: z.string().nullable() }).nullable().optional(),
   progress: z.object({ done: z.number(), total: z.number() }).nullable().optional(),
   late: z.object({ days: z.number(), reason: z.string(), state: z.string() }).nullable().optional(),

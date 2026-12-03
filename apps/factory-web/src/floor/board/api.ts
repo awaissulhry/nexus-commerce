@@ -39,6 +39,8 @@ const card = z.object({
   state: z.string().nullable().optional(),
   flags: z.object({ first: z.boolean().optional(), late: z.boolean().optional(), problem: z.object({ callId: z.string() }).passthrough().nullable().optional(), newDesign: z.boolean().optional() }).nullable().optional(),
   team: z.object({ id: z.string(), name: z.string(), pictureKind: z.string().nullable().optional(), pictureIcon: z.string().nullable().optional(), pictureColour: z.string().nullable().optional() }).nullable().optional(),
+  /** owr-s5-f4 (look18 N11): every team the basket is with (two teams together: both). Absent: an older answer (its one `team`). */
+  teams: z.array(z.object({ id: z.string(), name: z.string(), pictureKind: z.string().nullable().optional(), pictureIcon: z.string().nullable().optional(), pictureColour: z.string().nullable().optional() })).optional(),
   worker: z.object({ name: z.string().nullable(), mine: z.boolean().optional() }).nullable().optional(),
   /** owb-fl-lm8 (look G6): what the basket is (the product's name) and its pieces when not one garment. */
   label: z.string().nullable().optional(),

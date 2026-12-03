@@ -120,12 +120,13 @@ describe('step 1 (F5) — a held basket\'s own page: the basket, "On hold", the 
     expect(dockDraws({ dock: { kind: 'onHold', hold: 'HOLD', main: null, pause: false }, canAsk: false, problem: null })).toBe(true)
   })
 
-  it('the page: the head with the basket\'s number and ONE "On hold" chip in the place of the state; the hold\'s words; no refusal card', () => {
+  it('the page: the head with the basket\'s number and ONE "On hold" chip in the place of the state; no refusal card', () => {
     const html = draw(createElement(BasketPageView, { model: pageModel(held({ can: NO_ACTS })), onAction: () => undefined }))
     expect(html).toContain('<bdi>B-0431</bdi>')
     expect(html).toMatch(/class="fw-bk-flag fw-bk-flag-tone fw-dept-tone-yellow"><span aria-hidden="true"><svg[^]*?<\/span>On hold<\/span>/)
     expect(html).not.toContain('>Waiting<')
-    expect(html).toContain(HOLD_WORDS)
+    // owr-s5-f4 (pin moved; row N8): P fplus.js:94 — the "On hold" chip only, never the server's English sentence (its work order number).
+    expect(html).not.toContain(HOLD_WORDS)
     expect(html).toContain(ON_HOLD_WORDS)
     expect(html).not.toContain(en['refused.WORK_ORDER_NOT_OPEN']!)
     // The facts are there (the basket is answered), never the customer's name or a price.
