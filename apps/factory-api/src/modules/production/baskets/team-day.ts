@@ -11,6 +11,7 @@ import { serverClock } from '../../../core/time'
 import { may, officeOf, refuse } from '../calls/access'
 import { namedWorker } from '../calls/station'
 import { callByClientEvent, callPlaceOf, peopleOf, stationOf, type CallRow } from '../calls/store'
+import { routedStationOf } from '../calls/routed-station' // owr-s5-ov-c1 (C51)
 import { floorOf, systemView } from '../scans/access'
 import { scanSubjectFor } from '../settings/subject'
 import { leaderTeam } from './team'
@@ -95,13 +96,21 @@ const askOf = (call: Pick<CallRow, 'id' | 'sentAt'> & { readonly type: { readonl
   return kind ? { callId: call.id, kind, at: toUtcIso(call.sentAt) } : null
 }
 
-/** The station a team's ask goes to: the phone's (department pick, else the device's), else the first active one of the team's line. */
+/**
+ * The station a team's ask goes to: the phone's (department pick, else the device's), else the first active one of the team's line.
+ * owr-s5-ov-c1 (BLOCKS.md C51): none of those → routed as any call with no station (calls/routed-station routedStationOf); the ask
+ * names its team and tells the office whatever station carries it.
+ */
 async function askStationOf(caller: CommandCaller, context: FloorContext, lineId: string | null) {
-  return caller.withClient(async (db) => {
+  const found = await caller.withClient(async (db) => {
     const place = await callPlaceOf(db, context)
     let stationId = place.stationId
     if (!stationId && lineId) stationId = (await db.station.findFirst({ where: { siteId: context.siteId, lineId, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true } }))?.id ?? null
-    if (!stationId) refuse(noStationRefusal(place, CALL_REFUSALS.NO_STATION))
+    return { place, stationId }
+  })
+  const stationId = found.stationId ?? (await routedStationOf(caller, context, { bundleId: null }))
+  if (!stationId) refuse(noStationRefusal(found.place, CALL_REFUSALS.NO_STATION))
+  return caller.withClient(async (db) => {
     const station = await stationOf(db, stationId!)
     if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
     return station

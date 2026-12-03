@@ -280,7 +280,6 @@
     "ALREADY_ASSIGNED": "Questa persona è già assegnata a questo lavoro.",
     "WHOLE_ELSEWHERE": "Questa operazione è già in un'altra postazione: sposta i suoi cesti per dividerla tra le postazioni.",
     "BUNDLE_NOT_OPEN": "Un cesto indicato non è più aperto a questa operazione: il tabellone è stato riletto.",
-    "BUNDLE_TAKEN": "Un cesto indicato ha già un posto: sposta il cesto.",
     "NOT_SPLIT_OFF": "Una parte di scheda non può tornare in Non assegnati: sposta tutta la scheda, oppure sposta i cesti in una postazione.",
     "MOVED_ALREADY": "Questa scheda è cambiata dopo la tua lettura: il tabellone è stato riletto.",
     "NOTHING_TO_MOVE": "La scheda è già lì.",

@@ -2,7 +2,7 @@ import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domai
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
-import { assignmentKindOf, DISPATCH_LIMITS, DISPATCH_REFUSALS, isPastDay, placementsOf } from '@nexus/factory-domain/production/dispatch/rules'
+import { assignmentKindOf, byLane, DISPATCH_LIMITS, DISPATCH_REFUSALS, isPastDay, placementsOf } from '@nexus/factory-domain/production/dispatch/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { assertPersonDecides } from '../../people/privacy/decide'
 import { assertAssignable, qualificationCheck } from '../../people/skills/check'
@@ -26,7 +26,8 @@ import { basketPlacesOf } from '../baskets/board-store'
  *
  * Every write takes the lock of the site's day, reads the rows again and runs THE check (people/skills/check.ts) inside the
  * command: a hold refuses in words; a warning needs a reason, kept on the row with who decided. An authorisation is never
- * overridden. A site whose floor records name the station names no operator at all.
+ * overridden. A site whose floor records name the station names no operator at all. owr-s5-ov-c1 (C48): a give of a basket someone
+ * else holds today is a reassign of it (reassignEarlier), never BUNDLE_TAKEN.
  */
 
 export interface AssignBody {
@@ -178,21 +179,37 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
   if (station) assertStationDoes(station, operation)
   const rows = await assignmentsOf(tx, site.id, day)
   const bundleIds = [...(body.bundleIds ?? [])]
+  // owr-s5-ov-c1 (C48): the rows of someone else that name a basket of this give today (it becomes a reassign of them), and the
+  // baskets this person holds already today (never named twice).
+  let earlier: AssignmentRow[] = []
+  let theirs = new Set<string>()
   if (operation) {
     const opRows = rows.filter((row) => row.workOrderOperationId === operation.id)
     const flows = await bundleFlows(tx, [operation.workOrderId])
     const open = flows.bundlesOf(operation.workOrderId).filter((bundle) => !flows.reported(bundle.id, operation.id)).map((bundle) => bundle.id)
     if (bundleIds.some((id) => !open.includes(id))) refuse(DISPATCH_REFUSALS.BUNDLE_NOT_OPEN)
     const { placements } = placementsOf(opRows, open)
-    const named = placements.filter((placement) => !placement.whole).flatMap((placement) => [...placement.bundleIds])
-    if (bundleIds.some((id) => named.includes(id))) refuse(DISPATCH_REFUSALS.BUNDLE_TAKEN)
     if (opRows.some((row) => row.workerId === worker.id && row.stationId === (station?.id ?? null) && sameBundles(row.bundleIds, bundleIds))) refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
+    // owr-s5-ov-c1 (BLOCKS.md C48, BUG): a basket given to someone else today was refused BUNDLE_TAKEN ("move the bundle instead"), and
+    // the floor's Give window has no move. Now the give is a REASSIGN of it (the same right, production.dispatch.manage): the earlier
+    // assignment ends for these baskets, the new one starts, both audited (reassignEarlier). Baskets this person holds already today
+    // are theirs: all of them → ALREADY_ASSIGNED, as before.
+    theirs = new Set(opRows.filter((row) => row.workerId === worker.id).flatMap((row) => row.bundleIds))
+    if (bundleIds.length > 0 && bundleIds.every((id) => theirs.has(id))) refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
+    earlier = bundleIds.length === 0 ? [] : opRows.filter((row) => row.workerId !== worker.id && row.bundleIds.some((id) => bundleIds.includes(id) && !theirs.has(id)))
     const whole = placements.find((placement) => placement.whole)
     if (bundleIds.length === 0 && whole?.stationId && station && whole.stationId !== station.id) refuse(DISPATCH_REFUSALS.WHOLE_ELSEWHERE)
   } else if (rows.some((row) => row.workOrderOperationId === null && row.stationId === station!.id && row.workerId === worker.id)) {
     refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
   }
   const override = operation ? await checkPerson(tx, worker.id, { workOrderOperationId: operation.id, stationId: station?.id }, body.overrideReason, now) : await checkStation(tx, worker.id, station!.id, rows, body.overrideReason, now)
+  // owr-s5-ov-c1 (C48): the earlier rows of these baskets end for them; the baskets no reassigned row took get the new row below.
+  let made = bundleIds.filter((id) => !theirs.has(id))
+  if (earlier.length > 0) {
+    const reassigned = await reassignEarlier(tools, { site, day, worker, station, overrideReason: body.overrideReason, decidedBy, earlier, bundleIds: made })
+    made = reassigned.left
+    if (made.length === 0) return { assignment: assignmentView(reassigned.first!), overridden: override !== null || reassigned.overridden }
+  }
   const id = newId()
   const created = await tx.dispatchAssignment.create({
     data: {
@@ -203,7 +220,7 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
       stationId: station?.id ?? null,
       workOrderId: operation?.workOrderId ?? null,
       workOrderOperationId: operation?.id ?? null,
-      bundleIds,
+      bundleIds: made,
       workerId: worker.id,
       employeeId: worker.employeeId,
       overrideReason: override?.reason ?? null,
@@ -215,7 +232,7 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
     },
     select: ASSIGNMENT_SELECT,
   })
-  tools.audit({ action: GIVE_ACTION, recordType: 'DispatchAssignment', recordId: id, companyId: site.companyId, siteId: site.id, after: { workDate: day, stationId: created.stationId, workOrderOperationId: created.workOrderOperationId, bundleIds, workerId: worker.id, override: override ? { codes: override.codes } : null }, ...(override ? { reason: override.reason } : {}) })
+  tools.audit({ action: GIVE_ACTION, recordType: 'DispatchAssignment', recordId: id, companyId: site.companyId, siteId: site.id, after: { workDate: day, stationId: created.stationId, workOrderOperationId: created.workOrderOperationId, bundleIds: made, workerId: worker.id, override: override ? { codes: override.codes } : null }, ...(override ? { reason: override.reason } : {}) })
   emitChange(tools, site, day, 'ASSIGNED', [created], { workOrderId: created.workOrderId, workOrderOperationId: created.workOrderOperationId })
   return { assignment: assignmentView(created), overridden: override !== null }
 }
@@ -229,6 +246,72 @@ export async function assignOperator(caller: CommandCaller, sent: AssignBody, id
 }
 
 const sameBundles = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id))
+
+/** owr-s5-ov-c1 (C48): the audit action of an earlier row a give reassigns (the office's reassign writes the same). */
+export const REASSIGN_ACTION = 'production.reassignOperator'
+
+/**
+ * owr-s5-ov-c1 (BLOCKS.md § 2 row C48, BUG): a give (Give to…, its locked-basket answer) of baskets someone else holds today is a
+ * REASSIGN of them — the same right as the give, production.dispatch.manage. Each earlier row (another person's, or a station's queue)
+ * naming a basket of the give, in lane order:
+ *   - a row that names other baskets too keeps them: the give's baskets leave its list;
+ *   - a row that names only baskets of the give is reassigned in place to the new person (the floor role deletes no row; the office's
+ *     reassign does the same), at the give's station when it names one, else where it was; THE person check runs again for that
+ *     row's own station (an authorisation is never overridden; a warning takes the give's reason, as a give does).
+ * The earlier assignment ends for those baskets and the new one starts: each changed row has its audit row (before → after; the
+ * override's codes and reason) and dispatch.assignment_changed REASSIGNED. The give's own Undo (the floor's give back: today's
+ * reassign of the answered row to who held it) still gives the basket back. Answers the first row reassigned in place, whether any
+ * check needed the reason, and the baskets no reassigned row took (the caller's new row gives them).
+ */
+async function reassignEarlier(
+  tools: CommandTools,
+  input: {
+    readonly site: { readonly id: string; readonly companyId: string }
+    readonly day: BusinessDate
+    readonly worker: WorkerRow
+    readonly station: StationRow | null
+    readonly overrideReason: string | undefined
+    readonly decidedBy: string
+    readonly earlier: readonly AssignmentRow[]
+    readonly bundleIds: readonly string[]
+  },
+): Promise<{ readonly first: AssignmentRow | null; readonly left: string[]; readonly overridden: boolean }> {
+  const { tx, now } = tools
+  const given = new Set(input.bundleIds)
+  const taken = new Set<string>()
+  let first: AssignmentRow | null = null
+  let overridden = false
+  for (const row of [...input.earlier].sort(byLane)) {
+    const kept = row.bundleIds.filter((id) => !given.has(id))
+    const scope = { recordType: 'DispatchAssignment', recordId: row.id, companyId: input.site.companyId, siteId: input.site.id }
+    if (kept.length > 0) {
+      const { count } = await tx.dispatchAssignment.updateMany({ where: { id: row.id, version: row.version }, data: { bundleIds: kept, version: { increment: 1 }, updatedAt: now } })
+      if (count !== 1) refuse(DISPATCH_REFUSALS.STALE)
+      tools.audit({ action: REASSIGN_ACTION, ...scope, before: { bundleIds: [...row.bundleIds], workerId: row.workerId }, after: { bundleIds: kept, workerId: row.workerId, givenTo: input.worker.id, moved: row.bundleIds.filter((id) => given.has(id)) } })
+      continue
+    }
+    const stationId = input.station?.id ?? row.stationId
+    const override = await checkPerson(tx, input.worker.id, { workOrderOperationId: row.workOrderOperationId, stationId }, input.overrideReason, now)
+    overridden ||= override !== null
+    const place = input.station ? { stationId: input.station.id, lineId: input.station.lineId } : {}
+    const { count } = await tx.dispatchAssignment.updateMany({
+      where: { id: row.id, version: row.version },
+      data: { workerId: input.worker.id, employeeId: input.worker.employeeId, ...place, overrideReason: override?.reason ?? null, overrideById: override ? input.decidedBy : null, version: { increment: 1 }, updatedAt: now },
+    })
+    if (count !== 1) refuse(DISPATCH_REFUSALS.STALE)
+    tools.audit({
+      action: REASSIGN_ACTION,
+      ...scope,
+      before: { workerId: row.workerId, stationId: row.stationId, bundleIds: [...row.bundleIds] },
+      after: { workerId: input.worker.id, stationId, bundleIds: [...row.bundleIds], given: true, override: override ? { codes: override.codes } : null },
+      ...(override ? { reason: override.reason } : {}),
+    })
+    for (const id of row.bundleIds) taken.add(id)
+    first ??= (await assignmentRow(tx, row.id))!
+  }
+  emitChange(tools, input.site, input.day, 'REASSIGNED', input.earlier, { workOrderId: input.earlier[0]!.workOrderId, workOrderOperationId: input.earlier[0]!.workOrderOperationId })
+  return { first, left: input.bundleIds.filter((id) => !taken.has(id)), overridden }
+}
 
 async function knownRow(caller: CommandCaller, context: DispatchContext, assignmentId: string) {
   const row = await caller.withClient((db: Reader) => assignmentRow(db, assignmentId))

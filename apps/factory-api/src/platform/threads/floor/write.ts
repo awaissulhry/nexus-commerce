@@ -14,6 +14,7 @@ import { asTenantSystem } from '../../../modules/production/bundles/codes'
 import { refuse } from '../../../modules/production/calls/access'
 import { isOpenCallClash, openOrRaiseCallInCommand } from '../../../modules/production/calls/station'
 import { callPlaceOf, siteOf, stationOf, typesOfSite, type SiteRow, type StationRow, type TypeRow } from '../../../modules/production/calls/store'
+import { routedStationOf } from '../../../modules/production/calls/routed-station' // owr-s5-ov-c1 (C51)
 import { siteUploader } from '../../../modules/production/floornotes/notes'
 import { deviceStationOf, readStations, workerNames, type Reader } from '../../../modules/production/scans/store'
 import { hasAcknowledgedNotice, scanSubjectFor } from '../../../modules/production/settings/subject'
@@ -79,11 +80,15 @@ interface AskPlace {
   readonly note: string | null
 }
 
-/** Where an @ sends its ask: the station of the device's department pick, the site's active type of the role's code. */
-async function askPlaceOf(caller: CommandCaller, context: FloorContext, mention: FloorMention, text: string): Promise<AskPlace> {
+/**
+ * Where an @ sends its ask: the station of the device's department pick, the site's active type of the role's code. owr-s5-ov-c1
+ * (BLOCKS.md C51): no station of the sender → the site's team leaders' (calls/routed-station routedStationOf, by the basket's own team).
+ */
+async function askPlaceOf(caller: CommandCaller, context: FloorContext, mention: FloorMention, text: string, bundleId: string): Promise<AskPlace> {
   const place = await caller.withClient((db: Reader) => callPlaceOf(db, context))
-  if (!place.stationId) refuse(noStationRefusal(place, CALL_REFUSALS.NO_STATION))
-  const found = await caller.withClient(async (db: Reader) => ({ site: await siteOf(db, context.siteId), station: await stationOf(db, place.stationId!), types: await typesOfSite(db, context.siteId, { active: true }) }))
+  const stationId = place.stationId ?? (await routedStationOf(caller, context, { bundleId }))
+  if (!stationId) refuse(noStationRefusal(place, CALL_REFUSALS.NO_STATION))
+  const found = await caller.withClient(async (db: Reader) => ({ site: await siteOf(db, context.siteId), station: await stationOf(db, stationId!), types: await typesOfSite(db, context.siteId, { active: true }) }))
   if (!found.site) throw new NotFoundError('Site not found.')
   if (!found.station || found.station.siteId !== context.siteId || found.station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
   const type = found.types.find((entry) => entry.code === CHAT_ASK_CODE[mention])
@@ -139,7 +144,7 @@ export async function postFloorChat(caller: CommandCaller, rawKey: string, input
   const author = await authorOf(caller, context)
   const mention = input.mention ?? null
   const basket = 'basket' in place ? place.basket : null
-  const ask = basket && mention ? await askPlaceOf(caller, context, mention, text) : null
+  const ask = basket && mention ? await askPlaceOf(caller, context, mention, text, basket.id) : null
   const room = 'room' in place ? await roomForWriting(caller, context, place) : null
   const deviceTime = input.occurredAt ? parseInstant(input.occurredAt) : null
 

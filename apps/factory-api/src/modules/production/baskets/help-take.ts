@@ -38,8 +38,10 @@ import { asUnknownBasket, basketTeamOf, departmentLooks, hereOfDevice, NOT_A_BAS
  *            nothing new (`already`); one given to someone else at its step is refused in words
  *
  * The site must name workers (a site whose floor records name the station names no worker: refused as Give to… is). The person
- * check of the step runs as for a give (people/skills/check): a hold or a warning refuses in its words (no reason field here: one
- * path per change). Refusals are 409 `refusal/<CODE>` with the fix.
+ * check of the step runs as for a give (people/skills/check): a hold refuses in its words; owr-s5-ov-c1 (BLOCKS.md C47, BUG) a mere
+ * WARNING takes the worker's reason, as Give to… does (`overrideReason`; without one: 409 `refusal/OVERRIDE_REASON_NEEDED`, and the
+ * phone's Help: take it window asks it), kept on the assignment with who decided (overrideReason, overrideById) and in its audit row
+ * (the reason, the warning's codes). An authorisation is never overridden (KEEP). Refusals are 409 `refusal/<CODE>` with the fix.
  */
 
 const FLOOR_WORK = 'floor.work'
@@ -107,7 +109,7 @@ export async function helpTake(caller: CommandCaller, bundleId: string, body: He
     { name: HELP_TAKE_ACTION, idempotencyKey: key ?? `${context.deviceId}.${body.clientEventId}`, input: { bundleId: bundle.id, ...body }, ...(deviceTime ? { deviceTime } : {}) },
     async (tools): Promise<HelpTakeAnswer> => {
       const { tx } = tools
-      assertPersonDecides(tools.context, 'DISPATCH_ASSIGNMENT')
+      const decidedBy = assertPersonDecides(tools.context, 'DISPATCH_ASSIGNMENT')
       await lockDay(tx, context.tenantId, workOrder.siteId, facts.day)
       // Given to this worker already (the read's `given` fact): nothing new, the act still records that it ran.
       const given = await tx.dispatchAssignment.findFirst({ where: { workerId: context.actorId, bundleIds: { has: bundle.id } }, select: { id: true } })
@@ -119,8 +121,9 @@ export async function helpTake(caller: CommandCaller, bundleId: string, body: He
       assertNameable(worker, workOrder.siteId)
       const rows = await assignmentsOf(tx, workOrder.siteId, facts.day)
       if (rows.some((row) => row.workOrderOperationId === operationId && row.bundleIds.includes(bundle.id) && row.workerId !== null && row.workerId !== worker.id)) refuse(HELP_TAKE_REFUSALS.TAKEN)
-      // The person check of the step, as a give runs it: a hold or a warning refuses in its words (no reason is asked here).
-      await checkPerson(tx, worker.id, { workOrderOperationId: operationId }, null, tools.now)
+      // The person check of the step, as a give runs it: a hold refuses in its words; owr-s5-ov-c1 (C47): a warning takes the reason sent
+      // (none: OVERRIDE_REASON_NEEDED, the phone asks it), as Give to… — before, `null` here refused every warning.
+      const override = await checkPerson(tx, worker.id, { workOrderOperationId: operationId }, body.overrideReason, tools.now)
       const id = newId()
       const created = await tx.dispatchAssignment.create({
         data: {
@@ -134,8 +137,8 @@ export async function helpTake(caller: CommandCaller, bundleId: string, body: He
           bundleIds: [bundle.id],
           workerId: worker.id,
           employeeId: worker.employeeId,
-          overrideReason: null,
-          overrideById: null,
+          overrideReason: override?.reason ?? null,
+          overrideById: override ? decidedBy : null,
           note: HELP_TAKE_NOTE,
           createdAt: tools.now,
           updatedAt: tools.now,
@@ -146,7 +149,8 @@ export async function helpTake(caller: CommandCaller, bundleId: string, body: He
       // ONE logged line: the assignment's own row, and the order's log line the office reads (never the customer: not in the log's
       // customer ALLOW-list). No price, no customer name.
       const after = { bundleId: bundle.id, code: bundle.code, workOrderOperationId: operationId, workerId: worker.id, teamId: basketTeam, helperTeamId: facts.workerTeam, help: true }
-      tools.audit({ action: HELP_TAKE_ACTION, recordType: 'DispatchAssignment', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
+      // owr-s5-ov-c1 (C47): the assignment's row records the warning taken anyway (its codes, the reason), as Give to…'s does.
+      tools.audit({ action: HELP_TAKE_ACTION, recordType: 'DispatchAssignment', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { ...after, override: override ? { codes: override.codes } : null }, ...(override ? { reason: override.reason } : {}) })
       if (order.salesOrderId) tools.audit({ action: HELP_TAKE_ACTION, recordType: 'SalesOrder', recordId: order.salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       emitChange(tools, { id: workOrder.siteId, companyId: workOrder.companyId }, facts.day, 'ASSIGNED', [created], { workOrderId: workOrder.id, workOrderOperationId: operationId })
       return { bundleId: bundle.id, code: bundle.code, already: false }

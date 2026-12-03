@@ -258,9 +258,14 @@ describe('one tap from the station (MES-142, MES-143, MES-137)', () => {
     expect(await waitingOf(first.call.id)).toEqual([])
   })
 
-  it('REFUSED: a switched-off type, a tablet with no station, another station without being the team leader, a bundle of another work order', async () => {
+  it('REFUSED: a switched-off type, another station without being the team leader, a bundle of another work order', async () => {
     expect(refusalOf(await no('operator', 'POST', '/production/calls/station', { typeId: qualityTypeId, clientEventId: clientId() }, 409))).toBe('refusal/TYPE_INACTIVE')
-    expect(refusalOf(await no('operatorOnLine', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: clientId() }, 409))).toBe('refusal/NO_STATION')
+    // owr-s5-ov-c1 (pin moved; BLOCKS.md C51): a tablet at no station (the line tablet) was refused NO_STATION; an andon call always reaches
+    // someone now — the site's team leaders, by the first station of the caller's team's line (L1-A on L1: SEW-01), no waiting booked.
+    const routed = await ok('operatorOnLine', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: clientId() }, 201)
+    expect(routed.call).toMatchObject({ station: { id: A.sew1 }, line: { id: A.lineL1 } })
+    expect(await waitingOf(routed.call.id)).toEqual([])
+    expect((await ok('operatorOnLine', 'POST', `/production/calls/station/${routed.call.id}/cancel`, {})).call).toMatchObject({ status: 'CANCELLED' })
     expect(refusalOf(await no('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: clientId(), stationId: A.sew2 }, 409))).toBe('refusal/OTHER_STATION')
     expect(refusalOf(await no('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.maintenance, clientEventId: clientId(), bundleId: A.bundle1 }, 400))).toBe('body/workOrderId')
     expect((await call('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: 'has spaces' })).statusCode).toBe(400)
@@ -385,8 +390,9 @@ describe('the office’s Help calls (production.calls SCR-142): per call and lin
     expect(counts.waitingMinutes).toBe(5)
     const day = await ok('manager', 'GET', `/production/calls/by-hour?siteId=${A.siteA1}`)
     expect(day.hours).toHaveLength(24)
-    expect(day.hours.reduce((sum: number, hour: Json) => sum + hour.calls, 0)).toBe(3)
-    expect(day.byKind.find((row: Json) => row.kind === 'MATERIAL')).toMatchObject({ calls: 1, answered: 1 })
+    // owr-s5-ov-c1 (pin moved; C51): the line tablet's routed MATERIAL call (cancelled, never answered) is one more call of the day.
+    expect(day.hours.reduce((sum: number, hour: Json) => sum + hour.calls, 0)).toBe(4)
+    expect(day.byKind.find((row: Json) => row.kind === 'MATERIAL')).toMatchObject({ calls: 2, answered: 1 })
     expect(day.lines).toEqual([{ id: A.lineL1, code: 'L1', name: expect.any(String) }])
     expect(keysOf(day).filter((key) => PERSON_KEYS.test(key))).toEqual([])
   })

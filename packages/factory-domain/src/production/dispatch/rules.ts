@@ -45,7 +45,8 @@ export const DISPATCH_REFUSALS = Object.freeze({
   ALREADY_ASSIGNED: refusal('ALREADY_ASSIGNED', 'This person is already assigned to this work.', 'Nothing to do.'),
   WHOLE_ELSEWHERE: refusal('WHOLE_ELSEWHERE', 'This operation already sits at another station.', 'Move its bundles to share it between stations.'),
   BUNDLE_NOT_OPEN: refusal('BUNDLE_NOT_OPEN', 'A bundle named is not open at this operation.', 'Read the board again.'),
-  BUNDLE_TAKEN: refusal('BUNDLE_TAKEN', 'A bundle named is already placed.', 'Move the bundle instead.'),
+  // owr-s5-ov-c1 (BLOCKS.md C48): BUNDLE_TAKEN is gone — a give of a basket someone else holds today is a reassign of it
+  // (apps/factory-api production/dispatch/assignments.ts reassignEarlier).
   NOT_SPLIT_OFF: refusal('NOT_SPLIT_OFF', 'Part of a card cannot go back to Not assigned.', 'Move the whole card, or move the bundles to a station.'),
   MOVED_ALREADY: refusal('MOVED_ALREADY', 'This card changed since you read it.', 'Read the board again.'),
   NOTHING_TO_MOVE: refusal('NOTHING_TO_MOVE', 'The card is already there.', 'Pick another place.'),

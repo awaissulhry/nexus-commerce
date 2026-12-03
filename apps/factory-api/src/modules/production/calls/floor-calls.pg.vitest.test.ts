@@ -35,7 +35,9 @@ import { fileStateOf, officeOnlyFile, uploadBody } from '../../../platform/files
  * Written, not run (Owner rule: checks at the end). Every name is made up. Run with
  * `node scripts/factory/run-pg-tests.mjs modules/production/calls/floor-calls`.
  *
- * Walls: a phone call without a department pick → NO_STATION in words; a call of another site's type → 404; a file on someone
+ * owr-s5-ov-c1 (pin moved; C51): a phone call without a department pick (or with a department of no station) goes to the site's team
+ * leaders by the basket's own team's line — no longer NO_STATION; a basket of another team never goes to the caller's team.
+ * Walls: a call of another site's type → 404; a file on someone
  * else's call refused; escalation sets escalatedAt once and never for SOLVED / CANCELLED; the floor's read of a basket's calls
  * carries no person and no office note beyond the answer; another customer's basket is not found in the office.
  */
@@ -61,6 +63,9 @@ const A = {
   bundle1: idOf(ns.a, 'production:bundle:WO-0001:1'),
   // owr-s5-2 step 5a: a second basket of WO-0001 (seed/production.ts).
   bundle2: idOf(ns.a, 'production:bundle:WO-0001:2'),
+  // owr-s5-ov-c1 (C51): the line team L1-A on line L1 (seed/people.ts).
+  teamA: idOf(ns.a, 'people:team:A1:L1-A'),
+  lineL1: idOf(ns.a, 'site:A1:line:L1'),
   sewing: seedDepartmentId(ns.a, 4),
   molding: seedDepartmentId(ns.a, 8),
   phone: newId(),
@@ -113,6 +118,28 @@ const quiet = { info() {}, warn() {}, error() {} } as never
 const typeOf = async (code: string, siteId = A.siteA1) => (await admin<{ id: string }>('SELECT id FROM "HelpCallType" WHERE "siteId" = $1 AND code = $2', [siteId, code]))[0]!.id
 const pick = async (departmentId: string | null, stationId: string | null) => admin('UPDATE "FloorSession" SET "departmentId" = $2, "stationId" = $3 WHERE id = $1', [A.phoneSession, departmentId, stationId])
 const callRow = async (id: string) => (await admin('SELECT status::text AS status, "stationId", "escalatedAt", "resolutionNote", spot FROM "HelpCall" WHERE id = $1', [id]))[0]!
+/** owr-s5-ov-c1 (C51): the owner, with every trigger off for one statement (a fact the test sets: the team of an order). */
+async function replica(sql: string, values: unknown[] = []): Promise<void> {
+  await h.db.admin.query('BEGIN')
+  try {
+    await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+    await h.db.admin.query(sql, values)
+    await h.db.admin.query('COMMIT')
+  } catch (error) {
+    await h.db.admin.query('ROLLBACK')
+    throw error
+  }
+}
+/** owr-s5-ov-c1 (C51): WO-0001's order is with this team (in charge) alone from now on. */
+async function basketWith(teamId: string): Promise<void> {
+  const [order] = await admin<{ id: string; companyId: string; partyId: string }>(
+    `SELECT o.id::text AS id, o."companyId"::text AS "companyId", o."partyId"::text AS "partyId" FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId" WHERE b.id = $1`,
+    [A.bundle1],
+  )
+  expect(order, "WO-0001's cell names its order line (seed/production.ts)").toBeDefined()
+  await replica('UPDATE "OrderTeam" SET "endedAt" = now() WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [order!.id])
+  await replica(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge") VALUES ($1, $2, $3, $4, $5, $6, $7, true)`, [newId(), A.tenant, order!.companyId, order!.partyId, A.siteA1, order!.id, teamId])
+}
 
 beforeAll(async () => {
   h = await startHarness('calls_floor')
@@ -176,18 +203,39 @@ describe('the windows’ tiles: problems and asks are help-call types by code (s
 })
 
 describe('a phone raises a problem at its department pick (settles 2–4)', () => {
-  it('REFUSED without a pick: NO_STATION, "Pick your department first."', async () => {
+  // owr-s5-ov-c1 (pin moved; design/finish-audit-2026-12-03/BLOCKS.md § 2 row C51, a BUG): these two were REFUSED NO_STATION ("Pick your
+  // department first." / "This department has no station at this site. Ask the office to add one."). An andon call always reaches someone
+  // now: it goes to the site's team leaders, by the first station of the basket's OWN team's line (calls/routed-station.ts).
+  it('owr-s5-ov-c1 (C51): without a pick the call goes to the line of the basket’s team; no waiting is booked; the phone cancels it', async () => {
     await pick(null, null)
-    const error = await no('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 409)
-    expect(refusalOf(error)).toBe('refusal/NO_STATION')
-    expect(error.message).toBe('Pick your department first.')
+    await basketWith(A.teamA)
+    const sent = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 201)
+    expect(sent).toMatchObject({ existing: false, call: { status: 'SENT', station: { id: A.sew1 }, line: { id: A.lineL1 }, bundle: { id: A.bundle1 } } })
+    expect(await admin('SELECT id FROM "OffStandardEntry" WHERE "helpCallId" = $1', [sent.call.id])).toEqual([])
+    expect((await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})).call).toMatchObject({ status: 'CANCELLED' })
   })
 
-  it('REFUSED for a department with no station at the site: the words say so', async () => {
+  it('owr-s5-ov-c1 (C51): a department with no station — who may see holds: another team’s basket goes to THAT team’s line, never the caller’s', async () => {
     await pick(A.molding, null)
-    const error = await no('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 409)
-    expect(refusalOf(error)).toBe('refusal/NO_STATION')
-    expect(error.message).toBe('This department has no station at this site. Ask the office to add one.')
+    // A made-up "Night team" on a made-up line with one station of its own; the basket's order is with it now.
+    const night = { team: newId(), line: newId(), station: newId() }
+    const centre = (await admin<{ workCentreId: string }>('SELECT "workCentreId" FROM "Station" WHERE id = $1', [A.sew1]))[0]!.workCentreId
+    await admin(`INSERT INTO "Line" (id, "tenantId", "companyId", "siteId", code, name, status, "updatedAt") VALUES ($1, $2, $3, $4, $5, 'Made-up night line', 'ACTIVE', now())`, [night.line, A.tenant, A.companyA, A.siteA1, `NL-${run}`])
+    await admin(`INSERT INTO "Station" (id, "tenantId", "companyId", "siteId", "lineId", "workCentreId", code, name, status, "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, 'Made-up night station', 'ACTIVE', now())`, [night.station, A.tenant, A.companyA, A.siteA1, night.line, centre, `NT-${run}`])
+    await replica(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", "lineId", code, name) VALUES ($1, $2, $3, $4, $5, $6, 'Night team')`, [night.team, A.tenant, A.companyA, A.siteA1, night.line, `NT-${run}`])
+    await basketWith(night.team)
+    try {
+      const sent = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 201)
+      expect(sent.call).toMatchObject({ station: { id: night.station }, line: { id: night.line } })
+      expect((await callRow(sent.call.id)).stationId).not.toBe(A.sew1)
+      await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})
+      // A call about no basket: the site's team leaders by the caller's own team (or the first team with a lead): line L1.
+      const general = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('MACHINE'), clientEventId: clientId(), workOrderId: A.wo1 }, 201)
+      expect(general.call).toMatchObject({ station: { id: A.sew1 }, line: { id: A.lineL1 } })
+      await ok('phone', 'POST', `/production/calls/station/${general.call.id}/cancel`, {})
+    } finally {
+      await basketWith(A.teamA)
+    }
   })
 
   it('with the pick the call goes to its station; no waiting is booked for a phone; a second tap answers the open call', async () => {
