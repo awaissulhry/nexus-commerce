@@ -266,9 +266,9 @@ body:has(.fw-portal) > .fw-skip {
    people is the top bar's letters' colour (`.fw-pavatar` below: emerald, the design's Bianca, prototype core.js:79). A window or menu
    drawn outside the frame takes it too (the root rule). */
 :root:has(.fw-portal) .fw-rt-tone-own {
-  --fw-rt-tone-bg: var(--nds-grid-tone-emerald-bg);
-  --fw-rt-tone-fg: var(--nds-grid-tone-emerald-fg);
-  --fw-rt-tone-rule: var(--nds-grid-tone-emerald-rule);
+  --fw-rt-tone-bg: var(--fw-person-bg, var(--nds-grid-tone-emerald-bg));
+  --fw-rt-tone-fg: var(--fw-person-fg, var(--nds-grid-tone-emerald-fg));
+  --fw-rt-tone-rule: var(--fw-person-rule, var(--nds-grid-tone-emerald-rule));
 }
 
 /* owb-po-lm5: the person's letters (person photos are OUT) */
@@ -280,10 +280,11 @@ body:has(.fw-portal) > .fw-skip {
   width: var(--nds-space-26);
   height: var(--nds-space-26);
   border-radius: var(--nds-radius-round);
-  background: var(--nds-grid-tone-emerald-bg);
-  color: var(--nds-grid-tone-emerald-fg);
+  /* owr-b-62 (FINISH row 4): the person's OWN colour (lib/people-picture/person-tone.css), emerald only without it */
+  background: var(--fw-person-bg, var(--nds-grid-tone-emerald-bg));
+  color: var(--fw-person-fg, var(--nds-grid-tone-emerald-fg));
   /* owr-s1-21 (r5-left L1; prototype ui.js:181 `avatar(p, 26)`, v2.css:67 `.av{border:1px solid var(--t-rule)}`): the tone's 1 px ring. */
-  border: 1px solid var(--nds-grid-tone-emerald-rule);
+  border: 1px solid var(--fw-person-rule, var(--nds-grid-tone-emerald-rule));
   box-sizing: border-box;
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-bold);
