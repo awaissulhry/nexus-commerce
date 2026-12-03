@@ -9,7 +9,7 @@ import type { RunPlace } from '../../feed/runs'
 import { Avatar } from '../../parts/Avatar'
 import { timeOf } from '../../parts/time'
 import type { SenderTone } from '../../parts/tones'
-import { fileKindKey, longFold, sizeWords, type CardAction, type CardFiles, type CardLink } from '../model'
+import { fileExtTagOf, longFold, sizeWords, type CardAction, type CardFiles, type CardLink } from '../model'
 import { Bubble, BubbleFoot } from './Bubble'
 import { MessageMenu, opensOnRightClick } from './MessageMenu' // tw- W2.2
 import { QuoteBlock } from './QuoteBlock'
@@ -383,7 +383,7 @@ export function MessageRow({
                 <FileTagIcon tag={fileTagOf(file)} />
                 <span className="fw-rt-file-name">
                   <b>{file.name}</b>
-                  <small>{`${t(fileKindKey(file))} · ${sizeWords(file.sizeBytes, intl)}`}</small>
+                  <small>{`${tagWord(fileExtTagOf(file), t)} · ${sizeWords(file.sizeBytes, intl)}`}</small>
                 </span>
               </button>
               ),
@@ -530,3 +530,6 @@ function FileTagIcon({ tag }: { tag: FileTag | null }) {
     </span>
   )
 }
+
+/** owr-s1-c3 (walk W4): the tag's word — the extension as it is, else the kind word in the reader's language. */
+const tagWord = (tag: ReturnType<typeof fileExtTagOf>, t: (key: string) => string): string => ('ext' in tag ? tag.ext : t(tag.key))
