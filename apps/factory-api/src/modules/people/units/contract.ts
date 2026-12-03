@@ -49,6 +49,13 @@ export const personOut = output({
 export const unitRecordOut = unitOut.extend({
   about: z.string().nullable(),
   standIn: output({ employeeId: id(), name: z.string(), until: z.string().nullable() }).nullable(),
+  /** owr-s3-fin2 (prototype org.js:158): the unit it was merged into (a closed unit); null: none. */
+  mergedInto: output({ id: id(), name: z.string() }).nullable(),
+  /**
+   * owr-s3-fin2 (prototype org.js:140 "N orders · N baskets in work · N late"): a team's baskets in work and late orders, as the Teams
+   * board counts them; each null below the company's minimum group size. null: not a team, or the reader does not see the board.
+   */
+  load: output({ inWork: z.number().int().nullable(), late: z.number().int().nullable() }).nullable(),
   /** The customers it likes to work for that this person may see (a wish, not a wall). */
   worksFor: z.array(output({ partyId: id(), name: z.string() })),
   maxBaskets: z.number().int().nullable(),

@@ -320,7 +320,8 @@ function OrderCard({ card, hasTeam, model, onGive }: { card: CardModel; hasTeam:
   // owb-ss-lm3f (S3 lead: an office page): "SEED-SO-0107 · Race suits 2027" / "Seed Racing · not started" for a reader with orders.view;
   // a reader without it reads the customer CODE and no subject.
   const title = [card.number, card.subject].filter(Boolean).join(' · ')
-  const sub = [card.customerName ?? card.customerCode, card.started ? (card.baskets !== null ? t('card.baskets', { count: card.baskets }) : null) : t('card.notStarted')].filter(Boolean).join(' · ')
+  // owr-s3-fin2 (audit row 15; teams.js:61): not started · on a chain · its baskets
+  const sub = [card.customerName ?? card.customerCode, card.started ? (card.onChain ? t('card.onChain') : card.baskets !== null ? t('card.baskets', { count: card.baskets }) : null) : t('card.notStarted')].filter(Boolean).join(' · ')
   return (
     <div className="fw-tm-card">
       <Link className="fw-tm-card-main" href={orderHref(model.prefix, card.orderId)}>

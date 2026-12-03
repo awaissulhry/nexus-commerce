@@ -422,7 +422,7 @@ describe('owb-ss-lm3e look match: section marks, window tiles, the person band, 
     const windows = source('./view/StructureWindows.tsx')
     for (const tile of ['icon={isNew ? Plus : Pencil}', 'icon={ArrowRightLeft}', 'icon={Layers}', 'icon={Lock}', 'icon={Pencil} tone="blue"', 'icon={UserCheck} tone="emerald"', 'icon={X} tone="red"']) expect(windows, tile).toContain(tile)
     expect(source('../../production/teams/view/GiveTeamsWindow.tsx')).toContain('icon={Users}')
-    expect(source('../../production/teams/view/LendWindow.tsx')).toContain('icon={Info} tone="slate"')
+    expect(source('../../production/teams/view/LendWindow.tsx')).toMatch(/icon=\{Info\}\s+tone="slate"/) // owr-s3-fin2: its props one a line
     expect(source('../../production/teams/view/GiveTeamsWindow.tsx')).toContain("' is-wide'")
     expect(source('../../production/teams/teams.css')).toContain('.fw-tm-row.is-wide .fw-tm-row-acts')
   })

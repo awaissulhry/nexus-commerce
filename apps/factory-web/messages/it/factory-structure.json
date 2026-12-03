@@ -69,6 +69,7 @@
     "history": "Cronologia"
   },
   "profile": {
+    "mergedInto": "È stata unita a {name}.",
     "backToStructure": "Struttura della fabbrica",
     "edit": "Modifica il profilo…",
     "move": "Sposta…",
@@ -217,6 +218,9 @@
     "allPeople": "Tutte le persone"
   },
   "work": {
+    "basketsInWork_one": "{count} cesto in lavoro",
+    "basketsInWork_other": "{count} cesti in lavoro",
+    "lateN": "{count} in ritardo",
     "now": "Ordini ora",
     "before": "Ordini prima",
     "noneTeam": "Nessun ordine ora. Assegnane uno nella pagina Squadre.",

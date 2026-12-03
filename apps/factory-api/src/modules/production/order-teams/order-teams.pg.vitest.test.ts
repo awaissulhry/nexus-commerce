@@ -225,6 +225,9 @@ describe('who may read, give and ask', () => {
     expect((await put(orderId, read.version, [{ teamId: people.teamIds.a, inCharge: true, basketShare: null }], 'sales')).statusCode).toBe(403)
     const asked = await ok('sales', 'POST', `/production/orders/${orderId}/team-asks`, { why: 'The customer wants line 1 again (made up).' }, 201)
     expect(await admin(`SELECT "recordType", "recordId"::text AS record, description FROM "Task" WHERE id = $1`, [asked.taskId])).toEqual([{ recordType: 'SalesOrder', record: orderId, description: 'The customer wants line 1 again (made up).' }])
+    // owr-s3-fin2 (finish audit row 17; teams.js:152): ONE press — no why at all is a task with no description
+    const pressed = await ok('sales', 'POST', `/production/orders/${orderId}/team-asks`, {}, 201)
+    expect(await admin(`SELECT "recordType", "recordId"::text AS record, description FROM "Task" WHERE id = $1`, [pressed.taskId])).toEqual([{ recordType: 'SalesOrder', record: orderId, description: null }])
     expect((await call('designer', 'GET', `/production/orders/${orderId}/teams`)).statusCode).toBe(404)
     expect((await call('designer', 'POST', `/production/orders/${orderId}/team-asks`, { why: 'Made-up ask' })).statusCode).toBe(403)
     expect((await call('companyB', 'GET', `/production/orders/${orderId}/teams`)).statusCode).toBe(404)
@@ -250,6 +253,9 @@ describe('the teams board of a site', () => {
     const line = board.columns[0].orders.find((order: Json) => order.orderId === waiting)
     expect(line.customer).toEqual({ code, name })
     expect(line).toHaveProperty('subject')
+    // owr-s3-fin2 (finish audit row 15; teams.js:61 "on a chain"): no live work order of a waiting order runs on a line
+    expect(line.onChain).toBe(false)
+    expect(board.columns.flatMap((column: Json) => column.orders).every((order: Json) => typeof order.onChain === 'boolean')).toBe(true)
     expect(Array.isArray(line.departments)).toBe(true)
     for (const step of line.departments) expect(['DONE', 'NOW', 'NEXT']).toContain(step.state)
     const planner = await ok('planner', 'GET', `/production/teams/board?siteId=${T.siteA1}`)

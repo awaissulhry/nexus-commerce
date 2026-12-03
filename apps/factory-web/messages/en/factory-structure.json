@@ -69,6 +69,7 @@
     "history": "History"
   },
   "profile": {
+    "mergedInto": "It was merged into {name}.",
     "backToStructure": "Factory structure",
     "edit": "Edit the profile…",
     "move": "Move…",
@@ -217,6 +218,9 @@
     "allPeople": "All people"
   },
   "work": {
+    "basketsInWork_one": "{count} basket in work",
+    "basketsInWork_other": "{count} baskets in work",
+    "lateN": "{count} late",
     "now": "Orders now",
     "before": "Orders before",
     "noneTeam": "No order now. Give one on the Teams page.",

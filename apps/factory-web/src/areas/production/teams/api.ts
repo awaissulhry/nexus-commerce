@@ -76,8 +76,9 @@ export const getOrderTeams = (api: ApiClient, orderId: string, signal?: AbortSig
 export const putOrderTeams = (api: ApiClient, orderId: string, body: { version: number; rows: readonly OrderTeamPut[]; why?: string }) =>
   api.request('PUT', `/production/orders/${seg(orderId)}/teams`, { body, schema: orderTeamsSchema, idempotencyKey: newIdempotencyKey() })
 
-export const askAnotherTeam = (api: ApiClient, orderId: string, why: string) =>
-  api.post(`/production/orders/${seg(orderId)}/team-asks`, { body: { why }, schema: z.object({ taskId: z.string() }), idempotencyKey: newIdempotencyKey() })
+/** owr-s3-fin2 (finish audit row 17; teams.js:152): ONE press — no why. */
+export const askAnotherTeam = (api: ApiClient, orderId: string) =>
+  api.post(`/production/orders/${seg(orderId)}/team-asks`, { body: {}, schema: z.object({ taskId: z.string() }), idempotencyKey: newIdempotencyKey() })
 
 /** owb-ss-lm3f: one department of an order's route on the board: its number, look and where the order stands in it. */
 export const boardDeptSchema = z.object({ no: z.number().int(), tone: z.string(), name: z.string(), state: z.enum(['DONE', 'NOW', 'NEXT']) })
@@ -92,6 +93,8 @@ const boardOrderSchema = z.object({
   late: z.boolean(),
   /** owb-ss-lm3c: past Confirmed (an older answer reads as started); the column team's baskets when the teams split them. */
   started: z.boolean().catch(true),
+  /** owr-s3-fin2 (prototype teams.js:61 "on a chain"): a live work order of the order runs on a line; absent from an older server: no. */
+  onChain: z.boolean().optional(),
   share: count.nullable().catch(null),
   /**
    * owb-ss-lm3f (S3 lead: the Teams page is an office page): the customer's name and the order's subject come only to a reader with

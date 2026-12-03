@@ -12,7 +12,6 @@ import { BOARD, BY_RULE_SALES, designScreen, KIAN, LIA, NO_TEAM, NOOR, PEOPLE, S
 import { designScreen as partScreen } from './parts/fixtures'
 import {
   addTeam,
-  askHeldOf,
   boardModelOf,
   candidatesOf,
   canSplitOf,
@@ -431,10 +430,14 @@ describe('7.3 the order\'s Team part — per right, and after the print', () => 
     expect(partModelOf(TOGETHER, false).soon).toBe(true)
   })
 
-  it('the ask: why is needed, at most 300 characters', () => {
-    expect(askHeldOf('  ')).toEqual({ key: 'ask.held.why' })
-    expect(askHeldOf('x'.repeat(301))).toEqual({ key: 'ask.held.long', params: { count: 300 } })
-    expect(askHeldOf('the customer asked for Team Noor')).toBeNull()
+  it('owr-s3-fin2 (finish audit row 17; teams.js:152): the ask is ONE press — no window, no why; the page says the manager is asked', () => {
+    const part = source('./parts/OrderTeamPart.tsx')
+    expect(part).toContain('onAsk: sendAsk')
+    expect(part).toContain("toast(t('part.askedToast'), 'success')")
+    expect(part).not.toContain('AskTeamWindow')
+    expect(source('./api.ts')).toContain('{ body: {}, schema: z.object({ taskId: z.string() })')
+    expect(CATALOGUE.en['order-teams']?.['part.askedToast']).toBe('The production manager is asked.')
+    expect(CATALOGUE.en['order-teams']?.['ask.title']).toBeUndefined()
   })
 
   it('the part as drawn: the team chips, the one button, the answer, in both languages, no key left', () => {
@@ -509,7 +512,7 @@ describe('walls and seams', () => {
 
   it('the page replaces the base\'s stub and the window speaks through the window shell', () => {
     expect(source('../../../app/(office)/w/[company]/production/teams/page.tsx')).toContain('<TeamsPage />')
-    for (const file of ['./view/GiveTeamsWindow.tsx', './view/LendWindow.tsx', './view/AskTeamWindow.tsx']) expect(source(file), file).toContain('<WindowShell')
+    for (const file of ['./view/GiveTeamsWindow.tsx', './view/LendWindow.tsx']) expect(source(file), file).toContain('<WindowShell')
     // owb-ss-lm3g (S5 ask, owb-fl-lm4): the team leaders' open asks sit after the answer line, before the board (prototype "Asked by a team leader").
     expect(source('./TeamsPage.tsx')).toContain('asks={<TeamAsksPart siteId={siteId} />}')
     expect(source('./view/TeamsBoardView.tsx')).toMatch(/\{asks\}\s*\{model\.notice/)
