@@ -219,6 +219,15 @@ describe('DP-1 the field: the ONE rule at both doors', { timeout: SLOW_TEST_TIME
     expect([...bars.values()].some((departments) => Array.isArray(departments) && departments.length > 0)).toBe(true)
     for (const row of prices.orders as Json[]) if (row.kind !== 'ORDER') expect(row.departments, row.id).toBeNull()
     onlyNumbersAndStates(prices)
+    // owr-s4-f6 (row 17; prototype sheet.js:105): each ORDER line says its slowest basket's department (a number; none in work: null)
+    // and, at the office only, whether one of its baskets has a problem.
+    const officeLines = (prices.orders as Json[]).filter((row) => row.kind === 'ORDER').flatMap((row) => row.lines as Json[])
+    expect(officeLines.length).toBeGreaterThan(0)
+    for (const line of officeLines) {
+      expect(line.where.department === null || Number.isInteger(line.where.department), line.lineId).toBe(true)
+      expect(typeof line.where.problem, line.lineId).toBe('boolean')
+    }
+    expect(officeLines.some((line) => Number.isInteger(line.where.department))).toBe(true)
   })
 
   it('a tab shows its rows with their bars; the count and the KPIs never needed one (unchanged by the bar)', async () => {
@@ -241,6 +250,11 @@ describe('DP-2 the portal share level', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
       expect((status.orders as Json[]).map((row) => row.id)).toEqual((shared.orders as Json[]).map((row) => row.id))
       for (const row of status.orders as Json[]) expect(row.departments, row.id).toBeNull()
       expect(JSON.stringify((status.orders as Json[]).map((row) => row.departments))).not.toMatch(/NOW|DONE|TO_COME/)
+      // owr-s4-f6: nor any piece row's department; the portal never reads the problem flag
+      for (const line of (status.orders as Json[]).filter((row) => row.kind === 'ORDER').flatMap((row) => row.lines as Json[])) {
+        expect(line.where?.department ?? null, line.lineId).toBeNull()
+        expect(line.where ?? {}, line.lineId).not.toHaveProperty('problem')
+      }
     } finally {
       await setLevel(P1, 'PROGRESS')
     }
