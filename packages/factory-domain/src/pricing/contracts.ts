@@ -223,8 +223,11 @@ export const priceLineView = output({
    *  the content wall, the small preview only); the office reads the same picture. null: none. */
   picture: output({ url: z.string() }).nullable(),
   /** owr-s4-2 (S4 lead): where the line's work stands — its order's plain stage (PREPARING · CUTTING · SEWING · QUALITY · READY,
-   *  the stage S2's stage map takes); null when unknown (a draft, a sent request, an order not in production yet). */
-  where: output({ stage: z.string() }).nullable(),
+   *  the stage S2's stage map takes); null when unknown (a draft, a sent request, an order not in production yet).
+   *  owr-s4-f6 (PRODUCTS row 17; prototype sheet.js:105): + `department`, the number of the department the line's SLOWEST basket is at
+   *  (null: none in work), and `problem`, one of its baskets has an open problem (the office only). The portal reads `department`
+   *  only from share level PROGRESS on (a "Status" customer reads the order's life only, as P), never `problem`. */
+  where: output({ stage: z.string().nullable(), department: z.number().int().nullable().optional(), problem: z.boolean().optional() }).nullable(),
 })
 export type PriceLineView = z.output<typeof priceLineView>
 

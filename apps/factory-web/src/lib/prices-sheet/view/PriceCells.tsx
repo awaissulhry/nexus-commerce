@@ -2,7 +2,7 @@
 
 import { memo } from 'react'
 import Link from 'next/link'
-import { BarChart3, Check, ChevronDown, ChevronRight, Lock, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
+import { BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, Lock, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { Thumbnail } from '@nexus/ui/components'
 import type { ICellRendererParams } from '@nexus/ui/grid'
@@ -16,7 +16,7 @@ import type { Department } from '../../department/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { absAmount, euroWords } from '../decimal-sum'
 import { DeptDots } from '../../orders-sheet/view/DeptDots' // owr-s4-20d (K17): the ONE department bar part, read-only reuse
-import { equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayDeleteDraft, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type InPlaceAct, type HrefAct, type PriceColumn, type PricesDoor, type SheetRow, type Totals } from '../model'
+import { equalOf, factoryTagOf, lineDepartmentOf, lineProblemOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayDeleteDraft, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type InPlaceAct, type HrefAct, type PriceColumn, type PricesDoor, type SheetRow, type Totals } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 
 /**
@@ -308,14 +308,15 @@ function LineCell({ column, order, line, ctx }: { column: PriceColumn; order: Pr
     case 'where': {
       const no = lineDepartmentOf(line)
       const dept = no === null ? null : ctx.department(no)
+      // owr-s4-f6 (row 17; prototype sheet.js:105): the line's slowest basket; a "Status" customer (the read sends none) reads the order's life
+      if (!dept) return door === 'portal' && order.kind === 'ORDER' ? <LifeChip life={order.life} door={door} /> : dash()
       // owr-s4-21 (look S4 round 5 P8): the chip in the door's own size — office 12 px / 24 px, portal 13 px / 26 px (prices-sheet.css
-      // `.fw-prs-dept`), as the P row's state chip (`LifeChip`)
-      return dept ? (
+      // `.fw-prs-dept`), as the P row's state chip (`LifeChip`); owr-s4-f6: the office's red problem flag beside it
+      return (
         <span className="fw-prs-dept" data-door={door}>
           <DeptChip dept={dept} />
+          {door === 'office' && lineProblemOf(line) ? <CircleAlert size={14} className="fw-prs-problem" role="img" aria-label={t('where.problem')} /> : null}
         </span>
-      ) : (
-        dash()
       )
     }
     case 'ownPrice':
