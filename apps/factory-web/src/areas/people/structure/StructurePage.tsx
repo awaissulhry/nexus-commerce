@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { departmentOfAnswer, type DepartmentAnswer } from '../../../lib/department/model'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -20,7 +21,7 @@ import {
   createUnit,
   getEmployeeFacts,
   getOwnFacts,
-  getEmployeeSkillNames,
+  getEmployeeCanWorkIn,
   getStructure,
   getUnit,
   mergeUnits,
@@ -144,11 +145,12 @@ function StructureContainer() {
   // fields Edit the profile types (GET /fields/values/EMPLOYEE/:id); null: not read, or none to read.
   const [ownRows, setOwnRows] = useState<readonly { label: string; value: string }[] | null>(null)
   const [own, setOwn] = useState<RecordValues | null>(null)
-  // owb-ss-lm3e: "Can work in" — the skill names of the open person (today's skills read, people.skills.view); null: not read / no right.
-  const [skills, setSkills] = useState<readonly string[] | null>(null)
+  // owb-ss-lm3e: "Can work in" — owr-s3-fin1: the departments of the open person (today's skills read names them, people.skills.view);
+  // null: not read / no right.
+  const [skills, setSkills] = useState<readonly DepartmentAnswer[] | null>(null)
   const skillsRight = session.permissions.includes(SKILLS_RIGHT)
-  // owb-ss-lm3h (prototype People tab): each member's skill names and today's loan, read for the open unit's People tab only.
-  const [unitPeople, setUnitPeople] = useState<{ canWorkIn: ReadonlyMap<string, readonly string[]> | null; loans: ReadonlyMap<string, { to: string; until: string }> | null }>({ canWorkIn: null, loans: null })
+  // owb-ss-lm3h (prototype People tab): each member's departments (owr-s3-fin1) and today's loan, read for the open unit's People tab only.
+  const [unitPeople, setUnitPeople] = useState<{ canWorkIn: ReadonlyMap<string, readonly DepartmentAnswer[]> | null; loans: ReadonlyMap<string, { to: string; until: string }> | null }>({ canWorkIn: null, loans: null })
   const [history, setHistory] = useState<{ rows: readonly HistoryRow[] | null; problem: string | null }>({ rows: null, problem: null })
   const [query, setQuery] = useState('')
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set())
@@ -189,7 +191,7 @@ function StructureContainer() {
         .then(setOwn)
         .catch(() => setOwn(null))
       if (skillsRight)
-        getEmployeeSkillNames(api, terms.person)
+        getEmployeeCanWorkIn(api, terms.person)
           .then(setSkills)
           .catch(() => setSkills(null))
       if (terms.tab === 'history' && historyRight)
@@ -206,7 +208,7 @@ function StructureContainer() {
     let alive = true
     const members = peopleOf.members.slice(0, MEMBERS_READ_MAX)
     if (skillsRight)
-      Promise.all(members.map((row) => getEmployeeSkillNames(api, row.employeeId).then((names) => [row.employeeId, names] as const).catch(() => [row.employeeId, [] as readonly string[]] as const)))
+      Promise.all(members.map((row) => getEmployeeCanWorkIn(api, row.employeeId).then((departments) => [row.employeeId, departments] as const).catch(() => [row.employeeId, [] as readonly DepartmentAnswer[]] as const)))
         .then((pairs) => alive && setUnitPeople((current) => ({ ...current, canWorkIn: new Map(pairs) })))
     if (historyRight)
       listLoans(api, { siteId: peopleOf.siteId })
@@ -590,7 +592,7 @@ function StructureContainer() {
             prefix,
             tab: tabOf(terms.tab, unitTabsOf(historyRight)),
             historyTab: historyRight,
-            canWorkIn: unitPeople.canWorkIn,
+            canWorkIn: unitPeople.canWorkIn ? new Map([...unitPeople.canWorkIn].map(([employeeId, rows]) => [employeeId, rows.map((row) => departmentOfAnswer(row, locale))] as const)) : null,
             loans: unitPeople.loans,
             state: unit.value ? 'ready' : unit.problem ? 'failed' : 'reading',
             problem: unit.problem,
@@ -648,7 +650,7 @@ function StructureContainer() {
             edit: rights.editPerson && !left,
             move: peopleRight && !left,
             notice,
-            canWorkIn: skillsRight ? skills : undefined,
+            canWorkIn: skillsRight ? (skills ? skills.map((row) => departmentOfAnswer(row, locale)) : null) : undefined,
             lend: Boolean(row && home?.takesOrders && !row.isLeader && !left && session.permissions.includes(LOANS_RIGHT)),
             takeOut: Boolean(row) && !left && session.permissions.includes(LEAVERS_RIGHT),
             ownFacts: ownRows ?? [],

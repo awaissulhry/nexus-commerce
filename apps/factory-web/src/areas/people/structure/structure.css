@@ -803,11 +803,13 @@
   height: 72px;
   font-size: var(--nds-font-size-xl);
 }
-/* owb-ss-lm3e: a skill the person can work in (a name only, never a level) */
-.fw-fs-skill {
-  display: inline-block;
-  padding: var(--nds-space-2) var(--nds-space-8);
-  font-size: var(--nds-font-size-sm);
+/* owr-s3-fin1 (prototype org.js:177 `row wrap`, v2.css:32-33 `.row` gap 8px): the departments a person can work in, a chip each */
+.fw-fs-depts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
 }
 /* owb-ss-lm3h (prototype .choice.opk.off): a unit Move… may not go to — greyed, with the reason in its line */
 .fw-fs-pick.is-off {

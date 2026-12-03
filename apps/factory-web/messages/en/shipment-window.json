@@ -28,7 +28,7 @@
   },
   "cancel": {
     "act": "Cancel the shipment",
-    "held": "Say why in the field first: the history keeps it"
+    "reason": "The pieces are free again"
   },
   "owing": {
     "title": "A payment that is due is still open",
