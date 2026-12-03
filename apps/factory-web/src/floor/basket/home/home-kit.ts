@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
 import { useFloor } from '../../FloorApp'
-import { useDepartmentPickWith } from '../../frame/phone-head'
+import { useDepartmentPickWith, workingPersonOf } from '../../frame/phone-head'
 import { homeTiles, modeOf } from '../../model'
 import { basketOpenFor } from '../../scan/basket-open'
 import { readScan } from '../../scan/scan-model'
@@ -59,7 +59,7 @@ export function useBasketScan(): { readonly refused: boolean; readonly scan: (co
  */
 export function useDepartmentPick(current: Department | null, after: () => void): { readonly model: DepartmentPickModel; readonly act: (action: DepartmentPickAction) => void } {
   const { api, online, sessionEnded, floorLocale: locale, me } = useFloor()
-  return useDepartmentPickWith({ api, online, sessionEnded, locale, person: me?.worker.id ?? null, leader: me?.permissions.includes('floor.lead') ?? false }, current, after)
+  return useDepartmentPickWith({ api, online, sessionEnded, locale, person: workingPersonOf(me), leader: me?.permissions.includes('floor.lead') ?? false }, current, after)
 }
 
 /** What this person opened of For you on this device, and the mark of a line opened now. */

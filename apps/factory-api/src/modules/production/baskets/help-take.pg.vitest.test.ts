@@ -309,3 +309,46 @@ describe('owr-s5-6 step 4 (F4, F5) — the chips the reads carry: Photos n, Rest
     }
   })
 })
+
+// owr-s5-f3 (look18 N2; P fsteps.js:145 whoHas; the lead 12-03 (a)): the operator (team "Helpers B") took and works bundle 1 of team
+// L1-A's order. For Helpers B's leader the operator is not "Free": `elsewhere`, and bundle 1 is never named (no code, no id). Helpers B
+// gets a leader for this block only: A1's team leader's lead row moves to it and back (the last block of the file).
+describe('owr-s5-f3 — Who has what: a team member at work on ANOTHER team\'s basket', () => {
+  it('free before the Start; after it `elsewhere`, no basket of theirs, and nothing of bundle 1 in the answer', async () => {
+    const [lead] = await admin<{ employeeId: string }>('SELECT "employeeId"::text AS "employeeId" FROM "Worker" WHERE id = $1', [A.lead])
+    const moved = await admin<{ id: string }>(`SELECT id::text AS id FROM "TeamMember" WHERE "employeeId" = $1 AND "isLead" AND "teamId" = $2`, [lead!.employeeId, A.teamA])
+    expect(moved.length, "A1's team leader leads L1-A (seed/_core.ts)").toBeGreaterThan(0)
+    await replica('UPDATE "TeamMember" SET "teamId" = $2 WHERE id = ANY($1::uuid[])', [moved.map((row) => row.id), A.teamB])
+    // Helpers B's own share of the order: another basket of WO-0001 (a team with no order reads no people at all).
+    const [own] = await admin<{ id: string }>('SELECT id::text AS id FROM "Bundle" WHERE "workOrderId" = $1 AND id <> $2 AND status = \'ACTIVE\' ORDER BY code LIMIT 1', [A.wo1, A.bundle1])
+    expect(own, 'WO-0001 has a second basket (seed/production.ts)').toBeDefined()
+    const share = newId()
+    const [order] = await admin<{ companyId: string; partyId: string }>('SELECT "companyId"::text AS "companyId", "partyId"::text AS "partyId" FROM "SalesOrder" WHERE id = $1', [orderId])
+    await replica(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge", "bundleIds") VALUES ($1, $2, $3, $4, $5, $6, $7, false, ARRAY[$8]::uuid[])`, [share, A.tenant, order!.companyId, order!.partyId, A.siteA1, orderId, A.teamB, own!.id])
+    try {
+      const personOf = (team: Json) => (team.people as Json[]).find((person) => person.key === A.operator)
+      const before = await ok('lead', 'GET', '/production/baskets/team')
+      expect(before.team?.id).toBe(A.teamB)
+      expect(personOf(before)).toMatchObject({ holds: null, elsewhere: false })
+
+      const here = (await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).place.operationId as string
+      expect(here, 'bundle 1 stands at a step').toBeTruthy()
+      const scanId = eventId()
+      const started = await call('worker', 'POST', '/production/terminal/start', { clientScanId: scanId, bundleId: A.bundle1, workOrderOperationId: here }, scanId)
+      expect(started.statusCode, started.body).toBe(201)
+
+      const response = await call('lead', 'GET', '/production/baskets/team')
+      expect(response.statusCode, response.body).toBe(200)
+      const after = response.json()
+      expect(personOf(after)).toMatchObject({ holds: null, elsewhere: true })
+      // The other team's basket stays its own: neither its id nor its card code reaches Helpers B's leader.
+      const [bundle] = await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [A.bundle1])
+      expect(response.body).not.toContain(A.bundle1)
+      expect(response.body).not.toContain(bundle!.code)
+      expect(response.body).not.toMatch(CUSTOMER_NAME)
+    } finally {
+      await replica('DELETE FROM "OrderTeam" WHERE id = $1', [share])
+      await replica('UPDATE "TeamMember" SET "teamId" = $2 WHERE id = ANY($1::uuid[])', [moved.map((row) => row.id), A.teamA])
+    }
+  })
+})

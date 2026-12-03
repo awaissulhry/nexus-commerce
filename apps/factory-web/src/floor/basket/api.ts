@@ -379,7 +379,8 @@ export function normalRoute(api: ApiClient, target: RouteTarget): Promise<TaskOu
 }
 
 /** One person of the team: `key` is the worker the give names; the name only where the site names workers (worker-gate). */
-const teamPersonSchema = z.object({ key: z.string(), name: z.string().nullable(), holds: z.object({ bundleId: z.string(), code: z.string() }).nullable() })
+// owr-s5-f3 (look18 N2): `elsewhere` — works another team's basket now (never named); absent from an older API: false.
+const teamPersonSchema = z.object({ key: z.string(), name: z.string().nullable(), holds: z.object({ bundleId: z.string(), code: z.string() }).nullable(), elsewhere: z.boolean().optional() })
 export type TeamPerson = z.infer<typeof teamPersonSchema>
 
 /** owb-fl-lm8 (look row 17): the order's group head — its subject, its office number, its promised day (each absent: not shown). */

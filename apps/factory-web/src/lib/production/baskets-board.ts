@@ -21,6 +21,8 @@ export const basketCardSchema = z
     label: z.string().nullable().optional(),
     state: z.string().nullable().optional(),
     worker: z.object({ name: z.string() }).nullable().optional(),
+    /** owr-s5-f3 (row 20): someone works it, the name kept by the site's PERFORMANCE gate (the API's `workerHidden`). */
+    workerHidden: z.boolean().optional(),
     team: z.object({ name: z.string() }).passthrough().nullable().optional(),
     progress: z.object({ done: z.number(), total: z.number() }).nullable().optional(),
     late: z.object({ days: z.number(), reason: z.string().nullable().optional(), state: z.string().nullable().optional() }).nullable().optional(),
