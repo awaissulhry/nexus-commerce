@@ -160,6 +160,7 @@
     "MATERIAL_PENDING": "Riga {line}: il materiale non è ancora approvato per l'uso.",
     "MATERIAL_NO_STANDARD_COST": "Riga {line}: il materiale non ha ancora un costo standard.",
     "NO_LEATHER": "Nessun materiale è scelto",
+    "NO_CE_CLASS": "Nessuna classe CE è scelta",
     "LABEL_MISSING": "La revisione non indica un modello di etichetta del capo.",
     "LABEL_NOT_ACTIVE": "Il modello di etichetta del capo non è attivo.",
     "CELL_NOT_COVERED": "{colourway} {size}: nessun certificato valido la copre.",

@@ -467,7 +467,13 @@
     "activates": "The product becomes Active: it can be quoted, ordered and produced.",
     "frozen": "A later change is a new revision (Start revision).",
     "note": "What changed (optional)",
-    "noteHint": "Kept with the revision and in the history."
+    "noteHint": "Kept with the revision and in the history.",
+    "anyway": {
+      "go": "Release anyway",
+      "reason": "Why release it anyway?",
+      "hint": "Only what may be overridden holds this release. The reason is kept with the release. The CE label still needs the class before any sale.",
+      "held": "Write why first (3 characters or more)."
+    }
   },
   "startRevision": {
     "title": "Start revision {revision}?",
@@ -1617,5 +1623,12 @@
     "ourRange": "Our range",
     "madeFor": "Made for {customer}",
     "forCustomer": "Made for a customer"
+  },
+  "sizesAnyway": {
+    "title": "Change how it is sized anyway?",
+    "line": "Revision {revision} is released: how the product is sized is frozen. Write why you change it anyway; the reason is kept with the change.",
+    "reason": "Why change it anyway?",
+    "go": "Change anyway",
+    "held": "Write why first (3 characters or more)."
   }
 }

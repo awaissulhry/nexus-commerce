@@ -190,10 +190,10 @@ async function companiesOf(client: Reader, ids: readonly string[]): Promise<Map<
 }
 
 async function costOf(client: Reader, row: StyleRowData, revision: RevisionRow, company: CostingCompany, now: Date): Promise<RowCost | null> {
-  const size = row.baseSize ?? row.sizes[0]
-  if (size === undefined) return null
-  const { facts, colourways } = await loadCostFacts(client, { id: row.id, code: row.code, name: row.name, companyId: row.companyId, status: row.status, sizes: row.sizes, baseSize: row.baseSize }, revision, company, now)
-  if (colourways.length === 0) return null
+  const { facts, colourways } = await loadCostFacts(client, { id: row.id, code: row.code, name: row.name, companyId: row.companyId, status: row.status, sizes: row.sizes, baseSize: row.baseSize, mtmAllowed: row.mtmAllowed, sizeScaleId: row.sizeScaleId }, revision, company, now)
+  // owr-s4-f10 (finish walk W2): the sizes it is costed in (a made-to-measure product: its middle size, costing/store.ts costedSizesOf).
+  const size = row.baseSize ?? facts.sizes[0]
+  if (size === undefined || colourways.length === 0) return null
   const sheet = prepareSheet(facts)
   const cells = colourways.map((colourway) => exactCell(sheet, colourway.id, size))
   const known = cells.filter((cell) => cell.missing.length === 0).map((cell) => cell.knownTotal)
