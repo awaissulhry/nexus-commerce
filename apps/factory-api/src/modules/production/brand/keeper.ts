@@ -938,6 +938,11 @@ export interface KeeperNightlyOptions {
   readonly database: FactoryDatabase
   readonly log: Log
   readonly clock?: Clock
+  /**
+   * owr-b-52 (`seed:proto-keep`): keep ONLY these orders — the data pack's — by the same rule. The cron leaves it out and keeps every
+   * order. An empty list keeps none.
+   */
+  readonly onlyOrders?: readonly string[]
 }
 
 export interface KeeperNightlyRun {
@@ -955,17 +960,18 @@ export async function runBrandKeeperNightly(options: KeeperNightlyOptions): Prom
   let orders = 0
   let changed = 0
   let failed = 0
+  const only = options.onlyOrders === undefined ? {} : { id: { in: [...options.onlyOrders] } }
   const tenants = await activeTenants(options.database)
   for (const tenantId of tenants) {
     try {
       const caller = callerFor(options.database, systemContext(tenantId, requestId))
       const ids = await asSystem(options.database, tenantId, requestId, async (client) =>
-        (await client.salesOrder.findMany({ where: { status: { in: [...KEEPER_ORDER_STATES] } }, select: { id: true }, orderBy: { id: 'asc' } })).map((row) => row.id),
+        (await client.salesOrder.findMany({ where: { status: { in: [...KEEPER_ORDER_STATES] }, ...only }, select: { id: true }, orderBy: { id: 'asc' } })).map((row) => row.id),
       )
       // B-MS-004 (R2): the safety net — a row still with a stage set by hand although its order left production (its status event
       // missed). One read; each is kept as an event would keep it (keepOrder clears it, `stage` where the work reached).
       const left = await asSystem(options.database, tenantId, requestId, async (client) =>
-        (await client.brandOrderProduction.findMany({ where: { stageSet: { not: null }, salesOrder: { is: { status: { notIn: [...KEEPER_ORDER_STATES] } } } }, select: { salesOrderId: true, key: true }, orderBy: { salesOrderId: 'asc' } }))
+        (await client.brandOrderProduction.findMany({ where: { stageSet: { not: null }, salesOrder: { is: { status: { notIn: [...KEEPER_ORDER_STATES] }, ...only } } }, select: { salesOrderId: true, key: true }, orderBy: { salesOrderId: 'asc' } }))
           .filter((row) => row.key === `brand-production:${row.salesOrderId}`)
           .map((row) => row.salesOrderId),
       )
