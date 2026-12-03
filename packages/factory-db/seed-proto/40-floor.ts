@@ -29,6 +29,10 @@ export interface PackBasket {
   readonly place: BasketPlace
   /** The cell it carries, where the work order has several (checked against the print's own plan). */
   readonly size?: string
+  /** A basket in work: the REPORT of each step before its place, minutes ago, in route order (P's moves where P gives them). */
+  readonly doneAgo?: readonly number[]
+  /** A Working basket: its worker's open START at its place, minutes ago. */
+  readonly startedAgo?: number
 }
 
 export interface PackWorkOrder {
@@ -37,14 +41,20 @@ export interface PackWorkOrder {
   readonly line: number
   /** The product of the line: `style:<…>` (20-products, S4). */
   readonly style: string
-  /** COMPLETED (all reported: 50-shipping releases them) or IN_PROGRESS. */
+  /** COMPLETED (all reported: 50-shipping releases them) or IN_PROGRESS (open: started by its first scan; none yet → RELEASED). */
   readonly status: 'COMPLETED' | 'IN_PROGRESS'
   readonly baskets: readonly PackBasket[]
 }
 
-/** P's floor, order by order (core.js:216-235). The crew by department: Pavel 1 · Carla 2 · Petra 3 · Stan 4 · Quinn 5 · Pia 6. */
+/**
+ * P's floor, order by order (core.js:216-235). The crew by department: Pavel 1 · Carla 2 · Petra 3 · Stan 4 · Quinn 5 · Pia 6. The
+ * times of the baskets in work are P's moves (core.js:287-291: B-0405 Pattern → Cutting 1320 min ago by Pavel, → Patch & print 410 by
+ * Carla, given to Petra 380; B-0401 → Stitching 300 by Petra; B-0402 → Quality 95 by Stan), the rest made up so that no worker runs two
+ * baskets at once (the terminal refuses a START while its worker runs another: terminal/timing.ts) — Stan starts B-0401 after he
+ * finished B-0402, Petra starts B-0405 after she finished B-0401.
+ */
 export const WORK_ORDERS: readonly PackWorkOrder[] = [
-  { order: '0100', line: 1, style: 'style:slider', status: 'IN_PROGRESS', baskets: [{ p: 'B-0385', label: 'Knee sliders · 40 pieces', place: { at: 'step', department: 8 } }] },
+  { order: '0100', line: 1, style: 'style:slider', status: 'IN_PROGRESS', baskets: [{ p: 'B-0385', label: 'Knee sliders · 40 pieces', place: { at: 'step', department: 8 }, doneAgo: [2880] }] },
   { order: '0100', line: 2, style: 'style:slider', status: 'IN_PROGRESS', baskets: [{ p: 'B-0386', label: 'Knee sliders · 20 pieces', place: { at: 'step', department: 7 } }] },
   { order: '0101', line: 1, style: 'style:suit-blueWhite', status: 'COMPLETED', baskets: [{ p: 'B-0388', label: 'Suit 1 · No. 8', place: { at: 'ready' } }] },
   { order: '0101', line: 2, style: 'style:suit-blueWhite', status: 'COMPLETED', baskets: [{ p: 'B-0389', label: 'Suit 2 · No. 8', place: { at: 'ready' } }] },
@@ -55,9 +65,9 @@ export const WORK_ORDERS: readonly PackWorkOrder[] = [
     status: 'COMPLETED',
     baskets: [1, 2, 3, 4].map((n) => ({ p: `B-039${n}`, label: `Jacket ${n}`, place: { at: 'ready' } as const })),
   },
-  { order: '0103', line: 1, style: 'style:suit-neon', status: 'IN_PROGRESS', baskets: [{ p: 'B-0401', label: 'Suit 1 · No. 46', place: { at: 'step', department: 4, working: 'stan' } }] },
-  { order: '0103', line: 2, style: 'style:suit-orange', status: 'IN_PROGRESS', baskets: [{ p: 'B-0402', label: 'Suit 2 · No. 5', place: { at: 'step', department: 5 } }] },
-  { order: '0104', line: 1, style: 'style:suit-teal', status: 'IN_PROGRESS', baskets: [{ p: 'B-0405', label: 'Suit · No. 19', place: { at: 'step', department: 3, working: 'petra' } }] },
+  { order: '0103', line: 1, style: 'style:suit-neon', status: 'IN_PROGRESS', baskets: [{ p: 'B-0401', label: 'Suit 1 · No. 46', place: { at: 'step', department: 4, working: 'stan' }, doneAgo: [5400, 2900, 300], startedAgo: 90 }] },
+  { order: '0103', line: 2, style: 'style:suit-orange', status: 'IN_PROGRESS', baskets: [{ p: 'B-0402', label: 'Suit 2 · No. 5', place: { at: 'step', department: 5 }, doneAgo: [5300, 2800, 1400, 95] }] },
+  { order: '0104', line: 1, style: 'style:suit-teal', status: 'IN_PROGRESS', baskets: [{ p: 'B-0405', label: 'Suit · No. 19', place: { at: 'step', department: 3, working: 'petra' }, doneAgo: [1320, 410], startedAgo: 290 }] },
   // P draws ONE basket "Gloves · 12 pairs" (sizes 8 · 9 · 10); the app's print makes small parts ONE basket PER CELL (a basket never
   // spans two cells: Bundle.workOrderSizeId, at-print.ts) — so three, of 4 pairs each, in the print's cell order (size as text).
   {
@@ -139,6 +149,8 @@ export interface PackOperation {
   readonly id: string
   readonly seq: number
   readonly department: number | null
+  /** Its standard minutes a garment (the routing's). */
+  readonly minutes: number
 }
 
 export interface MadeWorkOrder {
@@ -215,12 +227,12 @@ export async function makeWorkOrder(ctx: ProtoContext, client: FactoryClient, sp
         select: ID,
       }),
     )
-    operations.push({ id: made.id, seq: step.seq, department: step.departmentId ? (departments.get(step.departmentId) ?? null) : null })
+    operations.push({ id: made.id, seq: step.seq, department: step.departmentId ? (departments.get(step.departmentId) ?? null) : null, minutes: Number(step.standardMinutes.toString()) })
   }
   // The release (DRAFT → RELEASED): the revision's label template, a batch number, the release time — once (where status = DRAFT).
   await client.workOrder.updateMany({
     where: { id: workOrder.id, status: 'DRAFT' },
-    data: { status: 'RELEASED', labelTemplateId: revision.labelTemplateId, batchNumber: `PROTO-BT-${spec.order}-${spec.line}`, releasedAt, releasedById: samId, updatedAt: releasedAt },
+    data: { status: 'RELEASED', labelTemplateId: revision.labelTemplateId, batchNumber: `PROTO-BT-${spec.order}-${spec.line}`, releasedAt, releasedById: samId, updatedAt: releasedAt, version: { increment: 1 } },
   })
   return { id: workOrder.id, kind, smallParts: isSmallPartsType(style.productType, style.productTypeProfile?.smallParts), cells, operations }
 }
@@ -229,6 +241,8 @@ export async function makeWorkOrder(ctx: ProtoContext, client: FactoryClient, sp
 export interface MadeBasket {
   readonly basket: PackBasket
   readonly id: string
+  /** Its garments (the print's plan). */
+  readonly quantity: number
   readonly workOrder: MadeWorkOrder
   readonly cellId: string
 }
@@ -283,10 +297,138 @@ export async function printOrder(
           select: ID,
         }),
       )
-      baskets.push({ basket, id, workOrder, cellId: cell.id })
+      baskets.push({ basket, id, quantity: planned.quantity, workOrder, cellId: cell.id })
     }
   }
   return baskets
+}
+
+/** Who scans each department's steps: P's crew, and Design (7) Petra — A1's FIN work centre (Patch & print 3 + Design 7) is hers. */
+const SCANNED_BY: Readonly<Record<number, string>> = Object.freeze({ ...CREW, 7: 'petra' })
+
+/** When each finished order's work was done (days ago): 50-shipping (S2) inspects it at these days + 6 h; its work orders complete 2 h before. */
+const COMPLETED_DAYS_AGO: Readonly<Record<string, number>> = Object.freeze({ '0101': 24, '0102': 11, '0106': 5, '0109': 4 })
+
+const MINUTE = 60_000
+
+/** One scan of the plan: a START or a REPORT of a basket at a step, by the worker of the step's department. */
+export interface PlannedScan {
+  readonly key: string
+  readonly kind: 'START' | 'REPORT'
+  readonly at: Date
+  readonly basket: MadeBasket
+  readonly operation: PackOperation
+  readonly worker: string
+}
+
+/** The minutes a step takes a basket: the standard minutes a garment × its garments (at least 5). */
+const minutesOf = (operation: PackOperation, quantity: number): number => Math.max(5, Math.round(operation.minutes * quantity))
+
+function workerOf(operation: PackOperation): string {
+  return must(operation.department === null ? undefined : SCANNED_BY[operation.department], `the worker of department ${operation.department} (step ${operation.seq})`)
+}
+
+/**
+ * Step 5's plan for ONE work order's baskets, as the floor's dock makes them (terminal/timing.ts START, scans/scans.ts REPORT): each
+ * step before the basket's place is STARTed and REPORTed (Done) by its department's worker, the whole basket good; a Working basket's
+ * worker has an open START at its place. A finished work order's baskets go through every step in windows from its release to its
+ * completion, one basket after the other at each step; a basket in work at P's times (`doneAgo`, `startedAgo`).
+ */
+export function planScans(ctx: ProtoContext, spec: PackWorkOrder, workOrder: MadeWorkOrder, baskets: readonly MadeBasket[]): PlannedScan[] {
+  const operations = [...workOrder.operations].sort((a, b) => a.seq - b.seq)
+  const scans: PlannedScan[] = []
+  const pair = (basket: MadeBasket, operation: PackOperation, reportAt: Date): void => {
+    const key = `scan:${basket.basket.p}:${operation.seq}`
+    const worker = workerOf(operation)
+    scans.push({ key: `${key}:start`, kind: 'START', at: new Date(reportAt.getTime() - minutesOf(operation, basket.quantity) * MINUTE), basket, operation, worker })
+    scans.push({ key: `${key}:report`, kind: 'REPORT', at: reportAt, basket, operation, worker })
+  }
+  if (spec.status === 'COMPLETED') {
+    const begin = ctx.ago({ days: must(RELEASED_DAYS_AGO[spec.order], `the release day of order ${spec.order}`), hours: -2 })
+    const end = ctx.ago({ days: must(COMPLETED_DAYS_AGO[spec.order], `the completion day of order ${spec.order}`), hours: 9 })
+    const window = (end.getTime() - begin.getTime()) / operations.length
+    // An order's next line waits 6 h at each step (0101's two suits: one crew).
+    for (const [index, operation] of operations.entries()) {
+      let at = begin.getTime() + index * window + (spec.line - 1) * 6 * 60 * MINUTE
+      for (const basket of baskets) {
+        if (basket.basket.place.at !== 'ready') throw new Error(`40-floor: basket:${basket.basket.p} of a finished work order stands at a step`)
+        at += minutesOf(operation, basket.quantity) * MINUTE
+        pair(basket, operation, new Date(at))
+        at += 10 * MINUTE
+      }
+      if (at > begin.getTime() + (index + 1) * window) throw new Error(`40-floor: the baskets of wo:${spec.order}:${spec.line} do not fit step ${operation.seq}'s window`)
+    }
+    return scans
+  }
+  for (const basket of baskets) {
+    const place = basket.basket.place
+    const at = place.at === 'ready' ? operations.length : operations.findIndex((operation) => operation.department === place.department)
+    if (at < 0) throw new Error(`40-floor: the route of wo:${spec.order}:${spec.line} has no step of department ${place.at === 'step' ? place.department : '—'}`)
+    const done = basket.basket.doneAgo ?? []
+    if (done.length !== at) throw new Error(`40-floor: basket:${basket.basket.p} names ${done.length} done steps; its place is after ${at}`)
+    for (const [index, operation] of operations.slice(0, at).entries()) pair(basket, operation, ctx.ago({ minutes: done[index]! }))
+    if (place.at === 'step' && place.working !== undefined) {
+      const operation = operations[at]!
+      if (workerOf(operation) !== place.working) throw new Error(`40-floor: basket:${basket.basket.p} is worked by ${place.working}, not by its department's worker`)
+      const startedAgo = must(basket.basket.startedAgo, `the start of basket:${basket.basket.p}`)
+      scans.push({ key: `scan:${basket.basket.p}:${operation.seq}:start`, kind: 'START', at: ctx.ago({ minutes: startedAgo }), basket, operation, worker: place.working })
+    }
+  }
+  return scans
+}
+
+/**
+ * The plan holds as the floor would make it: a basket's scans go forward in time (each step after the one before), and no worker runs
+ * two baskets at once (a START waits until the worker's earlier stretch ended — a REPORT — and an open START runs until now).
+ */
+export function checkPlan(scans: readonly PlannedScan[], now: Date): void {
+  const byBasket = new Map<string, PlannedScan[]>()
+  for (const scan of scans) byBasket.set(scan.basket.id, [...(byBasket.get(scan.basket.id) ?? []), scan])
+  for (const [, rows] of byBasket) {
+    for (const [index, row] of rows.entries())
+      if (index > 0 && row.at.getTime() <= rows[index - 1]!.at.getTime()) throw new Error(`40-floor: ${row.key} is not after ${rows[index - 1]!.key}`)
+    if (rows.at(-1)!.at.getTime() >= now.getTime()) throw new Error(`40-floor: ${rows.at(-1)!.key} is not in the past`)
+  }
+  const stretches = new Map<string, { from: number; to: number; key: string }[]>()
+  for (const start of scans.filter((scan) => scan.kind === 'START')) {
+    const report = scans.find((scan) => scan.kind === 'REPORT' && scan.basket.id === start.basket.id && scan.operation.id === start.operation.id)
+    stretches.set(start.worker, [...(stretches.get(start.worker) ?? []), { from: start.at.getTime(), to: report ? report.at.getTime() : now.getTime(), key: start.key }])
+  }
+  for (const [worker, rows] of stretches) {
+    const sorted = [...rows].sort((a, b) => a.from - b.from)
+    for (const [index, row] of sorted.entries())
+      if (index > 0 && row.from < sorted[index - 1]!.to) throw new Error(`40-floor: ${worker} would run two baskets at once (${sorted[index - 1]!.key} and ${row.key})`)
+  }
+}
+
+/**
+ * Step 5: the scans, in time order, each naming its worker (10-people's crew, every one acknowledged the WORKER_FLOOR notice first);
+ * no device and no station (site A1 names the worker; the made-up crew's phones are not enrolled devices). Then each work order with a
+ * scan is STARTED by its first work (RELEASED → IN_PROGRESS, startedAt: work-orders/moves.ts startOnFirstWork), and a finished one
+ * COMPLETED (completedAt) — after its scans, as the scans are refused on a COMPLETED work order. Found by pack ids → nothing again.
+ */
+export async function writeScans(ctx: ProtoContext, client: FactoryClient, plan: readonly PlannedScan[], made: readonly { readonly spec: PackWorkOrder; readonly workOrder: MadeWorkOrder }[]): Promise<void> {
+  const workerIds = new Map<string, string>()
+  for (const first of new Set(plan.map((scan) => scan.worker)))
+    workerIds.set(first, must((await client.worker.findUnique({ where: { id: ctx.key(`worker:${first}`) }, select: ID }))?.id, `worker:${first} (10-people)`))
+  for (const scan of [...plan].sort((a, b) => a.at.getTime() - b.at.getTime())) {
+    const workerId = workerIds.get(scan.worker)!
+    await ctx.put(client, 'OperationScan', scan.key, (id) =>
+      client.operationScan.create({
+        data: { id, siteId: ctx.siteA1, workOrderId: scan.basket.workOrder.id, workOrderOperationId: scan.operation.id, bundleId: scan.basket.id, kind: scan.kind, goodQuantity: scan.kind === 'REPORT' ? scan.basket.quantity : 0, workerId, stationId: null, deviceId: null, clientScanId: `proto-${scan.key}`, deviceTime: scan.at, serverTime: scan.at, createdById: workerId },
+        select: ID,
+      }),
+    )
+  }
+  for (const { spec, workOrder } of made) {
+    const own = plan.filter((scan) => scan.basket.workOrder.id === workOrder.id)
+    if (own.length === 0) continue
+    const startedAt = new Date(Math.min(...own.map((scan) => scan.at.getTime())))
+    await client.workOrder.updateMany({ where: { id: workOrder.id, status: 'RELEASED' }, data: { status: 'IN_PROGRESS', startedAt, updatedAt: startedAt, version: { increment: 1 } } })
+    if (spec.status !== 'COMPLETED') continue
+    const completedAt = ctx.ago({ days: must(COMPLETED_DAYS_AGO[spec.order], `the completion day of order ${spec.order}`), hours: 8 })
+    await client.workOrder.updateMany({ where: { id: workOrder.id, status: 'IN_PROGRESS' }, data: { status: 'COMPLETED', completedAt, updatedAt: completedAt, version: { increment: 1 } } })
+  }
 }
 
 /** The pack's floor: written in the order the guards allow (the steps below land one commit at a time). */
@@ -297,7 +439,11 @@ export async function run(ctx: ProtoContext): Promise<void> {
     const samId = must((await client.user.findFirst({ where: { email: SAM_EMAIL }, select: ID }))?.id, `the person ${SAM_EMAIL}`)
     const made: { spec: PackWorkOrder; workOrder: MadeWorkOrder }[] = []
     for (const spec of WORK_ORDERS) made.push({ spec, workOrder: await makeWorkOrder(ctx, client, spec, samId) })
-    const orders = [...new Set(WORK_ORDERS.map((spec) => spec.order))]
-    for (const order of orders) await printOrder(ctx, client, order, made.filter((entry) => entry.spec.order === order), codeOf, samId)
+    const baskets: MadeBasket[] = []
+    for (const order of [...new Set(WORK_ORDERS.map((spec) => spec.order))])
+      baskets.push(...(await printOrder(ctx, client, order, made.filter((entry) => entry.spec.order === order), codeOf, samId)))
+    const plan = made.flatMap(({ spec, workOrder }) => planScans(ctx, spec, workOrder, baskets.filter((basket) => basket.workOrder.id === workOrder.id)))
+    checkPlan(plan, ctx.now)
+    await writeScans(ctx, client, plan, made)
   })
 }
