@@ -20,6 +20,13 @@ import type { CellRow, Header, LineRow, Reader } from './store'
  *   readUnitCells,   the release check (THE check: the record's checklist and the release's refusal): the cell's revision is
  *   unitCellsCheck   CONFIRMED by the factory review (SAL-292) and made-to-measure is still on for its template; both are
  *                    problems of W1's CELLS check (paths cells/<id>/measures and cells/<id>/mtm), so no new check code
+ *
+ * owr-print-override (the Owner, 2026-12-04: "There could be instances where we completely avoid it or don't use a measurement sheet,
+ * so I should be able to print anyway … everything should be able to be overridden"): "Print and start the work" makes the unit's
+ * draft whatever unitRefusal says (work-orders draftPlanOf, right PRINT) and lists the unit's own CELLS problems as the MEASUREMENTS
+ * warning (factory-domain print-start/checks); a release given `measurementOverride` (the print's reason) passes them — CELLS then
+ * OVERRIDDEN, every problem kept, as MATERIAL's override. The database's own rules stay: one cell of one piece naming the line's
+ * profile revision (the …_production_guards triggers), a made-to-measure order line always names its profile.
  */
 
 /** A unit's order line as one piece of its base size (none without a base size); any other line: its own size rows. */
@@ -109,8 +116,12 @@ export async function readUnitCells(db: Reader, workOrder: Pick<Header, 'kind' |
   return out
 }
 
-/** W1's CELLS check with the units' own problems (made-to-measure off; measures not confirmed); a size run's check as it is. */
-export function unitCellsCheck(base: ReleaseCheck, units: readonly UnitCell[] | null): ReleaseCheck {
+/**
+ * W1's CELLS check with the units' own problems (made-to-measure off; measures not confirmed); a size run's check as it is.
+ * owr-print-override: with `override` (a reason), the units' own problems do not block: OVERRIDDEN with them (W1's own CELLS problems
+ * still block as they are).
+ */
+export function unitCellsCheck(base: ReleaseCheck, units: readonly UnitCell[] | null, override: { readonly reason: string } | null = null): ReleaseCheck {
   if (!units || units.length === 0) return base
   const problems: Issue[] = []
   for (const unit of units) {
@@ -123,6 +134,11 @@ export function unitCellsCheck(base: ReleaseCheck, units: readonly UnitCell[] | 
     if (base.state !== 'OK') return base
     const made = units.map((unit) => `${unit.label} for ${unit.riderName}, ${unit.garmentType} revision ${unit.revision}`).join('; ')
     return { ...base, message: `${base.message} Made to measure (${made}), the measures confirmed by the factory review.` }
+  }
+  const reason = override?.reason.trim() ?? ''
+  if (reason !== '') {
+    if (base.state === 'BLOCKED') return base
+    return { code: 'CELLS', state: 'OVERRIDDEN', message: `${problems.length} made-to-measure problem(s), released anyway with the reason: ${reason}`, problems }
   }
   const message = base.state === 'BLOCKED' ? `${base.message} ${problems.map((problem) => problem.message).join(' ')}` : problems.map((problem) => problem.message).join(' ')
   return { code: 'CELLS', state: 'BLOCKED', message, problems: [...(base.state === 'BLOCKED' ? base.problems : []), ...problems] }

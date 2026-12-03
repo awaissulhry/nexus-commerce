@@ -43,6 +43,9 @@ export const attachmentSchema = z.object({
   // B-TH-231 (B-TH-083): a measurement sheet this reader may not open (no name).
   // B-CP-014: or a file that shows prices, for a reader who does not see prices (no name): PRICED.
   locked: z.enum(['MEASUREMENTS', 'PRICED']).optional(),
+  // owr-s1-c4 (the finish walk W5; owr-s1-23): a voice note's kept length in whole seconds — the office read answers it; without it
+  // here the schema dropped it and the office's voice bubble showed no "0:11".
+  seconds: z.number().int().min(1).max(120).optional(),
 })
 
 /** B-TH-236 (B-TH-050): a message another points at ("In reply to Anna, 14 Nov: …"); the author is null for a floor worker kept back. */

@@ -900,11 +900,11 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
             const style = current()
             if (style) setStyleValue(await updateStyle(api, style, patch))
           }, { key: 'notice.saved', tone: 'success' }),
-        onSaveRange: (range) =>
+        onSaveRange: (range, overrideReason) =>
           run(async () => {
             const style = current()
             if (!style) return
-            setStyleValue(await updateStyle(api, style, { ...(range.sizeScaleId !== style.sizeScale.id ? { sizeScaleId: range.sizeScaleId } : {}), sizes: range.sizes, baseSize: range.baseSize }))
+            setStyleValue(await updateStyle(api, style, { ...(range.sizeScaleId !== style.sizeScale.id ? { sizeScaleId: range.sizeScaleId } : {}), sizes: range.sizes, baseSize: range.baseSize, ...(overrideReason ? { overrideReason } : {}) }))
             loadParts(revisionId)
           }, { key: 'notice.rangeSaved', tone: 'success' }),
         onColourway: (input, colourwayId) =>

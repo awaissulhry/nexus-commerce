@@ -735,7 +735,8 @@
       "buyer": "Il fornitore ha proposto modifiche: decidi tu",
       "goods": "Confermato · la merce serve dal {date}",
       "goodsNoDate": "Confermato · in attesa della merce",
-      "rest": "Ricevuto in parte · il resto è ancora atteso"
+      "rest": "Ricevuto in parte · il resto è ancora atteso",
+      "supplierOutside": "Ordinato fuori dall'app · in attesa della conferma del fornitore: registrala quando arriva"
     },
     "step": {
       "send": "Invia al fornitore",
@@ -899,7 +900,8 @@
       "notUsed": "non usato",
       "evidence": "Cosa è successo sul link",
       "noEvidence": "Ancora nulla.",
-      "typedAs": "digitato \"{name}\""
+      "typedAs": "digitato \"{name}\"",
+      "waitingOutside": "Ordinato a {supplier} fuori dall'app: registra la sua conferma quando arriva."
     },
     "link": {
       "LIVE": "Aperto",
@@ -1043,6 +1045,37 @@
       "cancelledDraft": "La bozza è annullata.",
       "accepted": "Accettato: l’ordine è confermato con le loro date, e ricevono un’email.",
       "refused": "Rifiutato: l’ordine torna in attesa. Invia un nuovo link o annullalo."
+    },
+    "outside": {
+      "hint": "Ordinato al telefono, su WhatsApp o sul PDF del fornitore? Segnalo come inviato: non parte nessuna e-mail, il nostro PDF resta in archivio e la merce si può ricevere.",
+      "open": "Segna come inviato (fuori dall'app)…",
+      "act": "Segna come inviato",
+      "done": "{number} è segnato come inviato: non è partita nessuna e-mail. Registra la conferma del fornitore quando arriva."
+    },
+    "override": {
+      "send": "Invia l'ordine",
+      "LINE_NOT_PRICED": "Una riga non ha prezzo: l'ordine parte così e il prezzo segue (la fattura del fornitore si abbina dopo).",
+      "REQUESTED_DATE_PAST": "La data di consegna richiesta è nel passato: l'ordine parte così com'è.",
+      "NEED_DATE_PAST": "La data di fabbisogno di una riga è nel passato: l'ordine parte così com'è.",
+      "DELIVERY_DATE_PAST": "Una consegna di una riga è chiesta per un giorno passato: l'ordine parte così com'è.",
+      "SUPPLIER_NOT_ACTIVE": "Il fornitore è sospeso, bloccato, inattivo o ancora potenziale: nessun ordine gli va senza un motivo.",
+      "SENT_OUTSIDE": "Da qui non parte niente verso il fornitore: nessuna e-mail e nessun link di conferma. Scrivi nel motivo come hai fatto l'ordine (al telefono, su WhatsApp, sul PDF del fornitore)."
+    },
+    "confirmOffice": {
+      "open": "Registra la conferma del fornitore…",
+      "title": "Registra la conferma di {supplier}",
+      "body": "Il fornitore ha confermato per e-mail, sul suo PDF o al telefono. Cambia una quantità o una data solo dove ha detto altro; tieni il suo PDF nei file dell'ordine.",
+      "byName": "Chi l'ha confermato",
+      "lines": "Cosa ha confermato il fornitore",
+      "quantity": "Quantità",
+      "date": "Data",
+      "quantityOf": "Quantità della riga {line}",
+      "dateOf": "Data della riga {line}",
+      "asAskedHint": "Una riga lasciata com’è è confermata come richiesto.",
+      "note": "Nota",
+      "confirm": "Registra la conferma",
+      "done": "La conferma del fornitore è registrata.",
+      "refused": "L'ordine è cambiato nel frattempo (il fornitore può aver risposto dal suo link): viene riletto."
     }
   },
   "rc": {

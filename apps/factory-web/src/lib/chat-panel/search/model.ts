@@ -1,4 +1,5 @@
 import { formOf, type ChatDoor } from '../door'
+import { mss } from '../../record-thread/voice/model' // owr-s1-c4: the voice bubble's own length words
 import type { SearchAnswer, SearchQuery } from '../index'
 import type { ChatKey, Face } from '../model'
 
@@ -146,3 +147,10 @@ export function mergeHits(read: readonly SearchHit[], next: readonly SearchHit[]
 
 /** The refusal of a search, as a words key: the empty search never leaves this part; anything else "could not be read". */
 export const searchFailKey = 'search.failed'
+
+// ---- owr-s1-c4 (finish audit CHAT row 8; prototype chat.js:90 hitRow, :165 the Voice tab: "Voice message · 0:11") ---------------------
+/** A voice note's length as the bubble writes it ("0:11"), from the answer's file (`seconds`, kept since owr-s1-23); null: none kept. */
+export function voiceLengthOf(file: { readonly [key: string]: unknown } | null | undefined): string | null {
+  const seconds = file?.seconds
+  return typeof seconds === 'number' ? mss(seconds) : null
+}

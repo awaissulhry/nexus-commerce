@@ -2,5 +2,12 @@
   "cancel": "Annulla",
   "close": "Chiudi",
   "busy": "In corso…",
-  "minimise": "Riduci a icona"
+  "minimise": "Riduci a icona",
+  "override": {
+    "title": "Procedere comunque?",
+    "lead": "Di solito qui ci si ferma:",
+    "reason": "Perché",
+    "reasonHint": "Resta nella cronologia, con il tuo nome.",
+    "reasonFirst": "Scrivi prima un motivo (almeno 3 caratteri)."
+  }
 }

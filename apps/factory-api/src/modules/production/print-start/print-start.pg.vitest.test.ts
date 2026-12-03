@@ -563,3 +563,90 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
   })
 })
 // ---- end owr-s3-18
+
+// ---- owr-print-override (the Owner, 2026-12-04): a made-to-measure piece without its measurements prints — a warning, never a stop ----
+/**
+ * The Owner pressed "Print and start the work" on an order and got "Must be fixed first: … has no measurement template: choose the
+ * template its made-to-measure units are measured with." His words: "There could be instances where we completely avoid it or don't use
+ * a measurement sheet, so I should be able to print anyway. There must not be such restrictions in anything because, in manufacturing,
+ * everything should be able to be overridden." A made-up copy of SEED-SO-0002 (site A1, baskets at print ON) whose first line becomes ONE
+ * made-to-measure unit for the customer's seeded rider (the database wants a made-to-measure line to name its profile revision: that rule
+ * stays), its measures never reviewed by the factory (no confirmed measurement sheet), of a style flagged made to measure with NO
+ * measurement template. Made-up facts, written with the triggers off; the print runs through the real route, every guard on.
+ */
+describe('owr-print-override — a made-to-measure piece with no measurement template and unreviewed measures: a warning, then printed', () => {
+  const REASON = 'Test: we print the design page only, the measurements come later'
+
+  it('the preview warns (MEASUREMENTS, not refused); the press asks a reason, then makes and releases the unit’s work order and its basket; the audits name what it went past', async () => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-PRINT-MTM'))
+    const order = await orderId('SO-PRINT-MTM')
+    const lines = await admin<{ id: string; styleId: string; size: string }>(
+      `SELECT l.id, l."styleId", (SELECT s.size FROM "SalesOrderLineSize" s WHERE s."lineId" = l.id AND s.quantity > 0 ORDER BY s.size LIMIT 1) AS size FROM "SalesOrderLine" l WHERE l."orderId" = $1 ORDER BY l.seq`,
+      [order],
+    )
+    const unit = lines[0]!
+    expect(unit.size, 'the copied line orders a size').toBeTruthy()
+    const [profile] = await admin<{ id: string; reviewStatus: string; garmentType: string }>(`SELECT id, "reviewStatus"::text AS "reviewStatus", "garmentType" FROM "MeasurementProfile" WHERE "tenantId" = $1 AND "partyId" = $2 ORDER BY "garmentType", revision LIMIT 1`, [A.tenant, A.customer])
+    expect(profile, 'the parties seed measures a rider of the customer').toBeDefined()
+    expect(profile!.reviewStatus).not.toBe('CONFIRMED')
+    // ONE made-to-measure unit (its base size one of the line's sizes), the order's other lines gone.
+    await force(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, [order])
+    await force(`DELETE FROM "SalesOrderLine" WHERE "orderId" = $1 AND id <> $2`, [order, unit.id])
+    await force(`UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE', "measurementProfileId" = $2, "baseSize" = $3, quantity = 1 WHERE id = $1`, [unit.id, profile!.id, unit.size])
+    const [style] = await admin<{ code: string; mtmAllowed: boolean; measurementTemplateId: string | null }>(`SELECT code, "mtmAllowed", "measurementTemplateId" FROM "Style" WHERE id = $1`, [unit.styleId])
+    await force(`UPDATE "Style" SET "mtmAllowed" = true, "measurementTemplateId" = NULL WHERE id = $1`, [unit.styleId])
+    try {
+      // 1. The preview: warnings only (no WORK_ORDERS, no CELLS stop), a reason asked; nothing kept.
+      const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+      expect(preview).toMatchObject({ state: 'READY', refused: false, needsMeasurementReason: true })
+      const problems = preview.problems as { code: string; class: string; words: string }[]
+      expect(problems.every((problem) => problem.class === 'WARN'), JSON.stringify(problems)).toBe(true)
+      const measures = problems.filter((problem) => problem.code === 'MEASUREMENTS')
+      expect(measures.map((problem) => problem.words)).toEqual([
+        expect.stringContaining(`${style!.code} has no measurement template: choose the template its made-to-measure units are measured with.`),
+        expect.stringContaining('wait for the factory review'),
+      ])
+      expect(await workOrdersOf(order)).toEqual([])
+
+      // 2. The press without the reason: 409 in words, every warning listed; nothing kept.
+      const version = await versionOf(order)
+      const material = preview.needsMaterialReason ? { materialReason: 'Test: leather on its way' } : {}
+      const asked = await refused('sales', 'POST', start(order), { version, ...material }, 409)
+      expect(asked.message).toMatch(/without its measurements: say why the work starts anyway/)
+      expect(asked.issues.map((issue: Json) => issue.path)).toContain('problem/MEASUREMENTS')
+      expect(await workOrdersOf(order)).toEqual([])
+      expect(await admin(`SELECT 1 FROM "OrderPrint" WHERE "salesOrderId" = $1`, [order])).toEqual([])
+
+      // 3. With the reason: printed — the unit's work order made and RELEASED (its one cell names the profile), its one basket made at print.
+      const printed = await ok('sales', 'POST', start(order), { version, ...material, measurementReason: REASON })
+      const made = await workOrdersOf(order)
+      expect(made).toHaveLength(1)
+      expect(made[0]!.status).toBe('RELEASED')
+      expect(printed.workOrders.map((row: Json) => row.id)).toEqual([made[0]!.id])
+      expect(await admin(`SELECT w.kind::text AS kind, c."measurementProfileId", c.size, c.quantity FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id WHERE w.id = $1`, [made[0]!.id])).toEqual([
+        { kind: 'MADE_TO_MEASURE', measurementProfileId: profile!.id, size: unit.size, quantity: 1 },
+      ])
+      expect(printed.baskets).toBe(1)
+      expect((await basketsOf(order)).map((basket) => [basket.madeAtPrint, basket.quantity])).toEqual([[true, 1]])
+      // A body measurement page never reaches the floor: the FIRST print holds design pages only.
+      const [first] = await admin<{ pages: Json[] }>(`SELECT pages FROM "OrderPrint" WHERE "salesOrderId" = $1 AND kind = 'FIRST'`, [order])
+      expect(first!.pages.every((page) => page.kind === undefined)).toBe(true)
+
+      // 4. The print's audit names every warning it went past (`warnings`) and the override kit's note; the release's keeps its
+      // override and CELLS OVERRIDDEN.
+      const [printAudit] = await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printAndStart'`, [order])
+      expect(printAudit!.after).toMatchObject({ printId: printed.printId, measurementReason: REASON, overridden: { codes: expect.arrayContaining(['MEASUREMENTS']), reason: expect.stringContaining(REASON) } })
+      expect((printAudit!.after.warnings as Json[]).filter((entry) => entry.code === 'MEASUREMENTS').map((entry) => entry.words)).toEqual(measures.map((problem) => problem.words))
+      expect(printAudit!.reason).toContain(REASON)
+      const [releaseAudit] = await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'WorkOrder' AND "recordId" = $1 AND after->>'status' = 'RELEASED'`, [made[0]!.id])
+      expect(releaseAudit!.after.measurementOverride).toEqual({ reason: REASON, problems: measures.map((problem) => problem.words) })
+      expect(releaseAudit!.after.checks).toContainEqual({ code: 'CELLS', state: 'OVERRIDDEN' })
+      // The override kit's note (owr-b-61) on the release's row too: every audit row of the print carries it.
+      expect(releaseAudit!.after.overridden).toMatchObject({ codes: expect.arrayContaining(['MEASUREMENTS']) })
+      expect(releaseAudit!.reason).toContain(REASON)
+    } finally {
+      await force(`UPDATE "Style" SET "mtmAllowed" = $2, "measurementTemplateId" = $3 WHERE id = $1`, [unit.styleId, style!.mtmAllowed, style!.measurementTemplateId])
+    }
+  })
+})
+// ---- end owr-print-override

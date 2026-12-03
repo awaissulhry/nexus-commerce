@@ -15,7 +15,7 @@ describe('the change a purchase order request shows (SCM-078, SCM-080)', () => {
       revision: 2,
       previous: { revision: 1, value: '6000' },
       value: '6500',
-      options: { confirmBy: '2026-11-20T10:00:00.000Z', subject: 'PO SEED rev 2', message: 'More leather.', cc: ['a@example.com'], changeNote: '50 ft² more' },
+      options: { confirmBy: '2026-11-20T10:00:00.000Z', subject: 'PO SEED rev 2', message: 'More leather.', cc: ['a@example.com'], changeNote: '50 ft² more', outside: false, override: null },
     })
     expect(changes).toEqual([
       { field: 'status', from: 'DRAFT', to: 'SENT', grain: null },
@@ -28,10 +28,23 @@ describe('the change a purchase order request shows (SCM-078, SCM-080)', () => {
       { field: 'changeNote', from: null, to: '50 ft² more', grain: null },
     ])
     // The yes reads the same words back (what the order is sent with).
-    expect(sendOptionsOf(changes)).toEqual({ confirmBy: '2026-11-20T10:00:00.000Z', subject: 'PO SEED rev 2', message: 'More leather.', cc: ['a@example.com'], changeNote: '50 ft² more' })
+    expect(sendOptionsOf(changes)).toEqual({ confirmBy: '2026-11-20T10:00:00.000Z', subject: 'PO SEED rev 2', message: 'More leather.', cc: ['a@example.com'], changeNote: '50 ft² more', outside: false, override: null })
     expect(sendOptionsOf([{ field: 'status', from: 'DRAFT', to: 'SENT' }])).toEqual(NO_SEND_OPTIONS)
     // No copies said explicitly (an empty list) stays "none", not the default.
     expect(sendOptionsOf(askChanges({ revision: 1, previous: null, value: '1', options: { ...NO_SEND_OPTIONS, cc: [] } })).cc).toEqual([])
+  })
+
+  it('owr-ov-f1: marked sent outside the app and the stops passed travel with the request; its yes reads them back', () => {
+    const override = { codes: ['LINE_NOT_PRICED', 'SENT_OUTSIDE'], reason: 'Ordered by phone, price to follow' }
+    const changes = askChanges({ revision: 1, previous: null, value: '10', options: { ...NO_SEND_OPTIONS, outside: true, override } })
+    expect(changes.slice(1)).toEqual([
+      { field: 'sentOutside', from: null, to: true, grain: null },
+      { field: 'overridden', from: null, to: override, grain: null },
+    ])
+    expect(sendOptionsOf(changes)).toEqual({ ...NO_SEND_OPTIONS, outside: true, override })
+    // Not one the kit takes (a short reason, a code that is not UPPER_SNAKE): none.
+    expect(sendOptionsOf([{ field: 'overridden', from: null, to: { codes: ['LINE_NOT_PRICED'], reason: 'ok' } }]).override).toBeNull()
+    expect(sendOptionsOf([{ field: 'overridden', from: null, to: { codes: ['no price'], reason: 'A reason' } }]).override).toBeNull()
   })
 
   it('the send words are part of the fingerprint: another message is another request', () => {

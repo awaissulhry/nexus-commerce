@@ -238,15 +238,15 @@ describe('Draft PO from What to buy & make (SCR-055; SCM-050, SCM-075)', () => {
     expect(planLine(await latestPlan(), protector)).toMatchObject({ decision: 'OPEN', purchaseOrderLineId: null })
   })
 
-  it('a line drafted from a plan that a newer run replaced stays: it is neither removed nor undone (409 in words)', async () => {
+  // owr-ov-f1 (BLOCKS F3): Remove on such a line now cancels it on the draft (buying-overrides.pg); the Undo still refuses it.
+  it('a line drafted from a plan that a newer run replaced is not undone (409 in words)', async () => {
     const fresh = planLine(await latestPlan(), protector)
     const drafted = await as('POST', '/purchasing/from-plan', { lines: [{ id: fresh.id, version: fresh.version }] })
     expect(drafted.orders[0]).toMatchObject({ id: order.id, lineCount: 3 })
     const lineId = drafted.lines[0].purchaseOrderLineId
     await as('POST', '/planning/runs', { siteId: siteA1 }, 201)
+    expect((await refusedAs('POST', '/purchasing/from-plan/undo', { lines: [lineId] }, 409)).message).toMatch(/^A newer plan replaced the plan line 30 was drafted from.*Change its quantity, or cancel the order\.$/)
     let detail = (await as('GET', orderUrl(order.id))).order
-    expect((await refusedAs('DELETE', `${orderUrl(order.id)}/lines/${lineId}?version=${detail.version}`, undefined, 409)).message).toMatch(/^A newer plan replaced the plan line 30 was drafted from/)
-    expect((await refusedAs('POST', '/purchasing/from-plan/undo', { lines: [lineId] }, 409)).message).toMatch(/Change its quantity, or cancel the order\.$/)
     detail = (await as('GET', orderUrl(order.id))).order
     expect(detail.lineCount).toBe(3)
     // A plan line of the superseded run is no longer drafted.
@@ -284,7 +284,10 @@ describe('send: the PDF, the confirm link and the mail (SCM-054, SCM-055)', () =
     try {
       const blocked = await as('GET', `${orderUrl(order.id)}/send-check`)
       expect(blocked.checks.map((entry: Json) => [entry.code, entry.message])).toContainEqual(['SUPPLIER_NOT_ACTIVE', expect.stringMatching(/is blocked: pick another approved source\.$/)])
-      expect((await refusedAs('POST', `${orderUrl(order.id)}/send`, { version: order.version }, 409)).message).toMatch(/^The order cannot be sent yet\. .* is blocked/)
+      // owr-ov-f1 (BLOCKS F9): the buyer holds purchasing.supplier.override: the standing is a stop passed with a reason.
+      const standing = await refusedAs('POST', `${orderUrl(order.id)}/send`, { version: order.version }, 409)
+      expect(standing.message).toMatch(/ is blocked: pick another approved source\.$/)
+      expect(standing.issues).toEqual([{ path: 'override/SUPPLIER_NOT_ACTIVE', message: standing.message }])
       expect((await refusedAs('POST', '/purchasing/orders', { companyId: companyA, siteId: siteA1, partyId: P2 }, 409)).message).toMatch(/is blocked: no purchase order goes to it/)
       expect(await admin('SELECT id FROM "StoredFile" WHERE "recordId" = $1', [order.id])).toEqual([])
     } finally {

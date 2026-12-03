@@ -2,6 +2,7 @@ import { chooseRules } from '@nexus/factory-domain/approvals/rules'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { askChanges, PO_APPROVAL_WORDS, valueText, type SendOptions } from '@nexus/factory-domain/purchasing/po-approvals/approvals'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { CommandTools } from '../../../core/command'
 import { askApproval, recheck } from '../../../platform/approvals/engine'
 import { kindOf } from '../../../platform/approvals/kinds'
@@ -142,7 +143,17 @@ export async function gateInCommand(tools: CommandTools, current: OrderRow, inpu
 }
 
 /** The send's words as a request keeps them (the body of POST …/send, checked by its contract). */
-export function sendOptionsFrom(body: { readonly confirmBy?: string | null | undefined; readonly subject?: string | null | undefined; readonly message?: string | null | undefined; readonly cc?: readonly string[] | undefined; readonly changeNote?: string | null | undefined }): SendOptions {
+export function sendOptionsFrom(body: {
+  readonly confirmBy?: string | null | undefined
+  readonly subject?: string | null | undefined
+  readonly message?: string | null | undefined
+  readonly cc?: readonly string[] | undefined
+  readonly changeNote?: string | null | undefined
+  // owr-ov-f1 (BLOCKS F6–F9): "Mark as sent (outside the app)" and the stops passed with a reason travel with the request.
+  readonly outside?: boolean | undefined
+  readonly override?: OverrideInput | null | undefined
+}): SendOptions {
   const text = (value: string | null | undefined) => (value?.trim() ? value.trim() : null)
-  return { confirmBy: body.confirmBy ? toUtcIso(new Date(body.confirmBy)) : null, subject: text(body.subject), message: text(body.message), cc: body.cc ? [...body.cc] : null, changeNote: text(body.changeNote) }
+  const override = body.override ? { codes: [...body.override.codes], reason: body.override.reason.trim() } : null
+  return { confirmBy: body.confirmBy ? toUtcIso(new Date(body.confirmBy)) : null, subject: text(body.subject), message: text(body.message), cc: body.cc ? [...body.cc] : null, changeNote: text(body.changeNote), outside: body.outside === true, override }
 }

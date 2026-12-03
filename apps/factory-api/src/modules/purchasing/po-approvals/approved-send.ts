@@ -88,6 +88,9 @@ export async function sendApproved(system: CommandCaller, event: { readonly even
         message: options.message,
         ...(options.cc === null ? {} : { cc: options.cc }),
         changeNote: options.changeNote,
+        // owr-ov-f1 (BLOCKS F6–F9): as the person asked: marked sent outside the app, the stops passed with their reason.
+        ...(options.outside ? { outside: true } : {}),
+        ...(options.override === null ? {} : { override: options.override }),
       },
       `po-approved-send-${taskId}`,
     )
