@@ -227,14 +227,16 @@ describe('owb-fl8 — photo, voice and notes', () => {
 
   it('sends the photo as today\'s floor note on the basket\'s work order, naming the uploaded file', () => {
     expect(PHOTO_NOTE_KIND).toBe('production.floorNote.post')
-    expect(photoNotePayload(helpRead(), 'file-1')).toEqual({ workOrderId: '00000000-0000-4000-8000-00000000a001', tileCode: 'OTHER', fileIds: ['file-1'], bundleId: BASKET_ID })
+    // owr-s5-f4 (pin moved; row 8): the Photo button's own tile PHOTO ("Photo: Patch & print"), no longer OTHER.
+    expect(photoNotePayload(helpRead(), 'file-1')).toEqual({ workOrderId: '00000000-0000-4000-8000-00000000a001', tileCode: 'PHOTO', fileIds: ['file-1'], bundleId: BASKET_ID })
   })
 
   // owr-s5-36 (look11 S5-19 (8); P fplus.js:212 fphoto `step: b.stage`): the note names the step the basket stands at, as the Operation
   // screen's note does, so the office's From the floor titles the photo by its step; no step known → none.
   it('names the step the basket stands at (its place), as the Operation screen\'s note; no place or no step → no operation', () => {
     const operationId = '00000000-0000-4000-8000-00000000b001'
-    expect(photoNotePayload({ ...helpRead(), place: { operationId } }, 'file-1')).toEqual({ workOrderId: '00000000-0000-4000-8000-00000000a001', tileCode: 'OTHER', fileIds: ['file-1'], bundleId: BASKET_ID, workOrderOperationId: operationId })
+    // owr-s5-f4 (pin moved; row 8): tile PHOTO.
+    expect(photoNotePayload({ ...helpRead(), place: { operationId } }, 'file-1')).toEqual({ workOrderId: '00000000-0000-4000-8000-00000000a001', tileCode: 'PHOTO', fileIds: ['file-1'], bundleId: BASKET_ID, workOrderOperationId: operationId })
     expect(photoNotePayload({ ...helpRead(), place: { operationId: null } }, 'file-1')).not.toHaveProperty('workOrderOperationId')
     expect(photoNotePayload({ ...helpRead(), place: null }, 'file-1')).not.toHaveProperty('workOrderOperationId')
   })

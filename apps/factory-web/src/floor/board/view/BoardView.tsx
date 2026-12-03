@@ -6,6 +6,7 @@ import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass } from '../../../lib/department/model'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
+import { basketTeamsOf } from '../../../lib/production/basket-teams'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { FloorState } from '../../frame/view/FloorState'
 import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../basket/row-words'
@@ -70,7 +71,10 @@ function BoardCard({ card, ready, now, locale, onOpen }: { readonly card: FloorB
         {what ? <BasketSub sub={what} className="fw-fb-bcard-what" /> : null}
         <bdi className="fw-fb-bcard-sub">{cardSubOf(card, t('row.leatherNone'))}</bdi>
         <span className="fw-ld-chips fw-fb-bcard-meta">
-          {card.team ? <PeoplePicture source={{ name: card.team.name, who: 'team', kind: card.team.pictureKind ?? null, icon: card.team.pictureIcon ?? null, colour: card.team.pictureColour ?? null }} size="sm" /> : null}
+          {/* owr-s5-f4 (look18 N11; P ui.js:105 basketTeamBadges): every team the basket is with — two teams together draw both marks */}
+          {basketTeamsOf(card).map((team) => (
+            <PeoplePicture key={team.id} source={{ name: team.name, who: 'team', kind: team.pictureKind ?? null, icon: team.pictureIcon ?? null, colour: team.pictureColour ?? null }} size="sm" />
+          ))}
           {ready ? null : <WorkChip state={look.state} />}
           {look.problem ? (
             <ToneChip tone="red" icon={<CircleAlert />} className="is-small">

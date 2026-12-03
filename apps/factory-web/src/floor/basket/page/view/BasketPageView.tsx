@@ -127,7 +127,10 @@ export function BasketPageView({ model, onAction, onFrame }: { readonly model: B
   const fw = useFloorWords(BASKET_NS)
   const ready = model.state === 'ready'
   // A worker in another department sees its number and where it goes, nothing of it (P: maySeeBasket); Take it here is in that card.
-  const elsewhere = ready && model.view && model.read && !model.read.restricted && model.elsewhere && !model.leader ? model.view : null
+  // owr-s5-f4 (look18 N5; P floor.js:50-53 `other = !lock && b.stage === UI.dept`): another team's basket gets that card too while it stands
+  // in ANOTHER department ("This basket is in another department · ‹its department› · Take it here"); the other-team card ("Help: take
+  // it") only when it is in mine. A restricted basket keeps its lock.
+  const elsewhere = ready && model.view && model.read && model.read.restricted !== 'RESTRICTED' && model.elsewhere && !model.leader ? model.view : null
   const actions = !elsewhere && dockDraws(model.dock) ? <BasketDock model={model.dock} onAction={(action) => onAction({ type: 'dock', action })} /> : undefined
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions}>
@@ -142,7 +145,7 @@ export function BasketPageView({ model, onAction, onFrame }: { readonly model: B
           ) : null}
         </FloorState>
       ) : null}
-      {ready && model.read?.restricted ? <Locked model={model} read={model.read} restricted={model.read.restricted} onAction={onAction} /> : null}
+      {ready && model.read?.restricted && !elsewhere ? <Locked model={model} read={model.read} restricted={model.read.restricted} onAction={onAction} /> : null}
       {elsewhere ? <Elsewhere model={model} view={elsewhere} onAction={onAction} /> : null}
       {ready && model.view && model.read && !model.read.restricted && !elsewhere ? <Basket model={model} view={model.view} read={model.read} onAction={onAction} /> : null}
     </FloorFrameView>
@@ -205,12 +208,14 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {bar ? <StepBar bar={bar} code={name} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
         {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
         <Facts view={view} timeZone={model.timeZone} />
-        {view.hold ? (
+        {/* owr-s5-f4 (look18 N8; P fplus.js:94 fHold): a work order on hold is the head's ONE "On hold" chip (and the dock's held acts with
+            the floor's words) — no card; a quality hold or a first piece says its kind in the floor's words. Never the server's English
+            sentence (it names the office's work order number and reason). */}
+        {view.hold && !(view.hold.kind === 'HOLD' && view.basket.onHold === true) ? (
           <div className="fw-bk-needs" data-tone="danger" role="status">
             <TriangleAlert aria-hidden="true" />
             <div className="fw-bk-needs-text">
               <span className="fw-bk-needs-title">{fw(`needs.hold.${view.hold.kind}`)}</span>
-              <bdi>{view.hold.words}</bdi>
             </div>
           </div>
         ) : null}

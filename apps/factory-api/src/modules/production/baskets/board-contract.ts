@@ -64,6 +64,12 @@ export const basketCard = basketRow.extend({
   /** The customer: its code always; its name only in the office for a reader who reaches it. */
   customer: output({ code: z.string().nullable(), name: z.string().nullable() }),
   team: teamLook.nullable(),
+  /**
+   * owr-s5-f4 (look18 N11; P ui.js:105 basketCard `basketTeamBadges`, P teams.js:41 teamsOfBasket): every team the basket is with — a split
+   * basket its own team, a basket of two teams together both; in charge first ([]: no team yet). `team` stays the one the floor's chip
+   * names.
+   */
+  teams: z.array(teamLook),
   /** "k of n": steps of its route done, of all. */
   progress: output({ done: z.number().int(), total: notMoney(z.number().int()) }),
   late: output({ days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES) }).nullable(),
