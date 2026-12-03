@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { ORDER_LIFE, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
-import { backPlaceOf } from '../../../../../lib/record-frame/back'
+import { BACK_KINDS, backPlaceOf } from '../../../../../lib/record-frame/back'
+import { FRAME_NS } from '../../../../../lib/record-frame/model'
 import { previousAddresses } from '../../../../../lib/record-frame/use-back'
 import { abilitiesOf, bandStepOf, BAND_ACT_KINDS, isBandAct } from '../../model'
 import { order } from '../../_demo/fixtures'
@@ -118,7 +119,9 @@ describe('owb-of5 step 1: the page draws the band through the base parts, words 
     expect(draft).toContain('status: <StateChip life={life.life} note={life.note} />')
   })
   it('every band word in English and Italian', () => {
-    const keys = ['act.confirm', ...BAND_ACT_KINDS.map((kind) => `act.${kind}`), 'tag.CUSTOMER_ON_HOLD', 'tag.DESIGN_WAITS', 'tag.DESIGN_APPROVED', 'tag.DESIGN_CHANGE', 'tag.RESTRICTED', 'tag.PROBLEMS_one', 'tag.PROBLEMS_other', 'tag.REMAKE', 'people.button', 'people.count_one', 'people.count_other', 'people.window', 'back.orders', 'back.customers', 'back.designDesk', 'back.incoming', 'back.readyToShip', 'back.today', 'back.order', 'back.page']
+    const keys = ['act.confirm', ...BAND_ACT_KINDS.map((kind) => `act.${kind}`), 'tag.CUSTOMER_ON_HOLD', 'tag.DESIGN_WAITS', 'tag.DESIGN_APPROVED', 'tag.DESIGN_CHANGE', 'tag.RESTRICTED', 'tag.PROBLEMS_one', 'tag.PROBLEMS_other', 'tag.REMAKE', 'people.button', 'people.count_one', 'people.count_other', 'people.window', 'back.designDesk']
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+    // owr-b-56: Back's place words are ONE copy for every record band, in the record frame's catalogue (lib/record-frame/back-words.ts)
+    for (const locale of LOCALES) for (const kind of BACK_KINDS) expect(CATALOGUE[locale][FRAME_NS]?.[`backTo.${kind}`], `${locale} backTo.${kind}`).toBeTruthy()
   })
 })
