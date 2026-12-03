@@ -1,14 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useToast } from '@nexus/ui/components'
 import type { ApiClient } from '../../../../lib/api/client'
+import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
 import { askAnotherTeam, getOrderTeams, type OrderTeams } from '../api'
-import { askHeldOf, ORDER_TEAMS_NS, partModelOf, problemKeyOf } from '../model'
+import { ORDER_TEAMS_NS, partModelOf, problemKeyOf } from '../model'
 import { useOfficeOrNull } from '../use-office'
 import { useGiveWindow } from '../use-give'
-import { AskTeamWindow } from '../view/AskTeamWindow'
 import { GiveTeamsWindow } from '../view/GiveTeamsWindow'
 import { OrderTeamPartView } from '../view/OrderTeamPartView'
 
@@ -20,7 +21,8 @@ import { OrderTeamPartView } from '../view/OrderTeamPartView'
  *
  * owb-ss7 7.3 (design § 5za; prototype teams.js teamSec) — reads GET /production/orders/:orderId/teams (owb-ss5) and draws the part
  * "Team": the production manager (`may.give`) gives or changes the teams in "Give to a team…" (the same window as the Teams page);
- * sales (`may.ask`) asks for another team with why (POST …/team-asks) and then reads "Asked: the production manager answers". A person
+ * sales (`may.ask`) asks for another team (POST …/team-asks) and then reads "Asked: the production manager answers" — owr-s3-fin2 (finish
+ * audit row 17; prototype teams.js:152 teamAskSales): ONE press, no window, no why; "The production manager is asked." A person
  * the API does not let read the order's teams (the designer, the floor: 403/404) sees no part at all. Outside the office (the design
  * index, the tab's server-drawn tests) there is no session: the part draws nothing.
  */
@@ -45,7 +47,9 @@ function OrderTeamContainer({ api, orderId }: { api: ApiClient; orderId: string 
   const scope = useOfficeScope()
   const [read, setRead] = useState<{ value: OrderTeams | null; problem: string | null; hidden: boolean }>({ value: null, problem: null, hidden: false })
   const [asked, setAsked] = useState(false)
-  const [ask, setAsk] = useState<{ open: boolean; why: string; busy: boolean; problem: string | null }>({ open: false, why: '', busy: false, problem: null })
+  const [asking, setAsking] = useState(false)
+  const t = useT(ORDER_TEAMS_NS)
+  const { toast } = useToast()
   const readId = useRef(0)
 
   const load = useCallback(() => {
@@ -69,15 +73,17 @@ function OrderTeamContainer({ api, orderId }: { api: ApiClient; orderId: string 
 
   const give = useGiveWindow(api, { siteId: scope.siteId, sites: scope.sites.map((site) => site.id), onSaved: (answer) => setRead({ value: answer, problem: null, hidden: false }) })
 
+  // owr-s3-fin2 (finish audit row 17; teams.js:152): one press asks the production manager; the page says it at once
   const sendAsk = () => {
-    if (ask.busy || askHeldOf(ask.why)) return
-    setAsk((current) => ({ ...current, busy: true, problem: null }))
-    askAnotherTeam(api, orderId, ask.why.trim())
+    if (asking) return
+    setAsking(true)
+    askAnotherTeam(api, orderId)
       .then(() => {
-        setAsk({ open: false, why: '', busy: false, problem: null })
         setAsked(true)
+        toast(t('part.askedToast'), 'success')
       })
-      .catch((error: unknown) => setAsk((current) => ({ ...current, busy: false, problem: problemKeyOf(error, true) })))
+      .catch((error: unknown) => toast(t(problemKeyOf(error, true)), 'danger'))
+      .finally(() => setAsking(false))
   }
 
   const part = useMemo(() => (read.value ? partModelOf(read.value, asked) : null), [read.value, asked])
@@ -87,15 +93,9 @@ function OrderTeamContainer({ api, orderId }: { api: ApiClient; orderId: string 
     <>
       <OrderTeamPartView
         model={{ state: read.value ? 'ready' : read.problem ? 'failed' : 'reading', problem: read.problem, part }}
-        actions={{ onGive: () => give.open(orderId), onAsk: () => setAsk({ open: true, why: '', busy: false, problem: null }), onRetry: load }}
+        actions={{ onGive: () => give.open(orderId), onAsk: sendAsk, onRetry: load }}
       />
       <GiveTeamsWindow model={give.model} actions={give.actions} />
-      <AskTeamWindow
-        model={ask}
-        onWhy={(why) => setAsk((current) => (current.busy ? current : { ...current, why, problem: null }))}
-        onAsk={sendAsk}
-        onClose={() => setAsk((current) => (current.busy ? current : { open: false, why: '', busy: false, problem: null }))}
-      />
     </>
   )
 }

@@ -95,7 +95,7 @@ export const shipmentRowSchema = z.object({
   carrierName: z.string().nullable(),
   serviceCode: z.string().nullable(),
   // B-W2b-GF2: the postal code tells a special fiscal territory apart (the Export column).
-  shipTo: z.object({ city: z.string().nullable(), country: z.string().nullable(), postalCode: z.string().nullable().optional() }),
+  shipTo: z.object({ city: z.string().nullable(), country: z.string().nullable(), postalCode: z.string().nullable().optional(), /* owr-s3-fin2: the name on the parcel */ name: z.string().nullable().optional() }),
   lines: z.number(),
   garments: z.number(),
   parcels: z.number(),
@@ -111,6 +111,17 @@ export const shipmentRowSchema = z.object({
   freightCharge: z.number().int().nullable().optional(),
   currency: z.string(),
   transportEvidence: z.enum(EVIDENCE_STATUSES),
+  // owr-s3-fin2 (finish audit rows 24, 25; prototype ship.js:136-140 shRow): absent from an older server
+  /** The customer's short name ("To Seed Racing"). */
+  partyTradeName: z.string().nullable().optional(),
+  /** A hold in force: the red "On hold" flag; every next step waits. */
+  held: z.boolean().optional(),
+  deliveredAt: instant.nullable().optional(),
+  expectedDeliveryAt: instant.nullable().optional(),
+  /** The leg to our warehouse: its name, where it is now, when it arrived there and was sent on. */
+  leg: z.object({ warehouseName: z.string(), state: z.enum(['ON_THE_WAY', 'AT_OUR_WAREHOUSE', 'SENT_ON']), arrivedAt: instant.nullable(), forwardedAt: instant.nullable() }).nullable().optional(),
+  /** It goes straight to the brand's own customer (the order's delivery address). */
+  deliverDirectly: z.boolean().optional(),
 })
 export type ShipmentRow = z.infer<typeof shipmentRowSchema>
 

@@ -19,7 +19,8 @@ export const printAgainContract = defineContract({
     pages: z.array(input({ salesOrderLineId: id(), page: z.number().int().min(1).max(500), kind: z.enum(PRINT_PAGE_KINDS).optional() })).max(200),
     cards: z.array(input({ bundleId: id() })).max(2000),
   }),
-  response: { 201: output({ printId: id(), printNo: z.number().int(), solvedCalls: z.number().int() }) },
+  // owr-s3-fin2 (prototype app.js:165 "Printed again: N pages and N basket cards. … N baskets on the floor say “The design changed”."):
+  response: { 201: output({ printId: id(), printNo: z.number().int(), solvedCalls: z.number().int(), pages: z.number().int(), cards: z.number().int(), changedBaskets: z.number().int() }) },
 })
 
 const step = output({ departmentNumber: z.number().int(), shortName: z.string(), name: z.string(), nameUr: z.string().nullable(), tone: z.string(), icon: z.string() })

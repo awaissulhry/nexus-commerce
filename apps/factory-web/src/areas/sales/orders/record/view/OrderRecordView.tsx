@@ -726,7 +726,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
 
       <OrderDialogs order={order} model={model} actions={actions} />
       {/* owb-of5 step 1: the band's ONE act opens S3's window (the base's stubs, mounted once for the page). */}
-      <OrderActWindows open={actOpen} onClose={() => setActOpen(null)} companyId={order.companyId} orderId={order.id} />
+      <OrderActWindows open={actOpen} onClose={() => setActOpen(null)} companyId={order.companyId} orderId={order.id} onPrintStarted={actions?.onPrintStarted} />
       {/* F-OM-101 / 201: the payment plan's windows (Waive…, Open for payment, every hand act, Undo this payment…), mounted ONCE for the
           page — the GateDialogs pattern. */}
       <MoneyDialogs order={order} model={model} actions={actions} />

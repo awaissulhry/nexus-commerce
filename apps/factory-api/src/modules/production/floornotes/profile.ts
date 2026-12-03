@@ -20,8 +20,10 @@ import { scanSubjectFor } from '../settings/subject'
  *     (the team's live lead) by their floor name only where the site names workers (else `{ name: null }`); owr-s5-20 step 8 (look F7;
  *     P/floor.js floorMe `T.lead !== UI.person`): `self` — the leader IS the reader (the same employee), so a team leader's own Me
  *     hides "Team leader: <herself>" by identity, never by role and name (a namesake). A yes or no of the reader's own: no id goes back;
- *   - departments: the departments of the operations of the worker's live skills (EmployeeSkill → Skill.operationId →
- *     Operation.departmentId); none known → every active department (`departmentsFrom: 'ALL'`);
+ *   - departments: owr-s3-fin3 (finish audit row 6, Way B; prototype floor.js:96 skillsOf) — the departments the office pressed on
+ *     for the worker's person (EmployeeDepartment in force, people/employees/departments.ts), the worker's OWN rows only; none
+ *     known → every active department (`departmentsFrom: 'ALL'`). `SKILLS` keeps its name in the floor's contract and now means
+ *     "the person's own departments" (it read the skills' operations before; the skills are no longer read here);
  *   - doneToday: the baskets I reported today and did not undo, ONLY after the PIN step-up (My day's rule: every figure asks the
  *     PIN again; Owner answer F1) and only where the site names workers; else null. Never anyone else's figure;
  *   - locale: the worker's floor language; floorLocales: the site's (a language is added only with its worker notice in force).
@@ -77,9 +79,9 @@ export async function myProfile(caller: CommandCaller): Promise<ProfileAnswer> {
       }
     }
 
-    // The departments I may work in: my live skills' operations, else every active one.
-    const skills = worker?.employeeId ? await db.employeeSkill.findMany({ where: { employeeId: worker.employeeId, siteId: context.siteId, removedAt: null }, select: { skill: { select: { operation: { select: { departmentId: true } } } } } }) : []
-    const fromSkills = [...new Set(skills.map((row) => row.skill.operation?.departmentId).filter((id): id is string => typeof id === 'string'))]
+    // The departments I may work in: the ones the office pressed on for me (owr-s3-fin3), else every active one.
+    const mine = worker?.employeeId ? await db.employeeDepartment.findMany({ where: { employeeId: worker.employeeId, until: null }, select: { departmentId: true } }) : []
+    const fromSkills = [...new Set(mine.map((row) => row.departmentId))]
     const activeDepartments = (only: readonly string[] | null) =>
       db.department.findMany({
         where: { status: 'ACTIVE', OR: [{ companyId: null }, { companyId: site.companyId }], ...(only ? { id: { in: [...only] } } : {}) },

@@ -261,6 +261,9 @@
     "portal": "Vedi nel portale del cliente"
   },
   "record": {
+    "printStarted": "Le pagine e le schede sono stampate. I cesti partono da {departments}.",
+    "printStartedPlain": "Le pagine e le schede sono stampate.",
+    "printStartedAtCutting": "Le pagine sono stampate. Le schede cesto si stampano al taglio in questo sito.",
     "back": "Ordini",
     "backToList": "Torna agli ordini",
     "title": "Ordine",

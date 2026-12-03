@@ -10,6 +10,7 @@ import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
+import { pictureReader } from '../../../../lib/record-picture/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 // owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (D43): the override kit's window — the goods leave past a warning ("The papers travel"; the
 // customer's collection without who, the plate or the signed DDT) with a reason.
@@ -96,6 +97,8 @@ interface Reads {
 function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, deliverAtOnce = false, onMarkDelivered }: ShipmentWindowProps): ReactElement | null {
   const api = useOfficeApi()
   const session = useOfficeSession()
+  // owr-s3-fin2 (audit row 27; ship.js:180): the order pictures of "Put more on this shipment"
+  const pictures = useMemo(() => pictureReader(api), [api])
   const t = useT('shipment-window')
   const s = useT('shipments')
   const locale = useLocale()
@@ -287,6 +290,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     eta: dayOf(reads?.transport?.shipment.expectedDeliveryAt ?? null),
     parcels,
     more: shipment && may.edit ? moreOrdersOf(shipment, reads?.ready ?? []) : [],
+    pictures,
     drafts: may.edit ? draftsOf(reads?.targets ?? null) : [],
     moreFailed: may.edit ? (reads?.moreFailed ?? null) : null,
     travelFailed: reads?.travelFailed ?? null,

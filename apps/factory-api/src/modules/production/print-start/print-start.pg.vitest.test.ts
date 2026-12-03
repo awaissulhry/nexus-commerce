@@ -323,7 +323,8 @@ describe('2.3 print again (the same codes) and the sheet', () => {
       calls.push(callId)
     }
     const again = await ok('sales', 'POST', `/production/orders/${ids.on}/prints`, { reason: 'LOST', pages: [], cards: [{ bundleId: first!.id }] }, 201)
-    expect(again).toEqual({ printId: expect.any(String), printNo: 2, solvedCalls: 1 })
+    // owr-s3-fin2 (finish audit row 49; app.js:165): the answer also says what printed and how many baskets say "The design changed"
+    expect(again).toEqual({ printId: expect.any(String), printNo: 2, solvedCalls: 1, pages: 0, cards: 1, changedBaskets: 0 })
     expect((await basketsOf(ids.on)).map((basket) => basket.code)).toEqual(codes)
     expect(await admin(`SELECT 1 FROM "BundleReprint" WHERE "bundleId" = ANY($1::uuid[])`, [baskets.map((basket) => basket.id)])).toEqual([])
     expect(await admin(`SELECT status::text AS status, "resolutionCode" FROM "HelpCall" WHERE id = ANY($1::uuid[]) ORDER BY "bundleId" = $2 DESC`, [calls, first!.id])).toEqual([
@@ -335,7 +336,10 @@ describe('2.3 print again (the same codes) and the sheet', () => {
   it('a small change writes ONE note for the floor per work order of the pieces ticked; its words are required', async () => {
     const lineId = (await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [ids.on]))[0]!.id
     expect((await refused('sales', 'POST', `/production/orders/${ids.on}/prints`, { reason: 'SMALL_CHANGE', pages: [{ salesOrderLineId: lineId, page: 1 }], cards: [] }, 400)).issues[0].path).toBe('body/note')
-    await ok('sales', 'POST', `/production/orders/${ids.on}/prints`, { reason: 'SMALL_CHANGE', note: 'The logo moves 2 cm left.', pages: [{ salesOrderLineId: lineId, page: 1 }], cards: [] }, 201)
+    const printed = await ok('sales', 'POST', `/production/orders/${ids.on}/prints`, { reason: 'SMALL_CHANGE', note: 'The logo moves 2 cm left.', pages: [{ salesOrderLineId: lineId, page: 1 }], cards: [] }, 201)
+    // owr-s3-fin2 (finish audit row 50; reprint.js:65): a page printed again also solves the "page lost" call of every basket of its piece
+    const onLine = (await admin<{ id: string }>(`SELECT b.id FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" WHERE c."salesOrderLineId" = $1`, [lineId])).map((row) => row.id)
+    expect(await admin(`SELECT "bundleId" FROM "HelpCall" WHERE "bundleId" = ANY($1::uuid[]) AND status = 'SENT'`, [onLine])).toEqual([])
     const notes = await admin<{ recordId: string; bodyText: string; forFloor: boolean }>(
       `SELECT t."recordId", m."bodyText", m."forFloor" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'WorkOrder' AND m."bodyText" LIKE 'The design changed:%'`,
     )
@@ -343,6 +347,9 @@ describe('2.3 print again (the same codes) and the sheet', () => {
     expect(notes.map((note) => note.recordId).sort()).toEqual(touched.sort())
     expect(notes.every((note) => note.forFloor && note.bodyText === 'The design changed: The logo moves 2 cm left.')).toBe(true)
     expect((await admin(`SELECT 1 FROM "OutboxEvent" WHERE type = 'production.floor_note_posted' AND payload->>'salesOrderId' = $1`, [ids.on])).length).toBe(touched.length)
+    // owr-s3-fin2 (finish audit row 49; app.js:165): the baskets that now say "The design changed" — the ACTIVE baskets of the noted work orders
+    const changed = (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" WHERE "workOrderId" = ANY($1::uuid[]) AND status = 'ACTIVE'`, [touched]))[0]!.n
+    expect(printed).toMatchObject({ pages: 1, cards: 0, changedBaskets: changed })
   })
 
   it('owb-ss-lm2b: the window reads what was printed again before (newest first) and which basket says its page is lost', async () => {
@@ -353,10 +360,13 @@ describe('2.3 print again (the same codes) and the sheet', () => {
     ])
     expect(preview.printedAgain[0]).toMatchObject({ at: expect.any(String), note: 'The logo moves 2 cm left.' })
     expect((preview.printedAgain as Json[]).every((row) => row.by === null || typeof row.by === 'string')).toBe(true)
-    // The first AGAIN print solved the first basket's PAPER call; the second basket's call is still open: only it says "page lost".
+    // The first AGAIN print solved the first basket's PAPER call; the second basket's call stays open unless the small change printed a
+    // page of its piece (owr-s3-fin2, row 50: a page printed again solves its piece's calls too).
     const [, second] = await basketsOf(ids.on)
+    const firstLine = (await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [ids.on]))[0]!.id
+    const secondOnPage = (await admin(`SELECT 1 FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" WHERE b.id = $1 AND c."salesOrderLineId" = $2`, [second!.id, firstLine])).length > 0
     const current = await ok('sales', 'GET', `/production/orders/${ids.on}/print-sheet`)
-    expect((current.cards as Json[]).filter((card) => card.pageLost).map((card) => card.bundleId)).toEqual([second!.id])
+    expect((current.cards as Json[]).filter((card) => card.pageLost).map((card) => card.bundleId)).toEqual(secondOnPage ? [] : [second!.id])
     expect((current.cards as Json[]).every((card) => typeof card.salesOrderLineId === 'string')).toBe(true)
   })
 

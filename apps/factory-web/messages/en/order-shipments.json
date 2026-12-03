@@ -98,6 +98,8 @@
     "parcel": "Parcel {seq}"
   },
   "ships": {
+    "direct": "Deliver directly to {name}",
+    "shared": "Shared by the customer",
     "deliveriesPart": "the deliveries",
     "info": "One row for each shipment that carries this order. A shipment can carry many orders of one customer. Open it to pack, to move pieces between parcels, and to type the tracking numbers.",
     "more": "More for Shipments",

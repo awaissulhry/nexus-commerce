@@ -323,6 +323,13 @@ describe('1.2 our warehouse first: planned, the transfer, arrived, the label, th
     const north = ((await ok('warehouse', 'GET', '/shipping/our-warehouses')).warehouses as Json[]).find((row) => row.siteId === WAREHOUSE)!
     expect(north.atWarehouse).toEqual([expect.objectContaining({ shipmentId: ids.leg, pieces: 1, salesOrders: [expect.objectContaining({ id: so2() })], labelSentAt: null })])
     expect(north.onTheWay).toEqual([])
+    // owr-s3-fin2 (finish audit rows 24, 25; prototype ship.js:136-140): the list row says where it went and that it arrived there; no
+    // hold; it goes through our warehouse, never "directly" to the brand's customer
+    const row = ((await ok('warehouse', 'GET', `/shipping/shipments?salesOrderId=${so2()}`)).shipments as Json[]).find((each) => each.id === ids.leg)!
+    expect(row).toMatchObject({ held: false, deliverDirectly: false, deliveredAt: null, leg: { warehouseName: expect.any(String), state: 'AT_OUR_WAREHOUSE', arrivedAt: arrived.arrivedAt, forwardedAt: null } })
+    expect(row).toHaveProperty('expectedDeliveryAt')
+    expect(row.shipTo).toHaveProperty('name')
+    expect(row).toHaveProperty('partyTradeName')
   })
 
   it('Send on waits for the sale DDT; the customer’s label sent by the office (Sales) is filed as CUSTOMER_LABEL; another shipment’s file is refused', async () => {

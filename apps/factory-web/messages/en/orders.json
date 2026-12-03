@@ -261,6 +261,9 @@
     "portal": "See it in the customer's portal"
   },
   "record": {
+    "printStarted": "The pages and the cards are printed. The baskets start at {departments}.",
+    "printStartedPlain": "The pages and the cards are printed.",
+    "printStartedAtCutting": "The pages are printed. Basket cards print at cutting on this site.",
     "back": "Orders",
     "backToList": "Back to Orders",
     "title": "Order",

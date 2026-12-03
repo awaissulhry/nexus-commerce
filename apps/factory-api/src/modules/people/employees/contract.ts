@@ -313,3 +313,24 @@ export const importMissingContract = defineContract({
   },
 })
 
+
+// ---- owr-s3-fin3 (finish audit row 6, Way B; prototype org.js:176-177 "Can work in"): the departments a person can work in -------
+const departmentOut = output({ id: id(), number: z.number().int(), name: z.string(), shortName: z.string(), nameI18n: z.record(z.string(), z.string()), tone: z.string(), icon: z.string() })
+const employeeDepartmentsOut = output({
+  /** In force now, in the factory's order. */
+  departments: z.array(departmentOut),
+  /** Every open department the person may be pressed on for; null: the reader may not change them. */
+  offered: z.array(departmentOut).nullable(),
+  may: output({ change: z.boolean() }),
+})
+
+export const employeeDepartmentsContract = defineContract({
+  params: input({ employeeId: id() }),
+  response: { 200: employeeDepartmentsOut },
+})
+
+export const setEmployeeDepartmentsContract = defineContract({
+  params: input({ employeeId: id() }),
+  body: input({ departmentIds: z.array(id()).max(100) }),
+  response: { 200: employeeDepartmentsOut },
+})

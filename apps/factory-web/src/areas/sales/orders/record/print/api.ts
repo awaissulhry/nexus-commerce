@@ -101,7 +101,9 @@ export interface AgainBody {
   readonly cards: readonly { readonly bundleId: string }[]
 }
 
-export const againSchema = z.object({ printId: z.string(), printNo: z.number(), solvedCalls: z.number() })
+// owr-s3-fin2 (finish audit row 49; prototype app.js:165): the pages and cards printed, the baskets that now say "The design changed"
+// (absent from an older server: 0)
+export const againSchema = z.object({ printId: z.string(), printNo: z.number(), solvedCalls: z.number(), pages: z.number().catch(0), cards: z.number().catch(0), changedBaskets: z.number().catch(0) })
 export type Again = z.infer<typeof againSchema>
 
 /** Print again: the SAME codes, nothing starts (production.print.start). */

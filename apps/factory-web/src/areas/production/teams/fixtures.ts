@@ -125,7 +125,6 @@ const page = (over: Partial<TeamsBoardViewModel> = {}): TeamsBoardViewModel => (
   board: boardModelOf(BOARD, PEOPLE),
   sites: [],
   notice: null,
-  newTeamHref: `${PREFIX}/people/structure?new=team`,
   ...over,
 })
 

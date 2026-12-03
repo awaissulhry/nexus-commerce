@@ -118,6 +118,12 @@ export const ORDER_BY_HAND: OrderStructure = {
   may: { change: true },
 }
 
+/** owr-s3-fin3 (finish audit row 21; prototype rules.js:130): two routes made on ONE product for ONE customer, as the page hands them to the view. */
+export const CUSTOMER_ROUTES: NonNullable<OrderStructuresViewModel['customerRoutes']> = [
+  { id: 'route-alpha', words: 'Touring jacket · Brand Alpha', href: '/w/demo/products/styles/style-jacket?tab=routing&rev=rev-jacket-2' },
+  { id: 'route-beta', words: 'Race gloves · Brand Beta', href: '/w/demo/products/styles/style-gloves?tab=routing&rev=rev-gloves-1' },
+]
+
 const page = (over: Partial<OrderStructuresViewModel> = {}): OrderStructuresViewModel => ({
   state: 'ready',
   problem: null,
@@ -143,5 +149,7 @@ export const designScreen = defineDesignScreen<OrderStructuresViewModel>({
     { id: 'manager', label: 'The production manager: makes structures, reads rules', model: page({ may: { manage: true, write: false } }) },
     { id: 'failed', label: 'Not read', model: page({ state: 'failed', structures: null, rules: null, problem: 'error.offline' }) },
     { id: 'no-changes', label: 'Nothing changed yet: no "Changes" section (as the prototype)', model: page({ changes: { count: 0, changes: [] } }) },
+    // owr-s3-fin3 (finish audit row 21; prototype rules.js:130): the last block, after "Changes".
+    { id: 'customer-routes', label: 'Two routes made on ONE product for ONE customer: the info note after "Changes", each a link to the product\'s routing', model: page({ customerRoutes: CUSTOMER_ROUTES }) },
   ],
 })

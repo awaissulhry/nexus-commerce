@@ -666,8 +666,6 @@ export interface PersonWindowModel {
   readonly ownEdit?: boolean
   /** owb-ss-lm3h: the office's role names to pick from (GET /auth/roles, roles.view); absent / empty: the role is typed. */
   readonly roles?: readonly string[] | null
-  /** owb-ss-lm3h: "A new role…" — Admin › Roles (its New role window). */
-  readonly newRoleHref?: string | null
   readonly name: string
   readonly draft: PersonDraft | null
   /** The phone field (the personal right). */
@@ -711,8 +709,8 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
                 <b>{model.name}</b>
               </span>
               {model.roles && model.roles.length > 0 ? (
-                // owb-ss-lm3h (prototype personBody "Change the role" + "A new role…"): the office's roles to pick from; a role of the
-                // person's own that is not in the list stays chosen; "A new role…" is Admin › Roles (its New role window).
+                // owb-ss-lm3h (prototype org.js:249 "The role"): the office's roles to pick from; a role of the person's own that is not in
+                // the list stays chosen. owr-s3-fin3 (finish audit row 8): "A new role…" is the profile's Role section (org.js:175), not here.
                 <div className="fw-fs-field">
                   <label className="fw-fs-field">
                     <span className="fw-fs-label">{t('person.role')}</span>
@@ -725,16 +723,6 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
                       ))}
                     </Select>
                   </label>
-                  {model.newRoleHref ? (
-                    <span className="fw-fs-acts">
-                      <Button size="sm" asChild className="fw-fs-sbtn">
-                        <Link href={model.newRoleHref}>
-                          <Plus size={14} aria-hidden />
-                          {t('person.newRole')}
-                        </Link>
-                      </Button>
-                    </span>
-                  ) : null}
                 </div>
               ) : (
                 <Field label={t('person.role')} hint={t('person.roleHint')}>

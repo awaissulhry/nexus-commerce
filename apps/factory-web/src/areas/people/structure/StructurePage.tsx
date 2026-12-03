@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { pictureReader } from '../../../lib/record-picture/api'
 import { departmentOfAnswer, type DepartmentAnswer } from '../../../lib/department/model'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
-import { getProductionCustomers } from '../../production/_shared/customer/use-customers'
 import { listRoles } from '../../admin/shared/api'
 import { applyMoves, createEmployee, listLoans, setTeamLead, startLeaving } from '../_shared/api'
 // owr-s3-5 step 4 (R6 B8): a person's own facts through the generic fields read and write (record type EMPLOYEE).
@@ -18,20 +18,21 @@ import { problemKeyOf } from '../../production/teams/model'
 import {
   applyReadyMade,
   closeUnit,
-  createUnit,
   getEmployeeFacts,
   getOwnFacts,
   getEmployeeCanWorkIn,
+  getEmployeeDepartments,
+  putEmployeeDepartments,
   getStructure,
   getUnit,
   mergeUnits,
   moveUnit,
   patchEmployee,
-  patchUnit,
   personHistory,
   previewReadyMade,
   READY_MADE,
   unitHistory,
+  type EmployeeDepartments,
   type EmployeeFacts,
   type HistoryRow,
   type ReadyMade,
@@ -47,7 +48,6 @@ import {
   closeBlockersOf,
   isAsk,
   keepMerge,
-  leaderChanged,
   leftRowOf,
   mergeBodyOf,
   mergeCandidatesOf,
@@ -58,16 +58,12 @@ import {
   moveAskOf,
   moveChoicesOf,
   moveTargetsOf,
-  newUnitDraftOf,
-  newUnitParentOf,
   openOrdersOf,
   personBodyOf,
   personDraftOf,
   personFlagsOf,
+  roleMeaningOf,
   personHeldOf,
-  pickColour,
-  pickIcon,
-  pickLetters,
   HISTORY_RIGHT,
   LEAVERS_RIGHT,
   LOANS_RIGHT,
@@ -76,7 +72,6 @@ import {
   ownFactsOf,
   takeOutHeldOf,
   MEMBERS_READ_MAX,
-  SKILLS_RIGHT,
   personTabsOf,
   STRUCTURE_NS,
   structureHref,
@@ -84,19 +79,13 @@ import {
   tabOf,
   termsOf,
   tickMerge,
-  toggleWorksFor,
   treeOf,
-  unitBodyOf,
-  unitDraftOf,
-  unitHeldOf,
   unitTabsOf,
-  withLeader,
   type AddDraft,
   type Drag,
   type MergeDraft,
   type MoveAsk,
   type PersonDraft,
-  type UnitDraft,
   type Words,
 } from './model'
 import { PersonProfileView } from './view/PersonProfileView'
@@ -106,6 +95,10 @@ import { BOARD_NS } from '../../production/teams/model'
 import { useLendWindow } from '../../production/teams/use-lend'
 import { LendWindow } from '../../production/teams/view/LendWindow'
 import { UnitProfileView } from './view/UnitProfileView'
+// owr-s3-fin3 (finish audit row 19): the unit window's state and save, shared with the Teams page
+import { useUnitWindow } from './use-unit-window'
+import { useNewRole } from './use-new-role'
+import { NewRoleWindow } from './view/NewRoleWindow'
 
 /**
  * `/w/<company>/people/structure` (owb-ss8 8.1 + 8.2; design § 5zb, § 5zd; prototype org.js) — People › Factory structure's container.
@@ -116,7 +109,8 @@ import { UnitProfileView } from './view/UnitProfileView'
  */
 export function StructurePage() {
   return (
-    <WithMessages namespaces={[STRUCTURE_NS, BOARD_NS, /* owr-s3-15: the section kit's ⓘ is named in the `orders` words ("About …") */ 'orders']}>
+    // owr-s3-fin3 (row 8): "A new role" speaks Admin's refusals and its fresh code ('admin', 'admin-security-depth')
+    <WithMessages namespaces={[STRUCTURE_NS, BOARD_NS, 'admin', 'admin-security-depth', /* owr-s3-15: the section kit's ⓘ is named in the `orders` words ("About …") */ 'orders']}>
       <StructureContainer />
     </WithMessages>
   )
@@ -145,10 +139,12 @@ function StructureContainer() {
   // fields Edit the profile types (GET /fields/values/EMPLOYEE/:id); null: not read, or none to read.
   const [ownRows, setOwnRows] = useState<readonly { label: string; value: string }[] | null>(null)
   const [own, setOwn] = useState<RecordValues | null>(null)
-  // owb-ss-lm3e: "Can work in" — owr-s3-fin1: the departments of the open person (today's skills read names them, people.skills.view);
-  // null: not read / no right.
-  const [skills, setSkills] = useState<readonly DepartmentAnswer[] | null>(null)
-  const skillsRight = session.permissions.includes(SKILLS_RIGHT)
+  // owb-ss-lm3e: "Can work in" — owr-s3-fin3 (Way B): the departments of the open person, their own fact (people.view reads; the reader
+  // who may change them is offered every open department); null: not read / no right.
+  const [departments, setDepartments] = useState<EmployeeDepartments | null>(null)
+  const readPictures = useMemo(() => pictureReader(api), [api]) // owr-s3-fin3 (row 12): the Work tab's order pictures
+  const [departmentsBusy, setDepartmentsBusy] = useState(false)
+  const skillsRight = session.permissions.includes(HISTORY_RIGHT)
   // owb-ss-lm3h (prototype People tab): each member's departments (owr-s3-fin1) and today's loan, read for the open unit's People tab only.
   const [unitPeople, setUnitPeople] = useState<{ canWorkIn: ReadonlyMap<string, readonly DepartmentAnswer[]> | null; loans: ReadonlyMap<string, { to: string; until: string }> | null }>({ canWorkIn: null, loans: null })
   const [history, setHistory] = useState<{ rows: readonly HistoryRow[] | null; problem: string | null }>({ rows: null, problem: null })
@@ -191,9 +187,9 @@ function StructureContainer() {
         .then(setOwn)
         .catch(() => setOwn(null))
       if (skillsRight)
-        getEmployeeCanWorkIn(api, terms.person)
-          .then(setSkills)
-          .catch(() => setSkills(null))
+        getEmployeeDepartments(api, terms.person)
+          .then(setDepartments)
+          .catch(() => setDepartments(null))
       if (terms.tab === 'history' && historyRight)
         personHistory(api, terms.person)
           .then((rows) => setHistory({ rows, problem: null }))
@@ -201,7 +197,11 @@ function StructureContainer() {
     }
   }, [api, terms.unit, terms.person, terms.tab, historyRight, skillsRight])
 
-  const peopleOf = unit.value && terms.tab === 'people' ? unit.value : null
+  // owr-s3-fin2 (audit row 10; org.js:132, :136): the Overview's At a glance names the departments its people can work in, so the
+  // members' departments are read on the Overview too (the loans only for the People tab).
+  const unitTab = tabOf(terms.tab, unitTabsOf(historyRight))
+  const peopleOf = unit.value && (unitTab === 'people' || unitTab === 'overview') ? unit.value : null
+  const loansToo = unitTab === 'people'
   useEffect(() => {
     setUnitPeople({ canWorkIn: null, loans: null })
     if (!peopleOf) return
@@ -210,14 +210,14 @@ function StructureContainer() {
     if (skillsRight)
       Promise.all(members.map((row) => getEmployeeCanWorkIn(api, row.employeeId).then((departments) => [row.employeeId, departments] as const).catch(() => [row.employeeId, [] as readonly DepartmentAnswer[]] as const)))
         .then((pairs) => alive && setUnitPeople((current) => ({ ...current, canWorkIn: new Map(pairs) })))
-    if (historyRight)
+    if (historyRight && loansToo)
       listLoans(api, { siteId: peopleOf.siteId })
         .then((answer) => alive && setUnitPeople((current) => ({ ...current, loans: new Map(answer.loans.filter((loan) => loan.state !== 'ENDED' && members.some((row) => row.employeeId === loan.employeeId)).map((loan) => [loan.employeeId, { to: loan.toTeam?.name ?? loan.toLine.name, until: loan.endsAt }])) })))
         .catch(() => undefined)
     return () => {
       alive = false
     }
-  }, [peopleOf, api, skillsRight, historyRight])
+  }, [peopleOf, loansToo, api, skillsRight, historyRight])
 
   useEffect(() => loadStructure(), [loadStructure])
   useEffect(() => {
@@ -225,7 +225,7 @@ function StructureContainer() {
     setFacts(EMPTY)
     setOwnRows(null)
     setOwn(null)
-    setSkills(null)
+    setDepartments(null)
     loadProfile()
   }, [loadProfile])
 
@@ -237,34 +237,30 @@ function StructureContainer() {
   const go = useCallback((next: Parameters<typeof structureHref>[1]) => router.push(structureHref(path, next), { scroll: false }), [router, path])
 
   // ---- Edit the profile / A new unit ----
-  const [unitWin, setUnitWin] = useState<{ draft: UnitDraft | null; record: UnitRecord | null; busy: boolean; problem: string | null }>({ draft: null, record: null, busy: false, problem: null })
-  // owr-b-44: ONE key per New unit window — every press of Save sends it, so the API makes the unit once (a second press replays it).
-  const newUnitKey = useRef(newIdempotencyKey())
-  const [customers, setCustomers] = useState<readonly { id: string; name: string }[] | null>(null)
-  const readCustomers = useCallback(() => {
-    if (customers) return
-    getProductionCustomers(api, 'work-orders')
-      .then((answer) => setCustomers(answer.customers.map((party) => ({ id: party.id, name: party.name }))))
-      .catch(() => setCustomers([]))
-  }, [api, customers])
-  const openNewUnit = useCallback(
-    (parentId: string | null, takesOrders = false) => {
-      const parent = parentId ? tree?.byId.get(parentId)?.unit : null
-      const siteId = parent?.siteId ?? scope.siteId ?? tree?.roots[0]?.unit.siteId ?? scope.sites[0]?.id ?? ''
-      // owr-s3-15 (org.js:184 oeInit): under the unit asked for, else the first unit at the top that is no team; none: the top
-      newUnitKey.current = newIdempotencyKey()
-      setUnitWin({ draft: newUnitDraftOf({ siteId, parentId: newUnitParentOf(tree, parentId), takesOrders, count: tree?.order.length ?? 0, kindWord: t('kind.GROUP') }), record: null, busy: false, problem: null })
-      readCustomers()
+  // owr-s3-fin3 (finish audit row 19; prototype teams.js:154, :64, org.js:285, :294-295): the window is ONE hook (use-unit-window.ts),
+  // shared with the Teams page, whose New team… and pencil open it over the Teams page now. Made: the new unit's People tab; saved: read again.
+  const unitWindow = useUnitWindow(api, {
+    tree,
+    scope,
+    groupWord: t('kind.GROUP'),
+    factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null,
+    onMade: (id, name) => {
+      setNotice({ key: 'notice.made', params: { name } })
+      loadStructure()
+      go({ unit: id, tab: 'people' })
     },
-    [tree, scope.siteId, scope.sites, readCustomers, t],
-  )
+    onSaved: () => {
+      setNotice({ key: 'notice.saved' })
+      reload()
+    },
+  })
+  const { openNew: openNewUnit, openEdit } = unitWindow
   const openEditUnit = useCallback(() => {
     if (!unit.value) return
-    setUnitWin({ draft: unitDraftOf(unit.value), record: unit.value, busy: false, problem: null })
-    readCustomers()
-  }, [unit.value, readCustomers])
+    openEdit(unit.value)
+  }, [unit.value, openEdit])
 
-  // ?new=team (the Teams page's "New team…"): once, when the structure is read and the person may change it.
+  // ?new=team (an address; the Teams page's "New team…" opens the window itself since owr-s3-fin3): once, when the structure is read and the person may change it.
   const newDone = useRef(false)
   useEffect(() => {
     if (!terms.newTeam || newDone.current || !tree || !rights.manage) return
@@ -273,7 +269,7 @@ function StructureContainer() {
     router.replace(structureHref(path, { view: terms.view }), { scroll: false })
   }, [terms.newTeam, terms.view, tree, rights.manage, openNewUnit, router, path])
 
-  // owb-ss-lm3c: ?unit=<id>&edit=1 (the Teams page's pencil): "Edit the profile" once, when the unit is read and the person may change it.
+  // owb-ss-lm3c: ?unit=<id>&edit=1 (an address; the Teams page's pencil opens the window itself since owr-s3-fin3): "Edit the profile" once, when the unit is read and the person may change it.
   const editDone = useRef(false)
   useEffect(() => {
     if (!terms.edit || editDone.current || !unit.value || unit.value.id !== terms.unit || !rights.manage) return
@@ -282,32 +278,14 @@ function StructureContainer() {
     router.replace(structureHref(path, { unit: terms.unit, tab: terms.tab }), { scroll: false })
   }, [terms.edit, terms.unit, terms.tab, unit.value, rights.manage, openEditUnit, router, path])
 
-  const setUnitDraft = (next: (draft: UnitDraft) => UnitDraft) => setUnitWin((current) => (current.draft && !current.busy ? { ...current, draft: next(current.draft), problem: null } : current))
-  const otherNames = (tree?.order ?? []).filter((node) => node.unit.id !== unitWin.draft?.id).map((node) => node.unit.name)
-  const unitHeld = unitWin.draft ? unitHeldOf(unitWin.draft, otherNames) : null
-  const saveUnit = async () => {
-    const draft = unitWin.draft
-    if (!draft || unitWin.busy || unitHeld) return
-    setUnitWin((current) => ({ ...current, busy: true, problem: null }))
-    try {
-      if (draft.id === null) {
-        const made = await createUnit(api, { ...unitBodyOf(draft), siteId: draft.siteId, parentId: draft.parentId }, newUnitKey.current)
-        setUnitWin({ draft: null, record: null, busy: false, problem: null })
-        setNotice({ key: 'notice.made', params: { name: draft.name.trim() } })
-        loadStructure()
-        go({ unit: made.id, tab: 'people' })
-      } else {
-        let version = draft.version
-        if (leaderChanged(draft, unitWin.record)) version = (await setTeamLead(api, draft.id, { version, employeeId: draft.leaderId })).version
-        await patchUnit(api, draft.id, { ...unitBodyOf(draft), version })
-        setUnitWin({ draft: null, record: null, busy: false, problem: null })
-        setNotice({ key: 'notice.saved' })
-        reload()
-      }
-    } catch (error) {
-      setUnitWin((current) => ({ ...current, busy: false, problem: problemKeyOf(error, true) }))
-    }
-  }
+  // owr-s3-fin3 (row 19; org.js:295): a team made on the Teams page lands here — its People tab — with "X is made. Add its people now." once.
+  const madeDone = useRef(false)
+  useEffect(() => {
+    if (!terms.made || madeDone.current || !unit.value || unit.value.id !== terms.unit) return
+    madeDone.current = true
+    setNotice({ key: 'notice.made', params: { name: unit.value.name } })
+    router.replace(structureHref(path, { unit: terms.unit, tab: terms.tab }), { scroll: false })
+  }, [terms.made, terms.unit, terms.tab, unit.value, router, path])
 
   // ---- Move (drag or Move…) ----
   const [moveWin, setMoveWin] = useState<{ drag: Drag | null; ask: MoveAsk | null; refusal: Words | null; query: string; busy: boolean; problem: string | null }>({ drag: null, ask: null, refusal: null, query: '', busy: false, problem: null })
@@ -457,15 +435,42 @@ function StructureContainer() {
     }
   }
   const [addWin, setAddWin] = useState<{ draft: AddDraft | null; busy: boolean; problem: string | null }>({ draft: null, busy: false, problem: null })
-  // owb-ss-lm3h: the office's roles for Edit the person's role select (roles.view), read when the window opens.
+  // owb-ss-lm3h: the office's roles for Edit the person's role select (roles.view), read when the window opens — owr-s3-fin3 (finish audit
+  // row 8; org.js:174-175): and when a person's profile shows (the Role answer's meaning, the inline "Change the role").
   const rolesRight = session.permissions.includes('roles.view')
-  const [roleNames, setRoleNames] = useState<readonly string[] | null>(null)
+  const [officeRoles, setOfficeRoles] = useState<Awaited<ReturnType<typeof listRoles>> | null>(null)
+  const roleNames = useMemo(() => (officeRoles ? officeRoles.map((role) => role.name).sort((x, y) => x.localeCompare(y)) : null), [officeRoles])
   useEffect(() => {
-    if ((!personWin.draft && !addWin.draft) || !rolesRight || roleNames) return
+    if ((!personWin.draft && !addWin.draft && !terms.person) || !rolesRight || officeRoles) return
     listRoles(api)
-      .then((roles) => setRoleNames(roles.map((role) => role.name).sort((x, y) => x.localeCompare(y))))
-      .catch(() => setRoleNames([]))
-  }, [personWin.draft, addWin.draft, rolesRight, roleNames, api])
+      .then(setOfficeRoles)
+      .catch(() => setOfficeRoles([]))
+  }, [personWin.draft, addWin.draft, terms.person, rolesRight, officeRoles, api])
+  // owr-s3-fin3 (row 8; org.js:325 personRole): the person takes a role from the inline select — today's PATCH of the person (its version).
+  const [roleBusy, setRoleBusy] = useState(false)
+  const setRole = async (role: string, made = false) => {
+    const person = facts.value
+    if (!person || person.id !== terms.person || roleBusy || (!made && (person.jobRole ?? '') === role)) return
+    setRoleBusy(true)
+    try {
+      await patchEmployee(api, person.id, { version: person.version, jobRole: role.trim() || null })
+      setNotice(made ? { key: 'notice.roleMade', params: { name: role } } : { key: 'notice.role', params: { name: person.name, role } })
+      reload()
+    } catch (error) {
+      setNotice({ key: problemKeyOf(error, true) })
+    } finally {
+      setRoleBusy(false)
+    }
+  }
+  // owr-s3-fin3 (row 8; org.js:259 `rnew`, :326 roleAdd): "A new role" on Admin's own command; made → the person takes it, the roles re-read.
+  const newRole = useNewRole(api, {
+    takenNames: officeRoles?.map((role) => role.name) ?? [],
+    takenKeys: officeRoles?.map((role) => role.key) ?? [],
+    onMade: (name) => {
+      setOfficeRoles(null)
+      void setRole(name, true)
+    },
+  })
   const setAdd = (patch: Partial<AddDraft>) => setAddWin((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, ...patch }, problem: null } : current))
   const doAdd = async () => {
     const draft = addWin.draft
@@ -482,6 +487,23 @@ function StructureContainer() {
       setAddWin((current) => ({ ...current, busy: false, problem: problemKeyOf(error, true) }))
     }
   }
+  // owr-s3-fin3 (Way B; prototype org.js:177, :328 personSkill): one press turns a department on or off for the person
+  const toggleDepartment = async (departmentId: string) => {
+    const employeeId = terms.person
+    if (!employeeId || !departments?.may.change || departmentsBusy) return
+    const now = departments.departments.map((row) => row.id)
+    const next = now.includes(departmentId) ? now.filter((id) => id !== departmentId) : [...now, departmentId]
+    setDepartmentsBusy(true)
+    try {
+      setDepartments(await putEmployeeDepartments(api, employeeId, next))
+      if (terms.tab === 'history' && historyRight) personHistory(api, employeeId).then((rows) => setHistory({ rows, problem: null })).catch(() => undefined)
+    } catch (error) {
+      setNotice({ key: problemKeyOf(error, true) })
+    } finally {
+      setDepartmentsBusy(false)
+    }
+  }
+
   const makeLeader = async (employeeId: string, unitId: string | null = terms.unit) => {
     if (!unitId) return
     try {
@@ -497,26 +519,7 @@ function StructureContainer() {
   // ---- the faces ----
   const windows = (
     <>
-      <UnitWindow
-        model={{ open: unitWin.draft !== null, draft: unitWin.draft, record: unitWin.record, parentName: unitWin.draft?.parentId ? (tree?.byId.get(unitWin.draft.parentId)?.unit.name ?? null) : null, customers, factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null, held: unitHeld, busy: unitWin.busy, problem: unitWin.problem }}
-        actions={{
-          onClose: () => setUnitWin((current) => (current.busy ? current : { draft: null, record: null, busy: false, problem: null })),
-          onTeam: (team) => setUnitDraft((draft) => ({ ...draft, takesOrders: team, kindWord: team ? '' : draft.kindWord || t('kind.GROUP') })),
-          onName: (name) => setUnitDraft((draft) => ({ ...draft, name })),
-          onKind: (kindWord) => setUnitDraft((draft) => ({ ...draft, kindWord })),
-          onAbout: (about) => setUnitDraft((draft) => ({ ...draft, about })),
-          onLetters: () => setUnitDraft((draft) => ({ ...draft, picture: pickLetters(draft.picture) })),
-          onIcon: (icon) => setUnitDraft((draft) => ({ ...draft, picture: pickIcon(draft.picture, icon) })),
-          onColour: (colour) => setUnitDraft((draft) => ({ ...draft, picture: pickColour(draft.picture, colour) })),
-          onLeader: (employeeId) => setUnitDraft((draft) => withLeader(draft, employeeId)),
-          onStandIn: (employeeId) => setUnitDraft((draft) => ({ ...draft, standInId: employeeId, standInUntil: employeeId ? draft.standInUntil : '' })),
-          onStandInUntil: (day) => setUnitDraft((draft) => ({ ...draft, standInUntil: day })),
-          onWorksFor: (partyId) => setUnitDraft((draft) => toggleWorksFor(draft, partyId)),
-          onMax: (maxBaskets) => setUnitDraft((draft) => ({ ...draft, maxBaskets })),
-          onTakesNew: (takesNewOrders) => setUnitDraft((draft) => ({ ...draft, takesNewOrders })),
-          onSave: () => void saveUnit(),
-        }}
-      />
+      <UnitWindow model={unitWindow.model} actions={unitWindow.actions} />
       <MoveWindow
         model={{ open: moveWin.drag !== null, drag: moveWin.drag, name: nameOf(moveWin.drag), ask: moveWin.ask, refusal: moveWin.refusal, targets: tree && moveWin.drag ? moveTargetsOf(tree, moveWin.drag) : { top: false, units: [] }, choices: tree && moveWin.drag ? moveChoicesOf(tree, moveWin.drag) : [], query: moveWin.query, busy: moveWin.busy, problem: moveWin.problem }}
         actions={{
@@ -553,7 +556,7 @@ function StructureContainer() {
       />
       <ReadyMadeWindow model={{ ...ready, inUse: readyInUse }} onClose={() => setReady((current) => (current.busy ? current : { open: false, pick: null, preview: null, reading: false, busy: false, problem: null }))} onPick={pickReady} onApply={() => void doReady()} />
       <PersonWindow
-        model={{ open: personWin.draft !== null, name: facts.value?.name ?? '', roles: roleNames, newRoleHref: rolesRight ? `${prefix}/admin/roles` : null, draft: personWin.draft, phone: rights.phone, held: personWin.draft ? (personHeldOf(personWin.draft) ?? ownFactsHeldOf(ownTyped)) : null, busy: personWin.busy, problem: personWin.problem, ownFacts, ownTyped, ownEdit, factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null }}
+        model={{ open: personWin.draft !== null, name: facts.value?.name ?? '', roles: roleNames, draft: personWin.draft, phone: rights.phone, held: personWin.draft ? (personHeldOf(personWin.draft) ?? ownFactsHeldOf(ownTyped)) : null, busy: personWin.busy, problem: personWin.problem, ownFacts, ownTyped, ownEdit, factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null }}
         actions={{
           onClose: () => setPersonWin((current) => (current.busy ? current : { draft: null, busy: false, problem: null })),
           onRole: (role) => setPerson({ role }),
@@ -592,6 +595,7 @@ function StructureContainer() {
             prefix,
             tab: tabOf(terms.tab, unitTabsOf(historyRight)),
             historyTab: historyRight,
+            readPictures, // owr-s3-fin3 (row 12): the Work tab's order pictures
             canWorkIn: unitPeople.canWorkIn ? new Map([...unitPeople.canWorkIn].map(([employeeId, rows]) => [employeeId, rows.map((row) => departmentOfAnswer(row, locale))] as const)) : null,
             loans: unitPeople.loans,
             state: unit.value ? 'ready' : unit.problem ? 'failed' : 'reading',
@@ -650,15 +654,26 @@ function StructureContainer() {
             edit: rights.editPerson && !left,
             move: peopleRight && !left,
             notice,
-            canWorkIn: skillsRight ? (skills ? skills.map((row) => departmentOfAnswer(row, locale)) : null) : undefined,
+            canWorkIn: skillsRight ? (departments ? departments.departments.map((row) => departmentOfAnswer(row, locale)) : null) : undefined,
+            // owr-s3-fin3: every open department as a button, for the reader who may press them (people.employees.manage)
+            departmentsOffered: departments?.may.change && departments.offered ? departments.offered.map((row) => departmentOfAnswer(row, locale)) : null,
+            departmentsBusy,
             lend: Boolean(row && home?.takesOrders && !row.isLeader && !left && session.permissions.includes(LOANS_RIGHT)),
             takeOut: Boolean(row) && !left && session.permissions.includes(LEAVERS_RIGHT),
             ownFacts: ownRows ?? [],
+            // owr-s3-fin3 (finish audit row 8; org.js:174-175)
+            roleMeaning: row ? roleMeaningOf(officeRoles, row.role, (like) => t('role.own', { like })) : null,
+            roles: rights.editPerson && rolesRight && roleNames && roleNames.length > 0 ? roleNames : null,
+            roleBusy,
+            newRole: session.permissions.includes('roles.manage'),
           }}
           actions={{
             onRetry: reload,
+            onRole: (role) => void setRole(role),
+            onNewRole: newRole.open,
             onLend: () => row && lend.open({ employeeId: row.employeeId, name: row.name }, row.unitId),
             onTakeOut: () => setTakeOut({ open: true, lastDay: today, busy: false, problem: null }),
+            onDepartment: (departmentId) => void toggleDepartment(departmentId),
             onEdit: () => {
               if (!facts.value) return
               setOwnTyped({})
@@ -670,6 +685,7 @@ function StructureContainer() {
           }}
         />
         {windows}
+        <NewRoleWindow model={newRole.model} actions={newRole.actions} stepUp={newRole.stepUp} />
         <LendWindow model={lend.model} actions={lend.actions} />
         {row ? (
           <TakeOutWindow

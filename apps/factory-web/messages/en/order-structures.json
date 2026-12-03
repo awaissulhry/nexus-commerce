@@ -115,7 +115,7 @@
   "category": {
     "JACKET": "Jacket",
     "TROUSERS": "Trousers",
-    "SUIT": "Suit",
+    "SUIT": "Race suit",
     "GLOVES": "Gloves",
     "VEST": "Vest",
     "OTHER": "Other"
@@ -174,7 +174,7 @@
     "close": "Close this structure",
     "copy": "Copy",
     "newRule": "New rule with it…",
-    "readOnly": "You read this structure. The production manager changes its team and its people. You choose which orders use it: with a rule, or on one order.",
+    "readOnly": "You read this structure. The production manager changes its route and its team. You choose which orders use it: with a rule, or on one order.",
     "name": "Its name",
     "nameHint": "For example: Apex Moto Club · club jackets",
     "steps": "1 · The route",
@@ -294,7 +294,7 @@
   "categoryMany": {
     "JACKET": "the jackets",
     "TROUSERS": "the trousers",
-    "SUIT": "the suits",
+    "SUIT": "the race suits",
     "GLOVES": "the gloves",
     "VEST": "the vests",
     "OTHER": "the other pieces"
@@ -355,5 +355,9 @@
   },
   "route": {
     "unknownDept": "Step {n}"
+  },
+  "customerRoutes": {
+    "lead_one": "{count} route made on ONE product for ONE customer is read before these rules:",
+    "lead_other": "{count} routes made on ONE product for ONE customer are read before these rules:"
   }
 }

@@ -30,6 +30,8 @@
     },
     "codeRule": "Each piece keeps the scan code on one printed page at least.",
     "codeRuleWhy": "Each loose sheet carries the code, so no sheet gets lost.",
+    "noPageKeepsCard": "A piece with no page that prints keeps its code on the basket card.",
+    "codeOnCard": "the basket card only",
     "codeTap": "Tap a page to drag its code or to change its size.",
     "placedByPerson_one": "{count} design page placed by a person.",
     "placedByPerson_other": "{count} design pages placed by a person.",
@@ -62,6 +64,10 @@
     "busy": "Working on it…"
   },
   "again": {
+    "done": "Printed again: {pages} and {cards}. The scan codes are the same.",
+    "doneTold_one": "{count} basket on the floor says “The design changed”.",
+    "doneTold_other": "{count} baskets on the floor say “The design changed”.",
+    "doneSolved": "The worker who lost the page is told.",
     "title": "Print again",
     "act": "Print again",
     "actCount": "Print again · {pages}, {cards}",

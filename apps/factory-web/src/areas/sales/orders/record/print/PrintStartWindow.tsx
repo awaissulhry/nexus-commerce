@@ -37,6 +37,11 @@ export interface PrintStartWindowProps {
   readonly companyId: string
   /** The order (SalesOrder id). */
   readonly orderId: string
+  /**
+   * owr-s3-fin2 (audit row 48; app.js:166): the print is made and its sheet closed — the page says "The pages and the cards are printed.
+   * The baskets start at …" (the first department of each line's route, once each; none known: an empty list) and may open Production.
+   */
+  readonly onStarted?: (said: { readonly departments: readonly string[]; readonly cards: boolean }) => void
 }
 
 export function PrintStartWindow(props: PrintStartWindowProps): ReactElement | null {
@@ -48,7 +53,7 @@ export function PrintStartWindow(props: PrintStartWindowProps): ReactElement | n
   )
 }
 
-function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps): ReactElement {
+function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartWindowProps): ReactElement {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const may = useMemo(() => mayPrintOf(session.permissions), [session.permissions])
@@ -63,7 +68,8 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
   const [placements, setPlacements] = useState<readonly Placement[]>([])
   // owr-s3-6 (COVERAGE O2): the code's places on the measurement pages (their own rows); Place the scan code opens on the page tapped.
   const [measurePlacements, setMeasurePlacements] = useState<readonly Placement[]>([])
-  const [routeNos, setRouteNos] = useState<readonly number[]>([])
+  // owr-s3-fin2 (audit row 48): every line's route (its departments' numbers), not only the first: where the baskets start
+  const [routes, setRoutes] = useState<ReadonlyMap<string, readonly number[]>>(new Map())
   const [placing, setPlacing] = useState<{ readonly salesOrderLineId: string; readonly kind: 'DESIGN' | 'MEASUREMENTS' } | null>(null)
   const { departments } = useDepartments(api)
 
@@ -98,18 +104,28 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
     readLineRoutes(api, orderId)
       .then((answer) => {
         if (!live) return
-        const line = answer.lines.find((entry) => entry.lineId === firstLine)
-        setRouteNos(line ? line.steps.map((step) => step.number) : [])
+        setRoutes(new Map(answer.lines.map((entry) => [entry.lineId, entry.steps.map((step) => step.number)] as const)))
       })
       .catch(() => undefined)
     return () => {
       live = false
     }
   }, [api, orderId, firstLine])
+  const routeNos = useMemo(() => (firstLine ? (routes.get(firstLine) ?? []) : []), [routes, firstLine])
   const sampleSteps = useMemo(() => [...new Set(routeNos)].flatMap((no): Department[] => {
     const dept = departmentByNo(departments, no)
     return dept ? [dept] : []
   }), [routeNos, departments])
+  // owr-s3-fin2 (audit row 48; app.js:166 `basketsOf(arg).map(b => STG(routeStages(b)[0]).en)`): the department each line's baskets start
+  // at, once each, in the lines' order
+  const startsAt = useMemo(() => {
+    const lines = preview ? (preview.baskets.lines.length > 0 ? preview.baskets.lines.map((line) => line.salesOrderLineId) : preview.pages.map((page) => page.salesOrderLineId)) : []
+    return [...new Set(lines.flatMap((lineId) => {
+      const no = routes.get(lineId)?.[0]
+      const dept = no === undefined ? null : departmentByNo(departments, no)
+      return dept ? [dept.name] : []
+    }))]
+  }, [preview, routes, departments])
 
   // Each page drawn once, small (a PDF's first page, or the picture as it is); owr-s3-25 (26A): and each piece's garment picture.
   const drawn = useDrawnPages(
@@ -155,8 +171,19 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
     }
   }
 
-  // Started: the print sheet of the new print over the page; closing it closes the window.
-  if (printId) return <PrintSheet api={api} orderId={orderId} printId={printId} onClose={onClose} />
+  // Started: the print sheet of the new print over the page; closing it closes the window (owr-s3-fin2, row 48: and says where it starts).
+  if (printId)
+    return (
+      <PrintSheet
+        api={api}
+        orderId={orderId}
+        printId={printId}
+        onClose={() => {
+          onStarted?.({ departments: startsAt, cards: preview?.basketsAtPrint === true })
+          onClose()
+        }}
+      />
+    )
 
   const model: PrintStartViewModel = {
     open,

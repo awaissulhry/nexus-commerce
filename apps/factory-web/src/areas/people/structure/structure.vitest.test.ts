@@ -279,7 +279,7 @@ describe('8.2 the windows — merge, close, the picture, the profile, the person
     expect(termsOf(new URLSearchParams('unit=t-noor&edit=1')).edit).toBe(true)
     expect(termsOf(new URLSearchParams('edit=1')).edit).toBe(false)
     const terms = termsOf(new URLSearchParams('person=e-omar&tab=history&new=team'))
-    expect(terms).toEqual({ view: null, unit: null, person: 'e-omar', tab: 'history', newTeam: true, edit: false })
+    expect(terms).toEqual({ view: null, unit: null, person: 'e-omar', tab: 'history', newTeam: true, edit: false, made: false })
     expect(tabOf('work', UNIT_TABS)).toBe('work')
     expect(tabOf('money', UNIT_TABS)).toBe('overview')
     // owr-b-47: Employee.phone exists — the personal right shows the phone field again.
@@ -422,7 +422,7 @@ describe('owb-ss-lm3e look match: section marks, window tiles, the person band, 
     const windows = source('./view/StructureWindows.tsx')
     for (const tile of ['icon={isNew ? Plus : Pencil}', 'icon={ArrowRightLeft}', 'icon={Layers}', 'icon={Lock}', 'icon={Pencil} tone="blue"', 'icon={UserCheck} tone="emerald"', 'icon={X} tone="red"']) expect(windows, tile).toContain(tile)
     expect(source('../../production/teams/view/GiveTeamsWindow.tsx')).toContain('icon={Users}')
-    expect(source('../../production/teams/view/LendWindow.tsx')).toContain('icon={Info} tone="slate"')
+    expect(source('../../production/teams/view/LendWindow.tsx')).toMatch(/icon=\{Info\}\s+tone="slate"/) // owr-s3-fin2: its props one a line
     expect(source('../../production/teams/view/GiveTeamsWindow.tsx')).toContain("' is-wide'")
     expect(source('../../production/teams/teams.css')).toContain('.fw-tm-row.is-wide .fw-tm-row-acts')
   })
@@ -521,7 +521,9 @@ describe('owb-ss-lm3h look match: People table columns, Move every unit, New ord
     expect(windows).toContain("{ words: t('profile.merge'), onAct: onMerge")
     expect(windows).toContain("model.tree ? model.tree.order : model.candidates")
     expect(windows).toContain("t('add.ownRole')")
-    expect(windows).toContain("t('person.newRole')")
+    // owr-s3-fin3 (finish audit row 8): "A new role…" is the profile's Role section (org.js:175), no more Edit the profile's
+    expect(windows).not.toContain("t('person.newRole')")
+    expect(source('./view/PersonProfileView.tsx')).toContain("t('person.newRole')")
     expect(source('./StructurePage.tsx')).toContain('previewReadyMade(api, kind).then((answer) => ({ kind, same: answer.rows.length === 0 }))')
     expect(windowsScreen.cases.find((item) => item.id === 'ready')!.model).toMatchObject({ kind: 'ready', model: { inUse: 'SUPERVISORS' } })
   })
@@ -542,7 +544,10 @@ describe('walls and seams', () => {
 
   it('the team window of Employees › Teams opens the shared profile; the Teams page\'s New team opens A new unit as a team', () => {
     expect(source('../employees/teams/view/TeamWindow.tsx')).toContain('<OpenProfileLink prefix={prefix} unitId={team.id}')
-    expect(source('../../production/teams/TeamsPage.tsx')).toContain('/people/structure?new=team')
+    // owr-s3-fin3 (finish audit row 19; teams.js:154): over the Teams page itself, through the SAME hook as this page (no ?new=team link)
+    expect(source('../../production/teams/TeamsPage.tsx')).toContain('openNew(tree?.roots[0]?.unit.id ?? null, true)')
+    expect(source('../../production/teams/TeamsPage.tsx')).not.toContain('/people/structure?new=team')
+    expect(source('./StructurePage.tsx')).toContain('const unitWindow = useUnitWindow(api, {')
   })
 
   it('the words: factory-structure has the same keys in en and it', () => {
@@ -639,7 +644,9 @@ describe('owr-s3-10b: New unit — the kind choice, the solid colours, "Group", 
     for (const locale of LOCALES) expect(CATALOGUE[locale]['factory-structure']?.['unit.kindHint'], locale).toBeUndefined()
     expect(newUnitDraftOf({ siteId: 's', parentId: null, takesOrders: false, count: 0, kindWord: 'Group' }).kindWord).toBe('Group')
     expect(newUnitDraftOf({ siteId: 's', parentId: null, takesOrders: true, count: 0, kindWord: 'Group' }).kindWord).toBe('')
-    expect(source('./StructurePage.tsx')).toContain("kindWord: team ? '' : draft.kindWord || t('kind.GROUP')")
+    // owr-s3-fin3: the unit window moved into its hook (use-unit-window.ts); the page gives it the catalogue's "Group"
+    expect(source('./use-unit-window.ts')).toContain("kindWord: team ? '' : draft.kindWord || groupWord")
+    expect(source('./StructurePage.tsx')).toContain("groupWord: t('kind.GROUP'),")
   })
 
   it('a colour is a 24 px round swatch of its solid tone (no letters); the chosen ringed in the primary', () => {
@@ -653,7 +660,9 @@ describe('owr-s3-10b: New unit — the kind choice, the solid colours, "Group", 
     expect(windows).toContain("<p className=\"fw-fs-quiet\">{t('unit.ownFactsLine')}</p>")
     expect(windows).not.toContain('{isNew ? null : (\n            <>\n              <h3 className="fw-fs-h3">{t(\'unit.ownFacts\')}</h3>')
     for (const locale of LOCALES) expect(CATALOGUE[locale]['factory-structure']?.['unit.ownFactsLine'], locale).toBeTruthy()
-    expect(source('./StructurePage.tsx')).toContain("customers, factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null, held: unitHeld")
+    // owr-s3-fin3: the window's model is built in its hook; the page gives the door (fields.manage)
+    expect(source('./use-unit-window.ts')).toContain('customers, factsHref, held: unitHeld')
+    expect(source('./StructurePage.tsx')).toContain("factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null,\n    onMade:")
   })
 })
 
@@ -921,7 +930,7 @@ describe('owr-s3-15: "A new unit" never opens under a team (org.js:184 oeInit, :
   })
 
   it('the page asks the rule for both doors (New unit…, the Teams page\'s New team…)', () => {
-    const page = source('./StructurePage.tsx')
+    const page = source('./use-unit-window.ts') // owr-s3-fin3: the unit window's hook, shared by both pages
     expect(page).toContain('newUnitDraftOf({ siteId, parentId: newUnitParentOf(tree, parentId), takesOrders,')
     expect(page).not.toContain("parent && !parent.takesOrders ? parent.id : (tree?.roots[0]?.unit.id ?? null)")
   })
@@ -1040,9 +1049,10 @@ describe('owr-s3-16 (org.js:241): the Merge window\'s "Who leads it" wears the p
 })
 
 describe('owr-s3-16 (q-office.css:61 `.oemodal .mbody .btn.sm{min-height:40px}`): on a phone the windows\' other small buttons are 40 high', () => {
-  it('"Add your own fact" (the unit\'s and the person\'s window) and "A new role…" carry `fw-fs-sbtn`; no "Your own picture…" (the Owner\'s pick K)', () => {
+  // owr-s3-fin3 (finish audit row 8): "A new role…" left Edit the profile (org.js:249 has none) for the profile's Role section (org.js:175)
+  it('"Add your own fact" (the unit\'s and the person\'s window) carry `fw-fs-sbtn`; no "Your own picture…" (the Owner\'s pick K)', () => {
     const windows = source('./view/StructureWindows.tsx')
-    expect(windows.match(/<Button size="sm" asChild className="fw-fs-sbtn">/g)).toHaveLength(3)
+    expect(windows.match(/<Button size="sm" asChild className="fw-fs-sbtn">/g)).toHaveLength(2)
     expect(windows).not.toContain('<Button size="sm" asChild>')
     expect(source('./structure.css')).toMatch(/@media \(max-width: 719px\) \{\s*\.nds-btn\.sm\.fw-fs-sbtn \{\s*height: 40px;/)
     expect(source('./view/PicturePicker.tsx')).not.toMatch(/type="file"|<img/)
@@ -1155,6 +1165,7 @@ describe('owr-s3-fin1 (finish audit row 6, HIGH; org.js:176-177): "Can work in" 
     const read = await getEmployeeCanWorkIn(api, 'e-omar')
     expect(read).toEqual([{ id: 'd-cut', number: 2, name: 'Cutting', shortName: 'Cutting', nameI18n: { it: 'Taglio' }, tone: 'orange', icon: 'scissors' }])
     expect(JSON.stringify(read)).not.toMatch(/EXPERT|assessed|Cut leather/)
-    expect(source('./StructurePage.tsx')).toContain("canWorkIn: skillsRight ? (skills ? skills.map((row) => departmentOfAnswer(row, locale)) : null) : undefined,")
+    // owr-s3-fin3 (Way B): the departments are the person's own fact now (their own read), not the skills'
+    expect(source('./StructurePage.tsx')).toContain("canWorkIn: skillsRight ? (departments ? departments.departments.map((row) => departmentOfAnswer(row, locale)) : null) : undefined,")
   })
 })
