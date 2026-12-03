@@ -74,3 +74,16 @@ export function backPlaceOf(previous: readonly (string | null | undefined)[], in
   }
   return null
 }
+
+/**
+ * owr-b-58 (FINISH row 1, part 3) — the office frame's own rule for a band that gives a plain Back link (`<Link href={list}>word</Link>`):
+ * where it goes now. Null: the page's own link stays as it is — nothing before, or the record is a QUERY on its own Back's page (its
+ * address cannot name it: `here` would be the list itself). `ownWord`: the place IS the page's own Back place (its list with the tab
+ * or filter the person had), so the page's own word stays; else the place's word.
+ */
+export function cameFromBack(ownHref: string, pathname: string, place: BackPlace | null): { readonly href: string; readonly ownWord: boolean } | null {
+  const pathOf = (href: string) => new URL(href, 'http://office.invalid').pathname.replace(/\/+$/, '') || '/'
+  const own = pathOf(ownHref)
+  if (!place || own === pathOf(pathname)) return null
+  return { href: place.href, ownWord: pathOf(place.href) === own }
+}
