@@ -179,16 +179,16 @@ describe('owr-b-53: a ROUND 2 over round 1 — the pack\'s own rows may move (co
 
   it('a pack row that changed → "pack rows moved" (no problem); an Owner row that changed → still a problem', () => {
     const moved = { ...before, Team: { count: 2, rows: { [team]: 'h-team-2', [owners]: 'h-owner' } }, SalesOrder: { count: 1, rows: { [order]: 'h-order-2' } } }
-    expect(compareSnapshots(before, moved, false, packIdsOf(list))).toEqual({ growth: [], problems: [], volatile: [], packMoved: [['Team', 1], ['SalesOrder', 1]] })
+    expect(compareSnapshots(before, moved, false, { pack: packIdsOf(list), keeper: new Set() })).toEqual({ growth: [], problems: [], volatile: [], packMoved: [['Team', 1], ['SalesOrder', 1]], keeperMoved: [] })
     const ownerToo = { ...moved, Team: { count: 2, rows: { [team]: 'h-team-2', [owners]: 'h-owner-CHANGED' } } }
-    expect(compareSnapshots(before, ownerToo, false, packIdsOf(list)).problems).toEqual([expect.stringMatching(/^Team: 1 row\(s\) that were there CHANGED/)])
+    expect(compareSnapshots(before, ownerToo, false, { pack: packIdsOf(list), keeper: new Set() }).problems).toEqual([expect.stringMatching(/^Team: 1 row\(s\) that were there CHANGED/)])
   })
 
   it('a pack row may never GO, and the second run stays strict for the pack\'s rows too', () => {
     const gone = { ...before, SalesOrder: { count: 0, rows: {} } }
-    expect(compareSnapshots(before, gone, false, packIdsOf(list)).problems).toEqual([expect.stringMatching(/^SalesOrder: 1 row\(s\) that were there are GONE/)])
+    expect(compareSnapshots(before, gone, false, { pack: packIdsOf(list), keeper: new Set() }).problems).toEqual([expect.stringMatching(/^SalesOrder: 1 row\(s\) that were there are GONE/)])
     const moved = { ...before, SalesOrder: { count: 1, rows: { [order]: 'h-order-2' } } }
-    expect(compareSnapshots(before, moved, true, packIdsOf(list))).toMatchObject({ problems: [expect.stringMatching(/^SalesOrder: 1 row\(s\) that were there CHANGED/)], packMoved: [] })
+    expect(compareSnapshots(before, moved, true, { pack: packIdsOf(list), keeper: new Set() })).toMatchObject({ problems: [expect.stringMatching(/^SalesOrder: 1 row\(s\) that were there CHANGED/)], packMoved: [], keeperMoved: [] })
   })
 
   it('without a pack list nothing changes: a pack row that moved is a problem, and the report has no packMoved', () => {
@@ -196,5 +196,18 @@ describe('owr-b-53: a ROUND 2 over round 1 — the pack\'s own rows may move (co
     const report = compareSnapshots(before, moved, false)
     expect(report.problems).toEqual([expect.stringMatching(/^SalesOrder: 1 row\(s\) that were there CHANGED/)])
     expect(report).not.toHaveProperty('packMoved')
+    expect(report).not.toHaveProperty('keeperMoved')
+  })
+
+  it('the keeper\'s row of a pack order that moved → "keeper moved"; the row of an Owner order that moved → still a problem; --second-run strict', () => {
+    const packRow = '0190f5c2-0000-7000-8000-0000000000a1'
+    const ownerRow = '0190f5c2-0000-7000-8000-0000000000a2'
+    const was = { BrandOrderProduction: { count: 2, rows: { [packRow]: 'h-cutting', [ownerRow]: 'h-owner' } } }
+    const own = { pack: packIdsOf(list), keeper: new Set([packRow]) }
+    const moved = { BrandOrderProduction: { count: 2, rows: { [packRow]: 'h-sewing', [ownerRow]: 'h-owner' } } }
+    expect(compareSnapshots(was, moved, false, own)).toEqual({ growth: [], problems: [], volatile: [], packMoved: [], keeperMoved: [['BrandOrderProduction', 1]] })
+    const ownerMoved = { BrandOrderProduction: { count: 2, rows: { [packRow]: 'h-sewing', [ownerRow]: 'h-owner-sewing' } } }
+    expect(compareSnapshots(was, ownerMoved, false, own).problems).toEqual([expect.stringMatching(/^BrandOrderProduction: 1 row\(s\) that were there CHANGED/)])
+    expect(compareSnapshots(was, moved, true, own).problems).toEqual([expect.stringMatching(/^BrandOrderProduction: 1 row\(s\) that were there CHANGED/)])
   })
 })
