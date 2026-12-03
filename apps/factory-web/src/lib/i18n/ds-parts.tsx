@@ -3,6 +3,7 @@
 import { forwardRef, type ComponentPropsWithoutRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { useBackClosesWindow } from '../window-shell/back-closes'
+import { windowIconOf } from '../window-shell/window-icons'
 import {
   ActionConfirm as DsActionConfirm,
   AsOf as DsAsOf,
@@ -106,12 +107,16 @@ export type ModalProps = ComponentPropsWithoutRef<typeof DsModal> & { readonly i
 export const Modal = ({ icon, tone, title, width, ...props }: ModalProps) => {
   // owr-b-60 (FINISH row 3; P nav.js:7): with a window open, the browser's Back (a phone's swipe) closes it first
   useBackClosesWindow(props.open, props.onClose)
+  // owr-b-63 (FINISH row 5; P ui.js:282-285 round 36): a window that names no icon takes the one its title's words give (the design's
+  // table, else info); `icon={null}` and a floor window (`fw-floor…`, the design's plain floor head) keep no tile
+  const auto = icon === undefined && typeof title === 'string' && !/\bfw-floor/.test(props.className ?? '') ? windowIconOf(title) : null
+  const tile = icon ?? auto?.icon ?? null
   return (
   <DsModal
     {...props}
     className={classWithWidth(props.className, width)}
-    title={icon && title != null ? (
-      <WindowTitle icon={icon} tone={tone}>
+    title={tile && title != null ? (
+      <WindowTitle icon={tile} tone={tone ?? auto?.tone}>
         {title}
       </WindowTitle>
     ) : (
