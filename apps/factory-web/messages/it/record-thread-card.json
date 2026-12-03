@@ -190,9 +190,12 @@
       "lineTakenOut": "{who} ha tolto una riga",
       "ownColumnAdded": "{who} ha aggiunto una colonna del cliente",
       "promiseSet": "{who} ha fissato la data promessa",
-      "fileShared": "{who} ha condiviso un file",
+      "fileShared": "{who} ha aggiunto un file",
       "personAdded": "{who} ha aggiunto {whom}",
-      "personTakenOut": "{who} ha tolto {whom}"
+      "personTakenOut": "{who} ha tolto {whom}",
+      "promiseChanged": "{who} ha cambiato la data promessa",
+      "ownColumnNamed": "{who} ha aggiunto la colonna “{column}” alle righe",
+      "fileAskedAgain": "{who} ha chiesto di nuovo il file"
     },
     "side": {
       "CUSTOMER": "Il cliente",
@@ -203,7 +206,9 @@
       "pieces_one": ", {count} pezzo",
       "pieces_other": ", {count} pezzi",
       "count_one": " · {count} modifica",
-      "count_other": " · {count} modifiche"
+      "count_other": " · {count} modifiche",
+      "dates": ": {from} → {to}",
+      "quoted": " “{words}”"
     },
     "mine": {
       "lineAdded": "Hai aggiunto una riga",

@@ -187,7 +187,7 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
           const time = timeOf(message.at, locale)
           // owb-po6.4: a quiet line — a small line in the middle with its time: no bubble, no face, no menu; an unknown key draws nothing.
           if (message.source.event) {
-            const said = quietLineOf(message.source.event, words)
+            const said = quietLineOf(message.source.event, words, locale) // owr-s1-c6: a line's days in the reader's language
             return said ? (
               <div key={row.key} className="fw-rt-feed-item fw-rtp-quiet" role="note" data-day={dayText(dayOf(message.at), today, locale, feedWords)}>
                 <span className="fw-rtp-quiet-words">{said}</span>

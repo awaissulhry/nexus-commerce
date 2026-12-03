@@ -190,9 +190,12 @@
       "lineTakenOut": "{who} took out a line",
       "ownColumnAdded": "{who} added one of the customer's columns",
       "promiseSet": "{who} set the promised date",
-      "fileShared": "{who} shared a file",
+      "fileShared": "{who} added a file",
       "personAdded": "{who} added {whom}",
-      "personTakenOut": "{who} removed {whom}"
+      "personTakenOut": "{who} removed {whom}",
+      "promiseChanged": "{who} changed the promised date",
+      "ownColumnNamed": "{who} added the column “{column}” to the lines",
+      "fileAskedAgain": "{who} asked again for the file"
     },
     "side": {
       "CUSTOMER": "The customer",
@@ -203,7 +206,9 @@
       "pieces_one": ", {count} piece",
       "pieces_other": ", {count} pieces",
       "count_one": " · {count} change",
-      "count_other": " · {count} changes"
+      "count_other": " · {count} changes",
+      "dates": ": {from} → {to}",
+      "quoted": " “{words}”"
     },
     "mine": {
       "lineAdded": "You added a line",

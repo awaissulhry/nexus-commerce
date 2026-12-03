@@ -1,4 +1,5 @@
-import { isQuietLineKey, QUIET_SIDES, type QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
+import { isQuietLineKey, QUIET_SIDES } from '@nexus/factory-domain/threads/quiet-lines'
+import { INTL_LOCALE, type Locale } from '../../i18n/locales'
 
 /**
  * owb-po6.4 (design § 5zi F "a change that speaks in the chat"; R61 a) — a quiet line in the customer's conversation: a small line in the
@@ -53,16 +54,16 @@ type Words = (key: string, params?: Readonly<Record<string, string | number>>) =
  * core.js:491): the person who made it when the read names them — "You added Sam Sales", "Sam Sales added a line: Race suit, 1 piece"
  * — else the side ("The factory added a line" · "Your team …"); a line's own words when the read sends them.
  */
-export function quietLineOf(event: PortalQuietEvent | null | undefined, t: Words): string | null {
+export function quietLineOf(event: PortalQuietEvent | null | undefined, t: Words, locale?: Locale): string | null {
   if (!event || !isQuietLineKey(event.key)) return null
-  const key: QuietLineKey = event.key
-  const suffix = key.slice('quiet.'.length)
+  const { suffix, params: own } = wordsOf(event)
   const whom = whomOf(event.whom, t) // owr-s1-5
-  const params = whom !== null ? { whom } : undefined
+  const faced = whom !== null ? { whom } : undefined
+  const params = Object.keys(own).length > 0 ? { ...own, ...faced } : faced
   const who = event.who && !event.who.hidden && event.who.name ? event.who : null
   const head = who?.you ? t(`quiet.mine.${suffix}`, params) : who ? t(`quiet.named.${suffix}`, { who: who.name!, ...(params ?? {}) }) : t(`quiet.${suffix}.${sideOf(event)}`, params)
   const named = event.line ? { ...event, args: { ...event.args, words: event.line.words, pieces: event.line.pieces } } : event
-  return [head, ...detailsOf(named, t)].join('')
+  return [head, ...detailsOf(named, t, locale)].join('')
 }
 
 /** owb-f1d: the office's event carries `who` (server f1b, office feed only): the person who made the change, or null (the side then). */
@@ -78,17 +79,16 @@ export interface OfficeQuietEvent extends QuietEvent {
  * owb-f1d (DONE-S1 "not done"): the same line in the OFFICE feed names the person — "Bea Esempio added a line" — when the office read
  * sends `who`; without it, the side: "The customer" / "The factory". The portal never shows a person (quietLineOf). Pure.
  */
-export function officeQuietLineOf(event: OfficeQuietEvent | null | undefined, t: Words, mine = false): string | null {
+export function officeQuietLineOf(event: OfficeQuietEvent | null | undefined, t: Words, mine = false, locale?: Locale): string | null {
   if (!event || !isQuietLineKey(event.key)) return null
-  const key: QuietLineKey = event.key
   // owr-s1-4 (look r10; prototype chat.js sysLine: "You added a line: Race suit No. 8, 1 piece"): the reader's own line change says "You"
   // (its own sentence: Italian "Hai aggiunto una riga"); every other line names the person, else the side.
-  const suffix = key.slice('quiet.'.length)
+  const { suffix, params: own } = wordsOf(event)
   const who = event.who?.trim() || t(`quiet.side.${sideOf(event)}`)
   const named = event.line ? { ...event, args: { ...event.args, words: event.line.words, pieces: event.line.pieces } } : event
   const whom = whomOf(event.whom, t) // owr-s1-5: "{who} added {whom}"
-  const head = mine && MINE_KEYS.has(suffix) ? t(`quiet.mine.${suffix}`) : t(`quiet.office.${suffix}`, { who, ...(whom !== null ? { whom } : {}) })
-  return [head, ...detailsOf(named, t)].join('')
+  const head = mine && MINE_KEYS.has(suffix) ? t(`quiet.mine.${suffix}`) : t(`quiet.office.${suffix}`, { who, ...own, ...(whom !== null ? { whom } : {}) })
+  return [head, ...detailsOf(named, t, locale)].join('')
 }
 
 /** owr-s1-4: the line changes that have a "You …" sentence of their own (`quiet.mine.<key>`). */
@@ -96,12 +96,52 @@ const MINE_KEYS: ReadonlySet<string> = new Set(['lineAdded', 'lineChanged', 'lin
 
 const sideOf = (event: QuietEvent): string => (typeof event.args.by === 'string' && (QUIET_SIDES as readonly string[]).includes(event.args.by) ? event.args.by : 'FACTORY')
 
-/** The details the args carry, when they do (short values only: the line's words, its pieces, a file's or a column's name). */
-function detailsOf(event: QuietEvent, t: Words): string[] {
+const textArg = (args: QuietEvent['args'], name: string): string | null => {
+  const value = args[name]
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
+}
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * owr-s1-c6 (finish audit CHAT row 3, S2's args): the sentence a line's args choose — "changed the promised date" when it says the date
+ * before (`from`; P rec.js:429), "added the column “Rider” to the lines" when it names the column (`columnName`; P oplus.js:127); else the
+ * key's own sentence (a line written before has no args and reads as before).
+ */
+function wordsOf(event: QuietEvent): { readonly suffix: string; readonly params: Record<string, string> } {
+  const suffix = event.key.slice('quiet.'.length)
+  if (event.key === 'quiet.promiseSet' && textArg(event.args, 'from') !== null && textArg(event.args, 'to') !== null) return { suffix: 'promiseChanged', params: {} }
+  const column = event.key === 'quiet.ownColumnAdded' ? textArg(event.args, 'columnName') : null
+  if (column !== null) return { suffix: 'ownColumnNamed', params: { column } }
+  return { suffix, params: {} }
+}
+
+/** A day of the args (YYYY-MM-DD) as the reader reads it ("12 Dec", "12 dic"); without the reader's language, as it is. */
+function dayWords(day: string, locale: Locale | undefined): string {
+  if (!DAY.test(day) || !locale) return day
+  const at = new Date(`${day}T00:00:00Z`)
+  return Number.isNaN(at.getTime()) ? day : new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(at)
+}
+
+/**
+ * The details the args carry, when they do (short values only: the line's words, its pieces, a file's or a column's name). owr-s1-c6: the
+ * promised days (": 12 Dec → 19 Dec", or ": 19 Dec" when none was set before), a shared file's name (": Sizes-2027.xlsx"), the file asked
+ * again (" “Size chart”: the old one has no XL") — P rec.js:429, files.js:85, files.js:89.
+ */
+function detailsOf(event: QuietEvent, t: Words, locale?: Locale): string[] {
   const parts: string[] = []
-  if (typeof event.args.words === 'string' && event.args.words.trim()) parts.push(t('quiet.detail.words', { words: event.args.words.trim() }))
+  const text = (name: string) => textArg(event.args, name)
+  if (text('words')) parts.push(t('quiet.detail.words', { words: text('words')! }))
   if (typeof event.args.pieces === 'number') parts.push(t('quiet.detail.pieces', { count: event.args.pieces }))
-  if (typeof event.args.name === 'string' && event.args.name.trim()) parts.push(t('quiet.detail.words', { words: event.args.name.trim() }))
+  if (text('name')) parts.push(t('quiet.detail.words', { words: text('name')! }))
+  if (event.key === 'quiet.promiseSet' && text('to')) {
+    const to = dayWords(text('to')!, locale)
+    parts.push(text('from') ? t('quiet.detail.dates', { from: dayWords(text('from')!, locale), to }) : t('quiet.detail.words', { words: to }))
+  }
+  if (event.key === 'quiet.fileShared' && text('fileName')) parts.push(t('quiet.detail.words', { words: text('fileName')! }))
+  if (event.key === 'quiet.fileAskedAgain') {
+    if (text('what')) parts.push(t('quiet.detail.quoted', { words: text('what')! }))
+    if (text('why')) parts.push(t('quiet.detail.words', { words: text('why')! }))
+  }
   if (event.count > 1) parts.push(t('quiet.detail.count', { count: event.count }))
   return parts
 }

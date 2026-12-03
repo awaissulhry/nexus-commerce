@@ -38,7 +38,8 @@ describe('a person line names {whom}: the face’s name; "you" when it is the re
   it('both renderers hand {whom} to the line’s words (portal: never args.whom)', () => {
     const source = readFileSync(new URL('./quiet.ts', import.meta.url), 'utf8')
     expect(source).toContain('whom !== null ? { whom } : undefined')
-    expect(source).toContain("t(`quiet.office.${suffix}`, { who, ...(whom !== null ? { whom } : {}) })")
+    // owr-s1-c6: + the sentence's own params (the column's name) beside who and whom.
+    expect(source).toContain("t(`quiet.office.${suffix}`, { who, ...own, ...(whom !== null ? { whom } : {}) })")
     expect(source).not.toContain('args.whom')
   })
 })

@@ -352,6 +352,7 @@
       "portal_payments_pay": "Pay open invoices and deposits online",
       "portal_payments_notify": "Tell the factory you paid a step of an order (the factory records the payment)",
       "portal_chatGroups_manage": "Start and keep your organisation's chat groups",
+      "portal_chatGroups_start": "Start a chat group of your own (only you in it)",
       "portal_orderPeople_manage": "Add people to your orders and order requests",
       "portal_brandCustomers_view": "See your own customers (amounts only for roles that show prices)",
       "portal_brandCustomers_manage": "Keep your own customers and their payments",

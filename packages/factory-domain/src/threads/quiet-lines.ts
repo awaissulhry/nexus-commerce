@@ -17,7 +17,12 @@
 
 // owr-s1-2 (S1 THE CHAT, S1-contract § 1 "Quiet lines"): + a person added to / taken out of a chat (an order's or a group's people);
 // args `{ by, actorId (office feed only), whom }` — `whom` is answered as a face (`event.whom`), never as an argument on the portal.
-export const QUIET_LINE_KEYS = ['quiet.pictureSet', 'quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut', 'quiet.ownColumnAdded', 'quiet.promiseSet', 'quiet.fileShared', 'quiet.personAdded', 'quiet.personTakenOut'] as const
+// owr-s1-c6 (finish audit CHAT rows 3 + 4, agreed with S2 12-03): the lines say WHAT changed, as the prototype (rec.js:429,
+// files.js:85, oplus.js:127, files.js:89) — the writers (S2) add short values the web draws: quiet.promiseSet { from?, to } (days
+// YYYY-MM-DD: "changed the promised date: 12 Dec → 19 Dec"), quiet.fileShared { fileName }, quiet.ownColumnAdded { columnName }; a line
+// written before has none and reads as before. + quiet.fileAskedAgain { by, actorId, what, why }: "asked again for the file “X”: why",
+// only for an ask between the customer and the factory; `what` and `why` cut to 100 characters by the writer (quietArgsFit).
+export const QUIET_LINE_KEYS = ['quiet.pictureSet', 'quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut', 'quiet.ownColumnAdded', 'quiet.promiseSet', 'quiet.fileShared', 'quiet.personAdded', 'quiet.personTakenOut', 'quiet.fileAskedAgain'] as const
 export type QuietLineKey = (typeof QUIET_LINE_KEYS)[number]
 
 export const QUIET_SIDES = ['CUSTOMER', 'FACTORY'] as const
@@ -50,6 +55,7 @@ export const QUIET_LINE_BODY: Readonly<Record<QuietLineKey, string>> = Object.fr
   'quiet.fileShared': 'A file was shared.',
   'quiet.personAdded': 'A person was added to the chat.',
   'quiet.personTakenOut': 'A person was taken out of the chat.',
+  'quiet.fileAskedAgain': 'A file was asked for again.',
 })
 
 /** owr-s1-2: the argument that names the person a quiet line is about (added, taken out): a face in every feed, never an argument on the portal. */
