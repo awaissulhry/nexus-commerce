@@ -13,6 +13,7 @@ import { placedOf } from '../../production/prints/placements'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
 import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from '../orders/access'
 import { ORDER_RECORD, ownOrdersOf, REQUEST_RECORD } from '../orders/on-the-order'
+import { mayRelay } from '../orders/floor-asks' // owr-s5-f1: the order page's own "who passes a question to the customer"
 import type { DesignDeskView } from './contract'
 
 /**
@@ -147,7 +148,19 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
       for (const ask of await openDesignerAsks(client, { companyId, orderIds: ids })) {
         // owr-s2-5 (O4, O6): its order's id (an order this reader sees: `ids` are only those) and its basket's number; no worker.
         const order = ask.salesOrderId ? orderOf.get(ask.salesOrderId) : undefined
-        floor.push({ callId: ask.callId, orderId: order?.id ?? null, orderNumber: order?.number ?? null, basketCode: ask.basketCode, what: ask.typeCode, since: ask.since, state: ask.state })
+        // owr-s5-f1: the two doors of the order page (Ask the customer · Give the answer to the floor…), only on an order it sees.
+        const may = order ? mayRelay(context, order) : false
+        floor.push({
+          callId: ask.callId,
+          orderId: order?.id ?? null,
+          orderNumber: order?.number ?? null,
+          basketCode: ask.basketCode,
+          what: ask.typeCode,
+          since: ask.since,
+          state: ask.state,
+          department: ask.department,
+          may: { askCustomer: may && ask.state !== 'WITH_CUSTOMER', giveAnswer: may && ask.state === 'WITH_CUSTOMER' },
+        })
       }
     }
     floor.sort((a, b) => a.since.localeCompare(b.since))
