@@ -39,7 +39,8 @@ import { ReviewSendWindow } from '../../../lib/order-draft/view/ReviewSendWindow
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
 import { orderPicturePath, orderPictureSaver } from '../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
-import { bulkDelete, bulkSend, discardDraft, fetchDraft, sendDraft, takeBack, withdrawSent } from '../neworder/api'
+import { bulkDelete, bulkSend, discardDraft, fetchColleagues, fetchDraft, sendDraft, takeBack, withdrawSent } from '../neworder/api'
+import { whoMayOrder } from '../neworder/model' // owr-portal-fa (H2): who sends a Designer's drafts (as the New order window names them)
 import { askRequest, fetchOrder } from './api'
 // owr-s2-13 (step 3; P/oplus.js coverModal): "Choose an image or a PDF…" on the sheet's picture window too — the order's file route (as the
 // order page), a draft's reference (the draft's own upload).
@@ -47,9 +48,10 @@ import { announceOrderFile, completeOrderFile } from './api'
 import { portalDraftPort } from '../neworder/api'
 import { draftPictureUpload, type PictureUpload } from '../../../lib/record-picture/upload-ports'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
-import { draftsOf, pageOf, pictureDoorOf, rowTitleOf, sentLineOf, waitChipsOf, withdrawnCount, type RowPage } from './sheet/model'
+import { draftsOf, pageOf, pictureDoorOf, rowTitleOf, SENT_TERM, sentIdsOfAddress, sentLineOf, waitChipsOf, withdrawnCount, type RowPage } from './sheet/model'
 import { DraftsBar, SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/SheetParts'
-import { bookOrdersOf, linkMany, useBookChoices } from './book-doors' // owr-s2-7 step 1
+import { DeleteDraftsWindow } from './sheet/view/DeleteDraftsWindow' // owr-portal-fa (H3)
+import { bookOrdersOf, fetchForOrder, linkMany, useBookChoices } from './book-doors' // owr-s2-7 step 1; owr-portal-fa (L6): For your customer
 import { BookBulkSelect } from './view/BookBulk' // owr-s2-7 step 1
 // ---- owb-po7b (po7.1): S2's ONE sheet part, kind `portal` (no index.ts: imported from its files), through this page's adapter.
 import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
@@ -208,8 +210,10 @@ function ListContainer() {
 
   const go = (nextGroup: CustomerGroup | null, nextQ: string) => router.replace(`${pathname}${groupQuery(nextGroup, nextQ)}`, { scroll: false })
 
-  // B-W2b-194: New order (a person who may order, not in a preview).
-  const newOrder = frame.me.permissions.includes('portal.orderRequests.manage') && !frame.me.preview ? `${frame.prefix}/orders/new` : null
+  // B-W2b-194: New order (a person who may order, not in a preview). owr-portal-fa (H2; prototype portal.js:167 portalApp — every portal
+  // person has "+ New order" on Orders): and who keeps drafts (the brand's Designer starts one), as Home offers it (CustomerHome `buyer ||
+  // mayDraft`); the New order window itself opens for a draft keeper.
+  const newOrder = (frame.me.permissions.includes('portal.orderRequests.manage') || frame.me.permissions.includes('portal.orderDrafts.edit')) && !frame.me.preview ? `${frame.prefix}/orders/new` : null
   // ── B-TH-246, Z8: "Download (Excel)" of the group shown — the server writes the file in the customer's own scope (never the office's
   // export job); under Requests it holds the order requests (the inquiries are not in the file); Closed requests holds no order.
   const [downloading, setDownloading] = useState(false)
@@ -247,7 +251,45 @@ function ListContainer() {
   const [sentIds, setSentIds] = useState<string[]>([])
   const [sentState, setSentState] = useState<{ busy: boolean; refused: string | null }>({ busy: false, refused: null })
   const [notice, setNotice] = useState<string | null>(null)
-  const [review, setReview] = useState<{ drafts: ReviewDraft[]; currency: string; busy: boolean; note: string; results: ReturnType<typeof sendResultsOf> | null } | null>(null)
+  const [review, setReview] = useState<{ drafts: ReviewDraft[]; currency: string; busy: boolean; note: string; subjects: Record<string, string>; results: ReturnType<typeof sendResultsOf> | null } | null>(null)
+  // owr-portal-fa (L2; prototype portal.js:128 `listed`): the lines of ONE order just sent that have the agreed price (a price holder only).
+  const [sentListed, setSentListed] = useState<Readonly<Record<string, number>>>({})
+  // owr-portal-fa (H1; prototype app.js:148 draftSend → `UI.sentNote = id`): the New order window's Close after Send lands here with
+  // `?sent=<id>` — the green line names that order (Take it back while the factory has not confirmed); the address then drops it.
+  const sentParam = search?.get(SENT_TERM) ?? null
+  useEffect(() => {
+    const ids = sentIdsOfAddress(sentParam)
+    if (ids.length === 0) return
+    setSentIds(ids)
+    setSentState({ busy: false, refused: null })
+    const params = new URLSearchParams(search?.toString() ?? '')
+    params.delete(SENT_TERM)
+    const query = params.toString()
+    router.replace(`${pathname}${query ? `?${query}` : ''}`, { scroll: false })
+    if (ids.length === 1 && frame.access?.role?.seesPrices === true) {
+      const id = ids[0]!
+      fetchDraft(api, id)
+        .then((record) => setSentListed({ [id]: reviewDraftOf(record, '').listed ?? 0 }))
+        .catch(() => undefined) // no count: the words that ask for a price
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sentParam])
+  // owr-portal-fa (H2 / L6; prototype sheet.js:143 `cant` "Ask Bianca Brand."): a colleague who keeps drafts but may not order reads who
+  // sends them (their names; else the admins) — read once, as the New order window reads them.
+  const [orderers, setOrderers] = useState<string[] | null>(null)
+  const keepsOnly = mayDraft && !mayOrder
+  useEffect(() => {
+    if (!keepsOnly || orderers !== null) return
+    const admins = (frame.access?.admins ?? []).map((admin) => admin.displayName)
+    if (!frame.me.permissions.includes('portal.colleagues.view')) {
+      setOrderers(whoMayOrder(null, frame.me.user.id, admins))
+      return
+    }
+    fetchColleagues(api)
+      .then((answer) => setOrderers(whoMayOrder(answer.people, answer.me, admins)))
+      .catch(() => setOrderers(whoMayOrder(null, frame.me.user.id, admins)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keepsOnly, orderers, api])
   const [picture, setPicture] = useState<{ page: RowPage; number: string; subject: string | null; version: number; fileId: string | null; choices: PictureChoice[] } | null>(null)
   const [draftsBusy, setDraftsBusy] = useState(false)
   const drafts = draftsOf(rows)
@@ -262,10 +304,12 @@ function ListContainer() {
     // owb-po7b: the sheet's Send… (one row) or its bulk bar (the drafts picked); the drafts bar sends them all.
     const chosen = ids ? drafts.filter((row) => ids.includes(row.id)) : drafts
     if (chosen.length === 0) return
-    setReview({ drafts: [], currency: 'EUR', busy: true, note: '', results: null })
+    setReview({ drafts: [], currency: 'EUR', busy: true, note: '', subjects: {}, results: null })
     try {
       const records = await Promise.all(chosen.map((row) => fetchDraft(api, row.id)))
-      setReview({ drafts: records.map((record, index) => reviewDraftOf(record, rowTitleOf(chosen[index]!) ?? ts('ordersSheet.noSubject'))), currency: records[0]?.request.currency ?? 'EUR', busy: false, note: '', results: null })
+      // owr-portal-fa (L6; prototype sheet.js:139 "For your customer: X"): the brand's customer of each draft, when the book is open here.
+      const forCustomers = await Promise.all(chosen.map((row) => (book.state === 'ready' ? fetchForOrder(api, { recordType: 'PortalOrderRequest', recordId: row.id }).then((read) => read.customer?.name ?? null).catch(() => null) : Promise.resolve(null))))
+      setReview({ drafts: records.map((record, index) => ({ ...reviewDraftOf(record, rowTitleOf(chosen[index]!) ?? ts('ordersSheet.noSubject'), locale === 'it' ? 'it' : 'en'), forCustomer: forCustomers[index] ?? null })), currency: records[0]?.request.currency ?? 'EUR', busy: false, note: '', subjects: {}, results: null })
     } catch (error) {
       setReview(null)
       setNotice(refusalWords(error))
@@ -276,23 +320,29 @@ function ListContainer() {
     setReview({ ...review, busy: true })
     try {
       // owr-s2-3 (walk 33): "A note to the factory (if you want)" joins each draft's own note first (the draft's message), then Send.
+      // owr-portal-fa (L6; prototype sheet.js:138 `data-sendsub`): a subject typed on the card of a draft that had none is saved with it.
       const drafts = await Promise.all(
         review.drafts.map(async (draft) => {
           const note = joinedNoteOf(draft.note, review.note)
-          if (note === null) return draft
-          const saved = await changeHeader(api, draft.id, { version: draft.version, note }, newIdempotencyKey())
-          return { ...draft, version: saved.request.version, note }
+          const typed = draft.hasSubject === false ? (review.subjects[draft.id] ?? '').trim() : ''
+          if (note === null && typed === '') return draft
+          const saved = await changeHeader(api, draft.id, { version: draft.version, ...(note !== null ? { note } : {}), ...(typed !== '' ? { subject: typed } : {}) }, newIdempotencyKey())
+          return { ...draft, version: saved.request.version, note: note ?? draft.note ?? null }
         }),
       )
+      setSentState({ busy: false, refused: null })
       if (drafts.length === 1) {
         const one = drafts[0]!
         await sendDraft(api, one.id, one.version, newIdempotencyKey())
         setReview(null)
         setSentIds([one.id])
+        setSentListed({ [one.id]: one.listed ?? 0 })
       } else {
         const answer = await bulkSend(api, drafts.map((draft) => ({ id: draft.id, version: draft.version })), newIdempotencyKey())
         const results = sendResultsOf(answer.results, review.drafts, locale === 'it' ? 'it' : 'en', ts('ordersSheet.failed'))
-        setReview({ ...review, busy: false, results })
+        // owr-portal-fa (L6; prototype app.js:200 sendOrders `UI.modal = null` + the green line): all of them went → the window closes and
+        // the green line names them; a refused one keeps the window open with why (the server's words).
+        setReview(results.refused.length === 0 ? null : { ...review, busy: false, results })
         setSentIds(answer.results.filter((entry) => entry.ok).map((entry) => entry.id))
       }
       frame.refreshTasks()
@@ -382,13 +432,20 @@ function ListContainer() {
     }
   }
   const pageHref = (page: RowPage | null): string | null => (page ? (page.kind === 'order' ? `${frame.prefix}/orders/${encodeURIComponent(page.id)}` : `${frame.prefix}/orders/requests/${encodeURIComponent(page.id)}`) : null)
-  const sentLine = sentLineOf(rows, sentIds)
+  const sentLine = sentLineOf(rows, sentIds, locale === 'it' ? 'it' : 'en')
   // owr-s2-7 step 2 (prototype portal.js:128-133): "It is on your Prices page too" + Open Prices — a price holder only (My access's grain).
   const sentPrices = frame.access?.role?.seesPrices === true && seesRequests ? `${frame.prefix}/prices` : null
 
   // ---- owb-po7b (po7.1): the sheet's own doors — a typed cell of a draft saved in place, the "New order" row makes a draft and opens
   // nothing, every number / chip / picture / bin a door, the bulk bar (Send… · Delete the drafts · Export). A delete always asks first.
   const [askDelete, setAskDelete] = useState<readonly string[] | null>(null)
+  // owr-portal-fa (H3; prototype app.js:65 `portalNo(o) + (o.subject ? ' · ' + o.subject : '')`): the draft in the window's line — its own
+  // number (a draft taken back keeps it) and its subject; D7, no number: its subject alone; neither: "No subject yet".
+  const deleteNameOf = (row: OrderRow | undefined): string => {
+    const number = row?.yourNumber?.words[locale === 'it' ? 'it' : 'en'] ?? null
+    const subject = row?.subject?.trim() || null
+    return number && subject ? `${number} · ${subject}` : (number ?? subject ?? ts('ordersSheet.noSubject'))
+  }
   // owr-s2-3 (P5): the "x" of a sent order asks first, then withdraws it (taken back, then withdrawn: kept under "Withdrawn").
   const [askWithdraw, setAskWithdraw] = useState<string | null>(null)
   const draftOf = (key: string) => rows.find((row) => row.id === key && row.kind === 'DRAFT')
@@ -570,31 +627,6 @@ function ListContainer() {
           }}
         />
       ) : null}
-      {askDelete ? (
-        <Banner
-          tone="warning"
-          title={askDelete.length === 1 ? ts('ordersSheet.deleteOne', { title: rowTitleOf(rows.find((row) => row.id === askDelete[0]) ?? { subject: null, customerRef: null }) ?? ts('ordersSheet.noSubject') }) : ts('ordersSheet.deleteAll', { count: askDelete.length })}
-          action={
-            <span className="fw-pos-acts">
-              <Button size="sm" onClick={() => setAskDelete(null)}>
-                {ts('ordersSheet.cancel')}
-              </Button>
-              <Button
-                size="sm"
-                variant="danger"
-                heldReason={heldOffline}
-                onClick={() => {
-                  const ids = askDelete
-                  setAskDelete(null)
-                  void deleteDrafts(ids)
-                }}
-              >
-                {ts('ordersSheet.delete')}
-              </Button>
-            </span>
-          }
-        />
-      ) : null}
       {askWithdraw ? (
         <Banner
           tone="warning"
@@ -621,10 +653,21 @@ function ListContainer() {
         />
       ) : null}
       {notice ? <Banner tone="info" title={notice} action={<button type="button" className="fw-pos-chip" onClick={() => setNotice(null)}>{ts('ordersSheet.ok')}</button>} /> : null}
-      {sentLine ? (
+      {/* owr-portal-fa (H1): after the sheet's first read — a line that lands from `?sent=` names its order at once, never "No subject yet". */}
+      {sentLine && read ? (
         <SentLine
           // owr-s2-6 (P16): "Open the order" — the ONE order just sent (its request page until the factory confirms, then the order's).
-          model={{ titles: sentLine.titles, takeBack: mayOrder && sentLine.takeBack.length > 0, busy: sentState.busy, refused: sentState.refused, open: sentLine.page ? (sentLine.page.kind === 'order' ? recordHref(frame.prefix, sentLine.page.id) : requestHref(frame.prefix, sentLine.page.id)) : null, prices: sentPrices /* owr-s2-7 step 2 */ }}
+          model={{
+            titles: sentLine.titles,
+            takeBack: mayOrder && sentLine.takeBack.length > 0,
+            busy: sentState.busy,
+            refused: sentState.refused,
+            open: sentLine.page ? (sentLine.page.kind === 'order' ? recordHref(frame.prefix, sentLine.page.id) : requestHref(frame.prefix, sentLine.page.id)) : null,
+            prices: sentPrices /* owr-s2-7 step 2 */,
+            numbers: sentLine.numbers, // owr-portal-fa (L2): "Sent: Your order 7 · …" / "(Your order 7, Your order 8)"
+            remakeOf: sentLine.remakeOf,
+            listed: sentLine.ids.length === 1 ? (sentListed[sentLine.ids[0]!] ?? null) : null,
+          }}
           onTakeBack={() => void takeItBack(sentLine.takeBack)}
           onOk={() => {
             setSentIds([])
@@ -654,7 +697,7 @@ function ListContainer() {
   // portal columns and "Download (Excel)" stay (the List shows the columns; the band and Export keep the file).
   // owb-po-f4b: the requests written like an e-mail come first, as the List shows them (the group, the search, the one that needs you on
   // top); the tabs count them with the rest (ONE rule).
-  const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [], mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview, mayOrder }
+  const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [], mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview, mayOrder, keepsDrafts: mayDraft }
   // owr-s2-15 (C-P2): the List shows the same rows (and the same tabs) as the Sheet.
   const allSheetOrders = [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)]
   const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))
@@ -663,7 +706,9 @@ function ListContainer() {
   // owr-s2-3 (walk 33; prototype sheet.js sheetBulk): "Send the drafts · 2…" and "Delete the drafts · 2" count the drafts picked — the
   // Sheet's and the List's ONE band (owr-s2-15, prototype portal.js `sheetBulk('portal', list)` above the List's table).
   const sheetBulk = [
-    ...(mayOrder ? [{ id: 'send', words: ts('ordersSheet.sendDrafts'), icon: 'send', primary: true, ellipsis: true, countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.send ?? false).length, run: (keys: readonly string[]) => void openReview(keys) }] : []),
+    // owr-portal-fa (H2; prototype sheet.js:151 — "Send the drafts · n…" for every portal person): a draft keeper who may not order counts
+    // every draft picked; its window then says who sends them (sheet.js:143).
+    ...(mayOrder || mayDraft ? [{ id: 'send', words: ts('ordersSheet.sendDrafts'), icon: 'send', primary: true, ellipsis: true, countOf: (keys: readonly string[]) => keys.filter((key) => { const draft = draftOf(key); return draft !== undefined && ((draft.may?.send ?? false) || !mayOrder) }).length, run: (keys: readonly string[]) => void openReview(keys) }] : []),
     ...(mayDraft ? [{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts'), icon: 'trash-2', countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.delete ?? false).length, run: (keys: readonly string[]) => { const ids = keys.filter((key) => draftOf(key)); if (ids.length > 0) setAskDelete(ids) } }] : []),
     { id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() },
   ]
@@ -805,8 +850,41 @@ function ListContainer() {
       {review ? (
         <ReviewSendWindow
           // owr-s2-3 (walk 33): the note to the factory and each card's picture, as the design's window
-          model={{ open: true, drafts: review.drafts, currency: review.currency, note: review.note, noteDoor: true, held: review.busy && review.drafts.length === 0 ? ts('ordersSheet.busy') : mayOrder ? heldOffline : ts('ordersSheet.sendNotYours'), busy: review.busy, results: review.results, pictures: { read: sheetPictures, source: 'customerRequest' } }}
-          actions={{ onClose: () => setReview((now) => (now?.busy ? now : null)), onNote: (text) => setReview((now) => (now ? { ...now, note: text } : now)), onSend: () => void sendReviewed() }}
+          model={{
+            open: true,
+            drafts: review.drafts,
+            currency: review.currency,
+            note: review.note,
+            noteDoor: true,
+            held: review.busy && review.drafts.length === 0 ? ts('ordersSheet.busy') : mayOrder ? heldOffline : ts('ordersSheet.sendNotYours'),
+            busy: review.busy,
+            results: review.results,
+            pictures: { read: sheetPictures, source: 'customerRequest' },
+            to: frame.me.company.name, // owr-portal-fa (L6): "To Seed Factory A · Sales. …"
+            noSend: mayOrder ? null : { names: orderers && orderers.length > 0 ? orderers.join(', ') : null }, // owr-portal-fa (H2 / L6)
+            subjects: review.subjects,
+          }}
+          actions={{
+            onClose: () => setReview((now) => (now?.busy ? now : null)),
+            onNote: (text) => setReview((now) => (now ? { ...now, note: text } : now)),
+            onSubject: (id, text) => setReview((now) => (now ? { ...now, subjects: { ...now.subjects, [id]: text } } : now)),
+            onSend: () => void sendReviewed(),
+          }}
+        />
+      ) : null}
+      {/* owr-portal-fa (H3; prototype sheet.js:127, :151 → app.js:65 bindraft / bindrafts): the row's bin and "Delete the drafts" ask in
+          the design's window "Delete this draft?" (520 wide, the red bin), never a banner above the sheet. */}
+      {askDelete ? (
+        <DeleteDraftsWindow
+          count={askDelete.length}
+          name={askDelete.length === 1 ? deleteNameOf(rows.find((row) => row.id === askDelete[0])) : null}
+          held={heldOffline ?? (draftsBusy ? ts('ordersSheet.busy') : null)}
+          onClose={() => setAskDelete(null)}
+          onDelete={() => {
+            const ids = askDelete
+            setAskDelete(null)
+            void deleteDrafts(ids)
+          }}
         />
       ) : null}
       {/* owr-s2-3 (P12): Customise — the office's ONE DS preferences window, the portal's columns, kept in this browser only. */}

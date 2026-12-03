@@ -541,10 +541,19 @@
     "sentMany_one": "{count} ordine è alla fabbrica.",
     "sentMany_other": "{count} ordini sono alla fabbrica.",
     "refusedMany_one": "{count} ordine non è stato inviato:",
-    "refusedMany_other": "{count} ordini non sono stati inviati:"
+    "refusedMany_other": "{count} ordini non sono stati inviati:",
+    "subTo": "A {company} · Vendite. Potete ancora cambiare tutto finché la fabbrica non conferma.",
+    "subjectPh": "Dategli un oggetto (basta una parola)",
+    "subjectAria": "Oggetto di {number}",
+    "forCustomer": "Per il vostro cliente: {name}",
+    "cantTitle": "Voi preparate gli ordini; li invia un collega che può ordinare.",
+    "cantAsk": "Chiedete a {names}. La bozza resta com’è.",
+    "cantAskNone": "Chiedete al vostro amministratore. La bozza resta com’è.",
+    "ctrlEnter": "Ctrl + Invio invia"
   },
   "remake": {
     "card": "Rifacimento di {order}",
+    "cardSubject": "Rifacimento di {order} · {subject}",
     "linked": "È collegato. Si usano le vostre righe qui sotto.",
     "from": "I prodotti, le taglie e il mockup vengono da quell'ordine.",
     "done": "Rifacimento del vostro ordine {n}: ora le sue righe sono su questo ordine.",
