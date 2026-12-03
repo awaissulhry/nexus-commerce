@@ -9,6 +9,7 @@ import { startHarness, type Browser, type Harness } from '../../auth/sessions/te
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../../search/partner/testing/world'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { ensureThread, writeMessage } from '../threads'
+import { writeQuietLine } from '../quiet-lines' // owr-s1-c4b
 
 /**
  * owr-s1-1 step 3 (S1 THE CHAT; LF2 plan/S1-contract.md § 2 GET /portal/chat/conversations, /portal/chat/count): the portal's chat
@@ -173,5 +174,48 @@ describe('the portal chat list', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const small = (await allPages(buyer, 'ALL', 1)).map(key)
     expect(small).toEqual(big)
     expect(new Set(small).size).toBe(small.length)
+  })
+})
+
+/**
+ * owr-s1-c4b (finish audit CHAT row 5, the lead's A 12-03; prototype chat.js:50 previewOf → sysLine): a quiet line IS the chat's last
+ * line — still never unread — and the portal's row names who made it only by THE face rule (C2): "The factory" (who null) for an office
+ * person not given to the customer, their name once the owner gives them (PartyOfficePerson); never an id, never a price.
+ */
+describe('owr-s1-c4b: a quiet line as the chat\'s last line', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the last line is the quiet line (never unread); who by THE face rule; the line\'s words; the list ordered by it', async () => {
+    const sales = { id: newId(), name: 'Sam Sales (made up)' }
+    await inTenant(h, world, (client) => client.user.create({ data: { id: sales.id, email: `sam.sales.${NS}@example.com`, displayName: sales.name, status: 'ACTIVE', locale: 'en' }, select: { id: true } }))
+    const order = (await admin<{ companyId: string }>(`SELECT "companyId" FROM "SalesOrder" WHERE id = $1`, [seeded.so2]))[0]!
+    const line = (await admin<{ id: string; description: string | null; quantity: number; style: string; colour: string }>(
+      `SELECT l.id, l.description, l.quantity, s.name AS style, c.name AS colour FROM "SalesOrderLine" l JOIN "Style" s ON s.id = l."styleId" JOIN "Colourway" c ON c.id = l."colourwayId" WHERE l."orderId" = $1 ORDER BY l.seq LIMIT 1`,
+      [seeded.so2],
+    ))[0]!
+    const words = { words: line.description?.trim() || [line.style, line.colour].filter((part) => part && part.trim() !== '').join(' '), pieces: line.quantity }
+    const quiet = async (eventKey: 'quiet.lineAdded' | 'quiet.lineChanged') =>
+      (await command(office(), { name: 'test.quiet', input: { eventKey } }, async (tools) => writeQuietLine(tools, { record: { type: 'SalesOrder', id: seeded.so2 }, eventKey, eventArgs: { lineId: line.id }, actorId: sales.id }))).result!
+    const rowOf = async () => (await allPages(buyer, 'ORDERS', 50)).find((row) => row.key.recordId === seeded.so2)!
+
+    const before = await rowOf()
+    await officeWrites('SalesOrder', seeded.so2, 'OUTBOUND', 'Made-up: between two quiet lines.')
+    const first = await quiet('quiet.lineAdded')
+    const after = await rowOf()
+    expect(after.last.messageId).toBe(first)
+    expect(after.last.event).toMatchObject({ key: 'quiet.lineAdded', who: null, line: words })
+    expect(after.last.event.args).not.toHaveProperty('actorId')
+    expect(JSON.stringify(after.last)).not.toContain(sales.id)
+    expect(JSON.stringify(after.last)).not.toMatch(/price|amount|unitPrice/i)
+    expect(after.unread).toBe(before.unread + 1) // the reply between counts; the quiet line never does
+    // The list is ordered by it: the order with the newest quiet line is the first order row.
+    expect((await allPages(buyer, 'ORDERS', 50))[0]!.key).toEqual({ recordType: 'SalesOrder', recordId: seeded.so2 })
+
+    await admin(`INSERT INTO "PartyOfficePerson" (id, "tenantId", "companyId", "partyId", "userId", version) VALUES ($1, $2, $3, $4, $5, 1)`, [newId(), world.tenantId, order.companyId, world.p1, sales.id])
+    await officeWrites('SalesOrder', seeded.so2, 'OUTBOUND', 'Made-up: between two quiet lines, again.')
+    const second = await quiet('quiet.lineChanged')
+    const named = await rowOf()
+    expect(named.last.messageId).toBe(second)
+    expect(named.last.event.who).toEqual({ name: sales.name, you: false })
+    expect(named.last.event.line).toEqual(words)
+    expect(JSON.stringify(named.last)).not.toContain(sales.id)
   })
 })

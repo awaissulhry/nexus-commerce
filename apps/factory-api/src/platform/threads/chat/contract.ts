@@ -3,6 +3,7 @@ import { defineContract, id, input, instant, output } from '@nexus/factory-domai
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { CHAT_KINDS, CHAT_PAGE_MAX, CHAT_RECORD_TYPES, CHAT_TABS, GROUP_ICONS, GROUP_TONES, LAST_LINE_KINDS } from '@nexus/factory-domain/threads/chat/conversations'
 import { RECORD_TYPE } from '@nexus/factory-domain/threads/rules'
+import { QUIET_LINE_KEYS } from '@nexus/factory-domain/threads/quiet-lines' // owr-s1-c4b
 import { DELETE_FOR } from '@nexus/factory-domain/threads/chat/rules' // owr-s1-2
 // ---- owr-s1-3 (server B): the routes of search, voice, small previews, profiles and "For the floor" (the block at the end).
 import { FILE_KIND_WORDS } from '@nexus/factory-domain/threads/chat/conversations'
@@ -56,6 +57,20 @@ export const lastLineView = output({
   excerpt: z.string().nullable(),
   /** A file's name only where the reader may open it (a priced file locked: null). */
   fileName: z.string().nullable(),
+  /**
+   * owr-s1-c4b (finish audit CHAT row 5; prototype chat.js:50 previewOf): the last line is a quiet line — its key and args (never a
+   * person's id), who made it ({ name, you } only when the reader may name them: the office every name, the portal by THE face rule;
+   * null → the side), whom a person line names (a hidden one: no name), the line a line's quiet line names (words + pieces, no price).
+   * Absent / null: an ordinary message. A quiet line is still never unread.
+   */
+  event: output({
+    key: z.enum(QUIET_LINE_KEYS),
+    args: z.record(z.string(), z.union([z.string(), z.number()])),
+    count: z.literal(1),
+    who: output({ name: z.string(), you: z.boolean() }).nullable(),
+    whom: output({ name: z.string().nullable(), you: z.boolean(), hidden: z.boolean() }).nullable().optional(),
+    line: output({ words: z.string(), pieces: z.number().int() }).nullable().optional(),
+  }).nullable().optional(),
 })
 
 export const conversationRowView = output({

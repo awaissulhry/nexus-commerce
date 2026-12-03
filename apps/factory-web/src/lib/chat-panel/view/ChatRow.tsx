@@ -1,13 +1,13 @@
 'use client'
 
 import type { ReactElement, ReactNode } from 'react'
-import { Camera, History, Mic, Paperclip } from 'lucide-react'
+import { Camera, History, Mic, Paperclip, Users } from 'lucide-react'
 import type { ReadPictures } from '../../record-picture/cache'
 import type { ChatDoor } from '../door'
 import type { ListRow, PreviewIcon } from '../model'
 import { ChatPicture } from './ChatPicture'
 
-const ICON: Readonly<Record<PreviewIcon, typeof Mic>> = { mic: Mic, camera: Camera, paperclip: Paperclip, history: History }
+const ICON: Readonly<Record<PreviewIcon, typeof Mic>> = { mic: Mic, camera: Camera, paperclip: Paperclip, history: History, users: Users /* owr-s1-c4b */ }
 
 /**
  * owr-s5-3 (lead 68, decision A; additive): what a row draws — the office's and the portal's ListRow fits as it is; the floor's Chat page

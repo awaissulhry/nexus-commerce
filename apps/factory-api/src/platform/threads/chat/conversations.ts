@@ -49,7 +49,9 @@ import { kindsOfSession, partnerCallerOf, partnerReaderOf, type PartnerCaller } 
 import type { PartnerReader } from '../../search/partner/view'
 import { partnerViewOf, viewFits } from '../../search/partner/views'
 import { minePosts } from '../partner/service'
-import { shownFactoryAuthors } from './faces'
+import { facesOf, shownFactoryAuthors, type FaceBook } from './faces'
+import { feedEventOf, isQuietLineKey, portalQuietArgs, quietActorOf, quietWhomOf, type QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines' // owr-s1-c4b
+import { LINE_QUIET_KEYS, PERSON_QUIET_KEYS, quietLineIdOf, quietLineWordsOf, type QuietLineWords } from '../threads' // owr-s1-c4b
 import { deletionsOf } from './deleted' // owr-s1-2 (R18)
 // ---- end owr-s1-1 step 3
 
@@ -121,6 +123,35 @@ export interface ChatRowReader {
   mine(rows: readonly { readonly id: string; readonly authorKind: string; readonly channel: string }[]): Promise<ReadonlySet<string>>
   /** The portal: the files of these ids whose content is another customer's (fix-wall-1): never named, never counted. */
   walled(fileIds: readonly string[]): Promise<ReadonlySet<string>>
+  /** owr-s1-c4b, the portal: the people of the page's quiet lines by THE face rule (a hidden face: no name), read in the tenant's scope. */
+  quietPeople(userIds: readonly string[]): Promise<ReadonlyMap<string, QuietPerson>>
+  /** owr-s1-c4b, the portal: the words of the lines its quiet lines name, by order (the office's own reader, in the tenant's scope). */
+  quietLines(orders: readonly QuietLineAsk[]): Promise<ReadonlyMap<string, QuietLineWords>>
+}
+
+/** owr-s1-c4b: an order's quiet lines whose line words the list asks for. */
+export type QuietLineAsk = { readonly orderId: string; readonly rows: readonly Pick<LastRow, 'eventKey' | 'eventArgs'>[] }
+
+/** owr-s1-c4b: the line words of these orders' quiet lines (one read per order; a line of another order or one gone: none). */
+async function quietLinesOf(client: Reader, orders: readonly QuietLineAsk[]): Promise<Map<string, QuietLineWords>> {
+  const out = new Map<string, QuietLineWords>()
+  for (const ask of orders) for (const [lineId, words] of await quietLineWordsOf(client as FactoryClient, { recordType: 'SalesOrder', recordId: ask.orderId }, ask.rows)) out.set(lineId, words)
+  return out
+}
+
+/** owr-s1-c4b: the office reads every name (its own scope); "you" is the reader. */
+async function officeQuietPeople(client: Reader, userId: string, ids: readonly string[]): Promise<Map<string, QuietPerson>> {
+  if (ids.length === 0) return new Map()
+  const users = await client.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, displayName: true } })
+  return new Map(users.map((user) => [user.id, { name: user.displayName, you: user.id === userId, hidden: false }] as const))
+}
+
+/** owr-s1-c4b: the portal's people by THE face rule (no face — a floor person, another customer's — is hidden: never named). */
+function portalQuietPeople(book: FaceBook, ids: readonly string[]): Map<string, QuietPerson> {
+  return new Map(ids.map((userId) => {
+    const face = book.of(userId)
+    return [userId, face && !face.hidden && face.name ? { name: face.name, you: face.you, hidden: false } : { name: null, you: false, hidden: true }] as const
+  }))
 }
 
 export type ChatTitle = { ref: string | null; customerSeq: number | null; subject: string | null; groupName: string | null; customerName: string | null; companyName: string | null }
@@ -128,7 +159,15 @@ export type ChatPicture =
   | { kind: 'ORDER'; recordType: 'SalesOrder' | 'PortalOrderRequest'; recordId: string; fileId: string | null }
   | { kind: 'GROUP'; tone: GroupTone; icon: GroupIcon; photoFileId: string | null }
   | { kind: 'GENERAL'; letters: string }
-export type LastLine = { messageId: string; at: string; author: { name: string | null; you: boolean; hidden: boolean }; kind: LastLineKind; excerpt: string | null; fileName: string | null }
+/** owr-s1-c4b: a quiet line's person as the list may name them (the portal: THE face rule — `name` null when hidden; never an id). */
+export type QuietPerson = { name: string | null; you: boolean; hidden: boolean }
+/**
+ * owr-s1-c4b (finish audit CHAT row 5; prototype chat.js:50 previewOf → sysLine): the last line when it is a quiet line — its key, its
+ * args (never a person's id), who made it ({ name, you } only when the reader may name them: the office every name, the portal by THE
+ * face rule; else null → the side), whom a person line names, the line a line's quiet line names (words + pieces, never a price).
+ */
+export type LastEvent = { key: QuietLineKey; args: Record<string, string | number>; count: 1; who: { name: string; you: boolean } | null; whom?: QuietPerson | null; line?: QuietLineWords | null }
+export type LastLine = { messageId: string; at: string; author: { name: string | null; you: boolean; hidden: boolean }; kind: LastLineKind; excerpt: string | null; fileName: string | null; event?: LastEvent | null }
 export type ConversationRow = {
   key: { recordType: ChatRecordType; recordId: string }
   threadId: string | null
@@ -210,7 +249,7 @@ async function officeCandidates(client: Reader, userId: string, max: number, sin
         SELECT m."id", m."at"
           FROM "Message" m
          WHERE m."tenantId" = t."tenantId" AND m."threadId" = t."id"
-           AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never a chat's last line
+           -- owr-s1-c4b (finish audit CHAT row 5; prototype chat.js:50 previewOf): a quiet line may be a chat's last line (never unread)
            AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."tenantId" = m."tenantId" AND h."messageId" = m."id" AND h."userId" = ${userId}::uuid)
          ORDER BY m."at" DESC, m."id" DESC
          LIMIT 1
@@ -349,7 +388,7 @@ async function officeReadableCandidates(client: Reader, context: OfficeContext, 
          SELECT m."id", m."at"
            FROM "Message" m
           WHERE m."tenantId" = t."tenantId" AND m."threadId" = t."id"
-            AND m."eventKey" IS NULL
+            -- owr-s1-c4b: a quiet line may be a chat's last line (never unread)
             AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."tenantId" = m."tenantId" AND h."messageId" = m."id" AND h."userId" = ${userId}::uuid)
           ORDER BY m."at" DESC, m."id" DESC
           LIMIT 1
@@ -486,7 +525,7 @@ async function officeQuietGenerals(client: Reader, actor: Actor, withMessage: Ma
 
 // ---- the rows ------------------------------------------------------------------------------------------------------------------
 
-const LAST_COMMON = { id: true, threadId: true, direction: true, channel: true, authorKind: true, authorName: true, bodyText: true, attachmentFileIds: true, at: true } as const satisfies Prisma.MessageSelect
+const LAST_COMMON = { id: true, threadId: true, direction: true, channel: true, authorKind: true, authorName: true, bodyText: true, attachmentFileIds: true, at: true, /* owr-s1-c4b */ eventKey: true, eventArgs: true } as const satisfies Prisma.MessageSelect
 /** THE TRAP: the office's read alone names the author id (the partner role has no grant on it: a portal read would fail). */
 const LAST_OFFICE = { ...LAST_COMMON, authorId: true } as const satisfies Prisma.MessageSelect
 type LastRow = Prisma.MessageGetPayload<{ select: typeof LAST_COMMON }> & { authorId?: string | null }
@@ -532,6 +571,33 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
   const shown = office ? new Set<string>() : await reader.shownFactory(factoryRows.map((row) => row.id))
   const mine = office ? new Set<string>() : await reader.mine(lastRows)
 
+  // owr-s1-c4b: the quiet lines among the last lines — who made them, whom they name, the lines they name (the portal by THE face rule).
+  const quietRows = lastRows.filter((row) => isQuietLineKey(row.eventKey))
+  const quietIds = unique(quietRows.flatMap((row) => [quietActorOf(row), quietWhomOf(row)]))
+  const quietPeople = quietRows.length === 0 ? new Map<string, QuietPerson>() : office ? await officeQuietPeople(client, reader.userId, quietIds) : await reader.quietPeople(quietIds)
+  const orderOfThread = new Map(refs.filter((ref) => ref.recordType === 'SalesOrder' && ref.threadId).map((ref) => [ref.threadId!, ref.recordId] as const))
+  const lineAsks: QuietLineAsk[] = [...new Set(quietRows.filter((row) => LINE_QUIET_KEYS.has(row.eventKey!) && orderOfThread.has(row.threadId)).map((row) => orderOfThread.get(row.threadId)!))].map((orderId) => ({
+    orderId,
+    rows: quietRows.filter((row) => orderOfThread.get(row.threadId) === orderId),
+  }))
+  const quietLineWords = lineAsks.length === 0 ? new Map<string, QuietLineWords>() : office ? await quietLinesOf(client, lineAsks) : await reader.quietLines(lineAsks)
+  const eventOf = (row: LastRow): LastEvent | null => {
+    const event = feedEventOf(row, new Map())
+    if (!event) return null
+    const actorId = quietActorOf(row)
+    const whoFace = actorId ? quietPeople.get(actorId) : undefined
+    const whomId = quietWhomOf(row)
+    const lineId = quietLineIdOf(row)
+    return {
+      key: event.key,
+      args: portalQuietArgs(event.args), // never a person's id (the actor is dropped by feedEventOf, whom here)
+      count: 1,
+      who: whoFace && !whoFace.hidden && whoFace.name ? { name: whoFace.name, you: whoFace.you } : null,
+      ...(PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (quietPeople.get(whomId) ?? { name: null, you: false, hidden: true }) : null } : {}),
+      ...(LINE_QUIET_KEYS.has(event.key) ? { line: lineId ? (quietLineWords.get(lineId) ?? null) : null } : {}),
+    }
+  }
+
   const lastLineOf = (ref: ChatRef): LastLine | null => {
     const row = ref.lastMessageId ? lastOf.get(ref.lastMessageId) : undefined
     if (!row) return null
@@ -544,7 +610,7 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
         ? shown.has(row.id) ? { name: row.authorName, you: false, hidden: false } : { name: null, you: false, hidden: true }
         : { name: row.authorName, you: mine.has(row.id), hidden: false }
     const excerpt = deleted ? null : excerptOf(row.bodyText) || null
-    return { messageId: row.id, at: toUtcIso(row.at), author, kind: lastLineKindOf({ deleted, fileKind: file?.kind ?? null, authorKind: row.authorKind }), excerpt, fileName: file?.name ?? null }
+    return { messageId: row.id, at: toUtcIso(row.at), author, kind: lastLineKindOf({ deleted, fileKind: file?.kind ?? null, authorKind: row.authorKind }), excerpt, fileName: file?.name ?? null, event: deleted ? null : eventOf(row) }
   }
   const officeKeys = (companyId: string | null, partyId: string | null) => {
     if (!office) return {}
@@ -639,6 +705,9 @@ export function officeRowReader(context: OfficeContext): ChatRowReader {
     shownFactory: async () => new Set<string>(),
     mine: async () => new Set<string>(),
     walled: async () => new Set<string>(),
+    // owr-s1-c4b: the office's list reads its people and lines in its own scope (conversationRowsOf); these are the portal's.
+    quietPeople: async () => new Map(),
+    quietLines: async () => new Map(),
   }
 }
 
@@ -751,7 +820,7 @@ async function portalCandidates(client: FactoryClient, userId: string, partyId: 
         SELECT m."id", m."at"
           FROM "Message" m
          WHERE m."threadId" = t."id" AND m."audience" = 'PARTNER'
-           AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never a chat's last line
+           -- owr-s1-c4b: a quiet line may be a chat's last line (never unread)
            AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${userId}::uuid)
          ORDER BY m."at" DESC, m."id" DESC
          LIMIT 1
@@ -807,7 +876,7 @@ async function portalRecordsWithMessage(client: FactoryClient): Promise<Map<stri
     SELECT DISTINCT t."recordType", t."recordId"::text AS "recordId"
       FROM "Thread" t
      WHERE t."recordType" = ANY(${[...CHAT_TYPES]}::text[])
-       AND EXISTS (SELECT 1 FROM "Message" m WHERE m."threadId" = t."id" AND m."audience" = 'PARTNER' AND m."eventKey" IS NULL)`
+       AND EXISTS (SELECT 1 FROM "Message" m WHERE m."threadId" = t."id" AND m."audience" = 'PARTNER')` // owr-s1-c4b: a quiet line is a message here too
   const out = new Map<string, Set<string>>(CHAT_TYPES.map((type) => [type, new Set<string>()] as const))
   for (const row of rows) out.get(row.recordType)?.add(row.recordId)
   return out
@@ -870,6 +939,12 @@ export function portalRowReader(request: FastifyRequest, caller: PartnerCaller, 
     shownFactory: (messageIds) => (messageIds.length === 0 ? Promise.resolve(new Set<string>()) : reader.inTenant((db) => shownFactoryAuthors(db, caller.context.partyId, messageIds))),
     mine: (rows) => minePosts(request, caller, rows),
     walled: (fileIds) => (fileIds.length === 0 ? Promise.resolve(new Set<string>()) : walledForOutside(request as unknown as CommandCaller, fileIds)),
+    // owr-s1-c4b: THE face rule for the quiet lines' people, and their lines' words — in the tenant's scope, after the partner's own read.
+    quietPeople: async (userIds) =>
+      userIds.length === 0
+        ? new Map()
+        : portalQuietPeople(await reader.inTenant((db) => facesOf(db, { door: 'PORTAL', userId: caller.context.actorId, partyId: caller.context.partyId, companyName: caller.session.company.name }, userIds, serverClock.now())), userIds),
+    quietLines: (orders) => (orders.length === 0 ? Promise.resolve(new Map()) : reader.inTenant((db) => quietLinesOf(db, orders))),
   }
 }
 
