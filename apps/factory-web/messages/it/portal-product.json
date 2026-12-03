@@ -165,7 +165,8 @@
     "orderIt": "Ordinalo…",
     "orderAgain": "Ordinalo di nuovo…",
     "inOrders_one": "in {count} ordine",
-    "inOrders_other": "in {count} ordini"
+    "inOrders_other": "in {count} ordini",
+    "worksOnIt": "La fabbrica ci lavora"
   },
   "newDesign": {
     "title": "Un nuovo design",
@@ -185,8 +186,7 @@
     "note": "Manda il mockup nella chat o in File. Il designer della fabbrica fa con te la pagina del design.",
     "ask": "Chiedi alla fabbrica",
     "nameFirst": "Scrivi prima il nome del prodotto.",
-    "done": "Il tuo nuovo design ora è in una bozza d’ordine: aggiungi il mockup, poi inviala. La fabbrica fa il prodotto con te.",
-    "lineFailed": "La bozza d’ordine è aperta, ma il nuovo design non è entrato: aggiungilo nella bozza.",
+    "done": "Il tuo nuovo design è ora in I tuoi design: la fabbrica ci lavora.",
     "failed": "Non è stato possibile chiedere alla fabbrica. Riprova."
   },
   "design": {

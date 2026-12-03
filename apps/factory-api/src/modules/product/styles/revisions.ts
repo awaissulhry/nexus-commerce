@@ -2,7 +2,7 @@ import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CreateRevisionBody, RevisionView } from '@nexus/factory-domain/product/styles/contracts'
 import { newRevisionRefusal, nextRevisionNumber } from '@nexus/factory-domain/product/styles/revisions'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { contextOf, isUniqueViolation, lockStyle, readStyle, REVISION_COLUMNS, revisionViewOf } from './store'
 import { requireEditRule } from '../lifecycle/edit-rule'
 import { assertMayEditDraft } from '../drafts/may-edit' // owb-pd1 1.4
@@ -27,27 +27,33 @@ export async function createRevision(caller: CommandCaller, styleId: string, bod
   // owb-pd1 1.4: "Start revision n" — product.styles.manage, or the designer (the revision written is a new DRAFT).
   assertMayEditDraft(context, seen.companyId, 'DRAFT')
 
-  const { result } = await command(caller, { name: 'product.styles.createRevision', idempotencyKey, input: { styleId, ...body } }, async (tools) => {
-    const { tx, now } = tools
-    const style = await lockStyle(tx, styleId)
-    const revisions = await tx.styleRevision.findMany({ where: { styleId }, select: { revision: true, status: true } })
-    const refusal = newRevisionRefusal(style.status, revisions)
-    if (refusal) throw new ConflictError(refusal)
-    // B-W2b-221: a new revision under the edit rule of the style's lifecycle state.
-    await requireEditRule(tx, styleId, 'NEW_REVISION')
-    const id = newId()
-    const revision = nextRevisionNumber(revisions)
-    const row = await tx.styleRevision.create({
-      data: { id, styleId, revision, status: 'DRAFT', changeNote: body.changeNote ?? null, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null },
-      select: REVISION_COLUMNS,
-    })
-    tools.audit({ recordType: 'StyleRevision', recordId: id, companyId: style.companyId, after: { styleId, revision, status: 'DRAFT', changeNote: row.changeNote } })
-    tools.audit({ recordType: 'Style', recordId: styleId, companyId: style.companyId, after: { revision: { id, revision, status: 'DRAFT' } } })
-    tools.emit({ type: 'style.revision_created', subject: styleId, companyId: style.companyId, payload: { styleId, code: style.code, revisionId: id, revision } })
-    return revisionViewOf(row)
-  }).catch((error: unknown) => {
+  const { result } = await command(caller, { name: 'product.styles.createRevision', idempotencyKey, input: { styleId, ...body } }, async (tools) => createRevisionInCommand(tools, styleId, body)).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError('Another revision was started at the same time: load the style again.')
     throw error
   })
   return result
+}
+
+/**
+ * A new DRAFT revision of a style inside the caller's command: the style locked, the lifecycle's edit rule, the next number, its audit
+ * rows and its event. owr-s4-f8: "Start revision n" here, and revision 1 of a design the portal asks for (product/portal-designs).
+ */
+export async function createRevisionInCommand(tools: CommandTools, styleId: string, body: CreateRevisionBody): Promise<RevisionView> {
+  const { tx, now } = tools
+  const style = await lockStyle(tx, styleId)
+  const revisions = await tx.styleRevision.findMany({ where: { styleId }, select: { revision: true, status: true } })
+  const refusal = newRevisionRefusal(style.status, revisions)
+  if (refusal) throw new ConflictError(refusal)
+  // B-W2b-221: a new revision under the edit rule of the style's lifecycle state.
+  await requireEditRule(tx, styleId, 'NEW_REVISION')
+  const id = newId()
+  const revision = nextRevisionNumber(revisions)
+  const row = await tx.styleRevision.create({
+    data: { id, styleId, revision, status: 'DRAFT', changeNote: body.changeNote ?? null, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null },
+    select: REVISION_COLUMNS,
+  })
+  tools.audit({ recordType: 'StyleRevision', recordId: id, companyId: style.companyId, after: { styleId, revision, status: 'DRAFT', changeNote: row.changeNote } })
+  tools.audit({ recordType: 'Style', recordId: styleId, companyId: style.companyId, after: { revision: { id, revision, status: 'DRAFT' } } })
+  tools.emit({ type: 'style.revision_created', subject: styleId, companyId: style.companyId, payload: { styleId, code: style.code, revisionId: id, revision } })
+  return revisionViewOf(row)
 }

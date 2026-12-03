@@ -165,7 +165,8 @@
     "orderIt": "Order it…",
     "orderAgain": "Order it again…",
     "inOrders_one": "in {count} order",
-    "inOrders_other": "in {count} orders"
+    "inOrders_other": "in {count} orders",
+    "worksOnIt": "The factory works on it"
   },
   "newDesign": {
     "title": "A new design",
@@ -185,8 +186,7 @@
     "note": "Send the mockup in the chat or in Files. The factory designer makes the design page with you.",
     "ask": "Ask the factory",
     "nameFirst": "Type the name of the product first.",
-    "done": "Your new design is in a draft order now: add the mockup, then send it. The factory makes the product with you.",
-    "lineFailed": "The draft order is open, but the new design did not go in: add it in the draft.",
+    "done": "Your new design is in Your designs now: the factory works on it.",
     "failed": "The factory could not be asked. Try again."
   },
   "design": {
