@@ -51,8 +51,9 @@ describe('owr-s2-42 item 1 — r10: on the flow face no reapproval or deposit no
     expect(view).toContain('{model.depth && notOverview /* F-OO-111 */ && !model.flow && <WaitingBanner')
   })
 
-  it('Overview keeps the deposit strip with its doors (one place per fact); the older face keeps every banner as before', () => {
-    expect(read('./record/overview/where.ts')).toContain("strips.push({ key: 'deposit', kind: 'deposit'")
+  it('Overview keeps the deposit as its waiting row with its door (one place per fact; P rec.js:519, owr-s2-f15dep: no strip); the older face keeps every banner as before', () => {
+    expect(read('./record/overview/model.ts')).toContain("kind: step === 'rest' ? 'REST' : 'DEPOSIT'")
+    expect(read('./record/overview/where.ts')).not.toContain("kind: 'deposit'")
     // The older face (no flow): the reapproval on every tab, the deposit on every tab but Overview and Money (F-OO-111, F-OM-fx3).
     expect(view.match(/notOverview/g)?.length).toBe(5)
     expect(view.match(/notMoney/g)?.length).toBe(6)

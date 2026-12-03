@@ -3,12 +3,11 @@ import { officeStripStateOf, type OfficeStripState } from '@nexus/factory-domain
 import type { Order } from '../../api'
 import type { Phrase } from '../../model'
 import type { BrandStage, Dates, Headline } from './api'
-// ---- F-OO-104: the strips read the ONE waiting list's HOLD rows (the order read's own yes and deposit when the production read is not in)
+// ---- F-OO-104: the strips read the ONE waiting list's HOLD rows (the order read's own yes when the production read is not in)
 import { isAfterProduction } from '@nexus/factory-domain/production-brand/stages'
 import type { OpenApproval } from '../../api'
 import type { Approval } from '../../depth/api'
 import { openRequest } from '../../depth/model'
-import { depositGate } from '../../model'
 import type { OrderProduction, Words } from './api'
 import type { Work } from './api' // F-OO-108: the work part the order's hold plan reads
 import { waitingOf, type WaitingRow, type WaitingState } from './model'
@@ -298,18 +297,19 @@ export function stagePicksHeldOf(door: HandDoor | null): HandWords | null {
 // ---- F-OO-104 (order overview §1.3; review F1, F13; Owner D6): the strips — one per hold or wait, most blocking first ----
 /**
  * What stops the order now, one strip each, most blocking first: the order's own yes, its credit hold, the factory review of its
- * made-to-measure units, the deposit, then ONE strip per hold kind — quality, our production hold, the customer's pause — "on N work
+ * made-to-measure units, then ONE strip per hold kind — quality, our production hold, the customer's pause — "on N work
  * orders" with the reasons' words (`headline.holds`) and the earliest since (any other kind the list places with the holds keeps its
  * own strip, never hidden). They read the ONE waiting list's HOLD rows (`waiting.holds`, F-OO-202), so the header, the cards and the
  * Changes tab cannot disagree with them; while the production read is out (reading, failed) the same call over the order read alone
- * gives the order's own yes, and the deposit is the order read's gate — a failed read keeps the yes, the credit and the deposit.
+ * gives the order's own yes — a failed read keeps the yes and the credit. owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the
+ * prototype", rec.js:458): an open deposit is never a strip — it waits on the customer (the waiting card's row, rec.js:519).
  *
  * Two cases a work order can be in (F13), two sets of words: one this reader reaches that also makes other customers' work (named,
  * `shared`: lifted on its own page), and one this reader does not reach (never named, only counted: `notReached`).
  * After production (shipped, delivered, closed, cancelled) nothing stops the work: no strip at all, though the office read still
  * sends the live holds in `headline.held` / `holds` (B-OO-007 emptied only the blockers, F11; plan §5). No account-hold strip (D6).
  */
-export const STRIP_KINDS = ['yes', 'credit', 'review', 'deposit', 'quality', 'production', 'pause', 'other'] as const
+export const STRIP_KINDS = ['yes', 'credit', 'review', 'quality', 'production', 'pause', 'other'] as const
 export type StripKind = (typeof STRIP_KINDS)[number]
 
 /** A work order a hold strip names: this reader reaches it; `shared`: it also makes other customers' work. */
@@ -337,8 +337,6 @@ export type WhereStrip =
   | (StripBase & { readonly kind: 'yes' | 'credit'; readonly task: OpenApproval | null; readonly asked: boolean; readonly who: string | null })
   /** The factory review of the made-to-measure units (MEASUREMENTS): how many wait (null: not said). */
   | (StripBase & { readonly kind: 'review'; readonly count: number | null })
-  /** The deposit production waits for: an open request (its id, due day) or one never asked. */
-  | (StripBase & { readonly kind: 'deposit'; readonly state: 'WAITING' | 'MISSING'; readonly requestId: string | null; readonly due: string | null })
   /** One hold kind: the reasons' words, the work orders it stops; `blocker` is the list's kind (another kind: its own words). */
   | (StripBase & { readonly kind: 'quality' | 'production' | 'pause' | 'other'; readonly blocker: string; readonly reasons: readonly Words[]; readonly workOrders: StripWorkOrders })
 
@@ -365,7 +363,7 @@ const earliestOf = (values: readonly (string | null | undefined)[]): string | nu
 
 // F-OO-106: the order read (orderSchema) sends no `waits` or `madeToMeasure` — the list rows do — so they are optional here: read when
 // a caller has them (a list row, a design case), else the yes's own read says why the order waits.
-type StripOrder = Pick<Order, 'status' | 'openApprovals' | 'depositRequired' | 'chain'> & { readonly waits?: readonly string[] | null; readonly madeToMeasure?: { readonly waitingReview: number } | null }
+type StripOrder = Pick<Order, 'status' | 'openApprovals' | 'chain'> & { readonly waits?: readonly string[] | null; readonly madeToMeasure?: { readonly waitingReview: number } | null }
 
 export function whereStripsOf(order: StripOrder, read: Pick<OrderProduction, 'headline' | 'work'> | null | undefined, approval: Pick<Approval, 'reasons' | 'creditHold' | 'requests'> | null | undefined, waiting: WaitingState): WhereStrips {
   const holds = waiting.status === 'loading' ? 'reading' : waiting.status === 'failed' ? 'failed' : 'read'
@@ -392,23 +390,12 @@ export function whereStripsOf(order: StripOrder, read: Pick<OrderProduction, 'he
   }
   if (waits && reasons.includes('MEASUREMENTS')) strips.push({ key: 'review', kind: 'review', count: order.madeToMeasure?.waitingReview ?? null, since: null })
 
-  // The deposit: the list's row (an open request, or none asked) — or, without the production read, the order read's gate while confirmed.
-  const depositRow = rows.find((row) => row.kind === 'DEPOSIT') ?? null
-  const gate = depositGate(order)
-  if (depositRow) {
-    const requestId = depositRow.ref?.type === 'DepositRequest' ? depositRow.ref.id : null
-    const due = requestId ? (order.chain.depositRequests.find((entry) => entry.id === requestId)?.dueDate ?? null) : null
-    strips.push({ key: 'deposit', kind: 'deposit', state: requestId ? 'WAITING' : 'MISSING', requestId, due, since: depositRow.since })
-  } else if (waiting.status !== 'ready' && order.status === 'CONFIRMED' && (gate.state === 'WAITING' || gate.state === 'MISSING')) {
-    strips.push({ key: 'deposit', kind: 'deposit', state: gate.state, requestId: gate.request?.id ?? null, due: gate.request?.dueDate ?? null, since: gate.request?.createdAt ?? null })
-  }
-
   // ONE strip per hold kind, "on N work orders" (a work order held twice counts once; one not reached is counted, never named).
   const work = read?.work?.workOrders ?? []
   const leftOut = read?.work ? read.work.workOrdersLeftOut : null
   const groups = new Map<string, { kind: 'quality' | 'production' | 'pause' | 'other'; blocker: string; rows: WaitingRow[] }>()
   for (const row of rows) {
-    if (row.kind === 'YES' || row.kind === 'DEPOSIT') continue
+    if (row.kind === 'YES') continue
     const kind = HOLD_STRIPS[row.kind] ?? 'other'
     const key = kind === 'other' ? `other:${row.kind}` : kind
     const group = groups.get(key) ?? { kind, blocker: row.kind, rows: [] }
@@ -451,8 +438,6 @@ export function whereStripsOf(order: StripOrder, read: Pick<OrderProduction, 'he
  *                      hold (its credit read), Check credit again and Ask for a yes… (only when one may be asked)
  *   the review         Open the review › — the unit's factory review (the review banner's own door; several units: each opens from
  *                      the banner), held without the right to see measurements
- *   the deposit        Record the payment (the money dialog on its request), held without payments.record beside Money ›; none
- *                      asked: Money › (where the deposit is asked)
  *   quality            Release on Quality › — Quality's holds of the work order (a release needs a signature and a fresh code)
  *   production, pause  Lift… on ONE work order (the shared HoldDialog of its row, held with who does it); F-OO-109: several of its
  *                      own — ONE Lift for all of them (all or none); a row not read: Production › holds; only a shared one: its own
@@ -464,9 +449,8 @@ export type StripDoor =
   | { readonly kind: 'yes'; readonly door: YesDoor }
   /** The depth's Ask for a yes / Take the request back (its own dialogs), held in the depth's words. */
   | { readonly kind: 'ask' | 'withdraw'; readonly held: Phrase | null }
-  | { readonly kind: 'payment'; readonly requestId: string; readonly held: Phrase | null }
-  /** A tab of this page at its section: Money (the deposit to ask), Production › holds (each work order's own Lift). */
-  | { readonly kind: 'tab'; readonly tab: 'money' | 'production'; readonly anchor: string | null }
+  /** A tab of this page at its section: Production › holds (each work order's own Lift). */
+  | { readonly kind: 'tab'; readonly tab: 'production'; readonly anchor: string | null }
   | { readonly kind: 'lift'; readonly row: WorkOrderOwn; readonly label: 'wo.act.lift' | 'wo.liftPause'; readonly held: Phrase | null }
   /**
    * F-OO-109: Lift… for the strip's own work orders (two or more) — ONE dialog, each one's holds read afresh, ONE call (all or none);
@@ -531,12 +515,6 @@ export function stripDoorsOf(strip: WhereStrip, input: StripDoorsInput): StripDo
       const rider = units[0]!.rider ?? null
       if (!input.can.measurements || !rider) return [{ kind: 'review', href: null, held: phrase('where.strip.reviewDoor.noRight') }]
       return [{ kind: 'review', href: profileHref(input.prefix, rider.profileId, 'measurements', 'review'), held: null }]
-    }
-    case 'deposit': {
-      const money: StripDoor = { kind: 'tab', tab: 'money', anchor: 'payments' } // F-OM-104 (P0-B11): the deposit is Payments' first step
-      if (strip.state === 'MISSING' || !strip.requestId) return [money]
-      if (!input.can.recordPayment) return [{ kind: 'payment', requestId: strip.requestId, held: phrase('held.noPayments') }, money]
-      return [{ kind: 'payment', requestId: strip.requestId, held: busy }]
     }
     case 'quality': {
       const first = strip.workOrders.reached[0]

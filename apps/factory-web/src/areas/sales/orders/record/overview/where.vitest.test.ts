@@ -169,7 +169,8 @@ describe('"Where it is now": the stages and the facts', () => {
     const rows = waitingOf({ headline: HEADLINE }, { requests: [], approvals: [], recordPayment: false, locale: 'it' })
     expect(rows).toMatchObject([{ kind: 'BRAND_REQUEST', on: 'US', since: '2026-11-17T09:05:00Z', place: 'REQUEST' }])
     expect(rows.filter((row) => row.place === 'HOLD')).toEqual([])
-    expect(waitingOf({ headline: CONFIRMED_READ.headline }, { requests: [], approvals: [], recordPayment: false, locale: 'it' }).map((row) => [row.kind, row.place])).toEqual([['DEPOSIT', 'HOLD']])
+    // owr-s2-f15dep: an open deposit is never a hold (no blocker; its row waits on the customer in Requests & changes).
+    expect(waitingOf({ headline: CONFIRMED_READ.headline }, { requests: [], approvals: [], recordPayment: false, locale: 'it' })).toEqual([])
     expect('whoActsNextOf' in (await import('./model'))).toBe(false)
     // The ex-factory line left with section 1's facts: Next dates' Promised row says the promise and its moves (F-OO-141, its own rule).
     for (const gone of ['inWorkOf', 'preparingNote', 'exFactoryOf']) expect(gone in where, gone).toBe(false)
@@ -185,7 +186,7 @@ describe('"Where it is now": the stages and the facts', () => {
 })
 
 // ---- F-OO-104 (order overview §1.3; review F1, F13; Owner D6): the strips model — one per hold or wait, most blocking first ----
-describe('F-OO-104: the strips — the yes, the credit, the review, the deposit, then one strip per hold kind "on N work orders"', () => {
+describe('F-OO-104: the strips — the yes, the credit, the review, then one strip per hold kind "on N work orders" (owr-s2-f15dep: never the deposit)', () => {
   const words = (en: string) => ({ en, it: `${en} (it)` })
   type Ref = { type: string; id: string } | null
   const blocker = (kind: string, on: 'US' | 'BRAND', since: string | null, ref: Ref) => ({ kind, on, words: words(kind), since, ref, sub: null })
@@ -203,7 +204,7 @@ describe('F-OO-104: the strips — the yes, the credit, the review, the deposit,
   const kinds = (strips: readonly WhereStrip[]) => strips.map((strip) => strip.kind)
   const held = (strips: readonly WhereStrip[], kind: WhereStrip['kind']) => strips.find((strip) => strip.kind === kind) as Extract<WhereStrip, { kind: 'quality' | 'production' | 'pause' | 'other' }>
 
-  it('the order of strips, most blocking first: the yes, the credit, the review, the deposit, quality, production, the pause, another kind', () => {
+  it('the order of strips, most blocking first: the yes, the credit, the review, quality, production, the pause, another kind', () => {
     const open = deposit()
     const waiting: StripOrder = {
       ...order('PENDING_APPROVAL'),
@@ -216,19 +217,18 @@ describe('F-OO-104: the strips — the yes, the credit, the review, the deposit,
       blocker('BRAND_PAUSE', 'BRAND', '2026-11-12T09:00:00Z', { type: 'WorkOrder', id: 'wo-1' }),
       blocker('NONCONFORMANCE', 'US', '2026-11-09T09:00:00Z', { type: 'WorkOrder', id: 'wo-3' }),
       blocker('NO_MOVE', 'US', '2026-11-11T09:00:00Z', { type: 'WorkOrder', id: 'wo-2' }),
-      blocker('DEPOSIT', 'BRAND', '2026-10-28T15:00:00Z', { type: 'DepositRequest', id: open.id }),
       blocker('QUALITY_HOLD', 'US', '2026-11-14T09:00:00Z', { type: 'WorkOrder', id: 'wo-3' }),
       blocker('BRAND_REQUEST', 'US', '2026-11-08T09:00:00Z', { type: 'OrderChangeRequest', id: 'r-1' }),
     ], [], [wo('wo-1', 'WO-00021'), wo('wo-2', 'WO-00022'), wo('wo-3', 'WO-00023')])
     const { strips, holds } = stripsOf(waiting, read)
-    expect(kinds(strips)).toEqual(['yes', 'credit', 'review', 'deposit', 'quality', 'production', 'pause', 'other'])
-    expect(STRIP_KINDS).toEqual(['yes', 'credit', 'review', 'deposit', 'quality', 'production', 'pause', 'other'])
+    // owr-s2-f15dep: the order's open deposit (its chain) is no strip.
+    expect(kinds(strips)).toEqual(['yes', 'credit', 'review', 'quality', 'production', 'pause', 'other'])
+    expect(STRIP_KINDS).toEqual(['yes', 'credit', 'review', 'quality', 'production', 'pause', 'other'])
     expect(holds).toBe('read')
-    // Each with what it says: who decides each yes and since when, how many units wait, the deposit's request and due day.
+    // Each with what it says: who decides each yes and since when, how many units wait.
     expect(strips[0]).toMatchObject({ kind: 'yes', asked: true, who: 'Marco Demo', since: '2026-11-03T09:00:00Z', task: { taskId: 't-own' } })
     expect(strips[1]).toMatchObject({ kind: 'credit', asked: true, who: 'Finance', since: '2026-11-02T09:00:00Z', task: { taskId: 't-credit' } })
     expect(strips[2]).toMatchObject({ kind: 'review', count: 1 })
-    expect(strips[3]).toMatchObject({ kind: 'deposit', state: 'WAITING', requestId: open.id, due: open.dueDate, since: '2026-10-28T15:00:00Z' })
     // Another kind the list places with the holds keeps its own strip with the API's own words (never hidden); a request is not a strip.
     expect(held(strips, 'other')).toMatchObject({ blocker: 'NONCONFORMANCE', reasons: [words('NONCONFORMANCE')] })
     expect(JSON.stringify(strips)).not.toContain('r-1')
@@ -283,24 +283,22 @@ describe('F-OO-104: the strips — the yes, the credit, the review, the deposit,
     expect(held(stripsOf(chained, withheld).strips, 'production').workOrders).toEqual({ reached: [{ id: first.id, number: first.number, shared: false }], notReached: 2 })
   })
 
-  it('a failed (or reading) production read keeps the yes, the credit and the deposit from the order read; holds are said apart', () => {
+  it('a failed (or reading) production read keeps the yes and the credit from the order read; holds are said apart', () => {
     const waiting: StripOrder = { ...order('PENDING_APPROVAL'), waits: ['REQUEST_PENDING', 'CREDIT_HOLD'], openApprovals: [task('SALES_ORDER', 't-own', '2026-11-03T09:00:00Z'), task('CREDIT_OVERRIDE', 't-credit', '2026-11-02T09:00:00Z')] }
     for (const [state, holds] of [[FAILED_STATE, 'failed'], [LOADING_STATE, 'reading']] as const) {
       const failed = stripsOf(waiting, null, null, state)
       expect(kinds(failed.strips), holds).toEqual(['yes', 'credit'])
       expect(failed.holds).toBe(holds)
       expect(failed.strips[0]).toMatchObject({ task: { taskId: 't-own' } })
-      // Confirmed and its deposit open: the order read's own gate (the request, its due day) while the production read is out.
-      const confirmed = stripsOf(order('CONFIRMED'), null, null, state)
-      expect(confirmed.strips, holds).toEqual([{ key: 'deposit', kind: 'deposit', state: 'WAITING', requestId: deposit().id, due: deposit().dueDate, since: deposit().createdAt }])
-      // Paid: nothing waits; a deposit never asked: production waits for one (no request to record a payment on).
+      // owr-s2-f15dep (the Owner's word 2026-12-03): a deposit open, paid or never asked is no strip.
+      expect(stripsOf(order('CONFIRMED'), null, null, state).strips, holds).toEqual([])
       expect(stripsOf(order('CONFIRMED', { chain: { ...order('CONFIRMED').chain, depositRequests: [PAID] } }), null, null, state).strips).toEqual([])
-      expect(stripsOf(order('CONFIRMED', { chain: { ...order('CONFIRMED').chain, depositRequests: [] } }), null, null, state).strips).toMatchObject([{ kind: 'deposit', state: 'MISSING', requestId: null }])
+      expect(stripsOf(order('CONFIRMED', { chain: { ...order('CONFIRMED').chain, depositRequests: [] } }), null, null, state).strips).toEqual([])
     }
-    // Read: the deposit is the list's own row (the production read decides whether it still holds the release).
-    expect(stripsOf(order('CONFIRMED'), { ...CONFIRMED_READ, work: null }).strips).toMatchObject([{ kind: 'deposit', state: 'WAITING', requestId: '0190f0e2-1818-7000-8000-000000000001' }])
+    expect(stripsOf(order('CONFIRMED'), { ...CONFIRMED_READ, work: null }).strips).toEqual([])
     expect(stripsOf(order('CONFIRMED'), readWith([])).strips).toEqual([])
   })
+
 
   it('the yes: asked of whom (its task, or a request the reader sees no task of), nobody asked yet; the credit hold alone; a credit yes in work', () => {
     const nobody = stripsOf({ ...order('PENDING_APPROVAL'), waits: ['NO_REQUEST'] }, null, APPROVAL_NOBODY, FAILED_STATE).strips
@@ -383,15 +381,6 @@ describe('F-OO-105: the strips\' doors — the band\'s yes, the payment, the row
     expect(doorsOf(yes({ key: 'credit', kind: 'credit' }))).toEqual([])
   })
 
-  it('the deposit: Record the payment (held without the finance right, beside Money ›); none asked: Money ›', () => {
-    const waiting: WhereStrip = { key: 'deposit', kind: 'deposit', state: 'WAITING', requestId: 'd-1', due: '2026-11-04', since: null }
-    expect(doorsOf(waiting)).toEqual([{ kind: 'payment', requestId: 'd-1', held: null }])
-    // F-OM-104 (P0-B11): Money › lands on Payments (#payments).
-    expect(doorsOf(waiting, { can: abilitiesOf(rolePermissions('sales')) })).toEqual([{ kind: 'payment', requestId: 'd-1', held: { key: 'held.noPayments' } }, { kind: 'tab', tab: 'money', anchor: 'payments' }])
-    expect(doorsOf(waiting, { busy: true })).toEqual([{ kind: 'payment', requestId: 'd-1', held: { key: 'held.busy' } }])
-    expect(doorsOf({ ...waiting, state: 'MISSING', requestId: null, due: null })).toEqual([{ kind: 'tab', tab: 'money', anchor: 'payments' }])
-  })
-
   it('quality: Release on Quality › — Quality\'s holds of the work order (its work-order filter); none reached: words only', () => {
     expect(doorsOf(hold('quality', [{ id: '0190f0e2-9191-7000-8000-000000000022', number: 'WO-00022' }]))).toEqual([{ kind: 'quality', href: '/w/DEMO/quality/holds?subjectType=WorkOrder&subjectId=0190f0e2-9191-7000-8000-000000000022', number: 'WO-00022' }])
     expect(doorsOf(hold('quality', [], 2))).toEqual([])
@@ -431,7 +420,6 @@ describe('F-OO-105: the strips\' doors — the band\'s yes, the payment, the row
       yes({ task: task(), asked: true }),
       yes({ key: 'credit', kind: 'credit', task: task({ kind: 'CREDIT_OVERRIDE' }), asked: true }),
       { key: 'review', kind: 'review', count: 1, since: null },
-      { key: 'deposit', kind: 'deposit', state: 'WAITING', requestId: 'd-1', due: null, since: null },
       hold('quality', [{ id: 'wo-1', number: 'WO-00021' }]),
       hold('production', [{ id: 'wo-1', number: 'WO-00021' }, { id: 'wo-2', number: 'WO-00022' }]),
       hold('pause', [{ id: 'wo-s', number: 'WO-00019', shared: true }]),
@@ -444,7 +432,7 @@ describe('F-OO-105: the strips\' doors — the band\'s yes, the payment, the row
   })
 
   it('the words exist in both languages, office "tu" in Italian', () => {
-    const KEYS = ['where.strips', 'where.strip.yes.waits', 'where.strip.yes.asked', 'where.strip.yes.nobody', 'where.strip.credit.waits', 'where.strip.credit.asked' /* walk #2 */, 'where.strip.credit.nobody', 'where.strip.reviewUnits', 'where.strip.reviewDoor.open', 'where.strip.reviewDoor.noRight', 'where.strip.reviewDoor.several', 'where.strip.deposit.waiting', 'where.strip.deposit.overdue', 'where.strip.deposit.open', 'where.strip.quality', 'where.strip.qualityPlain', 'where.strip.production', 'where.strip.productionPlain', 'where.strip.pause', 'where.strip.andMore', 'where.strip.qualityWho', 'where.strip.release', 'where.strip.releaseOf', 'where.strip.openWo', 'where.strip.failed']
+    const KEYS = ['where.strips', 'where.strip.yes.waits', 'where.strip.yes.asked', 'where.strip.yes.nobody', 'where.strip.credit.waits', 'where.strip.credit.asked' /* walk #2 */, 'where.strip.credit.nobody', 'where.strip.reviewUnits', 'where.strip.reviewDoor.open', 'where.strip.reviewDoor.noRight', 'where.strip.reviewDoor.several', 'where.strip.quality', 'where.strip.qualityPlain', 'where.strip.production', 'where.strip.productionPlain', 'where.strip.pause', 'where.strip.andMore', 'where.strip.qualityWho', 'where.strip.release', 'where.strip.releaseOf', 'where.strip.openWo', 'where.strip.failed']
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
       for (const key of KEYS) expect(t(key, { who: 'X', date: 'D', reasons: 'R', numbers: 'N', number: 'N', count: 2 }), `${locale} ${key}`).not.toBe(key)
@@ -513,7 +501,7 @@ describe('F-OO-105: the strips drawn — the yes for its approver, asker and any
 
   // Plan D2 / L9 (F-PT-301): hidden without the right, on Overview too — Sales sees no Lift door (never a grey one) and ONE line says
   // who does it; Read-only reads the same words without that line and without any button.
-  it('Sales: no Lift the hold… (hidden), one line says who does it; Read-only: the same words, no button at all (and the deposit, the credit, "Show 1 more")', () => {
+  it('Sales: no Lift the hold… (hidden), one line says who does it; Read-only: the same words, no button at all (and the credit, "Show 1 more"; owr-s2-f15dep: never a deposit strip)', () => {
     const sales = stripsOf(draw('f-oo-105-holds-sales'))
     expect(sales).not.toMatch(/>Lift the hold…/)
     expect(sales).not.toMatch(/aria-disabled="true"[^>]*>Lift/)
@@ -522,14 +510,11 @@ describe('F-OO-105: the strips drawn — the yes for its approver, asker and any
     expect(textOf(readOnly)).toContain('Quality hold — Shade difference on the leather')
     expect(readOnly).not.toContain('<button')
     expect(readOnly).not.toContain('<a ')
-    // The deposit: Finance records it; the production manager reads it held beside Money ›.
-    const finance = stripsOf(draw('f-oo-105-deposit'))
-    expect(textOf(finance)).toContain('Deposit not paid yet · due 04/11/2026')
-    // F-OM-204 (the lead's one word): the same dialog as Money's row — "Record a payment" on both.
-    expect(finance).toMatch(/<button[^>]*>Record a payment<\/button>/)
-    const manager = stripsOf(draw('f-oo-105-deposit-manager'))
-    expect(manager).toMatch(/aria-description="Recording payments needs the finance right"[^>]*>Record a payment/)
-    expect(textOf(manager)).toContain('Money ›')
+    // owr-s2-f15dep (the Owner's word 2026-12-03): an open deposit is no strip — it waits on the customer in Requests & changes.
+    for (const id of ['f-oo-105-deposit', 'f-oo-105-deposit-manager']) {
+      expect(stripsOf(draw(id)), id).toBe('')
+      expect(textOf(draw(id)), id).toContain('The deposit is open')
+    }
     // The credit hold's yes for its approver.
     const credit = textOf(stripsOf(draw('f-oo-105-credit')))
     for (const words of ["Credit hold — waits for Finance's yes", 'Approve: Credit override', 'Refuse…']) expect(credit, words).toContain(words)
@@ -544,7 +529,6 @@ describe('F-OO-105: the strips drawn — the yes for its approver, asker and any
     expect(card).toContain("import { YesDoorView } from '../../../depth/view/DepthBand'")
     expect(card).toContain('<YesDoorView door={door.door} onYes={actions?.yes} />')
     expect(card).toContain("actions?.workOrderActs?.onAct?.(door.row, 'lift')")
-    expect(card).toContain("actions?.onDialog?.({ kind: 'depositPayment', requestId: door.requestId })")
     expect(card).toContain('whereStripsOf(order, read, approval, waiting)')
     // where.ts takes the yes rule from the depth (yesDoorOf, askHeld, withdrawHeld) and the Lift rule from the row's acts — no copy.
     const rules = readFileSync(new URL('./where.ts', import.meta.url), 'utf8')

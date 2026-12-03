@@ -452,7 +452,6 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
       ['WORK_CENTRES', 'OK'],
       ['BOM', 'OK'],
       ['CELLS', 'OK'],
-      ['DEPOSIT', 'NOT_REQUIRED'],
       ['MATERIAL', 'OK'],
       ['BATCH_NUMBER', 'OK'],
       // B-W2a-46 (MES-004): no hold names it.
