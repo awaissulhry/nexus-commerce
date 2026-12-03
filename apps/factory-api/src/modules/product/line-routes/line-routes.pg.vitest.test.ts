@@ -177,6 +177,10 @@ describe('the route of each order line (owb-pd2 2.4)', () => {
 
     const line = await lineOf('reader')
     expect(line.floorChanged).toBe(true)
+    // owr-s5-f2 (FLOOR finish audit row 6; P fsteps.js:197): what changed — the basket, its route now (the skipped step left out), why;
+    // no worker named on this test edit (no workerId), so none to hide either.
+    expect(line.floorChange).toMatchObject({ baskets: [{ name: 'LM11-B1' }], why: 'NOT_NEEDED', by: null, byHidden: false })
+    expect(Array.isArray(line.floorChange.baskets[0].steps)).toBe(true)
     expect(line.picture).toEqual({ fileId, url: expect.any(String) })
     // The address serves the SMALL preview's bytes, never the original's.
     const fetched = await app.inject({ method: 'GET', url: line.picture.url })

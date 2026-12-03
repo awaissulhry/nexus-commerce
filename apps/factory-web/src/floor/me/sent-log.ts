@@ -26,6 +26,13 @@ export interface SentEntry {
   /** owr-s5-26 step 12: a Start's department, and a Change all move's baskets (code + where each was); absent: none. */
   readonly atDept?: RecordDept
   readonly baskets?: readonly SentBasket[]
+  /** owr-s5-f2 (FLOOR finish audit row 4; P core.js:656): an ask's answerer as the worker picked it; absent: by its code. */
+  readonly askTo?: 'DESIGNER' | 'TEAM_LEADER'
+  /** owr-s5-f2 (P fplus.js:229 'Given to'): whom a basket was given to, as the Give window named the person; absent: none. */
+  readonly givenTo?: string
+  /** owr-s5-f2 (P fsteps.js:101 'Route changed'): the steps still to come before → after, as the route window showed them. */
+  readonly routeFrom?: readonly RecordDept[]
+  readonly routeTo?: readonly RecordDept[]
   readonly occurredAt: string
   readonly workerId: string
 }
@@ -48,6 +55,11 @@ export interface SentNote {
   readonly atDept?: RecordDept | null
   /** owr-s5-26 step 12 (P/fsteps.js:104 fMoveOne: one line per basket): a Change all move's baskets — each one's code and where it was. */
   readonly baskets?: readonly SentBasket[] | null
+  /** owr-s5-f2: an ask's answerer the worker picked; the person a basket was given to; a route's steps before → after. */
+  readonly askTo?: 'DESIGNER' | 'TEAM_LEADER' | null
+  readonly givenTo?: string | null
+  readonly routeFrom?: readonly RecordDept[] | null
+  readonly routeTo?: readonly RecordDept[] | null
 }
 
 const KEY = 'fw-floor-sent-log'
@@ -112,6 +124,10 @@ export function sentEntryOf(kind: string, payload: Readonly<Record<string, unkno
     // owr-s5-26 step 12: a Start's department, a Change all move's baskets — only when the screen gave them
     ...(note.atDept ? { atDept: note.atDept } : {}),
     ...(note.baskets && note.baskets.length > 0 ? { baskets: note.baskets } : {}),
+    // owr-s5-f2: an ask's answerer, a give's person, a route's steps — only when the screen gave them
+    ...(note.askTo ? { askTo: note.askTo } : {}),
+    ...(note.givenTo && note.givenTo.trim() !== '' ? { givenTo: note.givenTo.trim() } : {}),
+    ...(note.routeFrom && note.routeTo && note.routeTo.length > 0 ? { routeFrom: note.routeFrom, routeTo: note.routeTo } : {}),
     occurredAt: at.toISOString(),
     workerId,
   }

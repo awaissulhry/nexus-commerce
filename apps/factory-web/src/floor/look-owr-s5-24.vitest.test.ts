@@ -186,7 +186,8 @@ describe('step 7 — My record: a sent Problem names its basket and its kind, as
     await onlineFirst(queue as never, { online: true, kind: 'andon.call.send', payload, attempt: async () => ({ ok: true as const }), note })
     expect(kept).toHaveLength(1)
     expect((kept[0] as unknown[])[3]).toEqual(note)
-    expect(src('./basket/help/HelpWindow.tsx')).toContain("raisePayload(typeId, read, group === 'ASK' ? whom : undefined), { code: read.basket.code, typeCode: code })")
+    // owr-s5-f2 (pin moved; FLOOR finish audit row 4): an ask's note also keeps to whom it went, for My record's "Ask to the designer"
+    expect(src('./basket/help/HelpWindow.tsx')).toContain("raisePayload(typeId, read, group === 'ASK' ? whom : undefined), { code: read.basket.code, typeCode: code, ...(group === 'ASK' ? { askTo: whom } : {}) })")
     expect(src('./basket/help/api.ts')).toContain('...(note ? { note } : {}),')
     // never sent: the payload the office gets is the same
     expect(src('./basket/help/api.ts')).toContain("body: { ...payload, clientEventId }")

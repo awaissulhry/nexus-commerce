@@ -101,3 +101,14 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+
+/* owr-s5-f2 (FLOOR finish audit row 6; P fsteps.js:197 `.rx-n`): the floor's change, a small line under the route */
+.fw-lr-floor {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs-plus);
+}

@@ -399,7 +399,7 @@ describe('the basket page at 390 px', () => {
   })
 
   it('the head: Working in cyan (as the leader rows), no Problem chip; the facts: no size and no colour chip (owb-fl-lm6 rows 1, 4, 12)', () => {
-    const read = basketRead({ work: { state: 'WORKING', mine: true }, flags: { ...basketRead().flags!, problem: { callId: 'c1', typeCode: 'MATERIAL', state: 'SENT', minutes: 4, escalated: false } } })
+    const read = basketRead({ work: { state: 'WORKING', mine: true }, flags: { ...basketRead().flags!, problem: { callId: 'c1', typeCode: 'MATERIAL', state: 'SENT', minutes: 4, escalated: false, withCustomer: false } } })
     const html = draw(createElement(BasketPageView, { model: pageModel(read), onAction: () => undefined }), 'en')
     expect(html).toMatch(/class="fw-bk-flag fw-bk-flag-tone fw-dept-tone-cyan"><span aria-hidden="true"><svg[^]*?<\/span>Working<\/span>/)
     expect(html).not.toContain('>Problem<')

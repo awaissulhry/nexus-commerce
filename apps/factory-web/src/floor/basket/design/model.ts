@@ -25,6 +25,12 @@ export interface DesignSheetModel {
   readonly front: DesignPicture | null
   readonly back: DesignPicture | null
   readonly measurements: readonly { readonly key: string; readonly name: string; readonly value: string }[]
+  /**
+   * owr-s5-f2 (FLOOR finish audit row 7, the lead's A 12-03; P ui.js:300 `[['Size', it.size]]`): no approved measurement table for the
+   * basket's size — the Measurements part shows its SIZE as P's sheet of a piece that is not a suit; null: a table, or no size known.
+   * A made-to-measure suit's body measures never come here (measurement pages never FLOOR: the wall).
+   */
+  readonly sizeOnly: string | null
   /** Each detail's value; null: not decided yet. */
   readonly details: readonly { readonly key: DetailKey; readonly value: string | null }[]
 }
@@ -41,6 +47,7 @@ export function designSheetOf(design: BasketDesign, locale: string): DesignSheet
     front: design.front,
     back: design.back,
     measurements: design.measurements.map((point) => ({ key: point.code, name: pointNameOf(point, locale), value: cmWordsOf(point.cm, locale) })),
+    sizeOnly: design.measurements.length === 0 ? text(design.details.size) : null,
     details: [
       { key: 'product', value: text(design.details.product) },
       { key: 'material', value: text(design.details.material) },
