@@ -177,7 +177,7 @@ export async function makeWorkOrder(ctx: ProtoContext, client: FactoryClient, sp
   )
   const revisionId = line.styleRevisionId ?? ctx.key(`rev:${spec.style.replace(/^style:/, '')}:1`)
   const revision = must(await client.styleRevision.findUnique({ where: { id: revisionId }, select: { id: true, status: true, labelTemplateId: true } }), `the revision of ${spec.style} (20-products)`)
-  const routing = await client.routingOperation.findMany({ where: { revisionId: revision.id }, orderBy: { seq: 'asc' }, select: { seq: true, operationId: true, code: true, name: true, standardMinutes: true, workCentreKind: true, departmentId: true } })
+  const routing = await client.routingOperation.findMany({ where: { revisionId: revision.id }, orderBy: { seq: 'asc' }, select: { seq: true, code: true, name: true, standardMinutes: true, scanRequired: true, parallelGroup: true, workCentreKind: true, departmentId: true } })
   if (routing.length === 0) throw new Error(`40-floor: ${spec.style} has no routing (20-products)`)
   const centres = await client.workCentre.findMany({ where: { siteId: ctx.siteA1, status: 'ACTIVE' }, orderBy: { code: 'asc' }, select: { id: true, kind: true } })
   const centreOf = (kind: string): string => must(centres.find((centre) => centre.kind === kind)?.id, `an ACTIVE work centre of kind ${kind} at site A1`)
@@ -224,7 +224,8 @@ export async function makeWorkOrder(ctx: ProtoContext, client: FactoryClient, sp
   for (const step of routing) {
     const made = await ctx.put(client, 'WorkOrderOperation', `${key}:op:${step.seq}`, (id) =>
       client.workOrderOperation.create({
-        data: { id, siteId: ctx.siteA1, workOrderId: workOrder.id, styleRevisionId: revision.id, seq: step.seq, routingSeq: step.seq, operationId: step.operationId, code: step.code, name: step.name, standardMinutes: step.standardMinutes, workCentreId: centreOf(step.workCentreKind), createdAt: plannedAt, updatedAt: plannedAt, createdById: samId },
+        // A routing step's exact copy (code, name, minutes, scan required, parallel group); only an unplanned operation names a library one.
+        data: { id, siteId: ctx.siteA1, workOrderId: workOrder.id, styleRevisionId: revision.id, seq: step.seq, routingSeq: step.seq, code: step.code, name: step.name, standardMinutes: step.standardMinutes, scanRequired: step.scanRequired, parallelGroup: step.parallelGroup, workCentreId: centreOf(step.workCentreKind), createdAt: plannedAt, updatedAt: plannedAt, createdById: samId },
         select: ID,
       }),
     )
