@@ -16,6 +16,7 @@ import { readDraftFiles, readLines, readPeople, readRequest } from '../portal-or
 import { assertSeesPage, mayOn, officeContextOf } from './access' // owr-s2-1 O16: the page's "not on this order"
 import { REQUEST_RECORD } from './on-the-order' // owr-s2-1 O14: the request's follow rows
 import { designerFollowed } from './designer-helps' // owr-s2-fl2 (full list row 7): "With the designer", the sheet's ONE rule
+import { holdsInForce } from '../../parties/holds/holds' // owr-s2-f1 (finish row 1): the band's "Customer on hold", the sheet's rule
 
 /**
  * owb-of1 step 2 (order workflow, plan.md § 5i "the band", settle L3: Draft and Sent orders keep today's office page
@@ -109,6 +110,9 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
       // backup) follows it — the sheet's "With the designer" (designer-helps.ts designerFollowed, ONE rule); the People card hides
       // "Give the graphics to the designer" then.
       withDesigner: (await designerFollowed(client, [{ id: request.id, partyId: request.partyId, orderId: null, requestIds: [request.id] }])).has(request.id),
+      // owr-s2-f1 (finish audit OFFICE-ORDERS row 1; prototype rec.js:81 the band's flags): "Customer on hold" — a hold in force on the
+      // customer for the request's company (the orders sheet's rule, sheet.ts holdsInForce). (Restricted: the office read's own flag.)
+      customerOnHold: (await holdsInForce(client, request.partyId, request.companyId)).length > 0,
     }
   })
 }

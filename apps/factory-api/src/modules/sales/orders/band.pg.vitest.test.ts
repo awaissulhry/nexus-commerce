@@ -12,6 +12,8 @@ import { keysIn, MONEY_KEY, officeWorld, type OfficeWorld } from './testing/offi
  *   BA-3  the designer not on it → 403 "This order is with sales." (owr-s2-1 O16: issue order/notOnIt, no field of it); a party-limited
  *         role of another customer → 404; neither right → 403
  *   BA-4  "Give to the designer" (POST /sales/orders/designer): orders.manage over every order, all or nothing; once per person
+ *   BA-6  owr-s2-f1 (finish audit OFFICE-ORDERS rows 1–3): the band's customerOnHold; the order's withDesigner; the ONE press (no
+ *         person: the customer's Factory designer; none → 409 in words, nothing written)
  */
 
 vi.setConfig({ testTimeout: 180_000 })
@@ -44,7 +46,8 @@ describe('BA-1 the band of a Sent order', () => {
     const answer = read.json()
     // F1 (end run 1): + `people` — the request's followers as faces (owr-s2-1 O14, band.ts: names only; no amount, no price key).
     // owr-s2-fl2 (full list row 7): + `withDesigner` (the sheet's "With the designer", designer-helps.ts designerFollowed).
-    expect(Object.keys(answer).sort()).toEqual(['id', 'life', 'may', 'number', 'open', 'party', 'people', 'picture', 'subject', 'version', 'withDesigner'])
+    // owr-s2-f1 (finish audit row 1): + `customerOnHold` (the Draft / Sent band's "Customer on hold" flag, holds.ts holdsInForce).
+    expect(Object.keys(answer).sort()).toEqual(['customerOnHold', 'id', 'life', 'may', 'number', 'open', 'party', 'people', 'picture', 'subject', 'version', 'withDesigner'])
     expect(JSON.stringify(answer.people)).not.toMatch(/price|amount|total|cost/i)
     expect(answer).toMatchObject({ id: w.ids.rq1, number: 'SEED-RQ-0001', life: 'SENT', party: { id: w.ids.p1 }, may: { confirm: true, picture: true } })
     expect([...keysIn(answer)].filter((key) => MONEY_KEY.test(key))).toEqual([])
@@ -137,5 +140,47 @@ describe('BA-5 row 7 — "Give the graphics to the designer" on a Draft or Sent 
     expect(await followsOfSo1()).toBe(so1Before)
     // Nothing picked: 400 in words.
     expect((await w.post('sales', '/sales/orders/designer', { userId: w.people.priced })).statusCode).toBe(400)
+  })
+})
+
+// owr-s2-f1 (finish audit OFFICE-ORDERS rows 1, 2, 3; prototype rec.js:81 the band's flags, rec.js:104 + core.js:746 designHelp: ONE press).
+describe('BA-6 owr-s2-f1 — Customer on hold, "The designer helps", Give the graphics to the designer in one press', () => {
+  const designerOf = (partyId: string, designerId: string | null) => [
+    { sql: `UPDATE "PortalSettings" SET "factoryDesignerId" = $2, "factoryDesignerBackupId" = NULL WHERE "partyId" = $1`, values: [partyId, designerId] },
+    { sql: `INSERT INTO "PortalSettings" (id, "tenantId", "partyId", "factoryDesignerId") SELECT $1, $2, $1, $3 WHERE NOT EXISTS (SELECT 1 FROM "PortalSettings" WHERE "partyId" = $1)`, values: [partyId, w.tenant, designerId] },
+  ]
+  const partyOf = async (orderId: string) => (await w.admin<{ partyId: string }>(`SELECT "partyId" FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!.partyId
+
+  it('the order read says withDesigner while the customer\'s Factory designer follows it (BA-4 put the designer on SEED-SO-0001)', async () => {
+    await w.planted(designerOf(await partyOf(w.ids.so1), w.people.designer))
+    expect((await w.get('sales', `/sales/orders/${w.ids.so1}`)).json().order.withDesigner).toBe(true)
+    await w.planted(designerOf(await partyOf(w.ids.so1), null))
+    expect((await w.get('sales', `/sales/orders/${w.ids.so1}`)).json().order.withDesigner).toBe(false)
+  })
+
+  it('ONE press (no person): the order goes to its customer\'s Factory designer; a customer with none refuses in words, nothing written', async () => {
+    const party = await partyOf(w.ids.so2)
+    const follows = async () => (await w.admin(`SELECT id FROM "RecordFollower" WHERE "tenantId" = $1 AND "recordType" = 'SalesOrder' AND "recordId" = $2`, [w.tenant, w.ids.so2])).length
+    await w.planted(designerOf(party, null))
+    const before = await follows()
+    const none = await w.post('sales', '/sales/orders/designer', { orderIds: [w.ids.so2] })
+    expect(none.statusCode, none.body.slice(0, 300)).toBe(409)
+    expect(none.json().error.message).toBe('This customer has no factory designer yet. Choose one in the customer’s portal settings, or give the order to a person.')
+    expect(await follows()).toBe(before)
+    await w.planted(designerOf(party, w.people.designer))
+    const given = await w.post('sales', '/sales/orders/designer', { orderIds: [w.ids.so2] })
+    expect(given.statusCode, given.body.slice(0, 300)).toBe(200)
+    const row = await w.admin<{ reason: string; createdById: string }>(`SELECT reason::text AS reason, "createdById" FROM "RecordFollower" WHERE "tenantId" = $1 AND "recordType" = 'SalesOrder' AND "recordId" = $2 AND "userId" = $3`, [w.tenant, w.ids.so2, w.people.designer])
+    expect(row).toEqual([{ reason: 'ADDED', createdById: w.people.sales }])
+    const audit = await w.admin<{ after: { userId: string } }>(`SELECT after FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'orders.designer.give' AND "recordId" = $2 ORDER BY at DESC LIMIT 1`, [w.tenant, w.ids.so2])
+    expect(audit[0]!.after.userId).toBe(w.people.designer)
+    expect((await w.get('sales', `/sales/orders/${w.ids.so2}`)).json().order.withDesigner).toBe(true)
+  })
+
+  it('the band of a Sent order says customerOnHold while a hold is in force on its customer (the sheet\'s rule)', async () => {
+    expect((await band('sales')).json().customerOnHold).toBe(false)
+    const partyId = (await w.admin<{ partyId: string }>(`SELECT "partyId" FROM "PortalOrderRequest" WHERE id = $1`, [w.ids.rq1]))[0]!.partyId
+    await w.planted([{ sql: `INSERT INTO "PartyHold" (id, "tenantId", "partyId", "companyId", reason, words, "placedAt") VALUES ($1, $2, $3, NULL, 'OTHER', 'A made-up hold.', now())`, values: [newId(), w.tenant, partyId] }])
+    expect((await band('sales')).json().customerOnHold).toBe(true)
   })
 })
