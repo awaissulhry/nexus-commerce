@@ -8,7 +8,7 @@ import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import type { GroupIcon, GroupTone } from '@nexus/factory-domain/threads/chat/conversations'
 import type { Face, FaceReader } from '@nexus/factory-domain/threads/chat/faces'
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall'
-import { THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
+import { PORTAL_CHAT_GROUPS_MANAGE, PORTAL_CHAT_GROUPS_START, THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
 import { cleanGroupName, factoryWrote, groupDeleteAnswer, mayRenameGroup } from '@nexus/factory-domain/threads/chat/rules'
 import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
 import { partnerThreadWords } from '@nexus/factory-domain/threads/partner/rules'
@@ -36,7 +36,10 @@ import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
  *   POST   /chat/groups                      office · threads.groups.manageOwn — a group of a CUSTOMER or BRAND party the reader reaches
  *                                            (the web's Customer select reads today's GET /parties: no new route); the maker is in it,
  *                                            `people` only from the pick list
- *   POST   /portal/chat/groups               portal · portal.chatGroups.manage — the same on its own party
+ *   POST   /portal/chat/groups               portal · portal.chatGroups.manage — the same on its own party; or (owr-s1-c5, finish audit
+ *                                            CHAT row 10) portal.chatGroups.start — every customer role: a group of its own party with
+ *                                            ONLY its maker (no pick list: any `people` = 400 NOT_IN_PICK_LIST); the route asks
+ *                                            threads.read, the handler one of the two rights (else 403)
  *   PATCH  /chat/groups/:groupId (+ portal)  name · tone · icon · picture (a PHOTO of this group, available); who: the owner any, the
  *                                            maker its own; `version`
  *   DELETE /chat/groups/:groupId (+ portal)  a mark (deletedAt, deletedById once): the thread and its messages stay; who: the owner any,
@@ -184,12 +187,15 @@ export async function portalPickList(request: FastifyRequest): Promise<{ people:
 
 // ---- the answer's row ------------------------------------------------------------------------------------------------------------
 
-/** The group's row for its reader after a write: its thread, its newest message the reader sees, the reader's unread. */
+/**
+ * The group's row for its reader after a write: its thread, its newest message the reader sees, the reader's unread. owr-s1-c4b's rule
+ * (as the list): a quiet line may be the last line (it is never unread: unreadOf skips it).
+ */
 async function groupRow(client: Reader, rowReader: ChatRowReader, groupId: string): Promise<ConversationRow | null> {
   const office = rowReader.door === 'OFFICE'
   const thread = await client.thread.findFirst({ where: { recordType: CHAT_GROUP_RECORD, recordId: groupId }, select: { id: true } })
   const last = thread
-    ? await client.message.findFirst({ where: { threadId: thread.id, eventKey: null, ...(office ? {} : { audience: 'PARTNER' as const }), hides: { none: { userId: rowReader.userId } } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { id: true } })
+    ? await client.message.findFirst({ where: { threadId: thread.id, ...(office ? {} : { audience: 'PARTNER' as const }), hides: { none: { userId: rowReader.userId } } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { id: true } })
     : null
   const counts = thread ? await unreadOf(client, { userId: rowReader.userId, office }, [thread.id]) : new Map()
   return conversationRowOf(client, rowReader, { recordType: CHAT_GROUP_RECORD, recordId: groupId, threadId: thread?.id ?? null, lastMessageId: last?.id ?? null }, counts)
@@ -241,16 +247,22 @@ export async function createOfficeGroup(caller: CommandCaller, body: GroupInput 
   return answerOf(groupId, 1, await caller.withClient((client) => groupRow(client, officeRowReader(context), groupId)))
 }
 
-/** POST /portal/chat/groups (portal): a group of its own party, made in the person's own scope. */
+/**
+ * POST /portal/chat/groups (portal): a group of its own party, made in the person's own scope. The buyer (portal.chatGroups.manage)
+ * picks its people from the pick list; anyone else of the customer (portal.chatGroups.start, owr-s1-c5) starts it alone: no pick
+ * list is read, so every asked person is NOT_IN_PICK_LIST. Neither right: 403.
+ */
 export async function createPortalGroup(request: FastifyRequest, body: GroupInput, idempotencyKey?: string): Promise<GroupAnswer> {
   const { caller, reader } = portalWriterOf(request)
   const door = portalDoor(caller)
+  const partyId = caller.context.partyId
+  const buyer = can(caller.actor, PORTAL_CHAT_GROUPS_MANAGE, { partyId })
+  if (!buyer && !can(caller.actor, PORTAL_CHAT_GROUPS_START, { partyId })) throw new ForbiddenError()
   const name = cleanGroupName(body.name)
   if (name === null) throw chatRefusal('GROUP_NAME', door)
-  const partyId = caller.context.partyId
   const party = await request.withClient((client) => client.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true } }))
   if (!party) throw notFound()
-  const picks = new Set(await reader.inTenant((db) => pickListIds(db, partyId)))
+  const picks = new Set(buyer ? await reader.inTenant((db) => pickListIds(db, partyId)) : [])
   const people = startingPeople(caller.context.actorId, body.people, picks, door)
   const groupId = await makeGroup(request as unknown as CommandCaller, { partyId, companyId: party.companyId, name, tone: body.tone ?? 'blue', icon: body.icon ?? 'users', people, makerId: caller.context.actorId }, idempotencyKey)
   return answerOf(groupId, 1, await request.withClient((client) => groupRow(client, portalRowReader(request, caller, reader), groupId)))

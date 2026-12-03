@@ -17,6 +17,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { ensureThread, postNote, writeMessage } from '../threads'
 import { officeConversations } from './conversations'
 import { changeOfficeGroup, createOfficeGroup, deleteOfficeGroup, officePickList } from './groups'
+import { officeAddPerson } from './people-write'
 
 /**
  * owr-s1-2 step 1 (S1 THE CHAT; S1-contract § 3; R25, D2 a; core.js mayRename / mayDelTopic / pickList): chat groups on the local stack —
@@ -31,6 +32,8 @@ let world: PartnerWorld
 let buyer: Browser
 let viewer: Browser
 let buyerB: Browser
+let commentOnly: Browser
+let supplier: Browser
 const NS = 'owr-s2-groups'
 
 type Json = Record<string, any>
@@ -80,6 +83,8 @@ beforeAll(async () => {
   buyer = await signIn(h, world, world.people.buyer)
   viewer = await signIn(h, world, world.people.viewer)
   buyerB = await signIn(h, world, personB)
+  commentOnly = await signIn(h, world, world.people.commentOnly)
+  supplier = await signIn(h, world, world.people.orders)
 }, 600_000)
 
 beforeEach(() => {
@@ -134,8 +139,10 @@ describe('chat groups (owr-s1-2 step 1)', { timeout: SLOW_TEST_TIMEOUT_MS }, () 
     const refused = await buyer.send('POST', '/portal/chat/groups', { name: 'Made-up refused', people: [PEOPLE.stranger.id] })
     expect(refused.status, JSON.stringify(refused.body)).toBe(400)
     expect(refused.body.error.issues).toEqual([expect.objectContaining({ path: 'refusal/NOT_IN_PICK_LIST' })])
-    // A Viewer (no portal.chatGroups.manage) makes none.
-    expect((await viewer.send('POST', '/portal/chat/groups', { name: 'Made-up viewer group', people: [] })).status).toBe(403)
+    // owr-s1-c5: a Viewer (portal.chatGroups.start, not .manage) picks nobody: a person asked = 400 NOT_IN_PICK_LIST, nothing made.
+    const viewerPick = await viewer.send('POST', '/portal/chat/groups', { name: 'Made-up viewer group', people: [world.people.buyer.id] })
+    expect(viewerPick.status, JSON.stringify(viewerPick.body)).toBe(400)
+    expect(viewerPick.body.error.issues).toEqual([expect.objectContaining({ path: 'refusal/NOT_IN_PICK_LIST' })])
   })
 
   it('BRAND WALL: customer B patches or deletes A\'s group → 404, nothing changes', async () => {
@@ -241,5 +248,86 @@ describe('chat groups (owr-s1-2 step 1)', { timeout: SLOW_TEST_TIMEOUT_MS }, () 
     expect(mentioned.length).toBeGreaterThan(0)
     // Someone outside the group without the D2 roles is not mentionable there.
     await expect(postNote(asOwner(), { type: 'ChatGroup', id: group }, { body: 'Made-up: and you?', mentions: [PEOPLE.outsider.id] })).rejects.toMatchObject({ code: 'validation_failed' })
+  })
+})
+
+/**
+ * owr-s1-c5 (finish audit CHAT row 10; the lead's YES 2026-12-03; P chat.js:112 "New group" for every portal person, core.js:674 topicNew,
+ * :476 mayRename, :492 mayDelTopic): every customer role holds portal.chatGroups.start — a group of its own party with only its maker.
+ * The WALL: the holder reads only the groups it is in — never another group of its customer, never one of another customer. Runs after
+ * the block above (the owner's group "Made-up Logos 2028" has the buyer and the pool, not the viewer; the buyer's has the viewer).
+ */
+describe('owr-s1-c5: New group for every customer person — a group of its own, read only by its people and the buyer', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const made = { viewer: '', ownerOnly: '', otherCustomer: '', viewerIn: '' }
+  const groupKeys = async (who: Browser) => {
+    const answer = await who.get('/portal/chat/conversations?tab=GROUPS&limit=50')
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    return (answer.body.rows as Json[]).filter((row) => row.key.recordType === 'ChatGroup').map((row) => row.key.recordId as string)
+  }
+
+  it('a Viewer starts a group alone: 201, the maker its only person, one audit row; the pick list stays the buyer\'s (403)', async () => {
+    // Groups the viewer is NOT in: the owner's (with the buyer) and one of customer B. One the viewer IS in: the owner's with the viewer.
+    made.ownerOnly = (await createOfficeGroup(asOwner(), { partyId: world.p1, name: 'Made-up Owner and buyer', people: [world.people.buyer.id] })).group.key.recordId
+    made.viewerIn = (await createOfficeGroup(asOwner(), { partyId: world.p1, name: 'Made-up With the viewer', people: [world.people.viewer.id] })).group.key.recordId
+    const other = await buyerB.send('POST', '/portal/chat/groups', { name: 'Made-up Customer B room', people: [] })
+    expect(other.status, JSON.stringify(other.body)).toBe(201)
+    made.otherCustomer = other.body.group.key.recordId
+
+    const answer = await viewer.send('POST', '/portal/chat/groups', { name: 'Made-up Viewer room', people: [] })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    made.viewer = answer.body.group.key.recordId
+    expect(answer.body.row).toMatchObject({ kind: 'GROUP', title: { groupName: 'Made-up Viewer room' }, memberCount: 1 })
+    expect(await groupRow(made.viewer)).toMatchObject({ partyId: world.p1, createdById: world.people.viewer.id, deletedAt: null, version: 1 })
+    expect(await membersOf(made.viewer)).toEqual([world.people.viewer.id])
+    expect(await auditsOf(made.viewer, 'threads.chatGroup.create')).toBe(1)
+    expect((await viewer.get('/portal/chat/pick-list')).status).toBe(403)
+  })
+
+  it('neither right → 403, nothing made: a customer person with only "can comment", a supplier\'s order desk', async () => {
+    const before = (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "ChatGroup" WHERE "tenantId" = $1`, [world.tenantId]))[0]!.n
+    expect((await commentOnly.send('POST', '/portal/chat/groups', { name: 'Made-up comment room', people: [] })).status).toBe(403)
+    expect((await supplier.send('POST', '/portal/chat/groups', { name: 'Made-up supplier room', people: [] })).status).toBe(403)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "ChatGroup" WHERE "tenantId" = $1`, [world.tenantId]))[0]!.n).toBe(before)
+  })
+
+  it('THE WALL: the Viewer\'s list holds its own group and the groups it is in — never another group of its customer, never customer B\'s', async () => {
+    const keys = await groupKeys(viewer)
+    expect(keys).toEqual(expect.arrayContaining([made.viewer, made.viewerIn]))
+    expect(keys).not.toContain(made.ownerOnly)
+    expect(keys).not.toContain(made.otherCustomer)
+    // Every group of the list is one the viewer is in (the membership wall, not portal.chatGroups.start).
+    const memberOf = new Set((await admin<{ groupId: string }>(`SELECT "groupId" FROM "ChatGroupMember" WHERE "userId" = $1 AND "endedAt" IS NULL`, [world.people.viewer.id])).map((row) => row.groupId))
+    expect(keys.every((key) => memberOf.has(key))).toBe(true)
+    // Opened by its id: 404 for a group it is not in, of its customer or another's (nothing of it leaks).
+    for (const id of [made.ownerOnly, made.otherCustomer]) {
+      const read = await viewer.get(`/portal/threads/ChatGroup/${id}`)
+      expect(read.status).toBe(404)
+      expect(JSON.stringify(read.body)).not.toMatch(/Owner and buyer|Customer B room/)
+    }
+    expect((await viewer.get(`/portal/threads/ChatGroup/${made.viewer}`)).status).toBe(200)
+  })
+
+  it('the buyer still reads every group of its customer (D2 a) — the Viewer\'s too; customer B never sees it', async () => {
+    expect(await groupKeys(buyer)).toEqual(expect.arrayContaining([made.viewer, made.ownerOnly, made.viewerIn]))
+    const keysB = await groupKeys(buyerB)
+    expect(keysB).toContain(made.otherCustomer)
+    expect(keysB).not.toContain(made.viewer)
+    expect((await buyerB.get(`/portal/threads/ChatGroup/${made.viewer}`)).status).toBe(404)
+  })
+
+  it('a group of its own is start only (P mayRename / mayDelTopic): the Viewer neither renames nor deletes it (403), nothing changes', async () => {
+    const before = await groupRow(made.viewer)
+    const renamed = await viewer.send('PATCH', `/portal/chat/groups/${made.viewer}`, { version: 1, name: 'Made-up renamed' })
+    expect(renamed.status).toBe(403)
+    expect((await viewer.send('DELETE', `/portal/chat/groups/${made.viewer}?version=1`, undefined)).status).toBe(403)
+    expect(await groupRow(made.viewer)).toEqual(before)
+  })
+
+  it('owr-s1-c4b in a write\'s answer row too: a person added (a quiet line) is the group\'s last line after a rename — never unread', async () => {
+    await officeAddPerson(asOwner(), { type: 'ChatGroup', id: made.viewerIn }, PEOPLE.pool.id)
+    const version = (await groupRow(made.viewerIn))!.version
+    const answer = await changeOfficeGroup(asOwner(), made.viewerIn, { version, tone: 'emerald' })
+    expect(answer.row?.last?.event?.key).toBe('quiet.personAdded')
+    expect(answer.row?.unread).toBe(0)
   })
 })

@@ -66,7 +66,9 @@ export const manifest = defineManifest({
   'GET /chat/pick-list': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   'GET /portal/chat/pick-list': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
   'POST /chat/groups': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
-  'POST /portal/chat/groups': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  // owr-s1-c5 (finish audit CHAT row 10): New group for every customer person — the buyer's portal.chatGroups.manage or any customer
+  // role's portal.chatGroups.start (a group of its own, only its maker), asked by the handler; the route asks only threads.read.
+  'POST /portal/chat/groups': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   'PATCH /chat/groups/:groupId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   'PATCH /portal/chat/groups/:groupId': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
   // The owner alone deletes (threads.groups.manage, asked by the handler): sales is refused in words (403 refusal/NOT_YOUR_GROUP).

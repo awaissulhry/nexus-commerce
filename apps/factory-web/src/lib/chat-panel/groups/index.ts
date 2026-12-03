@@ -11,4 +11,4 @@ export const GROUPS_BUILT = true
 export { NewGroupButton, NewGroupForm, type NewGroupFormProps } from './containers'
 export { NewGroupButtonView } from './view/NewGroupButton'
 export { NewGroupFormView, type NewGroupFormActions, type NewGroupFormModel } from './view/NewGroupForm'
-export { CHAT_GROUPS_NS, mayMakeGroups, nameOk, startBody, startHeld, startRefusalKey, togglePick, type CustomerOption } from './model'
+export { CHAT_GROUPS_NS, mayMakeGroups, mayPickPeople, nameOk, startBody, startHeld, startRefusalKey, togglePick, type CustomerOption } from './model'
