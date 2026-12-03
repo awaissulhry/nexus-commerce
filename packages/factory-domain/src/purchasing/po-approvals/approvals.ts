@@ -1,5 +1,6 @@
 import type { PreviewChange } from '../../approvals/rules'
 import { fromMinorUnits } from '../../core/money'
+import { OVERRIDE_CODE, OVERRIDE_REASON, type OverrideInput } from '../../core/overrides'
 import { STATUS_WORDS, type PurchaseOrderStatus } from '../orders'
 
 /**
@@ -27,12 +28,19 @@ export interface SendOptions {
   readonly cc: readonly string[] | null
   /** A later revision's note to the supplier. */
   readonly changeNote: string | null
+  /** owr-ov-f1 (BLOCKS F6): "Mark as sent (outside the app)": the yes marks it sent, no e-mail and no link. */
+  readonly outside: boolean
+  /**
+   * owr-ov-f1 (the override kit): the stops the person passed with a reason when asking (no price, a past date, the supplier's
+   * standing, sent outside the app): the approver sees them on the request, and the yes sends the order with them.
+   */
+  readonly override: OverrideInput | null
 }
 
-export const NO_SEND_OPTIONS: SendOptions = Object.freeze({ confirmBy: null, subject: null, message: null, cc: null, changeNote: null })
+export const NO_SEND_OPTIONS: SendOptions = Object.freeze({ confirmBy: null, subject: null, message: null, cc: null, changeNote: null, outside: false, override: null })
 
 /** The change fields that carry the send's words on a request (the order's own fields are status, revision, orderValue). */
-export const SEND_OPTION_FIELDS = Object.freeze({ confirmBy: 'confirmBy', subject: 'mailSubject', message: 'mailMessage', cc: 'mailCopies', changeNote: 'changeNote' } as const)
+export const SEND_OPTION_FIELDS = Object.freeze({ confirmBy: 'confirmBy', subject: 'mailSubject', message: 'mailMessage', cc: 'mailCopies', changeNote: 'changeNote', outside: 'sentOutside', override: 'overridden' } as const)
 
 export interface AskChangesInput {
   readonly revision: number
@@ -56,7 +64,18 @@ export function askChanges(input: AskChangesInput): PreviewChange[] {
   if (options.message !== null) changes.push({ field: SEND_OPTION_FIELDS.message, from: null, to: options.message, grain: null })
   if (options.cc !== null) changes.push({ field: SEND_OPTION_FIELDS.cc, from: null, to: [...options.cc], grain: null })
   if (options.changeNote !== null) changes.push({ field: SEND_OPTION_FIELDS.changeNote, from: null, to: options.changeNote, grain: null })
+  if (options.outside) changes.push({ field: SEND_OPTION_FIELDS.outside, from: null, to: true, grain: null })
+  if (options.override !== null) changes.push({ field: SEND_OPTION_FIELDS.override, from: null, to: { codes: [...options.override.codes], reason: options.override.reason }, grain: null })
   return changes
+}
+
+/** owr-ov-f1: the override a request carries back (null: none, or not one the kit takes). */
+function overrideOf(value: unknown): OverrideInput | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+  const { codes, reason } = value as { codes?: unknown; reason?: unknown }
+  if (typeof reason !== 'string' || reason.trim().length < OVERRIDE_REASON.min || reason.trim().length > OVERRIDE_REASON.max) return null
+  if (!Array.isArray(codes) || codes.length === 0 || !codes.every((code) => typeof code === 'string' && OVERRIDE_CODE.test(code))) return null
+  return { codes: [...(codes as string[])], reason: reason.trim() }
 }
 
 const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null)
@@ -71,6 +90,8 @@ export function sendOptionsOf(changes: readonly PreviewChange[]): SendOptions {
     message: textOf(to(SEND_OPTION_FIELDS.message)),
     cc: Array.isArray(cc) ? cc.filter((entry): entry is string => typeof entry === 'string') : null,
     changeNote: textOf(to(SEND_OPTION_FIELDS.changeNote)),
+    outside: to(SEND_OPTION_FIELDS.outside) === true,
+    override: overrideOf(to(SEND_OPTION_FIELDS.override)),
   }
 }
 

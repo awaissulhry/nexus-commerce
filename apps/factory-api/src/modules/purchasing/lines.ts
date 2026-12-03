@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { baseQuantityOf, defaultUnitPrice, estimatedHidesOf, inUnit, LEATHER_KIND, LINE_SEQ_STEP, lineAmount, lineProblems, MAX_LINES, type LineFields } from '@nexus/factory-domain/purchasing/orders'
@@ -8,7 +8,7 @@ import { priceIn, sourceFor } from '@nexus/factory-domain/purchasing/sources/sou
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import type { CommandCaller, CommandTools } from '../../core/command'
 import { assertDraft, detailInCommand, onOrder, refreshTotal, reopenPlanLines } from './orders'
-import { actorIdOf, dayOf, dayValue, decimal, ITEM_COLUMNS, LINE_COLUMNS, officeOrder, quantityText, unitsOf, type ItemRow, type LineRow, type OrderRow } from './store'
+import { actorIdOf, dayOf, dayValue, decimal, ITEM_COLUMNS, LINE_COLUMNS, officeContextOf, officeOrder, quantityText, unitsOf, type ItemRow, type LineRow, type OrderRow } from './store'
 import { activeSourcesOf } from './supplier-items/store'
 // B-W2b-296 (SCM-052): a scheduled line's deliveries go with it; its quantity, unit and need date are its deliveries'.
 import { assertScheduledEdit, removeDeliveriesOf, sameQuantity } from './po-depth/hooks'
@@ -265,35 +265,54 @@ export async function editLine(caller: CommandCaller, orderId: string, lineId: s
 // ---- remove -------------------------------------------------------------------------------------------------------------
 
 /**
- * Inside a command on a DRAFT order: removes these lines of it. The plan line each one buys is opened again when its plan
- * is the latest (planning's hook, BEFORE the delete: the requirement's reference to the line is Restrict); a line named by
- * an older (superseded) plan stays, with a 409 that says what to do instead.
+ * owr-ov-f1 (design/finish-audit-2026-12-03 BLOCKS F3, a BUG: an old plan froze a draft's line): why a line drafted from a
+ * replaced plan is cancelled on the draft instead of deleted (the old plan's requirement keeps pointing at it, as history).
  */
-export async function removeLines(tools: CommandTools, order: OrderRow, lineIds: readonly string[]): Promise<{ removed: LineRow[]; reopened: string[] }> {
+export const OLDER_PLAN_CANCEL_REASON = 'Removed from the draft: a newer plan replaced the plan line it was drafted from (the old plan keeps it as history).'
+
+/**
+ * Inside a command on a DRAFT order: removes these lines of it. The plan line each one buys is opened again when its plan
+ * is the latest (planning's hook, BEFORE the delete: the requirement's reference to the line is Restrict). A line named by
+ * an older (superseded) plan cannot be deleted (an older plan never changes); with `cancelOlder` (owr-ov-f1, BLOCKS F3: one
+ * line removed by the buyer) it is cancelled on the draft instead, so it is not sent and the old plan keeps its history;
+ * without it, a 409 says what to do.
+ */
+export async function removeLines(tools: CommandTools, order: OrderRow, lineIds: readonly string[], options: { readonly cancelOlder?: { readonly actorId: string } } = {}): Promise<{ removed: LineRow[]; cancelled: LineRow[]; reopened: string[] }> {
   const { tx } = tools
   const lines = await tx.purchaseOrderLine.findMany({ where: { id: { in: [...lineIds] }, purchaseOrderId: order.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
   if (lines.length !== new Set(lineIds).size) throw new NotFoundError('Line not found.')
   const older = await tx.materialRequirement.findMany({ where: { purchaseOrderLineId: { in: lines.map((line) => line.id) }, run: { status: { not: 'DONE' } } }, select: { purchaseOrderLineId: true } })
-  if (older.length > 0) {
+  const olderIds = new Set(older.map((row) => row.purchaseOrderLineId))
+  if (older.length > 0 && !options.cancelOlder) {
     const seqs = [...new Set(older.map((row) => lines.find((line) => line.id === row.purchaseOrderLineId)!.seq))].sort((a, b) => a - b)
     throw new ConflictError(
       `A newer plan replaced the plan line ${seqs.join(', ')} was drafted from; an older plan never changes, so the line stays on the order. Change its quantity, or cancel the order.`,
     )
   }
-  const reopened = await reopenPlanLines(tools, order.id, lines.map((line) => line.id))
-  await removeDeliveriesOf(tx, lines.map((line) => line.id))
-  await tx.purchaseOrderLine.deleteMany({ where: { id: { in: lines.map((line) => line.id) }, purchaseOrderId: order.id } })
-  return { removed: lines, reopened }
+  const cancelled = lines.filter((line) => olderIds.has(line.id))
+  const removed = lines.filter((line) => !olderIds.has(line.id))
+  for (const line of cancelled) {
+    if (line.cancelledAt !== null) throw new InvalidStateError(`Line ${line.seq} is cancelled on this draft already: it is not sent.`)
+    await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { cancelledAt: tools.now, cancelledById: options.cancelOlder!.actorId, cancelReason: OLDER_PLAN_CANCEL_REASON, version: { increment: 1 } }, select: { id: true } })
+  }
+  const reopened = await reopenPlanLines(tools, order.id, removed.map((line) => line.id))
+  await removeDeliveriesOf(tx, removed.map((line) => line.id))
+  if (removed.length > 0) await tx.purchaseOrderLine.deleteMany({ where: { id: { in: removed.map((line) => line.id) }, purchaseOrderId: order.id } })
+  return { removed, cancelled, reopened }
 }
 
-/** purchasing.manage: removes a draft's line (the plan line it bought is open again). */
+/**
+ * purchasing.manage: removes a draft's line (the plan line it bought is open again). owr-ov-f1 (BLOCKS F3): a line drafted
+ * from a plan a newer one replaced is cancelled on the draft instead (not sent; the old plan keeps it as history).
+ */
 export async function removeLine(caller: CommandCaller, orderId: string, lineId: string, query: { version: number }, idempotencyKey?: string): Promise<{ order: OrderDetail }> {
   const order = await officeOrder(caller, orderId, PURCHASING_MANAGE)
   return onOrder(caller, order, { name: 'purchasing.lines.remove', idempotencyKey, input: { orderId, lineId, ...query }, version: query.version }, async (tools, current) => {
     assertDraft(current)
     if (!isUuid(lineId)) throw new NotFoundError('Line not found.')
-    const { removed, reopened } = await removeLines(tools, current, [lineId])
-    await linesChanged(tools, current, { removed: 1 }, { action: 'purchasing.lines.remove', before: { lineId, line: lineAudit(removed[0]!) }, after: { reopenedRequirementIds: reopened } })
+    const { removed, cancelled, reopened } = await removeLines(tools, current, [lineId], { cancelOlder: { actorId: officeContextOf(caller).actorId } })
+    const line = removed[0] ?? cancelled[0]!
+    await linesChanged(tools, current, { removed: 1 }, { action: 'purchasing.lines.remove', before: { lineId, line: lineAudit(line) }, after: { reopenedRequirementIds: reopened, ...(cancelled.length > 0 ? { cancelled: true, cancelReason: OLDER_PLAN_CANCEL_REASON } : {}) } })
     return detailInCommand(tools, current.id)
   })
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { LINK_STATES } from '@nexus/factory-domain/links/purposes'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { LINE_ANSWERS, LINE_CHANGES } from '@nexus/factory-domain/purchasing/confirm/answer'
@@ -36,7 +37,8 @@ const linkState = z.object({
 })
 export type LinkState = z.infer<typeof linkState>
 
-const checkSchema = z.object({ code: z.enum(SEND_CHECK_CODES), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string() })
+// owr-ov-f1 (the override kit): a stop this person may pass with "Do it anyway…" and a reason (it does not hold Send).
+const checkSchema = z.object({ code: z.enum(SEND_CHECK_CODES), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string(), overridable: z.boolean().optional() })
 export type SendCheck = z.infer<typeof checkSchema>
 
 export const poLineSchema = z.object({
@@ -318,12 +320,14 @@ const sentView = z.object({
   revision: z.number(),
   sentAt: z.string(),
   documentFileId: z.string(),
-  to: z.string(),
-  link: z.object({ id: z.string(), expiresAt: z.string() }),
-  emailId: z.string(),
-  confirmBy: z.string().optional(),
+  // owr-ov-f1 (BLOCKS F6): null when the order was marked sent outside the app (no mail, no link, no confirm-by).
+  to: z.string().nullable(),
+  link: z.object({ id: z.string(), expiresAt: z.string() }).nullable(),
+  emailId: z.string().nullable(),
+  confirmBy: z.string().nullable().optional(),
   revisionId: z.string().optional(),
   changes: z.array(z.string()).nullable().optional(),
+  outside: z.boolean().optional(),
 })
 const sentSchema = z.object({ order: orderSchema, sent: sentView, delivery })
 /** B-W2b-305 (SCM-078): a switched-on approval rule held the send — 202, the order waits for a yes, nothing was sent. */
@@ -334,7 +338,7 @@ export const isWaitingSend = (answer: SendAnswer): answer is z.infer<typeof wait
 export function sendOrder(
   api: ApiClient,
   id: string,
-  body: { version: number; cc?: string[]; subject?: string | null; message?: string | null; confirmBy?: string | null; changeNote?: string | null; /* B-TH-202 */ sendOutside?: true },
+  body: { version: number; cc?: string[]; subject?: string | null; message?: string | null; confirmBy?: string | null; changeNote?: string | null; /* B-TH-202 */ sendOutside?: true; /* owr-ov-f1 (BLOCKS F6) */ outside?: true; /* owr-ov-f1: the stops passed with a reason */ override?: OverrideInput },
   idempotencyKey: string,
 ): Promise<SendAnswer> {
   return api.post(`${orderUrl(id)}/send`, { body, schema: z.union([sentSchema, waitingSendSchema]), idempotencyKey })
@@ -428,6 +432,24 @@ export function getAnswer(api: ApiClient, id: string, signal?: AbortSignal): Pro
 
 export async function acceptProposal(api: ApiClient, id: string, version: number, message: string | null): Promise<{ order: PurchaseOrder; supplierTold: boolean }> {
   return api.post(`${orderUrl(id)}/proposal/accept`, { body: { version, ...(message?.trim() ? { message: message.trim() } : {}) }, schema: z.object({ order: orderSchema, supplierTold: z.boolean() }), idempotencyKey: newIdempotencyKey() })
+}
+
+/** owr-ov-f1 (BLOCKS F15): one line as the supplier confirmed it — as asked, or its own quantity or date. */
+export interface ConfirmedLine {
+  readonly lineId: string
+  readonly answer: 'AS_ASKED' | 'OTHER'
+  readonly quantity?: string | null
+  readonly date?: string | null
+}
+
+/** owr-ov-f1 (BLOCKS F15): the office records the supplier's confirmation that came by e-mail, PDF or phone (channel OFFICE). */
+export function recordConfirmation(
+  api: ApiClient,
+  id: string,
+  body: { version: number; mode: 'ALL_AS_ASKED' | 'BY_LINE'; lines?: readonly ConfirmedLine[]; byName?: string | null; supplierRef?: string | null; note?: string | null },
+  idempotencyKey: string,
+): Promise<{ order: PurchaseOrder }> {
+  return api.post(`${orderUrl(id)}/confirmation`, { body, schema: z.object({ order: orderSchema }), idempotencyKey })
 }
 
 export async function refuseProposal(api: ApiClient, id: string, version: number, note: string | null): Promise<{ order: PurchaseOrder }> {

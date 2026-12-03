@@ -183,6 +183,27 @@ export const refuseProposalContract = defineContract({
   response: { 200: output({ order: decided, next: z.string() }) },
 })
 
+/**
+ * owr-ov-f1 (BLOCKS F15): the office records the supplier's confirmation that came by e-mail, on its own PDF or by phone
+ * (channel OFFICE): every line as asked, or line by line as asked or with the supplier's own quantity or date.
+ */
+export const recordConfirmationContract = defineContract({
+  params: input({ purchaseOrderId: id() }),
+  body: input({
+    version,
+    mode: z.enum(ANSWER_MODES),
+    lines: z
+      .array(input({ lineId: z.string().max(40), answer: z.enum(LINE_ANSWERS), quantity: loose, date: loose, reason: text(2 * MAX_TEXT.reason).nullable().optional() }))
+      .max(MAX_LINES)
+      .nullable()
+      .optional(),
+    byName: text(400).nullable().optional(),
+    supplierRef: text(2 * MAX_TEXT.code).nullable().optional(),
+    note: text(2 * MAX_TEXT.note).nullable().optional(),
+  }),
+  response: { 200: output({ order: decided }) },
+})
+
 /** B-W2a-52: the buyer's counter-proposal: the proposal refused and the next revision a draft to send. */
 export const counterProposalContract = defineContract({
   params: input({ purchaseOrderId: id() }),

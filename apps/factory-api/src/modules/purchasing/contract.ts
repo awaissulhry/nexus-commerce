@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { typedNumberField } from '../../platform/numbering/contract'
 import { LINK_STATES } from '@nexus/factory-domain/links/purposes'
 import { money } from '@nexus/factory-domain/money/marked'
@@ -30,7 +30,8 @@ const decimalText = (max: number) => z.string().trim().max(max)
 const orderParams = input({ purchaseOrderId: id() })
 const lineParams = input({ purchaseOrderId: id(), lineId: id() })
 
-const checkView = output({ code: z.enum(SEND_CHECK_CODES), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string(), message: z.string() })
+// owr-ov-f1 (the override kit): a stop this person may pass with "Do it anyway…" and a reason (purchasing/send-overrides.ts).
+const checkView = output({ code: z.enum(SEND_CHECK_CODES), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string(), message: z.string(), overridable: z.boolean().optional() })
 
 const linkStateView = output({
   id: id(),
@@ -343,6 +344,10 @@ export const sendContract = defineContract({
     confirmBy: instant().nullish(),
     /** B-W2a-52 (SCM-058): a later revision's note to the supplier: what changed and why. */
     changeNote: text(MAX_CHANGE_NOTE).nullish(),
+    /** owr-ov-f1 (BLOCKS F6): "Mark as sent (outside the app)": placed by phone, WhatsApp or the supplier's own PDF; no mail, no link. */
+    outside: z.boolean().optional(),
+    /** owr-ov-f1 (the override kit): the stops passed with a reason (409 `override/<CODE>` names them). */
+    override: overrideField().optional(),
   }),
   response: {
     200: output({
@@ -352,15 +357,17 @@ export const sendContract = defineContract({
         sentAt: instant(),
         documentFileId: id(),
         documentSha256: z.string(),
-        to: z.string(),
+        /** Null: marked sent outside the app (owr-ov-f1; nothing was mailed, no link, no confirm-by). */
+        to: z.string().nullable(),
         /** The confirm link (never its address: only the mail holds it). */
-        link: output({ id: id(), expiresAt: instant() }),
-        emailId: id(),
-        confirmBy: instant(),
+        link: output({ id: id(), expiresAt: instant() }).nullable(),
+        emailId: id().nullable(),
+        confirmBy: instant().nullable(),
         /** The revision row of this send (factory-db PurchaseOrderRevision). */
         revisionId: id(),
         /** A later revision: what changed, in the supplier's words (the mail says it too). */
         changes: z.array(z.string()).nullable(),
+        outside: z.boolean(),
       }),
       delivery,
     }),
