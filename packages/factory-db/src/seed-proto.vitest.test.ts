@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { compareSnapshots } from '../seed-proto/counts'
+import { compareSnapshots, packIdsOf } from '../seed-proto/counts'
 import { deleteListOf, protoContext, protoFileNames, runProto, type PutRecord } from '../seed-proto/_proto'
 import type { FactoryDatabase } from './client'
 import { seedFileKeyProblem } from './seed-files'
@@ -158,5 +158,43 @@ describe('owr-b-48: the counts check (compare)', () => {
 
   it('a table without id: a changed row at the same count is a problem', () => {
     expect(compareSnapshots(before, { ...before, Nid: { count: 2, all: 'h-other' } }, false).problems).toEqual(['Nid: rows changed (a table without id)'])
+  })
+})
+
+describe('owr-b-53: a ROUND 2 over round 1 — the pack\'s own rows may move (compare --pack-list)', () => {
+  const team = seedUuid('proto', 'team:tilde')
+  const order = seedUuid('proto', 'order:0108')
+  const owners = seedUuid('seed', 'company:A')
+  const list = deleteListOf([
+    { table: 'Team', key: 'team:tilde', id: team, file: '10-people.ts' },
+    { table: 'SalesOrder', key: 'order:0108', id: order, file: '30-orders.ts' },
+  ])
+  const before = { Team: { count: 2, rows: { [team]: 'h-team', [owners]: 'h-owner' } }, SalesOrder: { count: 1, rows: { [order]: 'h-order' } } }
+
+  it('the delete list gives the pack\'s ids; an id that is not seedUuid(\'proto\', its key) is refused', () => {
+    expect([...packIdsOf(list)].sort()).toEqual([team, order].sort())
+    expect(() => packIdsOf(list.replace(team, owners))).toThrow(/the pack's id of team:tilde is/)
+    expect(() => packIdsOf('# no rows')).toThrow(/names no row/)
+  })
+
+  it('a pack row that changed → "pack rows moved" (no problem); an Owner row that changed → still a problem', () => {
+    const moved = { ...before, Team: { count: 2, rows: { [team]: 'h-team-2', [owners]: 'h-owner' } }, SalesOrder: { count: 1, rows: { [order]: 'h-order-2' } } }
+    expect(compareSnapshots(before, moved, false, packIdsOf(list))).toEqual({ growth: [], problems: [], volatile: [], packMoved: [['Team', 1], ['SalesOrder', 1]] })
+    const ownerToo = { ...moved, Team: { count: 2, rows: { [team]: 'h-team-2', [owners]: 'h-owner-CHANGED' } } }
+    expect(compareSnapshots(before, ownerToo, false, packIdsOf(list)).problems).toEqual([expect.stringMatching(/^Team: 1 row\(s\) that were there CHANGED/)])
+  })
+
+  it('a pack row may never GO, and the second run stays strict for the pack\'s rows too', () => {
+    const gone = { ...before, SalesOrder: { count: 0, rows: {} } }
+    expect(compareSnapshots(before, gone, false, packIdsOf(list)).problems).toEqual([expect.stringMatching(/^SalesOrder: 1 row\(s\) that were there are GONE/)])
+    const moved = { ...before, SalesOrder: { count: 1, rows: { [order]: 'h-order-2' } } }
+    expect(compareSnapshots(before, moved, true, packIdsOf(list))).toMatchObject({ problems: [expect.stringMatching(/^SalesOrder: 1 row\(s\) that were there CHANGED/)], packMoved: [] })
+  })
+
+  it('without a pack list nothing changes: a pack row that moved is a problem, and the report has no packMoved', () => {
+    const moved = { ...before, SalesOrder: { count: 1, rows: { [order]: 'h-order-2' } } }
+    const report = compareSnapshots(before, moved, false)
+    expect(report.problems).toEqual([expect.stringMatching(/^SalesOrder: 1 row\(s\) that were there CHANGED/)])
+    expect(report).not.toHaveProperty('packMoved')
   })
 })
