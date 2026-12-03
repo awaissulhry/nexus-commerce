@@ -27,6 +27,9 @@ export interface NewGroupFormModel {
   readonly name: string
   /** The chips (the pick list minus the reader and hidden faces); null while read; 'failed' when the read failed. */
   readonly chips: readonly Face[] | null | 'failed'
+  /** false: the reader starts the group alone (owr-s1-c5, a customer person who is not the buyer) — no "Who is in it?", no chips, no
+   * note (P chat.js:110). Absent: true. */
+  readonly pickPeople?: boolean
   readonly picks: readonly string[]
   /** Why Start cannot run now (a words key), or null. */
   readonly held: string | null
@@ -96,38 +99,42 @@ export function NewGroupFormView({ model, actions = {} }: { readonly model: NewG
         </Button>
       </div>
 
-      <p className="fw-cpg-who" id="fw-cpg-who">
-        {t('groups.who')}
-      </p>
-      {model.chips === null ? (
-        <p className="fw-cpg-quiet" role="status">
-          {t('groups.readingPeople')}
-        </p>
-      ) : model.chips === 'failed' ? (
-        <p className="fw-cpg-quiet is-bad" role="alert">
-          {t('groups.peopleFailed')}
-        </p>
-      ) : model.chips.length === 0 ? (
-        <p className="fw-cpg-quiet">{t('groups.nobody')}</p>
-      ) : (
-        <div className="fw-cpg-chips" role="group" aria-labelledby="fw-cpg-who">
-          {model.chips.map((face) => {
-            const picked = face.userId !== null && model.picks.includes(face.userId)
-            const name = face.name ?? ''
-            return (
-              <button key={face.key} type="button" className="fw-cpg-chip" aria-pressed={picked} title={name} onClick={() => face.userId && actions.onToggle?.(face.userId)}>
-                <FaceTile face={face} px={22} />
-                <span>{firstNameOf(name)}</span>
-                {picked ? <Check size={12} aria-hidden /> : null}
-              </button>
-            )
-          })}
-        </div>
+      {model.pickPeople === false ? null : (
+        <>
+          <p className="fw-cpg-who" id="fw-cpg-who">
+            {t('groups.who')}
+          </p>
+          {model.chips === null ? (
+            <p className="fw-cpg-quiet" role="status">
+              {t('groups.readingPeople')}
+            </p>
+          ) : model.chips === 'failed' ? (
+            <p className="fw-cpg-quiet is-bad" role="alert">
+              {t('groups.peopleFailed')}
+            </p>
+          ) : model.chips.length === 0 ? (
+            <p className="fw-cpg-quiet">{t('groups.nobody')}</p>
+          ) : (
+            <div className="fw-cpg-chips" role="group" aria-labelledby="fw-cpg-who">
+              {model.chips.map((face) => {
+                const picked = face.userId !== null && model.picks.includes(face.userId)
+                const name = face.name ?? ''
+                return (
+                  <button key={face.key} type="button" className="fw-cpg-chip" aria-pressed={picked} title={name} onClick={() => face.userId && actions.onToggle?.(face.userId)}>
+                    <FaceTile face={face} px={22} />
+                    <span>{firstNameOf(name)}</span>
+                    {picked ? <Check size={12} aria-hidden /> : null}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          <p className="fw-cpg-note">
+            <Lock size={13} aria-hidden />
+            <span>{t(door === 'portal' ? 'groups.pickPortal' : 'groups.pickOffice')}</span>
+          </p>
+        </>
       )}
-      <p className="fw-cpg-note">
-        <Lock size={13} aria-hidden />
-        <span>{t(door === 'portal' ? 'groups.pickPortal' : 'groups.pickOffice')}</span>
-      </p>
       {model.refusal ? (
         <p className="fw-cpg-quiet is-bad" role="alert">
           {t(model.refusal)}

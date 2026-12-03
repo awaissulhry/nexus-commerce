@@ -14,13 +14,15 @@ import { createContext, useContext, type ReactNode } from 'react'
 export interface ChatPeopleHost {
   /** BASE rights: office `threads.groups.manageOwn` / `threads.groups.manage`, portal `portal.chatGroups.manage`. */
   readonly mayMakeGroups: boolean
+  /** New group's "Who is in it?": the office's group makers, the portal's buyer (owr-s1-c5: anyone else starts a group alone). */
+  readonly mayPickPeople: boolean
   /** The office owner's link under the add box (`roles.assign`); null elsewhere. */
   readonly peopleByCustomerHref: string | null
   /** A photo as the group's picture: uploads it as a PHOTO file of the group's record and answers its id; null: no photo door. */
   readonly uploadGroupPhoto: ((groupId: string, file: File) => Promise<string>) | null
 }
 
-export const NO_PEOPLE_HOST: ChatPeopleHost = Object.freeze({ mayMakeGroups: false, peopleByCustomerHref: null, uploadGroupPhoto: null })
+export const NO_PEOPLE_HOST: ChatPeopleHost = Object.freeze({ mayMakeGroups: false, mayPickPeople: false, peopleByCustomerHref: null, uploadGroupPhoto: null })
 
 export const ChatPeopleHostContext = createContext<ChatPeopleHost>(NO_PEOPLE_HOST)
 
