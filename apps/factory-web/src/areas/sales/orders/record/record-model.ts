@@ -53,6 +53,7 @@ import { amendHeld } from '../daily-model' // F-OO-144: Requested's small dialog
 import type { MilestonesActions, MilestonesModel } from '../../../planning/milestones/view-model' // F-OO-145: Planning's gate dialogs in place
 import type { CreditState } from './overview/where' // F-OO-106: the order's own credit hold
 import type { LinesTabActions, LinesTabModel } from './lines-tab-model' // F-OL-01: the Lines tab (use-lines-draft.ts)
+import type { OrderOwnColumnsActions } from './use-own-columns' // owr-s2-f2a (finish row 5)
 import type { Words } from './overview/api' // F-MS-102: a refusal of the stage set by hand in the domain's own words
 import type { StageByHandAsk } from './overview/stage-by-hand' // F-MS-103: what the stage dialog sends
 import type { PlainStage } from '../../../../lib/production/model' // F-SC-W2: the step picked on the stages
@@ -625,6 +626,8 @@ export interface OrderRecordActions {
   priceCheckDialog?: PriceCheckDialogActions
   /** F-OL-01: the Lines tab's acts (the table's cells, the bar, Review and save, Add a style, the row ⋯'s table acts, the doors). */
   linesTab?: LinesTabActions
+  /** owr-s2-f2a (finish row 5): the customer's own columns on the order (use-own-columns.tsx); absent: they read, no door. */
+  ownColumns?: OrderOwnColumnsActions
   /** F-OL-04: Order facts' Customer PO window — the amendment with no lines `{ version, customerRef }` (Why optional). */
   onCustomerRef?: (input: { readonly value: string; readonly reason: string }) => void
   /** F-OL-04: Order facts' Ship to window (and the band's ⋯ Change ship-to…) — `{ version, shipToAddressId }`. */

@@ -56,6 +56,7 @@ import { orderMoneyFactsOf } from './later-columns'
 // owr-s2-2 (web B's ask, Order facts › Material): a line's material through S4's ONE reader of an order line's leather.
 import { orderLineLeathers } from '../../pricing/agreed-or-list'
 import { designerFollowed } from './designer-helps' // owr-s2-f1 (finish rows 2, 3): the order's "withDesigner"
+import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read' // owr-s2-f2a (finish row 5): the customer's own columns on the order
 
 /**
  * The order record as the office reads it (A2 SCR-039; the design's Order record): the header with its dates (the
@@ -797,6 +798,9 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     // ── end B-OP-020 ──
     // owb-of1 (order workflow, PL-schema § 3, § 5A row 1): the order's picture choice, and Restrict on the floor (by whom, since when).
     ...(await workflowFactsOf(db, order.id)),
+    // owr-s2-f2a (finish row 5; prototype rec.js:372, oplus.js:24): the customer's own columns ON the order (carried at Confirm,
+    // carry.ts) and their values by line — THE reader (a column switched off is left out).
+    ownColumns: (await ownColumnsOf(db, { orderIds: [order.id] })).get(order.id) ?? NO_OWN_COLUMNS,
   }
 }
 

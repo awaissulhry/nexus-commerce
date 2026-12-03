@@ -107,6 +107,7 @@ import { askFactsOf, changeFactsOf, readToldChanges, type ToldChanges } from './
 import { stillRowsOf } from './changes/model'
 import { WhoWasToldDialog } from './WhoWasTold'
 import { useOrderFlow } from './band/use-order-flow' // owb-of5: the design band's legs, picture, request and strip
+import { useOrderOwnColumns } from './use-own-columns' // owr-s2-f2a (finish row 5)
 
 /**
  * `/w/<company>/sales/orders/<id>` (SCR-039): loads the order (orders.view; the API checks its company and customer),
@@ -368,6 +369,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- end F-PT-401
   // ---- F-OP-134 (N-5): the tabs' acts, one container hook per tab, each with the one write and the order as last read ----------------
   const ready = order.status === 'ready' ? order.value : null
+  const ownColumns = useOrderOwnColumns({ api, order: ready, can, setNotice, load }) // owr-s2-f2a (finish row 5): the customer's own columns
   const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts }
   const band = useBandActs({ ...actsBase, order: ready, permissions: session.permissions, stepUp: { ensureFresh, guard }, setDialog /* F-OP-101: the yes in place */, againProduction: production.again /* F-OO-142: a promise save reads the headline and dates again */, againAsks: asks.again /* F-PT-103 */ })
   // F-OL-05: the lines' own windows (close, reopen, cancel, split, the order fields); the old amendment draft went (use-lines-draft.ts).
@@ -920,6 +922,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         // ---- end F-OP-134
         onRetry: () => void load(),
         linesTab: linesDraft.actions, // F-OL-03
+        ownColumns: ownColumns.actions, // owr-s2-f2a (finish row 5)
         onRetryMargin: margin.retry,
         priceCheck: priceCheck.actions, // F-CP-142
         priceCheckDialog: priceCheck.dialog.actions, // F-CP-142
@@ -968,6 +971,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
         onWhoWasTold: (messageId) => setToldOpen(messageId), // F-SA-244: History's Told line
       }}
     />
+    {/* owr-s2-f2a (finish row 5): the customer's own columns' window (the Sent page's ONE window), over the page. */}
+    {ownColumns.window}
     {/* F-SA-244: Who was told of one change (its line's card, History's Told line) — never who read it. */}
     {toldOpen && readyId && <WhoWasToldDialog orderId={readyId} messageId={toldOpen} onClose={() => setToldOpen(null)} />}
     {/* F-OF-301: Versions… of the order's own files — the page's ONE depth window. */}
