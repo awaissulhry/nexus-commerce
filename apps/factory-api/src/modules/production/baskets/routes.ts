@@ -30,6 +30,9 @@ import { handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverV
 // ---- owr-s5-20 imports ----
 import { basketDesignContract } from './contract'
 import { readBasketDesign } from './design'
+// owr-s5-c15-fold (BLOCKS.md C12, C13, C19): a hold passed for one basket, a first piece's run let go on.
+import { passBasket } from './pass'
+import { passContract } from './pass-contract'
 // ---- end owr-s5-20 imports ----
 
 /**
@@ -135,4 +138,11 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   // ---- owr-s5-20 step 7: the design sheet (Front · Back, Measurements (cm), Details) of one basket, for the floor ----
   app.get('/production/baskets/:bundleId/design', { schema: basketDesignContract }, async (request) => readBasketDesign(request, request.params.bundleId))
   // ---- end owr-s5-20 ----
+
+  // ---- owr-s5-c15-fold: a hold passed for one basket (201 a new pass act, 200 a resend of its key) ----
+  app.post('/production/baskets/:bundleId/pass', { schema: passContract }, async (request, reply) => {
+    const { replayed, ...answer } = await passBasket(request, request.params.bundleId, request.body, idempotencyKeyFrom(request))
+    return reply.code(replayed ? 200 : 201).send(answer)
+  })
+  // ---- end owr-s5-c15-fold ----
 })

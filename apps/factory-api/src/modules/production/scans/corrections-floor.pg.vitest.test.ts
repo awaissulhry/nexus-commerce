@@ -342,7 +342,10 @@ describe('owr-s5-ov-c1 (C15): the approval of a correction passes a hold', () =>
     )
     return id
   }
-  const releaseHold = (id: string) => admin(`UPDATE "QualityHold" SET status = 'RELEASED', "releasedAt" = now(), "releasedById" = $2, "releaseSignatureSha256" = $3 WHERE id = $1`, [id, actor, 'a'.repeat(64)])
+  // owr-s5-c15-fold (the C15 test's own bug): the seeded site records the station, not every maker, so the hold's guard
+  // (factory_quality_check_not_maker) asks the releaser's signed statement; without it the release failed in `finally`, the hold
+  // stayed ACTIVE and the next test's report of the same bundle was refused.
+  const releaseHold = (id: string) => admin(`UPDATE "QualityHold" SET status = 'RELEASED', "releasedAt" = now(), "releasedById" = $2, "releaseSignatureSha256" = $3, "notMakerStatement" = true WHERE id = $1`, [id, actor, 'a'.repeat(64)])
 
   it('approves a correction of a bundle on a quality hold (before: 409 refusal/ON_HOLD); a new report of the bundle is refused', async () => {
     const { requestId, scanId } = await asked()

@@ -18,7 +18,11 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
-import { holdOnScan } from '../../quality/holds/checks'
+import { basketHoldsOnScan } from '../../quality/holds/checks'
+// owr-s5-c15-fold (BLOCKS.md C12, C13, C19): the basket's passes and what this reader may pass.
+import { CODE_OF_KIND, passable } from '@nexus/factory-domain/production/baskets/pass'
+import { firstPieceAt } from '../terminal/first-piece'
+import { mayPassKind } from './pass-rights'
 import { smallAddresses } from '../../product/images/small-pictures'
 import { readBundle } from '../bundles/store'
 import { bundleFlowOf } from '../bundles/flow'
@@ -260,7 +264,15 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const team = basketTeamId ? await caller.withClient((db: Reader) => teamLook(db, basketTeamId)) : null
 
   // Pick B: a hold still refuses the scan (the server's words, the database's triggers untouched).
-  const scanHold = await caller.withClient((db) => db.$transaction((tx) => holdOnScan(tx, context, { bundleId, workOrderId })))
+  // owr-s5-c15-fold (C12, C13, C19): the holds AND the basket's passes (a passed hold does not refuse; `passes` says why it works).
+  const placeOperationId = facts.place.operationId
+  const { basketHolds, firstPieceNow } = await caller.withClient((db) =>
+    db.$transaction(async (tx) => ({
+      basketHolds: await basketHoldsOnScan(tx, context, { bundleId, workOrderId }),
+      firstPieceNow: placeOperationId ? await firstPieceAt(tx, { workOrderId, bundleId, workOrderOperationId: placeOperationId }) : { refusal: null, covering: [] },
+    })),
+  )
+  const scanHold = basketHolds.refusal
   const firstPieceHeld = card.firstPiece && facts.place.operationId && card.firstPiece.heldOperationIds.includes(facts.place.operationId) ? card.firstPiece : null
   const hold: BasketView['hold'] = scanHold
     ? { kind: scanHold.holdId ? 'QUALITY_HOLD' : 'HOLD', words: scanHold.message, fix: scanHold.fix }
@@ -325,8 +337,17 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
 
   const waiting = facts.timing === null || facts.timing.state === 'NOT_STARTED' || facts.timing.state === 'REPORTED'
   const work: BasketView['work'] = { state: waiting ? 'WAITING' : facts.timing!.state === 'PAUSED' ? 'PAUSED' : 'WORKING', mine: facts.timing?.mine ?? false }
-  // `open` reads the CARD's refusal, never the answer's below: a held work order still opens nothing (every command refuses as before).
-  const open = card.refusal === null && hold === null && facts.place.operationId !== null && restricted === null
+  // `open` reads the CARD's refusal, never the answer's below: a held work order still opens nothing (every command refuses as before)
+  // — owr-s5-c15-fold: but one whose every hold is passed for this basket opens it (the card's WORK_ORDER_NOT_OPEN is the ON_HOLD).
+  const cardOpen = card.refusal === null || (card.refusal.code === 'WORK_ORDER_NOT_OPEN' && card.workOrder.status === 'ON_HOLD' && basketHolds.workOrderPassed)
+  const open = cardOpen && hold === null && facts.place.operationId !== null && restricted === null
+  // owr-s5-c15-fold: the passes given for this basket here, and the codes this reader may pass now (the read's scope: the work order's).
+  const passScope = header ? { companyId: header.companyId, siteId: header.siteId } : null
+  const standingOpen = [...basketHolds.open, ...(firstPieceHeld ? [{ kind: 'FIRST_PIECE' as const, recordId: card.firstPiece?.check?.id ?? null, words: firstPieceHeld.message ?? '' }] : [])]
+  const passes: BasketView['passes'] = {
+    given: [...basketHolds.covering, ...firstPieceNow.covering].map((pass) => ({ code: CODE_OF_KIND[pass.kind], reason: pass.reason, at: toUtcIso(pass.givenAt) })),
+    may: restricted !== null || passScope === null ? [] : [...new Set(standingOpen.filter((stop) => passable(stop) && mayPassKind(context, stop.kind, passScope)).map((stop) => CODE_OF_KIND[stop.kind as keyof typeof CODE_OF_KIND]))],
+  }
   // owr-s5-43 step 1 (look F5; P/floor.js:14 fState → fHold, P/fsteps.js:128): a basket whose work order is ON HOLD answers as a basket —
   // its head, chips (`basket.onHold`: the "On hold" chip in the place of the state) and the hold's words (`hold`, holdOnScan's) — not as
   // the card's refusal WORK_ORDER_NOT_OPEN (the page drew one red card and nothing of the basket). Its acts stay held: `open` above is
@@ -334,7 +355,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   // false; the commands (the terminal's START, the scans' REPORT, the moves) refuse exactly as today. Any other card refusal (a closed or
   // cancelled work order, an old ticket) stays the answer's refusal.
   const heldOrder = card.workOrder.status === 'ON_HOLD'
-  const refusal = card.refusal?.code === 'WORK_ORDER_NOT_OPEN' && heldOrder && hold !== null ? null : card.refusal
+  // owr-s5-c15-fold (C12, C13): a work order ON HOLD whose every hold is passed for this basket opens it (its acts declare the passes).
+  const passedOrder = heldOrder && basketHolds.workOrderPassed && hold === null
+  const refusal = card.refusal?.code === 'WORK_ORDER_NOT_OPEN' && heldOrder && (hold !== null || passedOrder) ? null : card.refusal
   const canScan = floor !== null && holds(actor, PRODUCTION_SCAN)
   // owr-s5-24 step 9 (a) (look W-93; the lead's pick A): `can.start` says what the START will do. The START (terminal/timing.ts) judges
   // the step on factory-domain standingForStart over the same reads (the work order's operations, the bundle's standing reports, its hand
@@ -399,6 +422,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     restricted,
     access,
     quality,
+    passes, // owr-s5-c15-fold
     next: { operationId: nextId, department: look(nextId) },
     notes: notes.map((note) => ({ at: note.at, words: note.text, fileIds: [] })),
     history: historyOf({

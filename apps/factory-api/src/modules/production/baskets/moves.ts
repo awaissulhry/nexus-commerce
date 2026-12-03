@@ -11,7 +11,9 @@ import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
-import { holdOnScan } from '../../quality/holds/checks'
+import { basketHoldsOnScan } from '../../quality/holds/checks'
+// owr-s5-c15-fold (BLOCKS.md C12, C13): a passed basket moves, the act declaring its passes.
+import { declarePasses } from './pass-declare'
 import { lockBundleForScan } from '../bundles/store'
 import { floorOrOffice, scanWorkOrder, systemView } from '../scans/access'
 import { deviceStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
@@ -142,7 +144,8 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       }
       await lockBundleScans(tools.tx, context.tenantId, locked.bundle.siteId, row.id)
       // Pick B: a held basket stays where it is (the hold is lifted in the office); its words are the scans'.
-      if (await holdOnScan(tools.tx, context, { bundleId: row.id, workOrderId: row.workOrderId })) {
+      const held = await basketHoldsOnScan(tools.tx, context, { bundleId: row.id, workOrderId: row.workOrderId })
+      if (held.refusal) {
         stays.push(stayWords('HELD', row.code))
         continue
       }
@@ -152,6 +155,8 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
         stays.push(stayWords(decision.stay, row.code))
         continue
       }
+      // owr-s5-c15-fold (C12, C13): every hold of the basket is passed (factory-db HoldPass): it moves, and the act declares the passes.
+      await declarePasses(tools, held.covering)
       const workOrder = workOrders.get(row.workOrderId)!
       const mover = await moverOf(tools, context, workOrder.siteId)
       const id = newId()

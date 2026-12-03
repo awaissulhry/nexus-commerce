@@ -64,4 +64,10 @@ export const manifest = defineManifest({
   // device's site; the handler calls the card (the brand wall) and asks need to know for a restricted order (./design.ts) ----
   'GET /production/baskets/:bundleId/design': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
   // ---- end owr-s5-20 ----
+  // ---- owr-s5-c15-fold (BLOCKS.md C12, C13, C19; the Owner's override rule of 12-03): a hold passed for one basket, a first piece's run
+  // let go on. The kind of stop decides the right (quality.holds.pass / production.holds.pass / quality.firstpiece.override on the
+  // floor; quality.holds.release / workorders.hold / quality.firstpiece.override in the office), so the handler asks it (`SIGNED_IN`:
+  // 403 for a reader who may pass nothing that stands); the basket through the basket page's wall (./pass.ts) ----
+  'POST /production/baskets/:bundleId/pass': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
+  // ---- end owr-s5-c15-fold ----
 })

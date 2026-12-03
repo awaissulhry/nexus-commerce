@@ -771,11 +771,18 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    sent before it once), `…_production_help_call_ask_to_guards` (owr-s5-15, look row W-19, lead 14's yes: between the generated
    schema folder — enum HelpCallAskTo and the nullable HelpCall.askTo — and the policy folder: NEW `factory_help_call_ask_to_check`
    (trigger HelpCall_ask_to, BEFORE UPDATE OF "askTo": the person a floor ask goes to is set when the call is sent, never changed,
-   cleared or filled later; null = by the ask's code)), `…_production_mend_on_hold_guards` (owr-s5-ov-c1, BLOCKS.md C15; no schema
-   folder of its own, its policy folder follows it: an UNDO and a CORRECTION pass a hold, as the first piece's does —
-   OperationScan_awaits_quality_hold RECREATED with the first piece's WHEN; NEW `factory_operation_scan_gate_check` under
-   OperationScan_awaits_hold (UNDO / CORRECTION take the gate lock only and pass ON_HOLD); REDEFINES `factory_operation_scan_check`
-   of `…_followups_stock_w2b_guards` — an UNDO or a CORRECTION also while the work order is ON_HOLD; a REPORT stays refused):
+   cleared or filled later; null = by the ask's code)), `…_production_floor_overrides_guards` (owr-s5-ov-c1 C15 + owr-s5-c15-fold
+   C12, C13, C19; between the generated schema folder — HoldPass and HoldPassKind — and its policy folder. C15: an UNDO and a
+   CORRECTION pass a hold, as the first piece's does — OperationScan_awaits_quality_hold RECREATED with the first piece's WHEN; NEW
+   `factory_operation_scan_gate_check` under OperationScan_awaits_hold (UNDO / CORRECTION take the gate lock only and pass ON_HOLD).
+   The fold: a HoldPass (one basket under one standing quality or PRODUCTION hold; a first piece's whole run; never a BRAND pause) lets
+   the basket's work through when the act also declares the kit's code (factory_override_allows QUALITY_HOLD / WORK_ORDER_ON_HOLD /
+   FIRST_PIECE_PENDING) — NEW `factory_hold_pass_of`, `factory_quality_hold_unpassed`, `factory_work_order_hold_passed`,
+   `factory_basket_gate_check` (OperationChecklistResult_awaits_hold RECREATED on it), `factory_hold_pass_check` (+ append-only); REDEFINES
+   `factory_operation_scan_check` (from `…_followups_stock_w2b_guards`), `factory_operation_scan_quality_hold_check` (from
+   `…_quality_plant_w2a_guards`), `factory_operation_scan_timing_check` (from `…_production_redo_start_guards`),
+   `factory_operation_checklist_result_check` (from `…_floor_work_w2b_guards`), `factory_operation_scan_first_piece_check` (from
+   `…_inspection_plans_w2b_guards`), each its newest body with the marked lines):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

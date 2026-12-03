@@ -194,7 +194,7 @@ async function approveRequest<Answer>(caller: CommandCaller, named: CorrectionRe
     if (!locked) throw new NotFoundError('Correction request not found.')
     await lockBundleScans(tx, decider.tenantId, request.siteId, request.bundleId)
     // owr-s5-ov-c1 (BLOCKS.md C15, BUG): an approved correction mends a count and passes a hold (a quality hold, the work order
-    // ON_HOLD), as the first piece's hold lets it (correctionApprovalRefusal: isMendable; …_production_mend_on_hold_guards). Before,
+    // ON_HOLD), as the first piece's hold lets it (correctionApprovalRefusal: isMendable; …_production_floor_overrides_guards). Before,
     // the B-W2a-26 hook refuseIfHeld made it wait for the hold's release. Four eyes stays (approvalFacts' SELF_APPROVAL).
     const { workOrder, operations, target, refusal } = await approvalFacts(tx, request, locked.bundle, own)
     if (refusal) refuse(refusal)

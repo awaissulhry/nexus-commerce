@@ -419,9 +419,16 @@ export const isOpen = (status: WorkOrderStatus): boolean => CUTTABLE_STATUSES.in
 /**
  * owr-s5-ov-c1 (BLOCKS.md C15, BUG): a count is MENDED — a report undone, a correction approved — while its work order is released, in
  * progress or ON HOLD. A hold stops new work (a report, a start), never the mending of a count: as a PAUSE, a HAND_BACK and the first
- * piece's hold (quality/inprocess HOLD_FREE_SCAN_KINDS) already do. The database says the same (…_production_mend_on_hold_guards).
+ * piece's hold (quality/inprocess HOLD_FREE_SCAN_KINDS) already do. The database says the same (…_production_floor_overrides_guards).
  */
 export const isMendable = (status: WorkOrderStatus): boolean => isOpen(status) || status === 'ON_HOLD'
+
+/**
+ * owr-s5-c15-fold (BLOCKS.md C13): new work on a basket — a report, a start, pieces, a tick — is taken while its work order is released
+ * or in progress, or ON HOLD when every hold of the work order standing in the basket's way is passed for it (factory-db HoldPass; the
+ * database's …_production_floor_overrides_guards say the same).
+ */
+export const isOpenFor = (status: WorkOrderStatus, holdPassed: boolean): boolean => isOpen(status) || (holdPassed && status === 'ON_HOLD')
 
 // ---- the cap ---------------------------------------------------------------------------------------------------------------------------
 
@@ -515,6 +522,12 @@ export interface ReportFacts {
    * refusals (PREVIOUS_NOT_REPORTED, MORE_THAN_PASSED).
    */
   readonly guarded?: boolean | undefined
+  /**
+   * owr-s5-c15-fold (BLOCKS.md C13): the basket's every standing hold of its work order is passed (factory-db HoldPass; the API read
+   * them under the hold and gate locks): a work order ON_HOLD then takes the basket's work as if it were in progress. A work order
+   * of any other state is refused as before.
+   */
+  readonly holdPassed?: boolean | undefined
 }
 
 export type ReportDecision = { readonly ok: true; readonly operation: ScanOperation; readonly cap: number; readonly previous: ScanOperation | null } | { readonly ok: false; readonly refusal: ScanRefusal }
@@ -554,7 +567,7 @@ export function reportDecision(facts: ReportFacts): ReportDecision {
       ? { ok: false, refusal: refusal('REPLACED', ticket.message, `Discard it and scan the new ticket ${facts.bundle.code}.`) }
       : { ok: false, refusal: refusal('VOIDED', ticket.message, 'Discard it: the bundle was voided.') }
   }
-  if (!isOpen(facts.workOrder.status)) return { ok: false, refusal: workOrderNotOpen(facts.workOrder) }
+  if (!isOpenFor(facts.workOrder.status, facts.holdPassed === true)) return { ok: false, refusal: workOrderNotOpen(facts.workOrder) }
   const total = countsTotal(facts.counts)
   if (total < 1) return { ok: false, refusal: noCount() }
 

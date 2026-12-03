@@ -374,3 +374,63 @@ model TeamDayMissing {
   @@index([tenantId, employeeId])
 }
 // ── end owb-fl-lm4
+
+// ── owr-s5-c15-fold (design/finish-audit-2026-12-03/BLOCKS.md § 2 rows C12, C13, C19; the Owner 2026-12-04: "in manufacturing, everything
+// should be able to be overridden") ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/// A hold passed on the floor (owr-s5-c15-fold, BLOCKS.md C12, C13, C19; the override kit's lasting form): a person with the pass right
+/// lets ONE basket work on under ONE standing hold — a quality hold of the basket or of its work order (QUALITY_HOLD), a production hold
+/// of the work order (PRODUCTION_HOLD; never a customer's pause, BRAND: C14 stays) — or lets a whole run work on while its first piece
+/// waits (FIRST_PIECE: no basket; the run of the check it names), with a reason. The hold itself stays ACTIVE: packing, the final
+/// release, shipping, stock issue, cut, new bundles and the other baskets still wait for it; a hold placed after the pass stops the
+/// basket again (the pass names its record). Every act of work under it carries the pass's reason in its audit row (the kit's
+/// `overridden`). Written by the floor (its own site) or the office, with the override (factory_override_allows of its code);
+/// never changed or removed (the …_production_floor_overrides_guards trigger, for every login).
+/// @append-only
+model HoldPass {
+  id               String       @id @db.Uuid
+  tenantId         String       @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The work order's company and site (the floor role's policy key) and the work order.
+  companyId        String       @db.Uuid
+  siteId           String       @db.Uuid
+  workOrderId      String       @db.Uuid
+  /// The basket it lets work (QUALITY_HOLD, PRODUCTION_HOLD); null exactly for FIRST_PIECE (the whole run of its check).
+  bundleId         String?      @db.Uuid
+  kind             HoldPassKind
+  /// The one record it passes, of its kind: a QualityHold (QUALITY_HOLD), a WorkOrderHold (PRODUCTION_HOLD), a FIRST_PIECE
+  /// InProcessCheck (FIRST_PIECE) — standing when the pass was given (the guard; no foreign key: three kinds of record).
+  recordId         String       @db.Uuid
+  /// Why, in the person's words: 3 to 500 characters, not blank (the guard; the kit's reason).
+  reason           String
+  /// When, and by whom: the floor person (only where the site names workers) and their employee, or the office person
+  /// (givenByUserId); the floor device it was given on (null: the office).
+  givenAt          DateTime     @default(now()) @db.Timestamptz(3)
+  givenByUserId    String?      @db.Uuid
+  givenByWorkerId  String?      @db.Uuid
+  employeeId       String?      @db.Uuid
+  deviceId         String?      @db.Uuid
+
+  site          Site      @relation("HoldPassSite", fields: [tenantId, companyId, siteId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  workOrder     WorkOrder @relation("HoldPassWorkOrder", fields: [tenantId, siteId, workOrderId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId, siteId and the work order.
+  bundle        Bundle?   @relation("HoldPassBundle", fields: [tenantId, siteId, workOrderId, bundleId], references: [tenantId, siteId, workOrderId, id], onDelete: Restrict, onUpdate: Restrict)
+  givenByWorker Worker?   @relation("HoldPassGivenBy", fields: [tenantId, siteId, givenByWorkerId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  employee      Employee? @relation("HoldPassEmployee", fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  device        Device?   @relation("HoldPassDevice", fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // A basket's passes (the work acts, the basket page); a work order's (the run's first-piece pass, the office); a record's; a
+  // person's (the privacy export).
+  @@index([tenantId, bundleId])
+  @@index([tenantId, workOrderId])
+  @@index([tenantId, recordId])
+  @@index([tenantId, employeeId])
+}
+
+/// What a HoldPass passes (owr-s5-c15-fold): a quality hold (QUALITY_HOLD), a production hold (PRODUCTION_HOLD), a first piece still
+/// waiting (FIRST_PIECE). Additive.
+enum HoldPassKind {
+  QUALITY_HOLD
+  PRODUCTION_HOLD
+  FIRST_PIECE
+}
+// ── end owr-s5-c15-fold

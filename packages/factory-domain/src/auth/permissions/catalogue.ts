@@ -443,6 +443,8 @@ import { PORTAL_PAYMENT_NOTICES_DEFINITIONS, PORTAL_PAYMENT_NOTICES_PERMISSIONS 
 import { PRODUCTION_BASKETS_TAKE_BACK_DEFINITIONS } from '../../production/baskets/permissions'
 import { PORTAL_CHAT_DEFINITIONS, PORTAL_CHAT_PERMISSIONS, THREADS_CHAT_DEFINITIONS, THREADS_CHAT_PERMISSIONS } from '../../threads/chat/permissions'
 import { BRAND_BOOK_DEFINITIONS, BRAND_BOOK_PERMISSIONS } from '../../brand-book/permissions'
+// owr-s5-c15-fold (BLOCKS.md C12, C13, C19; the Owner's override rule of 12-03, not P): a hold passed for one basket, a first piece run on.
+import { HOLD_PASS_FLOOR_PERMISSIONS, HOLD_PASS_PERMISSIONS, PRODUCTION_HOLDS_PASS_DEFINITIONS, QUALITY_HOLDS_PASS_DEFINITIONS } from '../../production/baskets/pass-permissions'
 // ---- end owr-
 
 /**
@@ -1196,6 +1198,9 @@ export const FACTORY_PERMISSIONS = permissionRegistry([
   THREADS_CHAT_DEFINITIONS,
   PORTAL_CHAT_DEFINITIONS,
   BRAND_BOOK_DEFINITIONS,
+  // owr-s5-c15-fold: quality.holds.pass, quality.firstpiece.override, production.holds.pass.
+  QUALITY_HOLDS_PASS_DEFINITIONS,
+  PRODUCTION_HOLDS_PASS_DEFINITIONS,
   // ---- end owr-
 ])
 
@@ -1244,7 +1249,9 @@ export const FLOOR_SHARED_PERMISSIONS: readonly Permission[] = Object.freeze([PR
   ...INVENTORY_COUNTS_DEPTH_FLOOR_PERMISSIONS,
   // owb- (D3, R56): a basket moved forward by hand on a phone; back and the steps by the team leader (never a scan or pay).
   // owr- (D11 line 3): + taking back the give the device just made (production.baskets.takeBackOwn, in the same list).
-  ...PRODUCTION_BASKETS_FLOOR_PERMISSIONS])
+  ...PRODUCTION_BASKETS_FLOOR_PERMISSIONS,
+  // owr-s5-c15-fold (the Owner's override rule of 12-03): a hold passed for one basket, a first piece run on (never release, hold or lift).
+  ...HOLD_PASS_FLOOR_PERMISSIONS])
 
 // The modules' constants and their declarations name the same permissions.
 for (const name of [NUMBERING_VIEW, NUMBERING_MANAGE, FILES_READ, FILES_UPLOAD, FILES_DELETE, FILES_MANAGE, ...LINKS_OFFICE_PERMISSIONS, THREADS_READ, THREADS_POST, THREADS_MANAGE, IMPORTS_VIEW, IMPORTS_RUN, IMPORTS_APPLY, DOCUMENTS_VIEW, PRINT_VIEW, PRINT_LABELS, PRINT_DOCUMENTS, PRINT_MANAGE, EMAIL_SEND, EMAIL_MANAGE, EMAIL_TRIAGE, ...CERTIFICATES_PERMISSIONS, ...REGISTER_PERMISSIONS, ...PRODUCT_MATERIALS_PERMISSIONS, ...INVENTORY_PERMISSIONS, ...INVENTORY_RESERVATION_PERMISSIONS, ...PRODUCT_STYLES_PERMISSIONS, ...PRODUCT_BOM_PERMISSIONS, ...PRODUCT_ROUTING_PERMISSIONS, ...SHIPPING_PERMISSIONS, ...SHIPPING_LABELS_PERMISSIONS, ...PARTIES_PERMISSIONS, ...PLANNING_PERMISSIONS, ...PURCHASING_PERMISSIONS, ...INVOICES_PERMISSIONS, ...PAYMENTS_PERMISSIONS, ...COSTING_PERMISSIONS, ...PRODUCTION_SETTINGS_PERMISSIONS, ...PRODUCTION_CUTTING_PERMISSIONS, ...PRODUCTION_BUNDLES_PERMISSIONS, ...PRODUCTION_SCANS_PERMISSIONS, ...PRODUCTION_SERIALS_PERMISSIONS, ...WORKORDERS_PERMISSIONS, ...QUOTES_PERMISSIONS, ...SALES_SETTINGS_PERMISSIONS, ...COMPANY_BANK_PERMISSIONS, ...ORDERS_PERMISSIONS, ...PRIVACY_PERMISSIONS, ...QUALITY_LAB_PERMISSIONS, ...QUALITY_FINAL_PERMISSIONS, ...HOME_PERMISSIONS, ...FLOOR_SYNC_PERMISSIONS, ...CALENDARS_PERMISSIONS, ...INVENTORY_COUNTS_PERMISSIONS, ...PURCHASING_SOURCES_PERMISSIONS, ...PRODUCTION_REWORK_PERMISSIONS, ...PRODUCTION_SCRAP_PERMISSIONS]) {
@@ -1370,6 +1377,8 @@ for (const name of QUALITY_TRIGGERS_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDecl
 for (const name of QUALITY_INCOMING_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // B-W2b-99: in-process checks.
 for (const name of QUALITY_INPROCESS_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
+// owr-s5-c15-fold: the hold passes.
+for (const name of HOLD_PASS_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // B-W2b-107: rolls, protector lots and consumables.
 for (const name of INVENTORY_ROLLS_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // B-W2b-108: corrective actions, CAPA and 8D.

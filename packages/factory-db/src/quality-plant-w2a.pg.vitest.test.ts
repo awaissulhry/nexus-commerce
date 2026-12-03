@@ -269,7 +269,7 @@ describe('a quality hold blocks what it holds', () => {
     })
   })
 
-  // owr-s5-ov-c1 (BLOCKS.md § 2 row C15, …_production_mend_on_hold_guards): an UNDO and a CORRECTION mend a count; they pass a hold of
+  // owr-s5-ov-c1 (BLOCKS.md § 2 row C15, …_production_floor_overrides_guards): an UNDO and a CORRECTION mend a count; they pass a hold of
   // the bundle or of its work order, as the first piece's hold lets them. The REPORT above stays refused.
   it('owr-s5-ov-c1 (C15): an UNDO and a CORRECTION of a standing report pass a hold of the bundle or of its work order', async () => {
     const report = (
