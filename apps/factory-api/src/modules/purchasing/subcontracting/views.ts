@@ -7,7 +7,7 @@ import {
   cancelProblems,
   closeProblems,
   isLate,
-  issueProblems,
+  issueChecks,
   kitStateOf,
   receiveProblems,
   reopenProblems,
@@ -274,7 +274,8 @@ async function ddtsOf(db: Reader, orderId: string) {
 const heldOf = (problems: readonly string[]): string | null => (problems.length === 0 ? null : problems.join(' '))
 
 /** The whole order as the record shows it. */
-export async function orderDetailOf(db: Reader, order: OrderRow, today: BusinessDate) {
+/** owr-ov-f2 (BLOCKS F37): `supplierOverride` — the reader may pass a workshop's standing (its Issue is not held by it). */
+export async function orderDetailOf(db: Reader, order: OrderRow, today: BusinessDate, supplierOverride = false) {
   const found = await lookups(db, [order])
   const summary = summaryOf(order, found, today)
   const operations = found.operations.get(order.id) ?? []
@@ -299,6 +300,7 @@ export async function orderDetailOf(db: Reader, order: OrderRow, today: Business
     orderDate: dayOf(order.orderDate)!,
     currency: order.currency,
     workshopActive: party?.status === 'ACTIVE' && !NO_NEW_ORDER.includes(party.supplierStatus as SupplierStatus),
+    workshopOnHold: party?.status === 'ACTIVE' && NO_NEW_ORDER.includes(party.supplierStatus as SupplierStatus),
     locationActive: location?.status === 'ACTIVE',
     workOrderStatus,
     operations: operations.map((row) => ({ seq: row.seq, code: found.woOperations.get(row.workOrderOperationId)?.code, pieces: row.pieces, pricePerPiece: row.pricePerPiece.toString(), piecesSent: row.piecesSent })),
@@ -358,7 +360,9 @@ export async function orderDetailOf(db: Reader, order: OrderRow, today: Business
     receipts,
     ddts,
     actions: {
-      issue: heldOf(issueProblems(facts)),
+      // owr-ov-f2 (BLOCKS F37): held only by the hard stops; no fee, no return date (and a workshop on hold, for whoever may
+      // pass it) are asked at the press ("Do it anyway…").
+      issue: heldOf(issueChecks(facts, { supplierOverride }).hard),
       reopen: heldOf(reopenProblems(facts)),
       cancel: heldOf(cancelProblems(facts)),
       close: heldOf(closeProblems(facts)),

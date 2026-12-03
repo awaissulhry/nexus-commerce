@@ -197,7 +197,9 @@
     "NO_PRICE": "No price on record for this supplier: type it on the order before sending.",
     "ORDER_BY_PASSED": "The day to order by has passed: the goods may come after the need date.",
     "NO_LEAD_TIME": "No lead time on record: the day to order by is the need date itself.",
-    "SOURCE_UNIT_NOT_CONVERTED": "The material no longer converts the supplier’s unit: bought in its own purchase unit."
+    "SOURCE_UNIT_NOT_CONVERTED": "The material no longer converts the supplier’s unit: bought in its own purchase unit.",
+    "SOURCE_NOT_APPROVED": "The supplier is not an approved source of this material: it is drafted with a reason.",
+    "SUPPLIER_NOT_ACTIVE": "The supplier is on hold, blocked or inactive: it is drafted with a reason."
   },
   "row": {
     "menu": "More for {material}",

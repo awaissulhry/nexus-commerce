@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { businessDate, defineContract, id, input, instant, output, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { ITEM_TRACKINGS } from '@nexus/factory-domain/product/materials/rules'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -344,7 +344,8 @@ export const editKitLineContract = defineContract({
 })
 export const removeKitLineContract = defineContract({ params: kitParams, querystring: versionQuery, response: { 200: one } })
 
-export const issueOrderContract = defineContract({ params: orderParams, body: input({ version: version() }), response: { 200: one } })
+// owr-ov-f2 (BLOCKS F37): no fee, no return date, a workshop on hold: stops passed with a reason (the override kit).
+export const issueOrderContract = defineContract({ params: orderParams, body: input({ version: version(), override: overrideField().optional() }), response: { 200: one } })
 export const reopenOrderContract = defineContract({ params: orderParams, body: input({ version: version() }), response: { 200: one } })
 export const cancelOrderContract = defineContract({ params: orderParams, body: input({ version: version(), reason: z.string().trim().min(1).max(500) }), response: { 200: one } })
 export const closeOrderContract = defineContract({ params: orderParams, body: input({ version: version(), note: note() }), response: { 200: one } })

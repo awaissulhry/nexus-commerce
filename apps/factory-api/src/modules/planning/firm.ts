@@ -5,6 +5,10 @@ import { firmInputProblems, firmProblem } from '@nexus/factory-domain/planning/m
 import { PLANNING_FIRM } from '@nexus/factory-domain/planning/mrp/permissions'
 import { QUANTITY_SCALE, toBase } from '@nexus/factory-domain/product/units/units'
 import { isApproved } from '@nexus/factory-domain/purchasing/sources/sources'
+// owr-ov-f2 (BLOCKS F1; the override kit): a supplier that is no approved source, passed with a reason.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { SOURCE_NOT_APPROVED } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
+import { passChecks } from '../../platform/overrides/overrides'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, StaleVersionError, type CommandCaller } from '../../core/command'
 import { serverClock } from '../../core/time'
@@ -49,6 +53,8 @@ export interface FirmBody {
   readonly quantity: string
   readonly date: string
   readonly supplierId?: string | undefined
+  /** owr-ov-f2 (BLOCKS F1): a supplier that is no approved source of the material, passed with a reason. */
+  readonly override?: OverrideInput | undefined
 }
 
 /** POST /planning/requirements/:requirementId/firm: make the line a firm planned order (or change it). */
@@ -82,9 +88,9 @@ export async function firmLine(caller: CommandCaller, requirementId: string, bod
         if (!party || !party.roles.includes('SUPPLIER')) throw new ValidationError('The supplier is not a supplier.', [{ path: 'body/supplierId', message: 'Pick a supplier.' }])
         if (party.status !== 'ACTIVE') throw new ConflictError('The supplier is not active: pick another one.')
         const sources = await activeSourcesOf(tx, [line.itemId])
-        if (!isApproved(sources, { companyId: target.companyId, itemId: line.itemId, itemColourId: line.itemColourId }, supplierId)) {
-          throw new ValidationError('The supplier is not an approved source of this material.', [{ path: 'body/supplierId', message: 'Pick one of its approved sources.' }])
-        }
+        // owr-ov-f2 (BLOCKS F1): no approved source is a stop passed with a reason (409 override/SOURCE_NOT_APPROVED without one).
+        const approved = isApproved(sources, { companyId: target.companyId, itemId: line.itemId, itemColourId: line.itemColourId }, supplierId)
+        await passChecks(tools, approved ? [] : [{ code: SOURCE_NOT_APPROVED, words: 'The supplier is not an approved source of this material: it is chosen only with a reason.', overridable: true }], body.override)
       }
       const actorId = context.audience === 'office' ? context.actorId : null
       const before = { firmQuantity: line.firmQuantity ? quantityOf(line.firmQuantity) : null, firmBaseQuantity: line.firmBaseQuantity ? quantityOf(line.firmBaseQuantity) : null, firmDate: line.firmDate ? dayOf(line.firmDate) : null, firmSupplierId: line.firmSupplierId }

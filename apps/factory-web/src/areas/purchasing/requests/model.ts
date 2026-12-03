@@ -28,6 +28,14 @@ export interface RequestsCan {
   ask: boolean
 }
 
+/** owr-ov-f2 (BLOCKS F1, F9): a Draft PO's holds a person passes with a reason, said in the page's words (`warning.<CODE>`). */
+export const DRAFT_OVERRIDE_CODES: readonly string[] = Object.freeze(['SOURCE_NOT_APPROVED', 'SUPPLIER_NOT_ACTIVE'])
+
+/** The warnings of a refused Draft PO in the reader's language (a code this page does not know keeps the API's words). */
+export function draftWarningsInWords<Warning extends { readonly code: string; readonly words: string }>(warnings: readonly Warning[], say: (code: string) => string): Warning[] {
+  return warnings.map((warning) => (DRAFT_OVERRIDE_CODES.includes(warning.code) ? { ...warning, words: say(warning.code) } : warning))
+}
+
 export function requestsCan(permissions: readonly string[]): RequestsCan {
   const held = new Set(permissions)
   return {

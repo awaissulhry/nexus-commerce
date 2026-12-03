@@ -609,5 +609,10 @@
     "ROLL": "rotoli",
     "CONE": "coni",
     "BOX": "scatole"
+  },
+  "override": {
+    "SUBCONTRACT_NO_FEE": "Una riga non ha il compenso a capo: il compenso segue (la fattura del terzista si registra come suo compenso).",
+    "SUBCONTRACT_NO_RETURN_DATE": "L’ordine non ha la data di rientro: si concorda dopo (indicala sull’ordine, o la propone il terzista).",
+    "WORKSHOP_ON_HOLD": "Il terzista è sospeso, bloccato o inattivo come fornitore: non gli si manda lavoro senza un motivo."
   }
 }

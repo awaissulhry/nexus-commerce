@@ -609,5 +609,10 @@
     "ROLL": "rolls",
     "CONE": "cones",
     "BOX": "boxes"
+  },
+  "override": {
+    "SUBCONTRACT_NO_FEE": "A line has no fee per piece: the fee follows (the workshop's invoice is booked as its fee).",
+    "SUBCONTRACT_NO_RETURN_DATE": "The order has no return date: it is agreed later (set it on the order, or the workshop proposes one).",
+    "WORKSHOP_ON_HOLD": "The workshop is on hold, blocked or inactive as a supplier: no work goes to it without a reason."
   }
 }

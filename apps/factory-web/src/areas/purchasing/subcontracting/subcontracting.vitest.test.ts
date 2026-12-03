@@ -69,11 +69,11 @@ describe('subcontract orders: the saved views, the address, the tiles', () => {
     const warehouse = canFor('warehouse')
     expect(actHeld(order('DRAFT'), 'issue', buyer)).toBeNull()
     expect(actHeld(order('DRAFT'), 'issue', warehouse)).toEqual({ key: 'held.permission', params: { right: rightRef('purchasing.subcontract.manage') } })
-    const free = order('DRAFT', { actions: { ...order('DRAFT').actions, issue: 'Line 20 (TAS) has no fee per piece: type it before the order goes to the workshop.' } })
+    // owr-ov-f2 (BLOCKS F37): a line without a fee, or no return date, no longer holds Send to the workshop (it asks why at the press).
+    const free = order('DRAFT', { expectedBackDate: null })
     free.operations[1] = { ...free.operations[1]!, pricePerPiece: '0.000000' }
-    expect(actHeld(free, 'issue', buyer)).toEqual({ key: 'held.issue.noFee', params: { line: 20, code: 'TAS' } })
-    // Without the cost grain the fee is not seen: the server's sentence is classified, never shown.
-    expect(actHeld(free, 'issue', { ...buyer, cost: false })).toEqual({ key: 'held.issue.noFeeHidden' })
+    expect(actHeld(free, 'issue', buyer)).toBeNull()
+    expect(actHeld(free, 'issue', { ...buyer, cost: false })).toBeNull()
     expect(actHeld(order('DRAFT', { actions: { ...order('DRAFT').actions, issue: 'The workshop is not active (blocked or archived): no work is sent to it.' } }), 'issue', buyer)).toEqual({ key: 'held.workshopInactive' })
     expect(actHeld(order('DRAFT'), 'send', warehouse)).toEqual({ key: 'held.send.draft', params: { status: '@statusIn.DRAFT' } })
     expect(actHeld(order('ISSUED'), 'send', warehouse)).toBeNull()

@@ -157,6 +157,15 @@ export function documentHeld(lot: Lot, can: QualityCan): string | null {
   return null
 }
 
+/**
+ * owr-ov-f2 (BLOCKS F25, the override kit): the open checks that hold a release — an open check the release right passes with a
+ * reason (the incoming inspection still open) does not: the release asks why at the press ("Do it anyway…").
+ */
+function hardChecksHeld(checklist: LotDetail['checklist']): { key: string; params?: Record<string, string | number> } | null {
+  const hard = checklist.open.filter((check) => !check.overridable)
+  return hard.length > 0 ? { key: 'held.checksOpen', params: { count: hard.length } } : null
+}
+
 /** Why a decision is held (a message key, its params), or null when it may be taken. `me`: the viewer's user id. */
 export function decisionHeld(decision: LotDecision, detail: Pick<LotDetail, 'lot' | 'checklist'>, can: QualityCan, me: string | null): { key: string; params?: Record<string, string | number> } | null {
   const { lot, checklist } = detail
@@ -166,13 +175,11 @@ export function decisionHeld(decision: LotDecision, detail: Pick<LotDetail, 'lot
       if (!can.lotsRelease) return { key: 'held.release' }
       if (lot.qualityStatus !== 'QUARANTINE') return { key: 'held.notQuarantine' }
       if (receiver) return { key: 'held.receiver' }
-      if (!checklist.ready) return { key: 'held.checksOpen', params: { count: checklist.open.length } }
-      return null
+      return hardChecksHeld(checklist)
     case 'unblock':
       if (!can.lotsRelease) return { key: 'held.release' }
       if (lot.qualityStatus !== 'BLOCKED') return { key: 'held.notBlocked' }
-      if (!checklist.ready) return { key: 'held.checksOpen', params: { count: checklist.open.length } }
-      return null
+      return hardChecksHeld(checklist)
     case 'reject':
       if (!can.lotsReject) return { key: 'held.reject' }
       if (lot.qualityStatus !== 'QUARANTINE' && lot.qualityStatus !== 'BLOCKED') return { key: 'held.rejectState' }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { KIT_LINE_STATUSES, KIT_STATES, SUBCONTRACT_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/subcontracting/rules'
 import type { ApiClient } from '../../../lib/api/client'
 import { presignedSchema, type Presigned } from '../../../record-panels/api'
@@ -318,7 +319,8 @@ export function removeKitLine(api: ApiClient, id: string, lineId: string, versio
 
 export type OrderAct = 'issue' | 'reopen' | 'cancel' | 'close'
 
-export function actOn(api: ApiClient, id: string, act: OrderAct, version: number, extra: { reason?: string; note?: string | null }, idempotencyKey: string): Promise<SubcontractOrder> {
+/** owr-ov-f2 (BLOCKS F37): `override` — the issue's stops passed with a reason (no fee, no return date, a workshop on hold). */
+export function actOn(api: ApiClient, id: string, act: OrderAct, version: number, extra: { reason?: string; note?: string | null; override?: OverrideInput }, idempotencyKey: string): Promise<SubcontractOrder> {
   return api.post(`/purchasing/subcontracting/orders/${enc(id)}/${act}`, { body: { version, ...extra }, schema: one, idempotencyKey }).then((answer) => answer.order)
 }
 

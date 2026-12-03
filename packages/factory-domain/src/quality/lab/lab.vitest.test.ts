@@ -10,6 +10,8 @@ import {
   rejectProblem,
   blockProblem,
   releaseChecklist,
+  releaseOverrides,
+  LOT_INCOMING_OPEN,
   resultEffect,
   resultProblems,
   ruleInForce,
@@ -196,6 +198,23 @@ describe('the release checklist (QHS-030; design W3: the quality role, not the r
     expect(incoming({ step: 'REJECT', accepted: '0', rejected: '12' }, 'UNBLOCK').fix).toBe('Reject the lot.')
     const refused = releaseChecklist(facts({ incoming: decided({ ...split, unheldHides: ['H02'] }) }, passed))
     expect(checklistRefusal(refused, 'LA-000101').issues).toEqual([{ path: 'checks/INCOMING', message: expect.stringContaining('H02') }])
+  })
+
+  // owr-ov-f2 (BLOCKS F25, the override kit): only the inspection still open is passed with a reason ("release under concession").
+  it('sorts the open checks: the inspection still open is a warning; its results, Cr VI and the four eyes stay hard', () => {
+    const passed = { crViStatus: 'PASS' as const, crViMgKg: '1.200', crViEvidence: 'LOT_REPORT' as const }
+    const inspection = (over: Partial<IncomingReleaseFacts>): IncomingReleaseFacts => ({ number: 'IIN-2026-0002', status: 'DECIDED', step: 'RELEASE', accepted: '12', rejected: '0', toSort: '0', uom: 'HIDE', overrideReason: null, unheldHides: [], notAcceptedLeft: null, ...over })
+    const stillOpen = { status: 'OPEN' as const, step: null, accepted: null, rejected: null, toSort: null }
+    const open = releaseOverrides(releaseChecklist(facts({ incoming: inspection(stillOpen) }, passed)))
+    expect(open.hard).toEqual([])
+    expect(open.warnings).toEqual([{ code: LOT_INCOMING_OPEN, words: expect.stringMatching(/^Incoming inspection IIN-2026-0002 is still open: .* Released under concession/), overridable: true }])
+    // Rejected whole, or what it did not accept still in the lot: hard.
+    expect(releaseOverrides(releaseChecklist(facts({ incoming: inspection({ step: 'REJECT', accepted: '0', rejected: '12' }) }, passed))).warnings).toEqual([])
+    expect(releaseOverrides(releaseChecklist(facts({ incoming: inspection({ step: 'SORT', accepted: '4', rejected: '1', toSort: '7', unheldHides: ['H02'] }) }, passed))).hard.map((check) => check.code)).toEqual(['INCOMING'])
+    // With a Cr VI wait beside it: the Cr VI stays hard (the release is refused as today).
+    const both = releaseOverrides(releaseChecklist(facts({ incoming: inspection(stillOpen) })))
+    expect(both.hard.map((check) => check.code)).toEqual(['CR_VI'])
+    expect(both.warnings.map((warning) => warning.code)).toEqual([LOT_INCOMING_OPEN])
   })
 
   it('the typed code: trimmed, any letter case; another code does not match', () => {

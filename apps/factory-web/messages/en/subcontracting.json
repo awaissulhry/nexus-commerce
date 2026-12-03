@@ -38,9 +38,6 @@
     "issue": {
       "state": "Only a draft goes to the workshop; this order is {status}.",
       "noOperation": "The order has no operation yet: add what the workshop does from the work order’s routing.",
-      "noFee": "Line {line} ({code}) has no fee per piece: type it before the order goes to the workshop.",
-      "noFeeHidden": "A line has no fee per piece yet: a buyer types it before the order goes out.",
-      "noDate": "The order has no return date: say when the goods are due back.",
       "workOrder": "Work order {number} is not released or running: no work goes out for it now."
     },
     "reopen": {
