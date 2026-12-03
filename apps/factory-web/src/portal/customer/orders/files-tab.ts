@@ -152,12 +152,24 @@ export interface FilesActs {
 }
 
 /**
+ * owr-portal-fb (PORTAL.md H8; P/files.js:23-45 on a Draft / Sent order): where the doors write when the record is not a confirmed order —
+ * a Draft / Sent order's own routes (RequestOrderPage: its file asks, its draft files, its zip; `zip` null: no Download all). Absent: the
+ * confirmed order's (as before).
+ */
+export interface FilesTabPort {
+  readonly ask: (body: { what: string; dueOn?: string }, idempotencyKey: string) => Promise<unknown>
+  readonly add: (file: File, place: { readonly group: 'ORDER' | 'LINES'; readonly lineId: string | null }, name: string) => Promise<void>
+  readonly zip: (() => Promise<{ bytes: Uint8Array; fileName: string | null }>) | null
+}
+
+/**
  * The Files tab's doors for OrderPage (builder B wires it in lm3):
  *   const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload })
  *   model: { …, filesActs: filesActs.model } · actions: { …, ...filesActs.actions }
  */
-export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: PortalFilesSide | null; held: string | null; reload: () => void }): { readonly model: FilesActsModel; readonly actions: FilesActs } {
+export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: PortalFilesSide | null; held: string | null; reload: () => void; port?: FilesTabPort | null }): { readonly model: FilesActsModel; readonly actions: FilesActs } {
   const { api, orderId, side, held, reload } = input
+  const port = input.port ?? null
   const [win, setWin] = useState<AddWindow | null>(null)
   const [zipping, setZipping] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
@@ -196,7 +208,8 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     setAskWin({ ...askWin, busy: true, problem: null, failed: false })
     askKey.current ??= newIdempotencyKey()
     try {
-      await askFactoryForFile(api, orderId, { what: askWin.what.trim().slice(0, ASK_WHAT_MAX), ...(askWin.dueOn ? { dueOn: askWin.dueOn } : {}) }, askKey.current)
+      const body = { what: askWin.what.trim().slice(0, ASK_WHAT_MAX), ...(askWin.dueOn ? { dueOn: askWin.dueOn } : {}) }
+      await (port ? port.ask(body, askKey.current) : askFactoryForFile(api, orderId, body, askKey.current))
       askKey.current = null
       setAskWin(null)
       setSaid('ask.done')
@@ -204,7 +217,7 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     } catch {
       setAskWin((current) => (current ? { ...current, busy: false, failed: true } : current))
     }
-  }, [api, orderId, askWin, reload])
+  }, [api, orderId, askWin, reload, port])
 
   const send = useCallback(async () => {
     if (!win || win.busy) return
@@ -213,11 +226,14 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     if (problem || !file) return setWin({ ...win, problem: problem ?? 'needFile' })
     setWin({ ...win, busy: true, problem: null, failed: false })
     try {
-      const bytes = await file.arrayBuffer()
-      const contentType = file.type || 'application/octet-stream'
-      const { file: announced, upload } = await announcePortalOrderFile(api, orderId, { originalName: addNameOf(win.name, file) /* owr-s2-13: "Its name" */, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes), group: win.group, ...(win.group === 'LINES' && win.lineId ? { lineId: win.lineId } : {}) })
-      await putToStore(upload, new Blob([bytes], { type: contentType }))
-      await completePortalOrderFile(api, orderId, announced.id)
+      if (port) await port.add(file, { group: win.group, lineId: win.group === 'LINES' ? win.lineId : null }, addNameOf(win.name, file))
+      else {
+        const bytes = await file.arrayBuffer()
+        const contentType = file.type || 'application/octet-stream'
+        const { file: announced, upload } = await announcePortalOrderFile(api, orderId, { originalName: addNameOf(win.name, file) /* owr-s2-13: "Its name" */, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes), group: win.group, ...(win.group === 'LINES' && win.lineId ? { lineId: win.lineId } : {}) })
+        await putToStore(upload, new Blob([bytes], { type: contentType }))
+        await completePortalOrderFile(api, orderId, announced.id)
+      }
       picked.current = null
       setWin(null)
       setSaid('add.done')
@@ -225,7 +241,7 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     } catch {
       setWin((current) => (current ? { ...current, busy: false, failed: true } : current))
     }
-  }, [api, orderId, win, reload])
+  }, [api, orderId, win, reload, port])
 
   const actions: FilesActs = {
     onAddFile: () => {
@@ -235,10 +251,11 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
       setWin({ fileName: null, name: '', group: 'ORDER', lineId: null, busy: false, problem: null, failed: false })
     },
     onDownloadAll: () => {
-      if (held || !may.zip || zipping) return
+      const zip = port ? port.zip : () => downloadOrderFilesZip(api, orderId)
+      if (held || !may.zip || zipping || !zip) return
       setZipping(true)
       setSaid(null)
-      downloadOrderFilesZip(api, orderId)
+      zip()
         .then(({ bytes, fileName }) => saveBytes(fileName ?? 'files.zip', bytes, 'application/zip'))
         .catch(() => setSaid('zipFailed'))
         .finally(() => setZipping(false))

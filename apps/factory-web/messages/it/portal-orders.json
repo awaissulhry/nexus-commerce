@@ -1080,7 +1080,8 @@
       "still": "ancora da pagare",
       "noPrices": "I prezzi non fanno parte del vostro accesso.",
       "notEqual": "Diverso dal vostro prezzo",
-      "equal": "Uguale al vostro prezzo"
+      "equal": "Uguale al vostro prezzo",
+      "answers": "La fabbrica risponde con il suo prezzo."
     },
     "quality": {
       "info": "Foto e controlli che la fabbrica condivide con voi per questo ordine.",
