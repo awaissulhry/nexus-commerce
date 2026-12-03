@@ -78,7 +78,8 @@ export type WorkState = (typeof WORK_STATES)[number]
 
 /** A help call on the basket (a problem or an ask), as the floor reads it. */
 // owr-s5-15 (W-19 (2)): `to` — who answers an ask: the person the worker picked in the Ask window, else by its code (absent: by the code).
-const callFlagSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), spot: z.number().int().nullable().optional(), to: z.enum(['DESIGNER', 'TEAM_LEADER']).nullable().optional() })
+// owr-s5-f2: + withCustomer (an older answer without it: false).
+const callFlagSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), spot: z.number().int().nullable().optional(), to: z.enum(['DESIGNER', 'TEAM_LEADER']).nullable().optional(), withCustomer: z.boolean().optional().default(false) })
 export type CallFlag = z.infer<typeof callFlagSchema>
 
 const qualityStepSchema = z.object({
@@ -379,7 +380,8 @@ export function normalRoute(api: ApiClient, target: RouteTarget): Promise<TaskOu
 }
 
 /** One person of the team: `key` is the worker the give names; the name only where the site names workers (worker-gate). */
-const teamPersonSchema = z.object({ key: z.string(), name: z.string().nullable(), holds: z.object({ bundleId: z.string(), code: z.string() }).nullable() })
+// owr-s5-f3 (look18 N2): `elsewhere` — works another team's basket now (never named); absent from an older API: false.
+const teamPersonSchema = z.object({ key: z.string(), name: z.string().nullable(), holds: z.object({ bundleId: z.string(), code: z.string() }).nullable(), elsewhere: z.boolean().optional() })
 export type TeamPerson = z.infer<typeof teamPersonSchema>
 
 /** owb-fl-lm8 (look row 17): the order's group head — its subject, its office number, its promised day (each absent: not shown). */

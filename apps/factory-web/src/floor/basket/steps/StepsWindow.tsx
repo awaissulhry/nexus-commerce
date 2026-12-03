@@ -6,7 +6,7 @@ import type { Department } from '../../../lib/department/model'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
-import { recordDeptOf } from '../../me/record'
+import { FLOOR_ROUTE_KIND, recordDeptOf } from '../../me/record'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import { changeRoute, fetchBasket, fetchTeam, moveBaskets, normalRoute, type BasketPicture, type RouteTarget } from '../api'
 import { orderScopes, teamOrderCountOf } from '../../leader/model'
@@ -14,7 +14,9 @@ import { basketNameOf, deptOf, heldOf, rowPictureOf, viewOf, type BasketView } f
 import { BASKET_NS } from '../parts'
 import { problemWordsOf, stayWordsOf } from '../refusal'
 import { undoStore } from '../undo/store'
-import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, piecesOfBasket, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, sentBasketsOfGroup, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
+import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, piecesOfBasket, planMany, planOne, READY_KEY, routeStepsOf, routeViewOf, savedLinesOf, sentBasketsOfGroup, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
+import { addSent, sentEntryOf } from '../../me/sent-log' // owr-s5-f2: My record keeps a route change (device only)
+import { newIdempotencyKey } from '../../../lib/api/client'
 import type { RouteEditorAction } from '../route/view/RouteEditorView'
 import { StepsWindowView, type StepsHead, type StepsWindowAction } from './view/StepsWindowView'
 
@@ -284,6 +286,10 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
           const answer = await changeRoute(api, to, editsOf(base, draft), draft.why)
           if (!answer.ok) return answer.problem
           feedback('success')
+          // owr-s5-f2 (FLOOR finish audit row 4; P fsteps.js:101 "Route changed · ‹steps› → ‹steps›"): a change of THIS basket is kept in
+          // My record, on this device only (the route goes to the server at once, never through the queue).
+          if (one && draft.scope === 'one')
+            addSent(sentEntryOf(FLOOR_ROUTE_KIND, {}, newIdempotencyKey(), me.worker.id, new Date(), { code: one.basket.code, routeFrom: routeStepsOf(routeViewOf(base, EMPTY_DRAFT, locale), [], deptById), routeTo: routeStepsOf(routeView, draft.adds, deptById) }))
           onChanged()
           const lines = savedLinesOf(answer.value).map((line) => (line === 'saved' ? tb('route.saved') : line === 'stay' ? tb('steps.stay', { count: answer.value.stay }) : tb('route.noQuality')))
           if (lines.length > 1) setMode({ kind: 'done', lines })

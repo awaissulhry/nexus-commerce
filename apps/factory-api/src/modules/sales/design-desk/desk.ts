@@ -13,7 +13,9 @@ import { placedOf } from '../../production/prints/placements'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
 import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from '../orders/access'
 import { ORDER_RECORD, ownOrdersOf, REQUEST_RECORD } from '../orders/on-the-order'
+import { mayRelay } from '../orders/floor-asks' // owr-s5-f1: the order page's own "who passes a question to the customer"
 import type { DesignDeskView } from './contract'
+import { basketNameOfCode } from '../../production/baskets/name'
 
 /**
  * owb-of2 step 4 (order workflow, plan.md § 5f "Design desk", R20; LF shared-asks: S5 00:36 openDesignerAsks, S3 07:43 placedOf):
@@ -147,7 +149,21 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
       for (const ask of await openDesignerAsks(client, { companyId, orderIds: ids })) {
         // owr-s2-5 (O4, O6): its order's id (an order this reader sees: `ids` are only those) and its basket's number; no worker.
         const order = ask.salesOrderId ? orderOf.get(ask.salesOrderId) : undefined
-        floor.push({ callId: ask.callId, orderId: order?.id ?? null, orderNumber: order?.number ?? null, basketCode: ask.basketCode, what: ask.typeCode, since: ask.since, state: ask.state })
+        // owr-s5-f1: the two doors of the order page (Ask the customer · Give the answer to the floor…), only on an order it sees.
+        const may = order ? mayRelay(context, order) : false
+        floor.push({
+          callId: ask.callId,
+          orderId: order?.id ?? null,
+          orderNumber: order?.number ?? null,
+          // owr-s5-f1 (look18 N4; P office.js:86 "B-0405"): the basket's NAME, as the order page (orders/floor-asks.ts, owr-s5-38), never
+          // its card code "BN-…" (display only; the field keeps its old key).
+          basketCode: ask.basketCode ? basketNameOfCode(ask.basketCode) : null,
+          what: ask.typeCode,
+          since: ask.since,
+          state: ask.state,
+          department: ask.department,
+          may: { askCustomer: may && ask.state !== 'WITH_CUSTOMER', giveAnswer: may && ask.state === 'WITH_CUSTOMER' },
+        })
       }
     }
     floor.sort((a, b) => a.since.localeCompare(b.since))

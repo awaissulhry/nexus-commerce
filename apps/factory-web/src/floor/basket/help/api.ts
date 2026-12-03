@@ -41,6 +41,8 @@ export interface CallFlag {
   readonly spot?: number | null
   /** owr-s5-15 (W-19 (2)): who answers an ask — the person the worker picked, else by its code; absent or null: by the code. */
   readonly to?: 'DESIGNER' | 'TEAM_LEADER' | null
+  /** owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): the office passed it to the customer; absent: no. */
+  readonly withCustomer?: boolean
 }
 
 /** What the four tiles, the red card and the ask card read of the basket. fl5 passes its parsed read as it is. */

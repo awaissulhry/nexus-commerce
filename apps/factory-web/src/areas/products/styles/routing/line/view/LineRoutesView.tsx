@@ -82,6 +82,17 @@ export function LineRoutesView({ model, actions }: { model: LineRoutesViewModel;
                       </>
                     )}
                   </small>
+                  {/* owr-s5-f2 (FLOOR finish audit row 6; P fsteps.js:197 `.rx-n`): the floor's change itself, a small line under the route */}
+                  {row.floorChange ? (
+                    <small className="fw-lr-floor">
+                      <Route size={12} aria-hidden />{' '}
+                      {t('line.floorChange', {
+                        baskets: row.floorChange.baskets.map((basket) => `${basket.name} ${basket.steps}`).join(' · '),
+                        why: t(`line.floorWhy.${row.floorChange.why}`),
+                      })}
+                      {row.floorChange.by ? <> · <bdi>{row.floorChange.by}</bdi></> : null}
+                    </small>
+                  ) : null}
                 </div>
                 {/* owr-s4-28 RL-1 + RL-5 (prototype js/prod.js:284 `flag t-orange` "Changed on the floor", `flag t-${FROM[from][0]}`): the
                     design's flags — the DS Tag in the source's tone, a line round it (line.css `.fw-lr-flag`). */}

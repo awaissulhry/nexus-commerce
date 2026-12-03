@@ -47,6 +47,8 @@ export const requestBandSchema = z.object({
   people: z.array(z.object({ id: z.string(), name: z.string(), customer: z.boolean() })).optional(),
   // owr-s2-fl2 (full list row 7): the customer's Factory designer (or backup) follows it (the sheet's "With the designer"); absent: an older read.
   withDesigner: z.boolean().optional(),
+  // owr-s2-f1 (finish row 1; prototype rec.js:81): the band's "Customer on hold"; absent: an older read, no tag.
+  customerOnHold: z.boolean().optional(),
 })
 export type RequestBand = z.infer<typeof requestBandSchema>
 
@@ -57,6 +59,14 @@ export const readRequestBand = (api: ApiClient, requestId: string, signal?: Abor
 /** Restrict on the floor (only the named workers) or Open it to the department again; the page reads the order again after it. */
 export const restrictOrder = (api: ApiClient, orderId: string, body: { version: number; restricted: boolean }, idempotencyKey: string = newIdempotencyKey()): Promise<unknown> =>
   api.post(`/sales/orders/${encodeURIComponent(orderId)}/restrict`, { body, idempotencyKey })
+
+/**
+ * owr-s2-f1 (finish row 3; prototype rec.js:104 + core.js:746 designHelp): "Give the graphics to the designer" — ONE press: the order (or
+ * the Draft / Sent order) goes to its customer's Factory designer (POST /sales/orders/designer without a person; 409 in words when the
+ * customer has none). The page reads the order again after it.
+ */
+export const giveToCustomersDesigner = (api: ApiClient, record: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string }, idempotencyKey: string = newIdempotencyKey()): Promise<unknown> =>
+  api.post('/sales/orders/designer', { body: record.kind === 'ORDER' ? { orderIds: [record.id] } : { requestIds: [record.id] }, idempotencyKey })
 
 // ---- owb-of6 step 3: the customer's "I paid" notices (owb-of1 step 4 Shape, FIXED) --------------------------------------------------
 

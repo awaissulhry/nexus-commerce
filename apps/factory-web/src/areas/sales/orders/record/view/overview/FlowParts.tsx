@@ -18,7 +18,7 @@ import { useCellWords } from '../../../../../../lib/order-cells/words' // owb-of
 import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
 import { MockSheet, MockStage } from '../../../../../../lib/mockup-view/MockupView' // owr-s2-where: the shared stage
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owr-ord-fin1: a basket's worker (as Production › On it)
-import type { TextCard } from '../../band/model'
+import type { DesignState, TextCard } from '../../band/model'
 import './flow-parts.css'
 
 /**
@@ -305,8 +305,12 @@ export function RestrictDoor({ restricted, busy, onRestrict, short = false }: { 
   )
 }
 
-/** People's two doors (prototype: Add people · Give the graphics to the designer): the conversation's followers, where it lives. */
-export function PeopleDoors({ onFollowers, designer }: { readonly onFollowers: () => void; /** "Give the graphics to the designer": sales, before the print. */ readonly designer: boolean }) {
+/**
+ * People's two doors (prototype: Add people · Give the graphics to the designer). Add people: the conversation's followers, where it
+ * lives. owr-s2-f1 (finish row 3; prototype core.js:746 designHelp): Give the graphics to the designer is ONE press (`onGive`: to the
+ * customer's Factory designer), held while it runs, its refusal in words under the doors; it is gone once the design work is on.
+ */
+export function PeopleDoors({ onFollowers, designer, onGive, give }: { readonly onFollowers: () => void; /** "Give the graphics to the designer": sales, before the print. */ readonly designer: boolean; readonly onGive?: () => void; readonly give?: { readonly busy: boolean; readonly problem: string | null } | null }) {
   const f = useFlowWords()
   return (
     <div className="fw-flow-peopledoors">
@@ -314,10 +318,15 @@ export function PeopleDoors({ onFollowers, designer }: { readonly onFollowers: (
       <Button size="sm" variant="secondary" onClick={onFollowers}>
         <Plus size={14} aria-hidden /> {f('people.add')}
       </Button>
-      {designer ? (
-        <Button size="sm" variant="secondary" onClick={onFollowers}>
+      {designer && onGive ? (
+        <Button size="sm" variant="secondary" heldReason={give?.busy ? f('people.giving') : null} onClick={onGive}>
           <ImageIcon size={14} aria-hidden /> {f('people.designer')}
         </Button>
+      ) : null}
+      {designer && give?.problem ? (
+        <p className="fw-pt-sub" role="alert">
+          {give.problem === 'give.failed' ? f('people.giveFailed') : give.problem}
+        </p>
       ) : null}
     </div>
   )
@@ -360,7 +369,7 @@ export function OrderTextCard({ card }: { readonly card: TextCard }) {
  * Drawn only for who may (band/model.ts maySendDesign: partners.approvals.ask + orders.manage, or the office designer on the order —
  * owb-b8); held in words while the order has no picture or a request waits.
  */
-export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: 'WAITS' | 'APPROVED' | 'CHANGE' | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
+export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
   const f = useFlowWords()
   if (!design.may) return null
   if (bare)

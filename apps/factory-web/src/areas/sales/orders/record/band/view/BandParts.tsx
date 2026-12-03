@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { ArrowRightLeft, Camera, Check, CircleAlert, Hourglass, Lock, Pause, Undo2, Users, type LucideIcon } from 'lucide-react'
+import { ArrowRightLeft, Camera, Check, CircleAlert, Hourglass, ImageIcon, Lock, Pause, Undo2, Users, type LucideIcon } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { RecordPicture } from '../../../../../../lib/record-picture/view/RecordPicture'
 import { OrderPictureWindow } from '../../../../../../lib/record-picture/OrderPictureWindow'
@@ -12,7 +12,6 @@ import type { PictureUpload } from '../../../../../../lib/record-picture/upload-
 import type { PictureSource } from '../../../../../../lib/record-picture/model'
 import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owb-of-lm2: the band's letter faces
-import type { BackPlace } from '../../../../../../lib/record-frame/back'
 import { useFlowWords } from '../../flow-words'
 import type { BandTag } from '../model'
 import './band.css'
@@ -62,7 +61,7 @@ export function BandTags({ tags }: { readonly tags: readonly BandTag[] }) {
       {tags.map((tag) => {
         const Icon = BAND_TAG_ICON[tag.key]
         return (
-          <Tag key={tag.kind} tone={tag.tone}>
+          <Tag key={tag.kind} tone={tag.tone} {...(tag.className ? { className: tag.className } : {})}>
             {Icon ? <Icon size={12} aria-hidden /> : null} {f(tag.key, tag.params)}
           </Tag>
         )
@@ -78,6 +77,7 @@ export function BandTags({ tags }: { readonly tags: readonly BandTag[] }) {
  */
 export const BAND_TAG_ICON: Readonly<Record<string, LucideIcon>> = Object.freeze({
   'tag.CUSTOMER_ON_HOLD': Pause,
+  'tag.DESIGN_HELP': ImageIcon, // owr-s2-f1: the design's `image` sprite (office.js:74)
   'tag.DESIGN_WAITS': Hourglass,
   'tag.DESIGN_CHANGE': ArrowRightLeft,
   'tag.DESIGN_APPROVED': Check,
@@ -121,8 +121,5 @@ export function BandPeople({ count, number, faces, children }: { readonly count:
   )
 }
 
-/** Back's words: where it goes ("Orders", "Seed Racing", "Design desk"); `fallback` (the page's list) when nothing before is known. */
-export function useBackWords(): (place: BackPlace | null, fallback: string) => string {
-  const f = useFlowWords()
-  return (place, fallback) => (!place ? fallback : place.kind === 'customer' && place.name ? place.name : f(`back.${place.kind}`))
-}
+/** Back's words (owr-b-56: ONE copy for every record band, lib/record-frame/back-words.ts). */
+export { useBackWords } from '../../../../../../lib/record-frame/back-words'

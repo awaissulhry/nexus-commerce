@@ -224,6 +224,7 @@
   "give": {
     "whom": "Give it to whom?",
     "free": "Free",
+    "elsewhere": "Another team's basket",
     "nobody": "Nobody in the team yet.",
     "noneToGive": "No basket waits here.",
     "person": "Person {n}",

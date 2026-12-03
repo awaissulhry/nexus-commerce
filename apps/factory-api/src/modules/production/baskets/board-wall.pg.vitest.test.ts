@@ -614,3 +614,38 @@ describe('owr-s5-20 step 12 — the leader\'s For you: one red card per basket, 
     expect(after.map((item) => item.call.callId)).toEqual([older])
   })
 })
+
+// owr-s5-f3 (FLOOR finish plan row 19; S2's walk: 0106 READY / 0111 DELIVERED showed no basket and "No basket yet. Print and start the
+// work"; P core.js:218, :227): an ORDER's own read shows the baskets of its finished work, each at Ready to ship with every step done
+// and nobody on it; the office board and the floor's board read live work only, as before.
+describe('owr-s5-f3 — an order\'s read shows the baskets of its finished work; a board does not', () => {
+  it('WO-0001 COMPLETED: the order-scoped read has bundle 1 at Ready to ship (all steps done, no worker); the boards leave it out', async () => {
+    const [before] = await admin<{ status: string; orderId: string }>(
+      'SELECT w.status::text AS status, l."orderId"::text AS "orderId" FROM "WorkOrder" w JOIN "WorkOrderSize" s ON s."workOrderId" = w.id JOIN "SalesOrderLine" l ON l.id = s."salesOrderLineId" WHERE w.id = $1 LIMIT 1',
+      [A.wo1],
+    )
+    await tidy(`UPDATE "WorkOrder" SET status = 'COMPLETED', "completedAt" = now() WHERE id = $1`, [A.wo1])
+    try {
+      const order = await ok('everyCustomer', 'GET', `/production/baskets/board?salesOrderId=${before!.orderId}`)
+      const ready = (order.readyToShip as Json[]).find((card) => card.bundleId === A.bundle1)
+      expect(ready, 'bundle 1 stands at Ready to ship on its order').toBeDefined()
+      expect(ready!.progress.done).toBe(ready!.progress.total)
+      expect(ready!.worker ?? null).toBeNull()
+      expect(cardsOf(order).filter((card) => card.bundleId === A.bundle1)).toHaveLength(1)
+
+      expect(cardsOf(await ok('everyCustomer', 'GET', '/production/baskets/board')).some((card) => card.bundleId === A.bundle1)).toBe(false)
+      expect(cardsOf(await ok('lead', 'GET', '/production/baskets/board?scope=floor')).some((card) => card.bundleId === A.bundle1)).toBe(false)
+    } finally {
+      await tidy(`UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus", "completedAt" = NULL WHERE id = $1`, [A.wo1, before!.status])
+    }
+  })
+
+  // owr-s5-f3 (row 20; the lead 12-03 (a)): `workerHidden` — someone on it, the name kept by the site's PERFORMANCE gate (office only).
+  it('every card says workerHidden (true only with no name); the floor\'s board hides nobody this way', async () => {
+    for (const card of cardsOf(await ok('everyCustomer', 'GET', '/production/baskets/board'))) {
+      expect(typeof card.workerHidden, card.bundleId).toBe('boolean')
+      if (card.workerHidden) expect(card.worker).toBeNull()
+    }
+    expect(cardsOf(await ok('lead', 'GET', '/production/baskets/board?scope=floor')).every((card) => card.workerHidden === false)).toBe(true)
+  })
+})

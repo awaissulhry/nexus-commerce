@@ -201,7 +201,8 @@ describe('owr-s4-4 — the act column, the design’s acts per state (prototype 
     expect(mainActOf(draft, 'portal', all)).toBe('send')
     expect(mainActOf(draft, 'portal', none)).toBe('open')
     expect(mainActOf(order14, 'portal', all)).toBe('open')
-    expect(sideActOf(draft, 'portal', all)).toBe('withdraw')
+    // owr-s4-f7 (PORTAL H11): the "×" withdraws a SENT order, as S2's Orders sheet; a draft has its bin (owr-s4-23).
+    expect(sideActOf(draft, 'portal', all)).toBeNull()
     expect(sideActOf({ life: 'SENT' }, 'portal', all)).toBe('withdraw')
     expect(sideActOf(order14, 'portal', all)).toBe('askCancel')
     expect(sideActOf({ life: 'DELIVERED' }, 'portal', all)).toBeNull()
@@ -351,17 +352,33 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
     expect(textOf(cell(ctx('office'), rowOf(lineKey(order14, openLine!)), 'where'))).toBe('—')
   })
 
-  it('the act cell: portal "Send…" + Withdraw on a draft, Open + Ask to cancel on an order; office "Confirm" on a draft (links to today’s pages)', () => {
+  it('the act cell: portal "Send…" on a draft, Open + Ask to cancel on an order; office "Confirm" on a draft (links to today’s pages)', () => {
     const portalDraft = cell(ctx('portal'), rowOf(orderKey(draft)), 'act')
     expect(textOf(portalDraft)).toBe('Send…')
     expect(portalDraft).toContain('href="/x/req-21?send"')
-    expect(portalDraft).toContain('aria-label="Withdraw this order. It is kept under “Withdrawn”."')
+    expect(portalDraft).not.toContain('Withdraw this order')
     const portalOrder = cell(ctx('portal'), rowOf(orderKey(order14)), 'act')
     expect(textOf(portalOrder)).toBe('Open')
     expect(portalOrder).toContain('aria-label="Ask the factory to cancel this order"')
     const officeDraft = cell(ctx('office'), rowOf(orderKey(draft)), 'act')
     expect(textOf(officeDraft)).toBe('Confirm')
     expect(officeDraft).toContain('href="/x/req-21?confirm"')
+  })
+
+  // owr-s4-f7 (PORTAL H11; prototype sheet.js:91-92): where the page acts in place, Send… and the "×" are buttons that call it — no link.
+  it('owr-s4-f7 the act cell acts in place: Send…, Withdraw and Ask to cancel are buttons that call the page; Open stays a link', () => {
+    const asked: string[] = []
+    const inPlace = ctx('portal', { onRowAct: (order, act) => void asked.push(`${order.id}:${act}`) })
+    const portalDraft = cell(inPlace, rowOf(orderKey(draft)), 'act')
+    expect(textOf(portalDraft)).toBe('Send…')
+    expect(portalDraft).not.toContain('href=')
+    const portalOrder = cell(inPlace, rowOf(orderKey(order14)), 'act')
+    expect(portalOrder).toContain('aria-label="Ask the factory to cancel this order"')
+    expect(portalOrder).not.toContain('?askCancel')
+    expect(portalOrder).toContain(`href="/x/${order14.id}"`)
+    const sent = { ...draft, kind: 'SENT' as const, life: 'SENT' }
+    expect(sideActOf(sent, 'portal', inPlace.acts)).toBe('withdraw')
+    expect(mainActOf(sent, 'portal', inPlace.acts)).toBe('open')
   })
 
   it('the phone: one card per order — number, subject, the equal state, the own total, the lock + the official total; no order, no card (P7, P15)', () => {
@@ -1437,7 +1454,7 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
   // ---- it asks first --------------------------------------------------------------------------------------------------------
   it('the bin ASKS first: a press opens "Delete this draft?" for that draft — never a delete on its own', () => {
     expect(sheet).toContain('const onDeleteDraft = useCallback((order: PriceOrder) => setDeleting(orderKey(order)), [])')
-    expect(sheet).toContain('onBack, onDeleteDraft }),')
+    expect(sheet).toContain('onBack, onDeleteDraft, ...(rowActs ? { onRowAct } : {}) }),') // owr-s4-f7: the bin stays in the context, beside the in-place acts
     // the window stands while the draft is a DRAFT in the read; the delete is its act only
     expect(sheet).toContain("orders.find((entry) => orderKey(entry) === deleting && entry.kind === 'DRAFT')")
     expect(sheet).toContain('<DeleteDraftWindow')

@@ -38,7 +38,8 @@ export const floorChainSchema = z.object({
     .array(chainPicture)
     .transform((list) => list.flatMap((picture): ChainPicture[] => (picture.src ? [{ fileId: picture.fileId, src: picture.src }] : [])))
     .optional(),
-  steps: z.array(z.object({ operationId: z.string(), name: z.string(), department: department.nullable().optional(), waiting: z.number(), done: z.number(), slowest: z.boolean() })),
+  // owr-s5-f2 (FLOOR finish audit row 5): + nameI18n — the step's own names by locale (absent: an older answer, none).
+  steps: z.array(z.object({ operationId: z.string(), name: z.string(), nameI18n: z.record(z.string(), z.string()).optional().default({}).catch({}), department: department.nullable().optional(), waiting: z.number(), done: z.number(), slowest: z.boolean() })),
   lots: z.array(
     z.object({
       workOrderSizeId: z.string(),

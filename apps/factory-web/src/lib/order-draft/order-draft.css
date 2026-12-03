@@ -209,6 +209,15 @@
   gap: var(--nds-space-8);
 }
 
+/* owr-portal-fa (L6; prototype sheet.js:138 `.sc-head .grow`): a review card's number, its subject (or the box for one) and what its lines hold, one under the other. */
+.fw-od-sendhead {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
 .fw-od-draftfoot {
   display: flex;
   justify-content: flex-end;
@@ -674,6 +683,8 @@
 .fw-odw-remake { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-left: 3px solid var(--nds-primary); border-radius: var(--nds-radius-lg); background: var(--nds-primary-soft); color: var(--nds-text); }
 .fw-odw-remake-words { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
 .fw-odw-remake-words strong { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); overflow-wrap: anywhere; }
+/* owr-portal-fa (L3; prototype portal.js:99 `${ic('undo')} Remake of …`): the undo mark sits in the bold line, on its text. */
+.fw-odw-remake-words strong svg { vertical-align: -2px; }
 .fw-odw-remake-words small { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 
 /* owr-s2-28 (look round 3 S2-5; prototype v2.css:1253-1255 `.cmp-main` / `.cmp.open .cmp-body`, :1269 `.cmp-side`, :1276 the narrow room):

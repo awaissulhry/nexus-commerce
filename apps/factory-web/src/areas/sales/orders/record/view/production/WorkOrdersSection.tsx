@@ -37,6 +37,9 @@ import { asBoardCard, BasketWindowHost } from '../../../../../production/baskets
 import { printAgainShownOf } from '../../print/model' // owr-s2-30 (M-118): only after the first print
 import { PriorityRushDialog, WorkOrderDetail, type DetailEntry } from './WorkOrderDetail'
 
+/** owr-s5-f3 (row 19): the order went out whole — its ready baskets read Shipped (a part shipped: still Ready to ship, no per-basket fact). */
+const SHIPPED_WHOLE: readonly string[] = ['SHIPPED', 'DELIVERED', 'CLOSED']
+
 const WORK_ORDERS_NS = 'production-work-orders'
 
 /**
@@ -90,7 +93,7 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   else if (state.status === 'failed') body = <PartFailed part={t('productionTab.wo.title')} problem={state.problem} onRetry={() => actions?.onRetryProduction?.()} />
   // owb-of6 step 1 (L8): S5's basket read, once it answers, is the section's rows ("Step k of n", late); until then today's work orders.
   // owr-ord-fin1 (P/rec.js:450-453): a row's code and its last button open the office basket window (the Baskets board's own).
-  else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} mayMove={!!model.can.moveBaskets} onOpen={(card) => setBasket(card.bundleId)} />
+  else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} mayMove={!!model.can.moveBaskets} onOpen={(card) => setBasket(card.bundleId)} shipped={SHIPPED_WHOLE.includes(order.status)} />
   // owr-s2-4 step 4 (M-3; prototype rec.js productionTab › Baskets): on the real page an order with no basket says so in the answer
   // ("No basket yet. 1 line waits for a basket: …"), never "0 work orders · 0 pieces".
   else if (model.flow?.baskets) body = null

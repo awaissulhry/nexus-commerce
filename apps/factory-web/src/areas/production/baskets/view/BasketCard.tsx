@@ -8,6 +8,7 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { BoardCard } from '../api'
 import { BASKETS_NAMESPACE, cardPictureOf, cardStateOf, cardWhatOf, cardWhoOf, hasProblem, isLate, type CardState } from '../model'
+import { basketNameOf } from '../../../../lib/production/basket-name'
 
 /**
  * owb-fl9 step 1, owb-fl-lm3b (look match: P/ui.js basketCard, the office door; P/css/q-office.css `.office .board .bb .bcard`) — one
@@ -43,9 +44,10 @@ export function BasketCard({ card, ready, onOpen }: { card: BoardCard; ready: bo
   const picture = cardPictureOf(card.code, card.bundleId, card.picture)
   const what = cardWhatOf(card, (count) => t('card.pieces', { count }))
   return (
-    <button type="button" className={`fw-bb-card ${departmentToneClass(tone)}`} data-problem={hasProblem(card) || undefined} onClick={() => onOpen(card)} aria-label={t('card.open', { code: card.code })}>
+    <button type="button" className={`fw-bb-card ${departmentToneClass(tone)}`} data-problem={hasProblem(card) || undefined} onClick={() => onOpen(card)} aria-label={t('card.open', { code: basketNameOf(card.code) })}>
       <RecordPicture source="basket" recordId={card.bundleId} number={card.code} picture={picture?.picture ?? null} held={picture?.held ?? null} size="line" />
-      <bdi className="fw-bb-code">{card.code}</bdi>
+      {/* owr-s5-f3 (look18 N4; P office.js:174 "B-0405"): the basket's name, as the floor and the printed card */}
+      <bdi className="fw-bb-code">{basketNameOf(card.code)}</bdi>
       {what ? <bdi className="fw-bb-what">{what}</bdi> : null}
       <span className="fw-bb-who">{cardWhoOf(card, t('card.leatherNone'))}</span>
       <span className="fw-bb-chips">

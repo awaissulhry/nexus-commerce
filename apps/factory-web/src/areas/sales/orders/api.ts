@@ -774,6 +774,9 @@ export const orderSchema = z.object({
   // when; null: open to the department). Optional: absent in an answer before of1.
   pictureFileId: z.string().nullable().optional(),
   restricted: z.object({ by: z.string(), at: z.string() }).nullable().optional(),
+  // owr-s2-f1 (finish rows 2, 3): the customer's Factory designer follows the order or its request ("The designer helps"). Optional:
+  // absent in an older answer.
+  withDesigner: z.boolean().optional(),
   // ---- end owb-of5
 })
 export type Order = z.infer<typeof orderSchema>

@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { WORK_ROLE } from '@nexus/factory-domain/people/by-customer/rules'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { liveAssignmentsOf } from '../../../platform/auth/roles/assignments'
 import { assertSees, officeContextOf } from './access'
 import { putPeopleOnOrder, putPeopleOnRequest } from './people-writer'
@@ -19,7 +19,16 @@ import { putPeopleOnOrder, putPeopleOnRequest } from './people-writer'
  * owr-s2-fl2 (full list row 7, the Owner's yes 2026-12-02; prototype sheet.js:152 / core.js:644 — the bulk act on draft and sent rows
  * too): + `requestIds` (Draft and Sent orders, PortalOrderRequest) — the same checks (404 unseen, 403 not managed, before any write), the
  * same writer (people-writer.ts putPeopleOnRequest), one audit row each; 1–100 records in all.
+ * owr-s2-f1 (finish audit OFFICE-ORDERS row 3; prototype rec.js:104 + core.js:746 `designHelp`: ONE press gives the graphics): `userId`
+ * optional — left out, each record goes to ITS customer's Factory designer (PortalSettings.factoryDesignerId, else the backup), an
+ * active office person; a record whose customer has none refuses the whole act (409, NO_FACTORY_DESIGNER), before anything is written.
+ * The order page's one press sends no userId; the sheet's bulk window still names the person.
  */
+
+export const NO_FACTORY_DESIGNER = Object.freeze({
+  en: 'This customer has no factory designer yet. Choose one in the customer’s portal settings, or give the order to a person.',
+  it: 'Questo cliente non ha ancora un designer della fabbrica. Sceglilo nelle impostazioni del portale del cliente, o affida l’ordine a una persona.',
+})
 
 export const GIVE_DESIGNER_MAX = 100
 
@@ -29,12 +38,12 @@ export const NOT_AN_OFFICE_PERSON = Object.freeze({
 })
 
 export const giveToDesignerContract = defineContract({
-  body: input({ orderIds: z.array(id()).max(GIVE_DESIGNER_MAX).default([]), requestIds: z.array(id()).max(GIVE_DESIGNER_MAX).default([]), userId: id() }),
+  body: input({ orderIds: z.array(id()).max(GIVE_DESIGNER_MAX).default([]), requestIds: z.array(id()).max(GIVE_DESIGNER_MAX).default([]), userId: id().optional() }),
   response: { 200: output({ added: z.number().int() }) },
 })
 
 /** POST /sales/orders/designer (see the file's head). */
-export async function giveToDesigner(caller: CommandCaller, body: { readonly orderIds?: readonly string[]; readonly requestIds?: readonly string[]; readonly userId: string }, idempotencyKey?: string): Promise<{ added: number }> {
+export async function giveToDesigner(caller: CommandCaller, body: { readonly orderIds?: readonly string[]; readonly requestIds?: readonly string[]; readonly userId?: string | undefined }, idempotencyKey?: string): Promise<{ added: number }> {
   const context = officeContextOf(caller)
   const ids = [...new Set(body.orderIds ?? [])]
   const requestIds = [...new Set(body.requestIds ?? [])]
@@ -49,23 +58,50 @@ export async function giveToDesigner(caller: CommandCaller, body: { readonly ord
     for (const requestId of requestIds) await assertSees(client, context, ORDERS_MANAGE, asked.find((row) => row.id === requestId) ?? null, { requestId }, 'Order request')
     return { orders: rows, requests: asked }
   })
-  const outcome = await command(caller, { name: 'orders.designer.give', idempotencyKey, input: { orderIds: ids, requestIds, userId: body.userId } }, async (tools) => {
-    const person = await tools.tx.user.findFirst({ where: { id: body.userId, status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
-    if (!person) throw new ValidationError(NOT_AN_OFFICE_PERSON.en, [{ path: 'body/userId', message: NOT_AN_OFFICE_PERSON.en }])
+  const outcome = await command(caller, { name: 'orders.designer.give', idempotencyKey, input: { orderIds: ids, requestIds, ...(body.userId ? { userId: body.userId } : {}) } }, async (tools) => {
+    // The person of each record: the one named, or (one press) the record's customer's Factory designer — all known before any write.
+    const named = body.userId ? await tools.tx.user.findFirst({ where: { id: body.userId, status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } }) : null
+    if (body.userId && !named) throw new ValidationError(NOT_AN_OFFICE_PERSON.en, [{ path: 'body/userId', message: NOT_AN_OFFICE_PERSON.en }])
+    const designerOf = named ? null : await customersDesigners(tools.tx, [...orders, ...requests].map((record) => record.partyId))
+    const personOf = (partyId: string): string => {
+      const person = named?.id ?? designerOf?.get(partyId)
+      if (!person) throw new InvalidStateError(NO_FACTORY_DESIGNER.en)
+      return person
+    }
+    for (const record of [...orders, ...requests]) personOf(record.partyId)
     let added = 0
     for (const order of orders) {
-      const isNew = (await putPeopleOnOrder(tools, { salesOrderId: order.id, userIds: [person.id], byUserId: context.actorId })) > 0
+      const person = personOf(order.partyId)
+      const isNew = (await putPeopleOnOrder(tools, { salesOrderId: order.id, userIds: [person], byUserId: context.actorId })) > 0
       if (isNew) added += 1
-      tools.audit({ action: 'orders.designer.give', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { userId: person.id, added: isNew } })
+      tools.audit({ action: 'orders.designer.give', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { userId: person, added: isNew } })
     }
     for (const request of requests) {
-      const isNew = (await putPeopleOnRequest(tools, { requestId: request.id, userIds: [person.id], byUserId: context.actorId })) > 0
+      const person = personOf(request.partyId)
+      const isNew = (await putPeopleOnRequest(tools, { requestId: request.id, userIds: [person], byUserId: context.actorId })) > 0
       if (isNew) added += 1
-      tools.audit({ action: 'orders.designer.give', recordType: 'PortalOrderRequest', recordId: request.id, companyId: request.companyId, after: { userId: person.id, added: isNew } })
+      tools.audit({ action: 'orders.designer.give', recordType: 'PortalOrderRequest', recordId: request.id, companyId: request.companyId, after: { userId: person, added: isNew } })
     }
     return added
   })
   return { added: outcome.result }
+}
+
+/**
+ * owr-s2-f1: each customer's Factory designer — PortalSettings.factoryDesignerId when that person is an active office person, else its
+ * backup (factoryDesignerBackupId) when active; a customer with neither has no entry.
+ */
+async function customersDesigners(tx: CommandTx, partyIds: readonly string[]): Promise<Map<string, string>> {
+  const parties = [...new Set(partyIds)]
+  const slots = parties.length > 0 ? await tx.portalSettings.findMany({ where: { partyId: { in: parties } }, select: { partyId: true, factoryDesignerId: true, factoryDesignerBackupId: true } }) : []
+  const wanted = [...new Set(slots.flatMap((slot) => [slot.factoryDesignerId, slot.factoryDesignerBackupId]).filter((value): value is string => value !== null))]
+  const active = new Set((wanted.length > 0 ? await tx.user.findMany({ where: { id: { in: wanted }, status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } }) : []).map((user) => user.id))
+  const out = new Map<string, string>()
+  for (const slot of slots) {
+    const person = [slot.factoryDesignerId, slot.factoryDesignerBackupId].find((value): value is string => value !== null && active.has(value))
+    if (person) out.set(slot.partyId, person)
+  }
+  return out
 }
 
 // ---- owr-s2-24 (look W-14c): who "Give the graphics to the designer" lists — the designers, not every office person ----------------

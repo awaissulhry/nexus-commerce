@@ -4,7 +4,7 @@ import { MAX_ATTACHMENTS, MAX_BODY_LENGTH, MESSAGE_CHANNELS, RECORD_TYPE, THREAD
 import { COMPOSER_REASONS, PARTNER_SIDES, PARTNER_THREADS_MAX, PARTNER_THREADS_PAGE } from '@nexus/factory-domain/threads/partner/rules'
 import { attachmentView } from '../contract'
 import { linkedMessageView } from '../contract' // B-TH-050
-import { quietEventView } from '../contract' // owb- po2.3
+import { portalQuietEventView } from '../contract' // owb- po2.3; owr-s1-c2: + who, line
 import { MAX_MENTIONS } from '@nexus/factory-domain/threads/rules' // owr-s1-3 s3.2
 import { faceView } from '../chat/contract' // owr-s1-3 s3.2
 
@@ -39,7 +39,7 @@ export const partnerMessageView = output({
   /** COMPANY: we sent it; PARTNER: they wrote it (by mail or in the portal). */
   side: z.enum(PARTNER_SIDES),
   /** owb- po2.3: a quiet line's event (key, args, count — grouped at read time); null: an ordinary message. */
-  event: quietEventView.nullable().optional(),
+  event: portalQuietEventView.nullable().optional(),
   /** EMAIL: by mail (our mail, or their reply to it); PORTAL: written in the portal; APP: by us in the app. */
   channel: z.enum(MESSAGE_CHANNELS),
   author: output({
@@ -59,6 +59,12 @@ export const partnerMessageView = output({
    * account · null for a system or quiet line. Never a `u:` key of an office person outside the owner's pool.
    */
   authorFaceKey: z.string().nullable().optional(),
+  /**
+   * owr-s1-c2 (the finish walk W3; prototype ui.js:97 msgFace: `role + ' · Seed Factory A'`): a NAMED factory writer's role in words
+   * (the face's role), drawn before the factory's name ("Designer · Seed Factory A"); null / absent: none (the customer's own people,
+   * "The factory", a system line).
+   */
+  authorRole: output({ en: z.string(), it: z.string() }).nullable().optional(),
   body: z.string(),
   /** The sanitised HTML of a reply by mail; null otherwise. */
   bodyHtml: z.string().nullable(),

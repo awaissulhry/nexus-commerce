@@ -125,7 +125,7 @@ describe('owb-f1d item 3 → owr-s2-17 M-53 — "I paid" as the design: the noti
   })
 })
 
-describe('owb-f1d item 4 — the office’s quiet line names the person; the portal never does', () => {
+describe('owb-f1d item 4 — the office’s quiet line names the person; the portal only by the read’s face (owr-s1-c2)', () => {
   it('every key, both languages: "<who> …" when the office read names one, else "The customer" / "The factory"', () => {
     for (const locale of ['en', 'it'] as const) {
       const t = createTranslator(locale, CATALOGUE[locale]['record-thread-card'] ?? {})
@@ -140,7 +140,7 @@ describe('owb-f1d item 4 — the office’s quiet line names the person; the por
     const en = createTranslator('en', CATALOGUE.en['record-thread-card'] ?? {})
     expect(officeQuietLineOf({ key: 'quiet.lineAdded', args: { by: 'FACTORY', words: 'a new jacket', pieces: 3 }, count: 2, who: 'Sam Esempio' }, en)).toBe('Sam Esempio added a line: a new jacket, 3 pieces · 2 changes')
     expect(officeQuietLineOf({ key: 'quiet.unknown', args: {}, count: 1, who: 'Sam Esempio' }, en)).toBeNull()
-    // The portal's line never reads `who`.
+    // The portal's line names a person only from the read's FACE (owr-s1-c2: `who: { name, you, hidden }`); a bare name is not one.
     const portal = createTranslator('en', CATALOGUE.en['record-thread-partner'] ?? {})
     expect(quietLineOf({ key: 'quiet.lineAdded', args: { by: 'FACTORY' }, count: 1, who: 'Sam Esempio' } as never, portal)).toBe('The factory added a line')
   })

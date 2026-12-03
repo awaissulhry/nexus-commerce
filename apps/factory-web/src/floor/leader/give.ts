@@ -20,7 +20,7 @@ export const personLabel = (person: TeamPerson, index: number, words: (n: number
  * leaves the person's name its room on a phone.
  */
 export function givePeopleOf(team: BasketTeam, bundleId: string, words: (n: number) => string): GivePerson[] {
-  return team.people.flatMap((person, index) => (person.name === null ? [] : [{ key: person.key, label: personLabel(person, index, words), holds: person.holds ? basketNameOf(person.holds.code) : null, current: person.holds?.bundleId === bundleId }]))
+  return team.people.flatMap((person, index) => (person.name === null ? [] : [{ key: person.key, label: personLabel(person, index, words), holds: person.holds ? basketNameOf(person.holds.code) : null, current: person.holds?.bundleId === bundleId, elsewhere: person.elsewhere === true }]))
 }
 
 /** The tone of the basket a person holds (its department's; slate: none known), for the chip that names it (P/fsteps.js ftoModal). */

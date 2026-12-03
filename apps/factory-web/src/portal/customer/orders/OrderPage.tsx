@@ -78,6 +78,7 @@ import { fetchProductionOrder } from '../production/api'
 import { waitingHrefOf } from '../production/model'
 import { productionOwnsProgress } from '../production/model' // F-PR-12b
 import { orderNameOf, orderTitleOf } from './model'
+import { useRememberPlace } from '../../../lib/record-frame/place-names' // owr-b-59
 // ---- end F-PR-12a
 // ---- F-PR-12c: + Quality & photos (B-PR-19): the order's quality read, its inspection report PDF, its shared photos
 import { fetchProductionQuality, fetchQualityReport, qualityPhotoBytes, type QualityPhoto } from '../production/api'
@@ -453,6 +454,7 @@ function OrderContainer({ id }: { id: string }) {
   // ---- F-SA-238: the order's shared files on Files, grouped like the office's Files tab (read again on the live channel's news) ----
   // pp-w1 (w1.3, P0-B15): read on arrival on every tab — the tab strip counts them ("Files 3", 0 too) — and again on every hint.
   const orderFiles = usePortalOrderFiles(api, id, true, record ? orderNameOf(record.order, locale, t) : '')
+  useRememberPlace(record ? recordHref(frame.prefix, record.order.id) : null, record ? orderNameOf(record.order, locale, t) : null) // owr-b-59 (row 2): Back says "Your order 14"
   // owb-po-lm4: the Files tab's doors — Add a file… (on the order or one of its lines) and Download all, as the files read's `may` says.
   const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload })
   // ---- end F-SA-238

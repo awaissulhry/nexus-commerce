@@ -5,7 +5,7 @@ import { Banknote, Camera, CircleCheck, Eye, FileText, List, Sheet, ShoppingBag,
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
-import type { WaitChip } from '../model'
+import { sentSubjectOf, type WaitChip } from '../model'
 import '../sheet.css'
 
 /**
@@ -91,16 +91,37 @@ export interface SentLineModel {
   /** owr-s2-7 step 2 (prototype portal.js:128-133 sentBanner): Orders › Prices for a price holder ("It is on your Prices page too…" + Open
    * Prices); null or absent: no money words, no door. */
   readonly prices?: string | null
+  /** owr-portal-fa (L2; prototype portal.js:130-132 `portalNo(o)`): each one's own number ("Your order 7"), in the titles' order; absent or a
+   * null: "Your order" (one) — several are named in brackets only when each has its number. */
+  readonly numbers?: readonly (string | null)[]
+  /** owr-portal-fa (L2; portal.js:132): ONE order that remakes a past one — that order's number ("…, as a remake of Your order 13"). */
+  readonly remakeOf?: string | null
+  /** owr-portal-fa (L2; portal.js:132 `listed`): ONE order's lines that took the agreed price (the Prices words name them); absent or 0: the
+   * words that ask for a price. */
+  readonly listed?: number | null
 }
 
 /**
  * After Send: ONE green line that says what went, with Take it back until the factory confirms (settle 3: no number before Confirm).
  * owr-s2-6 (P16, prototype portal.js `sentBanner`): "Open the order · Take it back · OK" for one order; "The factory has it."
+ * owr-portal-fa (L2; portal.js:127-133): "Sent: Your order 7 · <subject>." (a subject over 60 is cut with "…", its whole text the hint) ·
+ * "Sent: 2 orders (Your order 7, Your order 8)." · "…, as a remake of Your order 13" · "…: 2 lines with the agreed price".
  */
 export function SentLine({ model, onTakeBack, onOk }: { model: SentLineModel; onTakeBack?: () => void; onOk?: () => void }) {
   const t = useT(SHEET_NS)
   const one = model.titles.length === 1
-  const title = one ? t('ordersSheet.sentOne', { title: model.titles[0] ?? t('ordersSheet.noSubject') }) : t('ordersSheet.sentMany', { count: model.titles.length })
+  const numbers = model.numbers ?? []
+  const subject = model.titles[0] ?? t('ordersSheet.noSubject')
+  const shown = sentSubjectOf(subject)
+  const named = numbers.length === model.titles.length && numbers.every((number) => number !== null)
+  const title = one ? (
+    <span title={shown.cut ? subject : undefined}>{t(shown.cut ? 'ordersSheet.sentOneCut' : 'ordersSheet.sentOne', { number: numbers[0] ?? t('ordersSheet.yourOrder'), title: shown.words })}</span>
+  ) : named ? (
+    t('ordersSheet.sentManyNamed', { count: model.titles.length, names: numbers.join(', ') })
+  ) : (
+    t('ordersSheet.sentMany', { count: model.titles.length })
+  )
+  const pricesWords = one ? (model.listed ? t('ordersSheet.sentPricesListed', { count: model.listed }) : t('ordersSheet.sentPrices')) : t('ordersSheet.sentPricesMany')
   return (
     <Banner
       tone={model.refused ? 'warning' : 'success'}
@@ -137,8 +158,8 @@ export function SentLine({ model, onTakeBack, onOk }: { model: SentLineModel; on
         <p>{model.refused}</p>
       ) : (
         <p>
-          {one ? t('ordersSheet.sentBody') : t('ordersSheet.sentBodyMany')}
-          {model.prices ? ` ${t(one ? 'ordersSheet.sentPrices' : 'ordersSheet.sentPricesMany')}` : null}
+          {one ? (model.remakeOf ? t('ordersSheet.sentBodyRemake', { number: model.remakeOf }) : t('ordersSheet.sentBody')) : t('ordersSheet.sentBodyMany')}
+          {model.prices ? ` ${pricesWords}` : null}
         </p>
       )}
     </Banner>

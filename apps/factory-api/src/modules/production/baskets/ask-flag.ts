@@ -15,7 +15,9 @@ const IN_CALLS: readonly string[] = ['SENT', 'SEEN', 'ON_THE_WAY']
  * (W-19 (2)): `to` — who answers an ask: the person the worker picked (HelpCall.askTo), else by the code; null for a problem.
  */
 export function flagOf(call: CallRow, now: Date) {
-  return { callId: call.id, typeCode: call.typeCode, state: call.status, minutes: minutesOpen(call.sentAt, now), escalated: call.escalatedAt !== null, spot: call.spot, to: askTo(call.typeCode, call.askTo) }
+  // owr-s5-f2 (FLOOR finish audit row 3; P fplus.js:50 ASK_STATE.cust): `withCustomer` — the office passed it to the customer (a fact of
+  // the call, never who did it); the card says "With the customer" while it is open.
+  return { callId: call.id, typeCode: call.typeCode, state: call.status, minutes: minutesOpen(call.sentAt, now), escalated: call.escalatedAt !== null, spot: call.spot, to: askTo(call.typeCode, call.askTo), withCustomer: call.customerAskedAt !== null }
 }
 
 /** The ask the page shows: the open one, else the newest answered one; null: none. */
