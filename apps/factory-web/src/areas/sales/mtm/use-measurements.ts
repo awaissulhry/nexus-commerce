@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf } from '../../../lib/window-shell/override' // owr-s4-ov6b
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { checkMeasures, findCustomers, getTemplate, listContacts, listMtmStyles, listPeople, listTemplates, recordProfile, recordRevision, type Person, type ProfileRecord, type Recorded, type Revision } from './api'
 import {
@@ -219,7 +221,7 @@ export function useMeasurementsDialog({ api, can, me, companyId, offline, onSave
     }
   }, [api, checkTemplate, measures, styleId, can.styles, patch])
 
-  const save = useCallback(async () => {
+  const save = useCallback(async (override?: OverrideInput) => {
     const now = current.current
     if (!now || now.busy || !now.points) return
     const problems = formProblems(now.draft, now.points, { needNotice: now.mode === 'new', now: new Date().toISOString() })
@@ -227,17 +229,26 @@ export function useMeasurementsDialog({ api, can, me, companyId, offline, onSave
       patch({ problems, notice: { key: 'form.problem.fix', params: { count: Object.keys(problems).length }, tone: 'danger' } })
       return
     }
-    patch({ busy: true, notice: null, problems: {} })
+    patch({ busy: true, notice: null, problems: {}, anyway: null })
+    // owr-s4-ov6b: the save sent again with the reason is another request (its own key).
+    if (override) key.current = newIdempotencyKey()
     key.current ??= newIdempotencyKey()
     try {
       const answer =
         now.mode === 'new'
-          ? await recordProfile(api, newProfileBodyOf({ partyId: now.partyId ?? '', contactId: now.contactId || null, riderName: now.contactId ? (now.contacts?.items?.find((contact) => contact.id === now.contactId)?.name ?? now.riderName ?? '') : (now.riderName ?? ''), garmentType: now.garmentType ?? '' }, now.draft, now.points, me.id), key.current)
-          : await recordRevision(api, revisionOf.current?.profileId ?? '', newRevisionBodyOf(now.draft, now.points, me.id, revisionOf.current?.notice ?? null), key.current)
+          ? await recordProfile(api, { ...newProfileBodyOf({ partyId: now.partyId ?? '', contactId: now.contactId || null, riderName: now.contactId ? (now.contacts?.items?.find((contact) => contact.id === now.contactId)?.name ?? now.riderName ?? '') : (now.riderName ?? ''), garmentType: now.garmentType ?? '' }, now.draft, now.points, me.id), ...(override ? { override: { reason: override.reason, codes: [...override.codes] } } : {}) }, key.current)
+          : await recordRevision(api, revisionOf.current?.profileId ?? '', { ...newRevisionBodyOf(now.draft, now.points, me.id, revisionOf.current?.notice ?? null), ...(override ? { override: { reason: override.reason, codes: [...override.codes] } } : {}) }, key.current)
       key.current = null
       setModel(null)
       onSaved(answer)
     } catch (error) {
+      // owr-s4-ov6b (BLOCKS A34, A35): an archived template or a broken rule — "Do it anyway…" asks why, then the save goes again.
+      const warnings = override ? null : overrideWarningsOf(error)
+      if (warnings) {
+        key.current = null
+        patch({ busy: false, anyway: warnings })
+        return
+      }
       const refused = saveProblemsOf(error, now.draft, now.points, now.mode)
       patch({ busy: false, problems: refused.fields, notice: { ...refused.notice, tone: 'danger' } })
     }
@@ -246,6 +257,8 @@ export function useMeasurementsDialog({ api, can, me, companyId, offline, onSave
   const dirty = (now: MeasurementsDialogModel | null) => !!now && Object.values(now.draft.values).some((value) => value.trim() !== '')
 
   const actions: MeasurementsDialogActions = {
+    onAnyway: (override) => void save(override), // owr-s4-ov6b
+    onAnywayClose: () => patch({ anyway: null }),
     onCustomerQ: (q) => patch({ customerQ: q }),
     onCustomer: (id) => patch({ partyId: id }),
     onRider: (next) => patch({ ...(next.contactId !== undefined ? { contactId: next.contactId } : {}), ...(next.riderName !== undefined ? { riderName: next.riderName } : {}) }),

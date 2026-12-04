@@ -377,3 +377,25 @@ describe('a repeat order from the saved profile (SAL-300) and the worksheet (SAL
     expect((await outbox('mtm_worksheet.made')).at(-1)).toMatchObject({ profileId: rev2, version: 1 })
   })
 })
+
+// ── owr-s4-ov6b (design/finish-audit-2026-12-03 BLOCKS A35; the override kit) ──
+describe('owr-s4-ov6b (BLOCKS A35): the office measures for an archived template with a reason', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('409 override/TEMPLATE_ARCHIVED; 403 without product.mtm.switch; measured anyway with the reason — the audit says why', async () => {
+    const template = await one<{ id: string }>(`SELECT id FROM "MeasurementTemplate" WHERE "tenantId" = $1 AND code = 'JACKET'`, [T])
+    const newest = await one<{ id: string }>(`SELECT id FROM "MeasurementProfile" WHERE "tenantId" = $1 AND "riderName" = $2 AND "garmentType" = 'JACKET' ORDER BY revision DESC LIMIT 1`, [T, RIDER])
+    await admin(`UPDATE "MeasurementTemplate" SET status = 'ARCHIVED' WHERE id = $1`, [template.id])
+    try {
+      const body = { measurements: { ...values, sleeve: '66' }, takenAt: ago(0.1), measuredByUserId: PEOPLE.owner, measuredPlace: 'Made-up showroom' }
+      const bare = await no('owner', 'POST', `/sales/mtm/profiles/${newest.id}/revisions`, body, 409)
+      expect(paths(bare)).toEqual(['override/TEMPLATE_ARCHIVED'])
+      const anyway = { reason: 'The rider is measured on the jacket template we keep for him (made up).', codes: ['TEMPLATE_ARCHIVED'] }
+      expect((await no('sales', 'POST', `/sales/mtm/profiles/${newest.id}/revisions`, { ...body, override: anyway }, 403)).message).toBe('Measuring for an archived template needs the right to switch made-to-measure on.')
+      const done = await ok('owner', 'POST', `/sales/mtm/profiles/${newest.id}/revisions`, { ...body, override: anyway }, 201)
+      const [row] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordType" = 'MeasurementProfile' AND "recordId" = $2 ORDER BY at DESC LIMIT 1`, [T, done.profile.id])
+      expect(row!.after.overridden).toEqual(anyway)
+    } finally {
+      await admin(`UPDATE "MeasurementTemplate" SET status = 'ACTIVE' WHERE id = $1`, [template.id])
+    }
+  })
+})
+// ── end owr-s4-ov6b ──

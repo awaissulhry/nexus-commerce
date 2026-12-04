@@ -31,6 +31,7 @@ import { officeAddLineWriter, portalWriter, type DraftWriter } from '../portal-o
 import { NO_OWN_COLUMNS, ownColumnsOf, type RecordOwnColumns } from './read'
 // owb- po2.3: a new own column on an ORDER speaks in its chat (a quiet line; a draft's never does).
 import { writeQuietLineAfter } from '../../../platform/threads/quiet-lines'
+import { quietText } from '@nexus/factory-domain/threads/quiet-lines' // owr-s2-c6: S1's args, cut to 100 characters
 import { columnView, COLUMN_SELECT, fieldsOf, lockParty, readPartyColumns, readRecordUses, recordLineIds, valueView, VALUE_SELECT, type OwnColumnView, type OwnValueView } from './store'
 
 /**
@@ -160,7 +161,7 @@ export interface UseBody {
  * back; one switched off keeps its row at a place from USE_OFF_FROM on (no delete grant: see the rules), its values cleared only with
  * `dropValues` (refused in words otherwise). The audit row is on the record's own history (ownColumns.use: before → after).
  */
-async function useColumnsInCommand(tools: CommandTools, door: ColumnsDoor, record: { readonly requestId?: string; readonly orderId?: string; readonly companyId: string }, body: UseBody): Promise<{ readonly added: string[] }> {
+async function useColumnsInCommand(tools: CommandTools, door: ColumnsDoor, record: { readonly requestId?: string; readonly orderId?: string; readonly companyId: string }, body: UseBody): Promise<{ readonly added: string[]; readonly names: Readonly<Record<string, string>> }> {
   const { tx, now } = tools
   await lockParty(tx, door.partyId)
   const columns = await readPartyColumns(tx, door.partyId)
@@ -187,7 +188,8 @@ async function useColumnsInCommand(tools: CommandTools, door: ColumnsDoor, recor
   if (dropped.length > 0) await tx.orderLineOwnValue.updateMany({ where: { AND: [linesWhere(record, lineIds), { columnId: { in: dropped } }] }, data: { valueText: null, valueNumber: null, valueDate: null, valueBool: null, version: { increment: 1 } } })
   const added = body.columnIds.filter((columnId) => !onNow.includes(columnId))
   tools.audit({ action: 'ownColumns.use', recordType: record.requestId ? 'PortalOrderRequest' : 'SalesOrder', recordId: record.requestId ?? record.orderId!, companyId: record.companyId, before: { columnIds: onNow }, after: { columnIds: [...body.columnIds], added, droppedValuesOf: dropped } })
-  return { added }
+  // owr-s2-c6: each added column's name, for the chat's quiet line (P oplus.js:127 "added the column “Rider” to the lines").
+  return { added, names: Object.fromEntries(added.flatMap((columnId) => { const name = byId.get(columnId)?.name; return name ? [[columnId, name]] : [] })) }
 }
 
 /**
@@ -211,7 +213,7 @@ async function useOnOrder(door: ColumnsDoor, order: { readonly id: string; reado
   if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(said(OWN_COLUMN_WORDS.ORDER_CLOSED, door.locale))
   const { result } = await commandOn(door.app, door.request, { name: 'ownColumns.use', idempotencyKey, input: { orderId: order.id, ...body } }, (tools) => useColumnsInCommand(tools, door, { orderId: order.id, companyId: order.companyId }, body))
   // owb- po2.3: each column switched on speaks in the order's chat (a quiet line, written as the tenant's system right after).
-  for (const columnId of result.added) await writeQuietLineAfter(door.request, door.tenantId, { record: { type: 'SalesOrder', id: order.id }, by: door.door === 'portal' ? 'CUSTOMER' : 'FACTORY', eventKey: 'quiet.ownColumnAdded', eventArgs: { columnId } })
+  for (const columnId of result.added) await writeQuietLineAfter(door.request, door.tenantId, { record: { type: 'SalesOrder', id: order.id }, by: door.door === 'portal' ? 'CUSTOMER' : 'FACTORY', eventKey: 'quiet.ownColumnAdded', eventArgs: { columnId, ...(result.names[columnId] ? { columnName: quietText(result.names[columnId]!) } : {}) } })
   return { ownColumns: (await door.scoped((client) => ownColumnsOf(client, { orderIds: [order.id] }))).get(order.id) ?? NO_OWN_COLUMNS }
 }
 

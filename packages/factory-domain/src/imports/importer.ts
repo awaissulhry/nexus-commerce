@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import { isGrain, type Grain } from '../auth/grains/grains'
+import { OVERRIDE_CODE } from '../core/overrides'
 import { isPermission } from '../core/permissions'
 import { isMarkedJson, markMoney } from '../money/marked'
 import { cellMetaOf, sameValue, type CellInput, type CellValue } from './cells'
@@ -65,10 +66,36 @@ export interface ExistingRecord {
 export const ROW_ACTIONS = ['CREATE', 'UPDATE', 'UNCHANGED', 'ERROR'] as const
 export type RowAction = (typeof ROW_ACTIONS)[number]
 
-/** A problem of one row; `column` names the importer column when it is one cell's. */
+/**
+ * A problem of one row; `column` names the importer column when it is one cell's.
+ *
+ * owr-b-67 (BLOCKS.md A7; the Owner 12-04: "everything should be able to be overridden"): an issue with `overridable: true` and a
+ * `code` (UPPER_SNAKE, the override kit's core/overrides.ts) is a WARNING, not a refusal: the row is planned as usual and carries it;
+ * the apply writes it only when the person gave "Import anyway…" with a reason naming the code (platform/imports, the job's
+ * override). Any other issue refuses the row (ERROR) as before.
+ */
 export interface RowIssue {
   readonly column?: string
   readonly message: string
+  /** The warning's stable code (`ORDER_PO_USED`); set with `overridable`. */
+  readonly code?: string
+  /** true: a warning the person may pass with a reason; absent or false: the row is refused. */
+  readonly overridable?: boolean
+}
+
+/** A row issue the person may pass with a reason (owr-b-67): overridable, with a code. */
+export const isRowWarning = (issue: RowIssue): issue is RowIssue & { readonly code: string; readonly overridable: true } =>
+  issue.overridable === true && typeof issue.code === 'string' && OVERRIDE_CODE.test(issue.code)
+
+/** A row's issues sorted (owr-b-67): what refuses it (`hard`) and what only warns (`warnings`). */
+export function splitRowIssues(issues: readonly RowIssue[]): { readonly hard: readonly RowIssue[]; readonly warnings: readonly (RowIssue & { readonly code: string })[] } {
+  const hard: RowIssue[] = []
+  const warnings: (RowIssue & { readonly code: string })[] = []
+  for (const issue of issues) {
+    if (isRowWarning(issue)) warnings.push(issue)
+    else hard.push(issue)
+  }
+  return { hard, warnings }
 }
 
 /**
