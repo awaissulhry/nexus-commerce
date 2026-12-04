@@ -1987,6 +1987,7 @@
     "quality_triggers_manage": "Keep the rules that open inspections by themselves (when, for what, plan, how often)",
     "quality_inprocess_view": "See in-process checks (first piece, cutting, roving, end of line) and the line's DHU",
     "quality_inprocess_record": "Record in-process checks and sign a first piece (PIN or code)",
+    "quality_inprocess_override": "Pass an in-process check with concession while a critical point failed, with a reason (never a final inspection)",
     "views_save": "Save and share own views of a list",
     "views_manage": "Share views with everyone and set a role's default",
     "views_export": "Export a list to CSV or Excel",
