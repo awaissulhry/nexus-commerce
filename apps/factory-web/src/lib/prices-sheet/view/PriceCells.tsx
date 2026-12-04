@@ -1,6 +1,6 @@
 'use client'
 
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 import Link from 'next/link'
 import { BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, Lock, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
@@ -56,6 +56,18 @@ type CellParams = ICellRendererParams<GridRow, unknown, PricesContext>
 
 const muted = (words: string) => <span className="fw-prs-muted">{words}</span>
 const dash = () => muted('—')
+
+/**
+ * owr-s4-f2 (PRODUCTS row 15; P sheet.js:85 `door:['go', page]`, :105): "Where it is" is a DOOR — the P row's state to the order page, a
+ * piece's place to the office's Production tab / the portal's order page. Enter on the cell opens it too (PricesSheet onCellKeyDown).
+ */
+function WhereDoor({ href, label, children }: { href: string; label: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="fw-prs-door" title={label}>
+      {children}
+    </Link>
+  )
+}
 
 /**
  * owr-s4-14a (look S4 K11, P1 / P7 / P8 / P14) — an order's picture as the design draws it: its first piece's picture with "+n" for the
@@ -227,7 +239,11 @@ function OrderCell({ column, order, ctx }: { column: PriceColumn; order: PriceOr
     case 'pieces':
       return <b className="fw-prs-num">{order.totals.pieces}</b>
     case 'where':
-      return <LifeChip life={order.life} door={ctx.door} />
+      return (
+        <WhereDoor href={ctx.hrefOf(order, 'open')} label={t('id.open')}>
+          <LifeChip life={order.life} door={ctx.door} />
+        </WhereDoor>
+      )
     case 'ownTotal':
       return order.totals.own === null ? dash() : <b className="fw-prs-num">{euroWords(order.totals.own, locale)}</b>
     case 'factoryTotal':
@@ -309,14 +325,23 @@ function LineCell({ column, order, line, ctx }: { column: PriceColumn; order: Pr
       const no = lineDepartmentOf(line)
       const dept = no === null ? null : ctx.department(no)
       // owr-s4-f6 (row 17; prototype sheet.js:105): the line's slowest basket; a "Status" customer (the read sends none) reads the order's life
-      if (!dept) return door === 'portal' && order.kind === 'ORDER' ? <LifeChip life={order.life} door={door} /> : dash()
+      if (!dept)
+        return door === 'portal' && order.kind === 'ORDER' ? (
+          <WhereDoor href={ctx.hrefOf(order, 'where')} label={t('id.open')}>
+            <LifeChip life={order.life} door={door} />
+          </WhereDoor>
+        ) : (
+          dash()
+        )
       // owr-s4-21 (look S4 round 5 P8): the chip in the door's own size — office 12 px / 24 px, portal 13 px / 26 px (prices-sheet.css
       // `.fw-prs-dept`), as the P row's state chip (`LifeChip`); owr-s4-f6: the office's red problem flag beside it
       return (
-        <span className="fw-prs-dept" data-door={door}>
-          <DeptChip dept={dept} />
-          {door === 'office' && lineProblemOf(line) ? <CircleAlert size={14} className="fw-prs-problem" role="img" aria-label={t('where.problem')} /> : null}
-        </span>
+        <WhereDoor href={ctx.hrefOf(order, 'where')} label={t('id.open')}>
+          <span className="fw-prs-dept" data-door={door}>
+            <DeptChip dept={dept} />
+            {door === 'office' && lineProblemOf(line) ? <CircleAlert size={14} className="fw-prs-problem" role="img" aria-label={t('where.problem')} /> : null}
+          </span>
+        </WhereDoor>
       )
     }
     case 'ownPrice':
