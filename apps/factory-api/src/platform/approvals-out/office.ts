@@ -282,7 +282,10 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   const partyId = record.partyId!
   if (body.partyId && body.partyId !== partyId) throw fail([{ path: 'body/partyId', message: 'Not the partner of this record.' }], 'Not the partner of this record.')
   // owr-ov-a7 (BLOCKS A47): one of the same kind waits — the warning comes before anything is prepared (the files' copies, the link).
-  const waitingNow = await request.withClient((client) => client.approvalRequest.count({ where: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN' } }))
+  // owr-s2-mounts (end run 10, reacceptance.pg B-OC-001 4): a REPEAT of an ask already made (the same Idempotency-Key) is no new
+  // ask — the command below answers it from its receipt (oc-fx3) — so the request it made, OPEN now, never warns it here.
+  const repeat = idempotencyKey !== undefined && (await request.withClient((client) => client.idempotencyReceipt.count({ where: { scope: 'partners.approvals.ask', key: idempotencyKey } }))) > 0
+  const waitingNow = repeat ? 0 : await request.withClient((client) => client.approvalRequest.count({ where: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN' } }))
   const warned = overrideOutcome(waitingNow > 0 ? [replacesWaitingCheck(body.kind, waitingNow)] : [], body.override)
   if (warned.refused.length > 0) throw new OverrideNeededError(warned.refused)
 

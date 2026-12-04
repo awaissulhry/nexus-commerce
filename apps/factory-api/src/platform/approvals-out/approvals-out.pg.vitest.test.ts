@@ -402,8 +402,15 @@ describe('withdrawn and expired requests open nothing', () => {
   it('owr-ov-a7 (BLOCKS A47): another request while one waits — 409 override/REPLACES_WAITING; with the reason the waiting one is withdrawn in the same step', async () => {
     const photo = await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up colour card, second draft.png')
     expect(await one(`SELECT count(*)::int AS open FROM "ApprovalRequest" WHERE kind = 'COLOUR' AND "recordId" = $1 AND status = 'OPEN'`, [pricing.money.sales.orderId])).toEqual({ open: 0 })
-    const first = await as(owner, 'POST', '/approvals-out', { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the blue.', fileIds: [photo], send: false }, 201)
+    const firstBody = { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the blue.', fileIds: [photo], send: false }
+    const firstKey = key()
+    const firstAnswer = await owner.send('POST' as never, '/approvals-out', firstBody, { headers: { 'idempotency-key': firstKey } })
+    expect(firstAnswer.status, JSON.stringify(firstAnswer.body)).toBe(201)
+    const first = firstAnswer.body as Json
     const firstToken = tokenOf(first.url)
+    // owr-s2-mounts (end run 10): the SAME call again (its Idempotency-Key) is no new ask — its receipt answers it, never the warning.
+    const repeat = await owner.send('POST' as never, '/approvals-out', firstBody, { headers: { 'idempotency-key': firstKey } })
+    expect([repeat.status, (repeat.body as Json).request?.id, (repeat.body as Json).url]).toEqual([201, first.request.id, null])
     const body = { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the darker blue.', fileIds: [photo], send: false }
     // Without the code: the warning, nothing written (the first one still waits, its link still opens).
     const warned = await as(owner, 'POST', '/approvals-out', body, 409)
