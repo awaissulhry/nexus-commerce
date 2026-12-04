@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import type { CheckResult } from '../../core/overrides'
 import { LANGUAGE_CODE, REASON_COLOURS, REASON_ICONS, REASON_LIMITS } from '../../reasons/rules'
 import { REASON_CODE } from '../scans/reasons'
 
@@ -254,7 +255,13 @@ export function endRefusal(status: BlockStatus): OffStandardRefusal | null {
 
 export const NONE_RUNNING: OffStandardRefusal = Object.freeze({ code: 'NONE_RUNNING', message: 'No off-standard time is running here.', fix: 'Pick a tile to start one, or scan a bundle to work on it.' })
 export const CODE_INACTIVE: OffStandardRefusal = Object.freeze({ code: 'CODE_INACTIVE', message: 'This code is no longer used.', fix: 'Pick another tile.' })
-export const BUNDLE_RUNNING: OffStandardRefusal = Object.freeze({ code: 'BUNDLE_RUNNING', message: 'A bundle is running here: off-standard time starts only when no bundle runs.', fix: 'Pause or finish the bundle first.' })
+/**
+ * owr-s5-ov-c3 (BLOCKS.md C22; the Owner 12-04: a business stop is a warning passed with a reason): a tile tapped while a bundle runs —
+ * "B-000123 at Op 30 runs: pause it and start this?" (`running`: the bundle at its step in the floor's short words). The worker's own act
+ * (floor.work): the API pauses the bundle (the subject's own PAUSE) and starts the block in one command; the database's rule "no open
+ * block while a stretch runs" stays (the PAUSE comes first).
+ */
+export const bundleRunningCheck = (running: string): CheckResult => ({ code: 'BUNDLE_RUNNING', words: `${running} runs: pause it and start this?`, overridable: true })
 export const NO_STATION: OffStandardRefusal = Object.freeze({ code: 'NO_STATION', message: 'This site records the station, and this tablet is not placed at one.', fix: 'Ask the office to place the tablet at a station.' })
 export const KIND_FIXED: OffStandardRefusal = Object.freeze({ code: 'KIND_FIXED', message: "A code's kind never changes: blocks already booked to it keep what they were.", fix: 'Make a new code of the other kind, and set this one inactive.' })
 
