@@ -457,7 +457,8 @@ function UsedSection({ model, actions }: { model: StyleRecordViewModel; actions?
                   {picture ? <img className="fw-pd-rowpic" src={picture} alt="" /> : <span className="fw-pd-rowpic" aria-hidden />}
                   <span className="fw-pd-rowtext">
                     <span>
-                      <b>{row.orderNumber}</b> · {row.customer ?? t('overview.used.noCustomer')}
+                      {/* owr-s4-f11 (walk W6; design prod.js:80 "number · subject"): the order's subject; none: its customer, as before */}
+                      <b>{row.orderNumber}</b> · {row.subject ?? row.customer ?? t('overview.used.noCustomer')}
                     </span>
                     <span className="fw-pd-rowsub">
                       {lifeWords(row.life)} · {t('overview.used.pieces', { count: row.pieces })}
@@ -469,7 +470,8 @@ function UsedSection({ model, actions }: { model: StyleRecordViewModel; actions?
               return (
                 <li key={row.orderId}>
                   {model.ordersOpen ? (
-                    <Link className="fw-pd-row" href={`${model.prefix}/sales/orders/${encodeURIComponent(row.orderId)}`}>
+                    // owr-s4-f11 (walk W6; design prod.js:80 `go …|order|<id>|lines`): the row opens the order's Lines tab
+                    <Link className="fw-pd-row" href={`${model.prefix}/sales/orders/${encodeURIComponent(row.orderId)}?tab=lines`}>
                       {inner}
                     </Link>
                   ) : (
