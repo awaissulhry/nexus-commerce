@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import type { WorkCentreKind } from '../../product/routing/operations'
 import { stepAfter, stepBefore } from '../../product/routing/parallel'
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../privacy/readiness'
@@ -653,6 +654,13 @@ export interface CorrectionCountFacts {
    * still in it (the database caps at the bundle as cut). Left out: the bundle's own standing scans.
    */
   readonly standing?: ReadonlyMap<string, ScanFact> | undefined
+  /**
+   * owr-s5-ov-c3 (BLOCKS.md C38, a BUG): the correction is judged as the report itself is — by the site's checks before a scan counts
+   * (production/guards: FREE / WARN / STRICT over the BASKET's route, a hand move into the step, the override), not by W1's strict caps.
+   * Then this decides only what is never passed: no count, the same counts, defects at an unplanned operation and more than the
+   * bundle's own (live) garments (W1's words). Left out: W1's strict caps (PREVIOUS_NOT_REPORTED, MORE_THAN_PASSED, LESS_THAN_TAKEN).
+   */
+  readonly guarded?: boolean | undefined
 }
 
 /** The counts a correction asks, against the same caps as a report and what the next operation already took. */
@@ -666,6 +674,12 @@ function correctionCountsRefusal(facts: CorrectionCountFacts, target: ScanFact):
   const defects = unplannedDefects(operation, facts.counts)
   if (defects) return defects
   const standing = facts.standing ?? standingScans(facts.scans)
+  if (facts.guarded) {
+    // owr-s5-ov-c3 (C38): as reportDecision's guarded branch — beyond the bundle's own (live) garments is never taken, in W1's words.
+    if (total <= facts.bundle.quantity) return null
+    const reached = capAt(facts.operations, operation, facts.bundle, standing, target.bundleId)
+    return (reached.ok ? overCap(facts.bundle, reached.previous, reached.cap, total) : null) ?? overCap(facts.bundle, null, facts.bundle.quantity, total)
+  }
   const cap = capAt(facts.operations, operation, facts.bundle, standing, target.bundleId)
   if (!cap.ok) return cap.refusal
   const over = overCap(facts.bundle, cap.previous, cap.cap, total)
@@ -685,7 +699,20 @@ export interface CorrectionAskFacts extends CorrectionCountFacts {
   readonly viewer: Viewer
   /** A correction of the target waits for a decision already. */
   readonly pending: boolean
+  /**
+   * owr-s5-ov-c3 (BLOCKS.md C37): the asker may ask for ANOTHER person's (or station's) report — a team leader with the right to work
+   * for someone who could not (production.scan.behalf) at the work order's site. Then "not yours" is not refused here: the API asks it
+   * as a warning passed with a reason (notYoursCheck), after every other check. Left out: refused NOT_YOURS as before.
+   */
+  readonly forOther?: boolean | undefined
 }
+
+/** owr-s5-ov-c3 (C37): the team leader's ask for another person's report — a warning passed with a reason; four eyes stay (another decides). */
+export const notYoursCheck = (viewer: Pick<Viewer, 'scanSubject'>): CheckResult => ({
+  code: 'NOT_YOURS',
+  words: viewer.scanSubject === 'STATION' ? "This report is another station's: you ask its correction for it; another person decides it." : 'This report is not yours: you ask its correction for the person who took it; another person decides it.',
+  overridable: true,
+})
 
 /** Why the floor's ask of a correction of its own older report is refused, or null. */
 export function correctionAskRefusal(facts: CorrectionAskFacts): ScanRefusal | null {
@@ -694,7 +721,7 @@ export function correctionAskRefusal(facts: CorrectionAskFacts): ScanRefusal | n
   if (target.kind === 'UNDO') return refusal('NOT_A_REPORT', 'An undo is not corrected; the report it undid is gone from the counts.', 'Report the bundle again instead.')
   if (!isOpen(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
   if (voidedIds(facts.scans).has(target.id)) return refusal('VOIDED_ALREADY', 'This report was undone or corrected already.', 'Ask a correction of the report that stands now.')
-  if (!isOwn(target, facts.viewer)) {
+  if (!isOwn(target, facts.viewer) && facts.forOther !== true) {
     return refusal('NOT_YOURS', facts.viewer.scanSubject === 'STATION' ? "This report is another station's." : 'This report is not yours.', 'Ask your team leader: the person who took it asks its correction.')
   }
   if (facts.pending) return refusal('ASKED_ALREADY', 'A correction of this report waits for a decision already.', "Wait for your team leader's answer.")

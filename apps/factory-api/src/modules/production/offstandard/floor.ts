@@ -1,9 +1,15 @@
 import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant } from '@nexus/factory-domain/core/time'
-import { believedTime, BUNDLE_RUNNING, CODE_INACTIVE, NONE_RUNNING, tileOrder } from '@nexus/factory-domain/production/offstandard/rules'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { believedTime, bundleRunningCheck, CODE_INACTIVE, NONE_RUNNING, tileOrder } from '@nexus/factory-domain/production/offstandard/rules'
+import { placeWords, switchPauseNote } from '@nexus/factory-domain/production/terminal/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides'
+import { readOperations } from '../scans/store'
+import { readRow } from '../terminal/store'
+import { pauseForSwitch } from '../terminal/switch'
 import { systemView } from '../scans/access'
 import { floorRecordSubjectFor, scanSubjectFor } from '../settings/subject'
 import { floorOf, refuse } from './access'
@@ -114,7 +120,27 @@ export async function floorStart(caller: CommandCaller, body: FloorStartBody, ke
         const subject = await floorRecordSubjectFor(tools.tx, { siteId: site.id, workerId: context.actorId, stationId: place.stationId })
         const running = await lockRunningBlock(tools.tx, context.tenantId, site.id, subject)
         if (running && running.codeId === code.id) throw new AlreadyRunning(running)
-        if (await runningStretchOf(tools.tx, context.tenantId, site.id, subject)) refuse(BUNDLE_RUNNING)
+        // owr-s5-ov-c3 (BLOCKS.md C22): a bundle running is a warning — "B-1 at Op 20 runs: pause it and start this?" — passed with a
+        // reason (the override kit, BUNDLE_RUNNING): the subject's own running work is paused first (terminal/switch.ts), then the block
+        // starts; the database's "no open block while a stretch runs" stays.
+        const runningId = await runningStretchOf(tools.tx, context.tenantId, site.id, subject)
+        if (runningId) {
+          const running = (await readRow(tools.tx, runningId))!
+          const operation = (await readOperations(tools.tx, running.workOrderId)).find((entry) => entry.id === running.workOrderOperationId)
+          const [bundle] = await tools.tx.bundle.findMany({ where: { id: running.bundleId }, select: { code: true } })
+          await passChecks(tools, [bundleRunningCheck(placeWords({ bundleCode: bundle?.code ?? '', operation: operation ?? { seq: 0, name: '' } }))], body.override)
+          await pauseForSwitch(tools, {
+            tenantId: context.tenantId,
+            subject,
+            running,
+            note: switchPauseNote(`off-standard time (${code.labelEn})`),
+            switchedTo: { offStandardCodeId: code.id },
+            actId: newId(),
+            actorId: context.actorId,
+            deviceId: context.deviceId,
+            deviceTime: occurredAt,
+          })
+        }
         let startedAt = believedTime(occurredAt, tools.now)
         let ended: BlockRow | null = null
         if (running) {

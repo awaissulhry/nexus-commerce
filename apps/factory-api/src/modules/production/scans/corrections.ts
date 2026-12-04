@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -8,12 +9,16 @@ import { PRODUCTION_SCAN_CORRECT } from '@nexus/factory-domain/production/scans/
 import { correctionApprovalRefusal, decidedRefusal, scrapReasonColumn, selfApprovalRefusal, standingScans, type DefectLine } from '@nexus/factory-domain/production/scans/rules'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { workerGateFor, workersAmong } from '../../people/privacy/worker-gate'
 import { bundleFlowOf } from '../bundles/flow'
 import { lockBundleForScan, readBundle } from '../bundles/store'
 import { floorOf, mayScan, officeOf, refuse, systemView } from './access'
 import { decideCorrectionRequest, lockCorrectionRequest, readCorrectionRequest, readCorrectionRequests, type CorrectionRequest, type CorrectionStatus } from './corrections-store'
 import { readDefects, writeDefects } from './defects-store'
+// owr-s5-ov-c3 (C38): the approval judged by the site's checks over the basket's route (STRICT: a reason; WARN: the team leaders told).
+import { correctionGuards } from './correction-guards'
+import { recordGuardsInCommand } from './hooks/guards'
 import { refuseIfHeld, requestView, scanEvent, scanView } from './scans'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-04a
 import { lockBundleScans, readBundleScans, readHeader, readOperations, readScan, readStations, scanWorkOrderLock, workerNames, workerUsers, type Reader, type ScanRow } from './store'
@@ -140,6 +145,7 @@ async function approvalFacts(db: Reader, request: CorrectionRequest, bundle: { r
   const target = scans.find((scan) => scan.id === request.scanId) ?? null
   // W2b B-W2b-10 hook (bundles/flow.ts): a split parent's correction is capped at its live garments.
   const flow = await bundleFlowOf(db, bundle, operations, standingScans(scans))
+  const counts = { good: request.goodQuantity, scrap: request.scrapQuantity, rework: request.reworkQuantity }
   const refusal = correctionApprovalRefusal({
     workOrder,
     bundle: { code: bundle.code, quantity: flow.quantity },
@@ -147,13 +153,16 @@ async function approvalFacts(db: Reader, request: CorrectionRequest, bundle: { r
     target,
     operations,
     scans,
-    counts: { good: request.goodQuantity, scrap: request.scrapQuantity, rework: request.reworkQuantity },
+    counts,
     lines: request.defects,
     targetLines: target ? ((await readDefects(db, [target.id])).get(target.id) ?? []) : [],
     status: request.status,
     approverInvolved: own,
+    // owr-s5-ov-c3 (BLOCKS.md C38): not W1's strict caps — the site's checks over the basket's route (./correction-guards.ts).
+    guarded: true,
   })
-  return { workOrder, operations, target, refusal }
+  const guards = refusal || !target ? null : await correctionGuards(db, { siteId: workOrder.siteId, workOrder, bundle: { id: bundle.id, code: bundle.code, quantity: flow.quantity }, operations, standing: flow.standing, target, counts })
+  return { workOrder, operations, target, refusal, guards }
 }
 
 /** A version sent with the decision still stands (the tablet's row): after the DECIDED_ALREADY check, which says more. */
@@ -172,15 +181,18 @@ interface Approved {
  * ONE command for either decider. On the floor every other check runs before the PIN, while the request waits. A request
  * decided already signs nothing, so it asks no PIN: `command` answers a repeat from its receipt, or refuses in words.
  */
-async function approveRequest<Answer>(caller: CommandCaller, named: CorrectionRequest, input: { readonly note?: string | undefined; readonly version?: number | undefined }, decider: Decider, options: DecisionOptions, answer: (approved: Approved) => Answer): Promise<Answer> {
+async function approveRequest<Answer>(caller: CommandCaller, named: CorrectionRequest, input: { readonly note?: string | undefined; readonly version?: number | undefined; readonly override?: OverrideInput | undefined }, decider: Decider, options: DecisionOptions, answer: (approved: Approved) => Answer): Promise<Answer> {
   const note = input.note?.trim() || null
   const own = await decidesOwn(named, decider)
   if (options.stepUp && named.status === 'PENDING') {
     const early = await caller.withClient(async (db) => {
       const bundle = await readBundle(db, named.bundleId)
-      return bundle ? (await approvalFacts(db, named, bundle, own)).refusal : null
+      return bundle ? await approvalFacts(db, named, bundle, own) : null
     })
-    if (early) refuse(early)
+    if (early?.refusal) refuse(early.refusal)
+    // owr-s5-ov-c3 (C38): the site's STRICT checks ask the team leader's reason BEFORE the PIN (the kit's 409, every check listed).
+    const held = overrideOutcome(early?.guards?.checks ?? [], input.override).refused
+    if (held.length > 0) throw new OverrideNeededError(held)
     options.stepUp()
   }
   const { result } = await command(caller, { name: 'production.approveScanCorrection', idempotencyKey: options.idempotencyKey, input: { requestId: named.id, note, ...(input.version === undefined ? {} : { version: input.version }) } }, async (tools: CommandTools) => {
@@ -195,8 +207,10 @@ async function approveRequest<Answer>(caller: CommandCaller, named: CorrectionRe
     await lockBundleScans(tx, decider.tenantId, request.siteId, request.bundleId)
     // W2a B-W2a-26 hook: a correction of a bundle or work order on hold waits for the hold's release.
     await refuseIfHeld(tools, request.bundleId, request.workOrderId)
-    const { workOrder, operations, target, refusal } = await approvalFacts(tx, request, locked.bundle, own)
+    const { workOrder, operations, target, refusal, guards } = await approvalFacts(tx, request, locked.bundle, own)
     if (refusal) refuse(refusal)
+    // owr-s5-ov-c3 (C38): STRICT findings passed with the approver's reason (the override kit: `overridden` on every audit row).
+    await passChecks(tools, guards?.checks ?? [], input.override)
     const id = newId()
     await tx.operationScan.create({
       data: {
@@ -231,6 +245,8 @@ async function approveRequest<Answer>(caller: CommandCaller, named: CorrectionRe
     const operation = operations.find((entry) => entry.id === request.workOrderOperationId)!
     tools.audit({ action: 'production.approveScanCorrection', recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, before: { scanId: target!.id, goodQuantity: target!.goodQuantity, scrapQuantity: target!.scrapQuantity, reworkQuantity: target!.reworkQuantity }, after: { correctsId: target!.id, requestId: request.id, goodQuantity: row.goodQuantity, scrapQuantity: row.scrapQuantity, reworkQuantity: row.reworkQuantity, decidedOn: decider.on }, reason: request.reason })
     tools.audit({ action: 'production.approveScanCorrection', recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { scanId: id, correctsId: target!.id, requestId: request.id, decidedOn: decider.on }, reason: request.reason })
+    // owr-s5-ov-c3 (C38): WARN findings — the correction counts, the team leaders are told (as a report: guards' flagged record).
+    if (guards && guards.flagged.length > 0) recordGuardsInCommand(tools, { cap: guards.cap, flagged: guards.flagged, overridden: [], override: null, traced: [], garments: 0 }, { scan: row, workOrder, bundleId: request.bundleId, operation })
     tools.emit(scanEvent(workOrder, row, operation.seq, decider.on))
     tools.emit({ type: 'production.scan_correction_decided', subject: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, payload: { workOrderId: workOrder.id, number: workOrder.number, requestId: request.id, scanId: target!.id, decision: 'APPROVED', correctionScanId: id } })
     return answer({ request: after, scan: row, operations, bundleCode: locked.bundle.code })
@@ -261,7 +277,7 @@ async function refuseRequest<Answer>(caller: CommandCaller, named: CorrectionReq
   return result
 }
 
-export async function approveCorrection(caller: CommandCaller, requestId: string, body: { readonly note?: string | undefined }, idempotencyKey?: string) {
+export async function approveCorrection(caller: CommandCaller, requestId: string, body: { readonly note?: string | undefined; readonly override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const named = await officeRequest(caller, requestId)
   return approveRequest(caller, named, body, officeDecider(caller), { idempotencyKey }, ({ request, scan, operations, bundleCode }) => ({ request: requestView(request), scan: scanView(scan, operations, bundleCode, request.defects) }))
 }
@@ -277,7 +293,7 @@ export async function refuseCorrection(caller: CommandCaller, requestId: string,
 const decidedOnTablet = (request: CorrectionRequest) => ({ id: request.id, status: request.status, correctionScanId: request.correctionScanId })
 
 /** POST /production/scans/floor/corrections/:requestId/approve: the CORRECTION scan posts in this command. */
-export async function floorApproveCorrection(caller: CommandCaller, requestId: string, body: { readonly version: number; readonly note?: string | undefined }, options: DecisionOptions) {
+export async function floorApproveCorrection(caller: CommandCaller, requestId: string, body: { readonly version: number; readonly note?: string | undefined; readonly override?: OverrideInput | undefined }, options: DecisionOptions) {
   const { context, request } = await floorRequest(caller, requestId)
   return approveRequest(caller, request, body, await floorDecider(caller, context), options, (approved) => decidedOnTablet(approved.request))
 }

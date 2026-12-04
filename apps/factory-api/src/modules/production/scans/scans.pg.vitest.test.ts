@@ -511,9 +511,8 @@ describe('a correction (MES-096): asked by the one who took it, approved by anot
     // Same counts and reason: nothing to correct.
     const same = await askCorrection('sew1', sewn.id, { good: 4, scrap: [{ reason: 'STAIN', quantity: 1 }], reason: 'Counted again' })
     expect(refusalOf(same.json().error)).toBe('refusal/SAME_COUNTS')
-    // Inspection took 4: the sewing good may not fall below it.
-    const less = await askCorrection('sew1', sewn.id, { good: 3, scrap: [{ reason: 'STAIN', quantity: 2 }], reason: 'Two stains' })
-    expect(refusalOf(less.json().error)).toBe('refusal/LESS_THAN_TAKEN')
+    // owr-s5-ov-c3 (pin moved; C38): fewer good than inspection took (4) is no longer refused at the ask (LESS_THAN_TAKEN): the ask is a
+    // request, and its approval is judged by the site's checks (corrections-floor.pg: STRICT asks the approver's reason, WARN tells).
     const asked = await askCorrection('sew1', sewn.id, { good: 5, reason: 'The stain came off with cleaning', occurredAt: deviceAt(2000) })
     expect(asked.statusCode, asked.body).toBe(201)
     request = asked.json().request

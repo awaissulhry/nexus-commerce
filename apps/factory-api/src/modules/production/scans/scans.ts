@@ -1,4 +1,5 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -9,7 +10,9 @@ import {
   clockCheck,
   correctionAskRefusal,
   isOpen,
+  isOwn,
   normaliseDefects,
+  notYoursCheck,
   operationFor,
   otherWorkerRefusal,
   reportDecision,
@@ -27,8 +30,9 @@ import {
 } from '@nexus/factory-domain/production/scans/rules'
 import type { ScanSubject } from '@nexus/factory-domain/production/settings/monitoring'
 import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { FloorContext, OfficeContext } from '../../../core/context'
-import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { serverClock } from '../../../core/time'
 import { floorReadinessFor } from '../../../platform/privacy/read'
 import { bundleFlowOf } from '../bundles/flow'
@@ -149,6 +153,8 @@ export interface AskInput {
   readonly rework?: readonly DefectInput[] | undefined
   readonly reason: string
   readonly occurredAt?: string | undefined
+  /** owr-s5-ov-c3 (C37): online only — NOT_YOURS passed with a reason (a team leader asks for the person who took the report). */
+  readonly override?: OverrideInput | undefined
 }
 
 export type BatchItem =
@@ -747,11 +753,16 @@ async function ask(caller: CommandCaller, session: Session, input: AskInput): Pr
   const deviceTime = deviceTimeOf(input.occurredAt)
   const stationId = await stationOf(caller, session)
   const counts = { good: input.good, scrap: normal.scrap, rework: normal.rework }
+  // owr-s5-ov-c3 (BLOCKS.md C37): a team leader (production.scan.behalf at the work order's site: the right to work for someone who
+  // could not) asks a correction of ANOTHER person's report, online, with a reason (the override kit, NOT_YOURS). Four eyes stay: the
+  // asker and the one who took the scan decide nothing of it (corrections.ts, the request's trigger). Offline: as before.
+  const forOther = session.mode === 'online' && can(actorOf(context), PRODUCTION_SCAN_BEHALF, { companyId: workOrder.companyId, siteId: workOrder.siteId })
+  const { override: _override, ...asked } = input
   return judged(
     async () => {
       const { result, replayed } = await command(
         caller,
-        { name: 'production.askScanCorrection', idempotencyKey: keyOf(context, input.clientScanId), input: { ...input, scanId: target.id, lines: normal.lines }, ...(deviceTime ? { deviceTime } : {}) },
+        { name: 'production.askScanCorrection', idempotencyKey: keyOf(context, input.clientScanId), input: { ...asked, scanId: target.id, lines: normal.lines }, ...(deviceTime ? { deviceTime } : {}) },
         async (tools) => {
           const { tx } = tools
           await scanWorkOrderLock(tx, context.tenantId, target.workOrderId)
@@ -772,6 +783,8 @@ async function ask(caller: CommandCaller, session: Session, input: AskInput): Pr
           }
           // W2b B-W2b-10 hook (bundles/flow.ts): a split parent's correction is capped at its live garments.
           const flow = await bundleFlowOf(tx, bundle, operations, standingScans(scans))
+          const viewer = { scanSubject, workerId: context.actorId, stationId }
+          const standingTarget = scans.find((scan) => scan.id === target.id) ?? null
           const refusal = correctionAskRefusal({
             workOrder: current,
             bundle: { code: bundle.code, quantity: flow.quantity },
@@ -782,10 +795,17 @@ async function ask(caller: CommandCaller, session: Session, input: AskInput): Pr
             counts,
             lines: normal.lines,
             targetLines: facts.targetLines,
-            viewer: { scanSubject, workerId: context.actorId, stationId },
+            viewer,
             pending: facts.pending,
+            forOther,
+            // owr-s5-ov-c3 (BLOCKS.md C38, a BUG): the ask is a request, not a count — W1's strict caps no longer refuse it; the
+            // approval judges it by the site's checks over the basket's route (./correction-guards.ts).
+            guarded: true,
           })
           if (refusal) refuse(refusal)
+          // owr-s5-ov-c3 (C37): another person's report — the warning, passed with a reason, after every other check.
+          const onBehalf = standingTarget !== null && !isOwn(standingTarget, viewer)
+          if (onBehalf) await passChecks(tools, [notYoursCheck(viewer)], input.override)
           const request: CorrectionRequest = {
             id: newId(),
             companyId: current.companyId,
@@ -814,7 +834,7 @@ async function ask(caller: CommandCaller, session: Session, input: AskInput): Pr
           }
           await insertCorrectionRequest(tools, request)
           await resolveRefusals(tx, tools.now, { deviceId: context.deviceId, clientScanId: input.clientScanId, requestId: request.id })
-          tools.audit({ action: 'production.askScanCorrection', recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { requestId: request.id, scanId: target.id, bundleId: target.bundleId }, reason: request.reason })
+          tools.audit({ action: 'production.askScanCorrection', recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { requestId: request.id, scanId: target.id, bundleId: target.bundleId, ...(onBehalf ? { onBehalf: true } : {}) }, reason: request.reason })
           tools.emit({
             type: 'production.scan_correction_requested',
             subject: current.id,

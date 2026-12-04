@@ -10,7 +10,9 @@ import { isApiError, issuePath, type ApiError } from '../../../lib/api/errors'
  * (the floor's writes need one; the screen keeps the key of a retried action so a resend is answered, never applied
  * twice). A rule's refusal is a 409 whose issue path is `refusal/<CODE>` (or `checks/<CODE>` for a release), with the
  * API's words and, for some modules, `fix` (or `checks/<CODE>/fix`): the screen shows its own words for a code it knows,
- * else the API's.
+ * else the API's. owr-s5-ov-c3: the override kit's warning, `override/<CODE>` (a business stop now passed with a reason: OTHER_RUNNING,
+ * BUNDLE_RUNNING, NOT_YOURS, a correction's checks …), is read the same way, so the floor keeps today's words for it until its screen
+ * offers "Do it anyway" (no new button here).
  */
 
 export type TaskProblem =
@@ -43,9 +45,9 @@ export interface TaskRefusal {
 
 export type TaskOutcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problem: TaskProblem }
 
-const REFUSAL_PATH = /^(?:refusal|checks)\/([A-Z][A-Z0-9_]*)$/
+const REFUSAL_PATH = /^(?:refusal|checks|override)\/([A-Z][A-Z0-9_]*)$/
 
-/** A rule's refusals in an error's issues, in order: `refusal/<CODE>` or `checks/<CODE>`, each with its fix. */
+/** A rule's refusals in an error's issues, in order: `refusal/<CODE>`, `checks/<CODE>` or `override/<CODE>`, each with its fix. */
 export function refusalsOf(error: ApiError): TaskRefusal[] {
   const issues = error.issues
   const found: TaskRefusal[] = []
