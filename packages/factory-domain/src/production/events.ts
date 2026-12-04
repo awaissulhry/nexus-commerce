@@ -1042,4 +1042,14 @@ export const events = [
     }),
     live: { permission: 'workorders.view', floor: 'floor.work', fields: ['workOrderId', 'bundleId'] },
   }),
+  // owr-ov-c5 (BLOCKS.md C64; the Owner's override rule of 12-03/04): a note from the floor, posted anyway with a reason, opened the work
+  // order's thread the office had closed (apps/factory-api floornotes/notes.ts): the office is told, its screens read the thread again.
+  // Ids only: never the reason, the words, a person or a device.
+  defineEvent({
+    type: 'production.floor_thread_reopened',
+    context: 'production',
+    description: "A note from the floor, posted anyway with a reason, opened the work order's thread that was closed in the office.",
+    payload: z.strictObject({ workOrderId: z.uuid(), number: z.string(), siteId: z.uuid(), partyId: livePartyId(), threadId: z.uuid(), messageId: z.uuid() }),
+    live: { permission: 'workorders.view', fields: ['workOrderId', 'number', 'threadId', 'messageId'] },
+  }),
 ] as const
