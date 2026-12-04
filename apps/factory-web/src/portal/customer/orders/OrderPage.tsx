@@ -115,7 +115,7 @@ import { askCellsOf, sizesFromText } from '../../../lib/orders-sheet/rows' // ow
 // ---- end owb-po6.1
 // ---- owr-s2-19 step 2 ("Open big"): a line's design file in the ONE file viewer (S1's: called, never copied)
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
-import { useMockupBig } from './mockup-big'
+import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b: moved to lib
 import { useMockupSheets } from './mockup-sheets' // owr-s2-where: the lines' design pages drawn on the Overview's stage
 // ---- end owr-s2-19
 // ---- owb-po6.2: the money read and "I paid: tell the factory…"

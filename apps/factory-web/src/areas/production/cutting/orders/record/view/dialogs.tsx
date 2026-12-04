@@ -13,6 +13,7 @@ import {
   allocateGoHeld,
   allocateHeld,
   allowedRolls,
+  concededOf,
   decimalText,
   openLines,
   ORDERS_NAMESPACE,
@@ -58,7 +59,11 @@ export function RollsDialog({ record, model, layId, actions }: { record: CutOrde
     const RollCell = ({ data }: ICellRendererParams<RollCandidate>) =>
       data ? (
         <span className="fw-ct-cell">
-          <span className="fw-ct-code">{data.code}</span>
+          <span className="fw-ct-inline">
+            <span className="fw-ct-code">{data.code}</span>
+            {/* owr-ov-c5c6-web (C61; the lead's rule 2026-12-04): a roll offered under a quality concession keeps saying why it is held. */}
+            {concededOf(data) && <Tag tone="warning">{t(`refusal.${concededOf(data)}`)}</Tag>}
+          </span>
           <span className="fw-ct-sub">{[data.lot.code, data.lot.dyeBatch, data.location?.code].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
@@ -142,7 +147,7 @@ export function RollsDialog({ record, model, layId, actions }: { record: CutOrde
           <>
             <div className="fw-ct-card-head">
               <h3 className="fw-ct-h3">{t('rolls.candidates')}</h3>
-              <Button size="sm" heldReason={proposal.length === 0 ? t('rolls.noProposal') : null} onClick={() => setPicked(allowedRolls(proposal.map((roll) => roll.id), candidates.rolls, lay, record.cutOrder.number))}>
+              <Button size="sm" heldReason={proposal.length === 0 ? t('rolls.noProposal') : null} onClick={() => setPicked(allowedRolls(proposal.map((roll) => roll.id), candidates.rolls, lay, record.cutOrder.number, model.can.passMix))}>
                 {t('rolls.useProposal')}
               </Button>
             </div>
@@ -156,8 +161,8 @@ export function RollsDialog({ record, model, layId, actions }: { record: CutOrde
               columns={columns}
               count={t('rolls.count', { count: candidates.rolls.length })}
               listKey={null}
-              selection={{ selected: picked, onChange: (ids) => setPicked(allowedRolls(ids, candidates.rolls, lay, record.cutOrder.number)), actions: <SelectionLabel>{t('rolls.picked', { count: pickedRolls.length, plies: given })}</SelectionLabel> }}
-              isRowSelectable={(roll) => say(rollHeld(roll, lay, pickedRolls, record.cutOrder.number))}
+              selection={{ selected: picked, onChange: (ids) => setPicked(allowedRolls(ids, candidates.rolls, lay, record.cutOrder.number, model.can.passMix)), actions: <SelectionLabel>{t('rolls.picked', { count: pickedRolls.length, plies: given })}</SelectionLabel> }}
+              isRowSelectable={(roll) => say(rollHeld(roll, lay, pickedRolls, record.cutOrder.number, model.can.passMix))}
               state={candidates.rolls.length === 0 ? <EmptyState title={t('rolls.empty.title')} description={t('rolls.empty.body')} /> : undefined}
             />
             <p className="fw-ct-hint">{t('rolls.rule')}</p>

@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import type { CheckResult } from '../../core/overrides'
 import { decimalOf } from '../../product/units/units'
 import { REASON_CODE } from '../scans/reasons'
 
@@ -145,9 +146,16 @@ export interface CallRefusal {
 
 const refusal = (code: string, message: string, fix: string): CallRefusal => Object.freeze({ code, message, fix })
 
+/**
+ * owr-ov-c5 (BLOCKS.md C52; the Owner's override rule of 12-03/04): a call for another station than the sender's own. Anyone may send
+ * it with a reason (floor.work: the caller's own act, no PIN); the team leader needs none (MES-137 "the lead requests extra material").
+ * The call's audit row says where it was sent from (apps/factory-api calls/station.ts `sentFromStationId`). Before: a refusal,
+ * "Only a team leader calls for another station."
+ */
+export const otherStationCheck = (): CheckResult => ({ code: 'OTHER_STATION', words: 'This call goes to another station than yours. Say why.', overridable: true })
+
 export const CALL_REFUSALS = Object.freeze({
   NO_STATION: refusal('NO_STATION', 'This tablet stands at no station, so a call cannot say where help is needed.', 'An administrator places the tablet at a station (Admin › Devices); call out loud or use the line lamp meanwhile.'),
-  OTHER_STATION: refusal('OTHER_STATION', 'Only a team leader calls for another station.', "Call from that station's own tablet, or ask the team leader."),
   TYPE_INACTIVE: refusal('TYPE_INACTIVE', 'This kind of call is switched off at the site.', 'Pick another tile, or ask the office to switch it on again (Floor rules & codes).'),
   NOT_THIS_STATION: refusal('NOT_THIS_STATION', 'This call was sent from another station: only that station closes it here.', 'A team leader or the office answers it from the line view or Help calls.'),
   SOLVED: refusal('SOLVED', 'This call is solved already.', 'Send a new call if help is still needed.'),

@@ -118,7 +118,11 @@
   "photo": {
     "title": "Foto · {code}",
     "saved": "Foto salvata. L'ufficio la vede.",
-    "offline": "Serve la rete. Una foto non può aspettare sul telefono: scattala quando torna la rete."
+    "offline": "Serve la rete. Una foto non può aspettare sul telefono: scattala quando torna la rete.",
+    "send": "Invia la foto",
+    "anyway": {
+      "THREAD_CLOSED": "L'ufficio ha chiuso le note di questo ordine. Invia comunque: la foto le riapre e l'ufficio viene avvisato."
+    }
   },
   "photoKit": {
     "startCamera": "Avvia la fotocamera",

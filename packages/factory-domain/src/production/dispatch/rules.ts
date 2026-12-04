@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import type { BusinessDate } from '../../core/time'
 import { sideBySide } from '../../product/routing/parallel'
 import type { FloorRuleMode } from '../settings/floor-rules'
@@ -53,6 +54,16 @@ export const DISPATCH_REFUSALS = Object.freeze({
   SEQUENCE_ORDER: refusal('SEQUENCE_ORDER', 'This order puts an operation before the one it follows: this site keeps a strict sequence.', 'Put the earlier operation first.'),
   STALE: refusal('STALE', 'This assignment changed since you read it.', 'Read the board again.'),
 })
+
+/**
+ * owr-s5-ov-c4 (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C49; the Owner's override rule of 12-03/04) — work given or moved to a
+ * station whose work centre is not the operation's ("covering another line") is a WARNING passed with a reason by who may dispatch
+ * (production.dispatch.manage): the override kit's code WRONG_WORK_CENTRE, today's refusal words with the station's code. An inactive
+ * station and a line with no station for the work stay refusals.
+ */
+export const WRONG_WORK_CENTRE_CODE = 'WRONG_WORK_CENTRE'
+
+export const wrongWorkCentreCheck = (stationCode: string): CheckResult => ({ code: WRONG_WORK_CENTRE_CODE, words: `${DISPATCH_REFUSALS.WRONG_WORK_CENTRE.message} (${stationCode})`, overridable: true })
 
 /** A row of the day, as the rules read it. */
 export interface AssignmentFacts {

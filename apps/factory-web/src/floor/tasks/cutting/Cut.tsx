@@ -22,8 +22,10 @@ import {
   anywayReady,
   areaUsed,
   cardCheck,
+  cutExtraOf,
   cutLines,
   draftLines,
+  extraOffered,
   hasThicknessSpec,
   isAreaUom,
   isUsedUp,
@@ -87,6 +89,8 @@ interface AnywayState {
   readonly clientEventId: string
   readonly cellId: string
   readonly kinds: readonly CutWarningKind[]
+  /** owr-ov-c5c6-web (BLOCKS C58): "Cut extra" — the size picked had nothing left when the pop-up opened. */
+  readonly extra: boolean
 }
 
 const MEMORY = {
@@ -329,6 +333,8 @@ export function FloorCut() {
   const pickedSize = sizes.find((size) => size.id === picked) ?? null
   const stops = Boolean(card && card.standing.length > 0)
   const held = card ? anywayHeld({ online, waiting, needsMeasure: card.needsMeasure, picked: pickedSize, photoMissing }) : null
+  // owr-ov-c5c6-web (BLOCKS C58): on a card that does not stop, "Cut anyway" for "Cut extra" on a size with nothing left.
+  const extraOpen = Boolean(card) && extraOffered({ stops, picked: pickedSize, draft: draft.length })
 
   /** What every cut of this hide carries (B-W2b-110): the photo taken before it (once), the thickness measured here (always). */
   const extrasOf = useCallback((): Pick<CutBody, 'photoFileId' | 'measuredThicknessMm'> => ({ ...(photoFileId ? { photoFileId } : {}), ...(measured ? { measuredThicknessMm: measured } : {}) }), [photoFileId, measured])
@@ -421,8 +427,9 @@ export function FloorCut() {
 
   // ---- B-W2b-110: "Cut anyway": online, the lead's PIN goes with the first set, under the cut's one client id ----------------
   const openAnyway = () => {
-    if (!card || !stops || held || !picked) return feedback('warning')
-    setAnyway({ reasonCode: null, words: '', lead: null, picking: false, busy: false, problem: null, clientEventId: newIdempotencyKey(), cellId: picked, kinds: card.standing })
+    if (!card || !(stops || extraOpen) || held || !picked) return feedback('warning')
+    // owr-ov-c5c6-web (C58): a size with nothing left — the lead signs "Cut extra" (and what stands, possibly nothing).
+    setAnyway({ reasonCode: null, words: '', lead: null, picking: false, busy: false, problem: null, clientEventId: newIdempotencyKey(), cellId: picked, kinds: card.standing, extra: cutExtraOf(pickedSize) })
   }
 
   const signAnyway = async (pin: string) => {
@@ -437,6 +444,7 @@ export function FloorCut() {
       reasonCode,
       ...(anyway.words.trim() ? { note: anyway.words.trim() } : {}),
       warnings: anyway.kinds,
+      ...(anyway.extra ? { extra: true } : {}),
     })
     const hideKey = `${codeKey(hide.hide.code)}|${workOrderId}`
     if (!answer.ok) {
@@ -478,7 +486,9 @@ export function FloorCut() {
       setView((current) => (current?.workOrder.id === workOrderId ? result.value : current))
     })
     await checkHide(hide.hide.code, workOrderId)
-    setNotice({ tone: 'success', text: t('anyway.done', { kinds: kindsWords(t, answer.value.override?.overrides ?? anyway.kinds) }) })
+    // owr-ov-c5c6-web (C58): "Cut extra" is named beside the warnings signed (possibly none); its set is one more than the size's garments.
+    const kinds = [kindsWords(t, answer.value.override?.overrides ?? anyway.kinds), ...(anyway.extra ? [t('anyway.extraKind')] : [])].filter(Boolean).join(', ')
+    setNotice({ tone: 'success', text: anyway.extra ? t('anyway.doneExtra', { kinds, size: sizeLabel }) : t('anyway.done', { kinds }) })
   }
 
   // ---- B-W2b-110: the photo of the hide (online) and the thickness at the table --------------------------------------------
@@ -851,6 +861,7 @@ export function FloorCut() {
           workOrderNumber: entry.number,
           size: sizes.find((size) => size.id === anyway.cellId)?.label ?? '',
           warnings: standingWarnings({ warnings: card.warnings, standing: anyway.kinds }),
+          extra: anyway.extra,
           measuredMm: measured,
           reasonCode: anyway.reasonCode,
           words: anyway.words,
@@ -886,6 +897,8 @@ export function FloorCut() {
         timeZone: DEFAULT_TIME_ZONE,
         // B-W2b-110
         stopped: stage === 'check' && stops ? { held, waiting } : null,
+        // owr-ov-c5c6-web (C58): the clean card's "Cut anyway" for "Cut extra" (a size with nothing left picked).
+        extra: stage === 'check' && extraOpen ? { held, waiting } : null,
         photoFirst: photoMissing,
         measure: stage === 'measure' ? { value: measureValue, problem: measureOf(measureValue).problem } : null,
         photoStep: stage === 'photo' ? { ...photoStep, held: online ? null : 'offline' } : null,

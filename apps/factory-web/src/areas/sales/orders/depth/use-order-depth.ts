@@ -1,7 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { downloadLink } from '../../../../record-panels/api'
 import { storeUrl } from '../../../../record-panels/store'
 import type { OfficeSession } from '../../../../lib/session/session'
@@ -96,6 +98,8 @@ export interface OrderDepthModel {
   send: SendState | null
   /** F-OC-203: the "Ask {customer}…" window's state; absent: not open. */
   askRevision?: AskRevisionState | null
+  /** owr-ov-a5 (BLOCKS A29): another person's request — the override kit's "Do it anyway…" window with its warnings; absent: closed. */
+  withdrawAnyway?: { readonly warnings: readonly OverrideWarning[] } | null
 }
 
 export interface OrderDepthActions {
@@ -104,6 +108,9 @@ export interface OrderDepthActions {
   onSeason?: () => void
   onAsk?: () => void
   onWithdraw?: () => void
+  /** owr-ov-a5 (BLOCKS A29): take another person's request back with the reason; close the window. */
+  onWithdrawAnyway?: (override: OverrideInput) => void
+  onCloseWithdrawAnyway?: () => void
   onMakeConfirmation?: () => void
   onSend?: () => void
   /** TH-0 follow-up (B-TH-004): the "Send outside this customer" tick. */
@@ -177,6 +184,7 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
   const [dialog, setDialog] = useState<DepthDialog | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Phrase | null>(null)
+  const [withdrawAnyway, setWithdrawAnyway] = useState<{ readonly warnings: readonly OverrideWarning[] } | null>(null) // owr-ov-a5 (A29)
   const [notice, setNotice] = useState<OrderDepthModel['notice']>(null)
   const [seasons, setSeasons] = useState<Season[] | null>(null)
   const [send, setSend] = useState<SendState | null>(null)
@@ -288,17 +296,43 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
       const now = dialogRef.current
       if (now?.kind !== 'ask' || !order) return
       void write(async (key) => {
-        await askApproval(api, order.id, now.note.trim() || null, key)
+        const answer = await askApproval(api, order.id, now.note.trim() || null, key)
         againApproval()
-      }, { key: 'notice.asked' })
+        // owr-ov-a5 (BLOCKS A28): no rule asks a yes any more — the order went on (read again), or still waits for what holds it.
+        if (answer.confirmed) {
+          input.onReload()
+          setNotice({ tone: 'success', words: { key: 'notice.noRuleConfirmed' } })
+        } else if (answer.waitsFor) setNotice({ tone: 'info', words: { key: answer.waitsFor === 'CREDIT' ? 'notice.noRuleCredit' : 'notice.noRuleMeasures' } })
+        else setNotice({ tone: 'success', words: { key: 'notice.asked' } })
+      }, null)
     },
     onWithdraw: () => {
       if (!order) return
       void write(async (key) => {
-        await withdrawApproval(api, order.id, key)
+        // owr-ov-a5 (BLOCKS A29): another person's request — the kit's 409 opens "Do it anyway…" (the dialog closes; a new key then).
+        const done = await withdrawApproval(api, order.id, key).then(
+          () => true,
+          (error: unknown) => {
+            const warnings = overrideWarningsOf(error)
+            if (!warnings) throw error
+            setWithdrawAnyway({ warnings })
+            return false
+          },
+        )
+        if (!done) return
+        againApproval()
+        setNotice({ tone: 'success', words: { key: 'notice.withdrawn' } })
+      }, null)
+    },
+    onWithdrawAnyway: (override) => {
+      if (!order) return
+      void write(async (key) => {
+        await withdrawApproval(api, order.id, key, override)
+        setWithdrawAnyway(null)
         againApproval()
       }, { key: 'notice.withdrawn' })
     },
+    onCloseWithdrawAnyway: () => setWithdrawAnyway(null),
     onMakeConfirmation: () => {
       if (!order) return
       void write(async (key) => {
@@ -394,6 +428,7 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
       notice,
       send: send ? { ...send, pdf: send.pdf ?? confirmationPdf?.value ?? null } : null,
       askRevision: dialog?.kind === 'askRevision' ? askRevision : null, // F-OC-203
+      withdrawAnyway, // owr-ov-a5 (A29)
     },
     actions: { ...actions, onRetry: (part) => (part === 'confirmation' ? (againConfirmation(), againPdf()) : actions.onRetry?.(part)) },
   }

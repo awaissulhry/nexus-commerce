@@ -23,12 +23,14 @@ const WARNING = '0190a000-0000-7000-8000-0000000000f1'
 const BRAND_A = '0190a000-0000-7000-8000-0000000000e1'
 const BRAND_B = '0190a000-0000-7000-8000-0000000000e2'
 
-const TYPES = ['production.basket_flag_changed', 'production.basket_late_told'] as const
+// owr-s5-ov-c4 (BLOCKS.md C41): + the quality inspector's send back (the team leader is told), the same contract.
+const TYPES = ['production.basket_flag_changed', 'production.basket_late_told', 'production.basket_sent_back'] as const
 const definitionOf = (type: (typeof TYPES)[number]) => EVENT_CATALOGUE.get(type, 1)
 
 const FLAG = { workOrderId: WO, partyId: BRAND_A, bundleIds: [B1, B2], kind: 'FIRST', on: true }
 const LATE = { workOrderId: WO, partyId: BRAND_A, warningId: WARNING, bundleId: null, bundleIds: [B1, B2] }
-const PAYLOAD: Record<(typeof TYPES)[number], Record<string, unknown>> = { 'production.basket_flag_changed': FLAG, 'production.basket_late_told': LATE }
+const SENT_BACK = { workOrderId: WO, partyId: BRAND_A, groupId: WARNING, bundleIds: [B1] }
+const PAYLOAD: Record<(typeof TYPES)[number], Record<string, unknown>> = { 'production.basket_flag_changed': FLAG, 'production.basket_late_told': LATE, 'production.basket_sent_back': SENT_BACK }
 
 /** Keys that would name a person, a device, a reason or a customer in words: never on these events. */
 const NOT_ON_A_FLOOR_EVENT = ['workerId', 'employeeId', 'deviceId', 'userId', 'actorId', 'reason', 'days', 'name', 'customerCode', 'code', 'words']
@@ -93,6 +95,10 @@ describe('owr-s5-2 — the two live basket events (contract)', () => {
     const late = definitionOf('production.basket_late_told')
     expect(late.payload.safeParse({ ...LATE, bundleId: B1, bundleIds: [B1] }).success).toBe(true)
     expect(late.payload.safeParse({ ...LATE, bundleId: 'B-0431' }).success).toBe(false)
+    // owr-s5-ov-c4 (C41): a send back names its act and at least one basket.
+    const sent = definitionOf('production.basket_sent_back')
+    expect(sent.payload.safeParse({ ...SENT_BACK, bundleIds: [] }).success).toBe(false)
+    expect(sent.payload.safeParse({ ...SENT_BACK, groupId: 'B-0431' }).success).toBe(false)
   })
 })
 

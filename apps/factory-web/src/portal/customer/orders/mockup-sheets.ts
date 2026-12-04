@@ -12,7 +12,7 @@ import type { MockupSheet, MockupSheets } from '../../../lib/mockup-view/MockupV
  * a PDF, a JPG or a PNG — with the FRONT and the BACK on ONE page … a mockup box keeps the page's own shape and shows the WHOLE page") —
  * the portal draws each line's design page itself on the Overview's stage and strip, as the office does: the line's OWN `mockup.fileId`
  * (owr-s2-9c: its newest ARTWORK file shared with THIS customer, available, past the content wall — the file "Open big" opens), read
- * through the files' own route and walls (GET /files/:fileId/download, the 60-second address, as mockup-big.ts) — no new reader. A PDF's
+ * through the files' own route and walls (GET /files/:fileId/download, the 60-second address, as lib/order-lines/mockup-big.ts) — no new reader. A PDF's
  * first page is drawn about 640 px wide (lib/pdf pdfPageImage: a data address), a picture is shown as it is (an object address); each with
  * its own shape. Once each; a file no browser draws (an .ai, a .psd) or a failed read is 'failed' — the stage then keeps the line's FRONT /
  * BACK pair or its one picture — never asked again by itself. The container calls it; the view draws the answer.

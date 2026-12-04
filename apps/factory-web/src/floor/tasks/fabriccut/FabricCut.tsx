@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback, type FeedbackKind } from '@nexus/ui/floor'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLiveChanges } from '../../../record-panels/live'
 import { zxingCamera } from '../../camera'
@@ -10,8 +11,10 @@ import { useFloorKeys } from '../../keys'
 import { isTrolleyLabel, readScan } from '../../scan/scan-model'
 import { AsOfMemory, codeKey } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
+import { floorStepUp } from '../shared/step-up' // owr-ov-c5c6-web (C61): the person's PIN after the reason
 import type { TaskProblem } from '../shared/task-api'
 import {
+  addRollAnyway,
   addRollOrKeep,
   confirmFabric,
   countOrKeep,
@@ -33,6 +36,7 @@ import {
   trolleyOrKeep,
   undoRollOrKeep,
   type LayView,
+  type RollBody,
   type OpenTrolleys,
   type RecutsWaiting,
   type TicketCard,
@@ -40,7 +44,7 @@ import {
   type TrolleyMove,
   type WaitingTicket,
 } from './api'
-import { applyKeptCount, applyKeptRoll, applyKeptUndo, countProblem, fabricBody, fabricScan, fabricStart, isTrolleyCode, rollBody, rollDraftOf, rollHeld, sameCode, sendHeld, stepOf, toggleMissing, trolleyCodeOf } from './model'
+import { applyKeptCount, applyKeptRoll, applyKeptUndo, countProblem, fabricBody, fabricScan, fabricStart, isTrolleyCode, rollAnywayOf, rollBody, rollDraftOf, rollHeld, sameCode, sendHeld, stepOf, toggleMissing, trolleyCodeOf, type RollDraft } from './model'
 import { FabricCutView, type FabricAction, type FabricStep, type Wrong } from './view/FabricCutView'
 // F-SA-247: an order change on a work order of the ticket opens before its lay is started, once per tablet ("Got it" never sent).
 import { useOrderChangeGate } from '../mywork/use-order-change-gate'
@@ -60,6 +64,10 @@ import type { DoneLine } from './view/parts'
  *   kept          what this tablet read this visit (the tickets, cards, lays, recuts, trolleys) opens offline with its as-of time
  * Live: cut_ticket / lay / ply_run / cut_consumption / recut_ticket / cut_issue / secondary_process changes read the screen again.
  * Never a person, never money.
+ * owr-ov-c5c6-web (design/finish-audit-2026-12-03 BLOCKS C61; owr-ov-c6's server): a roll the office stops with the override kit's
+ * warnings (a quality concession a signed-in quality inspector or production manager may give) keeps the roll as it was sent (its body,
+ * its client id) and opens the floor's "Do it anyway…"; Add roll sends it again ONLINE with the reason (never queued); the office then
+ * asks the person's PIN (403 stepUp → POST /floor/step-up) and the same roll goes once more. Who may not pass it reads the refusal.
  */
 
 const WAITING = new AsOfMemory<readonly WaitingTicket[]>(1)
@@ -93,6 +101,8 @@ export function FloorFabricCut() {
   const [done, setDone] = useState<Done | null>(null)
   const [notice, setNotice] = useState<TaskProblem | null>(null)
   const acting = useRef(false)
+  // owr-ov-c5c6-web (C61): the roll the office stopped with the kit's warnings, as it was sent, and the reason once given.
+  const heldRoll = useRef<{ readonly layId: string; readonly body: RollBody; readonly clientEventId: string; readonly draft: RollDraft; readonly override: OverrideInput | null } | null>(null)
   const shown = useRef(step)
   shown.current = step
   const taken = useRef(false)
@@ -377,25 +387,38 @@ export function FloorFabricCut() {
       await openSpread(answer.value)
     })
 
+  /** The roll on the lay as the office answered it: the strip says so, the next roll's scan follows. */
+  const rollAdded = (now: Extract<FabricStep, { kind: 'spread' }>, layId: string, draft: RollDraft, value: LayView) => {
+    LAYS.keep(layId, value)
+    feedback(value.warnings && value.warnings.length > 0 ? 'warning' : 'success')
+    setDone({ kind: 'roll', code: draft.code, count: value.rolls.find((row) => row.code === draft.code)?.plies ?? 0, queued: null })
+    setStep({ ...now, lay: value, asOf: null, draft: null, field: 'plies', busy: false, warnings: (value.warnings ?? []).map((warning) => warning.code), wrong: null, anyway: null, pin: null })
+  }
+
   const addRoll = () =>
     once(async () => {
       const now = shown.current
-      if (now.kind !== 'spread' || !now.lay || !now.draft) return
+      if (now.kind !== 'spread' || !now.lay || !now.draft || now.anyway || now.pin) return
       const { lay, draft } = now
       if (rollHeld(draft, lay.spread.needed)) return void feedback('warning')
       setNotice(null)
       setStep({ ...now, busy: true })
-      const sent = await addRollOrKeep(api, queue, online, deviceId, lay.lay.id, rollBody(draft))
+      // owr-ov-c5c6-web (C61): the roll's id made here — a roll stopped with the kit's warnings is sent again under it.
+      const body = rollBody(draft)
+      const clientEventId = newIdempotencyKey()
+      const sent = await addRollOrKeep(api, queue, online, deviceId, lay.lay.id, body, clientEventId)
       if (sent.answer) {
         if (!sent.answer.ok) {
+          const warnings = rollAnywayOf(sent.answer.problem)
+          if (warnings) {
+            heldRoll.current = { layId: lay.lay.id, body, clientEventId, draft, override: null }
+            feedback('warning')
+            return setStep({ ...now, busy: false, anyway: { warnings } })
+          }
           refused(sent.answer.problem)
           return setStep({ ...now, busy: false })
         }
-        const value = sent.answer.value
-        LAYS.keep(lay.lay.id, value)
-        feedback(value.warnings && value.warnings.length > 0 ? 'warning' : 'success')
-        setDone({ kind: 'roll', code: draft.code, count: value.rolls.find((row) => row.code === draft.code)?.plies ?? 0, queued: null })
-        return setStep({ ...now, lay: value, asOf: null, draft: null, field: 'plies', busy: false, warnings: (value.warnings ?? []).map((warning) => warning.code), wrong: null })
+        return rollAdded(now, lay.lay.id, draft, sent.answer.value)
       }
       const kept = applyKeptRoll(lay, draft)
       LAYS.keep(lay.lay.id, kept)
@@ -403,6 +426,67 @@ export function FloorFabricCut() {
       setDone({ kind: 'roll', code: draft.code, count: kept.rolls.find((row) => row.code === draft.code)?.plies ?? 0, queued: sent.kept.clientEventId })
       setStep({ ...now, lay: kept, draft: null, field: 'plies', busy: false, warnings: [], wrong: null })
     })
+
+  /**
+   * owr-ov-c5c6-web (C61): the held roll again with the reason (online only) — added; or the office asks the PIN (the PIN step); or new
+   * warnings (the window again); or a refusal (the window closes, the notice says why).
+   */
+  const sendHeldRoll = async (now: Extract<FabricStep, { kind: 'spread' }>, override: OverrideInput) => {
+    const held = heldRoll.current
+    if (!held) return
+    heldRoll.current = { ...held, override }
+    const answer = await addRollAnyway(api, deviceId, held.layId, held.body, held.clientEventId, override)
+    if (answer.ok) {
+      heldRoll.current = null
+      return rollAdded(now, held.layId, held.draft, answer.value)
+    }
+    if (answer.problem.kind === 'stepUp') return setStep({ ...now, busy: false, anyway: null, pin: { problem: null } })
+    const more = rollAnywayOf(answer.problem)
+    if (more && more.some((warning) => !override.codes.includes(warning.code))) {
+      feedback('warning')
+      return setStep({ ...now, busy: false, anyway: { warnings: more }, pin: null })
+    }
+    heldRoll.current = null
+    refused(answer.problem)
+    setStep({ ...now, busy: false, anyway: null, pin: null })
+  }
+
+  const rollAnyway = (override: OverrideInput) =>
+    once(async () => {
+      const now = shown.current
+      if (now.kind !== 'spread' || !now.anyway) return
+      setNotice(null)
+      if (!online) {
+        heldRoll.current = null
+        refused({ kind: 'offline' })
+        return setStep({ ...now, anyway: null })
+      }
+      setStep({ ...now, anyway: { ...now.anyway, busy: true } })
+      await sendHeldRoll({ ...now, anyway: null }, override)
+    })
+
+  const rollPin = (pin: string) =>
+    once(async () => {
+      const now = shown.current
+      const override = heldRoll.current?.override ?? null
+      if (now.kind !== 'spread' || !now.pin || !override) return
+      if (!online) return setStep({ ...now, pin: { problem: 'offline' } })
+      setStep({ ...now, pin: { problem: null, busy: true } })
+      const proved = await floorStepUp(api, pin)
+      if (!proved.ok) {
+        if (proved.problem === 'signedOut') return void sessionEnded()
+        feedback('error')
+        return setStep({ ...now, pin: { problem: proved.problem } })
+      }
+      await sendHeldRoll({ ...now, pin: null }, override)
+    })
+
+  /** Cancel (the window) or Back (the PIN step): the roll is not sent, it stays drafted. */
+  const dropHeldRoll = () => {
+    const now = shown.current
+    heldRoll.current = null
+    if (now.kind === 'spread') setStep({ ...now, anyway: null, pin: null, busy: false })
+  }
 
   const undoRoll = () =>
     once(async () => {
@@ -674,6 +758,8 @@ export function FloorFabricCut() {
         if (sameCode(code, now.card.ticket.code)) return wrong('notRoll', code)
         if (ticketLike) return misread ? misreadLabel() : wrong('notRoll', code)
         if (label && label !== 'roll') return wrong('notRoll', code)
+        // owr-ov-c5c6-web (C61): while the window or the PIN step is open a scan does nothing.
+        if (now.anyway || now.pin) return
         // The same roll scanned again adds it (scan → Add: one tap or a second scan).
         if (now.draft && sameCode(code, now.draft.code)) return void addRoll()
         setNotice(null)
@@ -717,6 +803,8 @@ export function FloorFabricCut() {
       case 'noPermission':
         return router.push('/floor')
       case 'spread':
+        // owr-ov-c5c6-web (C61): Back leaves the window or the PIN step first (the roll stays drafted, nothing sent).
+        if (now.anyway || now.pin) return dropHeldRoll()
         if (now.draft) return setStep({ ...now, draft: null, field: 'plies' })
         return setStep({ kind: 'ticket', card: now.card, asOf: null })
       case 'count':
@@ -777,6 +865,13 @@ export function FloorFabricCut() {
       }
       case 'addRoll':
         return void addRoll()
+      // owr-ov-c5c6-web (C61): the window's Add roll with the reason, its Cancel, the PIN after it.
+      case 'rollAnyway':
+        return void rollAnyway(action.override)
+      case 'rollAnywayClose':
+        return now.kind === 'spread' && now.anyway?.busy ? undefined : dropHeldRoll()
+      case 'rollPin':
+        return void rollPin(action.pin)
       case 'undoRoll':
         return void undoRoll()
       case 'toCount':
@@ -832,7 +927,8 @@ export function FloorFabricCut() {
       case 'ticket':
         return stepOf(step.card.ticket.status, step.card.lay?.status ?? null) === 'start' ? { type: 'startTicket' } : { type: 'toStep' }
       case 'spread':
-        return step.draft ? { type: 'addRoll' } : null
+        // owr-ov-c5c6-web (C61): the window and the PIN step take their own keys.
+        return step.draft && !step.anyway && !step.pin ? { type: 'addRoll' } : null
       case 'count':
         return step.differ ? { type: 'recount' } : { type: 'countSave' }
       case 'cut':

@@ -11,6 +11,7 @@ import { hereOf, nextOfPlace, stepStates, type DepartmentLook } from '@nexus/fac
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
 import { standingTicks, stepMet } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
+import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { standingKey, standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import { openStretchOf, stretchesOf, takeOverAnywayOf } from '@nexus/factory-domain/production/terminal/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
@@ -449,7 +450,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       // owr-s5-f4 (look18 N5; P floor.js:50-53 `felse`): another team's basket that stands in ANOTHER department is the card "This basket
       // is in another department" with Take it here (P `bring`; the move itself was never the team's); here, "Help: take it" as before.
       moveForward: holds(actor, PRODUCTION_BASKETS_MOVE) && hold === null && facts.place.operationId !== null && (restricted === null || (restricted === 'OTHER_TEAM' && here.departmentId !== null && !here.sameDepartment)),
-      moveBack: holds(actor, PRODUCTION_BASKETS_ROUTE) && hold === null && restricted === null && stepStates(facts.route, facts.place).some((step) => step.state === 'DONE'),
+      // owr-s5-ov-c4 (C41; P floor.js:69, fplus.js:126): the quality inspector (moves baskets, records the inspections) sends back from a
+      // quality step — the quality card's "Not good: send back" (it sends REDO: moves.ts takes it as the inspector's send back).
+      moveBack: (holds(actor, PRODUCTION_BASKETS_ROUTE) || (atQuality && holds(actor, PRODUCTION_BASKETS_MOVE) && holds(actor, QUALITY_INSPECTIONS_RECORD))) && hold === null && restricted === null && stepStates(facts.route, facts.place).some((step) => step.state === 'DONE'),
       route: holds(actor, PRODUCTION_BASKETS_ROUTE) && restricted === null,
       give: floor !== null && lead,
       flag: floor !== null && lead,

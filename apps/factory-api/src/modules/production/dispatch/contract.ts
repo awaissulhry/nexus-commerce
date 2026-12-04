@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { DISPATCH_STATES } from '@nexus/factory-domain/planning/schedule/dispatch'
 import { READINESS_WORDS } from '@nexus/factory-domain/planning/readiness/readiness'
 import { HANDOVER_LIMITS, HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
@@ -257,6 +257,8 @@ export const assignContract = defineContract({
     bundleIds: z.array(id()).max(DISPATCH_LIMITS.bundles).optional(),
     overrideReason: overrideReason.optional(),
     note: z.string().trim().max(DISPATCH_LIMITS.note).optional(),
+    /** owr-s5-ov-c4 (C45, C49): a skill hold (NOT_QUALIFIED), a station of another work centre (WRONG_WORK_CENTRE), with a reason. */
+    override: overrideField().optional(),
   }),
   response: { 201: assignedAnswer },
 })
@@ -265,7 +267,8 @@ const assignmentParams = input({ assignmentId: id() })
 
 export const reassignContract = defineContract({
   params: assignmentParams,
-  body: input({ version: z.number().int(), workerId: id(), overrideReason: overrideReason.optional() }),
+  // owr-s5-ov-c4 (C45): `override` — a skill hold (NOT_QUALIFIED) passed with a reason.
+  body: input({ version: z.number().int(), workerId: id(), overrideReason: overrideReason.optional(), override: overrideField().optional() }),
   response: { 200: assignedAnswer },
 })
 
@@ -293,6 +296,8 @@ export const moveContract = defineContract({
     to: moveTarget,
     position: z.number().int().min(1).max(10_000).optional(),
     overrideReason: overrideReason.optional(),
+    /** owr-s5-ov-c4 (C45, C49): a skill hold (NOT_QUALIFIED), a station of another work centre (WRONG_WORK_CENTRE), with a reason. */
+    override: overrideField().optional(),
   }),
   response: {
     200: output({

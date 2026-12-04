@@ -1,7 +1,7 @@
 import { z } from 'zod'
 // owr-s5-c15-fold: the codes a basket's passes answer.
 import { PASS_CODES } from '@nexus/factory-domain/production/baskets/pass'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { STEP_STATES } from '@nexus/factory-domain/production/baskets/steps'
 // owr-s5-15 (W-19 (2)): who answers an ask on the basket's call flag.
@@ -330,6 +330,8 @@ export const moveBody = input({
   note: z.string().trim().min(1).max(MOVE_NOTE_MAX).optional(),
   clientEventId,
   occurredAt: instant().optional(),
+  /** owr-s5-ov-c4 (C42): "Ready to ship anyway" — PACK_FIRST passed with a reason (the team leader's; the override kit). */
+  override: overrideField().optional(),
 })
 
 export const moveContract = defineContract({

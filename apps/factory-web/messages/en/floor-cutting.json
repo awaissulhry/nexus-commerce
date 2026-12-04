@@ -315,7 +315,6 @@
       "waiting_other": "{count} cuts of this work order wait to be sent first.",
       "measure": "Measure the thickness at the table first (Measure here).",
       "pickSize": "Pick the size of the first set.",
-      "allCut": "Size {size} is all cut: pick another size.",
       "photo": "Take the photo of the hide first."
     },
     "dialog": {
@@ -337,7 +336,8 @@
       "otherLead": "Another lead",
       "pin": "The lead's PIN",
       "cancel": "Cancel",
-      "measured": "Thickness measured here: {value} mm. It goes with the cut."
+      "measured": "Thickness measured here: {value} mm. It goes with the cut.",
+      "extra": "Size {size} is all cut: the lead signs 1 extra set (spares, samples)."
     },
     "problem": {
       "wrong": "Badge or PIN wrong, or the lead is locked for a few minutes. Try again, or another lead signs.",
@@ -349,7 +349,9 @@
       "measure": "Measure the thickness at the table first, then a lead signs again."
     },
     "done": "Cut anyway signed ({kinds}): the first set is recorded. Cut the rest as usual.",
-    "changed": "The hide's check changed since the card ({kinds}): read it again, then a lead signs."
+    "changed": "The hide's check changed since the card ({kinds}): read it again, then a lead signs.",
+    "extraKind": "cut extra",
+    "doneExtra": "Cut anyway signed ({kinds}): 1 extra set of size {size} is recorded."
   },
   "measure": {
     "open": "Measure here",

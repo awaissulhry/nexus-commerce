@@ -126,6 +126,9 @@ describe('a work order\'s cut (F-PR-06: its Cutting & bundles tab)', () => {
     expect(writeProblem(new ApiError('invalid', 400, 'invalid', 'x', null, [{ path: 'lines.0.hideId', message: 'taken' }]))).toEqual({ key: 'problem.alloc.hide' })
     expect(writeProblem(refused('body/lines/0/refusal/HIDE_RESERVED'))).toEqual({ key: 'problem.alloc.reserved' })
     expect(writeProblem(refused('body/lines/1/refusal/LOT_HELD'))).toEqual({ key: 'problem.alloc.lotHeld' })
+    // owr-ov-c5c6-web (lane BUILD-C): a stop this person may not pass (`check/<CODE>`, the override kit) says the same words.
+    expect(writeProblem(refused('check/LOT_HELD'))).toEqual(writeProblem(refused('refusal/LOT_HELD')))
+    expect(writeProblem(refused('check/CUT_NOT_OF_CELL'))).toEqual({ key: 'problem.recut.notOfCell' })
     expect(writeProblem(refused('version'))).toEqual({ key: 'problem.changed' })
     expect(writeProblem(new Error('x'))).toEqual({ key: 'problem.write' })
   })

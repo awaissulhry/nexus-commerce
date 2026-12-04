@@ -418,6 +418,19 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
     expect(isCardsRoom(1440)).toBe(false)
   })
 
+  it('owr-s4-f2b (PRODUCTS row 16; sheet.js:128): a line with a mockup and a door that opens it — the picture is the button "Open the mockup of piece n"', () => {
+    const withMockup: PriceOrder = { ...order14, lines: order14.lines.map((line, at) => (at === 0 ? { ...line, mockup: { fileId: 'file-1', name: 'Made-up suit.pdf' } } : line)) }
+    const first = sheetRowsOf([withMockup], new Set()).find((row) => row.key === lineKey(withMockup, withMockup.lines[0]!))! as GridRow
+    const opened: string[] = []
+    const opens = render(createElement(IdentityCell, { data: first, context: ctx('portal', { onOpenMockup: (mockup: { fileId: string }) => opened.push(mockup.fileId) }) } as unknown as Parameters<typeof IdentityCell>[0]))
+    expect(opens).toContain('class="fw-prs-mockup"')
+    expect(opens).toContain('aria-label="Open the mockup of piece 1"')
+    // No door to open it (or no mockup): the picture alone, as before.
+    expect(render(createElement(IdentityCell, { data: first, context: ctx('portal') } as unknown as Parameters<typeof IdentityCell>[0]))).not.toContain('fw-prs-mockup')
+    const second = sheetRowsOf([withMockup], new Set()).find((row) => row.key === lineKey(withMockup, withMockup.lines[1]!))! as GridRow
+    expect(render(createElement(IdentityCell, { data: second, context: ctx('portal', { onOpenMockup: () => undefined }) } as unknown as Parameters<typeof IdentityCell>[0]))).not.toContain('fw-prs-mockup')
+  })
+
   it('owr-s4-10 (P1 bug): a line is "Piece n of m" by its place in the order, never its stored position (10, 20)', () => {
     const tens: PriceOrder = { ...order14, lines: order14.lines.slice(0, 2).map((line, at) => ({ ...line, seq: (at + 1) * 10 })) }
     expect(tens.lines.map((line) => pieceNoOf(tens, line))).toEqual([1, 2])
@@ -1479,7 +1492,8 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
   // ---- it asks first --------------------------------------------------------------------------------------------------------
   it('the bin ASKS first: a press opens "Delete this draft?" for that draft — never a delete on its own', () => {
     expect(sheet).toContain('const onDeleteDraft = useCallback((order: PriceOrder) => setDeleting(orderKey(order)), [])')
-    expect(sheet).toContain('onBack, onDeleteDraft, ...(rowActs ? { onRowAct } : {}) }),') // owr-s4-f7: the bin stays in the context, beside the in-place acts
+    // owr-s4-f7: the bin stays in the context, beside the in-place acts (owr-s4-f2b, pin moved: + the mockup opener after them)
+    expect(sheet).toContain('onBack, onDeleteDraft, ...(rowActs ? { onRowAct } : {}), ...(opensMockup ? { onOpenMockup } : {}) }),')
     // the window stands while the draft is a DRAFT in the read; the delete is its act only
     expect(sheet).toContain("orders.find((entry) => orderKey(entry) === deleting && entry.kind === 'DRAFT')")
     expect(sheet).toContain('<DeleteDraftWindow')

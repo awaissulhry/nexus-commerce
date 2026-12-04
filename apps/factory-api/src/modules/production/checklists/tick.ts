@@ -1,11 +1,14 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { holds } from '@nexus/factory-domain/core/permissions'
+import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
-import { openSteps, photoNeededRefusal, stepsClosedRefusal, stepUnknownRefusal, standingTicks, type ChecklistOutcome } from '@nexus/factory-domain/production/checklists/rules'
+import { noPhotoCheck, openSteps, photoNeededRefusal, stepsClosedRefusal, stepUnknownRefusal, standingTicks, type ChecklistOutcome } from '@nexus/factory-domain/production/checklists/rules'
+import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
 import { clientIdReusedRefusal, standingKey, standingScans, subjectRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { lockBundleForScan, readBundleByCode } from '../bundles/store'
 import { floorOf, refuse as refuseScan } from '../scans/access'
 import { refuseIfHeld } from '../scans/scans'
@@ -23,6 +26,12 @@ import { checklistView, floorViewerOf, tickNames, type ChecklistView } from './v
  * stations, by the site's floor rules (the database's guard is the last word: the work order open and not held, the bundle
  * ACTIVE). The same outcome again answers the tick that stands and writes nothing; another outcome is a new row that
  * stands from now on (factory-domain checklists/rules: a wrong tick is never removed).
+ *
+ * owr-ov-c5 (BLOCKS.md C33; the Owner's override rule of 12-03/04): "No photo possible". A plain tick on a step proved by a photo is
+ * refused (CHECKLIST_PHOTO_NEEDED) — except for a team leader (production.scan.override at the work order's site): the kit's 409
+ * `override/NO_PHOTO` asks the reason first; with it, the PIN (the route's floor step-up, asked only then: the PIN never reaches this
+ * module), then ONE NOT_APPLICABLE tick with no photo, which meets the step (checklists/rules stepMet), its audit row `overridden`. A
+ * queued tick (the offline queue: no PIN) never passes it.
  */
 
 export interface TickInput extends BundleRef {
@@ -31,6 +40,13 @@ export interface TickInput extends BundleRef {
   readonly stepCode: string
   readonly outcome?: ChecklistOutcome | undefined
   readonly occurredAt?: string | undefined
+  /** owr-ov-c5 (C33): "No photo possible" — `{ reason, codes: ['NO_PHOTO'] }`, the team leader's, signed with the PIN. */
+  readonly override?: OverrideInput | undefined
+}
+
+/** owr-ov-c5 (C33): the route's floor step-up (the PIN), asked once the reason is given; none from the offline queue. */
+export interface TickOptions {
+  readonly stepUp?: (() => void) | undefined
 }
 
 export interface TickAnswer {
@@ -75,17 +91,20 @@ async function sentBefore(caller: CommandCaller, context: FloorContext, input: T
   return plain(row)
 }
 
-export async function tickStep(caller: CommandCaller, input: TickInput): Promise<TickAnswer & { readonly replayed: boolean }> {
+export async function tickStep(caller: CommandCaller, input: TickInput, options: TickOptions = {}): Promise<TickAnswer & { readonly replayed: boolean }> {
   const context = floorOf(caller)
   const before = await sentBefore(caller, context, input)
   if (before) return { ...(await answerOf(caller, context, before)), replayed: true }
-  const { bundle, scanned } = await resolveBundle(caller, context, input)
+  const { bundle, scanned, workOrder } = await resolveBundle(caller, context, input)
   const deviceTime = input.occurredAt ? parseInstant(input.occurredAt) : null
+  // owr-ov-c5 (C33): who may sign "No photo possible" here (online only: the PIN), and the PIN once a reason passes the photo step.
+  const signer = options.stepUp !== undefined && can(actorOf(context), PRODUCTION_SCAN_OVERRIDE, { companyId: workOrder.companyId, siteId: workOrder.siteId })
+  const signed = signer && input.override ? await noPhotoSigned(caller, input, options.stepUp!) : false
   try {
     const { result, replayed } = await command(
       caller,
       { name: 'production.tickChecklistStep', idempotencyKey: keyOf(context, input.clientEventId), input: { ...input, bundleId: bundle.id }, ...(deviceTime ? { deviceTime } : {}) },
-      (tools) => tickInCommand(tools, context, input, bundle.id, bundle.workOrderId, scanned, deviceTime),
+      (tools) => tickInCommand(tools, context, input, bundle.id, bundle.workOrderId, scanned, deviceTime, { signer, override: signed ? input.override : undefined }),
     )
     return { ...(await answerOf(caller, context, result)), replayed }
   } catch (error) {
@@ -98,7 +117,25 @@ export async function tickStep(caller: CommandCaller, input: TickInput): Promise
   }
 }
 
-async function tickInCommand(tools: CommandTools, context: FloorContext, input: TickInput, bundleId: string, workOrderId: string, scanned: string, deviceTime: Date | null): Promise<Ticked> {
+/**
+ * owr-ov-c5 (C33): the step named is a photo step and the reason passes it — then the PIN (the step-up throws its 403 until it is
+ * proved). The command reads the step again; an override not signed here counts for nothing there.
+ */
+async function noPhotoSigned(caller: CommandCaller, input: TickInput, stepUp: () => void): Promise<boolean> {
+  const step = (await caller.withClient((db) => stepsOfOperation(db, input.workOrderOperationId))).find((entry) => entry.code === input.stepCode)
+  if (step?.photo !== true || overrideOutcome([noPhotoCheck(step)], input.override).overridden.length === 0) return false
+  stepUp()
+  return true
+}
+
+interface NoPhotoPass {
+  /** The caller may sign "No photo possible" (production.scan.override at the site, online). */
+  readonly signer: boolean
+  /** The reason, once the PIN was proved for it. */
+  readonly override: OverrideInput | undefined
+}
+
+async function tickInCommand(tools: CommandTools, context: FloorContext, input: TickInput, bundleId: string, workOrderId: string, scanned: string, deviceTime: Date | null, noPhoto: NoPhotoPass): Promise<Ticked> {
   const { tx, now } = tools
   await scanWorkOrderLock(tx, context.tenantId, workOrderId)
   const locked = await lockBundleForScan(tx, bundleId, scanned)
@@ -114,13 +151,15 @@ async function tickInCommand(tools: CommandTools, context: FloorContext, input: 
   if (standingScans(await readBundleScans(tx, locked.bundle.id)).has(standingKey(locked.bundle.id, operation!.id))) refuseScan(stepsClosedRefusal(locked.bundle.code))
   // owb-fl-f1a: a step proved by a photo takes no plain tick (DONE nor NOT_APPLICABLE): its photo comes through the basket's QC
   // photo route (baskets/photo.ts), which writes the tick with it.
-  if (step!.photo) refuseScan(photoNeededRefusal(step!))
+  // owr-ov-c5 (C33): the team leader's "No photo possible" passes it with the reason and the PIN: a NOT_APPLICABLE tick, no photo.
+  if (step!.photo && !noPhoto.signer) refuseScan(photoNeededRefusal(step!))
+  const noPhotoPassed = step!.photo === true && (await passChecks(tools, [noPhotoCheck(step!)], noPhoto.override)).length > 0
   const viewer = await floorViewerOf(tx, context)
   const acknowledged = viewer.scanSubject === 'WORKER' ? await hasAcknowledgedNotice(tx, workOrder.siteId, context.actorId) : false
   const notNamed = subjectRefusal({ scanSubject: viewer.scanSubject, workerId: context.actorId, acknowledged, stationId: viewer.stationId })
   if (notNamed) refuseScan(notNamed)
   const ticks = await readTicks(tx, locked.bundle.id, operation!.id)
-  const outcome = input.outcome ?? 'DONE'
+  const outcome: ChecklistOutcome = noPhotoPassed ? 'NOT_APPLICABLE' : (input.outcome ?? 'DONE')
   const stands = standingTicks(ticks).get(input.stepCode)
   if (stands?.outcome === outcome) throw new SameOutcome(plain(stands))
   const subject = await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: context.actorId, stationId: viewer.stationId })

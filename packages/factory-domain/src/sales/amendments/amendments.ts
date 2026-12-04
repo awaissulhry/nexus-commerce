@@ -272,6 +272,12 @@ export interface AmendmentCheck {
   readonly reason: string | null | undefined
   readonly lines: readonly AmendLineInput[]
   readonly current: readonly AmendableLine[]
+  /**
+   * owr-ov-a5 (BLOCKS A40; the override kit): the office's own amendment — a kept line may name another style or colourway (its
+   * colour or product changed in place, "before print"; the API passes it with a reason and refuses it once work orders make the
+   * line). Off (a customer's request carried out, a split, a put-back, a charge): a line keeps its style and colourway, as before.
+   */
+  readonly restyle?: boolean
 }
 
 const LINE_TEXT = { description: 1000, note: 2000 } as const
@@ -318,7 +324,12 @@ export function amendmentProblems(check: AmendmentCheck): Issue[] {
     }
     if (named.has(line.id)) issues.push({ path: `${at}/id`, message: 'This line is named twice.' })
     named.add(line.id)
-    if (line.styleId !== undefined || line.colourwayId !== undefined) issues.push({ path: `${at}/colourwayId`, message: "A line keeps its style and colourway: remove it and add a new line for another one." })
+    if (line.styleId !== undefined || line.colourwayId !== undefined) {
+      if (!check.restyle) issues.push({ path: `${at}/colourwayId`, message: "A line keeps its style and colourway: remove it and add a new line for another one." })
+      // owr-ov-a5 (BLOCKS A40): never a made-to-measure unit (sold to its measures) nor a line closed short (reopen it first).
+      else if (existing.kind === 'MADE_TO_MEASURE') issues.push({ path: `${at}/colourwayId`, message: 'A made-to-measure unit keeps its style and colourway: remove it and add a new unit for another one.' })
+      else if (existing.closedShort) issues.push({ path: `${at}/colourwayId`, message: 'This line is closed short: reopen it first.' })
+    }
     const sizesChange = line.sizes !== undefined && JSON.stringify([...line.sizes].filter((size) => size.quantity > 0).map((size) => [size.size, size.quantity]).sort()) !== JSON.stringify(existing.sizes.map((size) => [size.size, size.quantity]).sort())
     const otherChange = line.unitPrice !== undefined || (line.sizes ?? []).some((size) => size.unitPrice !== undefined)
     if (existing.kind === 'MADE_TO_MEASURE' && (sizesChange || otherChange)) issues.push({ path: `${at}/sizes`, message: 'A made-to-measure unit does not change through an amendment.' })
