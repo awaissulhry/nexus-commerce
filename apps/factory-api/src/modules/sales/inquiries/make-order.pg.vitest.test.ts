@@ -122,7 +122,8 @@ beforeAll(async () => {
   black = (await one('SELECT id FROM "Colourway" WHERE "styleId" = $1 AND code = $2', [jacket, 'BLK'])).id
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-    { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
+    // The draft's Confirm runs on the app's clock (appClock): the app carries the harness's office sign-in (as blind-price-acts.pg).
+    { database: h.database, officeAuth: h.auth, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
   )
   // Our own collection's vest (no brand: any customer orders it), made by the owner through the style library's route.
   const scale = (await one('SELECT "sizeScaleId" FROM "Style" WHERE id = $1', [jacket])).sizeScaleId
@@ -187,6 +188,7 @@ describe('B-TH-025 / owr-s2-ov1c Make order from a request: the draft order', ()
     const again = await ok('ada', 'POST', `/sales/inquiries/${inquiry.id}/order`, { version: inquiry.version }, 201)
     expect(again.draft).toEqual({ id: started.draft.id, made: false })
     expect(again.files).toEqual({ carried: [], notCarried: [] })
+    expect(await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Inquiry' AND "recordId" = $1 AND action = 'sales.inquiries.order' AND after->>'answeredAgain' = 'true'`, [inquiry.id])).toEqual([{ after: { draftId: started.draft.id, answeredAgain: true } }])
     expect((await admin('SELECT id FROM "PortalOrderRequest" WHERE "inquiryId" = $1', [inquiry.id])).length).toBe(1)
     const fresh = await request(P1, [{ styleId: jacket, colourwayId: black, sizes: { '54': 2 } }])
     const key = `mo-replay-${run}`

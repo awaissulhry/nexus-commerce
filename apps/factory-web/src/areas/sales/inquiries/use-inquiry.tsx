@@ -522,7 +522,8 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
 
   const submitDialog = useCallback(async () => {
     const now = viewRef.current
-    if (!now || !dialog || dialog.busy || dialog.kind === 'assign') return
+    // owr-s2-ov1b: the reopen window sends through its own act (reopen), never through this submit.
+    if (!now || !dialog || dialog.busy || dialog.kind === 'assign' || dialog.kind === 'reopen') return
     setDialog({ ...dialog, busy: true, notice: null })
     ownWrite.current = Date.now()
     verbKey.current ??= newIdempotencyKey()

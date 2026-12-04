@@ -448,7 +448,7 @@ export function RecordDialogs({ model, view, actions }: { model: InquiryRecordMo
     return <TaskDialog model={{ view, draft: dialog.draft, can: model.can, today: todayOf(new Date().toISOString()), busy: dialog.busy, notice: dialog.notice, offline }} actions={{ onTask: actions?.dialog?.onTask, onSubmit: actions?.dialog?.onSubmit, onClose: close }} />
   // ---- end B-TH-234
   // owr-s2-ov1b (BLOCKS A1): "Reopen…" — the server's warning in the ONE "Do it anyway…" window; its reason sends the reopen again.
-  if (dialog.kind === 'reopen') return <DoItAnywayWindow open onClose={close} warnings={dialog.warnings} act={{ words: t('pane.action.reopenGo'), busy: dialog.busy, run: (override) => actions?.dialog?.onReopen?.(override) }} />
+  if (dialog.kind === 'reopen') return <DoItAnywayWindow open onClose={() => close?.()} warnings={dialog.warnings} act={{ words: t('pane.action.reopenGo'), busy: dialog.busy, run: (override) => actions?.dialog?.onReopen?.(override) }} />
   if (dialog.kind === 'lost') return <LostDialog model={{ subject, note: dialog.note, busy: dialog.busy, notice: dialog.notice, offline }} actions={{ onNote: actions?.dialog?.onLostNote, onSubmit: actions?.dialog?.onSubmit, onClose: close }} />
   // ---- B-TH-228 (owr-s2-ov1c, BLOCKS A3: Make order opens no window — it lands on the draft order)
   if (dialog.kind === 'styleDraft')

@@ -82,7 +82,11 @@ export async function orderInquiry(caller: CommandCaller, inquiryId: string, bod
     const current = await readInquiryRow(tools.tx, inquiry.id)
     if (current) refuse(orderRefusal(factsOf(current)))
     const existing = await tools.tx.portalOrderRequest.findFirst({ where: { inquiryId: inquiry.id }, select: { id: true } })
-    if (existing) return { inquiry: await viewInCommand(tools, inquiry.id), draft: { id: existing.id, made: false } }
+    if (existing) {
+      // Make order again answers the draft it made (nothing new is written); its audit row says so (every command is audited).
+      tools.audit({ action: 'sales.inquiries.order', recordType: 'Inquiry', recordId: inquiry.id, companyId: inquiry.companyId, after: { draftId: existing.id, answeredAgain: true } })
+      return { inquiry: await viewInCommand(tools, inquiry.id), draft: { id: existing.id, made: false } }
+    }
     const row = await lockForChange(tools, context, inquiryId, body.version)
     const partyId = row.partyId!
     const today = businessDate(tools.now)

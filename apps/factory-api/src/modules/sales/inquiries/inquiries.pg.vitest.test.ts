@@ -367,7 +367,7 @@ describe('declined or lost', () => {
     expect(declined.actions.reopen).toMatchObject({ allowed: true })
     // Without a reason: the warning (409 override/REOPEN_DECLINED), nothing changes; a reason under 3 characters: 400.
     const warned = await no('ada', 'POST', `/sales/inquiries/${first.id}/reopen`, { version: declined.version }, 409)
-    expect(warned.error.issues).toEqual([{ path: 'override/REOPEN_DECLINED', message: expect.stringContaining('declined') }])
+    expect(warned.issues).toEqual([{ path: 'override/REOPEN_DECLINED', message: expect.stringContaining('declined') }])
     expect((await one(`SELECT status FROM "Inquiry" WHERE id = $1`, [first.id])).status).toBe('DECLINED')
     await no('ada', 'POST', `/sales/inquiries/${first.id}/reopen`, { version: declined.version, override: { reason: 'ok', codes: ['REOPEN_DECLINED'] } }, 400)
     // With a reason: open again (NEW: nobody has it), its close cleared; the audit keeps what it was and the reason.
@@ -380,10 +380,10 @@ describe('declined or lost', () => {
     // Lost, then reopened with its own code.
     const gone = await make('Made-up: lost, then back')
     const lostOne = (await ok('ada', 'POST', `/sales/inquiries/${gone.id}/lost`, { version: gone.version, note: 'Made-up: they went elsewhere.' })).inquiry
-    expect((await no('ada', 'POST', `/sales/inquiries/${gone.id}/reopen`, { version: lostOne.version, override }, 409)).error.issues.map((issue: Json) => issue.path)).toEqual(['override/REOPEN_LOST'])
+    expect((await no('ada', 'POST', `/sales/inquiries/${gone.id}/reopen`, { version: lostOne.version, override }, 409)).issues.map((issue: Json) => issue.path)).toEqual(['override/REOPEN_LOST'])
     expect((await ok('ada', 'POST', `/sales/inquiries/${gone.id}/reopen`, { version: lostOne.version, override: { ...override, codes: ['REOPEN_LOST'] } })).inquiry).toMatchObject({ status: 'NEW', closeNote: null })
     // A quoted one stays closed (KEEP: it names its quote), whatever the reason.
-    const quoted = await one<{ id: string; version: number }>(`SELECT id, version FROM "Inquiry" WHERE status = 'QUOTED' AND "companyId" = $1 LIMIT 1`, [companyA])
+    const quoted = await one(`SELECT id, version FROM "Inquiry" WHERE status = 'QUOTED' AND "companyId" = $1 LIMIT 1`, [companyA])
     if (quoted) expect(refusal(await no('ada', 'POST', `/sales/inquiries/${quoted.id}/reopen`, { version: quoted.version, override: { ...override, codes: ['REOPEN_DECLINED'] } }, 409))).toBe('refusal/CLOSED')
   })
 })
