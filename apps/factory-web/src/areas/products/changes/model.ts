@@ -62,6 +62,8 @@ export interface ChangesCan {
   manage: boolean
   /** Approve or reject a change order named to them (product.changes.approve). */
   approve: boolean
+  /** owr-s4-eb (BLOCKS.md E10, E13): "Release now" and "Send back to draft", each with a reason (product.changes.override). */
+  override?: boolean
   /** The SMV changes waiting from Operations (product.routing.view) and their decision (product.smv.approve). */
   smvView: boolean
   smvDecide: boolean
@@ -85,6 +87,7 @@ export function changesCan(permissions: readonly string[]): ChangesCan {
     request: has('product.changes.request'),
     manage: has('product.changes.manage'),
     approve: has('product.changes.approve'),
+    override: has('product.changes.override'),
     smvView: has('product.routing.view'),
     smvDecide: has('product.smv.approve'),
     bom: has('product.bom.view'),

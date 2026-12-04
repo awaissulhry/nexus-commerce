@@ -35,6 +35,8 @@ export const manifest = defineManifest({
   'POST /product/change-orders/:changeOrderId/decide': { audiences: ['office'], permission: 'product.changes.approve', scope: 'record' },
   'POST /product/change-orders/:changeOrderId/cancel': manage,
   'POST /product/change-orders/:changeOrderId/release': manage,
+  // owr-s4-eb (BLOCKS.md E13): "Send back to draft" — manage here, product.changes.override checked in the act.
+  'POST /product/change-orders/:changeOrderId/send-back': manage,
   // B-W2b-244 (Changes & versions): the released versions list and the approver picker (./screens.ts).
   'GET /product/released-versions': view,
   'GET /product/change-orders/:changeOrderId/approver-options': manage,

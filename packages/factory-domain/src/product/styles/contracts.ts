@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output } from '../../core/contracts'
+import { id, input, instant, output, overrideField } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
 import { ORDER_LIFE } from '../../sales/order-life' // owb-pd1 1.1: the order's life word on "Where it is used"
 import { GARMENT_TRACKINGS } from '../../production/serials/rules'
@@ -89,10 +89,10 @@ export const updateStyleBody = input(editable)
     version: version(),
     code: styleCode().optional(),
     /**
-     * owr-s4-f10 (finish walk W4; the Owner 2026-12-04): "Change anyway" — the written reason (3 to 500 characters) that changes how a
-     * product with a released revision is sized (made to measure, the range, its scale, the base size); kept in the audit row.
+     * owr-s4-eb (the override kit; F10 W4 + BLOCKS.md E12): "Change anyway" with a reason — past SIZES_FROZEN (how a product with a
+     * released revision is sized) and the edit rule's NEEDS_CHANGE_ORDER / EDIT_BLOCKED (product.styles.editRule.override); the audit keeps it.
      */
-    overrideReason: z.string().trim().min(3).max(500).optional(),
+    override: overrideField().optional(),
   })
 export type UpdateStyleBody = z.output<typeof updateStyleBody>
 
@@ -135,6 +135,8 @@ export type UpdateSkuBody = z.output<typeof updateSkuBody>
 export const createRevisionBody = input({
   /** What will change against the previous revision. */
   changeNote: text(2000).optional(),
+  /** owr-s4-eb (BLOCKS.md E12): "Start anyway" past the edit rule (product.styles.editRule.override), with a reason. */
+  override: overrideField().optional(),
 })
 export type CreateRevisionBody = z.output<typeof createRevisionBody>
 

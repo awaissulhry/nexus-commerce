@@ -1,6 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { EDIT_RULE_OVERRIDABLE as EDIT_RULE_CODES } from '@nexus/factory-domain/product/lifecycle/rules'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@nexus/ui/components'
 import { isApiError } from '../../../../lib/api/errors'
@@ -399,9 +403,15 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     return next
   }, [])
 
-  /** One write; true when the server took it. A 409 reads the style again and says why. */
+  // owr-s4-eb (the override kit; F10 W4 + BLOCKS.md E12): a write the server holds only with stops that may be passed — the frozen sizes
+  // (anyone who may change the style) or the edit rule (product.styles.editRule.override) — opens the ONE "Do it anyway…" window; its
+  // button sends the same write again with `override`. Another stop, or one this person may not pass, is the refusal as before.
+  const [anyway, setAnyway] = useState<{ warnings: OverrideWarning[]; words: string; send: (override: OverrideInput) => void } | null>(null)
+  const passable = (warnings: readonly OverrideWarning[]): boolean => warnings.every((warning) => warning.code === 'SIZES_FROZEN' || (EDIT_RULE_CODES.has(warning.code) && can.editRuleOverride === true))
+
+  /** One write; true when the server took it. A 409 reads the style again and says why. `anyway`: the act's words, sent again with a reason. */
   const run = useCallback(
-    async (work: () => Promise<void>, done?: StyleNotice): Promise<boolean> =>
+    async (work: (override?: OverrideInput) => Promise<void>, done?: StyleNotice, anywayWords?: string): Promise<boolean> =>
       enqueue(async () => {
         inFlight.current++
         setBusy(true)
@@ -413,6 +423,12 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           setRefused([])
           return true
         } catch (error) {
+          const warnings = anywayWords ? overrideWarningsOf(error) : null
+          if (warnings && passable(warnings)) {
+            setSave((state) => ({ state: 'idle', at: state.at }))
+            setAnyway({ warnings, words: anywayWords!, send: (override) => void run(() => work(override), done) })
+            return false
+          }
           const problem = writeProblem(error)
           setNotice({ key: problem.key, tone: 'danger' })
           setRefused(problem.paths)
@@ -424,7 +440,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           setBusy(false)
         }
       }),
-    [enqueue, reloadAll],
+    [enqueue, reloadAll, can],
   )
 
   const current = () => styleRef.current
@@ -845,232 +861,262 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // ---- end B-TH-280
 
   return (
-    <StyleRecordView
-      model={model}
-      thread={thread}
-      fields={fields /* B-TH-280 */}
-      depth={
-        depth.model && tab === 'overview'
-          ? { ...depthSlots(depth.model, depth.actions, value?.skus ?? []), markets: markets.model ? <MarketsCard model={markets.model} actions={markets.actions} /> : null /* B-W2b-283 */ }
-          : undefined /* B-W2b-237 */
-      }
-      techPack={value && tab === 'techpack' ? <TechPackTab style={value} revisionId={revisionId} prefix={prefix} gallery={gallery.model} galleryActions={gallery.actions /* owr-s4-7: the Pins window is the gallery's ONE editor */} /> : null}
-      costSheets={value && tab === 'cost' && can.costView ? <CostSheets style={value} revisionId={revisionId} cell={costCell} /> : null /* B-W2b-430 */}
-      actions={{
-        // B-W2b-245
-        versions: versions.actions,
-        release: releaseGate.actions,
-        // owr-s4-8
-        asks: asks.actions,
-        // owr-s4-14b
-        history: history.actions,
-        pieces: pieces.actions,
-        onRetryMaterialApprovals: approvals.reload,
-        onRetryComposition: composition.reload,
-        prepacks: prepacks.actions,
-        protectors: protectors.actions,
-        gallery: gallery.actions,
-        patternFiles: patternFiles.actions,
-        // B-W2b-235
-        routingDepth: routingDepth.actions,
-        // B-W2b-241
-        bomDepth: bomDepth.actions,
-        // B-W2b-240
-        spec: spec.actions,
-        // owb-pd4
-        onRetryOrders: () => setOrdersTick((tick) => tick + 1),
-        onRetry: () => void loadStyle(),
-        onReload: reloadAll,
-        onDialog: (next) => {
-          // A new material search starts empty (never the last dialog's results under an empty box).
-          if (next?.kind === 'bomLine' && next.lineId === null) setMaterialSearch({ query: next.query ?? '', results: null, problem: null })
-          // W2a: who may keep a task on the style ("Tell Compliance").
-          if (next?.kind === 'tellCompliance') {
-            setTaskPeople({ status: 'loading' })
-            listAssignees(api, { type: 'Style', id: styleId })
-              .then((people) => setTaskPeople({ status: 'ready', data: people }))
-              .catch((error: unknown) => setTaskPeople({ status: 'error', problem: taskReadProblem(error) }))
-          }
-          setDialog(next)
-        },
-        onDismissNotice: () => setNotice(null),
-        onRevision: goToRevision,
-        onSaveIdentity: (patch) =>
-          run(async () => {
-            const style = current()
-            if (style) setStyleValue(await updateStyle(api, style, patch))
-          }, { key: 'notice.saved', tone: 'success' }),
-        onSaveRange: (range, overrideReason) =>
-          run(async () => {
-            const style = current()
-            if (!style) return
-            setStyleValue(await updateStyle(api, style, { ...(range.sizeScaleId !== style.sizeScale.id ? { sizeScaleId: range.sizeScaleId } : {}), sizes: range.sizes, baseSize: range.baseSize, ...(overrideReason ? { overrideReason } : {}) }))
-            loadParts(revisionId)
-          }, { key: 'notice.rangeSaved', tone: 'success' }),
-        onColourway: (input, colourwayId) =>
-          run(async () => {
-            const style = current()
-            if (!style) return
-            if (colourwayId === null) setStyleValue(await addColourway(api, style.id, input))
-            else {
-              const colourway = style.colourways.find((entry) => entry.id === colourwayId)
-              if (!colourway) return
-              const patch = { ...(input.code !== colourway.code && !colourway.inUse ? { code: input.code } : {}), name: input.name, colourId: input.colourId, description: input.description }
-              setStyleValue(await updateColourway(api, style.id, colourway, patch))
+    <>
+      <StyleRecordView
+        model={model}
+        thread={thread}
+        fields={fields /* B-TH-280 */}
+        depth={
+          depth.model && tab === 'overview'
+            ? { ...depthSlots(depth.model, depth.actions, value?.skus ?? []), markets: markets.model ? <MarketsCard model={markets.model} actions={markets.actions} /> : null /* B-W2b-283 */ }
+            : undefined /* B-W2b-237 */
+        }
+        techPack={value && tab === 'techpack' ? <TechPackTab style={value} revisionId={revisionId} prefix={prefix} gallery={gallery.model} galleryActions={gallery.actions /* owr-s4-7: the Pins window is the gallery's ONE editor */} /> : null}
+        costSheets={value && tab === 'cost' && can.costView ? <CostSheets style={value} revisionId={revisionId} cell={costCell} /> : null /* B-W2b-430 */}
+        actions={{
+          // B-W2b-245
+          versions: versions.actions,
+          release: releaseGate.actions,
+          // owr-s4-8
+          asks: asks.actions,
+          // owr-s4-14b
+          history: history.actions,
+          pieces: pieces.actions,
+          onRetryMaterialApprovals: approvals.reload,
+          onRetryComposition: composition.reload,
+          prepacks: prepacks.actions,
+          protectors: protectors.actions,
+          gallery: gallery.actions,
+          patternFiles: patternFiles.actions,
+          // B-W2b-235
+          routingDepth: routingDepth.actions,
+          // B-W2b-241
+          bomDepth: bomDepth.actions,
+          // B-W2b-240
+          spec: spec.actions,
+          // owb-pd4
+          onRetryOrders: () => setOrdersTick((tick) => tick + 1),
+          onRetry: () => void loadStyle(),
+          onReload: reloadAll,
+          onDialog: (next) => {
+            // A new material search starts empty (never the last dialog's results under an empty box).
+            if (next?.kind === 'bomLine' && next.lineId === null) setMaterialSearch({ query: next.query ?? '', results: null, problem: null })
+            // W2a: who may keep a task on the style ("Tell Compliance").
+            if (next?.kind === 'tellCompliance') {
+              setTaskPeople({ status: 'loading' })
+              listAssignees(api, { type: 'Style', id: styleId })
+                .then((people) => setTaskPeople({ status: 'ready', data: people }))
+                .catch((error: unknown) => setTaskPeople({ status: 'error', problem: taskReadProblem(error) }))
             }
-            loadParts(revisionId)
-          }, { key: colourwayId === null ? 'notice.colourwayAdded' : 'notice.saved', tone: 'success' }),
-        onColourwayStatus: (colourwayId, status) =>
-          void run(async () => {
-            const style = current()
-            const colourway = style?.colourways.find((entry) => entry.id === colourwayId)
-            if (!style || !colourway) return
-            setStyleValue(await updateColourway(api, style.id, colourway, { status }))
-            loadParts(revisionId)
-          }, { key: status === 'ARCHIVED' ? 'notice.colourwayArchived' : 'notice.colourwayRestored', tone: 'success' }),
-        onGenerate: () =>
-          run(async () => {
-            const style = current()
-            if (!style) return
-            const answer = await generateSkus(api, style.id, false)
-            setStyleValue(answer.style)
-            setNotice({ key: 'notice.generated', tone: 'success', params: { count: answer.skus.length } })
-          }),
-        onSkus: (changes) =>
-          run(async () => {
-            for (const change of changes) {
+            setDialog(next)
+          },
+          onDismissNotice: () => setNotice(null),
+          onRevision: goToRevision,
+          onSaveIdentity: (patch) =>
+            run(
+              async (override) => {
+                const style = current()
+                if (style) setStyleValue(await updateStyle(api, style, { ...patch, ...(override ? { override } : {}) }))
+              },
+              { key: 'notice.saved', tone: 'success' },
+              t('anyway.change'),
+            ),
+          onSaveRange: (range) =>
+            run(
+              async (override) => {
+                const style = current()
+                if (!style) return
+                setStyleValue(await updateStyle(api, style, { ...(range.sizeScaleId !== style.sizeScale.id ? { sizeScaleId: range.sizeScaleId } : {}), sizes: range.sizes, baseSize: range.baseSize, ...(override ? { override } : {}) }))
+                loadParts(revisionId)
+              },
+              { key: 'notice.rangeSaved', tone: 'success' },
+              t('anyway.change'),
+            ),
+          onColourway: (input, colourwayId) =>
+            run(async () => {
               const style = current()
               if (!style) return
-              const { skuId, version: _version, ...patch } = change
-              // Each SKU with the version the latest answer holds (a row toggle writes one after the other).
-              const latest = style.skus.find((sku) => sku.id === skuId)
-              setStyleValue(await updateSku(api, style.id, { id: skuId, version: latest?.version ?? change.version }, patch))
-            }
-          }, { key: 'notice.skusSaved', tone: 'success', params: { count: changes.length } }),
-        onRelease: (changeNote) =>
-          run(async () => {
-            const style = current()
-            const target = revisionId ? revisionVersion(revisionId) : null
-            if (!style || !target) return
-            setBomValue(await releaseRevision(api, style.id, target, changeNote || undefined))
-            await loadStyle()
-            loadParts(revisionId)
-          }, { key: 'notice.released', tone: 'success', params: { revision: revision?.revision ?? 0 } }),
-        onStartRevision: (changeNote) =>
-          run(async () => {
-            const style = current()
-            if (!style) return
-            const from = releasedOf(style.revisions) ?? [...style.revisions].sort((a, b) => b.revision - a.revision)[0] ?? null
-            const nextId = from ? (await copyRevision(api, style.id, from.id, changeNote || undefined)).revision.id : (await startRevision(api, style.id, changeNote || undefined)).id
-            await loadStyle()
-            goToRevision(nextId)
-          }, { key: 'notice.revisionStarted', tone: 'success' }),
-        onAbandon: (reason) =>
-          run(async () => {
-            const style = current()
-            const draft = style?.revisions.find((entry) => entry.status === 'DRAFT')
-            const target = draft ? revisionVersion(draft.id) : null
-            if (!style || !target) return
-            await obsoleteRevision(api, style.id, target, reason || undefined)
-            await loadStyle()
-            const released = releasedOf(styleRef.current?.revisions ?? [])
-            if (released) goToRevision(released.id)
-          }, { key: 'notice.abandoned', tone: 'success' }),
-        onArchive: (reason) =>
-          run(async () => {
-            const style = current()
-            if (style) setStyleValue(await archiveStyle(api, style, reason || undefined))
-          }, { key: 'notice.archived', tone: 'success' }),
-        onReactivate: () =>
-          void run(async () => {
-            const style = current()
-            if (style) setStyleValue(await reactivateStyle(api, style))
-          }, { key: 'notice.reactivated', tone: 'success' }),
-        onBomView: setBomView,
-        onMaterialQuery,
-        onLoadMaterial: loadMaterial,
-        onAddLine: (input) => bomWrite((target) => addBomLine(api, styleId, target, input), { key: 'notice.lineAdded', tone: 'success' }),
-        onEditLine: (lineId, input) => bomWrite((target) => updateBomLine(api, styleId, target, lineId, input), { key: 'notice.saved', tone: 'success' }),
-        onRemoveLine: (lineId) => bomWrite((target) => removeBomLine(api, styleId, target, lineId), { key: 'notice.lineRemoved', tone: 'success' }),
-        onLineSizes: (lineId, sizes) => void bomWrite((target) => setBomSizes(api, styleId, target, lineId, sizes)),
-        onLineColours: (lineId, colours) => void bomWrite((target) => setBomColours(api, styleId, target, lineId, colours)),
-        onHideYield: (pct) => bomWrite((target) => updateRevision(api, styleId, target, { plannedHideYieldPct: pct }), { key: 'notice.saved', tone: 'success' }),
-        onSubcontract: (stepId, subcontract) => routingWrite((target) => updateStep(api, styleId, target, stepId, { subcontract }), { key: subcontract ? 'notice.subcontractSaved' : 'notice.inHouse', tone: 'success' }),
-        onLoadWorkshops: loadWorkshops,
-        onDuplicate: () => {
-          const style = styleRef.current
-          if (style) duplicate.open({ id: style.id, code: style.code, name: style.name })
-        },
-        duplicate: duplicate.actions,
-        onImportBom: bomImport.open,
-        bomImport: bomImport.actions,
-        onExportBom: exportFile,
-        onSheet: downloadSheet,
-        // owr-s4-6 (C6; lead 68 answer 2): Wait and Cost typed in the Materials row write the MATERIAL (every product that uses it); the
-        // line's wait comes back with the BOM, its cost with the cost sheet.
-        onMaterialWait: (material, days) =>
-          run(async () => {
-            const answer = await setLeadTime(api, material, days)
-            setMaterials((current) => ({ ...current, [answer.id]: answer }))
-            if (revisionId) getBom(api, styleId, revisionId).then(setBomValue).catch(() => undefined)
-          }, { key: 'notice.materialWaitSaved', tone: 'success', params: { name: materials[material.id]?.name ?? '' } }),
-        onMaterialCost: (material, standardCost) =>
-          run(async () => {
-            const answer = await setStandardCost(api, material, standardCost)
-            setMaterials((current) => ({ ...current, [answer.id]: answer }))
-            if (revisionId && can.costView) loadCost(revisionId)
-          }, { key: 'notice.materialCostSaved', tone: 'success', params: { name: materials[material.id]?.name ?? '' } }),
-        // owr-s4-6 (C9): the product's leathers, all at once; the cost of each leather follows (the cost read again).
-        onLeathers: (itemIds) =>
-          run(async () => {
-            const current = leathers.status === 'ready' ? leathers.value : null
-            if (!current) return
-            setLeathers({ status: 'ready', value: await putLeathers(api, styleId, current.version, itemIds) })
-            if (can.costView && revisionId) loadCost(revisionId)
-          }, { key: 'notice.leathersSaved', tone: 'success' }),
-        onStep: (stepId, patch) => routingWrite((target) => updateStep(api, styleId, target, stepId, patch)),
-        onCostCell: setCostCell,
-        onUpload: ({ kind, language, number, file }) =>
-          run(async () => {
-            if (!revisionId) return
-            const sha256 = await sha256Of(file)
-            const announced = await announceDocument(api, styleId, { revisionId, kind, language, number, originalName: file.name, contentType: 'application/pdf', sizeBytes: file.size, sha256 })
-            await putToStore(announced.upload, file)
-            await confirmDocument(api, styleId, announced.documentId, announced.fileId)
-            setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
-          }, { key: 'notice.uploaded', tone: 'success' }),
-        onTellCompliance: (draft) =>
-          run(async () => {
-            const checklist = checklistLines(draft.checklist).map((text) => ({ text }))
-            await createTask(api, { title: draft.title, description: draft.description.trim() || null, record: { type: 'Style', id: styleId }, assigneeId: draft.assigneeId, dueDate: draft.dueDate || null, checklist })
-            setDialog(null)
-          }, { key: 'notice.toldCompliance', tone: 'success' }),
-        onDownload: (documentId, fileId) => {
-          documentDownload(api, styleId, documentId, fileId)
-            .then((download) => {
-              const anchor = document.createElement('a')
-              anchor.href = storeUrl(download.url)
-              anchor.rel = 'noopener'
-              document.body.appendChild(anchor)
-              anchor.click()
-              anchor.remove()
-            })
-            .catch((error: unknown) => setNotice({ key: readProblem(error), tone: 'danger' }))
-        },
-        onGarmentTracking: (tracking) =>
-          run(async () => {
-            const style = current()
-            if (style) setStyleValue(await setGarmentTracking(api, style, tracking))
-          }, { key: 'notice.trackingSaved', tone: 'success' }),
-        onAssignLabel: (templateId) =>
-          run(async () => {
-            const target = revisionId ? revisionVersion(revisionId) : null
-            if (!target) return
-            await assignLabel(api, styleId, target, templateId)
-            loadParts(revisionId)
-            if (can.bomView && revisionId) setBomValue(await getBom(api, styleId, revisionId))
-          }, { key: 'notice.labelNamed', tone: 'success' }),
-      }}
-    />
+              if (colourwayId === null) setStyleValue(await addColourway(api, style.id, input))
+              else {
+                const colourway = style.colourways.find((entry) => entry.id === colourwayId)
+                if (!colourway) return
+                const patch = { ...(input.code !== colourway.code && !colourway.inUse ? { code: input.code } : {}), name: input.name, colourId: input.colourId, description: input.description }
+                setStyleValue(await updateColourway(api, style.id, colourway, patch))
+              }
+              loadParts(revisionId)
+            }, { key: colourwayId === null ? 'notice.colourwayAdded' : 'notice.saved', tone: 'success' }),
+          onColourwayStatus: (colourwayId, status) =>
+            void run(async () => {
+              const style = current()
+              const colourway = style?.colourways.find((entry) => entry.id === colourwayId)
+              if (!style || !colourway) return
+              setStyleValue(await updateColourway(api, style.id, colourway, { status }))
+              loadParts(revisionId)
+            }, { key: status === 'ARCHIVED' ? 'notice.colourwayArchived' : 'notice.colourwayRestored', tone: 'success' }),
+          onGenerate: () =>
+            run(async () => {
+              const style = current()
+              if (!style) return
+              const answer = await generateSkus(api, style.id, false)
+              setStyleValue(answer.style)
+              setNotice({ key: 'notice.generated', tone: 'success', params: { count: answer.skus.length } })
+            }),
+          onSkus: (changes) =>
+            run(async () => {
+              for (const change of changes) {
+                const style = current()
+                if (!style) return
+                const { skuId, version: _version, ...patch } = change
+                // Each SKU with the version the latest answer holds (a row toggle writes one after the other).
+                const latest = style.skus.find((sku) => sku.id === skuId)
+                setStyleValue(await updateSku(api, style.id, { id: skuId, version: latest?.version ?? change.version }, patch))
+              }
+            }, { key: 'notice.skusSaved', tone: 'success', params: { count: changes.length } }),
+          onRelease: (changeNote) =>
+            run(async () => {
+              const style = current()
+              const target = revisionId ? revisionVersion(revisionId) : null
+              if (!style || !target) return
+              setBomValue(await releaseRevision(api, style.id, target, changeNote || undefined))
+              await loadStyle()
+              loadParts(revisionId)
+            }, { key: 'notice.released', tone: 'success', params: { revision: revision?.revision ?? 0 } }),
+          onStartRevision: (changeNote) =>
+            run(
+              async (override) => {
+                const style = current()
+                if (!style) return
+                const from = releasedOf(style.revisions) ?? [...style.revisions].sort((a, b) => b.revision - a.revision)[0] ?? null
+                const nextId = from ? (await copyRevision(api, style.id, from.id, changeNote || undefined, override)).revision.id : (await startRevision(api, style.id, changeNote || undefined, override)).id
+                await loadStyle()
+                goToRevision(nextId)
+              },
+              { key: 'notice.revisionStarted', tone: 'success' },
+              t('anyway.start'),
+            ),
+          onAbandon: (reason) =>
+            run(async () => {
+              const style = current()
+              const draft = style?.revisions.find((entry) => entry.status === 'DRAFT')
+              const target = draft ? revisionVersion(draft.id) : null
+              if (!style || !target) return
+              await obsoleteRevision(api, style.id, target, reason || undefined)
+              await loadStyle()
+              const released = releasedOf(styleRef.current?.revisions ?? [])
+              if (released) goToRevision(released.id)
+            }, { key: 'notice.abandoned', tone: 'success' }),
+          onArchive: (reason) =>
+            run(async () => {
+              const style = current()
+              if (style) setStyleValue(await archiveStyle(api, style, reason || undefined))
+            }, { key: 'notice.archived', tone: 'success' }),
+          onReactivate: () =>
+            void run(async () => {
+              const style = current()
+              if (style) setStyleValue(await reactivateStyle(api, style))
+            }, { key: 'notice.reactivated', tone: 'success' }),
+          onBomView: setBomView,
+          onMaterialQuery,
+          onLoadMaterial: loadMaterial,
+          onAddLine: (input) => bomWrite((target) => addBomLine(api, styleId, target, input), { key: 'notice.lineAdded', tone: 'success' }),
+          onEditLine: (lineId, input) => bomWrite((target) => updateBomLine(api, styleId, target, lineId, input), { key: 'notice.saved', tone: 'success' }),
+          onRemoveLine: (lineId) => bomWrite((target) => removeBomLine(api, styleId, target, lineId), { key: 'notice.lineRemoved', tone: 'success' }),
+          onLineSizes: (lineId, sizes) => void bomWrite((target) => setBomSizes(api, styleId, target, lineId, sizes)),
+          onLineColours: (lineId, colours) => void bomWrite((target) => setBomColours(api, styleId, target, lineId, colours)),
+          onHideYield: (pct) => bomWrite((target) => updateRevision(api, styleId, target, { plannedHideYieldPct: pct }), { key: 'notice.saved', tone: 'success' }),
+          onSubcontract: (stepId, subcontract) => routingWrite((target) => updateStep(api, styleId, target, stepId, { subcontract }), { key: subcontract ? 'notice.subcontractSaved' : 'notice.inHouse', tone: 'success' }),
+          onLoadWorkshops: loadWorkshops,
+          onDuplicate: () => {
+            const style = styleRef.current
+            if (style) duplicate.open({ id: style.id, code: style.code, name: style.name })
+          },
+          duplicate: duplicate.actions,
+          onImportBom: bomImport.open,
+          bomImport: bomImport.actions,
+          onExportBom: exportFile,
+          onSheet: downloadSheet,
+          // owr-s4-6 (C6; lead 68 answer 2): Wait and Cost typed in the Materials row write the MATERIAL (every product that uses it); the
+          // line's wait comes back with the BOM, its cost with the cost sheet.
+          onMaterialWait: (material, days) =>
+            run(async () => {
+              const answer = await setLeadTime(api, material, days)
+              setMaterials((current) => ({ ...current, [answer.id]: answer }))
+              if (revisionId) getBom(api, styleId, revisionId).then(setBomValue).catch(() => undefined)
+            }, { key: 'notice.materialWaitSaved', tone: 'success', params: { name: materials[material.id]?.name ?? '' } }),
+          onMaterialCost: (material, standardCost) =>
+            run(async () => {
+              const answer = await setStandardCost(api, material, standardCost)
+              setMaterials((current) => ({ ...current, [answer.id]: answer }))
+              if (revisionId && can.costView) loadCost(revisionId)
+            }, { key: 'notice.materialCostSaved', tone: 'success', params: { name: materials[material.id]?.name ?? '' } }),
+          // owr-s4-6 (C9): the product's leathers, all at once; the cost of each leather follows (the cost read again).
+          onLeathers: (itemIds) =>
+            run(async () => {
+              const current = leathers.status === 'ready' ? leathers.value : null
+              if (!current) return
+              setLeathers({ status: 'ready', value: await putLeathers(api, styleId, current.version, itemIds) })
+              if (can.costView && revisionId) loadCost(revisionId)
+            }, { key: 'notice.leathersSaved', tone: 'success' }),
+          onStep: (stepId, patch) => routingWrite((target) => updateStep(api, styleId, target, stepId, patch)),
+          onCostCell: setCostCell,
+          onUpload: ({ kind, language, number, file }) =>
+            run(async () => {
+              if (!revisionId) return
+              const sha256 = await sha256Of(file)
+              const announced = await announceDocument(api, styleId, { revisionId, kind, language, number, originalName: file.name, contentType: 'application/pdf', sizeBytes: file.size, sha256 })
+              await putToStore(announced.upload, file)
+              await confirmDocument(api, styleId, announced.documentId, announced.fileId)
+              setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
+            }, { key: 'notice.uploaded', tone: 'success' }),
+          onTellCompliance: (draft) =>
+            run(async () => {
+              const checklist = checklistLines(draft.checklist).map((text) => ({ text }))
+              await createTask(api, { title: draft.title, description: draft.description.trim() || null, record: { type: 'Style', id: styleId }, assigneeId: draft.assigneeId, dueDate: draft.dueDate || null, checklist })
+              setDialog(null)
+            }, { key: 'notice.toldCompliance', tone: 'success' }),
+          onDownload: (documentId, fileId) => {
+            documentDownload(api, styleId, documentId, fileId)
+              .then((download) => {
+                const anchor = document.createElement('a')
+                anchor.href = storeUrl(download.url)
+                anchor.rel = 'noopener'
+                document.body.appendChild(anchor)
+                anchor.click()
+                anchor.remove()
+              })
+              .catch((error: unknown) => setNotice({ key: readProblem(error), tone: 'danger' }))
+          },
+          onGarmentTracking: (tracking) =>
+            run(async () => {
+              const style = current()
+              if (style) setStyleValue(await setGarmentTracking(api, style, tracking))
+            }, { key: 'notice.trackingSaved', tone: 'success' }),
+          onAssignLabel: (templateId) =>
+            run(async () => {
+              const target = revisionId ? revisionVersion(revisionId) : null
+              if (!target) return
+              await assignLabel(api, styleId, target, templateId)
+              loadParts(revisionId)
+              if (can.bomView && revisionId) setBomValue(await getBom(api, styleId, revisionId))
+            }, { key: 'notice.labelNamed', tone: 'success' }),
+        }}
+      />
+      {anyway && (
+        <DoItAnywayWindow
+          open
+          onClose={() => setAnyway(null)}
+          warnings={anyway.warnings}
+          act={{
+            words: anyway.words,
+            busy,
+            run: (override) => {
+              const send = anyway.send
+              setAnyway(null)
+              send(override)
+            },
+          }}
+        />
+      )}
+    </>
   )
 }
