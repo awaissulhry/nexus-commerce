@@ -411,6 +411,10 @@ describe('withdrawn and expired requests open nothing', () => {
     // owr-s2-mounts (end run 10): the SAME call again (its Idempotency-Key) is no new ask — its receipt answers it, never the warning.
     const repeat = await owner.send('POST' as never, '/approvals-out', firstBody, { headers: { 'idempotency-key': firstKey } })
     expect([repeat.status, (repeat.body as Json).request?.id, (repeat.body as Json).url]).toEqual([201, first.request.id, null])
+    // The same key for ANOTHER ask (another question) is no repeat: it meets the warning like any new ask.
+    const reused = await owner.send('POST' as never, '/approvals-out', { ...firstBody, question: 'Approve the navy.' }, { headers: { 'idempotency-key': firstKey } })
+    expect(reused.status, JSON.stringify(reused.body)).toBe(409)
+    expect(pathsOf(reused.body as Json)).toEqual(['override/REPLACES_WAITING'])
     const body = { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the darker blue.', fileIds: [photo], send: false }
     // Without the code: the warning, nothing written (the first one still waits, its link still opens).
     const warned = await as(owner, 'POST', '/approvals-out', body, 409)
