@@ -224,7 +224,8 @@ describe('owr-s3-10b: Mark delivered is ONE press', () => {
   const container = readFileSync(new URL('./ShipmentWindow.tsx', import.meta.url), 'utf8')
 
   it('the Warehouse\'s own status event, DELIVERED now by the person pressing; the design\'s toast; no window', () => {
-    expect(container).toContain("await typeStatus(api, reads.shipment.id, { version: reads.shipment.version, status: 'DELIVERED' }, newIdempotencyKey())")
+    // owr-b-75 (pin moved): the same event, with the override when "Do it anyway…" sends it again (BLOCKS D48).
+    expect(container).toContain("await typeStatus(api, reads.shipment.id, { version: reads.shipment.version, status: 'DELIVERED', ...(override ? { override } : {}) }, newIdempotencyKey())")
     expect(container).toContain("toast(t('done.delivered'), 'success')")
     expect(container).toContain("useState<'wait' | 'running' | 'shown'>(shipAtOnce || deliverAtOnce ? 'wait' : 'shown')")
     expect(container).toContain("else if (act.kind === 'delivered' && onMarkDelivered) void deliver().then(delivered)")
@@ -235,6 +236,28 @@ describe('owr-s3-10b: Mark delivered is ONE press', () => {
     expect(container).toContain("isApiError(error) && error.issues.some((issue) => issue.path === 'body/reason')")
     expect(container).toContain("if (reasonAsked(error) && onMarkDelivered) return 'reason'")
     expect(container).toContain("if (outcome === 'reason') onMarkDelivered?.()")
+  })
+
+  // owr-b-75 (BLOCKS D48; the look walk of 12-04 on the look copy: SEED-SO-0112's row "Mark delivered" said "The shipment's state does not
+  // allow it now." with the warning's words): a stop the person may pass opens the window's ONE "Do it anyway…", never a refusal.
+  it('a passable stop (409 override/DELIVERED_AT_OUR_WAREHOUSE) opens "Do it anyway…" with Mark delivered as its act; its press sends the event again with the reason', () => {
+    const deliver = container.slice(container.indexOf('const deliver = async'), container.indexOf('const delivered = '))
+    expect(deliver).toContain('const deliver = async (override?: OverrideInput)')
+    expect(deliver.indexOf("if (reasonAsked(error) && onMarkDelivered) return 'reason'")).toBeLessThan(deliver.indexOf('const passable = overrideWarningsOf(error)'))
+    expect(deliver).toContain("setLeaving({ warnings: passable, words: t('foot.delivered'), run: (next) => void deliver(next).then(delivered) })")
+    expect(deliver).toContain("return 'asked'")
+    // 'asked' keeps the window drawn (the at-once press shows it with its "Do it anyway…" open); only done or the order tab's reason close it.
+    expect(container).toContain("if (outcome === 'refused' || outcome === 'asked') return false")
+    expect(container).toContain('if (!delivered(outcome)) setDrawn(\'shown\')')
+    for (const [locale, words] of [['en', 'Mark delivered'], ['it', 'Segna come consegnata']] as const) expect(CATALOGUE[locale]['shipment-window']?.['foot.delivered'], locale).toBe(words)
+  })
+
+  it('the words of a typed Delivered no longer say it never goes back: Undo delivered… takes it back, with a reason (D47)', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const final = CATALOGUE[locale]['order-shipments']?.['door.status.deliveredFinal'] ?? ''
+      expect(final, locale).not.toMatch(/never goes back|non torna indietro/)
+      expect(final, locale).toContain(CATALOGUE[locale]['shipments']?.['action.undoDelivered'] ?? '(missing)')
+    }
   })
 })
 

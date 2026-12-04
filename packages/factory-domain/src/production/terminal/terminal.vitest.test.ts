@@ -170,7 +170,10 @@ describe('refusals in words', () => {
     expect(teamRefusal({ ...base, asked: [ANNA, 'worker-dario'] })?.code).toBe('TEAM_NOT_IN_CREW')
     expect(teamRefusal({ ...base, acknowledged: new Set([ANNA]), asked: [ANNA, BRUNO] })?.code).toBe('TEAM_NOTICE')
     expect(teamRefusal({ ...base, scanSubject: 'STATION', asked: [ANNA, BRUNO] })?.code).toBe('TEAM_AT_STATION_SITE')
-    expect(teamRefusal({ ...base, asked: ['a', 'b', 'c', 'd', 'e'] })?.code).toBe('TEAM_TOO_LARGE')
+    // owr-s5-ov-c3b (pin moved; C23): the crew's size is the site's setting, so five of a crew of five are a team; 13 is beyond the terminal's 12.
+    const crewOfFive = ['a', 'b', 'c', 'd', 'e']
+    expect(teamRefusal({ ...base, crew: crewOfFive, acknowledged: new Set(crewOfFive), asked: crewOfFive })).toBeNull()
+    expect(teamRefusal({ ...base, asked: Array.from({ length: 13 }, (_, index) => `w-${index}`) })?.code).toBe('TEAM_TOO_LARGE')
   })
 
   it('which open operation a pause or resume means; one bundle at a time', () => {

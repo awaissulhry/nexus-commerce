@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { SECONDARY_KINDS, SECONDARY_LIMITS, SECONDARY_PLACES, SECONDARY_STATUSES } from '@nexus/factory-domain/production/cutissue/secondary'
 import { CUT_ISSUE_STATUSES, TROLLEY_LIMITS, TROLLEY_WARNINGS } from '@nexus/factory-domain/production/cutissue/trolley'
 import { WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
@@ -155,7 +155,8 @@ const warnings = z.array(output({ code: z.enum(TROLLEY_WARNINGS), message: z.str
 export const loadTrolleyBody = input({ trolley, bundle: code(), lineId: id().optional() })
 export const unloadTrolleyBody = input({ trolley, bundle: code(), siteId: id().optional() })
 export const sendTrolleyBody = input({ trolley, lineId: id().optional(), siteId: id().optional() })
-export const receiveTrolleyBody = input({ trolley, missing: z.array(code()).max(TROLLEY_LIMITS.bundles).optional(), siteId: id().optional() })
+/** owr-s5-ov-c3b (BLOCKS.md C63): `override` — OTHER_LINE passed with a reason by a team leader at another line ("Receive here": re-routed). */
+export const receiveTrolleyBody = input({ trolley, missing: z.array(code()).max(TROLLEY_LIMITS.bundles).optional(), siteId: id().optional(), override: overrideField().optional() })
 
 export const loadTrolleyContract = defineContract({ body: loadTrolleyBody, response: { 200: output({ trolley: trolleyView, warnings, replayed: z.boolean() }) } })
 export const unloadTrolleyContract = defineContract({ body: unloadTrolleyBody, response: { 200: output({ trolley: trolleyView, replayed: z.boolean() }) } })

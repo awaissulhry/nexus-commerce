@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import QRCode from 'qrcode'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { CREW, crewSizeProblems } from '@nexus/factory-domain/auth/floor/crew'
 import { deviceModeProblems, MODE_RULES, type DeviceMode } from '@nexus/factory-domain/auth/floor/modes'
 import { defaultTiming, normalizeShiftEnds, timingProblems } from '@nexus/factory-domain/auth/floor/session'
 import { deviceStatus } from '@nexus/factory-domain/auth/floor/status'
@@ -343,7 +344,7 @@ export async function revokeDevice(auth: OfficeAuth, request: FastifyRequest, de
   return result
 }
 
-const settingsSelect = { idleMinutes: true, shiftEnds: true, badgeOnlySignIn: true, version: true } as const
+const settingsSelect = { idleMinutes: true, shiftEnds: true, badgeOnlySignIn: true, crewMaxMembers: true, version: true } as const
 
 export async function getSettings(request: FastifyRequest, siteId: string) {
   const context = officeContextOf(request)
@@ -357,6 +358,8 @@ export async function getSettings(request: FastifyRequest, siteId: string) {
       idleMinutes: row?.idleMinutes ?? timing.idleMinutes,
       shiftEnds: row?.shiftEnds ?? [],
       badgeOnlySignIn: row?.badgeOnlySignIn ?? false,
+      // owr-s5-ov-c3b (BLOCKS.md C23): the crew size on one station tablet.
+      crewMaxMembers: row?.crewMaxMembers ?? CREW.maxMembers,
       timeZone: site.timezone,
       version: row?.version ?? null,
     }
@@ -365,7 +368,7 @@ export async function getSettings(request: FastifyRequest, siteId: string) {
 
 export async function putSettings(auth: OfficeAuth, request: FastifyRequest, siteId: string, body: PutSettingsBody) {
   const context = officeContextOf(request)
-  const issues = timingProblems(body)
+  const issues = [...timingProblems(body), ...(body.crewMaxMembers === undefined ? [] : crewSizeProblems(body.crewMaxMembers))]
   if (issues.length > 0) throw new ValidationError('The floor session times are not valid.', issues)
   const shiftEnds = normalizeShiftEnds(body.shiftEnds)
   const { site, existing } = await request.withClient(async (client) => {
@@ -373,7 +376,13 @@ export async function putSettings(auth: OfficeAuth, request: FastifyRequest, sit
     return { site: found, existing: await client.floorSettings.findUnique({ where: { id: found.id }, select: settingsSelect }) }
   })
   assertReaches(context, DEVICES_MANAGE, { companyId: site.companyId, siteId: site.id })
-  const after = { idleMinutes: body.idleMinutes, shiftEnds, badgeOnlySignIn: body.badgeOnlySignIn ?? existing?.badgeOnlySignIn ?? false }
+  const after = {
+    idleMinutes: body.idleMinutes,
+    shiftEnds,
+    badgeOnlySignIn: body.badgeOnlySignIn ?? existing?.badgeOnlySignIn ?? false,
+    // owr-s5-ov-c3b (C23): left out, unchanged (4 on a first row).
+    crewMaxMembers: body.crewMaxMembers ?? existing?.crewMaxMembers ?? CREW.maxMembers,
+  }
   try {
     await auth.command(
       context,
@@ -381,7 +390,7 @@ export async function putSettings(auth: OfficeAuth, request: FastifyRequest, sit
       async ({ tx, now, audit }) => {
         if (existing) await tx.floorSettings.updateMany({ where: { id: site.id }, data: after })
         else await tx.floorSettings.create({ data: { id: site.id, companyId: site.companyId, siteId: site.id, ...after, createdAt: now, createdById: context.actorId }, select: { id: true } })
-        audit({ recordType: 'FloorSettings', recordId: site.id, companyId: site.companyId, siteId: site.id, before: existing ? { idleMinutes: existing.idleMinutes, shiftEnds: existing.shiftEnds, badgeOnlySignIn: existing.badgeOnlySignIn } : null, after })
+        audit({ recordType: 'FloorSettings', recordId: site.id, companyId: site.companyId, siteId: site.id, before: existing ? { idleMinutes: existing.idleMinutes, shiftEnds: existing.shiftEnds, badgeOnlySignIn: existing.badgeOnlySignIn, crewMaxMembers: existing.crewMaxMembers } : null, after })
         return null
       },
     )

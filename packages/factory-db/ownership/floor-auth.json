@@ -56,7 +56,7 @@
       }
     },
     "FloorSettings": {
-      "about": "Office sets a site's idle minutes, shift ends and whether a badge alone signs a worker in; floor reads its site's row at sign-in.",
+      "about": "Office sets a site's idle minutes, shift ends, whether a badge alone signs a worker in and the crew size on one station tablet (owr-s5-ov-c3b, C23); floor reads its site's row at sign-in and when a crew grows.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "site": "siteId" },
       "access": {

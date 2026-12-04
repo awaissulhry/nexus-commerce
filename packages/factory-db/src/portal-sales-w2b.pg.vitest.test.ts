@@ -51,8 +51,9 @@ const sql = (scope: FactoryScope, text: string, ...values: unknown[]) => as(scop
 const admin = async (text: string, values: unknown[] = []) => (await db.admin.query(text, values)).rows as Record<string, unknown>[]
 /** The columns the partner role may not read or write, of the tables a partner copies here (ownership/*.json). */
 const PARTNER_HIDDEN: Readonly<Record<string, readonly string[]>> = {
-  // OD s.1 (schema wave "order start 1/1"): nor the style drafts the office made for it.
-  PortalOrderRequest: ['decidedById', 'styleIds'],
+  // OD s.1 (schema wave "order start 1/1"): nor the style drafts the office made for it. owr-s2-ov1c: nor the request (inquiry) the office
+  // started it from — and the floor restriction (owr-s2-fl4, 12-02: hidden since, never listed here).
+  PortalOrderRequest: ['decidedById', 'styleIds', 'floorRestricted', 'floorRestrictedAt', 'floorRestrictedById', 'inquiryId'],
   // B-PR-23: nor who countered it.
   OrderChangeRequest: ['answeredById', 'counteredById'],
   // W2b-5 (wave 44/44, B-W2b-297): nor who reviewed it or which office person measured it.
@@ -158,7 +159,8 @@ describe('grants and the seed', () => {
     expect(byName('PaymentNotice').factory_runtime!.privileges).toEqual(['select', 'update'])
     // OD s.1 (Owner's yes 1a): the office starts, fills and discards a customer's draft too (was select, update).
     expect(byName('PortalOrderRequest').factory_runtime!.privileges).toEqual(['select', 'insert', 'update', 'delete'])
-    expect(byName('PortalOrderRequest').factory_partner_runtime).toMatchObject({ hiddenColumns: ['decidedById', 'styleIds'] })
+    // owr-s2-fl4 (12-02): + the floor restriction; owr-s2-ov1c: + the request (inquiry) the office started it from.
+    expect(byName('PortalOrderRequest').factory_partner_runtime).toMatchObject({ hiddenColumns: ['decidedById', 'styleIds', 'floorRestricted', 'floorRestrictedAt', 'floorRestrictedById', 'inquiryId'] })
     for (const name of ['PortalOrderRequestLine', 'PortalOrderRequestSize', 'PortalOrderRequestPerson']) expect(byName(name).factory_runtime!.privileges, name).toEqual(['select', 'insert', 'update', 'delete'])
     const profile = classifiedModels(loadSchema(), ownership).find(({ model }) => model.name === 'MeasurementProfile')!.ownership.access
     expect(profile.factory_runtime!.privileges).toEqual(['select', 'insert', 'update'])

@@ -35,6 +35,7 @@ import { byUrgency, incomingUrgencyKey, type IncomingUrgencyFacts } from '@nexus
 import { REQUEST_STATE_WORDS, requestStateOf } from '@nexus/factory-domain/sales/portal-requests/state'
 import { REQUEST_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { recordAddress } from '../../../lib/records/record-links'
+import { officeDraftHref } from '../customers/record/drafts/model' // owr-s2-ov1c (BLOCKS A3): Make order lands on the draft
 import type { IncomingList, IncomingQuery, IncomingRow, InquiryFile, InquiryLine, InquiryRow, InquiryView, WaitingRow } from './api'
 // B-TH-234: answer a new customer, hand the customer a task.
 import type { CustomerCheck, CustomerMade, RequestTaskKind } from './api'
@@ -554,60 +555,30 @@ export function styleDraftHeld(view: InquiryView, can: InquiriesCan, offline: bo
   return null
 }
 
-/** What Make order sends, as typed: a price per line (blank = the customer's list price), the promise date, their PO, the files. */
-export interface OrderDraft {
-  /** By the line's seq: the unit price typed (on the order's basis), '' = the list price. */
-  readonly prices: Readonly<Record<number, string>>
-  readonly promiseDate: string | null
-  readonly customerRef: string
-  readonly carryFiles: boolean
-}
+// ---- owr-s2-ov1c (BLOCKS A3; od-: an order starts "with almost nothing"): Make order starts the office's DRAFT order -----------------
 
-/** The dialog starts from the request: the price the customer was shown on each line (price grain only), their date and PO, files on. */
-export function orderDraftOf(view: InquiryView, can: InquiriesCan): OrderDraft {
-  const prices: Record<number, string> = {}
-  for (const line of view.lines) prices[line.seq] = can.price && typeof line.unitPriceShown === 'string' ? line.unitPriceShown : ''
-  return { prices, promiseDate: view.wantedDate, customerRef: view.customerRef ?? '', carryFiles: true }
-}
+/** The draft page's arrival terms: the request it was started from (its number), and "it had its draft already". */
+export const DRAFT_FROM_TERM = 'from'
+export const DRAFT_AGAIN_TERM = 'again'
 
-/** A typed price as the API takes it (a decimal string, a comma accepted), or null when it is not one. */
-export function priceOf(typed: string): string | null {
-  const value = typed.trim().replace(',', '.')
-  return /^\d{1,12}(\.\d{1,6})?$/.test(value) ? value : null
+/**
+ * Where Make order lands: the office draft page of the draft made from the request (`officeDraftHref`), told the request's number (its
+ * notice: "Draft order started from INQ-…", or "INQ-… has its draft order already" when the request had one — never a second).
+ */
+export function draftLandingHref(prefix: string, made: { readonly draft: { readonly id: string; readonly made: boolean } }, number: string): string {
+  return `${officeDraftHref(prefix, made.draft.id)}&${DRAFT_FROM_TERM}=${encodeURIComponent(number)}${made.draft.made ? '' : `&${DRAFT_AGAIN_TERM}=1`}`
 }
-
-/** Why Make order waits (the API's own rule first, then a price that is not a price), or null. */
-export function orderHeld(view: InquiryView, draft: OrderDraft, can: InquiriesCan, offline: boolean): Phrase | null {
-  const held = actionHeld(view, 'order', can, offline)
-  if (held) return held
-  const bad = view.lines.find((line) => (draft.prices[line.seq] ?? '').trim() !== '' && priceOf(draft.prices[line.seq] ?? '') === null)
-  if (bad) return { key: 'order.badPrice', params: { n: bad.seq / 10 } }
-  return null
-}
-
-/** The Make order body: only the prices typed (a price is sent only with the price grain), the date, the PO, carrying the files. */
-export function orderBodyOf(view: InquiryView, draft: OrderDraft, can: InquiriesCan): { version: number; lines?: Array<{ seq: number; unitPrice: string }>; promiseDate?: string | null; customerRef?: string; carryFiles: boolean } {
-  const lines = can.price ? view.lines.flatMap((line) => { const price = priceOf(draft.prices[line.seq] ?? ''); return price ? [{ seq: line.seq, unitPrice: price }] : [] }) : []
-  const ref = draft.customerRef.trim()
-  return { version: view.version, ...(lines.length > 0 ? { lines } : {}), ...(draft.promiseDate !== view.wantedDate ? { promiseDate: draft.promiseDate } : {}), ...(ref ? { customerRef: ref } : {}), carryFiles: draft.carryFiles }
-}
+// ---- end owr-s2-ov1c
 
 /**
  * A decision's receipt stays on the page when the queue moves on to the next request (the pane then shows another one): Make quote,
- * Make order (confirmed, or waiting for approval and why), Decline, Mark lost. A style draft leaves the request open: its receipt
- * stays in the pane.
+ * Decline, Mark lost. A style draft leaves the request open: its receipt stays in the pane. owr-s2-ov1c: so does Make order now (the
+ * request stays open until its draft order is confirmed).
  */
-export const receiptStays = (key: string): boolean => key.startsWith('done.quote') || key.startsWith('done.order') || key === 'done.decline' || key === 'done.lost'
+export const receiptStays = (key: string): boolean => key.startsWith('done.quote') || key === 'done.decline' || key === 'done.lost'
 
 /** The request's files that may go with what is made from it (its own and its mail's), as the dialogs list them. */
 export const carriableFiles = (view: Pick<InquiryView, 'files' | 'mailFiles'>): InquiryFile[] => [...view.files, ...view.mailFiles]
-
-/** What Make order says when it is done: confirmed, or waiting for approval and why — never "confirmed" while it waits (L2-G06). */
-export function orderDonePhrase(made: { order: { number: string; status: 'CONFIRMED' | 'PENDING_APPROVAL'; waitsFor: 'CREDIT' | 'APPROVAL' | null } }, number: string): Phrase {
-  const params = { order: made.order.number, number }
-  if (made.order.status === 'CONFIRMED') return { key: 'done.orderConfirmed', params }
-  return { key: made.order.waitsFor === 'CREDIT' ? 'done.orderCredit' : 'done.orderApproval', params }
-}
 
 /** The style the request becomes a draft of, as typed. */
 export interface StyleDraftDraft {

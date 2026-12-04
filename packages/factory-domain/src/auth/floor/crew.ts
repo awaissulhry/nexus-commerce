@@ -1,10 +1,12 @@
+import type { Issue } from '../../core/errors'
+import type { CheckResult } from '../../core/overrides'
 import type { FloorLook } from './literacy'
 import { sessionState } from './session'
 
 /**
  * Crew mode on one station tablet (B-W2b-52; PLT-059, Owner question 24: a shared tablet per line needs crew mode;
  * design floor.signin "Crew on this station"; factory-db labour.prisma CrewSession, CrewMember). Several workers are
- * signed in on one STATION tablet, up to four, exactly one of them active: every action books to the active member
+ * signed in on one STATION tablet, up to the site's crew size (4 by default), exactly one of them active: every action books to the active member
  * (the device's current floor session is theirs). Each member keeps their own floor session on the device for the
  * crew; the others wait signed in.
  *
@@ -23,9 +25,33 @@ import { sessionState } from './session'
  */
 
 export const CREW = Object.freeze({
-  /** Workers signed in on one tablet at once (the database holds the same). */
+  /** Workers signed in on one tablet at once, by default (a site without floor settings; the database holds the same). */
   maxMembers: 4,
+  /** owr-s5-ov-c3b (BLOCKS.md C23): the site's crew size (FloorSettings.crewMaxMembers), a whole number in this range. */
+  minSetting: 1,
+  maxSetting: 12,
 })
+
+/** owr-s5-ov-c3b (C23): what is wrong with a site's crew size (FloorSettings.crewMaxMembers): a whole number from 1 to 12. */
+export function crewSizeProblems(size: number): Issue[] {
+  const { minSetting, maxSetting } = CREW
+  return Number.isInteger(size) && size >= minSetting && size <= maxSetting ? [] : [{ path: 'crewMaxMembers', message: `Expected a whole number of people from ${minSetting} to ${maxSetting}.` }]
+}
+
+/**
+ * owr-s5-ov-c3b (BLOCKS.md C23; the Owner 2026-12-04: everything overridable): the crew holds the site's crew size already. A team
+ * leader signed in on the tablet (floor.lead at its site) adds one more with a reason: a warning (`override/CREW_FULL`); anyone else
+ * reads the way to do it (`check/CREW_FULL`). No ceiling beyond the setting: each extra person is one more reason (the database's
+ * CrewMember guard asks the same code).
+ */
+export const crewFullCheck = (size: number, lead: boolean): CheckResult => ({
+  code: 'CREW_FULL',
+  words: lead ? `The crew is full (${size}, the site's crew size): add one more person with a reason?` : crewFullWords(size),
+  overridable: lead,
+})
+
+/** The full crew's words where it cannot be passed: they name the way (never a dead end; main's answer 4). */
+export const crewFullWords = (size: number): string => `The crew is full (${size}). A team leader adds one more from the crew strip, or one of them signs out first.`
 
 /** Why a member left or a crew ended (factory-db FloorSessionEndReason). */
 export type CrewEndReason = 'SIGNED_OUT' | 'SWITCHED' | 'REPLACED' | 'IDLE' | 'SHIFT_END' | 'DEVICE_REVOKED' | 'BADGE_REVOKED' | 'WORKER_DEACTIVATED' | 'PIN_RESET'
@@ -81,11 +107,11 @@ export function crewLeaveOf(member: CrewMemberFacts, now: Date): { readonly left
 /** What a proved worker's arrival does on a tablet with an open crew. */
 export type CrewPlan = { readonly kind: 'activate'; readonly memberId: string } | { readonly kind: 'join' } | { readonly kind: 'full' }
 
-/** A member still in becomes the active one; anyone else joins while there is room. */
-export function crewPlanFor(membersIn: readonly Pick<CrewMemberFacts, 'id' | 'workerId'>[], workerId: string): CrewPlan {
+/** A member still in becomes the active one; anyone else joins while there is room (the site's crew size: `size`, 4 by default). */
+export function crewPlanFor(membersIn: readonly Pick<CrewMemberFacts, 'id' | 'workerId'>[], workerId: string, size: number = CREW.maxMembers): CrewPlan {
   const member = membersIn.find((row) => row.workerId === workerId)
   if (member) return { kind: 'activate', memberId: member.id }
-  return membersIn.length >= CREW.maxMembers ? { kind: 'full' } : { kind: 'join' }
+  return membersIn.length >= size ? { kind: 'full' } : { kind: 'join' }
 }
 
 /** The chips' order: who joined first, first. */

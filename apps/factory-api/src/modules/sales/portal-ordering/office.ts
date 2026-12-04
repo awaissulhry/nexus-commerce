@@ -61,6 +61,7 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import type { CommandTools } from '../../../core/command'
 // owb- po1.5 (order workflow): the customer's own columns go with the order at Confirm.
 import { carryOwnColumns } from '../own-columns/carry'
+import { requestMadeInCommand } from '../inquiries/order' // owr-s2-ov1c (BLOCKS A3): the request a draft came from, ORDERED (or QUOTED) at Confirm
 // owr-s2-ov2a (BLOCKS A8, A9, A12 + S4's A20 / A21; the override kit): the Confirm's checks, asked in ONE 409 before anything is written.
 import { OVERRIDE_ISSUE, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from '@nexus/factory-domain/sales/portal-ordering/office'
@@ -785,6 +786,11 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     lineMap = lineMapOf(plan.lines, await tx.quoteLine.findMany({ where: { quoteVersion: { quoteId: outcome.quoteId } }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } }), left)
   }
   await tx.portalOrderRequest.update({ where: { id: current.id }, data: { status: 'ACCEPTED', decidedAt: now, decidedById: actorId, salesOrderId, quoteId, version: current.version + 1 }, select: { id: true } })
+  // owr-s2-ov1c (BLOCKS A3): a draft the office started from a request (Inquiry) — that request becomes ORDERED with this order (or, the
+  // lead 12-04, QUOTED with this quote), in this command (inquiries/order.ts requestMadeInCommand; a request no longer open stays as it
+  // is and the Confirm goes on).
+  if (salesOrderId !== null) await requestMadeInCommand(tools, current.id, { as: 'ORDER', id: salesOrderId, number: made.number }, actorId)
+  else if (quoteId !== null) await requestMadeInCommand(tools, current.id, { as: 'QUOTE', id: quoteId, number: made.number }, actorId)
   // B-CP-077: + the map (ids and places only: each request line and the lines made from it) and the mapped lines' typed prices.
   const typed = [...(body.lines ?? []), ...(body.map ?? []).flatMap((entry) => entry.into.flatMap((into) => (into.unitPrice === undefined ? [] : [{ lineId: entry.lineId, styleId: into.styleId, unitPrice: into.unitPrice }])))]
   tools.audit({

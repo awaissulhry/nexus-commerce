@@ -219,18 +219,25 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   /**
    * owr-s3-10b: Mark delivered in ONE press — the Warehouse's own status event (DELIVERED, now, by the person: `POST …/own-transport/
    * events`, shipping.manage), the design's toast. Over a carrier's labels the server asks why: the order tab's window asks it.
+   * owr-b-75 (BLOCKS D48; the look walk 12-04): a stop the person may pass (409 override/…: DELIVERED_AT_OUR_WAREHOUSE before Send on)
+   * opens the window's ONE "Do it anyway…" with Mark delivered as its act, which sends the event again with the reason — never a refusal.
    */
-  const deliver = async (): Promise<'done' | 'reason' | 'refused'> => {
+  const deliver = async (override?: OverrideInput): Promise<'done' | 'reason' | 'asked' | 'refused'> => {
     if (!reads || busy) return 'refused'
     setBusy(true)
     setProblem(null)
     try {
-      await typeStatus(api, reads.shipment.id, { version: reads.shipment.version, status: 'DELIVERED' }, newIdempotencyKey())
+      await typeStatus(api, reads.shipment.id, { version: reads.shipment.version, status: 'DELIVERED', ...(override ? { override } : {}) }, newIdempotencyKey())
       toast(t('done.delivered'), 'success')
       onChanged?.()
       return 'done'
     } catch (error) {
       if (reasonAsked(error) && onMarkDelivered) return 'reason'
+      const passable = overrideWarningsOf(error)
+      if (passable) {
+        setLeaving({ warnings: passable, words: t('foot.delivered'), run: (next) => void deliver(next).then(delivered) })
+        return 'asked'
+      }
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })
       void load()
@@ -239,8 +246,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       setBusy(false)
     }
   }
-  const delivered = (outcome: 'done' | 'reason' | 'refused'): boolean => {
-    if (outcome === 'refused') return false
+  /** owr-b-75: 'asked' keeps the window (its "Do it anyway…" is open); 'done' and 'reason' close it. */
+  const delivered = (outcome: 'done' | 'reason' | 'asked' | 'refused'): boolean => {
+    if (outcome === 'refused' || outcome === 'asked') return false
     onClose()
     if (outcome === 'reason') onMarkDelivered?.()
     return true

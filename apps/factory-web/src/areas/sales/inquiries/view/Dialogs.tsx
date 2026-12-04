@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, type ReactNode } from 'react'
-import { FilePlus2, PackagePlus, Shirt, XCircle } from 'lucide-react'
+import { FilePlus2, Shirt, XCircle } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, Skeleton } from '@nexus/ui/primitives'
-import { DateField, FileRow, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
-import type { Assignees, InquiryFile, InquiryLine, ScaleOption } from '../api'
-// B-TH-228: Make order, Make style draft.
-import type { OrderDraft, StyleDraftDraft } from '../model'
+import { FileRow, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import type { Assignees, InquiryFile, ScaleOption } from '../api'
+// B-TH-228: Make style draft (owr-s2-ov1c, BLOCKS A3: Make order opens no window — it lands on the draft order).
+import type { StyleDraftDraft } from '../model'
 import { DECLINE_REASONS, declineHeld, lostHeld, type DeclineDraft, type DeclineReason, type Loaded, type Notice, type Phrase, type QuotePreview } from '../model'
 import type { MessageReach } from '../model' // B-TH-234
 // th-backend-g step 2: the decline's message starts from the mail template (the reason where "…" stands); the five languages' names.
@@ -351,122 +351,6 @@ export function QuoteDialog({ model, actions }: { model: QuoteModel; actions?: Q
           </Banner>
         )}
         <p className="fw-inq-hint">{t('quote.closes')}</p>
-      </div>
-    </Modal>
-  )
-}
-
-// ---- B-TH-228: Make order ------------------------------------------------------------------------------------------------------
-
-export interface OrderModel {
-  readonly subject: Phrase
-  readonly customer: string
-  readonly contact: string | null
-  /** The request's lines: each goes on the order (a line not ready holds the button, in the API's words). */
-  readonly lines: readonly InquiryLine[]
-  readonly draft: OrderDraft
-  /** The price grain: prices typed per line; without it the customer's list price, said. */
-  readonly prices: boolean
-  readonly currency: string
-  readonly files: readonly InquiryFile[]
-  /** Why Make order waits (a line not ready: "make the style draft first"; no right; a price that is not one; offline), else null. */
-  readonly held: Phrase | null
-  readonly busy: boolean
-  readonly notice: Notice | null
-}
-
-export interface OrderActions {
-  onDraft?: (patch: Partial<OrderDraft>) => void
-  onSubmit?: () => void
-  onClose?: () => void
-}
-
-/**
- * Make order (pane-actions-F02; B-TH-025): the order made straight from the request — its lines with their pieces, a unit price per
- * line (blank = the customer's list price; the price the customer was shown is filled in; prices only with the price grain), the
- * promise date (the wanted date while it is ahead), their PO, and the request's files going with it. The order goes through the
- * normal checks and comes out Confirmed or Waiting for approval: the receipt says which (never "confirmed" while it waits). ⌘↵ makes it.
- */
-export function OrderDialog({ model, actions }: { model: OrderModel; actions?: OrderActions }) {
-  const { t, say } = useWords()
-  const held = model.busy ? t('common.working') : say(model.held)
-  const submit = () => actions?.onSubmit?.()
-  useSubmitKey(submit, !!held)
-  const pieces = (line: InquiryLine) => Object.values(line.sizes).reduce((sum, value) => sum + value, 0) || (line.quantity ?? 0)
-  return (
-    <Modal
-      open
-      onClose={() => actions?.onClose?.()}
-      size="lg"
-      title={t('order.title')}
-      subtitle={say(model.subject) ?? undefined}
-      footer={
-        <Buttons onClose={actions?.onClose}>
-          <Button variant="primary" heldReason={held} onClick={submit} aria-keyshortcuts="Meta+Enter">
-            <PackagePlus size={14} aria-hidden /> {t('order.go')}
-          </Button>
-        </Buttons>
-      }
-    >
-      <div className="fw-inq-dialog">
-        <NoticeLine notice={model.notice} />
-        <div className="fw-inq-form-grid">
-          <Field label={t('order.customer')}>
-            <span className="fw-inq-value">{model.customer}</span>
-          </Field>
-          <Field label={t('order.contact')}>
-            <span className="fw-inq-value">{model.contact ?? '—'}</span>
-          </Field>
-          <Field label={t('order.promise')} hint={t('order.promiseHint')}>
-            <DateField value={model.draft.promiseDate ?? ''} clearable onChange={(value) => actions?.onDraft?.({ promiseDate: value || null })} />
-          </Field>
-          {/* A refusal naming their PO (the customer's terms want one on every order) marks this field, in words. */}
-          <Field label={t('order.customerRef')} hint={t('order.customerRefHint')} error={model.notice?.lines?.some((line) => line.key.endsWith('.customerRef')) ? t('order.poRequired') : undefined}>
-            <Input size="sm" value={model.draft.customerRef} maxLength={100} onChange={(event) => actions?.onDraft?.({ customerRef: event.target.value })} />
-          </Field>
-        </div>
-        <h3 className="fw-inq-h3">{t('order.lines', { count: model.lines.length })}</h3>
-        <SummaryTable
-          label={t('order.linesLabel')}
-          columns={[t('order.col.n'), t('order.col.style'), t('order.col.pieces'), ...(model.prices ? [t('order.col.price')] : [])]}
-          rows={model.lines.map((line) => ({
-            id: String(line.seq),
-            cells: [
-              String(line.seq / 10),
-              line.style ? `${line.style.code}${line.colourway ? ` · ${line.colourway.code}` : ''}` : (line.description ?? '—'),
-              <span key="n" className="fw-inq-num">{pieces(line)}</span>,
-              ...(model.prices
-                ? [
-                    <Input
-                      key="p"
-                      size="sm"
-                      inputMode="decimal"
-                      aria-label={`${t('order.col.price')} · ${t('order.col.n')} ${line.seq / 10}`}
-                      placeholder={t('order.pricePlaceholder')}
-                      value={model.draft.prices[line.seq] ?? ''}
-                      onChange={(event) => actions?.onDraft?.({ prices: { ...model.draft.prices, [line.seq]: event.target.value } })}
-                    />,
-                  ]
-                : []),
-            ],
-          }))}
-        />
-        <p className="fw-inq-hint">{model.prices ? `${t('order.priceHint')} (${model.currency})` : t('order.priceHidden')}</p>
-        <h3 className="fw-inq-h3">{t('order.files', { count: model.files.length })}</h3>
-        {model.files.length === 0 ? (
-          <p className="fw-inq-hint">{t('order.noFiles')}</p>
-        ) : (
-          <>
-            <Checkbox checked={model.draft.carryFiles} onChange={(event) => actions?.onDraft?.({ carryFiles: event.target.checked })} label={t('order.carry')} />
-            <div className="fw-inq-files">
-              {model.files.map((file) => (
-                <FileRow key={file.id} name={file.originalName} size={file.sizeBytes} />
-              ))}
-            </div>
-          </>
-        )}
-        <Banner tone="info" title={t('order.checks')} />
-        <p className="fw-inq-hint">{t('order.closes')}</p>
       </div>
     </Modal>
   )
