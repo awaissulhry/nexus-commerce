@@ -788,8 +788,10 @@ export function bandStepOf(order: Order, can: OrderAbilities, readOnly: boolean,
   const life = lifeOfOrder(order, legs)
   const act = orderActOf({ life: life.life, note: life.note, may: { print: !!can.printStart, ship: (can.createShipment || !!can.planShipping) && readyToShipOf(order.progress) > 0 }, legs, printed: printedOnceOf(order.chain) /* owr-s2-39a → owr-s2-reprint: the ONE first-print fact (chain.printedAt) */ })
   if (act && act.act !== 'CONFIRM') return { kind: ACT_STEP[act.act], held: null, ...(act.shipmentId ? { shipmentId: act.shipmentId } : {}) }
-  // Shipped or delivered (not waiting at our warehouse): closing it stays the next step (today's Close order…, held until settled).
-  if (isShippedInFull(order) && life.life !== 'AT_OUR_WAREHOUSE') return { kind: 'close', held: closeHeld(order, can) }
+  // Shipped (not waiting at our warehouse): closing it stays the next step (today's Close order…, held until settled) until F5 gives it
+  // "The carrier says: delivered". owr-a-f15 (W8; P office.js officeNext: delivered → no act): a DELIVERED order has no next step;
+  // Close order… stays in the band's ⋯ (closeInMenuOf).
+  if (order.status === 'SHIPPED' && life.life === 'SHIPPED') return { kind: 'close', held: closeHeld(order, can) }
   return NO_STEP
 }
 const ACT_STEP: Readonly<Record<Exclude<OrderAct, 'CONFIRM'>, BandActKind>> = Object.freeze({ PRINT: 'printStart', SHIP: 'ship', ARRIVED: 'arrived', SEND_ON: 'sendOn' })
@@ -813,6 +815,13 @@ export function closeHeld(order: Order, can: OrderAbilities): Phrase | null {
   if (order.settlement.settled) return can.manage || can.close ? null : phrase('held.noClose')
   return can.close ? null : phrase('held.notSettled')
 }
+
+/**
+ * owr-a-f15 (W8; the lead's "no function lost", plan-S2.md:28-31): "Close order…" in the band's ⋯ (Order facts' More ▾) — every order
+ * shipped in full (Shipped or Delivered) whose band step is not Close already (a delivered order has no step, P office.js officeNext).
+ * Held with closeHeld's words, as the step was. P has no close at all: kept here, named in the PR.
+ */
+export const closeInMenuOf = (order: Pick<Order, 'status'>, step: Pick<NextStep, 'kind'>): boolean => isShippedInFull(order) && step.kind !== 'close'
 
 /** Closing needs a reason: the order is not settled. */
 export const closeNeedsReason = (order: Pick<Order, 'settlement'>): boolean => !order.settlement.settled
