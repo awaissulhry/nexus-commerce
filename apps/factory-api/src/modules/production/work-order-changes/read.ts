@@ -57,13 +57,15 @@ export interface ChangeWorkOrder {
   readonly id: string
   readonly number: string
   readonly status: string
+  /** owr-ov-bmig (B41): the status a held one was held from (its change takes that route). */
+  readonly heldFromStatus: string | null
   readonly kind: string
   readonly companyId: string
   readonly siteId: string
   readonly partyId: string | null
 }
 
-export const WORK_ORDER_COLUMNS = { id: true, number: true, status: true, kind: true, companyId: true, siteId: true, partyId: true } as const satisfies Prisma.WorkOrderSelect
+export const WORK_ORDER_COLUMNS = { id: true, number: true, status: true, heldFromStatus: true, kind: true, companyId: true, siteId: true, partyId: true } as const satisfies Prisma.WorkOrderSelect
 
 /** The events the office's screens of changes listen to. */
 export const LIVE_EVENTS = ['work_order_change.proposed', 'work_order_change.applied', 'work_order_change.declined', 'work_order_change.stale', 'workorder.changed', 'workorder.status_changed'] as const

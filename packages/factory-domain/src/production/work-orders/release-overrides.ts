@@ -20,15 +20,21 @@ import type { ReleaseCheck, ReleaseCheckCode, ReleaseChecklist } from './release
  *   NO_LABEL       B10  (owr-ov-b2) the revision names no garment label template: the work starts       `checks/LABEL_TEMPLATE/none`
  *                       without one; the garment labels refuse in words until a revision names one (the law's
  *                       LABEL_PRINT gate stays). The database lets a work order of such a revision carry none
- *                       (its label is the revision's); an ARCHIVED label stays hard (the database wants it ACTIVE)
+ *                       (its label is the revision's)
+ *   LABEL_ARCHIVED B10  (owr-ov-bmig) the revision's label template is ARCHIVED: the work order keeps it    `checks/LABEL_TEMPLATE/archived`
+ *                       (the database's release guard reads the same code; the LABEL_PRINT gate stays)
+ *   NO_WORK_CENTRE B12  (owr-ov-bmig) a kind of work with no active work centre on the site: its steps     `checks/WORK_CENTRES/<kind>`,
+ *                       are left out of the work order; a routing with no step (or none for these cells):  `…/none`, `…/steps/<seq>`
+ *                       the work order goes with what it has (the release guard reads the same code)
+ *   MEASUREMENTS   B4   (owr-ov-bmig) also a made-to-measure unit that names no measurement profile: its     `cells/<id>/profile`
+ *                       measures are in the order's files (the cell and release guards read the same code)
  *
- * Every other stop stays hard, in today's words: REVISION and an archived LABEL_TEMPLATE (the database's release guard), CERTIFICATE (B11: the
- * compliance gate's own override in force passes it — certificateOverridden), WORK_CENTRES, a work order with no cell, BATCH_NUMBER, HOLDS
- * (the database), and MATERIAL, which keeps its own reason (the release's materialOverride). The deposit is no check at all
- * (owr-s2-f15dep).
+ * Every other stop stays hard, in today's words: REVISION (the database's release guard), CERTIFICATE (B11: the compliance gate's own
+ * override in force passes it — certificateOverridden), a work order with no cell, BATCH_NUMBER, HOLDS (the database), and MATERIAL,
+ * which keeps its own reason (the release's materialOverride). The deposit is no check at all (owr-s2-f15dep).
  */
 
-export const RELEASE_OVERRIDE_CODES = ['REVISION_DRAFT', 'BOM_GAP', 'SIZE_RANGE', 'RELEASE_SCOPE', 'MEASUREMENTS', 'NO_LABEL'] as const
+export const RELEASE_OVERRIDE_CODES = ['REVISION_DRAFT', 'BOM_GAP', 'SIZE_RANGE', 'RELEASE_SCOPE', 'MEASUREMENTS', 'NO_LABEL', 'LABEL_ARCHIVED', 'NO_WORK_CENTRE'] as const
 export type ReleaseOverrideCode = (typeof RELEASE_OVERRIDE_CODES)[number]
 
 /** What the person holds beyond the act's own right. */
@@ -44,12 +50,14 @@ export function releaseOverrideCodeOf(code: ReleaseCheckCode, issue: Pick<Issue,
   const parts = issue.path.split('/')
   if (code === 'LABEL_TEMPLATE' && issue.path === 'checks/LABEL_TEMPLATE/none') return 'NO_LABEL' // owr-ov-b2 (BLOCKS B10)
   if (code === 'REVISION' && issue.path === 'checks/REVISION/draft') return 'REVISION_DRAFT' // owr-ov-b3 (BLOCKS B9)
+  if (code === 'LABEL_TEMPLATE' && issue.path === 'checks/LABEL_TEMPLATE/archived') return 'LABEL_ARCHIVED' // owr-ov-bmig (BLOCKS B10)
+  if (code === 'WORK_CENTRES' && issue.path.startsWith('checks/WORK_CENTRES/')) return 'NO_WORK_CENTRE' // owr-ov-bmig (BLOCKS B12)
   if (parts[0] !== 'cells' || !parts[1]) return null
   if (code === 'BOM' && parts[2] === 'bom' && parts.length === 4) return 'BOM_GAP'
   if (code !== 'CELLS' || parts.length !== 3) return null
   if (parts[2] === 'size') return 'SIZE_RANGE'
   if (parts[2] === 'scope') return 'RELEASE_SCOPE'
-  if (parts[2] === 'mtm' || parts[2] === 'measures') return 'MEASUREMENTS'
+  if (parts[2] === 'mtm' || parts[2] === 'measures' || parts[2] === 'profile') return 'MEASUREMENTS' // owr-ov-bmig (B4): `profile`
   return null
 }
 
