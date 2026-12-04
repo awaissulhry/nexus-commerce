@@ -261,7 +261,32 @@ describe('time with no bundle on the floor (MES-156, MES-158)', () => {
         [newId(), T, siteA1, labour.production.workOrderId, labour.production.operationIds.pack, bundle2, kind, operator, tablets.sew, `timing-${run}-${kind}`],
       )
     await insertScan('START')
-    expect(refusalOf(await no('sew', 'POST', '/production/offstandard/floor/start', { codeId: codes.WAIT_MATERIAL, clientEventId: evt('busy-1') }, 409))).toBe('refusal/BUNDLE_RUNNING')
+    // owr-s5-ov-c3 (pin moved; C22): a bundle running is the override kit's warning now — "pause it and start this?", passed with a reason.
+    const warned = await no('sew', 'POST', '/production/offstandard/floor/start', { codeId: codes.WAIT_MATERIAL, clientEventId: evt('busy-1') }, 409)
+    expect(refusalOf(warned)).toBe('override/BUNDLE_RUNNING')
+    expect(warned.message).toMatch(/ at Op \d+ runs: pause it and start this\?$/)
+    expect((await ok('sew', 'GET', '/production/offstandard/floor')).running).toBeNull()
+    // With the reason: the bundle is paused (the worker's own PAUSE, before the block: the database's MES-156 rule stays), then the block starts.
+    const OVERRIDE = { reason: 'The needle broke: waiting for material now.', codes: ['BUNDLE_RUNNING'] }
+    const started = await ok('sew', 'POST', '/production/offstandard/floor/start', { codeId: codes.WAIT_MATERIAL, clientEventId: evt('busy-2'), override: OVERRIDE }, 201)
+    expect(await block(started.block.id)).toMatchObject({ status: 'OPEN', workOrderId: labour.production.workOrderId })
+    const rows = await admin<{ id: string; kind: string; pauseReasonCode: string | null; reason: string | null; workerId: string; deviceId: string }>(
+      'SELECT id, kind::text AS kind, "pauseReasonCode", reason, "workerId", "deviceId" FROM "OperationScan" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 ORDER BY "serverTime", id',
+      [bundle2, labour.production.operationIds.pack],
+    )
+    expect(rows.map((row) => [row.kind, row.pauseReasonCode, row.workerId])).toEqual([
+      ['START', null, operator],
+      ['PAUSE', 'NO_REASON_GIVEN', operator],
+    ])
+    expect(rows[1]).toMatchObject({ deviceId: tablets.sew, reason: expect.stringMatching(/^Paused to start off-standard time \(.+\)\.$/) })
+    for (const recordId of [rows[1]!.id, started.block.id]) {
+      const audit = await admin<{ after: Json }>('SELECT after FROM "AuditLog" WHERE "recordId" = $1', [recordId])
+      expect(audit.length).toBeGreaterThan(0)
+      for (const row of audit) expect(row.after.overridden).toEqual(OVERRIDE)
+    }
+    await ok('sew', 'POST', '/production/offstandard/floor/end', { clientEventId: evt('busy-end') })
+    // This test's block is decided here, so the office's "normal blocks" test below counts only its own.
+    await ok('manager', 'POST', `/production/offstandard/blocks/${started.block.id}/reject`, { version: (await block(started.block.id)).version, reason: 'A test block, decided here.' })
     await insertScan('HAND_BACK')
   })
 
