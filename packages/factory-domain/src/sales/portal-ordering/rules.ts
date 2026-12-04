@@ -455,6 +455,11 @@ export const OFFICE_DRAFT_WORDS = Object.freeze({
   NO_UPLOAD: { it: 'Caricare file per questo cliente richiede il permesso sui file.', en: 'Uploading files for this customer needs the files right.' },
   /** Discard: only a draft an office person started (Owner yes 1a). */
   DISCARD_HELD: { it: 'Qui elimini solo una bozza iniziata in ufficio; il cliente elimina le proprie.', en: 'Only a draft started in the office is discarded here; the customer discards its own.' },
+  /**
+   * owr-s2-ov1a (BLOCKS A4; the Owner 12-04 "everything overridable"; P core.js:630 binDraft — the office deletes any draft never sent): the
+   * office deletes a draft the customer started — a warning it passes with a reason (kept in the history; the customer is told nothing, as P).
+   */
+  CUSTOMER_DRAFT: { it: 'Questa bozza l’ha iniziata il cliente: se la elimini, sparisce anche per il cliente.', en: 'The customer started this draft: deleting it takes it away from the customer too.' },
   /** A measurement sheet named without sales.measurements.view (body data). */
   SHEET_HELD: { it: 'Indicare una scheda misure richiede il permesso sulle misure.', en: 'Naming a measurement sheet needs the measurements right.' },
   /** The customer's own price ("Your price") typed from the office (money wall: the customer types it). */

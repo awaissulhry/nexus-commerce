@@ -28,6 +28,9 @@ import { PROTO_NAMESPACE } from './_proto'
 export const ALLOWED: Readonly<Record<string, { readonly columns: readonly string[]; readonly where?: { readonly column: string; readonly value: string } }>> = {
   NumberSeries: { columns: ['nextValue', 'lastIssuedDate', 'version', 'updatedAt'] },
   CompanyBranding: { columns: ['portalLabel', 'version', 'updatedAt'], where: { column: 'companyId', value: seedUuid('seed', 'company:A') } },
+  // owr-s1-pack4 (ROUND 4; the Owner's choice through the lead, 2026-12-04): Seed Racing's Factory designer (Dina, as P), written by
+  // 70-round4 ONLY when none is named — never an Owner's choice overwritten. That one row, those columns only.
+  PortalSettings: { columns: ['factoryDesignerId', 'factoryDesignerSetAt', 'version', 'updatedAt'], where: { column: 'partyId', value: seedUuid('seed', 'party:P1') } },
 }
 
 /**
