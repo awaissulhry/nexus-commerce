@@ -27,6 +27,11 @@ describe('which release stops a person may pass with a reason', () => {
     // owr-ov-b2 (BLOCKS B10): a revision that names no label may be passed; an archived label, or no revision at all, may not.
     expect(releaseOverrideCodeOf('LABEL_TEMPLATE', { path: 'checks/LABEL_TEMPLATE/none' })).toBe('NO_LABEL')
     expect(releaseOverrideCodeOf('LABEL_TEMPLATE', { path: 'checks/LABEL_TEMPLATE' })).toBeNull()
+    // owr-ov-b3 (BLOCKS B9): a DRAFT revision may be released first — with product.bom.release only; no revision, or an obsolete one, never.
+    expect(releaseOverrideCodeOf('REVISION', { path: 'checks/REVISION/draft' })).toBe('REVISION_DRAFT')
+    expect(releaseOverrideCodeOf('REVISION', { path: 'checks/REVISION' })).toBeNull()
+    expect(releaseOverrides({ checks: [blocked('REVISION', { path: 'checks/REVISION/draft', message: 'Revision 2 is DRAFT.' })] }, { scope: true, revision: false }).hard).toHaveLength(1)
+    expect(releaseOverrides({ checks: [blocked('REVISION', { path: 'checks/REVISION/draft', message: 'Revision 2 is DRAFT.' })] }, { scope: true, revision: true }).warnings).toEqual([{ code: 'REVISION_DRAFT', words: 'Revision 2 is DRAFT.', overridable: true }])
   })
 
   it('sorts a checklist: one warning per code (its words together), every other blocked problem hard', () => {

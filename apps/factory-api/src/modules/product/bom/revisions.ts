@@ -270,7 +270,18 @@ export async function releaseRevision(caller: CommandCaller, styleId: string, re
   // owr-s4-ea (BLOCKS.md E1–E4): "Release as is" past the stops that may be passed is product.release.override's (granted with the release).
   if (body.override) assertMayWrite(context, PRODUCT_RELEASE_OVERRIDE, style.companyId)
 
-  const { result } = await command(caller, { name: 'product.bom.release', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools) => {
+  const { result } = await command(caller, { name: 'product.bom.release', idempotencyKey, input: { styleId, revisionId, ...body } }, (tools) => releaseRevisionInCommand(tools, styleId, revisionId, body))
+  return result
+}
+
+/**
+ * owr-ov-b3 (BLOCKS B9): the release's body, MOVED (not changed) into a seam a command that is open already calls — today's route
+ * (above) and the work-order release's "Release revision N and start" (modules/production/work-orders/release.ts, the print's
+ * releases too). The caller checks its rights (product.bom.release; product.release.override with an override) and passes the
+ * revision's version as it read it.
+ */
+export async function releaseRevisionInCommand(tools: CommandTools, styleId: string, revisionId: string, body: ReleaseBody): Promise<BomView> {
+  {
     const { tx, now } = tools
     const locked = await lockStyleRow(tx, styleId)
     const row = await findRevision(tx, styleId, revisionId)
@@ -364,8 +375,7 @@ export async function releaseRevision(caller: CommandCaller, styleId: string, re
     })
     if (changeOrder) await releaseChangeOrderInCommand(tools, changeOrder)
     return bomViewInTx(tx, styleId, revisionId)
-  })
-  return result
+  }
 }
 
 /**

@@ -568,7 +568,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     const error = (await release(workOrder.id)).json().error
     expect(error.message).toBe(`Work order ${workOrder.number} cannot be released yet: 3 problem(s) to fix first (revision, label template, work centres).`)
     expect(error.issues).toEqual([
-      { path: 'checks/REVISION', message: "Revision 2 is DRAFT; a work order is released only with a RELEASED revision. The style's released revision now is 1: choose it on the work order." },
+      { path: 'checks/REVISION/draft', message: "Revision 2 is DRAFT; a work order is released only with a RELEASED revision. The style's released revision now is 1: choose it on the work order." }, // owr-ov-b3 (B9): its own path
       { path: 'checks/LABEL_TEMPLATE/none', message: 'Revision 2 names no garment label template: set one on the revision before it is released (Product › Labels).' }, // owr-ov-b2 (B10): its own path
       { path: 'checks/WORK_CENTRES', message: "The revision's routing has no step: the floor would have nothing to scan." },
     ])
@@ -1034,3 +1034,55 @@ describe('owr-ov-b2: started without a label (B10), completed short (B32), passa
   })
 })
 // ── end owr-ov-b2 ──
+
+// ── owr-ov-b3 (design/finish-audit-2026-12-03 BLOCKS B9; the override kit) — LAST in this file: it releases SEED-JKT-01's revision ──
+/**
+ * The Owner (2026-12-04): "in manufacturing, everything should be able to be overridden" — the product's spec is still a draft (it lives
+ * in the customer's PDF), so the release refused "Revision N is DRAFT". "Release revision N and start": a holder of product.bom.release
+ * passes REVISION_DRAFT with a reason; the product's OWN release runs first in the same command (its checks, its "Release as is" stops
+ * with the same reason for product.release.override), then the work order's. SEED-JKT-01 (the product seed: revision 1 DRAFT, Category
+ * II PPE, no label) gets a made-up certificate first, so only the draft, its missing label and whatever the product's gate says remain.
+ */
+describe('owr-ov-b3: "Release revision N and start" — the DRAFT revision released first, then the work order (B9)', () => {
+  const draftRevision = idOf(ns.a, 'product:revision:JKT-01:1')
+  beforeAll(async () => {
+    SESSIONS['keeper'] = office(A.tenant, [grant([...ALL, 'product.bom.view', 'product.bom.release', 'product.release.override'])])
+    await asOffice(async (tx) => {
+      const certificateId = newId()
+      await tx.certificate.create({
+        data: { id: certificateId, holderPartyId: A.brand, standard: 'EN 17092-3:2020', number: `TEST-CERT-B9-${run}`, notifiedBodyName: 'Made-up Notified Body', notifiedBodyNumber: '9999', modelReference: 'SEED-JKT-01', validFrom: new Date('2026-01-01T00:00:00.000Z'), validTo: new Date('2030-12-31T00:00:00.000Z'), status: 'VALID', statusChangedAt: new Date() },
+        select: { id: true },
+      })
+      await tx.certificateCoverage.create({ data: { id: newId(), certificateId, styleId: A.otherStyle, sizes: ['50', '52', '54'] }, select: { id: true } })
+    })
+  })
+
+  it('the planner (no product.bom.release) is refused as today; the keeper is asked why, the revision is released, then the work order', async () => {
+    const order = await salesOrder({ lines: [{ colour: 'BLK', sizes: { '50': 1 }, styleId: A.otherStyle, colourwayId: A.otherBlk }] })
+    const { workOrder } = await create(order.lineIds.map((salesOrderLineId) => ({ salesOrderLineId })))
+    await ok('planner', 'PATCH', `/production/work-orders/${workOrder.id}`, { styleRevisionId: draftRevision })
+    // Without the product's right: the draft is a stop, as before.
+    expect(checkOf(await releaseCheck(workOrder.id), 'REVISION')).toMatchObject({ state: 'BLOCKED', overridable: false, problems: [{ path: 'checks/REVISION/draft' }] })
+    // With it: the draft may be released first.
+    expect(checkOf(await releaseCheck(workOrder.id, 'keeper'), 'REVISION')).toMatchObject({ state: 'BLOCKED', overridable: true })
+    const reason = 'The spec is the customer’s PDF; the draft goes as it is (made up)'
+    const codes = new Set<string>()
+    let response = await release(workOrder.id, {}, 'keeper')
+    // The kit asks why (409 override/…), naming REVISION_DRAFT and every other stop to pass — the product's own after the first try.
+    for (let round = 0; round < 3 && response.statusCode === 409; round++) {
+      const issues = response.json().error.issues as Json[]
+      expect(issues.every((issue) => String(issue.path).startsWith('override/')), JSON.stringify(issues)).toBe(true)
+      for (const issue of issues) codes.add(String(issue.path).slice('override/'.length))
+      expect(codes.has('REVISION_DRAFT')).toBe(true)
+      response = await release(workOrder.id, { override: { reason, codes: [...codes] } }, 'keeper')
+    }
+    expect(response.statusCode, response.body).toBe(200)
+    expect(response.json().workOrder).toMatchObject({ status: 'RELEASED', revision: { id: draftRevision, status: 'RELEASED' } })
+    expect((await admin(`SELECT status::text AS status FROM "StyleRevision" WHERE id = $1`, [draftRevision]))[0]).toEqual({ status: 'RELEASED' })
+    // The product's own release wrote its own rows and event; the work order's audit keeps the override.
+    expect(await admin(`SELECT 1 FROM "OutboxEvent" WHERE type = 'style.revision_released' AND payload->>'revisionId' = $1`, [draftRevision])).toHaveLength(1)
+    const [audit] = await admin(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'workorders.release'`, [workOrder.id])
+    expect(audit!.after.overridden).toMatchObject({ codes: expect.arrayContaining(['REVISION_DRAFT']), reason })
+  })
+})
+// ── end owr-ov-b3 ──

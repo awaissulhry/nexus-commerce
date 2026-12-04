@@ -69,7 +69,11 @@ export function revisionCheck(styleId: string, revision: RevisionFacts | null, c
   const hint = current ? ` The style's released revision now is ${current.revision}: choose it on the work order.` : ' The style has no released revision: release one in Product › Styles first.'
   if (!revision) return blocked('REVISION', `No released revision of the style is chosen.${hint}`)
   if (revision.styleId !== styleId) return blocked('REVISION', `Revision ${revision.revision} is another style's.${hint}`)
-  if (revision.status !== 'RELEASED') return blocked('REVISION', `Revision ${revision.revision} is ${revision.status}; a work order is released only with a RELEASED revision.${hint}`)
+  if (revision.status !== 'RELEASED') {
+    const message = `Revision ${revision.revision} is ${revision.status}; a work order is released only with a RELEASED revision.${hint}`
+    // owr-ov-b3 (BLOCKS B9): a DRAFT has its own path — "Release revision N and start" may release it first (work-orders/release-overrides).
+    return revision.status === 'DRAFT' ? blocked('REVISION', message, [{ path: 'checks/REVISION/draft', message }]) : blocked('REVISION', message)
+  }
   return ok('REVISION', `Revision ${revision.revision} is released; the release freezes it.`)
 }
 

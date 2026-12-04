@@ -80,6 +80,20 @@ describe('a release stop this person may pass warns under its own code, asking t
     expect(keeper).toMatchObject({ refused: false, overrideCodes: ['BOM_GAP', 'SIZE_RANGE', 'RELEASE_SCOPE'] })
   })
 
+  // owr-ov-b3 (BLOCKS B9): the product's own release of a DRAFT revision the print releases first — a stop it may pass under its own code.
+  it('B9: a draft revision warns (REVISION_DRAFT) with product.bom.release; the product’s stops: its own code when it may pass it, else a stop', () => {
+    const draft = { code: 'REVISION' as const, state: 'BLOCKED' as const, message: 'Revision 2 is DRAFT.', problems: [{ path: 'checks/REVISION/draft', message: 'Revision 2 is DRAFT.' }] }
+    const entry = { workOrderNumber: null, checklist: list(draft) }
+    expect(printProblems([entry]).refused).toBe(true)
+    const keeper = printProblems([entry], [{ code: 'PRODUCT_RELEASE', workOrderNumber: null, words: 'The routing has no step.', override: 'NO_STEPS' }], { scope: true, revision: true })
+    expect(keeper.problems.map((problem) => [problem.code, problem.class])).toEqual([
+      ['REVISION_DRAFT', 'WARN'],
+      ['NO_STEPS', 'WARN'],
+    ])
+    expect(keeper).toMatchObject({ refused: false, overrideCodes: ['REVISION_DRAFT', 'NO_STEPS'] })
+    expect(printProblems([entry], [{ code: 'PRODUCT_RELEASE', workOrderNumber: null, words: 'A sub-assembly is a draft.' }], { scope: true, revision: true })).toMatchObject({ refused: true, overrideCodes: ['REVISION_DRAFT'] })
+  })
+
   it('a work order with no cell, and too many baskets, still refuse as STRUCTURE', () => {
     expect(printProblems([{ workOrderNumber: 'WO-T-1', checklist: list(check('CELLS')) }]).problems.map((problem) => problem.class)).toEqual(['STRUCTURE'])
     expect(printProblems([], [{ code: 'BASKETS', workOrderNumber: null, words: 'Too many baskets.' }])).toMatchObject({ refused: true, overrideCodes: [] })
