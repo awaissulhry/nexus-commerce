@@ -1004,6 +1004,8 @@ export interface ManualOrderBody {
   promiseDate?: string | null
   internalNote?: string | null
   lines: NewLineInput[]
+  /** owr-s2-ov2a (S4's BLOCKS A20 / A21; the override kit): "Do it anyway…" — the reason and every code the 409 named. */
+  override?: OverrideInput
 }
 
 /** The number a new order will get (the company's SALES_ORDER series; nothing is allocated). */
