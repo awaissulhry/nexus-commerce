@@ -6,6 +6,9 @@ import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill, Select } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OrderRecord, PortalFileAsk } from '../api'
+import { linesWaitRowShown, waitingLinesOf, type WaitingLine } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H6)
+import { lifeOf } from '../overview/look' // owr-s1-p3
+import { LinePicture, lineName } from './overview/LookWhere' // owr-s1-p3: the line's picture and name, as the Overview's
 import { ADD_NAME_MAX, ASK_WHAT_MAX, filesAnswerOf, mayAnswerAsk, withGroupWords, type AddWindow, type AgainWindow, type AskWindow, type FilesActsModel } from '../files-tab'
 import { ASK_AGAIN_WHY_MAX } from '../api'
 import { DateField } from '../../../../lib/i18n/ds-parts'
@@ -45,7 +48,10 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
   const asks = files.portal?.asks ?? []
   const acts = model.filesActs ?? null
   const total = read?.total ?? 0
-  const answer = filesAnswerOf(total, asks)
+  // owr-s1-p3 (FINISH PORTAL H6; P/files.js:25 `waits`): the lines that still wait for their mockup — rows of Waiting for files, counted.
+  // Not once the order left the factory (the Overview row's rule: a shipped order's missing mockup waits for nothing any more).
+  const waitingLines = model.record && linesWaitRowShown(lifeOf(model.record.order.status)) ? waitingLinesOf(model.record.lines) : []
+  const answer = filesAnswerOf(total, asks, waitingLines.length)
   const sentence =
     total === 0 && answer.open === 0 ? (
       rich(page('filesTab.answer.none'))
@@ -84,7 +90,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
           {sentence}
         </AnswerLine>
       ) : null}
-      <Waiting asks={asks} acts={acts} actions={actions} />
+      <Waiting asks={asks} lines={waitingLines.map((line) => ({ line, noMockup: true, sizesLater: false }))} acts={acts} actions={actions} />
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={read && total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
         {total > 0 || files.problem ? (
           <OrderFilesBody
@@ -120,10 +126,11 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
  * the factory for a file…" (the read's `may.ask`), "Uploads it: the factory · due … · asked by you", and "Cancel this ask" on your own
  * open one.
  */
-export function Waiting({ asks, acts, actions }: { asks: readonly PortalFileAsk[]; acts: FilesActsModel | null; actions?: OrderRecordActions | undefined }) {
+export function Waiting({ asks, lines = [], acts, actions }: { asks: readonly PortalFileAsk[]; /** owr-s1-p3 (H6): the lines that wait for their mockup. */ lines?: readonly WaitingLine[]; acts: FilesActsModel | null; actions?: OrderRecordActions | undefined }) {
   const words = useOrderWords()
   const page = usePageWords()
   const late = asks.some((ask) => ask.state === 'OPEN' && ask.lateDays > 0)
+  const count = asks.length + lines.length // owr-s1-p3
   const askDoor =
     acts?.may.ask && actions?.onAskFile ? (
       <Button key="ask" size="sm" variant="secondary" heldReason={acts.held} onClick={() => actions.onAskFile?.()}>
@@ -131,8 +138,8 @@ export function Waiting({ asks, acts, actions }: { asks: readonly PortalFileAsk[
       </Button>
     ) : null
   return (
-    <Section id="waiting" title={page('filesTab.waiting.title')} icon={<Hourglass aria-hidden />} tone={late ? 'red' : asks.length > 0 ? 'yellow' : 'slate'} count={asks.length || null} answer={asks.length > 0 ? undefined : page('filesTab.waiting.none')} buttons={askDoor ? [askDoor] : []} info={page('filesTab.waiting.info')}>
-      {asks.length > 0 ? (
+    <Section id="waiting" title={page('filesTab.waiting.title')} icon={<Hourglass aria-hidden />} tone={late ? 'red' : count > 0 ? 'yellow' : 'slate'} count={count || null} answer={count > 0 ? undefined : page('filesTab.waiting.none')} buttons={askDoor ? [askDoor] : []} info={page('filesTab.waiting.info')}>
+      {count > 0 ? (
         <RowGroup>
           {asks.map((one) => {
             const state =
@@ -185,6 +192,28 @@ export function Waiting({ asks, acts, actions }: { asks: readonly PortalFileAsk[
               </Row>
             )
           })}
+          {/* owr-s1-p3 (FINISH PORTAL H6; P/files.js:31 waitRows): each line that waits — its picture, its name, "no mockup yet · Uploads it:
+              you", "Not here yet", and "Attach a mockup" for who may add files. */}
+          {lines.map(({ line, noMockup, sizesLater }) => (
+            <Row
+              key={`line-${line.id}`}
+              mine={false}
+              icon={<LinePicture line={line} size={28} />}
+              end={
+                <>
+                  <Pill tone="warning">{page('filesTab.waiting.state.OPEN')}</Pill>
+                  {noMockup && acts?.may.add && actions?.onAttachMockup ? (
+                    <Button size="sm" variant="secondary" heldReason={acts.held} onClick={() => actions.onAttachMockup?.(line.id)}>
+                      <ImageIcon size={14} aria-hidden /> {page('filesTab.waiting.attach')}
+                    </Button>
+                  ) : null}
+                </>
+              }
+            >
+              <b>{lineName(line, words.t)}</b>
+              <small>{[noMockup ? page('filesTab.waiting.noMockup') : '', sizesLater ? page('filesTab.waiting.sizesLater') : '', page('filesTab.waiting.uploadsYou')].filter(Boolean).join(' · ')}</small>
+            </Row>
+          ))}
         </RowGroup>
       ) : null}
     </Section>
@@ -204,7 +233,7 @@ export function AddFileWindow({ window, order, lines, actions }: { window: AddWi
   const lineName = (line: OrderRecord['lines'][number]) => [page('ship.where.line', { seq: line.seq }), line.style?.name ?? line.description ?? '', line.colourway?.name ?? ''].filter(Boolean).join(' · ')
   const place = (group: 'ORDER' | 'LINES') => actions?.onAddPlace?.({ group, lineId: group === 'LINES' ? (window.lineId ?? (lines.length === 1 ? lines[0]!.id : null)) : null })
   return (
-    <WindowShell open onClose={() => actions?.onWindowClose?.()} icon={Paperclip} tone="blue" title={page('filesTab.add.title')} subtitle={order || undefined} act={{ words: page('filesTab.add.act'), icon: <Check size={15} aria-hidden />, onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md" width={520}>
+    <WindowShell open onClose={() => actions?.onWindowClose?.()} icon={Paperclip} tone="blue" title={page(window.mockup ? 'filesTab.waiting.attach' : 'filesTab.add.title') /* owr-s1-p3 (H6) */} subtitle={order || undefined} act={{ words: page('filesTab.add.act'), icon: <Check size={15} aria-hidden />, onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md" width={520}>
       {window.failed ? <Banner tone="danger" title={page('filesTab.add.failed')} /> : null}
       <Field label={page('filesTab.add.file')} error={window.problem === 'needFile' ? page('filesTab.add.needFile') : undefined}>
         <Input type="file" onChange={(event) => actions?.onAddPick?.(event.target.files?.[0] ?? null)} />

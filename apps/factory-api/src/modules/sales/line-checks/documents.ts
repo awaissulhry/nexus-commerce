@@ -1,4 +1,6 @@
 import type { Issue } from '@nexus/factory-domain/core/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { lineCheckOf, lineProblems } from './overrides' // owr-s4-ov4a (A21, A41)
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { SendCheck } from '@nexus/factory-domain/sales/quotes/send'
 import { chainForQuote } from '../quotes/list-price'
@@ -60,10 +62,19 @@ export async function quoteDocumentOf(db: Reader, quote: Pick<QuoteRow, 'company
 }
 
 /** quotes/send.ts: the findings as send checks (code BELOW_MINIMUM; a BLOCKS one stops the send). */
-export async function quoteLineChecks(db: Reader, quote: Pick<QuoteRow, 'companyId'>, version: Pick<VersionRow, 'id' | 'currency' | 'priceListVersionId' | 'createdAt'>, lines: readonly LineFacts[], party: QuoteParty | null, now: Date): Promise<SendCheck[]> {
+export async function quoteLineChecks(db: Reader, quote: Pick<QuoteRow, 'companyId'>, version: Pick<VersionRow, 'id' | 'currency' | 'priceListVersionId' | 'createdAt'>, lines: readonly LineFacts[], party: QuoteParty | null, now: Date, mayPass?: (code: string) => boolean): Promise<SendCheck[]> {
   const findings = await runLineChecks(db, await quoteDocumentOf(db, quote, version, lines, party, now))
   // B-W2b-294: each rule's own code (BELOW_MINIMUM, PRIVATE_LABEL, OUTSIDE_RELEASED_SCOPE, …: factory-domain SEND_CHECK_CODES).
-  return findings.map((finding) => ({ code: finding.code as SendCheck['code'], severity: finding.severity, path: finding.lineIds[0] ? `lines/${finding.lineIds[0]}` : 'lines', message: finding.message, lineId: finding.lineIds[0] ?? null, size: null }))
+  // owr-s4-ov4a (BLOCKS A21, A41; ./overrides.ts): a BLOCKS stop this sender may pass (`mayPass`) says so — the send asks why.
+  return findings.map((finding) => ({
+    code: finding.code as SendCheck['code'],
+    severity: finding.severity,
+    path: finding.lineIds[0] ? `lines/${finding.lineIds[0]}` : 'lines',
+    message: finding.message,
+    lineId: finding.lineIds[0] ?? null,
+    size: null,
+    ...(mayPass && finding.severity === 'BLOCKS' && lineCheckOf(finding, mayPass).overridable ? { overridable: true } : {}),
+  }))
 }
 
 /** The send checks with the line rules' findings: a BLOCKS one makes the quote not ready; BLOCKS stay first. */
@@ -92,11 +103,12 @@ export async function orderDocumentOf(db: Reader, order: { readonly id: string; 
 
 /**
  * orders/manual.ts: an order typed by the office is refused, in words, below a BLOCK minimum (its lines are drafts:
- * no ids, no options yet). WARNING findings are not problems.
+ * no ids, no options yet). WARNING findings are not problems. owr-s4-ov4a (BLOCKS A21; ./overrides.ts): the minimum may be passed
+ * with a reason — not passed it is `override/BELOW_MINIMUM` (the kit's 409), passed it is no problem (the command passes it after).
  */
-export async function orderLineProblems(db: Reader, document: Omit<LineCheckDocument, 'kind'>): Promise<Issue[]> {
+export async function orderLineProblems(db: Reader, document: Omit<LineCheckDocument, 'kind'>, override?: OverrideInput | null): Promise<Issue[]> {
   const findings = await runLineChecks(db, { ...document, kind: 'ORDER' })
-  return findings.filter((finding) => finding.severity === 'BLOCKS').map((finding) => ({ path: 'body/lines', message: finding.message }))
+  return lineProblems(findings, override)
 }
 
 /** The findings as the screens read them (GET …/line-checks). */

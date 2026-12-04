@@ -1,4 +1,6 @@
 import type { LiveState } from '../../quality/_shared/model'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { ContactOption, LinkAnswer, MtmCheck, PartyOption, Person, ProfileRow, StyleDetail, StyleOption, TemplateOption, Tiles } from './api'
 import type { FormDraft, FormPoint, LinkDraft, ListAddress, MtmCan, Notice, Phrase, QuoteDraft, RowVerb } from './model'
 import type { Segment } from './model' // F-SA-222
@@ -113,12 +115,17 @@ export interface QuoteDialogModel {
   readonly busy: boolean
   readonly offline: boolean
   readonly notice: Notice | null
+  /** owr-s4-ov6a (BLOCKS A32; A20 on the unit): the API's warnings the unit may pass with a reason ("Do it anyway…"). */
+  readonly anyway?: readonly OverrideWarning[] | null
 }
 
 export interface QuoteDialogActions {
   onDraft?: (patch: Partial<QuoteDraft>) => void
   onCreate?: () => void
   onClose?: () => void
+  /** owr-s4-ov6a: the unit added again with the reason; the window closed. */
+  onAnyway?: (override: OverrideInput) => void
+  onAnywayClose?: () => void
 }
 
 /** SCR-036 — Sales › Made-to-measure: tiles, notices, the rider profiles, New measurements, Send a measurement link. */

@@ -347,11 +347,18 @@ export const orderRecordSchema = z.object({
     // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The designer waits for your approval
     // of the design"), the order this one remakes (Linked records), and how it ships (Order facts › Delivery). Absent: not drawn.
     design: z.enum(['WAITING_YOU', 'HELP']).nullable().optional().catch(undefined),
+    // owr-s1-p1 (FINISH PORTAL H4; the server's owr-s2-2 field): the design approval that waits for this person — the design window
+    // answers it. Absent or null: none (the notice keeps its link to Waiting).
+    designApproval: z.object({ requestId: z.string() }).nullable().optional().catch(undefined),
     remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: z.object({ it: z.string(), en: z.string() }) }).nullable() }).nullable().optional().catch(undefined),
     delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional().catch(undefined),
     // owr-s2-28 step 5 (look C-P3; the server's owr-s2-2 field): the customer's own Draft/Sent order this order was confirmed from (the
     // party's own request); null or absent: none (a quote's order, one the office typed). Its "order as it was written" card reads it.
     requestId: z.string().nullable().optional().catch(undefined),
+    // owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf): its shipments at our warehouse that wait for your label, its open returns and
+    // complaints by kind (only for who reads them). Absent (an older answer): no row.
+    labelWaits: z.number().int().min(0).optional().catch(undefined),
+    openClaims: z.array(z.enum(['RETURN', 'COMPLAINT'])).optional().catch(undefined),
   }),
   // owb-po1.4: the order's own columns and their values (lib/order-lines' ONE schema); absent from an older answer.
   ownColumns: recordOwnColumnsSchema.optional().catch(undefined),
@@ -439,6 +446,12 @@ export const fetchShipments = (api: ApiClient, id: string, signal?: AbortSignal)
 const trackingLinkSchema = z.object({ link: z.object({ id: z.string(), expiresAt: z.string() }), url: z.string().nullable() })
 export const makeTrackingLink = (api: ApiClient, orderId: string, shipmentId: string, idempotencyKey: string): Promise<z.infer<typeof trackingLinkSchema>> =>
   api.post(`/portal/sales-orders/${encodeURIComponent(orderId)}/shipments/${encodeURIComponent(shipmentId)}/tracking-link`, { body: {}, schema: trackingLinkSchema, idempotencyKey })
+
+// owr-s1-p2 (FINISH PORTAL H9; P core.js designHelp): "Ask the factory designer" — the customer's designer follows the order (or the Draft /
+// Sent order) and the person's words go to its chat. 409 in the person's words when the factory has no designer for it.
+const designerHelpSchema = z.object({ added: z.boolean(), messageId: z.string() })
+export const askDesignerHelp = (api: ApiClient, record: { readonly kind: 'order' | 'request'; readonly id: string }, idempotencyKey: string = newIdempotencyKey()): Promise<z.infer<typeof designerHelpSchema>> =>
+  api.post(`/portal/${record.kind === 'order' ? 'sales-orders' : 'order-requests'}/${encodeURIComponent(record.id)}/designer-help`, { body: {}, schema: designerHelpSchema, idempotencyKey })
 
 // ── change and cancel requests (B-W2b-183; portal.salesOrders.ask to ask, .view to read) ─────────────────────────────
 export const VERDICT_CODES = ['FREE', 'NOT_ASKABLE', 'OPEN_REQUEST', 'STATUS', 'DAYS', 'MADE_TO_MEASURE', 'CLOSED_SHORT', 'CUT', 'LEATHER_CUT', 'WHOLE_ORDER_ONLY'] as const
@@ -870,6 +883,8 @@ export interface PortalFileAnnounce extends OrderFileAnnounce {
   readonly group: 'ORDER' | 'LINES'
   /** The line a LINES file lands on (required for LINES). */
   readonly lineId?: string
+  /** owr-s1-p3 (FINISH PORTAL H6): "Attach a mockup" — the line's mockup (a PDF, a JPG or a PNG). */
+  readonly mockup?: boolean
 }
 const addedFile = z.object({ id: z.string(), status: z.string() })
 export const announcePortalOrderFile = (api: ApiClient, orderId: string, body: PortalFileAnnounce, idempotencyKey: string = newIdempotencyKey()) =>

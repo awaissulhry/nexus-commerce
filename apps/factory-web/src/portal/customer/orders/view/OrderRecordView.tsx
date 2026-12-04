@@ -28,6 +28,7 @@ import { TabLink } from '../../../../lib/tab-link/TabLink'
 import { bandHealthOf, orderTabsOf } from '../band'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices' // w1.4: the office's notice slot, shared
 // ---- end pp-w1
+import { DesignWindow, type DesignWindowActions, type DesignWindowModel } from './DesignWindow' // owr-s1-p1
 import { CancelDialog, PayDialog, PreviewDialog, ReconfirmDialog, type CancelDialogActions, type CancelDialogModel, type ChangeDialogActions, type ChangeDialogModel, type PayDialogActions, type PayDialogModel, type PreviewModel, type ReconfirmDialogActions, type ReconfirmDialogModel } from './Dialogs'
 import { DocumentsTab } from './DocumentsTab'
 import type { OrderFilesModel } from '../../../../lib/record-thread/files-view/model' // F-SA-238
@@ -77,6 +78,8 @@ export type OrderDialog =
   | { kind: 'ask'; model: AskDialogModel }
   // owr-s2-12 step 6 (walk 49): the Lines' asks in ONE window, "Review and ask the factory".
   | { kind: 'review'; model: ReviewAskModel }
+  // owr-s1-p1 (FINISH PORTAL H4): "The designer waits for your yes".
+  | { kind: 'design'; model: DesignWindowModel }
 
 export interface OrderRecordViewModel {
   /** B-W2b-374 (XF3:04): the lines' options and artwork (OrderPage mounts PortalLineOptions), drawn on the Lines tab. */
@@ -241,6 +244,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   // F-PR-12a: the order's production read again; the hold banner's "Ask a question" (the order's docked conversation).
   onRetryProduction?: () => void
   onAsk?: () => void
+  /** owr-s1-p1 (FINISH PORTAL H4): "Look at the design" opens the design window (the notice, the "Asks & changes" row). */
+  onDesign?: () => void
   /** owr-s2-6 (P7): Complaints & returns › "Report a complaint or a return…" opens the order's window; its acts. */
   onClaim?: () => void
   /** owr-s2-6 (walks 7 + 119): "Asks & changes" closes; its foot's "Ask for a change…" opens the Ask. */
@@ -256,6 +261,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   priceCheck?: PriceCheckActions
   /** owr-s2-7 step 1: link this order to a customer of the brand's book (it moves from another one). */
   onBookPick?: (customerId: string) => void
+  /** owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" — one press (the designer follows the order, the words go to its chat). */
+  onDesignerHelp?: () => void
   dialog?: {
     change?: ChangeDialogActions
     /** owr-s2-12 step 6 (walk 49): "Review and ask the factory". */
@@ -268,6 +275,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
     photo?: { onIndex?: (index: number) => void; onClose?: () => void; onRetry?: () => void }
     // F-PR-13
     ask?: AskDialogActions
+    /** owr-s1-p1 (FINISH PORTAL H4) */
+    design?: DesignWindowActions
   }
 }
 
@@ -348,6 +357,7 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
         {dialog?.kind === 'review' && actions?.dialog?.review ? <ReviewAskWindow model={dialog.model} actions={actions.dialog.review} /> : null}
         {dialog?.kind === 'cancel' ? <CancelDialog model={dialog.model} actions={actions?.dialog?.cancel} /> : null}
         {dialog?.kind === 'reconfirm' ? <ReconfirmDialog model={dialog.model} actions={actions?.dialog?.reconfirm} /> : null}
+        {dialog?.kind === 'design' ? <DesignWindow model={dialog.model} actions={actions?.dialog?.design} /> : null}
         {dialog?.kind === 'pay' ? <PayDialog model={dialog.model} actions={actions?.dialog?.pay} /> : null}
         {dialog?.kind === 'preview' ? <PreviewDialog model={dialog.model} onClose={actions?.dialog?.preview?.onClose} onDownload={actions?.dialog?.preview?.onDownload} onRetry={actions?.dialog?.preview?.onRetry} /> : null}
         {/* F-PR-12c */}

@@ -500,7 +500,8 @@ describe('the shipments list (SCR-066): the ship-today queue, the search, and wh
     expect(page.shipments.every((entry: Json) => entry.status === 'DRAFT' || entry.status === 'PACKED')).toBe(true)
     expect(row).toMatchObject({ status: 'PACKED', parcels: 2, labelled: 2, grossWeightKg: '4.0500', trackingNumbers: [S.track1, S.track2], ddt: { id: expect.any(String), number: expect.any(String) } })
     // fix-pg-2 (B-W2b-GF2, G463): and the postal code, which tells the EU special fiscal territories apart.
-    expect(row.shipTo).toEqual({ city: expect.any(String), country: expect.any(String), postalCode: expect.any(String) })
+    // owr-s3-fin2 (ship.js:56): and the name on the ship-to (main's list carries it; this pin was not moved with it).
+    expect(row.shipTo).toEqual({ city: expect.any(String), country: expect.any(String), postalCode: expect.any(String), name: expect.any(String) })
     expect((await ok('warehouse', 'GET', '/shipping/shipments?open=false')).shipments.some((entry: Json) => entry.id === sh2())).toBe(false)
   })
 
@@ -578,11 +579,12 @@ describe("B-W2b-F14: the carrier's tracking page and expected delivery (schema w
 })
 
 describe('tracking (LOG-059): webhooks through the inbound ledger, and the poll', () => {
-  it('ships SH-0002; then a void is refused (the goods left)', async () => {
+  it('ships SH-0002; then a void asks for a reason (owr-ov-d, BLOCKS D42: the goods left, the carrier never scanned the label)', async () => {
     expect((await ok('warehouse', 'POST', `/shipping/shipments/${sh2()}/ship`, {})).shipment.status).toBe('SHIPPED')
-    expect((await refused('warehouse', 'POST', `/shipping/shipments/${sh2()}/parcels/${S.p1}/label/void`, { reason: 'Late' }, 409)).message).toBe(
-      'The shipment is SHIPPED; a label is voided only before the goods leave.',
-    )
+    expect(await refused('warehouse', 'POST', `/shipping/shipments/${sh2()}/parcels/${S.p1}/label/void`, { reason: 'Late' }, 409)).toMatchObject({
+      code: 'conflict',
+      issues: [{ path: 'override/LABEL_VOID_AFTER_LEAVING', message: expect.stringMatching(/^The goods left without the carrier: the label of parcel 1 was never scanned, so it is voided after leaving; whether the carrier refunds the unused label is up to the carrier\.$/) }],
+    })
   })
 
   it('records a webhook replayed twice once, also when Sendcloud resends it under another delivery', async () => {

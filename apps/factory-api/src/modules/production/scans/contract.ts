@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { WORK_CENTRE_KINDS } from '@nexus/factory-domain/product/routing/operations'
 import { CORRECTION_REFUSAL_REASONS } from '@nexus/factory-domain/production/scans/correction-refusals'
 import { DEFECT_KINDS, REASON_CODE } from '@nexus/factory-domain/production/scans/reasons'
@@ -255,7 +255,8 @@ export const undoContract = defineContract({
 
 export const askContract = defineContract({
   params: scanParams,
-  body: input({ ...timed, ...askBody }),
+  // owr-s5-ov-c3 (C37): `override` — NOT_YOURS passed with a reason (a team leader asks for the person who took the report).
+  body: input({ ...timed, ...askBody, override: overrideField().optional() }),
   response: { 200: requestAnswer, 201: requestAnswer },
 })
 
@@ -330,7 +331,8 @@ export const correctionContract = defineContract({
 
 export const approveContract = defineContract({
   params: requestParams,
-  body: input({ note: z.string().trim().max(300).optional() }),
+  // owr-s5-ov-c3 (C38): `override` — the site's STRICT checks (PREVIOUS_NOT_REPORTED, MORE_THAN_PASSED, LESS_THAN_TAKEN) passed with a reason.
+  body: input({ note: z.string().trim().max(300).optional(), override: overrideField().optional() }),
   response: { 201: output({ request, scan }) },
 })
 
@@ -386,7 +388,8 @@ const floorDecided = output({ id: id(), status: z.enum(CORRECTION_STATUSES), cor
 
 export const floorApproveContract = defineContract({
   params: requestParams,
-  body: input({ version: z.number().int().min(1), note: z.string().trim().max(300).optional() }),
+  // owr-s5-ov-c3 (C38): `override` — as the office's approval (the team leader's reason, before the PIN).
+  body: input({ version: z.number().int().min(1), note: z.string().trim().max(300).optional(), override: overrideField().optional() }),
   response: { 201: floorDecided },
 })
 

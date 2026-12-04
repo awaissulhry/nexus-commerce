@@ -1,4 +1,5 @@
-import { OverrideNeededError, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { Issue } from '@nexus/factory-domain/core/errors'
+import { onlyOverridable, OverrideNeededError, overrideNeededOf, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { CommandTools } from '../../core/command'
 
 /**
@@ -24,4 +25,21 @@ export async function passChecks(tools: Pick<CommandTools, 'tx' | 'overridden'>,
   await tools.tx.$queryRaw`SELECT "factory_override_allow"(${codes}::text[], ${reason}) AS ok`
   tools.overridden({ codes, reason })
   return overridden
+}
+
+/**
+ * owr-s4-ov4a (shared with S2's ov3 / ov5): a plan's problems as the act's refusal — every one `override/<CODE>` (core/overrides
+ * planStopIssues) → the kit's 409, so the page's window asks why; else the act's own error, as today (`orElse`).
+ */
+export const planRefusal = (issues: Issue[], orElse: (issues: Issue[]) => Error): Error => (onlyOverridable(issues) ? overrideNeededOf(issues) : orElse(issues))
+
+/**
+ * The stops a plan let pass (planStopIssues dropped them: named in `override` with a reason), among the codes this act may pass:
+ * passed in the command now — its audit rows carry `overridden`, the database's business triggers read the same override. A code
+ * the plan did not meet passes nothing more (the window sends only the codes it was asked).
+ */
+export async function passPlanOverrides(tools: Pick<CommandTools, 'tx' | 'overridden'>, override: OverrideInput | null | undefined, passable: ReadonlySet<string>): Promise<readonly CheckResult[]> {
+  const codes = (override?.codes ?? []).filter((code) => passable.has(code))
+  if (codes.length === 0) return []
+  return passChecks(tools, codes.map((code) => ({ code, words: code, overridable: true })), override)
 }

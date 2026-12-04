@@ -303,6 +303,10 @@ describe('complaints from the portal and their status (SAL-424), the 8D shared (
     const line = await one<{ id: string }>(`SELECT l.id FROM "SalesOrderLine" l WHERE l."orderId" = $1 ORDER BY l.seq LIMIT 1`, [order.id])
     const other = await one<{ id: string } | undefined>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND "partyId" = $2 AND id <> $3 LIMIT 1`, [T, P1, order.id])
     if (other) expect(await refusedWith({ salesOrderLineId: line.id, salesOrderId: other.id })).toMatchObject(pick)
+    // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:527 "The factory looks at your complaint"): the order read names its open complaint by kind.
+    const read = await browsers.buyer.get(`/portal/sales-orders/${order.id}`)
+    expect(read.status, JSON.stringify(read.body)).toBe(200)
+    expect(read.body.order.openClaims).toContain('COMPLAINT')
   })
 
   it("the Quality role follows the seeded complaint's 8D steps; the 8D shared is a copy on the complaint", async () => {

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { ELSEWHERE_LIMITS, ELSEWHERE_PROBLEMS } from '@nexus/factory-domain/shipping/elsewhere'
 import { OWN_TRANSPORT_LIMITS } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { MAX_LINES_PER_REQUEST } from '@nexus/factory-domain/shipping/shipments'
@@ -42,6 +42,11 @@ export const elsewhereBody = input({
   internalNote: z.string().max(ELSEWHERE_LIMITS.note).nullable().optional(),
   /** A month locked SOFT: why the stock moves into it (the recording day's month, D5). */
   periodLockOverride: periodLockOverride.optional(),
+  /**
+   * owr-ov-d (BLOCKS D45; the override kit): the warnings passed with one reason — a batch style's garments beyond their releases
+   * (SHIP_UNRELEASED, shipping.unreleased.override), goods on a quality hold that left already (ELSEWHERE_HELD_GOODS), overs (D23).
+   */
+  override: overrideField().optional(),
 })
 export type ElsewhereBody = z.infer<typeof elsewhereBody>
 
@@ -77,6 +82,8 @@ export const elsewherePreviewContract = defineContract({
       noticeOn: z.boolean(),
       /** The paper DDT number fits the e-invoice's DDT reference (FatturaPA: 20 characters) — else the invoice cannot cite it. */
       ddtCitable: z.boolean(),
+      /** owr-ov-d (BLOCKS D45): what the recording passes only with a reason ("Do it anyway…"); `overridable` false: this person may not. */
+      warnings: z.array(output({ code: z.string(), words: z.string(), overridable: z.boolean() })),
     }),
   },
 })

@@ -43,6 +43,11 @@ export interface ReleaseCheck {
   readonly message: string
   /** OPEN: ONE thing to do about it; else null. */
   readonly fix: string | null
+  /**
+   * owr-ov-d (BLOCKS D9, D11): an OPEN check a person with the right may pass with a reason — the kit's code
+   * (RELEASE_WITHOUT_PASSED_INSPECTION, RELEASE_OVER_CELL); absent: a stop as before (or one releaseStops knows: D13, D15).
+   */
+  readonly override?: string
 }
 
 export const SECOND_PERSON_REASONS = ['OVERRIDE', 'CUSTOMER', 'ALWAYS'] as const
@@ -131,12 +136,15 @@ export function isFourEyesLoosening(before: FourEyesRow, after: FourEyesRow): bo
   return before.secondPersonPartyIds.some((partyId) => !kept.has(partyId))
 }
 
-/** Why a release of this cell needs a second person (the database writes the same, QualityRelease.secondPersonReasons). */
-export function secondPersonReasons(input: { readonly overridden: boolean; readonly rule: FourEyesRule; readonly customerListed: boolean; readonly conditions?: readonly FourEyesCondition[] }): SecondPersonReason[] {
+/**
+ * Why a release of this cell needs a second person (the database writes the same, QualityRelease.secondPersonReasons). owr-ov-d
+ * (BLOCKS D9): `unpassed` — released from an inspection that did not pass: OVERRIDE always, whatever the conditions.
+ */
+export function secondPersonReasons(input: { readonly overridden: boolean; readonly rule: FourEyesRule; readonly customerListed: boolean; readonly conditions?: readonly FourEyesCondition[]; readonly unpassed?: boolean }): SecondPersonReason[] {
   const reasons: SecondPersonReason[] = []
   // B-W2b-118: OVERRIDE and CUSTOMER only while the settings' conditions name them (no conditions given: both, W1's rule).
   const conditions = input.conditions ?? FOUR_EYES_CONDITIONS
-  if (input.overridden && conditions.includes('OVERRIDE')) reasons.push('OVERRIDE')
+  if (input.unpassed === true || (input.overridden && conditions.includes('OVERRIDE'))) reasons.push('OVERRIDE')
   if (input.customerListed && conditions.includes('CUSTOMER')) reasons.push('CUSTOMER')
   if (input.rule === 'ALWAYS') reasons.push('ALWAYS')
   return reasons
@@ -173,7 +181,12 @@ export interface ReleaseFacts {
 }
 
 const ok = (code: ReleaseCheckCode, message: string): ReleaseCheck => ({ code, state: 'OK', message, fix: null })
-const open = (code: ReleaseCheckCode, message: string, fix: string): ReleaseCheck => ({ code, state: 'OPEN', message, fix })
+const open = (code: ReleaseCheckCode, message: string, fix: string, override?: string): ReleaseCheck => ({ code, state: 'OPEN', message, fix, ...(override ? { override } : {}) })
+
+/** owr-ov-d (BLOCKS D9): garments released from an OPEN or FAILED inspection, with a reason; a second person always releases them. */
+export const RELEASE_WITHOUT_PASSED = 'RELEASE_WITHOUT_PASSED_INSPECTION'
+/** owr-ov-d (BLOCKS D11): overproduction released above the cell's planned pieces, within the inspection's lot, with a reason. */
+export const RELEASE_OVER_CELL = 'RELEASE_OVER_CELL'
 const notNeeded = (code: ReleaseCheckCode, message: string): ReleaseCheck => ({ code, state: 'NOT_NEEDED', message, fix: null })
 
 /** How many garments of the cell the inspection may still release: the cell's room and the lot's. */
@@ -198,17 +211,27 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
       ? open('INSPECTION', 'No final inspection is named.', 'Inspect the garments first, then release from that inspection.')
       : inspection.status === 'PASSED'
         ? ok('INSPECTION', `${inspection.label} PASSED.`)
-        : open('INSPECTION', `${inspection.label} is ${inspection.status}: only a PASSED inspection releases garments (QHS-058).`, inspection.status === 'OPEN' ? 'Sign the inspection first.' : 'Rework the garments, then inspect them again.'),
+        : open(
+            'INSPECTION',
+            `${inspection.label} is ${inspection.status}: only a PASSED inspection releases garments (QHS-058).`,
+            inspection.status === 'OPEN' ? 'Sign the inspection first.' : 'Rework the garments, then inspect them again.',
+            // owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection may be released over with a reason; a CANCELLED one never.
+            inspection.status === 'OPEN' || inspection.status === 'FAILED' ? RELEASE_WITHOUT_PASSED : undefined,
+          ),
   )
 
-  const room = releasable(facts)
   const cellRoom = Math.max(0, facts.cell.pieces - facts.cell.netReleased)
   const lotRoom = inspection ? Math.max(0, inspection.lotSize - inspection.releasedFrom) : 0
   const asked = facts.quantity
+  // owr-ov-d (BLOCKS D9): garments asked are judged against the rooms whatever the inspection's state (the INSPECTION check says that).
+  const room = asked === null ? releasable(facts) : inspection ? Math.min(cellRoom, lotRoom) : 0
   if (asked === null) {
     checks.push(room > 0 ? ok('QUANTITY', `${room} garment(s) of ${facts.cell.label} can be released from this inspection.`) : open('QUANTITY', quantityWords(facts.cell.label, cellRoom, lotRoom, inspection?.lotSize ?? 0), quantityFix(cellRoom, lotRoom)))
   } else if (!Number.isInteger(asked) || asked < 1) {
     checks.push(open('QUANTITY', 'A release is of at least one garment.', 'Say how many garments to release.'))
+  } else if (inspection && asked <= lotRoom && asked > cellRoom) {
+    // owr-ov-d (BLOCKS D11): overproduction above the cell's planned pieces, within the lot the inspection judged.
+    checks.push(open('QUANTITY', `${facts.cell.label} has ${cellRoom} garment(s) left to release (its pieces less what is released, less reversals). ${asked} asked: ${asked - cellRoom} above the planned pieces (overproduction).`, 'Release fewer garments, or release the overs with a reason.', RELEASE_OVER_CELL))
   } else if (asked > room) {
     checks.push(open('QUANTITY', `${quantityWords(facts.cell.label, cellRoom, lotRoom, inspection?.lotSize ?? 0)} ${asked} asked.`, quantityFix(cellRoom, lotRoom)))
   } else {
@@ -302,16 +325,29 @@ export const PAPERS_NOT_ON_FILE = 'PPE_PAPERS_NOT_ON_FILE'
 export const LABELS_OUTSIDE = 'GARMENT_LABELS_OUTSIDE'
 
 /**
- * owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (BLOCKS D13): a release's open checks, split — warnings the person may pass with a reason:
- * the papers (DOCUMENTS) when `may.papers` (compliance.gates.override), the garment labels of a BATCH style (`may.labelsOutside`:
- * who may release); every other open check a stop as before (QUANTITY, the serials, the certificate (law), the lots, four eyes …).
+ * owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (BLOCKS D13) + owr-ov-d (BLOCKS D9, D11): a release's open checks, split — warnings the
+ * person may pass with a reason: the papers (DOCUMENTS) when `may.papers` (compliance.gates.override), the garment labels of a
+ * BATCH style (`may.labelsOutside`: who may release), an OPEN or FAILED inspection when `may.unpassed`
+ * (quality.garments.release.override), overs above the cell's pieces within the lot when `may.overCell`
+ * (quality.garments.overs.override); every other open check a stop as before (the lot cap, the serials, the certificate (law),
+ * the lots, the makers, four eyes …).
  */
-export function releaseStops(checks: readonly ReleaseCheck[], may: { readonly papers: boolean; readonly labelsOutside: boolean }): { readonly stops: ReleaseCheck[]; readonly warnings: CheckResult[] } {
+export function releaseStops(
+  checks: readonly ReleaseCheck[],
+  may: { readonly papers: boolean; readonly labelsOutside: boolean; readonly unpassed?: boolean; readonly overCell?: boolean },
+): { readonly stops: ReleaseCheck[]; readonly warnings: CheckResult[] } {
   const open = openChecks(checks)
-  const passed = open.filter((check) => (check.code === 'DOCUMENTS' && may.papers) || (check.code === 'LABELS' && may.labelsOutside))
+  const codeOf = (check: ReleaseCheck): string | null => {
+    if (check.code === 'DOCUMENTS' && may.papers) return PAPERS_NOT_ON_FILE
+    if (check.code === 'LABELS' && may.labelsOutside) return LABELS_OUTSIDE
+    if (check.override === RELEASE_WITHOUT_PASSED && may.unpassed === true) return RELEASE_WITHOUT_PASSED
+    if (check.override === RELEASE_OVER_CELL && may.overCell === true) return RELEASE_OVER_CELL
+    return null
+  }
+  const passed = open.filter((check) => codeOf(check) !== null)
   return {
     stops: open.filter((check) => !passed.includes(check)),
-    warnings: passed.map((check) => ({ code: check.code === 'DOCUMENTS' ? PAPERS_NOT_ON_FILE : LABELS_OUTSIDE, words: check.message, overridable: true })),
+    warnings: passed.map((check) => ({ code: codeOf(check)!, words: check.message, overridable: true })),
   }
 }
 

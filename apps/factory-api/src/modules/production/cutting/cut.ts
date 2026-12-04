@@ -1,7 +1,10 @@
 import type { Uom } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Permission } from '@nexus/factory-domain/core/permissions'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
+import { usabilityOf } from '@nexus/factory-domain/planning/usable'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { HideState } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText, reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -10,7 +13,9 @@ import { PRODUCTION_CUT, PRODUCTION_CUT_CORRECT } from '@nexus/factory-domain/pr
 import {
   cellLabel,
   closesHide,
+  concededLot,
   correctionRefusal,
+  cutConcessionCheck,
   cutDecision,
   cuttableRefusal,
   floorReadyRefusal,
@@ -27,6 +32,7 @@ import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { systemContext } from '../../../platform/outbox/system'
 import { floorReadinessFor } from '../../../platform/privacy/read'
 import { issueInCommand, type IssueResult } from '../../inventory/issue/issue'
@@ -146,6 +152,11 @@ export class CutWarningsError extends CutRefusedError {
 const text = (value: { toString(): string }) => quantityText(value.toString())
 const at = (value: Date | null) => (value ? toUtcIso(value) : null)
 
+/** owr-ov-ffloor (F22): whether the hide's material is a PPE part (Reg. (EU) 2016/425: never cut under concession). */
+async function isPpePart(tx: CommandTools['tx'], itemId: string): Promise<boolean> {
+  return (await tx.item.findUnique({ where: { id: itemId }, select: { isPpeComponent: true } }))?.isPpeComponent ?? false
+}
+
 export function floorOf(caller: Pick<CommandCaller, 'factoryContext'>): FloorContext {
   const context = caller.factoryContext
   if (!context || context.audience !== 'floor') throw new ForbiddenError()
@@ -254,6 +265,8 @@ export interface CutInput {
   readonly photoFileId?: string | null | undefined
   /** B-W2b-103 (MES-064): the thickness measured at the table, in mm ("1.25"). */
   readonly measuredThicknessMm?: string | null | undefined
+  /** owr-ov-ffloor (BLOCKS F22): the hide's lot cut under concession, with the reason (LOT_QUARANTINE / LOT_BLOCKED). Online only. */
+  readonly override?: OverrideInput | undefined
 }
 
 /** B-W2b-103: a lead's verified "Cut anyway" (no PIN): who, the reason tile and its words, the warnings they signed for. */
@@ -321,8 +334,15 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
   // database's CutLog_awaits_quality_hold and wave 5's CutLog_awaits_hold refuse the same).
   const held = await holdOnCut(tx, context, { hideId: hide.id, lotId: hide.lotId, workOrderId: workOrder.id })
   if (held) refused({ code: 'QUALITY_HOLD', message: held })
-  const first = cuttableRefusal({ workOrder, hide, lot })
+  // owr-ov-ffloor (BLOCKS F22, the floor's "Do it anyway…"): a hide of a lot in plain quarantine or blocked is cut under concession
+  // by a person who holds quality.lots.override, with a reason; the hide's issue below and the database's CutLog check read the same
+  // override. Anyone else, and a lot the law keeps out (chromium VI not PASS, REJECTED, a PPE part), meet today's refusal.
+  const concession = usabilityOf(lot).usable ? null : cutConcessionCheck(lot, await isPpePart(tx, hide.itemId))
+  const concedes = concession !== null && can(actorOf(context), QUALITY_LOTS_OVERRIDE, { companyId: workOrder.companyId, siteId: workOrder.siteId })
+  const usedLot = concedes ? concededLot(lot) : lot
+  const first = cuttableRefusal({ workOrder, hide, lot: usedLot })
   if (first) refused(first)
+  const conceded = concedes ? await passChecks(tools, [concession!], body.override) : []
   const stationId = await deviceStationOf(tx, context.deviceId)
   // W2a B-W2a-35b hook (plant/checks.ts, Owner answer H1): a cutting station whose machines are all do-not-use cuts nothing (before anything is issued).
   const unsafe = await stationBlock(tx, stationId)
@@ -339,7 +359,17 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
   let issue: IssueResult['issue'] | null = null
   if (ledger.at.lte(0)) {
     // B-W2b-100: the table checks the shade itself (B-W2b-103: a warning a lead may pass), so the issue skips it here.
-    issue = (await issueInCommand(tools, workOrder.id, { hideId: hide.id, ...(body.occurredAt ? { occurredAt: body.occurredAt } : {}) }, `${key}:issue`, 'body', { shade: false, permission: PRODUCTION_CUT /* fix-pr-3: the cut's own right */ })).issue
+    // owr-ov-ffloor (F22): a lot cut under concession is issued under the same override (the issue offers it as a warning).
+    issue = (
+      await issueInCommand(
+        tools,
+        workOrder.id,
+        { hideId: hide.id, ...(body.occurredAt ? { occurredAt: body.occurredAt } : {}), ...(conceded.length > 0 ? { override: body.override } : {}) },
+        `${key}:issue`,
+        'body',
+        { shade: false, permission: PRODUCTION_CUT /* fix-pr-3: the cut's own right */, ...(conceded.length > 0 ? { overrides: true } : {}) },
+      )
+    ).issue
     ledger = (await readHideLedger(tx, workOrder.siteId, workOrder.id, [hide.id])).get(hide.id)!
   }
   const cut = (await readCutTotals(tx, workOrder.siteId, workOrder.id, [hide.id])).get(hide.id) ?? ZERO
@@ -360,7 +390,7 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
   const decision = cutDecision({
     workOrder,
     hide,
-    lot,
+    lot: usedLot,
     baseUom: item.baseUom,
     atWorkOrder: ledger.at.toFixed(4),
     cut: cut.toFixed(4),

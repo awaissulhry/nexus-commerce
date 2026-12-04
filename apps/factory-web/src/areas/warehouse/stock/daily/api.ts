@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { HOLD_SUBJECT_TYPES } from '@nexus/factory-domain/quality/holds/rules'
 import { TRACE_DIRECTIONS, TRACE_GAP_CODES, TRACE_GAP_SEVERITIES, TRACE_LINKS, TRACE_NODE_KINDS, TRACE_REACHES, TRACE_SIDES, TRACE_START_KINDS } from '@nexus/factory-domain/inventory/trace/rules'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -92,6 +93,8 @@ export interface ReserveInput {
   needDate?: string | null
   note?: string | null
   lines: readonly ({ hideId: string } | { lotId: string; quantity: string } | { itemId: string; itemColourId: string | null; quantity: string })[]
+  /** owr-ov-ffloor (BLOCKS F31): a lot that is not released earmarked anyway, with the reason (LOT_HELD). */
+  override?: OverrideInput
 }
 /** inventory.reserve: hides whole (or a lot's quantity) for one work order, all or nothing. */
 export const reserve = (api: ApiClient, body: ReserveInput, idempotencyKey: string) =>
@@ -103,6 +106,7 @@ export const reserve = (api: ApiClient, body: ReserveInput, idempotencyKey: stri
       ...(body.needDate ? { needDate: body.needDate } : {}),
       note: body.note?.trim() || null,
       lines: body.lines,
+      ...(body.override ? { override: body.override } : {}),
     },
     schema: z.object({ reservations: z.array(reservationSchema) }),
     idempotencyKey,

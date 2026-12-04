@@ -275,3 +275,18 @@ describe('the pick list (SCR-093): need, issued, usable oldest first, held with 
     expect(leather!.usable.more).toBe(3)
   })
 })
+
+describe('owr-ov-ffloor (BLOCKS F28): an over-issue on the floor is a warning its team leader passes with a reason', () => {
+  const lot = { ...base, lot: { ...RELEASED, code: 'L-1' }, hide: null, line: { planned: '10', issued: '8' }, onHand: '50', requested: '5' }
+  it('without the right: refused as before; with it: issued, an over-issue, with the warning to pass', () => {
+    expect(issueDecision(lot)).toMatchObject({ ok: false, refusal: { code: 'OVER_ISSUE' } })
+    const passed = issueDecision({ ...lot, passable: { overIssue: true } })
+    expect(passed).toMatchObject({ ok: true, baseQuantity: '5.0000', overIssue: true })
+    expect(passed.ok && passed.warnings).toEqual([{ code: 'OVER_ISSUE', words: 'Work order WO-00001 still needs 2.0000 FT2 of LEATHER BLK; the issue is 5.0000. More is an over-issue, issued with a reason.', overridable: true }])
+  })
+  it('a hide when nothing is left to issue: the same warning; nothing asked of a covered line stays a refusal', () => {
+    expect(issueDecision({ ...base, line: { planned: '110', issued: '110' }, passable: { overIssue: true } })).toMatchObject({ ok: true, overIssue: true, warnings: [{ code: 'OVER_ISSUE' }] })
+    expect(issueDecision({ ...lot, line: { planned: '10', issued: '10' }, requested: null, passable: { overIssue: true } })).toMatchObject({ ok: false, refusal: { code: 'OVER_ISSUE' } })
+  })
+})
+

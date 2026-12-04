@@ -326,6 +326,22 @@ describe('owb-po-lms1: the Files tab — asks, may, Add a file, Download all (th
     expect(JSON.stringify(answer)).not.toContain(note)
   })
 
+  // owr-s1-p3 (FINISH PORTAL H6; P/files.js:31 "Attach a mockup"): a line's mockup is ARTWORK — the line then shows it as its design.
+  it('owr-s1-p3: "Attach a mockup" files it as the line’s ARTWORK (the order read names it as the line’s mockup); on the order, or not a PDF / JPG / PNG: 400', async () => {
+    const bytes = pdf('the mockup')
+    const base = filesOf(w.a.salesOrderId)
+    const announced = await post('alpha', base, { ...meta('T-S1P3 mockup.pdf', bytes, 'LINES', w.a.salesOrderLineId), mockup: true })
+    expect(announced.status, JSON.stringify(announced.body)).toBe(201)
+    expect(await admin('SELECT category::text AS category FROM "StoredFile" WHERE id = $1', [announced.body.file.id])).toEqual([{ category: 'ARTWORK' }])
+    const put = await h.app.inject({ method: 'PUT', url: announced.body.upload.url, headers: announced.body.upload.headers, payload: bytes })
+    expect(put.statusCode, put.body).toBeLessThan(300)
+    expect((await post('alpha', `${base}/${announced.body.file.id}/complete`)).status).toBe(200)
+    const read = await get('alpha', `/portal/sales-orders/${w.a.salesOrderId}`)
+    expect((read.lines as Json[]).find((line) => line.id === w.a.salesOrderLineId)?.mockup).toMatchObject({ name: 'T-S1P3 mockup.pdf', fileId: announced.body.file.id })
+    expect((await post('alpha', base, { ...meta('m.pdf', bytes, 'ORDER'), mockup: true })).status).toBe(400)
+    expect((await post('alpha', base, { ...meta('m.txt', bytes, 'LINES', w.a.salesOrderLineId), contentType: 'text/plain', mockup: true })).status).toBe(400)
+  })
+
   it('Download all: ONE zip of what the tab lists (x-files + x-missing = the listed files), its audit row; Beta: 404', async () => {
     const listed = await get('alpha', filesOf(w.a.salesOrderId))
     const answer = await post('alpha', `${filesOf(w.a.salesOrderId)}/zip`)

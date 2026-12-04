@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { FIGURE_ACCESS, FIGURE_REFUSALS, OPEN_REASONS, type OpenReason } from '@nexus/factory-domain/people/privacy/figures'
 import { DAY_BLOCKERS, DISPUTE_REASONS, DISPUTE_RECORD_TYPES, EDIT_KINDS, INBOX_KINDS, LINE_DAY_STATES, RECORD_STATES, SHEET_EXCEPTIONS, type DisputeOutcome, type EditKind, type InboxKind, type LineDayState } from '@nexus/factory-domain/production/labour/rules'
 import type { ApiClient } from '../../../lib/api/client'
@@ -195,8 +196,12 @@ export type CorrectionRequest = z.infer<typeof correctionSchema>
 /** production.scan.correct: one request. The names its answer carries are not read: see this file's first comment. */
 export const correctionRequest = async (api: ApiClient, id: string) => (await api.get(`/production/scans/corrections/${seg(id)}`, { schema: z.object({ request: correctionSchema }) })).request
 
-/** "Approve adds a CORRECTION row; nothing is overwritten." */
-export const approveCorrection = (api: ApiClient, id: string, key: string) => api.post(`/production/scans/corrections/${seg(id)}/approve`, { body: {}, schema: z.object({ request: z.object({ id: z.string() }) }), idempotencyKey: key })
+/**
+ * "Approve adds a CORRECTION row; nothing is overwritten." owr-s5-pr2b (BLOCKS.md C38): `override` — the site's STRICT checks
+ * (PREVIOUS_NOT_REPORTED, MORE_THAN_PASSED, LESS_THAN_TAKEN) passed with the approver's reason: the same body, sent again.
+ */
+export const approveCorrection = (api: ApiClient, id: string, key: string, override?: OverrideInput) =>
+  api.post(`/production/scans/corrections/${seg(id)}/approve`, { body: override ? { override } : {}, schema: z.object({ request: z.object({ id: z.string() }) }), idempotencyKey: key })
 
 export const refuseCorrection = (api: ApiClient, id: string, note: string, key: string) =>
   api.post(`/production/scans/corrections/${seg(id)}/refuse`, { body: { note }, schema: z.object({ request: z.object({ id: z.string() }) }), idempotencyKey: key })

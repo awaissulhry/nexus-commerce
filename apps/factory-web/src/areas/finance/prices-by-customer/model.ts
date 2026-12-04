@@ -25,7 +25,8 @@ export function officeOrderHref(prefix: string, order: Pick<PriceOrder, 'kind' |
   // sent order's request page (S2's `?draft=<id>&add=1`).
   if (order.kind === 'ORDER') {
     const page = `${prefix}/sales/orders/${encodeURIComponent(order.id)}`
-    return act === 'add' ? addPieceHrefOf(page) : page
+    // owr-s4-f2 (PRODUCTS row 15; P sheet.js:105): a piece's "Where it is" opens the order's Production tab.
+    return act === 'add' ? addPieceHrefOf(page) : act === 'where' ? `${page}?tab=production` : page
   }
   return `${prefix}/sales/orders/new?draft=${encodeURIComponent(order.id)}${act === 'confirm' ? '&confirm=1' : act === 'add' ? `&${ADD_DRAFT_TERMS}` : ''}`
 }

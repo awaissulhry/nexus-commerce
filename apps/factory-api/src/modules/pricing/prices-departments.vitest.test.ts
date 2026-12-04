@@ -22,7 +22,13 @@ describe('owr-s4-20d — the ONE department rule on the Prices reads', () => {
     const folder = new URL('./', import.meta.url)
     for (const name of readdirSync(folder).filter((file) => file.endsWith('.ts') && !file.includes('.test.'))) {
       const text = code(readFileSync(new URL(name, folder), 'utf8'))
-      expect(text, name).not.toMatch(/basketFacts\(|lineRouteFacts\(|routeDepartmentIds/)
+      expect(text, name).not.toMatch(/lineRouteFacts\(|routeDepartmentIds/)
+    }
+    // Pin moved (owr-s4-f6, #2641): a piece's "Where it is" reads its slowest basket through S5's own facts function — called from its
+    // file, never copied (prices.ts holds the call only, nowhere else in pricing).
+    expect(prices).toContain("import { basketFacts } from '../production/baskets/board-store'")
+    for (const name of readdirSync(folder).filter((file) => file.endsWith('.ts') && !file.includes('.test.') && file !== 'prices.ts')) {
+      expect(code(readFileSync(new URL(name, folder), 'utf8')), name).not.toMatch(/basketFacts\(/)
     }
   })
 
@@ -43,8 +49,9 @@ describe('owr-s4-20d — the ONE department rule on the Prices reads', () => {
     expect(prices).toContain("departments: order.kind === 'ORDER' ? (departments.get(order.id) ?? null) : null")
     expect(between('function shownOrders(', 'async function officeDepartments(')).toContain("order.kind === 'ORDER' && shown.has(order.id)")
     // both reads end with the bar, on the rows the answer shows
-    expect(between('export async function readOfficePrices(', 'export async function readPortalPrices(')).toContain('return withDepartments(view, await officeDepartments(request, context, shownOrders(view, built), serverClock.now()))')
-    expect(between('export async function readPortalPrices(', 'export async function readOfficeNotEqual(')).toContain('return withDepartments(view, await portalDepartments(reader, shownOrders(view, built), appClock(app).now()))')
+    // pins moved (owr-s4-f6, #2641): each read ends with the bar, then each piece's "Where it is", on the rows the answer shows
+    expect(between('export async function readOfficePrices(', 'export async function readPortalPrices(')).toContain('return withLineWhere(withDepartments(view, await officeDepartments(request, context, shownOrders(view, built), now)), await officeLineWhere(request, context, shownOrders(view, built), now), \'office\')')
+    expect(between('export async function readPortalPrices(', 'export async function readOfficeNotEqual(')).toContain('return withLineWhere(withDepartments(view, await portalDepartments(reader, shownOrders(view, built), now)), await portalLineWhere(reader, shownOrders(view, built), now), \'portal\')')
     // the ONE count and the build never read a department
     expect(between('export async function notEqualCount(', 'function officeOf(')).not.toMatch(/[Dd]epartments/)
     expect(between('export async function buildPriceOrders(', 'const minorPlacesOf')).not.toMatch(/[Dd]epartments/)

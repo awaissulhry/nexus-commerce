@@ -126,9 +126,11 @@ describe('B-W2a-64: reserved hides, held hides, reserve and scrap', () => {
     expect(HIDE_VIEWS).toContain('reserved')
   })
 
-  it('says why each hide is left out of a reservation: on hold, its lot held, reserved already, not in stock', () => {
-    const lines = reserveHides([reserved!, onHold!, partly!, quarantined!, HIDE_ROWS[1]!], HIDE_HOLDS, HOLD_REASONS, 'it')
-    expect(lines.map((line) => line.why?.key ?? null)).toEqual(['reserve.why.reserved', 'reserve.why.onHold', 'reserve.why.notInStock', 'reserve.why.lotHeld', 'reserve.why.onHold'])
+  it('says why each hide is left out of a reservation: on hold, its lot rejected, reserved already, not in stock', () => {
+    const rejected = { ...quarantined!, id: 'rejected', lot: { ...quarantined!.lot, qualityStatus: 'REJECTED' as const } }
+    const lines = reserveHides([reserved!, onHold!, partly!, quarantined!, HIDE_ROWS[1]!, rejected], HIDE_HOLDS, HOLD_REASONS, 'it')
+    // owr-ov-ffloor (BLOCKS F31): a hide of a lot in quarantine (no hold on it) is earmarked with a reason: the Reserve asks it.
+    expect(lines.map((line) => line.why?.key ?? null)).toEqual(['reserve.why.reserved', 'reserve.why.onHold', 'reserve.why.notInStock', null, 'reserve.why.onHold', 'reserve.why.lotHeld'])
     expect(lines[1]!.why?.params).toEqual({ reason: 'Controllo qualità' })
     expect(lines[0]!.why?.params).toEqual({ demand: 'WO-D-0031' })
     expect(reserveHides([{ ...HIDE_ROWS[1]!, id: 'free' }], {}, HOLD_REASONS, 'en')[0]!.why).toBeNull()

@@ -212,9 +212,22 @@ describe('floor roles and their grants', () => {
       expect(entry.permissions.some((name) => name.startsWith('floor.')), entry.key).toBe(false)
     }
     // B-W2b-299: inventory.counts.scan (shared with the floor) for the team leader's counts by scan.
-    expect(templateOf('team_leader')?.permissions).toEqual(['floor.lead', 'floor.work', 'inventory.counts.scan', 'inventory.issue', 'inventory.locations.view', 'inventory.protectors.record', 'inventory.receive', 'inventory.transfer', 'plant.report', 'print.labels', 'print.view', /* owb- (R56) */ 'production.baskets.move', 'production.baskets.route', /* owr- D11 line 3 */ 'production.baskets.takeBackOwn', 'production.boards.reason', 'production.boards.view', 'production.bundles', 'production.calls.answer', 'production.calls.view', 'production.cut', 'production.cut.override', 'production.dispatch.handover', 'production.dispatch.manage', 'production.dispatch.view', 'production.extraops.add', /* B-W2b-117 */ 'production.recuts', 'production.repair', 'production.rework', 'production.scan', 'production.scan.behalf', 'production.scan.override', 'production.secondary', 'production.serials', /* B-W2b-117 */ 'production.trolleys', 'purchasing.subcontract.kit', 'purchasing.subcontract.receive', 'quality.inprocess.record', 'quality.inprocess.view', 'quality.inspections.view', 'sales.returns.receive', 'shipping.pack'])
+    expect(templateOf('team_leader')?.permissions).toEqual(['floor.lead', 'floor.work', 'inventory.counts.scan', 'inventory.issue', /* owr-ov-ffloor */ 'inventory.issue.over', 'inventory.issue.override', 'inventory.locations.view', 'inventory.protectors.record', 'inventory.receive', /* owr-ov-ffloor */ 'inventory.reserve.override', 'inventory.shade.override', 'inventory.substitution.override', 'inventory.transfer', 'plant.report', 'print.labels', 'print.view', /* owb- (R56) */ 'production.baskets.move', 'production.baskets.route', /* owr- D11 line 3 */ 'production.baskets.takeBackOwn', 'production.boards.reason', 'production.boards.view', 'production.bundles', 'production.calls.answer', 'production.calls.view', 'production.cut', 'production.cut.override', 'production.dispatch.handover', 'production.dispatch.manage', 'production.dispatch.view', 'production.extraops.add', /* owr-s5-c15 */ 'production.holds.pass', /* B-W2b-117 */ 'production.recuts', 'production.repair', 'production.rework', 'production.scan', 'production.scan.behalf', 'production.scan.override', 'production.secondary', 'production.serials', /* B-W2b-117 */ 'production.trolleys', 'purchasing.subcontract.kit', 'purchasing.subcontract.receive', /* owr-s5-c15 */ 'quality.firstpiece.override', 'quality.holds.pass', 'quality.inprocess.record', 'quality.inprocess.view', 'quality.inspections.view', /* owr-ov-ffloor */ 'quality.lots.override', 'sales.returns.receive', 'shipping.pack'])
     expect(templateOf('floor_inspector')?.permissions).toEqual(expect.arrayContaining(['quality.inspections.record', 'quality.garments.release']))
     expect(templateOf('floor_inspector')?.permissions).not.toContain('quality.garments.reverse')
+    // owr-ov-ffloor (the lead, 2026-12-04): narrow pass rights only — F22's concession for the floor inspector too; never F23's
+    // release (quality.holds.release) nor F33's broad manage (inventory.counts.manage) on any floor role.
+    expect(templateOf('floor_inspector')?.permissions).toEqual(expect.arrayContaining([/* owr-s5-c15 */ 'quality.holds.pass', 'quality.lots.override']))
+    for (const key of ['operator', 'cutting_operator', 'floor_inspector', 'team_leader', 'technician']) {
+      expect(templateOf(key)?.permissions, key).not.toContain('quality.holds.release')
+      expect(templateOf(key)?.permissions, key).not.toContain('inventory.counts.manage')
+    }
+    // owr-ov-d (BLOCKS D8): the floor inspector signs the bench's PASS over failed soft checklist items (FLOOR_SHARED_PERMISSIONS);
+    // the release overrides (D9, D11) and shipping unreleased goods (D22) stay with the office.
+    expect(templateOf('floor_inspector')?.permissions).toContain('quality.inspections.override')
+    for (const key of ['operator', 'cutting_operator', 'floor_inspector', 'team_leader', 'technician']) {
+      for (const right of ['quality.garments.release.override', 'quality.garments.overs.override', 'shipping.unreleased.override']) expect(templateOf(key)?.permissions, key).not.toContain(right)
+    }
     expect(templateOf('admin')?.permissions).toEqual(expect.arrayContaining(['devices.manage', 'devices.revoke', 'workers.manage', 'workers.credentials']))
   })
 

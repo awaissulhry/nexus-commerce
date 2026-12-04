@@ -102,6 +102,8 @@ const SESSIONS: Record<string, SessionContext> = {
   /** A tablet without a station, and the team leader on it. */
   roaming: floor(A.siteA1, A.roaming, A.operatorA1, A.companyA),
   roamingLead: floor(A.siteA1, A.roaming, A.leadA1, A.companyA),
+  /** owr-ov-ffloor (BLOCKS F22): the operator at the cutting tablet holding quality.lots.override (as the team leader's template). */
+  concede: { ...floor(A.siteA1, A.deviceA1, A.operatorA1, A.companyA), grants: [grant(['floor.work', 'production.cut', 'inventory.issue', 'quality.lots.override'], [A.companyA], [A.siteA1])] },
   /** The team leader on the cutting tablet: has not acknowledged the information notice. */
   floorLead: floor(A.siteA1, A.deviceA1, A.leadA1, A.companyA),
   floorB1: floor(A.siteB1, A.deviceB1, A.operatorB1, A.companyB),
@@ -230,7 +232,7 @@ async function releasedWorkOrder(lineId: string): Promise<Json> {
   return released.workOrder
 }
 
-type Orders = 'main' | 'replay' | 'race' | 'raceA' | 'raceB' | 'station' | 'remnant' | 'consume' | 'consumeTwo' | 'closeLast' | 'undo' | 'correct' | 'held' | 'office' | 'officeHeld'
+type Orders = 'main' | 'replay' | 'race' | 'raceA' | 'raceB' | 'station' | 'remnant' | 'consume' | 'consumeTwo' | 'closeLast' | 'undo' | 'correct' | 'held' | 'office' | 'officeHeld' | 'concession'
 const WO = {} as Record<Orders, Json>
 
 beforeAll(async () => {
@@ -266,6 +268,8 @@ beforeAll(async () => {
   })
   await addLot('BLK', 'RELEASED', 'PASS', Array.from({ length: 14 }, (_, index) => `H${String(index + 1).padStart(2, '0')}`))
   await addLot('PEND', 'QUARANTINE', 'PENDING', ['PEND-H1'])
+  // owr-ov-ffloor (F22): a lot in quarantine for another reason (its chromium VI test passed): cut under concession.
+  await addLot('QUAR', 'QUARANTINE', 'PASS', ['QUAR-H1'])
   // Two more tablets at A1: one at the cutting table, one without a station.
   for (const [deviceId, stationId, name] of [
     [A.tablet2, A.station, 'Second cutting tablet'],
@@ -280,7 +284,7 @@ beforeAll(async () => {
     { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
   )
   const line = await salesOrder(40)
-  for (const name of ['main', 'replay', 'race', 'raceA', 'raceB', 'station', 'remnant', 'consume', 'consumeTwo', 'closeLast', 'undo', 'correct', 'held', 'office', 'officeHeld'] as const) WO[name] = await releasedWorkOrder(line)
+  for (const name of ['main', 'replay', 'race', 'raceA', 'raceB', 'station', 'remnant', 'consume', 'consumeTwo', 'closeLast', 'undo', 'correct', 'held', 'office', 'officeHeld', 'concession'] as const) WO[name] = await releasedWorkOrder(line)
 }, 300_000)
 
 afterAll(async () => {
@@ -432,6 +436,28 @@ describe('a cut (MES-056, SCM-194): the scan issues the hide and logs the set in
     expect((await refused('floor', 'POST', cutUrl(WO.main.id), { clientEventId: clientEvent(), code: hides.H02!.code, lines: sets(WO.replay) }, 400)).issues[0].path).toBe('body/lines/0/workOrderSizeId')
     expect((await refused('floor', 'POST', cutUrl(WO.main.id), { clientEventId: clientEvent(), code: 'NOT-A-TAG', lines: sets(WO.main) }, 400)).issues[0].path).toBe('body/code')
     expect(await onHand(A.bin, hides.H02!.id)).toBe('55.0000')
+  })
+
+  it('owr-ov-ffloor (BLOCKS F22): a hide of a lot in quarantine is cut under concession by who may pass it, with a reason; the law still stops', async () => {
+    const code = hides['QUAR-H1']!.code
+    // The scan says so: passable for this person only.
+    expect((await ok('concede', 'GET', `/production/cutting/hides?code=${code}&workOrderId=${WO.concession.id}`)).hide.lot).toMatchObject({ usable: false, passable: true })
+    expect((await ok('floor', 'GET', `/production/cutting/hides?code=${code}&workOrderId=${WO.concession.id}`)).hide.lot).toMatchObject({ usable: false, passable: false })
+    // Without the right: today's refusal. With it, no reason: the warning ("Do it anyway…"); nothing issued.
+    expect(refusalOf(await refused('floor', 'POST', cutUrl(WO.concession.id), { clientEventId: clientEvent(), code, lines: sets(WO.concession) }, 409))).toBe('refusal/QUALITY_HOLD')
+    const warned = await refused('concede', 'POST', cutUrl(WO.concession.id), { clientEventId: clientEvent(), code, lines: sets(WO.concession) }, 409)
+    expect(warned.issues.map((issue: Json) => issue.path)).toEqual(['override/LOT_QUARANTINE'])
+    expect(await onHand(A.bin, hides['QUAR-H1']!.id)).toBe('55.0000')
+    // A lot the law keeps out stays a stop, every code named.
+    expect(refusalOf(await refused('concede', 'POST', cutUrl(WO.concession.id), { clientEventId: clientEvent(), code: hides['PEND-H1']!.code, lines: sets(WO.concession), override: { reason: 'Customer accepts the lot', codes: ['LOT_QUARANTINE', 'LOT_BLOCKED'] } }, 409))).toBe('refusal/CR_VI_PENDING')
+    // With the reason: issued and cut in ONE command; the cut's and the issue's audit rows carry it; the database passed both.
+    const key = freshKey()
+    const answer = await ok('concede', 'POST', cutUrl(WO.concession.id), { clientEventId: clientEvent(), code, lines: sets(WO.concession), override: { reason: 'Customer accepts the lot', codes: ['LOT_QUARANTINE'] } }, 201, key)
+    expect(answer.cut.id).toBeTruthy()
+    const audits = await admin<{ action: string; recordType: string; after: Json; reason: string | null }>(`SELECT action, "recordType", after, reason FROM "AuditLog" WHERE "idempotencyKey" = $1 AND action IN ('production.cut', 'inventory.issue') ORDER BY action, "recordType"`, [key])
+    expect(audits.length).toBeGreaterThanOrEqual(2)
+    for (const audit of audits) expect(audit).toMatchObject({ after: { overridden: { codes: ['LOT_QUARANTINE'], reason: 'Customer accepts the lot' } }, reason: 'Customer accepts the lot' })
+    expect(await onHand(A.bin, hides['QUAR-H1']!.id)).toBe('0.0000')
   })
 })
 

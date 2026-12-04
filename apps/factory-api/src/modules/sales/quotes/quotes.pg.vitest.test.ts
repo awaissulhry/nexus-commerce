@@ -87,6 +87,8 @@ const PEOPLE: Record<string, Person> = {
   // A manager who may edit and approve, with every grain: asks, then may not approve their own request.
   // B-W2b-358: a made-to-measure line names a rider's profile, read with sales.measurements.view.
   boss: { tenantId: tenant, actorId: newId(), permissions: [...QUOTES, 'quotes.approve', 'sales.measurements.view', ...grainsOf(['price', 'cost', 'margin'])], companies: 'all' },
+  // owr-s4-ov4b (BLOCKS A20): the boss who also manages the styles — "Add this size / colour to the style and go on".
+  stylist: { tenantId: tenant, actorId: newId(), permissions: [...QUOTES, 'quotes.approve', 'product.styles.manage', ...grainsOf(['price', 'cost', 'margin'])], companies: 'all' },
   // An approver without the margin grain.
   blindApprover: { tenantId: tenant, actorId: newId(), permissions: ['quotes.view', 'quotes.approve', 'money.price'], companies: 'all' },
   companyB: { tenantId: tenant, actorId: newId(), permissions: [...QUOTES, 'quotes.approve', ...grainsOf(['price', 'cost', 'margin'])], companies: [companyB] },
@@ -484,9 +486,13 @@ describe('a quote for the brand customer: 2 colours × 3 sizes (SAL-143, SAL-203
     ])
     expect(quote.lines[0].sizes[2].certificate.outcome).toBe('refused')
     quote = (await ok('boss', 'PATCH', quoteUrl(quote.id), { version: quote.version, promiseDate: null })).quote
-    // A grid edit: 54 dropped (0), a 56 is not in the range, a size price.
-    const error = await refused('boss', 'PATCH', `${quoteUrl(quote.id)}/lines/${quote.lines[1].id}`, { version: quote.version, sizes: grid([['56', 1]]) }, 400)
-    expect(error.issues).toEqual([{ path: 'body/sizes/0/size', message: "Not a size of this style's range (50, 52, 54)." }])
+    // A grid edit: 54 dropped (0), a 56 is not in the range, a size price. Pin moved (owr-s4-ov4b, BLOCKS A20): a 56 of the style's scale
+    // may be added with a reason — the kit's 409 asks why ("Add this size to the style and go on").
+    const error = await refused('boss', 'PATCH', `${quoteUrl(quote.id)}/lines/${quote.lines[1].id}`, { version: quote.version, sizes: grid([['56', 1]]) }, 409)
+    expect(error.issues).toEqual([
+      { path: 'override/SIZE_NOT_IN_RANGE', message: 'Size 56 is not in the range of SEED-JKT-01: going on adds it to the range.' },
+      { path: 'override/SIZE_NOT_OFFERED', message: 'Size 56 is not offered in colourway RED (no active SKU): going on makes the SKU.' },
+    ])
     await editLine('boss', quote.lines[1].id, { sizes: [{ size: '50', quantity: 1 }, { size: '52', quantity: 3, unitPrice: '450' }, { size: '54', quantity: 0 }] })
     // RED: 1 × 440 + 3 × 450 = 1790.00; cost 281.031 + 3 × 290.439 = 1152.348 → 1152.35.
     expect(quote.lines[1]).toMatchObject({ quantity: 4, netAmount: 179000, costAmount: 115235 })
@@ -571,11 +577,13 @@ describe('refusals', () => {
   it('a size not offered in the colourway, a discount with a unit price', async () => {
     await admin(`UPDATE "Variant" SET status = 'ARCHIVED' WHERE id = $1`, [seedId('product:variant:JKT-01:RED:54')])
     try {
-      const error = await refused('boss', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, styleId: jacket, colourwayId: RED, sizes: RED_GRID, unitPrice: '450', listUnitPrice: '500', discountPct: '5' }, 400)
-      expect(error.issues).toEqual([
-        { path: 'body/sizes/2/size', message: 'Size 54 is not offered in this colourway (no active SKU).' },
-        { path: 'body/discountPct', message: 'Send a unit price or a discount off the list price, not both.' },
-      ])
+      // Pin moved (owr-s4-ov4b, BLOCKS A20): the stop that may be passed is asked first (the kit's 409); the line's other problem
+      // answers after it, as before (nothing is written: the command is undone).
+      const error = await refused('boss', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, styleId: jacket, colourwayId: RED, sizes: RED_GRID, unitPrice: '450', listUnitPrice: '500', discountPct: '5' }, 409)
+      expect(error.issues).toEqual([{ path: 'override/SIZE_NOT_OFFERED', message: 'Size 54 is not offered in colourway RED (no active SKU): going on makes the SKU.' }])
+      const after = await refused('stylist', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, styleId: jacket, colourwayId: RED, sizes: RED_GRID, unitPrice: '450', listUnitPrice: '500', discountPct: '5', override: { reason: 'Made up.', codes: ['SIZE_NOT_OFFERED'] } }, 400)
+      expect(after.issues).toEqual([{ path: 'body/discountPct', message: 'Send a unit price or a discount off the list price, not both.' }])
+      expect((await admin<{ status: string }>(`SELECT status::text AS status FROM "Variant" WHERE id = $1`, [seedId('product:variant:JKT-01:RED:54')]))[0]!.status).toBe('ARCHIVED')
     } finally {
       await admin(`UPDATE "Variant" SET status = 'ACTIVE' WHERE id = $1`, [seedId('product:variant:JKT-01:RED:54')])
     }
@@ -721,3 +729,42 @@ describe('live: every quote event names its quote’s customer (B-SA-004b)', () 
   })
 })
 // ── end B-SA-004b ──
+
+// ── owr-s4-ov4b (design/finish-audit-2026-12-03 BLOCKS A20; the override kit) ──
+describe('owr-s4-ov4b (BLOCKS A20): "Add this size / colour to the style and go on" — the product is fixed first, with a reason', () => {
+  it('a size without its SKU, a colourway not active, an archived style: the kit\'s 409; 403 without product.styles.manage; passed: fixed, the line written, the audit says why', async () => {
+    let quote = (await ok('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: P1, customerRef: 'PO-OV4B-A20' }, 201)).quote
+    const anyway = (codes: string[]) => ({ reason: 'A special size for this rider (made up).', codes })
+    const line = (colourwayId: string, size: string) => ({ styleId: jacket, colourwayId, sizes: [{ size, quantity: 1 }], unitPrice: '450' })
+    const pathsOf = (answer: { json: () => Json }) => (answer.json().error.issues as Json[]).map((issue) => issue.path)
+    // 1. Size 54 of BLK switched off (its SKU archived).
+    await admin(`UPDATE "Variant" SET status = 'ARCHIVED' WHERE "styleId" = $1 AND "colourwayId" = $2 AND size = '54'`, [jacket, BLK])
+    const bare = await call('boss', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, ...line(BLK, '54') })
+    expect(bare.statusCode, bare.body).toBe(409)
+    expect(pathsOf(bare)).toEqual(['override/SIZE_NOT_OFFERED'])
+    expect((await call('boss', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, ...line(BLK, '54'), override: anyway(['SIZE_NOT_OFFERED']) })).statusCode).toBe(403)
+    quote = (await ok('stylist', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, ...line(BLK, '54'), override: anyway(['SIZE_NOT_OFFERED']) }, 201)).quote
+    const [sku] = await admin<{ id: string; status: string }>(`SELECT id, status::text AS status FROM "Variant" WHERE "styleId" = $1 AND "colourwayId" = $2 AND size = '54'`, [jacket, BLK])
+    expect(sku!.status).toBe('ACTIVE')
+    const [skuAudit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Variant' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [sku!.id])
+    expect(skuAudit!.after.overridden).toEqual(anyway(['SIZE_NOT_OFFERED']))
+    // 2. Colourway RED not active.
+    await admin(`UPDATE "Colourway" SET status = 'ARCHIVED' WHERE id = $1`, [RED])
+    const red = await call('boss', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, ...line(RED, '50') })
+    expect(red.statusCode, red.body).toBe(409)
+    expect(pathsOf(red)).toEqual(['override/COLOURWAY_NOT_ACTIVE'])
+    quote = (await ok('stylist', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, ...line(RED, '50'), override: anyway(['COLOURWAY_NOT_ACTIVE']) }, 201)).quote
+    expect((await admin(`SELECT status::text AS status FROM "Colourway" WHERE id = $1`, [RED]))[0]).toEqual({ status: 'ACTIVE' })
+    // 3. The style archived: a line's change restores it.
+    await admin(`UPDATE "Style" SET status = 'ARCHIVED' WHERE id = $1`, [jacket])
+    const redLine = quote.lines.find((entry: Json) => entry.colourwayId === RED)
+    const edit = await call('boss', 'PATCH', `${quoteUrl(quote.id)}/lines/${redLine.id}`, { version: quote.version, sizes: [{ size: '50', quantity: 2 }] })
+    expect(edit.statusCode, edit.body).toBe(409)
+    expect(pathsOf(edit)).toEqual(['override/STYLE_ARCHIVED'])
+    quote = (await ok('stylist', 'PATCH', `${quoteUrl(quote.id)}/lines/${redLine.id}`, { version: quote.version, sizes: [{ size: '50', quantity: 2 }], override: anyway(['STYLE_ARCHIVED']) })).quote
+    expect((await admin(`SELECT status::text AS status FROM "Style" WHERE id = $1`, [jacket]))[0]).toEqual({ status: 'ACTIVE' })
+    const [restored] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Style' AND "recordId" = $1 AND action = 'product.styles.restore' ORDER BY at DESC LIMIT 1`, [jacket])
+    expect(restored!.after).toMatchObject({ status: 'ACTIVE', overridden: anyway(['STYLE_ARCHIVED']) })
+  })
+})
+// ── end owr-s4-ov4b ──

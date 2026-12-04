@@ -1,4 +1,5 @@
 import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-OL-033: + NotFoundError
+import { targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
 import { toMinorUnits, type CurrencyCode, type MinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate } from '@nexus/factory-domain/core/time' // B-OL-033
 import type { SnapshotHeader, SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments'
@@ -171,6 +172,10 @@ export async function newLineDraft(
   at: string,
   agreed: { readonly price: UnitPrice | null; readonly materialValueId: string | null } | null = null, // owr-s4-1
 ): Promise<LineDraft | Issue[]> {
+  // owr-s4-ov4b (BLOCKS A20): a style archived, a colourway not active, a size outside the range or without its SKU → `override/<CODE>`
+  // (planRefusal makes it the kit's 409); with the override the command fixed the product before the plan (addToStyleAnyway).
+  const stops = await targetStopIssues(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, sizes: input.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }, null)
+  if (stops.length > 0) return stops
   let target: Awaited<ReturnType<typeof lineTarget>>
   try {
     target = await lineTarget(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, styleRevisionId: undefined }, null, at)

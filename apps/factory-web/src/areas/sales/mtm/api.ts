@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { mtmCheckView, templateRulesView, type MtmCheckBody } from '@nexus/factory-domain/product/mtm-rules/contracts'
 import {
   alteredView,
@@ -151,7 +152,8 @@ export async function createQuote(api: ApiClient, body: { companyId: string; par
 }
 
 /** A made-to-measure unit on a DRAFT quote (B-W2b-358): one piece of its base size, on the rider's newest revision. */
-export async function addUnit(api: ApiClient, quote: Pick<QuoteRef, 'id' | 'version'>, body: { styleId: string; colourwayId: string; measurementProfileId: string; baseSize?: string | null }, idempotencyKey?: string): Promise<QuoteRef> {
+/** owr-s4-ov6a (BLOCKS A32; A20 on the unit): `override` — passed with a reason after the API's 409. */
+export async function addUnit(api: ApiClient, quote: Pick<QuoteRef, 'id' | 'version'>, body: { styleId: string; colourwayId: string; measurementProfileId: string; baseSize?: string | null; override?: OverrideInput }, idempotencyKey?: string): Promise<QuoteRef> {
   return (await api.post(`/sales/quotes/${enc(quote.id)}/lines/made-to-measure`, { body: { version: quote.version, ...clean(body) }, schema: quoteAnswer, ...keyed(idempotencyKey) })).quote
 }
 

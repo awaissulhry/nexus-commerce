@@ -159,6 +159,17 @@ describe('1.5 the customer’s label from the portal: the walls', { timeout: SLO
   })
 })
 
+// owr-s1-p3 (FINISH PORTAL H5; P/rec.js:520 "Send us the shipping label"): the portal order read counts its shipments that wait for the
+// label — arrived at our warehouse, not sent on, no label yet (the sheet's ONE rule, portal-orders/sheet-rows.ts waitsForLabel). A leg
+// records its arrival once, so this file only reads it on its way (0); the arrived case (1) is portal-orders/portal-money.pg.
+describe('owr-s1-p3: the portal order read says a shipment waits for your label', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('on its way to the warehouse (not arrived): 0', async () => {
+    const before = await browsers.buyer.get(`/portal/sales-orders/${so2()}`)
+    expect(before.status, JSON.stringify(before.body)).toBe(200)
+    expect(before.body.order.labelWaits).toBe(0)
+  })
+})
+
 describe('1.5 the customer’s label from the portal: sent', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('its own upload: filed as CUSTOMER_LABEL, the leg names it and the person; ONE audit row; the answer has no person and no hold', async () => {
     const file = await fileOn(sh1(), 'customer')

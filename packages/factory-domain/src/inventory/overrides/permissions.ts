@@ -1,5 +1,7 @@
 import type { Permission } from '../../core/permissions'
 import { definePermissions } from '../../auth/permissions/registry'
+import { INVENTORY_ISSUE_OVER } from '../permissions'
+import { INVENTORY_SHADE_OVERRIDE } from '../reservations/permissions'
 
 /**
  * owr-ov-f — the rights flow F's overrides name (design/finish-audit-2026-12-03 BLOCKS F16, F20, F22, F26, F27, F30; the Owner
@@ -43,4 +45,19 @@ export const FLOW_F_OVERRIDE_ADDS: Readonly<Record<string, readonly Permission[]
   production_manager: [INVENTORY_ISSUE_OVERRIDE, INVENTORY_SUBSTITUTION_OVERRIDE, INVENTORY_RESERVE_OVERRIDE],
   planner: [INVENTORY_RESERVE_OVERRIDE],
   quality_inspector: [QUALITY_LOTS_OVERRIDE],
+})
+
+/**
+ * owr-ov-ffloor (the lead, 2026-12-04, on the precedent of the floor holds: NARROW pass rights to floor roles, never a release,
+ * hold, lift or broad manage right): the floor rights flow F's floor sheet (FloorDoItAnyway) asks for. The team leader passes F22
+ * (a lot under concession), F26 (a late issue), F27 (another material), F28 (an over-issue), F29 (another shade) and F30
+ * (stock reserved for another order); the floor inspector F22 too. F23 (quality.holds.release) and F33 (inventory.counts.manage)
+ * stay office rights: the floor keeps today's refusal there. Operators and cutting operators hold none: their team leader acts.
+ */
+export const FLOW_F_FLOOR_PERMISSIONS: readonly Permission[] = Object.freeze([QUALITY_LOTS_OVERRIDE, INVENTORY_ISSUE_OVERRIDE, INVENTORY_SUBSTITUTION_OVERRIDE, INVENTORY_ISSUE_OVER, INVENTORY_SHADE_OVERRIDE, INVENTORY_RESERVE_OVERRIDE])
+
+/** The floor role templates that hold them. */
+export const FLOW_F_FLOOR_OVERRIDE_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
+  team_leader: FLOW_F_FLOOR_PERMISSIONS,
+  floor_inspector: [QUALITY_LOTS_OVERRIDE],
 })

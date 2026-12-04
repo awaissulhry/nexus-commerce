@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText, type ItemTracking } from '../ledger/moves'
 
@@ -118,6 +119,11 @@ export interface ReserveRequest {
   readonly label: string
   readonly lotCode: string | null
   readonly lotHeld: boolean
+  /**
+   * owr-ov-ffloor (design/finish-audit-2026-12-03 BLOCKS F31): the held lot earmarked anyway, with a reason (LOT_HELD, passed by
+   * the command): its own held stock is free for this request ("issued once it is released"); a reservation moves nothing.
+   */
+  readonly heldPassed?: boolean
   readonly hideCode: string | null
   readonly baseUom: string
 }
@@ -155,26 +161,29 @@ export function reserveRefusals(
         continue
       }
     }
-    if (request.lotId && request.lotHeld) {
-      refusals.push({ index: request.index, code: 'LOT_HELD', message: `Lot ${request.lotCode} is not released: its stock is held, and held stock is not reserved.` })
+    if (request.lotId && request.lotHeld && request.heldPassed !== true) {
+      refusals.push({ index: request.index, code: 'LOT_HELD', message: heldLotWords(request.lotCode) })
       continue
     }
+    // owr-ov-ffloor (F31): earmarked anyway, the lot's own held stock is free for it (as an issue under concession: issueConflict).
+    const heldOwn = request.lotId && request.lotHeld && request.heldPassed === true ? stock.filter((part) => part.held && part.lotId === request.lotId).reduce<Decimal>((sum, part) => sum.plus(dec(part.onHand)), ZERO) : ZERO
     const whole = availabilityOf(stock, taken)
-    if (quantity.greaterThan(whole.available)) {
+    const wholeFree = heldOwn.isZero() ? whole.available : Dec.max(ZERO, whole.available).plus(heldOwn)
+    if (quantity.greaterThan(wholeFree)) {
       refusals.push({
         index: request.index,
         code: 'NOT_AVAILABLE',
-        message: `${request.label}: ${text(Dec.max(ZERO, whole.available))} available at this site (on hand ${text(whole.onHand)}, held ${text(whole.held)}, reserved ${text(whole.reserved)}); ${text(quantity)} asked.`,
+        message: `${request.label}: ${text(Dec.max(ZERO, wholeFree))} available at this site (on hand ${text(whole.onHand)}, held ${text(whole.held)}, reserved ${text(whole.reserved)}); ${text(quantity)} asked.`,
       })
       continue
     }
     if (request.lotId) {
       const lot = availabilityOf(stock, taken, { lotId: request.lotId })
-      if (quantity.greaterThan(lot.available)) {
+      if (quantity.greaterThan(lot.available.plus(heldOwn))) {
         refusals.push({
           index: request.index,
           code: 'LOT_NOT_AVAILABLE',
-          message: `Lot ${request.lotCode}: ${text(Dec.max(ZERO, lot.available))} available (on hand ${text(lot.onHand)}, reserved ${text(lot.reserved)}); ${text(quantity)} asked.`,
+          message: `Lot ${request.lotCode}: ${text(Dec.max(ZERO, lot.available.plus(heldOwn)))} available (on hand ${text(lot.onHand)}, reserved ${text(lot.reserved)}); ${text(quantity)} asked.`,
         })
         continue
       }
@@ -193,6 +202,15 @@ export function reserveRefusals(
   }
   return refusals
 }
+
+/**
+ * owr-ov-ffloor (design/finish-audit-2026-12-03 BLOCKS F31; the override kit): a lot that is not released is earmarked anyway with a
+ * reason, under the act's own right (inventory.reserve) — the warning: it is issued once it is released; a reservation moves nothing.
+ */
+export const LOT_HELD = 'LOT_HELD'
+/** The refusal's words of a held lot (no reason given, or a route that offers none). */
+export const heldLotWords = (lotCode: string | null): string => `Lot ${lotCode ?? ''} is not released: its stock is held, and held stock is not reserved.`
+export const heldLotWarning = (lotCode: string | null): CheckResult => ({ code: LOT_HELD, words: `Lot ${lotCode ?? ''} is not released: it is earmarked now and issued once it is released.`, overridable: true })
 
 // ---- issuing against reservations ----------------------------------------------------------------------------------------
 
