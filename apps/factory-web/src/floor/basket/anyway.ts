@@ -4,8 +4,8 @@ import type { ApiClient } from '../../lib/api/client'
 import type { Translate } from '../../lib/i18n/messages'
 import type { OverrideWarning } from '../../lib/window-shell/override'
 import type { SentNote } from '../me/sent-log'
-import { postTiming } from '../tasks/scans/api'
-import { anywayWarningsOf, knownWords, withOverride } from '../tasks/shared/anyway'
+import { timingAnyway } from '../tasks/scans/api'
+import { anywayWarningsOf, knownWords } from '../tasks/shared/anyway'
 import type { TaskProblem } from '../tasks/shared/task-api'
 import { passBasket } from './api'
 import type { BasketView } from './model'
@@ -83,7 +83,7 @@ export function passAnywayOf(view: Pick<BasketView, 'passes' | 'restricted' | 'b
  * body, the same clientScanId — with the override. The page calls this and nothing else.
  */
 export function sendBasketAnyway(api: ApiClient, held: BasketAnyway, override: OverrideInput) {
-  return held.kind === 'pass' ? passBasket(api, held.bundleId, { clientEventId: held.clientEventId, override }) : postTiming(api, held.route, held.clientScanId, withOverride(held.body, override))
+  return held.kind === 'pass' ? passBasket(api, held.bundleId, { clientEventId: held.clientEventId, override }) : timingAnyway(api, held.route, held.clientScanId, held.body, override)
 }
 
 /** The page's words for the window's own button. */

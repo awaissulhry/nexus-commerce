@@ -1,4 +1,3 @@
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { TaskProblem } from './task-api'
 
@@ -11,7 +10,8 @@ import type { TaskProblem } from './task-api'
  *                      other code, or a hard stop among them (`check/`: no warnings at all), stays today's refusal
  *   the same act       sent again with the SAME body and the SAME client id (clientScanId / clientEventId: the office's receipt is written
  *                      only when an act goes through, so the id is free after the 409), plus `override: { reason, codes }`
- *   online only        the override is never queued: a queued act that meets the 409 stays as today (CONFLICT, sent again)
+ *   online only        the override is never queued: a queued act that meets the 409 stays as today (CONFLICT, sent again); the
+ *                      sends again live beside the act's own call (tasks/scans/api timingAnyway, offStandardAnyway; basket/api passBasket)
  */
 
 /** The warnings of a refused act in the screen's own words; null: no window (no warnings, or a code the screen has no words for). */
@@ -32,6 +32,3 @@ export const knownWords =
   (known: readonly string[], say: (key: string) => string) =>
   (code: string): string | null =>
     known.includes(code) ? say(`anyway.${code}`) : null
-
-/** The act's body as it was sent, with the override (the client id stays the caller's: the same one). */
-export const withOverride = <Body extends Readonly<Record<string, unknown>>>(body: Body, override: OverrideInput): Body & { readonly override: OverrideInput } => ({ ...body, override })

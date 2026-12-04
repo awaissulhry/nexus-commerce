@@ -435,9 +435,10 @@ export function BasketPage({ code }: { readonly code: string }) {
     })
 
   const onDock = (action: DockAction) => {
+    // owr-s5-pr2a (C12, C13, C19): the pass of the hold, for who may pass it (a held dock draws it too).
+    if (action === 'pass') return openPass()
     // owr-s5-43 step 1: a basket whose work order is on hold — its acts are held (the DS's held button sends nothing); only Pause goes.
-    // owr-s5-pr2a: and the pass of its hold, for who may pass it.
-    if (dock.kind === 'onHold' && action !== 'pause' && action !== 'pass') return
+    if (dock.kind === 'onHold' && action !== 'pause') return
     switch (action) {
       case 'start':
         if (!view) return
@@ -470,16 +471,17 @@ export function BasketPage({ code }: { readonly code: string }) {
         return view ? store.openWith(TASK_ROUTES.operation, view.basket.code) : undefined
       case 'override':
         return openOverride()
-      // owr-s5-pr2a (C12, C13, C19): the window for the pass of the hold (one client id for the act and its try again).
-      case 'pass': {
-        if (!view) return
-        if (!online) return setProblem(tb('dock.needsNetwork'))
-        const pass = passAnywayOf(view, newIdempotencyKey(), tb)
-        if (!pass) return
-        setProblem(null)
-        return setAnyway(pass)
-      }
     }
+  }
+
+  // owr-s5-pr2a (C12, C13, C19): the window for the pass of the hold (one client id for the act and its try again).
+  const openPass = () => {
+    if (!view) return
+    if (!online) return setProblem(tb('dock.needsNetwork'))
+    const pass = passAnywayOf(view, newIdempotencyKey(), tb)
+    if (!pass) return
+    setProblem(null)
+    setAnyway(pass)
   }
 
   const onQc = (action: QcAction) => {
@@ -592,7 +594,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         designWords: designWordsOf(view?.changedDesign?.words ?? note?.text ?? null),
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
-        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid, operation, override: held !== null, pass: view ? passOpenerOf(view, online) : null },
+        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
         qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy } : null,
         stepsOpen,
         askOpen,

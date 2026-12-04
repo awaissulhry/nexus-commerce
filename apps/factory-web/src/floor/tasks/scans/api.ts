@@ -311,6 +311,18 @@ export function overrideStart(api: ApiClient, clientScanId: string, start: Reado
   })
 }
 
+// ---- owr-s5-pr2a (C20, C22): an act the override kit stopped, sent again with the reason — online only, never queued ---------------
+
+/** A Start or a Resume as it was sent (the same body, the same clientScanId), with `override` (the floor's "Do it anyway" window). */
+export function timingAnyway(api: ApiClient, route: TimingRoute, clientScanId: string, body: Readonly<Record<string, unknown>>, override: OverrideInput): Promise<TaskOutcome<TimingAnswer>> {
+  return postTiming(api, route, clientScanId, { ...body, override })
+}
+
+/** An off-standard tile under the client id of its first try, with `override` (a bundle ran: BUNDLE_RUNNING). */
+export function offStandardAnyway(api: ApiClient, clientEventId: string, codeId: string, override: OverrideInput): Promise<TaskOutcome<OffStandardBlock>> {
+  return startOffStandard(api, clientEventId, codeId, override)
+}
+
 // ---- several bundles at once -------------------------------------------------------------------------------------------------------
 
 const severalAnswer = z.object({

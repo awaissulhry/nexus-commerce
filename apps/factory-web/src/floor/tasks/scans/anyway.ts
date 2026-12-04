@@ -2,9 +2,9 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../lib/api/client'
 import type { Translate } from '../../../lib/i18n/messages'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
-import { anywayWarningsOf, knownWords, withOverride } from '../shared/anyway'
+import { anywayWarningsOf, knownWords } from '../shared/anyway'
 import type { TaskProblem } from '../shared/task-api'
-import { postTiming, startOffStandard } from './api'
+import { offStandardAnyway, timingAnyway } from './api'
 import type { OffStandardTile } from './indirect'
 import type { CountsStep } from './view/OperationView'
 
@@ -41,5 +41,5 @@ export function tileAnywayOf(problem: TaskProblem, tile: OffStandardTile, client
 }
 
 /** What the window's button sends (online only): the timing act as it was sent (body, clientScanId), or the tile under its client id — each with the override. */
-export const sendTimingAnyway = (api: ApiClient, held: Extract<OperationAnyway, { kind: 'timing' }>, override: OverrideInput) => postTiming(api, held.route, held.clientScanId, withOverride(held.body, override))
-export const sendTileAnyway = (api: ApiClient, held: Extract<OperationAnyway, { kind: 'tile' }>, override: OverrideInput) => startOffStandard(api, held.clientEventId, held.tile.id, override)
+export const sendTimingAnyway = (api: ApiClient, held: Extract<OperationAnyway, { kind: 'timing' }>, override: OverrideInput) => timingAnyway(api, held.route, held.clientScanId, held.body, override)
+export const sendTileAnyway = (api: ApiClient, held: Extract<OperationAnyway, { kind: 'tile' }>, override: OverrideInput) => offStandardAnyway(api, held.clientEventId, held.tile.id, override)
