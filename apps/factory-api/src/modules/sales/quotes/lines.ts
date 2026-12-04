@@ -1,4 +1,6 @@
 import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { overrideNeededOf, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4b (A20)
+import { addToStyleAnyway, targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -90,6 +92,8 @@ const lineAudit = (line: { seq: number; styleId: string; colourwayId: string; st
 })
 
 export interface LineFields {
+  /** owr-s4-ov4b (BLOCKS A20; the override kit): "Add this size / colour to the style and go on" with a reason. */
+  readonly override?: OverrideInput | undefined
   readonly colourwayId?: string | undefined
   readonly styleRevisionId?: string | null | undefined
   readonly sizes?: readonly SizeInput[] | undefined
@@ -132,6 +136,11 @@ export async function addLine(caller: CommandCaller, quoteId: string, body: AddL
     assertQuotable(party, 'party')
     const lines = await tx.quoteLine.findMany({ where: { versionId: version.id }, select: { seq: true } })
     if (lines.length >= MAX_QUOTE_LINES) throw invalid([{ path: 'body', message: `A quote holds at most ${MAX_QUOTE_LINES} lines.` }])
+    // owr-s4-ov4b (BLOCKS A20): "Add this size / colour to the style and go on" — the product fixed first with a reason; else the kit's 409.
+    const wanted = { styleId: body.styleId, colourwayId: body.colourwayId, sizes: body.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }
+    await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
+    const stops = await targetStopIssues(tx, current.companyId, wanted, null)
+    if (stops.length > 0) throw overrideNeededOf(stops)
     const target = await lineTarget(tx, current.companyId, { styleId: body.styleId, colourwayId: body.colourwayId, styleRevisionId: body.styleRevisionId }, null, 'body')
     const sizes = sizeGrid(body.sizes, target.grid, 'body/sizes')
     // B-W2a-19 (SAL-165): the customer's list price, unless one is sent; the offered price follows it unless a price or
@@ -206,6 +215,11 @@ export async function editLine(caller: CommandCaller, quoteId: string, lineId: s
     const { tx } = tools
     assertDraft(version)
     const line = await lineOf(tx, version.id, lineId)
+    // owr-s4-ov4b (BLOCKS A20): as the add — the product fixed first with a reason; else the kit's 409.
+    const wanted = { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, sizes: (body.sizes ?? line.sizes).filter((row) => row.quantity > 0).map((row) => row.size) }
+    await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
+    const stops = await targetStopIssues(tx, current.companyId, wanted, null)
+    if (stops.length > 0) throw overrideNeededOf(stops)
     const target = await lineTarget(tx, current.companyId, { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, styleRevisionId: body.styleRevisionId }, line.styleRevisionId, 'body')
     const sizes = sizeGrid(body.sizes ?? line.sizes, target.grid, 'body/sizes')
     const before = { unitPrice: decimal(line.unitPrice)!, listUnitPrice: decimal(line.listUnitPrice) }

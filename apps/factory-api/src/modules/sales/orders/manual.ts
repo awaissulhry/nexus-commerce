@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { addToStyleAnyway } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
 import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -343,6 +344,7 @@ export async function makeManualOrderInCommand(tools: CommandTools, body: Manual
   const { tx, now } = tools
   const today = businessDate(now)
   if (!(await hasOrderSeries(tx, body.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.')
+  await addToStyleAnyway(tools, body.companyId, body.lines.map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.filter((row) => row.quantity > 0).map((row) => row.size) })), body.override) // owr-s4-ov4b (A20; S2's yes)
   const plan = await planManualOrder(tx, body, now, picked)
   if (isIssueList(plan)) throw invalid(plan)
   await passPlanOverrides(tools, body.override, LINE_PASSABLE) // owr-s4-ov4a (A21): the stops the plan let pass, in the audit

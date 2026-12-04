@@ -111,6 +111,9 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   const [send, setSend] = useState<DocumentSendModel | null>(null)
   // owr-s4-ov4a (BLOCKS A21, A41): the send's stops this person may pass, asked with a reason ("Do it anyway…").
   const [sendAnyway, setSendAnyway] = useState<OverrideWarning[] | null>(null)
+  // owr-s4-ov4b (BLOCKS A20): a typed line's stops ("Add this size / colour to the style and go on"), asked with a reason.
+  const [lineAnyway, setLineAnyway] = useState<{ readonly warnings: OverrideWarning[]; readonly run: (override: OverrideInput) => Promise<void> } | null>(null)
+  const flushRef = useRef<(styleId: string) => Promise<unknown>>(async () => undefined)
   const [dialog, setDialog] = useState<QuoteDialog | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<QuoteNotice | null>(null)
@@ -276,7 +279,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   // ---- writes ---------------------------------------------------------------------------------------------------------
   /** One write with the quote as it stands now; true when the server took it. */
   const runWrite = useCallback(
-    async (write: (current: QuoteDetail) => Promise<QuoteDetail>, done?: QuoteNotice): Promise<boolean> => {
+    async (write: (current: QuoteDetail) => Promise<QuoteDetail>, done?: QuoteNotice, onAnyway?: (warnings: OverrideWarning[]) => void): Promise<boolean> => {
       const current = quoteRef.current
       if (!current) return false
       inFlight.current++
@@ -288,6 +291,13 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         if (done) setNotice(done)
         return true
       } catch (error) {
+        // owr-s4-ov4b (BLOCKS A20): a stop this person may pass — the caller's "Do it anyway…" asks why.
+        const warnings = onAnyway ? overrideWarningsOf(error) : null
+        if (warnings) {
+          onAnyway!(warnings)
+          setSave((state) => ({ state: 'failed', at: state.at }))
+          return false
+        }
         const problem = writeProblem(error)
         setNotice({ key: problem.key, tone: 'danger' })
         setSave((state) => ({ state: 'failed', at: state.at }))
@@ -317,12 +327,18 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         let ok = true
         for (const write of writes) {
           const key = `${styleId}:${write.colourwayId}`
+          // owr-s4-ov4b (BLOCKS A20): a size or colour the style does not offer yet — "Do it anyway…" fixes the product and writes the line, then
+          // the block's other writes go on (flush again).
+          const anywayOf = (send: (override: OverrideInput) => Promise<QuoteDetail>) => (warnings: OverrideWarning[]) =>
+            setLineAnyway({ warnings, run: async (override) => { if (await runWrite(() => send(override))) { setLineAnyway(null); void flushRef.current(styleId) } } })
           if (write.kind === 'add') {
             const price = pricesRef.current[key]
-            ok = await runWrite((quote) => addLine(api, quote, { styleId, colourwayId: write.colourwayId, sizes: write.sizes, unitPrice: price ?? null }, grains /* F-CP-146 */))
+            const send = (quote: QuoteDetail, override?: OverrideInput) => addLine(api, quote, { styleId, colourwayId: write.colourwayId, sizes: write.sizes, unitPrice: price ?? null, ...(override ? { override } : {}) }, grains /* F-CP-146 */)
+            ok = await runWrite((quote) => send(quote), undefined, anywayOf((override) => send(quoteRef.current!, override)))
             if (ok) setPrices(({ [key]: _gone, ...rest }) => rest)
           } else if (write.kind === 'edit') {
-            ok = await runWrite((quote) => editLine(api, quote, write.lineId, { sizes: write.sizes }, grains /* F-CP-146 */))
+            const send = (quote: QuoteDetail, override?: OverrideInput) => editLine(api, quote, write.lineId, { sizes: write.sizes, ...(override ? { override } : {}) }, grains /* F-CP-146 */)
+            ok = await runWrite((quote) => send(quote), undefined, anywayOf((override) => send(quoteRef.current!, override)))
           } else {
             ok = await runWrite((quote) => removeLine(api, quote, write.lineId))
             // The row stays in the block (its colourway is still chosen), now without a line.
@@ -334,6 +350,8 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       }),
     [api, enqueue, runWrite, grains /* F-CP-146 */],
   )
+
+  flushRef.current = flush // owr-s4-ov4b (A20): "Do it anyway…" writes the line, then the block's other writes go on
 
   const onCells = (styleId: string, next: Record<string, Record<string, number>>) => {
     setDrafts((all) => ({ ...all, [styleId]: next }))
@@ -655,7 +673,10 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         },
       }}
       anyway={
-        <DoItAnywayWindow open={sendAnyway !== null} onClose={() => setSendAnyway(null)} warnings={sendAnyway ?? []} act={{ words: t('send.anyway'), run: (override) => doSend(override), busy: send?.sending === true }} />
+        <>
+          <DoItAnywayWindow open={sendAnyway !== null} onClose={() => setSendAnyway(null)} warnings={sendAnyway ?? []} act={{ words: t('send.anyway'), run: (override) => doSend(override), busy: send?.sending === true }} />
+          <DoItAnywayWindow open={lineAnyway !== null} onClose={() => setLineAnyway(null)} warnings={lineAnyway?.warnings ?? []} act={{ words: t('lines.anyway'), run: (override) => void lineAnyway?.run(override) }} />
+        </>
       }
     />
   )

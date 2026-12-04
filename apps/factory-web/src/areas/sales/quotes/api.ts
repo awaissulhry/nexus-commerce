@@ -538,11 +538,12 @@ export interface SizeEntry {
 }
 
 // F-CP-146 (money wall D1-c, review A8): a line write of a person without the price grain carries no price key (quoteLineBody).
-export function addLine(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, line: { styleId: string; colourwayId: string; sizes: SizeEntry[]; unitPrice?: string | null }, grains: Pick<Grains, 'price'>): Promise<QuoteDetail> {
+// owr-s4-ov4b (BLOCKS A20): `override` — "Add this size / colour to the style and go on" with a reason, after the API's 409.
+export function addLine(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, line: { styleId: string; colourwayId: string; sizes: SizeEntry[]; unitPrice?: string | null; override?: OverrideInput }, grains: Pick<Grains, 'price'>): Promise<QuoteDetail> {
   return write(api, `${quotePath(quote.id)}/lines`, { version: quote.version, kind: 'SIZE_GRID', ...quoteLineBody(line, grains) })
 }
 
-export async function editLine(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, lineId: string, patch: { sizes?: SizeEntry[]; unitPrice?: string | null; description?: string | null; note?: string | null }, grains: Pick<Grains, 'price'>): Promise<QuoteDetail> {
+export async function editLine(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, lineId: string, patch: { sizes?: SizeEntry[]; unitPrice?: string | null; description?: string | null; note?: string | null; override?: OverrideInput }, grains: Pick<Grains, 'price'>): Promise<QuoteDetail> {
   return (await api.request('PATCH', `${quotePath(quote.id)}/lines/${enc(lineId)}`, { body: { version: quote.version, ...quoteLineBody(patch, grains) }, schema: oneQuote, idempotencyKey: newIdempotencyKey() })).quote
 }
 

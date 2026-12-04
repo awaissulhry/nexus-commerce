@@ -375,7 +375,8 @@
     "aboveList": "{pct} over the list",
     "useList": "Use list price",
     "useListOf": "Use the list price for {colour}",
-    "backToList": "{colour} is back at its list price."
+    "backToList": "{colour} is back at its list price.",
+    "anyway": "Add it to the style and go on"
   },
   "summary": {
     "label": "The deal at a glance",
