@@ -254,6 +254,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   priceCheck?: PriceCheckActions
   /** owr-s2-7 step 1: link this order to a customer of the brand's book (it moves from another one). */
   onBookPick?: (customerId: string) => void
+  /** owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" — one press (the designer follows the order, the words go to its chat). */
+  onDesignerHelp?: () => void
   dialog?: {
     change?: ChangeDialogActions
     /** owr-s2-12 step 6 (walk 49): "Review and ask the factory". */

@@ -356,6 +356,8 @@ const requestBody = output({
    * The office door reads it too (the office names the order by its id; the number words are the customer's).
    */
   remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
+  /** owr-s1-p2 (FINISH PORTAL H9): the customer's Factory designer helps with the graphics (follows it); a yes / no, never a name. */
+  designerHelps: z.boolean().optional(),
   /** owb- po1.4: the customer's own columns ON this draft (in order) and their values on its live lines (lineId → columnId → value). */
   ownColumns: recordOwnColumns,
   /** owb- po1.5: the order's chosen picture (fileId null: none — the first line's design), when, and the file's type when the reader opens it. */

@@ -20,7 +20,7 @@ import type { RequestFrame } from '../request-record'
 import { useOrderWords } from '../words'
 import { BookFact } from './BookFact'
 import { AddFileWindow, AskAgainWindow, AskFileWindow, Waiting } from './DocumentsTab'
-import { AsksLook, DatesLook, FactsLook, GraphicsLook, LinkedLook, PayLook, WrittenLook, type WaitRow } from './overview/LookCards'
+import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, WrittenLook, type WaitRow } from './overview/LookCards'
 import { WhereLook, type OpenBig, type WhereLookModel } from './overview/LookWhere'
 import { AnswerLine, Flow, rich, Section } from './sections'
 import { WhereEvery } from './ShipmentsTab'
@@ -56,6 +56,8 @@ export interface RequestLook {
   readonly currency: string
   /** The order this one remakes: its page and its own number; null: none. */
   readonly remake: { readonly href: string; readonly name: string } | null
+  /** owr-s1-p2 (FINISH PORTAL H9): the customer's Factory designer helps (the read's `designerHelps`). */
+  readonly designerHelps?: boolean
   /** Linked records › Agreed prices and Money › Price check › Open Prices (price holders who read orders); null: no door. */
   readonly agreedHref: string | null
   readonly pricesHref: string | null
@@ -85,8 +87,10 @@ export interface RequestTabActions extends Partial<FilesActs> {
   onPicture?: () => void
   /** The stage opens a line's design file big (the ONE file viewer). */
   onMockupBig?: OpenBig
-  /** Need help with the graphics? › Ask the factory designer: the order's chat. */
+  /** The order's chat ("The factory designer helps you…" › Chat). */
   onAsk?: () => void
+  /** owr-s1-p2 (FINISH PORTAL H9): Need help with the graphics? › Ask the factory designer — one press. */
+  onDesignerHelp?: () => void
   /** For your customer: link this order to a customer of the brand's book. */
   onBookPick?: (customerId: string) => void
   /** The files body's doors (open a file in the viewer, download it, walk the viewer). */
@@ -146,8 +150,9 @@ export function RequestOverview({ frame, look, href, prefix, written, actions }:
         </div>
       </Flow>
       {card ? <WrittenLook card={card} remake={look.remake} /> : null}
-      {/* P/rec.js:121: "Need help with the graphics?" on a draft, sent or confirmed order with no design state (a request has none). */}
-      {actions?.onAsk ? <GraphicsLook onAsk={actions.onAsk} held={look.held} /> : null}
+      {/* P/rec.js:121: "Need help with the graphics?" on a draft, sent or confirmed order with no design state. owr-s1-p2 (FINISH PORTAL
+          H9; P core.js designHelp): one press asks; then the request reads "The factory designer helps you…" (P/rec.js:131). */}
+      {look.designerHelps ? <DesignHelpLook {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={look.held} /> : actions?.onDesignerHelp ? <GraphicsLook onAsk={actions.onDesignerHelp} held={look.held} /> : null}
     </div>
   )
 }

@@ -105,6 +105,9 @@
     "reading": "Verifica di cosa è possibile…",
     "verdict": "{words}"
   },
+  "designHelp": {
+    "done": "Abbiamo chiesto al designer della fabbrica. Scrivete nella chat."
+  },
   "record": {
     "missing": "Ordine non trovato",
     "missingBody": "Non è uno dei vostri ordini, o non esiste più.",

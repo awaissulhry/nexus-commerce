@@ -105,6 +105,9 @@
     "reading": "Reading what is possible…",
     "verdict": "{words}"
   },
+  "designHelp": {
+    "done": "The factory designer is asked. Write in the chat."
+  },
   "record": {
     "missing": "Order not found",
     "missingBody": "It is not one of your orders, or it no longer exists.",
