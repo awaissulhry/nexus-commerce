@@ -121,6 +121,8 @@ export const decideForPartyContract = defineContract({
     typedName: z.string().max(APPROVAL_LIMITS.typedName + 50),
     /** Why we decide for the party: it reads it ("Decided by us for you: …"). */
     reason: z.string().max(OVERRIDE_LIMITS.reason + 50),
+    /** owr-ov-a39a48 (BLOCKS A48): OWN_WORD passed with the reason — a revised order or a design proof the customer answered by mail or on a PDF. */
+    override: overrideField().optional(),
   }),
   response: { 200: output({ request: officeRequestView, override: overrideOutcome }) },
 })

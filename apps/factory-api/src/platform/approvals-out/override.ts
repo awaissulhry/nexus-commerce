@@ -1,9 +1,10 @@
 import type { FastifyRequest } from 'fastify'
 import type { ApprovalDecision, ApprovalKind, ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
-import { answerWords, decideForPartyProblems, decideForRefusal, reverseProblems, reverseRefusal, typedNameOf } from '@nexus/factory-domain/approvals-out/rules'
+import { answerWords, decideForChecks, decideForPartyProblems, decideForRefusal, reverseProblems, reverseRefusal, typedNameOf } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { userAgentOf } from '@nexus/factory-domain/links/evidence'
@@ -19,6 +20,7 @@ import { decidersOf } from '../approvals/store'
 import { databaseRefusal } from '../approvals/tasks'
 import { requireStepUp } from '../auth/office/account'
 import { officeAuthOf } from '../auth/sessions/office-auth'
+import { passChecks } from '../overrides/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import { appClock } from '../portal/tasks/clock' // fix-pr-5
 import type { RecordAdapter } from './adapter'
 import { pendingOverrideOf, viewAfterOverride } from './office'
@@ -34,7 +36,7 @@ import { readOfficeRow, refOf, type OfficeRow } from './store'
  * able to see anything related to any other brand. But we, as the production unit, should be able to see it all. And manage it
  * all as well."):
  *
- *   POST /approvals-out/:requestId/decide-for-party {version, decision, answer?, typedName, reason}
+ *   POST /approvals-out/:requestId/decide-for-party {version, decision, answer?, typedName, reason, override?}
  *   POST /approvals-out/:requestId/reverse          {version, reason}
  *        production.brand.override over the request's company AND customer (another customer's request: 404, the words of an
  *        unknown id — the brand wall; a person who sees it without the right: 403), then a fresh step-up (action
@@ -43,6 +45,11 @@ import { readOfficeRow, refOf, type OfficeRow } from './store'
  *        approval is asked (the act on its preview, a role that may override and decide approvals, a fresh step-up for the yes;
  *        never granted by the person who asked for it nor by the person who asked the customer), and the second person's yes
  *        carries it out (platform/approvals/kinds/brand-override.ts). Without it, the act runs at once in this command.
+ *        owr-ov-a39a48 (BLOCKS A48; the override kit): a revised order or a design proof is the customer's own word — the office
+ *        records the answer the customer gave it (by mail, on a PDF) past the OWN_WORD warning (409 `override/OWN_WORD`, after the
+ *        step-up and the refusals), with a reason kept in the history; ONE passChecks in the command that writes the answer (at
+ *        once: here; with a second person: in its yes, the override carried on the task's preview) and in the command that asks
+ *        the second person. A concession and a signature stay refused (OWN_WORD), as every reversal of the four.
  *   The answer: the request as the office reads it (./office.ts: who decided for the customer, the reversal, the override
  *   waiting), the outcome (DONE, or SECOND_PERSON with its task and words), for a reversal what it did and, when a new date is
  *   asked again, its link ONCE (a customer without a portal answers by it).
@@ -56,6 +63,8 @@ export interface DecideForBody {
   readonly answer?: string | null | undefined
   readonly typedName: string
   readonly reason: string
+  /** owr-ov-a39a48 (BLOCKS A48): OWN_WORD passed with a reason (a revised order or a design proof). */
+  readonly override?: OverrideInput | undefined
 }
 
 export interface ReverseBody {
@@ -153,12 +162,22 @@ export async function decideForParty(request: FastifyRequest, requestId: string,
   // The record moved on (a newer revision, decided meanwhile): said in words before anything is asked or written.
   const held = adapter.answerHeld ? await request.withClient((client) => adapter.answerHeld!(client, refOf(row), 'en')) : null
   if (held) refuse({ code: 'HELD', message: held })
+  // owr-ov-a39a48 (BLOCKS A48): the customer's own word (a revised order, a design proof) — the warning before anything is asked or
+  // written; passed with a reason, the override goes with the act (and with a second person's task, to be passed again in its yes).
+  const checks = decideForChecks(kind)
+  const warned = overrideOutcome(checks, body.override)
+  if (warned.refused.length > 0) throw new OverrideNeededError(warned.refused)
+  const passed: OverrideInput | null = warned.overridden.length > 0 ? { codes: warned.overridden.map((check) => check.code), reason: body.override!.reason.trim() } : null
 
-  const order: DecideForOrder = { act: 'DECIDE_FOR', decision: body.decision, answer: answerWords(body), typedName: typedNameOf(body), reason: body.reason.trim() }
+  const order: DecideForOrder = { act: 'DECIDE_FOR', decision: body.decision, answer: answerWords(body), typedName: typedNameOf(body), reason: body.reason.trim(), ...(passed ? { override: passed } : {}) }
   const plan = overridePlan('DECIDE_FOR', await request.withClient((client) => fourEyesOf(client, row.partyId)))
   const evidence = { ipHash: auth.secrets.ipHash(clientAddressOf(request)), userAgent: userAgentOf(request.headers['user-agent']) }
   const { result } = await runCommand(request, { name: 'approvalsOut.decideForParty', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
-    if (plan.outcome === 'SECOND_PERSON') return { outcome: 'SECOND_PERSON' as const, taskId: await askSecondPerson(tools, row, context.actorId, order) }
+    if (plan.outcome === 'SECOND_PERSON') {
+      // owr-ov-a39a48: ONE passChecks in the ask's command (its audit rows keep why); the yes passes it again (decideForPartyInCommand).
+      await passChecks(tools, checks, passed)
+      return { outcome: 'SECOND_PERSON' as const, taskId: await askSecondPerson(tools, row, context.actorId, order) }
+    }
     await decideForPartyInCommand(tools, { requestId, version: body.version, deciderId: context.actorId, order, evidence, grantedById: null })
     return { outcome: 'DONE' as const, taskId: null }
   }, actSettings(request, plan.outcome)).catch(databaseRefusal)

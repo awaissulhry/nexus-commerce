@@ -398,11 +398,53 @@ describe('decided for the party and reversed (ApprovalRequest)', () => {
     await expect(update(office(), 'ApprovalRequest', open, `"decidedForPartyById" = $2::uuid, "decidedForPartyReason" = 'x'`, U.office)).rejects.toThrow(/one answerer exactly when answered/)
   })
 
-  it('never on a concession, a revised order, a signature or a proof', async () => {
+  // owr-ov-a39a48 (BLOCKS A48; …_owr_ov_a39a48_guards): a revised order or a proof is decided for the party only past the OWN_WORD
+  // warning with a reason (the override kit); a concession and a signature never; never the person who asked (A49); never reversed.
+  const decideWith = (codes: readonly string[], id: string, by: string) =>
+    as(office(), (client) =>
+      client.$transaction(async (tx) => {
+        if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'Made-up: the customer approved it by mail.') AS ok`)
+        return tx.$executeRawUnsafe(
+          `UPDATE "ApprovalRequest" SET status = 'APPROVED', "typedName" = 'Otto Office', "answeredAt" = now(), "answerRequestId" = 'req-decide', "decidedForPartyById" = $2::uuid, "decidedForPartyReason" = 'Made-up: yes by mail', version = version + 1 WHERE id = $1::uuid`,
+          id,
+          by,
+        )
+      }),
+    )
+  const OWN_WORD_STOP = /is the customer's own word \(a revised order or a proof\): it is decided for its party only past the OWN_WORD warning/
+  const NEVER = /never on a concession or a signature/
+
+  it('a revised order or a proof only past OWN_WORD (the override kit); a concession and a signature never, even with it', async () => {
     const proof = await approval({ kind: 'PROOF', recordType: 'SalesOrderLine', recordId: randomUUID() })
-    await expect(decide(proof, U.office)).rejects.toThrow(/never on a concession, a revised order, a signature or a proof/)
+    await expect(decide(proof, U.office)).rejects.toThrow(OWN_WORD_STOP)
+    await expect(decideWith(['REPLACES_WAITING'], proof, U.office)).rejects.toThrow(OWN_WORD_STOP)
+    expect(await decideWith(['OWN_WORD'], proof, U.office)).toBe(1)
     const revised = await approval({ kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: randomUUID() })
-    await expect(decide(revised, U.office)).rejects.toThrow(/never on a concession, a revised order, a signature or a proof/)
+    await expect(decide(revised, U.office)).rejects.toThrow(OWN_WORD_STOP)
+    expect(await decideWith(['OWN_WORD'], revised, U.office)).toBe(1)
+    const [seen] = await sql(p1(), `SELECT status::text AS status, "decidedForPartyReason" AS reason, "answeredByUserId" AS "user" FROM "ApprovalRequest" WHERE id = $1::uuid`, revised)
+    expect(seen).toEqual({ status: 'APPROVED', reason: 'Made-up: yes by mail', user: null })
+    for (const [kind, recordType] of [['CONCESSION', 'NcrConcession'], ['SIGNATURE', 'RiskAssessmentVersion']] as const) {
+      const hard = await approval({ kind, recordType, recordId: randomUUID() })
+      await expect(decide(hard, U.office), kind).rejects.toThrow(NEVER)
+      await expect(decideWith(['OWN_WORD'], hard, U.office), kind).rejects.toThrow(NEVER)
+    }
+  })
+
+  it('A49 four eyes: never the person who asked, with the code too; a proof decided for the party is never reversed, with the code too', async () => {
+    const proof = await approval({ kind: 'PROOF', recordType: 'SalesOrderLine', recordId: randomUUID() })
+    const [row] = await admin(`SELECT "createdById"::text AS asker FROM "ApprovalRequest" WHERE id = $1::uuid`, [proof])
+    await expect(decideWith(['OWN_WORD'], proof, row!.asker as string)).rejects.toThrow(/decided for its party only by someone who did not ask it/)
+    expect(await decideWith(['OWN_WORD'], proof, U.office)).toBe(1)
+    const reverse = (codes: readonly string[]) =>
+      as(office(), (client) =>
+        client.$transaction(async (tx) => {
+          if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY['OWN_WORD']::text[], 'Made-up: the mail was about another proof.') AS ok`)
+          return tx.$executeRawUnsafe(`UPDATE "ApprovalRequest" SET "reversedAt" = now(), "reversedById" = $2::uuid, "reverseReason" = 'too early', version = version + 1 WHERE id = $1::uuid`, proof, U.office)
+        }),
+      )
+    await expect(reverse(['OWN_WORD'])).rejects.toThrow(/never on a concession, a revised order, a signature or a proof/)
+    await expect(reverse([])).rejects.toThrow(/own word|never on a concession, a revised order, a signature or a proof/)
   })
 
   it('reversed once, with when, by whom and why, only once answered; the answer itself never changes', async () => {

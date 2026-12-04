@@ -57,6 +57,18 @@ const as = <T>(scope: FactoryScope, work: (client: FactoryClient) => Promise<T>)
 const sql = (scope: FactoryScope, text: string, ...values: unknown[]) => as(scope, (client) => client.$queryRawUnsafe<Record<string, unknown>[]>(text, ...values))
 const run = (scope: FactoryScope, text: string, ...values: unknown[]) => as(scope, (client) => client.$executeRawUnsafe(text, ...values))
 const admin = async (text: string, values: unknown[] = []) => (await db.admin.query(text, values)).rows as Record<string, unknown>[]
+/** owr-ov-a39a48: a statement as the owner with every trigger off (set-up only: a state the guards reach only at an order's making). */
+async function forced(text: string, values: unknown[] = []): Promise<void> {
+  await db.admin.query('BEGIN')
+  try {
+    await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+    await db.admin.query(text, values)
+    await db.admin.query('COMMIT')
+  } catch (error) {
+    await db.admin.query('ROLLBACK')
+    throw error
+  }
+}
 /** Several statements in one transaction as the owner (the deferred checks run at its COMMIT). */
 async function adminTransaction(statements: readonly (readonly [string, (readonly unknown[])?])[]): Promise<void> {
   await db.admin.query('BEGIN')
@@ -273,8 +285,14 @@ describe('order amendments, the schedule and closing short', () => {
     await admin(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [order])
     try {
       await expect(insert(order)).rejects.toThrow(/amended only while CONFIRMED, IN_PRODUCTION or READY/)
+      // owr-ov-a39a48 (BLOCKS A39, a bug; …_owr_ov_a39a48_guards): an order waiting for a yes is amended too; a cancelled one never.
+      // (Set up with the rules off: nothing moves INTO PENDING_APPROVAL after its making, and a cancelled order never changes.)
+      await forced(`UPDATE "SalesOrder" SET status = 'PENDING_APPROVAL' WHERE id = $1`, [order])
+      await insert(order)
+      await forced(`UPDATE "SalesOrder" SET status = 'CANCELLED', "cancelReason" = 'Made-up test.' WHERE id = $1`, [order])
+      await expect(insert(order)).rejects.toThrow(/is CANCELLED; it is amended only while CONFIRMED, IN_PRODUCTION or READY, or while it waits for a yes/)
     } finally {
-      await admin(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [order])
+      await forced(`UPDATE "SalesOrder" SET status = 'CONFIRMED', "cancelReason" = NULL WHERE id = $1`, [order])
     }
   })
 

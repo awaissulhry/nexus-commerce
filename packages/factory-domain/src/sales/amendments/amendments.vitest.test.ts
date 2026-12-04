@@ -63,6 +63,9 @@ describe('what an amendment may do (SAL-209)', () => {
   it('only while nothing shipped', () => {
     expect(amendStateProblem('IN_PRODUCTION')).toBeNull()
     expect(amendStateProblem('PARTLY_SHIPPED')).toMatch(/its lines no longer change/)
+    // owr-ov-a39a48 (BLOCKS A39, a bug): an order waiting for a yes is amended too (nothing of it was made or shipped).
+    expect(amendStateProblem('PENDING_APPROVAL')).toBeNull()
+    for (const status of ['CANCELLED', 'CLOSED', 'SHIPPED', 'DELIVERED'] as const) expect(amendStateProblem(status), status).toMatch(/its lines no longer change/)
   })
 
   it('no reason needed (B-OL-004); under what work orders make is allowed (B-SA-042); a line closed short is never left out (B-OP-014: one in work orders is)', () => {
