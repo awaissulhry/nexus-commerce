@@ -116,8 +116,8 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
   // PO number its terms require and nobody gave: no order yet (the acceptance stays; the office makes it later). owr-s2-ov3: the
   // office's make passes them with a reason (`office`, see above).
   const poNumber = (customerRef ?? '').trim() === '' ? quote.customerRef : customerRef!.trim()
-  const party = office ? await tx.party.findUniqueOrThrow({ where: { id: version.partyId }, select: { id: true, companyId: true } }) : null
-  const stops = await orderTakingChecks(tx, { partyId: version.partyId, companyId: quote.companyId }, poNumber, party ? orderStopMayOf(tools.context, party, quote.companyId) : NOBODY_PASSES)
+  const stopParty = office ? await tx.party.findUniqueOrThrow({ where: { id: version.partyId }, select: { id: true, companyId: true } }) : null
+  const stops = await orderTakingChecks(tx, { partyId: version.partyId, companyId: quote.companyId }, poNumber, stopParty ? orderStopMayOf(tools.context, stopParty, quote.companyId) : NOBODY_PASSES)
   if (stops.length > 0) {
     if (!office) return { order: null, created: false, waits: stops[0]!.code as PartyOrderWait, linkedDepositRequestIds: [] }
     await passChecks(tools, stops, office.override)
