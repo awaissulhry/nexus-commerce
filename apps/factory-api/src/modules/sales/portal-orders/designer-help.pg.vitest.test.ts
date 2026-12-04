@@ -115,6 +115,8 @@ describe('owr-s1-p2 (H9): "Ask the factory designer" — one press', { timeout: 
     const before = await buyerA.get(`/portal/order-requests/${sentA}`)
     expect(before.status, JSON.stringify(before.body)).toBe(200)
     expect(before.body.request.designerHelps).toBe(false)
+    // owr-s1-p4 (S2's handover; owr-portal-fb): the request read names the customer's share level, as its order read does.
+    expect(before.body.request.productionLevel).toBe((await buyerA.get(`/portal/sales-orders/${orderA}`)).body.productionLevel)
     const asked = await press(buyerA, `/portal/order-requests/${sentA}/designer-help`)
     expect(asked.status, JSON.stringify(asked.body)).toBe(200)
     expect(await follows(sentA)).toHaveLength(1)

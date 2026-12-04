@@ -4,7 +4,11 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { SHIPPING_MANAGE, SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
+// owr-ov-d (BLOCKS D26, D27): pack anyway — parcels not weighed (our van, the customer's collection), carton marks not current.
+import { marksCheck } from '@nexus/factory-domain/shipping/cartons/rules'
+import { PACK_WITHOUT_WEIGHTS, weightsCheck } from '@nexus/factory-domain/shipping/pack-anyway'
 import {
   labelledParcelProblems,
   MAX_PARCELS,
@@ -21,8 +25,9 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { readPrinter } from '../../../platform/print/printers'
-import { assertMay, shippingContextOf, type ShippingContext } from '../access'
-import { lockCells, tenantOf } from '../cells'
+import { assertMay, mayOn, shippingContextOf, type ShippingContext } from '../access'
+import { passChecks } from '../../../platform/overrides/overrides'
+import { lockCells, passStoredUnreleased, tenantOf } from '../cells'
 import { holdOnPacking } from '../../quality/holds/checks'
 import { pdfFileIdsOf } from '../ddt/store'
 import { readSettings } from '../settings/settings'
@@ -283,6 +288,8 @@ export async function placeLine(caller: CommandCaller, shipmentId: string, lineI
         audit(line.id, { parcelId: line.parcelId }, { parcelId: placement.parcelId })
         break
       case 'split': {
+        // owr-ov-d (BLOCKS D22): garments beyond their releases split with the shipment's own passed reason.
+        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId)
         // The source shrinks first: the trigger counts the cell's other lines with the new one.
         await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: placement.keeps, version: { increment: 1 } }, select: { id: true } })
         const splitId = newId()
@@ -308,6 +315,8 @@ export async function placeLine(caller: CommandCaller, shipmentId: string, lineI
       }
       case 'merge': {
         const into = lines.find((entry) => entry.id === placement.intoLineId)!
+        // owr-ov-d (BLOCKS D22): the target grows: garments beyond their releases join with the shipment's own passed reason.
+        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId)
         // Serials leave the source first, the source shrinks or goes, then the target grows and takes the serials.
         if (placement.movesSerials) {
           for (const serial of line.serials) await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: null, version: { increment: 1 } }, select: { id: true } })
@@ -376,21 +385,32 @@ export async function unpackSerial(caller: CommandCaller, shipmentId: string, se
 
 // ---- DRAFT ⇄ PACKED -------------------------------------------------------------------------------------------------
 
-async function move(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT' | 'PACKED', to: 'DRAFT' | 'PACKED') {
+async function move(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT' | 'PACKED', to: 'DRAFT' | 'PACKED', override?: OverrideInput) {
   await lockedStatus(tools, shipment.id, [from], to === 'PACKED' ? 'it is packed' : 'it is unpacked')
+  let warnings: CheckResult[] = []
   if (to === 'PACKED') {
     const { lines, parcels } = await readContents(tools.tx, shipment.id)
     await refuseIfHeld(tools, shipment.id, { parcelIds: parcels.map((parcel) => parcel.id), workOrderIds: lines.map((line) => line.workOrderId), serialIds: lines.flatMap((line) => line.serials.map((entry) => entry.id)) })
+    // owr-ov-d (BLOCKS D26, D27): the office with shipping.manage packs anyway, with a reason — our van or the customer's
+    // collection without every parcel weighed (PACK_WITHOUT_WEIGHTS), carton marks not current (PACK_MARKS_NOT_CURRENT). The
+    // floor and everyone else keep today's refusal (the machine's words, the database's packing check).
+    if (tools.context.audience === 'office' && mayOn(tools.context, SHIPPING_MANAGE, shipment)) {
+      const numbered = await tools.tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { cartonNumber: true, cartonCount: true } })
+      warnings = [weightsCheck(parcels.map(packParcelOf), shipment.transportBy), marksCheck(numbered)].filter((check): check is CheckResult => check !== null)
+    }
   }
-  assertTransition(shipmentMachine, from, to, await shipmentFacts(tools.tx, shipment.id))
+  // Every stop first (as today), then the warnings: a reason is asked only for an act that can go ahead.
+  const weightsWaived = warnings.some((check) => check.code === PACK_WITHOUT_WEIGHTS)
+  assertTransition(shipmentMachine, from, to, { ...(await shipmentFacts(tools.tx, shipment.id)), weightsWaived })
+  await passChecks(tools, warnings, override)
   await tools.tx.shipment.update({ where: { id: shipment.id }, data: { status: to, packedAt: to === 'PACKED' ? tools.now : null }, select: { id: true } })
   tools.audit({ action: to === 'PACKED' ? 'shipping.packShipment' : 'shipping.unpackShipment', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { status: from }, after: { status: to } })
   tools.emit({ type: 'shipment.status_changed', subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: shipment.number, from, to, partyId: shipment.partyId /* B-SA-004 */ } })
 }
 
 /** shipping.pack: DRAFT → PACKED once every garment is in a weighed parcel (and every serial-tracked garment has its serial). */
-export async function packShipment(caller: CommandCaller, shipmentId: string, body: { version?: number | undefined }, idempotencyKey?: string) {
-  return packCommand(caller, shipmentId, { name: 'shipping.packShipment', idempotencyKey, input: body, version: body.version, change: 'status' }, (tools, shipment) => move(tools, shipment, 'DRAFT', 'PACKED'))
+export async function packShipment(caller: CommandCaller, shipmentId: string, body: { version?: number | undefined; override?: OverrideInput | undefined }, idempotencyKey?: string) {
+  return packCommand(caller, shipmentId, { name: 'shipping.packShipment', idempotencyKey, input: body, version: body.version, change: 'status' }, (tools, shipment) => move(tools, shipment, 'DRAFT', 'PACKED', body.override))
 }
 
 /** shipping.pack: PACKED → DRAFT, to change the packing, while no carrier label and no live DDT name it. */

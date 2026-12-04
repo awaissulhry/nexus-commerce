@@ -68,6 +68,8 @@ export const sendBody = input({
   photos: input({ FRONT: id().optional(), SIDE: id().optional(), BACK: id().optional() }),
   noticeId: id(),
   typedName: z.string().trim().max(MEASURE_LIMITS.typedName).nullish(),
+  /** owr-s4-ov6b (BLOCKS A34; lead d3): the rider read the broken rules' own words and saves anyway (one more press, no reason box). */
+  saveAnyway: z.boolean().optional(),
 })
 export const sendContract = defineContract({
   body: sendBody,

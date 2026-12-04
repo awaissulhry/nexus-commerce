@@ -114,9 +114,12 @@ describe('the live rules under their fields (the API’s own rule, on this clock
     expect(places(form({ shippedAt: '2026-11-17T09:00:00.000Z', ddtDate: '2026-11-18' })).ddt).toEqual([{ key: 'elsewhere.ddtAfter' }])
   })
 
-  it('a size names its own problems: more than it can still ship, a serial missing', () => {
-    const over = places(form({ quantities: { c1: 4 } }))
-    expect(over.byCell.c1).toEqual([{ key: 'elsewhere.notReleased' }])
+  it('a size names its own problems: more than it can still ship (a serial-tracked style), a serial missing', () => {
+    // owr-ov-d (BLOCKS D45): a batch style's garments beyond their releases are no field problem: the server's warning
+    // (SHIP_UNRELEASED, passed with a reason by who may); a serial-tracked style's stay one.
+    expect(places(form({ quantities: { c1: 4 } })).byCell.c1).toBeUndefined()
+    const over = places(form({ quantities: { c2: 4 } }), preview({ lines: [{ workOrderSizeId: 'c2', label: 'WO-DEMO-0051 BLK 54', quantity: 4, shippable: 3, releasedAt: '2026-11-12T09:00:00.000Z', serialTracked: true }] }))
+    expect(over.byCell.c2).toEqual(expect.arrayContaining([{ key: 'elsewhere.notReleased' }]))
     const serials = places(form({ quantities: { c2: 2 }, serials: { c2: 'SN-1' } }), preview({ lines: [{ workOrderSizeId: 'c2', label: 'WO-DEMO-0051 BLK 54', quantity: 2, shippable: 3, releasedAt: '2026-11-12T09:00:00.000Z', serialTracked: true }] }))
     expect(serials.byCell.c2).toEqual([{ key: 'elsewhere.serialsMissing', params: { count: 1, total: 2 } }])
   })

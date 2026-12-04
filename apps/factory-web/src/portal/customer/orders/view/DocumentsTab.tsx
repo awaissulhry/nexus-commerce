@@ -5,8 +5,8 @@ import { Check, Download, FileText, Hourglass, ImageIcon, Paperclip, Plus, Send,
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill, Select } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
-import type { OrderLine, OrderRecord, PortalFileAsk } from '../api'
-import { linesWaitRowShown, waitingLinesOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H6)
+import type { OrderRecord, PortalFileAsk } from '../api'
+import { linesWaitRowShown, waitingLinesOf, type WaitingLine } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H6)
 import { lifeOf } from '../overview/look' // owr-s1-p3
 import { LinePicture, lineName } from './overview/LookWhere' // owr-s1-p3: the line's picture and name, as the Overview's
 import { ADD_NAME_MAX, ASK_WHAT_MAX, filesAnswerOf, mayAnswerAsk, withGroupWords, type AddWindow, type AgainWindow, type AskWindow, type FilesActsModel } from '../files-tab'
@@ -90,7 +90,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
           {sentence}
         </AnswerLine>
       ) : null}
-      <Waiting asks={asks} lines={waitingLines} acts={acts} actions={actions} />
+      <Waiting asks={asks} lines={waitingLines.map((line) => ({ line, noMockup: true, sizesLater: false }))} acts={acts} actions={actions} />
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={read && total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
         {total > 0 || files.problem ? (
           <OrderFilesBody
@@ -98,6 +98,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
             party={null}
             actions={{
               onRetry: actions?.onRetryFiles,
+              onOrderMessage: actions?.onOrderMessage, // owr-s2-c6: "Show in the chat" on a file that came with a message
               onOrderOpen: (fileId) => {
                 const file = read ? orderFilesOf(read).find((entry) => entry.id === fileId) : undefined
                 if (file) actions?.onOpenOrderFile?.({ fileId, name: file.name, contentType: file.contentType, library: library.has(fileId) })
@@ -125,7 +126,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
  * the factory for a file…" (the read's `may.ask`), "Uploads it: the factory · due … · asked by you", and "Cancel this ask" on your own
  * open one.
  */
-export function Waiting({ asks, lines = [], acts, actions }: { asks: readonly PortalFileAsk[]; /** owr-s1-p3 (H6): the lines that wait for their mockup. */ lines?: readonly OrderLine[]; acts: FilesActsModel | null; actions?: OrderRecordActions | undefined }) {
+export function Waiting({ asks, lines = [], acts, actions }: { asks: readonly PortalFileAsk[]; /** owr-s1-p3 (H6): the lines that wait for their mockup. */ lines?: readonly WaitingLine[]; acts: FilesActsModel | null; actions?: OrderRecordActions | undefined }) {
   const words = useOrderWords()
   const page = usePageWords()
   const late = asks.some((ask) => ask.state === 'OPEN' && ask.lateDays > 0)
@@ -193,7 +194,7 @@ export function Waiting({ asks, lines = [], acts, actions }: { asks: readonly Po
           })}
           {/* owr-s1-p3 (FINISH PORTAL H6; P/files.js:31 waitRows): each line that waits — its picture, its name, "no mockup yet · Uploads it:
               you", "Not here yet", and "Attach a mockup" for who may add files. */}
-          {lines.map((line) => (
+          {lines.map(({ line, noMockup, sizesLater }) => (
             <Row
               key={`line-${line.id}`}
               mine={false}
@@ -201,7 +202,7 @@ export function Waiting({ asks, lines = [], acts, actions }: { asks: readonly Po
               end={
                 <>
                   <Pill tone="warning">{page('filesTab.waiting.state.OPEN')}</Pill>
-                  {acts?.may.add && actions?.onAttachMockup ? (
+                  {noMockup && acts?.may.add && actions?.onAttachMockup ? (
                     <Button size="sm" variant="secondary" heldReason={acts.held} onClick={() => actions.onAttachMockup?.(line.id)}>
                       <ImageIcon size={14} aria-hidden /> {page('filesTab.waiting.attach')}
                     </Button>
@@ -210,7 +211,7 @@ export function Waiting({ asks, lines = [], acts, actions }: { asks: readonly Po
               }
             >
               <b>{lineName(line, words.t)}</b>
-              <small>{[page('filesTab.waiting.noMockup'), page('filesTab.waiting.uploadsYou')].join(' · ')}</small>
+              <small>{[noMockup ? page('filesTab.waiting.noMockup') : '', sizesLater ? page('filesTab.waiting.sizesLater') : '', page('filesTab.waiting.uploadsYou')].filter(Boolean).join(' · ')}</small>
             </Row>
           ))}
         </RowGroup>

@@ -142,11 +142,21 @@ function Wizard({ page, model, actions }: { page: MeasurePage; model: MeasureVie
           {t('later.savedBody', { day: formatDate(page.link.expiresAt, { locale, timeZone: model.timeZone }) })}
         </Banner>
       )}
-      {model.problem && (
+      {model.problem === 'problem.unusual' ? (
+        // owr-s4-ov6b (BLOCKS A34; lead d3): the template's rule finds some measures unusual — its own words first, then one more press.
+        <Banner tone="warning" title={t('problem.unusual')} action={<Button size="sm" onClick={() => actions?.onSaveAnyway?.()}>{t('send.anyway')}</Button>}>
+          {t('problem.unusualBody', { sender: page.sender.companyName })}
+          <ul className="fw-ms-unusual">
+            {(model.unusual ?? []).map((words) => (
+              <li key={words}>{words}</li>
+            ))}
+          </ul>
+        </Banner>
+      ) : model.problem ? (
         <Banner tone={model.problem === 'problem.fix' ? 'warning' : 'danger'} title={t(model.problem)} action={RETRYABLE.has(model.problem) ? <Button size="sm" onClick={() => actions?.onSend?.()}>{t('retry')}</Button> : undefined}>
           {t(`${model.problem}Body`, { sender: page.sender.companyName })}
         </Banner>
-      )}
+      ) : null}
       <Card padded className="fw-ms-card">
         <div className="fw-ms-head">
           <p className="fw-ms-count">{t('step.count', { at: stepIndex(step) + 1, of: STEPS.length })}</p>

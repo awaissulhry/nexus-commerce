@@ -298,6 +298,11 @@
       }
     }
   },
+  "concession": {
+    "LOT_QUARANTINE": "Lot {lot} is in quarantine: this hide is cut under concession, with a reason.",
+    "LOT_BLOCKED": "Lot {lot} is blocked: this hide is cut under concession, with a reason.",
+    "online": "Cutting this lot under concession needs the network: cut it again once the tablet is online."
+  },
   "anyway": {
     "title": "Cut anyway?",
     "lead": "A lead looks at the hide and signs with their badge or name, their PIN and a reason. The first set is recorded with the signature; then you cut as usual.",

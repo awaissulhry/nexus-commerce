@@ -211,15 +211,18 @@ export type ApplyRoute = 'SET_DRAFT_CELLS' | 'LOWER_RELEASED' | 'CANCEL_WORK_ORD
  */
 export function applyRouteOf(
   change: { readonly kind: WorkOrderChangeKind; readonly workOrderId: string | null },
-  workOrder: { readonly status: string; readonly kind: string } | null,
+  workOrder: { readonly status: string; readonly kind: string; /** owr-ov-bmig (B41): the status a held one was held from. */ readonly heldFromStatus?: string | null | undefined } | null,
   everyCellToZero = false,
 ): { readonly route: ApplyRoute } | { readonly refusal: 'WORK_ORDER_DONE' | 'ON_HOLD' | 'NOT_A_DRAFT' } {
   if (change.kind === 'MAKE_MORE' && change.workOrderId === null) return { route: 'NEW_DRAFT' }
   if (!workOrder || !changeable(workOrder.status)) return { refusal: 'WORK_ORDER_DONE' }
-  if (workOrder.status === 'ON_HOLD') return { refusal: 'ON_HOLD' }
-  if (change.kind === 'MAKE_MORE') return workOrder.status === 'DRAFT' ? { route: 'SET_DRAFT_CELLS' } : { refusal: 'NOT_A_DRAFT' }
+  // owr-ov-bmig (BLOCKS B41, a bug): a held work order takes the change as the status it was held from (the hold stays: it is often
+  // placed so the change can be made). Only a hold whose status is not known refuses, as before.
+  const status = workOrder.status === 'ON_HOLD' ? (workOrder.heldFromStatus ?? null) : workOrder.status
+  if (status === null) return { refusal: 'ON_HOLD' }
+  if (change.kind === 'MAKE_MORE') return status === 'DRAFT' ? { route: 'SET_DRAFT_CELLS' } : { refusal: 'NOT_A_DRAFT' }
   if (workOrder.kind === 'MADE_TO_MEASURE' || everyCellToZero) return { route: 'CANCEL_WORK_ORDER' }
-  return workOrder.status === 'DRAFT' ? { route: 'SET_DRAFT_CELLS' } : { route: 'LOWER_RELEASED' }
+  return status === 'DRAFT' ? { route: 'SET_DRAFT_CELLS' } : { route: 'LOWER_RELEASED' }
 }
 
 /** Does a lowering take every cell of its work order to 0 (its cells now, by id)? */

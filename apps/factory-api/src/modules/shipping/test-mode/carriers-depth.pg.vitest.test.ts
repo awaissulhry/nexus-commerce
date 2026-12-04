@@ -457,5 +457,22 @@ describe('owr-ov-d1 (BLOCKS D39): a carrier label for goods that travel without 
     expect((await admin<{ trackingNumber: string | null }>(`SELECT "trackingNumber" FROM "Parcel" WHERE id = $1`, [parcel]))[0]!.trackingNumber).toMatch(/^TEST-/)
     // A KEEP neighbour (BLOCKS D38 and the trigger Ddt_not_elsewhere): its DDT is still refused — the goods are never billed twice.
     expect((await refused('desk', 'POST', `/shipping/shipments/${made.id}/ddt`, {}, 409)).issues[0].path).toBe('refusal/DDT_NOT_NEEDED')
+
+    // owr-ov-d (BLOCKS D42): the goods left without the carrier — the label it never scanned is voided after leaving, with a reason.
+    expect((await ok('desk', 'POST', `/shipping/shipments/${made.id}/ship`, {})).shipment.status).toBe('SHIPPED')
+    const voidUrl = `/shipping/shipments/${made.id}/parcels/${parcel}/label/void`
+    const asked = { reason: 'The courier never came (made-up).' }
+    const warned = await warnedFor('desk', 'POST', voidUrl, asked, 'LABEL_VOID_AFTER_LEAVING')
+    expect(warned.message).toMatch(/^The goods left without the carrier: the label of parcel 1 was never scanned, so it is voided after leaving; whether the carrier refunds the unused label is up to the carrier\.$/)
+    expect((await refused('desk', 'POST', voidUrl, { ...asked, override: { reason: 'no', codes: ['LABEL_VOID_AFTER_LEAVING'] } }, 400)).issues[0].path).toBe('body/override/reason')
+    const why = 'Our van took the goods after all; the unused label goes back to the carrier (made-up).'
+    const voided = await ok('desk', 'POST', voidUrl, { ...asked, override: { reason: why, codes: ['LABEL_VOID_AFTER_LEAVING'] } })
+    expect(voided.voided).toMatchObject({ parcelId: parcel, seq: 1, carrier: 'NOT_SENT' })
+    expect(await admin(`SELECT "trackingNumber", "carrierParcelId", "trackingUrl", "labelledAt" FROM "Parcel" WHERE id = $1`, [parcel])).toEqual([{ trackingNumber: null, carrierParcelId: null, trackingUrl: null, labelledAt: null }])
+    const [voidRow] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'shipping.voidLabel' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [parcel])
+    expect(voidRow).toMatchObject({ reason: asked.reason, after: { overridden: { codes: ['LABEL_VOID_AFTER_LEAVING'], reason: why } } })
+    // No packing event for goods that left; a parcel with no label has nothing to void.
+    expect(await admin(`SELECT 1 FROM "OutboxEvent" WHERE type = 'shipment.packing_changed' AND subject = $1 AND "occurredAt" > (SELECT "shippedAt" FROM "Shipment" WHERE id = $2::uuid)`, [made.id, made.id])).toEqual([])
+    expect((await refused('desk', 'POST', voidUrl, asked, 409)).message).toBe('Parcel 1 has no carrier label.')
   })
 })

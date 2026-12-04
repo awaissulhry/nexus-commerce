@@ -61,7 +61,8 @@
       "nothing": "Nothing to apply: every row is unchanged or refused.",
       "busy": "Working…",
       "fixFirst_one": "Fix 1 field first.",
-      "fixFirst_other": "Fix {count} fields first."
+      "fixFirst_other": "Fix {count} fields first.",
+      "needsReason": "Every row to write needs a reason: use Import anyway…"
     },
     "wizard": {
       "title": "Import a sheet",
@@ -168,7 +169,13 @@
       "changesCount_other": "{count} rows would be written",
       "moreChanges_one": "1 more row would be written (not shown).",
       "moreChanges_other": "{count} more rows would be written (not shown).",
-      "allSame": "Everything in the sheet is already in Nexus: there is nothing to apply."
+      "allSame": "Everything in the sheet is already in Nexus: there is nothing to apply.",
+      "warned": "Rows that need a reason",
+      "warnedCount_one": "1 row needs a reason",
+      "warnedCount_other": "{count} rows need a reason",
+      "warnedHint": "Apply skips them. Import anyway… writes them too, with your reason in the history.",
+      "moreWarned_one": "1 more row needs a reason (not shown).",
+      "moreWarned_other": "{count} more rows need a reason (not shown)."
     },
     "download": {
       "refused": "Download the refused rows (CSV)"
@@ -193,7 +200,8 @@
       "refusedHint": "Fix the refused rows in the sheet and import it again.",
       "skippedRows": "Skipped rows",
       "rowN": "Row {row}",
-      "changedSince": "Changed since the check."
+      "changedSince": "Changed since the check.",
+      "needsOverride": "Needs a reason: not imported."
     },
     "problem": {
       "importer": "Choose what the sheet holds.",
@@ -438,6 +446,11 @@
         "nothing": "Step {n} is done: nothing to load.",
         "refused": "Not marked done: the step does not match (or an earlier one is open). See it below."
       }
+    },
+    "anyway": {
+      "open": "Import anyway…",
+      "act_one": "Import 1 row",
+      "act_other": "Import all {count} rows"
     }
   }
 }

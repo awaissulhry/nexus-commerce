@@ -19,7 +19,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { assertMay, assertMayPlan, mayOn, mayPlanShipments, officeContextOf } from '../access'
-import { lockCells, reserveReleased, tenantOf } from '../cells'
+import { lockCells, mayShipUnreleased, releaseCap, tenantOf, type ReleaseCap } from '../cells'
 import { contentsView, headerView, lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { assertOrderCaps, capRequestsOf } from './backorder'
 import { freightView } from './freight'
@@ -338,16 +338,31 @@ async function cellsFor(
 }
 
 /**
- * Adds garments to the shipment's lines: each cell's unpacked line grows, or a new line is made. Under the cells'
- * shipping locks, with a 409 before any write when a cell has not that many released garments left.
+ * owr-ov-d (BLOCKS D22, D45): quality is told of garments that went on a shipment beyond their releases (passed with a reason).
  */
-async function addGarments(tools: CommandTools, shipment: { id: string; siteId: string; partyId: string; companyId: string }, byCell: ReadonlyMap<string, { quantity: number }>, cells: ReadonlyMap<string, ShippableCell>, override?: OverrideInput /* owr-ov-d2 (BLOCKS D23) */) {
+function unreleasedShipped(tools: CommandTools, shipment: { id: string; number: string; companyId: string; siteId: string; partyId: string }, cap: ReleaseCap, workOrderOf: (cellId: string) => string): void {
+  if (cap.beyond.length === 0) return
+  tools.emit({
+    type: 'quality.unreleased_shipped',
+    subject: shipment.id,
+    companyId: shipment.companyId,
+    siteId: shipment.siteId,
+    payload: { shipmentId: shipment.id, number: shipment.number, partyId: shipment.partyId, cells: cap.beyond.map((entry) => ({ workOrderId: workOrderOf(entry.cellId), workOrderSizeId: entry.cellId, garments: entry.garments })) },
+  })
+}
+
+/**
+ * Adds garments to the shipment's lines: each cell's unpacked line grows, or a new line is made. Under the cells'
+ * shipping locks, before any write: a cell without that many released garments left is a 409 (owr-ov-d BLOCKS D22: a batch
+ * style's garments pass with a reason for who holds shipping.unreleased.override, in one window with the overs of D23).
+ */
+async function addGarments(tools: CommandTools, shipment: { id: string; number: string; siteId: string; partyId: string; companyId: string }, byCell: ReadonlyMap<string, { quantity: number }>, cells: ReadonlyMap<string, ShippableCell>, override?: OverrideInput /* owr-ov-d2 (BLOCKS D23) */) {
   const { tx, context } = tools
   const more = new Map([...byCell].map(([cellId, entry]) => [cellId, entry.quantity]))
-  await reserveReleased(tx, tenantOf(context), more, new Map([...cells].map(([cellId, cell]) => [cellId, cellLabel(cell)])))
+  const cap = await releaseCap(tx, tenantOf(context), more, new Map([...cells].map(([cellId, cell]) => [cellId, cellLabel(cell)])), mayShipUnreleased(context, shipment))
   // B-W2a-48 (LOG-004 with SAL-210): nothing of a line closed short; more than the order line ordered of a size — owr-ov-d2
-  // (BLOCKS D23): overs, a warning passed with a reason.
-  await assertOrderCaps(tools, tenantOf(context), [...more].map(([cellId, garments]) => ({ salesOrderLineId: cells.get(cellId)!.salesOrderLineId, size: cells.get(cellId)!.size, more: garments })), override)
+  // (BLOCKS D23): overs, a warning passed with a reason; owr-ov-d (D22): with the release cap's checks, one window.
+  await assertOrderCaps(tools, tenantOf(context), [...more].map(([cellId, garments]) => ({ salesOrderLineId: cells.get(cellId)!.salesOrderLineId, size: cells.get(cellId)!.size, more: garments })), override, cap.checks)
   const unpacked = new Map(
     (await tx.shipmentLine.findMany({ where: { shipmentId: shipment.id, workOrderSizeId: { in: [...more.keys()] }, parcelId: null }, select: { id: true, workOrderSizeId: true, quantity: true } })).map((line) => [line.workOrderSizeId, line]),
   )
@@ -380,6 +395,7 @@ async function addGarments(tools: CommandTools, shipment: { id: string; siteId: 
       added.push({ lineId, workOrderSizeId: cellId, quantity: garments })
     }
   }
+  unreleasedShipped(tools, shipment, cap, (cellId) => cells.get(cellId)!.workOrder.id)
   return added
 }
 
@@ -583,7 +599,7 @@ export async function addLines(caller: CommandCaller, shipmentId: string, body: 
 
 async function lineOf(tx: CommandTx, shipmentId: string, lineId: string) {
   const line = isUuid(lineId)
-    ? await tx.shipmentLine.findFirst({ where: { id: lineId, shipmentId }, select: { id: true, quantity: true, workOrderSizeId: true, parcelId: true, serials: { select: { id: true, serial: true } }, workOrderSize: { select: { size: true, workOrder: { select: { number: true, kind: true } }, colourway: { select: { code: true } } } } } })
+    ? await tx.shipmentLine.findFirst({ where: { id: lineId, shipmentId }, select: { id: true, quantity: true, workOrderSizeId: true, parcelId: true, serials: { select: { id: true, serial: true } }, workOrderSize: { select: { size: true, workOrder: { select: { id: true, number: true, kind: true } }, colourway: { select: { code: true } } } } } })
     : null
   if (!line) throw new NotFoundError('Shipment line not found.')
   return line
@@ -600,12 +616,15 @@ export async function changeLine(caller: CommandCaller, shipmentId: string, line
     const label = `${line.workOrderSize.workOrder.number} ${line.workOrderSize.colourway.code} ${line.workOrderSize.size}`
     // B-W2b-19: a repair cell's line (made before the rule) never grows; it can only come off.
     if (body.quantity > line.quantity && line.workOrderSize.workOrder.kind === 'REPAIR') throw new InvalidStateError(repairCellWords(line.workOrderSize.workOrder.number))
+    let cap: ReleaseCap | null = null
     if (body.quantity > line.quantity) {
-      await reserveReleased(tools.tx, tenantOf(tools.context), new Map([[line.workOrderSizeId, body.quantity - line.quantity]]), new Map([[line.workOrderSizeId, label]]))
-      // B-W2a-48: the order line's size and its short close hold too (owr-ov-d2 (BLOCKS D23): overs with a reason).
-      await assertOrderCaps(tools, tenantOf(tools.context), await capRequestsOf(tools.tx, new Map([[line.workOrderSizeId, body.quantity - line.quantity]])), body.override)
+      cap = await releaseCap(tools.tx, tenantOf(tools.context), new Map([[line.workOrderSizeId, body.quantity - line.quantity]]), new Map([[line.workOrderSizeId, label]]), mayShipUnreleased(tools.context, current))
+      // B-W2a-48: the order line's size and its short close hold too (owr-ov-d2 (BLOCKS D23): overs with a reason; owr-ov-d (D22):
+      // garments beyond their releases, one window).
+      await assertOrderCaps(tools, tenantOf(tools.context), await capRequestsOf(tools.tx, new Map([[line.workOrderSizeId, body.quantity - line.quantity]])), body.override, cap.checks)
     } else await lockCells(tools.tx, tenantOf(tools.context), [line.workOrderSizeId])
     if (body.quantity !== line.quantity) await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: body.quantity, version: { increment: 1 } }, select: { id: true } })
+    if (cap) unreleasedShipped(tools, current, cap, () => line.workOrderSize.workOrder.id)
     tools.audit({ recordType: 'ShipmentLine', recordId: line.id, companyId: current.companyId, siteId: current.siteId, before: { quantity: line.quantity }, after: { quantity: body.quantity } })
     changed(tools, current, current.status, 'lines')
     return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, current.id))!) }

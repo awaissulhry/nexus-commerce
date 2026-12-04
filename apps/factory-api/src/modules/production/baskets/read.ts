@@ -13,7 +13,7 @@ import { standingTicks, stepMet } from '@nexus/factory-domain/production/checkli
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { standingKey, standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
-import { openStretchOf, stretchesOf, takeOverOf } from '@nexus/factory-domain/production/terminal/rules'
+import { openStretchOf, stretchesOf, takeOverAnywayOf } from '@nexus/factory-domain/production/terminal/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
@@ -47,7 +47,7 @@ import { refOfCode } from './name'
 import { addableDepartments } from './route-edits'
 // owr-s5-41: the take over's two teams — the basket's (basketTeamOf, the one rule) and the one the reader leads (./team.ts leaderTeam).
 import { leaderTeam } from './team'
-import { asUnknownBasket, basketTeamOf, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, type OrderFacts, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
+import { asUnknownBasket, basketTeamOf, basketTeamsOf, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, type OrderFacts, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
 
 /**
  * GET /production/baskets/:bundleId (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; build/briefs/owb-fl1.md steps
@@ -285,9 +285,15 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   // owr-s5-41 (look W-6 `otherpaused`; P/fplus.js:137 floorDock): another worker's PAUSED work at the step here — the team leader of
   // the basket's team may take it over with Start (the terminal's START, factory-domain takeOverOf: the same rule, the same facts). The
   // team the reader leads today is read only then (the tenant's system view: the floor role reads no team).
-  const pausedByOther = floor !== null && lead && facts.scanSubject === 'WORKER' && facts.timing?.state === 'PAUSED' && !facts.timing.mine
-  const leaderTeamId = pausedByOther && floor ? ((await systemView(caller).withClient((db: Reader) => leaderTeam(db, floor, now)))?.id ?? null) : null
-  const mayTakeOver = pausedByOther && takeOverOf({ rows: facts.timingRows, subject: facts.subject, scanSubject: facts.scanSubject, takeOver: { lead, leaderTeamId, basketTeamId } }) !== null
+  // owr-s5-pr2a (BLOCKS.md C20; owr-s5-ov-c3 (e)): ANY team leader of the site, on another worker's PAUSED or RUNNING work — as the START
+  // decides it (factory-domain takeOverAnywayOf: another team's basket and running work are its warnings, passed with a reason in the
+  // floor's window); another team's RESTRICTED basket outside their need to know never (`restrictedToThem`: terminal/take-over.ts's rule
+  // — they lead none of the basket's teams and were not given it — over this read's own facts).
+  const openByOther = floor !== null && lead && facts.scanSubject === 'WORKER' && (facts.timing?.state === 'PAUSED' || facts.timing?.state === 'RUNNING') && !facts.timing.mine
+  const leaderTeamId = openByOther && floor ? ((await systemView(caller).withClient((db: Reader) => leaderTeam(db, floor, now)))?.id ?? null) : null
+  const restrictedToThem = order.floorRestricted && !(leaderTeamId !== null && basketTeamsOf(order.teams, bundleId).includes(leaderTeamId)) && !facts.given
+  const takeOverPlace = facts.place.operationId ? facts.operations.find((operation) => operation.id === facts.place.operationId) : undefined
+  const mayTakeOver = openByOther && takeOverPlace !== undefined && takeOverAnywayOf({ rows: facts.timingRows, subject: facts.subject, place: { bundleCode: card.bundle.code, operation: takeOverPlace }, scanSubject: facts.scanSubject, takeOver: { lead, leaderTeamId, basketTeamId, restrictedToThem } }) !== null
   // owr-s5-6 (F2): another team's basket opens for the worker it was given to (by name, or taken with "Help: take it").
   const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
@@ -438,6 +444,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     can: {
       start: canScan && open && work.state !== 'WORKING' && (here.departmentId === null || here.sameDepartment) && !reportedForStart,
       // owr-s5-41: Start on another worker's PAUSED basket takes it over — for the team leader of its team, where Start would stand.
+      // owr-s5-pr2a (C20): for any team leader of the site, on PAUSED or RUNNING work (its warnings: the floor's "Do it anyway" window).
       takeOver: canScan && open && (here.departmentId === null || here.sameDepartment) && !reportedForStart && mayTakeOver,
       done: canScan && open,
       // owr-s5-f4 (look18 N5; P floor.js:50-53 `felse`): another team's basket that stands in ANOTHER department is the card "This basket

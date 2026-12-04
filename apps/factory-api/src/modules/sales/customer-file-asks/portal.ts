@@ -7,6 +7,8 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_WITHDRAW_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owr-s2-9b: + accept, again
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
+import { writeQuietLineAfter } from '../../../platform/threads/quiet-lines'
+import { quietText } from '@nexus/factory-domain/threads/quiet-lines'
 import { partnerOrder, portalReader, type PortalReader } from '../portal-orders/access'
 import type { FileAskRecord, PortalFileAskView } from './contract'
 import { ASK_NOT_FOUND, earlierWhysOf, LISTED_WHERE, PORTAL_ASK_COLUMNS, portalIdsOf, portalViewOf, stateOf, type PortalAskRow } from './views'
@@ -243,6 +245,10 @@ export async function askAgain(app: FastifyInstance, request: FastifyRequest, as
     tools.audit({ action: FILE_ASK_AGAIN_ACTION, recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, after: { askId: row.id, nextAskId: id, what: row.what, why: body.why, fileId: row.answeredFileId } })
     return null
   })
+  // owr-s2-c6 (CHAT row 4, S1's key; P files.js:89 "asked again for the file “X”: why"): the order's (or Sent order's) chat says it —
+  // an ask between the customer and the factory only; the ask's words and the why cut to 100 characters (written as the tenant's
+  // system right after, as a file the customer adds).
+  await writeQuietLineAfter(request, reader.session.tenantId, { record: { type: row.recordType as 'SalesOrder' | 'PortalOrderRequest', id: row.recordId }, by: 'CUSTOMER', eventKey: 'quiet.fileAskedAgain', eventArgs: { what: quietText(row.what), why: quietText(body.why) } })
   const place = { companyId: row.companyId ?? reader.session.company.id, partyId: row.partyId }
   return { ask: await oneAsk(request, reader, place, id, now), earlier: await oneAsk(request, reader, place, row.id, now) }
 }
