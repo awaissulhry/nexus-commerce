@@ -290,19 +290,33 @@ export function waitingCuts(items: readonly { readonly kind: string; readonly st
 /**
  * Why "Cut anyway" cannot open now, in order (null: it may): the office checks the lead's PIN, so it needs the network;
  * this work order's cuts saved on the tablet go first (order); the thickness read off the hide's record needs a measure;
- * the first set needs a size with garments left; a photo the site asks for comes first.
+ * the first set needs a size picked; a photo the site asks for comes first.
+ * owr-ov-c5c6-web (BLOCKS C58): a size all cut no longer holds it — the lead's "Cut anyway" on it signs "Cut extra" (`cutExtraOf`).
  */
-export type AnywayHeld = 'offline' | 'waiting' | 'measure' | 'pickSize' | 'allCut' | 'photo' | null
+export type AnywayHeld = 'offline' | 'waiting' | 'measure' | 'pickSize' | 'photo' | null
 
 export function anywayHeld(facts: { readonly online: boolean; readonly waiting: number; readonly needsMeasure: boolean; readonly picked: SizeState | null; readonly photoMissing: boolean }): AnywayHeld {
   if (!facts.online) return 'offline'
   if (facts.waiting > 0) return 'waiting'
   if (facts.needsMeasure) return 'measure'
   if (!facts.picked) return 'pickSize'
-  if (facts.picked.allCut) return 'allCut'
   if (facts.photoMissing) return 'photo'
   return null
 }
+
+/**
+ * owr-ov-c5c6-web (BLOCKS C58; owr-ov-c6's server: POST …/cuts/anyway `extra: true`, 409 `override/CELL_ALL_CUT` without it) — "Cut
+ * extra": more sets of a size than its garments (spares, samples), only by the lead's existing "Cut anyway?" (their badge or name, their
+ * PIN, a reason). A size with nothing left stays pickable for that alone ("+ 1 set" stays held, "Size 52 is all cut."): the signature
+ * sends `extra` when the size picked has nothing left.
+ */
+export const cutExtraOf = (picked: Pick<SizeState, 'allCut'> | null): boolean => picked?.allCut === true
+
+/**
+ * On a card that does not stop (no warning stands), "Cut anyway" shows beside "+ 1 set" only for "Cut extra": the size picked has
+ * nothing left by the office's count, and no set of this hide waits in the draft (they go first: Hide done, then the hide again).
+ */
+export const extraOffered = (facts: { readonly stops: boolean; readonly picked: Pick<SizeState, 'allCut'> | null; readonly draft: number }): boolean => !facts.stops && cutExtraOf(facts.picked) && facts.draft === 0
 
 /** The reason tiles of "Cut anyway" (B-W2b-103 CUT_OVERRIDE_REASONS, a fixed list): OTHER asks a few words. */
 export const ANYWAY_REASONS = CUT_OVERRIDE_REASONS

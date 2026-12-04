@@ -10,9 +10,9 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { FLOOR_NAMESPACES } from '../routes'
 import { apiErrorFrom } from '../../../lib/api/errors'
 import type { ApiClient } from '../../../lib/api/client'
-import { cutOnline, hideAnswer, warningKindsOf } from './api'
+import { anywayBody, cutAnyway, cutOnline, hideAnswer, warningKindsOf } from './api'
 import { designScreen } from './fixtures'
-import { ANYWAY_REASONS, anywayHeld, anywayProblemOf, anywayReady, cardCheck, measureOf, remnantMinimum, remnantProblem, standingWarnings, waitingCuts, type CheckWarning, type HideChecks, type SizeState } from './model'
+import { ANYWAY_REASONS, anywayHeld, anywayProblemOf, anywayReady, cardCheck, cutExtraOf, extraOffered, measureOf, remnantMinimum, remnantProblem, standingWarnings, waitingCuts, type CheckWarning, type HideChecks, type SizeState } from './model'
 import { CUT_WORDS } from './view/CutView'
 import { kindsWords, rangeWords, thicknessWords, warningWords } from './view/check-words'
 
@@ -84,7 +84,8 @@ describe('B-W2b-110 Cut anyway: when it waits, what the signature needs, its ref
     expect(anywayHeld({ ...facts, waiting: 2, needsMeasure: true })).toBe('waiting')
     expect(anywayHeld({ ...facts, needsMeasure: true, picked: null })).toBe('measure')
     expect(anywayHeld({ ...facts, picked: null })).toBe('pickSize')
-    expect(anywayHeld({ ...facts, picked: SIZE(true) })).toBe('allCut')
+    // owr-ov-c5c6-web (pin moved; C58): a size all cut no longer holds Cut anyway — the lead signs "Cut extra" on it.
+    expect(anywayHeld({ ...facts, picked: SIZE(true) })).toBeNull()
     expect(anywayHeld({ ...facts, photoMissing: true })).toBe('photo')
   })
 
@@ -171,7 +172,11 @@ describe('B-W2b-110 the words: every warning said in the floor\'s language, both
       const file = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), `../../../../messages/${locale}/floor-cutting.json`), 'utf8')) as Record<string, any>
       for (const kind of CUT_WARNING_KINDS) expect(file.check.kind[kind], `${locale} kind ${kind}`).toBeTruthy()
       for (const code of ['SHADE_LOT', 'OUT_OF_SHADE', 'GARMENT_SHADE', 'RESERVED_LOT', 'THIN', 'THICK', 'BELOW', 'UNGRADED']) expect(file.check.warning[code], `${locale} ${code}`).toBeTruthy()
-      for (const held of ['offline', 'measure', 'pickSize', 'allCut', 'photo', 'waiting_one', 'waiting_other']) expect(file.anyway.held[held], `${locale} held ${held}`).toBeTruthy()
+      // owr-ov-c5c6-web (pin moved; C58): 'allCut' no longer holds Cut anyway (its words went); "Cut extra" has its own.
+      for (const held of ['offline', 'measure', 'pickSize', 'photo', 'waiting_one', 'waiting_other']) expect(file.anyway.held[held], `${locale} held ${held}`).toBeTruthy()
+      expect(file.anyway.held.allCut, `${locale} held allCut`).toBeUndefined()
+      for (const key of ['extraKind', 'doneExtra']) expect(file.anyway[key], `${locale} anyway ${key}`).toBeTruthy()
+      expect(file.anyway.dialog.extra, `${locale} dialog extra`).toBeTruthy()
       for (const problem of ['wrong', 'self', 'notLead', 'note', 'locked', 'unavailable', 'measure']) expect(file.anyway.problem[problem], `${locale} problem ${problem}`).toBeTruthy()
       for (const code of CUT_WORDS) expect(file.refusal[code]?.message, `${locale} refusal ${code}`).toBeTruthy()
     }
@@ -270,5 +275,62 @@ describe('owr-ov-ffloor (BLOCKS F22): a lot cut under concession on the floor sh
       const t = createScopedTranslator(locale, messagesFor(locale, ['floor-cutting']), 'floor-cutting')
       for (const key of ['concession.LOT_QUARANTINE', 'concession.LOT_BLOCKED', 'concession.online']) expect(t(key, { lot: 'L-1' })).not.toBe(key)
     }
+  })
+})
+
+describe('owr-ov-c5c6-web (BLOCKS C58): "Cut extra" — the lead\'s Cut anyway on a size with nothing left', () => {
+  const cut = { hideId: 'h', lines: [{ workOrderSizeId: 'c', sets: 1 }], clientEventId: 'e1' }
+  const sign = { lead: { badgeCode: 'B-1' }, pin: '123456', reasonCode: 'OFFICE_AGREED' as const, warnings: [] }
+
+  it('a size with nothing left is "Cut extra"; one with garments left is not', () => {
+    expect(cutExtraOf(SIZE(true))).toBe(true)
+    expect(cutExtraOf(SIZE())).toBe(false)
+    expect(cutExtraOf(null)).toBe(false)
+  })
+
+  it('offers Cut anyway on a clean card only for a size all cut, and never while sets of this hide wait in the draft', () => {
+    expect(extraOffered({ stops: false, picked: SIZE(true), draft: 0 })).toBe(true)
+    expect(extraOffered({ stops: false, picked: SIZE(), draft: 0 })).toBe(false)
+    expect(extraOffered({ stops: false, picked: null, draft: 0 })).toBe(false)
+    expect(extraOffered({ stops: false, picked: SIZE(true), draft: 2 })).toBe(false)
+    // A card that stops shows Cut anyway already: "Cut extra" rides on it (the same pop-up).
+    expect(extraOffered({ stops: true, picked: SIZE(true), draft: 0 })).toBe(false)
+  })
+
+  it('sends extra: true with no warnings, the warnings alone without it, never the PIN outside the lead', () => {
+    expect(anywayBody(cut, { ...sign, extra: true })).toEqual({ cut, lead: { badgeCode: 'B-1', pin: '123456' }, reasonCode: 'OFFICE_AGREED', warnings: [], extra: true })
+    const plain = anywayBody(cut, { ...sign, warnings: ['SHADE'], note: 'Due today' })
+    expect(plain).toEqual({ cut, lead: { badgeCode: 'B-1', pin: '123456' }, reasonCode: 'OFFICE_AGREED', note: 'Due today', warnings: ['SHADE'] })
+    expect(plain).not.toHaveProperty('extra')
+  })
+
+  it('a stop this person may not pass (`check/<CODE>`) is the rule\'s refusal, as `refusal/<CODE>` (lane BUILD-C)', async () => {
+    const answering = (path: string) =>
+      ({
+        get: async () => ({}),
+        request: async () => {
+          throw apiErrorFrom(409, { error: { code: 'conflict', message: 'Size 54 is all cut.', issues: [{ path, message: 'Size 54 is all cut.' }] } })
+        },
+      }) as unknown as ApiClient
+    const checked = await cutAnyway(answering('check/CELL_ALL_CUT'), 'wo', cut, { ...sign, extra: true })
+    const refused = await cutAnyway(answering('refusal/CELL_ALL_CUT'), 'wo', cut, { ...sign, extra: true })
+    expect(checked).toMatchObject({ ok: false, problem: { kind: 'refused', code: 'CELL_ALL_CUT', message: 'Size 54 is all cut.' } })
+    expect(checked.ok ? null : checked.problem).toEqual(refused.ok ? null : refused.problem)
+    expect(await cutOnline(answering('check/LOT_HELD'), 'wo', cut)).toMatchObject({ ok: false, problem: { kind: 'refused', code: 'LOT_HELD' }, warnings: null })
+  })
+
+  const render = (model: unknown, locale: 'en' | 'it' = 'en') => {
+    const View = designScreen.view as ComponentType<{ model: unknown }>
+    return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, FLOOR_NAMESPACES) }, createElement(View, { model })))
+  }
+  const allCut = designScreen.cases.find((entry) => entry.id === 'size-all-cut')!.model as Record<string, unknown>
+
+  it('the clean card keeps + 1 set held with its words and shows Cut anyway beside it', () => {
+    const page = render(allCut)
+    expect(page).toContain('Size 54 is all cut.')
+    expect(page).toContain('+ 1 set')
+    expect(page).toContain('Cut anyway')
+    expect(render({ ...allCut, extra: { held: 'offline', waiting: 0 } })).toContain('Cut anyway needs the network: the office checks the lead&#x27;s PIN.')
+    expect(render({ ...allCut, extra: null })).not.toContain('Cut anyway')
   })
 })
