@@ -30,6 +30,7 @@ import { mayOn } from '../sales/orders/access' // owr-s4-20d: the office orders 
 import { portalReader, type PortalReader } from '../sales/portal-orders/access'
 import { orderDepartmentsIn, orderDepartmentsOf, type OrderDepartment } from '../sales/portal-orders/departments' // owr-s4-20d: S2's ONE rule
 import { basketFacts } from '../production/baskets/board-store' // owr-s4-f6: each line's slowest basket (S5's facts)
+import { lineMockupsOf } from '../sales/portal-orders/line-mockups' // owr-s4-f2b
 import { linePicturesFor } from '../sales/portal-orders/line-pictures'
 import { shareLevelOf } from '../sales/portal-orders/store' // owr-s4-20d: the customer's share level (S2's ONE read of it)
 import { systemCallerOf } from '../../platform/files/files'
@@ -353,15 +354,28 @@ function lineOf(input: {
  * Each line's small picture, the portal sheet's own read (sales/portal-orders line-pictures linePicturesFor: the customer's own label
  * or our collection, the content wall, the small preview only, presigned as the tenant's system) — per customer, so the office reads
  * the very picture the customer sees and never another brand's. After the database read (a presign per distinct file).
+ * owr-s4-f2b (PRODUCTS row 16; prototype sheet.js:128 "Open the mockup"): + each order line's mockup — the portal order page's ONE rule
+ * (sales/portal-orders/line-mockups lineMockupsOf: the newest ARTWORK file shared with the customer, past the content wall); the sheet
+ * is read only by people who see prices, so a priced file counts. The picture then opens it in the file viewer.
  */
 export async function withPictures(built: readonly BuiltOrder[], inTenant: <T>(work: (client: FactoryClient) => Promise<T>) => Promise<T>, system: CommandCaller): Promise<BuiltOrder[]> {
   const urls = new Map<string, string>()
+  const mockups = new Map<string, { fileId: string; name: string }>()
   for (const partyId of [...new Set(built.map((order) => order.partyId))]) {
     const lines = built.filter((order) => order.partyId === partyId).flatMap((order) => order.lines.map((line) => ({ id: line.view.lineId, styleId: line.styleId, colourwayId: line.colourwayId })))
     const pictures = await linePicturesFor(inTenant, system, partyId, lines)
     for (const [lineId, picture] of pictures) if (picture?.small) urls.set(lineId, picture.small.url)
+    const orderLines = built.filter((order) => order.partyId === partyId && order.kind === 'ORDER').flatMap((order) => order.lines.map((line) => line.view.lineId))
+    for (const [lineId, mockup] of await inTenant((client) => lineMockupsOf(client, partyId, orderLines, true))) mockups.set(lineId, { fileId: mockup.fileId, name: mockup.name })
   }
-  return built.map((order) => ({ ...order, lines: order.lines.map((line) => (urls.has(line.view.lineId) ? { ...line, view: { ...line.view, picture: { url: urls.get(line.view.lineId)! } } } : line)) }))
+  return built.map((order) => ({
+    ...order,
+    lines: order.lines.map((line) => {
+      const url = urls.get(line.view.lineId)
+      const mockup = mockups.get(line.view.lineId)
+      return url || mockup ? { ...line, view: { ...line.view, ...(url ? { picture: { url } } : {}), ...(mockup ? { mockup } : {}) } } : line
+    }),
+  }))
 }
 
 /** An order's view (money marked). */

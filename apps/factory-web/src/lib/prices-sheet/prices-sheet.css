@@ -732,3 +732,17 @@
   gap: var(--nds-space-2);
   min-width: 0;
 }
+
+/* owr-s4-f2b (PRODUCTS row 16; prototype sheet.js:128): the line's picture as the button that opens its mockup */
+.fw-prs-mockup {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--nds-radius-sm);
+  cursor: zoom-in;
+}
+.fw-prs-mockup:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}

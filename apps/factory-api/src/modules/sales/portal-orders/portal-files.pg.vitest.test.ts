@@ -338,6 +338,10 @@ describe('owb-po-lms1: the Files tab — asks, may, Add a file, Download all (th
     expect((await post('alpha', `${base}/${announced.body.file.id}/complete`)).status).toBe(200)
     const read = await get('alpha', `/portal/sales-orders/${w.a.salesOrderId}`)
     expect((read.lines as Json[]).find((line) => line.id === w.a.salesOrderLineId)?.mockup).toMatchObject({ name: 'T-S1P3 mockup.pdf', fileId: announced.body.file.id })
+    // owr-s4-f2b (PRODUCTS row 16): the prices sheet's line reads the very same mockup (the ONE rule, ./line-mockups.ts).
+    const sheet = await get('alpha', '/portal/pricing/prices')
+    const sheetLine = (sheet.orders as Json[]).flatMap((order) => order.lines as Json[]).find((line) => line.lineId === w.a.salesOrderLineId)
+    expect(sheetLine?.mockup).toEqual({ fileId: announced.body.file.id, name: 'T-S1P3 mockup.pdf' })
     expect((await post('alpha', base, { ...meta('m.pdf', bytes, 'ORDER'), mockup: true })).status).toBe(400)
     expect((await post('alpha', base, { ...meta('m.txt', bytes, 'LINES', w.a.salesOrderLineId), contentType: 'text/plain', mockup: true })).status).toBe(400)
   })

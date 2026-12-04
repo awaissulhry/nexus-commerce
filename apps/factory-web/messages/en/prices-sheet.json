@@ -135,7 +135,8 @@
     "picture": "The picture of piece {seq}",
     "draft": "Draft",
     "yourOrder": "Your order",
-    "addPiece": "Add a piece to this order"
+    "addPiece": "Add a piece to this order",
+    "openMockup": "Open the mockup of piece {seq}"
   },
   "cell": {
     "noSubject": "No subject yet",

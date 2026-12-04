@@ -40,6 +40,8 @@ export const priceLineSchema = z.object({
    * (`BrandOrderProduction.stage`: PREPARING · CUTTING · SEWING · QUALITY · READY; null on a DRAFT / SENT line or unknown).
    */
   picture: z.object({ url: z.string().transform(browserAddress) }).nullable(),
+  /** owr-s4-f2b (PRODUCTS row 16; prototype sheet.js:128): an order line's mockup file — the picture opens it in the file viewer. */
+  mockup: z.object({ fileId: z.string(), name: z.string() }).nullable().optional(),
   // owr-s4-f6 (row 17): + the line's slowest basket's department (null: none in work) and, at the office, its problem flag.
   where: z.object({ stage: z.string().nullable(), department: z.number().int().nullable().optional(), problem: z.boolean().optional() }).nullable(),
 })
