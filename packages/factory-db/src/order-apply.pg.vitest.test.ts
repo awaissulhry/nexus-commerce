@@ -708,15 +708,21 @@ describe('the work-order cell guard, redefined (item 7, R1 "Lower to the order")
     expect(await setQuantity(c, 7)).toBe(1)
   })
 
-  it('a DRAFT cell behaves as before; a held or completed one stays frozen', async () => {
+  // owr-buildc-red12 (pin moved; BLOCKS B41, owr-ov-bmig #2689 migration 202612032050): a held work order's cells follow the status it was
+  // held from (the hold stays) — no longer frozen as ON_HOLD. A completed one stays frozen.
+  it('a DRAFT cell behaves as before; a held one follows the status it was held from (B41); a completed one stays frozen', async () => {
     const [draft] = await admin(`SELECT id::text AS id, quantity FROM "WorkOrderSize" WHERE "workOrderId" = $1::uuid LIMIT 1`, [production.draftWorkOrderId])
     const quantity = draft!.quantity as number
     expect(await setQuantity(draft!.id as string, quantity + 1)).toBe(1)
     expect(await setQuantity(draft!.id as string, quantity)).toBe(1)
-    for (const status of ['ON_HOLD', 'COMPLETED']) {
-      const c = await cell(await workOrder(status), 3)
-      await expect(setQuantity(c, 2)).rejects.toThrow(new RegExp(`is ${status}; its size quantities are frozen \\(MES-005\\)`))
-      await expect(run(office(), `DELETE FROM "WorkOrderSize" WHERE id = $1::uuid`, c)).rejects.toThrow(FROZEN)
-    }
+    // Held from IN_PROGRESS (nothing bundled): it goes down as an IN_PROGRESS cell, never up, and the work order stays ON_HOLD.
+    const heldOrder = await workOrder('ON_HOLD')
+    const held = await cell(heldOrder, 3)
+    expect(await setQuantity(held, 2)).toBe(1)
+    await expect(setQuantity(held, 3)).rejects.toThrow(/is IN_PROGRESS; its size quantities are frozen \(MES-005\)/)
+    expect((await admin(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1::uuid`, [heldOrder]))[0]!.status).toBe('ON_HOLD')
+    const done = await cell(await workOrder('COMPLETED'), 3)
+    await expect(setQuantity(done, 2)).rejects.toThrow(/is COMPLETED; its size quantities are frozen \(MES-005\)/)
+    await expect(run(office(), `DELETE FROM "WorkOrderSize" WHERE id = $1::uuid`, done)).rejects.toThrow(FROZEN)
   })
 })
