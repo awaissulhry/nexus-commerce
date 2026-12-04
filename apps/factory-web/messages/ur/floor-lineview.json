@@ -17,5 +17,10 @@
     "PREVIOUS_NOT_REPORTED": {
       "message": "اس سے پہلے والا آپریشن ابھی رپورٹ نہیں ہوا۔"
     }
+  },
+  "refusal": {
+    "NOT_QUALIFIED": {
+      "message": "اس شخص کے پاس اس کام کی مہارت نہیں ہے۔"
+    }
   }
 }

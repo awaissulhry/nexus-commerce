@@ -1,5 +1,9 @@
+import { PACK_FIRST_CODE } from '@nexus/factory-domain/production/baskets/moves'
 import type { Department } from '../../../lib/department/model'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
 import { recordDeptOf, type RecordDept, type SentBasket } from '../../me/record'
+import { anywayWarningsOf } from '../../tasks/shared/anyway'
+import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { BasketStep } from '../api'
 import { deptOf, readyOf } from '../model'
 
@@ -69,7 +73,8 @@ export type MovePlan =
   | { readonly kind: 'refused'; readonly why: 'leaderBack' | 'packFirst' }
   /** A move back: one more tap, why. */
   | { readonly kind: 'ask'; readonly to: StepRow }
-  | { readonly kind: 'go'; readonly move: { readonly kind: 'FORWARD' | 'BACK'; readonly toOperationId: string | null; readonly reason?: BackWhy } }
+  /** owr-s5-ov-c4-web (C42): `packFirst` — Ready to ship before the last report, for who may pass it: sent online only, the 409 asks why. */
+  | { readonly kind: 'go'; readonly move: { readonly kind: 'FORWARD' | 'BACK'; readonly toOperationId: string | null; readonly reason?: BackWhy }; readonly packFirst?: true }
 
 /** The route's last step has its standing report (a redo after Packing): only then may a hand move make it ready to ship. */
 export const lastReportedOf = (steps: readonly BasketStep[]): boolean => {
@@ -77,13 +82,18 @@ export const lastReportedOf = (steps: readonly BasketStep[]): boolean => {
   return list.length > 0 && list[list.length - 1]!.state === 'DONE'
 }
 
-/** What a tap on a row does for one basket. */
-export function planOne(steps: readonly BasketStep[], rows: readonly StepRow[], target: StepRow, options: { readonly leader: boolean; readonly why?: BackWhy | null }): MovePlan {
+/**
+ * What a tap on a row does for one basket. owr-s5-ov-c4-web (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C42; P/fsteps.js:64 the
+ * Ready to ship row, :157-159 fstepTo): `passPackFirst` — the reader may pass "Pack it first" (the read's can.route: the team leader, a
+ * supervisor) and is online: Ready to ship before the last report is sent (`packFirst`), and the API's 409 opens "Ready to ship anyway";
+ * anyone else (or offline) reads "Pack it first" as before.
+ */
+export function planOne(steps: readonly BasketStep[], rows: readonly StepRow[], target: StepRow, options: { readonly leader: boolean; readonly why?: BackWhy | null; readonly passPackFirst?: boolean }): MovePlan {
   if (target.state === 'here') return { kind: 'none' }
   const at = rows.findIndex((row) => row.state === 'here')
   const to = rows.findIndex((row) => row.key === target.key)
   const back = to < at
-  if (target.operationId === null && !back && !lastReportedOf(steps)) return { kind: 'refused', why: 'packFirst' }
+  if (target.operationId === null && !back && !lastReportedOf(steps)) return options.passPackFirst ? { kind: 'go', move: { kind: 'FORWARD', toOperationId: null }, packFirst: true } : { kind: 'refused', why: 'packFirst' }
   if (back) {
     if (!options.leader) return { kind: 'refused', why: 'leaderBack' }
     if (!options.why) return { kind: 'ask', to: target }
@@ -91,6 +101,12 @@ export function planOne(steps: readonly BasketStep[], rows: readonly StepRow[], 
   }
   return { kind: 'go', move: { kind: 'FORWARD', toOperationId: target.operationId } }
 }
+
+/**
+ * owr-s5-ov-c4-web (C42): a Ready to ship refused with the override kit's PACK_FIRST — its line in the floor's own words ("Pack it first",
+ * `steps.packFirst`); null: no window (another code, a hard stop, another problem).
+ */
+export const packFirstWarningsOf = (problem: TaskProblem, say: (key: string) => string): OverrideWarning[] | null => anywayWarningsOf(problem, (code) => (code === PACK_FIRST_CODE ? say('steps.packFirst') : null))
 
 // ---- many baskets: "Change all" on an order --------------------------------------------------------------------------------------
 
