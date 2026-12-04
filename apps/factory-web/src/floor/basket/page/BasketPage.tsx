@@ -44,6 +44,9 @@ import { overrideAfter, overrideOpened, overrideProblemOf, overrideSignOf } from
 import type { OverrideModel } from '../../tasks/scans/view/OverrideDialog'
 import { HELD_KINDS, heldActOf, sendHeldAct, type HeldAct } from '../override'
 import type { DoneWay } from '../undo/done'
+// owr-s5-pr2a (C12, C13, C19, C20, C22): BASE's floor "Do it anyway" window over the page — the pass of a hold, a take over, a switch.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf, type BasketAnyway } from '../anyway'
 
 /**
  * owb-fl5 steps 2–4 — the basket page's container (`/floor/basket/<code>`). It reads `GET /production/baskets/:code` (with `via=scan`
@@ -69,6 +72,12 @@ import type { DoneWay } from '../undo/done'
  *                            pop-up; the team leader's reason, badge (or name) and PIN send that act again (online: the office checks
  *                            the PIN, which goes in the request's body and nowhere else); then it ends as the act does — a Start reads
  *                            the basket again, a Done puts its Undo on the home's bar and goes home. A hard stop offers nothing.
+ *   Do it anyway…            owr-s5-pr2a (BLOCKS.md C12, C13, C19, C20, C22; ../anyway.ts): a Start or Resume the API stopped with the
+ *                            override kit's warnings (another team's basket, running work, another basket of yours runs) opens BASE's
+ *                            FloorDoItAnyway; its reason sends the SAME act again (body, client id) with `override`, then the basket reads
+ *                            again. "Work on this basket anyway…" / "Run on, first piece pending…" (the read's `passes.may`) opens it for
+ *                            the pass of the hold (`POST …/pass`), then the basket reads again: the worker starts it on their own name.
+ *                            Online only; the window closes first, then the page moves on (BASE owr-b-66).
  * The worker's name never appears; the customer is its CODE.
  */
 
@@ -107,6 +116,9 @@ export function BasketPage({ code }: { readonly code: string }) {
   // owr-s5-ov-c2a (C35): the refused act a team leader may override (as it was sent), and the override pop-up over the page.
   const [held, setHeld] = useState<HeldAct | null>(null)
   const [override, setOverride] = useState<OverrideModel | null>(null)
+  // owr-s5-pr2a: the act the "Do it anyway" window holds (as it was sent), and its send under way.
+  const [anyway, setAnyway] = useState<BasketAnyway | null>(null)
+  const [anywayBusy, setAnywayBusy] = useState(false)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
   // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
   const [qcSaid, setQcSaid] = useState<string | null>(null)
@@ -226,6 +238,13 @@ export function BasketPage({ code }: { readonly code: string }) {
         return null
       }
       if (!sent.answer.ok && route === 'start') setHeld(heldActOf('start', { clientScanId, body, note }, sent.answer.problem))
+      // owr-s5-pr2a (C20, C22): the kit's warnings in the floor's words open the window over the page (the same act kept: body, client id).
+      const anywayAct = !sent.answer.ok ? timingAnywayOf(sent.answer.problem, { route, body, clientScanId, note }, tb) : null
+      if (anywayAct) {
+        feedback('warning')
+        setAnyway(anywayAct)
+        return null
+      }
       if (!sent.answer.ok) return takeOver ? takeOverProblemOf(sent.answer.problem, tb) : sent.answer.problem
       feedback('success')
       await read(scanned)
@@ -322,6 +341,34 @@ export function BasketPage({ code }: { readonly code: string }) {
     goHome()
   }
 
+  // ---- owr-s5-pr2a (C12, C13, C19, C20, C22): the "Do it anyway" window's act, sent again with the reason (online only) ---------
+  const sendAnyway = async (override: OverrideInput) => {
+    const held = anyway
+    if (!held || anywayBusy) return
+    if (!online) {
+      setAnyway(null)
+      feedback('error')
+      return setProblem(tb('dock.needsNetwork'))
+    }
+    setAnywayBusy(true)
+    const answer = await sendBasketAnyway(api, held, override)
+    setAnywayBusy(false)
+    // BASE owr-b-66: the window closes first, then the page moves on.
+    setAnyway(null)
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      feedback('error')
+      // owr-s5-41: a take over refused says the floor's words for a team leader.
+      setProblem(said(held.kind === 'timing' && held.act !== 'start' ? takeOverProblemOf(answer.problem, tb) : answer.problem))
+      return void read(scanned)
+    }
+    setProblem(null)
+    feedback('success')
+    // An act that went at once stays in My record on this device (the pass is no act of the worker's: nothing kept).
+    if (held.kind === 'timing') queue.remember?.(held.route === 'start' ? 'production.scan.start' : 'production.scan.resume', held.body, held.clientScanId, held.note)
+    await read(scanned)
+  }
+
   const move = (kind: 'TAKEN_HERE' | 'BACK', toOperationId: string) =>
     act(async () => {
       if (!view) return { kind: 'unavailable' }
@@ -389,7 +436,8 @@ export function BasketPage({ code }: { readonly code: string }) {
 
   const onDock = (action: DockAction) => {
     // owr-s5-43 step 1: a basket whose work order is on hold — its acts are held (the DS's held button sends nothing); only Pause goes.
-    if (dock.kind === 'onHold' && action !== 'pause') return
+    // owr-s5-pr2a: and the pass of its hold, for who may pass it.
+    if (dock.kind === 'onHold' && action !== 'pause' && action !== 'pass') return
     switch (action) {
       case 'start':
         if (!view) return
@@ -422,6 +470,15 @@ export function BasketPage({ code }: { readonly code: string }) {
         return view ? store.openWith(TASK_ROUTES.operation, view.basket.code) : undefined
       case 'override':
         return openOverride()
+      // owr-s5-pr2a (C12, C13, C19): the window for the pass of the hold (one client id for the act and its try again).
+      case 'pass': {
+        if (!view) return
+        if (!online) return setProblem(tb('dock.needsNetwork'))
+        const pass = passAnywayOf(view, newIdempotencyKey(), tb)
+        if (!pass) return
+        setProblem(null)
+        return setAnyway(pass)
+      }
     }
   }
 
@@ -501,6 +558,11 @@ export function BasketPage({ code }: { readonly code: string }) {
         return setTakeAnyway(null)
       case 'askAccess':
         return void askAccess()
+      // owr-s5-pr2a: the "Do it anyway" window — its act with the reason; Cancel sends nothing.
+      case 'anyway':
+        return void sendAnyway(action.override)
+      case 'anywayClose':
+        return anywayBusy ? undefined : setAnyway(null)
       // owr-s5-ov-c2a (C35): the override pop-up — Cancel closes it (the refusal and its button stay), the PIN signs, the rest are its steps.
       case 'override':
         if (action.action.type === 'overrideClose') return setOverride(null)
@@ -530,7 +592,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         designWords: designWordsOf(view?.changedDesign?.words ?? note?.text ?? null),
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
-        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid, operation, override: held !== null },
+        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid, operation, override: held !== null, pass: view ? passOpenerOf(view, online) : null },
         qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy } : null,
         stepsOpen,
         askOpen,
@@ -539,6 +601,9 @@ export function BasketPage({ code }: { readonly code: string }) {
         takeAnyway,
         // owr-s5-ov-c2a: the network as it is now (the pop-up says the override needs it)
         override: override ? { ...override, offline: !online } : null,
+        // owr-s5-pr2a: the "Do it anyway" window (its lines and button in the floor's words) and the passes given here.
+        anyway: anyway ? { warnings: anyway.warnings, act: anyway.act, busy: anywayBusy } : null,
+        passed: view ? passedOf(view, locale) : [],
         online,
         accessAsked,
         accessAskedAt,

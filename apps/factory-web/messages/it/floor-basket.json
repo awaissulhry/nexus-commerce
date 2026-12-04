@@ -86,7 +86,8 @@
     },
     "changed": "Il disegno è cambiato",
     "seeDesign": "Vedi il disegno",
-    "gotIt": "Ho capito"
+    "gotIt": "Ho capito",
+    "passed": "Fatto passare: {reason}"
   },
   "lock": {
     "RESTRICTED": "Solo un addetto indicato apre questo cesto.",
@@ -135,7 +136,9 @@
     "qcPhotos_other": "{count} foto",
     "failed": "Non è andato a buon fine. Riprova.",
     "needsNetwork": "Serve la rete. Riprova quando torna.",
-    "operation": "Operazione"
+    "operation": "Operazione",
+    "pass": "Lavora comunque questo cesto…",
+    "runOn": "Vai avanti, primo pezzo in attesa…"
   },
   "elsewhere": {
     "title": "Questo cesto è in un altro reparto.",
@@ -344,6 +347,21 @@
       "HELD": "Il cesto è in sospeso. Chiedi al capo squadra."
     },
     "forbidden": "Questo non è aperto per te. Chiedi al capo squadra.",
-    "other": "Ora non si può fare. Chiedi al capo squadra."
+    "other": "Ora non si può fare. Chiedi al capo squadra.",
+    "CUSTOMER_PAUSE": "Il cliente ha messo in pausa questo ordine. Chiedi al tuo capo squadra."
+  },
+  "anyway": {
+    "QUALITY_HOLD": "Questo cesto è in blocco qualità.",
+    "WORK_ORDER_ON_HOLD": "L’ufficio ha messo in sospeso il lavoro di questo cesto.",
+    "FIRST_PIECE_PENDING": "Il primo pezzo attende il suo controllo.",
+    "TAKE_OVER_OTHER_TEAM": "Questo cesto è di un’altra squadra.",
+    "TAKE_OVER_RUNNING": "Qualcuno ci lavora adesso: prima viene messo in pausa per lui.",
+    "OTHER_RUNNING": "Stai lavorando su un altro cesto: prima viene messo in pausa.",
+    "act": {
+      "pass": "Lavoralo comunque",
+      "runOn": "Vai avanti",
+      "takeOver": "Prendilo tu",
+      "takeOverRunning": "Metti in pausa per lui e prendilo tu"
+    }
   }
 }

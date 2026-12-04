@@ -1,3 +1,4 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
@@ -346,8 +347,9 @@ export async function fetchOffStandard(api: ApiClient): Promise<TaskOutcome<OffS
   return answer.ok ? { ok: true, value: { running: answer.value.running, codes: answer.value.codes } } : answer
 }
 
-export async function startOffStandard(api: ApiClient, clientEventId: string, codeId: string): Promise<TaskOutcome<OffStandardBlock>> {
-  const answer = await floorWrite(api, 'POST', '/production/offstandard/floor/start', { body: { clientEventId, codeId }, schema: z.object({ block: blockSchema }), idempotencyKey: clientEventId })
+/** owr-s5-pr2a (C22): `override` — a tile the kit stopped (a bundle runs: BUNDLE_RUNNING) sent again with the reason (online only). */
+export async function startOffStandard(api: ApiClient, clientEventId: string, codeId: string, override?: OverrideInput): Promise<TaskOutcome<OffStandardBlock>> {
+  const answer = await floorWrite(api, 'POST', '/production/offstandard/floor/start', { body: { clientEventId, codeId, ...(override ? { override } : {}) }, schema: z.object({ block: blockSchema }), idempotencyKey: clientEventId })
   return answer.ok ? { ok: true, value: answer.value.block } : answer
 }
 
@@ -356,9 +358,12 @@ export async function endOffStandard(api: ApiClient, clientEventId: string): Pro
   return answer.ok ? { ok: true, value: null } : answer
 }
 
-/** A tile, online first (a network failure keeps it under the id the try used). */
-export const offStandardStartOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, codeId: string) =>
-  onlineFirst(queue, { online, kind: 'production.offStandard.start', payload: { codeId }, attempt: (clientEventId) => startOffStandard(api, clientEventId, codeId) })
+/**
+ * A tile, online first (a network failure keeps it under the id the try used). owr-s5-pr2a (C22): `clientEventId` — the tile's client id
+ * when the screen made it (a tile the kit stops is sent again under it with the reason); absent: a new one.
+ */
+export const offStandardStartOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, codeId: string, clientEventId?: string) =>
+  onlineFirst(queue, { online, kind: 'production.offStandard.start', payload: { codeId }, ...(clientEventId ? { clientEventId } : {}), attempt: (id) => startOffStandard(api, id, codeId) })
 
 /** Done on the running block, online first (a network failure keeps it under the id the try used). */
 export const offStandardEndOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean) =>

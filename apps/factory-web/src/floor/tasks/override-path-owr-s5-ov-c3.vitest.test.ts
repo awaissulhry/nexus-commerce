@@ -19,7 +19,8 @@ describe('the override kit\'s warning on the floor (task-api)', () => {
     for (const code of ['OTHER_RUNNING', 'BUNDLE_RUNNING', 'OPEN_BY_OTHER', 'PREVIOUS_NOT_REPORTED']) {
       const today = taskProblemOf(conflict([{ path: `refusal/${code}`, message: 'Made-up words.' }]))
       const now = taskProblemOf(conflict([{ path: `override/${code}`, message: 'Made-up words.' }]))
-      expect(now).toEqual(today)
+      // owr-s5-pr2b (pin moved; C38): the same problem as today, plus the kit's warnings that open the floor's "Do it anyway" sheet.
+      expect(now).toEqual({ ...today, warnings: [{ code, words: 'Made-up words.' }] })
       expect(now).toMatchObject({ kind: 'refused', code, fix: null })
       expect(problemWordsOf(now, tb)).toBe(problemWordsOf(today, tb))
       expect(problemWordsOf(now, tb)).not.toBe(tb('refused.other'))
@@ -37,6 +38,7 @@ describe('the override kit\'s warning on the floor (task-api)', () => {
       { code: 'OTHER_RUNNING', message: 'You run B-1.', fix: null },
     ])
     expect(taskProblemOf(error)).toMatchObject({ kind: 'refused', code: 'TAKE_OVER_OTHER_TEAM', others: [{ code: 'OTHER_RUNNING' }] })
+    expect(taskProblemOf(error)).not.toHaveProperty('warnings') // owr-s5-pr2b (C38): a hard stop in it: nothing to pass
     // A code the floor does not know keeps the one sentence (as a refusal/ code it does not know did).
     expect(problemWordsOf(taskProblemOf(error), tb)).toBe(tb('refused.other'))
   })

@@ -2,6 +2,7 @@ import type { ZodType } from 'zod'
 import type { ApiClient, HttpMethod } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError, issuePath, type ApiError } from '../../../lib/api/errors'
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 
 /**
  * The floor task screens' calls (SCR-090, 093, 094, 095, 097): one read and one write helper over the app's API client,
@@ -17,7 +18,7 @@ import { isApiError, issuePath, type ApiError } from '../../../lib/api/errors'
 
 export type TaskProblem =
   /** A rule said no (409 with a code): the screen's words for the code, else the API's message and fix. */
-  | { readonly kind: 'refused'; readonly code: string; readonly message: string; readonly fix: string | null; readonly others?: readonly TaskRefusal[] }
+  | { readonly kind: 'refused'; readonly code: string; readonly message: string; readonly fix: string | null; readonly others?: readonly TaskRefusal[]; readonly warnings?: readonly OverrideWarning[] }
   /** 403 `stepUp`: the PIN opens it (POST /floor/step-up), then the same call again. */
   | { readonly kind: 'stepUp' }
   /** 403 for another reason (the issue path, `maker` …, when the API names one). */
@@ -25,7 +26,7 @@ export type TaskProblem =
   /** 404: not at this site, or nothing with this code. */
   | { readonly kind: 'notFound' }
   /** 409 without a rule's code: changed meanwhile (a version), or a state that does not allow it. */
-  | { readonly kind: 'conflict'; readonly message: string | null }
+  | { readonly kind: 'conflict'; readonly message: string | null; readonly warnings?: readonly OverrideWarning[] }
   /** 400 / 422: the request as sent is refused (the first issue's path). */
   | { readonly kind: 'invalid'; readonly path: string | null; readonly message: string | null }
   /** 401: the session ended (the app shows sign-in). */
@@ -79,8 +80,11 @@ export function taskProblemOf(error: unknown): TaskProblem {
       return { kind: 'notFound' }
     case 'conflict': {
       const [refusal, ...others] = refusalsOf(error)
-      if (refusal) return { kind: 'refused', ...refusal, ...(others.length > 0 ? { others } : {}) }
-      return { kind: 'conflict', message: first?.message ?? null }
+      // owr-s5-pr2 (one shape for every floor PR): the override kit's warnings, on whichever problem the 409 became.
+      const warnings = overrideWarningsOf(error)
+      const passable = warnings ? { warnings } : {}
+      if (refusal) return { kind: 'refused', ...refusal, ...(others.length > 0 ? { others } : {}), ...passable }
+      return { kind: 'conflict', message: first?.message ?? null, ...passable }
     }
     case 'invalid':
       return { kind: 'invalid', path, message: first?.message ?? null }

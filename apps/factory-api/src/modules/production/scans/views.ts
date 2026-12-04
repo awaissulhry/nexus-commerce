@@ -9,7 +9,7 @@ import {
   alreadyReported,
   capAt,
   finalOperationOf,
-  isOpen,
+  isOpenFor,
   isOwn,
   operationFor,
   scannedOperations,
@@ -39,6 +39,8 @@ import { discardRefusal, readRefusal, readRefusals, type RefusalState } from './
 import { requestView, scanView } from './scans'
 import { deviceStationOf, latestOnDevice, readBundleScans, readHeader, readOperations, readOwnScans, readStations, readWorkOrderScans, siteTimeZone, workerNames, type Reader } from './store'
 import { firstPieceCardOf } from '../terminal/first-piece'
+// owr-s5-pr2a (main 12-04; BLOCKS.md C13): a basket passed under its work order's hold opens its card (the report's own rule).
+import { basketHoldsOnScan } from '../../quality/holds/checks'
 // owb-fl2 (S5): the card reads the basket's own route and place (no edit, no move: the work order's operations, today's answers).
 import { basketInCommand } from '../baskets/second-done'
 
@@ -157,9 +159,14 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
   })
   const label = card.labels.get(card.bundle.workOrderSizeId)
   const ticket = scannedBundleRefusal(card.bundle, code)
+  // owr-s5-pr2a (main 12-04; BLOCKS.md C13): a work order ON HOLD whose every hold is passed for THIS basket (factory-db HoldPass) opens
+  // its card, as the report's ON_HOLD decision reads it (quality/holds/checks basketHoldsOnScan `workOrderPassed`, as baskets/read.ts
+  // reads it); another basket of that work order and a customer's pause stay WORK_ORDER_NOT_OPEN. A read: no lock of its own.
+  const holdPassed =
+    card.workOrder.status === 'ON_HOLD' ? await caller.withClient((db) => db.$transaction(async (tx) => (await basketHoldsOnScan(tx, context, { bundleId: card.bundle.id, workOrderId: card.workOrder.id })).workOrderPassed)) : false
   return {
     scanned: code,
-    refusal: ticket ? { code: ticket.code, message: ticket.message } : !isOpen(card.workOrder.status) ? { code: 'WORK_ORDER_NOT_OPEN' as const, message: `Work order ${card.workOrder.number} is ${card.workOrder.status}; its bundles are scanned only while it is released or in progress.` } : null,
+    refusal: ticket ? { code: ticket.code, message: ticket.message } : !isOpenFor(card.workOrder.status, holdPassed) ? { code: 'WORK_ORDER_NOT_OPEN' as const, message: `Work order ${card.workOrder.number} is ${card.workOrder.status}; its bundles are scanned only while it is released or in progress.` } : null,
     bundle: { id: card.bundle.id, code: card.bundle.code, status: card.bundle.status, quantity: card.bundle.quantity, part: card.bundle.part, workOrderSizeId: card.bundle.workOrderSizeId, colourwayCode: label?.colourwayCode ?? '', colourwayName: label?.colourwayName ?? '', size: label?.size ?? '' },
     workOrder: { id: card.workOrder.id, number: card.workOrder.number, batchNumber: card.workOrder.batchNumber, status: card.workOrder.status, rush: card.workOrder.rush, siteId: card.workOrder.siteId, style: card.style ?? { code: '', name: '' } },
     station: card.station ? { id: card.station.id, code: card.station.code, name: card.station.name, kind: card.station.kind } : null,
