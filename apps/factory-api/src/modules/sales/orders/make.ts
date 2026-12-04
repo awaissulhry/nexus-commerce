@@ -4,9 +4,13 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { orderFromVersion, type AcceptedLine } from '@nexus/factory-domain/sales/orders/orders'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { NOBODY_PASSES } from '@nexus/factory-domain/sales/orders/order-stops'
 import type { CommandTools } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
-import { orderWaitFor, type OrderWait as PartyOrderWait } from '../../parties/holds/stops'
+import { passChecks } from '../../../platform/overrides/overrides'
+import { orderTakingChecks, type OrderWait as PartyOrderWait } from '../../parties/holds/stops'
+import { orderStopMayOf } from './order-stops'
 import { makeScheduleInCommand } from './schedule'
 import { asDay, dayOrNull, hasOrderSeries } from './store'
 // B-W2b-304 (SAL-237): the credit check of the order made from an accepted quote.
@@ -66,7 +70,13 @@ async function linkDeposits(tools: CommandTools, order: { id: string; companyId:
   return linked
 }
 
-export async function makeOrderInCommand(tools: CommandTools, versionId: string, customerRef?: string | null): Promise<MadeOrder> {
+/**
+ * owr-s2-ov3 (BLOCKS A16, A17; the override kit): `office` — the office's POST /sales/orders: the customer on hold (ACCOUNT_ON_HOLD,
+ * parties.hold) and a PO number its terms require and nobody gave (PO_NUMBER_REQUIRED) are the kit's warnings — refused in ONE 409
+ * naming both, passed with its `override` (the hold stays; the order is made without the PO number: its invoice asks again). Without
+ * `office` (the customer's acceptance, the system: no person to give a reason) the order waits as before.
+ */
+export async function makeOrderInCommand(tools: CommandTools, versionId: string, customerRef?: string | null, office?: { readonly override?: OverrideInput | null | undefined }): Promise<MadeOrder> {
   const { tx, now } = tools
   const existing = await tx.salesOrder.findFirst({ where: { quoteVersionId: versionId }, select: { id: true, number: true, companyId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   if (existing) return { order: { id: existing.id, number: existing.number }, created: false, waits: null, linkedDepositRequestIds: await linkDeposits(tools, existing, versionId) }
@@ -103,10 +113,15 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
   const quote = await tx.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { id: true, companyId: true, customerRef: true } })
   if (!(await hasOrderSeries(tx, quote.companyId))) return { order: null, created: false, waits: 'NO_SALES_ORDER_SERIES', linkedDepositRequestIds: [] }
   // B-W2b-290: the office may give the customer's PO number when it makes the order (POST /sales/orders); a hold in force or a
-  // PO number its terms require and nobody gave: no order yet (the acceptance stays; the office makes it later).
+  // PO number its terms require and nobody gave: no order yet (the acceptance stays; the office makes it later). owr-s2-ov3: the
+  // office's make passes them with a reason (`office`, see above).
   const poNumber = (customerRef ?? '').trim() === '' ? quote.customerRef : customerRef!.trim()
-  const partyWait = await orderWaitFor(tx, { partyId: version.partyId, companyId: quote.companyId }, poNumber)
-  if (partyWait) return { order: null, created: false, waits: partyWait, linkedDepositRequestIds: [] }
+  const party = office ? await tx.party.findUniqueOrThrow({ where: { id: version.partyId }, select: { id: true, companyId: true } }) : null
+  const stops = await orderTakingChecks(tx, { partyId: version.partyId, companyId: quote.companyId }, poNumber, party ? orderStopMayOf(tools.context, party, quote.companyId) : NOBODY_PASSES)
+  if (stops.length > 0) {
+    if (!office) return { order: null, created: false, waits: stops[0]!.code as PartyOrderWait, linkedDepositRequestIds: [] }
+    await passChecks(tools, stops, office.override)
+  }
 
   const acceptance = await tx.quoteAcceptance.findFirst({ where: { versionId }, select: { acceptedAt: true }, orderBy: [{ acceptedAt: 'asc' }, { id: 'asc' }] })
   const acceptedOn = businessDate(acceptance?.acceptedAt ?? now)

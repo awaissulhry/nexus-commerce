@@ -923,7 +923,7 @@
     "openDetails_one": "{count} detail still open",
     "openDetails_other": "{count} details still open",
     "onHold": "Customer on hold",
-    "onHoldHint": "The customer is on hold: confirm only when the hold is lifted",
+    "onHoldHint": "The customer is on hold: look at the hold before you confirm",
     "confirm": "Confirm the order…",
     "bulkConfirm": "Confirm {count}…",
     "bulkNone": "No ticked order can be confirmed together: open each one",

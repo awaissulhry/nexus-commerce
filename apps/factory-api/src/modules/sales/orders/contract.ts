@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { LINK_STATES } from '@nexus/factory-domain/links/purposes'
 import { PARTY_TAX_MODES } from '@nexus/factory-domain/parties/tax'
@@ -237,7 +237,8 @@ export const orderView = output({
   priceBasis: notMoney(z.enum(['NET', 'GROSS'])),
   /** The buyer and the delivery address as accepted. */
   billTo: json,
-  shipTo: json,
+  /** owr-s2-ov3 (BLOCKS A18): null — the delivery address is still to follow (the order was made with "Address later"). */
+  shipTo: json.nullable(),
   // ── B-OO-013 (order overview §7): the delivery terms, read only (office only: the portal's order read has none) ──
   /** The Incoterms 2020 rule (three capitals: EXW, FCA, DAP …), as accepted from the quote or typed; null: none agreed. */
   incoterm: z.string().nullable(),
@@ -765,7 +766,8 @@ export const getOrderContract = defineContract({ params: orderParams, response: 
 
 export const makeOrderContract = defineContract({
   // B-W2b-290 (SAL-013): the customer's PO number, when its terms with the company require one and the quote had none.
-  body: input({ quoteVersionId: id(), customerRef: z.string().trim().max(MAX_TEXT.customerRef).nullish() }),
+  // owr-s2-ov3 (BLOCKS A16, A17; the override kit): the customer on hold, the PO number to follow — passed with a reason.
+  body: input({ quoteVersionId: id(), customerRef: z.string().trim().max(MAX_TEXT.customerRef).nullish(), override: overrideField().optional() }),
   response: { 200: output({ created: z.boolean(), order: orderView }), 201: output({ created: z.boolean(), order: orderView }) },
 })
 

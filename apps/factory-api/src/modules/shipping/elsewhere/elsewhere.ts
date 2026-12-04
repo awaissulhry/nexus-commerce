@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A18)
 import {
   citableOnInvoice,
   coveringReleaseAt,
@@ -114,6 +115,8 @@ async function planOf(caller: CommandCaller, body: ElsewhereBody, permission: Pe
     assertMay(context, SHIPPING_VIEW, permission, { companyId: order.companyId, siteId, partyId: order.partyId }, 'Sales order')
     if (order.status === 'CANCELLED' || order.status === 'CLOSED') throw new InvalidStateError(`The sales order is ${order.status}; nothing more ships for it.`)
     if (order.status === 'PENDING_APPROVAL') throw new InvalidStateError('The sales order waits for a yes; nothing ships for it until it is confirmed.')
+    // owr-s2-ov3 (BLOCKS A18): an order made with its delivery address to follow (shipTo JSON null) ships only to an address chosen here.
+    if (order.shipTo === null && !body.shipToAddressId) throw new ValidationError(ORDER_STOP_WORDS.shipToFollows, [{ path: 'body/shipToAddressId', message: ORDER_STOP_WORDS.shipToFollows }])
     const shipTo = body.shipToAddressId ? await shipToOf(client, order.partyId, body.shipToAddressId, 'body/shipToAddressId') : (order.shipTo as Prisma.InputJsonValue)
     // B-OP-040 (N6): the other orders asked, each checked against the first (B-OP-047: the real join rules only).
     const join = await joinShipmentFacts(client, { number: null, status: 'DRAFT', siteId, salesOrderId: order.id, shipTo })

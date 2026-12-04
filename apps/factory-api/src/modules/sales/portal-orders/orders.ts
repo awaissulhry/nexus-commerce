@@ -540,7 +540,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       promiseMoved: originalPromiseDate !== null && promiseDate !== originalPromiseDate,
       currency: order.currency,
       language: order.language,
-      shipTo: order.shipTo as Record<string, unknown>,
+      shipTo: order.shipTo as Record<string, unknown> | null, // owr-s2-ov3 (BLOCKS A18): null — the delivery address is to follow
       paymentTerms: order.paymentTerms,
       noWithdrawal: order.noWithdrawal,
       depositRequired: order.depositRequired,

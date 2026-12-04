@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { addToStyleAnyway } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
-import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { fitsDecimal, fromMinorUnits, toMinorUnits, type CurrencyCode, type MinorUnits } from '@nexus/factory-domain/core/money'
@@ -18,12 +18,16 @@ import type { PartyTaxMode } from '@nexus/factory-domain/parties/tax'
 import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
 import { Dec, HUNDRED, parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, type RequestContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
-import { onlyOverridable, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4a (A21); owr-s2-ov2a: onlyOverridable
+import { CHECK_ISSUE, onlyOverridable, OVERRIDE_ISSUE, OverrideNeededError, planStopIssues, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4a (A21); owr-s2-ov2a: onlyOverridable; owr-s2-ov3: the order's stops
 import { passPlanOverrides, planRefusal } from '../../../platform/overrides/overrides' // owr-s4-ov4a (A21; S2's ov3 reuses planRefusal)
 import { LINE_PASSABLE } from '../line-checks/overrides' // owr-s4-ov4a (A21)
+// owr-s2-ov3 (BLOCKS A15–A18): the customer's stops of a new order, passed with a reason by who may lift them.
+import { NOBODY_PASSES, ORDER_PASSABLE, ORDER_STOP_WORDS, orderStopCheck } from '@nexus/factory-domain/sales/orders/order-stops'
+import { reactivateInCommand } from '../../parties/parties'
+import { orderStopMayOf } from './order-stops'
 import { chainForQuote } from '../quotes/list-price'
 // B-W2b-325: the line rules (minimum order quantities).
 import { orderLineProblems } from '../line-checks/documents'
@@ -33,7 +37,7 @@ import { quoteRulesFor } from '../quotes/rules'
 import { partySnapshotsOf } from '../quotes/send'
 import { quotePartyOf, storedVat, type QuoteParty } from '../quotes/store'
 import { withCompanyTerms } from '../../parties/company-terms/in-force'
-import { assertOrderMayBeTaken } from '../../parties/holds/stops'
+import { orderTakingChecks } from '../../parties/holds/stops'
 import { termsForParty } from '../terms/terms'
 import { usableTerms } from '../terms/store'
 import { assertMay, officeContextOf } from './access'
@@ -67,10 +71,13 @@ export interface ManualUnit {
  * company and the customer. SalesOrder has no draft state: the draft is the screen's until "Confirm order", which sends
  * everything in ONE command; the preview prices it on the way (nothing written).
  *
- *   customer   a customer of the company (never BLOCKED or ARCHIVED) with a tax identity in force (the VAT of every line);
- *              its ORDERS contact, its default invoice and delivery addresses (both needed: the order freezes them as a
- *              send does), its library terms (B-W2a-19 `quoteDefaultsOf`: the printed name in the order's language) and
- *              its deposit (its own %, else its terms' order share, else the sales settings')
+ *   customer   a customer of the company with a tax identity in force (the VAT of every line); its ORDERS contact, its
+ *              default invoice and delivery addresses (the order freezes them as a send does), its library terms (B-W2a-19
+ *              `quoteDefaultsOf`: the printed name in the order's language) and its deposit (its own %, else its terms'
+ *              order share, else the sales settings'). owr-s2-ov3 (BLOCKS A15–A18; factory-domain sales/orders/order-stops):
+ *              a BLOCKED or ARCHIVED customer, a hold, a missing PO number and no delivery address are the kit's warnings,
+ *              passed with a reason by who may lift them (an archived customer is made active again in the command; the
+ *              delivery address then follows: shipTo JSON null); the invoice address stays needed
  *   lines      as for a quote line (orders/pricing.ts): style and active colourway of the company, sizes offered, the
  *              customer's list price unless a price (or a discount off it) is typed, costed from today's sheet
  *   made       numbered from the company's SALES_ORDER series, CONFIRMED (quoteVersionId null), the deposit request
@@ -112,6 +119,7 @@ export interface ManualPlan {
   readonly language: 'it' | 'en'
   readonly contactId: string | null
   readonly billTo: unknown
+  /** owr-s2-ov3 (BLOCKS A18): null — the delivery address follows (ADDRESS_LATER passed with a reason). */
   readonly shipTo: unknown
   readonly paymentTermsId: string | null
   readonly paymentTerms: string | null
@@ -128,9 +136,13 @@ export interface ManualPlan {
   readonly options?: ReadonlyMap<number, EntryOptions>
 }
 
-/** The order as it would be made, or the problems in words (by path). A party that cannot be quoted is a 409. */
-// B-W2b-303: exported for the sheet import's dry run (modules/sales/order-import: the same judgement as the apply).
-export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Date, picked: { id: string } | null): Promise<ManualPlan | Issue[]> {
+/**
+ * The order as it would be made, or the problems in words (by path). owr-s2-ov3 (BLOCKS A15–A18): the customer's stops are among the
+ * problems as the kit's (`override/<CODE>` for who may pass it — `context`, the person's rights — else `check/<CODE>`); passed with a
+ * reason (`body.override`) they are no problem (the command passes them: passPlanOverrides).
+ */
+// B-W2b-303: exported for the sheet import's dry run (modules/sales/order-import: the same judgement as the apply; no context: nobody passes).
+export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Date, picked: { id: string } | null, context: RequestContext | null = null): Promise<ManualPlan | Issue[]> {
   const today = businessDate(now)
   const issues: Issue[] = []
   const company = await db.company.findUnique({ where: { id: body.companyId }, select: { id: true, currency: true } })
@@ -139,9 +151,10 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   const party = await withCompanyTerms(db, await quotePartyOf(db, body.partyId, today, now), company.id)
   if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
   if (!party.isCustomer) return [{ path: 'body/partyId', message: 'Give the party the customer (or brand) role first.' }]
-  if (party.row.status === 'BLOCKED' || party.row.status === 'ARCHIVED') {
-    throw new DomainError('conflict', `${party.row.legalName} is ${party.row.status.toLowerCase()}: no order is taken from it until it is active again.`, [{ path: 'body/partyId', message: `The customer is ${party.row.status}.` }])
-  }
+  // owr-s2-ov3 (BLOCKS A15–A18): the customer's stops, each the kit's check (passable by who may lift it), said beside the rest.
+  const may = context ? orderStopMayOf(context, party.row, company.id) : NOBODY_PASSES
+  const stops: CheckResult[] = []
+  if (party.row.status === 'BLOCKED' || party.row.status === 'ARCHIVED') stops.push(orderStopCheck(party.row.status === 'BLOCKED' ? 'PARTY_BLOCKED' : 'PARTY_ARCHIVED', ORDER_STOP_WORDS.party(party.row.legalName, party.row.status), may))
   const treatment = decideTreatment(party)
   const taxMode = versionTaxModeOf(party.identity!.taxMode, party.viesValid)
 
@@ -159,15 +172,21 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   // B-W2b-F13b: an address a customer added in the portal is used once we approved it (the order keeps a snapshot: the API's).
   const checkWords = async (addressId: string | null) => (addressId ? addressUseProblem((await db.partyAddress.findUnique({ where: { id: addressId }, select: { approvalStatus: true } }))?.approvalStatus) : null)
   if (!snapshots.billTo) issues.push({ path: 'body/billToAddressId', message: billToAddressId ? ((await checkWords(billToAddressId)) ?? 'Not an active invoice address of this customer.') : 'The customer has no default invoice address: add one or choose it.' })
-  if (!snapshots.shipTo) issues.push({ path: 'body/shipToAddressId', message: shipToAddressId ? ((await checkWords(shipToAddressId)) ?? 'Not an active delivery address of this customer.') : 'The customer has no default delivery address: add one or choose it.' })
+  // owr-s2-ov3 (BLOCKS A18, A11): no delivery address chosen and no default one — "Address later" (ADDRESS_LATER): the order's
+  // delivery address follows (the shipment asks for it). An address chosen that cannot be used stays a problem in words.
+  if (!snapshots.shipTo) {
+    if (shipToAddressId === null) stops.push(orderStopCheck('ADDRESS_LATER', ORDER_STOP_WORDS.addressLater, may))
+    else issues.push({ path: 'body/shipToAddressId', message: (await checkWords(shipToAddressId)) ?? 'Not an active delivery address of this customer.' })
+  }
   const language = body.language ?? ((contact?.language ?? party.row.language) === 'it' ? 'it' : 'en')
 
   if (body.promiseDate && body.promiseDate < today) issues.push({ path: 'body/promiseDate', message: 'The promise date is today or later.' })
   if (body.requestedDate && body.requestedDate < today) issues.push({ path: 'body/requestedDate', message: 'The requested date is today or later.' })
   if (body.customerRef && body.customerRef.trim().length > MAX_TEXT.customerRef) issues.push({ path: 'body/customerRef', message: `At most ${MAX_TEXT.customerRef} characters.` })
-  // B-W2b-290 (SAL-023, SAL-013): no order while the customer is on hold for this company (409); its PO number where its terms require one.
-  const poMissing = await assertOrderMayBeTaken(db, { partyId: party.row.id, companyId: company.id }, body.customerRef)
-  if (poMissing) issues.push(poMissing)
+  // B-W2b-290 (SAL-023, SAL-013): the customer on hold for this company; its PO number where its terms require one. owr-s2-ov3 (BLOCKS
+  // A16, A17): both the kit's warnings now (ACCOUNT_ON_HOLD for parties.hold: the hold stays; PO_NUMBER_REQUIRED: made without one).
+  stops.push(...(await orderTakingChecks(db, { partyId: party.row.id, companyId: company.id }, body.customerRef, may)))
+  issues.push(...planStopIssues(stops, body.override))
   if (body.internalNote && body.internalNote.trim().length > MAX_TEXT.internalNote) issues.push({ path: 'body/internalNote', message: `At most ${MAX_TEXT.internalNote} characters.` })
 
   // The customer's commercial terms (B-W2a-19), or the terms chosen.
@@ -299,7 +318,7 @@ export async function previewManualOrder(caller: CommandCaller, body: ManualOrde
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const number = await nextNumberOf(client, body.companyId, businessDate(now))
-    const plan = await planManualOrder(client, body, now, picked)
+    const plan = await planManualOrder(client, body, now, picked, context) // owr-s2-ov3: the person's rights pass the customer's stops
     const problems = isIssueList(plan) ? [...plan] : []
     if (number === null) problems.push({ path: 'body/companyId', message: 'The company has no active SALES_ORDER number series: an administrator adds one under Numbering.' })
     if (isIssueList(plan)) return { ok: false, number, problems, order: null }
@@ -329,9 +348,23 @@ export async function previewManualOrder(caller: CommandCaller, body: ManualOrde
   })
 }
 
+/** owr-s2-ov3: the codes a manual order's command passes after its plan — S4's line stops (LINE_PASSABLE) and the order's own. */
+const ORDER_AND_LINE_PASSABLE: ReadonlySet<string> = new Set([...LINE_PASSABLE, ...ORDER_PASSABLE])
+
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
-// owr-s4-ov4a (the override kit): every problem `override/<CODE>` → the kit's 409 (its window asks why); else as before.
-const invalid = (issues: Issue[]): Error => planRefusal(issues, (all) => new ValidationError(all.length === 1 ? all[0]!.message : 'The order cannot be made like this.', all))
+/** owr-s2-ov3: a problem of the kit — `override/<CODE>` (may be passed) or `check/<CODE>` (a stop the person may not pass) — or null. */
+export const kitCheckOf = (issue: Issue): CheckResult | null => {
+  const overridable = issue.path.startsWith(OVERRIDE_ISSUE)
+  const prefix = overridable ? OVERRIDE_ISSUE : issue.path.startsWith(CHECK_ISSUE) ? CHECK_ISSUE : null
+  return prefix === null || issue.path.length === prefix.length ? null : { code: issue.path.slice(prefix.length), words: issue.message, overridable }
+}
+// owr-s4-ov4a (the override kit): every problem `override/<CODE>` → the kit's 409 (its window asks why); else as before. owr-s2-ov3: every
+// problem the kit's, one of them a `check/<CODE>` (a stop the person may not pass) → the kit's 409 too, naming every code (as a hold was).
+const invalid = (issues: Issue[]): Error =>
+  planRefusal(issues, (all) => {
+    const kit = all.map(kitCheckOf)
+    return kit.every((check) => check !== null) ? new OverrideNeededError(kit as CheckResult[]) : new ValidationError(all.length === 1 ? all[0]!.message : 'The order cannot be made like this.', all)
+  })
 
 /** orders.manage: "Confirm order" — the order typed by the office, made in ONE command (see the module's head). */
 export async function createManualOrder(caller: CommandCaller, body: ManualOrderBody, idempotencyKey?: string): Promise<{ order: OrderView }> {
@@ -352,9 +385,12 @@ export async function makeManualOrderInCommand(tools: CommandTools, body: Manual
   const today = businessDate(now)
   if (!(await hasOrderSeries(tx, body.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.')
   await addToStyleAnyway(tools, body.companyId, body.lines.map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.filter((row) => row.quantity > 0).map((row) => row.size) })), body.override) // owr-s4-ov4b (A20; S2's yes)
-  const plan = await planManualOrder(tx, body, now, picked)
+  const plan = await planManualOrder(tx, body, now, picked, tools.context) // owr-s2-ov3: the person's rights pass the customer's stops
   if (isIssueList(plan)) throw invalid(plan)
-  await passPlanOverrides(tools, body.override, LINE_PASSABLE) // owr-s4-ov4a (A21): the stops the plan let pass, in the audit
+  await passPlanOverrides(tools, body.override, ORDER_AND_LINE_PASSABLE) // owr-s4-ov4a (A21): the stops the plan let pass, in the audit; owr-s2-ov3: + the order's
+  // owr-s2-ov3 (BLOCKS A15): an archived customer passed (PARTY_ARCHIVED, parties.manage) is made active again first, as its own
+  // reactivation does (audit, party.status_changed; its required documents stay a stop).
+  if (plan.party.row.status === 'ARCHIVED') await reactivateInCommand(tools, plan.party.row.id)
   const id = newId()
   const number = await allocateNumber(tools, { companyId: body.companyId, kind: 'SALES_ORDER' }, { type: 'SalesOrder', id, date: today })
   const actorId = actorIdOf(tools)
@@ -395,7 +431,8 @@ export async function makeManualOrderInCommand(tools: CommandTools, body: Manual
       language: plan.language,
       taxMode: plan.taxMode,
       billTo: plan.billTo as Prisma.InputJsonValue,
-      shipTo: plan.shipTo as Prisma.InputJsonValue,
+      // owr-s2-ov3 (BLOCKS A18): "Address later" — written JSON null just below (factory-db exports Prisma's types, not its JsonNull).
+      shipTo: (plan.shipTo ?? {}) as Prisma.InputJsonValue,
       paymentTerms: plan.paymentTerms,
       paymentTermsId: plan.paymentTermsId,
       requestedDate: plan.requestedDate === null ? null : asDay(plan.requestedDate),
@@ -420,6 +457,9 @@ export async function makeManualOrderInCommand(tools: CommandTools, body: Manual
     },
     select: { id: true },
   })
+  // owr-s2-ov3 (BLOCKS A18, A11): the order's delivery address is still to follow (ADDRESS_LATER passed): JSON null, in SQL (the column
+  // is NOT NULL: JSON 'null' is its "none yet"); the shipment asks for an address, the amendment sets it (shipToAddressId).
+  if (plan.shipTo === null) await tx.$executeRaw`UPDATE "SalesOrder" SET "shipTo" = 'null'::jsonb WHERE "id" = ${id}::uuid`
   const optionsWritten: { lineId: string; options: EntryOptions }[] = []
   for (const [index, line] of plan.priced.lines.entries()) {
     const lineId = newId()

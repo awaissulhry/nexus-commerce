@@ -758,7 +758,7 @@ export function nextStep(order: Order, can: OrderAbilities): NextStep {
   if (isShippedInFull(order)) return { kind: 'close', held: closeHeld(order, can) } // F-SA-201
   if (isFinal(order)) return { kind: null, held: null }
   // F-OP-121: ready (or partly shipped) with released garments not shipped yet, and the right to make a shipment: Create shipment….
-  if ((order.status === 'READY' || order.status === 'PARTLY_SHIPPED') && mayCreateShipment(order, can)) return { kind: 'createShipment', held: null }
+  if ((order.status === 'READY' || order.status === 'PARTLY_SHIPPED') && mayCreateShipment(order, can)) return { kind: 'createShipment', held: shipToFollows(order) ? phrase('ship.create.held.shipToFollows') : null } // owr-s2-ov3 (BLOCKS A18)
   return { kind: 'changePromise', held: can.manage ? null : phrase('held.noManage') }
 }
 
@@ -781,7 +781,8 @@ export function bandStepOf(order: Order, can: OrderAbilities, readOnly: boolean,
   // In production → none, Ready to ship → Ship…, a leg on its way → It arrived, at our warehouse → Send on (S3's windows).
   const life = lifeOfOrder(order, legs)
   const act = orderActOf({ life: life.life, note: life.note, may: { print: !!can.printStart, ship: (can.createShipment || !!can.planShipping) && readyToShipOf(order.progress) > 0 }, legs, printed: printedOnceOf(order.chain) /* owr-s2-39a → owr-s2-reprint: the ONE first-print fact (chain.printedAt) */ })
-  if (act && act.act !== 'CONFIRM') return { kind: ACT_STEP[act.act], held: null, ...(act.shipmentId ? { shipmentId: act.shipmentId } : {}) }
+  // owr-s2-ov3 (BLOCKS A18): Ship… waits in words while the delivery address is to follow (Order facts › Ship to gives it first).
+  if (act && act.act !== 'CONFIRM') return { kind: ACT_STEP[act.act], held: act.act === 'SHIP' && shipToFollows(order) ? phrase('ship.create.held.shipToFollows') : null, ...(act.shipmentId ? { shipmentId: act.shipmentId } : {}) }
   // Shipped or delivered (not waiting at our warehouse): closing it stays the next step (today's Close order…, held until settled).
   if (isShippedInFull(order) && life.life !== 'AT_OUR_WAREHOUSE') return { kind: 'close', held: closeHeld(order, can) }
   return NO_STEP
@@ -1158,6 +1159,13 @@ export function romeToday(now: Date = new Date()): string {
 // reads this too). Until the server sends it: today's rule (released more than shipped).
 export const mayCreateShipment = (order: Pick<Order, 'status' | 'progress'>, can: Pick<OrderAbilities, 'createShipment'>): boolean =>
   can.createShipment && order.status !== 'CANCELLED' && order.status !== 'CLOSED' && readyToShipOf(order.progress) > 0
+
+/**
+ * owr-s2-ov3 (BLOCKS A18): the order was made with its delivery address to follow ("Address later": the read's shipTo is null; undefined
+ * is an older read that does not send it). Create shipment… waits for it in words — the New shipment takes the order's address, so
+ * Order facts › Ship to gives it first (the API refuses the shipment in words too).
+ */
+export const shipToFollows = (order: Pick<Order, 'shipTo'>): boolean => order.shipTo === null
 
 /** F-OS-102 (L9): the garments that could go on a new shipment now — the server's `readyNow` (B-OS-002), else today's released − shipped. */
 export const readyToShipOf = (progress: Pick<Order['progress'], 'readyNow' | 'released' | 'shipped'>): number => (progress.readyNow !== undefined ? progress.readyNow : progress.released - progress.shipped)

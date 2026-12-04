@@ -1,5 +1,5 @@
 import type { Order } from '../../api'
-import { createShipmentHref, isFinal, mayCreateShipment, type OrderAbilities, type Phrase } from '../../model'
+import { createShipmentHref, isFinal, mayCreateShipment, shipToFollows, type OrderAbilities, type Phrase } from '../../model'
 import type { DeliveryRow } from './delivered/api'
 import type { ShipmentRow, WhereModel } from './where'
 import { word, wordOf, type ShipWord } from './word'
@@ -29,8 +29,10 @@ export type CreateDoor =
   | { readonly kind: 'open'; readonly inPlace: boolean; readonly href: string }
   | { readonly kind: 'held'; readonly words: ShipWord }
 
-export function createDoorOf(order: Pick<Order, 'id' | 'status' | 'progress'>, can: Pick<OrderAbilities, 'createShipment'>, where: Pick<WhereModel, 'mode' | 'allOut' | 'totals' | 'stillToShip'>, prefix: string, inPlace: boolean): CreateDoor {
+export function createDoorOf(order: Pick<Order, 'id' | 'status' | 'progress' | 'shipTo'>, can: Pick<OrderAbilities, 'createShipment'>, where: Pick<WhereModel, 'mode' | 'allOut' | 'totals' | 'stillToShip'>, prefix: string, inPlace: boolean): CreateDoor {
   if (!can.createShipment) return { kind: 'hidden' }
+  // owr-s2-ov3 (BLOCKS A18): garments wait to ship, the delivery address is still to follow — held in words until Ship to gives it.
+  if (mayCreateShipment(order, can) && shipToFollows(order)) return { kind: 'held', words: wordOf('orders', 'ship.create.held.shipToFollows') }
   if (mayCreateShipment(order, can)) return { kind: 'open', inPlace, href: createShipmentHref(prefix, order.id) }
   return { kind: 'held', words: createHeldWords(order, where) }
 }
