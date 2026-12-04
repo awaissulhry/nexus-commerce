@@ -40,6 +40,7 @@ import { useFilesTabActs, type FilesTabPort, type PortalFilesSide } from './file
 import { useMockupBig } from './mockup-big'
 import { useMockupSheets } from './mockup-sheets'
 import { askOnRequest, downloadRequestFilesZip, fetchRequestAsks, mayAddRequestFile, requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from './request-look'
+import { requestPriceToSet, requestWaitingLinesOf } from './request-look' // owr-s1-p4 (FINISH PORTAL H5 + H6)
 import { AsksChangesWindow } from './view/AsksChangesWindow'
 import { useOrderWords } from './words'
 import { BOOK_NS } from '../book/model'
@@ -255,7 +256,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       add: async (file, place, name) => {
         const contentType = file.type || 'application/octet-stream'
         const bytes = await file.arrayBuffer()
-        const { file: announced, upload } = await draftPort.announceFile(id, { part: 'REFERENCE', ...(place.lineId ? { lineId: place.lineId } : {}), originalName: name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, newIdempotencyKey())
+        // owr-s1-p4 (FINISH PORTAL H6): "Attach a mockup" files the line's LOGO (its mockup on the page: request-look mockupsOf).
+        const { file: announced, upload } = await draftPort.announceFile(id, { part: place.mockup && place.lineId ? 'LOGO' : 'REFERENCE', ...(place.lineId ? { lineId: place.lineId } : {}), originalName: name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, newIdempotencyKey())
         await putToStore(upload, new Blob([bytes], { type: contentType }))
         await draftPort.completeFile(id, announced.id, newIdempotencyKey())
       },
@@ -295,7 +297,10 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     return () => controller.abort()
   }, [changesOpen, sentNow, log])
   const designerHelps = record?.request.designerHelps ?? false // owr-s1-p2 (FINISH PORTAL H9)
-  const waiting = useMemo(() => (shown ? requestWaitRowsOf({ status: shown.status, asks: side.asks, filesHref: `${href}?tab=files`, designerHelps }, words) : { you: [], factory: [] }), [shown, side, href, words, designerHelps])
+  // owr-s1-p4 (FINISH PORTAL H5 + H6): the lines that wait for a mockup or the sizes; a Sent order's line with no price (a price holder).
+  const waitingLines = useMemo(() => (record ? requestWaitingLinesOf(record, orderLines) : []), [record, orderLines])
+  const priceToSet = (shown?.seesPrices ?? false) && record !== null && requestPriceToSet(record)
+  const waiting = useMemo(() => (shown ? requestWaitRowsOf({ status: shown.status, asks: side.asks, filesHref: `${href}?tab=files`, designerHelps, waitingLines: waitingLines.length, priceToSet }, words) : { you: [], factory: [] }), [shown, side, href, words, designerHelps, waitingLines, priceToSet])
   const moneyPages = (shown?.seesPrices ?? false) && can('portal.salesOrders.view') // the confirmed order's rule: Agreed prices, Prices
   const remake = record?.request.remakeOf ? { href: recordHref(frame.prefix, record.request.remakeOf.id, 'overview'), name: record.request.remakeOf.yourNumber.words[locale] } : null
   // ---- end owr-portal-fb
@@ -356,6 +361,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             currency: record.request.currency,
             remake,
             designerHelps, // owr-s1-p2
+            waitingLines, // owr-s1-p4
+            ...(record.request.productionLevel ? { productionLevel: record.request.productionLevel } : {}), // owr-s1-p4
             agreedHref: moneyPages ? `${frame.prefix}/agreed-prices` : null,
             pricesHref: moneyPages ? `${frame.prefix}/prices` : null,
             sheets,

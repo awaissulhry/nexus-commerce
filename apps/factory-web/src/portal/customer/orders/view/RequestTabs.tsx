@@ -13,6 +13,8 @@ import { todayIn } from '../../../../lib/order-draft/model'
 import type { OrderLine, PortalFileAsk } from '../api'
 import type { OrderBookModel } from '../book-doors'
 import { filesAnswerOf, type FilesActs, type FilesActsModel } from '../files-tab'
+import type { WaitingLine } from '../line-waits' // owr-s1-p4
+import type { ProductionShareLevel } from '@nexus/factory-domain/production-brand/levels' // owr-s1-p4
 import type { LifeStepModel } from '../overview/look'
 import { usePageWords } from '../page-words'
 import { requestWhereOf } from '../request-look'
@@ -58,6 +60,10 @@ export interface RequestLook {
   readonly remake: { readonly href: string; readonly name: string } | null
   /** owr-s1-p2 (FINISH PORTAL H9): the customer's Factory designer helps (the read's `designerHelps`). */
   readonly designerHelps?: boolean
+  /** owr-s1-p4 (FINISH PORTAL H6): the lines that wait for a mockup or the sizes (requestWaitingLinesOf). */
+  readonly waitingLines?: readonly WaitingLine[]
+  /** owr-s1-p4: the customer's share level (the read's); absent: an older answer (nothing hidden). */
+  readonly productionLevel?: ProductionShareLevel
   /** Linked records › Agreed prices and Money › Price check › Open Prices (price holders who read orders); null: no door. */
   readonly agreedHref: string | null
   readonly pricesHref: string | null
@@ -116,11 +122,12 @@ export function RequestOverview({ frame, look, href, prefix, written, actions }:
     next: draft ? page('request.look.nextDraft') : t('look.next.sent'),
     facts: { pieces: frame.pieces, promised: '—', open },
     lines: look.lines,
-    // P/rec.js pieceWhere: before the factory confirms, every line is "Not started".
-    where: () => ({ words: t('look.place.notStarted'), tone: 'neutral' }),
+    // P/rec.js pieceWhere: before the factory confirms, every line is "Not started". owr-s1-p4 (owr-portal-fb's ask): at the share level
+    // Status no "Progress by line", as on the confirmed order (OverviewTab statusLevel).
+    where: look.productionLevel === 'STATUS' ? null : () => ({ words: t('look.place.notStarted'), tone: 'neutral' }),
     failed: null,
     linesHref: `${href}?tab=lines`,
-    info: t('look.where.info'),
+    info: t(look.productionLevel === 'STATUS' ? 'look.where.infoStatus' : 'look.where.info'),
     sheets: look.sheets ?? null,
     tiles: null,
   }
@@ -217,11 +224,11 @@ export function RequestShipments({ lines, moneyHref }: { lines: readonly OrderLi
 }
 
 /** Files (H8; P/files.js:23-45): the confirmed order's Files tab on the request's own files and asks; a file opens in the ONE viewer. */
-export function RequestFiles({ title, lines, files, actions }: { title: string; lines: readonly OrderLine[]; files: RequestFilesModel; actions?: RequestTabActions }): ReactNode {
+export function RequestFiles({ title, lines, files, waiting = [], actions }: { title: string; lines: readonly OrderLine[]; files: RequestFilesModel; /** owr-s1-p4 (H6) */ waiting?: readonly WaitingLine[]; actions?: RequestTabActions }): ReactNode {
   const page = usePageWords()
   const total = files.read.total
   const acts = files.acts
-  const answer = filesAnswerOf(total, files.asks)
+  const answer = filesAnswerOf(total, files.asks, waiting.length) // owr-s1-p4: a line that waits waits too (P/files.js:41)
   const sentence =
     total === 0 && answer.open === 0 ? (
       rich(page('filesTab.answer.none'))
@@ -253,7 +260,7 @@ export function RequestFiles({ title, lines, files, actions }: { title: string; 
       <AnswerLine icon={<FileText aria-hidden />} tone={answer.tone}>
         {sentence}
       </AnswerLine>
-      <Waiting asks={files.asks} acts={acts} actions={actions} />
+      <Waiting asks={files.asks} lines={waiting} acts={acts} actions={actions} />
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
         {total > 0 ? <OrderFilesBody model={{ read: files.read, problem: null, selected: [], canShare: false, face: 'customer', viewer: files.viewer }} party={null} actions={actions?.files} /> : null}
         {acts?.said ? (

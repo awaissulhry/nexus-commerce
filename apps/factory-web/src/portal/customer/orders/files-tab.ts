@@ -163,7 +163,7 @@ export interface FilesActs {
  */
 export interface FilesTabPort {
   readonly ask: (body: { what: string; dueOn?: string }, idempotencyKey: string) => Promise<unknown>
-  readonly add: (file: File, place: { readonly group: 'ORDER' | 'LINES'; readonly lineId: string | null }, name: string) => Promise<void>
+  readonly add: (file: File, place: { readonly group: 'ORDER' | 'LINES'; readonly lineId: string | null; /** owr-s1-p4: the line's mockup. */ readonly mockup?: boolean }, name: string) => Promise<void>
   readonly zip: (() => Promise<{ bytes: Uint8Array; fileName: string | null }>) | null
 }
 
@@ -231,7 +231,7 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     if (problem || !file) return setWin({ ...win, problem: problem ?? 'needFile' })
     setWin({ ...win, busy: true, problem: null, failed: false })
     try {
-      if (port) await port.add(file, { group: win.group, lineId: win.group === 'LINES' ? win.lineId : null }, addNameOf(win.name, file))
+      if (port) await port.add(file, { group: win.group, lineId: win.group === 'LINES' ? win.lineId : null, ...(win.mockup && win.group === 'LINES' ? { mockup: true } : {}) /* owr-s1-p4 */ }, addNameOf(win.name, file))
       else {
         const bytes = await file.arrayBuffer()
         const contentType = file.type || 'application/octet-stream'
@@ -257,7 +257,7 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     },
     // owr-s1-p3 (FINISH PORTAL H6): the same window, set to the line; the file goes as its mockup (moving it to another place drops that).
     onAttachMockup: (lineId) => {
-      if (held || !may.add || port) return
+      if (held || !may.add) return
       picked.current = null
       setSaid(null)
       setWin({ fileName: null, name: '', group: 'LINES', lineId, busy: false, problem: null, failed: false, mockup: true })
