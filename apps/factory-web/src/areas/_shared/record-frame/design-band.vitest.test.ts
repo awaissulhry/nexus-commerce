@@ -143,7 +143,8 @@ describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
   it('the Draft/Sent page: the design band; Order facts holds its ⓘ and More ▾ only for the act the page gives (no Print, no Keyboard line), Live in Where it is now', () => {
     // owr-b-3 (pin moved): `doorsOnPage` — the design band draws none of those doors itself.
     const draft = read('../../sales/orders/draft/view/OfficeDraftView.tsx')
-    expect(draft).toContain('...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name }')
+    // owr-b-73 (END RUN 10 row 8; pin moved): owr-s2-f1 (#2624) adds the Draft / Sent band flags as the band's meta after `ref`.
+    expect(draft).toContain('...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name, ...(bandTags.length > 0 ? { meta: <BandTags tags={bandTags} /> } : {}) }')
     expect(draft).toContain("<BandDoorsContext.Provider value={{ live: shellSlot.status, more: bandMore, moreLabel: to('record.more') }}>")
     expect(draft).toContain("const bandMore: MenuItemDef[] = record.request.status === 'SENT' && model.mayStyles ? [{ id: 'style-draft', label: f('owr.styleDraft.make'), onSelect: () => actions?.style?.onOpen?.() }] : []")
     const overview = read('../../sales/orders/draft/view/DraftOverview.tsx')
