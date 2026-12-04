@@ -15,6 +15,7 @@ import { processFiles, type FilesRuntime } from '../../../platform/files/service
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { partnerUploader } from '../../../platform/threads/partner/service'
 import { writeQuietLineAfter } from '../../../platform/threads/quiet-lines'
+import { quietText } from '@nexus/factory-domain/threads/quiet-lines' // owr-s2-c6: S1's args, cut to 100 characters
 // S2's order zip: its limits and words (imported, never copied); the repository's own zip writer (accounting/guest/zip.ts).
 import { writeZip, type ZipEntry } from '../../accounting/guest/zip'
 import { ORDER_ZIP_LIMITS, ZIP_EMPTY_WORDS, ZIP_TOO_BIG_WORDS } from '../orders/files-zip'
@@ -201,7 +202,7 @@ export async function completeOrderFile(files: FilesRuntime, app: FastifyInstanc
     return null
   })
   // A file both sides open speaks in the order's chat (a quiet line, as the tenant's system right after).
-  await writeQuietLineAfter(request, reader.session.tenantId, { record: { type: 'SalesOrder', id: order.id }, by: 'CUSTOMER', eventKey: 'quiet.fileShared', eventArgs: { fileId } })
+  await writeQuietLineAfter(request, reader.session.tenantId, { record: { type: 'SalesOrder', id: order.id }, by: 'CUSTOMER', eventKey: 'quiet.fileShared', eventArgs: { fileId, fileName: quietText(before.originalName) } })
   const done = await uploader.withClient((client) => client.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: FILE_COLUMNS }))
   return { file: fileView(done) }
 }

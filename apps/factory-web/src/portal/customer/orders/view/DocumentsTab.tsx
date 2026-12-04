@@ -92,6 +92,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
             party={null}
             actions={{
               onRetry: actions?.onRetryFiles,
+              onOrderMessage: actions?.onOrderMessage, // owr-s2-c6: "Show in the chat" on a file that came with a message
               onOrderOpen: (fileId) => {
                 const file = read ? orderFilesOf(read).find((entry) => entry.id === fileId) : undefined
                 if (file) actions?.onOpenOrderFile?.({ fileId, name: file.name, contentType: file.contentType, library: library.has(fileId) })

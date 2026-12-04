@@ -798,6 +798,8 @@ export const orderFilesSchema = z.object({
           at: z.string(),
           from: z.object({ type: z.string(), id: z.string(), label: z.string().nullable() }),
           line: z.object({ id: z.string(), seq: z.number() }).nullable(),
+          /** owr-s2-c6: the chat message this file came with (the customer reads it); null / absent: none. */
+          inThread: z.object({ messageId: z.string() }).nullable().optional(),
         }),
       ),
     }),

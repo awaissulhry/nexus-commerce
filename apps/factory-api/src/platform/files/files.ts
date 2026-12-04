@@ -16,6 +16,7 @@ import { resolveRecord } from '../threads/records' // B-TH-003 (B-TH-029's recor
 import { mayOnThread } from '../threads/records' // owr-s1-2: the group wall on a group's files for a portal reader too
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall' // owr-s1-2
 import { writeQuietLine } from '../threads/quiet-lines' // owb- (F1): a file shared with the customer speaks one quiet line
+import { quietText } from '@nexus/factory-domain/threads/quiet-lines' // owr-s2-c6: S1's args, cut to 100 characters
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
 import {
@@ -1090,7 +1091,7 @@ export async function setVisibility(
       // owb- (F1, S2's ask 13:40; design § 5zi F quiet lines): a file of an order (or of a Sent order) that the customer can open now
       // writes ONE quiet line in that order's chat — only when it GAINS the customer; an office-only, priced or floor-only change says nothing.
       if (isQuietFileRecord(row.recordType) && !before.visibility.includes('PARTNER') && row.visibility.includes('PARTNER')) {
-        await writeQuietLine(tools, { record: { type: row.recordType, id: row.recordId }, actorId: context.audience === 'office' ? context.actorId : null, eventKey: 'quiet.fileShared', eventArgs: { fileId } })
+        await writeQuietLine(tools, { record: { type: row.recordType, id: row.recordId }, actorId: context.audience === 'office' ? context.actorId : null, eventKey: 'quiet.fileShared', eventArgs: { fileId, fileName: quietText(row.originalName) } }) // owr-s2-c6: P files.js:85 "added a file: X"
       }
       return viewOf(row)
     },

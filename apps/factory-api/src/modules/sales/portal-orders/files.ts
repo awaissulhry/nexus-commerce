@@ -79,6 +79,11 @@ export interface PortalOrderFile {
   readonly at: Date
   readonly from: { readonly type: string; readonly id: string; readonly label: string | null }
   readonly line: { readonly id: string; readonly seq: number } | null
+  /**
+   * owr-s2-c6 (CHAT row 11, S1's "Show in the chat"; P dl.js:80): the message of the order's chat this file came with — one the
+   * customer reads (shared with it, not held); null: none (a file added outside the chat, a line's file, a library document).
+   */
+  readonly inThread: { readonly messageId: string } | null
 }
 
 /**
@@ -158,7 +163,23 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
       at: file.availableAt ?? file.createdAt,
       from: { type: file.recordType, id: file.recordId, label: line ? (orderLabel ? `${orderLabel} · ${line.seq}` : String(line.seq)) : orderLabel },
       line: line ? { id: line.id, seq: line.seq } : null,
+      inThread: null,
     })
+  }
+  // owr-s2-c6: a file of the order that came with a message of its chat — the customer's own read (row-level security: the party's
+  // shared messages only; a held mail never), the first message that carries it.
+  const orderFileIds = [...byId.values()].filter((file) => file.from.type === 'SalesOrder').map((file) => file.id)
+  if (orderFileIds.length > 0) {
+    const carried = await request.withClient(async (client) => {
+      const thread = await client.thread.findFirst({ where: { recordType: 'SalesOrder', recordId: order.id, partyId: reader.session.partyId }, select: { id: true } })
+      return thread ? client.message.findMany({ where: { threadId: thread.id, audience: 'PARTNER', partyId: reader.session.partyId, held: false, attachmentFileIds: { hasSome: orderFileIds } }, select: { id: true, attachmentFileIds: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] }) : []
+    })
+    const messageOf = new Map<string, string>()
+    for (const message of carried) for (const fileId of message.attachmentFileIds) if (!messageOf.has(fileId)) messageOf.set(fileId, message.id)
+    for (const [fileId, file] of byId) {
+      const messageId = messageOf.get(fileId)
+      if (messageId) byId.set(fileId, { ...file, inThread: { messageId } })
+    }
   }
   // The order's entries of the customer-documents library (by the person's own document rights; walled there too).
   const library = await readLibrary(app, request, now)
@@ -181,6 +202,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
         at: entry.date,
         from: { type: entry.for?.type ?? 'SalesOrder', id: entry.for?.id ?? order.id, label: entry.for?.label ?? orderLabel },
         line: null,
+        inThread: null,
       })
     }
   }
@@ -262,6 +284,8 @@ export const portalOrderFilesContract = defineContract({
               at: instant(),
               from: output({ type: z.string(), id: id(), label: z.string().nullable() }),
               line: output({ id: id(), seq: z.number().int() }).nullable(),
+              /** owr-s2-c6: the chat message this file came with (the customer reads it); null: none. */
+              inThread: output({ messageId: id() }).nullable(),
             }),
           ),
         }),
