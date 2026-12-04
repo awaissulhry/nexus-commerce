@@ -402,7 +402,8 @@
       "late_other": "{count} days late",
       "byName": "asked by {name}",
       "noMockup": "no mockup yet",
-      "attach": "Attach a mockup"
+      "attach": "Attach a mockup",
+      "sizesLater": "sizes come later"
     },
     "files": {
       "title": "Files",

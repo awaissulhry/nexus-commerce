@@ -1066,7 +1066,8 @@
       "restPart": "The rest of the payment is part paid",
       "told": "The factory checks the payment you told us about",
       "claimReturn": "The factory looks at your return",
-      "claimComplaint": "The factory looks at your complaint"
+      "claimComplaint": "The factory looks at your complaint",
+      "priceToSet": "The factory still sets a price"
     },
     "dates": {
       "title": "Next dates",
