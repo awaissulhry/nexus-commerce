@@ -6,7 +6,7 @@ import { linkPermissions } from '../links/purposes'
 import { APPROVAL_KINDS, APPROVAL_RECORD_TYPES, COUNTER_OFFER_RECORD, KIND_RULES, kindsFor, REPROMISE_RECORD, SAMPLE_ROUND_RECORD, SAMPLE_SWATCH_RECORD, type ApprovalKind } from './kinds'
 import { APPROVAL_MAIL_TEMPLATES, officeApprovalsMail, receiptMail, requestMail } from './mail'
 import { PARTNERS_APPROVALS_PERMISSIONS, PORTAL_APPROVALS_PERMISSIONS } from './permissions'
-import { answerHeld, answerProblems, approvalMailKey, askProblems, asksForDecision, decidedWords, dueAtFor, expiryDue, markupDraftProblems, readApprovalMailKey, withdrawProblem } from './rules'
+import { answeredLate, answerHeld, approvalLinkExpiresAt, REPLACES_WAITING, replacesWaitingCheck, answerProblems, approvalMailKey, askProblems, asksForDecision, decidedWords, dueAtFor, markupDraftProblems, readApprovalMailKey, withdrawProblem } from './rules'
 // B-PR-24
 import { grantProblem, OVERRIDE_TASK_KIND, overridePlan, REVERSE_EFFECTS, reverseVerdict, type ReverseFacts } from '../production-brand/override'
 import { APPROVAL_TASK_KINDS } from '../approvals/rules'
@@ -61,17 +61,25 @@ describe('approval requests to partners (B-W2b-184)', () => {
     expect(answerProblems({ kind: 'SIGNATURE', decision: 'APPROVED', answer: null, typedName: 'A' }).map((issue) => issue.path)).toEqual(['body/typedName'])
   })
 
-  it('answer only an OPEN request before its due time; withdraw only an open one; expire it once due', () => {
+  it('owr-ov-a7 (BLOCKS A50): answer an OPEN request, also after its due day (marked late); withdraw only an open one; an expired one stays closed', () => {
     const open = { status: 'OPEN' as const, dueAt: new Date(NOW.getTime() + DAY), answeredAt: null, withdrawnAt: null }
-    expect(answerHeld(open, NOW)).toBeNull()
-    expect(answerHeld({ ...open, dueAt: NOW }, NOW)).toMatch(/passed/)
-    expect(answerHeld({ ...open, status: 'APPROVED', answeredAt: NOW }, NOW, 'it')).toBe('Questa richiesta ha già una risposta.')
-    expect(answerHeld({ ...open, status: 'WITHDRAWN', withdrawnAt: NOW }, NOW)).toMatch(/withdrawn/)
+    expect(answerHeld(open)).toBeNull()
+    expect(answerHeld({ ...open, dueAt: new Date(NOW.getTime() - DAY) })).toBeNull()
+    expect(answerHeld({ ...open, status: 'EXPIRED' })).toMatch(/passed/)
+    expect(answerHeld({ ...open, status: 'APPROVED', answeredAt: NOW }, 'it')).toBe('Questa richiesta ha già una risposta.')
+    expect(answerHeld({ ...open, status: 'WITHDRAWN', withdrawnAt: NOW })).toMatch(/withdrawn/)
     expect(withdrawProblem('OPEN')).toBeNull()
     expect(withdrawProblem('APPROVED_WITH_CHANGES')).toMatch(/approved with changes/)
-    expect(expiryDue(open, NOW)).toBe(false)
-    expect(expiryDue({ status: 'OPEN', dueAt: NOW }, NOW)).toBe(true)
-    expect(expiryDue({ status: 'REFUSED', dueAt: NOW }, NOW)).toBe(false)
+    expect(answeredLate({ dueAt: NOW, answeredAt: new Date(NOW.getTime() + 1) })).toBe(true)
+    expect(answeredLate({ dueAt: NOW, answeredAt: NOW })).toBe(false)
+    expect(answeredLate({ dueAt: NOW, answeredAt: null })).toBe(false)
+    // The link outlives the due day: the APPROVAL link's longest life (60 days), past every kind's longest due (60 days).
+    expect(approvalLinkExpiresAt(NOW).getTime() - NOW.getTime()).toBe(60 * DAY)
+  })
+
+  it('owr-ov-a7 (BLOCKS A47): another request while one waits is a warning passed with a reason', () => {
+    expect(replacesWaitingCheck('ARTWORK', 1)).toEqual({ code: REPLACES_WAITING, words: expect.stringMatching(/waits on this record already: sending this one withdraws it\./), overridable: true })
+    expect(replacesWaitingCheck('ARTWORK', 2).words).toMatch(/^2 open .* withdraws them\.$/)
   })
 
   it('check a photo markup: marks in 0..1, a page on a PDF only, never on another kind of file', () => {
