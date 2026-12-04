@@ -48,17 +48,8 @@ export function saveText(name: string, text: string, type = 'text/csv;charset=ut
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** Saves bytes the page read (a document from the store) under their name. */
-export function saveBytes(name: string, bytes: Uint8Array, type = 'application/octet-stream'): void {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
+/** owr-s4-f2b: moved to lib (the office's mockup viewer reads it too); still exported here for the portal's own imports. */
+export { saveBytes } from '../../../lib/order-lines/save-bytes'
 
 /** Opens an address in a new tab from an answer that came later (the tab is opened first, so no blocker stops it). */
 export function openLater(): { go: (url: string) => void; fail: () => void } {

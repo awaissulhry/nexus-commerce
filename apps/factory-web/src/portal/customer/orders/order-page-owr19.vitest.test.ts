@@ -7,7 +7,7 @@ import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { orderLineSchema, type OrderLine, type OrderRecord } from './api'
 import { dayAt, orderRecord, PREFIX, progressRead, requestsOf, shipmentsRead } from './design-data'
-import { typeOfName, viewerFileOf } from './mockup-big'
+import { typeOfName, viewerFileOf } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b: moved to lib
 import { orderLineRowsOf } from './order-lines'
 import { WhereLook, type WhereLookModel } from './view/overview/LookWhere'
 import { LinesTab } from './view/LinesTab'
@@ -167,7 +167,7 @@ describe('owr-s2-19 step 2 — the ONE file viewer (S1’s), read through the fi
   })
 
   it('the hook: the file’s facts by GET /files/:fileId, the bytes by …/download (the 60-second address), one opening at a time', () => {
-    const hook = read('./mockup-big.ts')
+    const hook = read('../../../lib/order-lines/mockup-big.ts') // owr-s4-f2b: moved to lib
     expect(hook).toContain('api.get(`/files/${encodeURIComponent(fileId)}`, { schema: metaSchema })')
     expect(hook).toContain('const { download } = await downloadLink(api, fileId)')
     expect(hook).toContain('const still = () => ticket.current === mine')
