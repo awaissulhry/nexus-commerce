@@ -123,7 +123,9 @@ describe('the Products list range and Price against cost read the one price func
       ['SEED-C1', 'Cowhide', 1, 405],
       ['SEED-C1', 'Cowhide', 51, 395],
     ])
-    for (const row of pac.rows) expect(Object.keys(row).sort()).toEqual(['cost', 'customer', 'earned', 'flag', 'marginPct', 'material', 'minQty', 'price'])
+    // owr-s4-f2 (#2675, PRODUCTS row 10; pin moved): + `offer` — an offered price says so (its "offer" tag): 405.00 is agreed, 395.00 offered.
+    for (const row of pac.rows) expect(Object.keys(row).sort()).toEqual(['cost', 'customer', 'earned', 'flag', 'marginPct', 'material', 'minQty', 'offer', 'price'])
+    expect(pac.rows.map((row: Json) => row.offer)).toEqual([false, true])
   })
 
   it('a person limited to another customer never reads P1\'s agreed prices (the brand wall)', async () => {
