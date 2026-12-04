@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { GRAINS } from '@nexus/factory-domain/auth/grains/grains'
 import { NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
 import { ROW_ACTIONS } from '@nexus/factory-domain/imports/importer'
@@ -16,7 +16,8 @@ import { presignedView } from '../files/contract'
  */
 
 const issue = z.object({ path: z.string(), message: z.string() })
-const rowIssue = z.object({ column: z.string().optional(), message: z.string() })
+// owr-b-67 (BLOCKS.md A7): a warning carries its code and `overridable: true` (factory-domain imports/importer.ts RowIssue).
+const rowIssue = z.object({ column: z.string().optional(), message: z.string(), code: z.string().optional(), overridable: z.boolean().optional() })
 const mapping = z.record(z.string().min(1).max(200), z.string().max(64).nullable())
 
 export const jobView = output({
@@ -40,6 +41,11 @@ export const jobView = output({
   updateCount: z.number().int(),
   unchangedCount: z.number().int(),
   errorCount: z.number().int(),
+  /** owr-b-67 (A7): planned rows with a warning — written only with "Import anyway…" (the override), else skipped (needs_override). */
+  warningCount: z.number().int(),
+  /** owr-b-67: the override given when the apply was asked (the codes it passes; the reason); none: [] and null. */
+  overrideCodes: z.array(z.string()),
+  overrideReason: z.string().nullable(),
   appliedCount: z.number().int(),
   skippedCount: z.number().int(),
   issues: z.array(issue).nullable(),
@@ -62,6 +68,8 @@ export const rowView = output({
   key: z.string().nullable(),
   recordId: id().nullable(),
   errors: z.array(rowIssue).nullable(),
+  /** owr-b-67 (A7): a planned row's warnings (each with its code): written only when the job's override names them. */
+  warnings: z.array(rowIssue).nullable(),
   /** UPDATE: the current values of the columns that change (money only with its grain). */
   before: grainedJson(),
   /** CREATE: every given value; UPDATE: the new values (money only with its grain). */
@@ -149,6 +157,8 @@ export const listRowsContract = defineContract({
   querystring: input({
     action: z.enum(ROW_ACTIONS).optional(),
     outcome: z.enum(ROW_OUTCOMES).optional(),
+    /** owr-b-67 (A7): only the rows that carry a warning. */
+    warned: z.enum(['true']).optional(),
     /** Rows after this row number (paging, in sheet order). */
     after: z.coerce.number().int().min(0).optional(),
     limit: z.coerce.number().int().min(1).max(500).optional(),
@@ -161,7 +171,8 @@ export const errorsFileContract = defineContract({ params: importParams, respons
 
 export const applyImportContract = defineContract({
   params: importParams,
-  body: input({ version: z.number().int().min(1) }),
+  // owr-b-67 (BLOCKS.md A7): "Import anyway…" — the override (the kit's field) that lets the warned rows be written too; kept on the job.
+  body: input({ version: z.number().int().min(1), override: overrideField().optional() }),
   response: oneJob,
 })
 
