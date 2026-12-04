@@ -45,15 +45,17 @@ export function checkRoll(
   }
 }
 
-/** The lay's mix of shades and shrinkage groups: a shrinkage mix collected as passable; a shade mix refused (the database holds it). */
+/** The lay's mix of shades and shrinkage groups, each collected as passable (owr-ov-c6b: a shade mix too; the lay-roll guard reads MIXED_SHADE). */
 export function checkMix(rolls: Parameters<typeof layMixRefusal>[0], may: RollMay, passing: CheckResult[], refuse: (refusal: AllocationRefusal) => never): void {
-  const mix = layMixRefusal(rolls)
-  if (!mix) return
-  if (mix.code !== 'MIXED_SHRINKAGE') refuse(mix)
-  if (!may.cut) throw new OverrideNeededError([{ code: mix.code, words: mix.message, overridable: false }])
-  passing.push({ code: mix.code, words: mix.message, overridable: true })
-  const rest = layMixRefusal(rolls, ['MIXED_SHRINKAGE'])
-  if (rest) refuse(rest)
+  const skip: AllocationRefusalCode[] = []
+  for (;;) {
+    const mix = layMixRefusal(rolls, skip)
+    if (!mix) return
+    if (ALLOCATION_PASSABLE[mix.code] !== 'CUT' || skip.includes(mix.code)) refuse(mix)
+    if (!may.cut) throw new OverrideNeededError([{ code: mix.code, words: mix.message, overridable: false }])
+    skip.push(mix.code)
+    passing.push({ code: mix.code, words: mix.message, overridable: true })
+  }
 }
 
 /** Passes what was collected with the kit's reason (409 `override/<CODE>` without it; `check/<CODE>` for what this person may not pass). */
