@@ -236,6 +236,9 @@
     "all": "All released",
     "size": "Size {size}",
     "cap": "Up to {count} · {batch}",
+    "beforeRelease_one": "{count} not released yet",
+    "beforeRelease_other": "{count} not released yet",
+    "capNoteBefore": "Each size can take what quality released and no shipment holds yet, and — where a size says so — garments not released yet: Create shipment then asks why.",
     "minus": "One less of size {size}",
     "plus": "One more of size {size}",
     "serials": "Serial-tracked style: each garment's serial is scanned at packing.",
@@ -890,7 +893,8 @@
       "QUEUED": "Parcel {seq}: the carrier confirms the cancellation later.",
       "NOT_SENT": "Parcel {seq}: never sent to the carrier, cleared here.",
       "kept": "Parcel {seq}: keeps its label."
-    }
+    },
+    "afterLeaving": "The goods left: only a label the carrier never scanned is voided, with a reason. Whether the carrier refunds it is up to the carrier."
   },
   "charge": {
     "cardTitle": "Freight charged",

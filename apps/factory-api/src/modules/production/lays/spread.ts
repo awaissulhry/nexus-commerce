@@ -1,7 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { lengthIn, type LengthUom, type RollState } from '@nexus/factory-domain/inventory/rolls/rolls'
-import { layMixRefusal, rollCheck, type AllocationWarning, type AllocRoll } from '@nexus/factory-domain/production/cutorders/allocation'
+import { ALLOCATION_PASSABLE, rollCheck, type AllocationRefusalCode, type AllocationWarning, type AllocRoll } from '@nexus/factory-domain/production/cutorders/allocation'
+// owr-ov-c6 (BLOCKS C61, C62; the override kit)
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { checkMix, checkRoll, mayOfRolls, passRolls, proveTableLead } from '../cutorders/roll-overrides'
+import type { LeadInput } from '../guards/override'
 import { PRODUCTION_CUT } from '@nexus/factory-domain/production/cutting/permissions'
 import type { LayChange } from '@nexus/factory-domain/production-lays/events'
 import { atTableRefusal, countRefusal, endWarning, LAY_LIMITS, layLengthRefusal, pliesFromLength, pliesRefusal, rollUse, spreadProblems, stillNeeded, type LayWarning } from '@nexus/factory-domain/production/lays/rules'
@@ -151,6 +155,13 @@ export interface RollFigures {
 
 export interface AddRollBody extends RollFigures {
   readonly version?: number | undefined
+  /**
+   * owr-ov-c6 (BLOCKS C61, C62; the override kit): a roll passed with a reason — a quality concession (quality.holds.release, the
+   * signed-in person's own, with their PIN step-up on the floor) or a lay of two shrinkage groups (production.cut.override: in the
+   * office the person's own; at the table a lead's, proved by `lead`, as "Cut anyway").
+   */
+  readonly override?: OverrideInput | undefined
+  readonly lead?: LeadInput | undefined
   /** The roll's label as scanned, or its id. */
   readonly code?: string | undefined
   readonly rollId?: string | undefined
@@ -217,8 +228,12 @@ async function rollByScan(tools: CommandTools, body: AddRollBody): Promise<RollR
 }
 
 /** POST /production/lays/:layId/rolls: a roll scanned onto the lay (or an allocated one confirmed) with its figures. */
-export async function addRoll(caller: CommandCaller, layId: string, body: AddRollBody, idempotencyKey?: string) {
-  return tableCommand(caller, layId, { name: 'production.spreadLayRoll', input: { ...body }, version: body.version }, idempotencyKey, async (tools, state, context) => {
+export async function addRoll(caller: CommandCaller, layId: string, body: AddRollBody, idempotencyKey?: string, options: { readonly stepUp?: (() => void) | undefined } = {}) {
+  // owr-ov-c6 (C62): the lead who passes a lay of two shrinkage groups proves themselves first (badge or name and PIN, never stored or
+  // logged, a wrong one counted on them), with their own production.cut.override.
+  const { lead: asked, ...input } = body // the PIN never reaches the command's input
+  const lead = asked ? await proveTableLead(caller, asked) : null
+  return tableCommand(caller, layId, { name: 'production.spreadLayRoll', input, version: body.version }, idempotencyKey, async (tools, state, context) => {
     const { tx, now } = tools
     assertAtTable(state)
     const { order, lay } = state
@@ -248,11 +263,15 @@ export async function addRoll(caller: CommandCaller, layId: string, body: AddRol
       rejected: rejected.has(roll.id),
       plannedElsewhere: elsewhere.get(roll.id) ?? ZERO,
     }
-    const check = rollCheck(facts, { length: marker.length, uom: marker.uom, widthCm: order.markerWidthCm === null ? null : new Dec(order.markerWidthCm.toString()) }, 0, 'en')
-    if (check.refusal) refuse(check.refusal)
+    // owr-ov-c6 (BLOCKS C61, C62): a quality concession or a lay of two shrinkage groups passed with a reason (../cutorders/roll-overrides).
+    const rollMay = mayOfRolls(context, order, lead)
+    const passing: CheckResult[] = []
+    const check = checkRoll((skip) => rollCheck(facts, { length: marker.length, uom: marker.uom, widthCm: order.markerWidthCm === null ? null : new Dec(order.markerWidthCm.toString()) }, 0, 'en', skip), rollMay, passing, refuse)
     const others = state.rows.filter((row) => row.rollId !== roll.id)
-    const mix = layMixRefusal([...others.map((row) => ({ code: row.roll.code, shadeGroupId: row.roll.shadeGroupId, shade: row.roll.shade, shrinkageGroup: row.roll.shrinkageGroup })), facts])
-    if (mix) refuse(mix)
+    checkMix([...others.map((row) => ({ code: row.roll.code, shadeGroupId: row.roll.shadeGroupId, shade: row.roll.shade, shrinkageGroup: row.roll.shrinkageGroup })), facts], rollMay, passing, refuse)
+    await passRolls(tools, passing, body.override)
+    // The signed-in person's quality concession asks their PIN at the table — after the reason (the kit's 409 comes first).
+    if (context.audience === 'floor' && passing.some((check) => ALLOCATION_PASSABLE[check.code as AllocationRefusalCode] === 'QUALITY')) options.stepUp?.()
     const figures = await checkedFigures(tools, state, roll, body, existing)
     const change = await toSpreading(tools, state, null)
     let rowId: string

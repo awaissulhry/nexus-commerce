@@ -110,7 +110,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ShipmentWindowModel['problem']>(null)
   const [warnings, setWarnings] = useState<OrderWarningKind[] | null>(null)
-  const [leaving, setLeaving] = useState<readonly OverrideWarning[] | null>(null)
+  // owr-b-68 (BLOCKS D26, D27): "Do it anyway…" carries the act that was refused (Pack is Pack again, never Ship)
+  const [leaving, setLeaving] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly words: string; readonly run: (override: OverrideInput) => void } | null>(null)
   // The row's "Ship it": once, when the shipment is read — nothing is drawn while it waits and runs; refused or warned, the window shows.
   const [drawn, setDrawn] = useState<'wait' | 'running' | 'shown'>(shipAtOnce || deliverAtOnce ? 'wait' : 'shown')
   const fired = useRef(false)
@@ -144,8 +145,11 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     void load()
   }, [load])
 
-  /** One act: busy, then everything is read again and the host is told; a refusal stays in the window in the Warehouse's words. */
-  const run = async (work: (shipment: Shipment) => Promise<unknown>, done?: string): Promise<boolean> => {
+  /**
+   * One act: busy, then everything is read again and the host is told; a refusal stays in the window in the Warehouse's words. A
+   * refusal that may be passed opens "Do it anyway…" for `again` (the act's own words and its resend), else for Ship (owr-ov-d1).
+   */
+  const run = async (work: (shipment: Shipment) => Promise<unknown>, done?: string, again?: { readonly words: string; readonly run: (override: OverrideInput) => void }): Promise<boolean> => {
     if (!reads || busy) return false
     setBusy(true)
     setProblem(null)
@@ -159,7 +163,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       const found = warningsOf(error)
       const passable = found ? null : overrideWarningsOf(error) // owr-ov-d1 (BLOCKS D15)
       if (found) setWarnings(found)
-      else if (passable) setLeaving(passable)
+      else if (passable) setLeaving({ warnings: passable, ...(again ?? { words: s('step.handOver'), run: (override: OverrideInput) => void ship(false, override) }) })
       else {
         const said = writeProblem(error)
         setProblem({ key: said.key, detail: said.detail ?? null })
@@ -171,13 +175,20 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     }
   }
 
+  /** owr-b-68 (BLOCKS D26, D27): Pack; parcels not weighed or carton marks not current ask why, then Pack again with the reason. */
+  const packIt = (override?: OverrideInput) =>
+    void run((row) => markPacked(api, row.id, row.version, override), t('done.packed'), { words: s('step.pack'), run: (next) => packIt(next) }).then((ok) => {
+      if (ok) setLeaving(null)
+    })
+
   /** Ship it: `seenDue` — the window showed the payment's yellow line before the press (the row's at-once press did not). */
   const ship = async (seenDue: boolean, override?: OverrideInput) => {
     const ok = await run(async (shipment) => {
       let version = shipment.version
       // A draft is packed first (the Warehouse's pack, then its ship): the design's "Ship it now".
       if (shipment.status === 'DRAFT') {
-        await markPacked(api, shipment.id, version)
+        // owr-b-68 (D26, D27): the reason given for Ship covers its pack too (pack without weights / marks)
+        await markPacked(api, shipment.id, version, override)
         version = (await getShipment(api, shipment.id)).version
       }
       // The payment's line was read before the press (the shipment read's paymentDue) or after a 409: the press goes on with it.
@@ -340,7 +351,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
           void run((row) => cancelShipment(api, row.id, row.version, why), t('done.cancelled', { number: shipment?.number ?? '' })).then((ok) => {
             if (ok) onClose()
           }),
-        onPack: () => void run((row) => markPacked(api, row.id, row.version), t('done.packed')),
+        onPack: () => packIt(),
         onUnpack: () => void run((row) => unpack(api, row.id, row.version), t('done.unpacked')),
         onAct: () => {
           const act = model.foot.act
@@ -357,8 +368,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     <DoItAnywayWindow
       open={leaving !== null}
       onClose={() => setLeaving(null)}
-      warnings={leaving ?? []}
-      act={{ words: s('step.handOver'), run: (override) => void ship(false, override), busy }}
+      warnings={leaving?.warnings ?? []}
+      act={{ words: leaving?.words ?? s('step.handOver'), run: (override) => leaving?.run(override), busy }}
     />
     </>
   )

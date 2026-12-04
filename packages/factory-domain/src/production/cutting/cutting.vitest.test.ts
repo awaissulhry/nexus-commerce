@@ -158,6 +158,10 @@ describe('a cut (MES-056, SCM-194): the pieces per cell, the area from the BOM, 
     expect(allCut).toEqual({ ok: false, refusal: { code: 'CELL_ALL_CUT', message: 'BLK 50 is all cut (2 garments).' } })
     expect(cutDecision({ ...base, lines: [{ cellId: 'c50', sets: 3 }] })).toMatchObject({ refusal: { code: 'CELL_ALL_CUT', message: 'BLK 50 has 2 garments to cut; this logs 3 sets.' } })
     expect(cutDecision({ ...base, lines: [{ cellId: 'c50', sets: 1 }, { cellId: 'c50', sets: 2 }] })).toMatchObject({ refusal: { code: 'CELL_ALL_CUT' } })
+    // owr-ov-c6 (BLOCKS C58): "Cut extra" signed by a lead lifts only the cell's count (spares, samples); the hide's own limits stay.
+    const codeOf = (decision: ReturnType<typeof cutDecision>) => (decision.ok ? null : decision.refusal.code)
+    expect(codeOf(cutDecision({ ...base, lines: [{ cellId: 'c50', sets: 3 }], cutExtra: true }))).not.toBe('CELL_ALL_CUT')
+    expect(codeOf(cutDecision({ ...base, cells: new Map([['c50', { ...cell50, cut }]]), cutExtra: true }))).not.toBe('CELL_ALL_CUT')
     // A recut part of a size that is all cut is still logged (by name, with its area).
     expect(cutDecision({ ...base, cells: new Map([['c50', { ...cell50, cut }]]), lines: [{ cellId: 'c50', parts: [{ part: 'Collar', pieces: 1 }] }], area: '2.5' })).toMatchObject({
       ok: true,

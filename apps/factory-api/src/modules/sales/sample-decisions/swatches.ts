@@ -1,9 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
+import { OverrideNeededError } from '@nexus/factory-domain/core/overrides' // owr-s4-ov7a
+import { passChecks } from '../../../platform/overrides/overrides'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
-import type { CreateSwatchBody, DecisionBody, SwatchListQuery, SwatchView, UpdateSwatchBody } from '@nexus/factory-domain/sales/sample-decisions/contracts'
+import type { CreateSwatchBody, SwatchDecisionBody, SwatchListQuery, SwatchView, UpdateSwatchBody } from '@nexus/factory-domain/sales/sample-decisions/contracts'
 import { SALES_SAMPLES_DECIDE } from '@nexus/factory-domain/sales/sample-decisions/permissions'
 import {
   decisionProblems,
@@ -13,6 +15,8 @@ import {
   swatchRoundRefusal,
   swatchSentOnceRefusal,
   swatchSentRefusal,
+  type SwatchFacts, // owr-s4-ov7a
+  type WaitingRequest,
   type SwatchKind,
 } from '@nexus/factory-domain/sales/sample-decisions/rules'
 import { SALES_SAMPLES_MANAGE, SALES_SAMPLES_VIEW } from '@nexus/factory-domain/sales/samples/permissions'
@@ -235,21 +239,36 @@ export async function removeSwatch(caller: CommandCaller, swatchId: string, vers
   return { id: swatchId, removed: true }
 }
 
+/** owr-s4-ov7a: the stop "Sent and decided in one step" passes (BLOCKS A53). */
+const notSentCheck = { code: 'SWATCH_NOT_SENT', words: 'The swatch is not sent yet: if the brand saw it in person, it is recorded sent and decided in one step.', overridable: true } as const
+
 /** POST /sales/samples/swatches/:swatchId/decision: the office records the brand's word, once the swatch is sent. */
-export async function decideSwatch(caller: CommandCaller, swatchId: string, body: DecisionBody, idempotencyKey?: string): Promise<SwatchView> {
+export async function decideSwatch(caller: CommandCaller, swatchId: string, body: SwatchDecisionBody, idempotencyKey?: string): Promise<SwatchView> {
   const { context, swatch, scope } = await officeSwatch(caller, swatchId)
   requireOn(context, SALES_SAMPLES_DECIDE, scope, 'Your role does not record swatch decisions for this company or customer')
   const problems = decisionProblems(body.decision, body.comments)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+  // owr-s4-ov7a (design/finish-audit-2026-12-03 BLOCKS A53; Owner 12-04): a swatch not sent yet that the brand saw in person — "Sent and
+  // decided in one step" with a reason (the kit's 409 asks why first); every other refusal stays as it was (read as if sent now).
+  const anyway = body.override?.codes.includes('SWATCH_NOT_SENT') === true
+  const decisionStop = (facts: SwatchFacts, waiting: WaitingRequest | null, theirs: boolean) => {
+    const stop = swatchDecisionRefusal(anyway && facts.decision === null && facts.sentAt === null ? { ...facts, sentAt: serverClock.now() } : facts, waiting, theirs)
+    if (stop?.code === 'SWATCH_NOT_SENT') throw new OverrideNeededError([notSentCheck])
+    refuse(stop)
+  }
   // B-PR-38: never a silent office decision on a customer's own swatch (portal on): refused in words, pointing to Decide for the customer.
-  refuse(swatchDecisionRefusal(swatchFacts(swatch), await caller.withClient((db) => waitingRequest(db, 'SampleSwatch', swatchId)), await caller.withClient((db) => customerDecides(db, swatch.partyId))))
+  decisionStop(swatchFacts(swatch), await caller.withClient((db) => waitingRequest(db, 'SampleSwatch', swatchId)), await caller.withClient((db) => customerDecides(db, swatch.partyId)))
   await command(caller, { name: 'sales.samples.swatchDecide', idempotencyKey, input: { swatchId, ...body }, record: { type: 'SampleSwatch', id: swatchId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const current = (await readSwatchRow(tx, swatchId))!
-    refuse(swatchDecisionRefusal(swatchFacts(current), await waitingRequest(tx, 'SampleSwatch', swatchId), await customerDecides(tx, current.partyId)))
+    decisionStop(swatchFacts(current), await waitingRequest(tx, 'SampleSwatch', swatchId), await customerDecides(tx, current.partyId))
+    // Sent and decided in ONE update: the database asks a decision only of a swatch sent.
+    const sending = current.sentAt === null
+    if (sending) await passChecks(tools, [notSentCheck], body.override)
     const comments = body.comments ?? null
-    await tx.sampleSwatch.update({ where: { id: swatchId }, data: { decision: body.decision, decisionComments: comments, decidedAt: now, decidedVia: 'OFFICE', decidedById: context.actorId, updatedAt: now }, select: { id: true } })
-    tools.audit({ action: 'sales.samples.swatchDecide', recordType: 'SampleSwatch', recordId: swatchId, companyId: scope.companyId, before: { decision: null }, after: { decision: body.decision, decisionComments: comments, decidedAt: toUtcIso(now), decidedVia: 'OFFICE', decidedById: context.actorId } })
+    await tx.sampleSwatch.update({ where: { id: swatchId }, data: { ...(sending ? { sentAt: now } : {}), decision: body.decision, decisionComments: comments, decidedAt: now, decidedVia: 'OFFICE', decidedById: context.actorId, updatedAt: now }, select: { id: true } })
+    tools.audit({ action: 'sales.samples.swatchDecide', recordType: 'SampleSwatch', recordId: swatchId, companyId: scope.companyId, before: { decision: null, ...(sending ? { sentAt: null } : {}) }, after: { ...(sending ? { sentAt: toUtcIso(now) } : {}), decision: body.decision, decisionComments: comments, decidedAt: toUtcIso(now), decidedVia: 'OFFICE', decidedById: context.actorId } })
+    if (sending) emitSwatch(tools, current, scope.companyId, 'SENT')
     emitSwatch(tools, current, scope.companyId, 'DECIDED', body.decision)
     return null
   }).catch(databaseRefusal)

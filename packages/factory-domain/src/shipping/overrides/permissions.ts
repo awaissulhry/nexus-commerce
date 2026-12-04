@@ -16,6 +16,11 @@ import { definePermissions } from '../../auth/permissions/registry'
  *   quality.garments.overs.override    release overproduction above the cell's planned pieces (D11), within the inspection's lot
  *   shipping.unreleased.override       ship a batch style's garments before quality released them (D22), or record goods made
  *                                      elsewhere over that (D45); quality is told. Never a serial-tracked style's garments.
+ *   shipping.ship.undo                 owr-ov-dundo (D44): "Undo shipped" — the same day, made in Nexus, no invoice on its DDT, no
+ *                                      carrier scan, the day's sheet still open: back to PACKED, the stock and the cost of sales
+ *                                      reversed at the same standard cost, the DDT live
+ *   shipping.delivery.undo             owr-ov-dundo (D47): "Undo delivered / returned" — back to SHIPPED, the proof of delivery
+ *                                      cleared, kept in the history; never once a carrier return was received
  */
 export const FLOW_D_OVERRIDE_DEFINITIONS = [
   ...definePermissions('quality', {
@@ -37,6 +42,14 @@ export const FLOW_D_OVERRIDE_DEFINITIONS = [
       risk: 'write',
       description: "Ship a batch style's garments before quality released them, with a reason (quality is told); never a serial-tracked style's garments.",
     },
+    'ship.undo': {
+      risk: 'write',
+      description: 'Undo a shipment marked shipped by mistake, the same day, with a reason: back to packed, its stock and cost of sales reversed; never once invoiced, scanned by the carrier or handed over on a closed day sheet.',
+    },
+    'delivery.undo': {
+      risk: 'write',
+      description: 'Undo a delivery or a return marked by mistake, with a reason: back to shipped, the proof of delivery cleared; never once the returned garments were received.',
+    },
   }),
 ]
 
@@ -44,8 +57,10 @@ export const QUALITY_INSPECTIONS_OVERRIDE = 'quality.inspections.override' satis
 export const QUALITY_GARMENTS_RELEASE_OVERRIDE = 'quality.garments.release.override' satisfies Permission
 export const QUALITY_GARMENTS_OVERS_OVERRIDE = 'quality.garments.overs.override' satisfies Permission
 export const SHIPPING_UNRELEASED_OVERRIDE = 'shipping.unreleased.override' satisfies Permission
+export const SHIPPING_SHIP_UNDO = 'shipping.ship.undo' satisfies Permission
+export const SHIPPING_DELIVERY_UNDO = 'shipping.delivery.undo' satisfies Permission
 
-export const FLOW_D_OVERRIDE_PERMISSIONS: readonly Permission[] = Object.freeze([QUALITY_INSPECTIONS_OVERRIDE, QUALITY_GARMENTS_RELEASE_OVERRIDE, QUALITY_GARMENTS_OVERS_OVERRIDE, SHIPPING_UNRELEASED_OVERRIDE])
+export const FLOW_D_OVERRIDE_PERMISSIONS: readonly Permission[] = Object.freeze([QUALITY_INSPECTIONS_OVERRIDE, QUALITY_GARMENTS_RELEASE_OVERRIDE, QUALITY_GARMENTS_OVERS_OVERRIDE, SHIPPING_UNRELEASED_OVERRIDE, SHIPPING_SHIP_UNDO, SHIPPING_DELIVERY_UNDO])
 
 /** What a floor role may hold of them (FLOOR_SHARED_PERMISSIONS): the bench's sign (D8) at its own site. */
 export const FLOW_D_OVERRIDE_FLOOR_PERMISSIONS: readonly Permission[] = Object.freeze([QUALITY_INSPECTIONS_OVERRIDE])
@@ -53,7 +68,7 @@ export const FLOW_D_OVERRIDE_FLOOR_PERMISSIONS: readonly Permission[] = Object.f
 /** The role templates that hold them (the owner holds every office permission). */
 export const FLOW_D_OVERRIDE_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
   quality_inspector: [QUALITY_INSPECTIONS_OVERRIDE, QUALITY_GARMENTS_RELEASE_OVERRIDE, QUALITY_GARMENTS_OVERS_OVERRIDE],
-  warehouse: [SHIPPING_UNRELEASED_OVERRIDE],
+  warehouse: [SHIPPING_UNRELEASED_OVERRIDE, SHIPPING_SHIP_UNDO, SHIPPING_DELIVERY_UNDO],
 })
 
 /** The floor templates: the floor inspector signs the bench's PASS over soft items. */

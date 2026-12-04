@@ -277,6 +277,10 @@ export async function takeFromFinishedGoodsInCommand(
       ...(cost ? { cost } : {}),
     }))
   })
-  const posted = drafts.length > 0 ? await postMoves(tools, drafts, { key: `${FROM_STOCK_KEY}:${shipment.id}`, issuePath: () => 'shipment', periodLockOverride }) : []
+  // owr-ov-dundo (BLOCKS D44): a shipment taken back by "Undo shipped" leaves again with keys of its own (the first leaving's moves
+  // and their reversals keep theirs).
+  const before = drafts.length > 0 ? await tx.stockMove.count({ where: { reason: 'SHIPMENT', reversalOfId: null, shipmentLine: { shipmentId: shipment.id } } }) : 0
+  const key = before === 0 ? `${FROM_STOCK_KEY}:${shipment.id}` : `${FROM_STOCK_KEY}:${shipment.id}:again${before}`
+  const posted = drafts.length > 0 ? await postMoves(tools, drafts, { key, issuePath: () => 'shipment', periodLockOverride }) : []
   return { takes, moveIds: posted.map((move) => move.id) }
 }

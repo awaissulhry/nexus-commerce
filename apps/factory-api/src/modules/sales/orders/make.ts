@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -66,7 +67,7 @@ async function linkDeposits(tools: CommandTools, order: { id: string; companyId:
   return linked
 }
 
-export async function makeOrderInCommand(tools: CommandTools, versionId: string, customerRef?: string | null): Promise<MadeOrder> {
+export async function makeOrderInCommand(tools: CommandTools, versionId: string, customerRef?: string | null, office?: { readonly override?: OverrideInput | null | undefined }): Promise<MadeOrder> {
   const { tx, now } = tools
   const existing = await tx.salesOrder.findFirst({ where: { quoteVersionId: versionId }, select: { id: true, number: true, companyId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   if (existing) return { order: { id: existing.id, number: existing.number }, created: false, waits: null, linkedDepositRequestIds: await linkDeposits(tools, existing, versionId) }
@@ -206,7 +207,7 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
   if (approval.waits) status = 'PENDING_APPROVAL'
   // B-W2b-358: a unit of a style no longer made to measure is refused in words (409, before the database's guard); a unit whose
   // measures the factory has not confirmed makes the order wait (PENDING_APPROVAL): the review's CONFIRM lets it go on.
-  if ((await mtmOrderPlan(tx, quoteLines)).waits) status = 'PENDING_APPROVAL'
+  if ((await mtmOrderPlan(tx, quoteLines, office ? { tools, override: office.override ?? undefined } : undefined)).waits) status = 'PENDING_APPROVAL'
   // owr-s2-22: the customer's sent order that the office answered with this quote keeps its own number on the order made from it ("Your
   // order 7": one series, never two numbers for one order); the database keeps it only while no order holds it, else the next.
   const fromRequest = await tx.portalOrderRequest.findFirst({ where: { quoteId: quote.id, status: 'ACCEPTED', salesOrderId: null, customerSeq: { not: null } }, select: { customerSeq: true }, orderBy: [{ decidedAt: 'asc' }, { id: 'asc' }] })

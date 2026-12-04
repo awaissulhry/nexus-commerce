@@ -7,6 +7,9 @@ import { Banner } from '@nexus/ui/components'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import { useT } from '../../../../../../lib/i18n/provider'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAnywayWindow'
 import { discardDraft, type SheetRowRead } from '../api'
 import { NS } from '../map'
 import { refusalWordsOf } from '../use-office-sheet'
@@ -21,35 +24,62 @@ import { refusalWordsOf } from '../use-office-sheet'
  * "Delete this draft?" with "<number> · <subject>" under it (D7: a draft has no number, so its subject alone), ONE sentence as the
  * body, Cancel · the danger "Delete the draft" with its bin. Many drafts (`app.js:65` bindrafts): "Delete the selected drafts?", no
  * line under it, its own sentence, "Delete the drafts".
+ * owr-s2-ov1a (BLOCKS A4; P core.js:630 binDraft): a draft the customer started is a warning, not a refusal — the server's 409
+ * `override/CUSTOMER_DRAFT` opens the ONE "Do it anyway…" window (lib/window-shell): the warning, a reason, the same "Delete the draft";
+ * the reason stays in the history.
  */
 export function DeleteDraftsWindow({ rows, onClose, onDone }: { rows: readonly SheetRowRead[]; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
   const t = useT(NS)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  // owr-s2-ov1a: the drafts the server held with a warning (the customer's own), and its warnings — asked once, with one reason.
+  const [anyway, setAnyway] = useState<{ readonly rows: readonly SheetRowRead[]; readonly warnings: readonly OverrideWarning[]; readonly done: number } | null>(null)
 
-  const run = async () => {
+  const run = async (those: readonly SheetRowRead[], override?: OverrideInput, before = 0) => {
     setBusy(true)
     setProblem(null)
-    let done = 0
+    let done = before
     let last: unknown = null
-    for (const row of rows) {
+    const held: SheetRowRead[] = []
+    const warnings = new Map<string, OverrideWarning>()
+    for (const row of those) {
       try {
-        await discardDraft(api, row.id, row.version)
+        await discardDraft(api, row.id, row.version, override)
         done++
       } catch (error) {
-        last = error
+        const said = override ? null : overrideWarningsOf(error)
+        if (said) {
+          held.push(row)
+          for (const warning of said) warnings.set(warning.code, warning)
+        } else last = error
       }
+    }
+    if (held.length > 0) {
+      setAnyway({ rows: held, warnings: [...warnings.values()], done })
+      setBusy(false)
+      return
     }
     if (done === rows.length) onDone(t('office.delete.done', { count: done }))
     else if (done > 0) onDone(`${t('office.delete.done', { count: done })} · ${t('office.bulk.refused', { count: rows.length - done })}`)
     else {
+      setAnyway(null)
       setProblem(refusalWordsOf(last, t))
       setBusy(false)
     }
   }
 
   const one = rows.length === 1 ? rows[0] : null
+  if (anyway) {
+    return (
+      <DoItAnywayWindow
+        open
+        onClose={onClose}
+        warnings={anyway.warnings}
+        act={{ words: t('office.delete.go', { count: anyway.rows.length }), busy, run: (override) => void run(anyway.rows, override, anyway.done) }}
+      />
+    )
+  }
   return (
     <Modal
       open
@@ -63,7 +93,7 @@ export function DeleteDraftsWindow({ rows, onClose, onDone }: { rows: readonly S
       footer={
         <>
           <Button onClick={onClose}>{t('office.cancel')}</Button>
-          <Button variant="danger" disabled={busy} onClick={() => void run()}>
+          <Button variant="danger" disabled={busy} onClick={() => void run(rows)}>
             <Trash2 size={14} aria-hidden /> {t('office.delete.go', { count: rows.length })}
           </Button>
         </>

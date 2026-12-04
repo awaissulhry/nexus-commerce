@@ -285,7 +285,7 @@ describe('F-OP-307 — no red on open; the stepper\'s − and + held with words,
     expect(dialog).not.toMatch(/<NumberStepper[^>]*\bmin=/)
     expect(dialog).toContain("className={`fw-so-nstep${ends.floor ? ' is-floor' : ''}${ends.ceiling ? ' is-ceiling' : ''}`}")
     expect(dialog).toContain("decrementLabel={ends.floor ? t('elsewhere.minusHeld', { cell: label }) : t('elsewhere.minus', { cell: label })}")
-    expect(dialog).toContain('clampGarments(next, cell.shippable)')
+    expect(dialog).toContain('clampGarments(next, cap)') // owr-b-68 (BLOCKS D45): the cap = shippable + beforeRelease (recordableCap)
     const container = readFileSync(new URL('./RecordElsewhere.tsx', import.meta.url), 'utf8')
     expect(container).toContain('const [seen, setSeen] = useState<ElsewhereSeen>(NOTHING_SEEN)')
     const css = readFileSync(new URL('../../../orders.css', import.meta.url), 'utf8')

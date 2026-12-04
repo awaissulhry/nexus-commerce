@@ -428,7 +428,7 @@ describe('a cut (MES-056, SCM-194): the scan issues the hide and logs the set in
   })
 
   it('holds a size that is all cut, and a hide of a held lot, in words', async () => {
-    expect(refusalOf(await refused('floor', 'POST', cutUrl(WO.main.id), { clientEventId: clientEvent(), code: hides.H02!.code, lines: sets(WO.main, 2) }, 409))).toBe('refusal/CELL_ALL_CUT')
+    expect(refusalOf(await refused('floor', 'POST', cutUrl(WO.main.id), { clientEventId: clientEvent(), code: hides.H02!.code, lines: sets(WO.main, 2) }, 409))).toBe('override/CELL_ALL_CUT') // owr-ov-c6 (pin moved; C58): "Cut extra" with the lead's Cut anyway
     const held = await refused('floor', 'POST', cutUrl(WO.main.id), { clientEventId: clientEvent(), code: hides['PEND-H1']!.code, lines: sets(WO.main) }, 409)
     expect(refusalOf(held)).toBe('refusal/CR_VI_PENDING')
     expect(held.message).toMatch(/Do not cut this hide/)
