@@ -1,0 +1,88 @@
+import type { CheckResult } from '../core/overrides'
+import type { BusinessDate } from '../core/time'
+
+/**
+ * owr-ov-dundo — "Undo shipped…" (BLOCKS D44) and "Undo delivered / returned…" (BLOCKS D47) on the override kit (the Owner
+ * 2026-12-04: "in manufacturing, everything should be able to be overridden"; the lead's answers of 2026-12-04). Pure rules: what
+ * stops an undo in words (a hard stop), and the warning a person with the right passes with a reason. The database holds the
+ * same moves (…_owr_ov_dundo_guards: SHIP_UNDO, DELIVERY_UNDO; an invoice line on the DDT, ELSEWHERE, a received return).
+ *
+ *   undo shipped     SHIPPED back to PACKED: made in Nexus, the same business day it left, no invoice (draft or issued) from its
+ *                    DDT, no parcel the carrier scanned, not on a day's sheet already closed. The DDT stays live (the goods are
+ *                    PACKED with it); the stock and the cost of sales come back at the same standard cost.
+ *   undo delivered   DELIVERED or RETURNED back to SHIPPED: never once the warehouse received a carrier return (the garments
+ *                    are back in stock). The proof of delivery is cleared (its image stays on the shipment); the carrier's
+ *                    tracking stays, with a manual line "undone".
+ */
+
+export const SHIP_UNDO = 'SHIP_UNDO'
+export const DELIVERY_UNDO = 'DELIVERY_UNDO'
+
+export interface ShipUndoFacts {
+  readonly number: string
+  readonly status: string
+  readonly origin: string
+  /** The business day the goods left (null: not left) and today's, in the company's zone. */
+  readonly shippedOn: BusinessDate | null
+  readonly today: BusinessDate
+  /** An invoice line (draft or issued) names a DDT of the shipment. */
+  readonly invoiced: boolean
+  /** The parcels the carrier has already (a scan beyond the label), by their place. */
+  readonly scanned: readonly number[]
+  /** It is on a day's sheet already closed (handed over to the driver). */
+  readonly handedOver: boolean
+}
+
+/** Why "Undo shipped" is refused (empty: it may be done, with a reason). */
+export function shipUndoStops(facts: ShipUndoFacts): string[] {
+  if (facts.status !== 'SHIPPED') return [`Shipment ${facts.number} is ${facts.status.toLowerCase()}: only a shipment marked shipped is taken back to packed.`]
+  const stops: string[] = []
+  if (facts.origin === 'ELSEWHERE') stops.push(`Shipment ${facts.number} was made elsewhere: it is recorded as it left, never taken back.`)
+  if (facts.shippedOn !== null && facts.shippedOn !== facts.today) stops.push(`Shipment ${facts.number} left on ${facts.shippedOn}: it is taken back only on the day it left.`)
+  if (facts.invoiced) stops.push(`An invoice names the DDT of shipment ${facts.number}: discard the draft (or credit the invoice) first.`)
+  if (facts.scanned.length > 0) stops.push(`The carrier has parcel ${facts.scanned.join(', ')} of shipment ${facts.number} already: the goods left; ask the carrier to bring them back.`)
+  if (facts.handedOver) stops.push(`Shipment ${facts.number} is on a day's sheet the driver signed: the goods left.`)
+  return stops
+}
+
+/** The warning of "Undo shipped": passed by who holds shipping.ship.undo, with the reason. */
+export function shipUndoCheck(number: string): CheckResult {
+  return {
+    code: SHIP_UNDO,
+    words: `Take shipment ${number} back to packed: its garments come back into finished goods and the cost of sales is reversed; the DDT stays live.`,
+    overridable: true,
+  }
+}
+
+export interface DeliveryUndoFacts {
+  readonly number: string
+  readonly status: string
+  /** The warehouse received the carrier's return (the garments are back in stock). */
+  readonly returnReceived: boolean
+}
+
+/** Why "Undo delivered / returned" is refused (empty: it may be done, with a reason). */
+export function deliveryUndoStops(facts: DeliveryUndoFacts): string[] {
+  if (facts.status !== 'DELIVERED' && facts.status !== 'RETURNED') return [`Shipment ${facts.number} is ${facts.status.toLowerCase()}: only a delivery or a return is undone.`]
+  if (facts.returnReceived) return [`The garments of shipment ${facts.number} came back into stock: its return is not undone.`]
+  return []
+}
+
+/** The warning of "Undo delivered / returned": passed by who holds shipping.delivery.undo, with the reason. */
+export function deliveryUndoCheck(number: string, status: string): CheckResult {
+  return {
+    code: DELIVERY_UNDO,
+    words: `Take shipment ${number} back to shipped: it is no longer ${status === 'RETURNED' ? 'returned' : 'delivered'}${status === 'DELIVERED' ? ', and its proof of delivery is cleared' : ''}.`,
+    overridable: true,
+  }
+}
+
+/** The office line on each order's thread (the customer's notice is never recalled; the lead, 2026-12-04). */
+export function undoLineOf(input: { readonly shipment: string; readonly what: 'SHIPPED' | 'DELIVERED' | 'RETURNED'; readonly reason: string }, locale: 'it' | 'en'): string {
+  if (locale === 'it') {
+    const what = input.what === 'SHIPPED' ? 'è tornata imballata (spedizione annullata)' : input.what === 'DELIVERED' ? 'è tornata spedita (consegna annullata)' : 'è tornata spedita (reso annullato)'
+    return `${input.shipment} ${what}. Motivo: ${input.reason}`
+  }
+  const what = input.what === 'SHIPPED' ? 'was taken back to packed (shipped undone)' : input.what === 'DELIVERED' ? 'was taken back to shipped (delivery undone)' : 'was taken back to shipped (return undone)'
+  return `${input.shipment} ${what}. Reason: ${input.reason}`
+}

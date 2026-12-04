@@ -160,8 +160,10 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     name: 'portalNews.shipped',
     events: ['shipment.status_changed'],
     async drafts(context, raw) {
-      const event = payload<{ shipmentId: string; to: string }>(shippingEvents, 'shipment.status_changed', raw)
+      const event = payload<{ shipmentId: string; from: string; to: string }>(shippingEvents, 'shipment.status_changed', raw)
       if (event.to !== 'SHIPPED') return []
+      // owr-ov-dundo (BLOCKS D47): a delivery or a return undone is no news of shipping.
+      if (event.from === 'DELIVERED' || event.from === 'RETURNED') return []
       // ── th3b follow-up 5 (threads plan §0.5, counts do not leak): the customer reads its own order's number ("A delivery of your
       // order 12 has shipped", chip "#12"), never the office's shipment series (SH-…); the link stays the shipment's.
       // B-OP-044 (order page N6): fine as the first order — the fan-out makes ONE notice per person per event, so a shared

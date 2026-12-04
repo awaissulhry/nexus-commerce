@@ -24,6 +24,8 @@ export function customerNoticeHandler(runtime: { readonly email?: () => EmailRun
     async handle(event, tools) {
       const payload = statusChanged.parse(event.payload)
       if (payload.to !== 'SHIPPED') return
+      // owr-ov-dundo (BLOCKS D47): a delivery or a return undone is no leaving (the goods left before).
+      if (payload.from === 'DELIVERED' || payload.from === 'RETURNED') return
       await sendNotice({ caller: tools.caller, delivery: tools.caller, email: email(), clock, shipmentId: payload.shipmentId, automatic: true, sender: null, idempotencyKey: `customer-notice:${payload.shipmentId}`, causationId: event.eventId })
     },
   })

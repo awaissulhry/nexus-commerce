@@ -105,6 +105,8 @@ const SESSIONS: Record<string, SessionContext> = {
   plannerB: office(B.tenant, [grant(['workorders.view', 'workorders.manage'])]),
   /** owr-ov-d (BLOCKS D22): who may ship a batch style's garments before their release (with a reason). */
   unreleasedB: office(B.tenant, [grant([...SHIPPING, 'shipping.unreleased.override', 'files.read'])]),
+  /** owr-ov-dundo (BLOCKS D44, D47): who may undo a shipment's leaving and its delivery (the warehouse's template). */
+  undoer: office(A.tenant, [grant([...SHIPPING, 'shipping.ship.undo', 'shipping.delivery.undo', 'files.read'])]),
 }
 
 type Json = Record<string, any>
@@ -785,5 +787,72 @@ describe('owr-ov-d (BLOCKS D22): a batch style ships before quality released it 
     const left = Math.max(0, await free(cell))
     const serial = await refused('unreleasedB', 'POST', '/shipping/shipments', { salesOrderId: qb().serialSalesOrderId, lines: [{ workOrderSizeId: cell, quantity: left + 1 }], override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } }, 409)
     expect(serial.issues).toEqual(expect.arrayContaining([{ path: 'check/SHIP_UNRELEASED', message: expect.stringMatching(/^Only released garments ship: /) }]))
+  })
+})
+
+describe('owr-ov-dundo (BLOCKS D44, D47): undo shipped, undo delivered — with a reason (tenant A)', () => {
+  const reason = 'Marked shipped by mistake: the van left without it (made-up).'
+  const undoShipped = () => `/shipping/shipments/${S.sb}/undo-shipped`
+  const undoDelivered = () => `/shipping/shipments/${S.sb}/undo-delivered`
+  const row = async () => (await admin(`SELECT status::text, "shippedAt", "deliveredAt", "freightCharge", "freightBasis"::text AS basis, "podSignedBy", "podAt" FROM "Shipment" WHERE id = $1`, [S.sb]))[0]!
+
+  it('D44: 403 without the right, 409 override/SHIP_UNDO without the reason; then SB is packed again — its move out of finished goods reversed at its cost, the rule\'s freight cleared, audited', async () => {
+    expect((await row()).status).toBe('SHIPPED')
+    expect((await refused('warehouse', 'POST', undoShipped(), {}, 403)).code).toBe('forbidden')
+    expect((await refused('undoer', 'POST', undoShipped(), {}, 409)).issues).toEqual([{ path: 'override/SHIP_UNDO', message: expect.stringMatching(/^Take shipment .+ back to packed: .+ the DDT stays live\.$/) }])
+    expect((await refused('undoer', 'POST', undoShipped(), { override: { reason: 'no', codes: ['SHIP_UNDO'] } }, 400)).issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'body/override/reason' })]))
+    const moved = await fromStockMove(S.sb!)
+
+    const undone = await ok('undoer', 'POST', undoShipped(), { override: { reason, codes: ['SHIP_UNDO'] } })
+    expect(undone.shipment.status).toBe('PACKED')
+    expect(undone.words).toMatch(/is packed again: 1 stock move\(s\) reversed/)
+    expect(await row()).toMatchObject({ status: 'PACKED', shippedAt: null, freightCharge: null, basis: null })
+    const [reversal] = await admin(`SELECT id, reason::text, "fromLocationId", "toLocationId", "shipmentLineId", "workOrderId" FROM "StockMove" WHERE "reversalOfId" = $1`, [moved])
+    expect(reversal).toMatchObject({ reason: 'SHIPMENT', fromLocationId: null, toLocationId: scheduleA.finishedLocationId, shipmentLineId: S.sbLine, workOrderId: wo1() })
+    // The same standard cost: the cost of sales goes back with the garment.
+    expect((await valuationOf(reversal!.id))?.unitCost).toBe((await valuationOf(moved))?.unitCost)
+    const [audit] = await admin(`SELECT after, reason FROM "AuditLog" WHERE action = 'shipping.shipUndone' AND "recordId" = $1`, [S.sb])
+    expect(audit!.reason).toBe(reason)
+    expect(audit!.after).toMatchObject({ status: 'PACKED', stockMoveIds: [reversal!.id], freightCleared: true, overridden: { codes: ['SHIP_UNDO'], reason } })
+    expect((await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'shipment.status_changed' AND subject = $1 ORDER BY "occurredAt" DESC LIMIT 1`, [S.sb]))[0]!.payload).toMatchObject({ from: 'SHIPPED', to: 'PACKED' })
+    // A shipment's move is still never reversed on its own.
+    expect((await refused('reverser', 'POST', `/inventory/moves/${moved}/reverse`, { note: 'Mistake' }, 409)).message).toMatch(/^This move was reversed already|^A shipment's move out of finished goods is not reversed/)
+  })
+
+  it('D44: SB leaves again with its live DDT (moves of their own); a day later it is no longer taken back', async () => {
+    const left = await ok('warehouse', 'POST', `/shipping/shipments/${S.sb}/ship`, {})
+    expect(left.shipment.status).toBe('SHIPPED')
+    const moves = await admin<{ key: string }>(`SELECT "idempotencyKey" AS key FROM "StockMove" WHERE reason = 'SHIPMENT' AND "shipmentLineId" = $1 AND "reversalOfId" IS NULL ORDER BY "createdAt"`, [S.sbLine])
+    expect(moves.map((move) => move.key)).toEqual([`shipping.fromStock:${S.sb}:1`, expect.stringMatching(new RegExp(`^shipping\\.fromStock:${S.sb}:again1:`))])
+    await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" - interval '2 days' WHERE id = $1`, [S.sb])
+    try {
+      expect((await refused('undoer', 'POST', undoShipped(), { override: { reason, codes: ['SHIP_UNDO'] } }, 409)).message).toMatch(/ left on \d{4}-\d{2}-\d{2}: it is taken back only on the day it left\.$/)
+    } finally {
+      await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" + interval '2 days' WHERE id = $1`, [S.sb])
+    }
+  })
+
+  it('D44 in the database: SHIPPED back to PACKED only with SHIP_UNDO, never for a shipment made elsewhere', async () => {
+    const sql = (codes: string) => `WITH pass AS (SELECT "factory_override_allow"(ARRAY[${codes}]::text[], 'made-up database case') AS ok) UPDATE "Shipment" SET status = 'PACKED', "shippedAt" = NULL, version = version + 1 FROM pass WHERE id = $1`
+    await expect(admin(sql(`'POD_REPLACE'`), [S.sb])).rejects.toThrow(/cannot move from SHIPPED to PACKED/)
+    await expect(admin(`UPDATE "Shipment" SET status = 'PACKED', "shippedAt" = NULL WHERE id = $1`, [S.sb])).rejects.toThrow(/cannot move from SHIPPED to PACKED/)
+  })
+
+  it('D47: delivered by hand with its proof, undone with the reason — back to shipped, the proof cleared, a manual line "undone"', async () => {
+    await ok('warehouse', 'POST', `/shipping/shipments/${S.sb}/own-transport/events`, { status: 'DELIVERED', reason: 'Made-up: signed by hand.' }, 201)
+    expect((await row()).status).toBe('DELIVERED')
+    await force(`UPDATE "Shipment" SET "podSignedBy" = 'M. Rossi', "podAt" = "deliveredAt" WHERE id = $1`, [S.sb])
+    expect((await refused('warehouse', 'POST', undoDelivered(), {}, 403)).code).toBe('forbidden')
+    expect((await refused('undoer', 'POST', undoDelivered(), {}, 409)).issues).toEqual([{ path: 'override/DELIVERY_UNDO', message: expect.stringMatching(/back to shipped: it is no longer delivered, and its proof of delivery is cleared\.$/) }])
+    const undone = await ok('undoer', 'POST', undoDelivered(), { override: { reason: 'Not there yet: the driver pressed the wrong stop (made-up).', codes: ['DELIVERY_UNDO'] } })
+    expect(undone.shipment.status).toBe('SHIPPED')
+    expect(await row()).toMatchObject({ status: 'SHIPPED', deliveredAt: null, podSignedBy: null, podAt: null })
+    const lines = await admin(`SELECT status::text, source::text, description FROM "TrackingEvent" WHERE "shipmentId" = $1 AND description LIKE 'Delivery undone:%'`, [S.sb])
+    expect(lines.length).toBeGreaterThanOrEqual(1)
+    expect(lines.every((line) => line.status === 'IN_TRANSIT' && line.source === 'MANUAL')).toBe(true)
+    const [audit] = await admin(`SELECT before, after FROM "AuditLog" WHERE action = 'shipping.deliveryUndone' AND "recordId" = $1`, [S.sb])
+    expect(audit).toMatchObject({ before: { status: 'DELIVERED', pod: { signedBy: true } }, after: { status: 'SHIPPED', overridden: { codes: ['DELIVERY_UNDO'] } } })
+    // Not delivered or returned: nothing to undo.
+    expect((await refused('undoer', 'POST', undoDelivered(), { override: { reason, codes: ['DELIVERY_UNDO'] } }, 409)).message).toMatch(/is shipped: only a delivery or a return is undone\.$/)
   })
 })
