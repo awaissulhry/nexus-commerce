@@ -511,6 +511,9 @@ describe("owr-ov-a39a48 (BLOCKS A48): the customer's own word recorded past OWN_
       const taskId = asked.override.taskId as string
       const task = await one<{ preview: Json; version: number }>('SELECT preview, version FROM "ApprovalTask" WHERE id = $1', [taskId])
       expect(task.preview.changes).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'overrideCodes', to: ['OWN_WORD'] }), expect.objectContaining({ field: 'overrideReason', to: OWN.reason })]))
+      // Four eyes (the lead's condition, 12-04): the person who records the customer's answer never grants it — the engine's own rule.
+      expect(pathOf(await stepped(manager, `/approvals/tasks/${taskId}/approve`, { version: task.version, comment: 'Made-up: my own.' }, 403))).toBe('refusal/OWN_REQUEST')
+      expect(await requestRow(proof.id)).toMatchObject({ status: 'OPEN', decidedBy: null })
       // The second person's yes: decided for A as the person who asked for it; the database read the override in that command.
       const granter = await granterOf(taskId)
       await stepped(granter, `/approvals/tasks/${taskId}/approve`, { version: task.version, comment: 'Made-up: the mail is on the order.' })
