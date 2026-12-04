@@ -291,3 +291,9 @@
     display: none !important;
   }
 }
+
+/* owr-s4-ov6b (A34): the broken rules listed first in the review panel */
+.fw-mtm-broken {
+  margin: var(--nds-space-6) 0 0;
+  padding-left: var(--nds-space-16);
+}
