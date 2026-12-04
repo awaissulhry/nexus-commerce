@@ -135,7 +135,15 @@ export function PriceCard({ model, onRetry }: { model: PriceCardModel; onRetry: 
                         {upTo === null ? t('price.step.open', { from: row.minQty }) : t('price.step.range', { from: row.minQty, upTo })}
                       </td>
                       <td className="fw-ct-num" data-label={t('price.col.price')}>
-                        {model.money(row.price)}
+                        {/* owr-s4-f2 (PRODUCTS row 10; P cost.js:71): an offered price carries the "offer" tag before it */}
+                        {row.offer ? (
+                          <span className="fw-ct-name">
+                            <Tag tone="neutral">{t('price.offer')}</Tag>
+                            {model.money(row.price)}
+                          </span>
+                        ) : (
+                          model.money(row.price)
+                        )}
                       </td>
                       <td className="fw-ct-num" data-label={t('price.col.cost')}>
                         {row.cost === null ? t('price.costUnknown') : model.money(row.cost)}

@@ -93,6 +93,7 @@
       "open": "{from} and more"
     },
     "costUnknown": "not known",
+    "offer": "offer",
     "barLabel": "Margin {margin}, target {target} %",
     "info": "Each agreed price of this product against its standard cost. The target is a margin of {target} %. The margin is a share of the PRICE, not of the cost.",
     "flag": {
