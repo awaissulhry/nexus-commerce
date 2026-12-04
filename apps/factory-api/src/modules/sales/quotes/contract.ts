@@ -61,6 +61,8 @@ const lineFields = {
   discountPct: money.price(pct.nullish()),
   description: text(MAX_TEXT.description).nullish(),
   note: text(MAX_TEXT.note).nullish(),
+  /** owr-s4-ov4b (BLOCKS A20; the override kit): "Add this size / colour to the style and go on" with a reason. */
+  override: overrideField().optional(),
 }
 
 const certificateView = output({
