@@ -111,16 +111,18 @@ export async function recordCollection(caller: CommandCaller, shipmentId: string
   if (typeof body.signatureFileId === 'string' && (!read.file || read.file.recordType !== 'Shipment' || read.file.recordId !== shipment.id || read.file.companyId !== shipment.companyId || read.file.status !== 'AVAILABLE')) {
     problems.push({ path: 'body/signatureFileId', message: 'The signed DDT must be an available file of this shipment: upload it on the shipment first.' })
   }
-  const state = recordRefusal(read.facts)
-  if (state) refused(state.code, state.message)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The collection is not valid.', problems)
   const data: { collectedByName?: string | null; vehiclePlate?: string | null; collectionSignatureFileId?: string | null } = {}
   if (body.collectedByName !== undefined) data.collectedByName = body.collectedByName === null ? null : collectorOf(body.collectedByName)
   if (body.vehiclePlate !== undefined) data.vehiclePlate = body.vehiclePlate === null ? null : plateOf(body.vehiclePlate)
   if (body.signatureFileId !== undefined) data.collectionSignatureFileId = body.signatureFileId
+  // owr-ov-d (BLOCKS D43, second half): after the goods left, only a part still missing is filled (the record as it would be kept).
+  const asked = { collectedByName: data.collectedByName, vehiclePlate: data.vehiclePlate, signatureFileId: data.collectionSignatureFileId }
+  const state = recordRefusal(read.facts, asked)
+  if (state) refused(state.code, state.message)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The collection is not valid.', problems)
   await command(caller, { name: 'shipping.recordCollection', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     const current = await tools.tx.shipment.findUniqueOrThrow({ where: { id: shipment.id }, select: { status: true, transportBy: true, number: true, companyId: true, siteId: true, ...COLLECTION_SELECT /* B-SA-004: its partyId */ } })
-    const again = recordRefusal({ status: current.status as ShipmentStatus, transportBy: current.transportBy as TransportBy })
+    const again = recordRefusal({ status: current.status as ShipmentStatus, transportBy: current.transportBy as TransportBy, collectedByName: current.collectedByName, vehiclePlate: current.vehiclePlate, signatureFileId: current.collectionSignatureFileId }, asked)
     if (again) refused(again.code, again.message)
     await tools.tx.shipment.update({ where: { id: shipment.id }, data, select: { id: true } })
     tools.audit({

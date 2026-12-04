@@ -222,6 +222,12 @@ describe('floor roles and their grants', () => {
       expect(templateOf(key)?.permissions, key).not.toContain('quality.holds.release')
       expect(templateOf(key)?.permissions, key).not.toContain('inventory.counts.manage')
     }
+    // owr-ov-d (BLOCKS D8): the floor inspector signs the bench's PASS over failed soft checklist items (FLOOR_SHARED_PERMISSIONS);
+    // the release overrides (D9, D11) and shipping unreleased goods (D22) stay with the office.
+    expect(templateOf('floor_inspector')?.permissions).toContain('quality.inspections.override')
+    for (const key of ['operator', 'cutting_operator', 'floor_inspector', 'team_leader', 'technician']) {
+      for (const right of ['quality.garments.release.override', 'quality.garments.overs.override', 'shipping.unreleased.override']) expect(templateOf(key)?.permissions, key).not.toContain(right)
+    }
     expect(templateOf('admin')?.permissions).toEqual(expect.arrayContaining(['devices.manage', 'devices.revoke', 'workers.manage', 'workers.credentials']))
   })
 

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { TRACKING_STATUSES } from '@nexus/factory-domain/shipping/labels/tracking'
 import { MANUAL_EVENT_STATUSES, OWN_TRANSPORT_LIMITS, OWN_TRANSPORT_MODES, OWN_TRANSPORT_REFUSALS, TRANSPORT_ARRANGEMENTS } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { ETA_LIMITS, ETA_REFUSALS, OVERRIDE_REASON } from '@nexus/factory-domain/shipping/own-transport/rules' // B-OS-015, B-OS-016
@@ -130,6 +130,8 @@ export const typeStatusContract = defineContract({
     location: text(OWN_TRANSPORT_LIMITS.location).nullish(),
     /** B-OS-015: required (3 to 500) when DELIVERED or RETURNED is typed over a carrier's labels; kept as the event's words. */
     reason: text(OVERRIDE_REASON.max * 2).nullish(),
+    /** owr-ov-d (BLOCKS D48): DELIVERED at our warehouse before Send on, with the override kit's reason. */
+    override: overrideField().optional(),
   }),
   response: { 201: output({ ...transportView.shape, recorded: output({ eventId: id(), moved: z.enum(['DELIVERED', 'RETURNED']).nullable() }) }) },
 })

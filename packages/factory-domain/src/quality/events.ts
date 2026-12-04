@@ -225,6 +225,21 @@ export const events = [
     }),
     live: { permission: 'quality.inspections.view', fields: ['companyId', 'releaseFourEyes'] },
   }),
+  // owr-ov-d (BLOCKS D22, D45): quality is told when a batch style's garments went on a shipment before their release.
+  defineEvent({
+    type: 'quality.unreleased_shipped',
+    context: 'quality',
+    description: "A batch style's garments went on a shipment before quality released them (D22), or goods made elsewhere were recorded so (D45), with a reason; quality is told.",
+    payload: z.strictObject({
+      shipmentId: z.uuid(),
+      /** The shipment's number. */
+      number: z.string(),
+      partyId: livePartyId(),
+      /** The cells shipped beyond their releases, and how many garments beyond. */
+      cells: z.array(z.strictObject({ workOrderId: z.uuid(), workOrderSizeId: z.uuid(), garments: z.number().int().positive() })).min(1),
+    }),
+    live: { permission: 'quality.inspections.view', fields: ['shipmentId', 'number'] },
+  }),
   // ---- B-W2a-26: the defect library, the disposition codes, quality holds -------------------------------------------
   defineEvent({
     type: 'quality.defects_changed',

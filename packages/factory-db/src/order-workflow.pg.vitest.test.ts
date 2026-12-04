@@ -795,6 +795,18 @@ describe('G9 — the warehouse leg (factory_shipment_warehouse_leg_guard, Shipme
     expect(await update(office(), 'ShipmentWarehouseLeg', leg.id, `"arrivedAt" = now(), "arrivedById" = $2::uuid, version = version + 1`, a.actorId)).toBe(1)
     expect(await refusalOf(update(office(), 'ShipmentWarehouseLeg', leg.id, `"arrivedAt" = now() + interval '1 hour', version = version + 1`))).toMatch(LEG_ONCE)
     expect(await refusalOf(deliver())).toMatch(LEG_DELIVERED)
+    // owr-ov-d (BLOCKS D48): "the customer collects there" — DELIVERED before Send on only with DELIVERED_AT_OUR_WAREHOUSE (a reason;
+    // rolled back here: the leg goes on below).
+    const deliveredWith = (codes: readonly string[]) =>
+      as(office(), (client) =>
+        client.$transaction(async (tx) => {
+          if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The customer collects at our warehouse (made-up).') AS ok`)
+          const rows = await tx.$executeRawUnsafe(`UPDATE "Shipment" SET status = 'DELIVERED', "deliveredAt" = now(), version = version + 1 WHERE id = $1::uuid`, ow.shipmentIds.shipped)
+          throw new Error(`rolled back after ${rows} row(s)`)
+        }),
+      )
+    expect(await refusalOf(deliveredWith(['POD_REPLACE']))).toMatch(LEG_DELIVERED)
+    expect(await refusalOf(deliveredWith(['DELIVERED_AT_OUR_WAREHOUSE']))).toBe('rolled back after 1 row(s)')
     // Sent on: with the customer's label, or as sent on without it — never with neither, never both.
     expect(await refusalOf(update(office(), 'ShipmentWarehouseLeg', leg.id, `"forwardedAt" = now(), "forwardedById" = $2::uuid, version = version + 1`, a.actorId))).toMatch(LEG_LABEL_WAY)
     const notALabel = await plantFile({ recordType: 'Shipment', recordId: ow.shipmentIds.shipped, kind: 'DOCUMENT', contentType: 'application/pdf', category: 'POD' })

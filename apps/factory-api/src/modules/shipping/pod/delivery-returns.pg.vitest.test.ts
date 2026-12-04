@@ -314,10 +314,17 @@ describe('delivered (LOG-065, LOG-067)', () => {
     const pod = await desk.get(`/shipping/shipments/${SH1}/pod`)
     expect(pod.status).toBe(200)
     expect(pod.body).toMatchObject({ deliveredVia: 'CARRIER', carrierAsked: true, recordHeld: 'KEPT', pod: { signedBy: 'FAKE RECIPIENT', file: { contentType: 'application/pdf' } } })
-    // Kept as first recorded: a person cannot change it; asking the carrier again changes nothing.
+    // Kept as first recorded: a person changes it only with a reason (owr-ov-d, BLOCKS D49); asking the carrier again changes nothing.
     const changed = await put(desk, `/shipping/shipments/${SH1}/pod`, { signedBy: 'Someone else' })
     expect(changed.status).toBe(409)
-    expect(changed.body.error.issues[0].path).toBe('refusal/KEPT')
+    expect(changed.body.error.issues[0].path).toBe('override/POD_REPLACE')
+    expect((await put(desk, `/shipping/shipments/${SH1}/pod`, { signedBy: 'Someone else', override: { reason: 'no', codes: ['POD_REPLACE'] } })).status).toBe(400)
+    const why = 'The carrier named the wrong person on its proof (made-up).'
+    const replaced = await put(desk, `/shipping/shipments/${SH1}/pod`, { signedBy: 'Someone else', override: { reason: why, codes: ['POD_REPLACE'] } })
+    expect(replaced.status).toBe(200)
+    expect(replaced.body).toMatchObject({ mayReplace: true, pod: { signedBy: 'Someone else', file: { contentType: 'application/pdf' } } })
+    const [podRow] = await admin(`SELECT before, after, reason FROM "AuditLog" WHERE action = 'shipping.recordPod' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [SH1])
+    expect(podRow).toMatchObject({ reason: why, before: { signedBy: true }, after: { via: 'OFFICE', signedBy: true, overridden: { codes: ['POD_REPLACE'], reason: why } } })
     await handle(carrierPodHandler({ carrier: () => carrier, files: () => h.files }), 'shipment.status_changed', { shipmentId: SH1, number: 'SEED-SH-0001', from: 'SHIPPED', to: 'DELIVERED' })
     expect(await admin(`SELECT 1 FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND "originalName" LIKE 'proof-of-delivery-%'`, [SH1])).toHaveLength(1)
     const download = await desk.get(`/shipping/shipments/${SH1}/pod/file`)
@@ -336,7 +343,7 @@ describe('delivered (LOG-065, LOG-067)', () => {
     const read = await viewer.get(`/sales/orders/${SO2}/deliveries`)
     expect(read.status, JSON.stringify(read.body)).toBe(200)
     expect(read.body.order.status).toBe('DELIVERED')
-    expect(read.body.shipments[0]).toMatchObject({ number: 'SEED-SH-0001', status: 'DELIVERED', deliveredVia: 'CARRIER', pod: { signedBy: 'FAKE RECIPIENT', image: true }, openProblems: 0, mayOpen: true })
+    expect(read.body.shipments[0]).toMatchObject({ number: 'SEED-SH-0001', status: 'DELIVERED', deliveredVia: 'CARRIER', pod: { signedBy: 'Someone else' /* owr-ov-d D49: replaced above with a reason */, image: true }, openProblems: 0, mayOpen: true })
     expect(read.body.steps[0].dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     // ---- B-SA-0xxb / F-SA-266b: the proof's file itself for the thread's ONE viewer — only for a reader with files.read on the
     // shipment (the viewer above has none: no id at all); the desk reads its id, name and type.

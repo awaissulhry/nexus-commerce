@@ -4,6 +4,7 @@ import {
   addParcelContract,
   changeParcelContract,
   packContract,
+  packShipmentContract,
   packingQueueContract,
   packingViewContract,
   packSerialContract,
@@ -47,7 +48,7 @@ export default defineRoutes('shipping.packing', manifest, async (app) => {
     unpackSerial(request, request.params.shipmentId, request.params.serialId, request.query, idempotencyKeyFrom(request)),
   )
 
-  app.post('/shipping/packing/:shipmentId/pack', { schema: packContract }, async (request) => packShipment(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
+  app.post('/shipping/packing/:shipmentId/pack', { schema: packShipmentContract }, async (request) => packShipment(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/shipping/packing/:shipmentId/unpack', { schema: packContract }, async (request) => unpackShipment(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
 

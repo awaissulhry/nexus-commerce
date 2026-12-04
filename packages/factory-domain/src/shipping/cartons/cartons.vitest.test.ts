@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cartonMarkCode, cartonMarks, DEFAULT_MARK_FIELDS, type MarkFacts } from './marks'
 import { databasePackingRefusal } from './refusals'
-import { benchProblems, cellsOfPiece, marksCurrent, openCarton, renumbered, sizeGrid, takeInto, takeOutOf, type CartonLine, type CartonParcel, type ScannedPiece } from './rules'
+import { benchProblems, cellsOfPiece, marksCheck, marksCurrent, openCarton, renumbered, sizeGrid, takeInto, takeOutOf, type CartonLine, type CartonParcel, type ScannedPiece } from './rules'
 
 const line = (id: string, values: Partial<CartonLine> = {}): CartonLine => ({
   id,
@@ -189,5 +189,14 @@ describe("the database's packing refusals in words (B-W2b-364's guards)", () => 
     expect(databasePackingRefusal("packing: shipment x is PACKED; its cartons' contents change only while it is a DRAFT")).toMatchObject({ path: 'packing/NOT_DRAFT' })
     expect(databasePackingRefusal('packing: TRUNCATE on "ParcelLine" is refused')).toMatchObject({ path: 'packing/REFUSED', message: 'The packing rules refuse this change.' })
     expect(databasePackingRefusal('carriers: shipment x has a tracking number typed by hand')).toBeNull()
+  })
+})
+
+describe('owr-ov-d (BLOCKS D27): pack anyway when the customer needs no marks', () => {
+  it('warns when the cartons\' "n of N" are no longer each a different n of the shipment\'s N, as the packing check counts', () => {
+    expect(marksCheck([{ cartonNumber: 1, cartonCount: 2 }, { cartonNumber: 2, cartonCount: 2 }])).toBeNull()
+    expect(marksCheck([{ cartonNumber: null, cartonCount: null }])).toBeNull()
+    expect(marksCheck([{ cartonNumber: 1, cartonCount: 1 }, { cartonNumber: null, cartonCount: null }])).toMatchObject({ code: 'PACK_MARKS_NOT_CURRENT', overridable: true })
+    expect(marksCheck([{ cartonNumber: 1, cartonCount: 2 }, { cartonNumber: 1, cartonCount: 2 }])?.words).toBe('The carton marks are not current: their "n of N" no longer matches the shipment\'s 2 carton(s). Reprint the marks, or pack anyway when the customer needs no marks.')
   })
 })

@@ -3,6 +3,8 @@ import {
   aqlText,
   CHECKLIST_CODES,
   checklistOf,
+  CHECKLIST_NOT_OK,
+  checklistOverride,
   checklistProblems,
   computedResult,
   decisionProblems,
@@ -112,10 +114,10 @@ describe('the defects', () => {
 describe('the computed result and the override (QHS-013)', () => {
   const zero = { critical: 0, major: 0, minor: 0 }
   it('FAILS with any critical defect, majors or minors above the acceptance numbers, or a check not ok', () => {
-    expect(computedResult({ counts: { ...zero, major: 1, minor: 2 }, plan, checklist: allOk() })).toEqual({ result: 'PASS', reasons: [], byCountsOnly: false })
+    expect(computedResult({ counts: { ...zero, major: 1, minor: 2 }, plan, checklist: allOk() })).toEqual({ result: 'PASS', reasons: [], byCountsOnly: false, softChecks: [], passable: false })
     expect(resultWords(computedResult({ counts: zero, plan, checklist: allOk() }))).toMatch(/^PASS/)
     const minors = computedResult({ counts: { ...zero, minor: 3 }, plan, checklist: allOk() })
-    expect(minors).toEqual({ result: 'FAIL', reasons: ['3 garment(s) with a minor defect; the plan accepts 2.'], byCountsOnly: true })
+    expect(minors).toEqual({ result: 'FAIL', reasons: ['3 garment(s) with a minor defect; the plan accepts 2.'], byCountsOnly: true, softChecks: [], passable: true })
     const critical = computedResult({ counts: { ...zero, critical: 1, major: 2 }, plan, checklist: [{ code: 'CE_MARK', ok: false }] })
     expect(critical.result).toBe('FAIL')
     expect(critical.byCountsOnly).toBe(false)
@@ -141,6 +143,29 @@ describe('the computed result and the override (QHS-013)', () => {
     expect(decisionProblems('FAIL', pass, 'Smell of solvent on the whole lot.')).toEqual([])
     expect(decisionProblems('FAIL', hard, null)).toEqual([])
     expect(reasonProblem('ab')!.message).toMatch(/at least 3/)
+  })
+
+  it('owr-ov-d (BLOCKS D8): a PASS over failed soft checks (size or care label, zips, hangtags, packaging) for who may, with the reason; never a check of the law, the armour or a plan', () => {
+    const answers = (failed: readonly string[]) => allOk().map((answer) => (failed.includes(answer.code) ? { ...answer, ok: false } : answer))
+    const soft = computedResult({ counts: { ...zero, major: 2 }, plan, checklist: answers(['ZIPS', 'HANGTAGS']) })
+    expect(soft).toMatchObject({ result: 'FAIL', byCountsOnly: false, softChecks: ['ZIPS', 'HANGTAGS'], passable: true })
+    expect(decisionProblems('PASS', soft, 'The customer takes them with new zips sent apart.')[0]!.message).toMatch(/^A PASS over this FAIL is never signed/)
+    expect(decisionProblems('PASS', soft, 'The customer takes them with new zips sent apart.', { softChecks: true })).toEqual([])
+    expect(decisionProblems('PASS', soft, '', { softChecks: true })[0]!.path).toBe('overrideReason')
+    expect(checklistOverride('PASS', soft)).toEqual({ code: CHECKLIST_NOT_OK, words: 'Checks not ok: Zips, Hangtags. A PASS over them is signed with your written reason.', overridable: true })
+    expect(checklistOverride('FAIL', soft)).toBeNull()
+    // A failed check of the law, the armour or the user information stays hard, even beside soft ones.
+    for (const code of ['CE_MARK', 'EN17092_CLASS_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE', 'REFLECTIVES', 'ARMOUR_FITTED', 'USER_INFORMATION']) {
+      const hard = computedResult({ counts: zero, plan, checklist: answers([code, 'ZIPS']) })
+      expect(hard.passable).toBe(false)
+      expect(decisionProblems('PASS', hard, 'Needed for Friday.', { softChecks: true })[0]!.message).toMatch(/^A PASS over this FAIL is never signed/)
+      expect(checklistOverride('PASS', hard)).toBeNull()
+    }
+    // A critical defect never; on a plan nothing is soft.
+    expect(computedResult({ counts: { ...zero, critical: 1 }, plan, checklist: answers(['ZIPS']) }).passable).toBe(false)
+    expect(computedResult({ counts: zero, plan, checklist: answers(['ZIPS']), onPlan: true })).toMatchObject({ softChecks: [], passable: false })
+    // Counts alone: passable as before, no checklist override.
+    expect(checklistOverride('PASS', computedResult({ counts: { ...zero, major: 2 }, plan, checklist: allOk() }))).toBeNull()
   })
 })
 

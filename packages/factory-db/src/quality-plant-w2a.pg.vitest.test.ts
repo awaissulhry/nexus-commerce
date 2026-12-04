@@ -383,6 +383,72 @@ describe('owr-ov-f — a quality hold is issued under with a reason; held garmen
   })
 })
 
+// owr-ov-d (BLOCKS D45, the override kit): goods made ELSEWHERE left already (a past fact): their lines and their move to SHIPPED
+// pass a quality hold with a reason (ELSEWHERE_HELD_GOODS), after the hold's wait; the hold stays open. A Nexus shipment never.
+describe('owr-ov-d — goods made elsewhere are recorded over a quality hold with the reason; a Nexus shipment waits for it', () => {
+  const allow = (codes: readonly string[]) => `SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The goods left with the paper DDT last week (made-up).')`
+  const HELD_LINE = /shipment line .* packs goods on hold/
+  const HELD_SHIPMENT = /shipment .* holds goods on hold .*; it is neither shipped nor sent/
+  /** The words `work` is refused with in a rolled-back transaction of the office (null: it went through). */
+  async function refusal(work: (exec: Exec, ins: (table: string, row: Record<string, unknown>) => Promise<number>) => Promise<unknown>): Promise<string | null> {
+    let words: string | null = null
+    await rolledBack(office(), async (exec, ins) => {
+      words = await work(exec, ins).then(
+        () => null,
+        (error: Error) => error.message,
+      )
+    })
+    return words
+  }
+  const rows = async () => ({
+    line: (await admin(`SELECT to_jsonb(l) AS row FROM "ShipmentLine" l WHERE id = $1`, [A.sh2Line]))[0]!.row as Record<string, unknown>,
+    shipment: (await admin(`SELECT to_jsonb(s) AS row FROM "Shipment" s WHERE id = $1`, [A.sh2]))[0]!.row as Record<string, unknown>,
+  })
+  /** A DRAFT made elsewhere (a copy of SH-0002, no paper DDT: an immediate invoice travelled). */
+  const elsewhere = (shipment: Record<string, unknown>) => ({ ...shipment, id: randomUUID(), number: `T-SH-${tag()}`, origin: 'ELSEWHERE', ddtRequired: false, externalDdtNumber: null, externalDdtDate: null, status: 'DRAFT', packedAt: null, splitFromId: null, version: 1 })
+
+  it('a line of a held work order on a Nexus shipment is refused whatever the codes', async () => {
+    const { line } = await rows()
+    const words = await refusal(async (exec, ins) => {
+      await ins('QualityHold', full(hold('WorkOrder', [String(line.workOrderId)])))
+      await exec(allow(['ELSEWHERE_HELD_GOODS', 'SHIP_UNRELEASED']))
+      await ins('ShipmentLine', { ...line, id: randomUUID() })
+    })
+    expect(words).toMatch(HELD_LINE)
+  })
+
+  it('a line of a held work order on a shipment made elsewhere passes the hold only with ELSEWHERE_HELD_GOODS', async () => {
+    const { line, shipment } = await rows()
+    const record = (codes: readonly string[]) =>
+      refusal(async (exec, ins) => {
+        await ins('QualityHold', full(hold('WorkOrder', [String(line.workOrderId)])))
+        const made = elsewhere(shipment)
+        expect(await ins('Shipment', made)).toBe(1)
+        if (codes.length > 0) await exec(allow(codes))
+        await ins('ShipmentLine', { ...line, id: randomUUID(), shipmentId: made.id, parcelId: null })
+      })
+    expect(await record([])).toMatch(HELD_LINE)
+    expect(await record(['SHIP_UNRELEASED'])).toMatch(HELD_LINE)
+    // With the code the hold check lets it by (another rule of the line may still speak: its release cap, its serials).
+    expect((await record(['ELSEWHERE_HELD_GOODS'])) ?? '').not.toMatch(HELD_LINE)
+  })
+
+  it('a held shipment made elsewhere moves to SHIPPED past the hold only with ELSEWHERE_HELD_GOODS; a held Nexus one never', async () => {
+    const { shipment } = await rows()
+    const leave = (codes: readonly string[], origin: 'ELSEWHERE' | 'NEXUS') =>
+      refusal(async (exec, ins) => {
+        const made = origin === 'ELSEWHERE' ? elsewhere(shipment) : { ...elsewhere(shipment), origin: 'NEXUS', ddtRequired: true }
+        expect(await ins('Shipment', made)).toBe(1)
+        await ins('QualityHold', full(hold('Shipment', [made.id])))
+        if (codes.length > 0) await exec(allow(codes))
+        await exec(`UPDATE "Shipment" SET status = 'SHIPPED', "packedAt" = now() - interval '1 day', "shippedAt" = now() - interval '1 day', version = version + 1 WHERE id = $1::uuid`, made.id)
+      })
+    expect(await leave([], 'ELSEWHERE')).toMatch(HELD_SHIPMENT)
+    expect((await leave(['ELSEWHERE_HELD_GOODS'], 'ELSEWHERE')) ?? '').not.toMatch(HELD_SHIPMENT)
+    expect(await leave(['ELSEWHERE_HELD_GOODS'], 'NEXUS')).toMatch(HELD_SHIPMENT)
+  })
+})
+
 describe('the rules of a hold', () => {
   it('holds records of its site that it can hold, one kind, each once; the floor places it as the signed-in worker', async () => {
     await expect(insert(office(), 'QualityHold', hold('Shipment', [A.sh1]))).rejects.toThrow(/in a state a hold holds .*what left is the PPE register/)

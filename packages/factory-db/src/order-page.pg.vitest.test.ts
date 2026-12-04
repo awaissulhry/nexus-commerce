@@ -447,6 +447,47 @@ describe('the typed tracking link (N5)', () => {
 })
 
 // ---------------------------------------------------------------------------------------------------------------------------
+describe('owr-ov-d (BLOCKS D22): a batch style ships before its release only with the reason', () => {
+  const UNRELEASED = /only released garments ship \(QHS-058\): cell .* has 10 released \(less reversals\) and 0 on other shipments; shipment line .* of 11 is refused/
+  /** `work` in one transaction of the office; with codes, after the override kit's factory_override_allow(codes, a reason). */
+  const withCodes = <T>(codes: readonly string[], work: (tx: FactoryClient) => Promise<T>) =>
+    as(office(), (client) =>
+      client.$transaction(async (tx) => {
+        if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The customer collects them with the rest (made-up).') AS ok`)
+        return work(tx as unknown as FactoryClient)
+      }),
+    )
+
+  it("puts more of a BATCH cell on a shipment than quality released only with SHIP_UNRELEASED, in today's words without it", async () => {
+    const [style] = await admin(`SELECT s."garmentTracking"::text AS tracking FROM "WorkOrder" w JOIN "Style" s ON s.id = w."styleId" WHERE w.id = $1::uuid`, [prod().workOrderId])
+    expect(style!.tracking).toBe('BATCH')
+    const fixture = await order('CONFIRMED')
+    const s = await draft({ salesOrderId: fixture.order })
+    const line = lineFor(s, fixture, { quantity: 11 })
+    await expect(insert(office(), 'ShipmentLine', line)).rejects.toThrow(UNRELEASED)
+    await expect(withCodes(['SHIP_OVER_ORDERED', 'PACK_WITHOUT_WEIGHTS'], (tx) => tx.$executeRawUnsafe(...insertSql('ShipmentLine', line)))).rejects.toThrow(UNRELEASED)
+    expect(await withCodes(['SHIP_UNRELEASED'], (tx) => tx.$executeRawUnsafe(...insertSql('ShipmentLine', line)))).toBe(1)
+    // Growing it again asks the reason again; within the releases it changes as before.
+    await expect(update(office(), 'ShipmentLine', line.id as string, 'quantity = 12, version = version + 1')).rejects.toThrow(/only released garments ship \(QHS-058\)/)
+    expect(await withCodes(['SHIP_UNRELEASED'], (tx) => tx.$executeRawUnsafe('UPDATE "ShipmentLine" SET quantity = 12, version = version + 1 WHERE id = $1::uuid', line.id))).toBe(1)
+    // A write that puts no MORE of the cell on shipments passes without the code: lowered, still past the releases (and packing,
+    // an UPDATE of its parcel, the same: modules/shipping packing).
+    expect(await update(office(), 'ShipmentLine', line.id as string, 'quantity = 11, version = version + 1')).toBe(1)
+    expect(await update(office(), 'ShipmentLine', line.id as string, 'quantity = 10, version = version + 1')).toBe(1)
+    expect(await run(office(), 'DELETE FROM "ShipmentLine" WHERE id = $1::uuid', line.id)).toBe(1)
+  })
+
+  it('never a serial-tracked style: only RELEASED serials ship (D12), with the code too', async () => {
+    const q = shipping.quality
+    const s = await draft({ salesOrderId: q.serialSalesOrderId })
+    // One of WO-0003's two released garments is free (SH-0002 holds the other): two are refused, with or without the code.
+    const line = { id: randomUUID(), siteId: siteA1, partyId: P1, shipmentId: s, workOrderId: q.serialWorkOrderId, workOrderSizeId: q.serialCellId, salesOrderLineId: q.serialSalesOrderLineId, size: '52', quantity: 2 }
+    await expect(insert(office(), 'ShipmentLine', line)).rejects.toThrow(/only released garments ship \(QHS-058\)/)
+    await expect(withCodes(['SHIP_UNRELEASED'], (tx) => tx.$executeRawUnsafe(...insertSql('ShipmentLine', line)))).rejects.toThrow(/only released garments ship \(QHS-058\)/)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------------
 describe("who reads the wave's columns (ownership/shipping.json)", () => {
   it('a portal or link session reads them on its own party; the floor none of them', () => {
     const shipment = classifiedModels(loadSchema(), loadOwnership()).find(({ model }) => model.name === 'Shipment')!
