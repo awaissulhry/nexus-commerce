@@ -330,7 +330,17 @@
     "cancel": "Cancel shipment",
     "openOrder": "Open order {number}",
     "copyNumber": "Copy the number",
-    "pack": "Driver's pack (new tab)"
+    "pack": "Driver's pack (new tab)",
+    "undoShipped": "Undo shipped…",
+    "undoDelivered": "Undo delivered…",
+    "undoReturned": "Undo returned…"
+  },
+  "undo": {
+    "go": {
+      "SHIPPED": "Undo shipped",
+      "DELIVERED": "Undo delivered",
+      "RETURNED": "Undo returned"
+    }
   },
   "tab": {
     "lines": "Lines & cartons",
@@ -827,7 +837,9 @@
     "evidenceComplete": "Transport evidence marked complete.",
     "evidenceReopened": "Transport evidence reopened.",
     "evidenceNeeded": "The shipment now needs its transport evidence.",
-    "evidenceNotNeeded": "The shipment needs no transport evidence."
+    "evidenceNotNeeded": "The shipment needs no transport evidence.",
+    "shipUndone": "{number} is packed again.",
+    "deliveryUndone": "{number} is on its way again."
   },
   "problem": {
     "read": {

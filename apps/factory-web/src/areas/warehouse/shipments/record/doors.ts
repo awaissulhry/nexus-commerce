@@ -1,6 +1,6 @@
 import { words, type Words } from '../queue/shared/depth'
 import { REASON_LIMITS } from '../queue/move/model'
-import type { Shipment } from '../api'
+import type { Shipment, UndoRead } from '../api'
 import type { CarrierReturn } from './doors-api'
 // owb-ss3 step 3.3: the warehouse leg (to our warehouse first) and the payment warning at the hand-over.
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
@@ -98,3 +98,38 @@ export const handOverWarningsOf = (error: unknown): OrderWarningKind[] | null =>
 /** The hand-over's act: "Mark handed over", or "Ship it anyway" once the warnings are read. */
 export const handOverGoKey = (warnings: readonly OrderWarningKind[] | null | undefined): { readonly ns: 'shipments' | 'ship-ways'; readonly key: string } =>
   warnings && warnings.length > 0 ? { ns: 'ship-ways', key: 'handOver.anyway' } : { ns: 'shipments', key: 'step.handOver' }
+
+// ── owr-b-69 (BLOCKS D44, D47; the Owner 12-04: everything may be overridden, with a reason) ───────────────────────────────────────────
+
+/** Which undo: "Undo shipped…" (SHIPPED → PACKED) or "Undo delivered / returned…" (DELIVERED or RETURNED → SHIPPED). */
+export type UndoKind = 'shipped' | 'delivered'
+
+export interface UndoDoor {
+  readonly kind: UndoKind
+  /** Its words in the record's More menu (`shipments`). */
+  readonly label: 'action.undoShipped' | 'action.undoDelivered' | 'action.undoReturned'
+  /** The act's own first stop in the API's words (the door is disabled with it as its description); null: it may go. */
+  readonly held: string | null
+}
+
+/**
+ * The record's undo doors (GET …/undo, `readUndo`): each only when the API offers it (the person holds its right and the status fits) and
+ * the shipment's status is the one it undoes — SHIPPED: Undo shipped…; DELIVERED: Undo delivered…; RETURNED: Undo returned…. Not read
+ * (or the read failed): none.
+ */
+export function undoDoorsOf(status: Shipment['status'], read: UndoRead | null | undefined): UndoDoor[] {
+  if (!read) return []
+  if (status === 'SHIPPED' && read.shipped.offered) return [{ kind: 'shipped', label: 'action.undoShipped', held: read.shipped.held }]
+  if (status === 'DELIVERED' && read.delivered.offered) return [{ kind: 'delivered', label: 'action.undoDelivered', held: read.delivered.held }]
+  if (status === 'RETURNED' && read.delivered.offered) return [{ kind: 'delivered', label: 'action.undoReturned', held: read.delivered.held }]
+  return []
+}
+
+/** The act's OWN words in "Do it anyway…" (`shipments`): Undo shipped · Undo delivered · Undo returned (by the status it undoes). */
+export const undoGoKey = (kind: UndoKind, status: Shipment['status'] | null): 'undo.go.SHIPPED' | 'undo.go.DELIVERED' | 'undo.go.RETURNED' => (kind === 'shipped' ? 'undo.go.SHIPPED' : status === 'RETURNED' ? 'undo.go.RETURNED' : 'undo.go.DELIVERED')
+
+/** The statuses the undo read is asked for (any other has no undo door: nothing is read). */
+export const undoAsked = (status: Shipment['status']): boolean => status === 'SHIPPED' || status === 'DELIVERED' || status === 'RETURNED'
+
+/** The done notice (`shipments`, with {number}): "SH-… is packed again." / "SH-… is on its way again.". */
+export const undoDoneKey = (kind: UndoKind): 'notice.shipUndone' | 'notice.deliveryUndone' => (kind === 'shipped' ? 'notice.shipUndone' : 'notice.deliveryUndone')
