@@ -28,4 +28,6 @@ export const manifest = defineManifest({
   'PATCH /sales/samples/swatches/:swatchId': manage,
   'DELETE /sales/samples/swatches/:swatchId': manage,
   'POST /sales/samples/swatches/:swatchId/decision': decide,
+  'POST /sales/samples/rounds/:roundId/change-decision': decide, // owr-s4-ov7b (A53)
+  'POST /sales/samples/swatches/:swatchId/change-decision': decide,
 })
