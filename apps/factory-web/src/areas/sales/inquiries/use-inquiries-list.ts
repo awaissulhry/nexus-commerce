@@ -449,7 +449,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
   const detailNotice = record.model.notice
   useEffect(() => {
     // A decision's receipt stays on the page when the queue moves on to the next inquiry.
-    // B-TH-228: Make order's receipt (confirmed, or waiting for approval and why) stays too (model receiptStays).
+    // owr-s2-ov1c (BLOCKS A3): Make order no longer decides the request (it lands on the draft order): its receipt is not one of these.
     if (detailNotice && receiptStays(detailNotice.key)) setNotice(detailNotice)
   }, [detailNotice])
 

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import type { ApiClient } from '../../../lib/api/client'
+import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 // F-OP-121: the join verdict's codes.
@@ -589,6 +589,34 @@ export function issueDdt(api: ApiClient, shipmentId: string, body: DdtRequest, i
 // owr-ov-d1 (BLOCKS D15): `override` — "The papers travel": PPE papers not on file passed with the reason (the override kit).
 export function shipShipment(api: ApiClient, shipmentId: string, version: number, at: { readonly shippedAt?: string; readonly reason?: string; readonly overrides?: readonly OrderWarningKind[]; readonly override?: OverrideInput } = {}): Promise<Shipment> {
   return api.post(`/shipping/shipments/${enc(shipmentId)}/ship`, { body: { version, ...at }, schema: oneShipment }).then((answer) => answer.shipment)
+}
+
+// ---- owr-b-69 (BLOCKS D44, D47; the Owner 12-04: everything may be overridden, with a reason) -----------------------------------------
+// "Undo shipped…" (SHIPPED → PACKED, shipping.ship.undo) and "Undo delivered / returned…" (DELIVERED or RETURNED → SHIPPED,
+// shipping.delivery.undo). Without `override` the API answers 409 override/SHIP_UNDO or override/DELIVERY_UNDO ("Do it anyway…"); a hard
+// stop (made elsewhere, the next day, an invoiced DDT, a carrier scan, a day's sheet signed, a received return) is a plain 409 in its words.
+
+const undoAnswerSchema = z.object({ shipment: z.object({ id: z.string(), number: z.string(), status, version: z.number() }), words: z.string() })
+export type UndoAnswer = z.infer<typeof undoAnswerSchema>
+
+/** One undo door before the press: offered (the person's right and a status it undoes); held: the act's own first stop in the API's words. */
+const undoDoorSchema = z.object({ offered: z.boolean(), held: z.string().nullable() })
+export const undoReadSchema = z.object({ shipped: undoDoorSchema, delivered: undoDoorSchema })
+export type UndoRead = z.infer<typeof undoReadSchema>
+
+/** GET …/undo: the two undo doors of the shipment as they stand now (shipping.view). */
+export function readUndo(api: ApiClient, shipmentId: string, signal?: AbortSignal): Promise<UndoRead> {
+  return api.get(`/shipping/shipments/${enc(shipmentId)}/undo`, { schema: undoReadSchema, signal })
+}
+
+/** Undo shipped: back to PACKED (the same day); `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
+export function undoShipped(api: ApiClient, shipmentId: string, version: number, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
+  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-shipped`, { body: { version, ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
+}
+
+/** Undo delivered / returned: back to SHIPPED; `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
+export function undoDelivered(api: ApiClient, shipmentId: string, version: number, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
+  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-delivered`, { body: { version, ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
 }
 
 const ddtRowSchema = z.object({ id: z.string(), number: z.string(), documentDate: z.string(), status: z.enum(['LIVE', 'CANCELLED']), issuedAt: instant, cancelledAt: instant.nullable(), fileId: z.string().nullable() })

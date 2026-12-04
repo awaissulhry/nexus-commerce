@@ -109,6 +109,9 @@ export interface SampleRecordActions {
   onDecide?: () => void
   onSwatchSend?: (swatch: SwatchView) => void
   onSwatchDecide?: (swatch: SwatchView) => void
+  /** owr-s4-ov7b (BLOCKS A53): "Change decision…" of the office's own decision (the round's, a swatch's). */
+  onChangeDecision?: () => void
+  onSwatchChangeDecision?: (swatch: SwatchView) => void
   decide?: DecideActions
   /** F-PR-19: open "Add a swatch", and its dialog's actions. */
   onSwatchAdd?: () => void

@@ -17,6 +17,7 @@ import {
   quoteInquiryContract,
   readInquiryContract,
   resumeContract,
+  reopenContract, // owr-s2-ov1b
   sourceContract,
   updateInquiryContract,
 } from './contract'
@@ -32,6 +33,7 @@ import {
   loseInquiry,
   readInquiry,
   resumeInquiry,
+  reopenInquiry, // owr-s2-ov1b
   updateInquiry,
 } from './inquiries'
 import { createFromMail, mailDraft } from './mail'
@@ -83,6 +85,7 @@ export default defineRoutes('sales.inquiries', manifest, async (app) => {
   app.post('/sales/inquiries/:inquiryId/resume', { schema: resumeContract }, async (request) => resumeInquiry(request, request.params.inquiryId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/inquiries/:inquiryId/decline', { schema: declineInquiryContract }, async (request) => declineInquiry(request, request.params.inquiryId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/inquiries/:inquiryId/lost', { schema: loseInquiryContract }, async (request) => loseInquiry(request, request.params.inquiryId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/inquiries/:inquiryId/reopen', { schema: reopenContract }, async (request) => reopenInquiry(request, request.params.inquiryId, request.body, idempotencyKeyFrom(request))) // owr-s2-ov1b
   app.post('/sales/inquiries/:inquiryId/quote', { schema: quoteInquiryContract }, async (request, reply) => reply.code(201).send(await quoteInquiry(request, request.params.inquiryId, request.body, idempotencyKeyFrom(request))))
   // B-TH-025 / B-TH-026
   app.post('/sales/inquiries/:inquiryId/order', { schema: orderInquiryContract }, async (request, reply) => reply.code(201).send(await orderInquiry(request, request.params.inquiryId, request.body, idempotencyKeyFrom(request))))

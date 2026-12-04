@@ -1,15 +1,17 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import type { Grant } from '@nexus/factory-domain/core/permissions'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { can, type Grant } from '@nexus/factory-domain/core/permissions'
 import { parseInstant } from '@nexus/factory-domain/core/time'
-import { FLOOR_NOTE_LIMITS, FLOOR_NOTE_TILES, isClip, NO_FACES_REMINDER, noteProblem, noteText, type FloorNoteTileCode } from '@nexus/factory-domain/production/floornotes/rules'
+import { FLOOR_NOTE_LIMITS, FLOOR_NOTE_TILES, isClip, NO_FACES_REMINDER, noteProblem, noteText, threadClosedCheck, type FloorNoteTileCode } from '@nexus/factory-domain/production/floornotes/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { subjectRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller } from '../../../core/command'
-import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
+import { actorOf, SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-c5 (C64)
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { attachmentProblems, ensureThread, writeMessage, type MessageInput } from '../../../platform/threads/threads'
@@ -59,6 +61,11 @@ import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-vi
  * changes: the note carries no basket and the other stations read it on My work, as before. A note with no basket (the work order's
  * own) never carries one: it stays in every basket chat of its work order. Notes written before, or while the gate was off, keep no
  * link (no stored row is rewritten): once the gate opens they stand in every basket chat of their work order, as today.
+ *
+ * owr-ov-c5 (BLOCKS.md C64; the Owner's override rule of 12-03/04): a work order's thread closed in the office no longer stops the note.
+ * The kit's 409 `override/THREAD_CLOSED` asks a reason (floor.work: the person's own act, no PIN); with it the note OPENS the thread
+ * again in the same command (audit threads.reopenedByFloorNote, `overridden` on every audit row of the act) and the office is told
+ * (event production.floor_thread_reopened; the note itself rings the thread's followers as any note).
  */
 
 const keyOf = (deviceId: string, clientEventId: string) => `${deviceId}.${clientEventId}`
@@ -124,6 +131,8 @@ export interface NoteInput {
   readonly occurredAt?: string | undefined
   /** B-OF-034: the office's ask for a file this photo answers. */
   readonly askId?: string | undefined
+  /** owr-ov-c5 (C64): "Post anyway" on a thread closed in the office — the reason (codes ['THREAD_CLOSED']). */
+  readonly override?: OverrideInput | undefined
 }
 
 /** POST /production/floor-notes/work-orders/:workOrderId, or the offline queue: the note on the work order's thread. */
@@ -171,15 +180,24 @@ export async function postFloorNote(caller: CommandCaller, workOrderId: string, 
   // owr-s5-f4 (row 8): the Photo button's note says "Photo: ‹department›" (its basket and step stay in its audit row below).
   const bodyText = cleanBody(noteText({ tileCode: input.tileCode, note, bundleCode: place.bundle ? basketNameOfCode(place.bundle.code) : null, operation: place.operation, department: place.department }))
   const deviceTime = input.occurredAt ? parseInstant(input.occurredAt) : null
+  // owr-ov-c5 (C64): who may post on a closed thread with a reason (the floor's own right; the note itself asks production.scan).
+  const mayReopen = can(actorOf(context), 'floor.work', { companyId: workOrder.companyId, siteId: workOrder.siteId })
   const { result, replayed } = await command(
     asTenantSystem(caller, context),
     { name: 'production.postFloorNote', idempotencyKey: keyOf(context.deviceId, input.clientEventId), input: { workOrderId: workOrder.id, ...input }, ...(deviceTime ? { deviceTime } : {}) },
     async (tools) => {
       const { thread } = await ensureThread(tools, { type: 'WorkOrder', id: workOrder.id }, null)
-      if (thread.status !== 'OPEN') throw new InvalidStateError("This work order's thread is closed in the office: the note cannot be posted.")
+      // owr-ov-c5 (C64): a thread closed in the office — passed with the reason (before: "the note cannot be posted"), opened again below.
+      const closed = thread.status !== 'OPEN'
+      if (closed) await passChecks(tools, [threadClosedCheck(mayReopen)], input.override)
       const issues = await attachmentProblems(tools.tx, tools.context, thread, fileIds, 'OFFICE')
       if (issues.length > 0) throw new ValidationError('The note is not valid.', issues)
+      const reopened = closed && (await tools.tx.thread.updateMany({ where: { id: thread.id, status: 'CLOSED' }, data: { status: 'OPEN', version: { increment: 1 }, updatedAt: tools.now } })).count > 0
       const message = await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author, bodyText, attachments: fileIds, forFloor: true, basket })
+      if (reopened) {
+        tools.audit({ action: 'threads.reopenedByFloorNote', recordType: 'Thread', recordId: thread.id, companyId: thread.companyId, siteId: thread.siteId, before: { status: 'CLOSED' }, after: { status: 'OPEN', by: 'FLOOR', workOrderId: workOrder.id, messageId: message.id } })
+        tools.emit({ type: 'production.floor_thread_reopened', subject: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, payload: { workOrderId: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, partyId: workOrder.partyId, threadId: thread.id, messageId: message.id } })
+      }
       tools.audit({ action: 'production.postFloorNote', recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { messageId: message.id, tileCode: input.tileCode, bundleId: place.bundle?.id ?? null, operationId: place.operation?.id ?? null, files: fileIds.length, deviceId: context.deviceId, stationId: place.stationId, workerId: place.scanSubject === 'WORKER' ? context.actorId : null, /* B-OF-034 */ askId } })
       // ---- B-OF-034: the photos answer the ask (OPEN → ARRIVED, by the floor), unless it closed meanwhile.
       let ask: { id: string; answered: boolean } | null = askId ? { id: askId, answered: false } : null

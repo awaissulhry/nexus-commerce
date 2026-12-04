@@ -256,6 +256,12 @@ describe('Dispatch: refusals and live', () => {
     expect(needsReason(refused('NOT_QUALIFIED'))).toBe(false)
   })
 
+  it('owr-s5-ov-c4 (C45, C49): the override kit\'s override/<CODE> keeps today\'s words (never "changed since you read it")', () => {
+    const passable = (code: string) => new ApiError('conflict', 409, 'conflict', 'refused', 'req', [{ path: `override/${code}`, message: 'x' }])
+    for (const code of ['WRONG_WORK_CENTRE', 'NOT_QUALIFIED']) expect(refusalOf(passable(code)).key).toBe(`refusal.${code}`)
+    expect(needsReason(passable('NOT_QUALIFIED'))).toBe(false)
+  })
+
   it('reads again on what changes the board, for this site', () => {
     expect(touchesBoard('dispatch.assignment_changed', 's', 's')).toBe(true)
     expect(touchesBoard('dispatch.assignment_changed', 'other', 's')).toBe(false)

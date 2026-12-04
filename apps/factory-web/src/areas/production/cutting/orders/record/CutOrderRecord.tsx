@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isApiError } from '../../../../../lib/api/errors'
+import { useT } from '../../../../../lib/i18n/provider'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { useCoalesced, useLive } from '../../../_shared/hooks'
@@ -27,7 +31,7 @@ import {
   type Reconciliation,
   type RollCandidates,
 } from '../api'
-import { NO_RECONCILE, orderProblem, ordersCanOf, orderTabOf, reconcileBody, type ReconcileDraft } from '../model'
+import { allocationWarningsOf, NO_RECONCILE, offeredCandidates, orderProblem, ordersCanOf, orderTabOf, ORDERS_NAMESPACE, reconcileBody, type ReconcileDraft } from '../model'
 import { CutOrderRecordView, type CutOrderRecordModel, type OrderDialog } from './view/CutOrderRecordView'
 
 const TIME_ZONE = 'Europe/Rome'
@@ -39,6 +43,9 @@ const LIVE_TYPES = /^(cut_order|cut_ticket|ply_run|lay|cut_consumption)\./
  * live cut order, ticket, lay and fabric-used events of this cut order, and the writes — Release, Back to planning, Cancel,
  * Allocate rolls and Remove, Print (or show) and Void tickets, Reconcile cut — each one command with its Idempotency-Key (kept for
  * a retry of the same write), at the version the screen read; a refusal in our words.
+ * owr-ov-c5c6-web (design/finish-audit-2026-12-03 BLOCKS C61, C62; the override kit): Allocate refused with warnings only (409, every
+ * issue `override/<CODE>`: a quality concession on a roll, a lay of two shrinkage groups) opens the ONE "Do it anyway…" window over the
+ * rolls dialog; its act is Allocate's own and sends the same rolls again with the reason. A hard stop stays the dialog's refusal.
  */
 export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
   const api = useOfficeApi()
@@ -60,6 +67,10 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
   const [problem, setProblem] = useState<CutOrderRecordModel['problem']>(null)
   const [notice, setNotice] = useState<CutOrderRecordModel['notice']>(null)
   const writeKey = useRef<string | null>(null)
+  const t = useT(ORDERS_NAMESPACE)
+  // owr-ov-c5c6-web (C61, C62): the act the "Do it anyway…" window holds (its words, its send with the reason) and its send under way.
+  const [anyway, setAnyway] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly words: string; readonly send: (override: OverrideInput) => Promise<unknown> } | null>(null)
+  const [anywayBusy, setAnywayBusy] = useState(false)
 
   const readRecon = useCallback(() => {
     getReconciliation(api, cutOrderId)
@@ -133,7 +144,7 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
 
   /** One write: the dialog's key (kept for a retry of the same write), the record read again, a notice. */
   const write = useCallback(
-    async <T,>(run: (key: string) => Promise<T>, done: (answer: T) => CutOrderRecordModel['notice'], options: { keepDialog?: boolean } = {}) => {
+    async <T,>(run: (key: string) => Promise<T>, done: (answer: T) => CutOrderRecordModel['notice'], options: { keepDialog?: boolean; /** owr-ov-c5c6-web: warnings only → the kit's window */ anyway?: (warnings: OverrideWarning[]) => void } = {}) => {
       const key = writeKey.current ?? newIdempotencyKey()
       writeKey.current = key
       setBusy(true)
@@ -147,7 +158,9 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
         return answer
       } catch (error) {
         writeKey.current = newIdempotencyKey()
-        setProblem(orderProblem(error))
+        const warnings = options.anyway ? overrideWarningsOf(error) : null
+        if (warnings && options.anyway) options.anyway(warnings)
+        else setProblem(orderProblem(error))
         return null
       } finally {
         setBusy(false)
@@ -156,93 +169,113 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
     [load],
   )
 
+  /** owr-ov-c5c6-web (C61, C62): the window's act — the same allocation with the reason; it stays open only for new warnings. */
+  const runAnyway = async (override: OverrideInput) => {
+    const held = anyway
+    if (!held || anywayBusy) return
+    setAnywayBusy(true)
+    await held.send(override)
+    setAnywayBusy(false)
+    setAnyway((now) => (now === held ? null : now))
+  }
+
   const value: Record_ | null = record.value
-  const model: CutOrderRecordModel = { prefix, can, tab, timeZone: TIME_ZONE, record, recon, dialog, candidates, printers, reconcile, shown, busy, problem, notice, customerNames: session.permissions.includes('parties.view') }
+  // owr-ov-c5c6-web (C61): the rolls a quality concession passes are offered to who may pass it (with their plies).
+  const offered = useMemo(() => (candidates.value ? { ...candidates, value: offeredCandidates(candidates.value, can) } : candidates), [candidates, can])
+  const model: CutOrderRecordModel = { prefix, can, tab, timeZone: TIME_ZONE, record, recon, dialog, candidates: offered, printers, reconcile, shown, busy, problem, notice, customerNames: session.permissions.includes('parties.view') }
 
   return (
-    <CutOrderRecordView
-      model={model}
-      actions={{
-        onRetry: () => void load(),
-        onRetryPart: (part) => (part === 'recon' ? readRecon() : part === 'candidates' ? readCandidates() : readPrinters()),
-        onDialog: openDialog,
-        onRelease: () => {
-          if (!value) return
-          writeKey.current = newIdempotencyKey()
-          void write((key) => releaseCutOrder(api, value.cutOrder.id, value.cutOrder.version, key), (answer) => ({ tone: 'success', words: phrase('notice.released', { number: answer.cutOrder.number, count: answer.tickets.filter((ticket) => ticket.status === 'OPEN').length }) }))
-        },
-        onBack: (reason) => value && void write((key) => unreleaseCutOrder(api, value.cutOrder.id, { version: value.cutOrder.version, reason }, key), (answer) => ({ tone: 'success', words: phrase('notice.back', { number: answer.cutOrder.number }) })),
-        onCancel: (reason) => value && void write((key) => cancelCutOrder(api, value.cutOrder.id, { version: value.cutOrder.version, reason }, key), (answer) => ({ tone: 'success', words: phrase('notice.cancelled', { number: answer.cutOrder.number }) })),
-        onAllocate: (layId, rolls) => {
-          const lay = value?.lays.find((row) => row.id === layId)
-          if (!value || !lay) return
-          void write(
-            (key) => allocateRolls(api, value.cutOrder.id, layId, { version: lay.version, rolls }, key),
-            () => ({ tone: 'success', words: phrase('notice.allocated', { count: rolls.length, seq: lay.seq, plies: rolls.reduce((sum, roll) => sum + roll.plies, 0) }) }),
-          )
-        },
-        onRemoveRoll: (layId, layRollId) => {
-          const lay = value?.lays.find((row) => row.id === layId)
-          const roll = lay?.rolls.find((row) => row.id === layRollId)
-          if (!value || !lay || !roll) return
-          writeKey.current = newIdempotencyKey()
-          void write(
-            (key) => removeLayRoll(api, value.cutOrder.id, layId, layRollId, lay.version, key),
-            () => ({ tone: 'success', words: phrase('notice.removed', { code: roll.code, seq: lay.seq }) }),
-            { keepDialog: true },
-          ).then((answer) => answer && readCandidates())
-        },
-        onPrint: (ticketIds, printerId, language) => {
-          void (async () => {
-            setBusy(true)
-            setProblem(null)
-            let printed = 0
-            let last: PrintAnswer | null = null
-            try {
-              // One after the other: one print job (and one key) each.
-              for (const ticketId of ticketIds) {
-                last = await printTicket(api, ticketId, { ...(printerId !== undefined ? { printerId } : {}), language }, newIdempotencyKey())
-                if (last.job) printed += 1
+    <>
+      <CutOrderRecordView
+        model={model}
+        actions={{
+          onRetry: () => void load(),
+          onRetryPart: (part) => (part === 'recon' ? readRecon() : part === 'candidates' ? readCandidates() : readPrinters()),
+          onDialog: openDialog,
+          onRelease: () => {
+            if (!value) return
+            writeKey.current = newIdempotencyKey()
+            void write((key) => releaseCutOrder(api, value.cutOrder.id, value.cutOrder.version, key), (answer) => ({ tone: 'success', words: phrase('notice.released', { number: answer.cutOrder.number, count: answer.tickets.filter((ticket) => ticket.status === 'OPEN').length }) }))
+          },
+          onBack: (reason) => value && void write((key) => unreleaseCutOrder(api, value.cutOrder.id, { version: value.cutOrder.version, reason }, key), (answer) => ({ tone: 'success', words: phrase('notice.back', { number: answer.cutOrder.number }) })),
+          onCancel: (reason) => value && void write((key) => cancelCutOrder(api, value.cutOrder.id, { version: value.cutOrder.version, reason }, key), (answer) => ({ tone: 'success', words: phrase('notice.cancelled', { number: answer.cutOrder.number }) })),
+          onAllocate: (layId, rolls) => {
+            const lay = value?.lays.find((row) => row.id === layId)
+            if (!value || !lay) return
+            // owr-ov-c5c6-web (C61, C62): warnings only open the kit's window; its act is this Allocate's own, sent again with the reason.
+            const words = t('rolls.go', { count: rolls.length })
+            const send = (override?: OverrideInput): Promise<unknown> =>
+              write(
+                (key) => allocateRolls(api, value.cutOrder.id, layId, { version: lay.version, rolls, ...(override ? { override } : {}) }, key),
+                () => ({ tone: 'success', words: phrase('notice.allocated', { count: rolls.length, seq: lay.seq, plies: rolls.reduce((sum, roll) => sum + roll.plies, 0) }) }),
+                { anyway: (warnings) => setAnyway({ warnings: allocationWarningsOf(warnings, t), words, send }) },
+              )
+            void send()
+          },
+          onRemoveRoll: (layId, layRollId) => {
+            const lay = value?.lays.find((row) => row.id === layId)
+            const roll = lay?.rolls.find((row) => row.id === layRollId)
+            if (!value || !lay || !roll) return
+            writeKey.current = newIdempotencyKey()
+            void write(
+              (key) => removeLayRoll(api, value.cutOrder.id, layId, layRollId, lay.version, key),
+              () => ({ tone: 'success', words: phrase('notice.removed', { code: roll.code, seq: lay.seq }) }),
+              { keepDialog: true },
+            ).then((answer) => answer && readCandidates())
+          },
+          onPrint: (ticketIds, printerId, language) => {
+            void (async () => {
+              setBusy(true)
+              setProblem(null)
+              let printed = 0
+              let last: PrintAnswer | null = null
+              try {
+                // One after the other: one print job (and one key) each.
+                for (const ticketId of ticketIds) {
+                  last = await printTicket(api, ticketId, { ...(printerId !== undefined ? { printerId } : {}), language }, newIdempotencyKey())
+                  if (last.job) printed += 1
+                }
+                setDialog(null)
+                if (printerId === null && last) {
+                  setShown(last)
+                  setNotice(null)
+                } else {
+                  setNotice(printed === ticketIds.length ? { tone: 'success', words: phrase('notice.printed', { count: printed }) } : { tone: 'warning', words: phrase('notice.notPrinted', { count: ticketIds.length - printed }) })
+                  if (printed < ticketIds.length && last) setShown(last)
+                }
+                void load()
+              } catch (error) {
+                setProblem(orderProblem(error))
+              } finally {
+                setBusy(false)
               }
-              setDialog(null)
-              if (printerId === null && last) {
-                setShown(last)
-                setNotice(null)
-              } else {
-                setNotice(printed === ticketIds.length ? { tone: 'success', words: phrase('notice.printed', { count: printed }) } : { tone: 'warning', words: phrase('notice.notPrinted', { count: ticketIds.length - printed }) })
-                if (printed < ticketIds.length && last) setShown(last)
-              }
-              void load()
-            } catch (error) {
-              setProblem(orderProblem(error))
-            } finally {
-              setBusy(false)
-            }
-          })()
-        },
-        onVoid: (ticketId, reason, replace) => {
-          const ticket = value?.tickets.find((row) => row.id === ticketId)
-          if (!ticket) return
-          void write(
-            (key) => voidTicket(api, ticketId, { version: ticket.version, reason, replace }, key),
-            (answer) => ({ tone: 'success', words: answer.replacement ? phrase('notice.voidedReplaced', { number: answer.voided.number, replacement: answer.replacement.number }) : phrase('notice.voided', { number: answer.voided.number }) }),
-          )
-        },
-        onReconcileDraft: setReconcile,
-        onReconcile: () => {
-          const current = recon.value
-          if (!current) return
-          void write(
-            (key) => reconcileCutOrder(api, current.cutOrder.id, reconcileBody(current, reconcile), key),
-            (answer) => {
-              setRecon({ value: answer, problem: null })
-              return { tone: 'success', words: phrase('notice.reconciled', { number: answer.cutOrder.number, ordered: answer.garments.ordered, cut: answer.garments.cut }) }
-            },
-          )
-        },
-        onDismissNotice: () => setNotice(null),
-        onDismissShown: () => setShown(null),
-      }}
-    />
+            })()
+          },
+          onVoid: (ticketId, reason, replace) => {
+            const ticket = value?.tickets.find((row) => row.id === ticketId)
+            if (!ticket) return
+            void write(
+              (key) => voidTicket(api, ticketId, { version: ticket.version, reason, replace }, key),
+              (answer) => ({ tone: 'success', words: answer.replacement ? phrase('notice.voidedReplaced', { number: answer.voided.number, replacement: answer.replacement.number }) : phrase('notice.voided', { number: answer.voided.number }) }),
+            )
+          },
+          onReconcileDraft: setReconcile,
+          onReconcile: () => {
+            const current = recon.value
+            if (!current) return
+            void write(
+              (key) => reconcileCutOrder(api, current.cutOrder.id, reconcileBody(current, reconcile), key),
+              (answer) => {
+                setRecon({ value: answer, problem: null })
+                return { tone: 'success', words: phrase('notice.reconciled', { number: answer.cutOrder.number, ordered: answer.garments.ordered, cut: answer.garments.cut }) }
+              },
+            )
+          },
+          onDismissNotice: () => setNotice(null),
+          onDismissShown: () => setShown(null),
+        }}
+      />
+      {anyway && <DoItAnywayWindow open onClose={() => (anywayBusy ? undefined : setAnyway(null))} warnings={anyway.warnings} act={{ words: anyway.words, busy: anywayBusy, run: (override) => void runAnyway(override) }} />}
+    </>
   )
 }

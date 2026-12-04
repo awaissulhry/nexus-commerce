@@ -25,7 +25,7 @@ vi.mock('@nexus/ui/components', async (original) => {
 
 /**
  * owr-s1-33 (the lead's look find, 2026-12-02): the portal's "Open big" on a JPG design file (its bytes fetched by this browser: a `blob:`
- * address, portal/customer/orders/mockup-big.ts) said "An inline preview is unavailable for this image" — the DS Lightbox's MediaPreview
+ * address, lib/order-lines/mockup-big.ts) said "An inline preview is unavailable for this image" — the DS Lightbox's MediaPreview
  * takes only http(s) and data-image addresses (packages/ui mediaUrl). Such a picture is drawn whole in the viewer's own window.
  */
 const picture = (src: string): ViewerFile => ({

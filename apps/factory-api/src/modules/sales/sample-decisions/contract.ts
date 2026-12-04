@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, output } from '@nexus/factory-domain/core/contracts'
 import {
+  changeDecisionBody,
   approvalView,
   commentBody,
   commentParams,
@@ -26,6 +27,9 @@ import { roundView } from '@nexus/factory-domain/sales/samples/contracts'
 /** Sample decisions' contracts (B-W2b-252): the bodies and answers are factory-domain's sales/sample-decisions/contracts. */
 
 const approval = { 200: approvalView }
+/** owr-s4-ov7b (BLOCKS A53): "Change decision…" of an office decision, with a reason. */
+export const changeRoundDecisionContract = defineContract({ params: roundParams, body: changeDecisionBody, response: approval })
+export const changeSwatchDecisionContract = defineContract({ params: swatchParams, body: changeDecisionBody, response: { 200: output({ swatch: swatchView }) } })
 const removed = { 200: output({ id: id(), removed: z.literal(true) }) }
 
 export const readApprovalContract = defineContract({ params: roundParams, response: approval })

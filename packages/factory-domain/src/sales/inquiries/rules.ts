@@ -139,9 +139,8 @@ export const INQUIRY_REFUSALS = [
   'MAIL_NOT_WAITING',
   // B-TH-014: the reader's role reads requests and answers none (the production manager).
   'READ_ONLY',
-  // ---- B-TH-025 / B-TH-026: Make order and Make style draft
-  'NO_LINES',
-  'LINES_NOT_READY',
+  // ---- B-TH-025 / B-TH-026: Make order and Make style draft. owr-s2-ov1c (BLOCKS A3): Make order starts a draft order with what
+  // the request has, so NO_LINES and LINES_NOT_READY are no refusal any more.
   'STYLE_DRAFTS_FULL',
   // ---- end B-TH-025 / B-TH-026
   // ---- B-TH-042: answer a new customer (make the customer from the prospect, or match it after the check)
@@ -154,6 +153,8 @@ export const INQUIRY_REFUSALS = [
   // ---- B-TH-043: "Not an order" sends nothing to the customer
   'SENDS_NOTHING',
   // ---- end B-TH-043
+  // owr-s2-ov1b (BLOCKS A1): Reopen… on a request that is still open
+  'NOT_CLOSED',
 ] as const
 export type InquiryRefusalCode = (typeof INQUIRY_REFUSALS)[number]
 export interface InquiryRefusal {
@@ -202,6 +203,24 @@ export function declineRefusal(facts: InquiryFacts, reason: DeclineReason, note:
 
 export const loseRefusal = (facts: InquiryFacts): InquiryRefusal | null => closed(facts)
 
+/**
+ * owr-s2-ov1b (BLOCKS A1; the Owner 12-04 "everything overridable"): "Reopen…" — a DECLINED or LOST request opens again, with a reason
+ * (reopenCheck: a warning, never a stop). A request that became a quote or an order names it (the database holds that link), and a
+ * request the customer withdrew is the customer's own act: those stay closed; an open request has nothing to reopen.
+ */
+export function reopenRefusal(facts: InquiryFacts): InquiryRefusal | null {
+  if (isOpen(facts.status)) return refusal('NOT_CLOSED', `${facts.number} is open: there is nothing to reopen.`)
+  if (facts.status === 'DECLINED' || facts.status === 'LOST') return null
+  return refusal('CLOSED', `${facts.number} is ${STATUS_WORDS[facts.status].en.toLowerCase()}: it stays closed (only a declined or lost request opens again).`)
+}
+
+/** owr-s2-ov1b: the warning of a reopen (`override/REOPEN_DECLINED` | `override/REOPEN_LOST`), passed with a reason. */
+export const reopenCodeOf = (status: 'DECLINED' | 'LOST'): string => `REOPEN_${status}`
+export function reopenCheck(facts: InquiryFacts): { readonly code: string; readonly words: string; readonly overridable: true } {
+  const status = facts.status === 'LOST' ? 'LOST' : 'DECLINED'
+  return { code: reopenCodeOf(status), words: `${facts.number} was ${status === 'LOST' ? 'marked lost' : 'declined'}: reopening it puts it back with the open requests.`, overridable: true }
+}
+
 // ---- B-TH-043 (threads plan G6, N13): Decline with one message, and Not an order ------------------------------------------
 
 /**
@@ -226,47 +245,19 @@ export function quoteRefusal(facts: InquiryFacts): InquiryRefusal | null {
   return closed(facts) ?? (facts.partyId === null ? refusal('NEEDS_CUSTOMER', `${facts.number} is from a prospect: match it to a customer (or make the customer) first; a quote is made for a customer.`) : null)
 }
 
-// ---- B-TH-025 (threads plan G3): Make order — the order made straight from the request -----------------------------------
-
-/** One line as "Make order" reads it (the same facts as a quote's). */
-export type OrderableLine = QuotableLine
+// ---- B-TH-025 (threads plan G3): Make order — owr-s2-ov1c (BLOCKS A3): the office's DRAFT order made from the request -------
 
 /**
- * Making the order: open, from a customer (an order is made for a party; a prospect is made a customer first), with lines, and
- * every line ready to order (a style, its colourway, pieces by size). A line that is not is never left out of an order (unlike a
- * quote, which the office prices and completes later): the refusal names each line and what it lacks ("Make the style draft
- * first" for a line asked in words).
+ * Making the order: open, from a customer (an order is made for a party; a prospect is made a customer first). owr-s2-ov1c (BLOCKS A3;
+ * the order start's rule, od-: an order starts "with almost nothing"): "Make order" starts the office's DRAFT order with what the
+ * request has (./draft-lines.ts), so no line, or a line not ready (no style, colour or sizes), no longer refuses it: what the draft
+ * still lacks is asked at its Confirm. The request becomes ORDERED when that draft is confirmed into an order.
  */
-export function orderRefusal(facts: InquiryFacts, lines: readonly OrderableLine[]): InquiryRefusal | null {
+export function orderRefusal(facts: InquiryFacts): InquiryRefusal | null {
   const shut = closed(facts)
   if (shut) return shut
   if (facts.partyId === null) return refusal('NEEDS_CUSTOMER', `${facts.number} is from a prospect: make the customer first (or match it to one); an order is made for a customer.`)
-  if (lines.length === 0) return refusal('NO_LINES', `${facts.number} names nothing to make yet: add its lines (style, colourway, pieces by size), then make the order.`)
-  const { leftOut } = quotableLines(lines)
-  if (leftOut.length === 0) return null
-  const said = leftOut.map((line) => `line ${line.seq}: ${line.reason.replace(/: add (it|the sizes) on the quote\.$/, '')}`).join('; ')
-  const draftFirst = leftOut.some((line) => lines.find((each) => each.seq === line.seq)?.styleId === null) ? ' A line asked in words needs its style first: make the style draft, then pick it on the line.' : ''
-  return refusal('LINES_NOT_READY', `${facts.number} cannot become an order yet (${said}).${draftFirst}`)
-}
-
-/** Why an order made from a request waits for a yes: the customer's credit, or an approval rule for orders. */
-export type OrderWaitsFor = 'CREDIT' | 'APPROVAL'
-
-/** What "Make order" says (the toast, the answer): made and confirmed, or made and waiting — never "confirmed" while it waits (L2-G06). */
-export function orderMadeWords(order: string, request: string, waitsFor: OrderWaitsFor | null): Words {
-  if (waitsFor === 'CREDIT') {
-    return {
-      it: `L'ordine ${order} è stato creato da ${request} ed è in attesa di approvazione: il cliente supera il fido o ha un blocco del credito.`,
-      en: `Order ${order} was made from ${request} and waits for approval: the customer is over its credit limit or on a credit hold.`,
-    }
-  }
-  if (waitsFor === 'APPROVAL') {
-    return {
-      it: `L'ordine ${order} è stato creato da ${request} ed è in attesa di approvazione: una regola di approvazione degli ordini chiede prima un sì.`,
-      en: `Order ${order} was made from ${request} and waits for approval: an approval rule for orders asks for a yes first.`,
-    }
-  }
-  return { it: `L'ordine ${order} è stato creato da ${request} ed è confermato.`, en: `Order ${order} was made from ${request} and is confirmed.` }
+  return null
 }
 
 // ---- B-TH-026 (threads plan L2-G18): Make style draft — a draft style named on the request ---------------------------------

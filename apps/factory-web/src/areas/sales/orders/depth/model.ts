@@ -145,6 +145,15 @@ export function askHeld(approval: Pick<Approval, 'may' | 'waiting'>, can: Pick<D
   return null
 }
 
+/** owr-ov-a5 (BLOCKS A29): the override kit's codes of taking a request back, in this app's words (`override.<CODE>`). */
+export const WITHDRAW_OVERRIDE_CODES: readonly string[] = Object.freeze(['WITHDRAW_OTHERS_REQUEST'])
+
+/** The withdrawal's warnings in this app's words; a code it does not know keeps the API's words. */
+export function withdrawWarningsInWords<Warning extends { readonly code: string; readonly words: string }>(warnings: readonly Warning[], words: (key: string) => string): Warning[] {
+  return warnings.map((warning) => (WITHDRAW_OVERRIDE_CODES.includes(warning.code) ? { ...warning, words: words(`override.${warning.code}`) } : warning))
+}
+
+/** Take back: the person who asked, or (owr-ov-a5, BLOCKS A29) one who decides requests — the server's `may.withdraw` says which. */
 export function withdrawHeld(approval: Pick<Approval, 'may'>, can: Pick<DepthCan, 'manage'>): Phrase | null {
   if (!can.manage) return phrase('held.noManage')
   if (!approval.may.withdraw) return phrase('held.withdrawNotYours')

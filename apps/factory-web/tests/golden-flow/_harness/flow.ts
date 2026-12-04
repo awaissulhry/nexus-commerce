@@ -55,6 +55,26 @@ const NAMES: Record<PersonKey, string> = {
 export const TENANT = 'golden'
 export const COMPANY = 'SCA'
 
+/**
+ * owr-b-74 (END RUN 10 row 9, stage 06b-deposit: `page.goto: net::ERR_ABORTED`): a window closed just before (its act, Done, ×,
+ * Escape) takes its own history entry away a moment later — our own Back (lib/window-shell/back-closes.ts, owr-b-60/66). A page.goto
+ * started before that Back lands is cancelled by it. Wait (at most 3 s) until a closed window's entry is gone; never while a window
+ * is still open (its entry is then the page's on purpose). On the look copy: 6 of 6 loads right after a close aborted, 0 of 7 after
+ * this wait.
+ */
+export async function closedWindowSettled(page: Page): Promise<void> {
+  await page
+    .waitForFunction(
+      () => {
+        const state = history.state as Record<string, unknown> | null
+        return !(state && typeof state === 'object' && 'fwWindow' in state) || document.querySelector('[role="dialog"]') !== null
+      },
+      undefined,
+      { timeout: 3_000 },
+    )
+    .catch(() => undefined)
+}
+
 export interface Person {
   readonly key: PersonKey
   readonly id: string
@@ -194,6 +214,7 @@ export class Flow {
       context,
       page,
       go: async (path) => {
+        await closedWindowSettled(page)
         await page.goto(`/w/${COMPANY}${path}`)
       },
     }

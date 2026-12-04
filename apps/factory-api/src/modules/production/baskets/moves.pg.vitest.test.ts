@@ -66,6 +66,8 @@ const floorAt = (deviceId: string, actorId: string, permissions: Permission[], s
 const SESSIONS: Record<string, SessionContext> = {
   worker: floorAt(A.phone, A.operator, ['floor.work', 'production.scan', 'production.baskets.move']),
   lead: floorAt(A.leadPhone, A.lead, ['floor.work', 'floor.lead', 'production.scan', 'production.baskets.move', 'production.baskets.route']),
+  // owr-s5-ov-c4 (C41): the floor inspector's rights that matter here (templates.ts floor_inspector + baskets/permissions.ts FLOOR_ADDS).
+  inspector: floorAt(A.phone, A.operator, ['floor.work', 'production.scan', 'production.baskets.move', 'quality.inspections.view', 'quality.inspections.record']),
   otherSite: floorAt(A.otherSiteTablet, A.operator, ['floor.work', 'production.scan', 'production.baskets.move'], A.siteB1, A.companyB),
 }
 
@@ -225,5 +227,72 @@ describe('POST /production/baskets/route and /route/normal', () => {
     expect((await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)).route.own).toBe(false)
     // A route edit writes no scan either, and the database keeps every edit (append-only).
     expect((await admin('SELECT count(*)::int AS n FROM "BasketRouteEdit" WHERE "bundleId" = $1', [A.bundle1]))[0]!.n).toBe(2)
+  })
+})
+
+// ---- owr-s5-ov-c4 (design/finish-audit-2026-12-03/BLOCKS.md § 2 rows C41, C42). After every case above: both baskets stand at 20 sew
+// by hand (bundle 1: the hold case's Take it here; bundle 2: the second Done's undo), neither reported at 40 pack. These cases run last.
+
+const OVERRIDE = { reason: 'Made-up: the customer collects it today, packed at the desk', codes: ['PACK_FIRST'] }
+const moveRows = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "BasketMove" WHERE "workOrderId" = $1', [A.wo1]))[0]!.n
+const audited = async (groupId: string) => admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'production.baskets.move' AND "recordType" = 'BasketMove' AND after ->> 'groupId' = $1`, [groupId])
+
+describe('owr-s5-ov-c4 — the quality inspector sends back (C41)', () => {
+  it('from a quality step with REDO: moved, audited by QUALITY, the team leader told (production.basket_sent_back); read: the send back stands there only', async () => {
+    expect(await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.qc, kind: 'TAKEN_HERE', clientEventId: clientId() }, 201)).toMatchObject({ moved: 1 })
+    expect((await ok('inspector', 'GET', `/production/baskets/${A.bundle2}`)).can.moveBack).toBe(true)
+    expect((await ok('inspector', 'GET', `/production/baskets/${A.bundle1}`)).can.moveBack).toBe(false)
+    const before = await counts()
+    const sent = await ok('inspector', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.sew, kind: 'BACK', reason: 'REDO', clientEventId: clientId() }, 201)
+    expect(sent).toMatchObject({ moved: 1, stay: 0, baskets: [{ bundleId: A.bundle2, to: A.sew }] })
+    expect(await counts()).toEqual(before)
+    expect(await admin('SELECT kind::text AS kind, reason::text AS reason, "fromOperationId"::text AS "from", "toOperationId"::text AS "to" FROM "BasketMove" WHERE "groupId" = $1', [sent.groupId])).toEqual([{ kind: 'BACK', reason: 'REDO', from: A.qc, to: A.sew }])
+    const [logged] = await audited(sent.groupId)
+    expect(logged!.after).toMatchObject({ kind: 'BACK', reason: 'REDO', by: 'QUALITY' })
+    expect(logged!.after.overridden).toBeUndefined()
+    const told = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'production.basket_sent_back' AND payload ->> 'groupId' = $1`, [sent.groupId])
+    expect(told.map((row) => row.payload)).toEqual([expect.objectContaining({ workOrderId: A.wo1, groupId: sent.groupId, bundleIds: [A.bundle2] })])
+  })
+
+  it('KEEP: anything else moving back stays the team leader\'s (403, nothing written): another reason, a step that is not quality, a worker', async () => {
+    expect(await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.qc, kind: 'TAKEN_HERE', clientEventId: clientId() }, 201)).toMatchObject({ moved: 1 })
+    const rows = await moveRows()
+    expect((await call('inspector', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.sew, kind: 'BACK', reason: 'MISTAKE', clientEventId: clientId() })).statusCode).toBe(403)
+    expect((await call('inspector', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.sew, kind: 'BACK', clientEventId: clientId() })).statusCode).toBe(403)
+    // Bundle 1 stands at 20 sew: not a quality step (and the two together: the act is refused whole).
+    expect((await call('inspector', 'POST', '/production/baskets/move', { bundleIds: [A.bundle1], toOperationId: A.cut, kind: 'BACK', reason: 'REDO', clientEventId: clientId() })).statusCode).toBe(403)
+    expect((await call('inspector', 'POST', '/production/baskets/move', { bundleIds: [A.bundle1, A.bundle2], toOperationId: A.cut, kind: 'BACK', reason: 'REDO', clientEventId: clientId() })).statusCode).toBe(403)
+    expect((await call('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.sew, kind: 'BACK', reason: 'REDO', clientEventId: clientId() })).statusCode).toBe(403)
+    expect(await moveRows()).toBe(rows)
+    // Back where the cases below expect it: the team leader's own move back (no event: she is the one to tell).
+    const events = (await admin('SELECT 1 FROM "OutboxEvent" WHERE type = \'production.basket_sent_back\'')).length
+    expect(await ok('lead', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.sew, kind: 'BACK', reason: 'MISTAKE', clientEventId: clientId() }, 201)).toMatchObject({ moved: 1 })
+    expect(await admin('SELECT 1 FROM "OutboxEvent" WHERE type = \'production.basket_sent_back\'')).toHaveLength(events)
+  })
+})
+
+describe('owr-s5-ov-c4 — Ready to ship anyway (C42)', () => {
+  it('KEEP: a worker\'s Ready to ship before Packing stays, whatever the override (the stay, as before)', async () => {
+    const stay = await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle1], toOperationId: null, kind: 'FORWARD', clientEventId: clientId(), override: OVERRIDE }, 201)
+    expect(stay).toMatchObject({ moved: 0, stay: 1 })
+    expect(stay.stayWords[0]).toMatch(/pack it first/)
+  })
+
+  it('the team leader: the whole act 409 override/PACK_FIRST until a reason (nothing moves); with one, Ready to ship, every audit row `overridden`', async () => {
+    const rows = await moveRows()
+    const refused = await call('lead', 'POST', '/production/baskets/move', { bundleIds: [A.bundle1, A.bundle2], toOperationId: null, kind: 'FORWARD', clientEventId: clientId() })
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(refused.json().error.issues.map((issue: Json) => issue.path)).toEqual(['override/PACK_FIRST'])
+    expect(refused.json().error.issues[0].message).toMatch(/pack it first/)
+    expect(await moveRows()).toBe(rows)
+    // A reason too short passes nothing.
+    expect((await call('lead', 'POST', '/production/baskets/move', { bundleIds: [A.bundle1], toOperationId: null, kind: 'FORWARD', clientEventId: clientId(), override: { reason: 'ok', codes: ['PACK_FIRST'] } })).statusCode).not.toBe(201)
+    const passed = await ok('lead', 'POST', '/production/baskets/move', { bundleIds: [A.bundle1, A.bundle2], toOperationId: null, kind: 'FORWARD', clientEventId: clientId(), override: OVERRIDE }, 201)
+    expect(passed).toMatchObject({ moved: 2, stay: 0 })
+    expect(passed.baskets.map((basket: Json) => basket.to)).toEqual([null, null])
+    expect(await placeOf(A.bundle1)).toMatchObject({ operationId: null, how: 'MOVE' })
+    const logged = await audited(passed.groupId)
+    expect(logged).toHaveLength(2)
+    for (const row of logged) expect(row.after.overridden).toEqual({ codes: ['PACK_FIRST'], reason: OVERRIDE.reason })
   })
 })

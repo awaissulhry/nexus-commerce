@@ -22,7 +22,8 @@ export function PaneActions({ model, view, actions }: { model: InquiryRecordMode
   const offline = model.live === 'offline'
   const row = paneActions(view, model.can, offline)
   const working = model.busy || model.saving ? t('common.working') : null
-  if (row.outcome) return <p className="fw-rp-outcome">{say(row.outcome)}</p>
+  // owr-s2-ov1b: a closed request says what it became; a declined or lost one keeps "Reopen…" in its ⋯.
+  if (row.outcome && row.menu.length === 0) return <p className="fw-rp-outcome">{say(row.outcome)}</p>
   const button = (action: PaneAction, primary: boolean) => {
     const Icon = ICON[action]
     return (
@@ -43,12 +44,14 @@ export function PaneActions({ model, view, actions }: { model: InquiryRecordMode
     // B-TH-234: Make or match the customer (the check first), "Ask <customer> for…", Not an order.
     if (id === 'match') return { id, label: t('pane.action.match'), disabled: !!held, description: words ?? t('pane.action.matchHint'), onSelect: () => actions?.onVerb?.('customer') }
     if (id === 'task') return { id, label: t('pane.action.task', { customer: view.party?.name ?? view.fromWords }), disabled: !!held, description: words ?? t('pane.action.taskHint'), onSelect: () => actions?.onVerb?.('task') }
+    if (id === 'reopen') return { id, label: t('pane.action.reopen'), disabled: !!held, description: words, onSelect: () => actions?.onVerb?.('reopen') } // owr-s2-ov1b
     if (id === 'notAnOrder') return { id, label: t('pane.action.notAnOrder'), disabled: !!held, description: words ?? t('pane.action.notAnOrderHint'), onSelect: () => actions?.onVerb?.('notAnOrder') }
     const verb = id === 'lost' ? 'lost' : id
     return { id, label: t(id === 'assign' ? 'verb.assignKey' : id === 'unassign' ? 'verb.unassign' : 'verb.lost'), disabled: !!held, description: words, tone: id === 'lost' ? ('danger' as const) : undefined, onSelect: () => actions?.onVerb?.(verb) }
   })
   return (
     <span className="fw-inq-actions">
+      {row.outcome && <p className="fw-rp-outcome">{say(row.outcome)}</p>}
       {row.main && button(row.main, true)}
       {row.others.map((action) => button(action, false))}
       <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('record.more') }} items={[...items, { id: 'copy', label: t('record.copyNumber'), onSelect: () => actions?.onCopy?.() }]} />

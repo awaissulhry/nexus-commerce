@@ -75,6 +75,16 @@ const keysOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.flatMap(keysOf) : value !== null && typeof value === 'object' ? Object.entries(value).flatMap(([name, item]) => [name, ...keysOf(item)]) : []
 const mailsTo = (address: string) => w.h.ses.mails.filter((mail) => [...mail.to, ...mail.cc, ...mail.bcc].some((to) => to.toLowerCase() === address.toLowerCase()))
 
+/**
+ * owr-s2-ov1c (BLOCKS A3): the Confirm body of a request's draft order, at its version (SQL reads only ids and the version): every line
+ * priced as typed (B-CP-011: the Owner's).
+ */
+async function confirmBody(draftId: string, unitPrice: string): Promise<Json> {
+  const draft = (await admin<Json>(w, 'SELECT version FROM "PortalOrderRequest" WHERE id = $1', [draftId]))[0]!
+  const lines = await admin<Json>(w, 'SELECT id FROM "PortalOrderRequestLine" WHERE "requestId" = $1 AND "removedAt" IS NULL ORDER BY seq', [draftId])
+  return { version: draft.version, as: 'ORDER', lines: lines.map((line) => ({ lineId: line.id, unitPrice })) }
+}
+
 /** The office gives a portal request its lines (the customer wrote words only). */
 async function withLines(inquiryId: string, lines: Json[]): Promise<Json> {
   const record = (await ok(P.sales, 'GET', `/sales/inquiries/${inquiryId}`)).inquiry
@@ -138,11 +148,12 @@ describe('B-TH-054 golden flow TH-3: Incoming over every door, the composer in d
     const second = await A('POST', '/portal/inquiries', { subject: 'Made-up: twelve team jackets', message: 'Made-up: twelve jackets in black.', customerRef: BRAND_ALPHA.customerRef }, 201)
     await settle()
     const lined = await withLines(second.request.id, [{ styleId: jacket.style, colourwayId: jacket.colourway, sizes: { '50': 4, '52': 4, '54': 4 } }])
-    // B-CP-011 (the money wall): the order with a typed price is the Owner's; Sales may not send a price (403).
-    await ok(P.sales, 'POST', `/sales/inquiries/${second.request.id}/order`, { version: lined.version, lines: [{ seq: 10, unitPrice: '165' }] }, 403)
-    const ordered = await ok(P.owner, 'POST', `/sales/inquiries/${second.request.id}/order`, { version: lined.version, lines: [{ seq: 10, unitPrice: '165' }] }, 201)
-    expect(ordered.order).toMatchObject({ status: 'CONFIRMED' })
-    G.order = ordered.order
+    // owr-s2-ov1c (BLOCKS A3): Make order starts the request's draft order (Sales); its Confirm with a typed price is the Owner's
+    // (B-CP-011, the money wall) and makes the order, CONFIRMED.
+    const started = await ok(P.sales, 'POST', `/sales/inquiries/${second.request.id}/order`, { version: lined.version }, 201)
+    const confirmed = await ok(P.owner, 'POST', `/sales/order-requests/${started.draft.id}/confirm`, await confirmBody(started.draft.id, '165'))
+    G.order = { id: confirmed.made.salesOrderId, number: confirmed.made.number }
+    expect((await admin<Json>(w, 'SELECT status::text AS status FROM "SalesOrder" WHERE id = $1', [G.order.id]))[0]).toEqual({ status: 'CONFIRMED' })
     await settle()
     const rules = await A('GET', `/portal/sales-orders/${G.order.id}/change-requests/rules`)
     const line = rules.lines[0]

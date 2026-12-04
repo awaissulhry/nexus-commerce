@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { ORDERS_DEPTH_LIMITS, SALES_ORDER_PRIORITY_LEVELS } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { SEASON_STATUSES } from '@nexus/factory-domain/sales/seasons/rules'
@@ -67,8 +67,10 @@ export const approvalStateContract = defineContract({
     }),
   },
 })
-export const askApprovalContract = defineContract({ params: orderParams, body: input({ note: z.string().max(4000).nullable().optional() }), response: { 201: output({ taskId: id() }) } })
-export const withdrawApprovalContract = defineContract({ params: orderParams, body: input({ words: z.string().max(2000).nullable().optional() }), response: { 200: output({ withdrawn: z.number().int() }) } })
+// owr-ov-a5 (BLOCKS A28): no rule asks a yes any more — no request (`taskId` null); the order went on (`confirmed`), or still waits for its credit hold or the factory review (`waitsFor`).
+export const askApprovalContract = defineContract({ params: orderParams, body: input({ note: z.string().max(4000).nullable().optional() }), response: { 201: output({ taskId: id().nullable(), confirmed: z.boolean(), waitsFor: z.enum(['CREDIT', 'MEASUREMENTS']).nullable() }) } })
+// owr-ov-a5 (BLOCKS A29; the override kit): another person's request taken back with a reason (WITHDRAW_OTHERS_REQUEST).
+export const withdrawApprovalContract = defineContract({ params: orderParams, body: input({ words: z.string().max(2000).nullable().optional(), override: overrideField().optional() }), response: { 200: output({ withdrawn: z.number().int() }) } })
 
 const confirmationState = output({
   orderId: id(),

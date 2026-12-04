@@ -222,6 +222,9 @@ export const priceLineView = output({
   /** owr-s4-2 (S4 lead, for web A): the line's small picture — the portal sheet's own read (the customer's label or our collection,
    *  the content wall, the small preview only); the office reads the same picture. null: none. */
   picture: output({ url: z.string() }).nullable(),
+  /** owr-s4-f2b (PRODUCTS row 16; prototype sheet.js:128): an order line's mockup — the portal order page's ONE rule (its newest artwork
+   *  file shared with the customer, past the content wall); the picture opens it in the file viewer. Absent / null: none. */
+  mockup: output({ fileId: z.string(), name: z.string() }).nullable().optional(),
   /** owr-s4-2 (S4 lead): where the line's work stands — its order's plain stage (PREPARING · CUTTING · SEWING · QUALITY · READY,
    *  the stage S2's stage map takes); null when unknown (a draft, a sent request, an order not in production yet).
    *  owr-s4-f6 (PRODUCTS row 17; prototype sheet.js:105): + `department`, the number of the department the line's SLOWEST basket is at

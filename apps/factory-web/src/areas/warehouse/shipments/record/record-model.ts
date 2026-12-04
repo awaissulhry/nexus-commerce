@@ -3,6 +3,8 @@ import type { Backorder, Bought, Ddt, DdtPreview, DdtRow, Documents, Evidence, E
 import type { OrderCandidates } from '../api'
 import type { DdtForm, Phrase, RecordTab, ShippingAbilities } from '../model'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds' // owb-ss3
+import type { UndoRead } from '../api' // owr-b-69
+import type { UndoKind } from './doors' // owr-b-69
 
 /** SCR-067 — a shipment's view model (ShipmentRecordView draws it and fetches nothing). */
 
@@ -98,6 +100,11 @@ export interface ShipmentRecordModel {
    * them in words, and its act is "Ship it anyway" (the same hand-over with them as `overrides`). Absent or null: none.
    */
   handOverWarnings?: readonly OrderWarningKind[] | null
+  /**
+   * owr-b-69 (BLOCKS D44, D47): the undo doors as the API reads them now (GET …/undo; shipped, delivered or returned only): offered to who
+   * holds the right, held with the act's own first stop. Absent or null: not read — no undo door.
+   */
+  undo?: UndoRead | null
 }
 
 export interface ShipmentRecordActions {
@@ -145,4 +152,6 @@ export interface ShipmentRecordActions {
   onCompleteEvidence?: (note: string) => void
   onReopenEvidence?: (reason: string) => void
   onEvidenceNeeded?: (needed: boolean, reason: string) => void
+  /** owr-b-69 (BLOCKS D44, D47): Undo shipped… / Undo delivered… / Undo returned… — sent at once; the API asks why ("Do it anyway…"). */
+  onUndo?: (kind: UndoKind) => void
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1b
 import {
   assigneesView,
   bulkAnswer,
@@ -106,14 +107,22 @@ export function loseInquiry(api: ApiClient, inquiryId: string, body: { version: 
   return api.post(`${one(inquiryId)}/lost`, { body, schema: answer, ...key(idempotencyKey) }).then((result) => result.inquiry)
 }
 
+/** owr-s2-ov1b (BLOCKS A1): "Reopen…" a declined or lost request — without `override` the server answers 409 override/REOPEN_<status>. */
+export function reopenInquiry(api: ApiClient, inquiryId: string, body: { version: number; override?: OverrideInput }, idempotencyKey?: string): Promise<InquiryView> {
+  return api.post(`${one(inquiryId)}/reopen`, { body, schema: answer, ...key(idempotencyKey) }).then((result) => result.inquiry)
+}
+
 export function quoteInquiry(api: ApiClient, inquiryId: string, body: { version: number; customerRef?: string }, idempotencyKey?: string): Promise<QuoteAnswer> {
   return api.post(`${one(inquiryId)}/quote`, { body, schema: quoteAnswer, ...key(idempotencyKey) })
 }
 
 // ---- B-TH-228: Make order (B-TH-025) and Make style draft (B-TH-026) ---------------------------------------------------------
 
-/** POST …/order: the order made from the request (CONFIRMED, or PENDING_APPROVAL and why), the request ORDERED, the files carried. */
-export function orderInquiry(api: ApiClient, inquiryId: string, body: { version: number; lines?: Array<{ seq: number; unitPrice: string }>; promiseDate?: string | null; customerRef?: string; carryFiles: boolean }, idempotencyKey?: string): Promise<OrderAnswer> {
+/**
+ * POST …/order. owr-s2-ov1c (BLOCKS A3): the office's DRAFT order made from the request with what it has (or the one it has already),
+ * the request still open (ORDERED at the draft's Confirm), the files carried. Prices, the promise and their PO are the draft's Confirm.
+ */
+export function orderInquiry(api: ApiClient, inquiryId: string, body: { version: number }, idempotencyKey?: string): Promise<OrderAnswer> {
   return api.post(`${one(inquiryId)}/order`, { body, schema: orderAnswer, ...key(idempotencyKey) })
 }
 

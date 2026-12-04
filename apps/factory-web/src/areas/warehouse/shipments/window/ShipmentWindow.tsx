@@ -20,12 +20,15 @@ import { warehouseLegs, markArrived, type Leg } from '../../../sales/orders/reco
 import { shipRightsOf, warningsOf } from '../../../sales/orders/record/shipments/legs/model'
 import { shipmentHref, shipmentTabHref } from '../../../sales/orders/record/shipments/view/hrefs'
 import { addLines, addParcel, cancelShipment, getShipment, markPacked, placeLine, readyToShip, removeLine, shipShipment, unpack, updateShipment, type ReadyOrder, type Shipment } from '../api'
+// owr-b-69 (BLOCKS D47): Undo delivered / returned… beside Close (for who holds its right; the act asks why: "Do it anyway…").
+import { undoDelivered } from '../api'
+import { undoGoKey } from '../record/doors'
 import { arrangeTransport, readTransport, setExpectedArrival, typeStatus, typeTrackingNumber, type Transport } from '../booking/api'
 import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
 import { readProblem, writeProblem } from '../model'
 import { mergeShipment, readMoveTargets, type MoveTargets } from '../queue/move/api'
 import { splitByHand } from '../queue/split/api'
-import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, etaOf, failedOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, valueOf, type CarrierChip, type MoreOrder } from './model'
+import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, etaOf, failedOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, undoMayOf, valueOf, type CarrierChip, type MoreOrder } from './model'
 import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
 
 /** The catalogues the window speaks: its own, and the Warehouse's (states, refusal words). */
@@ -42,7 +45,8 @@ export interface ShipmentWindowProps {
   /**
    * owr-s3-10b (the lead's decision, 2026-11-30: follow the design — ship.js:109 shDelivered + app.js:192 toast "Saved."): the row's Mark
    * delivered — ONE press marks it delivered (today, by the person pressing: the Warehouse's own status event), the design's toast, no
-   * window. The server keeps no take-back for it (no Undo). Refused, the window shows with the Warehouse's words.
+   * window. Taken back only with a reason (owr-b-69: Undo delivered… in the window and on the shipment's page). Refused, the window shows
+   * with the Warehouse's words.
    */
   readonly deliverAtOnce?: boolean
   /**
@@ -181,6 +185,15 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       if (ok) setLeaving(null)
     })
 
+  /**
+   * owr-b-69 (BLOCKS D47): Undo delivered… / Undo returned… — sent without a reason; the API's 409 override/DELIVERY_UNDO opens "Do it
+   * anyway…" with the act's own words, whose press sends it again with the reason; a hard stop stays in the window in the API's words.
+   */
+  const undoIt = (override?: OverrideInput) =>
+    void run((row) => undoDelivered(api, row.id, row.version, override, newIdempotencyKey()), s('notice.deliveryUndone', { number: reads?.shipment.number ?? '' }), { words: s(undoGoKey('delivered', reads?.shipment.status ?? null)), run: (next) => undoIt(next) }).then((ok) => {
+      if (ok) setLeaving(null)
+    })
+
   /** Ship it: `seenDue` — the window showed the payment's yellow line before the press (the row's at-once press did not). */
   const ship = async (seenDue: boolean, override?: OverrideInput) => {
     const ok = await run(async (shipment) => {
@@ -206,18 +219,25 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   /**
    * owr-s3-10b: Mark delivered in ONE press — the Warehouse's own status event (DELIVERED, now, by the person: `POST …/own-transport/
    * events`, shipping.manage), the design's toast. Over a carrier's labels the server asks why: the order tab's window asks it.
+   * owr-b-75 (BLOCKS D48; the look walk 12-04): a stop the person may pass (409 override/…: DELIVERED_AT_OUR_WAREHOUSE before Send on)
+   * opens the window's ONE "Do it anyway…" with Mark delivered as its act, which sends the event again with the reason — never a refusal.
    */
-  const deliver = async (): Promise<'done' | 'reason' | 'refused'> => {
+  const deliver = async (override?: OverrideInput): Promise<'done' | 'reason' | 'asked' | 'refused'> => {
     if (!reads || busy) return 'refused'
     setBusy(true)
     setProblem(null)
     try {
-      await typeStatus(api, reads.shipment.id, { version: reads.shipment.version, status: 'DELIVERED' }, newIdempotencyKey())
+      await typeStatus(api, reads.shipment.id, { version: reads.shipment.version, status: 'DELIVERED', ...(override ? { override } : {}) }, newIdempotencyKey())
       toast(t('done.delivered'), 'success')
       onChanged?.()
       return 'done'
     } catch (error) {
       if (reasonAsked(error) && onMarkDelivered) return 'reason'
+      const passable = overrideWarningsOf(error)
+      if (passable) {
+        setLeaving({ warnings: passable, words: t('foot.delivered'), run: (next) => void deliver(next).then(delivered) })
+        return 'asked'
+      }
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })
       void load()
@@ -226,8 +246,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       setBusy(false)
     }
   }
-  const delivered = (outcome: 'done' | 'reason' | 'refused'): boolean => {
-    if (outcome === 'refused') return false
+  /** owr-b-75: 'asked' keeps the window (its "Do it anyway…" is open); 'done' and 'reason' close it. */
+  const delivered = (outcome: 'done' | 'reason' | 'asked' | 'refused'): boolean => {
+    if (outcome === 'refused' || outcome === 'asked') return false
     onClose()
     if (outcome === 'reason') onMarkDelivered?.()
     return true
@@ -308,7 +329,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     holdsFailed: reads?.holdsFailed ?? null,
     legFailed: reads?.legFailed ?? null,
     may,
-    foot: footOf(phase, { held, rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings, legUnknown: Boolean(reads?.legFailed) }),
+    foot: footOf(phase, { held, rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed) }),
     href: ref && session.company ? shipmentHref(prefix, session.company.id, ref) : null,
     docsHref: ref && session.company ? shipmentTabHref(prefix, session.company.id, ref, 'documents') : null,
     busy,
@@ -353,6 +374,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
           }),
         onPack: () => packIt(),
         onUnpack: () => void run((row) => unpack(api, row.id, row.version), t('done.unpacked')),
+        onUndo: () => undoIt(), // owr-b-69 (BLOCKS D47)
         onAct: () => {
           const act = model.foot.act
           if (!act) return

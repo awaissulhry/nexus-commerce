@@ -49,7 +49,7 @@ import { withAutoApply, type AutoApply, type FollowedWorkOrders } from '../../pr
 import { moveShipTo, shipToProblem } from '../change-requests/office'
 // B-CP-024 (customer page plan C3; review G5): a removed line takes the customer's price with it.
 import { removeBrandPricesOfLines } from '../brand-prices/store'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45)
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45); owr-ov-a5 (A40): + CheckResult
 
 /**
  * Order amendments (B-W2a-30; SAL-209, SAL-217; the design's "Amend order" → "Review amendment" → Changes tab). A
@@ -258,6 +258,11 @@ export interface AmendmentPlan {
   readonly header: { readonly customerRef: string | null; readonly requestedDate: BusinessDate | null }
   /** B-W2b-374 (XF3:02): the new lines' options by seq (already in their price), written with the lines. */
   readonly options?: ReadonlyMap<number, EntryOptions>
+  /**
+   * owr-ov-a5 (BLOCKS A40; the override kit): lines whose colour (LINE_OTHER_COLOURWAY) or product (LINE_OTHER_PRODUCT) changes in
+   * place before print — passed with the person's reason in the ONE pass of the amendment (order-changes/apply.ts beforeAmendmentWrites).
+   */
+  readonly checks?: readonly CheckResult[]
   /** owr-s2-9b G3: the new charge line as it will be written (kind FEE, fee kind CHARGE); null: none. */
   readonly charge?: {
     readonly seq: number
@@ -279,6 +284,8 @@ export interface PlanOptions {
   readonly closeLeftOut?: boolean
   /** A put-back of the change that closed these lines short: they read open again (reopened in the same command). */
   readonly reopen?: ReadonlySet<string>
+  /** owr-ov-a5 (BLOCKS A40): the office's own amendment — a kept line's colour or product may change in place before print. */
+  readonly restyle?: boolean
 }
 
 /**
@@ -304,7 +311,16 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   const current: AmendableLine[] = lines.map((line) => ({ id: line.id, seq: line.seq, kind: line.kind, closedShort: line.closedShortQuantity !== null && !reopen.has(line.id), sizes: line.sizes.map(({ size, quantity }) => ({ size, quantity })), inWorkOrders: inWorkOrders.get(line.id) ?? new Map() }))
   // B-OL-020 (order lines plan D7): no lines sent — every goods line is kept as it is (only the order's own fields change).
   const sent: readonly AmendLineInput[] = body.lines ?? lines.map((line) => ({ id: line.id }))
-  const issues = amendmentProblems({ status, reason: body.reason, lines: sent, current })
+  const issues = amendmentProblems({ status, reason: body.reason, lines: sent, current, restyle: planOptions.restyle === true /* owr-ov-a5 (A40) */ })
+  // owr-ov-a5 (BLOCKS A40): the kept lines named with another style or colourway (the office's own amendment): their target.
+  const restyles = new Map<string, { readonly styleId: string; readonly colourwayId: string; readonly product: boolean }>()
+  for (const input of planOptions.restyle === true ? sent : []) {
+    const line = input.id === undefined || (input.styleId === undefined && input.colourwayId === undefined) ? undefined : lines.find((entry) => entry.id === input.id)
+    if (!line) continue
+    const styleId = input.styleId ?? line.styleId
+    const colourwayId = input.colourwayId ?? line.colourwayId
+    if (styleId !== line.styleId || colourwayId !== line.colourwayId) restyles.set(line.id, { styleId, colourwayId, product: styleId !== line.styleId })
+  }
   if (body.customerRef !== undefined && body.customerRef !== null && body.customerRef.trim().length > MAX_TEXT.customerRef) issues.push({ path: 'body/customerRef', message: `At most ${MAX_TEXT.customerRef} characters.` })
   // B-OL-015 (order lines plan §2): checked only when it changes — the order's own requested date, passed since, never blocks a change.
   if (body.requestedDate !== undefined && body.requestedDate !== null && body.requestedDate !== dayOrNull(order.requestedDate) && body.requestedDate < businessDate(now)) issues.push({ path: 'body/requestedDate', message: 'A requested date is today or later.' })
@@ -329,13 +345,14 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     else closing = closePlan.close.map((line) => ({ id: line.id, seq: line.seq, closedShortQuantity: line.closedShortQuantity, shipped: facts.progress.rows.flatMap((row) => (row.lineId === line.id && row.size !== null && row.shipped > 0 ? [{ size: row.size, quantity: row.shipped }] : [])) }))
   }
 
-  const newStyles = [...new Set(sent.flatMap((line) => (line.id === undefined && line.styleId ? [line.styleId] : [])))]
+  const newStyles = [...new Set([...sent.flatMap((line) => (line.id === undefined && line.styleId ? [line.styleId] : [])), /* owr-ov-a5 (A40) */ ...[...restyles.values()].map((target) => target.styleId)])]
   // B-OL-033: the order's price chain, read as the style search for the order reads it (./pricing.ts orderPriceChain).
   const { party, chain } = await orderPriceChain(db, order, now, newStyles)
   const cache: SheetCache = new Map()
   const byId = new Map(lines.map((line) => [line.id, line]))
   let nextSeq = Math.max(0, ...lines.map((line) => line.seq)) + 10
   const drafts: LineDraft[] = []
+  const restyled: { readonly seq: number; readonly product: boolean }[] = [] // owr-ov-a5 (A40)
   // B-W2b-374 (XF3:02): a new line's options, checked and added to its price (written with the line).
   const options = new Map<number, EntryOptions>()
   const vat = lines[0] ? storedVat(treatmentOfStored(lines[0])) : null
@@ -351,10 +368,10 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     return line && !(line.closedShortQuantity !== null && !reopen.has(line.id)) ? [{ input, line }] : []
   })
   const freshLeathers = await leathersOfPicks(db, fresh.map(({ input }) => input.options))
-  const keptLeathers = fresh.length === 0 ? new Map<string, string | null>() : await orderLineLeathers(db, keptLines.map(({ line }) => line.id))
+  const keptLeathers = fresh.length === 0 && restyles.size === 0 ? new Map<string, string | null>() : await orderLineLeathers(db, keptLines.map(({ line }) => line.id))
   const piecesOf = (sizes: readonly { readonly quantity: number }[]): number => sizes.reduce((total, size) => total + size.quantity, 0)
   const agreed: Awaited<ReturnType<typeof agreedOrListPrices>> =
-    fresh.length === 0
+    fresh.length === 0 && restyles.size === 0 /* owr-ov-a5 (A40): a line changed in place is priced as a new one */
       ? new Map()
       : await agreedOrListPrices(db, {
           companyId: order.companyId,
@@ -363,7 +380,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
           chain: chain.levels,
           lines: [
             ...fresh.map(({ input, index }, place) => ({ id: `new:${index}`, styleId: input.styleId!, colourwayId: input.colourwayId!, materialValueId: freshLeathers[place] ?? null, pieces: piecesOf(input.sizes ?? []) })),
-            ...keptLines.map(({ input, line }) => ({ id: `kept:${line.id}`, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: keptLeathers.get(line.id) ?? null, pieces: piecesOf(input.sizes ?? line.sizes) })),
+            ...keptLines.map(({ input, line }) => ({ id: `kept:${line.id}`, styleId: restyles.get(line.id)?.styleId ?? line.styleId, colourwayId: restyles.get(line.id)?.colourwayId ?? line.colourwayId, materialValueId: keptLeathers.get(line.id) ?? null, pieces: piecesOf(input.sizes ?? line.sizes) })),
           ],
         })
   const leatherOfFresh = new Map(fresh.map(({ index }, place) => [index, freshLeathers[place] ?? null]))
@@ -389,6 +406,52 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       continue
     }
     const line = byId.get(input.id)!
+    // owr-ov-a5 (BLOCKS A40; the override kit): another colour or product for a kept line, in place, before print — priced as a new
+    // line of it (its agreed price at the step of the order's pieces, or the price typed) with its sizes checked against the new
+    // style and colourway; passed with a reason (LINE_OTHER_COLOURWAY / LINE_OTHER_PRODUCT). It stays a stop once work orders make
+    // the line, for a product change while the line has options of its product, while material is reserved for the line, and while a
+    // route is picked on it and the product or revision changes.
+    const restyle = restyles.get(line.id)
+    if (restyle) {
+      const another = restyle.product ? 'product' : 'colour'
+      if (inWorkOrders.has(line.id)) {
+        issues.push({ path: `${at}/colourwayId`, message: `Work orders already make line ${line.seq}: remove it and add a new line for another ${another}.` })
+        continue
+      }
+      if (restyle.product && (await db.salesOrderLineOption.count({ where: { lineId: line.id } })) > 0) {
+        issues.push({ path: `${at}/styleId`, message: `Line ${line.seq} has options of its product: change its options first, or remove it and add a new line.` })
+        continue
+      }
+      // owr-ov-a5 (BLOCKS A40; the lead's decision 12-04): material still held for the line (an ACTIVE reservation, before its work
+      // order) is released first — one clear step, no hidden stock move. Released or issued reservations do not stop it.
+      if ((await db.reservation.count({ where: { salesOrderLineId: line.id, status: 'ACTIVE' } })) > 0) {
+        issues.push({ path: `${at}/colourwayId`, message: `Line ${line.seq} has material reserved for it: release it first, or remove it and add a new line.` })
+        continue
+      }
+      const sizesIn = input.sizes ?? line.sizes.map((size) => ({ size: size.size, quantity: size.quantity }))
+      const draft = await newLineDraft(
+        db,
+        { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now },
+        { styleId: restyle.styleId, colourwayId: restyle.colourwayId, sizes: sizesIn, unitPrice: input.unitPrice, description: input.description === undefined ? line.description : input.description, note: input.note === undefined ? line.note : input.note },
+        line.seq,
+        at,
+        { price: agreed.get(`kept:${line.id}`) ?? null, materialValueId: keptLeathers.get(line.id) ?? null },
+      )
+      if (isIssueList(draft)) {
+        issues.push(...draft)
+        continue
+      }
+      // owr-ov-a5 (BLOCKS A40; the lead's decision 12-04; data integrity): a route picked on the line is a route of its own product and
+      // revision, and its guard checks only the route's own row — so when the product or the revision changes, none is picked first.
+      // "Only this order" steps alone (no route picked) do not stop it.
+      if ((draft.styleId !== line.styleId || draft.styleRevisionId !== line.styleRevisionId) && (await db.salesOrderLineRoute.count({ where: { salesOrderLineId: line.id, styleRouteId: { not: null } } })) > 0) {
+        issues.push({ path: `${at}/styleId`, message: `Line ${line.seq} has a route picked for its product: pick none first, or remove it and add a new line.` })
+        continue
+      }
+      drafts.push({ ...draft, id: line.id, seq: line.seq, changed: true })
+      restyled.push({ seq: line.seq, product: restyle.product })
+      continue
+    }
     let sizes: SizeRow[] = line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) }))
     if (input.sizes !== undefined) {
       const style = await db.style.findUnique({ where: { id: line.styleId }, select: { sizes: true } })
@@ -473,7 +536,20 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   )
   const diff = amendmentDiff(before, after)
   if (diff.empty) return [{ path: 'body/lines', message: NOTHING_CHANGES }]
-  return { before, after, diff, priced, removed, closing, header, options, charge }
+  return { before, after, diff, priced, removed, closing, header, options, charge, ...(restyled.length > 0 ? { checks: restyleChecks(restyled) } : {}) }
+}
+
+/** owr-ov-a5 (BLOCKS A40): the kit's codes of a line changed in place before print, one warning per code. */
+export const LINE_OTHER_COLOURWAY = 'LINE_OTHER_COLOURWAY'
+export const LINE_OTHER_PRODUCT = 'LINE_OTHER_PRODUCT'
+function restyleChecks(restyled: readonly { readonly seq: number; readonly product: boolean }[]): CheckResult[] {
+  const seqs = (product: boolean) => restyled.filter((line) => line.product === product).map((line) => line.seq)
+  const colour = seqs(false)
+  const product = seqs(true)
+  return [
+    ...(colour.length > 0 ? [{ code: LINE_OTHER_COLOURWAY, words: `Line ${colour.join(', ')} changes colour in place: nothing is printed for it yet, so no work order changes.`, overridable: true }] : []),
+    ...(product.length > 0 ? [{ code: LINE_OTHER_PRODUCT, words: `Line ${product.join(', ')} changes product in place: nothing is printed for it yet; it is priced as the new product.`, overridable: true }] : []),
+  ]
 }
 
 /** The diff as answered: pieces and sizes for everyone with orders.view, prices only with the price grain. */
@@ -518,7 +594,7 @@ export async function previewAmendment(caller: CommandCaller, orderId: string, b
   return caller.withClient(async (client) => {
     const facts = await readOrderFacts(client, order)
     // B-OP-014: a line left out that work orders make is closed short (the apply's own plan).
-    const plan = await planAmendment(client, order, order.status, facts, body, now, { closeLeftOut: true })
+    const plan = await planAmendment(client, order, order.status, facts, body, now, { closeLeftOut: true, restyle: true /* owr-ov-a5 (A40) */ })
     const revision = nextRevision((await client.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: { revision: true } })).map((row) => row.revision))
     // B-OP-015: a new delivery address, checked as the apply checks it (only the address changing: no amendment is written).
     const address = body.shipToAddressId ? await shipToProblem(client, order, body.shipToAddressId, 'OFFICE') : null
@@ -573,7 +649,7 @@ export async function applyAmendment(caller: CommandCaller, orderId: string, bod
         const none: FollowedWorkOrders = { applied: [], waiting: [] }
         return { amendmentId: null as string | null, workOrders: none }
       }
-      const done = await amendInCommand(tools, context.tenantId, order, body, { autoApply, /* B-OP-014 */ closeLeftOut: true })
+      const done = await amendInCommand(tools, context.tenantId, order, body, { autoApply, /* B-OP-014 */ closeLeftOut: true, /* owr-ov-a5 (A40) */ restyle: true })
       // owb-of-f1a (S1 po2.3, design § 5zi F): the office's own Lines save says each line added, changed or taken out in one quiet line
       // on the order's thread (its id only, never words, never a figure).
       for (const line of done.lineChanges) await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: QUIET_OF_CHANGE[line.change], eventArgs: { lineId: line.lineId } })
@@ -614,6 +690,8 @@ export async function amendInCommand(
     readonly closeLeftOut?: boolean
     /** B-OP-014: a put-back of a change that closed these lines short reopens them (as Reopen lines does). */
     readonly reopen?: readonly string[]
+    /** owr-ov-a5 (BLOCKS A40): the office's own amendment (applyAmendment) — a kept line's colour or product may change in place. */
+    readonly restyle?: boolean
   } = {} /* B-W2b-303: a split asks no re-acceptance */,
 ): Promise<{ amendmentId: string; /* B-SA-042 */ changedLineIds: string[]; /* owb-of-f1a */ lineChanges: { change: LineChangeKind; lineId: string }[]; before: Map<string, Map<string, number>>; /* B-OP-012 */ workOrders: FollowedWorkOrders; /* owr-s2-9b G3 */ chargeLineId: string | null }> {
   const { tx, now } = tools
@@ -630,7 +708,7 @@ export async function amendInCommand(
   // B-OP-014: only lines still closed short are reopened (one reopened since by hand stays as it is).
   const reopening = new Set(facts.lines.filter((line) => line.closedShortQuantity !== null && (options.reopen ?? []).includes(line.id)).map((line) => line.id))
   await addToStyleAnyway(tools, fresh.companyId, (body.lines ?? []).flatMap((line) => (line.id === undefined && line.styleId && line.colourwayId ? [{ styleId: line.styleId, colourwayId: line.colourwayId, sizes: (line.sizes ?? []).filter((row) => row.quantity > 0).map((row) => row.size) }] : [])), body.override) // owr-s4-ov4b (A20; S2's yes): new lines
-  const plan = await planAmendment(tx, fresh, locked.status, facts, body, now, { closeLeftOut: options.closeLeftOut === true, reopen: reopening })
+  const plan = await planAmendment(tx, fresh, locked.status, facts, body, now, { closeLeftOut: options.closeLeftOut === true, reopen: reopening, restyle: options.restyle === true })
   if (isIssueList(plan)) {
     if (plan.length === 1 && plan[0]!.path === 'body') throw new InvalidStateError(plan[0]!.message)
     throw invalid(plan)
@@ -664,9 +742,13 @@ export async function amendInCommand(
       if (!line.changed && plan.before.lines.find((entry) => entry.id === line.id)!.netAmount === line.netAmount) continue
       // owr-s4-2: a price typed on the Prices sheet (HAND) or taken back to the agreed price (AGREED) says so on the line.
       const priceFrom = body.linePrices?.[line.id]
+      // owr-ov-a5 (BLOCKS A40): a line whose colour or product changed in place takes its new style, revision, colourway, cost and
+      // price source (priced as a new line of it).
+      const was = plan.before.lines.find((entry) => entry.id === line.id)!
+      const restyled = was.styleId !== line.styleId || was.colourwayId !== line.colourwayId
       await tx.salesOrderLine.update({
         where: { id: line.id },
-        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, ...(priceFrom ? { priceSource: priceFrom.priceSource, agreedUnitPrice: priceFrom.agreedUnitPrice } : {}), updatedAt: now, version: { increment: 1 } },
+        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, ...(priceFrom ? { priceSource: priceFrom.priceSource, agreedUnitPrice: priceFrom.agreedUnitPrice } : {}), ...(restyled ? { styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, unitCost: line.unitCost, ...(priceFrom ? {} : { priceSource: line.priceSource ?? null, agreedUnitPrice: line.agreedUnitPrice ?? null }) } : {}), updatedAt: now, version: { increment: 1 } },
         select: { id: true },
       })
       await tx.salesOrderLineSize.deleteMany({ where: { lineId: line.id } })

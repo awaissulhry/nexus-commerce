@@ -6,7 +6,8 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
-import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome, type TaskProblem } from '../shared/task-api'
+import { floorRead, floorWrite, seg, type TaskOutcome, type TaskProblem } from '../shared/task-api'
+import { stopProblemOf } from '../shared/check-stop' // owr-ov-c5c6-web: `check/<CODE>` read as the rule's refusal
 
 /**
  * SCR-094's calls (apps/factory-api modules/production/cutting, B-W1-40; inventory/locations for where a remnant goes),
@@ -176,6 +177,8 @@ export interface AnywaySignature {
   readonly reasonCode: CutOverrideReasonCode
   readonly note?: string
   readonly warnings: readonly CutWarningKind[]
+  /** owr-ov-c5c6-web (BLOCKS C58): "Cut extra" — the size picked has nothing left (the warnings may then be none). */
+  readonly extra?: boolean
 }
 
 const anywayAnswer = z
@@ -203,6 +206,11 @@ export function warningKindsOf(paths: readonly string[]): CutWarningKind[] {
   return kinds
 }
 
+/** The body of "Cut anyway": the cut, the lead and their PIN, the tile, the warnings signed for and (owr-ov-c5c6-web, C58) `extra`. Exported for the tests. */
+export function anywayBody(cut: CutBody, sign: AnywaySignature) {
+  return { cut, lead: { ...sign.lead, pin: sign.pin }, reasonCode: sign.reasonCode, ...(sign.note ? { note: sign.note } : {}), warnings: sign.warnings, ...(sign.extra ? { extra: true } : {}) }
+}
+
 /**
  * POST …/work-orders/:id/cuts/anyway — the cut with a lead's signature (B-W2b-103). Online only, never queued: its
  * Idempotency-Key is the cut's client event id, so a lead who signs again after a lost answer gets the entry recorded the
@@ -211,11 +219,11 @@ export function warningKindsOf(paths: readonly string[]): CutWarningKind[] {
 export async function cutAnyway(api: ApiClient, workOrderId: string, cut: CutBody, sign: AnywaySignature): Promise<AnywayOutcome> {
   try {
     await api.get('/auth/csrf')
-    const body = { cut, lead: { ...sign.lead, pin: sign.pin }, reasonCode: sign.reasonCode, ...(sign.note ? { note: sign.note } : {}), warnings: sign.warnings }
+    const body = anywayBody(cut, sign)
     const value = await api.request('POST', `/production/cutting/work-orders/${seg(workOrderId)}/cuts/anyway`, { body, schema: anywayAnswer, idempotencyKey: cut.clientEventId })
     return { ok: true, value }
   } catch (error) {
-    return { ok: false, problem: taskProblemOf(error), warnings: isApiError(error) ? warningKindsOf(error.issues.map((issue) => issuePath(issue))) : [] }
+    return { ok: false, problem: stopProblemOf(error), warnings: isApiError(error) ? warningKindsOf(error.issues.map((issue) => issuePath(issue))) : [] }
   }
 }
 
@@ -242,7 +250,7 @@ export async function cutOnline(api: ApiClient, workOrderId: string, cut: CutBod
     const value = await api.request('POST', `/production/cutting/work-orders/${seg(workOrderId)}/cuts`, { body: { ...cut, ...(override ? { override } : {}) }, schema: cutAnswer, idempotencyKey: cut.clientEventId })
     return { ok: true, value }
   } catch (error) {
-    return { ok: false, problem: taskProblemOf(error), warnings: overrideWarningsOf(error) }
+    return { ok: false, problem: stopProblemOf(error), warnings: overrideWarningsOf(error) }
   }
 }
 

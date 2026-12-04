@@ -351,7 +351,7 @@
     "status": {
       "why": "Di' perché ne sai più del vettore (almeno {min} caratteri).",
       "labelled": "Il tracciamento del vettore muove questa spedizione. Segnala solo se ne sai di più, e di' perché: viene indicata «Impostata a mano».",
-      "deliveredFinal": "La consegna è definitiva: non torna indietro. Le rate che partono dalla consegna partono da questo giorno.",
+      "deliveredFinal": "La consegna fa avanzare la spedizione: solo Annulla la consegna…, con un motivo, la riporta indietro. Le rate che partono dalla consegna partono da questo giorno.",
       "returnedThen": "I capi tornano da spedire; attendono di essere ricevuti in Magazzino.",
       "told": "Il cliente non riceve e-mail; il suo portale lo mostra subito."
     },

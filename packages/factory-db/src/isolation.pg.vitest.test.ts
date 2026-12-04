@@ -123,6 +123,7 @@ import { seedOrderFiles } from './testing/order-files' // B-OF-030
 import { seedOrderWorkflow } from './testing/order-workflow' // owb-b1
 import { seedFloorBaskets } from './testing/floor-baskets' // owb-fl0
 import { seedTeamDay } from './testing/team-day' // owb-fl-lm4
+import { seedHoldPass } from './testing/hold-pass' // owr-s5-c15 (#2671)
 import { seedOrderStructures } from './testing/order-structures' // owb-ssw
 import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
 import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
@@ -188,6 +189,22 @@ async function removeRow(table: string, pk: string, id: unknown): Promise<void> 
     throw error
   }
 }
+// ---- owr-s5-c15 (#2671, …_production_floor_overrides_guards): a HoldPass is given only in an act that declared its kind's override
+// code with a reason (factory_hold_pass_check asks factory_override_allows). So its generated insert declares it as the API's kit
+// does (platform/overrides passChecks): factory_override_allow in the INSERT's own transaction — the same as(role, …) call, never at
+// session or file level. Every other model's insert is the plain one. The insert outside the scope declares it too and is still
+// refused by row-level security (the guard returns at once outside the scope: an override never opens a wall).
+const HOLD_PASS_CODE: Record<string, string> = { QUALITY_HOLD: 'QUALITY_HOLD', PRODUCTION_HOLD: 'WORK_ORDER_ON_HOLD', FIRST_PIECE: 'FIRST_PIECE_PENDING' }
+const OVERRIDE_NEEDED = /production: hold pass \S+ is given only in an act that passes [A-Z_]+ with a reason \(the override kit\)/
+const overrideCodeOf = (model: string, copy: Record<string, unknown>): string | null => (model === 'HoldPass' ? (HOLD_PASS_CODE[String(copy.kind)] ?? null) : null)
+const insertOverridden = (role: RuntimeRole, code: string, sql: string, row: string) =>
+  as(role, (client) =>
+    client.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[$1]::text[], $2) AS ok`, code, 'The basket goes on while quality looks (made-up).')
+      return tx.$executeRawUnsafe(sql, row)
+    }),
+  )
+// ---- end owr-s5-c15
 // ---- B-CP-005 (customer page plan, schema wave "customer page 1/1"): a copy of a row whose unique key is made of ids only.
 // A line holds one customer's price (OrderBrandPrice's unique line key), so the generated copy of the first row names another
 // line of the same order that has none (testing/customer-page.ts leaves SEED-SO-0001's second line free); every other copy
@@ -316,6 +333,23 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     return { ...copy, bundleId: free!.id }
   }
   // ---- end owb-fl0
+  // ---- owr-s5-c15 (#2671, …_production_floor_overrides_guards): a pass is given once per record, kind and basket, under a hold that
+  // still stands (factory_hold_pass_check): the copy of the first pass (QUALITY_HOLD) goes to a basket of the same work order and an
+  // ACTIVE quality hold of it (or of its work order) with no pass for that basket (testing/hold-pass.ts leaves bundle 2's second hold free).
+  if (model === 'HoldPass' && copy.kind === 'QUALITY_HOLD') {
+    const [free] = await admin(
+      `SELECT h.id::text AS record, b.id::text AS bundle FROM "QualityHold" h
+         JOIN "Bundle" b ON b."tenantId" = h."tenantId" AND b."siteId" = $2::uuid AND b."workOrderId" = $3::uuid
+        WHERE h."tenantId" = $1::uuid AND h.status::text = 'ACTIVE'
+          AND ((h."subjectType" = 'Bundle' AND h."subjectIds" && ARRAY[b.id]) OR (h."subjectType" = 'WorkOrder' AND h."subjectIds" && ARRAY[b."workOrderId"]))
+          AND NOT EXISTS (SELECT 1 FROM "HoldPass" p WHERE p."tenantId" = h."tenantId" AND p."recordId" = h.id AND p.kind::text = 'QUALITY_HOLD' AND p."bundleId" = b.id)
+        ORDER BY b.id, h.id LIMIT 1`,
+      [copy.tenantId, copy.siteId, copy.workOrderId],
+    )
+    expect(free, 'a standing quality hold of a basket of the work order with no pass for that basket (testing/hold-pass.ts)').toBeDefined()
+    return { ...copy, recordId: free!.record, bundleId: free!.bundle }
+  }
+  // ---- end owr-s5-c15
   // ---- owb-ssw (S3 schema wave "structures + units", …_order_structures_guards): what a partial unique keeps once moves in the copy.
   // Two open rules of a company never fit exactly the same orders (OrderStructureRule_open_same_orders): the copy takes a kind of
   // product no open rule of the company gives that customer.
@@ -892,6 +926,11 @@ beforeAll(async () => {
   await seedTeamDay({ db: factory, namespace: 'iso-a' })
   await seedTeamDay({ db: factory, namespace: 'iso-b' })
   // ---- end owb-fl-lm4
+  // ---- owr-s5-c15 (#2671, …_production_floor_overrides_guards): two standing quality holds of SEED-WO-0001's bundle 2 at A1 and the
+  // team lead's pass of the first, in each tenant (testing/hold-pass.ts; the first row the plain one a copy may repeat).
+  await seedHoldPass({ db: factory, namespace: 'iso-a' })
+  await seedHoldPass({ db: factory, namespace: 'iso-b' })
+  // ---- end owr-s5-c15
   // ---- owb-ssw (order workflow build, S3 schema wave "structures + units"; no CLI seed change): a design page of SEED-SO-0002,
   // company A's structure "Seed jackets" (team L1-A, the office member), rule 1 (P1, JACKET), SEED-SO-0002's structure by hand,
   // its BLK line's kept structure and the scan code's place on the design page, in each tenant (testing/order-structures.ts; the
@@ -1128,6 +1167,7 @@ it('covers every classified table and every runtime role', () => {
     'Hide',
     'HideMark',
     'HideMeasure',
+    'HoldPass', // owr-s5-c15 (#2671)
     'IdempotencyReceipt',
     'ImportJob',
     'ImportRow',
@@ -1722,8 +1762,12 @@ describe.each(classified)('$model.name', ({ model, ownership }) => {
     // Only the columns the role may see: a hidden column has no grant, so its row takes the column's default (B-W2b-79:
     // the floor inserts holds without QualityHold.nextStep).
     const insertColumns = visible.map(q).join(', ')
-    const insert = (copy: Record<string, unknown>) =>
-      execute(role, `INSERT INTO ${table} (${insertColumns}) SELECT ${insertColumns} FROM jsonb_populate_record(NULL::${table}, $1::jsonb)`, JSON.stringify(copy))
+    const insertSql = `INSERT INTO ${table} (${insertColumns}) SELECT ${insertColumns} FROM jsonb_populate_record(NULL::${table}, $1::jsonb)`
+    const insert = (copy: Record<string, unknown>) => {
+      const code = overrideCodeOf(model.name, copy) // owr-s5-c15
+      if (code === null) return execute(role, insertSql, JSON.stringify(copy))
+      return insertOverridden(role, code, insertSql, JSON.stringify(copy))
+    }
 
     if (!access) {
       it('has no privilege at all', async () => {
@@ -1777,6 +1821,8 @@ describe.each(classified)('$model.name', ({ model, ownership }) => {
         if (filter.length > 0) await expect(insert(copyOf(await rowOf(`NOT (${inside})`)))).rejects.toThrow(RLS)
         for (const entry of only) await expect(insert(copyOf(await rowOf(`${keysInside} AND NOT (${entry.sql})`)))).rejects.toThrow(RLS)
         const own = await adjustCopy(model.name, copyOf(await rowOf(inside))) // B-CP-005
+        // owr-s5-c15: not vacuous — the same copy inside the scope WITHOUT the declared override is refused in the guard's words.
+        if (overrideCodeOf(model.name, own) !== null) await expect(execute(role, insertSql, JSON.stringify(own))).rejects.toThrow(OVERRIDE_NEEDED)
         expect(await insert(own)).toBe(1)
         await removeRow(table, q(pk), own[pk])
       })

@@ -5,11 +5,13 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { orderMoneyPartsOf, shareOf } from '@nexus/factory-domain/sales/orders/later-columns'
+import { coverageOf, isInvoiceStep } from '@nexus/factory-domain/sales/orders/money-plan'
 import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-orders/permissions'
 import { MONEY_WORDS, noticeProblem, REST_STEP_ID, stepStateOf, type AddsUpKey, type NoticeRefusal, type PlanState, type PlanStepKind } from '@nexus/factory-domain/sales/portal-orders/money'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { orderMoneyFactsOf } from '../orders/later-columns'
+import { paymentTermsOf } from '../../invoicing/facts'
 import { partnerOrder, portalReader, type PortalReader } from './access'
 import { dayOrNull, readDeposits, type PortalOrderRow } from './store'
 
@@ -67,28 +69,41 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     const parts = orderMoneyPartsOf({ ...facts.factsOf({ id: order.id, grossAmount: order.grossAmount }), ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
     const shares = facts.invoicesOf(order.id)
     const ids = shares.map((share) => share.id)
-    const invoices = ids.length > 0 ? await client.invoice.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
+    const invoices = ids.length > 0 ? await client.invoice.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true, paymentTerms: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
     const credits = ids.length > 0 ? await client.invoice.findMany({ where: { docType: 'TD04', status: { not: 'DRAFT' }, creditOfId: { in: ids } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
-    const milestones = await client.salesOrderMilestone.findMany({ where: { orderId: order.id, status: { in: ['OPEN', 'PAID'] } }, select: { id: true, kind: true, sharePct: true, amount: true, dueDate: true, depositRequestId: true, status: true }, orderBy: { seq: 'asc' } })
+    const milestones = await client.salesOrderMilestone.findMany({ where: { orderId: order.id, status: { in: ['OPEN', 'PAID'] } }, select: { id: true, seq: true, kind: true, sharePct: true, amount: true, dueDate: true, depositRequestId: true, status: true }, orderBy: { seq: 'asc' } })
     const requestIds = [...new Set([...deposits.map((row) => row.id), ...milestones.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))])]
     // owb-po-lms1: the recorded payments placed on its invoices or deposit requests (a reversed placing and its reversal: none).
     const placings = ids.length + requestIds.length > 0 ? await client.paymentAllocation.findMany({ where: { OR: [...(ids.length > 0 ? [{ invoiceId: { in: ids } }] : []), ...(requestIds.length > 0 ? [{ depositRequestId: { in: requestIds } }] : [])] }, select: { id: true, paymentId: true, reversalOfId: true } }) : []
     const reversed = new Set(placings.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
     const payments = new Set(placings.filter((row) => row.reversalOfId === null && !reversed.has(row.id)).map((row) => row.paymentId)).size
     const placed = requestIds.length > 0 ? await client.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requestIds } }, _sum: { amount: true } }) : []
-    return { lines, parts, shares, invoices, credits, milestones, payments, placed: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))) }
+    // owr-s1-money: what the goods' invoices paid (less refunds, plus written off) — the office's ONE rule for the on-invoice steps (schedule.ts).
+    const goodsMoney = parts.paid - facts.depositsPaidOf(order.id) + parts.writtenOff
+    return { lines, parts, shares, invoices, credits, milestones, payments, goodsMoney, placed: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))) }
   })
   const { parts } = read
   const goods = read.lines.filter((line) => line.kind !== 'FEE')
   const fees = read.lines.filter((line) => line.kind === 'FEE')
   const sum = <T>(rows: readonly T[], value: (row: T) => number) => rows.reduce((total, row) => total + value(row), 0)
+  // owr-s1-money (P rec.js:620-630 payPlan: the rest "on the invoice" is asked once the goods are invoiced): an ON_DELIVERY / ON_INVOICE
+  // step is ASKED from the order's first goods invoice on — due now, LATE after its day (its own, else that invoice's terms' first
+  // instalment day, as Finance's open items); what the goods' invoices paid is given out to those steps in seq order (money-plan coverageOf,
+  // the office's ONE rule: the order's schedule and To collect read the same).
+  const firstInvoice = read.invoices[0] ?? null
+  const coverage = coverageOf(
+    read.milestones.map((row) => ({ id: row.id, seq: row.seq, kind: row.kind, status: row.status, amount: row.amount, dueDate: day(row.dueDate), paidSoFar: null })),
+    read.goodsMoney,
+  )
   const steps: PlanStep[] =
     read.milestones.length > 0
       ? read.milestones.map((row) => {
-          const paid = row.status === 'PAID' ? row.amount : Math.min(row.amount, row.depositRequestId ? (read.placed.get(row.depositRequestId) ?? 0) : 0)
+          const onGoods = isInvoiceStep(row.kind)
+          const asked = onGoods && firstInvoice !== null
+          const paid = row.status === 'PAID' ? row.amount : onGoods ? (coverage.get(row.id) ?? 0) : Math.min(row.amount, row.depositRequestId ? (read.placed.get(row.depositRequestId) ?? 0) : 0)
           const kind: PlanStepKind = row.kind === 'DEPOSIT' ? 'DEPOSIT' : 'MILESTONE'
-          const due = day(row.dueDate)
-          return { id: row.id, kind, percent: percentOf(row.sharePct), amount: row.amount, due, paid, state: stepStateOf({ amount: row.amount, paid, due, settled: row.status === 'PAID', dueWithoutDay: kind === 'DEPOSIT' }, today), source: { depositRequestId: row.depositRequestId, milestoneId: row.id } }
+          const due = day(row.dueDate) ?? (asked && firstInvoice !== null ? invoiceDueOf(firstInvoice) : null)
+          return { id: row.id, kind, percent: percentOf(row.sharePct), amount: row.amount, due, paid, state: stepStateOf({ amount: row.amount, paid, due, settled: row.status === 'PAID', dueWithoutDay: kind === 'DEPOSIT' || asked, asked }, today), source: { depositRequestId: row.depositRequestId, milestoneId: row.id } }
         })
       : deposits
           .filter((row) => row.status === 'OPEN' || row.status === 'PAID')
@@ -124,6 +139,12 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
       ...read.credits.map((row) => ({ id: row.id, kind: 'CREDIT_NOTE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: 0, documentId: row.pdfFileId })),
     ],
   }
+}
+
+/** owr-s1-money: an invoice's due day as Finance's open items read it (payments/open-items.ts): its terms' first instalment with a day. */
+function invoiceDueOf(invoice: { readonly paymentTerms: unknown }): BusinessDate | null {
+  const due = paymentTermsOf(invoice.paymentTerms)?.installments.find((installment) => typeof installment.dueDate === 'string')?.dueDate ?? null
+  return due !== null && /^\d{4}-\d{2}-\d{2}$/.test(due) ? (due as BusinessDate) : null
 }
 
 /** The money read's own reader: the price grain, else 403 in words (owb-b7: the Viewer and the Designer read the orders, refused here). */
