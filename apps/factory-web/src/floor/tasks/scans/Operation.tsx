@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { FeedbackKind } from '@nexus/ui/floor'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { useT } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
@@ -42,7 +42,11 @@ import { extraBody, extraHeld, NEW_EXTRA } from './extra'
 // owr-s5-ov-c2a (C35): the pop-up's steps, its sign and its refusals — one model with the phone's basket page.
 import { overrideAfter, overrideOpened, overrideProblemOf, overrideSignOf } from './override'
 import { addLot, componentLines, dropLot, garmentsOn, heldFindings, lineOf, overrideCounts, quantityRule, sameLot, stepLot, tickStep, toldFindings, workHold, type GuardLine, type StepOutcome } from './checks'
-import { startedBlock, type OffStandardBlock, type OffStandardTile } from './indirect'
+import { startedBlock, tileReason, type OffStandardBlock, type OffStandardTile } from './indirect'
+// owr-s5-pr2a (C22): "pause it and start this?" — BASE's floor "Do it anyway" window over the screen (./anyway.ts).
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { wordOf } from '../reasons/model'
+import { sendTileAnyway, sendTimingAnyway, tileAnywayOf, timingAnywayOf, type OperationAnyway } from './anyway'
 import {
   addReason,
   afterReport,
@@ -97,6 +101,8 @@ import type { OverrideModel } from './view/OverrideDialog'
  * the steps), kept for the visit beside the card. Timing actions and no-bundle tiles answer at once while online, so a refusal is a
  * screen and not a surprise in the queue, and queue the same action when the network is gone; a tick, a note and the report always
  * queue. A check that holds is a red screen; the team leader's override only exists online (the server checks the PIN).
+ * owr-s5-pr2a (BLOCKS.md C22): a Start or Resume refused OTHER_RUNNING and a tile refused BUNDLE_RUNNING ("B-1 runs: pause it and start
+ * this?") open BASE's floor "Do it anyway" window; its reason sends the same act again (body, client id) with `override`, online only.
  */
 
 const CARDS = new AsOfMemory<BundleCard>()
@@ -147,6 +153,10 @@ export function FloorOperation() {
   const [running, setRunning] = useState<{ block: OffStandardBlock; skewMs: number } | null>(null)
   const [tiles, setTiles] = useState<readonly OffStandardTile[] | null>(null)
   const [override, setOverride] = useState<(OverrideModel & { readonly work: OverrideTarget }) | null>(null)
+  // owr-s5-pr2a (C22): the act the "Do it anyway" window holds (as it was sent), and its send under way.
+  const [anyway, setAnyway] = useState<OperationAnyway | null>(null)
+  const [anywayBusy, setAnywayBusy] = useState(false)
+  const locale = useLocale()
   const [handingBack, setHandingBack] = useState(false)
   const [leavingStack, setLeavingStack] = useState(false)
   const [done, setDone] = useState<(Omit<DoneLine, 'ticks'> & { readonly queued: string | null }) | null>(null)
@@ -443,7 +453,7 @@ export function FloorOperation() {
     if (code) void look(code)
   }, [look, store])
 
-  useWedgeScans(onScan, step.kind !== 'scan' && step.kind !== 'stack' && step.kind !== 'note' && step.kind !== 'extra' && step.kind !== 'noPermission' && leave === null && override === null)
+  useWedgeScans(onScan, step.kind !== 'scan' && step.kind !== 'stack' && step.kind !== 'note' && step.kind !== 'extra' && step.kind !== 'noPermission' && leave === null && override === null && anyway === null)
 
   // What runs for this person and the lists the screen needs: read once on opening (Continue, the running block, the crew).
   useEffect(() => {
@@ -556,8 +566,14 @@ export function FloorOperation() {
 
   // ---- timing: answered at once online, the same action queued offline --------------------------------------------------------
   /** A refusal of a timing action: a clear screen; a skill the team leader may lift goes to the red screen with the override. */
-  const timingRefused = (from: CountsStep, found: TaskProblem, target: 'start' | null) => {
+  const timingRefused = (from: CountsStep, found: TaskProblem, target: 'start' | null, sent?: { readonly route: TimingRoute; readonly body: Readonly<Record<string, unknown>>; readonly clientScanId: string }) => {
     if (found.kind === 'signedOut') return void sessionEnded()
+    // owr-s5-pr2a (C22): the kit's warnings in this screen's words open the window (the same act kept); anything else as before.
+    const held = sent ? timingAnywayOf(found, { ...sent, from }, t) : null
+    if (held) {
+      feedback('warning')
+      return setAnyway(held)
+    }
     feedback('error')
     if (found.kind === 'refused' && found.code === 'NOT_QUALIFIED' && target === 'start') return setStep({ kind: 'guard', from, lines: [{ code: found.code, message: found.message, fix: found.fix, overridable: true }], target: 'start' })
     if (found.kind === 'refused') return setStep({ kind: 'refused', code: found.code, message: found.message, fix: found.fix, card: from.card, scanned: from.card.bundle.code })
@@ -568,11 +584,13 @@ export function FloorOperation() {
     if (acting.current) return null
     acting.current = true
     const body = { code: from.card.bundle.code, workOrderOperationId: from.operation.id, ...extra }
+    // owr-s5-pr2a (C22): the act's client id made here — a Start or Resume the kit stops is sent again under it with the reason.
+    const clientScanId = newIdempotencyKey()
     try {
-      const sent = await timingOrKeep(api, queue, online, route, body)
+      const sent = await timingOrKeep(api, queue, online, route, body, undefined, clientScanId)
       if (sent.kept) return { answer: null, queuedId: sent.kept.clientEventId, at: new Date(sent.kept.occurredAt) }
       if (sent.answer.ok) return { answer: sent.answer.value, queuedId: null, at: new Date() }
-      timingRefused(from, sent.answer.problem, route === 'start' ? 'start' : null)
+      timingRefused(from, sent.answer.problem, route === 'start' ? 'start' : null, { route, body, clientScanId })
       return null
     } catch {
       feedback('error')
@@ -754,16 +772,63 @@ export function FloorOperation() {
   const pickIndirect = async (id: string) => {
     const tile = tiles?.find((entry) => entry.id === id)
     if (!tile) return
-    const sent = await offStandardStartOrKeep(api, queue, online, tile.id)
+    // owr-s5-pr2a (C22): the tile's client id made here — a tile the kit stops (a bundle runs) is sent again under it with the reason.
+    const clientEventId = newIdempotencyKey()
+    const sent = await offStandardStartOrKeep(api, queue, online, tile.id, clientEventId)
     if (sent.answer && !sent.answer.ok) {
       const { problem } = sent.answer
       if (problem.kind === 'signedOut') return void sessionEnded()
+      const held = tileAnywayOf(problem, tile, clientEventId, t)
+      if (held) {
+        feedback('warning')
+        return setAnyway(held)
+      }
       feedback('error')
       return setStep(problem.kind === 'refused' ? { kind: 'refused', code: problem.code, message: problem.message, fix: problem.fix, card: null, scanned: '' } : { kind: 'problem', problem, code: null })
     }
     setRunning({ block: sent.kept ? startedBlock(tile, new Date(sent.kept.occurredAt)) : sent.answer.value, skewMs: 0 })
     feedback('success')
     setStep({ kind: 'scan' })
+  }
+
+  // ---- owr-s5-pr2a (C22): the "Do it anyway" window's act, sent again with the reason (online only) -----------------------------
+  const sendAnyway = async (override: OverrideInput) => {
+    const held = anyway
+    if (!held || anywayBusy) return
+    const code = held.kind === 'timing' ? held.from.card.bundle.code : null
+    if (!online) {
+      setAnyway(null)
+      feedback('error')
+      return setStep({ kind: 'problem', problem: { kind: 'offline' }, code })
+    }
+    setAnywayBusy(true)
+    // What runs on this person's name changed (the other bundle is paused now): Continue reads it again.
+    const openWorkAgain = () => void fetchOpenWork(api).then((answer) => answer.ok && setResume(answer.value))
+    if (held.kind === 'timing') {
+      const answer = await sendTimingAnyway(api, held, override)
+      setAnywayBusy(false)
+      // BASE owr-b-66: the window closes first, then the screen moves on.
+      setAnyway(null)
+      if (!answer.ok) return timingRefused(held.from, answer.problem, null)
+      queue.remember?.(held.route === 'start' ? 'production.scan.start' : 'production.scan.resume', held.body, held.clientScanId)
+      setRunning(null)
+      feedback(answer.value.qualification ? 'warning' : 'success')
+      setStep(updateCounts(held.from, { timing: answer.value.timing, skewMs: skewOf(answer.value.scan.serverTime, new Date()), ...(held.route === 'start' ? { qualification: answer.value.qualification } : {}) }))
+      return openWorkAgain()
+    }
+    const answer = await sendTileAnyway(api, held, override)
+    setAnywayBusy(false)
+    setAnyway(null)
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      feedback('error')
+      return setStep(answer.problem.kind === 'refused' ? { kind: 'refused', code: answer.problem.code, message: answer.problem.message, fix: answer.problem.fix, card: null, scanned: '' } : { kind: 'problem', problem: answer.problem, code: null })
+    }
+    queue.remember?.('production.offStandard.start', { codeId: held.tile.id }, held.clientEventId)
+    setRunning({ block: answer.value, skewMs: 0 })
+    feedback('success')
+    setStep({ kind: 'scan' })
+    openWorkAgain()
   }
 
   const endIndirect = async () => {
@@ -1103,6 +1168,11 @@ export function FloorOperation() {
         return setOverride((now) => (now ? overrideAfter(now, action) : now))
       case 'overrideSign':
         return void signOverride(action.pin)
+      // owr-s5-pr2a (C22): the "Do it anyway" window — its act with the reason; Cancel sends nothing.
+      case 'anyway':
+        return void sendAnyway(action.override)
+      case 'anywayClose':
+        return anywayBusy ? undefined : setAnyway(null)
       case 'stackOpen': {
         setReceipt(false)
         setDone(null)
@@ -1240,6 +1310,8 @@ export function FloorOperation() {
         resume,
         running,
         override,
+        // owr-s5-pr2a (C22): the window's lines (this screen's words) and its button (Start, Resume, or the tile's own words).
+        anyway: anyway ? { warnings: anyway.warnings, words: anyway.kind === 'tile' ? wordOf(tileReason(anyway.tile, 0), locale) : t(anyway.route === 'start' ? 'timing.start' : 'timing.resume'), busy: anywayBusy } : null,
         handBack: handingBack && step.kind === 'counts' ? { bundleCode: step.card.bundle.code, operationSeq: step.operation.seq } : null,
         stackLeave: leavingStack && step.kind === 'stack' ? stackTotals(step.rows) : null,
         done: doneLine,
