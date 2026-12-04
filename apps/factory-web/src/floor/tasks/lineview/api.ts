@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { FLOOR_TONES } from '@nexus/factory-domain/auth/floor/literacy'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { CONFLICT_DECISIONS } from '@nexus/factory-domain/floor-sync/conflicts/rules'
 import { CALL_KINDS, CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
@@ -158,7 +159,9 @@ export const refuseScrap = (api: ApiClient, row: Pick<ScrapRow, 'scanId'>, reaso
 export const approveBlock = (api: ApiClient, row: Pick<BlockRow, 'id' | 'version'>, key: string) => floorWrite(api, 'POST', `/production/offstandard/floor/lead/${seg(row.id)}/approve`, { body: { version: row.version }, schema: anything, idempotencyKey: key })
 export const rejectBlock = (api: ApiClient, row: Pick<BlockRow, 'id' | 'version'>, reason: string, key: string) =>
   floorWrite(api, 'POST', `/production/offstandard/floor/lead/${seg(row.id)}/reject`, { body: { version: row.version, reason }, schema: anything, idempotencyKey: key })
-export const approveCorrection = (api: ApiClient, row: Pick<CorrectionRow, 'id' | 'version'>, key: string) => floorWrite(api, 'POST', `/production/scans/floor/corrections/${seg(row.id)}/approve`, { body: { version: row.version }, schema: anything, idempotencyKey: key })
+/** owr-s5-pr2b (C38): `override` — the site's STRICT checks passed with the lead's reason (the same body, the same key, before the PIN). */
+export const approveCorrection = (api: ApiClient, row: Pick<CorrectionRow, 'id' | 'version'>, key: string, override?: OverrideInput) =>
+  floorWrite(api, 'POST', `/production/scans/floor/corrections/${seg(row.id)}/approve`, { body: { version: row.version, ...(override ? { override } : {}) }, schema: anything, idempotencyKey: key })
 export const refuseCorrection = (api: ApiClient, row: Pick<CorrectionRow, 'id' | 'version'>, reason: string, note: string | null, key: string) =>
   floorWrite(api, 'POST', `/production/scans/floor/corrections/${seg(row.id)}/refuse`, { body: { version: row.version, reason, ...(note ? { note } : {}) }, schema: anything, idempotencyKey: key })
 export const decideConflict = (api: ApiClient, row: Pick<Conflict, 'id' | 'version'>, decision: ConflictDecisions[number]['decision'], reason: string, key: string) =>

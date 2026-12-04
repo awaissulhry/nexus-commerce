@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { LABOUR_LIMITS } from '@nexus/factory-domain/production/labour/rules'
 import { OFF_STANDARD_LIMITS } from '@nexus/factory-domain/production/offstandard/rules'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow' // owr-s5-pr2b (BLOCKS.md C38)
 import { WithMessages } from '../../../record-panels/i18n'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
@@ -50,6 +53,7 @@ import {
   addressText,
   blockCorrection,
   chunks,
+  correctionWarningsOf,
   isLabourChange,
   itemDayTarget,
   itemKey,
@@ -127,6 +131,8 @@ function Container() {
   const [notice, setNotice] = useState<LabourModel['notice']>(null)
   const [detail, setDetail] = useState<LabourModel['detail']>(null)
   const [dialog, setDialog] = useState<LabourDialog | null>(null)
+  // owr-s5-pr2b (C38): a correction's approval held by the site's STRICT checks — the "Do it anyway…" window asks the reason.
+  const [anyway, setAnyway] = useState<{ readonly id: string; readonly open: string; readonly warnings: readonly OverrideWarning[] } | null>(null)
   const readId = useRef(0)
   const dialogKey = useRef(newIdempotencyKey())
   const quietUntil = useRef(0)
@@ -332,7 +338,7 @@ function Container() {
   )
 
   const run = useCallback(
-    async (write: () => Promise<unknown>, key: string, words: Phrase, onRefused: (problem: Phrase) => void) => {
+    async (write: () => Promise<unknown>, key: string, words: Phrase, onRefused: (problem: Phrase, error: unknown) => void) => {
       if (busy) return
       setBusy(true)
       setNotice(null)
@@ -340,7 +346,7 @@ function Container() {
         await write()
         decided(key, words)
       } catch (error) {
-        onRefused(writeProblem(error))
+        onRefused(writeProblem(error), error)
         void loadQueue()
         loadTiles()
       } finally {
@@ -351,6 +357,31 @@ function Container() {
   )
 
   const refused = useCallback((problem: Phrase) => setNotice({ tone: 'danger', words: problem }), [])
+
+  /**
+   * owr-s5-pr2b (BLOCKS.md C38): Approve a correction. A 409 the approver may pass with a reason opens "Do it anyway…" (the page's words
+   * for the site's STRICT checks); its Approve closes the window FIRST, then sends the same approval again with `override`. Any other
+   * refusal stays the notice it was. Cancel sends nothing.
+   */
+  const approveCorrectionOf = useCallback(
+    (id: string, key: string, override?: OverrideInput) =>
+      void run(() => approveCorrection(api, id, newIdempotencyKey(), override), key, { key: 'notice.corrected' }, (problem, error) => {
+        const warnings = correctionWarningsOf(error, t)
+        if (warnings) setAnyway({ id, open: key, warnings })
+        else refused(problem)
+      }),
+    [api, refused, run, t],
+  )
+
+  const approveAnyway = useCallback(
+    (override: OverrideInput) => {
+      const held = anyway
+      if (!held) return
+      setAnyway(null)
+      approveCorrectionOf(held.id, held.open, override)
+    },
+    [anyway, approveCorrectionOf],
+  )
 
   // A dispute's answer needs its record, and sits over it: from a row, the record opens first and the dialog follows.
   const pendingAnswer = useRef<{ key: string; outcome: 'UPHELD' | 'REJECTED' } | null>(null)
@@ -376,7 +407,7 @@ function Container() {
   const approveItem = useCallback(
     (item: InboxItem) => {
       const key = itemKey(item)
-      if (item.kind === 'CORRECTION') void run(() => approveCorrection(api, item.id, newIdempotencyKey()), key, { key: 'notice.corrected' }, refused)
+      if (item.kind === 'CORRECTION') approveCorrectionOf(item.id, key)
       else if (item.kind === 'OFF_STANDARD') void run(() => approveBlock(api, item.id, item.version ?? 1, newIdempotencyKey()), key, { key: 'notice.approved' }, refused)
       else if (item.kind === 'DISPUTE') draftOf('UPHELD', key)
       else {
@@ -384,7 +415,7 @@ function Container() {
         if (target) openDialog({ kind: 'close', days: [target], note: '', problem: null })
       }
     },
-    [api, draftOf, openDialog, refused, run],
+    [api, approveCorrectionOf, draftOf, openDialog, refused, run],
   )
 
   const rejectItem = useCallback(
@@ -399,11 +430,12 @@ function Container() {
   const openRecord = detail?.loaded.status === 'ready' ? detail.loaded.value : null
 
   const approveOpen = useCallback(() => {
-    if (!detail || !openRecord) return
+    // owr-s5-pr2b (C38): the record's keys (a, r) wait while "Do it anyway…" is open over it.
+    if (!detail || !openRecord || anyway) return
     const key = detail.key
     const open = openOf(key)
     if (!open) return
-    if (openRecord.kind === 'CORRECTION') void run(() => approveCorrection(api, open.id, newIdempotencyKey()), key, { key: 'notice.corrected' }, refused)
+    if (openRecord.kind === 'CORRECTION') approveCorrectionOf(open.id, key)
     else if (openRecord.kind === 'OFF_STANDARD') {
       const version = openRecord.block?.version ?? openRecord.item?.version
       if (version) void run(() => approveBlock(api, open.id, version, newIdempotencyKey()), key, { key: 'notice.approved' }, refused)
@@ -412,17 +444,17 @@ function Container() {
       const day = openRecord.day
       openDialog({ kind: 'close', days: [{ lineId: day.line.id, lineCode: day.line.code, lineName: day.line.name, workDate: day.workDate, version: day.version }], note: '', problem: null })
     }
-  }, [api, detail, draftOf, openDialog, openRecord, refused, run])
+  }, [anyway, api, approveCorrectionOf, detail, draftOf, openDialog, openRecord, refused, run])
 
   const rejectOpen = useCallback(() => {
-    if (!detail || !openRecord) return
+    if (!detail || !openRecord || anyway) return
     const key = detail.key
     const open = openOf(key)
     if (!open) return
     if (openRecord.kind === 'DISPUTE') draftOf('REJECTED', key)
     else if (openRecord.kind === 'CORRECTION') openDialog({ kind: 'reject', target: { kind: 'CORRECTION', id: open.id, version: null, open: key }, reason: '', problem: null })
     else if (openRecord.kind === 'OFF_STANDARD') openDialog({ kind: 'reject', target: { kind: 'OFF_STANDARD', id: open.id, version: openRecord.block?.version ?? openRecord.item?.version ?? null, open: key }, reason: '', problem: null })
-  }, [detail, draftOf, openDialog, openRecord])
+  }, [anyway, detail, draftOf, openDialog, openRecord])
 
   const dialogRefused = useCallback((problem: Phrase) => setDialog((current) => (current && 'problem' in current ? { ...current, problem } : current)), [])
 
@@ -609,40 +641,43 @@ function Container() {
   }
 
   return (
-    <LabourView
-      model={model}
-      actions={{
-        onAddress: (next) => {
-          setNotice(null)
-          go(next)
-        },
-        onRetry: () => loadAll(),
-        onMore: () => setLimit((current) => Math.min(current + PAGE, LABOUR_LIMITS.rows)),
-        onMoreEdits: () => setEditLimit((current) => Math.min(current + EDITS_PAGE, LABOUR_LIMITS.rows)),
-        onShowUpdates: () => void loadQueue(),
-        onApprove: approveItem,
-        onReject: rejectItem,
-        onApproveOpen: approveOpen,
-        onRejectOpen: rejectOpen,
-        onApproveNormal: (items) => void approveNormal(items),
-        onCloseItems: (items) => {
-          const targets = items.map(itemDayTarget).filter((target): target is DayTarget => target !== null)
-          if (targets.length > 0) openDialog({ kind: 'close', days: targets, note: '', problem: null })
-        },
-        onDialog: openDialog,
-        onRejectSend: rejectSend,
-        onAnswerSend: answerSend,
-        onCloseSend: () => void closeSend(),
-        onReopenSend: () => void reopenSend(),
-        onOpenDay: openDay,
-        onFind: find,
-        onSheetOpen: () => void sheetOpen(),
-        onRetryDetail: () => {
-          if (address.open) void readDetail(address.open)
-        },
-        onDismissNotice: () => setNotice(null),
-      }}
-    />
+    <>
+      <LabourView
+        model={model}
+        actions={{
+          onAddress: (next) => {
+            setNotice(null)
+            go(next)
+          },
+          onRetry: () => loadAll(),
+          onMore: () => setLimit((current) => Math.min(current + PAGE, LABOUR_LIMITS.rows)),
+          onMoreEdits: () => setEditLimit((current) => Math.min(current + EDITS_PAGE, LABOUR_LIMITS.rows)),
+          onShowUpdates: () => void loadQueue(),
+          onApprove: approveItem,
+          onReject: rejectItem,
+          onApproveOpen: approveOpen,
+          onRejectOpen: rejectOpen,
+          onApproveNormal: (items) => void approveNormal(items),
+          onCloseItems: (items) => {
+            const targets = items.map(itemDayTarget).filter((target): target is DayTarget => target !== null)
+            if (targets.length > 0) openDialog({ kind: 'close', days: targets, note: '', problem: null })
+          },
+          onDialog: openDialog,
+          onRejectSend: rejectSend,
+          onAnswerSend: answerSend,
+          onCloseSend: () => void closeSend(),
+          onReopenSend: () => void reopenSend(),
+          onOpenDay: openDay,
+          onFind: find,
+          onSheetOpen: () => void sheetOpen(),
+          onRetryDetail: () => {
+            if (address.open) void readDetail(address.open)
+          },
+          onDismissNotice: () => setNotice(null),
+        }}
+      />
+      <DoItAnywayWindow open={anyway !== null} onClose={() => setAnyway(null)} warnings={anyway?.warnings ?? []} act={{ words: t('verb.CORRECTION'), run: approveAnyway, busy }} />
+    </>
   )
 }
 
