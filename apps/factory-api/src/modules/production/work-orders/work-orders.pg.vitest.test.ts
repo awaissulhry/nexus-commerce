@@ -878,10 +878,10 @@ describe('B-OP-024: what a cancel would meet, and a work order with cut pieces a
     const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND after->>'status' = 'CANCELLED'`, [cutOne.id])
     expect(audit!.after.overridden).toEqual(anyway)
     const free = (await release((await draft([{ colour: 'BLK', sizes: { '52': 1 } }])).workOrder.id)).json().workOrder as Json
-    expect(await cancelCheckOf(free.id)).toMatchObject({ status: 'RELEASED', cancellable: true, refusal: null, cut: { pieces: 0, cells: [] } })
+    expect(await cancelCheckOf(free.id)).toMatchObject({ status: 'RELEASED', cancellable: true, warning: null, cut: { pieces: 0, cells: [] } })
     expect((await ok('planner', 'POST', `/production/work-orders/${free.id}/cancel`, { reason: 'Made-up: not needed.' })).workOrder).toMatchObject({ status: 'CANCELLED' })
     // A cancelled one takes no cancel any more (the machine's own words stay).
-    expect(await cancelCheckOf(free.id)).toMatchObject({ status: 'CANCELLED', cancellable: false, refusal: null })
+    expect(await cancelCheckOf(free.id)).toMatchObject({ status: 'CANCELLED', cancellable: false, warning: null })
   })
 
   it('the wall: another customer\'s work order is not found, as an unknown id; the floor and the portal are refused', async () => {
