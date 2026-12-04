@@ -15,7 +15,7 @@ import { RECORD_PAGES, recordAddress } from '../../../../lib/records/record-link
 import { isWindowPage, OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { CUT_LOG, CUTTING, OPEN_CUTS, WORK_ORDER_YIELD } from '../demo/fixtures'
 import { designScreen as listScreen } from '../fixtures'
-import { allocateRolls, createCutOrder, listCutOrders, printTicket, reconcileCutOrder, voidTicket } from './api'
+import { allocateRolls, createCutOrder, listCutOrders, printTicket, reconcileCutOrder, voidTicket, type RollCandidate } from './api'
 import {
   CANDIDATES,
   GROUPS,
@@ -53,7 +53,11 @@ import {
   NO_RECONCILE,
   newOrderBody,
   newOrderHeld,
+  allocationWarningsOf,
+  offeredCandidates,
+  offeredRoll,
   orderProblem,
+  ordersCanOf,
   orderViewOf,
   pickedPlies,
   planPhrase,
@@ -397,4 +401,66 @@ describe('every design case draws in both languages with no key left on screen, 
       }
     })
   }
+})
+
+describe('owr-ov-c5c6-web (BLOCKS C61, C62): a quality concession on a roll, a lay of two shrinkage groups — "Do it anyway…"', () => {
+  const lay2 = RECORD.lays[1]!
+  const [, , , r5, r7, r8, r9] = CANDIDATES.rolls as RollCandidate[]
+  const conceder = { ...manager, passQuality: true, passMix: true }
+
+  it('reads who may pass what from the person\'s own rights (no new right)', () => {
+    expect(ordersCanOf(['production.cutorders.manage', 'quality.holds.release'])).toMatchObject({ manage: true, passQuality: true, passMix: false })
+    expect(ordersCanOf(['production.cut.override'])).toMatchObject({ passQuality: false, passMix: true })
+  })
+
+  it('offers a held roll to who may concede, with the plies it gives; a stop that remains keeps it held; others see it as before', () => {
+    // 42.5 m at 2.40 m a ply: 17 plies, as the API counts them.
+    expect(offeredRoll(r9!, CANDIDATES, conceder)).toMatchObject({ id: r9!.id, refusal: null, plies: 17 })
+    expect(rollHeld(offeredRoll(r9!, CANDIDATES, conceder), lay2, [], RECORD.cutOrder.number)).toBeNull()
+    expect(offeredRoll(r9!, CANDIDATES, manager)).toBe(r9)
+    expect(rollHeld(offeredRoll(r9!, CANDIDATES, manager), lay2, [], RECORD.cutOrder.number)).toEqual({ key: 'refusal.LOT_HELD' })
+    // A held roll that is also too narrow: the physical stop holds it (never passed).
+    expect(offeredRoll({ ...r9!, widthCm: '130.00' }, CANDIDATES, conceder)).toMatchObject({ refusal: { code: 'ROLL_TOO_NARROW' }, plies: 0 })
+    // A rejected or blocked lot and a roll that failed its 4-point check pass the same way; a narrow roll never.
+    expect(offeredRoll({ ...r9!, lot: { ...r9!.lot, qualityStatus: 'BLOCKED' }, refusal: { code: 'LOT_NOT_USABLE', message: 'x' } }, CANDIDATES, conceder)).toMatchObject({ refusal: null, plies: 17 })
+    expect(offeredRoll({ ...r9!, refusal: { code: 'ROLL_REJECTED', message: 'x' } }, CANDIDATES, conceder)).toMatchObject({ refusal: null, plies: 17 })
+    expect(offeredRoll(r8!, CANDIDATES, conceder)).toBe(r8)
+    expect(offeredCandidates(CANDIDATES, manager)).toBe(CANDIDATES)
+    expect(offeredCandidates(CANDIDATES, conceder).rolls.filter((roll) => roll.refusal === null)).toHaveLength(CANDIDATES.rolls.length - 1)
+  })
+
+  it('who may pass a shrinkage mix ticks a roll of another group; another shade stays held for everyone', () => {
+    expect(rollHeld(r7!, lay2, [], RECORD.cutOrder.number, true)).toBeNull()
+    expect(rollHeld(r7!, lay2, [], RECORD.cutOrder.number)).toEqual({ key: 'rolls.why.shrinkage', params: { seq: 2, lay: 'S1', roll: 'S2' } })
+    expect(rollHeld(r5!, lay2, [], RECORD.cutOrder.number, true)).toEqual({ key: 'rolls.why.shade', params: { seq: 2, lay: 'A', roll: 'B' } })
+    expect(allowedRolls([r7!.id], CANDIDATES.rolls, lay2, RECORD.cutOrder.number, true)).toEqual([r7!.id])
+  })
+
+  it('says the warnings in our words (en, it) — a code without words keeps the API\'s', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const t = createTranslator(locale, messagesFor(locale, ['cutting-orders'])['cutting-orders'] ?? {})
+      const said = allocationWarningsOf([{ code: 'LOT_HELD', words: 'English' }, { code: 'MIXED_SHRINKAGE', words: 'English' }, { code: 'MIXED_SHADE', words: 'English' }, { code: 'NEW_STOP', words: 'The API words' }], (key) => t(key))
+      expect(said.slice(0, 3).every((warning) => warning.words !== 'English' && !warning.words.includes('refusal.')), locale).toBe(true)
+      expect(said[3]).toEqual({ code: 'NEW_STOP', words: 'The API words' })
+    }
+  })
+
+  it('a stop this person may not pass (`check/<CODE>`, since owr-ov-c6) says the same words as `refusal/<CODE>` (lane BUILD-C)', () => {
+    const refused = (path: string) => new ApiError('conflict', 409, 'conflict', 'x', null, [{ path, message: 'English words never shown' }])
+    for (const code of ['MIXED_SHRINKAGE', 'LOT_HELD', 'LOT_NOT_USABLE', 'ROLL_REJECTED', 'MIXED_SHADE', 'CELL_FULL']) {
+      expect(orderProblem(refused(`check/${code}`)), code).toEqual(orderProblem(refused(`refusal/${code}`)))
+      expect(orderProblem(refused(`check/${code}`)), code).toEqual({ key: `refusal.${code}` })
+    }
+  })
+
+  it('Allocate sends the same rolls again with the reason', async () => {
+    const calls: { body: unknown; key: string | null }[] = []
+    const fetchFn = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ body: init?.body ? JSON.parse(String(init.body)) : undefined, key: new Headers(init?.headers).get('idempotency-key') })
+      return new Response(JSON.stringify(RECORD), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as typeof fetch
+    const api = createApiClient({ baseUrl: '/api', fetch: fetchFn, csrfToken: () => 'csrf' })
+    await allocateRolls(api, RECORD.cutOrder.id, lay2.id, { version: lay2.version, rolls: [{ rollId: r9!.id, plies: 9 }], override: { reason: 'The customer accepts the lot', codes: ['LOT_HELD'] } }, 'k-anyway')
+    expect(calls[0]).toEqual({ key: 'k-anyway', body: { version: lay2.version, rolls: [{ rollId: r9!.id, plies: 9 }], override: { reason: 'The customer accepts the lot', codes: ['LOT_HELD'] } } })
+  })
 })

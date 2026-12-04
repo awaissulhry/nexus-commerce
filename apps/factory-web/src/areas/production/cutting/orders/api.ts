@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-c5c6-web (C61, C62)
 import { LENGTH_UOMS, ROLL_STATES } from '@nexus/factory-domain/inventory/rolls/rolls'
 import { ALLOCATION_REFUSALS, ALLOCATION_WARNINGS } from '@nexus/factory-domain/production/cutorders/allocation'
 import { CUT_ORDER_KINDS, CUT_ORDER_STATUSES, CUT_TICKET_STATUSES, LAY_STATUSES, PLY_RUN_STATUSES } from '@nexus/factory-domain/production/cutorders/rules'
@@ -289,8 +290,11 @@ export function rollCandidates(api: ApiClient, cutOrderId: string, signal?: Abor
   return api.get(`${path(cutOrderId)}/rolls`, { schema: candidatesSchema, signal })
 }
 
-/** production.cutorders.manage: rolls on a PLANNED lay (one shade and shrinkage group; the plies each gives). */
-export function allocateRolls(api: ApiClient, cutOrderId: string, layId: string, body: { version: number; rolls: readonly { rollId: string; plies: number }[] }, idempotencyKey = newIdempotencyKey()): Promise<CutOrderRecord> {
+/**
+ * production.cutorders.manage: rolls on a PLANNED lay (one shade and shrinkage group; the plies each gives). owr-ov-c5c6-web (BLOCKS C61,
+ * C62): `override` — a quality concession or a lay of two shrinkage groups passed with a reason (the kit's 409 `override/<CODE>` asks it).
+ */
+export function allocateRolls(api: ApiClient, cutOrderId: string, layId: string, body: { version: number; rolls: readonly { rollId: string; plies: number }[]; override?: OverrideInput }, idempotencyKey = newIdempotencyKey()): Promise<CutOrderRecord> {
   return api.post(`${path(cutOrderId)}/lays/${encodeURIComponent(layId)}/rolls`, { body, schema: cutOrderRecordSchema, idempotencyKey })
 }
 
