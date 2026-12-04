@@ -161,7 +161,8 @@ describe('owr-s4-23 — the draft’s bin in the office: S2’s office delete, r
     expect(source).toContain('await discardDraft(api, act.order.id, act.order.version)')
     expect(source).not.toContain("'DELETE'")
     expect(s2).toContain('export function discardDraft(api: ApiClient, requestId: string, version: number')
-    expect(s2).toContain("api.request('DELETE', `/sales/order-requests/${encodeURIComponent(requestId)}`")
+    // owr-s2-ov1a (pin moved): S2's call goes through the office discard's POST door (it may carry an override; this sheet sends none).
+    expect(s2).toContain("api.post(`/sales/order-requests/${encodeURIComponent(requestId)}/discard`")
   })
 
   it('after the delete the sheet reads again (the row goes, the counts follow)', () => {

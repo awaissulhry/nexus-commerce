@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { browserAddress } from '../../../../../lib/api/browser-address' // owr-s2-40: a pair's small address through this app's /api
 
 /**
@@ -122,9 +123,12 @@ export function restrictOrder(api: ApiClient, orderId: string, body: { readonly 
   return api.post(`/sales/orders/${encodeURIComponent(orderId)}/restrict`, { body, schema: z.unknown(), idempotencyKey })
 }
 
-/** Delete this draft (it was never sent): today's office discard, at the draft's version. */
-export function discardDraft(api: ApiClient, requestId: string, version: number, idempotencyKey: string = newIdempotencyKey()): Promise<{ discarded: true }> {
-  return api.request('DELETE', `/sales/order-requests/${encodeURIComponent(requestId)}`, { query: { version }, schema: z.object({ discarded: z.literal(true) }), idempotencyKey })
+/**
+ * Delete this draft (it was never sent): the office discard, at the draft's version. owr-s2-ov1a (BLOCKS A4): through its POST door,
+ * so a draft the customer started can be deleted with a reason (`override`; without one the server answers 409 override/CUSTOMER_DRAFT).
+ */
+export function discardDraft(api: ApiClient, requestId: string, version: number, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<{ discarded: true }> {
+  return api.post(`/sales/order-requests/${encodeURIComponent(requestId)}/discard`, { body: { version, ...(override ? { override } : {}) }, schema: z.object({ discarded: z.literal(true) }), idempotencyKey })
 }
 
 /** The most orders one "Give to the designer" takes (the route's own limit). */

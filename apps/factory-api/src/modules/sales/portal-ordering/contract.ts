@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
 import { CSV_ENCODINGS } from '@nexus/factory-domain/imports/job'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
@@ -471,6 +471,11 @@ export const putBackLineContract = defineContract({ params: input({ requestId: i
 export const pricesContract = defineContract({ params: requestParams, body: input({ version }), response: { 200: record } })
 // owb- po2.1: `withdrawn` true — the draft was taken back once (it keeps its number): withdrawn, not discarded.
 export const discardContract = defineContract({ params: requestParams, querystring: input({ version: z.coerce.number().int().min(1) }), response: { 200: output({ discarded: z.literal(true), withdrawn: z.boolean() }) } })
+/**
+ * owr-s2-ov1a (BLOCKS A4): the office's "Delete the draft" with its override — a draft the customer started is a warning
+ * (`override/CUSTOMER_DRAFT`, 409) the office passes with a reason (the DELETE above takes no body).
+ */
+export const officeDiscardContract = defineContract({ params: requestParams, body: input({ version, override: overrideField().optional() }), response: { 200: output({ discarded: z.literal(true), withdrawn: z.boolean() }) } })
 export const sendContract = defineContract({
   params: requestParams,
   body: input({ version }),
