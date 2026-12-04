@@ -9,6 +9,8 @@ import { beforeRelease, blockingCodes } from '@nexus/factory-domain/production/w
 import { OVERRIDE_REASON, OverrideNeededError, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_BOM_RELEASE, PRODUCT_RELEASE_OVERRIDE } from '@nexus/factory-domain/product/bom/permissions'
+import { PRODUCT_CHANGES_OVERRIDE } from '@nexus/factory-domain/product/changes/permissions'
+import { CHANGE_ORDER_RELEASE_CODES } from '@nexus/factory-domain/product/release/gate'
 import { releaseRevisionInCommand } from '../../product/bom/revisions' // owr-ov-b3 (BLOCKS B9)
 import { checkPassable, passableCodeOf, releaseOverrides, type ReleaseOverrideRights } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { actorOf, type RequestContext } from '../../../core/context'
@@ -86,22 +88,41 @@ export function draftRevisionOfChecks(checklist: Pick<ReleaseChecklist, 'checks'
 const namedIn = (override: OverrideInput | undefined, code: string): boolean => override !== undefined && override.reason.trim().length >= OVERRIDE_REASON.min && override.codes.includes(code)
 
 /**
+ * Who passes a stop of the product's own release, by its code: owr-s4-eb (BLOCKS E10) a change order's (CHANGE_ORDER_RELEASE_CODES)
+ * is product.changes.override's; every other one product.release.override's (as from Products: bom/revisions.ts releaseRevision).
+ */
+function releaseStopPasser(tools: CommandTools, companyId: string): (code: string) => boolean {
+  const actor = actorOf(tools.context)
+  const release = can(actor, PRODUCT_RELEASE_OVERRIDE, { companyId })
+  const changes = can(actor, PRODUCT_CHANGES_OVERRIDE, { companyId })
+  return (code) => (CHANGE_ORDER_RELEASE_CODES.has(code) ? changes : release)
+}
+
+/** A refusal's issues as checks: `override/<CODE>` passable only by who holds that code's right, `check/<CODE>` never. */
+const stopsOf = (error: OverrideNeededError, mayPass: (code: string) => boolean): CheckResult[] =>
+  (error.issues ?? []).map((issue) => {
+    const code = issue.path.replace(/^(override|check)\//, '')
+    return { code, words: issue.message, overridable: issue.path.startsWith('override/') && mayPass(code) }
+  })
+
+/**
  * owr-ov-b3 (BLOCKS B9): the product's own release of the work order's DRAFT revision, inside this command
  * (modules/product/bom/revisions.ts releaseRevisionInCommand: every check, write, audit row and event of it, as from Products). The
- * kit's note REVISION_DRAFT first; the product's own "Release as is" stops pass with the same reason for a holder of
- * product.release.override. When they ask for it, the refusal names REVISION_DRAFT and theirs, so the window asks for every code at
+ * kit's note REVISION_DRAFT first; the product's own "Release as is" stops pass with the same reason for a holder of their right
+ * (releaseStopPasser: product.release.override; a change order's, owr-s4-eb E10, product.changes.override). When they ask for it, the refusal names REVISION_DRAFT and theirs, so the window asks for every code at
  * once (and a stop this person may not pass is `check/<CODE>`: refused, never offered).
  */
 async function releaseDraftRevisionInCommand(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string; readonly words: string; readonly others: readonly CheckResult[] }, override: OverrideInput): Promise<void> {
   const revisionCheck = { code: 'REVISION_DRAFT', words: target.words, overridable: true }
   await passChecks(tools, [revisionCheck], override)
-  const asIs = can(actorOf(tools.context), PRODUCT_RELEASE_OVERRIDE, { companyId: target.companyId })
+  const mayPass = releaseStopPasser(tools, target.companyId)
+  const codes = override.codes.filter(mayPass)
   const row = await tools.tx.styleRevision.findUniqueOrThrow({ where: { id: target.revisionId }, select: { version: true } })
   try {
-    await releaseRevisionInCommand(tools, target.styleId, target.revisionId, { version: row.version, ...(asIs ? { override: { reason: override.reason, codes: [...override.codes] } } : {}) })
+    await releaseRevisionInCommand(tools, target.styleId, target.revisionId, { version: row.version, ...(codes.length > 0 ? { override: { reason: override.reason, codes } } : {}) })
   } catch (error) {
     if (!(error instanceof OverrideNeededError)) throw error
-    const theirs = (error.issues ?? []).map((issue) => ({ code: issue.path.replace(/^(override|check)\//, ''), words: issue.message, overridable: asIs && issue.path.startsWith('override/') }))
+    const theirs = stopsOf(error, mayPass)
     const seen = new Set<string>()
     throw new OverrideNeededError([revisionCheck, ...target.others, ...theirs].filter((check) => !seen.has(check.code) && seen.add(check.code)))
   }
@@ -109,17 +130,17 @@ async function releaseDraftRevisionInCommand(tools: CommandTools, target: { read
 
 /**
  * owr-ov-b3 (BLOCKS B9): the stops the product's own release of a DRAFT revision gives now, tried inside a command the caller rolls back
- * (the print's preview): none when it would release; each "Release as is" stop this person may pass (product.release.override) under
+ * (the print's preview): none when it would release; each "Release as is" stop this person may pass (releaseStopPasser) under
  * its own code, `overridable`; any other refusal as a stop in its words.
  */
 export async function productStopsInCommand(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string }): Promise<{ readonly code: string; readonly words: string; readonly overridable: boolean }[]> {
-  const asIs = can(actorOf(tools.context), PRODUCT_RELEASE_OVERRIDE, { companyId: target.companyId })
+  const mayPass = releaseStopPasser(tools, target.companyId)
   const row = await tools.tx.styleRevision.findUniqueOrThrow({ where: { id: target.revisionId }, select: { version: true } })
   try {
     await releaseRevisionInCommand(tools, target.styleId, target.revisionId, { version: row.version })
     return []
   } catch (error) {
-    if (error instanceof OverrideNeededError) return (error.issues ?? []).map((issue) => ({ code: issue.path.replace(/^(override|check)\//, ''), words: issue.message, overridable: asIs && issue.path.startsWith('override/') }))
+    if (error instanceof OverrideNeededError) return stopsOf(error, mayPass)
     if (error instanceof DomainError) return (error.issues && error.issues.length > 0 ? error.issues : [{ path: 'release', message: error.message }]).map((issue) => ({ code: 'PRODUCT_RELEASE', words: issue.message, overridable: false }))
     throw error
   }

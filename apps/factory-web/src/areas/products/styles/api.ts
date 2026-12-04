@@ -166,8 +166,8 @@ export function createStyle(api: ApiClient, input: NewStyleInput): Promise<Style
   return api.post('/product/styles', { body: input, schema: oneStyle, ...key() }).then((answer) => answer.style)
 }
 
-/** owr-s4-f10 (W4): `overrideReason` — "Change anyway" for how a released product is sized (kept in the audit). */
-export type StylePatch = { overrideReason?: string } & Partial<Pick<NewStyleInput, 'code' | 'name' | 'productType' | 'season' | 'brandPartyId' | 'sizeScaleId' | 'sizes' | 'baseSize' | 'ppeCategory' | 'ppeStandard' | 'ppeClass' | 'mtmAllowed'>> & {
+/** owr-s4-eb (the override kit; F10 W4 + BLOCKS.md E12): `override` — "Change anyway" past the frozen sizes or the edit rule. */
+export type StylePatch = { override?: OverrideInput } & Partial<Pick<NewStyleInput, 'code' | 'name' | 'productType' | 'season' | 'brandPartyId' | 'sizeScaleId' | 'sizes' | 'baseSize' | 'ppeCategory' | 'ppeStandard' | 'ppeClass' | 'mtmAllowed'>> & {
   description?: string | null
   /** W2a customs (PRD-018): HS 6 / CN 8 / TARIC 10 digits, the ISO country of origin, kg per garment; null clears. */
   hsCode?: string | null
@@ -254,15 +254,17 @@ export function updateSku(api: ApiClient, styleId: string, sku: { id: string; ve
 const oneRevision = z.object({ revision: revisionView })
 
 /** The first revision of a new style (an empty draft: its BOM, routing and label come next). */
-export function startRevision(api: ApiClient, styleId: string, changeNote?: string): Promise<RevisionView> {
-  return api.post(`${stylePath(styleId)}/revisions`, { body: changeNote ? { changeNote } : {}, schema: oneRevision, ...key() }).then((answer) => answer.revision)
+/** owr-s4-eb (BLOCKS.md E12): `override` — "Start anyway" past the edit rule, with a reason. */
+export function startRevision(api: ApiClient, styleId: string, changeNote?: string, override?: OverrideInput): Promise<RevisionView> {
+  return api.post(`${stylePath(styleId)}/revisions`, { body: { ...(changeNote ? { changeNote } : {}), ...(override ? { override } : {}) }, schema: oneRevision, ...key() }).then((answer) => answer.revision)
 }
 
 const oneBom = z.object({ bom: bomView })
 
 /** A frozen revision copied into the style's next revision, a draft (its BOM lines, routing and label with it). */
-export function copyRevision(api: ApiClient, styleId: string, fromRevisionId: string, changeNote?: string): Promise<BomView> {
-  return api.post(`${revisionPath(styleId, fromRevisionId)}/copy`, { body: changeNote ? { changeNote } : {}, schema: oneBom, ...key() }).then((answer) => answer.bom)
+/** owr-s4-eb (BLOCKS.md E12): `override` — "Copy anyway" past the edit rule, with a reason. */
+export function copyRevision(api: ApiClient, styleId: string, fromRevisionId: string, changeNote?: string, override?: OverrideInput): Promise<BomView> {
+  return api.post(`${revisionPath(styleId, fromRevisionId)}/copy`, { body: { ...(changeNote ? { changeNote } : {}), ...(override ? { override } : {}) }, schema: oneBom, ...key() }).then((answer) => answer.bom)
 }
 
 /** owr-s4-ea (BLOCKS.md E1–E4; the override kit): `override` — "Release as is" past the checks that may be passed, with a reason. */

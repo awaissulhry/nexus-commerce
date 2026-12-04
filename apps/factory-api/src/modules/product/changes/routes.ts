@@ -19,6 +19,7 @@ import {
   readOrderContract,
   readRequestContract,
   releaseContract,
+  sendBackContract,
   releasedContract,
   removeLineContract,
   submitContract,
@@ -38,6 +39,7 @@ import {
   listOrders,
   readOrder,
   releaseOrder,
+  sendBackOrder,
   removeLine,
   setApprovers,
   setOrderRequests,
@@ -90,6 +92,8 @@ export default defineRoutes('product.changes', manifest, async (app) => {
   app.post('/product/change-orders/:changeOrderId/decide', { schema: decideContract }, async (request) => ({ changeOrder: await decideOrder(request, request.params.changeOrderId, request.body, idempotencyKeyFrom(request)) }))
   app.post('/product/change-orders/:changeOrderId/cancel', { schema: cancelContract }, async (request) => ({ changeOrder: await cancelOrder(request, request.params.changeOrderId, request.body, idempotencyKeyFrom(request)) }))
   app.post('/product/change-orders/:changeOrderId/release', { schema: releaseContract }, async (request) => ({ changeOrder: await releaseOrder(request, request.params.changeOrderId, request.body, idempotencyKeyFrom(request)) }))
+  // owr-s4-eb (BLOCKS.md E13): "Send back to draft" with a reason.
+  app.post('/product/change-orders/:changeOrderId/send-back', { schema: sendBackContract }, async (request) => ({ changeOrder: await sendBackOrder(request, request.params.changeOrderId, request.body, idempotencyKeyFrom(request)) }))
   // B-W2b-244 (Changes & versions, SCR-117): the released versions list and the approver picker (./screens.ts).
   app.get('/product/released-versions', { schema: releasedContract }, async (request) => listReleased(request, request.query))
   app.get('/product/change-orders/:changeOrderId/approver-options', { schema: approverOptionsContract }, async (request) => approverOptions(request, request.params.changeOrderId))

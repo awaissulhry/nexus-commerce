@@ -161,9 +161,15 @@ describe('owr-s4-f10 W4 a released product\'s sizes are frozen (PATCH /product/s
     const trousers = (await ok('owner', 'GET', `/product/styles/${seed.trousers.styleId}`)).style
     const other = trousers.sizes.find((size: string) => size !== trousers.baseSize)
     const sizes = trousers.sizes.filter((size: string) => size !== other)
-    expect((await call('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes, overrideReason: 'x' })).statusCode).toBe(400)
-    const changed = (await ok('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes, overrideReason: 'The customer drops one size (made up).' })).style
+    // owr-s4-eb (the override kit): the 409 lists the stop to pass (override/SIZES_FROZEN); a reason too short is refused (400).
+    const asked = await call('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes })
+    expect(asked.json().error.issues).toEqual([{ path: 'override/SIZES_FROZEN', message: FROZEN }])
+    expect((await call('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes, override: { reason: 'x', codes: ['SIZES_FROZEN'] } })).statusCode).toBe(400)
+    const reason = 'The customer drops one size (made up).'
+    const changed = (await ok('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes, override: { reason, codes: ['SIZES_FROZEN'] } })).style
     expect(changed.sizes).toEqual(sizes)
+    const audit = (await db.admin.query(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND "recordType" = 'Style' ORDER BY at DESC LIMIT 1`, [trousers.id])).rows as { after: Json }[]
+    expect(audit[0]!.after.overridden).toEqual({ codes: ['SIZES_FROZEN'], reason })
   })
 })
 

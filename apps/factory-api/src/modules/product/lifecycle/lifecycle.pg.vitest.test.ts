@@ -53,6 +53,8 @@ const SESSIONS: Record<string, SessionContext> = {
   manager: office([grant(MANAGE)]),
   styles: office([grant(['product.styles.view', 'product.styles.manage'])]),
   viewer: office([grant(['product.styles.view'])]),
+  // owr-s4-eb (BLOCKS.md E12): manages styles and may "Change anyway" past the edit rule.
+  anyway: office([grant([...MANAGE, 'product.styles.editRule.override'] as Permission[])]),
   companyB: office([grant(MANAGE, [companyB])]),
   // owr-s4-5 step 2: the rough standard cost needs the right that writes the costing settings and the cost grain.
   costed: office([grant([...MANAGE, 'costing.rates.manage', 'money.cost'] as Permission[])]),
@@ -132,15 +134,19 @@ describe('every W1 write asks the edit rule (PRD-182)', () => {
   it('in production under "change order": a typo passes; the spec, a colourway and a new revision are refused in words', async () => {
     const style = seeded.styleIds.jkt02
     expect(await patchStyle(style, { name: 'Seed production jacket, fixed' })).toMatchObject({ name: 'Seed production jacket, fixed' })
+    // owr-s4-eb (BLOCKS.md E12; the override kit): at the style's own entrances (its change, a new revision, a copy) the rule is a stop
+    // that may be passed with a reason (409 override/…); elsewhere (a colourway, the garment numbering) it refuses as before.
     const spec = await patchStyle(style, { hsCode: '62019300' }, 'manager', 409)
-    expect(refusal(spec)).toBe('refusal/NEEDS_CHANGE_ORDER')
+    expect(refusal(spec)).toBe('override/NEEDS_CHANGE_ORDER')
     expect(spec.message).toBe('Style SEED-JKT-02 is in production: its spec changes only through a change order approved by someone other than its author, with a new revision.')
     expect(refusal(await refused('manager', 'POST', `/product/styles/${style}/colourways`, { code: 'GRN', name: 'Green' }, 409))).toBe('refusal/NEEDS_CHANGE_ORDER')
     const revision = await refused('manager', 'POST', `/product/styles/${style}/revisions`, { changeNote: 'A new zip' }, 409)
-    expect(refusal(revision)).toBe('refusal/NEEDS_CHANGE_ORDER')
+    expect(refusal(revision)).toBe('override/NEEDS_CHANGE_ORDER')
     expect(revision.message).toContain('New change order')
     const copy = await refused('manager', 'POST', `/product/styles/${style}/revisions/${(await lifecycleOf(style)).releasedRevision.id}/copy`, {}, 409)
-    expect(refusal(copy)).toBe('refusal/NEEDS_CHANGE_ORDER')
+    expect(refusal(copy)).toBe('override/NEEDS_CHANGE_ORDER')
+    // Passing it is product.styles.editRule.override's: a manager without it is refused before anything (403).
+    await refused('manager', 'POST', `/product/styles/${style}/revisions`, { changeNote: 'A new zip', override: { reason: 'The customer asked (made up).', codes: ['NEEDS_CHANGE_ORDER'] } }, 403)
     const tracking = await refused('manager', 'PUT', `/product/styles/${style}/garment-tracking`, { version: await versionOf(style), tracking: 'SERIAL' }, 409)
     expect(refusal(tracking)).toBe('refusal/NEEDS_CHANGE_ORDER')
     expect((await admin(`SELECT "hsCode", (SELECT count(*)::int FROM "StyleRevision" WHERE "styleId" = $1) AS revisions FROM "Style" WHERE id = $1`, [style]))[0]).toMatchObject({ revisions: 1 })
@@ -353,7 +359,14 @@ describe('product types (PRD-008)', () => {
     const blocked = await refused('manager', 'PUT', `/product/styles/${style}/type`, { version: await versionOf(style), typeId: seeded.profileIds.jacket }, 409)
     expect(refusal(blocked)).toBe('refusal/EDIT_BLOCKED')
     expect(blocked.message).toBe('Style SEED-JKT-01 is discontinued: nothing of it changes in this state (its edit rule is "blocked"). Move it to another state first.')
-    expect(refusal(await patchStyle(style, { name: 'A typo' }, 'manager', 409))).toBe('refusal/EDIT_BLOCKED')
+    expect(refusal(await patchStyle(style, { name: 'A typo' }, 'manager', 409))).toBe('override/EDIT_BLOCKED')
+    // owr-s4-eb (BLOCKS.md E12): "Change anyway" with a reason passes the style's own change (product.styles.editRule.override; the audit
+    // keeps it); its draft's own edits stay refused under BLOCKED (KEEP; the way out: move the style).
+    const reason = 'The customer’s label name changed (made up).'
+    await patchStyle(style, { name: 'A typo', override: { reason, codes: ['EDIT_BLOCKED'] } }, 'manager', 403)
+    expect(await patchStyle(style, { name: 'Seed jacket, its label name', override: { reason, codes: ['EDIT_BLOCKED'] } }, 'anyway')).toMatchObject({ name: 'Seed jacket, its label name' })
+    const changed = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND "recordType" = 'Style' ORDER BY at DESC LIMIT 1`, [style])
+    expect(changed[0]!.after.overridden).toEqual({ codes: ['EDIT_BLOCKED'], reason })
     const draft = (await lifecycleOf(style)).draftRevision
     expect(refusal(await refused('manager', 'POST', `/product/styles/${style}/revisions/${draft.id}/bom/lines`, { version: 1, itemId: newId(), qty: '1', uom: 'PCS' }, 409))).toBe('refusal/EDIT_BLOCKED')
     expect((await move(style, { to: 'DEVELOPMENT', reason: 'Reworked for next season' })).editRule.rule).toBe('FREE')
@@ -398,5 +411,28 @@ describe('the product settings (PRD-182, PRD-105)', () => {
     const read = (itemId: string) => database.withScope(floor, (client) => client.$transaction((tx) => toleranceForCutOrder(tx, tenant, { companyId: companyA, itemId })))
     expect(await read(leather!.id)).toEqual({ rule: 'WARN_ABOVE', percent: '5', source: 'COMPANY', byKind: true })
     expect(await read(lining!.id)).toEqual({ rule: 'WARN_ABOVE', percent: '3', source: 'COMPANY', byKind: false })
+  })
+})
+
+// owr-s4-eb (BLOCKS.md E12; the lead's pick A, 2026-12-04): under "change order" the customer's new draft goes in now — "Start anyway"
+// with a reason, product.styles.editRule.override's; once the draft is open the rule lets its spec change (the whole flow).
+describe('Change anyway past the edit rule (owr-s4-eb)', () => {
+  it('a new revision under "change order": 409 to pass without a reason, 403 without the right, started with both; the audit keeps it', async () => {
+    const own = (await ok('companyB', 'GET', `/product/settings?companyId=${companyB}`)).settings
+    await ok('companyB', 'PUT', '/product/settings', { companyId: companyB, version: own.version, editRules: { CONCEPT: 'CHANGE_ORDER' } }) // a new style starts in CONCEPT
+    const [like] = await admin<{ sizeScaleId: string; sizes: string[] }>('SELECT "sizeScaleId", sizes FROM "Style" WHERE id = $1', [seeded.styleIds.jkt01])
+    const size = like!.sizes[0]!
+    const created = (await ok('anyway', 'POST', '/product/styles', { companyId: companyB, code: 'ANYWAY-01', name: 'Anyway jacket (made up)', productType: 'JACKET', sizeScaleId: like!.sizeScaleId, sizes: [size], baseSize: size, colourways: [{ code: 'BLK', name: 'Black' }] }, 201)).style
+    const url = `/product/styles/${created.id}/revisions`
+    const asked = await refused('anyway', 'POST', url, { changeNote: 'The customer’s new draft' }, 409)
+    expect(asked.issues).toEqual([{ path: 'override/NEEDS_CHANGE_ORDER', message: expect.stringContaining('New change order') }])
+    const reason = 'The customer’s new draft goes in now (made up).'
+    await refused('companyB', 'POST', url, { changeNote: 'The customer’s new draft', override: { reason, codes: ['NEEDS_CHANGE_ORDER'] } }, 403)
+    const { revision } = await ok('anyway', 'POST', url, { changeNote: 'The customer’s new draft', override: { reason, codes: ['NEEDS_CHANGE_ORDER'] } }, 201)
+    expect(revision).toMatchObject({ revision: 1, status: 'DRAFT' })
+    const audit = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND "recordType" = 'StyleRevision'`, [revision.id])
+    expect(audit[0]!.after.overridden).toEqual({ codes: ['NEEDS_CHANGE_ORDER'], reason })
+    // With the draft open, its spec changes under the rule (no reason asked).
+    expect(await patchStyle(created.id, { hsCode: '62019300' }, 'companyB')).toMatchObject({ hsCode: '62019300' })
   })
 })

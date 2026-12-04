@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, id, input, instant, output } from '../../core/contracts'
+import { businessDate, id, input, instant, output, overrideField } from '../../core/contracts'
 import {
   CHANGE_DECISIONS,
   CHANGE_EFFECTS,
@@ -259,8 +259,12 @@ export type DecideBody = z.output<typeof decideBody>
 
 export const cancelBody = input({ version: version(), reason: words(CHANGE_LIMITS.cancelReason) })
 export type CancelBody = z.output<typeof cancelBody>
+/** owr-s4-eb (BLOCKS.md E13): "Send back to draft" — its reason is the kit's (`override`, DRAFT_UNDER_CHANGE_ORDER). */
+export const sendBackBody = input({ version: version(), override: overrideField().optional() })
+export type SendBackBody = z.output<typeof sendBackBody>
 
-export const releaseOrderBody = input({ version: version(), changeNote: words(500).optional() })
+/** owr-s4-eb (BLOCKS.md E10): `override` — "Release now" before the approval or the effective day (product.changes.override), with a reason. */
+export const releaseOrderBody = input({ version: version(), changeNote: words(500).optional(), override: overrideField().optional() })
 export type ReleaseOrderBody = z.output<typeof releaseOrderBody>
 
 export const orderListQuery = input({
@@ -351,6 +355,6 @@ export const orderView = orderRow.extend({
   /** The redline: GET /product/styles/:styleId/versions/compare?from&to (B-W2b-220), once a revision is proposed. */
   compare: output({ styleId: id(), from: id(), to: id() }).nullable(),
   /** What the reader may do now, each with the refusal in words. */
-  actions: output({ edit: action, startDraft: action, submit: action, decide: action, cancel: action, release: action }),
+  actions: output({ edit: action, startDraft: action, submit: action, decide: action, cancel: action, release: action, sendBack: action }), // owr-s4-eb E13
 })
 export type OrderView = z.output<typeof orderView>

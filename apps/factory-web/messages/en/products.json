@@ -1621,11 +1621,8 @@
     "madeFor": "Made for {customer}",
     "forCustomer": "Made for a customer"
   },
-  "sizesAnyway": {
-    "title": "Change how it is sized anyway?",
-    "line": "Revision {revision} is released: how the product is sized is frozen. Write why you change it anyway; the reason is kept with the change.",
-    "reason": "Why change it anyway?",
-    "go": "Change anyway",
-    "held": "Write why first (3 characters or more)."
+  "anyway": {
+    "change": "Change anyway",
+    "start": "Start the revision anyway"
   }
 }

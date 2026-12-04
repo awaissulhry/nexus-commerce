@@ -77,7 +77,12 @@
     },
     "submit": "Invia in approvazione",
     "decide": "Approva…",
-    "release": "Rilascia la revisione {revision}"
+    "release": "Rilascia la revisione {revision}",
+    "sendBack": "Rimanda in bozza",
+    "sendBackMenu": "Rimanda in bozza…",
+    "sendBackWarn": "L’ordine di modifica {number} attende l’approvazione o è approvato: la sua revisione in bozza è bloccata. Rimandato in bozza, la bozza cambia di nuovo; le decisioni prese finora si annullano e gli approvatori decidono di nuovo dopo l’invio.",
+    "releaseNow": "Rilascia ora la revisione {revision}",
+    "releaseNowMenu": "Rilascia ora la revisione {revision}…"
   },
   "smv": {
     "PROPOSED": "In approvazione",
@@ -577,7 +582,8 @@
     "wipSaved": "Lavori in corso salvati",
     "approversSaved": "Approvatori salvati",
     "requestsSaved": "Richieste salvate",
-    "dockLabel": "La conversazione della modifica"
+    "dockLabel": "La conversazione della modifica",
+    "sentBack": "L’ordine di modifica {number} è di nuovo una bozza: gli approvatori decidono di nuovo dopo l’invio."
   },
   "approvers": {
     "change": "Cambia approvatori",

@@ -245,7 +245,7 @@ export const ORDER: OrderView = {
   ],
   openWorkOrders: [{ id: uid('6801', 44), number: 'WO-DEMO-0044', status: 'PLANNED', siteId: uid('6701', 1), revision: 2 }],
   compare: { styleId: JACKET.id, from: J2.id, to: J3.id },
-  actions: { edit: no('ORDER_NOT_DRAFT'), startDraft: no('ORDER_NOT_DRAFT'), submit: no('ORDER_MOVE'), decide: ok, cancel: ok, release: no('NOT_APPROVED') },
+  actions: { edit: no('ORDER_NOT_DRAFT'), startDraft: no('ORDER_NOT_DRAFT'), submit: no('ORDER_MOVE'), decide: ok, cancel: ok, release: no('NOT_APPROVED'), sendBack: ok },
 }
 
 export const DRAFT_ORDER: OrderView = {
@@ -260,7 +260,7 @@ export const DRAFT_ORDER: OrderView = {
   approvalsList: [],
   openWorkOrders: [{ id: uid('6801', 51), number: 'WO-DEMO-0051', status: 'RELEASED', siteId: uid('6701', 1), revision: 1 }],
   compare: null,
-  actions: { edit: ok, startDraft: ok, submit: { allowed: false, refusal: { code: 'NO_DRAFT_REVISION', message: 'x' } }, decide: no('ORDER_MOVE'), cancel: ok, release: no('NOT_APPROVED') },
+  actions: { edit: ok, startDraft: ok, submit: { allowed: false, refusal: { code: 'NO_DRAFT_REVISION', message: 'x' } }, decide: no('ORDER_MOVE'), cancel: ok, release: no('NOT_APPROVED'), sendBack: no('ORDER_MOVE') },
 }
 
 export const APPROVED_ORDER: OrderView = {
@@ -273,7 +273,7 @@ export const APPROVED_ORDER: OrderView = {
     { id: uid('6603', 4), stage: 1, approverId: THIRD, approverName: 'Carla Demo', required: true, decision: 'APPROVED', decidedAt: at(10, 7), reason: null },
   ],
   compare: { styleId: JACKET.id, from: J2.id, to: uid('6201', 14) },
-  actions: { edit: no('ORDER_NOT_DRAFT'), startDraft: no('ORDER_NOT_DRAFT'), submit: no('ORDER_MOVE'), decide: no('ORDER_MOVE'), cancel: ok, release: no('NOT_YET_EFFECTIVE') },
+  actions: { edit: no('ORDER_NOT_DRAFT'), startDraft: no('ORDER_NOT_DRAFT'), submit: no('ORDER_MOVE'), decide: no('ORDER_MOVE'), cancel: ok, release: no('NOT_YET_EFFECTIVE'), sendBack: ok },
 }
 
 export const REQUEST: RequestView = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { completenessOf, effectsOf, inReleaseScope, releasableAnyway, releaseChecksOf, releaseGate, type GateFacts, type GateItem } from './gate'
+import { CHANGE_ORDER_RELEASE_CODES, completenessOf, effectsOf, inReleaseScope, releasableAnyway, releaseChecksOf, releaseGate, type GateFacts, type GateItem } from './gate'
 import { inScope, orderedScope, scopeProblems, scopeWithout, scopeWords, sizeWords, waitingWords, WHOLE_SCOPE, widenProblems, type ScopeStyle } from './scope'
 import { scopedCellsCheck } from './work-orders'
 
@@ -251,6 +251,9 @@ describe('the CE class check (owr-s4-f10)', () => {
     expect(releasableAnyway(both.blockers)).toBe(true)
     expect(releasableAnyway([...both.blockers, { code: 'NO_SCAN_POINT' }])).toBe(false)
     expect(releasableAnyway([{ code: 'UNIT_NOT_CONVERTIBLE' }])).toBe(false)
+    // owr-s4-eb (BLOCKS.md E10): the change order's two stops may be passed too ("Release now"; product.changes.override's).
+    expect(releasableAnyway([{ code: 'CHANGE_ORDER_NOT_APPROVED' }, { code: 'CHANGE_ORDER_NOT_EFFECTIVE' }, { code: 'NO_CE_CLASS' }])).toBe(true)
+    expect([...CHANGE_ORDER_RELEASE_CODES].sort()).toEqual(['CHANGE_ORDER_NOT_APPROVED', 'CHANGE_ORDER_NOT_EFFECTIVE'])
     expect(releasableAnyway([])).toBe(false)
   })
   it('a CE class chosen, a product that is not PPE, or a fact not read (a frozen revision): nothing to hold', () => {
