@@ -13,7 +13,7 @@ import type { ApiClient } from '../../../lib/api/client'
 import { anywayBody, cutAnyway, cutOnline, hideAnswer, warningKindsOf } from './api'
 import { designScreen } from './fixtures'
 import { ANYWAY_REASONS, anywayHeld, anywayProblemOf, anywayReady, cardCheck, cutExtraOf, extraOffered, measureOf, remnantMinimum, remnantProblem, standingWarnings, waitingCuts, type CheckWarning, type HideChecks, type SizeState } from './model'
-import { CUT_WORDS } from './view/CutView'
+import { CUT_WORDS, type CutViewModel } from './view/CutView'
 import { kindsWords, rangeWords, thicknessWords, warningWords } from './view/check-words'
 
 /**
@@ -323,7 +323,7 @@ describe('owr-ov-c5c6-web (BLOCKS C58): "Cut extra" — the lead\'s Cut anyway o
     const View = designScreen.view as ComponentType<{ model: unknown }>
     return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, FLOOR_NAMESPACES) }, createElement(View, { model })))
   }
-  const allCut = designScreen.cases.find((entry) => entry.id === 'size-all-cut')!.model as Record<string, unknown>
+  const allCut = designScreen.cases.find((entry) => entry.id === 'size-all-cut')!.model as CutViewModel
 
   it('the clean card keeps + 1 set held with its words and shows Cut anyway beside it', () => {
     const page = render(allCut)
