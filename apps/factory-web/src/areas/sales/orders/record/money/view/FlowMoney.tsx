@@ -6,7 +6,6 @@ import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatLegalMoney } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import { Section } from '../../../../../../lib/record-sections/Kit'
-import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import type { PaymentNotice } from '../../band/api'
 import { openNoticesOf } from '../../band/model'
 import { useFlowWords } from '../../flow-words'
@@ -73,23 +72,6 @@ export function PaidTooMuch({ over, currency }: { readonly over: number; readonl
   // owr-b-10: what is paid too much is a payment — a legal amount keeps its cents.
   const amount = formatLegalMoney(over / 100, currency, locale)
   return <Banner tone="warning" title={f('money.paidTooMuch', { amount })} />
-}
-
-/** The Waiting entry on Changes: "The customer says it paid · 1", a door to Money's notices. */
-export function NoticesWaitingRow({ count, href }: { readonly count: number; readonly href: string }) {
-  const f = useFlowWords()
-  return (
-    <div className="fw-oc-grp" role="group" aria-labelledby="fw-oc-g-notices">
-      <div className="fw-oc-grp-h">
-        <h3 id="fw-oc-g-notices">{f('notices.waiting', { count })}</h3>
-      </div>
-      <p className="fw-pt-quiet">
-        <TabLink className="fw-pt-link" href={href}>
-          {f('notices.open', { count })} ›
-        </TabLink>
-      </p>
-    </div>
-  )
 }
 
 /**

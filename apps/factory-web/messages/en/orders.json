@@ -218,7 +218,48 @@
   "waits": {
     "yes": "Waits for a yes",
     "credit": "Waits for credit",
-    "review": "Waits for the factory review"
+    "review": "Waits for the factory review",
+    "row": {
+      "ask": "The customer asks: {what}",
+      "cancel": "The customer asks to cancel the order",
+      "held": "The order is on hold: {why}",
+      "heldBare": "The order is on hold",
+      "designHelp": "The customer asks for help with the graphics",
+      "designChange": "The customer asks a change of the design",
+      "floor": "The floor asks the {to}: {what} ({basket})",
+      "floorBare": "The floor asks the {to}: {what}",
+      "fileArrived": "A file arrived: check it ({what})",
+      "fileAsked": "The customer asks for a file: {what}",
+      "fileUploads": "{who} uploads a file: {what}",
+      "paid": "The customer says it paid: check the bank and record it",
+      "complaint": "A complaint is open: {text}",
+      "complaintBare": "A complaint is open",
+      "return": "A return is open: {text}",
+      "returnBare": "A return is open",
+      "label": "The shipping label is not sent yet",
+      "linesWait_one": "{count} line still waits for a mockup or the sizes",
+      "linesWait_other": "{count} lines still wait for a mockup or the sizes",
+      "fileSends": "The customer sends a file",
+      "fileChecks": "The customer checks our file: {what}",
+      "notPrinted": "The pages and the basket cards are not printed yet",
+      "pageLost": "The floor lost a page of {basket}: print it again",
+      "chooseShip": "Choose how it ships",
+      "shipDraft": "Shipment {number} is a draft: pack it",
+      "shipPacked": "Shipment {number} is packed: send it",
+      "shipHeld": "Shipment {number} is on hold: {why}",
+      "shipHeldBare": "Shipment {number} is on hold"
+    },
+    "door": {
+      "production": "Open Production",
+      "money": "Open Money",
+      "files": "Open Files",
+      "shipments": "Open Shipments",
+      "floorDone": "Done — tell the worker…"
+    },
+    "yourTurn": "your turn",
+    "notice_one": "The customer asks for {count} change.",
+    "notice_other": "The customer asks for {count} changes.",
+    "noticeNothing": "Nothing changes before your answer."
   },
   "offBoard": {
     "delivered_one": "{count} delivered · See it in the list",
@@ -1941,16 +1982,10 @@
     "openFailed": "The file could not be opened: try again."
   },
   "band": {
-    "asks": "{customer} asks: {what}",
     "answer": "Answer…",
     "answerNone": "Answered from the order's page.",
     "askLine": "line {line}",
-    "askWhole": "the whole order",
-    "moreRequests_one": "{count} more request",
-    "moreRequests_other": "{count} more requests",
-    "decision_one": "Change of {time}: {count} step needs a decision",
-    "decision_other": "Change of {time}: {count} steps need a decision",
-    "open": "Open"
+    "askWhole": "the whole order"
   },
   "discuss": {
     "yourOrder": "your order",
@@ -2374,8 +2409,6 @@
   },
   "requests": {
     "changesCount": "Changes ({count}) ›",
-    "more_one": "{count} more on Changes ›",
-    "more_other": "{count} more on Changes ›",
     "seeHolds": "What holds the order: see Where it is now",
     "seeDates": "Dates that wait: see Next dates"
   },

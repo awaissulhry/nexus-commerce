@@ -220,5 +220,10 @@
   },
   "upload": {
     "asksPriced": "{name} asks for a file with prices."
+  },
+  "waits": {
+    "sizesLater": "sizes come later",
+    "uploads": "uploads it: {who}",
+    "notHere": "Not here yet"
   }
 }

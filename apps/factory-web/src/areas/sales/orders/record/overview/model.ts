@@ -10,6 +10,16 @@ import { yesDoorOf } from '../../depth/model' // F-OP-117: the Changes dot
 import { waitsForMe } from '../../../../home/approvals/requests/model' // F-OP-117
 // F-OO-202: ONE place per waiting row, decided by the domain (B-OO-011) — the web stamps it, never a second map
 import { BLOCKER_KINDS, ORDER_YES_KINDS, placeOf, YES_PLACE, type BlockerKind, type BlockerPlace, type OrderYesKind } from '@nexus/factory-domain/production-brand/waiting'
+// ---- owr-s2-f3 (F3a): P's rows of "What waits" (./waits.ts) and the page's facts they come from ----
+import { byP, DEFAULT_WAIT_MAY, pOfBlocker, pWaitsOf, type CustomerOwnAsk, type WaitFacts, type WaitMay } from './waits'
+import { recordTabs, type OrderAbilities } from '../../model'
+import { lifeOfOrder, type OrderFlowModel } from '../band/model'
+import { printAgainShownOf } from '../print/model'
+import { basketNameOf } from '../../../../../lib/production/basket-name'
+import type { FloorAsk } from '../production/floor-asks'
+import type { FileAsk } from '../../../../../lib/record-thread/files-view/model'
+import type { LinksModel } from '../links/model'
+// ---- end owr-s2-f3
 
 /**
  * F-SA-232 (sales page plan N2, picks P2, P3, P4, P15, R9; 10-order-page §2.1 O1, O2; review OW-6, OW-7) — Overview's rules, without
@@ -118,7 +128,6 @@ export type WaitingDoor =
   | { readonly kind: 'answer'; readonly requestId: string; readonly request: BrandRequest | null }
   | { readonly kind: 'reply'; readonly messageId: string | null }
   | { readonly kind: 'yes'; readonly task: OpenApproval }
-  | { readonly kind: 'payment'; readonly requestId: string }
   | { readonly kind: 'tab'; readonly tab: 'production' | 'money'; readonly anchor: string | null }
   /** F-OP-116: the customer's pause on a work order this reader reaches: "Lift the customer's pause…" (the shared Lift, F-OP-114). */
   | { readonly kind: 'lift'; readonly workOrderId: string }
@@ -132,9 +141,32 @@ export type WaitingDoor =
   // us (restore it as before, or change it again): its row opens the revision's own row in Changes › What changed (`#change-<id>`).
   | { readonly kind: 'refused'; readonly amendmentId: string }
   // ---- end F-OC-102
+  // ---- owr-s2-f3 (P rec.js:498-532): P's doors — ONE plain button each, drawn only for who may (`none`: nothing drawn) ----
+  /** "Open Production" · "Open Money" · "Open Files" · "Open Shipments" (P's tab doors; owr-s2-f3 row 14: Record a payment stays in Money). */
+  | { readonly kind: 'go'; readonly tab: 'production' | 'money' | 'files' | 'shipments'; readonly anchor: string | null }
+  /** The page's own windows: Send the design for approval · Print and start the work… · Print again… · Ship…. */
+  | { readonly kind: 'act'; readonly act: WaitAct }
+  /** A designer's floor ask: "Done — tell the worker…" (the design desk's answer, production.calls.answer). */
+  | { readonly kind: 'floorDone'; readonly callId: string }
+  /** A draft or packed shipment of the order: "Open…" its row on Shipments. */
+  | { readonly kind: 'shipment'; readonly shipmentId: string }
+  /** No door for this reader (P: a door this reader may not use is not drawn). */
+  | { readonly kind: 'none' }
+  // ---- end owr-s2-f3
+
+/** owr-s2-f3: the windows a waiting row opens on the page (the band's own: S3's Print and Ship windows, Print again, the design's send). */
+export type WaitAct = 'sendDesign' | 'printStart' | 'printAgain' | 'ship'
 
 /** A row's words: the API's own (it + en), or the page's phrase (its `{customer}` and the request's kind as `{what}` filled in: rowWordsOf). */
-export type WaitingWords = { readonly kind: 'api'; readonly words: Words } | { readonly kind: 'phrase'; readonly phrase: Phrase; readonly requestKind?: string | null }
+export type WaitingWords =
+  | { readonly kind: 'api'; readonly words: Words }
+  | {
+      readonly kind: 'phrase'
+      readonly phrase: Phrase
+      readonly requestKind?: string | null
+      /** owr-s2-f3: a value that is itself a word of a catalogue (the floor's "designer", "Logo missing": `flow` = order-record-flow). */
+      readonly nested?: Readonly<Record<string, { readonly ns: 'flow' | 'orders'; readonly key: string }>>
+    }
 
 export interface WaitingRow {
   readonly key: string
@@ -153,6 +185,13 @@ export interface WaitingRow {
   readonly due?: string | null
   readonly task?: { readonly kind: string; readonly label: string } | null
   // ---- end F-OC-103
+  // ---- owr-s2-f3: P's row number (the order inside its group: P's rows first), P's "Still to do" group, and P's `turn` ----
+  readonly p?: number
+  /** `todo`: P's "Still to do" (print, a lost page, how it ships, a shipment) — the card's third group, before the accepted-change steps. */
+  readonly group?: 'todo'
+  /** Your turn: the row's door is this reader's (P waitingGroups `mine`). */
+  readonly mine?: boolean
+  // ---- end owr-s2-f3
 }
 
 const HOLD_KINDS: ReadonlySet<string> = new Set(['BRAND_PAUSE', 'QUALITY_HOLD', 'NO_MOVE', 'NONCONFORMANCE', 'RELEASE_CHECK', 'SUBCONTRACT', 'CUSTOMER_MATERIAL'])
@@ -169,6 +208,10 @@ interface WaitingInputs {
   readonly deposits?: readonly DepositRequest[] | null
   /** The page's language (an open yes names its kind in it). */
   readonly locale: string
+  // ---- owr-s2-f3: the facts P's rows come from (./waits.ts; absent: none read) and who may use each door (absent: no act, every tab) ----
+  readonly facts?: WaitFacts | null
+  readonly may?: Partial<WaitMay> | null
+  // ---- end owr-s2-f3
 }
 
 type Blocker = Headline['waiting']['blockers'][number]
@@ -203,8 +246,7 @@ function wordsOf(blocker: Blocker, inputs: WaitingInputs): WaitingWords {
   // F-OO-204: our open counter-offer, by the request it answers ("Our counter-offer: Change · line 20 · L 2 → 3"); never its fee.
   if (blocker.kind === 'APPROVAL' && blocker.ref?.type === 'OrderChangeRequest') return request ? { kind: 'phrase', phrase: phrase('waiting.counterOpen'), requestKind: request.kind } : api
   if (blocker.kind !== 'BRAND_REQUEST') return api
-  // "<Customer> asks: <kind>" — the band notice's own words (band.asks).
-  if (blocker.sub === 'REQUEST') return request ? { kind: 'phrase', phrase: phrase('band.asks'), requestKind: request.kind } : api
+  // owr-s2-f3 (row 1): an open ask says P's words — "The customer asks: {what}" / "… to cancel the order" (./waits.ts pOfBlocker).
   // F-OO-204: an agreed or lapsed counter names the request too (its `{what}`).
   if (blocker.sub === 'COUNTER') return request?.counter?.state === 'AGREED' ? { kind: 'phrase', phrase: phrase('waiting.counterAgreed'), requestKind: request.kind } : request?.counter?.state === 'LAPSED' ? { kind: 'phrase', phrase: phrase('waiting.counterLapsed'), requestKind: request.kind } : api
   if (blocker.sub === 'PROBLEM') return { kind: 'phrase', phrase: phrase('waiting.problem') }
@@ -244,7 +286,7 @@ export function waitingOf(read: Pick<OrderProduction, 'headline'> | null | undef
   }
   // owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype": rec.js:458 an open deposit stops nothing; rec.js:519): each payment
   // step still open waits on the customer — "The deposit is open" / "The rest of the payment is open" ("… is part paid") — a request row,
-  // never a hold. Its door (F-OM-104): Record the payment for who may, else Money › Payments.
+  // never a hold. Its door: owr-s2-f3 (row 14) "Open Money" for who has the Money tab (Record a payment stays in Money).
   for (const request of inputs.deposits ?? []) {
     if (request.status !== 'OPEN') continue
     const step = request.stepKind === 'BEFORE_SHIPPING' ? 'rest' : 'deposit'
@@ -257,12 +299,18 @@ export function waitingOf(read: Pick<OrderProduction, 'headline'> | null | undef
       on: 'BRAND',
       since: request.createdAt,
       words: { kind: 'phrase', phrase: phrase(`waiting.${step}.${part ? 'part' : 'open'}`) },
-      door: inputs.recordPayment ? { kind: 'payment', requestId: request.id } : { kind: 'tab', tab: 'money', anchor: 'payments' },
+      // owr-s2-f3 (row 14; P rec.js:519 `toMoney`): "Open Money" (pOfBlocker below) — Record a payment stays in Money.
+      door: { kind: 'tab', tab: 'money', anchor: 'payments' },
       place: 'REQUEST',
     })
   }
+  // ---- owr-s2-f3 (F3a): today's rows that are P's take P's words and doors (pOfBlocker); P's other rows from the page's facts. ----
+  // `recordPayment` (payments.record) is P's `turn` of an "I paid" notice.
+  const may: WaitMay = { ...DEFAULT_WAIT_MAY, ...(inputs.may ?? {}), recordPayment: inputs.recordPayment }
+  const all = [...rows.map((row) => pOfBlocker(row, may, row.door.kind === 'answer' ? row.door.request : null)), ...(inputs.facts ? pWaitsOf(inputs.facts, may) : [])]
+  // ---- end owr-s2-f3
   // Rows of the same start keep the read's order.
-  return rows.map((row, index) => ({ row, index })).sort((a, b) => byOldest(a.row, b.row) || a.index - b.index).map((entry) => entry.row)
+  return all.map((row, index) => ({ row, index })).sort((a, b) => byOldest(a.row, b.row) || a.index - b.index).map((entry) => entry.row)
 }
 
 /**
@@ -272,13 +320,23 @@ export function waitingOf(read: Pick<OrderProduction, 'headline'> | null | undef
  */
 export function rowWordsOf(
   row: Pick<WaitingRow, 'words' | 'door'>,
-  say: { readonly t: (key: string, params?: Record<string, string | number>) => string; readonly kindWords: (kind: string) => string; readonly locale: string; readonly customer: string; readonly askWords?: (request: BrandRequest) => string },
+  say: {
+    readonly t: (key: string, params?: Record<string, string | number>) => string
+    readonly kindWords: (kind: string) => string
+    readonly locale: string
+    readonly customer: string
+    readonly askWords?: (request: BrandRequest) => string
+    /** owr-s2-f3: the order-record-flow words a P row names (the floor's "designer", "Logo missing"). */
+    readonly flow?: (key: string, params?: Record<string, string | number>) => string
+  },
 ): string {
   if (row.words.kind === 'api') return row.words.words[say.locale === 'en' ? 'en' : 'it']
-  const { phrase: words, requestKind } = row.words
+  const { phrase: words, requestKind, nested } = row.words
   const request = row.door.kind === 'answer' || row.door.kind === 'open' ? row.door.request : null // F-OO-204
   const what = request && say.askWords ? say.askWords(request) : requestKind ? say.kindWords(requestKind) : null
-  return say.t(words.key, { ...(words.params ?? {}), customer: say.customer, ...(what !== null ? { what } : {}) })
+  // owr-s2-f3: a value that is a word of its own catalogue, said first.
+  const values = Object.fromEntries(Object.entries(nested ?? {}).map(([name, word]) => [name, word.ns === 'flow' ? (say.flow ? say.flow(word.key) : word.key) : say.t(word.key)]))
+  return say.t(words.key, { ...(words.params ?? {}), customer: say.customer, ...(what !== null ? { what } : {}), ...values })
 }
 
 /**
@@ -290,35 +348,43 @@ export function rowWordsOf(
 export interface WaitingCard {
   readonly onUs: readonly WaitingRow[]
   readonly onCustomer: readonly WaitingRow[]
+  /** owr-s2-f3: P's "Still to do" rows (print, a lost page, how it ships, a shipment), drawn first in Still to do. */
+  readonly todo: readonly WaitingRow[]
   readonly still: readonly StillRowOf[]
   readonly nothing: boolean
 }
 
 export function waitingCardOf(rows: readonly WaitingRow[], read: OrderProduction | null | undefined): WaitingCard {
   const requests = rows.filter((row) => row.place === 'REQUEST') // F-OO-202
-  const onUs = requests.filter((row) => row.on === 'US')
-  const onCustomer = requests.filter((row) => row.on === 'BRAND')
+  // owr-s2-f3 (P rec.js:527 waitingGroups): P's rows first in each group, in P's order; every other row after them, oldest first.
+  const onUs = requests.filter((row) => row.on === 'US' && row.group !== 'todo').sort(byP)
+  const onCustomer = requests.filter((row) => row.on === 'BRAND').sort(byP)
+  const todo = requests.filter((row) => row.group === 'todo').sort(byP)
   const still = stillRowsOf(read)
-  return { onUs, onCustomer, still, nothing: onUs.length === 0 && onCustomer.length === 0 && still.length === 0 }
+  return { onUs, onCustomer, todo, still, nothing: onUs.length === 0 && onCustomer.length === 0 && todo.length === 0 && still.length === 0 }
 }
 
 /**
  * R-22: the Changes tab's badge counts the card's own rows (waiting on us, on the customer, still to do) — never a second rule.
  * F-OO-202 (D8): the card's rows are requests now, so the badge is request rows + Still to do (SEED-SO-0002: 5 → 3).
+ * owr-s2-f3 (P rec.js:57 `W.all.length`): + P's Still to do rows — the card, the badge, Open points and Changes say ONE number.
  */
-export const changesBadgeOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | 'still'>): number => card.onUs.length + card.onCustomer.length + card.still.length
+export const changesBadgeOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | 'still'> & { readonly todo?: readonly WaitingRow[] }): number => card.onUs.length + card.onCustomer.length + (card.todo ?? []).length + card.still.length
+
+/** A row of the card that waits on THIS reader: a yes they decide, a request their team answers, a P row whose door is theirs (P `turn`). */
+export const mineRowOf = (row: WaitingRow): boolean => row.mine === true || (row.door.kind === 'yes' && yesDoorOf(row.door.task).kind === 'decide') || (row.door.kind === 'answer' && !!row.door.request && waitsForMe(row.door.request))
 
 /**
  * F-OP-117 (10-order-page §6): the Changes tab's dot — one of the card's rows waits on THIS reader: a yes they decide, a request
- * their team answers, a Still to do row that is their turn.
+ * their team answers, a Still to do row that is their turn (owr-s2-f3: or a P row whose door is theirs).
  */
-export function changesDotOf(card: Pick<WaitingCard, 'onUs' | 'still'>): boolean {
+export function changesDotOf(card: Pick<WaitingCard, 'onUs' | 'still'> & { readonly todo?: readonly WaitingRow[] }): boolean {
   if (card.still.some((row) => row.mayAct)) return true
-  return card.onUs.some((row) => (row.door.kind === 'yes' && yesDoorOf(row.door.task).kind === 'decide') || (row.door.kind === 'answer' && !!row.door.request && waitsForMe(row.door.request)))
+  return card.onUs.some(mineRowOf) || (card.todo ?? []).some(mineRowOf)
 }
 /** owb-of-lm2 (prototype rec.js waitingGroups `mine`): how many rows of the card are this reader's turn (the dot's rows, counted). */
-export function changesMineOf(card: Pick<WaitingCard, 'onUs' | 'still'>): number {
-  return card.still.filter((row) => row.mayAct).length + card.onUs.filter((row) => (row.door.kind === 'yes' && yesDoorOf(row.door.task).kind === 'decide') || (row.door.kind === 'answer' && !!row.door.request && waitsForMe(row.door.request))).length
+export function changesMineOf(card: Pick<WaitingCard, 'onUs' | 'still'> & { readonly todo?: readonly WaitingRow[] }): number {
+  return card.still.filter((row) => row.mayAct).length + card.onUs.filter(mineRowOf).length + (card.todo ?? []).filter(mineRowOf).length
 }
 // ---- end F-OP-103
 
@@ -339,16 +405,78 @@ export type WaitingState =
 interface WaitingPage {
   readonly production?: ProductionState | null
   readonly requests?: { readonly value: readonly BrandRequest[] | null } | null
-  readonly can: { readonly recordPayment: boolean }
+  readonly can: { readonly recordPayment: boolean } & Partial<Pick<OrderAbilities, 'manage' | 'margin' | 'viewOwn' | 'viewWorkOrders' | 'holdWork' | 'printStart' | 'createShipment' | 'planShipping' | 'answerFloor'>>
+  // ---- owr-s2-f3: the page's other reads P's rows come from (absent or not read: no row of theirs) ----
+  readonly flow?: Pick<OrderFlowModel, 'legs' | 'design' | 'notices' | 'baskets'> | null
+  readonly floorAsks?: { readonly asks: { readonly value: readonly FloorAsk[] | null } } | null
+  readonly files?: { readonly read: { readonly asks?: readonly FileAsk[]; readonly fromCustomer?: readonly CustomerOwnAsk[] } | null; readonly problem: string | null } | null
+  readonly links?: LinksModel | null
+  // ---- end owr-s2-f3
+}
+
+/** owr-s2-f3: what the order read gives P's rows (each part optional: a design case's or an older caller's order lacks it). */
+type WaitingOrder = Pick<Order, 'openApprovals'> & {
+  readonly chain?: Pick<Order['chain'], 'depositRequests'> & Partial<Pick<Order['chain'], 'printedAt' | 'shipments'>>
+  readonly status?: Order['status']
+  readonly progress?: Pick<Order['progress'], 'shipped' | 'ordered' | 'readyNow'>
+  readonly lines?: Order['lines']
+}
+
+/**
+ * owr-s2-f3 (F3a): the facts and the doors of P's rows from what the page read — the order, the production read's hold, the flow's
+ * reads (design, notices, legs, baskets), the floor's asks, the files read's asks and the order's complaints and returns.
+ */
+function waitFactsOf(order: WaitingOrder, page: WaitingPage, read: OrderProduction | null, locale: string): { readonly facts: WaitFacts; readonly may: Partial<WaitMay> } {
+  const flow = page.flow ?? null
+  const headline = read?.headline ?? null
+  const note = headline?.holdNotes?.[0] ?? null
+  const hold = headline?.holds?.[0] ?? null // an older read (or a design case) may lack the hold's parts
+  const files = page.files && !page.files.problem ? page.files.read : null
+  const links = page.links?.state === 'ready' ? page.links.links : null
+  const life = order.status && order.progress ? lifeOfOrder({ status: order.status, progress: order.progress }, flow?.legs ?? null).life : null
+  const facts: WaitFacts = {
+    life,
+    status: order.status ?? null,
+    ...(order.chain && 'printedAt' in order.chain ? { printedAt: order.chain.printedAt ?? null } : {}),
+    readyNow: order.progress?.readyNow ?? null,
+    lines: order.lines ?? null,
+    shipments: order.chain?.shipments ?? null,
+    hold: headline ? { held: !!headline.held, why: note?.note ?? (hold ? say(hold.words, locale) : null), since: note?.since ?? hold?.since ?? null } : null,
+    design: flow ? { state: flow.design.state, reads: !!flow.design.reads } : null,
+    floorAsks: page.floorAsks?.asks.value ?? null,
+    fileAsks: files?.asks ?? null,
+    fromCustomer: files?.fromCustomer ?? null,
+    notices: flow?.notices.rows ?? null,
+    complaints: links?.complaints ?? null,
+    returns: links?.returns ?? null,
+    legs: flow?.legs ?? null,
+    lostPages: flow?.baskets ? flow.baskets.filter((entry) => entry.card.flags?.problem?.typeCode === 'PAPER').map((entry) => ({ bundleId: entry.card.bundleId, basket: entry.card.code ? basketNameOf(entry.card.code) : (entry.card.label ?? '') })) : null,
+  }
+  const can = page.can
+  const tabs = recordTabs({ margin: !!can.margin, viewOwn: can.viewOwn, viewWorkOrders: !!can.viewWorkOrders })
+  const may: Partial<WaitMay> = {
+    production: tabs.includes('production'),
+    money: tabs.includes('money'),
+    shipments: tabs.includes('shipments'),
+    holdWork: !!can.holdWork,
+    sendDesign: !!flow?.design.may,
+    answerFloor: !!can.answerFloor,
+    manage: !!can.manage,
+    print: !!can.printStart,
+    printAgain: !!order.status && printAgainShownOf({ status: order.status, printedAt: order.chain?.printedAt ?? null }, !!can.printStart),
+    ship: !!can.createShipment || !!can.planShipping,
+  }
+  return { facts, may }
 }
 
 // Z02 cleanup (W08's note): the call reads the order's open yeses only (the amendments left the card with F-OO-205).
-export function orderWaitingOf(order: Pick<Order, 'openApprovals'> & { readonly chain?: Pick<Order['chain'], 'depositRequests'> }, page: WaitingPage, locale: string): WaitingState {
+export function orderWaitingOf(order: WaitingOrder, page: WaitingPage, locale: string): WaitingState {
   const state = page.production ?? null
   if (state?.status === 'loading') return { status: 'loading' }
   if (state?.status === 'failed') return { status: 'failed', problem: state.problem }
   const read = readOf(state)
-  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, deposits: order.chain?.depositRequests ?? null, locale })
+  const p = waitFactsOf(order, page, read, locale) // owr-s2-f3
+  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, deposits: order.chain?.depositRequests ?? null, locale, facts: p.facts, may: p.may })
   const card = waitingCardOf(rows, read) // F-OO-205: no latest change
   // F-OO-202: oldest first in each place, as in the list (no folding here: F-OO-104 groups the holds into one strip per kind).
   return { status: 'ready', rows, card, holds: rows.filter((row) => row.place === 'HOLD'), dates: rows.filter((row) => row.place === 'DATE') }

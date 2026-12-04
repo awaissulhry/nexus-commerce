@@ -132,6 +132,11 @@ export interface OrderAbilities {
    * basket window (production.baskets.move / production.baskets.route / production.dispatch.manage). Absent: the row says "Open".
    */
   moveBaskets?: boolean
+  /**
+   * owr-s2-f3 (row 5; P rec.js:507 `faskDone`, the design desk's own rule mayAnswerFloor): answer the floor's asks (production.calls.answer:
+   * the designer, the owner) — a designer's floor ask on the order's waiting list has "Done — tell the worker…". Absent: no door.
+   */
+  answerFloor?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
@@ -171,6 +176,7 @@ export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
     viewOwn: held.has('orders.view.own') && !held.has('orders.view'), // owb-of6: the designer's scope (R20)
     holdWork: held.has('workorders.hold'), // owr-s2-27 (M-46): Put on hold… only for who holds work
     moveBaskets: held.has('production.baskets.move') || held.has('production.baskets.route') || held.has('production.dispatch.manage'), // owr-ord-fin1
+    answerFloor: held.has('production.calls.answer'), // owr-s2-f3 (row 5): Done — tell the worker…
   }
 }
 

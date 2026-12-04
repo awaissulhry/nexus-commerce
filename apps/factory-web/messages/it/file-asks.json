@@ -220,5 +220,10 @@
   },
   "upload": {
     "asksPriced": "{name} chiede un file con prezzi."
+  },
+  "waits": {
+    "sizesLater": "le taglie arrivano dopo",
+    "uploads": "lo carica: {who}",
+    "notHere": "Non ancora arrivato"
   }
 }

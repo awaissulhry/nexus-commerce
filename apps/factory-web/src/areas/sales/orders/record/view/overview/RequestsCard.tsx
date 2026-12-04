@@ -4,7 +4,7 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { ArrowLeftRight, Clock } from 'lucide-react' // owb-of-lm2
 import { Button } from '@nexus/ui/primitives' // owb-of-lm2
 import { useFlowWords } from '../../flow-words' // owb-of-lm2
-import { changesMineOf } from '../../overview/model' // owb-of-lm2
+import { changesMineOf, mineRowOf } from '../../overview/model' // owb-of-lm2 · owr-s2-f3: a row's "your turn"
 import type { Order } from '../../../api'
 import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a: the ONE rule
 import { readOnlyOnPage } from '../../../model' // F-OO-205: Read-only sees no moves (the band's own rule)
@@ -24,11 +24,8 @@ import { CardInfo } from './FlowParts' // owr-s2-16: the card's ⓘ
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
 // ---- F-CO-K2: the groups and their rows are the kit's parts (their look comes with them: the card has no stylesheet of its own) ----
 import { Group, GroupRow, Groups } from '../../../../../../lib/record-overview/Overview'
-import { GROUP_ROWS_SHOWN } from '../../../../../../lib/record-overview/model'
 // ---- end F-CO-K2
-
-/** F-OO-205 (11-design §5.2, Q10): the rows a customer's or a Still to do group shows before "N more on Changes ›"; every row waiting on us shows. F-CO-K2: the kit's cap. */
-export const REQUESTS_SHOWN = GROUP_ROWS_SHOWN
+// owr-s2-f3 (P rec.js:98 `WG.html`): the card draws EVERY row of the waiting list — no "N more on Changes ›" (the cap of 3 rows went).
 
 /**
  * F-OO-100 (order overview lane: one file per card) — moved out of OverviewTab.tsx.
@@ -37,8 +34,8 @@ export const REQUESTS_SHOWN = GROUP_ROWS_SHOWN
  * requests only: the holds are Where it is now's, the dates Next dates'):
  *
  *   Waiting on us · N            every row, each `words | age | door` (Answer…, Reply in the thread, the yes)
- *   Waiting on <customer> · N    the first 3 (our counter-offer: Open…; what we asked: Their turn), then "N more on Changes ›"
- *   Still to do · N              the first 3 (the ONE Still to do door), then "N more on Changes ›"
+ *   Waiting on <customer> · N    every row (our counter-offer: Open…; what we asked: Their turn) — owr-s2-f3: no "N more"
+ *   Still to do · N              P's rows (print, a lost page, how it ships, a shipment), then the accepted-change steps
  *
  * "Changes (N) ›" in the head is the Changes badge's own number. Nothing to answer: "No request or change waits", and where the
  * order's holds and dates are when it has some (never "Nothing waits" while one does). The foot's quiet line: "Told about changes:
@@ -60,12 +57,8 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
   const asOf = readOf(model.production)?.asOf ?? null
   // F-SA-244 (P8, R2): how many office people were told about this order's changes (each once) — never who read anything.
   const told = model.told?.value && model.told.value.changes.length > 0 ? model.told.value.people : null
-  const more = (left: number, href: string) =>
-    left > 0 ? (
-      <TabLink className="fw-so-link fw-so-hint fw-so-rq-more" href={href}>
-        {t('requests.more', { count: left })}
-      </TabLink>
-    ) : null
+  const still = card.todo.length + card.still.length // owr-s2-f3: P's Still to do rows + the accepted-change steps
+  const rowOf = (row: (typeof card.onUs)[number]) => <WaitingRowItem key={row.key} row={row} order={order} model={model} actions={actions} readOnly={readOnly} mine={mineRowOf(row)} />
   return (
     <OverviewCard
       className="fw-so-rq"
@@ -107,23 +100,12 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
         </div>
       ) : (
         <Groups>
-          {card.onUs.length > 0 && (
-            <Group title={t('waiting.onUs', { count: card.onUs.length })}>
-              {card.onUs.map((row) => (
-                <WaitingRowItem key={row.key} row={row} order={order} model={model} actions={actions} readOnly={readOnly} />
-              ))}
-            </Group>
-          )}
-          {card.onCustomer.length > 0 && (
-            <Group title={t('waiting.onCustomer', { count: card.onCustomer.length, customer })} more={more(card.onCustomer.length - REQUESTS_SHOWN, changes)}>
-              {card.onCustomer.slice(0, REQUESTS_SHOWN).map((row) => (
-                <WaitingRowItem key={row.key} row={row} order={order} model={model} actions={actions} readOnly={readOnly} />
-              ))}
-            </Group>
-          )}
-          {card.still.length > 0 && (
-            <Group title={t('overview.requests.still', { count: card.still.length })} more={more(card.still.length - REQUESTS_SHOWN, `${changes}#still-to-do`)}>
-              {card.still.slice(0, REQUESTS_SHOWN).map((row, index) => (
+          {card.onUs.length > 0 && <Group title={t('waiting.onUs', { count: card.onUs.length })}>{card.onUs.map(rowOf)}</Group>}
+          {card.onCustomer.length > 0 && <Group title={t('waiting.onCustomer', { count: card.onCustomer.length, customer })}>{card.onCustomer.map(rowOf)}</Group>}
+          {still > 0 && (
+            <Group title={t('overview.requests.still', { count: still })}>
+              {card.todo.map(rowOf)}
+              {card.still.map((row, index) => (
                 <StillItem key={`${row.kind}:${row.ref?.id ?? index}`} row={row} order={order} model={model} actions={actions} asOf={asOf} readOnly={readOnly} />
               ))}
             </Group>

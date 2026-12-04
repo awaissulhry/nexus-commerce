@@ -27,8 +27,6 @@ import { dayTimeOf, WAITING_ALIASES } from '../layout'
 import { askWordsOf, stillGroupsOf, type StillGroup } from '../model'
 import { countsOf, holdsPointerOf, lastRevisionOf, lateDaysOf, mineCountOf, stillItemsOf, stillWordsOf, waitingAnswerOf, waitingItemOf, type StillItem, type WaitingAnswer, type WaitingItem } from '../waiting'
 import { RowMenu } from './RowMenu' // F-OC-302: the ONE row ⋯
-import { NoticesWaitingRow } from '../../money/view/FlowMoney' // owb-of6 step 3: the customer's "I paid" notices in Waiting
-import { openNoticesOf } from '../../band/model'
 import './changes.css'
 
 /** The catalogues Waiting's rows say their words in (Your turn, an approval's state, the old change's approval body). */
@@ -108,10 +106,8 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
   }
   const counts = countsOf(waiting.card)
   const answer = waitingAnswerOf(counts)
-  // owb-of6 step 3 (design § 5m "an open payment and the customer's notice are in Waiting"): the open "I paid" notices, a door to Money
-  // (never for the designer: no Money tab).
-  const openNotices = openNoticesOf(model.flow?.notices.rows)
-  const noticesRow = openNotices > 0 && !model.can.viewOwn ? <NoticesWaitingRow count={openNotices} href={`${tabHref(`${model.prefix}/sales/orders/${order.id}`, 'money', search)}#payment-notices`} /> : null
+  // owr-s2-f3 (row 7; P rec.js:518): the customer's open "I paid" notices are rows of the list ("The customer says it paid: check the bank
+  // and record it" · Open Money), counted — the separate group went.
   if (answer.kind === 'nothing') {
     // Nothing waits: the whole section is its head's one line — the last change and, L4, where holds and dates are.
     const last = lastRevisionOf(model.depth?.changes?.value?.changes ?? model.amendments?.value?.amendments ?? null)
@@ -130,13 +126,13 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
         more={stamp}
       >
         {aliases(false)}
-        {noticesRow}
       </Section>
     )
   }
   const onUs = waiting.card.onUs.map((row) => waitingItemOf(row, model.can))
   const onCustomer = waiting.card.onCustomer.map((row) => waitingItemOf(row, model.can))
-  const mine = mineCountOf([...onUs, ...onCustomer], waiting.card.still)
+  const todo = waiting.card.todo.map((row) => waitingItemOf(row, model.can)) // owr-s2-f3: P's Still to do rows
+  const mine = mineCountOf([...onUs, ...onCustomer, ...todo], waiting.card.still)
   // The groups with nothing in them: one quiet line at the foot (never an empty box), then L4's pointer.
   const none = [counts.onUs === 0 ? t('changesTab.waiting.noneUs') : null, counts.onCustomer === 0 ? t('changesTab.waiting.noneCustomer', { customer: customer.replace(/\.$/, '') /* walk 13: "S.r.l.." */ }) : null, counts.still === 0 ? t('changes.still.none') : null].filter(Boolean)
   // F-OC-104: the work orders of the order this reader does not reach — counted, never named (a shared work order is "a work order").
@@ -162,9 +158,8 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
       info={info}
       more={model.flow ? productionDoor : stamp}
     >
-      {aliases(waiting.card.still.length > 0)}
+      {aliases(counts.still > 0)}
       <div className={model.flow ? 'fw-oc-groups is-flow' : 'fw-oc-groups'}>
-        {noticesRow}
         {onUs.length > 0 && (
           <div className="fw-oc-grp" role="group" aria-labelledby="fw-oc-g-us">
             <div className="fw-oc-grp-h">
@@ -192,12 +187,14 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
             {onCustomer.map(rowOf)}
           </div>
         )}
-        {/* F-OC-104: Still to do, one group per accepted change (#still-to-do lands here: the band's "Open"). */}
-        {waiting.card.still.length > 0 && (
+        {/* F-OC-104: Still to do, one group per accepted change (#still-to-do lands here: the band's "Open").
+            owr-s2-f3 (P rec.js:520-523): P's own rows first (print, a lost page, how it ships, a shipment), then the accepted-change steps. */}
+        {counts.still > 0 && (
           <div className="fw-oc-grp" role="group" aria-labelledby="fw-oc-g-still" id="still-to-do" tabIndex={-1}>
             <div className="fw-oc-grp-h">
-              <h3 id="fw-oc-g-still">{model.flow ? <GroupHead words={f('owr.waiting.still')} count={waiting.card.still.length} /> : t('overview.requests.still', { count: waiting.card.still.length })}</h3>
+              <h3 id="fw-oc-g-still">{model.flow ? <GroupHead words={f('owr.waiting.still')} count={counts.still} /> : t('overview.requests.still', { count: counts.still })}</h3>
             </div>
+            {todo.map(rowOf)}
             {stillGroupsOf(waiting.card.still, model.requests?.value ?? []).map((group) => (
               <StillGroupView key={`${group.requestId ?? 'office'}:${group.revision ?? ''}:${group.since}`} group={group} order={order} model={model} actions={actions} asOf={asOf} when={when} />
             ))}
@@ -232,6 +229,7 @@ function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: Wai
   const ra = useT(RECORD_APPROVALS_NS)
   const d = useT(DEPTH)
   const p = useT(PORTAL_WAITING_NS) // F-OC-103
+  const fw = useFlowWords() // owr-s2-f3: the floor's words a P row names
   const w = useProductionWords()
   const locale = useLocale()
   const search = useSearchParams()?.toString() ?? ''
@@ -246,7 +244,7 @@ function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: Wai
         ? t('changesTab.row.approvalChange')
         : t('changesTab.row.approval', { kind: locale === 'en' ? door.task.kindLabel.en : door.task.kindLabel.it })
       : approval?.question ??
-        rowWordsOf(row, { t, kindWords: (kind) => w.t(`parts.request.kind.${kind}`), locale, customer: (order.party ? customerNameOf(order.party) : ''), askWords: (asked) => askWordsOf(asked, { kind: w.t(`parts.request.kind.${asked.kind}`), say: t, day: w.day }) })
+        rowWordsOf(row, { t, kindWords: (kind) => w.t(`parts.request.kind.${kind}`), locale, customer: (order.party ? customerNameOf(order.party) : ''), askWords: (asked) => askWordsOf(asked, { kind: w.t(`parts.request.kind.${asked.kind}`), say: t, day: w.day }), flow: fw /* owr-s2-f3 */ })
   // The detail lines: who asked and when, their words, what it meant when they asked, what the customer reads of it.
   const detail: { key: string; text: string; quote?: boolean }[] = []
   if (request) {

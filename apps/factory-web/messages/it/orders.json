@@ -218,7 +218,48 @@
   "waits": {
     "yes": "Aspetta un sì",
     "credit": "Aspetta il fido",
-    "review": "Aspetta il controllo della fabbrica"
+    "review": "Aspetta il controllo della fabbrica",
+    "row": {
+      "ask": "Il cliente chiede: {what}",
+      "cancel": "Il cliente chiede di annullare l’ordine",
+      "held": "L’ordine è in pausa: {why}",
+      "heldBare": "L’ordine è in pausa",
+      "designHelp": "Il cliente chiede aiuto con la grafica",
+      "designChange": "Il cliente chiede una modifica della grafica",
+      "floor": "Il reparto chiede al {to}: {what} ({basket})",
+      "floorBare": "Il reparto chiede al {to}: {what}",
+      "fileArrived": "È arrivato un file: controllalo ({what})",
+      "fileAsked": "Il cliente chiede un file: {what}",
+      "fileUploads": "{who} carica un file: {what}",
+      "paid": "Il cliente dice di aver pagato: controlla la banca e registralo",
+      "complaint": "Un reclamo è aperto: {text}",
+      "complaintBare": "Un reclamo è aperto",
+      "return": "Un reso è aperto: {text}",
+      "returnBare": "Un reso è aperto",
+      "label": "L’etichetta di spedizione non è ancora arrivata",
+      "linesWait_one": "{count} riga aspetta ancora un mockup o le taglie",
+      "linesWait_other": "{count} righe aspettano ancora un mockup o le taglie",
+      "fileSends": "Il cliente invia un file",
+      "fileChecks": "Il cliente controlla il nostro file: {what}",
+      "notPrinted": "Le pagine e le schede dei cesti non sono ancora stampate",
+      "pageLost": "Il reparto ha perso una pagina di {basket}: stampala di nuovo",
+      "chooseShip": "Scegli come spedirlo",
+      "shipDraft": "La spedizione {number} è una bozza: imballala",
+      "shipPacked": "La spedizione {number} è imballata: inviala",
+      "shipHeld": "La spedizione {number} è in pausa: {why}",
+      "shipHeldBare": "La spedizione {number} è in pausa"
+    },
+    "door": {
+      "production": "Apri Produzione",
+      "money": "Apri Importi",
+      "files": "Apri File",
+      "shipments": "Apri Spedizioni",
+      "floorDone": "Fatto — avvisa l’operaio…"
+    },
+    "yourTurn": "tocca a te",
+    "notice_one": "Il cliente chiede {count} modifica.",
+    "notice_other": "Il cliente chiede {count} modifiche.",
+    "noticeNothing": "Niente cambia prima della tua risposta."
   },
   "offBoard": {
     "delivered_one": "{count} consegnato · Vedilo nell'elenco",
@@ -1941,16 +1982,10 @@
     "openFailed": "Impossibile aprire il file: riprova."
   },
   "band": {
-    "asks": "{customer} chiede: {what}",
     "answer": "Rispondi…",
     "answerNone": "Si risponde dalla pagina dell'ordine.",
     "askLine": "riga {line}",
-    "askWhole": "tutto l'ordine",
-    "moreRequests_one": "{count} altra richiesta",
-    "moreRequests_other": "Altre {count} richieste",
-    "decision_one": "Modifica delle {time}: {count} passo richiede una decisione",
-    "decision_other": "Modifica delle {time}: {count} passi richiedono una decisione",
-    "open": "Apri"
+    "askWhole": "tutto l'ordine"
   },
   "discuss": {
     "yourOrder": "il vostro ordine",
@@ -2374,8 +2409,6 @@
   },
   "requests": {
     "changesCount": "Modifiche ({count}) ›",
-    "more_one": "{count} altro in Modifiche ›",
-    "more_other": "Altri {count} in Modifiche ›",
     "seeHolds": "Cosa ferma l'ordine: vedi A che punto è",
     "seeDates": "Date in attesa: vedi Prossime date"
   },

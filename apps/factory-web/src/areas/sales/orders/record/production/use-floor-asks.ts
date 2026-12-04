@@ -5,6 +5,8 @@ import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client
 import { readProblem, writeProblem } from '../../model'
 import { PART_LOADING, type OrderRecordModel, type Part } from '../record-model'
 import { answerProblemOf, askCustomerAnswerSchema, customerAnswerSchema, floorAsksSchema, withAsk, withoutAsk, type FloorAnswering, type FloorAsk, type FloorAsksActions, type FloorAsksModel } from './floor-asks'
+import { ANSWER_MAX } from './floor-asks' // owr-s2-f3 (row 5): the worker's one line, at most the call's own note
+import { answerAsk } from '../../../../home/design-desk/api' // owr-s2-f3 (row 5): the design desk's ONE "Done — tell the worker" call
 
 /**
  * owr-s2-9w G1 (walk 88) — the floor's asks of the order, the container's part (OrderRecord.tsx mounts it; a view never imports it):
@@ -36,6 +38,7 @@ export function useFloorAsks(input: {
   const [asks, setAsks] = useState<Part<readonly FloorAsk[]> | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [answering, setAnswering] = useState<FloorAnswering | null>(null)
+  const [done, setDone] = useState<FloorAnswering | null>(null) // owr-s2-f3 (row 5)
   const turn = useRef(0)
   const read = useCallback(() => {
     if (!orderId || !enabled) return
@@ -50,6 +53,7 @@ export function useFloorAsks(input: {
     setAsks(null)
     setBusy(null)
     setAnswering(null)
+    setDone(null)
   }, [orderId])
   useEffect(() => read(), [read])
 
@@ -89,6 +93,26 @@ export function useFloorAsks(input: {
       })
   }
 
+  // owr-s2-f3 (row 5; P rec.js:507 `faskDone`): "Done — tell the worker" — the design desk's own answer (answerAsk: the call is solved
+  // ANSWERED, the line is what the worker reads); the ask leaves the list, a refusal stays in the window (what was typed stays).
+  const sendDone = () => {
+    const open = done
+    if (!orderId || !open || open.sending) return
+    if (open.text.trim().length > ANSWER_MAX) return setDone({ ...open, problem: { key: 'productionTab.floorAsks.answer.long' } })
+    setDone({ ...open, sending: true, problem: null })
+    answerAsk(api, open.ask.callId, open.text)
+      .then(() => {
+        turn.current++
+        setAsks((known) => (known?.value ? { value: withoutAsk(known.value, open.ask.callId), problem: null } : known))
+        setDone(null)
+        setNotice({ tone: 'success', words: { key: 'productionTab.floorAsks.answered' } })
+      })
+      .catch((error: unknown) => {
+        setDone((now) => (now && now.ask.callId === open.ask.callId ? { ...now, sending: false, problem: writeProblem(error) } : now))
+        read()
+      })
+  }
+
   const actions: FloorAsksActions = {
     onAskCustomer: askCustomer,
     onAnswerOpen: (callId) => {
@@ -99,6 +123,16 @@ export function useFloorAsks(input: {
     onAnswerSend: send,
     onAnswerClose: () => setAnswering((now) => (now?.sending ? now : null)),
     onRetry: read,
+    // ---- owr-s2-f3 (row 5) ----
+    onDoneOpen: (callId) => {
+      const ask = asks?.value?.find((entry) => entry.callId === callId)
+      if (ask) setDone({ ask, text: '', sending: false, problem: null })
+    },
+    onDoneText: (text) => setDone((now) => (now ? { ...now, text, problem: null } : now)),
+    onDoneSend: sendDone,
+    onDoneClose: () => setDone((now) => (now?.sending ? now : null)),
   }
-  return { model: enabled && asks ? { asks, busy, answering } : null, actions, again: read }
+  // owr-s2-f3 (N3): read on Overview, Changes and Production; once read the answer stays while another tab shows (the Changes count and
+  // the waiting list keep ONE number on every tab) — until the order changes.
+  return { model: asks ? { asks, busy, answering, done } : null, actions, again: read }
 }
