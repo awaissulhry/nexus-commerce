@@ -1,3 +1,4 @@
+import { CREW, crewSizeProblems } from '@nexus/factory-domain/auth/floor/crew'
 import { FLOOR_SESSION, normalizeShiftEnds, timingProblems } from '@nexus/factory-domain/auth/floor/session'
 import type { Device, FloorSettings, Line, Printer, SiteStructure, Station, WorkCentre, WorkCentreKind } from '../shared/api'
 import { ORG_CODE } from '../shared/api'
@@ -128,17 +129,25 @@ export interface FloorDraft {
   shiftEnds: string[]
   /** Owner answer F1: a badge alone starts work; the PIN is asked only to sign, to open My day, or for a name sign-in. */
   badgeOnlySignIn: boolean
+  /** owr-s5-ov-c3b-web (BLOCKS C23): the people on one station tablet (the crew's size, 1–12; a team leader adds one more with a reason). */
+  crewMaxMembers: number
 }
 
-export const floorDraft = (settings: FloorSettings): FloorDraft => ({ idleMinutes: settings.idleMinutes, shiftEnds: [...settings.shiftEnds], badgeOnlySignIn: settings.badgeOnlySignIn })
+export const floorDraft = (settings: FloorSettings): FloorDraft => ({
+  idleMinutes: settings.idleMinutes,
+  shiftEnds: [...settings.shiftEnds],
+  badgeOnlySignIn: settings.badgeOnlySignIn,
+  crewMaxMembers: settings.crewMaxMembers ?? CREW.maxMembers,
+})
 export const sameFloor = (a: FloorDraft, b: FloorDraft) =>
-  a.idleMinutes === b.idleMinutes && a.badgeOnlySignIn === b.badgeOnlySignIn && normalizeShiftEnds(a.shiftEnds).join() === normalizeShiftEnds(b.shiftEnds).join()
+  a.idleMinutes === b.idleMinutes && a.badgeOnlySignIn === b.badgeOnlySignIn && a.crewMaxMembers === b.crewMaxMembers && normalizeShiftEnds(a.shiftEnds).join() === normalizeShiftEnds(b.shiftEnds).join()
 
-/** The PUT body of the floor settings: the shift ends sorted once each, the F1 switch, the version read. */
+/** The PUT body of the floor settings: the shift ends sorted once each, the F1 switch, the crew's size (C23), the version read. */
 export const floorBody = (draft: FloorDraft, version: number | null | undefined) => ({
   idleMinutes: draft.idleMinutes,
   shiftEnds: normalizeShiftEnds(draft.shiftEnds),
   badgeOnlySignIn: draft.badgeOnlySignIn,
+  crewMaxMembers: draft.crewMaxMembers,
   ...(version ? { version } : {}),
 })
 
@@ -150,8 +159,12 @@ export function floorProblems(draft: FloorDraft): Record<string, string> {
     else if (issue.path.startsWith('shiftEnds/')) out[issue.path] = 'site.floor.timeFormat'
     else out.shiftEnds = draft.shiftEnds.length > FLOOR_SESSION.maxShiftEnds ? 'site.floor.tooMany' : 'site.floor.twice'
   }
+  // owr-s5-ov-c3b-web (C23): the crew's size, the domain's own check (factory-domain auth/floor/crew crewSizeProblems).
+  if (crewSizeProblems(draft.crewMaxMembers).length > 0) out.crewMaxMembers = 'site.badge.crewRange'
   return out
 }
 
 export const IDLE_RANGE = { min: FLOOR_SESSION.minIdleMinutes, max: FLOOR_SESSION.maxIdleMinutes }
+/** owr-s5-ov-c3b-web (C23): the crew size the site may set (factory-domain CREW). */
+export const CREW_RANGE = { min: CREW.minSetting, max: CREW.maxSetting }
 export { normalizeShiftEnds }

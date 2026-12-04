@@ -30,6 +30,7 @@ import {
   moveProcess,
   moveRecut,
   printRecut,
+  receiveTrolleyAnyway,
   reprintRun,
   scanTicketMove,
   scanTrolley,
@@ -45,6 +46,7 @@ import {
   type WaitingTicket,
 } from './api'
 import { applyKeptCount, applyKeptRoll, applyKeptUndo, countProblem, fabricBody, fabricScan, fabricStart, isTrolleyCode, rollAnywayOf, rollBody, rollDraftOf, rollHeld, sameCode, sendHeld, stepOf, toggleMissing, trolleyCodeOf, type RollDraft } from './model'
+import { receiveAnywayOf } from './receive-anyway'
 import { FabricCutView, type FabricAction, type FabricStep, type Wrong } from './view/FabricCutView'
 // F-SA-247: an order change on a work order of the ticket opens before its lay is started, once per tablet ("Got it" never sent).
 import { useOrderChangeGate } from '../mywork/use-order-change-gate'
@@ -68,7 +70,14 @@ import type { DoneLine } from './view/parts'
  * warnings (a quality concession a signed-in quality inspector or production manager may give) keeps the roll as it was sent (its body,
  * its client id) and opens the floor's "Do it anyway…"; Add roll sends it again ONLINE with the reason (never queued); the office then
  * asks the person's PIN (403 stepUp → POST /floor/step-up) and the same roll goes once more. Who may not pass it reads the refusal.
+ * owr-s5-ov-c3b-web (BLOCKS C63; owr-s5-ov-c3b's server): "Receive here" — a team leader at another line's tablet receives a trolley:
+ * 409 `override/OTHER_LINE` keeps the receipt as it was sent (its body, its client id) and opens the floor's "Do it anyway…"; Receive
+ * here sends it again ONLINE with the reason (never queued) under the same key, and the office re-routes the trolley to this line. A
+ * worker reads today's refusal.
  */
+
+/** owr-s5-ov-c3b-web (C63): the body of a trolley's receipt (trolley, the bundles named missing). */
+type ReceiveBody = Extract<TrolleyMove, { kind: 'production.trolley.receive' }>['body']
 
 const WAITING = new AsOfMemory<readonly WaitingTicket[]>(1)
 const RECUTS = new AsOfMemory<RecutsWaiting>(1)
@@ -103,6 +112,8 @@ export function FloorFabricCut() {
   const acting = useRef(false)
   // owr-ov-c5c6-web (C61): the roll the office stopped with the kit's warnings, as it was sent, and the reason once given.
   const heldRoll = useRef<{ readonly layId: string; readonly body: RollBody; readonly clientEventId: string; readonly draft: RollDraft; readonly override: OverrideInput | null } | null>(null)
+  // owr-s5-ov-c3b-web (C63): the receipt another line's trolley stopped with the kit's OTHER_LINE, as it was sent, and what follows it.
+  const heldReceive = useRef<{ readonly body: ReceiveBody; readonly clientEventId: string; readonly after: (trolley: Trolley | null) => void } | null>(null)
   const shown = useRef(step)
   shown.current = step
   const taken = useRef(false)
@@ -638,16 +649,25 @@ export function FloorFabricCut() {
       setStep({ ...now, card: { ...now.card, ticket: answer.value.ticket }, printed: answer.value, busy: false })
     })
 
-  /** A trolley step, online first; the office's answer replaces the trolley on screen, a kept one says so. */
-  const trolleyStep = (move: TrolleyMove, after: (trolley: Trolley | null, kept: string | null, warnings: readonly string[]) => void) =>
+  /**
+   * A trolley step, online first; the office's answer replaces the trolley on screen, a kept one says so. owr-s5-ov-c3b-web (C63): a
+   * receipt (made with its `clientEventId`) that another line's trolley stopped with the kit's OTHER_LINE opens "Receive here" instead.
+   */
+  const trolleyStep = (move: TrolleyMove, after: (trolley: Trolley | null, kept: string | null, warnings: readonly string[]) => void, clientEventId?: string) =>
     once(async () => {
       const now = shown.current
-      if (now.kind !== 'trolley') return
+      if (now.kind !== 'trolley' || now.anyway) return
       setNotice(null)
       setStep({ ...now, busy: true })
-      const sent = await trolleyOrKeep(api, queue, online, deviceId, move)
+      const sent = await trolleyOrKeep(api, queue, online, deviceId, move, clientEventId)
       if (sent.answer) {
         if (!sent.answer.ok) {
+          const warnings = move.kind === 'production.trolley.receive' && clientEventId ? receiveAnywayOf(sent.answer.problem) : null
+          if (warnings && move.kind === 'production.trolley.receive' && clientEventId) {
+            heldReceive.current = { body: move.body, clientEventId, after: (trolley) => after(trolley, null, []) }
+            feedback('warning')
+            return setStep({ ...now, busy: false, anyway: { warnings } })
+          }
           refused(sent.answer.problem)
           setStep({ ...now, busy: false })
           const problem = sent.answer.problem
@@ -701,13 +721,60 @@ export function FloorFabricCut() {
 
   const receive = () => {
     const now = shown.current
-    if (now.kind !== 'trolley' || now.next !== 'RECEIVE') return
+    if (now.kind !== 'trolley' || now.next !== 'RECEIVE' || now.anyway) return
     const missing = now.missing
-    void trolleyStep({ kind: 'production.trolley.receive', body: { trolley: now.code, ...(missing.length > 0 ? { missing } : {}) } }, (trolley, kept) => {
-      feedback(missing.length > 0 ? 'warning' : 'success')
-      setDone({ kind: 'receive', code: now.code, count: (trolley ?? now.trolley)?.counts.bundles ?? 0, line: (trolley ?? now.trolley)?.line.code ?? '', queued: kept })
-      void openTrolleys()
+    // owr-s5-ov-c3b-web (C63): the receipt's id made here — "Receive here" sends it again under it.
+    void trolleyStep(
+      { kind: 'production.trolley.receive', body: { trolley: now.code, ...(missing.length > 0 ? { missing } : {}) } },
+      (trolley, kept) => {
+        feedback(missing.length > 0 ? 'warning' : 'success')
+        setDone({ kind: 'receive', code: now.code, count: (trolley ?? now.trolley)?.counts.bundles ?? 0, line: (trolley ?? now.trolley)?.line.code ?? '', queued: kept })
+        void openTrolleys()
+      },
+      newIdempotencyKey(),
+    )
+  }
+
+  /**
+   * owr-s5-ov-c3b-web (C63): the window's Receive here — the held receipt again with the reason (online only, the same body and key);
+   * the window closes FIRST (owr-b-66), then today's tail (the trolley kept, the done strip with its new line, the list read again). New
+   * warnings: the window again; any other answer: the notice says why.
+   */
+  const receiveAnyway = (override: OverrideInput) =>
+    once(async () => {
+      const now = shown.current
+      const held = heldReceive.current
+      if (now.kind !== 'trolley' || !now.anyway || !held) return
+      setNotice(null)
+      if (!online) {
+        heldReceive.current = null
+        refused({ kind: 'offline' })
+        return setStep({ ...now, anyway: null })
+      }
+      setStep({ ...now, anyway: { ...now.anyway, busy: true } })
+      const answer = await receiveTrolleyAnyway(api, deviceId, held.body, held.clientEventId, override)
+      if (answer.ok) {
+        heldReceive.current = null
+        setStep({ ...now, anyway: null, busy: false })
+        TROLLEYS.keep(now.code, answer.value.trolley)
+        queue.remember?.('production.trolley.receive', { ...held.body }, held.clientEventId)
+        return held.after(answer.value.trolley)
+      }
+      const more = receiveAnywayOf(answer.problem)
+      if (more && more.some((warning) => !override.codes.includes(warning.code))) {
+        feedback('warning')
+        return setStep({ ...now, anyway: { warnings: more } })
+      }
+      heldReceive.current = null
+      setStep({ ...now, anyway: null, busy: false })
+      refused(answer.problem)
     })
+
+  /** owr-s5-ov-c3b-web (C63): Cancel / Esc / Back on the window — the receipt is not sent; the trolley stays as it was on screen. */
+  const dropHeldReceive = () => {
+    const now = shown.current
+    heldReceive.current = null
+    if (now.kind === 'trolley') setStep({ ...now, anyway: null, busy: false })
   }
 
   const processMove = () =>
@@ -777,6 +844,8 @@ export function FloorFabricCut() {
         if (label) return wrong('notTrolley', code)
         return void openTrolley(code)
       case 'trolley': {
+        // owr-s5-ov-c3b-web (C63): while "Receive here" is open a scan does nothing.
+        if (now.anyway) return
         if (label === 'bundle') {
           if (now.next === 'LOAD') return load(code)
           if (now.next === 'RECEIVE') return setStep({ ...now, missing: now.missing.filter((entry) => !sameCode(entry, code)) })
@@ -821,6 +890,8 @@ export function FloorFabricCut() {
       case 'recut':
         return void openRecuts()
       case 'trolley':
+        // owr-s5-ov-c3b-web (C63): Back leaves the window first (nothing sent).
+        if (now.anyway) return dropHeldReceive()
         return void openTrolleys()
       default:
         setStep({ kind: 'start', tickets: WAITING.get('site')?.value ?? null, asOf: null, recuts: RECUTS.get('site')?.value.rows.length ?? null })
@@ -907,7 +978,7 @@ export function FloorFabricCut() {
       case 'openTrolley':
         return void openTrolley(action.code)
       case 'pickBundle':
-        if (now.kind !== 'trolley') return
+        if (now.kind !== 'trolley' || now.anyway) return
         if (now.next === 'RECEIVE') return setStep({ ...now, missing: toggleMissing(now.missing, action.code) })
         return setStep({ ...now, picked: now.picked === action.code ? null : action.code })
       case 'unload':
@@ -916,6 +987,11 @@ export function FloorFabricCut() {
         return sendTrolley()
       case 'receive':
         return receive()
+      // owr-s5-ov-c3b-web (C63): the window's Receive here (with the reason) and its Cancel / Esc.
+      case 'receiveAnyway':
+        return void receiveAnyway(action.override)
+      case 'receiveAnywayClose':
+        return now.kind === 'trolley' && now.anyway?.busy ? undefined : dropHeldReceive()
       case 'processMove':
         return void processMove()
     }
@@ -940,6 +1016,8 @@ export function FloorFabricCut() {
       case 'fabric':
         return step.saved ? null : { type: 'fabricSave' }
       case 'trolley':
+        // owr-s5-ov-c3b-web (C63): the window takes its own keys.
+        if (step.anyway) return null
         return step.next === 'RECEIVE' ? { type: 'receive' } : step.next === 'LOAD' ? { type: 'send' } : null
       default:
         return null

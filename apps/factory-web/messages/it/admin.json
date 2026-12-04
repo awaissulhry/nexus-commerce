@@ -635,7 +635,15 @@
       "on": "Attivo: il badge scansionato avvia subito il lavoro; firme, La mia giornata e l'accesso per nome chiedono comunque il PIN.",
       "off": "Spento: ogni accesso dal tablet chiede badge e PIN.",
       "stateOn": "Attivo",
-      "stateOff": "Spento"
+      "stateOff": "Spento",
+      "crew": "Persone su un tablet di postazione",
+      "crewHint": "Da {min} a {max}; 4 di base. Un capo squadra ne aggiunge un'altra con un motivo.",
+      "crewRange": "Servono da {min} a {max} persone.",
+      "people": "persone",
+      "crewLess": "Una persona in meno",
+      "crewMore": "Una persona in più",
+      "crewValue_one": "{count} persona",
+      "crewValue_other": "{count} persone"
     },
     "devices": {
       "tablets": "Tablet di questo stabilimento",
@@ -1426,7 +1434,7 @@
       "PHONE": "Telefono personale"
     },
     "deviceModeShows": {
-      "STATION": "A una postazione: i riquadri del suo lavoro; una squadra fino a quattro può condividerlo.",
+      "STATION": "A una postazione: i riquadri del suo lavoro; una squadra può condividerlo (la dimensione di squadra dello stabilimento, 4 di base).",
       "LINE": "Per una linea: accede chiunque; un capo squadra parte dalla Vista linea.",
       "DISPLAY": "La TV di linea: non accede nessuno; apre il tabellone da solo.",
       "PHONE": "Il telefono di una persona: mai bloccato, e non traccia mai dove si trova."
