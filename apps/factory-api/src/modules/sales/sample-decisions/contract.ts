@@ -7,6 +7,7 @@ import {
   commentView,
   createSwatchBody,
   decisionBody,
+  swatchDecisionBody,
   fitSaveBody,
   fitView,
   nextRoundBody,
@@ -40,4 +41,4 @@ export const listSwatchesContract = defineContract({ querystring: swatchListQuer
 export const createSwatchContract = defineContract({ body: createSwatchBody, response: { 201: output({ swatch: swatchView }) } })
 export const updateSwatchContract = defineContract({ params: swatchParams, body: updateSwatchBody, response: { 200: output({ swatch: swatchView }) } })
 export const removeSwatchContract = defineContract({ params: swatchParams, querystring: versionQuery, response: removed })
-export const decideSwatchContract = defineContract({ params: swatchParams, body: decisionBody, response: { 200: output({ swatch: swatchView }) } })
+export const decideSwatchContract = defineContract({ params: swatchParams, body: swatchDecisionBody, response: { 200: output({ swatch: swatchView }) } }) // owr-s4-ov7a

@@ -675,7 +675,9 @@
       "decision": "Decisione",
       "actions": "Azioni"
     },
-    "decideForNotAsked": "Decidi per {customer} è disponibile dopo che gli hai chiesto di approvarlo (Chiedi al cliente)."
+    "decideForNotAsked": "Decidi per {customer} è disponibile dopo che gli hai chiesto di approvarlo (Chiedi al cliente).",
+    "nextRoundAnyway": "Crea comunque il giro successivo…",
+    "sentDecided": "Inviato e deciso…"
   },
   "ship": {
     "cellFailed": "Non salvato: vedi il messaggio sopra.",
@@ -736,5 +738,9 @@
     "rounds": "Campionature della revisione {revision}",
     "roundsAll": "Campionature di questo prodotto",
     "newRequest": "Nuova richiesta di campione…"
+  },
+  "anyway": {
+    "nextGo": "Crea il giro successivo",
+    "swatchGo": "Registra inviato e deciso"
   }
 }
