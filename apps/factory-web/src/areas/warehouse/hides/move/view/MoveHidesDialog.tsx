@@ -5,7 +5,8 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { quantity } from '../../../../_shared/stock/model'
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
+import { movesWarnings, quantity } from '../../../../_shared/stock/model'
 import { HidesMessages, useHideWords } from '../../words'
 import { movable, moveHeldKey, type MoveDialogActions, type MoveDialogModel } from '../move-model'
 import '../../find/find.css'
@@ -16,7 +17,8 @@ export type { MoveDialogActions, MoveDialogModel } from '../move-model'
  * Move N hides (B-W2b-131; design warehouse.hides hd-grid selection row "Move…", W2b): the hides chosen — each with where it
  * lies and what moves, or left out with why (nothing at a place of the site, used up, no place) —, the place to move them
  * to (the site's active places), a note, then "Move N hides": one transfer per hide; once sent, each hide says moved or
- * why it was refused (the others still went). Esc closes.
+ * why it was refused (the others still went). Esc closes. owr-ov-fweb (BLOCKS F33, the override kit): the hides answered with a
+ * place blocked for another reason than a count, for a person who may pass it, wait in "Do it anyway…" (a reason, the same Move).
  */
 export function MoveHidesDialog({ model, actions }: { model: MoveDialogModel; actions?: MoveDialogActions }) {
   return (
@@ -38,6 +40,7 @@ function Dialog({ model, actions }: { model: MoveDialogModel; actions?: MoveDial
   const refused = model.results ? Object.values(model.results).filter((result) => !result.moved).length : 0
 
   return (
+    <>
     <Modal
       open
       onClose={close}
@@ -113,5 +116,13 @@ function Dialog({ model, actions }: { model: MoveDialogModel; actions?: MoveDial
         </Field>
       </div>
     </Modal>
+    {/* owr-ov-fweb (BLOCKS F33): the hides answered with a blocked place this person may pass, with a reason kept in the history. */}
+    <DoItAnywayWindow
+      open={!!model.override}
+      onClose={() => actions?.onOverrideClose?.()}
+      warnings={model.override ? movesWarnings(model.override.warnings, (key) => t(`stock:${key}`)) : []}
+      act={{ words: t('move.go', { count: model.override?.count ?? 1 }), run: (passed) => actions?.onOverride?.(passed), busy: model.override?.busy ?? false }}
+    />
+    </>
   )
 }

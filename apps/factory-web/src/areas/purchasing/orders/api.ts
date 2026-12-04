@@ -532,7 +532,7 @@ export function endLines(api: ApiClient, id: string, kind: 'cancel' | 'close-sho
 }
 
 /** Change a sent, declined or confirmed order: it becomes the draft of the next revision (its links stop). */
-export function changeOrder(api: ApiClient, id: string, body: { version: number; note?: string | null }, idempotencyKey: string): Promise<{ order: PurchaseOrder; revision: number; revokedLinkIds: string[] }> {
+export function changeOrder(api: ApiClient, id: string, body: { version: number; note?: string | null; /* owr-ov-fweb (BLOCKS F12): goods came */ override?: OverrideInput }, idempotencyKey: string): Promise<{ order: PurchaseOrder; revision: number; revokedLinkIds: string[] }> {
   return api.post(`${orderUrl(id)}/change`, { body, schema: z.object({ order: orderSchema, revision: z.number(), revokedLinkIds: z.array(z.string()) }), idempotencyKey })
 }
 

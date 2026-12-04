@@ -4,6 +4,7 @@ import { CR_VI_STATUSES } from '@nexus/factory-domain/planning/usable'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
 import type { ApiClient } from '../../../lib/api/client'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 
 /**
  * Every call of Receipts (SCR-063) and the receiving of goods with their lots and hides one by one (SCR-061/062), with
@@ -261,6 +262,8 @@ export interface ReceiptBody {
   receivedAt?: string
   note?: string
   lines: LineBody[]
+  /** owr-ov-fweb (BLOCKS F14, F16, F39): the stops passed with "Do it anyway…" and a reason. */
+  override?: OverrideInput
 }
 
 // B-W2b-382 (on B-W2b-377): `held` — the lines that wait for a yes (202), each with its request; empty when posted (201).
