@@ -20,7 +20,10 @@
       "forbidden": "Your roles do not allow reading this order’s units.",
       "unavailable": "The service is not reachable now: try again in a moment.",
       "internal": "Something went wrong: try again."
-    }
+    },
+    "later": "Go on, review later…",
+    "laterWarn": "Its made-to-measure measures are not reviewed yet: the order goes on now, the review follows (Print and start still shows it).",
+    "laterGo": "Go on now"
   },
   "fix": {
     "open": "Open the rider profile",

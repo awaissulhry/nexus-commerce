@@ -34,7 +34,7 @@ export type ReviewBannerModel =
   | { readonly state: 'loading' }
   | { readonly state: 'error'; readonly problem: Phrase }
   | { readonly state: 'ready'; readonly waits: false }
-  | { readonly state: 'ready'; readonly waits: true; readonly units: readonly WaitingUnit[] }
+  | { readonly state: 'ready'; readonly waits: true; readonly units: readonly WaitingUnit[]; /** owr-s4-ov6c (BLOCKS A30): "Go on, review later…" (sales.mtm.review); absent: not this person's. */ readonly goOn?: (reason: string) => Promise<string | null> }
 
 /** Whether the record asks the order's units at all: it waits, and it has a made-to-measure unit. */
 export function asksUnits(order: { readonly status: string; readonly lines: readonly { readonly kind: string }[] }): boolean {
