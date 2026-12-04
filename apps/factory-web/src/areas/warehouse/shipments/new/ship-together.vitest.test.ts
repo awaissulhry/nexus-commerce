@@ -88,7 +88,8 @@ describe('F-CW-301: the two facts of the ready read the hook respects (13-backen
   it('Warehouse\'s own mount and the order page\'s are untouched: no `asked`, no lines over the steps; the dialog only gains a slot', () => {
     const hook = readFileSync(new URL('./use-new-shipment.ts', import.meta.url), 'utf8')
     // The path without `asked` is the one read as before.
-    expect(hook).toContain('readyToShip(api, together ? { salesOrderId, together: true } : {})')
+    // owr-b-68 (BLOCKS D22): + `unreleased`, true only when the host says the person may ship before the release.
+    expect(hook).toContain('readyToShip(api, together ? { salesOrderId, together: true, unreleased } : { unreleased })')
     const dialog = readFileSync(new URL('../list/view/NewShipmentDialog.tsx', import.meta.url), 'utf8')
     expect(dialog).toContain('{above /* F-CW-301')
     expect(dialog).toContain("{!model.join && <p className=\"fw-sh-hint\">{t('new.number')}</p>}")
