@@ -120,7 +120,8 @@ describe('owr-s2-30 step 4: the Confirm window — the customer in the card\'s l
     expect(read('../draft/view/OfficeDraftView.tsx')).toContain('customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */')
   })
   it('the note: no title line — the bold sentence inline, then the rest; no rule; the words and the icon in the page\'s text colour', () => {
-    expect(view).toContain("<Banner className=\"fw-od-promise\" tone=\"info\" icon={<CalendarDays size={18} aria-hidden />}>\n          <b>{f('owr.confirm.promiseNoteHead')}</b> {f('owr.confirm.promiseNote')}\n        </Banner>")
+    // owr-s2-ov2a (pin moved): the same note, whatever its indentation (the window's body is wrapped once more).
+    expect(view).toMatch(/<Banner className="fw-od-promise" tone="info" icon=\{<CalendarDays size=\{18\} aria-hidden \/>\}>\s*<b>\{f\('owr\.confirm\.promiseNoteHead'\)\}<\/b> \{f\('owr\.confirm\.promiseNote'\)\}\s*<\/Banner>/)
     expect(view).not.toContain("title={f('owr.confirm.promiseNoteHead')}")
     const css = read('../../../../lib/order-draft/order-draft.css')
     expect(css).toContain('.fw-od-dialog .fw-od-promise.nds-banner {\n  border-width: 1px;\n  border-color: transparent;\n}')
