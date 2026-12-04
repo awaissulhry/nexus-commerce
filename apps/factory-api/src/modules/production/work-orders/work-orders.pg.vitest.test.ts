@@ -570,7 +570,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     expect(error.issues).toEqual([
       { path: 'checks/REVISION/draft', message: "Revision 2 is DRAFT; a work order is released only with a RELEASED revision. The style's released revision now is 1: choose it on the work order." }, // owr-ov-b3 (B9): its own path
       { path: 'checks/LABEL_TEMPLATE/none', message: 'Revision 2 names no garment label template: set one on the revision before it is released (Product › Labels).' }, // owr-ov-b2 (B10): its own path
-      { path: 'checks/WORK_CENTRES', message: "The revision's routing has no step: the floor would have nothing to scan." },
+      { path: 'checks/WORK_CENTRES/none', message: "The revision's routing has no step: the floor would have nothing to scan." } /* owr-ov-bmig (B12): its own path */,
     ])
     // The frozen spec against today's master: the draft's revision 2 against the released revision 1.
     const compare = await ok('viewer', 'GET', `/production/work-orders/${workOrder.id}/spec/compare`)
@@ -1125,31 +1125,31 @@ describe('owr-ov-b3: "Release revision N and start" — the DRAFT revision relea
 
 // ── owr-ov-bmig (design/finish-audit-2026-12-03 BLOCKS B10, B12, B41; the override kit + its database half) ──
 /**
- * The database's release guard reads the same codes the release passes with a reason: an ARCHIVED label template (B10,
- * LABEL_ARCHIVED), a kind of work with no active work centre on the site — its steps left out of the work order (B12, NO_WORK_CENTRE).
+ * The database's release guard reads the same codes the release passes with a reason: a RETIRED label template (B10,
+ * LABEL_RETIRED), a kind of work with no active work centre on the site — its steps left out of the work order (B12, NO_WORK_CENTRE).
  * B41 (a bug): a held work order's cells follow the status it was held from — a held released one is lowered to the order, a held
- * DRAFT's cells are set; the hold stays. Made-up holds and archived rows are written with the triggers off.
+ * DRAFT's cells are set; the hold stays. Made-up holds, a retired label and an archived work centre are written with the triggers off.
  */
-describe('owr-ov-bmig: an archived label (B10), a missing work centre (B12), a held work order changed (B41)', () => {
+describe('owr-ov-bmig: a retired label (B10), a missing work centre (B12), a held work order changed (B41)', () => {
   beforeAll(async () => {
     await stockLot({ companyId: A.companyA, siteId: A.siteA1, locationId: A.binA1, itemId: A.leather, colourId: A.leatherBLK, quantity: '5000', uom: 'FT2', leather: 'PASS', code: `OWR-BMIG-${run}` })
   })
   const rowOf = async (id: string) => (await admin<{ status: string; labelTemplateId: string | null; heldFromStatus: string | null }>(`SELECT status::text AS status, "labelTemplateId", "heldFromStatus"::text AS "heldFromStatus" FROM "WorkOrder" WHERE id = $1`, [id]))[0]!
   const releaseAudit = async (id: string) => (await admin(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'workorders.release'`, [id]))[0]!
 
-  it('B10: an ARCHIVED label template asks why (409 override/LABEL_ARCHIVED); with a reason the work order keeps it', async () => {
-    await replica(`UPDATE "LabelTemplate" SET status = 'ARCHIVED' WHERE id = $1`, [A.label])
+  it('B10: a RETIRED label template asks why (409 override/LABEL_RETIRED); with a reason the work order keeps it', async () => {
+    await replica(`UPDATE "LabelTemplate" SET status = 'RETIRED' WHERE id = $1`, [A.label])
     try {
       const { workOrder } = await draft([{ colour: 'BLK', sizes: { '50': 1 } }])
-      expect(checkOf(await releaseCheck(workOrder.id), 'LABEL_TEMPLATE')).toMatchObject({ state: 'BLOCKED', overridable: true, problems: [{ path: 'checks/LABEL_TEMPLATE/archived' }] })
+      expect(checkOf(await releaseCheck(workOrder.id), 'LABEL_TEMPLATE')).toMatchObject({ state: 'BLOCKED', overridable: true, problems: [{ path: 'checks/LABEL_TEMPLATE/retired' }] })
       const asked = await release(workOrder.id)
       expect(asked.statusCode, asked.body).toBe(409)
-      expect(asked.json().error.issues).toEqual([{ path: 'override/LABEL_ARCHIVED', message: expect.stringContaining('is ARCHIVED; the release needs it ACTIVE') }])
-      const reason = 'The archived label is the one the customer approved for this run (made up)'
-      const done = await release(workOrder.id, { override: { reason, codes: ['LABEL_ARCHIVED'] } })
+      expect(asked.json().error.issues).toEqual([{ path: 'override/LABEL_RETIRED', message: expect.stringContaining('is RETIRED; the release needs it ACTIVE') }])
+      const reason = 'The retired label is the one the customer approved for this run (made up)'
+      const done = await release(workOrder.id, { override: { reason, codes: ['LABEL_RETIRED'] } })
       expect(done.statusCode, done.body).toBe(200)
       expect(await rowOf(workOrder.id)).toMatchObject({ status: 'RELEASED', labelTemplateId: A.label })
-      expect((await releaseAudit(workOrder.id)).after.overridden).toEqual({ codes: ['LABEL_ARCHIVED'], reason })
+      expect((await releaseAudit(workOrder.id)).after.overridden).toEqual({ codes: ['LABEL_RETIRED'], reason })
     } finally {
       await replica(`UPDATE "LabelTemplate" SET status = 'ACTIVE' WHERE id = $1`, [A.label])
     }

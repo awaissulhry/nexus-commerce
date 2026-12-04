@@ -93,8 +93,8 @@ export function labelCheck(revision: Pick<RevisionFacts, 'revision'> | null, lab
   }
   if (label.status !== 'ACTIVE') {
     const message = `Garment label template ${label.code} v${label.revision} is ${label.status}; the release needs it ACTIVE.`
-    // owr-ov-bmig (BLOCKS B10): an ARCHIVED one has its own path — passed with a reason (LABEL_ARCHIVED; the database lets it then).
-    return label.status === 'ARCHIVED' ? blocked('LABEL_TEMPLATE', message, [{ path: 'checks/LABEL_TEMPLATE/archived', message }]) : blocked('LABEL_TEMPLATE', message)
+    // owr-ov-bmig (BLOCKS B10): a RETIRED one has its own path — passed with a reason (LABEL_RETIRED; the database lets it then).
+    return label.status === 'RETIRED' ? blocked('LABEL_TEMPLATE', message, [{ path: 'checks/LABEL_TEMPLATE/retired', message }]) : blocked('LABEL_TEMPLATE', message)
   }
   return ok('LABEL_TEMPLATE', `Garment label template ${label.code} v${label.revision} is active.`)
 }

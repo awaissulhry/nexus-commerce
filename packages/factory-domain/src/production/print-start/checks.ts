@@ -64,7 +64,7 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   MEASUREMENTS: 'WARN',
   NO_LABEL: 'WARN', // owr-ov-b2 (BLOCKS B10)
   REVISION_DRAFT: 'WARN', // owr-ov-b3 (BLOCKS B9)
-  LABEL_ARCHIVED: 'WARN', // owr-ov-bmig (BLOCKS B10)
+  LABEL_RETIRED: 'WARN', // owr-ov-bmig (BLOCKS B10)
   NO_WORK_CENTRE: 'WARN', // owr-ov-bmig (BLOCKS B12)
 })
 

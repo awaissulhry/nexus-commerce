@@ -7,7 +7,7 @@
 -- platform/overrides passChecks), asked only when the stop applies. Three trigger functions redefined whole from their latest body
 -- (their triggers unchanged):
 --
---   factory_work_order_guard           (…_cost_actuals_w2b_guards) at DRAFT → RELEASED: B10 LABEL_ARCHIVED (an ARCHIVED label
+--   factory_work_order_guard           (…_cost_actuals_w2b_guards) at DRAFT → RELEASED: B10 LABEL_RETIRED (a RETIRED label
 --                                      template, never another state); B4 MEASUREMENTS (a made-to-measure unit with no
 --                                      measurement profile; still one cell of quantity 1, a size grid never takes one);
 --                                      B12 NO_WORK_CENTRE (steps with no active work centre left out, or no step at all; a repair
@@ -134,8 +134,8 @@ BEGIN
       IF NEW."labelTemplateId" IS NOT NULL THEN
         SELECT t."status"::text INTO label_state FROM "LabelTemplate" t WHERE t."tenantId" = NEW."tenantId" AND t."id" = NEW."labelTemplateId";
         IF FOUND AND label_state <> 'ACTIVE' THEN
-          -- owr-ov-bmig (BLOCKS B10): an ARCHIVED one passed with a reason (LABEL_ARCHIVED); the law's LABEL_PRINT gate stays.
-          IF label_state <> 'ARCHIVED' OR NOT "factory_override_allows"('LABEL_ARCHIVED') THEN
+          -- owr-ov-bmig (BLOCKS B10): a RETIRED one passed with a reason (LABEL_RETIRED); the law's LABEL_PRINT gate stays.
+          IF label_state <> 'RETIRED' OR NOT "factory_override_allows"('LABEL_RETIRED') THEN
             RAISE EXCEPTION 'production: label template % is %; work order % is released with an ACTIVE one', NEW."labelTemplateId", label_state, NEW."id"
               USING ERRCODE = 'check_violation';
           END IF;

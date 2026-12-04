@@ -58,7 +58,7 @@ export interface ChangeWorkOrder {
   readonly number: string
   readonly status: string
   /** owr-ov-bmig (B41): the status a held one was held from (its change takes that route). */
-  readonly heldFromStatus: string | null
+  readonly heldFromStatus?: string | null
   readonly kind: string
   readonly companyId: string
   readonly siteId: string

@@ -29,9 +29,9 @@ describe('which release stops a person may pass with a reason', () => {
     // owr-ov-bmig (BLOCKS B4): a made-to-measure unit with no profile — MEASUREMENTS.
     expect(releaseOverrideCodeOf('CELLS', { path: 'cells/c-4/profile' })).toBe('MEASUREMENTS')
     expect(releaseOverrideCodeOf('MATERIAL', { path: 'materials/i-1' })).toBeNull()
-    // owr-ov-b2 (BLOCKS B10): a revision that names no label may be passed; owr-ov-bmig: an ARCHIVED one too; no revision at all may not.
+    // owr-ov-b2 (BLOCKS B10): a revision that names no label may be passed; owr-ov-bmig: a RETIRED one too; no revision at all may not.
     expect(releaseOverrideCodeOf('LABEL_TEMPLATE', { path: 'checks/LABEL_TEMPLATE/none' })).toBe('NO_LABEL')
-    expect(releaseOverrideCodeOf('LABEL_TEMPLATE', { path: 'checks/LABEL_TEMPLATE/archived' })).toBe('LABEL_ARCHIVED')
+    expect(releaseOverrideCodeOf('LABEL_TEMPLATE', { path: 'checks/LABEL_TEMPLATE/retired' })).toBe('LABEL_RETIRED')
     expect(releaseOverrideCodeOf('LABEL_TEMPLATE', { path: 'checks/LABEL_TEMPLATE' })).toBeNull()
     // owr-ov-b3 (BLOCKS B9): a DRAFT revision may be released first — with product.bom.release only; no revision, or an obsolete one, never.
     expect(releaseOverrideCodeOf('REVISION', { path: 'checks/REVISION/draft' })).toBe('REVISION_DRAFT')

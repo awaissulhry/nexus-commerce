@@ -21,7 +21,7 @@ import type { ReleaseCheck, ReleaseCheckCode, ReleaseChecklist } from './release
  *                       without one; the garment labels refuse in words until a revision names one (the law's
  *                       LABEL_PRINT gate stays). The database lets a work order of such a revision carry none
  *                       (its label is the revision's)
- *   LABEL_ARCHIVED B10  (owr-ov-bmig) the revision's label template is ARCHIVED: the work order keeps it    `checks/LABEL_TEMPLATE/archived`
+ *   LABEL_RETIRED B10  (owr-ov-bmig) the revision's label template is RETIRED: the work order keeps it     `checks/LABEL_TEMPLATE/retired`
  *                       (the database's release guard reads the same code; the LABEL_PRINT gate stays)
  *   NO_WORK_CENTRE B12  (owr-ov-bmig) a kind of work with no active work centre on the site: its steps     `checks/WORK_CENTRES/<kind>`,
  *                       are left out of the work order; a routing with no step (or none for these cells):  `…/none`, `…/steps/<seq>`
@@ -34,7 +34,7 @@ import type { ReleaseCheck, ReleaseCheckCode, ReleaseChecklist } from './release
  * which keeps its own reason (the release's materialOverride). The deposit is no check at all (owr-s2-f15dep).
  */
 
-export const RELEASE_OVERRIDE_CODES = ['REVISION_DRAFT', 'BOM_GAP', 'SIZE_RANGE', 'RELEASE_SCOPE', 'MEASUREMENTS', 'NO_LABEL', 'LABEL_ARCHIVED', 'NO_WORK_CENTRE'] as const
+export const RELEASE_OVERRIDE_CODES = ['REVISION_DRAFT', 'BOM_GAP', 'SIZE_RANGE', 'RELEASE_SCOPE', 'MEASUREMENTS', 'NO_LABEL', 'LABEL_RETIRED', 'NO_WORK_CENTRE'] as const
 export type ReleaseOverrideCode = (typeof RELEASE_OVERRIDE_CODES)[number]
 
 /** What the person holds beyond the act's own right. */
@@ -50,7 +50,7 @@ export function releaseOverrideCodeOf(code: ReleaseCheckCode, issue: Pick<Issue,
   const parts = issue.path.split('/')
   if (code === 'LABEL_TEMPLATE' && issue.path === 'checks/LABEL_TEMPLATE/none') return 'NO_LABEL' // owr-ov-b2 (BLOCKS B10)
   if (code === 'REVISION' && issue.path === 'checks/REVISION/draft') return 'REVISION_DRAFT' // owr-ov-b3 (BLOCKS B9)
-  if (code === 'LABEL_TEMPLATE' && issue.path === 'checks/LABEL_TEMPLATE/archived') return 'LABEL_ARCHIVED' // owr-ov-bmig (BLOCKS B10)
+  if (code === 'LABEL_TEMPLATE' && issue.path === 'checks/LABEL_TEMPLATE/retired') return 'LABEL_RETIRED' // owr-ov-bmig (BLOCKS B10)
   if (code === 'WORK_CENTRES' && issue.path.startsWith('checks/WORK_CENTRES/')) return 'NO_WORK_CENTRE' // owr-ov-bmig (BLOCKS B12)
   if (parts[0] !== 'cells' || !parts[1]) return null
   if (code === 'BOM' && parts[2] === 'bom' && parts.length === 4) return 'BOM_GAP'
